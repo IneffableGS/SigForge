@@ -41,8 +41,8 @@ from sigforge.application.research_run_store import (
     verify_run_binding,
 )
 from sigforge.contracts.canonical_sequence import CanonicalSequence
-from sigforge.contracts.l1_replay_manifest import ReplayManifest
-from sigforge.contracts.l1_research_requirement import ResearchRequirement
+from sigforge.contracts.replay_manifest import ReplayManifest
+from sigforge.contracts.research_data_requirement import ResearchRequirement
 from sigforge.contracts.research_run import ResearchRun
 from sigforge.layer1_data.sources.ohlcv import (
     CcxtOHLCVSource,

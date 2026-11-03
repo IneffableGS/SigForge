@@ -1,4 +1,4 @@
-"""WP-M5.3: Builder/Supervisor enforce governance_level when flag on."""
+"""Builder/Supervisor enforce governance_level when flag on."""
 
 from __future__ import annotations
 

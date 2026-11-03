@@ -1,4 +1,4 @@
-"""Sprint 2A: admin doctor must honor --config-dir/--data-dir and must not
+"""Admin doctor must honor --config-dir/--data-dir and must not
 construct canonical Chroma for static layer-health checks."""
 
 from __future__ import annotations

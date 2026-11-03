@@ -13,7 +13,7 @@ def evaluate_direction_consistency(
     action: str | None,
     alpha_direction: str | None,
 ) -> DirectionConsistencyVerdict:
-    """Return whether an L4 open action is consistent with Alpha direction."""
+    """Return whether a decision layer open action is consistent with Alpha direction."""
 
     normalized_action = (action or "").strip().lower()
     normalized_direction = (alpha_direction or "").strip().lower()

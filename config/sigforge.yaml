@@ -239,7 +239,7 @@ layer_health:
 memory:
   backend: chroma
   chroma_path: sigforge_chroma
-  # P0 soak: disabled，避免 fill-ingest / serve 启动时拉取 HuggingFace BGE-M3（国内常见 504）
+  # testnet soak: disabled，避免 fill-ingest / serve 启动时拉取 HuggingFace BGE-M3（国内常见 504）
   # 需要语义记忆时改回 auto，并配置 OPENAI_API_KEY 或 HF 镜像
   embedding_backend: disabled
   embedding_model: text-embedding-3-small
@@ -290,7 +290,7 @@ alpha:
     excess_min_bps: 0
     excess_window_days: 30
     soft_block_modes: [testnet, live]
-    force_open: false   # Sprint 2A: default analysis config must not enable force_open (temporary P0 soak override removed)
+    force_open: false   # default analysis config must not enable force_open (temporary P0 soak override removed)
     require_ft_health: true
     result_cache_sec: 60
 
@@ -307,7 +307,7 @@ data_gate:
     context_thin: { size_mult: 0.75, confidence_cap: 0.65 }
 
 execution:
-  # P0 testnet soak（单机）：intent → SignalBridge → Freqtrade；见 docs/ops/p0-live-alpha-runbook.md
+  # testnet soak（单机）：intent → SignalBridge → Freqtrade；见 docs/ops/live-alpha-runbook.md
   backend: freqtrade
   auto_confirm_modes: []
   # M1 WP5: OrderCommand dual path —default OFF. Force-disabled on live regardless

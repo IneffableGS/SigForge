@@ -1,4 +1,4 @@
-"""Wave N P5 - Runtime Enablement Readiness Gate (Wave N final).
+"""Wave N P5 - Runtime Enablement Readiness Gate.
 
 Shadow runtime enablement layered readiness; Production Decision Authority
 explicitly BLOCKED. No expected_edge_bps; no auto-enable.

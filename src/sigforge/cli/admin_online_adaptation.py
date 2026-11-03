@@ -1,4 +1,4 @@
-"""Admin CLI: online adaptation tick (F2, Phase 1 - audit only, no retrain)."""
+"""Admin CLI: online adaptation tick (audit only, no retrain)."""
 
 from __future__ import annotations
 

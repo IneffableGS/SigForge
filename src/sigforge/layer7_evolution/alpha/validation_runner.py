@@ -1,4 +1,4 @@
-"""EP1 Phase 1/2 - production wiring harness (factor + signal paths).
+"""Production wiring harness (factor + signal paths).
 
 Wires the generic IC measurement bridge into the validation chain:
 
@@ -156,7 +156,7 @@ def factor_window_returns(
     IC ts has forward returns (IC computation required len(forward) >= 3), so
     a mean is always present.
 
-    EP1 Phase 4: kept as the legacy/reference implementation and P4 parity
+    Kept as the legacy/reference implementation and P4 parity
     oracle (zero-deletion discipline). Production callers (``_measure``) now
     use ``factor_ic_series_with_returns``; this function is retained for
     oracle tests and any legacy consumers.

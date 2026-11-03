@@ -1,4 +1,4 @@
-"""Prometheus /metrics renderer (P1-1).
+"""Prometheus /metrics renderer.
 
 Purely observational: renders current SigForge runtime state in Prometheus
 text exposition format. NEVER mutates trading/truth/safety state. Reads the

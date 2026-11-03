@@ -3,7 +3,7 @@
 Regression: with several symbols analysed concurrently (analyze-all), a
 synchronous HTTP call (social sources) or synchronous model loading /
 inference (Kronos, ml-direction) inside a coroutine froze the loop, so other
-symbols' L1 fetches hit their wait_for and reported spurious
+symbols' data layer fetches hit their wait_for and reported spurious
 "timeout after 22s" fallback misses.
 """
 

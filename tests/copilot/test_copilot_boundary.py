@@ -1,4 +1,4 @@
-"""Authority/execution boundary guards for the research copilot (P3 Task 2).
+"""Authority/execution boundary guards for the research copilot.
 
 The copilot package must not be able to reach authority, execution or
 promotion code: its import closure is checked in a fresh interpreter.

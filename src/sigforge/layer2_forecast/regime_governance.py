@@ -1,4 +1,4 @@
-"""Sprint 24: regime / HMM detector governance.
+"""Regime / HMM detector governance.
 
 Governs regime DETECTOR versions and evidence only. Never adds regime routing,
 never changes forecast weights, never changes trading direction. HMM is a

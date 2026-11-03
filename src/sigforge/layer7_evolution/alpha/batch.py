@@ -1,4 +1,4 @@
-"""B1-I10: DraftBatch + DraftQueue projection (ADR-0501 AD-5 / AD-6).
+"""DraftBatch + DraftQueue projection (ADR-0501 AD-5 / AD-6).
 
 DraftBatch is an immutable grouping artifact: lifecycle state belongs to the
 DraftItem, never the batch (no batch.status field is ever persisted). Batch

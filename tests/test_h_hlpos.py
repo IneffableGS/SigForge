@@ -12,7 +12,7 @@ from sigforge.layer7_evolution.research.h_hlpos import (
     net_ratio,
 )
 from sigforge.layer7_evolution.research.validation import base_round_trip_cost_bps
-from sigforge.layer7_evolution.research.wave2a import PanelTrade
+from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade
 
 FREEZE = datetime(2026, 10, 25, 16, 0, tzinfo=timezone.utc)
 

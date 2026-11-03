@@ -1,4 +1,4 @@
-"""B2-I1: knowledge_graph module skeleton - zero-write + determinism.
+"""Knowledge_graph module skeleton - zero-write + determinism.
 
 Covers ADR-B2 BD-1 (read-only pure projection), BD-2 (shared assembly) and
 BD-9 (no new storage). The fixture uses the real Registry / ledgers; H01-H05

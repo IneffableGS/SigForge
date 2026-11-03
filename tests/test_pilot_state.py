@@ -1,4 +1,4 @@
-"""P0: Pilot state machine transitions + append-only persistence."""
+"""Pilot state machine transitions + append-only persistence."""
 
 from __future__ import annotations
 

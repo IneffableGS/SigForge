@@ -1,4 +1,4 @@
-"""P0-C Step C: offline research candidate selection assembly (read-only).
+"""Offline research candidate selection assembly (read-only).
 
 Loads the universe contract / markets cache / ticker cache / factor panel
 from a data dir and produces a ``CandidateSelection`` via the pure selector.

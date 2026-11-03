@@ -50,9 +50,9 @@ from sigforge.contracts.dataset_identity import DatasetIdentity
 from sigforge.contracts.economic_sample import ECONOMIC_UNIT_VERSION_DEFAULT
 from sigforge.contracts.execution_model_registry import ExecutionModelRef
 from sigforge.contracts.hypothesis_identity import HypothesisIdentity
-from sigforge.contracts.l1_eligibility import ResearchDataAdmission
-from sigforge.contracts.l1_replay_manifest import ReplayManifest
-from sigforge.contracts.l1_research_requirement import ResearchRequirement
+from sigforge.contracts.research_eligibility import ResearchDataAdmission
+from sigforge.contracts.replay_manifest import ReplayManifest
+from sigforge.contracts.research_data_requirement import ResearchRequirement
 from sigforge.contracts.research_run import (
     ResearchRun,
     SequenceRef,
@@ -120,7 +120,7 @@ def build_research_run(
     """Build (and optionally persist) one ResearchRun.
 
     The reference bundle is empty here; a canonical run is produced by
-    :func:`build_canonical_research_run`, which validates an L1 admission first
+    :func:`build_canonical_research_run`, which validates a data layer admission first
     and populates the references (B1: canonical != legacy/unbound).
     """
     # -- hypothesis identity must come from the registry ----------------------
@@ -251,7 +251,7 @@ def _empty_proof(total: int):
 
 
 # ---------------------------------------------------------------------------
-# L2 canonical entry (Slice 1) — admission is REQUIRED, never optional
+# Research-unit layer canonical entry (Slice 1) — admission is REQUIRED, never optional
 # ---------------------------------------------------------------------------
 
 REASON_ADMISSION_MISSING = "ADMISSION_MISSING"
@@ -272,7 +272,7 @@ def validate_canonical_entry(
 ) -> tuple[bool, tuple[str, ...]]:
     """L2-I01 / I03 / I05b + single-requirement check (Slice 1).
 
-    ``admission=None`` is never accepted on the canonical path (B1): a run that
+    ``admission=None`` is never accepted on the canonical path: a run that
     carries no admission reference is legacy/unbound, not canonical.
     """
     if admission is None:

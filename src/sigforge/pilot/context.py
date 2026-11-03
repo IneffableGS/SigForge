@@ -1,4 +1,4 @@
-"""P0: Pilot configuration domain (isolated, no certification semantics)."""
+"""Pilot configuration domain (isolated, no certification semantics)."""
 
 from __future__ import annotations
 

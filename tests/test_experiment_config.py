@@ -1,4 +1,4 @@
-"""B3-I1: ExperimentConfig contract (ADR-B3 v0.3 BE-2 / BE-3 / BE-8)."""
+"""ExperimentConfig contract (ADR-B3 v0.3 BE-2 / BE-3 / BE-8)."""
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError

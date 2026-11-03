@@ -1,1 +1,1 @@
-"""Wave H: alpha lifecycle governance package."""
+"""Alpha lifecycle governance package."""

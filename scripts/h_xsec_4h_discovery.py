@@ -3,9 +3,9 @@
 Cross-sectional relative strength on the real 19-symbol r3_window 4h panel:
 trailing k-bar return rank, long top-3 / short bottom-3, equal weight, holding
 6/12/24 bars. Strictly reuses the existing purged-OOS evaluator
-(``evaluate_signal_array``), pooled metrics (``wave2a._pool_metrics``),
-time-block bootstrap CI (``wave2b.time_block_bootstrap_mean_ci``), the frozen
-60/40 purge+embargo split (``wave2a._window_bounds``), and the canonical cost
+(``evaluate_signal_array``), pooled metrics (``regime_mean_reversion._pool_metrics``),
+time-block bootstrap CI (``mean_reversion_cost_sensitivity.time_block_bootstrap_mean_ci``), the frozen
+60/40 purge+embargo split (``regime_mean_reversion._window_bounds``), and the canonical cost
 model (18.1 bps round trip + per-bar real funding). No gate is relaxed; no
 candidate is certified automatically. See
 docs/research/2026-08-27-h-xsec-4h-preregistration.md (IMMUTABLE).
@@ -41,12 +41,12 @@ from sigforge.layer7_evolution.research.validation import (
     base_round_trip_cost_bps,
     funding_bps_per_bar,
 )
-from sigforge.layer7_evolution.research.wave2a import (
+from sigforge.layer7_evolution.research.regime_mean_reversion import (
     PanelTrade,
     _pool_metrics,
     _window_bounds,
 )
-from sigforge.layer7_evolution.research.wave2b import (
+from sigforge.layer7_evolution.research.mean_reversion_cost_sensitivity import (
     time_block_bootstrap_mean_ci,
 )
 

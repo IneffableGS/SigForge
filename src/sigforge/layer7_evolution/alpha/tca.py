@@ -1,4 +1,4 @@
-"""Sprint 2B: transaction-cost analysis (TCA) summary — read-only."""
+"""Transaction-cost analysis (TCA) summary — read-only."""
 
 from __future__ import annotations
 

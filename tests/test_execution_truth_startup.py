@@ -1,4 +1,4 @@
-"""Phase 1B — Execution Truth startup orchestrator (ETAS §3)."""
+"""Execution Truth startup orchestrator (ETAS §3)."""
 
 from __future__ import annotations
 

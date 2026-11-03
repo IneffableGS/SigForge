@@ -1,4 +1,4 @@
-"""B3: layered MAINNET venue readiness (fail-closed, bounded retry).
+"""Layered MAINNET venue readiness (fail-closed, bounded retry).
 
 Three consecutive full rounds must pass before live trading may start, and
 each round covers three distinct layers:

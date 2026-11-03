@@ -133,7 +133,7 @@ def test_production_assembly_is_cold_start_and_empty_authority_fails_closed(tmp_
 
     assert assembly.authority_registry.records() == ()
     assert not data_root.exists()
-    # D7: production admission now fails closed on the authorization binding first
+    # Production authorization: production admission now fails closed on the authorization binding first
     # (an intent without a ProductionExecutionAuthorization is not admissible).
     with pytest.raises(ProductionCanonicalGateError, match="AUTHORIZATION_ID_MISSING"):
         assembly.gate.validate(_canonical_intent())

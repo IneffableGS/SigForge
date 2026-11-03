@@ -1,4 +1,4 @@
-"""P0-C Step C: offline candidate selection E2E (service + CLI, no network)."""
+"""Offline candidate selection E2E (service + CLI, no network)."""
 
 from __future__ import annotations
 

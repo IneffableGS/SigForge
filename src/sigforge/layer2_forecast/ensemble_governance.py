@@ -1,4 +1,4 @@
-"""Sprint 12: model portfolio & ensemble governance (traceable, append-only).
+"""Model portfolio & ensemble governance (traceable, append-only).
 
 Records ensemble membership / weights / champion-challenger selection /
 ensemble fingerprints without changing prediction or trading semantics.

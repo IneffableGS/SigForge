@@ -5,7 +5,7 @@
 > 前置事实：RESEARCH CANONICAL ORCHESTRATION = COMPLETE（真实链 ResearchIntent → Certification 已跑通，
 > 最近一次 E2E：Claim NOT_CLAIMED / Qualification NOT_QUALIFIED / Candidate NO_CANDIDATE /
 > EvidencePackage NOT_BUILT / Certification NOT_RUN，Frozen ZERO-DIFF，REAL_TRADING_ELIGIBLE 派生 FALSE，Orders ZERO）。
-> 本轮不扩展 Research 链，不碰 Production Strategy Authority、C06/C07/C08、D7、OMS、Execution Spine，
+> 本轮不扩展 Research 链，不碰 Production Strategy Authority、准入链（决策→意图适配器 / 意图闸门 / 执行权限，C06/C07/C08）、生产执行授权（D7）、OMS、Execution Spine，
 > 不改变 REAL_TRADING_ELIGIBLE，不修改 210 / Claim / Qualification 既有边界，不创建 Human Gate，不实现下一模块。
 
 ## 1. Executive Verdict
@@ -249,7 +249,7 @@ OWNER: Research plane（application 层只读模块；ledger/evaluator/registry 
 PRECONDITIONS:
 - Research canonical 链保持 COMPLETE 可用（只读消费）
 - 真实 run ≥2 个可比（同 dataset 家族；若不足则诚实输出 NOT_COMPARABLE，不合成数据）
-- Frozen Zone / C06-C08 / D7 / OMS / 阈值全冻结
+- Frozen Zone / 准入链 / 生产执行授权 / OMS / 阈值全冻结
 
 BOUNDARY:
 - 只读：不写 EvaluationLedger、不写任何 registry、不移动任何指针、不碰 config 文件
@@ -285,7 +285,7 @@ Human Gates = 无新增
 - rg：`layer7_evolution|` 零命中 canonical research 文件写路径（除 claim 存储复用）；
   `REAL_TRADING_ELIGIBLE` 全仓仅 docs + `cli/production_authorization.py` 注释行（派生、无 setter）。
 - git：`diff --name-only` 未含 layer5_execution / core/config / core/secrets / live_preflight / small_live /
-  soak_demo（Frozen ZERO-DIFF）；未含 C06/C07/C08/OMS/execution 语义文件。
+  soak_demo（Frozen ZERO-DIFF）；未含准入链 / OMS / execution 语义文件。
 - 真实 artifact：VS-02B/C run-root 复用；本轮无新跑。`REAL-DATA VERIFICATION = PARTIAL`
   （读侧复用已有真实产物；比较能力本身 MISSING 故无比较验证——诚实标记，非假装通过）。
 - STOP 条件复核（§十三）：contract 与代码冲突未发现；producer 争夺未发现（多 producer 但 kind 命名空间自然隔离，

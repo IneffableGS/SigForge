@@ -2,7 +2,7 @@
 
 Acquires Binance USDS-M Futures 1h/4h klines (data.binance.vision monthly
 archives, free) and funding history (FAPI, free) for the 19 panel symbols,
-into ``data/r3_window/``. This is research data only; L1 stays in the R2
+into ``data/r3_window/``. This is research data only; data layer stays in the R2
 store. Resumable per symbol-month.
 """
 

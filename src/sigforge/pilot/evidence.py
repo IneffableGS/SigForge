@@ -1,4 +1,4 @@
-"""P0: append-only pilot evidence namespace (physically isolated)."""
+"""Append-only pilot evidence namespace (physically isolated)."""
 
 from __future__ import annotations
 

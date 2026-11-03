@@ -1,4 +1,4 @@
-"""Spike audit: reuse the ``l1_acquisition`` chain on a collected window.
+"""Spike audit: reuse the ``book_ticker_acquisition`` chain on a collected window.
 
 The 7-day spike report is **engineering evidence only**: it never touches
 certification, promotion or live-trading paths. The report verdict fails
@@ -18,7 +18,7 @@ from typing import Any
 
 from sigforge.layer1_data.panel_symbols import PANEL_SYMBOLS
 from sigforge.layer1_data.sources.bookticker.manifest import load_day_manifest
-from sigforge.layer7_evolution.research.l1_acquisition import (
+from sigforge.layer7_evolution.research.book_ticker_acquisition import (
     coverage_audit,
     expected_daily_files,
     generate_probe_manifest,

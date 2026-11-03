@@ -80,7 +80,7 @@ sf analyze [SYMBOL] ...
 ```
 
 **功能描述：**
-- 问题：对单币跑 L1→L4 分析仪表盘，**不执行下单**
+- 问题：对单币跑分析管线仪表盘，**不执行下单**
 - 场景：盘前研判、推送飞书报告、调试 profile / tool_trace
 - 业务能力：AnalyzeService 全链路认知决策输出
 
@@ -147,7 +147,7 @@ sf watch [--symbols S1,S2] [--pick] [-t TF] [--push|--no-push] [--once] [--quiet
 | `--push` / `--no-push` | bool\|None | 否 | `None` | 默认跟随 `alerts.push_channel` |
 | `--once` | flag | 否 | False | 只扫一轮 |
 | `--quiet` | flag | 否 | False | 仅 summary |
-| `--trace` | flag | 否 | False | L1→L4 逐步日志 |
+| `--trace` | flag | 否 | False | 分析管线逐步日志 |
 | `--volume-ping-filter` | flag | 否 | False | 仅 volume_ping 命中 |
 | `--force` | flag | 否 | False | 忽略冷却/门禁 |
 | `--profile` | str | 否 | `None` | 默认 `alerts.watch_profile` |
@@ -320,7 +320,7 @@ sf trade [SYMBOL] [--paper|--testnet|--live] [--confirm] [--dry-run] [--json] [-
 | `--json` | flag | 否 | False | |
 | `--profile` | str | 否 | `live_credible` | |
 
-**功能：** L1→L4 后提交 TradeIntent 到 L5。  
+**功能：** 运行分析管线后提交 TradeIntent 到执行层。  
 **链：** `mode_from_args` → `build_app(..., with_execution=True)` → `TradeService.trade` → pipeline confirm/reject  
 **依赖：** `sigforge.db`；SignalBridge；testnet/live 需 API keys  
 **示例：**
@@ -379,7 +379,7 @@ sf forecast-walkforward [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars
 | `--paper` | flag | 否 | False | **handler 未使用** |
 | `--json` | flag | 否 | False | |
 
-**功能：** 历史 OHLCV 滚动评估 L2 预测准确率。  
+**功能：** 历史 OHLCV 滚动评估预测准确率。  
 **链：** `tradeable_snapshot` → `ForecastWalkForward.run`  
 **缺陷：** 调用 `_backtest_derivative_series`，但定义名为 `backtest_derivative_series` → extended feature 路径会 NameError（源码已确认）。  
 **示例：** `sf forecast-walkforward BTC/USDT --bars 200 --json`
@@ -488,10 +488,10 @@ sf replay-backtest [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [
 | `--step` | int | 否 | 10 | |
 | `--bars` | int | 否 | 200 | |
 | `--paper` | flag | 否 | False | **未使用** |
-| `--full` | flag | 否 | False | 含 L3 + scenario |
+| `--full` | flag | 否 | False | 含研究层 + 情景层 |
 | `--json` | flag | 否 | False | |
 
-**功能：** 历史滚动回放 L2+L4（不执行 L5）。  
+**功能：** 历史滚动回放预测+决策（不进入执行层）。  
 **示例：** `sf replay-backtest BTC/USDT --full --json`
 
 ---
@@ -512,8 +512,8 @@ sf pnl-backtest [SYMBOL] [--horizon N] [--min-bars N] [--step N] [--bars N] [--f
 | `--fee-bps` | float | 否 | 4.0 | |
 | `--slippage-bps` | float | 否 | 2.0 | |
 | `--capital` | float | 否 | 10000.0 | |
-| `--full` | flag | 否 | False | L3+scenario |
-| `--with-execution` | flag | 否 | False | L5 + FakeExchange |
+| `--full` | flag | 否 | False | 研究层 + 情景层 |
+| `--with-execution` | flag | 否 | False | 执行层风控 + FakeExchange |
 | `--paper` | flag | 否 | False | with-execution 时静态数据标志 |
 | `--json` | flag | 否 | False | |
 
@@ -599,7 +599,7 @@ sf factor leaderboard [--profile factor_research] [--horizon 4h] [--window 30d] 
 
 ---
 
-### D7. `factor portfolio-backtest`
+### `factor portfolio-backtest`
 
 ```bash
 sf factor portfolio-backtest [--profile universe_momentum] [--horizon 4h] [--window 30d] [--top N] [--turnover-bps 5.0] [-t TF] [--json]
@@ -611,7 +611,7 @@ sf factor portfolio-backtest [--profile universe_momentum] [--horizon 4h] [--win
 
 ---
 
-### D8. `factor rank`
+### `factor rank`
 
 ```bash
 sf factor rank [--profile NAME] [-t TF] [--top 30] [--limit N] [--with-daily] [--json]
@@ -875,7 +875,7 @@ sf admin outcomes [--paper] [--json]
 sf admin forecast-eval [--paper] [--auto-retrain] [--json]
 ```
 
-评估 pending L2 forecasts；可选自动重训。  
+评估 pending forecasts；可选自动重训。  
 **示例：** `sf admin forecast-eval --auto-retrain --json`
 
 ---
@@ -1004,13 +1004,13 @@ sf admin doctor [SYMBOL] [--env demo|mainnet] [--model-health] [--model-health-r
 |------|------|------|--------|------|
 | `symbol` | str | 否 | `BTC/USDT` | |
 | `--env` | choice | 否 | demo | connectivity 探测环境（testnet 已退役；默认 demo） |
-| `--model-health` | flag | 否 | False | L2 静态健康 |
+| `--model-health` | flag | 否 | False | 预测模型静态健康 |
 | `--model-health-runtime` | flag | 否 | False | 加载 Kronos/TimesFM（OOM 风险） |
 | `--model-health-embedding` | flag | 否 | False | embedding smoke |
 | `--news-feeds` | flag | 否 | False | RSS 探测 |
 | `--market-data` | flag | 否 | False | mainnet OHLCV |
 | `--secrets` | flag | 否 | False | 密钥填充状态（不打印值） |
-| `--layer-health` | flag | 否 | False | L1–L6 静态层 |
+| `--layer-health` | flag | 否 | False | 各层静态健康 |
 | `--json` | flag | 否 | False | |
 
 **示例：** `sf admin doctor --secrets --market-data --json`
@@ -1143,9 +1143,9 @@ sf admin santiment-sync [--slug bitcoin] [--json]
 
 | 命令 | 完整调用 | 功能 | Windows | Unix |
 |------|----------|------|---------|------|
-| status | `sf status` | Gate/bridge/进度检查清单 | `scripts/sf.ps1` → `p0_status.ps1` | fill-ingest + alpha-report 或 ps1 |
+| status | `sf status` | Gate/bridge/进度检查清单 | `scripts/sf.ps1` → `testnet_stack_status.ps1` | fill-ingest + alpha-report 或 ps1 |
 | serve | `sf serve [...]` | 启 Web UI | ps1 / 透传 | 透传 `sf serve` |
-| start | `sf start` | serve + FT testnet | `p0_start.ps1` | 打印提示 exit 1 |
+| start | `sf start` | serve + FT testnet | `testnet_stack_start.ps1` | 打印提示 exit 1 |
 | stop | `sf stop` | 停 8000 + FT | ps1 | Windows-only 提示 |
 | ingest | `sf ingest` | fill-ingest | → `admin fill-ingest` | 同左 |
 | daily | `sf daily` | daily-alpha | → `admin daily-alpha` | 同左 |
@@ -1216,9 +1216,9 @@ sf admin santiment-sync [--slug bitcoin] [--json]
 └─────────┬─────────┘
           ▼
 ┌───────────────────┐
-│  Domain Layers    │  L1 Data → L2 Forecast/Factor →
-│                   │  L3 Research → L4 Decision →
-│                   │  L5 Execution → L7 Evolution
+│  Domain Layers    │  数据层 → 预测/因子层 →
+│                   │  研究层 → 决策层 →
+│                   │  执行层 → 进化层
 └─────────┬─────────┘
           ▼
 ┌───────────────────┐
@@ -1334,14 +1334,14 @@ sf
 
 | 命令 | 功能领域 | 核心能力 | 使用频率（推断） | 状态 |
 |------|----------|----------|------------------|------|
-| analyze | 分析 | L1–L4 决策仪表盘 | 高 | 主命令 |
+| analyze | 分析 | 分析管线决策仪表盘 | 高 | 主命令 |
 | watch | 告警 | 开仓提醒守护 | 高 | 主命令 |
 | serve | 运维/UI | Web API + 后台 watch | 高 | 主命令 |
-| trade | 交易 | Intent → L5 | 高 | 主命令 |
+| trade | 交易 | Intent → 执行层 | 高 | 主命令 |
 | trade-confirm | 交易 | HITL 确认 | 中 | 主命令 |
 | positions | 交易 | 持仓/待确认 | 中 | 主命令 |
 | forecast-train* | 预测训练 | ml-direction 训练/评估 | 中 | 主命令 |
-| replay/pnl-backtest | 回测 | L2–L4(L5) 回放 | 中 | 主命令 |
+| replay/pnl-backtest | 回测 | 预测→决策（可选执行层）回放 | 中 | 主命令 |
 | factor.* | 因子研究 | 计算/IC/挖掘 | 中–高 | 主命令组 |
 | scan | 选币扫描 | 因子+深分析+FT | 高 | 主命令 |
 | universe.* | 标的宇宙 | list/refresh/stats | 中 | 主命令组 |
@@ -1431,7 +1431,7 @@ sf
 ### 4.8 非 argparse、但用户可触达
 
 - `scripts/daily_factor_pipeline.{ps1,sh}`：编排已有命令，不新增入口名。
-- `scripts/p0_*.ps1`：本地 P0 运维。
+- `scripts/p0_*.ps1`：本地 testnet 运维脚本（文件名前缀为历史遗留，已注册为计划任务，暂不改名）。
 - FastAPI `uvicorn sigforge.api.app:app`：API 入口，非本 CLI 树，但与 `serve` 同源。
 
 ---

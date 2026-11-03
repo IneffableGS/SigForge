@@ -1,4 +1,4 @@
-"""Wave L Phase 1 - Closed-Loop Outcome -> Learning assessment core.
+"""Closed-loop Outcome -> Learning assessment core.
 
 Read-only assembly of attribution + validation + health + decay into per-alpha
 learning assessments. Reuses G4 attribution, G1 trace resolver, H2 health, H3

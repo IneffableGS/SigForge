@@ -40,7 +40,7 @@ cd frontend; npm install; npm run dev     # 前端 :3000，/api 代理到 :8000
 
 后端设置了 `SIGFORGE_API_KEY` 时，把同一个 key 写入 `frontend/.env.local` 的
 `VITE_SIGFORGE_API_KEY`（参考 `frontend/.env.example`）。`/api/*` 的读请求公开，写操作（kill switch、
-D7 签发/撤销等）必须带 key。Vite 会把这个值编进前端包，只适合本机单用户部署。
+生产执行授权签发/撤销等）必须带 key。Vite 会把这个值编进前端包，只适合本机单用户部署。
 
 `config/sigforge.yaml` → `alerts.scan_mode: lite|full`：`lite` 先用 MA20+RSI 预筛再跑完整 analyze，节省 API 调用。
 
@@ -49,20 +49,20 @@ D7 签发/撤销等）必须带 key。Vite 会把这个值编进前端包，只�
 ```powershell
 sf ask "BTC funding 怎样"   # 轻量只读摘要（不跑满血 L2–L4，不交易）
 sf news BTC/USDT             # 按币实时搜网（Gemini grounding；需 GOOGLE_API_KEY）
-sf analyze BTC/USDT              # 决策仪表盘（L1→L4，含 RSS 新闻权重，不执行）
-sf forecast-walkforward BTC/USDT # L2 预测历史滚动评估
-sf trade BTC/USDT --confirm      # 分析 + L5 门控执行
+sf analyze BTC/USDT              # 决策仪表盘（分析管线：数据→预测→研究→决策，含 RSS 新闻权重，不执行）
+sf forecast-walkforward BTC/USDT # 预测层历史滚动评估
+sf trade BTC/USDT --confirm      # 分析 + 执行层门控执行
 ```
 
 `ask` vs `analyze --brief` vs `brief`：`ask` 省算力只读；`analyze --brief` 仍满血分析只压缩输出；`brief` 多币简报。
 
 `news` 与 analyze 内新闻分离：analyze 用 RSS/`news_digest` 进 sentiment 权重；`sf news` 才调 Gemini grounding。安装：`pip install -e ".[news-search]"`。
 
-终端人类模式下 `analyze`/`trade` 会打印 L1→L4 阶段进度；`--json` 时进度走 stderr。`trade` 在 TTY 且非 `--confirm`/非 auto_confirm 时可交互 `y/N`（权威仍是 L5 `approval_id`）。Web `/ui` 以看图与 Alpha 面板为主。
+终端人类模式下 `analyze`/`trade` 会打印分析管线各阶段进度；`--json` 时进度走 stderr。`trade` 在 TTY 且非 `--confirm`/非 auto_confirm 时可交互 `y/N`（权威仍是 L5 `approval_id`）。Web `/ui` 以看图与 Alpha 面板为主。
 
 实验性 YAML DAG 双轨（不替代 `analyze`/`trade`）：`sf workflow list|validate|run`，默认图 `config/workflows/analyze.yaml`；`run --dry-run` 只校验拓扑。`sf workflow compare analyze --symbol BTC/USDT` 共享 snapshot 后对照决策段与 analyze 关键字段（容差内 match 则 exit 0）。`bridge_paper` 仅 shadow/paper，禁止 live。
 
-L3 插件由 `config/sigforge.yaml` 的 `research.plugins` 控制（默认 `hybrid`）。示范：`sf admin news-digest BTC/USDT`。
+研究层插件由 `config/sigforge.yaml` 的 `research.plugins` 控制（默认 `hybrid`）。示范：`sf admin news-digest BTC/USDT`。
 
 ## Alpha OS & Live Execution
 
@@ -110,11 +110,11 @@ sf admin freqtrade-start --testnet # 打印 FT 启动命令
 sf admin freqtrade-export BTC/USDT # 导出单次信号 JSON（调试）
 ```
 
-**紧急 native fallback：** 当 `execution.backend=freqtrade` 且 FT 心跳超时、信号积压或 15 分钟内连续失败时，L5 自动切到 native CCXT 执行。默认 `native_fallback.allow_open=false`，**仅允许平仓类 intent**（close / stop_loss / take_profit 等），新开仓会被拒绝并写入 audit。详见 `config/sigforge.yaml` → `execution.native_fallback`。
+**紧急 native fallback：** 当 `execution.backend=freqtrade` 且 FT 心跳超时、信号积压或 15 分钟内连续失败时，执行层自动切到 native CCXT 执行。默认 `native_fallback.allow_open=false`，**仅允许平仓类 intent**（close / stop_loss / take_profit 等），新开仓会被拒绝并写入 audit。详见 `config/sigforge.yaml` → `execution.native_fallback`。
 
 Freqtrade 集成细节：`docs/freqtrade/setup.md`  
-P0 testnet 运营 runbook（cron / 验收清单）：`docs/ops/p0-live-alpha-runbook.md`  
-L1 crypto 数据源 / degraded（Coinglass · ETF · CryptoQuant）：`docs/ops/l1-crypto-data-providers.md`
+testnet 运营 runbook（cron / 验收清单）：`docs/ops/live-alpha-runbook.md`  
+数据层 crypto 数据源 / degraded（Coinglass · ETF · CryptoQuant）：`docs/ops/l1-crypto-data-providers.md`
 
 ## Prediction Engine（L2）
 
@@ -140,7 +140,7 @@ sf admin doctor --model-health-runtime            # Kronos/TimesFM 真推理探�
 # 历史回放
 sf replay-backtest BTC/USDT --full
 sf pnl-backtest BTC/USDT
-sf pnl-backtest BTC/USDT --with-execution   # 含 L5 风控 + FakeExchange
+sf pnl-backtest BTC/USDT --with-execution   # 含执行层风控 + FakeExchange
 
 # 定时重训（单次 tick 或阻塞循环）
 sf admin forecast-retrain-scheduler BTC/USDT --once
@@ -157,7 +157,7 @@ sf admin forecast-retrain-scheduler BTC/USDT --once
 ```powershell
 pip install -e ".[news]"    # feedparser
 sf admin doctor --news-feeds
-sf analyze BTC/USDT  # L2/L3 将使用真实标题
+sf analyze BTC/USDT  # 预测层/研究层将使用真实标题
 ```
 
 HTTP API 扩展：`POST /forecast/train` · `POST /forecast/walkforward` · `GET /forecast/quality` · `POST /forecast/retrain` · `POST /ledger/sync`
@@ -302,7 +302,7 @@ memory:
   chroma_path: sigforge_chroma
 
 evolution:
-  schools_enabled: false   # true → L4 技术分析师切换为 Livermore 学派
+  schools_enabled: false   # true → 决策层技术分析师切换为 Livermore 学派
 
 alpha:
   enabled: true
@@ -320,10 +320,12 @@ execution:
 
 ## Architecture
 
+层的中文名、包名与命名规则见 `docs/architecture/naming-conventions.md`。
+
 ```
-L1 Data → L2 Forecast (左脑, Regime Router) → L3 Research → L4 Council → L5 Execution
-              ↑ L3.5 Scenario (MiroFish-lite)
-         Feature Store · L6 Chroma Memory · L7 Evolution / Retrain
+数据层 → 预测层 (Regime Router) → 研究层 → 决策层（决策委员会）→ 执行层
+                     ↑ 情景层 (MiroFish-lite)
+         Feature Store · 记忆层 (Chroma) · 进化层 (Evolution / Retrain)
 ```
 
 详见 `docs/superpowers/specs/2026-06-22-sigforge-strategy-v2.md`。

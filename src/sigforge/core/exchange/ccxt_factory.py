@@ -127,7 +127,7 @@ def create_market_data_exchange(
     testnet: bool = False,
     market_type: MarketType = "future",
 ) -> Any:
-    """Public ccxt client for universe / L1 market discovery (mainnet by default)."""
+    """Public ccxt client for universe / data layer market discovery (mainnet by default)."""
     import ccxt
 
     exchange_id = exchange_id.lower()
@@ -153,7 +153,7 @@ def create_binance_exchange(
     testnet: bool = True,
     market_type: MarketType = "spot",
 ) -> Any:
-    """Shared ccxt Binance client for L1 data sources and L5 execution."""
+    """Shared ccxt Binance client for data layer data sources and execution."""
     import ccxt
 
     exchange = ccxt.binance(
@@ -177,7 +177,7 @@ def create_execution_exchange(
     market_type: MarketType = "spot",
     environment: Any = None,
 ) -> Any:
-    """Create ccxt client for L5 execution (binance, okx)."""
+    """Create ccxt client for execution (binance, okx)."""
     import ccxt
 
     exchange_id = exchange_id.lower()

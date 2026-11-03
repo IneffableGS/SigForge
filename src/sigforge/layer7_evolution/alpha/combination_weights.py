@@ -1,4 +1,4 @@
-"""Wave M Phase 3 - Regime / Weight wiring for Multi-Alpha Combination.
+"""Regime / Weight wiring for Multi-Alpha Combination.
 
 Weight priority: explicit > regime routing (``route_alpha_by_regime``) > safe
 equal default. Fail-closed: invalid explicit weights are reported as

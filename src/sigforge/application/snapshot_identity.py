@@ -1,4 +1,4 @@
-"""T6-R — decision-time snapshot input identity (deterministic, canonical).
+"""Decision-time snapshot input identity (deterministic, canonical; truth invariant T6).
 
 ``snapshot_input_hash`` hashes the semantic decision inputs actually consumed
 at decision creation (symbol/timeframe/market snapshot payloads). Runtime-only

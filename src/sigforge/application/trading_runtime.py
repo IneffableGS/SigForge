@@ -1,4 +1,4 @@
-"""Trading runtime startup state machine + recovery orchestration (WP-08B).
+"""Trading runtime startup state machine + recovery orchestration.
 
 State model (derived from the persisted Execution Truth snapshot; there is no
 second source of truth):
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 def should_run_risk_halting(sf: Any) -> bool:
-    """True when the trading runtime owns the Risk Rule Engine wiring (Task 2)."""
+    """True when the trading runtime owns the Risk Rule Engine wiring."""
 
     settings = getattr(sf, "settings", None)
     if settings is None or getattr(settings, "profile_role", "") != "trading":
@@ -181,7 +181,7 @@ async def ensure_live_startup_truth_and_risk(sf: Any) -> None:
 
 
 async def ensure_live_venue_readiness(sf: Any) -> dict:
-    """B3: layered MAINNET venue readiness before any live trading.
+    """Layered MAINNET venue readiness before any live trading.
 
     Requires three consecutive full rounds of public exchangeInfo + read-only
     authenticated account + position-mode/position-risk probes. On success the
@@ -228,7 +228,7 @@ async def run_periodic_risk_halting(
     registry: Any = None,
     task_name: str = "periodic_risk_halting",
 ) -> None:
-    """Periodic Risk Rule Engine loop (Task 2). Never blocks startup; a single
+    """Periodic Risk Rule Engine loop. Never blocks startup; a single
     failed check never terminates the loop; cancellable via task.cancel()."""
 
     if interval_sec is None:

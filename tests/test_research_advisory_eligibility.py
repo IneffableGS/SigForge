@@ -1,4 +1,4 @@
-"""Task 3: advisory eligibility (empty source set) + paper-only defaults."""
+"""Advisory eligibility (empty source set) + paper-only defaults."""
 
 from __future__ import annotations
 

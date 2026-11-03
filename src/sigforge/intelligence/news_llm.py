@@ -19,7 +19,7 @@ class NewsLLMScore:
 
 
 class NewsLLMScorer:
-    """FinGPT-style headline scoring for L2 — OpenAI JSON when configured, else None."""
+    """FinGPT-style headline scoring for forecast layer — OpenAI JSON when configured, else None."""
 
     def __init__(
         self,

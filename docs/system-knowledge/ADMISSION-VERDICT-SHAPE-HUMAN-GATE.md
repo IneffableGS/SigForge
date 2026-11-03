@@ -5,16 +5,16 @@
 
 ## 1. Current Facts
 
-- `ResearchDataAdmission` contract: `contracts/l1_eligibility.py:77` (dataset_ref,
+- `ResearchDataAdmission` contract: `contracts/research_eligibility.py:77` (dataset_ref,
   requirement_id, verdict, dataset_truth, replay_manifest_ref?, evidence_refs,
   produced_at, producer_identity; cross-consistency validators).
-- Machine producer EXISTS: `application/l1_eligibility.py`
+- Machine producer EXISTS: `application/research_eligibility.py`
   (`evaluate_eligibility` + `produce_admission`; pure, fail-closed, side-effect free).
 - Canonical consumer EXISTS: `validate_canonical_entry` (called only by
   `build_canonical_research_run`); checks admitted + requirement match + unit ref.
 - No production callers of the producer (callers = tests only). VS-02B/Slice A
   use the non-canonical builder (labeled TEMPORARY).
-- Requirement owner: Research Unit at LOCK (`l1_research_requirement.py`;
+- Requirement owner: Research Unit at LOCK (`research_data_requirement.py`;
   no global rule; Q-03: LOCK without requirement → INELIGIBLE, never default).
 - Admission has NO human-approver/expiry/scope fields (by contract).
 
@@ -60,7 +60,7 @@ No ranking given (per spec).
 ## 5. Proposed Verdict Shape (candidate for approval)
 
 Admission means: machine verdict that THIS dataset truth satisfies THAT unit
-requirement, bound as one object for L2 consumption.
+requirement, bound as one object for research-unit (L2) consumption.
 Admission does NOT mean: data is profitable, claimable, certifiable, authorized
 for execution, or human-approved per run.
 Admission may be produced only when: DatasetTruth references exist + a declared
@@ -72,7 +72,7 @@ Admission does not authorize: research validity, qualification, production, exec
 ## 6. Explicit Non-Decisions
 
 210 / 10 symbols / Claim / Qualification / Candidate / Certification /
-Production Authority / D7 / REAL_TRADING_ELIGIBLE: UNDECIDED here (no evidence
+Production Authority / production execution authorization (D7) / REAL_TRADING_ELIGIBLE: UNDECIDED here (no evidence
 they belong in admission; escalation audit items 5-9 PASS).
 
 ## 7. Human Decision Questions (max 5, closable)

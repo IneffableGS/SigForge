@@ -1,4 +1,4 @@
-"""T3-A — Storage lifecycle registry + capacity observability (ADR-0515/T3).
+"""Storage lifecycle registry + capacity observability (ADR-0515 / T3).
 
 Non-Frozen SQLite store governance:
   - classify stores (UNBOUNDED_APPEND / BOUNDED_CACHE / EXECUTION_TRUTH /

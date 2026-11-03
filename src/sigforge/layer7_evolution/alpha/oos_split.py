@@ -1,4 +1,4 @@
-"""OOS window splitting + research freeze (ADR-0514 / EP1 Phase 11 I3).
+"""OOS window splitting + research freeze (ADR-0514).
 
 OOS windows are RE-DERIVED from the claim's research-freeze data_cutoff and
 the evidence timestamps only (HG-2). The legacy OOS label field is never

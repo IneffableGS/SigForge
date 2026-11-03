@@ -1,4 +1,4 @@
-"""SigForge admin ? freqtrade / execution-bridge admin commands (D021 behavior-neutral split)."""
+"""SigForge admin ? freqtrade / execution-bridge admin commands."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 
 
 def analysis_app(*args, **kwargs):
-    """Delegate to ``sigforge.cli.admin.analysis_app`` at call time (D021)."""
+    """Delegate to ``sigforge.cli.admin.analysis_app`` at call time."""
     from sigforge.cli import admin as _admin
 
     return _admin.analysis_app(*args, **kwargs)

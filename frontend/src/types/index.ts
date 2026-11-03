@@ -270,8 +270,8 @@ export * from '../server/contracts/governance.js';
 export * from '../server/contracts/simulation.js';
 export * from '../server/contracts/modelRegistry.js';
 export * from '../server/contracts/baseline.js';
-export * from '../server/contracts/researchP1.js';
+export * from '../server/contracts/researchCredibility.js';
 export * from '../server/contracts/economicLedger.js';
-export * from '../server/contracts/lifecycleP3.js';
-export * from '../server/contracts/infraP4.js';
+export * from '../server/contracts/strategyLifecycle.js';
+export * from '../server/contracts/computeInfra.js';
 

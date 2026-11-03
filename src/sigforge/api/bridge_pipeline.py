@@ -2,14 +2,14 @@
 
 Serves ``/api/decision/pipeline/analyze`` and ``/api/decision/pipeline/analyze-all``
 with the field names the master frontend reads (``DecisionPipelineService``
-output), backed by the real ``AnalyzeService`` L1-L4 analysis.
+output), backed by the real ``AnalyzeService`` analysis pipeline.
 
 Safety properties:
 
 * Read-only advisory output. ``AnalyzeService.analyze`` is always called with
   ``publish_trade_intent=False``; no TradeIntent is published or persisted and
   no order is placed. ``executionIntent`` is an advisory sizing preview of the
-  council's (unpublished) L4 intent, never an order.
+  decision council's (unpublished) intent, never an order.
 * No fabricated numbers. ``grossEdgeBps`` is only reported when the analysis
   carries a real expected edge (``decision_provenance.expected_edge_bps``);
   otherwise it is ``null`` (master's heuristic edge is deliberately not ported).
@@ -539,7 +539,7 @@ def _execution_intent(
         "advisory": True,
         "published": False,
         "reason": (
-            f"Advisory sizing preview of the unpublished L4 council intent ({intent_type}); "
+            f"Advisory sizing preview of the unpublished decision-council intent ({intent_type}); "
             "not published, not an order. Venue step/tick filters not applied."
         ),
     }
@@ -685,7 +685,7 @@ async def _analyze_one(
 @router.get("/decision/pipeline/analyze")
 @router.post("/decision/pipeline/analyze")
 async def bridge_decision_pipeline_analyze(request: Request) -> Any:
-    """Run the real L1-L4 analysis for one symbol (advisory, no TradeIntent)."""
+    """Run the real analysis pipeline for one symbol (advisory, no TradeIntent)."""
 
     from sigforge.application.factory import AnalyzeService
 
@@ -761,7 +761,7 @@ async def run_universe_scan(
     budget: float,
     on_progress: Callable[[dict], None] | None = None,
 ) -> dict[str, Any]:
-    """Universe L1-L4 scan: bounded concurrency, per-symbol errors, time budget.
+    """Universe analysis scan: bounded concurrency, per-symbol errors, time budget.
 
     Single-flight per process (``_SCAN_STATE``): raises ``ScanInProgress`` when a
     scan is already running and ``UniverseUnavailable`` when the universe listing
@@ -884,7 +884,7 @@ def parse_scan_params(params: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("/decision/pipeline/analyze-all")
 async def bridge_decision_pipeline_analyze_all(request: Request) -> Any:
-    """Universe L1-L4 scan: bounded concurrency, per-symbol errors, time budget."""
+    """Universe analysis scan: bounded concurrency, per-symbol errors, time budget."""
 
     try:
         parsed = parse_scan_params(await _request_params(request))

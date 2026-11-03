@@ -1,4 +1,4 @@
-"""Task 8: spike audit reuses the l1_acquisition chain end-to-end."""
+"""Spike audit reuses the book_ticker_acquisition chain end-to-end."""
 
 from __future__ import annotations
 

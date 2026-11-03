@@ -1,4 +1,4 @@
-"""StrategyPort — strategy emits TradeIntent only (WP-09).
+"""StrategyPort — strategy emits TradeIntent only.
 
 Implementations must not depend on OMS, Exchange adapters, or Repository writers.
 Freqtrade is excluded from the MVP StrategyPort surface.
@@ -7,7 +7,7 @@ Status (2026-08-07): EXPERIMENTAL / BACKTEST TRACK. The only consumer is
 BacktestSpineRunner (backtest-only), gated by ``execution.strategy_port_v0``
 (default OFF in all shipped configs). Production execution does NOT route
 through StrategyPort: the production path is
-L4 DecisionOrchestrator -> TradeIntent -> pipeline.propose.
+decision layer DecisionOrchestrator -> TradeIntent -> pipeline.propose.
 """
 
 from __future__ import annotations

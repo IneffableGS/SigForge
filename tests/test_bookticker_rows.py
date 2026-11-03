@@ -1,4 +1,4 @@
-"""Task 1: WS bookTicker payload -> Tardis-compatible CSV row mapping."""
+"""WS bookTicker payload -> Tardis-compatible CSV row mapping."""
 
 from __future__ import annotations
 

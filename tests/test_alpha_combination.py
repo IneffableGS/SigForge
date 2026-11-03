@@ -2,7 +2,7 @@
 
 Combines multiple resolver-eligible alpha signals into an advisory
 AlphaCombination. NEVER derives or produces ``expected_edge_bps``; no
-AlphaGate / L5 / portfolio / registry / ledger / persistence.
+AlphaGate / execution layer / portfolio / registry / ledger / persistence.
 """
 
 from __future__ import annotations

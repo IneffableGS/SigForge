@@ -1,4 +1,4 @@
-"""Exploratory L2 skill scan on the universe v2 bars (OI-11 planning; not governed evidence).
+"""Exploratory forecast layer skill scan on the universe v2 bars (OI-11 planning; not governed evidence).
 
 Two questions, both point-in-time on fully closed bars:
 
@@ -25,7 +25,7 @@ from pathlib import Path
 import numpy as np
 from scipy.stats import spearmanr
 
-from sigforge.layer2_factor.v2_panels import OHLCV_DB, PANEL_DIR, panel_db_path
+from sigforge.layer2_factor.universe_factor_panels import OHLCV_DB, PANEL_DIR, panel_db_path
 
 
 def realized_vol_scan(closes: list[float], window: int = 24) -> dict:

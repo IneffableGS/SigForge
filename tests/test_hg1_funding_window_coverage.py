@@ -1,4 +1,4 @@
-"""HG-1 funding window x venue-resolution coverage (B2).
+"""HG-1 funding window x venue-resolution coverage.
 
 The runner declares the funding window from the two reconciled legs (HG11-2 policy:
 half-open ``[entry, exit)``).  The venue income endpoint answers at 1 ms resolution and the

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Daily alpha-report + JSON snapshot + Feishu
+set -euo pipefail
+cd "$(dirname "$0")/.."
+stamp="$(date +%Y-%m-%d)"
+mkdir -p data/ops
+
+echo "[daily] alpha-report"
+sf admin alpha-report
+
+echo "[daily] alpha-report json snapshot"
+sf admin alpha-report --json > "data/ops/alpha-report-${stamp}.json"
+
+echo "[daily] feishu sample progress"
+sf admin alpha-report --push-feishu
+
+echo "done."

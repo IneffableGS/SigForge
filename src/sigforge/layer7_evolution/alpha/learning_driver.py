@@ -1,4 +1,4 @@
-"""Wave L Phase 3 - Loop Driver Wiring + H4 human consumption entry.
+"""Learning loop driver wiring + human consumption entry.
 
 Controlled on-demand/scheduled invocation of the learning loop
 (``run_learning_loop_triggers``) with fail-closed enable + throttle guard, and
@@ -144,7 +144,7 @@ def run_production_learning_driver(
     force: bool = False,
     now: str | None = None,
 ) -> DriverRunResult:
-    """Wave N P4: production driver over a profile data_dir (reuse Wave L)."""
+    """Production driver over a profile data_dir (reuse Wave L)."""
     from sigforge.layer7_evolution.alpha.lifecycle_governance.registry import (
         AlphaLifecycleRegistry,
     )
@@ -172,7 +172,7 @@ def list_h4_action_items(
     *,
     data_dir: str | Path,
 ) -> tuple[dict[str, Any], ...]:
-    """Wave N P4: read-only H4 action items from advisory trigger records."""
+    """Read-only H4 action items from advisory trigger records."""
     from sigforge.layer7_evolution.ledger import EvaluationLedger
 
     data_dir = Path(data_dir)

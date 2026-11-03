@@ -1,4 +1,4 @@
-"""Sprint 18: joint model validation evidence closure (multi-horizon envelopes)."""
+"""Joint model validation evidence closure (multi-horizon envelopes)."""
 
 from __future__ import annotations
 

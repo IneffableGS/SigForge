@@ -1,4 +1,4 @@
-"""Realtime Binance Futures trades (aggTrade) feed (Sprint 3C)."""
+"""Realtime Binance Futures trades (aggTrade) feed."""
 
 from sigforge.layer1_data.sources.trades.binance_ws import (
     TradeTick,

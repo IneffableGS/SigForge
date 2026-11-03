@@ -1,4 +1,4 @@
-"""Tests for `sf alpha claim` CLI (ADR-0514 / EP1 Phase 11 I6)."""
+"""Tests for `sf alpha claim` CLI (ADR-0514)."""
 
 from __future__ import annotations
 

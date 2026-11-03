@@ -28,7 +28,7 @@ async def _fetch_asset_ctx(symbol: str) -> dict:
 
 
 class HyperliquidFundingSource:
-    """Funding rate via Hyperliquid public info API (HA Arena L4 source)."""
+    """Funding rate via Hyperliquid public info API (HA Arena decision layer source)."""
 
     source_id = "hyperliquid_funding"
     data_kind = DataKind.FUNDING
@@ -45,7 +45,7 @@ class HyperliquidFundingSource:
 
 
 class HyperliquidOpenInterestSource:
-    """Open interest via Hyperliquid public info API (HA Arena L4 source)."""
+    """Open interest via Hyperliquid public info API (HA Arena decision layer source)."""
 
     source_id = "hyperliquid_open_interest"
     data_kind = DataKind.OPEN_INTEREST

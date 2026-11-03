@@ -1,4 +1,4 @@
-"""LEGACY regime engine (AR-01 Stage 4): ENGINE_FROZEN.
+"""LEGACY regime engine: ENGINE_FROZEN.
 
 Compatibility / historical-evidence surface only. NOT a production authority:
 production regime truth is RegimeEngineV3 (single canonical source). This
@@ -81,7 +81,7 @@ class RegimeEngineV2:
         meta = snapshot.metadata or {}
         news = meta.get("news_intelligence")
         urgency = news.get("urgency") if news else None
-        # P1-B: fail-closed ONLY when the news pipeline is actually attached
+        # Fail-closed ONLY when the news pipeline is actually attached
         # and reports no news (or the source explicitly failed/placeholder).
         # Offline bars-only labeling (no news_intelligence attached) keeps the
         # legacy market-structure semantics.

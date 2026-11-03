@@ -1,4 +1,4 @@
-"""Wave E — T2 Frozen enforcement: pipeline I6 gates + real authority (ADR-0515)."""
+"""T2 Frozen enforcement: pipeline I6 gates + real authority (ADR-0515)."""
 
 from __future__ import annotations
 

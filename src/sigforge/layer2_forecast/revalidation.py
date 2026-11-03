@@ -1,4 +1,4 @@
-"""Sprint 21: model health / revalidation loop (read-only audit loop).
+"""Model health / revalidation loop (read-only audit loop).
 
 Produces revalidation status / due recommendations from lifecycle state and
 health checks. Never writes, never suspends, never revalidates - it only

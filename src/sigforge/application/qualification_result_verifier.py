@@ -609,7 +609,7 @@ def verify_replication_artifact(
 
 
 # ---------------------------------------------------------------------------
-# M1 — criterion verifier ownership registry (DEC-VS02M / DEC-VS02L, M1)
+# Criterion verifier ownership registry (DEC-VS02M / DEC-VS02L)
 #
 # An in-code descriptor map answering "which verifier owns this criterion".
 # It is NOT serialized, carries no fingerprint, mints no identity and adds no
@@ -660,7 +660,7 @@ def criterion_verifier_for(criterion: str) -> CriterionVerifierDescriptor | None
 
 
 # ---------------------------------------------------------------------------
-# M2 — criterion verification record persistence (DEC-VS02M / DEC-VS02L, M2)
+# Criterion verification record persistence (DEC-VS02M / DEC-VS02L)
 #
 # The record produced by a criterion verifier is persisted as a plain JSON
 # document (the record itself, unchanged) and read back only when its

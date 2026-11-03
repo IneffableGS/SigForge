@@ -1,4 +1,4 @@
-"""Copilot engine (P3): a confirmation-gated JSON tool loop over a plain chat client.
+"""Copilot engine: a confirmation-gated JSON tool loop over a plain chat client.
 
 * ``READONLY`` tools run directly.
 * ``DRAFT_WRITE`` tools pause the session (``awaiting_confirmation``) until a

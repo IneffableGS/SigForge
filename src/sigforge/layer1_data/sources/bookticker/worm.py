@@ -1,6 +1,6 @@
 """WORM (append-only) per-symbol per-UTC-day raw + normalized writers.
 
-Layout (matches the Tardis-compatible tree expected by ``l1_acquisition``):
+Layout (matches the Tardis-compatible tree expected by ``book_ticker_acquisition``):
 
 - ``{root}/raw/{YYYY-MM-DD}/{SYMBOL}.jsonl.gz`` — authoritative raw events
 - ``{root}/binance-futures/book_ticker/{SYMBOL}/{SYMBOL}-{YYYY-MM-DD}.csv.gz``

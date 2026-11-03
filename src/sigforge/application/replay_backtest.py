@@ -29,7 +29,7 @@ class ReplayBacktestResult:
 
 
 class ReplayBacktestService:
-    """Walk historical bars through L2+L4 (no L5 execution)."""
+    """Walk historical bars through forecast-to-decision layers (no execution)."""
 
     def __init__(
         self,

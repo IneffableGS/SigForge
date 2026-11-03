@@ -74,12 +74,12 @@ jobs:
       - name: Live MVP hard-gate T0+T1+T3
         run: |
           pytest \
-            tests/integration/test_wp_g01b_golden_chain.py \
+            tests/integration/test_paper_event_golden_chain.py \
             tests/integration/test_pew_exit_smoke.py \
             tests/test_pew0_intent_wiring.py \
             tests/test_pew1_outcome_wiring.py \
             tests/test_live_mvp_flags_default_off.py \
-            tests/integration/test_wp_it1_reject_paths.py \
+            tests/integration/test_reject_paths_auditable.py \
             tests/test_mode_runtime.py \
             tests/test_risk_guard_kill_switch.py \
             tests/test_approval_policy_matrix.py \

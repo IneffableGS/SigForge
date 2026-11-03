@@ -59,7 +59,7 @@ class SpreadProvider(Protocol):
 
 
 class UnknownSpreadProvider:
-    """Default: no L1 data -> UNKNOWN (never 0, never proxy)."""
+    """Default: no data layer data -> UNKNOWN (never 0, never proxy)."""
 
     def spread_bps(self, *, symbol: str, ts_ms: int) -> Decimal | None:
         return None

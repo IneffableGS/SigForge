@@ -1,4 +1,4 @@
-"""Copilot skills: loader, step markers and the read_skill tool (P3 Task 5)."""
+"""Copilot skills: loader, step markers and the read_skill tool."""
 from __future__ import annotations
 
 import json

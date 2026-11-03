@@ -1,4 +1,4 @@
-"""B1-I8: machine pre-screen G1-G4 + queue invariant + approve double-insurance."""
+"""Machine pre-screen G1-G4 + queue invariant + approve double-insurance."""
 from __future__ import annotations
 
 from collections import Counter
@@ -237,7 +237,7 @@ class TestReasonCodeAggregation:
         assert reasons["DEATH_COLLISION_UNEXPLAINED"] == 1
         assert reasons["DEDUP_STRUCTURAL"] == 1
         assert reasons["DEDUP_LINEAGE"] == 1
-        # d-l2-1 is a legitimate EXTENDS_PRIOR survivor; d-l2-2 is its L2 dup.
+        # d-l2-1 is a legitimate EXTENDS_PRIOR survivor; d-l2-2 is its forecast layer dup.
         assert [d.draft_id for d in result.survivors] == ["d-live-1", "d-l2-1"]
 
 

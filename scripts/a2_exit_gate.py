@@ -1,6 +1,6 @@
 """A2 Exit Gate — full Research -> Validation -> Memory -> Allocation cycle run.
 
-Runs a complete two-cycle A2 loop through the real code paths (M0-M5):
+Runs a complete two-cycle A2 loop through the real code paths:
 
   Cycle 1: HypothesisRegistry -> IC scorecard -> ValidationSpec -> Gate verdict
            -> Lifecycle Ledger + EvaluationLedger evidence -> Alpha Memory.

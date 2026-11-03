@@ -58,7 +58,7 @@ from sigforge.application.benchmark_truth import (
     execution_slippage_bps,
 )
 from sigforge.contracts.canonical_serialization import canonical_timestamp
-from sigforge.contracts.l1_clock_semantics import (
+from sigforge.contracts.data_clock_semantics import (
     ARRIVAL_BBO_CLOCK_SEMANTICS_DECLARATION,
 )
 

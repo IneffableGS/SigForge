@@ -1,4 +1,4 @@
-"""OI-13: the L4 orchestrator reaches the layer7 alpha runtime only through injected hooks."""
+"""OI-13: the decision layer orchestrator reaches the layer7 alpha runtime only through injected hooks."""
 
 import ast
 from pathlib import Path

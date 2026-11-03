@@ -1,4 +1,4 @@
-"""B3-I2: experimenter single-round orchestration (ADR-B3 v0.3 BE-1 / BE-5 / B3-E1)."""
+"""Experimenter single-round orchestration (ADR-B3 v0.3 BE-1 / BE-5 / B3-E1)."""
 from __future__ import annotations
 
 import inspect
@@ -180,7 +180,7 @@ class TestRoundFullCycle:
         finally:
             lifecycle.close()
 class TestCycleStartDerivation:
-    """B3-I6: cycle_start derived from the Ledger's last terminal event (BE-4).
+    """Cycle_start derived from the Ledger's last terminal event (BE-4).
 
     No terminal events -> None -> M5 single-cycle degradation (all backlog is
     the current cycle). After a full approved+validated round, the digest is

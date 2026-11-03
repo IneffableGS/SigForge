@@ -301,7 +301,7 @@ def _as_trade_result(
 
 
 class TradeService:
-    """L1→L4 cognition, then L5 gated execution — separate from analyze-only flow."""
+    """Analysis pipeline cognition, then execution layer gated execution — separate from analyze-only flow."""
 
     def __init__(self, app: SigForgeApp) -> None:
         if app.intent_handler is None or app.pipeline is None:
@@ -362,7 +362,7 @@ class TradeService:
             )
         result.intent = intent
 
-        # DEV-12: D8 composite execution eligibility gate (pre-OMS, fail-closed).
+        # DEV-12: composite production execution eligibility gate (pre-OMS, fail-closed).
         # All eight conditions default to False; any False blocks before OMS.
         # Predicates 1-4 and 7 are sourced from checks already completed above.
         # Predicates 5 (risk) and 6 (HITL) are checked downstream by the existing
@@ -377,13 +377,13 @@ class TradeService:
             snapshot_from_app,
         )
 
-        # Predicate 1: authorization_valid -- C06 adapter already verified D7
+        # Predicate 1: authorization_valid -- decision→intent adapter already verified production authorization
         _auth_valid = not result.state.get('canonical_production_block')
 
-        # Predicate 3: canonical_production_provenance_valid -- C06 verified
+        # Predicate 3: canonical_production_provenance_valid -- decision→intent adapter verified
         _prov_valid = not result.state.get('canonical_production_block')
 
-        # Predicate 4: trade_intent_valid -- C06 produced a canonical TradeIntent
+        # Predicate 4: trade_intent_valid -- decision→intent adapter produced a canonical TradeIntent
         _intent_valid = isinstance(intent, TradeIntent)
 
         # Predicate 2: runtime_readiness_valid -- from the readiness evaluator
@@ -423,9 +423,9 @@ class TradeService:
             except Exception:
                 _venue_valid = False  # fail-closed on any probe error
 
-        # C06 adapter internally verifies D7 authorization and rejects invalid
+        # Decision→intent adapter internally verifies production authorization and rejects invalid
         # authority through `canonical_production_block`.  Using that fail-
-        # closed outcome keeps D8's authorization predicate bound to the same
+        # closed outcome keeps production eligibility's authorization predicate bound to the same
         # verifier path rather than to an app-level convenience flag.
         d8_verdict = _d8_evaluate(
             authorization_valid=_auth_valid,
@@ -564,7 +564,7 @@ class TradeService:
         settings = self._app.settings
         # Candidate authority is UNCONDITIONAL: candidate resolution always runs
         # and its result is always required. Selection failure fails closed with
-        # NO_CERTIFIED_CANDIDATE (never a legacy L4 fallback).
+        # NO_CERTIFIED_CANDIDATE (never a legacy decision layer fallback).
         candidate_selection = None
         try:
             candidate_selection = run_candidate_selection(
@@ -590,7 +590,7 @@ class TradeService:
             progress=progress,
             data_gate_path="trade_open",
             # P3 (ARCH-RESET Option A): the trade mainline must never publish
-            # the advisory L4 intent. The ONLY executable intent in this flow
+            # the advisory decision layer intent. The ONLY executable intent in this flow
             # is the Strategy TradeIntent published below via the same
             # sanctioned gate+publish path.
             publish_trade_intent=False,
@@ -679,7 +679,7 @@ class TradeService:
         ):
             # Defense in depth: even a READY authorization must be backed by a
             # certified candidate binding with a valid CertificationDecision ref
-            # before any L4/legacy intent may proceed.
+            # before any decision layer/legacy intent may proceed.
             result.state["candidate_mainline_block"] = (
                 "NO_CERTIFIED_CANDIDATE: no certified candidate binding "
                 "with valid certification decision ref"
@@ -688,8 +688,8 @@ class TradeService:
                 result,
                 message="NO_CERTIFIED_CANDIDATE: no certified candidate binding",
             )
-        # P1: with a certified candidate, the StrategyEngine is the SOLE
-        # executable intent producer. The legacy L4/PM intent (result.intent at
+        # With a certified candidate, the StrategyEngine is the SOLE
+        # executable intent producer. The legacy decision layer/PM intent (result.intent at
         # this point) is advisory only and is replaced below; it can never reach
         # OMS.
         from sigforge.application.strategy_engine.contract import (

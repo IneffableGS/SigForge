@@ -1,4 +1,4 @@
-"""Small-live data isolation verification (Production Hardening Phase 3).
+"""Small-live data isolation verification.
 
 The small-live experiment must never touch canonical / phase13 / soak data.
 This module snapshots those paths (mtime + SHA-256) and reports any change,

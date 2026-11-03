@@ -1,4 +1,4 @@
-"""P1: PilotHarness full chain on FakeExchange (no network, no real orders)."""
+"""PilotHarness full chain on FakeExchange (no network, no real orders)."""
 
 from __future__ import annotations
 

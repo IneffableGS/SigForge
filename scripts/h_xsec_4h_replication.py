@@ -1,4 +1,4 @@
-"""H-XSEC-4H-k24-h24 INDEPENDENT replication (Phase 2).
+"""H-XSEC-4H-k24-h24 INDEPENDENT replication.
 
 Independence scope (must NOT import scripts/h_xsec_4h_discovery.py):
   - own CSV loading
@@ -39,12 +39,12 @@ from sigforge.layer7_evolution.research.validation import (
     base_round_trip_cost_bps,
     funding_bps_per_bar,
 )
-from sigforge.layer7_evolution.research.wave2a import (
+from sigforge.layer7_evolution.research.regime_mean_reversion import (
     PanelTrade,
     _pool_metrics,
     _window_bounds,
 )
-from sigforge.layer7_evolution.research.wave2b import (
+from sigforge.layer7_evolution.research.mean_reversion_cost_sensitivity import (
     time_block_bootstrap_mean_ci,
 )
 

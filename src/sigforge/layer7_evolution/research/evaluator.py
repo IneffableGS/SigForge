@@ -1,4 +1,4 @@
-"""Purged, strictly-causal, signal-driven research evaluator (PHASE 10B).
+"""Purged, strictly-causal, signal-driven research evaluator.
 
 The evaluator measures the economic value of a signal, not the unconditional
 drift of the asset. At each sampled bar ``t`` the signal function receives only

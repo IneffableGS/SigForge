@@ -71,7 +71,7 @@ class TradeIntent(BaseModel):
     margin_mode: Literal["isolated", "cross"] = "isolated"
     strategy_source: dict | None = None
     decision_provenance: DecisionProvenance | None = None
-    # D7 (HG-D7-PRODUCTION-EXECUTION-AUTHORIZATION-001): the canonical
+    # Production authorization (HG-D7-PRODUCTION-EXECUTION-AUTHORIZATION-001): the canonical
     # ProductionExecutionAuthorization this execution intent is bound to.
     # CONDITIONAL identity key: an intent without an authorization binding keeps
     # its exact historical canonical payload / intent_id (empty -> key dropped),
@@ -79,12 +79,12 @@ class TradeIntent(BaseModel):
     authorization_id: str | None = None
 
     def canonical_payload(self) -> dict:
-        """Return the replay-stable C06 TradeIntent identity payload.
+        """Return the replay-stable decision→intent adapter TradeIntent identity payload.
 
         ``intent_id`` and correlation are derived/runtime metadata.  The
         validity timestamp is likewise excluded so re-recording the same
         canonical intent does not manufacture a new identity.  The legacy
-        ``strategy_source`` dict is deliberately excluded; C06 uses the typed
+        ``strategy_source`` dict is deliberately excluded; decision→intent adapter uses the typed
         ``decision_provenance`` carrier instead.
         """
 

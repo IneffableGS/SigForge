@@ -196,7 +196,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-amber-950/40 border border-amber-800/60 text-amber-400 font-bold" title="Strict production gate: 22.0 bps net edge required">
               <span>CANDIDATE: {certificationRecord?.status ?? 'NONE'}</span>
             </div>
-            <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-rose-950/40 border border-rose-800/60 text-rose-300 font-bold" title="D8 8-Predicate Conjunct: FAIL CLOSED">
+            <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-rose-950/40 border border-rose-800/60 text-rose-300 font-bold" title="生产执行资格（8 项条件合取）：默认拒绝">
               <span>REAL_TRADING: INELIGIBLE</span>
             </div>
           </div>
@@ -233,14 +233,14 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
                     : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold shadow-cyan-600/30'
                 }`}
-                title={`Run L1-L4 Pipeline for ${selectedSymbol}`}
+                title={`为 ${selectedSymbol} 运行分析管线`}
               >
                 {isAnalyzing ? (
                   <RotateCcw className="w-3.5 h-3.5 animate-spin text-cyan-400" />
                 ) : (
                   <Play className="w-3.5 h-3.5 fill-current" />
                 )}
-                <span>{isAnalyzing ? 'Analyzing L1→L4...' : 'Run L1→L4'}</span>
+                <span>{isAnalyzing ? '分析中...' : '运行分析管线'}</span>
               </button>
 
               {/* All Binance Symbols Run Button */}
@@ -259,16 +259,16 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     ? 'bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed'
                     : 'bg-indigo-950/90 hover:bg-indigo-900 text-indigo-300 hover:text-white border-indigo-700/80 shadow-indigo-950/40'
                 }`}
-                title="RUN L1->L4 全币种扫描 & Gross Edge 降序排序"
+                title="全币种运行分析管线，按 Gross Edge 降序排序"
               >
                 <TrendingUp className={`w-3.5 h-3.5 text-indigo-400 ${isScanningUniverse ? 'animate-spin' : ''}`} />
-                <span>{isScanningUniverse ? 'Scanning All...' : 'RUN ALL L1→L4'}</span>
+                <span>{isScanningUniverse ? '全币种扫描中...' : '全币种扫描'}</span>
               </button>
 
               <button
                 onClick={() => setShowPipelineModal(true)}
                 className="px-2 py-1 rounded-md bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 border border-slate-700/80 text-[11px] font-mono flex items-center space-x-1 transition-all"
-                title="Inspect L1-L4 Pipeline Diagnostics HUD"
+                title="查看分析管线诊断面板"
               >
                 <Layers className="w-3 h-3 text-cyan-400" />
                 <span className="hidden xl:inline">HUD</span>
@@ -293,7 +293,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               title={
                 safetyState === 'UNKNOWN'
                   ? '安全状态未知（后端不可达）'
-                  : 'Immediate L5 Execution Gate freeze'
+                  : 'Immediate execution gate freeze'
               }
             >
               <ShieldAlert className="w-3.5 h-3.5" />
@@ -407,14 +407,14 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
           </button>
         </div>
 
-        {/* Primary Navigation 5 Workbenches (Phase 3) */}
+        {/* Primary navigation: 5 workbenches */}
         <div className="px-4 flex items-center space-x-1 border-t border-slate-800/40 bg-slate-950/20 overflow-x-auto">
           {[
             { id: 'trading', label: 'Trading & OMS Cockpit', icon: BarChart3 },
             { id: 'research', label: 'Research & Hypothesis Lab', icon: BookOpen },
             { id: 'models', label: 'Models & Compute Engine', icon: Cpu },
             { id: 'governance', label: 'Governance & Audit Center', icon: ShieldCheck },
-            { id: 'data-layers', label: 'Data Layers (L1–L5)', icon: Layers },
+            { id: 'data-layers', label: '市场数据总览', icon: Layers },
             { id: 'settings', label: 'Settings & Channel Center', icon: Bell },
           ].map(tab => {
             const Icon = tab.icon;
@@ -442,7 +442,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
         </div>
       </header>
 
-      {/* Confirmation Modal for Mainnet Live (ADR-0002 / ADR-0205 Protection) */}
+      {/* Confirmation modal for mainnet live (decision records: ADR-0002, ADR-0205) */}
       {showLiveConfirmModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-slate-900 border-2 border-rose-600/80 rounded-xl max-w-md w-full p-6 shadow-2xl shadow-rose-950/40">
@@ -596,7 +596,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
         </div>
       )}
 
-      {/* Binance Futures 6-Tier Candidate Catalog Modal (Phase 1) */}
+      {/* Binance futures 6-tier candidate catalog modal */}
       {showSymbolSearchModal && (
         <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#0f172a] border border-cyan-500/50 rounded-2xl max-w-2xl w-full p-6 shadow-2xl shadow-cyan-950/30 flex flex-col max-h-[85vh]">

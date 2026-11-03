@@ -1,4 +1,4 @@
-"""Sprint 27: factor -> hypothesis -> signal closure (append-only)."""
+"""Factor -> hypothesis -> signal closure (append-only)."""
 
 from __future__ import annotations
 

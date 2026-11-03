@@ -1,4 +1,4 @@
-"""Phase 1B — Position reconciliation report (ETAS §4)."""
+"""Position reconciliation report (ETAS §4)."""
 
 from __future__ import annotations
 

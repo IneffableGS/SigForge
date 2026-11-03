@@ -1,4 +1,4 @@
-"""P0-D Step B: deterministic Decision Fusion (deep, explainable).
+"""Deterministic Decision Fusion (deep, explainable).
 
 Combines forecast / certified alpha measured edge / regime / risk / P0-C
 candidate evidence into LONG/SHORT/FLAT with a serialized ``direction_reason``

@@ -23,6 +23,11 @@ from sigforge.layer7_evolution.research.validation import (
 )
 
 
+
+def _flag(name: str, legacy: str) -> bool:
+    """Semantic CLI switch; ``legacy`` is the old stage-named alias (still accepted)."""
+    return name in sys.argv or legacy in sys.argv
+
 def _serialize(evidence: HypothesisEvidence) -> dict:
     e = evidence
     return {
@@ -81,37 +86,37 @@ def main() -> None:
         from sigforge.layer7_evolution.research.snapshot import ensure_snapshot_required
 
         ensure_snapshot_required(None)
-    if "--wave2d" in sys.argv:
-        from sigforge.layer7_evolution.research.wave2d import run_wave2d_evaluation
+    if _flag("--threshold-calibration", "--wave2d"):
+        from sigforge.layer7_evolution.research.regime_threshold_calibration import run_threshold_calibration_evaluation
 
-        results = run_wave2d_evaluation(
+        results = run_threshold_calibration_evaluation(
             snapshot_dir=snapshot_dir,
             snapshot_manifest_id=snapshot_manifest_id,
         )
         print(json.dumps(results, indent=2, sort_keys=True))
         return
-    if "--wave2c" in sys.argv:
-        from sigforge.layer7_evolution.research.wave2c import run_wave2c_evaluation
+    if _flag("--funding-rank-carry", "--wave2c"):
+        from sigforge.layer7_evolution.research.funding_rank_carry import run_funding_rank_carry_evaluation
 
-        results = run_wave2c_evaluation(
+        results = run_funding_rank_carry_evaluation(
             snapshot_dir=snapshot_dir,
             snapshot_manifest_id=snapshot_manifest_id,
         )
         print(json.dumps(results, indent=2, sort_keys=True))
         return
-    if "--wave2b" in sys.argv:
-        from sigforge.layer7_evolution.research.wave2b import run_wave2b_evaluation
+    if _flag("--cost-sensitivity", "--wave2b"):
+        from sigforge.layer7_evolution.research.mean_reversion_cost_sensitivity import run_cost_sensitivity_evaluation
 
-        results = run_wave2b_evaluation(
+        results = run_cost_sensitivity_evaluation(
             snapshot_dir=snapshot_dir,
             snapshot_manifest_id=snapshot_manifest_id,
         )
         print(json.dumps(results, indent=2, sort_keys=True))
         return
-    if "--wave2a" in sys.argv:
-        from sigforge.layer7_evolution.research.wave2a import run_phase10c_evaluation
+    if _flag("--regime-mean-reversion", "--wave2a"):
+        from sigforge.layer7_evolution.research.regime_mean_reversion import run_regime_mean_reversion_evaluation
 
-        results = run_phase10c_evaluation(
+        results = run_regime_mean_reversion_evaluation(
             snapshot_dir=snapshot_dir,
             snapshot_manifest_id=snapshot_manifest_id,
         )

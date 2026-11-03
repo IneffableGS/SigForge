@@ -1,4 +1,4 @@
-"""P0: PilotReadinessGate - composes EXISTING execution-safety capabilities.
+"""PilotReadinessGate - composes EXISTING execution-safety capabilities.
 
 Readiness NEVER equals trading authorization: ``trading_authorized`` is always
 False and real phases additionally require runtime truth evidence that is not

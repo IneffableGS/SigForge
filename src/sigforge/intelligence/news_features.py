@@ -65,7 +65,7 @@ def extract_news_event_features(snapshot: MarketSnapshot) -> NewsEventFeatures:
     raw = feats.bull_score - feats.bear_score
     count = feats.headline_count
     keyword_signal = max(min(raw / count, 1.0), -1.0) if count else 0.0
-    # P1-B: severity, NOT headline count, drives urgency. Keyword magnitude is a
+    # Severity, NOT headline count, drives urgency. Keyword magnitude is a
     # weak proxy; impact_hint / LLM urgency are the strong signals.
     kw_sev = min(1.0, abs(raw) / count * 2.0) if count else 0.0
 

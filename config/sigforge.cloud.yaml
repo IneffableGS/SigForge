@@ -1,5 +1,5 @@
 # P0 testnet 云上推荐配置（完整 profile，供 load_sigforge_settings(profile="sigforge.cloud") 或合并进 sigforge.yaml）
-# 用法见 docs/ops/p0-live-alpha-runbook.md §1.2
+# 用法见 docs/ops/live-alpha-runbook.md §1.2
 
 exchange: binance
 testnet: true

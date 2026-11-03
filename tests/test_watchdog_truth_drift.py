@@ -1,4 +1,4 @@
-"""P1-2: watchdog truth-drift detection tests."""
+"""Watchdog truth-drift detection tests."""
 
 from __future__ import annotations
 

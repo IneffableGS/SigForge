@@ -1,4 +1,4 @@
-"""Phase 1B — Sync Universe builder (ETAS §2.2b)."""
+"""Sync Universe builder (ETAS §2.2b)."""
 
 from __future__ import annotations
 

@@ -9,7 +9,7 @@ from sigforge.layer1_data.models import MarketSnapshot
 
 
 class RegimeRouter:
-    '''Select L2 forecast model subset by market regime.'''
+    '''Select forecast layer forecast model subset by market regime.'''
 
     def __init__(
         self,

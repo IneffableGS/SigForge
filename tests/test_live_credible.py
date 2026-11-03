@@ -127,7 +127,7 @@ def test_live_preflight_accepts_cloud_min_score_70(tmp_path):
     sf.settings.layer_health.enabled = True
     sf.settings.layer_health.min_data_quality_score = 70
     sf.settings.layer_health.require_ml_direction_ok = True
-    # Avoid optional L2 model checks when artifacts are absent in tmp data_dir
+    # Avoid optional forecast layer model checks when artifacts are absent in tmp data_dir
     sf.settings.forecast.models = ["heuristic", "structural", "ml-direction"]
 
     report = run_live_preflight(sf, "BTC/USDT", profile="live_credible")

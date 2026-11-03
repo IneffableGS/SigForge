@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from sigforge.layer2_factor.v2_panels import OHLCV_DB, PANEL_DIR
+from sigforge.layer2_factor.universe_factor_panels import OHLCV_DB, PANEL_DIR
 from sigforge.layer2_forecast.volatility import evaluate, walk_forward
 
 

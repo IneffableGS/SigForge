@@ -38,7 +38,7 @@ def test_env_settings_configured_when_keys_present():
 
 
 def test_default_config_force_open_false() -> None:
-    """Sprint 2A: the default analysis config must not enable the ops-gate
+    """The default analysis config must not enable the ops-gate
     force_open override (P1 hygiene)."""
 
     settings = load_sigforge_settings("config")

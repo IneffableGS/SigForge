@@ -1,4 +1,4 @@
-"""Sprint 20: forecast <-> ensemble snapshot <-> admission receipt trace.
+"""Forecast <-> ensemble snapshot <-> admission receipt trace.
 
 On-demand (ops-triggered) audit trace linking a forecast's model_ensemble to
 the governing ensemble snapshot version and each member's admission receipt.

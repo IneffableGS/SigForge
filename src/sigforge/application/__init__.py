@@ -1,1 +1,1 @@
-"""Application layer — orchestrates L1~L4 analyze and L5 trade flows."""
+"""Application layer — orchestrates the analysis pipeline (data → decision) and the execution-layer trade flow."""

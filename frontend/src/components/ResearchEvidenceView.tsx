@@ -45,59 +45,59 @@ export const ResearchEvidenceView: React.FC = () => {
   const [claimVerdict, setClaimVerdict] = useState<ClaimVerdict | null>(null);
   const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
 
-  // P1 Research Credibility states
-  const [p1Folds, setP1Folds] = useState<any[]>([]);
-  const [p1ZeroLeakage, setP1ZeroLeakage] = useState<boolean>(true);
-  const [p1EvidenceChain, setP1EvidenceChain] = useState<any>(null);
-  const [p1Dsr, setP1Dsr] = useState<any>(null);
-  const [p1Trials, setP1Trials] = useState<number>(10);
-  const [p1Loading, setP1Loading] = useState<boolean>(false);
+  // Research credibility states
+  const [credibilityFolds, setCredibilityFolds] = useState<any[]>([]);
+  const [credibilityZeroLeakage, setCredibilityZeroLeakage] = useState<boolean>(true);
+  const [credibilityEvidenceChain, setCredibilityEvidenceChain] = useState<any>(null);
+  const [credibilityDsr, setCredibilityDsr] = useState<any>(null);
+  const [credibilityTrials, setCredibilityTrials] = useState<number>(10);
+  const [credibilityLoading, setCredibilityLoading] = useState<boolean>(false);
 
-  const fetchP1Evidence = async (hypId: string) => {
-    setP1Loading(true);
+  const fetchCredibilityEvidence = async (hypId: string) => {
+    setCredibilityLoading(true);
     try {
       const [wfRes, chainRes, dsrRes] = await Promise.all([
-        apiFetch('/api/research/p1/walk-forward', {
+        apiFetch('/api/research/walk-forward', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ symbol: 'SOLUSDT', hypothesis_id: hypId }),
         }),
-        apiFetch(`/api/research/p1/evidence-chain/${hypId}`),
-        apiFetch('/api/research/p1/deflated-sharpe', {
+        apiFetch(`/api/research/evidence-chain/${hypId}`),
+        apiFetch('/api/research/deflated-sharpe', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ observed_sharpe: 1.15, number_of_trials: p1Trials }),
+          body: JSON.stringify({ observed_sharpe: 1.15, number_of_trials: credibilityTrials }),
         }),
       ]);
 
       if (wfRes.ok) {
         const data = await wfRes.json();
-        setP1Folds(data.folds || []);
-        setP1ZeroLeakage(data.zero_leakage_verified ?? true);
+        setCredibilityFolds(data.folds || []);
+        setCredibilityZeroLeakage(data.zero_leakage_verified ?? true);
       }
       if (chainRes.ok) {
         const data = await chainRes.json();
-        setP1EvidenceChain(data.evidence_chain || null);
+        setCredibilityEvidenceChain(data.evidence_chain || null);
       }
       if (dsrRes.ok) {
         const data = await dsrRes.json();
-        setP1Dsr(data.analysis || null);
+        setCredibilityDsr(data.analysis || null);
       }
     } finally {
-      setP1Loading(false);
+      setCredibilityLoading(false);
     }
   };
 
   React.useEffect(() => {
-    fetchP1Evidence(selectedHypothesis === 'HYP-FACTOR-RET4H' ? 'HR-C1' : selectedHypothesis);
-  }, [p1Trials]);
+    fetchCredibilityEvidence(selectedHypothesis === 'HYP-FACTOR-RET4H' ? 'HR-C1' : selectedHypothesis);
+  }, [credibilityTrials]);
 
   const handleEvaluate = async (hypoId: string) => {
     setIsEvaluating(true);
     setSelectedHypothesis(hypoId);
     const verdict = await evaluateClaimGate(hypoId);
     setClaimVerdict(verdict);
-    await fetchP1Evidence(hypoId);
+    await fetchCredibilityEvidence(hypoId);
     setIsEvaluating(false);
   };
 
@@ -110,7 +110,7 @@ export const ResearchEvidenceView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <BookOpen className="w-5 h-5 text-cyan-400" />
               <h2 className="text-lg font-black text-slate-100">
-                Alpha Validation & Evidence
+                Alpha 验证与证据
               </h2>
             </div>
             <p className="text-xs text-slate-400 mt-1">
@@ -145,7 +145,7 @@ export const ResearchEvidenceView: React.FC = () => {
           <div className="space-y-1">
             <span className="font-bold">Domain Invariant (No False Certifications):</span>
             <p className="text-slate-300">
-              In accordance with Phase 10 true audit findings, no research candidate currently meets the required 22.0 bps net edge threshold across ≥3 independent OOS cycles. Status is strictly <strong>NONE</strong>. Synthetic certifications and threshold tampering are prohibited.
+              According to the real-market factor panel audit, no research candidate currently meets the required 22.0 bps net edge threshold across ≥3 independent OOS cycles. Status is strictly <strong>NONE</strong>. Synthetic certifications and threshold tampering are prohibited.
             </p>
           </div>
         </div>
@@ -235,14 +235,14 @@ export const ResearchEvidenceView: React.FC = () => {
         </div>
       </div>
 
-      {/* Validation Evidence & ADR-0514 Claim Gate Evaluator */}
+      {/* Validation evidence & Alpha validity claim gate evaluator (decision record: ADR-0514) */}
       <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center space-x-2">
               <BarChart className="w-5 h-5 text-cyan-400" />
               <h3 className="font-bold text-base text-slate-100">
-                Alpha Validation & Evidence Evaluator
+                Alpha 有效性声明闸门评估
               </h3>
             </div>
             <p className="text-xs text-slate-400 mt-1">
@@ -257,9 +257,9 @@ export const ResearchEvidenceView: React.FC = () => {
               onChange={e => handleEvaluate(e.target.value)}
               className="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 font-mono"
             >
-              <option value="HYP-FACTOR-RET4H">HYP-FACTOR-RET4H (ret_4h - Phase 10)</option>
-              <option value="HYP-FACTOR-RET24H">HYP-FACTOR-RET24H (ret_24h - Phase 10)</option>
-              <option value="HYP-FACTOR-VOL24H">HYP-FACTOR-VOL24H (vol_24h - Phase 10)</option>
+              <option value="HYP-FACTOR-RET4H">HYP-FACTOR-RET4H (ret_4h · 真实市场因子面板)</option>
+              <option value="HYP-FACTOR-RET24H">HYP-FACTOR-RET24H (ret_24h · 真实市场因子面板)</option>
+              <option value="HYP-FACTOR-VOL24H">HYP-FACTOR-VOL24H (vol_24h · 真实市场因子面板)</option>
             </select>
             <button
               onClick={() => handleEvaluate(selectedHypothesis)}
@@ -330,10 +330,10 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
         )}
 
-        {/* Authentic Phase 10 Evidence Table */}
+        {/* Real-market factor panel evidence table */}
         <div className="mt-6">
           <h4 className="text-xs font-mono font-bold text-slate-300 mb-3 flex items-center space-x-2">
-            <span>Historical Evidence Store (Phase 10 Real-Market Panel)</span>
+            <span>历史证据库（真实市场因子面板）</span>
           </h4>
 
           <div className="overflow-x-auto border border-slate-800 rounded-lg">
@@ -384,14 +384,14 @@ export const ResearchEvidenceView: React.FC = () => {
         </div>
       </div>
 
-      {/* P1 Research Credibility & Overfitting Protection Suite */}
+      {/* Research credibility & overfitting protection suite */}
       <div className="bg-[#0f172a] border border-cyan-900/50 rounded-xl p-5 shadow-2xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center space-x-2">
               <Scale className="w-5 h-5 text-cyan-400" />
               <h3 className="font-extrabold text-base text-slate-100">
-                P1 Research Credibility: Purged Walk-Forward &amp; Overfitting Protection
+                研究可信度：Purged Walk-Forward 与过拟合防护
               </h3>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
                 ZERO LEAKAGE VERIFIED
@@ -402,11 +402,11 @@ export const ResearchEvidenceView: React.FC = () => {
             </p>
           </div>
 
-          {p1EvidenceChain && (
+          {credibilityEvidenceChain && (
             <div className="flex items-center space-x-2 font-mono text-xs px-3 py-1.5 rounded bg-slate-900 border border-slate-800">
               <Lock className="w-3.5 h-3.5 text-emerald-400" />
               <span className="text-slate-400">Evidence Signature:</span>
-              <span className="text-emerald-400 font-bold">{p1EvidenceChain.chain_integrity_signature}</span>
+              <span className="text-emerald-400 font-bold">{credibilityEvidenceChain.chain_integrity_signature}</span>
             </div>
           )}
         </div>
@@ -421,12 +421,12 @@ export const ResearchEvidenceView: React.FC = () => {
                 <span>Purged &amp; Embargoed Walk-Forward Folds</span>
               </span>
               <span className="text-[10px] text-cyan-400 font-bold">
-                {p1ZeroLeakage ? '✓ ZERO LEAKAGE INVARIANT' : '⚠ LEAKAGE DETECTED'}
+                {credibilityZeroLeakage ? '✓ ZERO LEAKAGE INVARIANT' : '⚠ LEAKAGE DETECTED'}
               </span>
             </div>
 
             <div className="space-y-2.5">
-              {p1Folds.map(fold => (
+              {credibilityFolds.map(fold => (
                 <div key={fold.fold_index} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800/80 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-slate-200">Fold #{fold.fold_index}</span>
@@ -486,44 +486,44 @@ export const ResearchEvidenceView: React.FC = () => {
                 type="number"
                 min={1}
                 max={500}
-                value={p1Trials}
-                onChange={e => setP1Trials(Math.max(1, parseInt(e.target.value) || 1))}
+                value={credibilityTrials}
+                onChange={e => setCredibilityTrials(Math.max(1, parseInt(e.target.value) || 1))}
                 className="w-20 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-cyan-400 font-bold"
               />
               <span className="text-[10px] text-slate-500">(1 = No Penalty, 100 = Severe Snooping)</span>
             </div>
 
-            {p1Dsr && (
+            {credibilityDsr && (
               <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div>
                     <span className="text-slate-500">Observed Sharpe:</span>{' '}
-                    <span className="text-slate-200 font-bold">{p1Dsr.observed_sharpe}</span>
+                    <span className="text-slate-200 font-bold">{credibilityDsr.observed_sharpe}</span>
                   </div>
                   <div>
                     <span className="text-slate-500">Expected Max Noise $E[\max(SR)]$:</span>{' '}
-                    <span className="text-amber-400 font-bold">{p1Dsr.expected_maximum_sharpe}</span>
+                    <span className="text-amber-400 font-bold">{credibilityDsr.expected_maximum_sharpe}</span>
                   </div>
                   <div>
                     <span className="text-slate-500">Deflated Sharpe (DSR):</span>{' '}
-                    <span className="text-cyan-400 font-bold">{p1Dsr.deflated_sharpe_ratio}</span>
+                    <span className="text-cyan-400 font-bold">{credibilityDsr.deflated_sharpe_ratio}</span>
                   </div>
                   <div>
                     <span className="text-slate-500">Significance $p$-value:</span>{' '}
-                    <span className={p1Dsr.is_statistically_significant ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                      {p1Dsr.p_value} {p1Dsr.is_statistically_significant ? '(Pass <0.05)' : '(Overfitted >0.05)'}
+                    <span className={credibilityDsr.is_statistically_significant ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
+                      {credibilityDsr.p_value} {credibilityDsr.is_statistically_significant ? '(Pass <0.05)' : '(Overfitted >0.05)'}
                     </span>
                   </div>
                 </div>
 
                 <div
                   className={`p-2 rounded text-[11px] font-sans ${
-                    p1Dsr.is_statistically_significant
+                    credibilityDsr.is_statistically_significant
                       ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800'
                       : 'bg-rose-950/60 text-rose-300 border border-rose-800'
                   }`}
                 >
-                  {p1Dsr.is_statistically_significant
+                  {credibilityDsr.is_statistically_significant
                     ? '✓ Statistical edge verified: Observed Sharpe exceeds expected noise from multiple trials.'
                     : '✗ Overfitting detected: Observed Sharpe fails to beat the expected maximum noise of random trials.'}
                 </div>
@@ -531,11 +531,11 @@ export const ResearchEvidenceView: React.FC = () => {
             )}
 
             {/* Regime Stratification Breakdown */}
-            {p1EvidenceChain?.regime_stratification && (
+            {credibilityEvidenceChain?.regime_stratification && (
               <div className="space-y-1.5 pt-2 border-t border-slate-800 text-[11px]">
                 <span className="font-bold text-slate-300">Market Regime Slicing (Hurdle &ge; 22.0 bps):</span>
                 <div className="grid grid-cols-2 gap-1.5">
-                  {p1EvidenceChain.regime_stratification.map((r: any) => (
+                  {credibilityEvidenceChain.regime_stratification.map((r: any) => (
                     <div key={r.regime} className="p-1.5 rounded bg-slate-950/60 border border-slate-800/80 flex justify-between">
                       <span className="text-slate-400 capitalize">{r.regime}:</span>
                       <span className={r.passed_regime_hurdle ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
@@ -636,7 +636,7 @@ export const ResearchEvidenceView: React.FC = () => {
         {/* Current Empirical Verdict Callout */}
         <div className="p-3.5 bg-slate-900/90 border border-slate-800 rounded-lg text-xs font-mono space-y-1">
           <div className="text-slate-300 font-bold flex items-center justify-between">
-            <span>Canonical Empirical Reality (Phase 10 &amp; Production Baseline):</span>
+            <span>经验事实基线（真实市场因子面板与生产基线）：</span>
             <span className="text-amber-400 font-extrabold">CERTIFIED_CANDIDATE = NONE</span>
           </div>
           <p className="text-slate-400 text-[11px] pt-1">

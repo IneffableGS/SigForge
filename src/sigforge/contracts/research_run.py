@@ -28,7 +28,7 @@ from sigforge.contracts.canonical_serialization import (
 from sigforge.contracts.dataset_identity import DatasetIdentity
 from sigforge.contracts.execution_model_registry import ExecutionModelRef
 from sigforge.contracts.hypothesis_identity import HypothesisIdentity
-from sigforge.contracts.l1_eligibility import ResearchDataAdmission
+from sigforge.contracts.research_eligibility import ResearchDataAdmission
 
 FINGERPRINT_TARGET: Literal["research_run_v1"] = "research_run_v1"
 RUN_KINDS = ("RESEARCH_DECLARATION", "HISTORICAL_REMEASUREMENT", "PAPER_SIMULATION_RUN")
@@ -140,10 +140,10 @@ class ResearchRun(BaseModel):
     produced_at_utc: str = ""
     producer_identity: str = ""
 
-    # -- L2 canonical-entry references (never identity-bearing) ---------------
+    # -- research-unit layer canonical-entry references (never identity-bearing) ---------------
     # Populated ONLY by the canonical entry (``build_canonical_research_run``).
     # Empty on a legacy/unbound run, which stays readable/auditable but is not
-    # admissible as a new canonical consumption input (B1).
+    # admissible as a new canonical consumption input.
     admission: ResearchDataAdmission | None = None
     admission_dataset_ref: str = ""
     admission_requirement_id: str = ""
@@ -241,7 +241,7 @@ class ResearchRun(BaseModel):
 
     @property
     def has_admission_binding(self) -> bool:
-        """True when the run carries its admitted L1 object and references.
+        """True when the run carries its admitted data layer object and references.
 
         Legacy/unbound runs return False; they remain readable but are not a
         canonical consumption input.

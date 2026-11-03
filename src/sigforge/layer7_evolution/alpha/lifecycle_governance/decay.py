@@ -1,4 +1,4 @@
-"""Wave H3: alpha decay detection (read-only recommender).
+"""Alpha decay detection (read-only recommender).
 
 Advisory only: breach/trend/health produce suspend/retire recommendations that
 a HUMAN executes via the lifecycle governance CLI. Never auto-suspends or

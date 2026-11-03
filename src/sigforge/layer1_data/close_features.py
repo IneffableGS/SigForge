@@ -1,4 +1,4 @@
-"""Close-series statistics shared by L2 forecast features and the L2.5 factor registry.
+"""Close-series statistics shared by forecast features and the factor registry.
 
 Moved from ``layer2_forecast.training.ohlcv_features`` (unchanged) so the factor
 layer does not import the forecast layer.

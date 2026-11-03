@@ -1,4 +1,4 @@
-"""Sprint 30: generation -> validation -> promotion closure + eligibility.
+"""Generation -> validation -> promotion closure + eligibility.
 
 Closes an alpha generation run with validation envelope fingerprints and a
 promotion receipt (append-only). Online-learning eligibility is a read-only

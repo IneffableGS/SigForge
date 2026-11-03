@@ -1,8 +1,8 @@
-"""P3 strategy-lifecycle bridge reads for the React frontend (master contract).
+"""Strategy-lifecycle bridge reads for the React frontend (master contract).
 
 Read-only routes:
 
-* ``GET /api/lifecycle/p3/decay`` -- master ``decay_trackers[]`` built from the
+* ``GET /api/lifecycle/decay`` -- master ``decay_trackers[]`` built from the
   real ``AlphaDecayMonitor`` (signal IC / hit-rate over the decay window) for
   every recent ``live_alpha`` (symbol, regime) pair in the EvaluationLedger --
   the same pairs and halt threshold the ops gate uses -- plus the requested
@@ -12,16 +12,16 @@ Read-only routes:
   samples than ``min_samples``), ``DECAYING`` (decay below the configured
   ``decay_halt_threshold``, i.e. the ops-gate decay check fails), else
   ``HEALTHY``. Nothing is revoked from here.
-* ``GET /api/lifecycle/p3/drift`` -- ``drift_metrics: []``: no KS/PSI feature
+* ``GET /api/lifecycle/drift`` -- ``drift_metrics: []``: no KS/PSI feature
   drift monitor exists in the Python runtime. ``model_lifecycle[]`` lists the
   real ``ModelLifecycleRegistry`` states. ``evaluate_model_health`` is NOT
   called because the runtime records none of its inputs (decay / OOS IC /
   walk-forward) per model; calling it without inputs returns ``healthy=True``,
   which would turn UNKNOWN into PASS. ``health`` is therefore ``null``.
-* ``GET /api/lifecycle/p3/knowledge-base`` -- master ``knowledge[]`` from the
+* ``GET /api/lifecycle/knowledge-base`` -- master ``knowledge[]`` from the
   Alpha Knowledge Graph (``build_graph`` + ``deaths`` + ``sources_exhausted``)
   over the Alpha Lifecycle Ledger (read-only copy, see bridge_research).
-* ``GET /api/lifecycle/p3/recommendations`` -- pending hypothesis drafts from
+* ``GET /api/lifecycle/recommendations`` -- pending hypothesis drafts from
   the ``DraftStore`` (``alpha_drafts.json``): machine/human research proposals
   that only a human ``sf alpha approve`` can promote.
 
@@ -105,8 +105,9 @@ def _live_alpha_pairs(sf: Any, window_days: int) -> list[tuple[str, str]]:
     return _recent_live_alpha_pairs(ledger, window_days=window_days)
 
 
-@router.get("/lifecycle/p3/decay")
-async def bridge_p3_decay(request: Request, symbol: str | None = None, regime: str = "") -> dict[str, Any]:
+@router.get("/lifecycle/decay")
+@router.get("/lifecycle/p3/decay", include_in_schema=False)  # legacy alias
+async def bridge_lifecycle_decay(request: Request, symbol: str | None = None, regime: str = "") -> dict[str, Any]:
     sf = request.app.state.sf
     target = symbol or DEFAULT_SYMBOL
     monitor = getattr(sf, "alpha_decay_monitor", None)
@@ -142,8 +143,9 @@ async def bridge_p3_decay(request: Request, symbol: str | None = None, regime: s
                 "source": "alpha-decay-monitor:error", "detail": str(exc)}
 
 
-@router.post("/lifecycle/p3/decay-record")
-async def bridge_p3_decay_record_not_wired() -> dict[str, Any]:
+@router.post("/lifecycle/decay-record")
+@router.post("/lifecycle/p3/decay-record", include_in_schema=False)  # legacy alias
+async def bridge_lifecycle_decay_record_not_wired() -> dict[str, Any]:
     raise HTTPException(
         status_code=501,
         detail="NOT_WIRED: decay observations come from the signal store / evaluation ledger, "
@@ -178,8 +180,9 @@ def _model_lifecycle(data_dir: Path) -> list[dict[str, Any]] | None:
     ]
 
 
-@router.get("/lifecycle/p3/drift")
-async def bridge_p3_drift(request: Request) -> dict[str, Any]:
+@router.get("/lifecycle/drift")
+@router.get("/lifecycle/p3/drift", include_in_schema=False)  # legacy alias
+async def bridge_lifecycle_drift(request: Request) -> dict[str, Any]:
     data_dir = getattr(request.app.state.sf, "data_dir", None)
     try:
         models = await run_in_threadpool(_model_lifecycle, Path(data_dir)) if data_dir is not None else None
@@ -223,8 +226,9 @@ def knowledge_entry(memory: Any) -> dict[str, Any]:
     }
 
 
-@router.get("/lifecycle/p3/knowledge-base")
-async def bridge_p3_knowledge_base(request: Request) -> dict[str, Any]:
+@router.get("/lifecycle/knowledge-base")
+@router.get("/lifecycle/p3/knowledge-base", include_in_schema=False)  # legacy alias
+async def bridge_lifecycle_knowledge_base(request: Request) -> dict[str, Any]:
     from sigforge.api.bridge_research import hypothesis_registry_view
 
     sf = request.app.state.sf
@@ -286,8 +290,9 @@ def recommendation_item(draft: Any) -> dict[str, Any]:
     }
 
 
-@router.get("/lifecycle/p3/recommendations")
-async def bridge_p3_recommendations(request: Request) -> dict[str, Any]:
+@router.get("/lifecycle/recommendations")
+@router.get("/lifecycle/p3/recommendations", include_in_schema=False)  # legacy alias
+async def bridge_lifecycle_recommendations(request: Request) -> dict[str, Any]:
     from sigforge.layer7_evolution.alpha.research_directive import ALL_LINEAGE_BASES
 
     data_dir = getattr(request.app.state.sf, "data_dir", None)
@@ -314,8 +319,9 @@ async def bridge_p3_recommendations(request: Request) -> dict[str, Any]:
     }
 
 
-@router.post("/lifecycle/p3/recommendations/approve")
-async def bridge_p3_recommendation_approve_not_wired() -> dict[str, Any]:
+@router.post("/lifecycle/recommendations/approve")
+@router.post("/lifecycle/p3/recommendations/approve", include_in_schema=False)  # legacy alias
+async def bridge_lifecycle_recommendation_approve_not_wired() -> dict[str, Any]:
     raise HTTPException(
         status_code=501,
         detail="NOT_WIRED: draft approval is a human governance write (sf alpha approve), not exposed over REST",

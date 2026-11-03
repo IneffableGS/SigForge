@@ -1,4 +1,4 @@
-"""M5: FirstStrategyRoundTripEvidence bundle + machine validator.
+"""FirstStrategyRoundTripEvidence bundle + machine validator.
 
 Engineering closure only - never a substitute for real research evidence or
 Alpha certification.

@@ -1,4 +1,4 @@
-"""Sprint 23: multi-asset portfolio governance.
+"""Multi-asset portfolio governance.
 
 Governs universe / membership / allocation snapshots only. Membership is
 validated against promotion + lifecycle (reusing Sprint 16 rules); allocation

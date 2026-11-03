@@ -19,7 +19,7 @@ from sigforge.contracts.intent_source import IntentSource
 # re-runs consent + live preflight + the experiment's own admission/guard.
 EXPERIMENTAL_CONFIRM_REFUSED = (
     "EXPERIMENTAL intent must be confirmed through the Experiment 0 operator "
-    "CLI (python -m sigforge.cli.experiment0 confirm --approval-id <id> "
+    "CLI (python -m sigforge.cli.experiment_operator confirm --approval-id <id> "
     "--consent-real); the generic confirm path is not a legal Experiment 0 "
     "execution entry"
 )
@@ -52,7 +52,7 @@ async def confirm_and_ensure_outcome(
     if pipeline is None:
         raise ValueError("execution pipeline not configured")
 
-    # WP-04: expired/rejected terminal — fail before OrderCommand / Outcome.
+    # Expired/rejected terminal — fail before OrderCommand / Outcome.
     intent = _resolve_pending_intent(pipeline, approval_id)
     if intent is not None and intent.intent_source is IntentSource.EXPERIMENTAL:
         # Fail closed BEFORE any OrderCommand / venue contact.

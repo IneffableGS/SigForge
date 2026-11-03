@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 
 class ExecutionIntentHandler:
-    """L5 subscriber — executes TradeIntentEvent via hard-coded risk + approval routing."""
+    """Execution layer subscriber — executes TradeIntentEvent via hard-coded risk + approval routing."""
 
     def __init__(
         self,
@@ -66,7 +66,7 @@ class ExecutionIntentHandler:
         authorization_verdict = self._reserve_and_verify_authorization(intent)
         self.last_authorization_verdict = authorization_verdict
         if authorization_verdict is not None and not authorization_verdict.ok:
-            # D7 T2: execution-time authorization failure = FAIL CLOSED / NO ORDER.
+            # Production authorization T2: execution-time authorization failure = FAIL CLOSED / NO ORDER.
             logger.warning(
                 "production execution authorization blocked trace=%s reasons=%s",
                 event.trace_id,
@@ -156,7 +156,7 @@ class ExecutionIntentHandler:
             logger.exception("attempt ledger update failed trace=%s", self.last_trace_id)
 
     def _record_post_trade_closure(self, trace_id: str, intent: TradeIntent, order) -> None:
-        """Close the executed round trip on the canonical C08 ingress.
+        """Close the executed round trip on the canonical execution authority ingress.
 
         The legacy seam (``trade_service``) always wrote the RECONCILIATION
         stage plus the ``strategy_outcome`` ledger row after a successful fill;

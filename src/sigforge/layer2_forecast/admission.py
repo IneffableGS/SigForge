@@ -1,11 +1,11 @@
-"""Sprint 9: Runtime Model Admission & Deployment Control (read-only gate).
+"""Runtime Model Admission & Deployment Control (read-only gate).
 
 Single responsibility: decide whether ONE concrete artifact may be used by
 the runtime for a requested (symbol, horizon) at a target promotion stage.
 
 It consumes existing artifacts only:
-  - artifact metadata (.meta.json) and manifest (Sprint 6),
-  - promotion registry (Sprint 7/8).
+  - artifact metadata (.meta.json) and manifest,
+  - promotion registry.
 
 It NEVER re-implements promotion evidence rules, Sprint 8 envelope binding,
 Safety Gate, or live_preflight. Those layers own their own judgment.
@@ -273,7 +273,7 @@ class ModelAdmissionGate:
                     f"promotion stage insufficient: {current} < {target_stage}"
                 )
 
-        # lifecycle state (Sprint 15/17): suspended/killed/demoted models are
+        # lifecycle state: suspended/killed/demoted models are
         # BLOCKED even when promotion records allow the stage. demo/small_live
         # additionally require an explicitly initialized lifecycle registry
         # (fail-closed; never active by default).

@@ -102,6 +102,7 @@
    "d8_status": "dict",
    "kill_switch": "dict",
    "kill_switch_active": "bool",
+   "production_eligibility_status": "dict",
    "source": "str"
   },
   "status": 200,
@@ -117,7 +118,7 @@
   "status": 200,
   "status_without_key": 200
  },
- "/api/infra/p4/jobs": {
+ "/api/infra/jobs": {
   "shape": {
    "detail": "str"
   },
@@ -131,7 +132,7 @@
   "status": 200,
   "status_without_key": 401
  },
- "/api/lifecycle/p3/decay": {
+ "/api/lifecycle/decay": {
   "shape": {
    "decay_trackers": "list",
    "snapshot": "dict",
@@ -141,7 +142,7 @@
   "status": 200,
   "status_without_key": 200
  },
- "/api/lifecycle/p3/drift": {
+ "/api/lifecycle/drift": {
   "shape": {
    "drift_metrics": "list",
    "drift_monitor": "dict",
@@ -251,7 +252,7 @@
   "status": 200,
   "status_without_key": 200
  },
- "/api/research/p1/pre-registered": {
+ "/api/research/pre-registered": {
   "shape": {
    "count": "int",
    "hypotheses": "list",
@@ -292,7 +293,7 @@
   "status": 501,
   "status_without_key": 501
  },
- "/api/simulation/p2/ledger-state": {
+ "/api/simulation/ledger-state": {
   "shape": {
    "authority": "str",
    "disclaimer": "str",

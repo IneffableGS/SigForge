@@ -1,4 +1,4 @@
-"""R0: immutable research dataset snapshot + manifest + fingerprint.
+"""Immutable research dataset snapshot + manifest + fingerprint.
 
 Freezes the SOL 1h raw artifacts and the 19-symbol panel DB into a snapshot
 directory so research no longer depends on the live-updated Phase 13 DB. The
@@ -191,7 +191,7 @@ def resolve_l1_snapshot(
 ) -> tuple[Path | None, dict[str, Any] | None]:
     """Return (l1_store_path, probe_manifest) from a verified snapshot.
 
-    None/None when the snapshot (or no snapshot) carries no L1 dataset; this is
+    None/None when the snapshot (or no snapshot) carries no data layer dataset; this is
     the fail-closed state (venue cost stays UNKNOWN).
     """
     if snapshot_dir is None:

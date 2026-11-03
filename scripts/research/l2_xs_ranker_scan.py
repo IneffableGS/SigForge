@@ -28,8 +28,8 @@ import numpy as np
 import pandas as pd
 
 from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS
-from sigforge.layer7_evolution.research.wave2a import PanelTrade
-from sigforge.layer7_evolution.research.wave2b import time_block_bootstrap_mean_ci
+from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade
+from sigforge.layer7_evolution.research.mean_reversion_cost_sensitivity import time_block_bootstrap_mean_ci
 
 PANELS = {"4h": ("factor_panel_v2_4h.db", "ret_4h", 6), "1d": ("factor_panel_v2_1d.db", "ret_1d", 1)}
 BAR = {"4h": timedelta(hours=4), "1d": timedelta(days=1)}

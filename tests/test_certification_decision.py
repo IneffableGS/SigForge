@@ -1,4 +1,4 @@
-"""M1: generic certification entry - single final certification truth."""
+"""Generic certification entry - single final certification truth."""
 
 from __future__ import annotations
 
@@ -104,7 +104,7 @@ def test_write_load_roundtrip_and_no_overwrite(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# DEC-CERTAUTH-2026-09-16 / CHG-2026-09-015: qualification tightening (B2)
+# DEC-CERTAUTH-2026-09-16 / CHG-2026-09-015: qualification tightening
 # ---------------------------------------------------------------------------
 
 

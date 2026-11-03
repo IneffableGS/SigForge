@@ -186,7 +186,7 @@ def _evidence_meta(decision):
 
 
 def test_full_chain_stops_honestly_at_not_qualified(tmp_path) -> None:
-    """VS-02M: with the criterion wiring policy applied, QUALIFIED is unreachable while
+    """With the criterion wiring policy applied, QUALIFIED is unreachable while
     `replication` is not wireable (R2 BLOCKED). The runtime chain must therefore stop
     honestly before Candidate / TradeIntent instead of fabricating a qualified result."""
     substrate = _seed_runtime_evidence(tmp_path)

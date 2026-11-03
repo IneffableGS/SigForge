@@ -1,4 +1,4 @@
-"""Thin spine fixtures for M1–M5 integration tests (WP-IT.0).
+"""Thin spine fixtures for M1–M5 integration tests.
 
 Reuse shapes from M3 policy_sequence tests without changing production code.
 Golden Chain assertions belong in later WPs — this module only builds handles.

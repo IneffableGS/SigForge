@@ -1,6 +1,6 @@
-"""P0 Emergency Gate — thin latch module (Task C1).
+"""Emergency Gate — thin latch module.
 
-When ``repository`` is provided, delegates to KillSwitch (Phase 2B-3) so
+When ``repository`` is provided, delegates to KillSwitch so
 HALT is durable via Safety State Machine.
 
 Never auto-clears; requires explicit human call to clear_emergency() / resume.

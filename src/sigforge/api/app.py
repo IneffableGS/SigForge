@@ -362,7 +362,7 @@ def create_app(
 
     @app.get("/health")
     async def health() -> dict:
-        # Phase 4: enrich with execution-plane ops signals; NEVER 500 (fall back).
+        # Enrich with execution-plane ops signals; NEVER 500 (fall back).
         base = {"status": "ok", "service": "sigforge", "mode": app.state.sf.mode}
         try:
             sf = app.state.sf

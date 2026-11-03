@@ -1,4 +1,4 @@
-"""B2-I4: lineage_trace() query primitive (ADR-B2 BD-4).
+"""Lineage_trace() query primitive (ADR-B2 BD-4).
 
 Covers: single-hop flat fallback, single-hop structured lineage, edge types
 (EXTENDS / COUNTERS / OVERRIDES), multi-hop BFS, unknown provenance, unknown

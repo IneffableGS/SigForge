@@ -1,4 +1,4 @@
-"""B1-I9: G5 batch-internal dedup (L1 claim key + L2 lineage collision)."""
+"""G5 batch-internal dedup (data layer claim key + forecast layer lineage collision)."""
 from __future__ import annotations
 
 import inspect
@@ -105,8 +105,8 @@ class TestDedupEliminations:
         assert eliminations["d2"].gate_version == "dedup_gate_v1"
 
     def test_l2_lineage_duplicate(self):
-        # Same parent + same modification, different direction: L1 differs,
-        # L2 collides -> DEDUP_LINEAGE (not DEDUP_STRUCTURAL).
+        # Same parent + same modification, different direction: data layer differs,
+        # Forecast layer collides -> DEDUP_LINEAGE (not DEDUP_STRUCTURAL).
         first = _draft("ob_imbalance", "long", "all", draft_id="d1",
                        lineage=ResearchLineage(basis=LineageBasis.EXTENDS_PRIOR,
                                                ref_hypothesis_id="H02"),

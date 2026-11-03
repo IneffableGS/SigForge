@@ -1,4 +1,4 @@
-"""AR-01 Stage 2 — canonical V3 regime version binding (T6 DecisionProvenance).
+"""Canonical V3 regime version binding (DecisionProvenance, truth invariant T6).
 
 Format: ``v3:<schema_version>:<sha256(canonical_json({k2, k3}))>``.
 

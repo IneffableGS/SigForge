@@ -1,4 +1,4 @@
-"""T6 Wave A — deterministic declared-dependency fingerprint (ADR-0515).
+"""Deterministic declared-dependency fingerprint (truth invariant T6, ADR-0515).
 
 Canonical source: ``pyproject.toml`` declared dependency sections
 (``[project].dependencies``, ``[project].optional-dependencies``,

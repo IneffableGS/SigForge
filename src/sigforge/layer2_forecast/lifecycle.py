@@ -1,4 +1,4 @@
-"""Sprint 15: model lifecycle registry + read-only health recommender.
+"""Model lifecycle registry + read-only health recommender.
 
 Model lifecycle is HUMAN-DRIVEN: suspension / revalidation are explicit CLI
 events with reason + operator; nothing here auto-suspends, auto-demotes,

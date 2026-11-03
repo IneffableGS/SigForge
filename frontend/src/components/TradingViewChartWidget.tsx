@@ -242,7 +242,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
       <div className="px-4 py-1.5 bg-slate-950 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-3 h-3 text-emerald-400" />
-          <span>行情源：TradingView 提供的 Binance USDⓈ-M 永续合约行情（第三方图表，独立于 SigForge 后端数据与 L1-L4 分析）</span>
+          <span>行情源：TradingView 提供的 Binance USDⓈ-M 永续合约行情（第三方图表，独立于 SigForge 后端数据与分析管线）</span>
         </div>
         <div className="text-slate-500 text-[10px]">
           点击顶部工具栏可自由绘制趋势线、斐波那契回撤与谐波形态

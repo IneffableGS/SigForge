@@ -1,4 +1,4 @@
-"""Tests for application.alpha_draft_batch / alpha_registry_view (P3 Task 1)."""
+"""Tests for application.alpha_draft_batch / alpha_registry_view."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

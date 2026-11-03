@@ -1,4 +1,4 @@
-"""SigForge app assembly ? cognitive stack (L2-L4) + forecast weights assembly (D020 behavior-neutral split)."""
+"""SigForge app assembly — cognitive stack (forecast → decision) + forecast weights assembly."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _build_cognitive_stack(
 
     apply_data_proxy(settings)
     resolved_data_dir = data_dir or Path("data")
-    # Sprint 2A: rebase prediction artifacts under the active data dir so app
+    # Rebase prediction artifacts under the active data dir so app
     # builds never write CWD-relative canonical data/models from an isolated
     # profile. Default dir (named "data") keeps the repo-relative path.
     settings = _rebase_artifact_dir(settings, resolved_data_dir)

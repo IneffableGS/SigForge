@@ -1,4 +1,4 @@
-"""Sprint 27: factor -> hypothesis -> signal closure.
+"""Factor -> hypothesis -> signal closure.
 
 Append-only closure receipt binding a factor's IC evidence envelope to a
 hypothesis and a signal spec. Fail-closed: requires IC envelope fingerprint,

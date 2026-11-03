@@ -1,4 +1,4 @@
-"""WP-05: Runtime watchdog / observability / alerting.
+"""Runtime watchdog / observability / alerting.
 
 Contract: OBSERVE -> DETECT -> ALERT only.
 
@@ -377,7 +377,7 @@ class WatchdogAlertManager:
         observation: ServiceObservation,
         truth: dict | None,
     ) -> list[WatchdogAlert]:
-        """Truth-drift alerts (P1-2): truth_verified / recovery_state /
+        """Truth-drift alerts: truth_verified / recovery_state /
         opens_blocked / sev1. Same dedup+recovery semantics as observation
         alerts; read-only, never touches trading state."""
 
@@ -489,7 +489,7 @@ def format_watchdog_alert(alert: WatchdogAlert) -> str:
 
 
 def truth_drift_conditions(truth: dict | None) -> list[tuple[str, str]]:
-    """Active truth-drift conditions (P1-2). Empty dict/None -> no drift."""
+    """Active truth-drift conditions. Empty dict/None -> no drift."""
 
     if not truth:
         return []

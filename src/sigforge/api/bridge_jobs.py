@@ -1,4 +1,4 @@
-"""Persisted async jobs bridge (P2): the universe scan as a job with progress.
+"""Persisted async jobs bridge: the universe scan as a job with progress.
 
 Routes (all need the API key, GET included -- ``/api/jobs`` is a sensitive read
 prefix in ``api/auth.py``):

@@ -1,4 +1,4 @@
-"""Task 3: WORM per-symbol per-UTC-day writers (raw JSONL + normalized CSV)."""
+"""WORM per-symbol per-UTC-day writers (raw JSONL + normalized CSV)."""
 
 from __future__ import annotations
 

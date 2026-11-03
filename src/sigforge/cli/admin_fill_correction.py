@@ -1,4 +1,4 @@
-"""Admin CLI: audited fill correction (P1-4).
+"""Admin CLI: audited fill correction.
 
 Creates ONLY an audited ``VOID`` correction via ``FillCorrectionService``.
 The original fill row is never deleted or modified; the OMS position

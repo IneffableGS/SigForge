@@ -255,7 +255,7 @@ class ExecutionSettings(BaseModel):
     auto_confirm_modes: list[Literal["paper", "testnet", "live"]] = Field(
         default_factory=lambda: ["paper"]
     )
-    # WP-04: when approval_expired_v0 ON, CLOSE/FORCE_REDUCE may skip HITL.
+    # When approval_expired_v0 ON, CLOSE/FORCE_REDUCE may skip HITL.
     auto_close_reduce: bool = True
     freqtrade: ExecutionFreqtradeSettings = Field(default_factory=ExecutionFreqtradeSettings)
     native_fallback: NativeFallbackSettings = Field(default_factory=NativeFallbackSettings)
@@ -268,7 +268,7 @@ class ExecutionSettings(BaseModel):
     mode_runtime_v0: bool = False
     oms_lifecycle_v0: bool = False
     execution_quote_v0: bool = False
-    # WP-07: stale / age gate for ExecutionQuote (≠ Hub cache TTL).
+    # Stale / age gate for ExecutionQuote (≠ Hub cache TTL).
     execution_quote_max_age_ms: int = Field(default=5000, ge=0)
     risk_guard_v0: bool = False
     fill_immutable_v0: bool = False
@@ -435,7 +435,7 @@ class LiquidationFeedSettings(BaseModel):
 
 
 class OrderbookFeedSettings(BaseModel):
-    """Realtime Binance Futures orderbook WebSocket feed (Sprint 3A)."""
+    """Realtime Binance Futures orderbook WebSocket feed."""
 
     enabled: bool = True
     ws_autostart: bool = True
@@ -445,7 +445,7 @@ class OrderbookFeedSettings(BaseModel):
 
 
 class TradesFeedSettings(BaseModel):
-    """Realtime Binance Futures aggTrade WebSocket feed (Sprint 3C).
+    """Realtime Binance Futures aggTrade WebSocket feed.
 
     CVD direction comes only from the reliable aggTrade ``m`` flag; never
     derived from orderbook diffs.
@@ -732,8 +732,8 @@ def _default_analysis_profiles() -> dict[str, AnalysisProfileSettings]:
         ),
         # HG-AUDIT-1025-04: default for `sf analyze` without --profile in the
         # default config. Same data, gates and layer health as the deep path; only
-        # the LLM components without evidence of decision value are off (L4 LLM
-        # debate, news LLM enrichment, L3.5 scenario simulation).
+        # the LLM components without evidence of decision value are off (decision layer LLM
+        # debate, news LLM enrichment, scenario layer scenario simulation).
         "analyze_fast": AnalysisProfileSettings(
             mode="single",
             deep_analysis="full",
@@ -787,13 +787,13 @@ class NewsSearchSettings(BaseModel):
 
 
 class ResearchSettings(BaseModel):
-    """L3 CognitionPlugin ids registered at app build (hybrid + news_digest by default)."""
+    """Research layer CognitionPlugin ids registered at app build (hybrid + news_digest by default)."""
 
     plugins: list[str] = Field(default_factory=lambda: ["hybrid", "news_digest"])
 
 
 class AskSettings(BaseModel):
-    """Lightweight CLI ask — read-only, no L2–L4 full pipeline."""
+    """Lightweight CLI ask — read-only, no forecast-to-decision layers full pipeline."""
 
     enable_llm: bool = False
     max_context_chars: int = Field(default=4000, ge=500, le=20000)
@@ -921,7 +921,7 @@ class AiRuntimeSettings(BaseModel):
 
 
 class SigForgeSettings(BaseModel):
-    # WP-01: profile role gates live trading. "analysis" profiles are
+    # Profile role gates live trading. "analysis" profiles are
     # observation-only and must reject live execution at build time.
     profile_role: Literal["analysis", "trading"] = "trading"
 
@@ -938,7 +938,7 @@ class SigForgeSettings(BaseModel):
     live_capital_min_usdt: float = 100.0
     live_capital_max_usdt: float = 50000.0
     symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT"])
-    # Hyper-Alpha-Arena L3 feed list: free crypto RSS sources.
+    # Hyper-Alpha-Arena research layer feed list: free crypto RSS sources.
     news_feeds: list[str] = Field(
         default_factory=lambda: [
             "https://www.coindesk.com/arc/outboundfeeds/rss/",
@@ -949,7 +949,7 @@ class SigForgeSettings(BaseModel):
             "https://coinjournal.net/feed/",
         ]
     )
-    # L5 whale threshold: single aggTrade notional (USDT) counted as whale flow.
+    # Execution layer whale threshold: single aggTrade notional (USDT) counted as whale flow.
     whale_trade_threshold_usdt: float = Field(default=100_000.0, gt=0)
     data_providers: DataProvidersSettings = Field(default_factory=DataProvidersSettings)
     defi_chains: list[str] = Field(

@@ -1,4 +1,4 @@
-"""P1-P4: PilotHarness - manual execution-test orchestration.
+"""PilotHarness - manual execution-test orchestration.
 
 The only path used is:
 

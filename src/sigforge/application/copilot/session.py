@@ -1,4 +1,4 @@
-"""File-backed copilot sessions (P3): one JSON file per session, atomic writes."""
+"""File-backed copilot sessions: one JSON file per session, atomic writes."""
 
 from __future__ import annotations
 

@@ -172,7 +172,7 @@ def test_doctor_prints_ops_gate_verdict(monkeypatch, capsys):
 
 
 def test_ops_gate_builds_the_app_without_l6_memory(monkeypatch, capsys):
-    # FX-34: the read-only gate must not open the L6 Chroma store.
+    # FX-34: the read-only gate must not open the memory layer Chroma store.
     BUILDS.clear()
     _patch_ops_gate(monkeypatch, OpsGateResult(verdict="disabled", checks=[], reason="ops_gate disabled"))
     assert cli_main(["admin", "ops-gate", "--json"]) == 0

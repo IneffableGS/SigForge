@@ -1,4 +1,4 @@
-"""CLI binding for the canonical production path (CORE-CONVERGENCE C06 entry).
+"""CLI binding for the canonical production path (CORE-CONVERGENCE decision→intent adapter entry).
 
 The live/testnet trade path resolves its TradeIntent only from a persisted
 canonical StrategyDecision. The CLI therefore takes an explicit id: no default,

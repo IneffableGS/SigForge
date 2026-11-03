@@ -1,4 +1,4 @@
-"""SigForge admin ? ops / reliability admin commands (live preflight, gate, observation, doctor) (D021 behavior-neutral split)."""
+"""SigForge admin ? ops / reliability admin commands (live preflight, gate, observation, doctor)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from sigforge.cli.helpers import console_safe
 
 
 def analysis_app(*args, **kwargs):
-    """Delegate to ``sigforge.cli.admin.analysis_app`` at call time (D021)."""
+    """Delegate to ``sigforge.cli.admin.analysis_app`` at call time."""
     from sigforge.cli import admin as _admin
 
     return _admin.analysis_app(*args, **kwargs)
@@ -127,11 +127,11 @@ def cmd_live_gate(args) -> int:
     from pathlib import Path
 
     from sigforge.application.factory import build_app
-    from sigforge.application.phase6_gate import run_phase6_gate
+    from sigforge.application.live_gate import run_live_gate
 
     app = build_app("paper", with_execution=False, with_memory=False)  # read-only check
     docs_dir = Path(args.docs_dir)
-    report = run_phase6_gate(app, args.symbol, docs_dir=docs_dir)
+    report = run_live_gate(app, args.symbol, docs_dir=docs_dir)
 
     if args.json:
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
@@ -140,7 +140,7 @@ def cmd_live_gate(args) -> int:
 
     if getattr(args, "save", False):
         date_str = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
-        out_path = docs_dir / f"Phase6_Gate_Evidence_{date_str}.md"
+        out_path = docs_dir / f"Live_Gate_Evidence_{date_str}.md"
         out_path.write_text(report.to_markdown(), encoding="utf-8")
         print(f"\nReport saved: {out_path}")
 
@@ -217,7 +217,7 @@ async def cmd_doctor(args) -> int:
     from sigforge.layer1_data.news_feed_check import probe_news_feeds
     from sigforge.layer7_evolution.quality_monitor import quality_report
 
-    # Sprint 2A: doctor honors explicit dirs (defaults to canonical analysis
+    # Doctor honors explicit dirs (defaults to canonical analysis
     # profile for back-compat) and never constructs Chroma for static checks.
     data_dir = Path(getattr(args, "data_dir", "data"))
     config_dir = getattr(args, "config_dir", None)
@@ -476,7 +476,7 @@ def print_model_health_block(mh: dict) -> None:
     if reg := mh.get("forecast_registry"):
         missing = reg.get("missing") or []
         registered = reg.get("registered") or []
-        print(f"L2 models registered={registered}")
+        print(f"Forecast models registered={registered}")
         if missing:
             print(f"  missing/not-ready: {missing}")
             ml = reg.get("ml_direction") or {}
@@ -494,10 +494,10 @@ def print_model_health_block(mh: dict) -> None:
                 err = info.get("load_error")
                 if err:
                     suffix += f" load_error={err!r}"
-            print(f"  L2 runtime {model_id}: {status}{suffix}")
+            print(f"  Forecast runtime {model_id}: {status}{suffix}")
     if fb := mh.get("forecast_fallback_models"):
         if fb:
-            print(f"  L2 fallback active: {fb}")
+            print(f"  Forecast fallback active: {fb}")
     if dp := mh.get("data_providers"):
         for name, row in dp.items():
             print(f"  provider {name}: {row.get('status')}")

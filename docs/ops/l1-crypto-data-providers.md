@@ -30,7 +30,7 @@
 sf admin etf-sync-farside
 sf admin etf-sync-farside --asset btc
 sf admin etf-sync-farside --json
-# 或: powershell -File scripts/p0_cron_etf_farside.ps1
+# 或: powershell -File scripts/etf_farside_sync.ps1
 ```
 
 - **调度**：Task Scheduler / cron 建议每天在**美东收盘后**跑 1–2 次（表更新滞后于盘中）。

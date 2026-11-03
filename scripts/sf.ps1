@@ -44,7 +44,7 @@ function Show-SfHelp {
     @"
 sf ops (also: sf <command> ... passthrough)
 
-  status    P0 gate checklist
+  status    testnet stack gate checklist
   serve     Web UI + watch on :8000
   start     serve + Freqtrade testnet (two windows)
   stop      stop serve + Freqtrade
@@ -65,25 +65,25 @@ switch ($Action) {
         exit 0
     }
     "status" {
-        & "$PSScriptRoot\p0_status.ps1"
+        & "$PSScriptRoot\testnet_stack_status.ps1"
         exit $LASTEXITCODE
     }
     "serve" {
         if ($Rest.Count -gt 0) {
             exit (Invoke-SfCli (@("serve") + $Rest))
         }
-        & "$PSScriptRoot\p0_serve.ps1"
+        & "$PSScriptRoot\serve_api.ps1"
         exit $LASTEXITCODE
     }
     "start" {
-        & "$PSScriptRoot\p0_start.ps1"
+        & "$PSScriptRoot\testnet_stack_start.ps1"
         exit $LASTEXITCODE
     }
     "stop" {
         Stop-SigForgeServe -Port 8000
-        & "$PSScriptRoot\p0_ensure_single_ft.ps1" -Fix | Out-Null
+        & "$PSScriptRoot\freqtrade_ensure_single.ps1" -Fix | Out-Null
         $ft = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue |
-            Where-Object { $_.CommandLine -match 'p0_ft_trade\.py' }
+            Where-Object { $_.CommandLine -match 'freqtrade_testnet_trade\.py' }
         foreach ($p in $ft) {
             Write-Host "Stopping FT PID $($p.ProcessId)..."
             Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
@@ -102,13 +102,13 @@ switch ($Action) {
         exit (Invoke-SfCli (@("admin", "daily-alpha") + $Rest))
     }
     "cron-on" {
-        & "$PSScriptRoot\p0_register_cron_fill_ingest.ps1"
+        & "$PSScriptRoot\register_fill_ingest_task.ps1"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        & "$PSScriptRoot\p0_register_cron_daily_alpha.ps1"
+        & "$PSScriptRoot\register_daily_alpha_task.ps1"
         exit $LASTEXITCODE
     }
     "cron-off" {
-        foreach ($name in @("SigForge-P0-FillIngest", "SigForge-P0-DailyAlpha")) {
+        foreach ($name in @("SigForge-FillIngest", "SigForge-DailyAlpha")) {
             $task = Get-ScheduledTask -TaskName $name -ErrorAction SilentlyContinue
             if ($task) {
                 Disable-ScheduledTask -TaskName $name | Out-Null

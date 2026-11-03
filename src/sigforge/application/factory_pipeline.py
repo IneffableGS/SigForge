@@ -1,4 +1,4 @@
-"""SigForge app assembly ? L5 execution pipeline assembly (D020 behavior-neutral split)."""
+"""SigForge app assembly — execution-layer pipeline assembly."""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def _build_execution_pipeline(
         risk_guard_v0=settings.execution.risk_guard_v0,
         mode=mode,
     )
-    # Task 2: single RiskStateService per app; the SAME instance is wired as
+    # Single RiskStateService per app; the SAME instance is wired as
     # RiskGuard's decision provider and exposed on the pipeline/app.
     from sigforge.layer5_execution.risk_state import RiskStateService
 

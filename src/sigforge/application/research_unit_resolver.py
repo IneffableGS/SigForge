@@ -368,7 +368,7 @@ def _artifact_fingerprint(payload: dict[str, Any]) -> str:
     return sha256(encoded).hexdigest()
 
 
-# L2 binding surface (Step 1: zero-semantic-change public wrappers)
+# Research-unit layer binding surface (Step 1: zero-semantic-change public wrappers)
 # Thin wrappers exposing the private verification semantics above to the
 # application layer. Each delegates 1:1 to its private counterpart; no hash
 # rule, comparison, or error string is reimplemented here. Governance

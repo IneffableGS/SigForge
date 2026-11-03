@@ -619,7 +619,7 @@ def test_happy_path_builds_and_persists_the_canonical_evidence_record():
 
 
 def test_evidence_persistence_failure_is_a_hard_failure_not_a_success():
-    """B4: a real execution may never be reported as success without its record."""
+    """A real execution may never be reported as success without its record."""
     client = _Client()
 
     def _boom(record):
@@ -1027,7 +1027,7 @@ def test_declaration_without_dataset_binding_still_fails_closed(tmp_path):
         )
 
 
-# ------------------------------------------------- protocol metadata wiring (B1)
+# ------------------------------------------------- protocol metadata wiring
 
 
 def test_runner_observes_protocol_metadata_and_hands_it_to_the_lifecycle(monkeypatch):

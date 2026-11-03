@@ -1,4 +1,4 @@
-"""T6 Wave A — deterministic decision-environment stamp (ADR-0515).
+"""Deterministic decision-environment stamp (truth invariant T6, ADR-0515).
 
 Provides the repo-local deterministic inputs for ``build_provenance_v2``:
 code version (git HEAD + dirty), config hash (active repo config file) and

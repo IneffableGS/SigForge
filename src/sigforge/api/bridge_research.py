@@ -1,7 +1,7 @@
 """Research-plane bridge reads for the React frontend (master contract, read-only).
 
 Routes: ``GET /api/research/{datasets,runs,evidence,certification}`` and
-``GET /api/research/p1/{pre-registered,evidence-chain/{hypothesis_id}}``.
+``GET /api/research/{pre-registered,evidence-chain/{hypothesis_id}}``.
 
 Backing stores (all under the app ``data_dir``, the same canonical layout the
 production provenance assembly reads):
@@ -9,12 +9,12 @@ production provenance assembly reads):
 * runs     -- ``ResearchRunStore`` over ``canonical/research_runs`` and
   ``research_runs`` (canonical, binding-verified runs only);
 * datasets -- the byte-level ``DatasetIdentity`` manifests those runs carry
-  (dedup by identity fingerprint), plus the latest L1 ``DatasetStateStore``
-  record (``canonical/l1_dataset_state.jsonl``) when one exists;
+  (dedup by identity fingerprint), plus the latest data-layer ``DatasetStateStore``
+  record (``canonical/l1_dataset_state.jsonl``, persisted file name) when one exists;
 * evidence -- ``ResearchEvidenceStore`` over ``canonical/research_evidence``;
 * certification -- canonical ``CertificationDecision`` artifacts in
   ``canonical/certification_decisions`` (``DecisionStore``; integrity checked);
-* P1 -- the Alpha Lifecycle Ledger (``alpha_lifecycle.db``, the ``sf alpha``
+* pre-registered / evidence-chain -- the Alpha Lifecycle Ledger (``alpha_lifecycle.db``, the ``sf alpha``
   convention) restored via ``restore_from_ledger`` on an in-memory COPY, so a
   GET never appends registration events to the source ledger.
 
@@ -257,7 +257,7 @@ def hypothesis_item(hypothesis: Any, events: list[Any]) -> dict[str, Any]:
 
 
 def _datasets(data_dir: Path) -> list[dict[str, Any]]:
-    from sigforge.application.l1_dataset_state import DatasetStateStore
+    from sigforge.application.dataset_state import DatasetStateStore
 
     states = DatasetStateStore.from_root(_canonical(data_dir))
     seen: dict[str, dict[str, Any]] = {}
@@ -328,8 +328,9 @@ async def bridge_research_certification(request: Request) -> dict[str, Any]:
     }
 
 
-@router.get("/research/p1/pre-registered")
-async def bridge_p1_pre_registered(request: Request) -> dict[str, Any]:
+@router.get("/research/pre-registered")
+@router.get("/research/p1/pre-registered", include_in_schema=False)  # legacy alias
+async def bridge_research_pre_registered(request: Request) -> dict[str, Any]:
     """Registered hypotheses restored from the Alpha Lifecycle Ledger."""
 
     def _load() -> dict[str, Any]:
@@ -345,8 +346,9 @@ async def bridge_p1_pre_registered(request: Request) -> dict[str, Any]:
         return {"hypotheses": [], "count": 0, "source": "alpha-lifecycle-ledger:error", "detail": str(exc)}
 
 
-@router.get("/research/p1/evidence-chain/{hypothesis_id}")
-async def bridge_p1_evidence_chain(request: Request, hypothesis_id: str) -> dict[str, Any]:
+@router.get("/research/evidence-chain/{hypothesis_id}")
+@router.get("/research/p1/evidence-chain/{hypothesis_id}", include_in_schema=False)  # legacy alias
+async def bridge_research_evidence_chain(request: Request, hypothesis_id: str) -> dict[str, Any]:
     """Real chain for one hypothesis: ledger events + linked evidence + decisions."""
 
     def _load() -> dict[str, Any]:

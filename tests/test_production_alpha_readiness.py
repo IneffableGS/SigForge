@@ -1,4 +1,4 @@
-"""Wave G5: production alpha readiness assessment (READY != ENABLED)."""
+"""Production alpha readiness assessment (READY != ENABLED)."""
 
 from __future__ import annotations
 

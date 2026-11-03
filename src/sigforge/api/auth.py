@@ -19,7 +19,7 @@ _PUBLIC_PREFIXES = (
     "/feishu/callback",
 )
 # The /api frontend bridge is public for reads only; writes (kill switch,
-# D7 issue/revoke, ...) need the key like every other protected path.
+# production-authorization issue/revoke, ...) need the key like every other protected path.
 _PUBLIC_READ_PREFIXES = ("/api",)
 # Bridge reads that need the key even for GET: signed read-only Binance
 # account data, and the decision pipeline (CPU-heavy model runs that also

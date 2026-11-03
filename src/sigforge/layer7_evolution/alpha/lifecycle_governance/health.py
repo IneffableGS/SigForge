@@ -1,4 +1,4 @@
-"""Wave H2: alpha health score (validation + runtime + decay, advisory)."""
+"""Alpha health score (validation + runtime + decay, advisory)."""
 
 from __future__ import annotations
 

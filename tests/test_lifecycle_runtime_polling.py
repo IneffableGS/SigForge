@@ -1,4 +1,4 @@
-"""P3: exit-trigger polling wired into runtime and watchdog."""
+"""Exit-trigger polling wired into runtime and watchdog."""
 
 from __future__ import annotations
 

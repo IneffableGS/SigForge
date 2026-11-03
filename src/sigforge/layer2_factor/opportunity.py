@@ -1,4 +1,4 @@
-"""P0-C: Universe -> Ranking -> Candidate Selection (pure contracts + selector).
+"""Universe -> Ranking -> Candidate Selection (pure contracts + selector).
 
 Consumes the existing cross-sectional ``rank_panel`` output and a universe
 provenance snapshot, applies quality / liquidity / regime seams, and emits a
@@ -37,7 +37,7 @@ class UniverseProvenance(BaseModel):
 
 
 class CandidateOpportunity(BaseModel):
-    """One ranked candidate with full selection provenance (P0-E/P0-D input)."""
+    """One ranked candidate with full selection provenance (P0-D input)."""
 
     symbol: str
     candidate_rank: int

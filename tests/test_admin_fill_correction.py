@@ -1,4 +1,4 @@
-"""P1-4: admin fill-correction CLI tests (immutable fill, audited VOID)."""
+"""Admin fill-correction CLI tests (immutable fill, audited VOID)."""
 
 from __future__ import annotations
 

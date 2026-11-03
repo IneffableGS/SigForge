@@ -8,7 +8,7 @@
 READY WITH PREREQUISITE
 ```
 
-Prerequisite: L2 admission producer semantics (Slice B) needs a Human-approved
+Prerequisite: research-unit (L2) admission producer semantics (Slice B) needs a Human-approved
 admission verdict shape before code; all other slices are pure wiring.
 
 ## 2. Why This Is The First Build Unit
@@ -61,7 +61,7 @@ No competing producers. No bypass. No new orphans beyond mapped ones.
 
 ## 6. ResearchRun Admission (Current → Intended → Gap → Boundary)
 
-- Current: contract (`l1_eligibility.py`) + `validate_canonical_entry` (called only by canonical builder itself).
+- Current: contract (`research_eligibility.py`) + `validate_canonical_entry` (called only by canonical builder itself).
 - Intended: admission object minted from dataset truth + eligibility verdict, consumed by canonical entry.
 - Gap: producer missing (human verdict shape prerequisite).
 - Boundary: Slice B ONLY assembles from existing types; no new gate/namespace/semantics.

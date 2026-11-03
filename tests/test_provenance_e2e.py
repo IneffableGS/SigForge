@@ -1,4 +1,4 @@
-"""P0-E Step C: P0-C -> TradeIntent -> Ledger -> Outcome -> Attribution closure."""
+"""P0-C -> TradeIntent -> Ledger -> Outcome -> Attribution closure."""
 
 from __future__ import annotations
 

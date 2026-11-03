@@ -93,7 +93,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
             <div>
               <div className="flex items-center space-x-2">
                 <h3 className="font-black text-slate-100 text-base tracking-wide">
-                  L1→L4 Autonomous Quantitative Cognition Pipeline
+                  分析管线：数据 → 预测 → 假设 → 决策委员会
                 </h3>
                 <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
                   {selectedSymbol}
@@ -105,7 +105,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Deterministic 4-layer deliberation: Real DataHub → Quantitative Predictor → Multi-Hypothesis Factors → Council Consensus
+                确定性四阶段推演：市场数据中心 → 预测 → 多假设因子 → 委员会共识
               </p>
             </div>
           </div>
@@ -145,10 +145,10 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
           <div className="grid grid-cols-4 gap-3 pt-1">
             {[
-              { num: 1, id: 'L1 DataHub', desc: 'Binance Ingestion & Flow' },
-              { num: 2, id: 'L2 Predictor', desc: 'EMAs, RSI, Volatility %' },
-              { num: 3, id: 'L3 Hypothesis', desc: '4 Multi-Factor Engines' },
-              { num: 4, id: 'L4 Council', desc: 'Regime Consensus & Sizing' },
+              { num: 1, id: '市场数据', desc: 'Binance Ingestion & Flow' },
+              { num: 2, id: '预测', desc: 'EMAs, RSI, Volatility %' },
+              { num: 3, id: '假设评估', desc: '4 Multi-Factor Engines' },
+              { num: 4, id: '决策委员会', desc: 'Regime Consensus & Sizing' },
             ].map(step => {
               const isCurrent = currentStep === step.num && isAnalyzing;
               const isDone = currentStep >= step.num;
@@ -186,14 +186,14 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
         {/* Scrollable Diagnostics and Telemetry Body */}
         <div className="p-6 overflow-y-auto space-y-6 flex-1 text-slate-300 text-xs">
-          {/* Layer 1 & Layer 2 Metrics */}
+          {/* Market data & forecast metrics */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* L1 Card */}
+            {/* Market data card */}
             <div className="p-4 bg-slate-900/50 border border-slate-800 rounded-xl space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <div className="flex items-center space-x-2">
                   <Activity className="w-4 h-4 text-cyan-400" />
-                  <span className="font-bold text-slate-100 text-sm">Layer 1: Binance Ingestion & DataHub</span>
+                  <span className="font-bold text-slate-100 text-sm">市场数据：Binance 接入与市场数据中心</span>
                 </div>
                 <span className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
                   latestAnalysis ? 'bg-emerald-950 text-emerald-400 border-emerald-800' : 'bg-slate-900 text-slate-400 border-slate-700'
@@ -227,12 +227,12 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               </div>
             </div>
 
-            {/* L2 Card */}
+            {/* Forecast card */}
             <div className="p-4 bg-slate-900/50 border border-slate-800 rounded-xl space-y-3">
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <div className="flex items-center space-x-2">
                   <BarChart2 className="w-4 h-4 text-indigo-400" />
-                  <span className="font-bold text-slate-100 text-sm">Layer 2: Quantitative Feature Decomposition</span>
+                  <span className="font-bold text-slate-100 text-sm">预测：量化特征分解</span>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
                   DETERMINISTIC
@@ -271,12 +271,12 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
             </div>
           </div>
 
-          {/* Layer 3: 4 Multi-Hypothesis Factor Engines */}
+          {/* Hypothesis evaluation: 4 multi-hypothesis factor engines */}
           <div className="p-4 bg-slate-900/50 border border-slate-800 rounded-xl space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Cpu className="w-4 h-4 text-amber-400" />
-                <span className="font-bold text-slate-100 text-sm">Layer 3: Multi-Hypothesis Factor Engines (4 Seats)</span>
+                <span className="font-bold text-slate-100 text-sm">假设评估：多假设因子引擎（4 席）</span>
               </div>
               <span className="text-[10px] font-mono text-slate-400">
                 Regime-Adjusted Dynamic Weighting Sum = 100%
@@ -316,12 +316,12 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
             </div>
           </div>
 
-          {/* Layer 4: Council Consensus & Position Sizing Truth */}
+          {/* Decision council: consensus & hard sizing truth */}
           <div className="p-4 bg-gradient-to-r from-slate-900/90 to-indigo-950/40 border border-indigo-500/40 rounded-xl space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Brain className="w-4 h-4 text-cyan-400" />
-                <span className="font-bold text-slate-100 text-sm">Layer 4: Decision Council Consensus & Hard Sizing Truth</span>
+                <span className="font-bold text-slate-100 text-sm">决策委员会：共识与仓位硬裁决</span>
               </div>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800 uppercase">
                 {latestAnalysis?.regime || councilConsensus.regime}
@@ -440,14 +440,14 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               title={
                 isHold || !targetDirection
                   ? '当前共识为 HOLD 观望，无确定性方向优势，风控门禁禁止生成开仓意图'
-                  : `生成合规的 ${targetDirection} 意图并前往 L5 OMS 审核`
+                  : `生成合规的 ${targetDirection} 意图并前往执行台（OMS）审核`
               }
             >
               <Zap className="w-3.5 h-3.5 fill-current" />
               <span>
                 {isHold || !targetDirection
                   ? 'Consensus is HOLD (Stand Aside)'
-                  : `Stage Compliant ${targetDirection} Intent in L5 OMS`}
+                  : `Stage Compliant ${targetDirection} Intent in Execution OMS`}
               </span>
             </button>
           </div>

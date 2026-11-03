@@ -472,7 +472,7 @@ export interface paths {
         };
         /**
          * Bridge Data Layers
-         * @description Snapshot subset for the L1-L5 data-layers view (read-only).
+         * @description Snapshot subset for the data-layers view (read-only).
          */
         get: operations["bridge_data_layers_api_data_layers_get"];
         put?: never;
@@ -515,13 +515,13 @@ export interface paths {
         };
         /**
          * Bridge Decision Pipeline Analyze
-         * @description Run the real L1-L4 analysis for one symbol (advisory, no TradeIntent).
+         * @description Run the real analysis pipeline for one symbol (advisory, no TradeIntent).
          */
         get: operations["bridge_decision_pipeline_analyze_api_decision_pipeline_analyze_get"];
         put?: never;
         /**
          * Bridge Decision Pipeline Analyze
-         * @description Run the real L1-L4 analysis for one symbol (advisory, no TradeIntent).
+         * @description Run the real analysis pipeline for one symbol (advisory, no TradeIntent).
          */
         post: operations["bridge_decision_pipeline_analyze_api_decision_pipeline_analyze_post"];
         delete?: never;
@@ -539,51 +539,11 @@ export interface paths {
         };
         /**
          * Bridge Decision Pipeline Analyze All
-         * @description Universe L1-L4 scan: bounded concurrency, per-symbol errors, time budget.
+         * @description Universe analysis scan: bounded concurrency, per-symbol errors, time budget.
          */
         get: operations["bridge_decision_pipeline_analyze_all_api_decision_pipeline_analyze_all_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/governance/evaluate-d8": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Bridge Evaluate D8
-         * @description Delegate to the canonical D8 eligibility predicate (fail-closed, read-only).
-         */
-        post: operations["bridge_evaluate_d8_api_governance_evaluate_d8_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/governance/issue-d7": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Bridge Issue D7
-         * @description Delegate to the authorized D7 producer (whole-graph revalidation, fail-closed).
-         */
-        post: operations["bridge_issue_d7_api_governance_issue_d7_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -647,7 +607,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/governance/revoke-d7": {
+    "/api/governance/production-execution-authorization/issue": {
         parameters: {
             query?: never;
             header?: never;
@@ -657,10 +617,50 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Bridge Revoke D7
-         * @description Delegate to the authorized D7 producer (append-only revocation).
+         * Bridge Issue Production Authorization
+         * @description Delegate to the authorized production-authorization producer (whole-graph revalidation, fail-closed).
          */
-        post: operations["bridge_revoke_d7_api_governance_revoke_d7_post"];
+        post: operations["bridge_issue_production_authorization_api_governance_production_execution_authorization_issue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/governance/production-execution-authorization/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Revoke Production Authorization
+         * @description Delegate to the authorized production-authorization producer (append-only revocation).
+         */
+        post: operations["bridge_revoke_production_authorization_api_governance_production_execution_authorization_revoke_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/governance/production-execution-eligibility/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Evaluate Production Eligibility
+         * @description Delegate to the canonical production-execution eligibility predicate (fail-closed, read-only).
+         */
+        post: operations["bridge_evaluate_production_eligibility_api_governance_production_execution_eligibility_evaluate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -676,7 +676,7 @@ export interface paths {
         };
         /**
          * Bridge Governance Status
-         * @description Kill switch (SafetyStateMachine) + real D7 authorizations and attempt ledger.
+         * @description Kill switch (SafetyStateMachine) + real production authorizations and attempt ledger.
          *
          *     An unreadable kill-switch state is ``None`` (UNKNOWN), never a fail-open
          *     ``False``; unreadable stores give empty lists plus ``*_error``.
@@ -707,15 +707,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/infra/p4/artifacts": {
+    "/api/infra/artifacts": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Bridge Infra P4 Not Wired */
-        get: operations["bridge_infra_p4_not_wired_api_infra_p4_artifacts_get"];
+        /** Bridge Infra Not Wired */
+        get: operations["bridge_infra_not_wired_api_infra_artifacts_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -724,15 +724,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/infra/p4/jobs": {
+    "/api/infra/jobs": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Bridge Infra P4 Not Wired */
-        get: operations["bridge_infra_p4_not_wired_api_infra_p4_jobs_get"];
+        /** Bridge Infra Not Wired */
+        get: operations["bridge_infra_not_wired_api_infra_jobs_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -741,7 +741,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/infra/p4/jobs/submit": {
+    "/api/infra/jobs/submit": {
         parameters: {
             query?: never;
             header?: never;
@@ -750,15 +750,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bridge Infra P4 Not Wired */
-        post: operations["bridge_infra_p4_not_wired_api_infra_p4_jobs_submit_post"];
+        /** Bridge Infra Not Wired */
+        post: operations["bridge_infra_not_wired_api_infra_jobs_submit_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/infra/p4/unified/evaluate": {
+    "/api/infra/unified/evaluate": {
         parameters: {
             query?: never;
             header?: never;
@@ -767,15 +767,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bridge Infra P4 Not Wired */
-        post: operations["bridge_infra_p4_not_wired_api_infra_p4_unified_evaluate_post"];
+        /** Bridge Infra Not Wired */
+        post: operations["bridge_infra_not_wired_api_infra_unified_evaluate_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/infra/p4/unified/infer": {
+    "/api/infra/unified/infer": {
         parameters: {
             query?: never;
             header?: never;
@@ -784,15 +784,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bridge Infra P4 Not Wired */
-        post: operations["bridge_infra_p4_not_wired_api_infra_p4_unified_infer_post"];
+        /** Bridge Infra Not Wired */
+        post: operations["bridge_infra_not_wired_api_infra_unified_infer_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/infra/p4/unified/train": {
+    "/api/infra/unified/train": {
         parameters: {
             query?: never;
             header?: never;
@@ -801,23 +801,23 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bridge Infra P4 Not Wired */
-        post: operations["bridge_infra_p4_not_wired_api_infra_p4_unified_train_post"];
+        /** Bridge Infra Not Wired */
+        post: operations["bridge_infra_not_wired_api_infra_unified_train_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/infra/p4/workers/status": {
+    "/api/infra/workers/status": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Bridge Infra P4 Not Wired */
-        get: operations["bridge_infra_p4_not_wired_api_infra_p4_workers_status_get"];
+        /** Bridge Infra Not Wired */
+        get: operations["bridge_infra_not_wired_api_infra_workers_status_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -877,15 +877,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/lifecycle/p3/decay": {
+    "/api/lifecycle/decay": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Bridge P3 Decay */
-        get: operations["bridge_p3_decay_api_lifecycle_p3_decay_get"];
+        /** Bridge Lifecycle Decay */
+        get: operations["bridge_lifecycle_decay_api_lifecycle_decay_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -894,7 +894,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/lifecycle/p3/decay-record": {
+    "/api/lifecycle/decay-record": {
         parameters: {
             query?: never;
             header?: never;
@@ -903,23 +903,23 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bridge P3 Decay Record Not Wired */
-        post: operations["bridge_p3_decay_record_not_wired_api_lifecycle_p3_decay_record_post"];
+        /** Bridge Lifecycle Decay Record Not Wired */
+        post: operations["bridge_lifecycle_decay_record_not_wired_api_lifecycle_decay_record_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/lifecycle/p3/drift": {
+    "/api/lifecycle/drift": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Bridge P3 Drift */
-        get: operations["bridge_p3_drift_api_lifecycle_p3_drift_get"];
+        /** Bridge Lifecycle Drift */
+        get: operations["bridge_lifecycle_drift_api_lifecycle_drift_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -928,15 +928,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/lifecycle/p3/knowledge-base": {
+    "/api/lifecycle/knowledge-base": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Bridge P3 Knowledge Base */
-        get: operations["bridge_p3_knowledge_base_api_lifecycle_p3_knowledge_base_get"];
+        /** Bridge Lifecycle Knowledge Base */
+        get: operations["bridge_lifecycle_knowledge_base_api_lifecycle_knowledge_base_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -945,15 +945,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/lifecycle/p3/recommendations": {
+    "/api/lifecycle/recommendations": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Bridge P3 Recommendations */
-        get: operations["bridge_p3_recommendations_api_lifecycle_p3_recommendations_get"];
+        /** Bridge Lifecycle Recommendations */
+        get: operations["bridge_lifecycle_recommendations_api_lifecycle_recommendations_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -962,7 +962,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/lifecycle/p3/recommendations/approve": {
+    "/api/lifecycle/recommendations/approve": {
         parameters: {
             query?: never;
             header?: never;
@@ -971,8 +971,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bridge P3 Recommendation Approve Not Wired */
-        post: operations["bridge_p3_recommendation_approve_not_wired_api_lifecycle_p3_recommendations_approve_post"];
+        /** Bridge Lifecycle Recommendation Approve Not Wired */
+        post: operations["bridge_lifecycle_recommendation_approve_not_wired_api_lifecycle_recommendations_approve_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1298,6 +1298,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/research/deflated-sharpe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Research Deflated Sharpe
+         * @description Pure DSR computation on supplied returns/moments (read-only, no authority).
+         */
+        post: operations["bridge_research_deflated_sharpe_api_research_deflated_sharpe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/research/evidence": {
         parameters: {
             query?: never;
@@ -1315,27 +1335,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/research/p1/deflated-sharpe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Bridge P1 Deflated Sharpe
-         * @description Pure DSR computation on supplied returns/moments (read-only, no authority).
-         */
-        post: operations["bridge_p1_deflated_sharpe_api_research_p1_deflated_sharpe_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/research/p1/evidence-chain/{hypothesis_id}": {
+    "/api/research/evidence-chain/{hypothesis_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1343,10 +1343,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Bridge P1 Evidence Chain
+         * Bridge Research Evidence Chain
          * @description Real chain for one hypothesis: ledger events + linked evidence + decisions.
          */
-        get: operations["bridge_p1_evidence_chain_api_research_p1_evidence_chain__hypothesis_id__get"];
+        get: operations["bridge_research_evidence_chain_api_research_evidence_chain__hypothesis_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1355,7 +1355,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/research/p1/pre-registered": {
+    "/api/research/pre-registered": {
         parameters: {
             query?: never;
             header?: never;
@@ -1363,29 +1363,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Bridge P1 Pre Registered
+         * Bridge Research Pre Registered
          * @description Registered hypotheses restored from the Alpha Lifecycle Ledger.
          */
-        get: operations["bridge_p1_pre_registered_api_research_p1_pre_registered_get"];
+        get: operations["bridge_research_pre_registered_api_research_pre_registered_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/research/p1/walk-forward": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Bridge P1 Walk Forward Not Wired */
-        post: operations["bridge_p1_walk_forward_not_wired_api_research_p1_walk_forward_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1403,6 +1386,23 @@ export interface paths {
         get: operations["bridge_research_runs_api_research_runs_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/walk-forward": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bridge Research Walk Forward Not Wired */
+        post: operations["bridge_research_walk_forward_not_wired_api_research_walk_forward_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1480,7 +1480,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/simulation/p2/ledger-state": {
+    "/api/simulation/ledger-state": {
         parameters: {
             query?: never;
             header?: never;
@@ -1488,41 +1488,7 @@ export interface paths {
             cookie?: never;
         };
         /** Bridge Simulation Ledger State */
-        get: operations["bridge_simulation_ledger_state_api_simulation_p2_ledger_state_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/simulation/p2/research-feedback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Bridge Simulation State Not Wired */
-        get: operations["bridge_simulation_state_not_wired_api_simulation_p2_research_feedback_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/simulation/p2/wal-records": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Bridge Simulation Wal Records */
-        get: operations["bridge_simulation_wal_records_api_simulation_p2_wal_records_get"];
+        get: operations["bridge_simulation_ledger_state_api_simulation_ledger_state_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1616,6 +1582,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/simulation/research-feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Simulation State Not Wired */
+        get: operations["bridge_simulation_state_not_wired_api_simulation_research_feedback_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/simulation/research-intents": {
         parameters: {
             query?: never;
@@ -1644,6 +1627,23 @@ export interface paths {
         put?: never;
         /** Bridge Simulation Run */
         post: operations["bridge_simulation_run_api_simulation_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/simulation/wal-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Simulation Wal Records */
+        get: operations["bridge_simulation_wal_records_api_simulation_wal_records_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2492,8 +2492,8 @@ export interface components {
             /** Operator */
             operator: string;
         };
-        /** EvaluateD8Body */
-        EvaluateD8Body: {
+        /** EvaluateProductionEligibilityBody */
+        EvaluateProductionEligibilityBody: {
             /**
              * Authorization Valid
              * @default false
@@ -2586,8 +2586,8 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** IssueD7Body */
-        IssueD7Body: {
+        /** IssueProductionAuthorizationBody */
+        IssueProductionAuthorizationBody: {
             /** Account Scope */
             account_scope: string;
             /** Approval Provenance */
@@ -2625,8 +2625,8 @@ export interface components {
             /** Reason */
             reason: string;
         };
-        /** RevokeD7Body */
-        RevokeD7Body: {
+        /** RevokeProductionAuthorizationBody */
+        RevokeProductionAuthorizationBody: {
             /** Authorization Id */
             authorization_id: string;
             /** Reason */
@@ -2636,7 +2636,7 @@ export interface components {
         };
         /**
          * RiskScopeBody
-         * @description Human-entered D7 risk bounds (contracts.production_execution_authorization.RiskScope).
+         * @description Human-entered production-authorization risk bounds (contracts.production_execution_authorization.RiskScope).
          *
          *     The three bounds are REQUIRED: the server never invents a position,
          *     leverage or loss limit on the approver's behalf.
@@ -3617,76 +3617,6 @@ export interface operations {
             };
         };
     };
-    bridge_evaluate_d8_api_governance_evaluate_d8_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["EvaluateD8Body"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    bridge_issue_d7_api_governance_issue_d7_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["IssueD7Body"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     bridge_kill_switch_trigger_api_governance_kill_switch_post: {
         parameters: {
             query?: never;
@@ -3779,7 +3709,7 @@ export interface operations {
             };
         };
     };
-    bridge_revoke_d7_api_governance_revoke_d7_post: {
+    bridge_issue_production_authorization_api_governance_production_execution_authorization_issue_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3788,7 +3718,77 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RevokeD7Body"];
+                "application/json": components["schemas"]["IssueProductionAuthorizationBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_revoke_production_authorization_api_governance_production_execution_authorization_revoke_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeProductionAuthorizationBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_evaluate_production_eligibility_api_governance_production_execution_eligibility_evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluateProductionEligibilityBody"];
             };
         };
         responses: {
@@ -3858,7 +3858,7 @@ export interface operations {
             };
         };
     };
-    bridge_infra_p4_not_wired_api_infra_p4_artifacts_get: {
+    bridge_infra_not_wired_api_infra_artifacts_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3880,7 +3880,7 @@ export interface operations {
             };
         };
     };
-    bridge_infra_p4_not_wired_api_infra_p4_jobs_get: {
+    bridge_infra_not_wired_api_infra_jobs_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3902,7 +3902,7 @@ export interface operations {
             };
         };
     };
-    bridge_infra_p4_not_wired_api_infra_p4_jobs_submit_post: {
+    bridge_infra_not_wired_api_infra_jobs_submit_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3924,7 +3924,7 @@ export interface operations {
             };
         };
     };
-    bridge_infra_p4_not_wired_api_infra_p4_unified_evaluate_post: {
+    bridge_infra_not_wired_api_infra_unified_evaluate_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3946,7 +3946,7 @@ export interface operations {
             };
         };
     };
-    bridge_infra_p4_not_wired_api_infra_p4_unified_infer_post: {
+    bridge_infra_not_wired_api_infra_unified_infer_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3968,7 +3968,7 @@ export interface operations {
             };
         };
     };
-    bridge_infra_p4_not_wired_api_infra_p4_unified_train_post: {
+    bridge_infra_not_wired_api_infra_unified_train_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3990,7 +3990,7 @@ export interface operations {
             };
         };
     };
-    bridge_infra_p4_not_wired_api_infra_p4_workers_status_get: {
+    bridge_infra_not_wired_api_infra_workers_status_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4115,7 +4115,7 @@ export interface operations {
             };
         };
     };
-    bridge_p3_decay_api_lifecycle_p3_decay_get: {
+    bridge_lifecycle_decay_api_lifecycle_decay_get: {
         parameters: {
             query?: {
                 symbol?: string | null;
@@ -4149,7 +4149,7 @@ export interface operations {
             };
         };
     };
-    bridge_p3_decay_record_not_wired_api_lifecycle_p3_decay_record_post: {
+    bridge_lifecycle_decay_record_not_wired_api_lifecycle_decay_record_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4171,7 +4171,7 @@ export interface operations {
             };
         };
     };
-    bridge_p3_drift_api_lifecycle_p3_drift_get: {
+    bridge_lifecycle_drift_api_lifecycle_drift_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4193,7 +4193,7 @@ export interface operations {
             };
         };
     };
-    bridge_p3_knowledge_base_api_lifecycle_p3_knowledge_base_get: {
+    bridge_lifecycle_knowledge_base_api_lifecycle_knowledge_base_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4215,7 +4215,7 @@ export interface operations {
             };
         };
     };
-    bridge_p3_recommendations_api_lifecycle_p3_recommendations_get: {
+    bridge_lifecycle_recommendations_api_lifecycle_recommendations_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4237,7 +4237,7 @@ export interface operations {
             };
         };
     };
-    bridge_p3_recommendation_approve_not_wired_api_lifecycle_p3_recommendations_approve_post: {
+    bridge_lifecycle_recommendation_approve_not_wired_api_lifecycle_recommendations_approve_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4734,40 +4734,7 @@ export interface operations {
             };
         };
     };
-    bridge_research_evidence_api_research_evidence_get: {
-        parameters: {
-            query?: {
-                hypothesis_id?: string | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    bridge_p1_deflated_sharpe_api_research_p1_deflated_sharpe_post: {
+    bridge_research_deflated_sharpe_api_research_deflated_sharpe_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4804,7 +4771,40 @@ export interface operations {
             };
         };
     };
-    bridge_p1_evidence_chain_api_research_p1_evidence_chain__hypothesis_id__get: {
+    bridge_research_evidence_api_research_evidence_get: {
+        parameters: {
+            query?: {
+                hypothesis_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_research_evidence_chain_api_research_evidence_chain__hypothesis_id__get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4837,29 +4837,7 @@ export interface operations {
             };
         };
     };
-    bridge_p1_pre_registered_api_research_p1_pre_registered_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    bridge_p1_walk_forward_not_wired_api_research_p1_walk_forward_post: {
+    bridge_research_pre_registered_api_research_pre_registered_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4882,6 +4860,28 @@ export interface operations {
         };
     };
     bridge_research_runs_api_research_runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_research_walk_forward_not_wired_api_research_walk_forward_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -4989,7 +4989,7 @@ export interface operations {
             };
         };
     };
-    bridge_simulation_ledger_state_api_simulation_p2_ledger_state_get: {
+    bridge_simulation_ledger_state_api_simulation_ledger_state_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -5005,59 +5005,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
-                };
-            };
-        };
-    };
-    bridge_simulation_state_not_wired_api_simulation_p2_research_feedback_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    bridge_simulation_wal_records_api_simulation_p2_wal_records_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5177,6 +5124,28 @@ export interface operations {
             };
         };
     };
+    bridge_simulation_state_not_wired_api_simulation_research_feedback_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     bridge_simulation_research_intents_api_simulation_research_intents_get: {
         parameters: {
             query?: never;
@@ -5215,6 +5184,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    bridge_simulation_wal_records_api_simulation_wal_records_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

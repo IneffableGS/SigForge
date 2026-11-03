@@ -1,4 +1,4 @@
-"""Strategy Engine 2.0 research reconstruction (PHASE 10B)."""
+"""Strategy Engine 2.0 research reconstruction."""
 
 from sigforge.layer7_evolution.research.strategy_hypothesis import (
     StrategyHypothesis,

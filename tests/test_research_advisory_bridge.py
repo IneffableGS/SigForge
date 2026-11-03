@@ -1,4 +1,4 @@
-"""Task 5: ResearchAdvisoryBridge + only-bridge guard."""
+"""ResearchAdvisoryBridge + only-bridge guard."""
 
 from __future__ import annotations
 

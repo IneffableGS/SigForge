@@ -1,4 +1,4 @@
-"""Copilot tool registry: names, risk tiers and tool behaviour (P3 Task 2)."""
+"""Copilot tool registry: names, risk tiers and tool behaviour."""
 from __future__ import annotations
 
 import asyncio

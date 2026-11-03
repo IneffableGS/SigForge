@@ -1,4 +1,4 @@
-"""D7/D8 — ProductionExecutionAuthorization, composite eligibility, T1/T2 gates.
+"""Production authorization/production eligibility — ProductionExecutionAuthorization, composite eligibility, T1/T2 gates.
 
 Semantic source: ``docs/governance/2026-09-26-production-execution-authorization-decision.md``.
 Every fixture below is an ISOLATED tmp_path artifact: no real authorization, no
@@ -358,7 +358,7 @@ def test_second_attempt_under_consumed_authorization_is_denied(tmp_path) -> None
         )
 
 
-# -- D8 -------------------------------------------------------------------
+# -- production eligibility -------------------------------------------------------------------
 
 
 def test_d8_all_required_conditions_true_is_eligible() -> None:
@@ -438,7 +438,7 @@ def test_d8_current_state_is_false_and_has_no_setter() -> None:
     assert "runtime_readiness_valid" in verdict.blockers
 
 
-# -- C07 / C08 ------------------------------------------------------------
+# -- intent gate / execution authority ------------------------------------------------------------
 
 
 class _Resolver:
@@ -471,7 +471,7 @@ class _Pipeline:
 
 
 class _AcceptingGate:
-    """Test double for the C07 canonical gate (admission is covered separately)."""
+    """Test double for the canonical intent gate canonical gate (admission is covered separately)."""
 
     def validate(self, intent) -> None:  # noqa: ANN001
         return None

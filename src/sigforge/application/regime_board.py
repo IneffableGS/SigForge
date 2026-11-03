@@ -2,7 +2,7 @@
 
 Uses the canonical ``RegimeEngineV3`` (trending / ranging / high_volatility from
 MA20-vs-MA50 distance and the 14-bar mean range) on the universe v2 bars stored
-by ``layer2_factor.v2_panels`` - local data, no network. Each row carries the
+by ``layer2_factor.universe_factor_panels`` - local data, no network. Each row carries the
 engine's class probabilities, the indicator values it used, a direction for a
 trend (MA20 above / below MA50) and the invalidation condition implied by the
 engine's own thresholds, with the distance to it.
@@ -19,7 +19,7 @@ from typing import Any
 
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer2_factor.ohlcv_history import OhlcvHistoryStore
-from sigforge.layer2_factor.v2_panels import OHLCV_DB, PANEL_DIR, TIMEFRAMES, load_universe
+from sigforge.layer2_factor.universe_factor_panels import OHLCV_DB, PANEL_DIR, TIMEFRAMES, load_universe
 from sigforge.layer2_forecast import regime_engine_v3 as engine
 
 WARMUP_BARS = engine.WARMUP_BARS

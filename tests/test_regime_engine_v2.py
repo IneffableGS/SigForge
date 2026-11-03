@@ -106,7 +106,7 @@ def test_calm_flat_is_ranging():
 
 
 def test_calm_no_news_fails_closed_event_risk():
-    """P1-B: news provider unavailable must NOT silently clear event risk."""
+    """News provider unavailable must NOT silently clear event risk."""
     from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 
     snap = MarketSnapshot(

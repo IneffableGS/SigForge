@@ -1,4 +1,4 @@
-"""H-XSEC-4H-k24-h24 robustness review (Phase 3, non-production).
+"""H-XSEC-4H-k24-h24 robustness review (non-production).
 
 Pre-defined checks A-H (documented in
 docs/research/2026-08-27-h-xsec-robustness-review.md); nothing is selected
@@ -26,12 +26,12 @@ from sigforge.layer7_evolution.research.validation import (
     base_round_trip_cost_bps,
     funding_bps_per_bar,
 )
-from sigforge.layer7_evolution.research.wave2a import (
+from sigforge.layer7_evolution.research.regime_mean_reversion import (
     PanelTrade,
     _pool_metrics,
     _window_bounds,
 )
-from sigforge.layer7_evolution.research.wave2b import (
+from sigforge.layer7_evolution.research.mean_reversion_cost_sensitivity import (
     time_block_bootstrap_mean_ci,
 )
 

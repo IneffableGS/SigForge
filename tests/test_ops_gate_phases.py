@@ -1,4 +1,4 @@
-﻿"""Task C2: phased ops gate tests."""
+﻿"""Phased ops gate tests."""
 
 from __future__ import annotations
 

@@ -293,7 +293,7 @@ def test_verifier_reference_checks(tmp_path) -> None:
         expected_research_unit="unit-qr",
         expected_hypothesis="H-QR",
     )
-    # VS-02M: the reference verifier requires QUALIFIED, which the wiring policy makes
+    # The reference verifier requires QUALIFIED, which the wiring policy makes
     # unreachable while `replication` is not wireable (R2 BLOCKED).
     assert ok is False
     assert reasons == ("QUALIFICATION_STATUS:NOT_QUALIFIED",)

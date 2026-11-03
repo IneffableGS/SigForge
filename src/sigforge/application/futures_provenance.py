@@ -2,7 +2,7 @@
 
 This module is the *wiring* between already-persisted/observable venue truth and
 the Futures measurement contracts. It adds no formula and no authority:
-arrival-BBO attribution reuses the HG11-3 benchmark (local-receive clock, B3),
+arrival-BBO attribution reuses the HG11-3 benchmark (local-receive clock),
 funding reuses the HG11-2 accounting-truth attribution, and fee/commission
 comes only from a real fill.
 
@@ -642,7 +642,7 @@ def bind_trade_fill_arrival(
     venue: str = BBO_VENUE,
     max_staleness_ms: int = MAX_STALENESS_MS,
 ) -> TradeFill:
-    """Bind the arrival-BBO observation (local-receive clock, B3) to one fill.
+    """Bind the arrival-BBO observation (local-receive clock) to one fill.
 
     A missing/stale/future observation leaves the binding column empty, so the
     downstream COMPLETE gate fails closed instead of accepting a guess.

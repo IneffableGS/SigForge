@@ -1,4 +1,4 @@
-"""Admin Kill Switch CLI — Phase 2B-3."""
+"""Admin Kill Switch CLI."""
 
 from __future__ import annotations
 

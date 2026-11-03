@@ -17,7 +17,7 @@ from sigforge.layer2_graph.panel_graph import correlation_matrix
 class PortfolioAdvice:
     """Soft advisory output for multi-asset allocation.
 
-    This is advisory-only. The hard sizing truth remains in PortfolioEngine (L5).
+    This is advisory-only. The hard sizing truth remains in PortfolioEngine (execution layer).
     """
     symbol_weights: dict[str, float]
     correlation_warning: str | None = None
@@ -49,7 +49,7 @@ class PortfolioAdvisor:
     """Soft multi-asset portfolio advisor using correlation-based risk parity.
 
     Per ADR-0304:
-    - Only produces soft suggestions (L4 advisory)
+    - Only produces soft suggestions (decision layer advisory)
     - Uses existing correlation_matrix from layer2_graph
     - Writes to decision metadata / Prediction.extensions
     - NEVER modifies PortfolioEngine hard sizing

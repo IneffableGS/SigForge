@@ -121,14 +121,14 @@ def test_simulation_writes_require_key(ctx, path):
 
 
 def test_empty_store_reads_are_public_and_empty(ctx):
-    state = ctx.client.get("/api/simulation/p2/ledger-state")
+    state = ctx.client.get("/api/simulation/ledger-state")
     assert state.status_code == 200
     body = state.json()
     assert MASTER_LEDGER_STATE_FIELDS <= set(body["state"])
     assert body["state"]["total_records_count"] == 0
     assert body["state"]["last_wal_checksum"] is None
     assert body["trading_authority"] is False
-    records = ctx.client.get("/api/simulation/p2/wal-records")
+    records = ctx.client.get("/api/simulation/wal-records")
     assert records.status_code == 200
     assert records.json()["records"] == []
 
@@ -145,8 +145,10 @@ def test_run_persists_fake_exchange_evidence_and_lists_it(ctx):
     assert body["trading_authority"] is False
     assert "never trading authority" in body["disclaimer"]
     assert body["production_state_unchanged"] is True
-    # The chain does not evaluate D7/C07/C08 and fabricates no economics.
+    # The chain does not evaluate production authorization/intent gate / execution authority and fabricates no economics.
     assert body["c07_passed"] is None and body["c08_passed"] is None
+    # semantic names carry the same (unevaluated) value as the master aliases
+    assert body["intent_gate_passed"] is None and body["execution_authority_passed"] is None
     assert body["authorization_consumed"] is False
     assert body["economic_sample"] is None and body["research_intent"] is None
     assert body["rejection_reasons"] == []
@@ -182,14 +184,14 @@ def test_run_persists_fake_exchange_evidence_and_lists_it(ctx):
         "SIMULATION_PASS"
     )
 
-    state = ctx.client.get("/api/simulation/p2/ledger-state").json()["state"]
+    state = ctx.client.get("/api/simulation/ledger-state").json()["state"]
     assert state["total_records_count"] == 1
     assert state["last_sequence_num"] == 1
     assert state["last_wal_checksum"] == run_json["evidence_fingerprint"]
     assert state["reconciliation_balanced"] is True
     assert state["verdict_counts"] == {"SIMULATION_PASS": 1}
 
-    records = ctx.client.get("/api/simulation/p2/wal-records").json()["records"]
+    records = ctx.client.get("/api/simulation/wal-records").json()["records"]
     assert len(records) == 1
     record = records[0]
     assert MASTER_WAL_RECORD_FIELDS <= set(record)
@@ -217,10 +219,10 @@ def test_execute_alias_reports_risk_denial(ctx):
     assert denied["rejection_reasons"] and denied["rejection_reasons"][0].startswith("RISK DENY")
     assert denied["intent"]["status"] == "REJECTED"
 
-    state = ctx.client.get("/api/simulation/p2/ledger-state").json()["state"]
+    state = ctx.client.get("/api/simulation/ledger-state").json()["state"]
     assert state["total_records_count"] == 2
     assert state["verdict_counts"] == {"SIMULATION_PASS": 1, "SIMULATION_FAIL": 1}
-    records = ctx.client.get("/api/simulation/p2/wal-records?limit=1").json()["records"]
+    records = ctx.client.get("/api/simulation/wal-records?limit=1").json()["records"]
     assert [r["wal_sequence_num"] for r in records] == [2]
     assert records[0]["executed_qty"] is None
     assert all(isinstance(ex, FakeExchange) for ex in ctx.exchanges)
@@ -232,7 +234,7 @@ def test_reconciliation_failure_marks_ledger_unbalanced(ctx):
     ).json()
     assert resp["stage_reached"] == "RECONCILIATION_FAIL"
     assert resp["execution_truth"]["venue"] == "FakeExchange"
-    state = ctx.client.get("/api/simulation/p2/ledger-state").json()["state"]
+    state = ctx.client.get("/api/simulation/ledger-state").json()["state"]
     assert state["reconciliation_balanced"] is False
     assert state["unresolved_discrepancies_count"] == 1
 

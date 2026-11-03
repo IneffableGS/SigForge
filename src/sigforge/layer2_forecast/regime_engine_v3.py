@@ -1,4 +1,4 @@
-"""Market-state regime (news-free) -- Phase 0 canonical contract.
+"""Market-state regime (news-free) -- canonical contract.
 
 ``RegimeEngineV3`` answers only "what is the market structure": trending /
 ranging / high_volatility from OHLCV (and optionally funding/OI). It NEVER

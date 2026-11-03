@@ -1,6 +1,6 @@
-"""Wave L Phase 2 - Lifecycle Trigger Seam + Revalidation/Retrain triggers.
+"""Lifecycle trigger seam + revalidation / retrain triggers.
 
-Advisory triggers derived from ``LearningAssessment`` (Wave L Phase 1). Records
+Advisory triggers derived from ``LearningAssessment``. Records
 go to the EXISTING evaluation ledger (kind ``alpha_learning_trigger``) for H4
 human consumption. Reuses S21 ``revalidation.revalidation_due`` for freshness
 alignment. Never auto-suspends / retires / promotes / retrains.
@@ -195,7 +195,7 @@ def run_production_learning_closure(
     max_interval_days: int = 30,
     now: str | None = None,
 ) -> Any:
-    """Wave N P3: production outcome closure over a profile data_dir.
+    """Production outcome closure over a profile data_dir.
 
     Builds the profile EvaluationLedger / DecisionLedger / H1 registry and runs
     the read-only attribution -> learning assessment loop. Never executes

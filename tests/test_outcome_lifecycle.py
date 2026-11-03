@@ -1,4 +1,4 @@
-"""WP-02: Outcome lifecycle enum, transitions, and audit compensation stub."""
+"""Outcome lifecycle enum, transitions, and audit compensation stub."""
 
 from __future__ import annotations
 

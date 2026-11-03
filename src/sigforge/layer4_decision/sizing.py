@@ -1,4 +1,4 @@
-"""P0-D Step B: risk-based position sizing proposal (deep, deterministic).
+"""Risk-based position sizing proposal (deep, deterministic).
 
 Produces a bounded ``size_pct_equity`` proposal from risk budget / volatility /
 certified measured edge. **PortfolioEngine remains the ONLY hard sizing truth**

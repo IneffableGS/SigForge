@@ -1,4 +1,4 @@
-"""B1-I1: ResearchDirective — first-class research directive contract (Q5).
+"""ResearchDirective — first-class research directive contract (Q5).
 
 A directive is the input contract for the B1 generator: which symbols /
 sources / contexts to explore, the per-round machine draft budget, and which

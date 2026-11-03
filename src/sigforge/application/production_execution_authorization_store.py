@@ -1,4 +1,4 @@
-"""D7 — append-only canonical store for ProductionExecutionAuthorization.
+"""Append-only canonical store for ProductionExecutionAuthorization.
 
 Layout (D7 §2 item 26):
 
@@ -99,7 +99,7 @@ class ProductionExecutionAuthorizationStore:
     def find_by_strategy_decision_id(
         self, strategy_decision_id: str
     ) -> ProductionExecutionAuthorization:
-        """Exact-one binding lookup (D7 Model A: 1 authorization : 1 decision)."""
+        """Exact-one binding lookup (production authorization Model A: 1 authorization : 1 decision)."""
 
         if not strategy_decision_id:
             raise ProductionExecutionAuthorizationStoreError("AUTHORIZATION_REF_MISSING")

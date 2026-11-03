@@ -1,4 +1,4 @@
-"""Copilot prompt builder (P3): tool catalogue + rules, transcript as JSON lines.
+"""Copilot prompt builder: tool catalogue + rules, transcript as JSON lines.
 
 Pure: no I/O, no clock reads. Only tools in the given registry are listed, so
 the model is never told about anything outside the research-only tool set.

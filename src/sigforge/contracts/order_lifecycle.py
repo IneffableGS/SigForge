@@ -1,4 +1,4 @@
-"""OMS order lifecycle states (WP-03).
+"""OMS order lifecycle states.
 
 Happy path:
 Created → PendingApproval → Accepted → Submitted → PartialFilled → Filled

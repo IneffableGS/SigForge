@@ -1,4 +1,4 @@
-"""WP-09: StrategyPort / Supervisor path must not depend on OMS or Exchange."""
+"""StrategyPort / Supervisor path must not depend on OMS or Exchange."""
 
 from __future__ import annotations
 

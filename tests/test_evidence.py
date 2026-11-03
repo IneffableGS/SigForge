@@ -132,7 +132,7 @@ def test_declare_levels_l3_requires_proof():
     with pytest.raises(ValueError):
         declare_levels({"L2": True, "L3": True})
     with pytest.raises(ValueError):
-        declare_levels({"L2": True, "L3": True, "L4": True})  # L4 without proof
+        declare_levels({"L2": True, "L3": True, "L4": True})  # Decision layer without proof
     ok = declare_levels({"L2": True, "L3": True, "L4": True},
                         event_completeness_proof=True, source_completeness_proof=True)
     assert ok["L3"] is True and ok["L4"] is True
@@ -140,4 +140,4 @@ def test_declare_levels_l3_requires_proof():
 
 def test_assert_not_completeness_claim():
     # book invariants alone must never be presented as completeness evidence.
-    assert_not_completeness_claim(invariants_ok=True)  # no raise: L2 only claim
+    assert_not_completeness_claim(invariants_ok=True)  # no raise: forecast layer only claim

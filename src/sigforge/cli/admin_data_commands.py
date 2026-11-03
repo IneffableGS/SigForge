@@ -1,4 +1,4 @@
-"""SigForge admin ? external data sync admin commands (news / ETF / Santiment) (D021 behavior-neutral split)."""
+"""SigForge admin ? external data sync admin commands (news / ETF / Santiment)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from sigforge.cli.helpers import console_safe
 
 
 def analysis_app(*args, **kwargs):
-    """Delegate to ``sigforge.cli.admin.analysis_app`` at call time (D021)."""
+    """Delegate to ``sigforge.cli.admin.analysis_app`` at call time."""
     from sigforge.cli import admin as _admin
 
     return _admin.analysis_app(*args, **kwargs)
@@ -27,7 +27,7 @@ async def cmd_news_digest(args) -> int:
     snapshot = await app.hub.get_snapshot(
         SnapshotQuery(symbol=symbol, timeframe=tf, ohlcv_limit=limit)
     )
-    # Optional L1.5 enrich for metadata (no trade)
+    # Optional data-enrichment layer enrich for metadata (no trade)
     try:
         from sigforge.intelligence.news_intelligence import NewsIntelligence
 

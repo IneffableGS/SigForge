@@ -1,4 +1,4 @@
-# B4-I3: advance_cycle orchestration (ADR-0504 BC-2 / BC-3 / BC-5 / BC-6).
+# Advance_cycle orchestration (ADR-0504 BC-2 / BC-3 / BC-5 / BC-6).
 
 """Tests lock the cycle advance decision:
 - strict-order hard gate (format / n == cursor+1) rejects BEFORE any write;

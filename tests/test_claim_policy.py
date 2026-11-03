@@ -1,4 +1,4 @@
-"""Tests for ClaimPolicy v1 (ADR-0514 / EP1 Phase 11 I1).
+"""Tests for ClaimPolicy v1 (ADR-0514).
 
 ClaimPolicy v1 is an INDEPENDENT claim plane: it must not import or modify
 ValidationPolicy and must not carry per-ic_method thresholds (CPOL-V1).

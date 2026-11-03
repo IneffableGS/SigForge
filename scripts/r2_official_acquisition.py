@@ -24,14 +24,14 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sigforge.layer7_evolution.research.l1_acquisition import (
+from sigforge.layer7_evolution.research.book_ticker_acquisition import (
     build_acquisition_manifest,
     coverage_audit,
     generate_probe_manifest,
     venue_verified_for_protocol,
     verify_probe_alignment,
 )
-from sigforge.layer7_evolution.research.l1_providers import (
+from sigforge.layer7_evolution.research.book_ticker_providers import (
     BinanceOfficialBookTickerProvider,
 )
 from sigforge.layer7_evolution.research.microstructure import MicrostructureStore

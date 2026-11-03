@@ -1,4 +1,4 @@
-"""WP-M5.4: ToolGateway dual-path (C-M5-3) — legacy vs Plugin Host."""
+"""ToolGateway dual-path (C-M5-3) — legacy vs Plugin Host."""
 
 from __future__ import annotations
 

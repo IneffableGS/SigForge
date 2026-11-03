@@ -1,4 +1,4 @@
-"""P3-4: repo-wide authority/bypass adversarial audit (static, read-only)."""
+"""Repo-wide authority/bypass adversarial audit (static, read-only)."""
 
 from __future__ import annotations
 
@@ -57,6 +57,6 @@ def test_research_governance_wired_into_runners() -> None:
     validation = _read("src/sigforge/layer7_evolution/research/validation.py")
     assert "governance_meta" in validation
     assert "dataset_fingerprint" in validation
-    for wave in ("wave2b.py", "wave2c.py", "wave2d.py"):
+    for wave in ("mean_reversion_cost_sensitivity.py", "funding_rank_carry.py", "regime_threshold_calibration.py"):
         src = _read(f"src/sigforge/layer7_evolution/research/{wave}")
         assert "append_governance(" in src

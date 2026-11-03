@@ -1,11 +1,11 @@
-"""P0-E Step B: TradeIntent provenance deep module.
+"""TradeIntent provenance deep module.
 
 Small interface, deep implementation:
   - ``build_provenance`` assembles the canonical ``DecisionProvenance`` block
     from council / alpha authority / P0-C opportunity sources without ever
     fabricating facts (missing source -> explicit None; explicit inputs beat
     legacy ``strategy_source`` fields);
-  - ``validate_provenance`` enforces structural consistency (P0-E) or the full
+  - ``validate_provenance`` enforces structural consistency or the full
     first-live required matrix (P0-H preview, NOT wired).
 
 ``strategy_source`` remains a legacy carrier: this module reads it for
@@ -257,7 +257,7 @@ def validate_provenance(
             if value is None or value == "" or (isinstance(value, dict) and not value):
                 reasons.append(f"{field} missing")
         # intent_source is an intent-level provenance field: required by the
-        # full (P0-H) gate, not by structural validation (contract default
+        # full gate, not by structural validation (contract default
         # is None and paper/plumbing paths may omit it).
         if intent.intent_source is None:
             reasons.append("intent_source missing")

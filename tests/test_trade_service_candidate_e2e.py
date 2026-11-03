@@ -1,6 +1,6 @@
 """P1 E2E: certified (synthetic) candidate -> StrategyEngine intent producer.
 
-The legacy L4/PM intent is advisory only; the executable intent must come from
+The legacy decision layer/PM intent is advisory only; the executable intent must come from
 strategy_decision_to_intent. No real order is placed (dry-run path).
 """
 

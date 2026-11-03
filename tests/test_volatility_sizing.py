@@ -12,7 +12,7 @@ import pytest
 from sigforge.application import volatility_promotion as vp
 from sigforge.application import volatility_sizing as vs
 from sigforge.layer2_factor.ohlcv_history import OhlcvHistoryStore
-from sigforge.layer2_factor.v2_panels import OHLCV_DB, PANEL_DIR
+from sigforge.layer2_factor.universe_factor_panels import OHLCV_DB, PANEL_DIR
 from sigforge.layer2_forecast import volatility_qualification as q
 from sigforge.layer4_decision.sizing import risk_based_size
 from sigforge.promotion import FileEvidenceProvider, PromotionRegistry, promote

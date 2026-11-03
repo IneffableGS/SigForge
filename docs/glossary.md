@@ -1,7 +1,8 @@
 ﻿# SigForge
 
-Crypto Alpha Operating System：认知决策（L0–L4）+ 受控执行（L5，已冻结）+ 进化闭环（L7）。
+Crypto Alpha Operating System：认知决策（标的池层 → 决策层）+ 受控执行（执行层，已冻结）+ 进化闭环（进化层）。
 本 glossary 记录 SigForge 特有的领域术语，供设计与评审对齐语言，不含实现细节。
+各概念的规范名称、层名与命名格式见 `docs/architecture/naming-conventions.md`。
 
 ## Language
 
@@ -26,23 +27,23 @@ _Avoid_: promotion check, approval flow
 _Avoid_: market state, market condition, phase
 
 **Hard Sizing Truth**:
-`PortfolioEngine`（L5 Policy 段）对单个 TradeIntent 的授权仓位裁决，是仓位的唯一真相面。
+`PortfolioEngine`（执行层 Policy 段）对单个 TradeIntent 的授权仓位裁决，是仓位的唯一真相面。
 组合优化只能产软建议，不得改写它（见 ADR-0304）。
 _Avoid_: position size, allocation
 
 **Frozen Zone**:
 已冻结不可破坏的执行面：Execution Truth、OMS Contract、Risk Gate、Safety State Machine、Fill/Outcome 数据链路。
-AAE Phase 任何模块不得改写其语义。
-_Avoid_: execution layer, L5
+研究与进化模块不得改写其语义。
+_Avoid_: 执行层（Frozen Zone 只是执行层中被冻结的部分）, L5
 
 **strategy_source**:
 一笔 TradeIntent / Outcome 的策略归因标签，用于 Strategy Bandit 权重回灌。
-须在 3C 同时补入 TradeIntent 与 Outcome（见 ADR-0305 相关共识）。
+须同时补入 TradeIntent 与 Outcome（见 ADR-0305 相关共识）。
 _Avoid_: strategy id, agent id
 
-**AAE Phase**:
-Adaptive Alpha Engine Phase（原 "Phase 3"）。目标是建裁判与记分牌、验证 Alpha 是否真实存在，不追求盈利本身。
-_Avoid_: Phase 3, alpha sprint
+**Adaptive Alpha Engine（AAE）**:
+自适应 Alpha 引擎计划。目标是建裁判与记分牌、验证 Alpha 是否真实存在，不追求盈利本身。
+_Avoid_: AAE Phase, Phase 3, alpha sprint（历史文档中的旧称）
 
 **Research Evidence**:
 ResearchResult 的 research-only provenance/input 投影。它必须保留

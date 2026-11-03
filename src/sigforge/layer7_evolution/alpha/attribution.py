@@ -1,4 +1,4 @@
-"""Wave F2: Alpha Attribution Engine.
+"""Alpha Attribution Engine.
 
 Read-only bucketing of trade outcomes (evaluation-ledger-like records) by
 ``alpha_ref`` into signal-level PnL / win-rate statistics. Fail-closed: no

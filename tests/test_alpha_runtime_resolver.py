@@ -1,4 +1,4 @@
-"""Wave I P1: alpha runtime resolver - governance filtering, no signal invention."""
+"""Alpha runtime resolver - governance filtering, no signal invention."""
 
 from __future__ import annotations
 

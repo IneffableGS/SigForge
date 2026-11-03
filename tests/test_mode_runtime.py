@@ -1,4 +1,4 @@
-"""WP-06: ModeRuntime — assemble TradingContext; promote/demote gates."""
+"""ModeRuntime — assemble TradingContext; promote/demote gates."""
 
 from __future__ import annotations
 
@@ -235,5 +235,5 @@ def test_paper_app_mode_runtime_passes_keys_readiness_for_testnet(
     )
     assert ctx.mode == TradingMode.TESTNET
     assert ctx.venue == "binance_testnet"
-    # WP-07: no Fake→Binance hot-swap on promote.
+    # No Fake→Binance hot-swap on promote.
     assert isinstance(app.pipeline.exchange, FakeExchange)

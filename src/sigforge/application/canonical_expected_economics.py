@@ -1,4 +1,4 @@
-"""Research-owned expected-economic producer (VS-01).
+"""Research-owned expected-economic producer.
 
 Semantic owner: Research (STOP-7 Q1=B / Q2-cost: ``expected_*`` are
 Historical Research Statistics; HG-C1-1: cost carrier is a Research-owned

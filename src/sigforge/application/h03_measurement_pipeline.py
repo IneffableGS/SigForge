@@ -177,8 +177,8 @@ def load_canonical_run(run_root: Path | str, *, requirements_path, requirement_i
         verify_run_binding,
     )
     from sigforge.contracts.canonical_sequence import CanonicalSequence
-    from sigforge.contracts.l1_replay_manifest import ReplayManifest
-    from sigforge.contracts.l1_research_requirement import ResearchRequirement
+    from sigforge.contracts.replay_manifest import ReplayManifest
+    from sigforge.contracts.research_data_requirement import ResearchRequirement
     from sigforge.contracts.research_run import ResearchRun
 
     root = Path(run_root)

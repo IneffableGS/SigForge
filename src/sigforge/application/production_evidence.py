@@ -1,4 +1,4 @@
-"""P0-B: production Alpha evidence provider wiring.
+"""Production Alpha evidence provider wiring.
 
 Binds a venue symbol to an alpha hypothesis through an explicit, auditable
 ``symbol -> hypothesis_id`` mapping and reuses the single existing evidence

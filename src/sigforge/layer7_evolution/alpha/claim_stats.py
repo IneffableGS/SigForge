@@ -1,4 +1,4 @@
-"""Per-window claim statistics (ADR-0514 / EP1 Phase 11 I4).
+"""Per-window claim statistics (ADR-0514).
 
 Each OOS cycle computes its own single-sided bootstrap CI over ITS OWN
 normalized IC series; cross-cycle pooling is impossible by construction

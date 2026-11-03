@@ -1,4 +1,4 @@
-"""B1-I4a/I4b: Research Agent generator core + LLM adapter (Q6 contract-level determinism).
+"""Research Agent generator core + LLM adapter (Q6 contract-level determinism).
 
 Rule path is the deterministic core: the same (directive hash, seed) replays
 the same drafts. Memory injection (death ledger + known sources/contexts) and

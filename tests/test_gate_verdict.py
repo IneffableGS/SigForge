@@ -1,4 +1,4 @@
-"""B1-I7: DraftGateVerdict schema (ADR-0501 AD-6 / AD-7)."""
+"""DraftGateVerdict schema (ADR-0501 AD-6 / AD-7)."""
 from __future__ import annotations
 
 from pathlib import Path

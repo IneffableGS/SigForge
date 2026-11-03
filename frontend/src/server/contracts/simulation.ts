@@ -22,7 +22,7 @@ export interface StrategyDecision {
 export interface TradeIntent {
   intent_id: string;
   strategy_decision_id: string;
-  authorization_id: string | null; // Bound to D7 authorization
+  authorization_id: string | null; // Bound to a production execution authorization
   symbol: string;
   side: 'BUY' | 'SELL';
   order_type: 'LIMIT' | 'MARKET';

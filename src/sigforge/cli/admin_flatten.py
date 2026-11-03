@@ -1,4 +1,4 @@
-"""Admin Emergency Flatten CLI — Phase 2B-4."""
+"""Admin Emergency Flatten CLI."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Tests for per-window claim statistics (ADR-0514 / EP1 Phase 11 I4).
+"""Tests for per-window claim statistics (ADR-0514).
 
 HG-3: each OOS cycle computes its own bootstrap CI; cross-cycle pooling is
 impossible (no pooling API). Deterministic with fixed seeds.

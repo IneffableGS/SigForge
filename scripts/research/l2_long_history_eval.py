@@ -1,4 +1,4 @@
-"""L2 direction model: walk-forward evaluation on a long 1h history (research only).
+"""Forecast layer direction model: walk-forward evaluation on a long 1h history (research only).
 
 Reproducible evidence for "does ml-direction beat simple baselines?" with enough
 OOS points to say so. Nothing here trains or replaces a production artifact.

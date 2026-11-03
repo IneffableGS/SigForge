@@ -1,4 +1,4 @@
-"""Wave I P1: Alpha Runtime Resolver (governance filtering only).
+"""Alpha Runtime Resolver (governance filtering only).
 
 Decides WHICH candidate alpha_refs may enter runtime (state/health/decay/
 evidence eligibility) and returns the AlphaSignalInput provided by an injected

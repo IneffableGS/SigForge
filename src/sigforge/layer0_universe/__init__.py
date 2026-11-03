@@ -1,4 +1,4 @@
-"""L0 Universe — exchange markets, filters, symbol resolution."""
+"""Universe layer — exchange markets, filters, symbol resolution."""
 
 from sigforge.layer0_universe.service import UniverseService
 

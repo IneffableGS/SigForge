@@ -159,7 +159,7 @@ def test_missing_qualification_rejected(tmp_path) -> None:
 
 @requires_local_data("data/universe/binance_spot_v1.json")
 def test_qualified_fixture_cannot_form_candidate_under_wiring_policy(tmp_path) -> None:
-    """VS-02M: the criterion wiring policy makes QUALIFIED unreachable while `replication`
+    """The criterion wiring policy makes QUALIFIED unreachable while `replication`
     is not wireable (R2 BLOCKED), so this fixture can no longer form a Candidate."""
     import json as _json
     from sigforge.application.qualification_result_producer import (

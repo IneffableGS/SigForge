@@ -71,7 +71,7 @@ def record_post_trade_closure(
             logger.exception("reconciliation ledger read failed trace=%s", correlation_id)
     strategy_source = intent.strategy_source or {}
     provenance = intent.decision_provenance
-    # A canonical C06 intent carries no ``strategy_source``: its candidate
+    # A canonical decision→intent adapter intent carries no ``strategy_source``: its candidate
     # identity is the canonical DecisionProvenance. Prefer the legacy carrier so
     # every existing caller keeps its exact payload, then fall back.
     candidate_id = strategy_source.get("candidate_id") or (

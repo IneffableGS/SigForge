@@ -11,7 +11,7 @@ import pytest
 import numpy as np
 
 from sigforge.layer1_data.models import OHLCVBar
-from sigforge.layer7_evolution.research.wave2a import PanelTrade
+from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade
 
 # Real r3_window dataset is local-only (data/ gitignored); skip real-data
 # robustness tests on CI checkouts without the dataset.

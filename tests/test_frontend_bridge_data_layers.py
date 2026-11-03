@@ -1,4 +1,4 @@
-"""Test /api/data-layers bridge endpoint returns the L1-L5 snapshot subset."""
+"""Test /api/data-layers bridge endpoint returns the data-to-execution layers snapshot subset."""
 
 import pytest
 

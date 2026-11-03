@@ -1,4 +1,4 @@
-"""Phase 1B — Execution Truth Verified predicate (ETAS §3.2a)."""
+"""Execution Truth Verified predicate (ETAS §3.2a)."""
 
 from __future__ import annotations
 

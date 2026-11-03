@@ -1,4 +1,4 @@
-"""CertifiedCandidateFactory (DEC-CERTAUTH-2026-09-16, Phase 5).
+"""CertifiedCandidateFactory (DEC-CERTAUTH-2026-09-16).
 
 The ONLY sanctioned constructor of CERTIFIED ``FirstOrderCandidate`` objects.
 

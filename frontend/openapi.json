@@ -109,7 +109,7 @@
     "title": "ConfirmBody",
     "type": "object"
    },
-   "EvaluateD8Body": {
+   "EvaluateProductionEligibilityBody": {
     "properties": {
      "authorization_valid": {
       "default": false,
@@ -142,7 +142,7 @@
       "type": "boolean"
      }
     },
-    "title": "EvaluateD8Body",
+    "title": "EvaluateProductionEligibilityBody",
     "type": "object"
    },
    "FavoriteRequest": {
@@ -236,7 +236,7 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
-   "IssueD7Body": {
+   "IssueProductionAuthorizationBody": {
     "properties": {
      "account_scope": {
       "title": "Account Scope",
@@ -295,7 +295,7 @@
      "valid_from",
      "valid_until"
     ],
-    "title": "IssueD7Body",
+    "title": "IssueProductionAuthorizationBody",
     "type": "object"
    },
    "KillSwitchBody": {
@@ -321,7 +321,7 @@
     "title": "KillSwitchBody",
     "type": "object"
    },
-   "RevokeD7Body": {
+   "RevokeProductionAuthorizationBody": {
     "properties": {
      "authorization_id": {
       "title": "Authorization Id",
@@ -341,12 +341,12 @@
      "revoked_by",
      "reason"
     ],
-    "title": "RevokeD7Body",
+    "title": "RevokeProductionAuthorizationBody",
     "type": "object"
    },
    "RiskScopeBody": {
     "additionalProperties": false,
-    "description": "Human-entered D7 risk bounds (contracts.production_execution_authorization.RiskScope).\n\nThe three bounds are REQUIRED: the server never invents a position,\nleverage or loss limit on the approver's behalf.",
+    "description": "Human-entered production-authorization risk bounds (contracts.production_execution_authorization.RiskScope).\n\nThe three bounds are REQUIRED: the server never invents a position,\nleverage or loss limit on the approver's behalf.",
     "properties": {
      "maximum_leverage": {
       "minimum": 1.0,
@@ -1688,7 +1688,7 @@
   },
   "/api/data-layers": {
    "get": {
-    "description": "Snapshot subset for the L1-L5 data-layers view (read-only).",
+    "description": "Snapshot subset for the data-layers view (read-only).",
     "operationId": "bridge_data_layers_api_data_layers_get",
     "parameters": [
      {
@@ -1768,7 +1768,7 @@
   },
   "/api/decision/pipeline/analyze": {
    "get": {
-    "description": "Run the real L1-L4 analysis for one symbol (advisory, no TradeIntent).",
+    "description": "Run the real analysis pipeline for one symbol (advisory, no TradeIntent).",
     "operationId": "bridge_decision_pipeline_analyze_api_decision_pipeline_analyze_get",
     "responses": {
      "200": {
@@ -1788,7 +1788,7 @@
     ]
    },
    "post": {
-    "description": "Run the real L1-L4 analysis for one symbol (advisory, no TradeIntent).",
+    "description": "Run the real analysis pipeline for one symbol (advisory, no TradeIntent).",
     "operationId": "bridge_decision_pipeline_analyze_api_decision_pipeline_analyze_post",
     "responses": {
      "200": {
@@ -1810,7 +1810,7 @@
   },
   "/api/decision/pipeline/analyze-all": {
    "get": {
-    "description": "Universe L1-L4 scan: bounded concurrency, per-symbol errors, time budget.",
+    "description": "Universe analysis scan: bounded concurrency, per-symbol errors, time budget.",
     "operationId": "bridge_decision_pipeline_analyze_all_api_decision_pipeline_analyze_all_get",
     "responses": {
      "200": {
@@ -1827,94 +1827,6 @@
     "summary": "Bridge Decision Pipeline Analyze All",
     "tags": [
      "frontend-bridge-pipeline"
-    ]
-   }
-  },
-  "/api/governance/evaluate-d8": {
-   "post": {
-    "description": "Delegate to the canonical D8 eligibility predicate (fail-closed, read-only).",
-    "operationId": "bridge_evaluate_d8_api_governance_evaluate_d8_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/EvaluateD8Body"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Evaluate D8 Api Governance Evaluate D8 Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Bridge Evaluate D8",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/governance/issue-d7": {
-   "post": {
-    "description": "Delegate to the authorized D7 producer (whole-graph revalidation, fail-closed).",
-    "operationId": "bridge_issue_d7_api_governance_issue_d7_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/IssueD7Body"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Issue D7 Api Governance Issue D7 Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Bridge Issue D7",
-    "tags": [
-     "frontend-bridge"
     ]
    }
   },
@@ -2029,15 +1941,15 @@
     ]
    }
   },
-  "/api/governance/revoke-d7": {
+  "/api/governance/production-execution-authorization/issue": {
    "post": {
-    "description": "Delegate to the authorized D7 producer (append-only revocation).",
-    "operationId": "bridge_revoke_d7_api_governance_revoke_d7_post",
+    "description": "Delegate to the authorized production-authorization producer (whole-graph revalidation, fail-closed).",
+    "operationId": "bridge_issue_production_authorization_api_governance_production_execution_authorization_issue_post",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/RevokeD7Body"
+        "$ref": "#/components/schemas/IssueProductionAuthorizationBody"
        }
       }
      },
@@ -2049,7 +1961,7 @@
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge Revoke D7 Api Governance Revoke D7 Post",
+         "title": "Response Bridge Issue Production Authorization Api Governance Production Execution Authorization Issue Post",
          "type": "object"
         }
        }
@@ -2067,7 +1979,95 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Bridge Revoke D7",
+    "summary": "Bridge Issue Production Authorization",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/governance/production-execution-authorization/revoke": {
+   "post": {
+    "description": "Delegate to the authorized production-authorization producer (append-only revocation).",
+    "operationId": "bridge_revoke_production_authorization_api_governance_production_execution_authorization_revoke_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RevokeProductionAuthorizationBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Revoke Production Authorization Api Governance Production Execution Authorization Revoke Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Revoke Production Authorization",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/governance/production-execution-eligibility/evaluate": {
+   "post": {
+    "description": "Delegate to the canonical production-execution eligibility predicate (fail-closed, read-only).",
+    "operationId": "bridge_evaluate_production_eligibility_api_governance_production_execution_eligibility_evaluate_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/EvaluateProductionEligibilityBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Evaluate Production Eligibility Api Governance Production Execution Eligibility Evaluate Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Evaluate Production Eligibility",
     "tags": [
      "frontend-bridge"
     ]
@@ -2075,7 +2075,7 @@
   },
   "/api/governance/status": {
    "get": {
-    "description": "Kill switch (SafetyStateMachine) + real D7 authorizations and attempt ledger.\n\nAn unreadable kill-switch state is ``None`` (UNKNOWN), never a fail-open\n``False``; unreadable stores give empty lists plus ``*_error``.",
+    "description": "Kill switch (SafetyStateMachine) + real production authorizations and attempt ledger.\n\nAn unreadable kill-switch state is ``None`` (UNKNOWN), never a fail-open\n``False``; unreadable stores give empty lists plus ``*_error``.",
     "operationId": "bridge_governance_status_api_governance_status_get",
     "responses": {
      "200": {
@@ -2120,16 +2120,16 @@
     ]
    }
   },
-  "/api/infra/p4/artifacts": {
+  "/api/infra/artifacts": {
    "get": {
-    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_artifacts_get",
+    "operationId": "bridge_infra_not_wired_api_infra_artifacts_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Artifacts Get",
+         "title": "Response Bridge Infra Not Wired Api Infra Artifacts Get",
          "type": "object"
         }
        }
@@ -2137,22 +2137,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge Infra P4 Not Wired",
+    "summary": "Bridge Infra Not Wired",
     "tags": [
      "frontend-bridge"
     ]
    }
   },
-  "/api/infra/p4/jobs": {
+  "/api/infra/jobs": {
    "get": {
-    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_jobs_get",
+    "operationId": "bridge_infra_not_wired_api_infra_jobs_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Jobs Get",
+         "title": "Response Bridge Infra Not Wired Api Infra Jobs Get",
          "type": "object"
         }
        }
@@ -2160,22 +2160,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge Infra P4 Not Wired",
+    "summary": "Bridge Infra Not Wired",
     "tags": [
      "frontend-bridge"
     ]
    }
   },
-  "/api/infra/p4/jobs/submit": {
+  "/api/infra/jobs/submit": {
    "post": {
-    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_jobs_submit_post",
+    "operationId": "bridge_infra_not_wired_api_infra_jobs_submit_post",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Jobs Submit Post",
+         "title": "Response Bridge Infra Not Wired Api Infra Jobs Submit Post",
          "type": "object"
         }
        }
@@ -2183,22 +2183,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge Infra P4 Not Wired",
+    "summary": "Bridge Infra Not Wired",
     "tags": [
      "frontend-bridge"
     ]
    }
   },
-  "/api/infra/p4/unified/evaluate": {
+  "/api/infra/unified/evaluate": {
    "post": {
-    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_unified_evaluate_post",
+    "operationId": "bridge_infra_not_wired_api_infra_unified_evaluate_post",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Unified Evaluate Post",
+         "title": "Response Bridge Infra Not Wired Api Infra Unified Evaluate Post",
          "type": "object"
         }
        }
@@ -2206,22 +2206,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge Infra P4 Not Wired",
+    "summary": "Bridge Infra Not Wired",
     "tags": [
      "frontend-bridge"
     ]
    }
   },
-  "/api/infra/p4/unified/infer": {
+  "/api/infra/unified/infer": {
    "post": {
-    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_unified_infer_post",
+    "operationId": "bridge_infra_not_wired_api_infra_unified_infer_post",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Unified Infer Post",
+         "title": "Response Bridge Infra Not Wired Api Infra Unified Infer Post",
          "type": "object"
         }
        }
@@ -2229,22 +2229,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge Infra P4 Not Wired",
+    "summary": "Bridge Infra Not Wired",
     "tags": [
      "frontend-bridge"
     ]
    }
   },
-  "/api/infra/p4/unified/train": {
+  "/api/infra/unified/train": {
    "post": {
-    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_unified_train_post",
+    "operationId": "bridge_infra_not_wired_api_infra_unified_train_post",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Unified Train Post",
+         "title": "Response Bridge Infra Not Wired Api Infra Unified Train Post",
          "type": "object"
         }
        }
@@ -2252,22 +2252,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge Infra P4 Not Wired",
+    "summary": "Bridge Infra Not Wired",
     "tags": [
      "frontend-bridge"
     ]
    }
   },
-  "/api/infra/p4/workers/status": {
+  "/api/infra/workers/status": {
    "get": {
-    "operationId": "bridge_infra_p4_not_wired_api_infra_p4_workers_status_get",
+    "operationId": "bridge_infra_not_wired_api_infra_workers_status_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge Infra P4 Not Wired Api Infra P4 Workers Status Get",
+         "title": "Response Bridge Infra Not Wired Api Infra Workers Status Get",
          "type": "object"
         }
        }
@@ -2275,7 +2275,7 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge Infra P4 Not Wired",
+    "summary": "Bridge Infra Not Wired",
     "tags": [
      "frontend-bridge"
     ]
@@ -2426,9 +2426,9 @@
     ]
    }
   },
-  "/api/lifecycle/p3/decay": {
+  "/api/lifecycle/decay": {
    "get": {
-    "operationId": "bridge_p3_decay_api_lifecycle_p3_decay_get",
+    "operationId": "bridge_lifecycle_decay_api_lifecycle_decay_get",
     "parameters": [
      {
       "in": "query",
@@ -2463,7 +2463,7 @@
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge P3 Decay Api Lifecycle P3 Decay Get",
+         "title": "Response Bridge Lifecycle Decay Api Lifecycle Decay Get",
          "type": "object"
         }
        }
@@ -2481,22 +2481,22 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Bridge P3 Decay",
+    "summary": "Bridge Lifecycle Decay",
     "tags": [
      "frontend-bridge-lifecycle"
     ]
    }
   },
-  "/api/lifecycle/p3/decay-record": {
+  "/api/lifecycle/decay-record": {
    "post": {
-    "operationId": "bridge_p3_decay_record_not_wired_api_lifecycle_p3_decay_record_post",
+    "operationId": "bridge_lifecycle_decay_record_not_wired_api_lifecycle_decay_record_post",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge P3 Decay Record Not Wired Api Lifecycle P3 Decay Record Post",
+         "title": "Response Bridge Lifecycle Decay Record Not Wired Api Lifecycle Decay Record Post",
          "type": "object"
         }
        }
@@ -2504,22 +2504,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge P3 Decay Record Not Wired",
+    "summary": "Bridge Lifecycle Decay Record Not Wired",
     "tags": [
      "frontend-bridge-lifecycle"
     ]
    }
   },
-  "/api/lifecycle/p3/drift": {
+  "/api/lifecycle/drift": {
    "get": {
-    "operationId": "bridge_p3_drift_api_lifecycle_p3_drift_get",
+    "operationId": "bridge_lifecycle_drift_api_lifecycle_drift_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge P3 Drift Api Lifecycle P3 Drift Get",
+         "title": "Response Bridge Lifecycle Drift Api Lifecycle Drift Get",
          "type": "object"
         }
        }
@@ -2527,22 +2527,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge P3 Drift",
+    "summary": "Bridge Lifecycle Drift",
     "tags": [
      "frontend-bridge-lifecycle"
     ]
    }
   },
-  "/api/lifecycle/p3/knowledge-base": {
+  "/api/lifecycle/knowledge-base": {
    "get": {
-    "operationId": "bridge_p3_knowledge_base_api_lifecycle_p3_knowledge_base_get",
+    "operationId": "bridge_lifecycle_knowledge_base_api_lifecycle_knowledge_base_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge P3 Knowledge Base Api Lifecycle P3 Knowledge Base Get",
+         "title": "Response Bridge Lifecycle Knowledge Base Api Lifecycle Knowledge Base Get",
          "type": "object"
         }
        }
@@ -2550,22 +2550,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge P3 Knowledge Base",
+    "summary": "Bridge Lifecycle Knowledge Base",
     "tags": [
      "frontend-bridge-lifecycle"
     ]
    }
   },
-  "/api/lifecycle/p3/recommendations": {
+  "/api/lifecycle/recommendations": {
    "get": {
-    "operationId": "bridge_p3_recommendations_api_lifecycle_p3_recommendations_get",
+    "operationId": "bridge_lifecycle_recommendations_api_lifecycle_recommendations_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge P3 Recommendations Api Lifecycle P3 Recommendations Get",
+         "title": "Response Bridge Lifecycle Recommendations Api Lifecycle Recommendations Get",
          "type": "object"
         }
        }
@@ -2573,22 +2573,22 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge P3 Recommendations",
+    "summary": "Bridge Lifecycle Recommendations",
     "tags": [
      "frontend-bridge-lifecycle"
     ]
    }
   },
-  "/api/lifecycle/p3/recommendations/approve": {
+  "/api/lifecycle/recommendations/approve": {
    "post": {
-    "operationId": "bridge_p3_recommendation_approve_not_wired_api_lifecycle_p3_recommendations_approve_post",
+    "operationId": "bridge_lifecycle_recommendation_approve_not_wired_api_lifecycle_recommendations_approve_post",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge P3 Recommendation Approve Not Wired Api Lifecycle P3 Recommendations Approve Post",
+         "title": "Response Bridge Lifecycle Recommendation Approve Not Wired Api Lifecycle Recommendations Approve Post",
          "type": "object"
         }
        }
@@ -2596,7 +2596,7 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge P3 Recommendation Approve Not Wired",
+    "summary": "Bridge Lifecycle Recommendation Approve Not Wired",
     "tags": [
      "frontend-bridge-lifecycle"
     ]
@@ -3141,6 +3141,52 @@
     ]
    }
   },
+  "/api/research/deflated-sharpe": {
+   "post": {
+    "description": "Pure DSR computation on supplied returns/moments (read-only, no authority).",
+    "operationId": "bridge_research_deflated_sharpe_api_research_deflated_sharpe_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "title": "Body",
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Deflated Sharpe Api Research Deflated Sharpe Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Research Deflated Sharpe",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
   "/api/research/evidence": {
    "get": {
     "operationId": "bridge_research_evidence_api_research_evidence_get",
@@ -3192,56 +3238,10 @@
     ]
    }
   },
-  "/api/research/p1/deflated-sharpe": {
-   "post": {
-    "description": "Pure DSR computation on supplied returns/moments (read-only, no authority).",
-    "operationId": "bridge_p1_deflated_sharpe_api_research_p1_deflated_sharpe_post",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "additionalProperties": true,
-        "title": "Body",
-        "type": "object"
-       }
-      }
-     },
-     "required": true
-    },
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge P1 Deflated Sharpe Api Research P1 Deflated Sharpe Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Bridge P1 Deflated Sharpe",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/research/p1/evidence-chain/{hypothesis_id}": {
+  "/api/research/evidence-chain/{hypothesis_id}": {
    "get": {
     "description": "Real chain for one hypothesis: ledger events + linked evidence + decisions.",
-    "operationId": "bridge_p1_evidence_chain_api_research_p1_evidence_chain__hypothesis_id__get",
+    "operationId": "bridge_research_evidence_chain_api_research_evidence_chain__hypothesis_id__get",
     "parameters": [
      {
       "in": "path",
@@ -3259,7 +3259,7 @@
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge P1 Evidence Chain Api Research P1 Evidence Chain  Hypothesis Id  Get",
+         "title": "Response Bridge Research Evidence Chain Api Research Evidence Chain  Hypothesis Id  Get",
          "type": "object"
         }
        }
@@ -3277,23 +3277,23 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Bridge P1 Evidence Chain",
+    "summary": "Bridge Research Evidence Chain",
     "tags": [
      "frontend-bridge-research"
     ]
    }
   },
-  "/api/research/p1/pre-registered": {
+  "/api/research/pre-registered": {
    "get": {
     "description": "Registered hypotheses restored from the Alpha Lifecycle Ledger.",
-    "operationId": "bridge_p1_pre_registered_api_research_p1_pre_registered_get",
+    "operationId": "bridge_research_pre_registered_api_research_pre_registered_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge P1 Pre Registered Api Research P1 Pre Registered Get",
+         "title": "Response Bridge Research Pre Registered Api Research Pre Registered Get",
          "type": "object"
         }
        }
@@ -3301,32 +3301,9 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge P1 Pre Registered",
+    "summary": "Bridge Research Pre Registered",
     "tags": [
      "frontend-bridge-research"
-    ]
-   }
-  },
-  "/api/research/p1/walk-forward": {
-   "post": {
-    "operationId": "bridge_p1_walk_forward_not_wired_api_research_p1_walk_forward_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge P1 Walk Forward Not Wired Api Research P1 Walk Forward Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge P1 Walk Forward Not Wired",
-    "tags": [
-     "frontend-bridge"
     ]
    }
   },
@@ -3350,6 +3327,29 @@
     "summary": "Bridge Research Runs",
     "tags": [
      "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/walk-forward": {
+   "post": {
+    "operationId": "bridge_research_walk_forward_not_wired_api_research_walk_forward_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Walk Forward Not Wired Api Research Walk Forward Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Walk Forward Not Wired",
+    "tags": [
+     "frontend-bridge"
     ]
    }
   },
@@ -3444,15 +3444,15 @@
     ]
    }
   },
-  "/api/simulation/p2/ledger-state": {
+  "/api/simulation/ledger-state": {
    "get": {
-    "operationId": "bridge_simulation_ledger_state_api_simulation_p2_ledger_state_get",
+    "operationId": "bridge_simulation_ledger_state_api_simulation_ledger_state_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Bridge Simulation Ledger State Api Simulation P2 Ledger State Get"
+         "title": "Response Bridge Simulation Ledger State Api Simulation Ledger State Get"
         }
        }
       },
@@ -3460,72 +3460,6 @@
      }
     },
     "summary": "Bridge Simulation Ledger State",
-    "tags": [
-     "frontend-bridge-simulation"
-    ]
-   }
-  },
-  "/api/simulation/p2/research-feedback": {
-   "get": {
-    "operationId": "bridge_simulation_state_not_wired_api_simulation_p2_research_feedback_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Simulation State Not Wired Api Simulation P2 Research Feedback Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation State Not Wired",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/simulation/p2/wal-records": {
-   "get": {
-    "operationId": "bridge_simulation_wal_records_api_simulation_p2_wal_records_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "limit",
-      "required": false,
-      "schema": {
-       "default": 100,
-       "title": "Limit",
-       "type": "integer"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Bridge Simulation Wal Records Api Simulation P2 Wal Records Get"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Bridge Simulation Wal Records",
     "tags": [
      "frontend-bridge-simulation"
     ]
@@ -3662,6 +3596,29 @@
     ]
    }
   },
+  "/api/simulation/research-feedback": {
+   "get": {
+    "operationId": "bridge_simulation_state_not_wired_api_simulation_research_feedback_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Simulation State Not Wired Api Simulation Research Feedback Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Simulation State Not Wired",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
   "/api/simulation/research-intents": {
    "get": {
     "operationId": "bridge_simulation_research_intents_api_simulation_research_intents_get",
@@ -3701,6 +3658,49 @@
      }
     },
     "summary": "Bridge Simulation Run",
+    "tags": [
+     "frontend-bridge-simulation"
+    ]
+   }
+  },
+  "/api/simulation/wal-records": {
+   "get": {
+    "operationId": "bridge_simulation_wal_records_api_simulation_wal_records_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Bridge Simulation Wal Records Api Simulation Wal Records Get"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Simulation Wal Records",
     "tags": [
      "frontend-bridge-simulation"
     ]

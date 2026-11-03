@@ -22,7 +22,7 @@ from sigforge.core.secrets.provider import (
 
 
 # ---------------------------------------------------------------------------
-# Phase 1a: Environment enum / profiles / endpoints
+# Environment enum / profiles / endpoints
 # ---------------------------------------------------------------------------
 
 
@@ -87,7 +87,7 @@ def test_resolve_empty_environment_fail_closed():
 
 
 # ---------------------------------------------------------------------------
-# Phase 1a: validation rules
+# Validation rules
 # ---------------------------------------------------------------------------
 
 
@@ -177,7 +177,7 @@ def test_validate_testnet_is_retired_fail_closed():
 
 
 # ---------------------------------------------------------------------------
-# Phase 1b: CredentialProvider
+# CredentialProvider
 # ---------------------------------------------------------------------------
 
 

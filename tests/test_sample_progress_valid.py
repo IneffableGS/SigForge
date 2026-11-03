@@ -1,4 +1,4 @@
-﻿"""Task B4: sample_progress uses valid count; ops_gate emits ratio warning (TDD-first)."""
+﻿"""Sample_progress uses valid count; ops_gate emits ratio warning (TDD-first)."""
 
 from __future__ import annotations
 

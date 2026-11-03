@@ -1,4 +1,4 @@
-"""Phase 2c: heartbeat exposes environment metadata without leaking secrets."""
+"""Heartbeat exposes environment metadata without leaking secrets."""
 
 from __future__ import annotations
 

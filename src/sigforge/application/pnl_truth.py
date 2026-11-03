@@ -1,4 +1,4 @@
-"""T1 (ADR-0515): single PnL derivation — Position/Balance/PnL Truth.
+"""Single PnL derivation — Position/Balance/PnL Truth (truth invariant T1, ADR-0515).
 
 Canonical rule: ``PnL = fills + fees + funding`` with one implementation.
 Fail-closed: incomplete fee/funding/mark-price input yields PARTIAL/UNKNOWN,

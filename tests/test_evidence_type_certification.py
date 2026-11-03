@@ -172,7 +172,7 @@ def test_authority_resolves_type_from_bound_ledger(tmp_path) -> None:
 
 
 def test_authority_rejects_ledger_row_without_type(tmp_path) -> None:
-    """P0-6: a bound row without a declared type cannot back the binding."""
+    """A bound row without a declared type cannot back the binding."""
     substrate = _substrate(tmp_path)
     ledger = substrate.ledger_with(
         substrate.row(evidence_type=None), name=NO_TYPE_LEDGER
@@ -187,7 +187,7 @@ def test_authority_rejects_ledger_row_without_type(tmp_path) -> None:
 
 
 def test_authority_rejects_unbound_trace_id(tmp_path) -> None:
-    """P0-6: a trace id the ledger does not hold cannot back the binding."""
+    """A trace id the ledger does not hold cannot back the binding."""
     substrate = _substrate(tmp_path)
     ledger = substrate.ledger_with(
         substrate.row(trace_id="other-trace"), name=UNBOUND_LEDGER

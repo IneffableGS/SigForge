@@ -480,7 +480,7 @@ async def bridge_data_layers(
     symbol: str = "BTC/USDT",
     timeframe: str = "1h",
 ) -> dict[str, Any]:
-    """Snapshot subset for the L1-L5 data-layers view (read-only)."""
+    """Snapshot subset for the data-layers view (read-only)."""
     try:
         sf = request.app.state.sf
         snap = await sf.hub.get_snapshot(
@@ -544,7 +544,7 @@ async def bridge_regime_board(request: Request, timeframe: str = "4h") -> Any:
 
 
 # /governance/status lives in sigforge.api.bridge_governance; research
-# datasets/runs/evidence/certification and P1 reads in bridge_research.
+# datasets/runs/evidence/certification and pre-registration / evidence-chain reads in bridge_research.
 
 
 @router.get("/simulation/execution-truths")
@@ -613,7 +613,7 @@ async def bridge_binance_order_rejected() -> dict[str, Any]:
     )
 
 
-class EvaluateD8Body(BaseModel):
+class EvaluateProductionEligibilityBody(BaseModel):
     authorization_valid: bool = False
     canonical_production_provenance_valid: bool = False
     trade_intent_valid: bool = False
@@ -622,9 +622,10 @@ class EvaluateD8Body(BaseModel):
     venue_valid: bool = False
 
 
-@router.post("/governance/evaluate-d8")
-async def bridge_evaluate_d8(request: Request, body: EvaluateD8Body) -> dict[str, Any]:
-    """Delegate to the canonical D8 eligibility predicate (fail-closed, read-only)."""
+@router.post("/governance/production-execution-eligibility/evaluate")
+@router.post("/governance/evaluate-d8", include_in_schema=False)  # legacy alias
+async def bridge_evaluate_production_eligibility(request: Request, body: EvaluateProductionEligibilityBody) -> dict[str, Any]:
+    """Delegate to the canonical production-execution eligibility predicate (fail-closed, read-only)."""
     from sigforge.application.production_execution_eligibility import (
         current_production_execution_eligibility,
     )
@@ -639,7 +640,7 @@ async def bridge_evaluate_d8(request: Request, body: EvaluateD8Body) -> dict[str
         app=request.app,
     )
     payload = verdict.to_payload() if hasattr(verdict, "to_payload") else {"verdict": str(verdict)}
-    return {"verdict": payload, "source": "c06-d8-predicate"}
+    return {"verdict": payload, "source": "production_execution_eligibility"}
 
 
 @router.get("/binance/leverage-brackets")
@@ -662,11 +663,12 @@ async def bridge_binance_leverage_brackets(symbol: str = "SOLUSDT") -> dict[str,
 @router.get("/baseline/manifest")
 @router.get("/baseline/verify")
 async def bridge_baseline_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: P0 baseline verification runs via scripts/b1_p0_baseline.py, no REST task runner")
+    raise HTTPException(status_code=501, detail="NOT_WIRED: baseline verification runs via scripts/validation_zero_change_baseline.py, no REST task runner")
 
 
 @router.get("/simulation/four-truths")
-@router.get("/simulation/p2/research-feedback")
+@router.get("/simulation/research-feedback")
+@router.get("/simulation/p2/research-feedback", include_in_schema=False)  # legacy alias
 async def bridge_simulation_state_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: no local simulation truth-store service exposed for aggregation")
 
@@ -677,8 +679,9 @@ async def bridge_simulation_mutations_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: simulation mutation endpoints require a local reconciliation service (deliberately fail-closed)")
 
 
-@router.post("/research/p1/deflated-sharpe")
-async def bridge_p1_deflated_sharpe(body: dict[str, Any]) -> dict[str, Any]:
+@router.post("/research/deflated-sharpe")
+@router.post("/research/p1/deflated-sharpe", include_in_schema=False)  # legacy alias
+async def bridge_research_deflated_sharpe(body: dict[str, Any]) -> dict[str, Any]:
     """Pure DSR computation on supplied returns/moments (read-only, no authority)."""
     from sigforge.layer7_evolution.research.deflated_sharpe import (
         DeflatedSharpeError,
@@ -709,8 +712,9 @@ async def bridge_p1_deflated_sharpe(body: dict[str, Any]) -> dict[str, Any]:
     return {"deflated_sharpe": result.to_dict(), "source": "layer7_evolution.research.deflated_sharpe"}
 
 
-@router.post("/research/p1/walk-forward")
-async def bridge_p1_walk_forward_not_wired() -> dict[str, Any]:
+@router.post("/research/walk-forward")
+@router.post("/research/p1/walk-forward", include_in_schema=False)  # legacy alias
+async def bridge_research_walk_forward_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: heavy validation jobs must not run inside HTTP request lifecycle")
 
 
@@ -720,15 +724,22 @@ async def bridge_economic_writes_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: economic-edge assessment / certification are governed CLI flows (scripts + candidate CLI), no unauthenticated REST")
 
 
-@router.get("/infra/p4/artifacts")
-@router.get("/infra/p4/workers/status")
-@router.get("/infra/p4/jobs")
-@router.post("/infra/p4/jobs/submit")
-@router.post("/infra/p4/unified/infer")
-@router.post("/infra/p4/unified/evaluate")
-@router.post("/infra/p4/unified/train")
-async def bridge_infra_p4_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: P4 compute-infra job runner not wired to local runtime")
+@router.get("/infra/artifacts")
+@router.get("/infra/p4/artifacts", include_in_schema=False)  # legacy alias
+@router.get("/infra/workers/status")
+@router.get("/infra/p4/workers/status", include_in_schema=False)  # legacy alias
+@router.get("/infra/jobs")
+@router.get("/infra/p4/jobs", include_in_schema=False)  # legacy alias
+@router.post("/infra/jobs/submit")
+@router.post("/infra/p4/jobs/submit", include_in_schema=False)  # legacy alias
+@router.post("/infra/unified/infer")
+@router.post("/infra/p4/unified/infer", include_in_schema=False)  # legacy alias
+@router.post("/infra/unified/evaluate")
+@router.post("/infra/p4/unified/evaluate", include_in_schema=False)  # legacy alias
+@router.post("/infra/unified/train")
+@router.post("/infra/p4/unified/train", include_in_schema=False)  # legacy alias
+async def bridge_infra_not_wired() -> dict[str, Any]:
+    raise HTTPException(status_code=501, detail="NOT_WIRED: compute-infra job runner not wired to local runtime")
 
 
 @router.get("/models/benchmark/results")
@@ -827,7 +838,7 @@ async def bridge_kill_switch_reset(request: Request, body: KillSwitchBody) -> di
 
 
 class RiskScopeBody(BaseModel):
-    """Human-entered D7 risk bounds (contracts.production_execution_authorization.RiskScope).
+    """Human-entered production-authorization risk bounds (contracts.production_execution_authorization.RiskScope).
 
     The three bounds are REQUIRED: the server never invents a position,
     leverage or loss limit on the approver's behalf.
@@ -841,7 +852,7 @@ class RiskScopeBody(BaseModel):
     protection_required: bool = True
 
 
-class IssueD7Body(BaseModel):
+class IssueProductionAuthorizationBody(BaseModel):
     strategy_decision_id: str
     approved_by: str
     approval_provenance: str
@@ -861,12 +872,12 @@ class IssueD7Body(BaseModel):
             raise ValueError(
                 "risk_scope must be an object {maximum_position, maximum_leverage, "
                 "maximum_loss_usdt[, protection_required]} entered by the human approver; "
-                f"a {type(value).__name__} such as 'single_symbol' is not a D7 risk scope"
+                f"a {type(value).__name__} such as 'single_symbol' is not a production-authorization risk scope"
             )
         return value
 
 
-def _d7_stores(request: Request) -> tuple[Any, Any, Any]:
+def _authorization_stores(request: Request) -> tuple[Any, Any, Any]:
     """Resolve (authorization_store, decision_store, canonical_adapter) via the
     cold-start provenance assembly — the same composition root as the CLI."""
     sf = request.app.state.sf
@@ -885,9 +896,10 @@ def _d7_stores(request: Request) -> tuple[Any, Any, Any]:
     return assembly.authorization_store, assembly.strategy_decision_store, assembly.strategy_decision_adapter
 
 
-@router.post("/governance/issue-d7")
-async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]:
-    """Delegate to the authorized D7 producer (whole-graph revalidation, fail-closed)."""
+@router.post("/governance/production-execution-authorization/issue")
+@router.post("/governance/issue-d7", include_in_schema=False)  # legacy alias
+async def bridge_issue_production_authorization(request: Request, body: IssueProductionAuthorizationBody) -> dict[str, Any]:
+    """Delegate to the authorized production-authorization producer (whole-graph revalidation, fail-closed)."""
     from datetime import datetime
 
     from sigforge.application.production_execution_authorization_producer import (
@@ -897,7 +909,7 @@ async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]
     from sigforge.contracts.production_execution_authorization import RiskScope
 
     try:
-        store, decision_store, canonical_adapter = _d7_stores(request)
+        store, decision_store, canonical_adapter = _authorization_stores(request)
     except HTTPException:
         raise
     except Exception as exc:
@@ -921,28 +933,29 @@ async def bridge_issue_d7(request: Request, body: IssueD7Body) -> dict[str, Any]
             attempt_cap=body.attempt_cap,
         )
     except ProductionExecutionAuthorizationProducerError as exc:
-        raise HTTPException(status_code=422, detail=f"D7_REJECTED: {exc}") from exc
+        raise HTTPException(status_code=422, detail=f"AUTHORIZATION_REJECTED: {exc}") from exc
     except ValueError as exc:  # contract validation (window, naive timestamps, bounds)
-        raise HTTPException(status_code=422, detail=f"D7_REJECTED: {exc}") from exc
+        raise HTTPException(status_code=422, detail=f"AUTHORIZATION_REJECTED: {exc}") from exc
     return {"ok": True, "authorization": record.model_dump(mode="json")}
 
 
-class RevokeD7Body(BaseModel):
+class RevokeProductionAuthorizationBody(BaseModel):
     authorization_id: str
     revoked_by: str
     reason: str
 
 
-@router.post("/governance/revoke-d7")
-async def bridge_revoke_d7(request: Request, body: RevokeD7Body) -> dict[str, Any]:
-    """Delegate to the authorized D7 producer (append-only revocation)."""
+@router.post("/governance/production-execution-authorization/revoke")
+@router.post("/governance/revoke-d7", include_in_schema=False)  # legacy alias
+async def bridge_revoke_production_authorization(request: Request, body: RevokeProductionAuthorizationBody) -> dict[str, Any]:
+    """Delegate to the authorized production-authorization producer (append-only revocation)."""
     from sigforge.application.production_execution_authorization_producer import (
         ProductionExecutionAuthorizationProducerError,
         revoke_production_execution_authorization,
     )
 
     try:
-        store, _, _ = _d7_stores(request)
+        store, _, _ = _authorization_stores(request)
     except HTTPException:
         raise
     except Exception as exc:
@@ -955,7 +968,7 @@ async def bridge_revoke_d7(request: Request, body: RevokeD7Body) -> dict[str, An
             store=store,
         )
     except ProductionExecutionAuthorizationProducerError as exc:
-        raise HTTPException(status_code=422, detail=f"D7_REVOKE_REJECTED: {exc}") from exc
+        raise HTTPException(status_code=422, detail=f"AUTHORIZATION_REVOKE_REJECTED: {exc}") from exc
     return {"ok": True, "authorization": record.model_dump(mode="json")}
 
 

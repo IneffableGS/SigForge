@@ -1,4 +1,4 @@
-"""Wave H4: alpha promotion governance (state machine + fail-closed gates).
+"""Alpha promotion governance (state machine + fail-closed gates).
 
 Human-driven transitions: research -> shadow -> live -> suspended, with
 retirement as a terminal state. shadow->live requires healthy alpha health and

@@ -1,4 +1,4 @@
-"""P0: pilot state machine + append-only persistence (isolated domain)."""
+"""Pilot state machine + append-only persistence (isolated domain)."""
 
 from __future__ import annotations
 

@@ -138,7 +138,7 @@ async def test_strategy_trade_intent_reaches_execution_spine(tmp_path, monkeypat
         operational_checks={},
     )
 
-    # The L4 publish is suppressed in the trade mainline.
+    # The decision layer publish is suppressed in the trade mainline.
     assert captured_kwargs.get("publish_trade_intent") is False
 
     # The resolved intent is the Strategy TradeIntent and it reached the spine.
@@ -257,7 +257,7 @@ async def test_strategy_trade_intent_mismatch_fails_closed(tmp_path, monkeypatch
         return "", None
 
     monkeypatch.setattr(AnalyzeService, "_publish_trade_intent", _silent_publish)
-    # Pre-seed a stale proposal from a DIFFERENT intent (the legacy L4 one).
+    # Pre-seed a stale proposal from a DIFFERENT intent (the legacy decision layer one).
     stale = app.pipeline.propose(_l4_intent(), trace_id="stale")
     app.intent_handler.last_proposal = stale
     app.intent_handler.last_intent = _l4_intent()

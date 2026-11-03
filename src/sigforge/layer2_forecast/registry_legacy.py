@@ -37,7 +37,7 @@ def register_forecast_models(
     config_dir: str | Path | None = None,
     config_fingerprint_value: str = "",
 ) -> list[str]:
-    """Register configured L2 models. Returns hints for models skipped or degraded."""
+    """Register configured forecast layer models. Returns hints for models skipped or degraded."""
     _prepare_kronos_path(env)
     hints: list[str] = []
     for model_id in settings.models:

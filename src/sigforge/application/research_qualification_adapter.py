@@ -4,7 +4,7 @@ qualify_research_evidence is the sole canonical producer (gross-only,
 fail-closed). adapt_qualification_result is READ-ONLY COMPATIBILITY for
 legacy QualificationResult artifacts: it may read historical results but
 must never author new canonical ResearchQualified truth.
-M11-D1: QualificationResult.NOT_RUN -> ResearchQualified.UNKNOWN (NOT_RUN != FAIL).
+QualificationResult.NOT_RUN -> ResearchQualified.UNKNOWN (NOT_RUN != FAIL).
 """
 
 from __future__ import annotations

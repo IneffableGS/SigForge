@@ -11,7 +11,7 @@ import pytest
 from sigforge.layer2_factor.ohlcv_history import OhlcvHistoryStore
 from sigforge.layer2_factor.panel import factor_ids_for, factors_from_known_closes
 from sigforge.layer2_factor.store import FactorPanelStore
-from sigforge.layer2_factor.v2_panels import (
+from sigforge.layer2_factor.universe_factor_panels import (
     INITIAL_BARS,
     OVERLAP_BARS,
     accumulate,

@@ -14,11 +14,11 @@
    → Candidate（候选装配）→ Certification（终审）→ Authority（授权窗口）
    → StrategyDecision（决策）→ TradeIntent（执行指令）。
 7. 研究质量控制：Dataset/Replay/Claim/Qualification/Certification。
-8. 生产交易授权：Authority/D7/C06-C08/attempt/eligibility。
+8. 生产交易授权：Authority / 生产执行授权（D7）/ 准入链（决策→意图适配器 / 意图闸门 / 执行权限，C06/C07/C08） / attempt / eligibility。
 9. 绝不能混：Research 统计 vs Execution truth；CONSERVATIVE_MODEL vs realized；
    同名 confidence 跨层；strategy_source 进 canonical。
 10. Research gate（210/10/Claim/Qualification/Candidate/Certification）vs
-    Production gate（D7/C06/C07/C08/attempt/venue/eligibility）——见 41。
+    Production gate（生产执行授权 / 准入链 / attempt / venue / eligibility）——见 41。
 
 ## 首要纪律（§31）
 

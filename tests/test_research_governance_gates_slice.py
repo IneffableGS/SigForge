@@ -22,8 +22,8 @@ from sigforge.application.hg13_research_run_builder import (
     ResearchRunRequestError,
     build_canonical_research_run,
 )
-from sigforge.application.l1_dataset_state import build_day_state_record
-from sigforge.application.l1_eligibility import (
+from sigforge.application.dataset_state import build_day_state_record
+from sigforge.application.research_eligibility import (
     REASON_CLOSED_CANDLES_UNPROVEN,
     REASON_REPLAY_BINDING_MISSING,
     REASON_REQUIREMENT_MISSING,
@@ -38,9 +38,9 @@ from sigforge.application.research_evidence_qualification import (
 from sigforge.application.research_evidence_store import ResearchEvidenceStore
 from sigforge.application.research_registry_store import HypothesisMappingStore
 from sigforge.contracts.hypothesis_identity import HypothesisMappingRecord
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
-from sigforge.contracts.l1_eligibility import EligibilityStatus
-from sigforge.contracts.l1_research_requirement import ResearchRequirement
+from sigforge.contracts.dataset_truth import DatasetTruth
+from sigforge.contracts.research_eligibility import EligibilityStatus
+from sigforge.contracts.research_data_requirement import ResearchRequirement
 
 H1 = "a" * 64
 UNIT = "RG-GATES-SLICE"

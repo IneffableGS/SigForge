@@ -1,6 +1,6 @@
 /**
- * SigForge Strategy Lifecycle & Continuous Research Management Component (P3)
- * Implements Stage 3:
+ * SigForge Strategy Lifecycle & Continuous Research Management Component
+ * Covers:
  * - Alpha decay monitoring & automated circuit breaker revocation
  * - Data & Feature drift tracking (KS-Statistic, PSI)
  * - Falsification anti-repetition memory
@@ -13,7 +13,7 @@ import {
   DriftMonitorMetrics,
   FalsificationKnowledgeEntry,
   ExperimentRecommendation,
-} from '../server/contracts/lifecycleP3';
+} from '../server/contracts/strategyLifecycle';
 import { formatBps, isNum, NO_DATA } from '../utils/math';
 import {
   Activity,
@@ -63,10 +63,10 @@ export const StrategyLifecycleView: React.FC = () => {
     setLoading(true);
     try {
       const [decayRes, driftRes, kbRes, recRes] = await Promise.all([
-        apiFetch('/api/lifecycle/p3/decay'),
-        apiFetch('/api/lifecycle/p3/drift'),
-        apiFetch('/api/lifecycle/p3/knowledge-base'),
-        apiFetch('/api/lifecycle/p3/recommendations'),
+        apiFetch('/api/lifecycle/decay'),
+        apiFetch('/api/lifecycle/drift'),
+        apiFetch('/api/lifecycle/knowledge-base'),
+        apiFetch('/api/lifecycle/recommendations'),
       ]);
 
       if (decayRes.ok) {
@@ -86,7 +86,7 @@ export const StrategyLifecycleView: React.FC = () => {
         setRecommendations(r.recommendations || []);
       }
     } catch (err) {
-      console.error('Failed to load P3 lifecycle data:', err);
+      console.error('Failed to load lifecycle data:', err);
     } finally {
       setLoading(false);
     }
@@ -101,7 +101,7 @@ export const StrategyLifecycleView: React.FC = () => {
     setRecordingDecay(true);
     setFeedbackMsg(null);
     try {
-      const res = await apiFetch('/api/lifecycle/p3/decay-record', {
+      const res = await apiFetch('/api/lifecycle/decay-record', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -161,7 +161,7 @@ export const StrategyLifecycleView: React.FC = () => {
   const handleApproveRecommendation = async (recId: string) => {
     setApprovingId(recId);
     try {
-      const res = await apiFetch('/api/lifecycle/p3/recommendations/approve', {
+      const res = await apiFetch('/api/lifecycle/recommendations/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -188,7 +188,7 @@ export const StrategyLifecycleView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Banner: Stage 3 Overview */}
+      {/* Top banner: lifecycle overview */}
       <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div className="flex items-center space-x-3">
@@ -198,7 +198,7 @@ export const StrategyLifecycleView: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="text-base font-extrabold text-slate-100 uppercase tracking-wide">
-                  Strategy Lifecycle Registry
+                  策略生命周期
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-950 text-indigo-400 border border-indigo-800">
                   STRATEGY GOVERNANCE

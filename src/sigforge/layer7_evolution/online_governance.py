@@ -1,4 +1,4 @@
-"""Sprint 22: Online Learning governance (ADR-0303 formalization).
+"""Online Learning governance (ADR-0303 formalization).
 
 Governance ONLY: policy snapshots, read-only adaptation ticks, and human
 resolved proposals. Never auto-accepts proposals, never auto-adjusts optimizer

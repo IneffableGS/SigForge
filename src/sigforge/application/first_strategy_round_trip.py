@@ -1,4 +1,4 @@
-"""M5: machine validator for FirstStrategyRoundTripEvidence.
+"""Machine validator for FirstStrategyRoundTripEvidence.
 
 The bundle itself proves content integrity (fingerprint). The verdict only
 becomes PASS when the references are verified against the actual append-only

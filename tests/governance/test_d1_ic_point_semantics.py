@@ -11,11 +11,11 @@ This file guards the *wording* of that decision in the governance documents.
 The implementation semantics are already covered elsewhere and are NOT
 re-tested here:
 
-  factor  : tests/test_phase10_r1.py (`sample_n == 8` for 8 panel timestamps,
+  factor  : tests/test_measurement_integrity.py (`sample_n == 8` for 8 panel timestamps,
             "one IC point per ts"); tests/test_factor_ic_series_with_returns.py
             (per-ts oracle parity)
   signal  : tests/test_mom1_falsifiability_contract.py (bucket key == bar date)
-  sample_n: tests/test_phase10_r1.py; alpha/claim_verdict.py -> len(ic_series)
+  sample_n: tests/test_measurement_integrity.py; alpha/claim_verdict.py -> len(ic_series)
 """
 
 from __future__ import annotations

@@ -83,7 +83,7 @@ def test_cvd_slope_now_available_from_trades_and_registered() -> None:
     from sigforge.layer2_factor.orderbook_timeseries import CVD_SLOPE_STATUS
     from sigforge.layer2_factor.registry import FACTOR_SETS
 
-    # Sprint 3C: CVD slope is now backed by the real trades data plane.
+    # CVD slope is now backed by the real trades data plane.
     assert CVD_SLOPE_STATUS == "AVAILABLE"
     assert "ob_cvd_slope_1m" in FACTOR_SETS["orderbook"]
 

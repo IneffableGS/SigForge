@@ -1,4 +1,4 @@
-"""Copilot tool registry with risk tiers (P3).
+"""Copilot tool registry with risk tiers.
 
 Every tool is research-only:
 

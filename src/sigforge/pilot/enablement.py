@@ -1,4 +1,4 @@
-"""P3 Enablement Readiness - read-only 20+ item checklist (fail-closed).
+"""Pilot enablement readiness - read-only 20+ item checklist (fail-closed).
 
 Every item must PASS for ``ready=True``. Items that require runtime evidence
 (credentials, execution truth/reconciliation, venue readiness) FAIL until a

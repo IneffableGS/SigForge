@@ -32,7 +32,7 @@ def forecast_registry_status(
     *,
     env: ProviderEnvSettings | None = None,
 ) -> dict[str, Any]:
-    """Compare configured L2 models vs what is actually registered."""
+    """Compare configured forecast layer models vs what is actually registered."""
     env = env or load_provider_env_settings()
     configured = list(settings.models)
     registered = sorted(engine._models.keys()) if engine is not None else []
@@ -165,7 +165,7 @@ def build_forecast_engine_for_doctor(
     config_dir: str | Path | None = None,
     config_fingerprint_value: str = "",
 ) -> ForecastEngine:
-    """Register L2 models without loading memory / market hub (doctor lightweight path)."""
+    """Register forecast layer models without loading memory / market hub (doctor lightweight path)."""
     from sigforge.core.config.settings import load_provider_env_settings
     from sigforge.layer2_forecast.registry import register_forecast_models
 
@@ -318,7 +318,7 @@ def build_ml_direction_admission_status(
 
 
 async def build_model_health_runtime(engine: ForecastEngine) -> dict[str, Any]:
-    """Heavy L2 dry-run probes (loads Kronos/TimesFM weights)."""
+    """Heavy forecast layer dry-run probes (loads Kronos/TimesFM weights)."""
     runtime = await probe_forecast_runtime(engine)
     fallback_models = [mid for mid, info in runtime.items() if info.get("status") == "fallback"]
     return {

@@ -9,5 +9,5 @@
 7. Authority Truth：无合法 Authority 禁 canonical decision（producer 全图校验）。
 8. Execution Truth：无真实订单无 ExecutionTruth（record_fill 只记真实 fill）。
 9. Legacy Isolation：legacy 输出禁未经 canonical binding 进 authority（AST 断言+门）。
-10. Human Authority：AI 禁替 required human approval（D7 approved_by；grant granted_by）。
+10. Human Authority：AI 禁替 required human approval（生产执行授权 approved_by；grant granted_by）。
 11. Frozen Zone：未经明确授权禁改（layer5_execution、core/config、core/secrets、live_preflight、small_live、soak_demo）。

@@ -31,7 +31,7 @@ class OutcomeRewardHook(Protocol):
     def reward_from_outcome(self, trace_id: str) -> float | None: ...
 
 class EvaluationLedgerRewardHook:
-    """B5 I3: calibrate real paper_alpha outcomes into bandit rewards (reward layer only).
+    """Calibrate real paper_alpha outcomes into bandit rewards (reward layer only).
 
     Reads the latest outcome record (``source_kind``, default ``paper_alpha``)
     for a trace from EvaluationLedger, computes a calibrated reward via

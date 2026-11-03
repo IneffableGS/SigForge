@@ -1,4 +1,4 @@
-"""P0: PilotReadinessGate - offline composition of existing safety checks."""
+"""PilotReadinessGate - offline composition of existing safety checks."""
 
 from __future__ import annotations
 

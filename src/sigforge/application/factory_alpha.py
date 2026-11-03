@@ -1,4 +1,4 @@
-"""SigForge app assembly ? L7 alpha assembly helpers (D020 behavior-neutral split)."""
+"""SigForge app assembly — evolution-layer alpha assembly helpers."""
 
 from __future__ import annotations
 

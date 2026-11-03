@@ -1,4 +1,4 @@
-"""WP-M5.8: Decision Flow ReplayEngine (C-M5-15…19)."""
+"""Decision Flow ReplayEngine (C-M5-15…19)."""
 
 from __future__ import annotations
 

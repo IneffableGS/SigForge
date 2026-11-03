@@ -22,10 +22,10 @@ def load_regime_weights(config_dir: str | Path = "config") -> dict[str, dict[str
 
 
 class PortfolioManagerAgent:
-    """Soft advisor for suggested position size / action (L4 decision).
+    """Soft advisor for suggested position size / action (decision layer decision).
 
     Not the hard sizing truth — final authorized size comes from
-    ``PortfolioEngine`` in the Policy segment (M3), not this agent.
+    ``PortfolioEngine`` in the Policy segment, not this agent.
     """
 
     agent_id = "portfolio_manager"

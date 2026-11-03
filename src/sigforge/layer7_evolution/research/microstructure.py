@@ -1,4 +1,4 @@
-"""Data-completion infrastructure: historical L1 ingestion + spread provider.
+"""Data-completion infrastructure: historical level-1 book ingestion + spread provider.
 
 Real L1/orderbook/trade-tick data is currently DATA_INSUFFICIENT (stores empty).
 This module provides validated ingestion, storage and provenance so real data

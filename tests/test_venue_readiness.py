@@ -1,4 +1,4 @@
-"""B3: layered venue readiness (public/account/position-mode) 3/3 rounds."""
+"""Layered venue readiness (public/account/position-mode) 3/3 rounds."""
 
 from __future__ import annotations
 

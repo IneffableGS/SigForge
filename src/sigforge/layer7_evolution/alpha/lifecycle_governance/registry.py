@@ -1,4 +1,4 @@
-"""Wave H1: alpha lifecycle registry (alpha_ref identity + append-only events).
+"""Alpha lifecycle registry (alpha_ref identity + append-only events).
 
 Governs alpha_ref (signal-level) identity and lifecycle state. Distinct from
 the model-level promotion registry: this tracks signals, not models. Append-

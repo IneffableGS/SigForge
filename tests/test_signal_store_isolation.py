@@ -1,4 +1,4 @@
-"""Sprint 2A: SignalStore vs SignalBridge file-layout contract.
+"""SignalStore vs SignalBridge file-layout contract.
 
 Isolated profile data dirs keep the two stores in distinct files; the default
 repo data dir intentionally shares one file (both stores' tables coexist).

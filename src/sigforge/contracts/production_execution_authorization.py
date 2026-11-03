@@ -1,4 +1,4 @@
-"""D7 — ProductionExecutionAuthorization (canonical contract).
+"""ProductionExecutionAuthorization (canonical contract).
 
 Semantic source of truth:
 ``docs/governance/2026-09-26-production-execution-authorization-decision.md``

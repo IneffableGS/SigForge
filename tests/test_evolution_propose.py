@@ -1,4 +1,4 @@
-"""WP-M5.6: Evolution Planner — propose only; no live config write (C-M5-12/14/23)."""
+"""Evolution Planner — propose only; no live config write (C-M5-12/14/23)."""
 
 from __future__ import annotations
 

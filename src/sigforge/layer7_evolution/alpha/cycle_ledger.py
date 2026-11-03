@@ -1,5 +1,5 @@
 # src/sigforge/layer7_evolution/alpha/cycle_ledger.py
-"""B4 Cycle Ledger (ADR-0504 BC-1): append-only cycle governance facts.
+"""Cycle Ledger (ADR-0504 BC-1): append-only cycle governance facts.
 
 The global cycle cursor is the B4 truth source (BF-1 "global cycle cursor
 owned by B4"): each `sf alpha cycle advance` decision is appended here as a

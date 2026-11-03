@@ -3,7 +3,7 @@
 One process, single instance (lock in data/market_streams/). Writes ONLY:
   data/market_streams/stream_1s.db      per-second bookTicker + aggTrade rows
   data/market_streams/liquidations.db   all-market forceOrder events (kept, not pruned: the
-                                        only liquidation history, OI-38; L1 reads the last 24 h)
+                                        only liquidation history, OI-38; data layer reads the last 24 h)
   data/market_streams/liquidations_bybit.db  Bybit allLiquidation events for the universe
                                         (kept, not pruned; research only, OI-36)
   data/market_streams/heartbeat.json    every 15 s, even without events

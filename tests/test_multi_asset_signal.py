@@ -1,4 +1,4 @@
-"""Sprint 29: multi-asset signal governance - cross-sectional snapshots."""
+"""Multi-asset signal governance - cross-sectional snapshots."""
 
 from __future__ import annotations
 

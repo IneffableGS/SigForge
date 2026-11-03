@@ -1,4 +1,4 @@
-"""B1-I10: DraftBatch (no status field) + DraftQueue projection."""
+"""DraftBatch (no status field) + DraftQueue projection."""
 from __future__ import annotations
 
 from pathlib import Path

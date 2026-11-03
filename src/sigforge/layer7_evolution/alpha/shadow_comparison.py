@@ -1,4 +1,4 @@
-"""Wave G3: alpha shadow decision comparison (read-only advisory).
+"""Alpha shadow decision comparison (read-only advisory).
 
 Compares what alpha signals WOULD contribute (via the runtime bridge) against
 the alpha_signals actually present on a decision state. Produces a report

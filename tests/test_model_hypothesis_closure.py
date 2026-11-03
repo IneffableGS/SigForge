@@ -1,4 +1,4 @@
-"""Sprint 13: Alpha <-> Model promotion closure via hypothesis linkage."""
+"""Alpha <-> Model promotion closure via hypothesis linkage."""
 
 from __future__ import annotations
 

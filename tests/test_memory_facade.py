@@ -1,4 +1,4 @@
-"""WP-M5.2: MemoryFacade over MemoryStore."""
+"""MemoryFacade over MemoryStore."""
 
 from __future__ import annotations
 

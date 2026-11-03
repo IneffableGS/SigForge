@@ -16,7 +16,7 @@ class NewsIntelligenceResult:
 
 
 def score_headlines(news: list[NewsItem], *, limit: int = 8) -> float:
-    """Keyword headline score for L3 plugins (-1..1 per headline density)."""
+    """Keyword headline score for research layer plugins (-1..1 per headline density)."""
     if not news:
         return 0.0
     raw = 0.0
@@ -31,7 +31,7 @@ def score_headlines(news: list[NewsItem], *, limit: int = 8) -> float:
 
 
 class NewsIntelligence:
-    """Unified L1.5 news enrichment for L2 features and L3 research."""
+    """Unified data-enrichment layer news enrichment for forecast layer features and research layer research."""
 
     def __init__(self, *, llm_enabled: bool = True) -> None:
         self._llm_enabled = llm_enabled

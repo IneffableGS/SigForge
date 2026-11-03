@@ -52,7 +52,7 @@ class FlowAgent:
 
 
 class CouncilSentimentAgent(SentimentAgent):
-    """Sentiment + optional L3.5 scenario overlay."""
+    """Sentiment + optional scenario layer scenario overlay."""
 
     def analyze(
         self,

@@ -499,7 +499,7 @@ def test_injected_ics_passed_path_marks_injected(stores):
     rows = [r["payload"] for r in evaluation.by_kind("alpha_validation")
             if r["payload"].get("hypothesis_id") == "T20"]
     payload = rows[-1]
-    assert payload["measurement_source"] == "injected"  # M3: system-derived
+    assert payload["measurement_source"] == "injected"  # System-derived
     assert payload["measured_regime"] == "all"
 
 
@@ -516,7 +516,7 @@ def test_measured_path_marks_measured(stores):
 
 
 def test_injected_empty_ics_is_valid_no_ic_points(stores):
-    """M1: ics=[] is a VALID injected empty sequence -> no_ic_points skip,
+    """Ics=[] is a VALID injected empty sequence -> no_ic_points skip,
     never falls back to _measure (factor_store has data but injection wins)."""
     panel, registry, evaluation = stores
     _register(registry, _make_hypothesis("T22", source="funding_rate"))
@@ -555,7 +555,7 @@ def test_injected_length_mismatch_hard_error(stores):
 
 
 def test_injected_canonical_path_parity_with_measurement(stores):
-    """M4: injected IC flows through the same canonical path as measurement
+    """Injected IC flows through the same canonical path as measurement
     (same verdict semantics; only measurement_source differs)."""
     panel, registry, evaluation = stores
     _register(registry, _make_hypothesis("T25", source="funding_rate"))

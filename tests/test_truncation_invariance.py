@@ -17,7 +17,7 @@ from sigforge.layer2_factor.store import FactorPanelStore
 from sigforge.layer2_forecast.training.dataset import build_training_rows
 from sigforge.layer7_evolution.research.evaluator import causal_regime
 from sigforge.layer7_evolution.research.hypotheses import builtin_hypotheses
-from tests.test_phase10_panel import _bar_row, _universe
+from tests.test_factor_forward_panel import _bar_row, _universe
 
 _N = 160
 _CUT = 100

@@ -1,4 +1,4 @@
-"""Research copilot bridge (P3): HTTP access to the confirmation-gated copilot.
+"""Research copilot bridge: HTTP access to the confirmation-gated copilot.
 
 Routes (all need the API key, GET included -- ``/api/copilot`` is a sensitive
 read prefix in ``api/auth.py``):

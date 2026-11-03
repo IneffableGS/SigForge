@@ -1,4 +1,4 @@
-"""M14-B1 E1: explicit versioned EconomicScenario (Human APPROVED Option A)."""
+"""Explicit versioned EconomicScenario (Human APPROVED Option A)."""
 from __future__ import annotations
 from decimal import Decimal
 from typing import Any

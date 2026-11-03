@@ -8,7 +8,7 @@ from sigforge.layer2_forecast.schema import RawForecast
 
 
 class EventMarketModel:
-    """L2 event leg — optional Polymarket-style implied probability from snapshot metadata."""
+    """Forecast layer event leg — optional Polymarket-style implied probability from snapshot metadata."""
 
     model_id = "event-market"
 

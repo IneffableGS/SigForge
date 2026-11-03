@@ -1,4 +1,4 @@
-"""Tests for ClaimVerdict + claim evaluation orchestration (ADR-0514 / EP1 Phase 11 I5).
+"""Tests for ClaimVerdict + claim evaluation orchestration (ADR-0514).
 
 Covers: verdict states, zero-write, report artifacts, claim-type
 short-circuits, the positive CLAIMED path (3 complete OOS windows), and the

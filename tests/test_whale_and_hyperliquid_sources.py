@@ -1,4 +1,4 @@
-"""Tests for L5 whale-flow aggTrades and Hyperliquid public sources."""
+"""Tests for execution layer whale-flow aggTrades and Hyperliquid public sources."""
 
 import pytest
 

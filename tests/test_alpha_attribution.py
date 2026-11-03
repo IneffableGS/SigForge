@@ -1,4 +1,4 @@
-"""Wave F2: alpha attribution engine - signal/trade/pnl bucketing (read-only)."""
+"""Alpha attribution engine - signal/trade/pnl bucketing (read-only)."""
 
 from __future__ import annotations
 

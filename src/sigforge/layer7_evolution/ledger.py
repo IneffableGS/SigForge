@@ -22,7 +22,7 @@ CREATE INDEX IF NOT EXISTS idx_eval_kind ON evaluation_entries(kind);
 
 
 class EvaluationLedger:
-    """Unified L7 ledger for forecast, signal, and trade outcome records."""
+    """Unified evolution layer ledger for forecast, signal, and trade outcome records."""
 
     def __init__(self, db_path: str | Path) -> None:
         self._path = Path(db_path)

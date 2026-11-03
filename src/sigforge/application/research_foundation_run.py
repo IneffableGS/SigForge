@@ -64,7 +64,7 @@ from sigforge.contracts.canonical_serialization import fingerprint
 from sigforge.contracts.dataset_identity import normalize_dataset_path
 from sigforge.contracts.evidence_identity import EvidenceIdentityV1
 from sigforge.contracts.hypothesis_identity import HypothesisMappingRecord
-from sigforge.contracts.l1_replay_manifest import ReplayManifest
+from sigforge.contracts.replay_manifest import ReplayManifest
 from sigforge.layer7_evolution.alpha.evidence_pipeline import (
     OosPoint,
     _edge_stats,
@@ -80,7 +80,7 @@ RESEARCH_UNIT_REF = "H03-direct-no-unit"
 NO_UNIT_LOCK_KIND = "vs02b-no-unit-lock-declaration-v1"
 EVALUATION_CONTRACT_KIND = "vs02b-run-evaluation-contract-v1"
 CRITERION_VERSION = "vs02b-criterion-v1"
-EVIDENCE_TYPE_DECLARED = "RESEARCH_OOS_EDGE"  # declared research type; never DIRECTIONAL_TRADE_EDGE (HG-04/P0-5)
+EVIDENCE_TYPE_DECLARED = "RESEARCH_OOS_EDGE"  # declared research type; never DIRECTIONAL_TRADE_EDGE (HG-04)
 
 SYMBOL = "BTC/USDT"
 TIMEFRAME = "1h"

@@ -5,7 +5,7 @@ ResearchRun. Delegates to existing producers only (CcxtOHLCVSource,
 build_dataset_identity, ReplayManifest, HypothesisMappingStore,
 build_research_run, ResearchRunStore); implements no domain logic.
 
-Admission is resolved and validated through the existing L1
+Admission is resolved and validated through the existing data layer
 ``ResearchDataAdmission`` contract before the canonical ResearchRun is stored.
 """
 
@@ -24,13 +24,13 @@ from sigforge.application.hg13_research_run_builder import (
 )
 from sigforge.application.research_registry_store import HypothesisMappingStore
 from sigforge.application.research_run_store import ResearchRunStore
-from sigforge.application.l1_dataset_state import build_day_state_record
-from sigforge.application.l1_eligibility import produce_admission
-from sigforge.contracts.l1_dataset_truth import DatasetTruth
-from sigforge.contracts.l1_research_requirement import ResearchRequirement
+from sigforge.application.dataset_state import build_day_state_record
+from sigforge.application.research_eligibility import produce_admission
+from sigforge.contracts.dataset_truth import DatasetTruth
+from sigforge.contracts.research_data_requirement import ResearchRequirement
 from sigforge.contracts.dataset_identity import normalize_dataset_path
 from sigforge.contracts.hypothesis_identity import HypothesisMappingRecord
-from sigforge.contracts.l1_replay_manifest import ReplayManifest
+from sigforge.contracts.replay_manifest import ReplayManifest
 from sigforge.application.research_market import (
     build_dataset_ref as _market_dataset_ref,
     provider_for as _market_provider,

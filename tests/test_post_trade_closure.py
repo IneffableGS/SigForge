@@ -1,4 +1,4 @@
-"""M3+M4: post-fill RECONCILIATION and strategy_outcome ledger closure."""
+"""Post-fill RECONCILIATION and strategy_outcome ledger closure."""
 
 from __future__ import annotations
 

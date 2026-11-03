@@ -1,4 +1,4 @@
-"""Sprint 28: realtime alpha evidence from profile factor store (non-simulated)."""
+"""Realtime alpha evidence from profile factor store (non-simulated)."""
 
 from __future__ import annotations
 

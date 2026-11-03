@@ -1,4 +1,4 @@
-"""T6-R — Decision-Level Reproducibility contract freeze (Phase 1)."""
+"""T6-R — Decision-Level Reproducibility contract freeze."""
 
 from __future__ import annotations
 

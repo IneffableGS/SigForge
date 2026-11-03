@@ -78,4 +78,4 @@ canonicalization authority"（governance/checks/ 只约束包间 import 方向�
   `tests/test_evidence_identity_materialization.py` ·
   `tests/test_research_result_economic_adapter.py` ·
   `tests/test_hg13_dataset_hypothesis.py` · `tests/test_event_store.py` ·
-  `tests/test_run_manifest.py` · `tests/test_l0_closure_envelope.py`（本轮新增）
+  `tests/test_run_manifest.py` · `tests/test_closure_envelope.py`（本轮新增）

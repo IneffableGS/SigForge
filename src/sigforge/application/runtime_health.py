@@ -1,4 +1,4 @@
-"""WP-02: Runtime heartbeat 鈥?observability only, never trading truth.
+"""Runtime heartbeat 鈥?observability only, never trading truth.
 
 The heartbeat is a persisted observability artifact. It must never gate,
 block, or mutate execution/risk/safety state.

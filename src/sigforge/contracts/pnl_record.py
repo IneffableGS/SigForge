@@ -1,4 +1,4 @@
-"""T1 (ADR-0515): PnLRecord — single derived PnL truth projection."""
+"""PnLRecord — single derived PnL truth projection (truth invariant T1, ADR-0515)."""
 
 from __future__ import annotations
 

@@ -17,7 +17,7 @@ from sigforge.application.research_run_store import (
     ResearchRunStoreError,
     verify_run_binding,
 )
-from sigforge.contracts.l1_eligibility import EligibilityStatus, EligibilityVerdict
+from sigforge.contracts.research_eligibility import EligibilityStatus, EligibilityVerdict
 from sigforge.contracts.research_run import ResearchRun
 from sigforge.layer1_data.sources.ohlcv import StaticOHLCVSource
 

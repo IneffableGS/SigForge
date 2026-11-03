@@ -1,4 +1,4 @@
-"""P0: pilot evidence namespace isolation + append-only + secret rejection."""
+"""Pilot evidence namespace isolation + append-only + secret rejection."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""SigForge app assembly ? memory store / feature store assembly (D020 behavior-neutral split)."""
+"""SigForge app assembly ? memory store / feature store assembly."""
 
 from __future__ import annotations
 

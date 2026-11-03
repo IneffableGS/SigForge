@@ -1,10 +1,10 @@
 /**
  * SigForge Canonical Contracts - Governance & Production Authorization Plane
- * Governed by:
- * - D7: HG-D7-PRODUCTION-EXECUTION-AUTHORIZATION-001 (2026-09-26)
- * - D8: 8-Predicate Conjunct (Fail-Closed)
- * - C07: Intent & Provenance Admission (T1)
- * - C08: Execution Admission & Readiness Admission (T2)
+ * Governed by (canonical names; historical codes in docs/architecture/naming-conventions.md):
+ * - Production execution authorization (human gate HG-D7-PRODUCTION-EXECUTION-AUTHORIZATION-001, 2026-09-26)
+ * - Production execution eligibility: 8-predicate conjunct (fail-closed)
+ * - Canonical trade-intent gate: intent & provenance admission
+ * - Production execution authority: execution & readiness admission
  */
 
 export interface ProductionExecutionAuthorization {
@@ -46,7 +46,7 @@ export interface AttemptLedgerEntry {
   timestamp_utc: string;
 }
 
-export interface D8PredicateBreakdown {
+export interface EligibilityPredicateBreakdown {
   // Predicate 1: Authorization exists, valid fingerprint, not expired, not revoked
   authorization_valid: boolean;
   // Predicate 2: Fresh feeds, latency within limit, exchange connection live
@@ -70,9 +70,9 @@ export interface D8PredicateBreakdown {
   risk_valid: boolean;
 }
 
-export interface D8EvaluationResult {
+export interface EligibilityEvaluationResult {
   real_trading_eligible: boolean; // Derived boolean: ALL 8 MUST BE TRUE
-  predicates: D8PredicateBreakdown;
+  predicates: EligibilityPredicateBreakdown;
   fail_closed_reasons: string[];
   evaluated_at_utc: string;
 }
@@ -88,7 +88,7 @@ export interface C07ValidationResult {
 export interface C08ValidationResult {
   gate_id: 'C08_EXECUTION_ADMISSION';
   passed: boolean;
-  d8_result: D8EvaluationResult;
+  d8_result: EligibilityEvaluationResult;
   reasons: string[];
   timestamp_utc: string;
 }

@@ -1,4 +1,4 @@
-"""Sprint 20: forecast <-> ensemble snapshot <-> admission receipt trace."""
+"""Forecast <-> ensemble snapshot <-> admission receipt trace."""
 
 from __future__ import annotations
 

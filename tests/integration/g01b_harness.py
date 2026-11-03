@@ -1,4 +1,4 @@
-"""G01-B v0 integration harness (WP-G01-B-0).
+"""G01-B v0 integration harness.
 
 Assembles real Application → Bus → EventStore → LedgerProjector → Handler.
 Intent must be published via AnalyzeService (not bus forge, not Ledger glue).

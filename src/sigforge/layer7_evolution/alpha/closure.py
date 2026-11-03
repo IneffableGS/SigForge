@@ -1,4 +1,4 @@
-"""Sprint 25: alpha research lifecycle closure.
+"""Alpha research lifecycle closure.
 
 Closes the research -> production chain with an append-only closure receipt
 that REQUIRES: hypothesis <-> model link, validation envelope fingerprints,

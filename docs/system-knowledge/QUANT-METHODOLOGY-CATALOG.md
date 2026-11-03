@@ -66,8 +66,8 @@
 | 循环块 bootstrap（block = ⌊√n⌋） | WIRED | `layer7_evolution/alpha/claim_stats.py:46 circular_block_bootstrap_means`、`:76 _bootstrap_ci` | Claim Plane 每个 OOS 周期独立 CI（HG-3：周期之间不共享随机流，`derive_window_seed`） |
 | 移动块 bootstrap（非循环，L=3，R=5000） | WIRED | `application/h03_statistical_inference.py:139 moving_block_resample_indices`、`:162 moving_block_bootstrap_means` | H03 合同锁定参数：`application/statistical_contract.py:80-100` |
 | 事件统计的块 bootstrap | IMPL | `application/event_qualification_statistics.py`（复用 `circular_block_bootstrap_means`） | EVQ-2 方向性事件统计 |
-| 时间簇 bootstrap（按决策时间戳聚类） | IMPL | `layer7_evolution/research/wave2a.py:230 time_cluster_bootstrap_mean_ci` | 多标的面板同一时刻样本不独立 |
-| 时间块 bootstrap | IMPL | `layer7_evolution/research/wave2b.py:51 time_block_bootstrap_mean_ci` | 成本敏感性研究 |
+| 时间簇 bootstrap（按决策时间戳聚类） | IMPL | `layer7_evolution/research/regime_mean_reversion.py:230 time_cluster_bootstrap_mean_ci` | 多标的面板同一时刻样本不独立 |
+| 时间块 bootstrap | IMPL | `layer7_evolution/research/mean_reversion_cost_sensitivity.py:51 time_block_bootstrap_mean_ci` | 成本敏感性研究 |
 | 百分位 bootstrap（i.i.d.） | IMPL | `layer7_evolution/research/evaluator.py:114 bootstrap_mean_ci` | PHASE 10B 评估器 |
 | 正态近似 CI（edge ± 1.96·se） | WIRED | `layer7_evolution/alpha/evidence_pipeline.py:312`（`se = std/√n`）；`12-research-run-and-measurement.md` 的 `_edge_stats` | Measurement 平面 |
 | PnL 序列 Monte Carlo（bootstrap 路径 → MDD/VaR/CVaR） | IMPL | `layer7_evolution/risk_evidence.py:30 run_monte_carlo`、`:63 stress_scenarios` | 只作证据，不碰风控执行 |
@@ -93,10 +93,10 @@
 
 | 方法 | 状态 | 证据 | 说明 |
 |---|---|---|---|
-| Purged walk-forward（训练只用测试时刻已实现的标签；purge ≥ horizon，可加 embargo） | WIRED（L2 训练器的 purge 本次修正；2026-10-22 已按新协议重训 BTC/ETH h6/h12/h24） | `layer2_forecast/training/purged_cv.py:4 purged_train_end`、`:19 walkforward_oos_indices`；`trainer.py`、`alpha/evidence_pipeline.py`、`alpha/research_evaluation.py` 调用；embargo 配置 `core/config/settings.py:103-104` | 与 López de Prado 的 purging/embargo 思想一致（代码内未署名） |
+| Purged walk-forward（训练只用测试时刻已实现的标签；purge ≥ horizon，可加 embargo） | WIRED（预测层训练器的 purge 本次修正；2026-10-22 已按新协议重训 BTC/ETH h6/h12/h24） | `layer2_forecast/training/purged_cv.py:4 purged_train_end`、`:19 walkforward_oos_indices`；`trainer.py`、`alpha/evidence_pipeline.py`、`alpha/research_evaluation.py` 调用；embargo 配置 `core/config/settings.py:103-104` | 与 López de Prado 的 purging/embargo 思想一致（代码内未署名） |
 | OOS 窗口：35 天连续不重叠 × ≥3 周期，按研究冻结 cutoff 重新推导 | WIRED | `layer7_evolution/alpha/oos_split.py:28 OOS_WINDOW_DAYS`、`:72 split_oos_windows`、`:114 partition_oos`、`:152 check_freeze_conflict` | HG-2：不读旧的 OOS 标签字段 |
 | 非重叠因果 walk-forward 窗口 | WIRED | `layer7_evolution/research/evaluator.py:134 evaluate_window`；`application/walk_windows.py iter_walk_windows` | 研究评估器按下一根 bar 开盘入场（`bars[t+1].open`） |
-| IS-only 阈值校准，OOS 不回看 | IMPL | `layer7_evolution/research/wave2d.py:47 calibrate_regime_thresholds` | — |
+| IS-only 阈值校准，OOS 不回看 | IMPL | `layer7_evolution/research/regime_threshold_calibration.py:47 calibrate_regime_thresholds` | — |
 | 预测模型 walk-forward 回放 | IMPL | `layer2_forecast/walkforward.py:42 ForecastWalkForward`；`application/walk_forward.py WalkForwardService` | — |
 | 时间复制（R2）/ PIT regime 稳健性（R1） | WIRED | `application/directional_claim.py:615 build_directional_robustness_artifact`、`:838 build_directional_replication_artifact` | Qualification 的 robustness / replication criterion 文件 |
 
@@ -209,12 +209,12 @@
 | 均值回归（布林带 / RSI 30/70） | PARTIAL | `schools.py:82 MeanReversionAgent`；`council.py:91 CouncilTechnicalAgent`（轻量均值回归叠加） | 同上：school 版本未接线 |
 | 宏观 | WIRED | `layer4_decision/agents/analysts.py MacroAgent` | bandit 臂 `school_macro` |
 | 动量 / 均值回归 / 波动突破 / regime 动量 / 资金费率反向（预注册） | IMPL | `layer7_evolution/research/hypotheses.py:44,67,87,108,121` | PHASE 10B |
-| Regime 条件均值回归（9 格 × h6/12/24） | IMPL | `layer7_evolution/research/wave2a.py` | 结果写 `data/phase10c/` |
-| 截面资金费率 carry（多最负 K=3 / 空最正 K=3，美元中性） | IMPL | `layer7_evolution/research/wave2c.py:46 rank_buckets` | 价差/滑点仍是假设值，不认证 |
-| 成本敏感性（价差情景 0.5–8 bps） | IMPL | `layer7_evolution/research/wave2b.py:32` | "HYPOTHETICAL"，`venue_cost_verified=False` 不可认证 |
+| Regime 条件均值回归（9 格 × h6/12/24） | IMPL | `layer7_evolution/research/regime_mean_reversion.py` | 结果写 `data/phase10c/` |
+| 截面资金费率 carry（多最负 K=3 / 空最正 K=3，美元中性） | IMPL | `layer7_evolution/research/funding_rank_carry.py:46 rank_buckets` | 价差/滑点仍是假设值，不认证 |
+| 成本敏感性（价差情景 0.5–8 bps） | IMPL | `layer7_evolution/research/mean_reversion_cost_sensitivity.py:32` | "HYPOTHETICAL"，`venue_cost_verified=False` 不可认证 |
 | 订单流（签名成交量、CVD、买卖失衡） | IMPL | `layer7_evolution/research/orderflow.py:182 orderflow_feature_series`（Binance Vision aggTrades，sha256 校验） | — |
 | 盘口 alpha | IMPL | `layer7_evolution/alpha/orderbook_alpha.py`、`orderbook_evidence.py` | — |
-| 资金费率 carry 席位 | WIRED | L4 seat `funding_carry`（前端映射 `frontend/src/context/SigForgeContext.tsx`） | — |
+| 资金费率 carry 席位 | WIRED | 决策层 seat `funding_carry`（前端映射 `frontend/src/context/SigForgeContext.tsx`） | — |
 | 多 alpha 组合（显式 > regime 路由 > 等权） | IMPL | `layer7_evolution/alpha/combination.py`、`combination_weights.py:52` | — |
 | Delta 中性套利 | **明确排除** | `docs/adr/0305-no-delta-neutral-arbitrage.md` | — |
 | 做市（Avellaneda-Stoikov）、配对交易 | **ABSENT** | — | — |
@@ -225,10 +225,10 @@
 
 | 方法 | 状态 | 证据 | 说明 |
 |---|---|---|---|
-| L4 Council：分析师席位 → 多空辩论 → 风控 → PM | WIRED | `layer4_decision/orchestrator.py DecisionOrchestrator`；`agents/{council,debate,risk,portfolio_manager,supervisor}.py` | `max_debate_rounds=2` |
+| 决策委员会：分析师席位 → 多空辩论 → 风控 → PM | WIRED | `layer4_decision/orchestrator.py DecisionOrchestrator`；`agents/{council,debate,risk,portfolio_manager,supervisor}.py` | `max_debate_rounds=2` |
 | LLM 辩论总结（可选） | PARTIAL | `agents/debate_llm.py llm_debate_conclude` | 代码默认 `debate_llm_enabled=False`；`config/sigforge.yaml:187` 设为 `true`。没有 LLM 凭据时的实际行为未核实（UNKNOWN） |
 | JSON 声明式 Agent（规则 / LLM 引擎） | IMPL | `layer4_decision/json_agents/*` | — |
-| 双脑分歧（L2 时序 vs L3.5 叙事） | WIRED | `layer4_decision/dual_brain.py:7 compute_dual_brain` | — |
+| 双脑分歧（预测层时序 vs 情景层叙事） | WIRED | `layer4_decision/dual_brain.py:7 compute_dual_brain` | — |
 | 确定性决策融合（forecast + 认证 alpha 边际 + regime + 候选） | WIRED | `layer4_decision/fusion.py:52 fuse_decision`（`DIRECTION_THRESHOLD=0.12`，权重 1.0/0.5/0.2） | 永不下单 |
 | 风险预算仓位建议 | WIRED | `layer4_decision/sizing.py:45 risk_based_size` | PortfolioEngine 才是唯一硬仓位事实 |
 | 相关性"风险平价"组合建议（advisory） | IMPL | `layer4_decision/portfolio_advisor.py:48 PortfolioAdvisor`（相关阈值 0.7，最小权重 0.05） | ADR-0304：只建议 |
@@ -265,7 +265,7 @@
 | 方法 | 状态 | 证据 |
 |---|---|---|
 | 已收盘 K 线判定（close_time ≤ observed_at，排除未收盘尾部） | WIRED | `application/closed_candle_acquisition.py:84 close_time_ms`、`:89 is_closed` |
-| 数据集身份（字节 + 逻辑指纹）、Replay Manifest（只用本地 artifact） | WIRED | `contracts/dataset_identity.py`、`contracts/l1_replay_manifest.py`（`11-research-data-and-replay.md`） |
+| 数据集身份（字节 + 逻辑指纹）、Replay Manifest（只用本地 artifact） | WIRED | `contracts/dataset_identity.py`、`contracts/replay_manifest.py`（`11-research-data-and-replay.md`） |
 | PIT 因子面板（factor(ts) 只用 ts 之前已收盘 bar；forward = (ts, ts+4h]） | WIRED | `layer2_factor/panel.py:1-12` |
 | PIT regime 标签（窗口止于信号 bar） | WIRED | `application/directional_claim.py:573 pit_regime_labels`；ADR-0510 |
 | 订单流特征只用 event_time ≤ bar open 的成交 | IMPL | `layer7_evolution/research/orderflow.py:182` |
@@ -311,7 +311,7 @@
 | 项目 | 关系 | 状态 | 证据 |
 |---|---|---|---|
 | Freqtrade | 可选依赖 + 信号导出 / worker 对照 | IMPL | `pyproject.toml [freqtrade]`；`application/freqtrade_export.py`（"comparison only"）、`freqtrade_worker.py`；`freqtrade/user_data/` |
-| Hyper-Alpha-Arena | 数据源清单对齐（免费 RSS、L1–L5 信息链） | REF | `core/config/settings.py:911`；`docs/system-knowledge/11-research-data-and-replay.md` |
+| Hyper-Alpha-Arena | 数据源清单对齐（免费 RSS、行情→大资金五类信息链） | REF | `core/config/settings.py:911`；`docs/system-knowledge/11-research-data-and-replay.md` |
 | FinRL | 依赖组与 CLI 开关 | PARTIAL | `pyproject.toml [finrl]`；`cli/admin.py:69,1284`；`config/*/sigforge.yaml` |
 | NautilusTrader、TradingAgents | 只允许借鉴原则 | REF | `docs/adr/0001-product-identity.md`、`docs/adr/0011-benchmark-policy.md` |
 | "finance-agent" 风格 | 命名来源 | REF | `application/backtest_service.py:22`、`layer3_research/plugins/crypto_sentiment.py:63` |
@@ -341,8 +341,8 @@
 | FIX-3 | 组合回测、分位序列、IC 热力图用 `ORDER BY ts ASC LIMIT N`，取到的是**最早**的 N 个 ts | `portfolio_backtest.py`、`research.py build_quintile_series / build_ic_heatmap` | 已修：新增 `FactorPanelStore.list_recent_timestamps` |
 | FIX-4 | 组合回测：面板间隔小于持有期时逐 ts 复利重叠收益；Sharpe 用 √252 | `portfolio_backtest.py` | 已修：不重叠调仓、按 365×24h 年化、输出 `periods_per_year` |
 | FIX-5 | PnL 回放 Sharpe = 总体标准差 × √交易笔数，随样本量增长；step < horizon 时重叠复利 | `application/pnl_backtest.py _sharpe` | 已修：每决策步收益（空仓 0）、样本标准差、年化；step < horizon fail-closed |
-| FIX-7 | L2 方向模型 walk-forward 训练用到测试时刻尚未实现的标签（单周期 purge 默认 0；联合多周期完全不 purge） | `layer2_forecast/training/trainer.py`、`multi_horizon_trainer.py`；仓库自身约定见 `alpha/research_evaluation.py:67-70` | 已修：purge = max(purge_gap, horizon)；联合训练按行过滤 `bar_index + horizon ≤ 测试 bar`；测试 `tests/test_training_label_leakage.py`。现有模型 artifact 未重训 |
-| FIX-6 | `--full` 历史回放调用 L3 时默认启用 RAG，而 `layer6_memory/rag.py retrieve_context` 没有 as-of 过滤，回放时刻之后写入的记忆会进入历史决策 | `layer3_research/engine.py:43 use_rag=True`；`application/pnl_backtest.py`、`full_replay_backtest.py` | 已修：回放路径传 `use_rag=False`（参照 TradingAgents `dataflows/date_window.py` 的时点规则） |
+| FIX-7 | 预测层方向模型 walk-forward 训练用到测试时刻尚未实现的标签（单周期 purge 默认 0；联合多周期完全不 purge） | `layer2_forecast/training/trainer.py`、`multi_horizon_trainer.py`；仓库自身约定见 `alpha/research_evaluation.py:67-70` | 已修：purge = max(purge_gap, horizon)；联合训练按行过滤 `bar_index + horizon ≤ 测试 bar`；测试 `tests/test_training_label_leakage.py`。现有模型 artifact 未重训 |
+| FIX-6 | `--full` 历史回放调用研究层时默认启用 RAG，而 `layer6_memory/rag.py retrieve_context` 没有 as-of 过滤，回放时刻之后写入的记忆会进入历史决策 | `layer3_research/engine.py:43 use_rag=True`；`application/pnl_backtest.py`、`full_replay_backtest.py` | 已修：回放路径传 `use_rag=False`（参照 TradingAgents `dataflows/date_window.py` 的时点规则） |
 | FIX-8（P0-A） | 实时因子引擎把截至 ts 的已实现收益写入 `forward_returns(ts)`（同期相关） | `layer2_factor/engine.py`、`registry.py` | 已修（所有者授权）：`realized_forward_returns` 写到起点桶；测试 `tests/test_factor_engine.py`、`tests/test_truncation_invariance.py`；ADR-0513 已追加修订 |
 | FIX-9 | 同一模型重训后旧 run manifest 仍在磁盘，准入按文件名（内容哈希）倒序取第一个匹配的 manifest，可能选到旧的而拒绝新 artifact（BTC/ETH h24 实际触发） | `layer2_forecast/training/manifest.py`、`models/ml_direction.py`、`registry_report.py` | 已修：`select_manifest_for_artifact` 选列出该 artifact 指纹的 manifest；准入门其余检查不变；测试 `tests/test_ml_direction_admission.py` |
 
@@ -371,7 +371,7 @@
 | `forecast.prediction.backend` / `feature_set` / `calibrate` / `tune` | lightgbm / extended / true / false | §5 LightGBM + isotonic | `tune=false`：默认不跑网格调参 |
 | `forecast.prediction.min_train_samples` | 60 | §2.4 walk-forward | — |
 | `forecast.prediction.purge_gap` / `embargo_pct` | 未设置 → 0 / 0.0（`settings.py:103-104`） | §2.4 purging | 本次修正后训练器至少按 horizon purge（FIX-7） |
-| `forecast.prediction.admission_stage` | research | L2 准入 | 所有者 2026-10-21 决定 |
+| `forecast.prediction.admission_stage` | research | 预测层准入 | 所有者 2026-10-21 决定 |
 | `forecast.prediction.retrain.accuracy_threshold` / `brier_threshold` | 0.52 / 0.26（`retrain.enabled=false`） | §2.5 质量监控 | — |
 | `forecast.multi_horizon.horizons` | [6, 12, 24] | §5 联合训练 | — |
 | `forecast.regime_v2_enabled`、`regime_k1/k2/k3` | true、0.12/200/350 | §5 Regime V2 概率管线 | ADR-0302/0308，shadow 模式 |
@@ -400,28 +400,28 @@
 | 方法 | 测试文件（`tests/`） |
 |---|---|
 | DSR | `test_deflated_sharpe.py`（含与 vectorbt / LEAN 公式的对照） |
-| Claim 统计、块 bootstrap、方向归一化、证伪 | `test_claim_stats.py`、`test_claim_verdict.py`、`test_canonical_normalization.py`、`test_phase12_claim_guards.py`、`test_mom1_falsifiability_contract.py` |
+| Claim 统计、块 bootstrap、方向归一化、证伪 | `test_claim_stats.py`、`test_claim_verdict.py`、`test_canonical_normalization.py`、`test_claim_guards.py`、`test_mom1_falsifiability_contract.py` |
 | H03 移动块 bootstrap、统计合同 | `test_h03_statistical_inference.py`、`test_statistical_contract.py`、`test_h03_real_measurement_locked_inference.py` |
-| Holm / 多重检验 | `test_holm.py`、`test_vs02m_criterion_wiring_policy.py`、`test_h_xsec_multiplicity.py` |
+| Holm / 多重检验 | `test_holm.py`、`test_criterion_wiring_policy.py`、`test_h_xsec_multiplicity.py` |
 | 探索记账 | `test_discovery_observation_governance.py` |
 | OOS 窗口 | `test_oos_split.py`、`test_validation_oos_guard.py` |
-| Purged walk-forward / embargo / 标签前视 | `test_embargo_semantics.py`、`test_p1_evolution.py`、`test_training_label_leakage.py` |
+| Purged walk-forward / embargo / 标签前视 | `test_embargo_semantics.py`、`test_purged_walkforward_and_neutralize.py`、`test_training_label_leakage.py` |
 | 未来替换不变性（前视检测） | `test_truncation_invariance.py` |
-| 概率校准 | `test_prediction_training.py`、`test_prediction_phase2.py`、`test_alpha_evidence_pipeline.py` |
-| 方向性事件统计 / 定向 claim | `test_event_qualification_statistics.py`、`test_a2_directional_claim.py` |
+| 概率校准 | `test_prediction_training.py`、`test_prediction_training_features.py`、`test_alpha_evidence_pipeline.py` |
+| 方向性事件统计 / 定向 claim | `test_event_qualification_statistics.py`、`test_directional_return_claim.py` |
 | 因子研究、组合回测、IC 画像 | `test_factor_research.py`、`test_portfolio_backtest.py`、`test_ic_profile_non_authoritative.py`、`test_factor_registry.py` |
-| PIT 因子面板 | `test_phase10_panel.py` |
-| GP 挖掘 / 中性化 | `test_factor_mining.py`；`test_p1_evolution.py` |
+| PIT 因子面板 | `test_factor_forward_panel.py` |
+| GP 挖掘 / 中性化 | `test_factor_mining.py`；`test_purged_walkforward_and_neutralize.py` |
 | Regime | `test_regime_engine_v2.py`、`test_hd07_regime_integration.py`、`test_pit_momentum_regime.py` |
 | 事件冲击 | `test_event_shock_*.py` |
-| 决策融合 / 仓位 | `test_fusion_direction.py`、`test_fusion_p0c_e2e.py`、`test_risk_based_sizing.py`、`test_risk_budget_sizing.py` |
+| 决策融合 / 仓位 | `test_fusion_direction.py`、`test_fusion_candidate_to_provenance.py`、`test_risk_based_sizing.py`、`test_risk_budget_sizing.py` |
 | 流派 Agent | `test_decision_analysts.py` |
 | Bandit | `test_bandit_*.py`（16 个文件） |
-| 成本 / TCA | `test_canonical_cost_model.py`、`test_cost_semantics.py`、`test_tca_record.py`、`test_sprint2b_alpha_closures.py` |
-| 研究评估器与 Phase 10 研究波 | `test_research_evaluator.py`、`test_research_validation.py`、`test_wave2a.py`–`test_wave2d.py` |
+| 成本 / TCA | `test_canonical_cost_model.py`、`test_cost_semantics.py`、`test_tca_record.py`、`test_alpha_capability_closures.py` |
+| 研究评估器与 Phase 10 研究波 | `test_research_evaluator.py`、`test_research_validation.py`、`test_regime_mean_reversion.py`–`test_regime_threshold_calibration.py` |
 | 订单流 / 已收盘 K 线 | `test_orderflow_capability.py`、`test_h03_closed_candle_acquisition.py` |
-| PnL 回放指标 / 回放时点 | `test_pnl_backtest_metrics.py`、`test_replay_point_in_time_memory.py`、`test_phase3_prediction_pnl.py` |
-| Monte Carlo 风险证据 | `test_sprint2b_alpha_closures.py`（经 `build_risk_evidence` 间接覆盖 `run_monte_carlo`） |
+| PnL 回放指标 / 回放时点 | `test_pnl_backtest_metrics.py`、`test_replay_point_in_time_memory.py`、`test_prediction_market_pnl_retrain.py` |
+| Monte Carlo 风险证据 | `test_alpha_capability_closures.py`（经 `build_risk_evidence` 间接覆盖 `run_monte_carlo`） |
 
 ---
 

@@ -71,6 +71,7 @@ cd frontend && npm test                             # vitest 单测
 - 改动外部接口（CLI 命令、HTTP 路由、GET 响应结构）时必须同步更新 `tests/characterization/golden/`，并在说明里写明。
 - Truth 分离：Research / Economic / Execution truth 互相独立；Signal ≠ Prediction ≠ StrategyDecision；UNKNOWN、INSUFFICIENT、NOT_RUN 永远不会变成 PASS；没有成交就不做经济绑定；fixture 永远不能冒充真实数据。
 - Fail-closed：没有默认交易环境；demo 不读 `BINANCE_API_KEY`；classic testnet 已退役（rc=3）。
+- 命名：遵循 `docs/architecture/naming-conventions.md`。名称表达职责，不使用 Phase/Wave/Stage/P0–P5/L0–L7 等过程标签或层号；ADR/HG 等 ID 只作为括注引用；拒绝码、持久化 ID 等稳定技术码不改。新概念先在该文 §3 登记名称再使用。
 - 复用现有 canonical 原语与合同，不另造第二套 identity/pipeline/框架；外部模型（Kronos、TimesFM 等）只是评估候选，不得绕过 qualification/certification/authority/risk。
 - 汇报时区分 FACT、推断和 UNKNOWN；没跑的测试不能说通过。
 - `rtk` 只是可选的输出过滤器；需要完整 diff、诊断或安全证据时用原生命令。
@@ -82,7 +83,7 @@ cd frontend && npm test                             # vitest 单测
 - 不改阈值或门禁来让测试通过（22/50/200/35/3 等受保护阈值的变更需要 Human Gate 加 `docs/governance/CHANGE-LEDGER.md` 记录）；`PRODUCTION_MIN_EDGE_BPS` 必须留在 `layer7_evolution/alpha/production_contract.py`（`config_invariant` 按字面量读取）。
 - 不修改、不移动、不重新生成历史证据（preregistration、lock、`docs/research`、`docs/audits` 证据）；不重跑 H03；不改写 git 历史。
 - 研究代码不下单；AI 不能替代必需的人工批准（D7 `approved_by`、grant `granted_by`）。
-- `cli/experiment0.py` 的 `EXPERIMENT0_REAL_EXECUTION_ENABLED` 保持 `False`；只有在 `docs/governance/` 里有记录在案的 Human Gate 决定后才能打开。
+- `cli/experiment_operator.py`（旧入口 `cli/experiment0.py` 是别名）的 `EXPERIMENT0_REAL_EXECUTION_ENABLED` 保持 `False`；只有在 `docs/governance/` 里有记录在案的 Human Gate 决定后才能打开。
 - P5 连续性链已经 `P5_FAIL_CLOSED`，不得补录、重建或自动重开；新链必须先有人工批准记录，再执行 `scripts/p5_continuity_supervisor.py init`。
 - 不要 `git add .` / `git add -A` / `git commit -a`。
 - 不要删除或搬动被代码引用的 `docs/` 文件，除非同步修改读取它的代码。

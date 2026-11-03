@@ -72,7 +72,7 @@ class DecisionLedgerProjector:
         return self.project_sync(event)
 
 
-# Stage-aware primary keys for audit display (Obs-L1 / WP-H2).
+# Stage-aware primary keys for audit display (Obs-L1).
 # Explicit ref_id in payload still wins within each stage's key list.
 _REF_KEYS_BY_STAGE: dict[str, tuple[str, ...]] = {
     "ORDER_COMMAND": ("ref_id", "command_id"),

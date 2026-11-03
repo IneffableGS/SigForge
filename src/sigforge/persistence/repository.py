@@ -834,7 +834,7 @@ class Repository:
         return data if isinstance(data, dict) else None
 
     def save_safety_state(self, payload: dict) -> None:
-        """Persist Safety Control Plane snapshot (SCAS §7 / Phase 2B-1)."""
+        """Persist Safety Control Plane snapshot (SCAS §7)."""
         from datetime import datetime, timezone
 
         body = dict(payload)
@@ -852,7 +852,7 @@ class Repository:
         return data if isinstance(data, dict) else None
 
     def save_risk_state(self, payload: dict) -> None:
-        """Persist Risk Control Plane snapshot (RCAS / Phase 3B)."""
+        """Persist Risk Control Plane snapshot (RCAS)."""
         from datetime import datetime, timezone
 
         body = dict(payload)

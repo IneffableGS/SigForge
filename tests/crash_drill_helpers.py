@@ -1,4 +1,4 @@
-"""WP-08C: real OS-process crash/restart drill helpers.
+"""Real OS-process crash/restart drill helpers.
 
 Each ``op_*`` runs in its own Python process over shared SQLite files; crash
 ops end with ``os._exit(1)`` (no cleanup, simulating a hard process death).

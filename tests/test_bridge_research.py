@@ -18,7 +18,7 @@ from sigforge.layer7_evolution.alpha.hypothesis_registry import restore_from_led
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 from tests.test_evidence_qual_slice import TS, _save_result
 from tests.test_hg13_research_run_store import _run, _sequence
-from tests.test_vs01b_d7_to_intent import _chain
+from tests.test_authorized_decision_to_intent import _chain
 
 API_KEY = "k"
 MASTER_DATASET_FIELDS = {"dataset_id", "symbol", "timeframe", "fingerprint", "start_time_utc", "end_time_utc", "row_count", "pit_compliant"}
@@ -43,9 +43,9 @@ def test_empty_stores_give_empty_lists_and_null_certification(client):
     cert = client.get("/api/research/certification").json()
     assert cert["certification"] is None
     assert cert["certified_candidate"] is None
-    pre = client.get("/api/research/p1/pre-registered").json()
+    pre = client.get("/api/research/pre-registered").json()
     assert pre["hypotheses"] == [] and pre["source"] == "alpha-lifecycle-ledger:absent"
-    chain = client.get("/api/research/p1/evidence-chain/H01").json()
+    chain = client.get("/api/research/evidence-chain/H01").json()
     assert chain["evidence_chain"] is None
 
 
@@ -124,7 +124,7 @@ def test_pre_registered_restores_from_the_ledger_without_writing(client, sf):
     path = sf.data_dir / "alpha_lifecycle.db"
     _ledger_with_h01_validating(path)
     before = _rows(path)
-    body = client.get("/api/research/p1/pre-registered").json()
+    body = client.get("/api/research/pre-registered").json()
     ids = {h["hypothesis_id"] for h in body["hypotheses"]}
     assert ids == {"H01", "H02", "H03", "H04", "H05"}
     h01 = next(h for h in body["hypotheses"] if h["hypothesis_id"] == "H01")
@@ -137,17 +137,17 @@ def test_pre_registered_restores_from_the_ledger_without_writing(client, sf):
 def test_pre_registered_only_lists_hypotheses_the_ledger_holds(client, sf):
     path = sf.data_dir / "alpha_lifecycle.db"
     LifecycleLedger(path).close()  # empty ledger file
-    body = client.get("/api/research/p1/pre-registered").json()
+    body = client.get("/api/research/pre-registered").json()
     assert body["hypotheses"] == []
     assert _rows(path) == 0
 
 
 def test_evidence_chain_uses_ledger_events(client, sf):
     _ledger_with_h01_validating(sf.data_dir / "alpha_lifecycle.db")
-    body = client.get("/api/research/p1/evidence-chain/H01").json()
+    body = client.get("/api/research/evidence-chain/H01").json()
     chain = body["evidence_chain"]
     assert [e["to_status"] for e in chain["lifecycle_events"]] == ["backlog", "validating"]
     assert chain["current_status"] == "validating"
     assert chain["chain_integrity_signature"] is None
     assert chain["regime_stratification"] is None
-    assert client.get("/api/research/p1/evidence-chain/HR-C1").json()["evidence_chain"] is None
+    assert client.get("/api/research/evidence-chain/HR-C1").json()["evidence_chain"] is None

@@ -1,4 +1,4 @@
-"""EP1 Phase 10 I2: 4h OHLCV backfill from Binance (offline / reproducible / idempotent).
+"""4h OHLCV backfill from Binance (offline / reproducible / idempotent).
 
 - B-2 fail-fast: market_type and testnet MUST be explicit (no ccxt defaults);
   mismatch with the frozen universe contract also fails fast.
@@ -11,7 +11,7 @@
   missing ranges are recorded, never backfilled with future data.
 - REPLAY-1: idempotent upsert (OhlcvHistoryStore); re-running the same range
   yields identical content and zero duplicate keys.
-- Reuses DataQuery.since / CcxtOHLCVSource.since (Phase 8). I3 consumes the
+- Reuses DataQuery.since / CcxtOHLCVSource.since. I3 consumes the
   raw panel ONLY via OhlcvHistoryStore.load_window - never ccxt.
 """
 from __future__ import annotations

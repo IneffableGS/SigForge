@@ -142,7 +142,7 @@ class MLDirectionForecastModel:
             "joint": artifact.metadata.get("joint", False),
         }
         if self._artifact_model_id:
-            # Sprint 6: traceable model provenance in the prediction payload.
+            # Traceable model provenance in the prediction payload.
             details["model_id"] = self._artifact_model_id
 
         return RawForecast(
@@ -200,7 +200,7 @@ class MLDirectionForecastModel:
         return loaded
 
     def _admission_check(self, symbol: str, horizon: int, path: Path):
-        """Sprint 9: identity-chain admission before loading (read-only)."""
+        """Identity-chain admission before loading (read-only)."""
         from sigforge.layer2_forecast.training.manifest import (
             artifact_fingerprint,
             load_run_manifests,

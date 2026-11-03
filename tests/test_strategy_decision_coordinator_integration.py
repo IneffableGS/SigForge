@@ -7,7 +7,7 @@ economics-consistency world fixture, then drives the approved coordinator
 through: success path (persist + read-back round-trip) and fail-closed paths.
 
 Isolated: temp paths only; no OMS/venue; no production caller activation;
-no D7 authorization is created (D7 belongs after the StrategyDecision).
+no production authorization is created (production authorization belongs after the StrategyDecision).
 """
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""B1-I7: cycle-level Memory snapshot reference (ADR-0501 AD-6)."""
+"""Cycle-level Memory snapshot reference (ADR-0501 AD-6)."""
 from __future__ import annotations
 
 from sigforge.layer7_evolution.alpha.draft import (

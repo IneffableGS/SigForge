@@ -74,7 +74,7 @@ describe('interpretKillSwitchResponse', () => {
 describe('refusal copy', () => {
   it('is exact', () => {
     expect(MAINNET_EXTERNAL_ONLY).toBe(
-      '主网下单只能经后端 POST /trade（API key + D7 授权 + HITL；CLI：sf trade / sf trade-confirm）执行，前端不派发主网订单。',
+      '主网下单只能经后端 POST /trade（API key + 生产执行授权 + HITL；CLI：sf trade / sf trade-confirm）执行，前端不派发主网订单。',
     );
     expect(PROMOTION_EXTERNAL_ONLY).toBe('前端不执行晋级：晋级须经 sf alpha-lifecycle 门禁与人工批准。');
   });

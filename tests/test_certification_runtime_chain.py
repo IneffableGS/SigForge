@@ -71,7 +71,7 @@ def _seed_runtime_evidence(tmp_path):
 
 
 def test_runtime_measured_evidence_stops_at_not_certified(tmp_path) -> None:
-    """VS-02M: the wiring policy makes QUALIFIED unreachable while `replication` is not
+    """The wiring policy makes QUALIFIED unreachable while `replication` is not
     wireable (R2 BLOCKED), so the measured-evidence chain stops at NOT_CERTIFIED instead of
     producing a Candidate and a TradeIntent."""
     substrate = _seed_runtime_evidence(tmp_path)
@@ -182,7 +182,7 @@ def test_runtime_measured_evidence_stops_at_not_certified(tmp_path) -> None:
 
 
 def test_runtime_chain_fails_closed_without_qualification(tmp_path) -> None:
-    """B2: same evidence but no QualificationResult -> NOT_CERTIFIED."""
+    """Same evidence but no QualificationResult -> NOT_CERTIFIED."""
     substrate = _seed_runtime_evidence(tmp_path)
     app = SimpleNamespace(data_dir=str(tmp_path))
     provider = build_production_evidence_provider(

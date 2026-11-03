@@ -1,4 +1,4 @@
-"""P0-D Step C: analyze wiring - fusion/sizing flag-gated integration (TDD)."""
+"""Analyze wiring - fusion/sizing flag-gated integration (TDD)."""
 
 from __future__ import annotations
 

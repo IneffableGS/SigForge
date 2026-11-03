@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from sigforge.layer1_data.models import OHLCVBar
-from sigforge.layer7_evolution.research.wave2a import _window_bounds
+from sigforge.layer7_evolution.research.regime_mean_reversion import _window_bounds
 
 # Real r3_window dataset is local-only (data/ gitignored); CI checkouts have no
 # data, so the frozen-fingerprint real-data test skips there instead of failing.

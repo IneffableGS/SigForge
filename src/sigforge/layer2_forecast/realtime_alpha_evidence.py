@@ -1,4 +1,4 @@
-"""Sprint 28: realtime alpha evidence from the profile factor panel store.
+"""Realtime alpha evidence from the profile factor panel store.
 
 Computes window-level IC / OOS from REAL stored factor panels + forward
 returns (non-simulated research evidence). Fail-closed: insufficient windows

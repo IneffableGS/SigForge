@@ -1,4 +1,4 @@
-"""Sprint 23: multi-asset portfolio governance - universe/membership/allocation."""
+"""Multi-asset portfolio governance - universe/membership/allocation."""
 
 from __future__ import annotations
 

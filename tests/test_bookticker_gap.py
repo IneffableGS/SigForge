@@ -1,4 +1,4 @@
-"""Task 2: per-symbol bookTicker update-id tracking.
+"""Per-symbol bookTicker update-id tracking.
 
 Corrected semantics (validated live on 2026-08-21): ``u`` is the order-book
 update id, NOT a per-message counter. bookTicker emits only top-of-book

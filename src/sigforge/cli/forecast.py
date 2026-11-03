@@ -428,7 +428,7 @@ def cmd_forecast_train(args) -> int:
         print(str(exc))
         return 1
 
-    # Sprint 6: write deterministic run manifests for reproducibility.
+    # Write deterministic run manifests for reproducibility.
     from sigforge.layer2_forecast.training.manifest import write_manifests_for_results
 
     write_manifests_for_results(
@@ -826,7 +826,7 @@ def cmd_forecast_retrain_check(args) -> int:
 def register_parsers(sub: argparse._SubParsersAction) -> None:
     forecast_wf = sub.add_parser(
         "forecast-walkforward",
-        help="[主] 历史 OHLCV 滚动评估 L2 预测准确率",
+        help="[主] 历史 OHLCV 滚动评估预测准确率",
     )
     forecast_wf.add_argument("symbol", default="BTC/USDT", nargs="?")
     forecast_wf.add_argument("--horizon", type=int, default=12)
@@ -862,7 +862,7 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
 
     forecast_train = sub.add_parser(
         "forecast-train",
-        help="[主] L2 方向分类 walk-forward 训练 + calibration artifact",
+        help="[主] 预测方向分类 walk-forward 训练 + calibration artifact",
     )
     forecast_train.add_argument("symbol", default="BTC/USDT", nargs="?")
     forecast_train.add_argument("--horizon", type=int, default=12)
@@ -890,17 +890,17 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     forecast_retrain.add_argument("--paper", action="store_true")
     forecast_retrain.add_argument("--json", action="store_true")
 
-    replay_bt = sub.add_parser("replay-backtest", help="[主] 历史 OHLCV 滚动回放 L2+L4（不执行 L5）")
+    replay_bt = sub.add_parser("replay-backtest", help="[主] 历史 OHLCV 滚动回放预测+决策（不进入执行层）")
     replay_bt.add_argument("symbol", default="BTC/USDT", nargs="?")
     replay_bt.add_argument("--horizon", type=int, default=6)
     replay_bt.add_argument("--min-bars", type=int, default=40)
     replay_bt.add_argument("--step", type=int, default=10)
     replay_bt.add_argument("--bars", type=int, default=200, help="OHLCV history length")
     replay_bt.add_argument("--paper", action="store_true")
-    replay_bt.add_argument("--full", action="store_true", help="Include L3 research + L3.5 scenario")
+    replay_bt.add_argument("--full", action="store_true", help="Include the research and scenario layers")
     replay_bt.add_argument("--json", action="store_true")
 
-    pnl_bt = sub.add_parser("pnl-backtest", help="[主] L2+L4 历史回放 PnL（含手续费/滑点）")
+    pnl_bt = sub.add_parser("pnl-backtest", help="[主] 预测+决策历史回放 PnL（含手续费/滑点）")
     pnl_bt.add_argument("symbol", default="BTC/USDT", nargs="?")
     pnl_bt.add_argument("--horizon", type=int, default=6)
     pnl_bt.add_argument("--min-bars", type=int, default=40)
@@ -909,8 +909,8 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
     pnl_bt.add_argument("--fee-bps", type=float, default=4.0)
     pnl_bt.add_argument("--slippage-bps", type=float, default=2.0)
     pnl_bt.add_argument("--capital", type=float, default=10000.0)
-    pnl_bt.add_argument("--full", action="store_true", help="Include L3 research + L3.5 scenario")
-    pnl_bt.add_argument("--with-execution", action="store_true", help="Route intents through L5 risk + FakeExchange")
+    pnl_bt.add_argument("--full", action="store_true", help="Include the research and scenario layers")
+    pnl_bt.add_argument("--with-execution", action="store_true", help="Route intents through execution-layer risk + FakeExchange")
     pnl_bt.add_argument("--paper", action="store_true")
     pnl_bt.add_argument("--json", action="store_true")
 

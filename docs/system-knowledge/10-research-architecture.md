@@ -20,9 +20,9 @@ REAL klines → Run（50ce0726…）→ 944 OOS points → net -3.933 → INSUFF
 | Authority | NO | NO | NO | 授权窗口（grant） | NO |
 | StrategyDefinition | NO | 输入引用 | NO | 版本锁定 | NO |
 | StrategyDecision | NO | NO | NO | 本层决策（VS-01A） | 输入 |
-| D7 | NO | NO | NO | NO（授权属执行前） | YES（必需） |
-| C07 | NO | NO | NO | NO | YES（必需） |
-| C08 | NO | NO | NO | NO | YES（必需） |
+| 生产执行授权（D7） | NO | NO | NO | NO（授权属执行前） | YES（必需） |
+| 意图闸门（C07） | NO | NO | NO | NO | YES（必需） |
+| 执行权限（C08） | NO | NO | NO | NO | YES（必需） |
 
-“间接”= 经由下游传递，不直接检查。Execution 列全 NO 除了 D7/C07/C08：
+“间接”= 经由下游传递，不直接检查。Execution 列全 NO 除了生产执行授权 / 意图闸门 / 执行权限：
 执行脊柱无 210/22/n50 字面量（grep 实证，见 41）。

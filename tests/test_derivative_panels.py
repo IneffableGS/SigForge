@@ -9,7 +9,7 @@ from pathlib import Path
 from sigforge.layer2_factor.derivative_panels import derivative_factors_at, flow_factor
 from sigforge.layer2_factor.store import FactorPanelStore
 from sigforge.layer7_evolution.research.h_newinfo import FREEZE_AT, UNITS, build_periods, evaluate, post_freeze
-from sigforge.layer7_evolution.research.wave2a import PanelTrade
+from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade
 
 TS = datetime(2026, 11, 1, 8, 0, tzinfo=timezone.utc)
 T = int(TS.timestamp() * 1000)

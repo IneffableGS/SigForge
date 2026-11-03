@@ -20,7 +20,7 @@ import {
   Check,
 } from 'lucide-react';
 import { CopilotPanel } from './CopilotPanel';
-import { ComputeInfraP4View } from './ComputeInfraP4View';
+import { ComputeInfraView } from './ComputeInfraView';
 import { apiFetch } from '../utils/api';
 import { formatBps, isNum, NO_DATA } from '../utils/math';
 
@@ -38,7 +38,7 @@ export const AIModelRegistryView: React.FC = () => {
   const [comparisonResult, setComparisonResult] = useState<any>(null);
   const [comparing, setComparing] = useState(false);
 
-  // P0 Baseline state
+  // Baseline seal state
   const [baselineReport, setBaselineReport] = useState<any>(null);
   const [verifyingBaseline, setVerifyingBaseline] = useState(false);
 
@@ -55,30 +55,30 @@ export const AIModelRegistryView: React.FC = () => {
     }
   };
 
-  // P3 Continuous Research & Lifecycle states
-  const [p3Decay, setP3Decay] = useState<any[]>([]);
-  const [p3Drift, setP3Drift] = useState<any[]>([]);
-  const [p3Knowledge, setP3Knowledge] = useState<any[]>([]);
-  const [p3Recs, setP3Recs] = useState<any[]>([]);
+  // Strategy lifecycle states
+  const [lifecycleDecay, setLifecycleDecay] = useState<any[]>([]);
+  const [lifecycleDrift, setLifecycleDrift] = useState<any[]>([]);
+  const [lifecycleKnowledge, setLifecycleKnowledge] = useState<any[]>([]);
+  const [lifecycleRecs, setLifecycleRecs] = useState<any[]>([]);
 
-  const fetchP3Data = async () => {
+  const fetchLifecycleData = async () => {
     try {
       const [dRes, drRes, kRes, rRes] = await Promise.all([
-        apiFetch('/api/lifecycle/p3/decay'),
-        apiFetch('/api/lifecycle/p3/drift'),
-        apiFetch('/api/lifecycle/p3/knowledge-base'),
-        apiFetch('/api/lifecycle/p3/recommendations'),
+        apiFetch('/api/lifecycle/decay'),
+        apiFetch('/api/lifecycle/drift'),
+        apiFetch('/api/lifecycle/knowledge-base'),
+        apiFetch('/api/lifecycle/recommendations'),
       ]);
-      if (dRes.ok) setP3Decay((await dRes.json()).decay_trackers || []);
-      if (drRes.ok) setP3Drift((await drRes.json()).drift_metrics || []);
-      if (kRes.ok) setP3Knowledge((await kRes.json()).knowledge || []);
-      if (rRes.ok) setP3Recs((await rRes.json()).recommendations || []);
+      if (dRes.ok) setLifecycleDecay((await dRes.json()).decay_trackers || []);
+      if (drRes.ok) setLifecycleDrift((await drRes.json()).drift_metrics || []);
+      if (kRes.ok) setLifecycleKnowledge((await kRes.json()).knowledge || []);
+      if (rRes.ok) setLifecycleRecs((await rRes.json()).recommendations || []);
     } catch {
       // ignore
     }
   };
 
-  // P4 Foundation Model Benchmarks (Kronos vs Chronos-Bolt)
+  // Foundation model benchmarks (Kronos vs Chronos-Bolt)
   const [benchmarks, setBenchmarks] = useState<any[]>([]);
   const [runningBenchmark, setRunningBenchmark] = useState(false);
 
@@ -108,19 +108,19 @@ export const AIModelRegistryView: React.FC = () => {
   };
 
   React.useEffect(() => {
-    fetchP3Data();
+    fetchLifecycleData();
     fetchBenchmarks();
   }, []);
 
   const handleApproveRecommendation = async (recId: string) => {
     try {
-      const res = await apiFetch('/api/lifecycle/p3/recommendations/approve', {
+      const res = await apiFetch('/api/lifecycle/recommendations/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ recommendation_id: recId, approver: 'HUMAN_GOVERNOR' }),
       });
       if (res.ok) {
-        await fetchP3Data();
+        await fetchLifecycleData();
       }
     } catch {
       // ignore
@@ -150,14 +150,14 @@ export const AIModelRegistryView: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Authoritative registry of multi-horizon quantitative forecasters, reproducible experiment lineage, and L3 AI research capabilities.
+            Authoritative registry of multi-horizon quantitative forecasters, reproducible experiment lineage, and AI research capabilities.
           </p>
         </div>
 
         {/* Strict Invariant Callout */}
         <div className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-amber-950/40 border border-amber-800/60 text-amber-300 text-xs font-mono">
           <Lock className="w-4 h-4 text-amber-400 flex-shrink-0" />
-          <span>INVARIANT: Model outputs are ASSISTIVE_ONLY. Trade authority requires explicit D7 governance.</span>
+          <span>INVARIANT: Model outputs are ASSISTIVE_ONLY. Trade authority requires an explicit human-approved production execution authorization.</span>
         </div>
       </div>
 
@@ -209,18 +209,18 @@ export const AIModelRegistryView: React.FC = () => {
         </div>
       </div>
 
-      {/* P0 Baseline Seal & Integrity Verification Panel */}
+      {/* Baseline seal & integrity verification panel */}
       <div className="bg-[#0d1527] border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4 font-mono text-xs">
         <div className="space-y-1">
           <div className="flex items-center space-x-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span className="font-bold text-slate-200">P0 Baseline Seal: Frozen Architecture & Evidence Ledger</span>
+            <span className="font-bold text-slate-200">基线封存：冻结架构与证据账本</span>
             <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px]">
               VERIFIED
             </span>
           </div>
           <p className="text-[11px] text-slate-400 font-sans">
-            Sealed via SHA-256 hashes of core governance contracts, package.json, bun.lock, and non-negotiable ADR-0514 22.0 bps gate.
+            Sealed via SHA-256 hashes of core governance contracts, package.json, bun.lock, and the non-negotiable 22.0 bps net-edge claim gate.
           </p>
           {baselineReport && (
             <div className="pt-1.5 text-[11px] text-emerald-400">
@@ -243,7 +243,7 @@ export const AIModelRegistryView: React.FC = () => {
         </button>
       </div>
 
-      {/* Phase 4: Foundation Time Series Benchmark Suite (AAAI 2026 Kronos vs Chronos-Bolt) */}
+      {/* Foundation time-series benchmark suite (AAAI 2026 Kronos vs Chronos-Bolt) */}
       <div className="bg-[#0f172a] border border-cyan-900/60 rounded-xl p-5 shadow-xl space-y-4">
         <div className="flex flex-wrap items-center justify-between pb-3 border-b border-slate-800 gap-3">
           <div className="flex items-center space-x-2">
@@ -606,14 +606,14 @@ export const AIModelRegistryView: React.FC = () => {
 
       <CopilotPanel />
 
-      {/* P3 Continuous Research & Strategy Lifecycle Dashboard */}
+      {/* Strategy lifecycle dashboard */}
       <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center space-x-2">
               <Activity className="w-5 h-5 text-cyan-400" />
               <h3 className="font-extrabold text-base text-slate-100">
-                Strategy Lifecycle Registry
+                策略生命周期
               </h3>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-800">
                 CIRCUIT BREAKER ACTIVE
@@ -642,7 +642,7 @@ export const AIModelRegistryView: React.FC = () => {
             </div>
 
             <div className="space-y-2.5">
-              {p3Decay.map(d => (
+              {lifecycleDecay.map(d => (
                 <div key={d.hypothesis_id ?? d.tracker_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-slate-200">{d.strategy_identity ?? d.tracker_id} ({d.symbol})</span>
@@ -669,7 +669,7 @@ export const AIModelRegistryView: React.FC = () => {
 
                   {isNum(d.consecutive_sub_threshold_observations) && isNum(d.max_tolerated_sub_threshold) && d.consecutive_sub_threshold_observations >= d.max_tolerated_sub_threshold && (
                     <div className="text-[10px] text-rose-400 pt-1">
-                      ⚠ Kill-switch engaged: Active D7 production execution authorizations revoked automatically.
+                      ⚠ Kill-switch engaged: Active production execution authorizations revoked automatically.
                     </div>
                   )}
                 </div>
@@ -688,7 +688,7 @@ export const AIModelRegistryView: React.FC = () => {
             </div>
 
             <div className="space-y-2.5">
-              {p3Drift.map(dr => (
+              {lifecycleDrift.map(dr => (
                 <div key={dr.feature_name} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-slate-200">{dr.feature_name} ({dr.symbol})</span>
@@ -725,11 +725,11 @@ export const AIModelRegistryView: React.FC = () => {
                 <Database className="w-4 h-4 text-rose-400" />
                 <span>Falsification Knowledge Base (Anti-Repetition)</span>
               </span>
-              <span className="text-[10px] text-slate-400">{p3Knowledge.length} Lessons</span>
+              <span className="text-[10px] text-slate-400">{lifecycleKnowledge.length} Lessons</span>
             </div>
 
             <div className="space-y-2.5 max-h-64 overflow-y-auto">
-              {p3Knowledge.map(k => (
+              {lifecycleKnowledge.map(k => (
                 <div key={k.failure_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-slate-200">{k.factor_name}</span>
@@ -755,7 +755,7 @@ export const AIModelRegistryView: React.FC = () => {
             </div>
 
             <div className="space-y-2.5 max-h-64 overflow-y-auto">
-              {p3Recs.map(rec => (
+              {lifecycleRecs.map(rec => (
                 <div key={rec.recommendation_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-slate-200">{rec.recommendation_id}</span>
@@ -794,8 +794,8 @@ export const AIModelRegistryView: React.FC = () => {
         </div>
       </div>
 
-      {/* Stage 4 (P4): AI & Compute Infrastructure Console */}
-      <ComputeInfraP4View />
+      {/* Compute infrastructure console */}
+      <ComputeInfraView />
     </div>
   );
 };
