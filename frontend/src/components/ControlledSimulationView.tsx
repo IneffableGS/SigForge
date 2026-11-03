@@ -41,7 +41,7 @@ type Side = 'BUY' | 'SELL';
 
 const MIN_NOTIONAL_USDT = 5; // Binance USDⓈ-M minimum order notional
 
-/** Gate flag -> label; prefers semantic fields, falls back to master c07/c08 aliases. */
+/** Gate flag -> label (null = not evaluated). */
 const gateLabel = (flag: boolean | null | undefined): string =>
   flag === true ? 'passed' : flag === false ? 'failed' : '--';
 
@@ -763,8 +763,8 @@ export const ControlledSimulationView: React.FC = () => {
                 </span>
               </div>
               <div className="text-slate-400">
-                意图闸门: {gateLabel(simResult.intent_gate_passed ?? simResult.c07_passed)} · 执行准入:{' '}
-                {gateLabel(simResult.execution_authority_passed ?? simResult.c08_passed)}
+                意图闸门: {gateLabel(simResult.intent_gate_passed)} · 执行准入:{' '}
+                {gateLabel(simResult.execution_authority_passed)}
               </div>
               {simResult.intent?.intent_id && <div className="text-slate-400">Backend intent ID: {simResult.intent.intent_id}</div>}
               {Array.isArray(simResult.rejection_reasons) && simResult.rejection_reasons.length > 0 && (

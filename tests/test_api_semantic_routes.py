@@ -1,7 +1,6 @@
 """Stage-numbered /api paths (``/p1/``..``/p4/``, ``*-d7``, ``*-d8``) were renamed to
-semantic paths. The old paths stay as hidden aliases for the origin/master frontend:
-they answer exactly like the new route, keep the write-auth rule, and are absent
-from the OpenAPI schema (so goldens and generated TS types only carry new names)."""
+semantic paths (docs/architecture/naming-conventions.md §6). The temporary hidden
+aliases are gone: the old paths must not answer, the semantic ones must exist."""
 
 from __future__ import annotations
 
@@ -13,7 +12,7 @@ from sigforge.application.factory import build_paper_app
 
 API_KEY = "alias-key"
 
-# (method, legacy path, semantic path)
+# (method, removed legacy path, semantic path)
 LEGACY_ALIASES = [
     ("GET", "/api/lifecycle/p3/decay", "/api/lifecycle/decay"),
     ("POST", "/api/lifecycle/p3/decay-record", "/api/lifecycle/decay-record"),
@@ -46,7 +45,7 @@ def app(tmp_path):
     return create_app(build_paper_app(data_dir=tmp_path / "data", static_data=True), api_key=API_KEY)
 
 
-def test_legacy_paths_are_hidden_from_openapi(app):
+def test_semantic_routes_are_documented_and_legacy_paths_are_not(app):
     paths = app.openapi()["paths"]
     for method, legacy, semantic in LEGACY_ALIASES:
         assert legacy.replace("H01", "{hypothesis_id}") not in paths
@@ -54,9 +53,6 @@ def test_legacy_paths_are_hidden_from_openapi(app):
 
 
 @pytest.mark.parametrize("method,legacy,semantic", LEGACY_ALIASES)
-def test_legacy_alias_answers_like_semantic_route(app, method, legacy, semantic):
-    with TestClient(app) as anon, TestClient(app, headers={"X-API-Key": API_KEY}) as authed:
-        for client in (anon, authed):
-            new = client.request(method, semantic, json={})
-            old = client.request(method, legacy, json={})
-            assert old.status_code == new.status_code, (legacy, old.text, new.text)
+def test_legacy_path_is_gone(app, method, legacy, semantic):
+    with TestClient(app, headers={"X-API-Key": API_KEY}) as client:
+        assert client.request(method, legacy, json={}).status_code == 404, legacy

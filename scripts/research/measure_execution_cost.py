@@ -7,12 +7,18 @@ research cost assumption (``contracts.production_costs.PRODUCTION_CONSERVATIVE_T
 Market orders only, top-of-book depth only: a size beyond the best level is
 reported unfilled, so the notional should stay small.
 
+Each decision only sees the quotes that can still pass the freshness filter
+(``decision - max_stale`` .. ``decision + 1 + hold + 2 * max_stale + 1``), so a
+multi-day store is processed in linear time; costs are identical to simulating
+over the whole series (``tests/test_measure_execution_cost.py``).
+
 Usage:
     python scripts/research/measure_execution_cost.py --out data/research/execution_cost.json
 """
 from __future__ import annotations
 
 import argparse
+import bisect
 import json
 import sqlite3
 import statistics
@@ -28,6 +34,61 @@ from sigforge.layer1_data.stream_accumulation import MarketStreamStore
 def _quantile(values: list[float], q: float) -> float:
     ordered = sorted(values)
     return ordered[min(len(ordered) - 1, int(q * (len(ordered) - 1) + 0.5))]
+
+
+def measure_symbol(
+    symbol: str,
+    quotes: list[Quote],
+    *,
+    every_s: int,
+    hold_s: int,
+    notional: float,
+    max_stale_s: int,
+    fees: FeeSchedule,
+    windowed: bool = True,
+) -> dict:
+    """Round-trip costs and skip counters for one symbol's quotes (sorted by ts_s)."""
+    costs, fees_bps, unfilled, stale, thin = [], [], 0, 0, 0
+    if not quotes:
+        return {"costs": costs, "fees_bps": fees_bps, "unfilled": 0, "stale": 0, "thin": 0}
+    start, end = quotes[0].ts_s, quotes[-1].ts_s
+    ts = [q.ts_s for q in quotes]
+    by_ts = {q.ts_s: q for q in quotes}
+    span_after = 1 + hold_s + 2 * max_stale_s + 1  # latest fresh exit relative to decision
+    for decision in range(start + 1, end - hold_s - 5, every_s):
+        lo = bisect.bisect_left(ts, decision - max_stale_s)
+        hi = bisect.bisect_right(ts, decision + span_after) if windowed else len(quotes)
+        window = quotes[lo:hi] if windowed else quotes
+        before = [q for q in window if decision - max_stale_s <= q.ts_s <= decision][-1:]
+        if not before:
+            stale += 1
+            continue
+        mid = (before[0].bid + before[0].ask) / 2
+        qty = notional / mid
+        for side in ("buy", "sell"):
+            trade = simulate_round_trip(
+                PaperIntent(symbol=symbol, side=side, qty=qty, decision_ts_s=decision, hold_s=hold_s),
+                window, fees=fees)
+            if trade.status != "COMPLETED" or trade.execution_cost_bps is None:
+                # Not completed inside the window while later quotes exist: over the
+                # whole series the fill would come too late, i.e. stale, not unfilled.
+                if windowed and hi < len(quotes) and trade.status in {"ENTRY_NOT_FILLED", "EXIT_NOT_FILLED"}:
+                    stale += 1
+                else:
+                    unfilled += 1
+                continue
+            if (trade.entry.ts_s - decision > 1 + max_stale_s
+                    or trade.exit.ts_s - (trade.entry.ts_s + hold_s) > max_stale_s):
+                stale += 1
+                continue
+            entry_quote = by_ts[trade.entry.ts_s]
+            depth = entry_quote.ask_qty if side == "buy" else entry_quote.bid_qty
+            if depth is not None and depth < qty:
+                thin += 1
+                continue
+            costs.append(trade.execution_cost_bps)
+            fees_bps.append(trade.fee_bps)
+    return {"costs": costs, "fees_bps": fees_bps, "unfilled": unfilled, "stale": stale, "thin": thin}
 
 
 def main() -> int:
@@ -52,40 +113,16 @@ def main() -> int:
     for symbol, start, end in spans:
         quotes = [Quote(ts_s=r["ts_s"], bid=r["bid"], bid_qty=r["bid_qty"], ask=r["ask"], ask_qty=r["ask_qty"],
                         high=r["high"], low=r["low"]) for r in store.load(symbol, start_s=start, end_s=end)]
-        quotes = [q for q in quotes if q.bid is not None and q.ask is not None]
-        costs, fees_bps, unfilled, stale, thin = [], [], 0, 0, 0
-        by_ts = {q.ts_s: q for q in quotes}
-        for decision in range(start + 1, end - args.hold_s - 5, args.every_s):
-            before = [q for q in quotes if decision - args.max_stale_s <= q.ts_s <= decision][-1:]
-            if not before:
-                stale += 1
-                continue
-            mid = (before[0].bid + before[0].ask) / 2
-            qty = args.notional / mid
-            for side in ("buy", "sell"):
-                trade = simulate_round_trip(
-                    PaperIntent(symbol=symbol, side=side, qty=qty, decision_ts_s=decision, hold_s=args.hold_s),
-                    quotes, fees=fees)
-                if trade.status != "COMPLETED" or trade.execution_cost_bps is None:
-                    unfilled += 1
-                    continue
-                if (trade.entry.ts_s - decision > 1 + args.max_stale_s
-                        or trade.exit.ts_s - (trade.entry.ts_s + args.hold_s) > args.max_stale_s):
-                    stale += 1
-                    continue
-                entry_quote = by_ts[trade.entry.ts_s]
-                depth = entry_quote.ask_qty if side == "buy" else entry_quote.bid_qty
-                if depth is not None and depth < qty:
-                    thin += 1
-                    continue
-                costs.append(trade.execution_cost_bps)
-                fees_bps.append(trade.fee_bps)
+        quotes = sorted((q for q in quotes if q.bid is not None and q.ask is not None), key=lambda q: q.ts_s)
+        m = measure_symbol(symbol, quotes, every_s=args.every_s, hold_s=args.hold_s, notional=args.notional,
+                           max_stale_s=args.max_stale_s, fees=fees)
+        costs, fees_bps = m["costs"], m["fees_bps"]
         if costs:
             per_symbol[symbol] = {
                 "round_trips": len(costs),
-                "not_completed": unfilled,
-                "skipped_stale_quotes": stale,
-                "skipped_top_of_book_too_thin": thin,
+                "not_completed": m["unfilled"],
+                "skipped_stale_quotes": m["stale"],
+                "skipped_top_of_book_too_thin": m["thin"],
                 "execution_cost_bps_median": statistics.median(costs),
                 "execution_cost_bps_p90": _quantile(costs, 0.9),
                 "fee_bps_median": statistics.median(fees_bps),

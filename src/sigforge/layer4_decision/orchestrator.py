@@ -22,7 +22,7 @@ from sigforge.layer4_decision.alpha_hooks import AlphaStateHooks, OfflineSizingL
 from sigforge.layer4_decision.agents.risk import RiskAgent
 from sigforge.layer4_decision.agents.supervisor import ExecutionSupervisorAgent
 from sigforge.layer4_decision.dual_brain import compute_dual_brain
-from sigforge.layer2_forecast.regime_engine_v2 import detect_regime, detect_regime_with_probability
+from sigforge.layer2_forecast.regime_engine_v3 import detect_regime, detect_regime_with_probability
 from sigforge.layer4_decision.portfolio_advisor import PortfolioAdvisor
 from sigforge.layer4_decision.schema import ReasoningStep
 from sigforge.layer4_decision.state import DecisionState

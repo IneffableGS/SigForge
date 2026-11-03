@@ -40,6 +40,7 @@ async def test_research_engine_llm_fallback_without_key(snapshot):
 
 @pytest.mark.asyncio
 async def test_research_with_rag_and_event_replay(snapshot, tmp_path):
+    pytest.importorskip("chromadb", reason="chromadb has no Windows ARM64 wheels; runs in the x64 .venv and in CI")
     store = SQLiteEventStore(tmp_path / "events.db")
     bus = InProcessEventBus(store=store)
     memory = ChromaMemoryStore(embedding=FakeEmbeddingClient())

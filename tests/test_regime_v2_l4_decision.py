@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from unittest.mock import Mock, patch
 
-from sigforge.layer2_forecast.regime_engine_v2 import detect_regime, detect_regime_with_probability
+from sigforge.layer2_forecast.regime_engine_v3 import detect_regime, detect_regime_with_probability
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer4_decision.schema import (

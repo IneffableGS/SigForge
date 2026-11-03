@@ -34,7 +34,7 @@ SigForge 是 Crypto Alpha OS（Python 包 `sigforge`，`src/` 布局 + React 前
 - 依赖方向：接口 → application → 领域 → 基础。现有代码里有不少低层引用高层的反向边（历史债务，`docs/refactor/REFACTOR-2026-10.md` 有清单）；**不要新增**。`contracts` 不得 import 任何 `layer*`/`application`（governance `architecture_boundary` 为 BLOCK）。
 - `api/app.py` 中的根路径路由需要 API key。`/api` bridge 由 `api/frontend_bridge.py` 的 `mount_frontend` 挂载，按领域拆成多个路由模块：`bridge_pipeline`（决策管线）、`bridge_simulation`（受控模拟，只用 FakeExchange）、`bridge_governance`、`bridge_lifecycle`、`bridge_research`、`bridge_notifications`；行情与只读账户在 `frontend_bridge.py` + `binance_market_contracts.py` / `binance_account_readonly.py`。
 - 鉴权（`api/auth.py`）：`/api` 的 GET 默认公开，写操作都需要 key；`/api/binance/account`、`/api/binance/test-connection`、`/api/decision/pipeline`、`/api/notifications`、`/api/copilot`、`/api/jobs`、`/api/attribution` 即使是 GET 也需要 key。`POST /api/binance/order` 永远 403，真实下单只走 `POST /trade`（Frozen Zone + HITL）。
-- bridge 的响应契约以 origin/master 前端读取的字段为准；master 用种子数据或启发式算出的值，这里一律返回 null 并带 `source`，前端显示 "--"。新增或修改 bridge 字段时同步更新前端读取处和 golden。
+- bridge 的响应契约以本仓库 `frontend/` 读取的字段为准（字段名沿用最初 master 前端的命名；`origin/master` 已是 `integrated` 的旧祖先，不再有独立调用方）；种子数据或启发式算出的值，这里一律返回 null 并带 `source`，前端显示 "--"。新增或修改 bridge 字段时同步更新前端读取处和 golden。
 - 前端通过 `frontend/src/utils/api.ts` 的 `apiFetch()` 调用后端，key 取自 `frontend/.env.local` 的 `VITE_SIGFORGE_API_KEY`（Vite 会把它编进包里，只适合本机单用户）。生产构建以 `/ui/react/` 为 base，由后端托管；旧的原生 JS UI 在 `src/sigforge/ui/static`，挂在 `/ui`。
 - 决策管线分析依赖已训练的模型（先跑 `sf forecast-train`）；没有模型时按 fail-closed 返回错误，不会编造结果。
 - **`docs/` 里有承重数据**：`docs/research/`、`docs/governance/`、`docs/registries/`，以及部分 `docs/audits/`、`docs/hardening/`、`docs/system-reconstruction/` 会被运行时代码和测试按路径读取并按字节哈希。`tests/characterization/test_docs_references.py` 负责守护这些引用。
@@ -63,11 +63,13 @@ cd frontend && npm run build                        # tsc --noEmit + vite build
 cd frontend && npm test                             # vitest 单测
 ```
 
+本机是 Windows ARM64：`.venv-arm64` 里装不上 `chromadb` / `pyarrow`（没有 ARM64 wheel），相关测试用 `pytest.importorskip` 显式跳过；完整基线用 x64 的 `.venv`（`.venv\Scripts\python.exe -m pytest ...`，后端服务也跑在它上面），CI 也会全部执行。
+
 全量测试应当全绿。依赖本地 git-ignored 运行数据（`data/`、`data_runs/` 下的研究产物、universe 合同）的测试用 `tests/conftest.py` 的 `requires_local_data(...)` 标注，缺数据时显式 skip 并写明缺哪个路径；访问 `api.binance.com` 的测试加 `@pytest.mark.network`，设置了 `CI` 环境变量时跳过（CI 机房会被 Binance 451），本机照常运行、网络抖动时可能失败。xdist 下偶发的 worker crash 要串行复跑确认后再判定为回归。测试里不要读取真实 `.env`、当前日期或实时增长的本地库：注入 tmp 路径、`dotenv_path`、固定时钟。
 
 ## 约定
 
-- Git：默认分支是 `integrated`（GitHub 默认分支；`origin/master` 是前端 TS 那条线）。只按显式路径 stage（`git add -- <paths>`）；commit 用英文 conventional commits；不 push、不 amend、不 rebase、不 reset/stash/clean，除非用户明确要求。保留未归属的 WIP、`data_runs/`、`artifacts/`。
+- Git：默认分支是 `integrated`（GitHub 默认分支；`origin/master` 是早期前端 TS 线，已完整包含在 `integrated` 中，不再开发）。只按显式路径 stage（`git add -- <paths>`）；commit 用英文 conventional commits；不 push、不 amend、不 rebase、不 reset/stash/clean，除非用户明确要求。保留未归属的 WIP、`data_runs/`、`artifacts/`。
 - 改动外部接口（CLI 命令、HTTP 路由、GET 响应结构）时必须同步更新 `tests/characterization/golden/`，并在说明里写明。
 - Truth 分离：Research / Economic / Execution truth 互相独立；Signal ≠ Prediction ≠ StrategyDecision；UNKNOWN、INSUFFICIENT、NOT_RUN 永远不会变成 PASS；没有成交就不做经济绑定；fixture 永远不能冒充真实数据。
 - Fail-closed：没有默认交易环境；demo 不读 `BINANCE_API_KEY`；classic testnet 已退役（rc=3）。

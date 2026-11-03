@@ -99,7 +99,6 @@
    "attempt_ledger_source": "str",
    "authorizations": "list",
    "authorizations_source": "str",
-   "d8_status": "dict",
    "kill_switch": "dict",
    "kill_switch_active": "bool",
    "production_eligibility_status": "dict",

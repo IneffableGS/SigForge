@@ -4,7 +4,7 @@ from typing import Literal
 from pathlib import Path
 
 from sigforge.core.config.center import ConfigCenter
-from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2, detect_regime
+from sigforge.layer2_forecast.regime_engine_v3 import detect_regime
 from sigforge.layer1_data.models import MarketSnapshot
 
 

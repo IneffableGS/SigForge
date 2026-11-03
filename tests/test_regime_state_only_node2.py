@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sigforge.application.decision_pipeline import maybe_stash_regime_v2
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
-from sigforge.layer2_forecast.regime_engine_v2 import (
+from sigforge.layer2_forecast.regime_engine_v3 import (
     detect_regime,
     detect_training_regime,
 )

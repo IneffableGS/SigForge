@@ -156,9 +156,9 @@
 
 ## 6. 兼容别名
 
-阶段编号路由已改为语义路由。旧路径作为隐藏别名保留（`include_in_schema=False`，不进 OpenAPI / golden / 生成的 TS 类型），供 `origin/master` 前端线继续调用。由 `tests/test_api_legacy_route_aliases.py` 守护：别名与新路由行为一致，写操作同样需要 key。
+阶段编号路由已改为语义路由。旧路径曾作为隐藏别名保留，**2026-11-03 已删除**：`origin/master` 已完整包含在 `integrated` 中（`integrated..origin/master` 为 0 个提交），不再有独立调用方。`tests/test_api_semantic_routes.py` 守护旧路径返回 404、新路径在 OpenAPI 中。
 
-| 旧路径（别名） | 新路径 |
+| 旧路径（已删除） | 新路径 |
 |---|---|
 | `/api/lifecycle/p3/*` | `/api/lifecycle/*` |
 | `/api/research/p1/*` | `/api/research/*` |
@@ -168,19 +168,17 @@
 | `POST /api/governance/revoke-d7` | `POST /api/governance/production-execution-authorization/revoke` |
 | `POST /api/governance/evaluate-d8` | `POST /api/governance/production-execution-eligibility/evaluate` |
 
-**移除条件**：`origin/master` 前端不再调用旧路径后，在同一提交中删除别名装饰器、本表和对应测试行。2026-11-03 核对：`origin/master`（`82826a72`）仍有 50 余处调用旧路径，读取 `c07_passed` / `c08_passed`，尚无语义字段的读取，条件未满足。
+**响应字段**：同日删除了 master 契约别名，只输出语义字段。
 
-**响应字段别名**：语义字段与 master 契约字段同值并存，前端优先读语义字段。
-
-| 语义字段 | master 契约别名 |
+| 语义字段 | 已删除的别名 |
 |---|---|
 | `intent_gate_passed` | `c07_passed` |
 | `execution_authority_passed` | `c08_passed` |
 | `production_eligibility_status` | `d8_status` |
 
-`gates_evaluated` 不属于 master 契约，键名已直接改为 `production_authorization` / `intent_gate` / `execution_authority`。
+`gates_evaluated` 的键名为 `production_authorization` / `intent_gate` / `execution_authority`；前端类型 `d8_result` / `d8_evaluations_count` 改为 `eligibility_result` / `eligibility_evaluations_count`。
 
-**模块别名**：旧模块路径用 `sys.modules` 指向新模块，导入旧路径得到的是同一个模块对象，常量和状态不会分叉。
+**模块别名（保留）**：旧模块路径用 `sys.modules` 指向新模块，导入旧路径得到的是同一个模块对象，常量和状态不会分叉。它们的保留理由与 `origin/master` 无关，不随路由别名删除。
 
 | 旧路径 | 保留原因 | 移除条件 |
 |---|---|---|
@@ -207,8 +205,8 @@
 | 1 | 研究轮次 `R2`–`R4`（`r2_window`、`r3_*`、`r4_*` 脚本）与晋级阶梯 `R4`–`R7`（`promotion/contract.py`、`small_live_readiness.py`）共用 R 编号 | 两套编号都已写入证据与治理记录，`R4` 同时指"第 4 轮研究"和"晋级阶梯第 4 级" | 新写内容时写全称："R2 认证窗口"、"R4 研究轮次"、"晋级 R4 级"；不改既有 ID |
 | 2 | `scripts/p5_continuity_{supervisor,verify}.py`、`post_p5_readiness_audit.py`、`p5_*` 测试 | P5 是治理实体名：`config/governance.yaml` 的 `inputs.p5_state_path`、状态值 `P5_FAIL_CLOSED`、`docs/governance/2026-10-26-oi02-annualized-gate-and-p5-decision.md` 与 CLAUDE.md 都按字面量引用 `p5_continuity_supervisor.py init`；链已终止，已归档任务 `SigForge-P5-DailyVerify` 调用该脚本 | 保留（B 类）。开新链时由 Human Gate 记录决定是否改名 |
 | 3 | `scripts/phase13_*`、`phase13_*` 测试、`data/*_phase13.db` | phase13 积累已由 HG-AUDIT-1025-10（CHG-2026-10-014）退役，任务 `SigForge-Phase13-Accumulate` 已归档；`phase13` 是退役 v1 面板数据集的标识，数据库文件名、证据和 `campaign_readiness.py` 都绑定这个名字 | 保留（数据集 ID）。退役脚本可在单独的 Human Gate 下删除 |
-| 4 | `layer2_forecast/regime_engine_v2.py` 与 `regime_engine_v3.py` 并存 | 删除 v2 的前提（regime 收敛）未满足：`layer4_decision/orchestrator.py`、`regime_router.py`、`strategy_decision_coordinator.py` 仍调用 v2，`regime_label` 库默认 `source='regime_engine_v2'` | 按 ADR-0302 / ADR-0308 完成收敛后删除 v2；不能作为命名整理处理 |
-| 5 | master 契约别名 `c07_passed` / `c08_passed` / `d8_status`，前端类型 `d8_result` / `d8_evaluations_count` | 语义字段已并存输出（§6） | `origin/master` 前端切换后删除别名 |
+| 4 | ~~`layer2_forecast/regime_engine_v2.py` 与 `regime_engine_v3.py` 并存~~ | 2026-11-03 已删除 v2。此前判断"v2 仍在分析主路径上"有误：`detect_regime` 等三个函数早已委托 `RegimeEngineV3`，`RegimeEngineV2` 类只剩对比测试使用。调用方改为从 `regime_engine_v3` 导入；`regime_governance` / `sf admin regime-model --engine-type` 改为 `regime_engine_v3`；历史标签的 `source="regime_engine_v2"` 是数据，保留 | — |
+| 5 | ~~master 契约别名 `c07_passed` / `c08_passed` / `d8_status`~~ | 2026-11-03 已删除（§6） | — |
 | 6 | 拒绝码 `C06_*` / `C08_*`，授权 ID 前缀 `AUTH-D7-` | 已写入 append-only 账本与证据 | 不改 |
 | 7 | `application/h03_*.py` | `H03` 是登记的假设 ID；`h03_statistical_inference.PRODUCER_REF` 已写入锁定的 H03 证据（`data/foundation_runs/vs02b-h03/.../inference/*.json`），挪动模块会让该引用悬空；且 CLAUDE.md 禁止重跑 H03 | 保留。若将来重新封存 H03 证据，可整体移入 `application/hypotheses/h03/` 命名空间 |
 | 8 | 注释正文中的句中过程叙述（`src` 约 480 处、`tests` 约 460 处、`scripts` 约 120 处） | 括注、行首标签、层号与授权链代号已清理；剩余为句中叙述（"added in Phase 4"）及合法用法（P5 链、通知优先级 P0–P3、`M5` 合同编号、ADR 内条目） | 修改相关代码时顺手改写；不宜批量替换 |

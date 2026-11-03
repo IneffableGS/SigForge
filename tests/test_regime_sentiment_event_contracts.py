@@ -13,7 +13,6 @@ from sigforge.layer2_forecast.event_shock import (
     EventShockConfig,
     evaluate_event_shock,
 )
-from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
 from sigforge.layer2_forecast.regime_engine_v3 import RegimeEngineV3
 from sigforge.layer2_forecast.sentiment import assess_sentiment
 
@@ -84,12 +83,11 @@ def _snapshot(bars=None, *, fgi=None, news=None, meta=None):
     "bars",
     [_ranging_bars(), _trending_bars(), _high_vol_bars()],
 )
-def test_state_regime_parity_with_legacy_bars_only(bars) -> None:
-    """No fg/news -> V3 state-only dominant == legacy V2 dominant."""
+def test_state_regime_is_three_class_and_news_free(bars) -> None:
+    """State regime uses OHLCV structure only: 3 classes, no event_risk, no news/FGI."""
     snap = _snapshot(bars)
-    legacy = RegimeEngineV2().assess(snap)
     state = RegimeEngineV3().assess(snap)
-    assert state.dominant == legacy.dominant_regime
+    assert state.dominant in state.classes
     assert set(state.classes) == {"trending", "ranging", "high_volatility"}
     assert "event_risk" not in state.classes
     assert "news" not in state.sources and "fear_greed" not in state.sources

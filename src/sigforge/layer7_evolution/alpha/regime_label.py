@@ -2,7 +2,8 @@
 
 - RegimeLabelStore: persisted (ts, symbol, label, label_version, source) rows.
   ts granularity is calendar day (ISO date) - regime is a daily-scale
-  concept (RegimeEngineV2 uses MA/vol over daily bars); factor/signal slicing
+  concept (RegimeEngineV3 uses MA/vol over daily bars; rows with source
+  'regime_engine_v2' are historical labels from the removed legacy engine); factor/signal slicing
   both query by the date part of the measurement ts.
 - label_regime_from_bars: PURE point-in-time label from an OHLCV window.
   HR-3: the caller must supply bars ENDING at the label ts

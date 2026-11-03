@@ -45,6 +45,29 @@ def test_scores_direction_against_the_realized_return_and_pairs_variants(ab, tmp
     assert report["paired_mcnemar"]["only_deep_correct"] == 0  # b3: fast neutral -> not paired
 
 
+def test_scores_actions_net_of_cost_and_pairs_them(ab, tmp_path, monkeypatch):
+    def row(batch, profile, action):
+        return {**_row(batch, "BTC/USDT", profile, "bearish"), "action": action}
+
+    rows = [
+        row("b1", "analyze_fast", "open_short"), row("b1", "single_deep", "hold"),
+        row("b2", "analyze_fast", "open_short"), row("b2", "single_deep", "open_short"),
+    ]
+    ab.RECORDS.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    monkeypatch.setattr(ab, "_close_at", lambda symbol, at_ms: 110.0)  # +10%: shorts lose
+    report = ab._evaluate(tmp_path / "report.json")
+    from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS as cost_bps
+
+    fast, deep = report["by_profile"]["analyze_fast"], report["by_profile"]["single_deep"]
+    assert fast["positions_opened"] == 2 and deep["positions_opened"] == 1
+    short_net = -0.10 - cost_bps / 1e4
+    assert fast["mean_net_return_after_cost"] == pytest.approx(short_net)
+    assert deep["mean_net_return_after_cost"] == pytest.approx(short_net / 2)  # hold earns 0
+    net = report["paired_action_net"]
+    assert (net["pairs"], net["deep_better"], net["fast_better"], net["ties"]) == (2, 1, 0, 1)
+    assert net["mean_diff_bps"] == pytest.approx(-short_net / 2 * 1e4)
+
+
 def test_exact_mcnemar(ab):
     assert ab._mcnemar_p(0, 0) is None
     assert ab._mcnemar_p(5, 5) == 1.0

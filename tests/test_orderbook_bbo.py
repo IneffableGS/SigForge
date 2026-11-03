@@ -5,9 +5,10 @@ from __future__ import annotations
 import io
 
 import pandas as pd
-import pyarrow as pa
-import pyarrow.parquet as pq
 import pytest
+
+pa = pytest.importorskip("pyarrow", reason="pyarrow has no Windows ARM64 wheels; runs in the x64 .venv and in CI")
+pq = pytest.importorskip("pyarrow.parquet")
 import zstandard as zstd
 
 from sigforge.research_data.orderbook_bbo import (

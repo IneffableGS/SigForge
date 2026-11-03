@@ -23,7 +23,7 @@ def _registry(tmp_path: Path) -> RegimeModelRegistry:
 def test_register_detector_append_only_and_versioned(tmp_path) -> None:
     registry = _registry(tmp_path)
     d1 = registry.register(
-        engine_type="regime_engine_v2",
+        engine_type="regime_engine_v3",
         params_fingerprint="p1",
         trained_on="2026-08-01",
         registered_by="ops",
@@ -44,14 +44,14 @@ def test_register_detector_append_only_and_versioned(tmp_path) -> None:
 def test_detector_fingerprint_deterministic_excluding_created_at(tmp_path) -> None:
     registry = _registry(tmp_path)
     a = registry.register(
-        engine_type="regime_engine_v2",
+        engine_type="regime_engine_v3",
         params_fingerprint="p",
         trained_on="t",
         registered_by="ops",
         created_at="2026-01-01T00:00:00+00:00",
     )
     b = registry.register(
-        engine_type="regime_engine_v2",
+        engine_type="regime_engine_v3",
         params_fingerprint="p",
         trained_on="t",
         registered_by="ops",
@@ -76,14 +76,14 @@ def test_hmm_without_evidence_unavailable(tmp_path) -> None:
 def test_emit_evidence_envelope_bound_to_detector(tmp_path) -> None:
     registry = _registry(tmp_path)
     detector = registry.register(
-        engine_type="regime_engine_v2",
+        engine_type="regime_engine_v3",
         params_fingerprint="p",
         trained_on="t",
         registered_by="ops",
     )
     report = RegimeEvidenceReport(
         detector_version=detector.version,
-        engine_type="regime_engine_v2",
+        engine_type="regime_engine_v3",
         dominant_regime="trending",
         confidence=0.8,
         regime_probability={"trending": 0.6, "ranging": 0.4},
@@ -110,7 +110,7 @@ def test_cli_register_emit_status(tmp_path, capsys) -> None:
 
     data_dir = tmp_path / "data"
     evidence_dir = tmp_path / "evidence"
-    assert cli_main(["admin", "regime-model", "register", "--engine-type", "regime_engine_v2", "--params-fingerprint", "p", "--trained-on", "2026-08-01", "--operator", "ops", "--data-dir", str(data_dir), "--json"]) == 0
+    assert cli_main(["admin", "regime-model", "register", "--engine-type", "regime_engine_v3", "--params-fingerprint", "p", "--trained-on", "2026-08-01", "--operator", "ops", "--data-dir", str(data_dir), "--json"]) == 0
     capsys.readouterr()
     rc = cli_main(
         [

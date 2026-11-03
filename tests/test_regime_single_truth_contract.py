@@ -295,25 +295,15 @@ def test_new_annotation_default_is_pit_v3_regime_engine_v3(tmp_path) -> None:
 def test_training_rows_use_v3_regime_adapter() -> None:
     from sigforge.layer2_forecast.regime_engine_v3 import (
         RegimeEngineV3,
-        detect_training_regime_v3,
+        detect_training_regime,
     )
     from sigforge.layer2_forecast.training.dataset import build_training_rows
 
     bars = _snapshot().ohlcv
-    assert detect_training_regime_v3(bars) == RegimeEngineV3().assess(_snapshot()).dominant
+    assert detect_training_regime(bars) == RegimeEngineV3().assess(_snapshot()).dominant
     rows = build_training_rows(bars, horizon=1, min_bars=1)
     assert rows  # build executes via the V3 adapter
     assert all(r.regime in {"trending", "ranging", "high_volatility"} for r in rows)
-
-
-def test_v2_training_compat_function_still_callable() -> None:
-    from sigforge.layer2_forecast.regime_engine_v2 import detect_training_regime
-    from sigforge.layer2_forecast.regime_engine_v3 import detect_training_regime_v3
-
-    bars = _snapshot().ohlcv
-    # V2 module function is V3-backed (Node 2) and remains callable for
-    # historical/parity callers; canonical new builds use the v3 adapter.
-    assert detect_training_regime(bars) == detect_training_regime_v3(bars)
 
 
 def test_production_route_v2_caller_census_zero_and_flag_deprecated() -> None:

@@ -37,8 +37,7 @@ class RegimeAssessmentV3:
     dominant: str = "ranging"
     sources: tuple[str, ...] = ("ohlcv", "funding", "open_interest")
 
-    # Legacy-compatible aliases so callers of RegimeEngineV2-shaped
-    # assessments (dominant_regime / regime_probability) keep working.
+    # Aliases in the shape older callers read (dominant_regime / regime_probability).
     @property
     def dominant_regime(self) -> str:
         return self.dominant
@@ -165,8 +164,18 @@ def describe_state(snapshot: MarketSnapshot) -> dict[str, Any] | None:
     }
 
 
-def detect_training_regime_v3(bars: list[OHLCVBar]) -> str:
-    """AR-01 Stage 3: explicit V3 training-regime adapter (news-free state label).
+def detect_regime(snapshot: MarketSnapshot) -> str:
+    """Dominant market-state regime label (news/FGI-free)."""
+    return RegimeEngineV3().assess(snapshot).dominant
+
+
+def detect_regime_with_probability(snapshot: MarketSnapshot) -> RegimeAssessmentV3:
+    """Market-state regime with its probability distribution (news/FGI-free)."""
+    return RegimeEngineV3().assess(snapshot)
+
+
+def detect_training_regime(bars: list[OHLCVBar]) -> str:
+    """Training-regime adapter (news-free state label).
 
     New training dataset construction must use this adapter so regime tags are
     produced by the canonical RegimeEngineV3 authority. Historical V2-era rows

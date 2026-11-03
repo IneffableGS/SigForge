@@ -24,8 +24,8 @@ MASTER_RUN_FIELDS = {
     "success",
     "stage_reached",
     "intent",
-    "c07_passed",
-    "c08_passed",
+    "intent_gate_passed",
+    "execution_authority_passed",
     "execution_truth",
     "economic_sample",
     "research_intent",
@@ -146,9 +146,8 @@ def test_run_persists_fake_exchange_evidence_and_lists_it(ctx):
     assert "never trading authority" in body["disclaimer"]
     assert body["production_state_unchanged"] is True
     # The chain does not evaluate production authorization/intent gate / execution authority and fabricates no economics.
-    assert body["c07_passed"] is None and body["c08_passed"] is None
-    # semantic names carry the same (unevaluated) value as the master aliases
     assert body["intent_gate_passed"] is None and body["execution_authority_passed"] is None
+    assert "c07_passed" not in body and "c08_passed" not in body
     assert body["authorization_consumed"] is False
     assert body["economic_sample"] is None and body["research_intent"] is None
     assert body["rejection_reasons"] == []

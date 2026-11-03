@@ -83,7 +83,7 @@ export interface ObservabilityMetrics {
   total_api_requests: number;
   active_authorizations: number;
   consumed_attempts: number;
-  d8_evaluations_count: number;
+  eligibility_evaluations_count: number;
   c07_rejections_count: number;
   c08_rejections_count: number;
   registered_models_count: number;

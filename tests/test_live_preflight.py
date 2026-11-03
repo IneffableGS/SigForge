@@ -7,6 +7,8 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -191,6 +193,7 @@ def test_cmd_live_preflight_does_not_touch_canonical_data(
 ) -> None:
     """Explicit --config-dir/--data-dir must isolate the WHOLE preflight
     (including the layer-health app build) — no canonical data/ writes."""
+    pytest.importorskip("chromadb", reason="chromadb has no Windows ARM64 wheels; runs in the x64 .venv and in CI")
     from sigforge.application import live_credible
     from sigforge.cli.admin import cmd_live_preflight
 

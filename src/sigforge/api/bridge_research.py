@@ -329,7 +329,6 @@ async def bridge_research_certification(request: Request) -> dict[str, Any]:
 
 
 @router.get("/research/pre-registered")
-@router.get("/research/p1/pre-registered", include_in_schema=False)  # legacy alias
 async def bridge_research_pre_registered(request: Request) -> dict[str, Any]:
     """Registered hypotheses restored from the Alpha Lifecycle Ledger."""
 
@@ -347,7 +346,6 @@ async def bridge_research_pre_registered(request: Request) -> dict[str, Any]:
 
 
 @router.get("/research/evidence-chain/{hypothesis_id}")
-@router.get("/research/p1/evidence-chain/{hypothesis_id}", include_in_schema=False)  # legacy alias
 async def bridge_research_evidence_chain(request: Request, hypothesis_id: str) -> dict[str, Any]:
     """Real chain for one hypothesis: ledger events + linked evidence + decisions."""
 

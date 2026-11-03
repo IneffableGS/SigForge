@@ -623,7 +623,6 @@ class EvaluateProductionEligibilityBody(BaseModel):
 
 
 @router.post("/governance/production-execution-eligibility/evaluate")
-@router.post("/governance/evaluate-d8", include_in_schema=False)  # legacy alias
 async def bridge_evaluate_production_eligibility(request: Request, body: EvaluateProductionEligibilityBody) -> dict[str, Any]:
     """Delegate to the canonical production-execution eligibility predicate (fail-closed, read-only)."""
     from sigforge.application.production_execution_eligibility import (
@@ -668,7 +667,6 @@ async def bridge_baseline_not_wired() -> dict[str, Any]:
 
 @router.get("/simulation/four-truths")
 @router.get("/simulation/research-feedback")
-@router.get("/simulation/p2/research-feedback", include_in_schema=False)  # legacy alias
 async def bridge_simulation_state_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: no local simulation truth-store service exposed for aggregation")
 
@@ -680,7 +678,6 @@ async def bridge_simulation_mutations_not_wired() -> dict[str, Any]:
 
 
 @router.post("/research/deflated-sharpe")
-@router.post("/research/p1/deflated-sharpe", include_in_schema=False)  # legacy alias
 async def bridge_research_deflated_sharpe(body: dict[str, Any]) -> dict[str, Any]:
     """Pure DSR computation on supplied returns/moments (read-only, no authority)."""
     from sigforge.layer7_evolution.research.deflated_sharpe import (
@@ -713,7 +710,6 @@ async def bridge_research_deflated_sharpe(body: dict[str, Any]) -> dict[str, Any
 
 
 @router.post("/research/walk-forward")
-@router.post("/research/p1/walk-forward", include_in_schema=False)  # legacy alias
 async def bridge_research_walk_forward_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: heavy validation jobs must not run inside HTTP request lifecycle")
 
@@ -725,19 +721,12 @@ async def bridge_economic_writes_not_wired() -> dict[str, Any]:
 
 
 @router.get("/infra/artifacts")
-@router.get("/infra/p4/artifacts", include_in_schema=False)  # legacy alias
 @router.get("/infra/workers/status")
-@router.get("/infra/p4/workers/status", include_in_schema=False)  # legacy alias
 @router.get("/infra/jobs")
-@router.get("/infra/p4/jobs", include_in_schema=False)  # legacy alias
 @router.post("/infra/jobs/submit")
-@router.post("/infra/p4/jobs/submit", include_in_schema=False)  # legacy alias
 @router.post("/infra/unified/infer")
-@router.post("/infra/p4/unified/infer", include_in_schema=False)  # legacy alias
 @router.post("/infra/unified/evaluate")
-@router.post("/infra/p4/unified/evaluate", include_in_schema=False)  # legacy alias
 @router.post("/infra/unified/train")
-@router.post("/infra/p4/unified/train", include_in_schema=False)  # legacy alias
 async def bridge_infra_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: compute-infra job runner not wired to local runtime")
 
@@ -897,7 +886,6 @@ def _authorization_stores(request: Request) -> tuple[Any, Any, Any]:
 
 
 @router.post("/governance/production-execution-authorization/issue")
-@router.post("/governance/issue-d7", include_in_schema=False)  # legacy alias
 async def bridge_issue_production_authorization(request: Request, body: IssueProductionAuthorizationBody) -> dict[str, Any]:
     """Delegate to the authorized production-authorization producer (whole-graph revalidation, fail-closed)."""
     from datetime import datetime
@@ -946,7 +934,6 @@ class RevokeProductionAuthorizationBody(BaseModel):
 
 
 @router.post("/governance/production-execution-authorization/revoke")
-@router.post("/governance/revoke-d7", include_in_schema=False)  # legacy alias
 async def bridge_revoke_production_authorization(request: Request, body: RevokeProductionAuthorizationBody) -> dict[str, Any]:
     """Delegate to the authorized production-authorization producer (append-only revocation)."""
     from sigforge.application.production_execution_authorization_producer import (

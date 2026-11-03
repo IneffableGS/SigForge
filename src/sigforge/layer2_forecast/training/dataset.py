@@ -7,7 +7,7 @@ from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.training.extended_features import EXTENDED_FEATURE_NAMES, extract_extended_features
 from sigforge.layer2_forecast.training.labels import direction_label, forward_return
 from sigforge.layer2_forecast.training.ohlcv_features import OHLCV_FEATURE_NAMES, extract_ohlcv_features
-from sigforge.layer2_forecast.regime_engine_v3 import detect_training_regime_v3
+from sigforge.layer2_forecast.regime_engine_v3 import detect_training_regime
 
 
 @dataclass
@@ -63,7 +63,7 @@ def build_training_rows(
                 features=features,
                 label=direction_label(fwd, threshold=direction_threshold),
                 forward_return=fwd,
-                regime=detect_training_regime_v3(window),
+                regime=detect_training_regime(window),
                 horizon=horizon,
             )
         )
