@@ -109,7 +109,7 @@ class RegimeModelRegistry:
         registered_by: str,
         created_at: str | None = None,
     ) -> RegimeDetector:
-        if engine_type not in {"regime_engine_v2", "hmm"}:
+        if engine_type not in {"regime_engine_v3", "hmm"}:
             raise ValueError(f"unsupported engine_type: {engine_type}")
         core = {
             "engine_type": engine_type,

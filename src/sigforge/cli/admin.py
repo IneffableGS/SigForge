@@ -579,7 +579,7 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
             "action", choices=["register", "status"]
         )
         regime_model.add_argument(
-            "--engine-type", choices=["regime_engine_v2", "hmm"], default="regime_engine_v2"
+            "--engine-type", choices=["regime_engine_v3", "hmm"], default="regime_engine_v3"
         )
         regime_model.add_argument("--params-fingerprint", default="")
         regime_model.add_argument("--trained-on", default="")

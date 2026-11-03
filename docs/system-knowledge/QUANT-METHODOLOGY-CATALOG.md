@@ -186,7 +186,7 @@
 | 结构化多信号模型 | WIRED | `models/structural.py:11 StructuralForecastModel` | 衍生品/资金流/链上/OHLCV |
 | 时间序列基础模型：Kronos、TimesFM、Chronos-2、TimeGPT | PARTIAL | `models/{kronos,timesfm_runtime,chronos2,timegpt}.py`；`training/*_inference.py`；依赖组 `forecast/timesfm/chronos/timegpt` | 只作评估候选，不得绕过 qualification（CLAUDE.md） |
 | Regime V3（趋势/震荡/高波动，sigmoid 软分，无新闻） | WIRED | `layer2_forecast/regime_engine_v3.py:65 RegimeEngineV3`（阈值 `_VOL_THRESHOLD=0.035`、`_TREND_THRESHOLD=0.02`） | — |
-| Regime V2 | PARTIAL | `regime_engine_v2.py`（"LEGACY … ENGINE_FROZEN"），仍被 `layer4_decision/orchestrator.py` 导入 | — |
+| Regime V2 | REMOVED | 2026-11-03 删除 `regime_engine_v2.py`；调用方早已委托 `RegimeEngineV3`，现直接导入 `regime_engine_v3.detect_regime` / `detect_regime_with_probability` / `detect_training_regime`。历史标签 `source=regime_engine_v2` 作为数据保留 | — |
 | HMM regime | **REF** | `layer2_forecast/regime_governance.py:1-6`（"HMM is a registered engine_type slot … no pretend HMM"） | 只有登记位，没有算法 |
 | GARCH | **REF** | `application/trade_service.py:592,852`（仅字样） | — |
 | 事件冲击（方向性、分级否决、半衰期衰减） | WIRED | `layer2_forecast/event_shock.py:159 evaluate_event_shock`、`:138 _decay_inputs` | 配置 `config/*/sigforge_event_shock.yaml` |
@@ -412,7 +412,7 @@
 | 因子研究、组合回测、IC 画像 | `test_factor_research.py`、`test_portfolio_backtest.py`、`test_ic_profile_non_authoritative.py`、`test_factor_registry.py` |
 | PIT 因子面板 | `test_factor_forward_panel.py` |
 | GP 挖掘 / 中性化 | `test_factor_mining.py`；`test_purged_walkforward_and_neutralize.py` |
-| Regime | `test_regime_engine_v2.py`、`test_hd07_regime_integration.py`、`test_pit_momentum_regime.py` |
+| Regime | `test_hd07_regime_integration.py`、`test_pit_momentum_regime.py` |
 | 事件冲击 | `test_event_shock_*.py` |
 | 决策融合 / 仓位 | `test_fusion_direction.py`、`test_fusion_candidate_to_provenance.py`、`test_risk_based_sizing.py`、`test_risk_budget_sizing.py` |
 | 流派 Agent | `test_decision_analysts.py` |

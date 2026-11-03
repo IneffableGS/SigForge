@@ -203,9 +203,8 @@ def build_market_context(
             raise StrategyDecisionCoordinatorError(
                 "ENGINE_MARKET_REGIME_UNDETERMINED"
             )
-        from sigforge.layer2_forecast.regime_engine_v2 import (
-            detect_regime_with_probability,
-        )
+        from sigforge.layer2_forecast.regime_engine_v3 import detect_regime_with_probability
+
         regime_value = detect_regime_with_probability(snapshot).dominant
     funding = getattr(snapshot, "funding_rate", None)
     return MarketContext(

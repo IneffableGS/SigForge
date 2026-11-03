@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
-from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
 from sigforge.layer4_decision.fusion import fuse_decision
 from sigforge.layer4_decision.schema import (
@@ -95,12 +94,6 @@ def test_fusion_ignores_stale_event_risk_regime() -> None:
         event_shock=None,
     )
     assert v.action == "open_long"
-
-
-def test_legacy_regime_engine_v2_marked_deprecated() -> None:
-    doc = RegimeEngineV2.__doc__ or ""
-    assert "deprecated" in doc.lower()
-    assert "RegimeEngineV3" in doc
 
 
 def pytest_approx(value):

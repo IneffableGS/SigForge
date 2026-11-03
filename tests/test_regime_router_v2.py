@@ -77,8 +77,6 @@ def test_router_probabilities_with_availability_filter():
 
 def test_route_with_probabilities():
     '''Test new route_with_probabilities method.'''
-    from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
-    
     # Create test snapshot
     bars = [
         OHLCVBar(timestamp=0, open=100, high=105, low=95, close=102, volume=1000),

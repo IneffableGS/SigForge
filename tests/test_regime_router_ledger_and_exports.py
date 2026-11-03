@@ -10,7 +10,7 @@ from sigforge.layer2_forecast.engine import ForecastEngine
 from sigforge.layer2_forecast.models.heuristic import HeuristicForecastModel
 from sigforge.layer2_forecast.models.event_market import EventMarketModel
 from sigforge.layer2_forecast.regime_router import RegimeRouter
-from sigforge.layer2_forecast.regime_engine_v2 import detect_regime
+from sigforge.layer2_forecast.regime_engine_v3 import detect_regime
 from sigforge.layer2_forecast.walkforward import ForecastWalkForward
 from sigforge.layer3_scenario.engine import ScenarioEngine
 from sigforge.layer7_evolution.ledger import EvaluationLedger

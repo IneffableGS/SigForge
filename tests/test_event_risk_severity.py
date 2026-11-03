@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from sigforge.layer1_data.models import MarketSnapshot, NewsItem, OHLCVBar
 from sigforge.intelligence.news_features import extract_news_event_features
-from sigforge.layer2_forecast.regime_engine_v2 import RegimeEngineV2
+from sigforge.layer2_forecast.event_shock import EventShockConfig, evaluate_event_shock
 
 
 def _news(
@@ -46,14 +46,15 @@ def _snapshot(news: list[NewsItem] | None, metadata: dict | None = None) -> Mark
     )
 
 
-def _regime(news: list[NewsItem] | None, metadata: dict | None = None) -> str:
+def _event_tier(news: list[NewsItem] | None, metadata: dict | None = None) -> str:
+    """Production event-risk path: NewsIntelligence -> EventShockVerdict tier (live)."""
     snap = _snapshot(news, metadata)
     from sigforge.intelligence.news_intelligence import NewsIntelligence
     import asyncio
 
     result = asyncio.run(NewsIntelligence(llm_enabled=False).enrich(snap))
     snap.metadata["news_intelligence"]["news_available"] = result.news_available
-    return RegimeEngineV2().assess(snap).dominant_regime
+    return evaluate_event_shock(snap, config=EventShockConfig(), live=True).tier
 
 
 def test_ordinary_news_does_not_trigger_event_risk() -> None:
@@ -62,7 +63,7 @@ def test_ordinary_news_does_not_trigger_event_risk() -> None:
     feats = extract_news_event_features(_snapshot(items))
     assert feats.headline_count == 10
     assert feats.urgency < 0.5
-    assert _regime(items) != "event_risk"
+    assert _event_tier(items) == "none"
 
 
 def test_few_high_severity_keywords_trigger_event_risk() -> None:
@@ -70,7 +71,7 @@ def test_few_high_severity_keywords_trigger_event_risk() -> None:
     items = _news(["Bitcoin crash", "exchange hack liquidations"])
     feats = extract_news_event_features(_snapshot(items))
     assert feats.urgency >= 0.8
-    assert _regime(items) == "event_risk"
+    assert _event_tier(items) != "none"
 
 
 def test_impact_hint_high_triggers_event_risk() -> None:
@@ -82,7 +83,7 @@ def test_impact_hint_high_triggers_event_risk() -> None:
     )
     feats = extract_news_event_features(_snapshot(items))
     assert feats.urgency >= 0.9
-    assert _regime(items) == "event_risk"
+    assert _event_tier(items) != "none"
 
 
 def test_duplicate_headlines_deduplicated() -> None:
@@ -94,7 +95,7 @@ def test_duplicate_headlines_deduplicated() -> None:
 
 def test_news_unavailable_fails_closed() -> None:
     """F: missing news must not silently clear event risk (fail-closed)."""
-    assert _regime([]) == "event_risk"
+    assert _event_tier([]) != "none"
 
 
 def test_llm_urgency_is_consumed() -> None:
@@ -104,7 +105,7 @@ def test_llm_urgency_is_consumed() -> None:
         _snapshot(items, metadata={"llm_news_urgency": 0.9})
     )
     assert feats.urgency >= 0.8
-    assert _regime(items, metadata={"llm_news_urgency": 0.9}) == "event_risk"
+    assert _event_tier(items, metadata={"llm_news_urgency": 0.9}) != "none"
 
 
 def test_newsitem_severity_fields_preserved() -> None:

@@ -352,6 +352,8 @@ class ForecastSettings(BaseModel):
     regime_router_enabled: bool = True
     event_market_enabled: bool = True
     regime_v2_enabled: bool = False
+    # DEPRECATED: sentiment slope of the removed RegimeEngineV2 (the state-only
+    # RegimeEngineV3 has no sentiment term). No runtime consumer; kept for config back-compat.
     regime_k1: float = 0.12
     regime_k2: float = 200.0
     regime_k3: float = 350.0
