@@ -16,9 +16,12 @@ $Launcher = Join-Path $RepoRoot "scripts\ops\vol_paper_advance_hidden.ps1"
 $Start = Get-Date "2026-11-24T10:30:00"
 $End = (Get-Date "2027-02-28T23:59:59").ToString("s")
 
+# conhost --headless gives powershell.exe no visible console (a scheduled powershell.exe
+# flashes a window every run even with -WindowStyle Hidden). powershell.exe must stay the
+# first argument after --headless: without it conhost has nothing to start (0x80070002).
 $Action = New-ScheduledTaskAction `
-    -Execute "powershell.exe" `
-    -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $Launcher) `
+    -Execute "conhost.exe" `
+    -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}"' -f $Launcher) `
     -WorkingDirectory $RepoRoot
 $Trigger = New-ScheduledTaskTrigger -Daily -At $Start
 $Trigger.EndBoundary = $End
