@@ -168,7 +168,7 @@
 | `POST /api/governance/revoke-d7` | `POST /api/governance/production-execution-authorization/revoke` |
 | `POST /api/governance/evaluate-d8` | `POST /api/governance/production-execution-eligibility/evaluate` |
 
-**移除条件**：`origin/master` 前端不再调用旧路径后，在同一提交中删除别名装饰器、本表和对应测试行。
+**移除条件**：`origin/master` 前端不再调用旧路径后，在同一提交中删除别名装饰器、本表和对应测试行。2026-11-03 核对：`origin/master`（`82826a72`）仍有 50 余处调用旧路径，读取 `c07_passed` / `c08_passed`，尚无语义字段的读取，条件未满足。
 
 **响应字段别名**：语义字段与 master 契约字段同值并存，前端优先读语义字段。
 
@@ -215,4 +215,4 @@
 | 9 | `cli/alpha.py`、`regime_label.py` 中的 `D7` / `L6` | 指 ADR-0510 内部条目，不是生产执行授权或记忆层 | 改写时写成 "ADR-0510 D7" 以消除歧义 |
 | 10 | `docs/governance/*`、`docs/adr/*`、`docs/hardening/*` 等以代号行文 | 历史记录 / 证据，按规定不改 | 不改 |
 | 11 | `/api/data-layers`、hash 路由 `#data-layers` | 显示名已改为"市场数据总览" | 收益低，暂不改 |
-| 12 | `scripts/research/rg05_v2_execute.py`、部分 `docs/ops/*.md` 非 UTF-8 编码 | `HEAD` 上即无法编译 / 显示乱码，与命名无关 | 单独修复编码 |
+| 12 | `scripts/research/rg05_v2_execute.py` 无法编译 | 不是编码问题（文件是合法 UTF-8；`docs/ops/*.md` 也都是 UTF-8，之前看到的乱码来自控制台）。第 162 行有语法错误并引用未定义的 `close_index`。`docs/research/rg-05/2026-09-18-rg05-v2-sequential-research-results.md` §9.1 把它记录为授权前遗留、从未执行、违反冻结成本 / 采样合同的废弃脚本，已由 `rg05_v2_research.py` 取代；OI-05 决定不改动它，只列入 ruff `extend-exclude` | 不修。修好语法会让违约脚本变得可运行，也会改动证据所描述的原始产物 |
