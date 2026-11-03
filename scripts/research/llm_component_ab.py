@@ -14,6 +14,11 @@ once the horizon has passed:
   ``recorded_at + horizon_hours`` and score each variant's direction
   (bullish +1 / bearish -1 / neutral 0) against the realized return; paired
   rows (same symbol and batch) are compared with an exact McNemar test.
+  Each variant's *action* is scored too: open_long / open_short earn the
+  signed return minus the conservative round-trip cost, anything else (hold,
+  ...) earns 0, and the per-pair net differences get an exact sign test. The
+  deep profile mostly keeps the direction and changes the action (open -> hold),
+  which the direction score alone cannot see.
 
 Each deep run costs its LLM calls; schedule it deliberately.
 
@@ -34,6 +39,7 @@ from pathlib import Path
 RECORDS = Path("data/research/llm_ab/records.jsonl")
 FAST = "analyze_fast"
 _DIRECTION = {"bullish": 1, "bearish": -1, "neutral": 0}
+_POSITION = {"open_long": 1, "open_short": -1}  # every other action opens nothing
 
 
 async def _record(symbols: list[str], deep_profile: str, horizon_hours: int) -> list[dict]:
@@ -103,6 +109,9 @@ def _mcnemar_p(b: int, c: int) -> float | None:
 
 def _evaluate(out: Path) -> dict:
     rows = [json.loads(line) for line in RECORDS.read_text(encoding="utf-8").splitlines() if line.strip()]
+    from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS
+
+    cost = PRODUCTION_CONSERVATIVE_TCA_BPS / 1e4  # all-in round trip per opened position
     now = datetime.now(timezone.utc)
     scored = []
     for row in rows:
@@ -114,9 +123,12 @@ def _evaluate(out: Path) -> dict:
             continue
         realized = later / row["price"] - 1
         sign = _DIRECTION.get(row["bias"] or "", 0)
+        position = _POSITION.get(row.get("action") or "", 0)
         scored.append({**row, "realized_return": realized,
                        "correct": None if sign == 0 else (sign * realized > 0),
-                       "signed_return": sign * realized})
+                       "signed_return": sign * realized,
+                       "net_return": position * realized - (cost if position else 0.0),
+                       "trades": position != 0})
     by_profile: dict[str, dict] = {}
     for profile in sorted({r["profile"] for r in scored}):
         mine = [r for r in scored if r["profile"] == profile]
@@ -126,14 +138,24 @@ def _evaluate(out: Path) -> dict:
             "directional": len(directional),
             "hit_rate": (sum(r["correct"] for r in directional) / len(directional)) if directional else None,
             "mean_signed_return": (sum(r["signed_return"] for r in mine) / len(mine)) if mine else None,
+            "positions_opened": sum(r["trades"] for r in mine),
+            "mean_net_return_after_cost": (sum(r["net_return"] for r in mine) / len(mine)) if mine else None,
         }
     pairs: dict[tuple, dict] = {}
     for r in scored:
         pairs.setdefault((r["batch"], r["symbol"]), {})[r["profile"]] = r
     b = c = 0  # b: only fast right, c: only deep right
+    deep_better = fast_better = ties = 0
+    diffs: list[float] = []
     for pair in pairs.values():
         fast = pair.get(FAST)
         deep = next((v for k, v in pair.items() if k != FAST), None)
+        if fast and deep:
+            diff = deep["net_return"] - fast["net_return"]
+            diffs.append(diff)
+            deep_better += diff > 0
+            fast_better += diff < 0
+            ties += diff == 0
         if not fast or not deep or fast["correct"] is None or deep["correct"] is None:
             continue
         b += fast["correct"] and not deep["correct"]
@@ -144,6 +166,12 @@ def _evaluate(out: Path) -> dict:
         "scored": len(scored),
         "by_profile": by_profile,
         "paired_mcnemar": {"only_fast_correct": b, "only_deep_correct": c, "p_two_sided": _mcnemar_p(b, c)},
+        "paired_action_net": {
+            "pairs": len(diffs), "deep_better": deep_better, "fast_better": fast_better, "ties": ties,
+            "mean_diff_bps": (sum(diffs) / len(diffs) * 1e4) if diffs else None,
+            "p_two_sided_sign_test": _mcnemar_p(fast_better, deep_better),
+            "cost_bps_per_opened_position": PRODUCTION_CONSERVATIVE_TCA_BPS,
+        },
         "note": "Prospective, same-moment comparison; small samples decide nothing.",
     }
     out.parent.mkdir(parents=True, exist_ok=True)

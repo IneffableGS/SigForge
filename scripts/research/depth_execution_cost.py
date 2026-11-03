@@ -17,7 +17,9 @@ mid, 5-minute samples):
 * buys use the ask side (positive percentages), sells the bid side.
 
 Round trip = buy + sell of the same notional, compared with
-2 x PRODUCTION_CONSERVATIVE_TCA_BPS. Assumptions (not verified here): the
+PRODUCTION_CONSERVATIVE_TCA_BPS, which is already an all-in round-trip cost
+(application.cost_semantics: 10 fee + 1.5 spread + 3 slippage + 1.5 funding +
+0.5 impact + 0.5 precision). Assumptions (not verified here): the
 published percentages are relative to the mid, depth is consumed instantly,
 no resilience or queue effects; fees at the configured taker rate.
 
@@ -121,7 +123,7 @@ def main() -> int:
     with sqlite3.connect(f"file:{args.vision_db.as_posix()}?mode=ro", uri=True) as conn:
         symbols = [r[0] for r in conn.execute("SELECT DISTINCT symbol FROM book_depth_5m ORDER BY symbol")]
     report = {"generated_at_utc": datetime.now(timezone.utc).isoformat(), "governed": False,
-              "assumption_round_trip_bps": 2 * PRODUCTION_CONSERVATIVE_TCA_BPS, "taker_bps": args.taker_bps,
+              "assumption_round_trip_bps": PRODUCTION_CONSERVATIVE_TCA_BPS, "taker_bps": args.taker_bps,
               "symbols": {}}
     for symbol in symbols:
         hs = half_spread_bps(args.stream_db, symbol)
