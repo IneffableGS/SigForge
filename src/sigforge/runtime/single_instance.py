@@ -8,7 +8,8 @@ SQLite databases, heartbeat and audit files).
 Safety properties (Production Hardening P1-2):
   * refusal is fail-closed: an unparsable lock is NOT silently broken;
   * a lock held by a live PID is never broken;
-  * stale locks (dead PID) are replaced atomically;
+  * stale locks (dead PID, or a PID reused by a process created after the
+    lock was written) are replaced atomically;
   * concurrent acquisition races converge to exactly one winner.
 
 The lock is observability/orchestration state only: it never gates, blocks or
@@ -28,6 +29,8 @@ from typing import Any
 LOCK_FILE_NAME = ".sigforge_runtime.lock"
 _UNPARSEABLE_STALE_AFTER_SEC = 60
 _HEARTBEAT_MAX_AGE_SEC = 60
+# Clock / serialization slack when comparing process creation to the lock write.
+_PID_REUSE_TOLERANCE_SEC = 5
 
 
 def _now_iso() -> str:
@@ -52,6 +55,28 @@ def _pid_alive(pid: int) -> bool:
             return True
         except OSError:
             return False
+
+
+def _pid_reused_since(pid: int, started_at: Any) -> bool:
+    """True when ``pid`` is now a process created after the lock was written.
+
+    The lock is written after its owner process starts, so a live process whose
+    creation time is later than the lock's ``started_at`` cannot be the owner:
+    the owner died without releasing and the OS reused its PID (e.g. after a
+    reboot). Any probe failure returns False (keep the lock: fail-closed).
+    """
+    if not isinstance(started_at, str):
+        return False
+    try:
+        import psutil  # type: ignore
+
+        created = datetime.fromtimestamp(psutil.Process(pid).create_time(), tz=timezone.utc)
+        locked = datetime.fromisoformat(started_at)
+        if locked.tzinfo is None:
+            locked = locked.replace(tzinfo=timezone.utc)
+    except Exception:  # noqa: BLE001 - missing psutil / AccessDenied / bad timestamp
+        return False
+    return (created - locked).total_seconds() > _PID_REUSE_TOLERANCE_SEC
 
 
 def read_lock(data_dir: str | Path) -> dict[str, Any] | None:
@@ -112,7 +137,7 @@ class SingleInstanceLock:
         return True
 
     def _is_stale(self, payload: dict[str, Any] | None) -> bool:
-        """A lock is stale only when its owner PID is provably dead."""
+        """A lock is stale only when its owner PID is provably dead or reused."""
 
         if payload is None:
             # Unparsable / empty lock: fail-closed unless it is old enough that
@@ -125,7 +150,7 @@ class SingleInstanceLock:
         pid = payload.get("pid")
         if not isinstance(pid, int) or pid <= 0:
             return True
-        return not _pid_alive(pid)
+        return not _pid_alive(pid) or _pid_reused_since(pid, payload.get("started_at"))
 
     def _heartbeat_owner_pid(self) -> int | None:
         """PID of a live process whose heartbeat file claims the data dir.

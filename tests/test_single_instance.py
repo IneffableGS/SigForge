@@ -80,6 +80,67 @@ def test_stale_lock_with_dead_pid_is_replaced(tmp_path) -> None:
     lock.release()
 
 
+def _live_unrelated_process() -> subprocess.Popen:
+    """A live process that is NOT the lock owner (stands in for a reused PID)."""
+
+    return subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(60)"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+
+
+def test_lock_with_reused_pid_is_replaced(tmp_path) -> None:
+    """The owner died without releasing; after a reboot its PID now belongs to an
+    unrelated process created long after the lock was written -> stale."""
+    pytest.importorskip("psutil")
+    other = _live_unrelated_process()
+    try:
+        (tmp_path / ".sigforge_runtime.lock").write_text(
+            json.dumps(
+                {
+                    "pid": other.pid,
+                    "instance_id": "crashed-owner",
+                    "runtime": "serve-trading:demo",
+                    "started_at": "2026-10-31T15:56:25+00:00",
+                }
+            ),
+            encoding="utf-8",
+        )
+        lock = SingleInstanceLock(tmp_path, runtime="serve-trading:demo")
+        assert lock.acquire() is True
+        assert read_lock(tmp_path)["instance_id"] == lock.instance_id
+        lock.release()
+    finally:
+        other.kill()
+        other.wait(timeout=30)
+
+
+def test_lock_held_by_live_owner_started_before_lock_is_kept(tmp_path) -> None:
+    """A live PID whose process predates the lock write is the genuine owner."""
+    pytest.importorskip("psutil")
+    other = _live_unrelated_process()
+    try:
+        time.sleep(0.5)
+        (tmp_path / ".sigforge_runtime.lock").write_text(
+            json.dumps(
+                {
+                    "pid": other.pid,
+                    "instance_id": "live-owner",
+                    "runtime": "serve-trading:demo",
+                    "started_at": datetime.now(timezone.utc).isoformat(),
+                }
+            ),
+            encoding="utf-8",
+        )
+        lock = SingleInstanceLock(tmp_path, runtime="serve-trading:demo")
+        assert lock.acquire() is False
+        assert read_lock(tmp_path)["instance_id"] == "live-owner"
+    finally:
+        other.kill()
+        other.wait(timeout=30)
+
+
 def test_different_data_dirs_are_independent(tmp_path) -> None:
     a = tmp_path / "a"
     b = tmp_path / "b"
