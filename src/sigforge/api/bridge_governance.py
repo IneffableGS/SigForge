@@ -166,8 +166,6 @@ async def bridge_governance_status(request: Request) -> dict[str, Any]:
         "attempt_ledger": attempts,
         "active_authorizations_count": sum(1 for a in authorizations if a.get("state") == "VALID"),
         "production_eligibility_status": eligibility_status,
-        # master contract alias of production_eligibility_status (kept until origin/master switches)
-        "d8_status": eligibility_status,
         "source": source,
         "authorizations_source": "production-execution-authorization-store",
         "attempt_ledger_source": "production-execution-attempt-ledger",

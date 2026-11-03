@@ -88,7 +88,7 @@ export interface C07ValidationResult {
 export interface C08ValidationResult {
   gate_id: 'C08_EXECUTION_ADMISSION';
   passed: boolean;
-  d8_result: EligibilityEvaluationResult;
+  eligibility_result: EligibilityEvaluationResult;
   reasons: string[];
   timestamp_utc: string;
 }

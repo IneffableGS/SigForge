@@ -23,10 +23,8 @@ Safety properties:
 * No fabricated economics: the chain has no exit leg, slippage model or fee
   model, so ``economic_sample``/``research_intent``/PnL/slippage are ``null``.
   The chain does not evaluate the production authorization or the intent /
-  execution admission gates, so those gate flags are ``null``. They are
-  emitted twice: semantic names (``intent_gate_passed`` /
-  ``execution_authority_passed``) and the master contract names
-  (``c07_passed`` / ``c08_passed``, kept until origin/master switches)
+  execution admission gates, so those gate flags (``intent_gate_passed`` /
+  ``execution_authority_passed``) are ``null``
   and no authorization is consumed.
 """
 
@@ -100,14 +98,11 @@ def _side(raw: Any) -> str | None:
     return None
 
 
-# Gate flags the engineering chain never evaluates: semantic names first, then the
-# master contract aliases (c07 = canonical trade-intent gate, c08 = production
-# execution authority; see docs/architecture/naming-conventions.md §3.3).
+# Gate flags the engineering chain never evaluates (canonical trade-intent gate,
+# production execution authority; docs/architecture/naming-conventions.md §3.3).
 _UNEVALUATED_GATE_FLAGS: dict[str, None] = {
     "intent_gate_passed": None,
     "execution_authority_passed": None,
-    "c07_passed": None,
-    "c08_passed": None,
 }
 
 
@@ -544,7 +539,6 @@ def _read_records(app: Any, limit: int) -> list[dict[str, Any]]:
 
 
 @router.get("/simulation/wal-records")
-@router.get("/simulation/p2/wal-records", include_in_schema=False)  # legacy alias
 async def bridge_simulation_wal_records(request: Request, limit: int = 100) -> Any:
     limit = max(1, min(int(limit), 1000))
     try:
@@ -583,7 +577,6 @@ def _ledger_state(app: Any) -> dict[str, Any]:
 
 
 @router.get("/simulation/ledger-state")
-@router.get("/simulation/p2/ledger-state", include_in_schema=False)  # legacy alias
 async def bridge_simulation_ledger_state(request: Request) -> Any:
     try:
         state = await asyncio.to_thread(_ledger_state, request.app.state.sf)

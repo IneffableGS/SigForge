@@ -106,7 +106,6 @@ def _live_alpha_pairs(sf: Any, window_days: int) -> list[tuple[str, str]]:
 
 
 @router.get("/lifecycle/decay")
-@router.get("/lifecycle/p3/decay", include_in_schema=False)  # legacy alias
 async def bridge_lifecycle_decay(request: Request, symbol: str | None = None, regime: str = "") -> dict[str, Any]:
     sf = request.app.state.sf
     target = symbol or DEFAULT_SYMBOL
@@ -144,7 +143,6 @@ async def bridge_lifecycle_decay(request: Request, symbol: str | None = None, re
 
 
 @router.post("/lifecycle/decay-record")
-@router.post("/lifecycle/p3/decay-record", include_in_schema=False)  # legacy alias
 async def bridge_lifecycle_decay_record_not_wired() -> dict[str, Any]:
     raise HTTPException(
         status_code=501,
@@ -181,7 +179,6 @@ def _model_lifecycle(data_dir: Path) -> list[dict[str, Any]] | None:
 
 
 @router.get("/lifecycle/drift")
-@router.get("/lifecycle/p3/drift", include_in_schema=False)  # legacy alias
 async def bridge_lifecycle_drift(request: Request) -> dict[str, Any]:
     data_dir = getattr(request.app.state.sf, "data_dir", None)
     try:
@@ -227,7 +224,6 @@ def knowledge_entry(memory: Any) -> dict[str, Any]:
 
 
 @router.get("/lifecycle/knowledge-base")
-@router.get("/lifecycle/p3/knowledge-base", include_in_schema=False)  # legacy alias
 async def bridge_lifecycle_knowledge_base(request: Request) -> dict[str, Any]:
     from sigforge.api.bridge_research import hypothesis_registry_view
 
@@ -291,7 +287,6 @@ def recommendation_item(draft: Any) -> dict[str, Any]:
 
 
 @router.get("/lifecycle/recommendations")
-@router.get("/lifecycle/p3/recommendations", include_in_schema=False)  # legacy alias
 async def bridge_lifecycle_recommendations(request: Request) -> dict[str, Any]:
     from sigforge.layer7_evolution.alpha.research_directive import ALL_LINEAGE_BASES
 
@@ -320,7 +315,6 @@ async def bridge_lifecycle_recommendations(request: Request) -> dict[str, Any]:
 
 
 @router.post("/lifecycle/recommendations/approve")
-@router.post("/lifecycle/p3/recommendations/approve", include_in_schema=False)  # legacy alias
 async def bridge_lifecycle_recommendation_approve_not_wired() -> dict[str, Any]:
     raise HTTPException(
         status_code=501,
