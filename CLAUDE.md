@@ -63,6 +63,8 @@ cd frontend && npm run build                        # tsc --noEmit + vite build
 cd frontend && npm test                             # vitest 单测
 ```
 
+本机是 Windows ARM64：`.venv-arm64` 里装不上 `chromadb` / `pyarrow`（没有 ARM64 wheel），相关测试用 `pytest.importorskip` 显式跳过；完整基线用 x64 的 `.venv`（`.venv\Scripts\python.exe -m pytest ...`，后端服务也跑在它上面），CI 也会全部执行。
+
 全量测试应当全绿。依赖本地 git-ignored 运行数据（`data/`、`data_runs/` 下的研究产物、universe 合同）的测试用 `tests/conftest.py` 的 `requires_local_data(...)` 标注，缺数据时显式 skip 并写明缺哪个路径；访问 `api.binance.com` 的测试加 `@pytest.mark.network`，设置了 `CI` 环境变量时跳过（CI 机房会被 Binance 451），本机照常运行、网络抖动时可能失败。xdist 下偶发的 worker crash 要串行复跑确认后再判定为回归。测试里不要读取真实 `.env`、当前日期或实时增长的本地库：注入 tmp 路径、`dotenv_path`、固定时钟。
 
 ## 约定

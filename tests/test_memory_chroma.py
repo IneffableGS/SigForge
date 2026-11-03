@@ -1,9 +1,11 @@
 import pytest
 
-from sigforge.layer6_memory.chroma_store import ChromaMemoryStore
-from sigforge.layer6_memory.embedding import FakeEmbeddingClient
-from sigforge.layer6_memory.rag import format_rag_context, retrieve_context
-from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+pytest.importorskip("chromadb", reason="chromadb has no Windows ARM64 wheels; runs in the x64 .venv and in CI")
+
+from sigforge.layer6_memory.chroma_store import ChromaMemoryStore  # noqa: E402
+from sigforge.layer6_memory.embedding import FakeEmbeddingClient  # noqa: E402
+from sigforge.layer6_memory.rag import format_rag_context, retrieve_context  # noqa: E402
+from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind  # noqa: E402
 
 
 @pytest.mark.asyncio
