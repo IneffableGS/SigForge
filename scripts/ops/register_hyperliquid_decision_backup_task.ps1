@@ -11,9 +11,12 @@ $TaskName = "SigForge-Hyperliquid-Decision-Backup"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $Launcher = Join-Path $RepoRoot "scripts\ops\snapshot_hyperliquid_positioning_hidden.ps1"
 
+# conhost --headless gives powershell.exe no visible console (a scheduled powershell.exe
+# flashes a window every run even with -WindowStyle Hidden). powershell.exe must stay the
+# first argument after --headless: without it conhost has nothing to start (0x80070002).
 $Action = New-ScheduledTaskAction `
-    -Execute "powershell.exe" `
-    -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" --decision-backup' -f $Launcher) `
+    -Execute "conhost.exe" `
+    -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" --decision-backup' -f $Launcher) `
     -WorkingDirectory $RepoRoot
 
 # 00:50 UTC expressed in the host's local time zone
