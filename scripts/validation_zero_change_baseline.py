@@ -10,7 +10,7 @@ hash(hypothesis_id) which is randomized per Python process, so the baseline
 must NOT reuse that. Window returns reuse a2_exit_gate.RETURNS (module constant).
 
 Usage:
-    python scripts/b1_p0_baseline.py [--data-dir data/b1_p0_baseline]
+    python scripts/validation_zero_change_baseline.py [--data-dir data/validation_zero_change_baseline]
                                      [--out docs/audit/parity_baseline/b1_validation_baseline.json]
                                      [--report docs/audit/b1_validation_parity_baseline.md]
 """
@@ -149,7 +149,7 @@ def draft_store_behavior(tmp: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="B1 P0 validation baseline snapshot")
-    parser.add_argument("--data-dir", default="data/b1_p0_baseline")
+    parser.add_argument("--data-dir", default="data/validation_zero_change_baseline")
     parser.add_argument("--out", default="docs/audit/parity_baseline/b1_validation_baseline.json")
     parser.add_argument("--report", default="docs/audit/b1_validation_parity_baseline.md")
     args = parser.parse_args()

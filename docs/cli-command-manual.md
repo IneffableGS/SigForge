@@ -1143,9 +1143,9 @@ sf admin santiment-sync [--slug bitcoin] [--json]
 
 | 命令 | 完整调用 | 功能 | Windows | Unix |
 |------|----------|------|---------|------|
-| status | `sf status` | Gate/bridge/进度检查清单 | `scripts/sf.ps1` → `p0_status.ps1` | fill-ingest + alpha-report 或 ps1 |
+| status | `sf status` | Gate/bridge/进度检查清单 | `scripts/sf.ps1` → `testnet_stack_status.ps1` | fill-ingest + alpha-report 或 ps1 |
 | serve | `sf serve [...]` | 启 Web UI | ps1 / 透传 | 透传 `sf serve` |
-| start | `sf start` | serve + FT testnet | `p0_start.ps1` | 打印提示 exit 1 |
+| start | `sf start` | serve + FT testnet | `testnet_stack_start.ps1` | 打印提示 exit 1 |
 | stop | `sf stop` | 停 8000 + FT | ps1 | Windows-only 提示 |
 | ingest | `sf ingest` | fill-ingest | → `admin fill-ingest` | 同左 |
 | daily | `sf daily` | daily-alpha | → `admin daily-alpha` | 同左 |

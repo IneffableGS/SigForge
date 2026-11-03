@@ -1,5 +1,5 @@
-# P0: weekly execution + forecast sanity check
-# Usage: powershell -File scripts/p0_weekly_check.ps1
+# Weekly execution + forecast sanity check
+# Usage: powershell -File scripts/weekly_sanity_check.ps1
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..

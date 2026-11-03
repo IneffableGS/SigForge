@@ -1,5 +1,5 @@
 # Remove stale data/data/sigforge_signals.db (wrong path from pre-fix double prefix).
-# Usage: powershell -File scripts/p0_cleanup_wrong_bridge.ps1
+# Usage: powershell -File scripts/cleanup_wrong_signal_db_path.ps1
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
@@ -16,7 +16,7 @@ if (-not (Test-Path $wrong)) {
 if (Test-Path $correct) {
     Write-Host "Correct bridge exists: $correct"
 } else {
-    Write-Host "WARN: correct bridge missing — run p0_init.ps1 first" -ForegroundColor Yellow
+    Write-Host "WARN: correct bridge missing — run testnet_stack_init.ps1 first" -ForegroundColor Yellow
 }
 
 if (-not (Test-Path $bak)) {

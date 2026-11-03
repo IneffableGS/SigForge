@@ -1,6 +1,6 @@
 # Factor pipeline automation
 
-> **P0 优先：** testnet soak 阶段请先按 [p0-live-alpha-runbook.md](p0-live-alpha-runbook.md) 跑通 fill-ingest + alpha-report；全量 factor 流水线可在 P0 过关后再开（或仅保留 pipeline 第 5–6 步）。
+> **优先：** testnet soak 阶段请先按 [live-alpha-runbook.md](live-alpha-runbook.md) 跑通 fill-ingest + alpha-report；全量 factor 流水线可在 P0 过关后再开（或仅保留 pipeline 第 5–6 步）。
 
 Run the daily pipeline from repo root:
 

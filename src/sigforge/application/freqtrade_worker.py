@@ -242,7 +242,7 @@ def build_freqtrade_trade_command(
     if testnet:
         return [
             sys.executable,
-            str(Path("scripts/p0_ft_trade.py")),
+            str(Path("scripts/freqtrade_testnet_trade.py")),
             "trade",
             "--userdir",
             "freqtrade/user_data",

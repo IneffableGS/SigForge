@@ -15,7 +15,7 @@ hypotheses, same assembly family as the unit fixtures):
   9. Full A2 + B1 exit gates still green (P0 baseline precondition).
 
 Usage:
-    python scripts/b2_exit_gate.py [--data-dir data/b2_exit_gate]
+    python scripts/knowledge_graph_exit_gate.py [--data-dir data/knowledge_graph_exit_gate]
 
 Exit code 0 when all checks pass, 1 otherwise.
 """
@@ -354,13 +354,13 @@ def _run_pytest(files: list[str]) -> dict:
 def check_a2_b1_gates(data_dir: Path) -> dict:
     """P0 baseline precondition: full A2 and B1 exit gates still green.
 
-    Mirrors b1_exit_gate.check_validation_zero_change: the standalone gate
+    Mirrors research_generator_exit_gate.check_validation_zero_change: the standalone gate
     scripts are the authoritative regression surface, not just the M1 files.
     """
     results = {}
     for name, script, sub in (
         ("a2_exit_gate", "a2_exit_gate.py", "a2_regression"),
-        ("b1_exit_gate", "b1_exit_gate.py", "b1_regression"),
+        ("research_generator_exit_gate", "research_generator_exit_gate.py", "b1_regression"),
     ):
         proc = subprocess.run(
             [sys.executable, str(REPO_ROOT / "scripts" / script), "--data-dir", str(data_dir / sub)],
@@ -373,7 +373,7 @@ def check_a2_b1_gates(data_dir: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="B2 exit-gate runner (ADR-0502)")
-    parser.add_argument("--data-dir", default="data/b2_exit_gate")
+    parser.add_argument("--data-dir", default="data/knowledge_graph_exit_gate")
     parser.add_argument("--skip-pytest", action="store_true",
                         help="skip subprocess pytest checks (M1 / B2 targeted)")
     args = parser.parse_args()

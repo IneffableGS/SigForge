@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# P0: daily alpha-report + JSON snapshot + Feishu
+# Daily alpha-report + JSON snapshot + Feishu
 set -euo pipefail
 cd "$(dirname "$0")/.."
 stamp="$(date +%Y-%m-%d)"

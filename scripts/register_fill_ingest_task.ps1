@@ -1,8 +1,8 @@
-﻿# Idempotent: register SigForge-P0-FillIngest (every 10 minutes)
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/p0_register_cron_fill_ingest.ps1
+﻿# Idempotent: register SigForge-FillIngest (every 10 minutes)
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/register_fill_ingest_task.ps1
 
 $ErrorActionPreference = "Stop"
-$TaskName = "SigForge-P0-FillIngest"
+$TaskName = "SigForge-FillIngest"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 & "$PSScriptRoot\_ensure_pythonw_path.ps1" | Out-Null
 $LaunchVbs = Join-Path $PSScriptRoot "_sigforge_launch.vbs"

@@ -1,15 +1,15 @@
-# P0 gap checklist — run from repo root
-# Full daily gate checklist: docs/ops/p0-daily-gate-checklist.md
-# Automated: powershell -File scripts/p0_daily_check.ps1
+# Testnet stack gap checklist — run from repo root
+# Full daily gate checklist: docs/ops/daily-gate-checklist.md
+# Automated: powershell -File scripts/daily_gate_check.ps1
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..
 
-Write-Host "=== P0 Status ===" -ForegroundColor Cyan
+Write-Host "=== Testnet Stack Status ===" -ForegroundColor Cyan
 
 Write-Host "`n[0] FT instance + wrong bridge"
-powershell -File "$PSScriptRoot\p0_ensure_single_ft.ps1" 2>&1 | ForEach-Object { Write-Host "  $_" }
+powershell -File "$PSScriptRoot\freqtrade_ensure_single.ps1" 2>&1 | ForEach-Object { Write-Host "  $_" }
 if (Test-Path "data/data/sigforge_signals.db") {
-    Write-Host "  WARN: stale wrong-path bridge data/data/sigforge_signals.db — run p0_cleanup_wrong_bridge.ps1" -ForegroundColor Yellow
+    Write-Host "  WARN: stale wrong-path bridge data/data/sigforge_signals.db — run cleanup_wrong_signal_db_path.ps1" -ForegroundColor Yellow
 }
 
 Write-Host "`n[1] Bridge health"
@@ -40,5 +40,5 @@ try {
 Write-Host "`n[4] Next steps if gate_ready=false:"
 Write-Host "  - Terminal A: sf serve"
 Write-Host "  - Terminal B: sf admin freqtrade-start --testnet  (run printed command)"
-Write-Host "  - Task Scheduler: scripts/p0_cron_fill_ingest.ps1 every 10 min"
+Write-Host "  - Task Scheduler: scripts/fill_ingest_job.ps1 every 10 min"
 Write-Host "  - Generate trades: sf trade BTC/USDT --confirm (when signal passes gate)"

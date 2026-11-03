@@ -16,7 +16,7 @@ Phase 3.2; Issue Breakdown E-1..E-4) through the real harness
   4. E-4 determinism: two fresh assemblies produce identical assertion dicts.
 
 Usage:
-    python scripts/ep1_production_wiring_exit_gate.py [--data-dir data/ep1_phase3_exit_gate]
+    python scripts/production_wiring_exit_gate.py [--data-dir data/ep1_phase3_exit_gate]
 
 Exit code 0 when all checks pass, 1 otherwise.
 """
@@ -272,14 +272,14 @@ def check_regression_gates(data_dir: Path) -> dict:
     results = {}
     for name, script in (
         ("a2_exit_gate", "a2_exit_gate.py"),
-        ("b1_exit_gate", "b1_exit_gate.py"),
-        ("b2_exit_gate", "b2_exit_gate.py"),
-        ("b3_exit_gate", "b3_exit_gate.py"),
-        ("b4_exit_gate", "b4_exit_gate.py"),
-        ("b5_exit_gate", "b5_exit_gate.py"),
+        ("research_generator_exit_gate", "research_generator_exit_gate.py"),
+        ("knowledge_graph_exit_gate", "knowledge_graph_exit_gate.py"),
+        ("automated_experimentation_exit_gate", "automated_experimentation_exit_gate.py"),
+        ("continuous_learning_exit_gate", "continuous_learning_exit_gate.py"),
+        ("outcome_wiring_exit_gate", "outcome_wiring_exit_gate.py"),
     ):
         cmd = [sys.executable, str(REPO_ROOT / "scripts" / script), "--data-dir", str(data_dir / name)]
-        if name in ("b2_exit_gate", "b3_exit_gate", "b4_exit_gate", "b5_exit_gate"):
+        if name in ("knowledge_graph_exit_gate", "automated_experimentation_exit_gate", "continuous_learning_exit_gate", "outcome_wiring_exit_gate"):
             cmd.append("--skip-pytest")
         proc = subprocess.run(cmd, capture_output=True, text=True, cwd=str(REPO_ROOT), timeout=1800)
         results[name] = {"rc": proc.returncode, "green": proc.returncode == 0}

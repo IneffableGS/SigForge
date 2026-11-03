@@ -1,8 +1,8 @@
-# Idempotent: register SigForge-P0-DailyAlpha (daily 08:00 local)
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/p0_register_cron_daily_alpha.ps1
+# Idempotent: register SigForge-DailyAlpha (daily 08:00 local)
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/register_daily_alpha_task.ps1
 
 $ErrorActionPreference = "Stop"
-$TaskName = "SigForge-P0-DailyAlpha"
+$TaskName = "SigForge-DailyAlpha"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 & "$PSScriptRoot\_ensure_pythonw_path.ps1" | Out-Null
 $LaunchVbs = Join-Path $PSScriptRoot "_sigforge_launch.vbs"

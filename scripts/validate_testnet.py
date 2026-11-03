@@ -2,9 +2,9 @@
 """Verify Binance USDT-M futures environment API keys (profile-driven).
 
 Usage:
-  python scripts/p0_validate_testnet.py --env demo
-  python scripts/p0_validate_testnet.py --env testnet  # DEPRECATED / fail-closed
-  python scripts/p0_validate_testnet.py --env mainnet (read-only balance)
+  python scripts/validate_testnet.py --env demo
+  python scripts/validate_testnet.py --env testnet  # DEPRECATED / fail-closed
+  python scripts/validate_testnet.py --env mainnet (read-only balance)
 
 Environment profile drives both credential source and endpoint; demo/testnet
 never fall back to BINANCE_API_KEY.

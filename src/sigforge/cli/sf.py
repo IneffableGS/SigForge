@@ -75,13 +75,13 @@ def _dispatch_op(op: str, rest: list[str]) -> int:
         return _run_ps1("sf.ps1", op, *rest)
 
     if op == "status":
-        return _run_ps1("p0_status.ps1") if (_repo_root() / "scripts/p0_status.ps1").exists() else _unix_status()
+        return _run_ps1("testnet_stack_status.ps1") if (_repo_root() / "scripts/testnet_stack_status.ps1").exists() else _unix_status()
     if op == "serve":
         from sigforge.cli.main import main as cli_main
 
         return cli_main(["serve", *rest])
     if op == "start":
-        print("sf start: use scripts/p0_start.ps1 on Windows, or run serve + freqtrade manually", file=sys.stderr)
+        print("sf start: use scripts/testnet_stack_start.ps1 on Windows, or run serve + freqtrade manually", file=sys.stderr)
         return 1
     if op == "stop":
         print("sf stop: Windows-only helper; stop serve/FT processes manually on Unix", file=sys.stderr)

@@ -1,5 +1,5 @@
-# P0 daily gate checklist — run from repo root
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/p0_daily_check.ps1
+# Daily gate checklist — run from repo root
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/daily_gate_check.ps1
 
 $ErrorActionPreference = "Continue"
 Set-Location $PSScriptRoot\..
@@ -23,11 +23,11 @@ function Add-Check($name, [bool]$pass, $detail) {
     Write-Host ("[{0}] {1} — {2}" -f $(if ($pass) { "PASS" } else { "FAIL" }), $name, $detail) -ForegroundColor $color
 }
 
-Write-Host "=== P0 Daily Check ($stamp) ===" -ForegroundColor Cyan
+Write-Host "=== Daily Gate Check ($stamp) ===" -ForegroundColor Cyan
 
 # A1 single FT
-& "$PSScriptRoot\p0_ensure_single_ft.ps1" 2>&1 | Out-Null
-Add-Check "A1_single_ft" ($LASTEXITCODE -eq 0) "p0_ensure_single_ft exit=$LASTEXITCODE"
+& "$PSScriptRoot\freqtrade_ensure_single.ps1" 2>&1 | Out-Null
+Add-Check "A1_single_ft" ($LASTEXITCODE -eq 0) "freqtrade_ensure_single exit=$LASTEXITCODE"
 
 # A2 heartbeat
 $hbOk = $false
@@ -74,7 +74,7 @@ Add-Check "A4_bridge" $bridgeOk ("wrong_db=$wrongDb; " + ($healthOut -replace "`
 # A5 cron fill-ingest
 $cronOk = $false
 $cronDetail = "task missing"
-$t = Get-ScheduledTask -TaskName "SigForge-P0-FillIngest" -ErrorAction SilentlyContinue
+$t = Get-ScheduledTask -TaskName "SigForge-FillIngest" -ErrorAction SilentlyContinue
 if ($t) {
     $cronOk = $t.State -in @("Ready", "Running")
     $cronDetail = "state=$($t.State)"
@@ -139,9 +139,9 @@ Write-Host ("Overall: {0}" -f $(if ($report.ok) { "OK (infra green; gate may sti
 
 if (-not $report.ok) {
     Write-Host "`nSuggested fixes:" -ForegroundColor Yellow
-    Write-Host "  powershell -File scripts/p0_ensure_single_ft.ps1 -Fix"
-    Write-Host "  powershell -File scripts/p0_cleanup_wrong_bridge.ps1"
-    Write-Host "  powershell -File scripts/p0_register_cron_fill_ingest.ps1"
+    Write-Host "  powershell -File scripts/freqtrade_ensure_single.ps1 -Fix"
+    Write-Host "  powershell -File scripts/cleanup_wrong_signal_db_path.ps1"
+    Write-Host "  powershell -File scripts/register_fill_ingest_task.ps1"
     Write-Host "  Early soak: set alpha.ops_gate.force_open=true only for intentional testnet/live opens"
     exit 1
 }

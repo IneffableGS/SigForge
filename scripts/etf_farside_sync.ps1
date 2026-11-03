@@ -1,5 +1,5 @@
-# P0: scrape Farside ETF tables → data/etf_flow/*.json (daily after US market close)
-# Usage: powershell -File scripts/p0_cron_etf_farside.ps1
+# Scrape Farside ETF tables → data/etf_flow/*.json (daily after US market close)
+# Usage: powershell -File scripts/etf_farside_sync.ps1
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..

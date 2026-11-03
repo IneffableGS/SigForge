@@ -1,7 +1,7 @@
-# Ensure exactly one Freqtrade testnet stack (p0_ft_trade.py).
+# Ensure exactly one Freqtrade testnet stack (freqtrade_testnet_trade.py).
 # Usage:
-#   powershell -File scripts/p0_ensure_single_ft.ps1          # report only
-#   powershell -File scripts/p0_ensure_single_ft.ps1 -Fix    # stop duplicates
+#   powershell -File scripts/freqtrade_ensure_single.ps1          # report only
+#   powershell -File scripts/freqtrade_ensure_single.ps1 -Fix    # stop duplicates
 
 param(
     [switch]$Fix
@@ -12,19 +12,19 @@ Set-Location $PSScriptRoot\..
 
 function Get-P0FtProcesses {
     Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -match 'p0_ft_trade\.py' -or ($_.CommandLine -match 'freqtrade' -and $_.CommandLine -notmatch 'p0_ft_trade') }
+        Where-Object { $_.CommandLine -match 'freqtrade_testnet_trade\.py' -or ($_.CommandLine -match 'freqtrade' -and $_.CommandLine -notmatch 'freqtrade_testnet_trade') }
 }
 
 function Get-StandaloneFreqtrade {
     Get-CimInstance Win32_Process -Filter "Name = 'freqtrade.exe'" -ErrorAction SilentlyContinue
 }
 
-$ftWrappers = @(Get-P0FtProcesses | Where-Object { $_.CommandLine -match 'p0_ft_trade\.py' })
+$ftWrappers = @(Get-P0FtProcesses | Where-Object { $_.CommandLine -match 'freqtrade_testnet_trade\.py' })
 $standalone = @(Get-StandaloneFreqtrade)
-$orphanFtPy = @(Get-P0FtProcesses | Where-Object { $_.CommandLine -match 'freqtrade' -and $_.CommandLine -notmatch 'p0_ft_trade' })
+$orphanFtPy = @(Get-P0FtProcesses | Where-Object { $_.CommandLine -match 'freqtrade' -and $_.CommandLine -notmatch 'freqtrade_testnet_trade' })
 
-Write-Host "=== P0 FT instance check ===" -ForegroundColor Cyan
-Write-Host ("  p0_ft_trade.py: {0}" -f $ftWrappers.Count)
+Write-Host "=== Freqtrade instance check ===" -ForegroundColor Cyan
+Write-Host ("  freqtrade_testnet_trade.py: {0}" -f $ftWrappers.Count)
 foreach ($p in $ftWrappers) {
     Write-Host ("    PID {0}" -f $p.ProcessId)
 }
@@ -47,7 +47,7 @@ if (Test-Path $hbPath) {
 
 $ok = ($ftWrappers.Count -eq 1) -and ($standalone.Count -eq 0) -and ($orphanFtPy.Count -eq 0)
 if ($heartbeatPid -and $ftWrappers.Count -eq 1 -and $ftWrappers[0].ProcessId -ne $heartbeatPid) {
-    Write-Host "  WARN: heartbeat PID != sole p0_ft_trade PID" -ForegroundColor Yellow
+    Write-Host "  WARN: heartbeat PID != sole freqtrade_testnet_trade PID" -ForegroundColor Yellow
 }
 
 if ($ok) {
@@ -56,8 +56,8 @@ if ($ok) {
 }
 
 if (-not $Fix) {
-    Write-Host "FAIL: expected 1 p0_ft_trade, 0 standalone freqtrade.exe" -ForegroundColor Red
-    Write-Host "  Run: powershell -File scripts/p0_ensure_single_ft.ps1 -Fix"
+    Write-Host "FAIL: expected 1 freqtrade_testnet_trade, 0 standalone freqtrade.exe" -ForegroundColor Red
+    Write-Host "  Run: powershell -File scripts/freqtrade_ensure_single.ps1 -Fix"
     exit 1
 }
 
@@ -81,7 +81,7 @@ foreach ($pid in ($toStop | Select-Object -Unique)) {
 }
 
 Start-Sleep -Seconds 2
-$ftWrappers = @(Get-P0FtProcesses | Where-Object { $_.CommandLine -match 'p0_ft_trade\.py' })
+$ftWrappers = @(Get-P0FtProcesses | Where-Object { $_.CommandLine -match 'freqtrade_testnet_trade\.py' })
 $standalone = @(Get-StandaloneFreqtrade)
 if ($ftWrappers.Count -eq 1 -and $standalone.Count -eq 0) {
     Write-Host "OK: fixed to single FT (PID $($ftWrappers[0].ProcessId))" -ForegroundColor Green

@@ -1,5 +1,5 @@
-# P0: daily alpha dashboard + JSON snapshot + Feishu sample progress
-# Usage: powershell -File scripts/p0_daily_alpha.ps1
+# Daily alpha dashboard + JSON snapshot + Feishu sample progress
+# Usage: powershell -File scripts/daily_alpha_job.ps1
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..

@@ -36,7 +36,7 @@ def test_native_soak_trade_uses_demo_build_and_soak_demo_data() -> None:
 
 
 def test_p0_validate_default_env_demo() -> None:
-    text = _text("scripts/p0_validate_testnet.py")
+    text = _text("scripts/validate_testnet.py")
     assert 'default="demo"' in text
 
 

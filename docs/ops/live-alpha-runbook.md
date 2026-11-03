@@ -1,4 +1,4 @@
-# P0 实盘闭环 — 最小运营 Runbook
+# 实盘闭环 — 最小运营 Runbook
 
 > **⚠️ DEPRECATED for promotion（升档已弃用）.**
 > Freqtrade 路径**不再**作为升档主路径。Native Shadow / Testnet / Small-Capital Live 升档请以
@@ -7,7 +7,7 @@
 
 **目标：** 在 testnet 上跑通「信号 → Freqtrade 成交 → fill 回灌 → alpha 报表 → 执行 gap → Go/No-Go」，**暂不做** Factor Lab 新功能扩展。
 
-**前置文档：** [Freqtrade 集成](../freqtrade/setup.md) · [Factor 流水线（P1，可选）](factor-pipeline-cron.md) · [Crypto 路线图 §2 P0](../superpowers/specs/2026-06-25-crypto-only-roadmap.md)
+**前置文档：** [Freqtrade 集成](../freqtrade/setup.md) · [Factor 流水线（可选）](factor-pipeline-cron.md) · [Crypto 路线图 §2 P0](../superpowers/specs/2026-06-25-crypto-only-roadmap.md)
 
 ---
 
@@ -37,9 +37,9 @@ pip install freqtrade
 
 ### 1.2 配置 diff（相对当前默认 `config/sigforge.yaml`）
 
-P0 testnet **必须改** 的项：
+testnet **必须改** 的项：
 
-| 键 | 本地默认 | P0 testnet 目标 |
+| 键 | 本地默认 | testnet 目标 |
 |----|----------|-----------------|
 | `testnet` | `true` | `true`（保持） |
 | `execution.backend` | `paper` | **`freqtrade`** |
@@ -70,18 +70,18 @@ P0 testnet **必须改** 的项：
 （classic testnet 已退役/fail-closed；Demo key 只对 demo-fapi.binance.com 有效）。
 
 ```powershell
-python scripts/p0_validate_testnet.py --env demo   # 校验 Demo key（默认已是 demo）
+python scripts/validate_testnet.py --env demo   # 校验 Demo key（默认已是 demo）
 ```
 
-1. 编辑 `freqtrade/user_data/config/sigforge_testnet.json` — 模板留空 key；运行 `scripts/p0_sync_ft_keys.py` 生成 **gitignored** 的 `sigforge_testnet.local.json`
-2. 若 FT 报 DNS / 451 / 连主网：先跑 `powershell -File scripts/p0_fix_ft_network.ps1`
+1. 编辑 `freqtrade/user_data/config/sigforge_testnet.json` — 模板留空 key；运行 `scripts/freqtrade_sync_keys.py` 生成 **gitignored** 的 `sigforge_testnet.local.json`
+2. 若 FT 报 DNS / 451 / 连主网：先跑 `powershell -File scripts/freqtrade_fix_network.ps1`
 3. 确认 bridge 与 SigForge 一致：`data/sigforge_signals.db`
 
 ```powershell
 sf admin freqtrade-start --env demo   # freqtrade 非主执行路径；demo 用 native serve-trading
-# testnet 使用 scripts/p0_ft_trade.py 包装（跳过 flaky leverageBracket API）
-python scripts/p0_copy_leverage_tiers.py   # 首次或升级 freqtrade 后
-python scripts/p0_ft_trade.py trade --userdir freqtrade/user_data --config ...
+# testnet 使用 scripts/freqtrade_testnet_trade.py 包装（跳过 flaky leverageBracket API）
+python scripts/freqtrade_copy_leverage_tiers.py   # 首次或升级 freqtrade 后
+python scripts/freqtrade_testnet_trade.py trade --userdir freqtrade/user_data --config ...
 ```
 
 ### 1.4 启动栈
@@ -90,15 +90,15 @@ python scripts/p0_ft_trade.py trade --userdir freqtrade/user_data --config ...
 
 ```powershell
 pip install freqtrade
-powershell -File scripts/p0_init.ps1      # 同步 .env → FT testnet、初始化 bridge
-powershell -File scripts/p0_status.ps1    # 差距清单 + gate_ready
+powershell -File scripts/testnet_stack_init.ps1      # 同步 .env → FT testnet、初始化 bridge
+powershell -File scripts/testnet_stack_status.ps1    # 差距清单 + gate_ready
 ```
 
 **本机常驻：**
 
 ```powershell
 # 若报 10048 端口占用，说明 serve 已在跑，直接打开 http://127.0.0.1:8000/ui/
-powershell -File scripts/p0_serve.ps1
+powershell -File scripts/serve_api.ps1
 # 或换端口：sf serve --host 127.0.0.1 --port 8001
 ```
 
@@ -121,36 +121,36 @@ sf admin freqtrade-health
 
 ## 2. 定时任务（cron / Task Scheduler）
 
-P0 **最小** 只需两条链：**高频 fill-ingest** + **每日 alpha 看板**。Factor 流水线见 [factor-pipeline-cron.md](factor-pipeline-cron.md)（P0 阶段可关或改为每周）。
+**最小**运营只需两条链：**高频 fill-ingest** + **每日 alpha 看板**。Factor 流水线见 [factor-pipeline-cron.md](factor-pipeline-cron.md)（testnet soak 阶段可关或改为每周）。
 
 ### 2.1 每 5–15 分钟 — fill-ingest
 
 ```powershell
-powershell -File scripts/p0_cron_fill_ingest.ps1
+powershell -File scripts/fill_ingest_job.ps1
 ```
 
 ```bash
 # Linux cron — 每 10 分钟
-*/10 * * * * cd /opt/SigForge && bash scripts/p0_cron_fill_ingest.sh >> /var/log/sigforge-fill-ingest.log 2>&1
+*/10 * * * * cd /opt/SigForge && bash scripts/fill_ingest_job.sh >> /var/log/sigforge-fill-ingest.log 2>&1
 ```
 
-**Windows 任务计划程序：** 触发器「每 10 分钟」，操作 `powershell -File D:\SigForge\scripts\p0_cron_fill_ingest.ps1`，起始于仓库根目录。
+**Windows 任务计划程序：** 触发器「每 10 分钟」，操作 `powershell -File D:\SigForge\scripts\fill_ingest_job.ps1`，起始于仓库根目录。
 
 ### 2.2 每日 — alpha-report + 样本进度
 
 ```powershell
-powershell -File scripts/p0_daily_alpha.ps1
+powershell -File scripts/daily_alpha_job.ps1
 # 含 --push-feishu（需 .env 飞书配置）
 ```
 
 ```bash
-0 8 * * * cd /opt/SigForge && bash scripts/p0_daily_alpha.sh >> /var/log/sigforge-alpha-daily.log 2>&1
+0 8 * * * cd /opt/SigForge && bash scripts/daily_alpha_job.sh >> /var/log/sigforge-alpha-daily.log 2>&1
 ```
 
 ### 2.3 每周 — 执行与预测抽检
 
 ```powershell
-powershell -File scripts/p0_weekly_check.ps1
+powershell -File scripts/weekly_sanity_check.ps1
 ```
 
 含：`execution-gap`、`freqtrade-health`、`forecast-walkforward BTC/USDT`（约 5–15 分钟）。
@@ -159,11 +159,11 @@ powershell -File scripts/p0_weekly_check.ps1
 
 ## 3. 日常检查（gate_ready 之前每天）
 
-**完整清单：** [p0-daily-gate-checklist.md](p0-daily-gate-checklist.md)
+**完整清单：** [daily-gate-checklist.md](daily-gate-checklist.md)
 
 ```powershell
-powershell -File scripts/p0_daily_check.ps1   # 推荐：汇总 + data/ops/daily-check-*.json
-powershell -File scripts/p0_status.ps1      # 快速 gate 差距
+powershell -File scripts/daily_gate_check.ps1   # 推荐：汇总 + data/ops/daily-check-*.json
+powershell -File scripts/testnet_stack_status.ps1      # 快速 gate 差距
 ```
 
 无 cron 时手动：
@@ -180,7 +180,7 @@ sf admin ops-gate
 sf admin ops-gate --json
 ```
 
-`no_go` 会让 `scripts/p0_daily_check.ps1` 失败；早期 soak 如需有意开 testnet/live 新仓，可临时设置 `alpha.ops_gate.force_open: true`，但 verdict 仍保持 `no_go` 供飞书和 doctor 观察。
+`no_go` 会让 `scripts/daily_gate_check.ps1` 失败；早期 soak 如需有意开 testnet/live 新仓，可临时设置 `alpha.ops_gate.force_open: true`，但 verdict 仍保持 `no_go` 供飞书和 doctor 观察。
 
 查看样本门槛：
 
@@ -200,7 +200,7 @@ curl -H "Authorization: Bearer $env:SIGFORGE_API_KEY" http://<host>:8000/alpha/e
 
 ## 4. 验收清单（Go/No-Go）
 
-### 4.1 P0-1 Live Alpha 样本与运营
+### 4.1 Live Alpha 样本与运营
 
 | # | 检查项 | 命令 / 字段 | 通过标准 |
 |---|--------|-------------|----------|
@@ -216,7 +216,7 @@ curl -H "Authorization: Bearer $env:SIGFORGE_API_KEY" http://<host>:8000/alpha/e
 
 > **soak 说明：** `soak_days` = 首笔与末笔 `live_alpha` 的时间跨度（天），不是「部署日历天」。要达标需**持续**产生样本，勿长期停机。
 
-### 4.2 P0-2 执行保真度
+### 4.2 执行保真度
 
 | # | 检查项 | 命令 | 通过标准 |
 |---|--------|------|----------|
@@ -256,7 +256,7 @@ curl -H "Authorization: Bearer $env:SIGFORGE_API_KEY" http://<host>:8000/alpha/e
 | `execution-gap` 为空 | intent 无 expected_price | 检查 analyze/trade 是否写入 bridge metadata |
 | `freqtrade-health` 失败 | bridge 不存在 / FT 未写心跳 | 检查 `./data/sigforge_signals.db` 权限与挂载 |
 | FT `Could not load markets` / DNS | aiodns 或网络 | 网络/代理排障；Freqtrade 已非主执行路径（demo 用 native `serve-trading --env demo`） |
-| FT 连 `api.binance.com` 主网 | ccxt 默认拉 spot/sapi | 模板已设 `fetchMarkets: [linear]`、`fetchCurrencies: false`；重跑 `p0_sync_ft_keys.py` |
+| FT 连 `api.binance.com` 主网 | ccxt 默认拉 spot/sapi | 模板已设 `fetchMarkets: [linear]`、`fetchCurrencies: false`；重跑 `freqtrade_sync_keys.py` |
 | `layer_health` 阻断 | 云上资源不足 | 使用 `sigforge.cloud.yaml` 放宽项 |
 | `gate_ready` 样本够但 soak 不够 | 样本时间跨度 < 14 天 | 继续跑 testnet，勿清空 ledger |
 
@@ -293,9 +293,9 @@ curl -H "Authorization: Bearer $env:SIGFORGE_API_KEY" http://<host>:8000/alpha/e
 
 | 阶段 | 做 | 不做 |
 |------|-----|------|
-| P0 soak | §2 cron、`alpha-report`、可选 `daily_factor_pipeline` 第 5–6 步 | 新因子族、IC 热力图 UI 迭代 |
-| P0 通过后 | 恢复 [factor-pipeline-cron.md](factor-pipeline-cron.md) 全流水线 | — |
-| 组合回测验收 | `factor portfolio-backtest` 作研究对照 | 替代 P0 live_alpha 门槛 |
+| testnet soak | §2 cron、`alpha-report`、可选 `daily_factor_pipeline` 第 5–6 步 | 新因子族、IC 热力图 UI 迭代 |
+| testnet soak 通过后 | 恢复 [factor-pipeline-cron.md](factor-pipeline-cron.md) 全流水线 | — |
+| 组合回测验收 | `factor portfolio-backtest` 作研究对照 | 替代 live_alpha 门槛 |
 
 ---
 

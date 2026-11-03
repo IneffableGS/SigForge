@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _main() -> int:
     p = argparse.ArgumentParser(
-        prog="p0_demo_e2e",
+        prog="demo_e2e",
         description="Dry-run decision-chain E2E evidence (no orders)",
     )
     p.add_argument("symbol", nargs="?", default="BTC/USDT")

@@ -23,7 +23,7 @@ same assembly family as the unit fixtures):
      round signatures.
 
 Usage:
-    python scripts/b3_exit_gate.py [--data-dir data/b3_exit_gate]
+    python scripts/automated_experimentation_exit_gate.py [--data-dir data/automated_experimentation_exit_gate]
 
 Exit code 0 when all checks pass, 1 otherwise.
 """
@@ -580,8 +580,8 @@ def check_regression_gates(data_dir: Path) -> dict:
     """B3-E5 regression: B1/B2 exit gates still green (P0 baseline precondition)."""
     results = {}
     for name, script in (
-        ("b1_exit_gate", "b1_exit_gate.py"),
-        ("b2_exit_gate", "b2_exit_gate.py"),
+        ("research_generator_exit_gate", "research_generator_exit_gate.py"),
+        ("knowledge_graph_exit_gate", "knowledge_graph_exit_gate.py"),
     ):
         proc = subprocess.run(
             [sys.executable, str(REPO_ROOT / "scripts" / script), "--data-dir", str(data_dir / name)],
@@ -596,7 +596,7 @@ def check_regression_gates(data_dir: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="B3 exit-gate runner (ADR-0503)")
-    parser.add_argument("--data-dir", default="data/b3_exit_gate")
+    parser.add_argument("--data-dir", default="data/automated_experimentation_exit_gate")
     parser.add_argument(
         "--skip-pytest",
         action="store_true",
@@ -689,8 +689,8 @@ def main() -> int:
         "",
         "## 9. B1 / B2 exit gates（P0 baseline precondition 回归）",
         "",
-        "- b1_exit_gate = " + str(checks["9_b1_b2_gates"].get("gates", {}).get("b1_exit_gate", "skipped"))
-        + "; b2_exit_gate = " + str(checks["9_b1_b2_gates"].get("gates", {}).get("b2_exit_gate", "skipped")),
+        "- research_generator_exit_gate = " + str(checks["9_b1_b2_gates"].get("gates", {}).get("research_generator_exit_gate", "skipped"))
+        + "; knowledge_graph_exit_gate = " + str(checks["9_b1_b2_gates"].get("gates", {}).get("knowledge_graph_exit_gate", "skipped")),
         "- **Result:** " + ("PASS" if checks["9_b1_b2_gates"]["ok"] else "FAIL"),
         "",
         "## Overall: " + ("B3 EXIT GATE: PASS" if passed else "B3 EXIT GATE: FAIL"),

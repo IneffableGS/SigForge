@@ -20,7 +20,7 @@ deterministic fixture (school-tagged draft approval -> attributed candidate
   6. determinism: two fresh assemblies produce identical assertion dicts.
 
 Usage:
-    python scripts/b5_exit_gate.py [--data-dir data/b5_exit_gate]
+    python scripts/outcome_wiring_exit_gate.py [--data-dir data/outcome_wiring_exit_gate]
 
 Exit code 0 when all checks pass, 1 otherwise.
 """
@@ -342,13 +342,13 @@ def check_regression_gates(data_dir: Path) -> dict:
     results = {}
     for name, script in (
         ("a2_exit_gate", "a2_exit_gate.py"),
-        ("b1_exit_gate", "b1_exit_gate.py"),
-        ("b2_exit_gate", "b2_exit_gate.py"),
-        ("b3_exit_gate", "b3_exit_gate.py"),
-        ("b4_exit_gate", "b4_exit_gate.py"),
+        ("research_generator_exit_gate", "research_generator_exit_gate.py"),
+        ("knowledge_graph_exit_gate", "knowledge_graph_exit_gate.py"),
+        ("automated_experimentation_exit_gate", "automated_experimentation_exit_gate.py"),
+        ("continuous_learning_exit_gate", "continuous_learning_exit_gate.py"),
     ):
         cmd = [sys.executable, str(REPO_ROOT / "scripts" / script), "--data-dir", str(data_dir / name)]
-        if name in ("b2_exit_gate", "b3_exit_gate", "b4_exit_gate"):
+        if name in ("knowledge_graph_exit_gate", "automated_experimentation_exit_gate", "continuous_learning_exit_gate"):
             cmd.append("--skip-pytest")
         proc = subprocess.run(cmd, capture_output=True, text=True, cwd=str(REPO_ROOT), timeout=1800)
         results[name] = {"rc": proc.returncode, "green": proc.returncode == 0}
@@ -358,7 +358,7 @@ def check_regression_gates(data_dir: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="B5 exit-gate runner (ADR-0505)")
-    parser.add_argument("--data-dir", default="data/b5_exit_gate")
+    parser.add_argument("--data-dir", default="data/outcome_wiring_exit_gate")
     parser.add_argument(
         "--skip-pytest",
         action="store_true",

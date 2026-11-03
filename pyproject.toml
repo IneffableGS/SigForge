@@ -123,9 +123,9 @@ ignore = ["F401"]
 # historical scripts are not edited after the fact, so only their existing
 # findings are waived, per file and per rule. New scripts must be clean.
 "scripts/_m0_dep_scan.py" = ["F841"]
-"scripts/b1_p0_baseline.py" = ["F541", "F841"]
-"scripts/b3_exit_gate.py" = ["F841"]
-"scripts/b4_exit_gate.py" = ["F811"]
+"scripts/validation_zero_change_baseline.py" = ["F541", "F841"]
+"scripts/automated_experimentation_exit_gate.py" = ["F841"]
+"scripts/continuous_learning_exit_gate.py" = ["F811"]
 "scripts/ep1_validate_migration.py" = ["F541"]
 "scripts/h_xsec_multiplicity.py" = ["F841"]
 "scripts/oi_unit_discovery.py" = ["F841"]

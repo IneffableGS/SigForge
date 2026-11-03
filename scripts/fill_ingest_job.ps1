@@ -1,5 +1,5 @@
-﻿# P0: ingest Freqtrade fills into evaluation ledger (every 5-15 min via Task Scheduler)
-# Usage: powershell -File scripts/p0_cron_fill_ingest.ps1
+﻿# Ingest Freqtrade fills into evaluation ledger (every 5-15 min via Task Scheduler)
+# Usage: powershell -File scripts/fill_ingest_job.ps1
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot\..

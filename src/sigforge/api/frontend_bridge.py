@@ -663,7 +663,7 @@ async def bridge_binance_leverage_brackets(symbol: str = "SOLUSDT") -> dict[str,
 @router.get("/baseline/manifest")
 @router.get("/baseline/verify")
 async def bridge_baseline_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: baseline verification runs via scripts/b1_p0_baseline.py, no REST task runner")
+    raise HTTPException(status_code=501, detail="NOT_WIRED: baseline verification runs via scripts/validation_zero_change_baseline.py, no REST task runner")
 
 
 @router.get("/simulation/four-truths")

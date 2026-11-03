@@ -16,7 +16,7 @@ Runs the four frozen B1 acceptance criteria through the real code paths:
      field-by-field (the approve -> registry -> validate path is unchanged).
 
 Usage:
-    python scripts/b1_exit_gate.py [--data-dir data/b1_exit_gate]
+    python scripts/research_generator_exit_gate.py [--data-dir data/research_generator_exit_gate]
 
 Exit code 0 when all four criteria pass, 1 otherwise.
 """
@@ -53,8 +53,8 @@ def _safe_reset_data_dir(data_dir: Path) -> Path:
     target.mkdir(parents=True, exist_ok=True)
     return data_dir
 
-import a2_exit_gate as aeg  # real validation path; fixed seeds come from b1_p0_baseline
-import b1_p0_baseline as p0  # frozen-baseline capture harness (fixed seeds 101/202/505)
+import a2_exit_gate as aeg  # real validation path; fixed seeds come from validation_zero_change_baseline
+import validation_zero_change_baseline as p0  # frozen-baseline capture harness (fixed seeds 101/202/505)
 
 from sigforge.layer7_evolution.alpha.draft import DraftStore, ReviewState
 from sigforge.layer7_evolution.alpha.hypothesis_registry import HypothesisRegistry
@@ -370,7 +370,7 @@ def check_validation_zero_change(data_dir: Path) -> dict:
         rec = p0.capture(
             registry, hid, aeg._ics(p0.SEEDS[hid], mean, std, n=250), window_returns
         )
-        # b1_p0_baseline.main() appends these two fields to the frozen cases;
+        # validation_zero_change_baseline.main() appends these two fields to the frozen cases;
         # mirror them so the field-by-field parity comparison is exact.
         rec["a2_expected_status"] = expected
         rec["matches_a2_expectation"] = rec["gate_status"] == expected
@@ -442,7 +442,7 @@ def check_validation_zero_change(data_dir: Path) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="B1 exit-gate runner (ADR-0501 section B1)")
-    parser.add_argument("--data-dir", default="data/b1_exit_gate")
+    parser.add_argument("--data-dir", default="data/research_generator_exit_gate")
     args = parser.parse_args()
     data_dir = _safe_reset_data_dir(Path(args.data_dir))
 

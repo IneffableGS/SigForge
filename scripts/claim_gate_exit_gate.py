@@ -278,7 +278,7 @@ def main() -> int:
     check("cli_help", cli_run.returncode == 0, f"rc={cli_run.returncode}")
 
     # ---- Assertion 8: existing gates regression (PARITY-2) -------------------
-    gate_run = run([sys.executable, "scripts/ep1_production_wiring_exit_gate.py"], timeout=900)
+    gate_run = run([sys.executable, "scripts/production_wiring_exit_gate.py"], timeout=900)
     check(
         "existing_gates_regression",
         gate_run.returncode == 0,

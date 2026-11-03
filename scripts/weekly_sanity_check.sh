@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# P0: weekly execution-gap + ft health + walkforward
+# Weekly execution-gap + ft health + walkforward
 set -euo pipefail
 cd "$(dirname "$0")/.."
 stamp="$(date +%Y-%m-%d)"

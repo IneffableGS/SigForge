@@ -113,7 +113,7 @@ sf admin freqtrade-export BTC/USDT # 导出单次信号 JSON（调试）
 **紧急 native fallback：** 当 `execution.backend=freqtrade` 且 FT 心跳超时、信号积压或 15 分钟内连续失败时，执行层自动切到 native CCXT 执行。默认 `native_fallback.allow_open=false`，**仅允许平仓类 intent**（close / stop_loss / take_profit 等），新开仓会被拒绝并写入 audit。详见 `config/sigforge.yaml` → `execution.native_fallback`。
 
 Freqtrade 集成细节：`docs/freqtrade/setup.md`  
-testnet 运营 runbook（cron / 验收清单）：`docs/ops/p0-live-alpha-runbook.md`  
+testnet 运营 runbook（cron / 验收清单）：`docs/ops/live-alpha-runbook.md`  
 数据层 crypto 数据源 / degraded（Coinglass · ETF · CryptoQuant）：`docs/ops/l1-crypto-data-providers.md`
 
 ## Prediction Engine（L2）

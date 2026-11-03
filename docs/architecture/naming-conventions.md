@@ -113,6 +113,17 @@
 | `layer2_factor/v2_panels.py` † | `layer2_factor/universe_factor_panels.py` |
 | `cli/experiment0.py` † | `cli/experiment_operator.py` |
 | 测试 `test_wp*` / `test_m*` / `test_vs0*` / `test_phase*` / `test_p[1-3]_*` / `test_r0_l1_*` / `test_wave2*` / `test_c0[678]_*` / `test_l[012]_*` 等 157 个 | 按被测对象命名（例：`test_vs01b_d7_to_intent` → `test_authorized_decision_to_intent`） |
+| `scripts/p0_{start,status,init}.ps1` | `scripts/testnet_stack_{start,status,init}.ps1` |
+| `scripts/p0_serve.ps1`、`p0_daily_check.ps1`、`p0_weekly_check.{ps1,sh}` | `scripts/serve_api.ps1`、`daily_gate_check.ps1`、`weekly_sanity_check.{ps1,sh}` |
+| `scripts/p0_daily_alpha.{ps1,sh}`、`p0_cron_fill_ingest.{ps1,sh}`、`p0_cron_etf_farside.ps1` | `scripts/daily_alpha_job.{ps1,sh}`、`fill_ingest_job.{ps1,sh}`、`etf_farside_sync.ps1` |
+| `scripts/p0_register_cron_{daily_alpha,fill_ingest}.ps1`（任务 `SigForge-P0-DailyAlpha` / `-FillIngest`） | `scripts/register_{daily_alpha,fill_ingest}_task.ps1`（任务 `SigForge-DailyAlpha` / `SigForge-FillIngest`） |
+| `scripts/p0_ft_trade.py`、`p0_ensure_single_ft.ps1`、`p0_fix_ft_network.ps1`、`p0_sync_ft_keys.py`、`p0_copy_leverage_tiers.py` | `scripts/freqtrade_testnet_trade.py`、`freqtrade_ensure_single.ps1`、`freqtrade_fix_network.ps1`、`freqtrade_sync_keys.py`、`freqtrade_copy_leverage_tiers.py` |
+| `scripts/p0_validate_testnet.py`、`p0_demo_e2e.py`、`p0_cleanup_wrong_bridge.ps1` | `scripts/validate_testnet.py`、`demo_e2e.py`、`cleanup_wrong_signal_db_path.ps1` |
+| `scripts/b1_exit_gate.py` … `b5_exit_gate.py`（ADR-0501 … 0505 验收） | `scripts/{research_generator,knowledge_graph,automated_experimentation,continuous_learning,outcome_wiring}_exit_gate.py` |
+| `scripts/b1_p0_baseline.py`、`ep1_production_wiring_exit_gate.py`、`phase11_claim_exit_gate.py` | `scripts/validation_zero_change_baseline.py`、`production_wiring_exit_gate.py`、`claim_gate_exit_gate.py` |
+| `docs/ops/p0-live-alpha-runbook.md`、`p0-daily-gate-checklist.md` | `docs/ops/live-alpha-runbook.md`、`daily-gate-checklist.md` |
+
+保留原名的脚本：`a2_exit_gate.py`（`docs/audit/parity_baseline/b1_validation_baseline.json` 把它记为 harness）、`ep1_capture_baseline.py` / `ep1_validate_migration.py`（parity 证据按路径记录为生成者）、`r2_*`（R2 认证窗口名）、`r3_*` / `r4_*`（研究轮次 ID）、`p5_*`、`phase13_*`（见 §8）。exit gate 的报告文件名 `docs/audit/B<n>_exit_gate_report.md` 中的 `B<n>` 是 ADR 章节 ID，保持不变。
 
 持久化取值不随模块改名：记录 kind（如 `"l1_dataset_state"`）、存储文件名（`l1_dataset_state.jsonl`）、证据中的 `provider_adapter` / `PRODUCER_REF` 字符串、实验 ID `exp-0` 与 `data/experiment0`、`config/research/experiment0/`。
 
@@ -189,11 +200,11 @@
 
 ## 8. 遗留命名冲突与待决事项
 
-已处理（2026-10-27）：测试文件改名、数据层 / 研究模块改名、`v2_panels` 改名、master 契约字段双写、注释与知识库清理、`experiment0` 按职责改名。仍未处理的事项如下。
+已处理（2026-10-27 至 2026-11-03）：测试文件改名、数据层 / 研究模块改名、`v2_panels` 改名、master 契约字段双写、注释与知识库清理、`experiment0` 按职责改名、运维脚本与 exit gate 改名（本机在用的 16 个 SigForge 计划任务都不调用这些脚本）。仍未处理的事项如下。
 
 | # | 现状 | 结论 / 依据 | 建议 |
 |---|---|---|---|
-| 1 | `scripts/p0_*`、`ep1_*`、`b[1-5]_exit_gate.py`、`a2_exit_gate.py`、`r2_*`/`r3_*`/`r4_*`、`phase11_claim_exit_gate.py` | 本机 16 个在用的 SigForge 计划任务全部指向 `scripts/ops/*_hidden.ps1`，没有任何一个调用这些脚本；已归档的 `SigForge-P0-*` 任务调用的是 `sf admin daily-alpha / fill-ingest`，不是 `p0_*` 脚本 | 可以成组改名（如 `scripts/ops/testnet/`）；`*_exit_gate.py` 会把报告写到 `docs/audit/<Bn>_exit_gate_report.md`，改名时要同步 `test_docs_references.py` 中的 KNOWN_UNRESOLVED |
+| 1 | 研究轮次 `R2`–`R4`（`r2_window`、`r3_*`、`r4_*` 脚本）与晋级阶梯 `R4`–`R7`（`promotion/contract.py`、`small_live_readiness.py`）共用 R 编号 | 两套编号都已写入证据与治理记录，`R4` 同时指"第 4 轮研究"和"晋级阶梯第 4 级" | 新写内容时写全称："R2 认证窗口"、"R4 研究轮次"、"晋级 R4 级"；不改既有 ID |
 | 2 | `scripts/p5_continuity_{supervisor,verify}.py`、`post_p5_readiness_audit.py`、`p5_*` 测试 | P5 是治理实体名：`config/governance.yaml` 的 `inputs.p5_state_path`、状态值 `P5_FAIL_CLOSED`、`docs/governance/2026-10-26-oi02-annualized-gate-and-p5-decision.md` 与 CLAUDE.md 都按字面量引用 `p5_continuity_supervisor.py init`；链已终止，已归档任务 `SigForge-P5-DailyVerify` 调用该脚本 | 保留（B 类）。开新链时由 Human Gate 记录决定是否改名 |
 | 3 | `scripts/phase13_*`、`phase13_*` 测试、`data/*_phase13.db` | phase13 积累已由 HG-AUDIT-1025-10（CHG-2026-10-014）退役，任务 `SigForge-Phase13-Accumulate` 已归档；`phase13` 是退役 v1 面板数据集的标识，数据库文件名、证据和 `campaign_readiness.py` 都绑定这个名字 | 保留（数据集 ID）。退役脚本可在单独的 Human Gate 下删除 |
 | 4 | `layer2_forecast/regime_engine_v2.py` 与 `regime_engine_v3.py` 并存 | 删除 v2 的前提（regime 收敛）未满足：`layer4_decision/orchestrator.py`、`regime_router.py`、`strategy_decision_coordinator.py` 仍调用 v2，`regime_label` 库默认 `source='regime_engine_v2'` | 按 ADR-0302 / ADR-0308 完成收敛后删除 v2；不能作为命名整理处理 |

@@ -34,7 +34,7 @@ def _patch_binance_leverage_tiers() -> None:
 
 def main() -> int:
     if not BUNDLED_TIERS.is_file():
-        print(f"ERROR: missing {BUNDLED_TIERS}; run: python scripts/p0_copy_leverage_tiers.py")
+        print(f"ERROR: missing {BUNDLED_TIERS}; run: python scripts/freqtrade_copy_leverage_tiers.py")
         return 1
     _patch_binance_leverage_tiers()
     from freqtrade.main import main as ft_main
