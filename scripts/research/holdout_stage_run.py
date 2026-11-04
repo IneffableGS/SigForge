@@ -5,7 +5,8 @@ nothing evaluated, nothing written - unless:
 
 1. every file of the preregistration lock is unchanged (``single_evaluation.lock_mismatches``);
 2. ``index_history.json`` has the fingerprint recorded in the lock (the universe frozen before
-   any return was computed);
+   any return was computed), and the downloaded files are those recorded in the lock
+   (``data_fingerprints``: sha256 over each database's verified file list);
 3. no unit's signal-data window overlaps the data usage registry (``holdout_units.unused_check``);
 4. every unit has at least ``MIN_COVERAGE`` of its decision days scorable, counted from data
    availability only (``holdout_units.holdout_coverage``).
@@ -14,14 +15,17 @@ Then it evaluates the family once (``two_stage_evaluation.evaluate_holdout_stage
 the result to ``--out`` (default ``<data>/research/two_stage/HOLDOUT-B1/holdout.json``). An
 existing result is never recomputed or overwritten: the runner prints it and exits 0.
 
+``--fingerprints`` prints the index and data fingerprints for the lock and evaluates nothing.
+
 Usage:
-    python scripts/research/holdout_stage_run.py [--data-dir data]
+    python scripts/research/holdout_stage_run.py [--data-dir data] [--fingerprints]
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import sqlite3
 import sys
 from dataclasses import asdict
 from datetime import datetime, timezone
@@ -46,6 +50,28 @@ ROOT = Path(__file__).resolve().parents[2]
 LOCK = "docs/audits/2026-11-04-holdout-batch-1-preregistration-lock.json"
 N_BOOT = 2000
 SEED = 0
+DATA_DBS = ("perp_daily.db", "funding.db", "vision.db")
+
+
+def data_fingerprints(hold: Path) -> dict[str, str]:
+    """sha256 over each database's ``files`` rows (kind, symbol, period / day, file sha256), sorted."""
+    out: dict[str, str] = {}
+    for name in DATA_DBS:
+        digest = hashlib.sha256()
+        path = hold / name
+        if not path.is_file():
+            digest.update(b"MISSING")
+        else:
+            with sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True) as conn:
+                cols = [r[1] for r in conn.execute("PRAGMA table_info(files)")]
+                if not cols:
+                    digest.update(b"NO_FILES_TABLE")
+                else:
+                    period = "period" if "period" in cols else "day"
+                    for row in conn.execute(f"SELECT kind, symbol, {period}, sha256 FROM files ORDER BY 1, 2, 3"):
+                        digest.update(("|".join(map(str, row)) + "\n").encode("utf-8"))
+        out[name] = digest.hexdigest()
+    return out
 
 
 def _refuse(reason: str) -> int:
@@ -58,12 +84,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-dir", default="data")
     parser.add_argument("--lock", default=None)
     parser.add_argument("--out", default=None)
+    parser.add_argument("--fingerprints", action="store_true")
     args = parser.parse_args(argv)
     data = Path(args.data_dir)
     hold = data / "research" / "holdout"
     lock_path = Path(args.lock) if args.lock else ROOT / LOCK
     out = Path(args.out) if args.out else data / "research" / "two_stage" / FAMILY_ID / "holdout.json"
 
+    if args.fingerprints:
+        index = json.loads((hold / "index_history.json").read_text(encoding="utf-8"))
+        print(json.dumps({"index_fingerprint": index.get("fingerprint"), "data_fingerprints": data_fingerprints(hold)},
+                         indent=2))
+        return 0
     if out.exists():
         saved = json.loads(out.read_text(encoding="utf-8"))
         print(json.dumps({"family_id": saved["family_id"], "evaluated_at": saved["evaluated_at"],
@@ -78,6 +110,8 @@ def main(argv: list[str] | None = None) -> int:
     index = json.loads((hold / "index_history.json").read_text(encoding="utf-8"))
     if index.get("fingerprint") != lock.get("index_fingerprint"):
         return _refuse("index_history.json is not the index frozen in the lock")
+    if data_fingerprints(hold) != lock.get("data_fingerprints"):
+        return _refuse("the holdout databases differ from the files recorded in the lock")
     index_months = {m["month"]: tuple(m["members"]) for m in index["months"]}
     dbs = {"vision_db": hold / "vision.db", "funding_db": hold / "funding.db", "bars_db": hold / "perp_daily.db"}
 

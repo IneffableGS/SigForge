@@ -43,8 +43,11 @@ def env(tmp_path, monkeypatch):
         conn.executemany("INSERT INTO metrics_5m VALUES (?,?,?,?,?,?,?,?)", rows)
     with sqlite3.connect(hold / "funding.db") as conn:
         conn.execute("CREATE TABLE funding_rates (symbol TEXT, funding_time INTEGER, payload TEXT)")
+        conn.execute("CREATE TABLE files (kind TEXT, symbol TEXT, period TEXT, sha256 TEXT, rows INTEGER)")
     with sqlite3.connect(hold / "perp_daily.db") as conn:
         conn.execute("CREATE TABLE daily_bars (symbol TEXT, day TEXT, close REAL, quote_volume REAL)")
+        conn.execute("CREATE TABLE files (kind TEXT, symbol TEXT, period TEXT, sha256 TEXT, rows INTEGER)")
+        conn.execute("INSERT INTO files VALUES ('klines', 'AAAUSDT', '2022-01', 'ab', 31)")
         for k, s in enumerate(SYMS):
             for i in range(DAYS):
                 conn.execute("INSERT INTO daily_bars VALUES (?,?,?,?)",
@@ -55,10 +58,10 @@ def env(tmp_path, monkeypatch):
     (hold / "index_history.json").write_text(json.dumps(index), encoding="utf-8")
     tracked = tmp_path / "frozen.txt"
     tracked.write_text("frozen\n", encoding="utf-8")
-    lock = tmp_path / "lock.json"
-    lock.write_text(json.dumps({"index_fingerprint": "f" * 64, "files": {
-        "frozen.txt": hashlib.sha256(b"frozen\n").hexdigest()}}), encoding="utf-8")
     module = _script()
+    lock = tmp_path / "lock.json"
+    lock.write_text(json.dumps({"index_fingerprint": "f" * 64, "data_fingerprints": module.data_fingerprints(hold),
+                                "files": {"frozen.txt": hashlib.sha256(b"frozen\n").hexdigest()}}), encoding="utf-8")
     units = (HoldoutUnit(unit_id="TEST-TAKER-1D", factor_id="vis_taker_ratio", window_hours=24, direction="long",
                          rebalance_every=1, quantile=0.3, families=("derivative_metrics",),
                          segments=((FIRST + timedelta(days=3), FIRST + timedelta(days=DAYS - 2)),),
@@ -106,3 +109,19 @@ def test_thin_data_is_not_evaluated(env, monkeypatch):
     unit = replace(module.HOLDOUT_UNITS[0], segments=((FIRST + timedelta(days=3), FIRST + timedelta(days=400)),))
     monkeypatch.setattr(module, "HOLDOUT_UNITS", (unit,))
     assert module.main(argv) == 2 and not out.exists()
+
+
+def test_data_changed_after_the_lock_refuses(env):
+    module, argv, out, _, _ = env
+    db = Path(argv[1]) / "research" / "holdout" / "perp_daily.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE files SET sha256 = 'cd'")
+    assert module.main(argv) == 2 and not out.exists()
+
+
+def test_fingerprints_option_prints_and_evaluates_nothing(env, capsys):
+    module, argv, out, _, _ = env
+    assert module.main([*argv, "--fingerprints"]) == 0 and not out.exists()
+    printed = json.loads(capsys.readouterr().out)
+    assert set(printed) == {"index_fingerprint", "data_fingerprints"}
+    assert set(printed["data_fingerprints"]) == {"perp_daily.db", "funding.db", "vision.db"}
