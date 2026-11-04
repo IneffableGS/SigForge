@@ -33,3 +33,12 @@ def test_the_factory_carries_the_decision_rules_version(tmp_path):
                                                   symbol="BTC/USDT", direction="long")
     assert candidate is not None
     assert candidate.certification_rules_version == decision.certification_rules_version
+
+
+def test_authorization_edge_check_uses_the_same_rule():
+    from sigforge.application.candidate_authorization_adapter import candidate_authorization_checks
+
+    v2 = _candidate(ci_low=3.0, net=12.0, rules="cert-v2").model_copy(update={"evidence_gate_passed": True})
+    legacy = _candidate(ci_low=3.0, net=12.0).model_copy(update={"evidence_gate_passed": True})
+    assert candidate_authorization_checks(v2, min_edge_bps=22.0)["measured_edge_ge_min"] is True
+    assert candidate_authorization_checks(legacy, min_edge_bps=22.0)["measured_edge_ge_min"] is False
