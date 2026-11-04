@@ -98,6 +98,11 @@ DATA_SOURCE_HEALTH_STATES: frozenset[str] = frozenset({"down", "degraded", "heal
 #: The one scheduled digest a human receives (HG-NOTIFY-DIGEST-1104).
 DAILY_REPORT_EVENT = "report.daily"
 DAILY_REPORT_STATE = "issued"
+#: Experimental trader alerts (EXPERIMENTAL-LIVE-2026-11-04): a stop, an order failure or a monitor
+#: failure on real or demo positions interrupts the owner immediately (P0), evidence required.
+EXPERIMENTAL_LIVE_EVENT = "experimental_live.alert"
+EXPERIMENTAL_LIVE_STATES: frozenset[str] = frozenset({"stopped", "order_failed", "monitor_failed"})
+REASON_EXPERIMENTAL_LIVE = "experimental_live_alert_p0"
 
 #: States owned by the signal vocabulary. Everything else is an operational
 #: observation whose canonical human-disturbance mapping is still an open gap.
@@ -169,6 +174,11 @@ class NotificationPolicy:
         if event.event_type == DATA_SOURCE_HEALTH_EVENT and event.state in DATA_SOURCE_HEALTH_STATES:
             # HG-NOTIFY-DIGEST-1104: recorded, summarized in the daily report, not e-mailed one by one.
             return P3, REASON_DATA_SOURCE_HEALTH
+
+        if event.event_type == EXPERIMENTAL_LIVE_EVENT and event.state in EXPERIMENTAL_LIVE_STATES:
+            if not event.has_evidence:
+                return P3, REASON_MISSING_EVIDENCE
+            return P0, REASON_EXPERIMENTAL_LIVE
 
         if event.event_type == DAILY_REPORT_EVENT and event.state == DAILY_REPORT_STATE:
             if not event.has_evidence:

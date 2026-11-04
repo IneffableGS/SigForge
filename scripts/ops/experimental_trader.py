@@ -145,6 +145,9 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
                             hedge=body["hedge"], opens=tuple(body["opens"]), targets_usdt=body["targets_usdt"])
     try:
         acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
+    except xl.ExperimentalLiveError as exc:
+        send_alert(data, args.env, "order_failed", "调仓下单失败，计划已停止", str(exc))
+        raise
     finally:
         own, start_ms = ledger_ownership(sd)
         save_state(sd, {"own_symbols": sorted(own), "start_ms": start_ms, "last_plan_id": args.plan_id})
@@ -177,16 +180,41 @@ def flatten(client, sd: Path, own: set[str], reason: str) -> int:
     return len(acks)
 
 
+def send_alert(data: Path, env: str, state: str, title: str, body: str) -> None:
+    """Immediate P0 e-mail (``daily_report.experimental_alert_event``); a send failure is printed, never raised."""
+    from sigforge.notifications.adapters.email import EmailChannelAdapter
+    from sigforge.notifications.daily_report import experimental_alert_event
+    from sigforge.notifications.dispatcher import NotificationDispatcher
+
+    try:
+        adapter = EmailChannelAdapter.for_data_dir(data)
+        dispatcher = NotificationDispatcher.for_data_dir(data, channels={adapter.name: adapter})
+        event = experimental_alert_event(env, state, title=title, body=body,
+                                         evidence_ref=f"experimental_live/{env}/ledger.jsonl", observed_at=utcnow())
+        print(json.dumps({"alert": state, **dispatcher.dispatch(event, channel=adapter.name).to_dict()},
+                         default=str))
+    except Exception as exc:  # noqa: BLE001 - an alert failure must not hide the original problem
+        print(f"ALERT NOT SENT ({state}): {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
 def cmd_monitor(args, data: Path, now: datetime) -> int:
-    client = make_client(args.env, confirm_live=args.confirm_live)
-    status = cmd_status(args, data, now, client=client)
-    scope = xl.load_scope(now=now, environment=args.env)
-    if xl.stop_reached(status["pnl_usdt"], scope) and status["positions"]:
-        sd = state_dir(data, args.env)
-        closed = flatten(client, sd, ledger_ownership(sd)[0],
-                         f"cumulative loss {status['pnl_usdt']:.2f} USDT reached the stop at {now.isoformat()}")
-        print(json.dumps({"stopped": True, "closed": closed, "pnl_usdt": status["pnl_usdt"]}))
-        return 3
+    try:
+        client = make_client(args.env, confirm_live=args.confirm_live)
+        status = cmd_status(args, data, now, client=client)
+        scope = xl.load_scope(now=now, environment=args.env)
+        if xl.stop_reached(status["pnl_usdt"], scope) and status["positions"]:
+            sd = state_dir(data, args.env)
+            reason = f"cumulative loss {status['pnl_usdt']:.2f} USDT reached the stop at {now.isoformat()}"
+            closed = flatten(client, sd, ledger_ownership(sd)[0], reason)
+            send_alert(data, args.env, "stopped", "止损触发，已全部平仓",
+                       f"累计盈亏 {status['pnl_usdt']:.2f} USDT，达到止损线 -{scope.cumulative_stop_usdt:g} USDT；"
+                       f"已只减仓平掉 {closed} 个仓位，并写入停止标记。恢复需要你确认。")
+            print(json.dumps({"stopped": True, "closed": closed, "pnl_usdt": status["pnl_usdt"]}))
+            return 3
+    except Exception as exc:  # noqa: BLE001 - an unwatched account is itself an alert
+        send_alert(data, args.env, "monitor_failed", "监控失败", f"{type(exc).__name__}: {exc}")
+        print(f"MONITOR FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
     print(json.dumps({k: status[k] for k in ("pnl_usdt", "stopped")} | {"positions": len(status["positions"])}))
     return 0
 

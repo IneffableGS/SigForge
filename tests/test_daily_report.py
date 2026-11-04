@@ -163,3 +163,31 @@ def test_trading_section_shows_the_paper_book(tmp_path):
     text = " ".join(i["text"] for i in trading["items"])
     assert "低波动模拟组合" in text and "118.40" in text and "-1.60" in text and "多头 1 个、空头 1 个" in text
     assert any("TAOUSDT" in a for a in report["actions"])  # a position that could not be priced
+
+
+def test_experimental_live_alerts_are_immediate_p0_and_need_evidence():
+    from sigforge.notifications.daily_report import experimental_alert_event
+
+    event = experimental_alert_event("mainnet", "stopped", title="止损触发", body="累计 -30.10 USDT，已全部平仓",
+                                     evidence_ref="experimental_live/mainnet/ledger.jsonl", observed_at=NOW)
+    decision = NotificationPolicy().evaluate(event)
+    assert decision.human_priority == "P0" and decision.deliver
+    unbacked = experimental_alert_event("demo", "order_failed", title="t", body="b", evidence_ref=None,
+                                        observed_at=NOW)
+    assert NotificationPolicy().evaluate(unbacked).human_priority == "P3"
+
+
+def test_trading_section_shows_the_experimental_accounts(tmp_path):
+    data = _data(tmp_path)
+    _write(data / "experimental_live" / "demo" / "status.json", {
+        "at": NOW.isoformat(), "env": "demo", "pnl_usdt": 0.42, "stop_at_usdt": -30.0, "stopped": False,
+        "positions": [{"symbol": "ETHUSDT", "amount": 0.015}, {"symbol": "UNIUSDT", "amount": -1.0}],
+        "scope_expires_at": "2026-12-04T23:59:59+00:00"})
+    _write(data / "experimental_live" / "mainnet" / "status.json", {
+        "at": NOW.isoformat(), "env": "mainnet", "pnl_usdt": -30.5, "stop_at_usdt": -30.0, "stopped": True,
+        "positions": [], "scope_expires_at": "2026-12-04T23:59:59+00:00"})
+    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
+    assert "实验交易（模拟环境）" in trading and "+0.42" in trading and "多 1 个、空 1 个" in trading
+    assert "实验交易（主网）" in trading and "已停止" in trading
+    assert any("主网" in a and "停止" in a for a in report["actions"])

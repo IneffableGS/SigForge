@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.notifications.event import NotificationEvent
-from sigforge.notifications.policy import DAILY_REPORT_EVENT, DAILY_REPORT_STATE
+from sigforge.notifications.policy import DAILY_REPORT_EVENT, DAILY_REPORT_STATE, EXPERIMENTAL_LIVE_EVENT
 
 SECTIONS = ("今日总览", "交易", "研究进展", "数据与系统", "需要你处理的事")
 BEIJING = timezone(timedelta(hours=8))
@@ -80,12 +80,37 @@ def _paper_book(data: Path, actions: list[str]) -> list[dict[str, str]]:
     return items
 
 
+ENV_LABELS = {"demo": "模拟环境", "mainnet": "主网"}
+
+
+def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
+    """The experimental trader's accounts (``scripts/ops/experimental_trader.py status|monitor``)."""
+    items = []
+    for env in ("demo", "mainnet"):
+        status = _read(data / "experimental_live" / env / "status.json")
+        if status is None:
+            continue
+        positions = status.get("positions") or []
+        longs = sum(1 for p in positions if float(p.get("amount") or 0) > 0)
+        shorts = sum(1 for p in positions if float(p.get("amount") or 0) < 0)
+        pnl = float(status.get("pnl_usdt") or 0.0)
+        state = "已停止" if status.get("stopped") else "运行中"
+        items.append(_item(f"实验交易（{ENV_LABELS[env]}）：{state}，累计 {pnl:+.2f} USDT（止损线 "
+                           f"{float(status.get('stop_at_usdt') or 0):.0f}），多 {longs} 个、空 {shorts} 个，"
+                           f"授权至 {str(status.get('scope_expires_at', ''))[:10]}",
+                           "bad" if status.get("stopped") else ("ok" if pnl >= 0 else "warn")))
+        if status.get("stopped"):
+            actions.append(f"实验交易（{ENV_LABELS[env]}）已停止，恢复需要你确认")
+    return items
+
+
 def _trading(data: Path, paper_state: Mapping[str, Any] | None, actions: list[str]) -> list[dict[str, str]]:
-    items = _paper_book(data, actions)
+    items = _paper_book(data, actions) + _experimental(data, actions)
     if paper_state is None:
         actions.append("交易服务（本机 8000 端口）无响应")
         items.append(_item("交易服务无响应", "bad"))
-    items.append(_item("实盘：未开通"))
+    if not any("主网" in i["text"] for i in items):
+        items.append(_item("实盘：未开通"))
     return items
 
 
@@ -233,3 +258,12 @@ def daily_report_event(date: str, *, subject: str, text: str, html: str, evidenc
                              state=DAILY_REPORT_STATE, source="scheduled", observed_at_utc=observed_at,
                              evidence_ref=evidence_ref,
                              payload={"subject": subject, "title": subject, "body": text, "html": html})
+
+
+def experimental_alert_event(env: str, state: str, *, title: str, body: str, evidence_ref: str | None,
+                             observed_at: datetime) -> NotificationEvent:
+    """An immediate alert of the experimental trader (P0 with evidence; EXPERIMENTAL-LIVE-2026-11-04)."""
+    subject = f"[SigForge 紧急] 实验交易（{ENV_LABELS.get(env, env)}）{title}"
+    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_EVENT, entity="experimental_live", entity_id=env,
+                             state=state, source="scheduled", observed_at_utc=observed_at, evidence_ref=evidence_ref,
+                             payload={"subject": subject, "title": subject, "body": body})

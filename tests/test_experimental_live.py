@@ -224,3 +224,37 @@ def test_own_symbols_come_from_the_order_ledger(tmp_path):
     )) + "\n", encoding="utf-8")
     own, start_ms = cli.ledger_ownership(tmp_path)
     assert own == {"BNBUSDT"} and start_ms == 1793805400000
+
+
+def test_monitor_flattens_and_alerts_when_the_stop_is_reached(tmp_path, monkeypatch):
+    cli = _cli()
+    venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH"), "UNIUSDT": (-2.0, "BOTH")})
+    client = _client(venue)
+    sd = tmp_path / "experimental_live" / "demo"
+    sd.mkdir(parents=True)
+    (sd / "ledger.jsonl").write_text("\n".join(json.dumps(
+        {"at": "2026-11-04T15:16:40+00:00", "order": {"symbol": s}, "ack": {"status": "FILLED"}})
+        for s in ("SOLUSDT", "UNIUSDT")) + "\n", encoding="utf-8")
+    alerts = []
+    monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: client)
+    monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -31.0)
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    monkeypatch.setattr(cli, "utcnow", lambda: NOW)
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 3
+    assert (sd / "STOP").exists() and alerts == [("demo", "stopped")]
+    sent = [q for p, q in venue.posts if p == "/fapi/v1/order"]
+    assert {(q["symbol"], q["side"], q.get("reduceOnly")) for q in sent} == {("SOLUSDT", "SELL", "true"),
+                                                                            ("UNIUSDT", "BUY", "true")}
+
+
+def test_monitor_failure_alerts(tmp_path, monkeypatch):
+    cli = _cli()
+
+    def broken(env, confirm_live):
+        raise RuntimeError("venue unreachable")
+
+    alerts = []
+    monkeypatch.setattr(cli, "make_client", broken)
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 2
+    assert alerts == [("demo", "monitor_failed")]
