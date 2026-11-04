@@ -49,7 +49,7 @@ OK_AVAILABILITY_PCT = 95.0
 LOCAL_STALE_S = {"market_streams": 300, "derivatives_accumulation": 14 * 3600,
                  "binance_vision": 26 * 3600, "binance_announcements": 2 * 3600, "deribit_dvol": 26 * 3600,
                  "research_sources": 8 * 3600, "factor_panels_v2": 13 * 3600,
-                 "single_evaluations": 26 * 3600}
+                 "single_evaluations": 26 * 3600, "crypto_index": 26 * 3600}
 
 STATUS_OK = "OK"
 STATUS_DEGRADED = "DEGRADED"
@@ -427,7 +427,7 @@ def _round(value: float | None) -> float | None:
 _FAILING = (STATUS_DEGRADED, STATUS_DOWN)
 # Local rows whose failures are also notified (HG-EVOLVE-1103 D3): the factor panels
 # back preregistered units. Other local collectors stay visible in the UI only.
-ALERTING_LOCAL = ("factor_panels_v2",)
+ALERTING_LOCAL = ("factor_panels_v2", "crypto_index")
 
 
 def status_transitions(previous: dict[str, Any] | None, current: dict[str, Any]) -> list[dict[str, Any]]:
@@ -608,6 +608,9 @@ def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, A
         ("factor_panels_v2", "Universe v2 factor panels", data_dir / "panels_v2" / "status.json", "run_at"),
         ("single_evaluations", "Preregistered single evaluations",
          data_dir / "research" / "single_evaluations" / "status.json", "finished_utc"),
+        # CHG-2026-11-013: every collector reads the index contract of the current month
+        ("crypto_index", "Crypto 20 index contract", data_dir / "research" / "crypto_index" / "status.json",
+         "finished_utc"),
     )
     rows = []
     for source_id, name, path, field in checks:

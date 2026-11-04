@@ -496,3 +496,21 @@ def test_keyed_targets_follow_the_configured_providers():
     assert "cryptoquant" in all_ids and "cryptoquant" not in kept
     assert {"etherscan", "fred", "coinalyze", "santiment", "binance_futures"} <= kept
     assert "santiment" not in {t.source_id for t in configured_targets(default_targets(), settings([], santiment=False))}
+
+
+def test_local_collectors_crypto_index(tmp_path: Path) -> None:
+    # CHG-2026-11-013: every collector depends on the index contract of the current month,
+    # so a stalled or failing daily build has to show up (and alert) before a month rollover.
+    from sigforge.layer1_data.source_health import ALERTING_LOCAL
+
+    (tmp_path / "research" / "crypto_index").mkdir(parents=True)
+    status = tmp_path / "research" / "crypto_index" / "status.json"
+    status.write_text(json.dumps({"finished_utc": (NOW - timedelta(hours=3)).isoformat(), "errors": []}),
+                      encoding="utf-8")
+    rows = {r["source_id"]: r for r in local_collectors(tmp_path, now=NOW)}
+    assert rows["crypto_index"]["status"] == STATUS_OK
+    status.write_text(json.dumps({"finished_utc": (NOW - timedelta(hours=30)).isoformat(), "errors": []}),
+                      encoding="utf-8")
+    assert {r["source_id"]: r for r in local_collectors(tmp_path, now=NOW)}["crypto_index"]["reason"] == \
+        "status file is stale"
+    assert "crypto_index" in ALERTING_LOCAL
