@@ -1,5 +1,10 @@
 """Symbol whitelist + universe version contract (ADR-0513 D3 / R0-1 / R0-5).
 
+The hand-picked candidate lists below generate universe v1 / v2, which the claim plane and the
+amended derivative units still use; they are historical constants (symbol standard,
+CHG-2026-11-013). New research and every collector read the rule-based crypto 20 index
+(``layer0_universe.crypto_index``, ``data/universe/binance_index20_v1.json``).
+
 Fixed, auditable, reproducible Binance whitelist + universe version.
 B-2 fail-fast: testnet and market_type MUST be explicitly provided by any
 caller - ccxt defaults (testnet=True / spot) are never silently used.

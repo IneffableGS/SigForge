@@ -20,12 +20,12 @@ from pathlib import Path
 
 import httpx
 
+from sigforge.layer0_universe.crypto_index import IndexContractError, collection_bases
 from sigforge.core.config.proxy import apply_data_proxy
 from sigforge.core.config.settings import load_sigforge_settings
 from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.sources.binance_announcements import DB_PATH, AnnouncementStore, sync
 
-UNIVERSE = Path("data/universe/binance_spot_v2.json")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,7 +36,11 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     apply_data_proxy(load_sigforge_settings(args.config_dir))
-    bases = [s.split("/")[0] for s in json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]]
+    try:  # base assets of the crypto 20 collection set + universe v2 (CHG-2026-11-013)
+        bases = collection_bases(Path("data"))
+    except IndexContractError as exc:
+        print(f"crypto 20 index contract unavailable: {exc}")
+        return 3
     dirs = [Path(d) for d in args.data_dir if Path(d).is_dir()]
     cache: dict[tuple, dict] = {}
     failed = False

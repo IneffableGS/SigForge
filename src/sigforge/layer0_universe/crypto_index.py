@@ -233,3 +233,42 @@ def month_view(contract: IndexContract, at) -> IndexMonth:
     if month not in contract.months:
         raise IndexContractError(f"index contract has no month {month} (latest {max(contract.months)})")
     return contract.months[month]
+
+
+INDEX_PARTS = ("core", "members", "collection")
+
+
+def current_symbols(data_dir, *, part: str, perp: bool = False, now=None) -> list[str]:
+    """Symbols of ``part`` in the month in force (spot symbols, or USDT-M perpetual symbols).
+
+    Raises ``IndexContractError`` when the contract is missing, inconsistent or stale, so a
+    caller fails closed instead of falling back to a hand-written list.
+    """
+    from datetime import datetime, timezone
+
+    if part not in INDEX_PARTS:
+        raise ValueError(f"part must be one of {INDEX_PARTS}")
+    contract = load_index_contract(Path(data_dir) / CONTRACT_RELPATH)
+    view = month_view(contract, now or datetime.now(timezone.utc))
+    symbols = {"core": view.core, "members": view.members, "collection": view.collection}[part]
+    return [contract.perp_symbol(s) for s in symbols] if perp else list(symbols)
+
+
+# The amended derivative units (docs/research/2026-11-04-unit-amendment-sequential-evaluation.md)
+# are still evaluated on universe v2, so collectors keep those symbols until the units end.
+FROZEN_UNIT_UNIVERSE_RELPATH = "universe/binance_spot_v2.json"
+
+
+def collection_symbols(data_dir, *, perp: bool, now=None) -> list[str]:
+    """What the collectors gather: the index collection set in force + the universe v2 symbols."""
+    symbols = current_symbols(data_dir, part="collection", perp=perp, now=now)
+    try:
+        v2 = json.loads((Path(data_dir) / FROZEN_UNIT_UNIVERSE_RELPATH).read_text(encoding="utf-8"))["symbols"]
+    except (OSError, ValueError, KeyError) as exc:
+        raise IndexContractError(f"universe v2 unreadable: {exc}") from exc
+    return list(dict.fromkeys([*symbols, *(s.replace("/", "") for s in v2)]))
+
+
+def collection_bases(data_dir, *, now=None) -> list[str]:
+    """Base assets of ``collection_symbols`` (spot names), e.g. for news / announcement filters."""
+    return list(dict.fromkeys(s[:-4] for s in collection_symbols(data_dir, perp=False, now=now) if s.endswith("USDT")))

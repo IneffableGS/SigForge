@@ -24,6 +24,10 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 UNIVERSE_TIERS_PATH = Path(__file__).resolve().parents[3] / "config" / "universe_tiers.yaml"
+# Curated tiers and default lists come from the crypto 20 index (symbol standard, CHG-2026-11-013):
+# tier 6 / default tickers / default funding = the core 10, tier 5 = the 20 members, as USDT-M
+# perpetual symbols. Relative to the working directory (the server runs from the repo root).
+INDEX_CONTRACT_PATH = Path("data") / "universe" / "binance_index20_v1.json"
 
 # master BinanceMetadataRegistry thresholds (also the fallback when the YAML is absent).
 DEFAULT_LIQUIDITY_MIN_QUOTE_VOLUME = 10_000_000.0
@@ -127,14 +131,12 @@ class UniverseTierConfig:
     source: str
 
 
-def _symbol_list(raw: Any) -> list[str]:
-    if not isinstance(raw, list):
-        return []
-    return [clean_symbol(s) for s in raw if isinstance(s, str) and s.strip()]
+def load_universe_tiers(path: Path | None = None, *, now: datetime | None = None) -> UniverseTierConfig:
+    """Thresholds from ``config/universe_tiers.yaml``; curated sets from the crypto 20 index.
 
-
-def load_universe_tiers(path: Path | None = None) -> UniverseTierConfig:
-    """Load ``config/universe_tiers.yaml``; missing/invalid -> empty curated sets."""
+    A missing / invalid / stale index contract gives empty curated sets (fail-closed: no
+    symbol is promoted to tier 5/6 and there is no default list), never a hand-written list.
+    """
     target = Path(path) if path is not None else UNIVERSE_TIERS_PATH
     doc: Mapping[str, Any] = {}
     source = str(target)
@@ -153,15 +155,27 @@ def load_universe_tiers(path: Path | None = None) -> UniverseTierConfig:
     thresholds = doc.get("thresholds") if isinstance(doc.get("thresholds"), dict) else {}
     liquidity = to_float(thresholds.get("liquidity_screened_min_quote_volume_usdt"))
     monitored = to_float(thresholds.get("strategy_monitored_min_quote_volume_usdt"))
-    tier6 = frozenset(_symbol_list(doc.get("tier6_symbols")))
-    tier5 = frozenset(_symbol_list(doc.get("tier5_symbols"))) | tier6
+    from sigforge.layer0_universe.crypto_index import IndexContractError, load_index_contract, month_view
+
+    core: tuple[str, ...] = ()
+    members: tuple[str, ...] = ()
+    try:
+        contract = load_index_contract(INDEX_CONTRACT_PATH)
+        view = month_view(contract, now or datetime.now(timezone.utc))
+        core = tuple(contract.perp_symbol(s) for s in view.core)
+        members = tuple(contract.perp_symbol(s) for s in view.members)
+        source = f"index:binance_index20_v1:{view.month}; thresholds:{source}"
+    except IndexContractError as exc:
+        source = f"unavailable:index:{exc}; thresholds:{source}"
+    tier6 = frozenset(core)
+    tier5 = frozenset(members) | tier6
     return UniverseTierConfig(
         tier6_symbols=tier6,
         tier5_symbols=tier5,
         liquidity_min_quote_volume=liquidity if liquidity is not None else DEFAULT_LIQUIDITY_MIN_QUOTE_VOLUME,
         monitored_min_quote_volume=monitored if monitored is not None else DEFAULT_MONITORED_MIN_QUOTE_VOLUME,
-        default_ticker_symbols=tuple(_symbol_list(doc.get("default_ticker_symbols"))),
-        default_funding_symbols=tuple(_symbol_list(doc.get("default_funding_symbols"))),
+        default_ticker_symbols=core,
+        default_funding_symbols=core,
         source=source,
     )
 

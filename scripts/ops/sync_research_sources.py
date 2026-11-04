@@ -23,6 +23,7 @@ from pathlib import Path
 
 import httpx
 
+from sigforge.layer0_universe.crypto_index import IndexContractError, collection_bases
 from sigforge.core.config.proxy import apply_data_proxy
 from sigforge.core.config.settings import load_provider_env_settings, load_sigforge_settings
 from sigforge.layer1_data.http_client import shared_ssl_context
@@ -42,7 +43,6 @@ from sigforge.layer1_data.sources.research_free_sources import (
 
 # Wikimedia rejects (403) clients without an identifying User-Agent with a contact URL.
 USER_AGENT = "SigForge-research/1.0 (+https://github.com/IneffableGS/SigForge)"
-UNIVERSE = Path("data/universe/binance_spot_v2.json")
 
 
 RETRIES = 3  # transient TLS / connection drops through the local proxy (seen 2026-10-26)
@@ -105,7 +105,11 @@ def main(argv: list[str] | None = None) -> int:
                 report["errors"].append(f"{name}: {type(exc).__name__}: {exc}"[:300])
 
         env = load_provider_env_settings()
-        bases = [s.split("/")[0] for s in json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]]
+        try:  # base assets of the crypto 20 collection set + universe v2 (CHG-2026-11-013)
+            bases = collection_bases(args.data_dir)
+        except IndexContractError as exc:
+            report["errors"].append(f"index contract: {exc}"[:300])
+            bases = []
         keyed = KeyedSourceStore(root / "keyed_sources.db")
         report["skipped"] = {}
         jobs = (

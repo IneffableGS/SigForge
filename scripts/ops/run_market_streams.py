@@ -15,6 +15,9 @@ Health (docs/research/2026-09-11-phase13-failure-postmortem.md), per connection
 wins): reconnect when no event arrives
 for 120 s; exit with code 3 after 600 s so the scheduled task restarts the process. A second start while one is alive exits 0.
 
+Symbols: the core 10 of the crypto 20 index in force (data/universe/binance_index20_v1.json,
+CHG-2026-11-013); without a valid contract for the current month the collector exits 3.
+
 Usage:
     python scripts/ops/run_market_streams.py [--data-dir data] [--symbols BTCUSDT ETHUSDT]
 """
@@ -33,6 +36,7 @@ from pathlib import Path
 
 import websockets
 
+from sigforge.layer0_universe.crypto_index import IndexContractError, current_symbols
 from sigforge.layer1_data.sources.liquidation.binance_ws import ensure_binance_liquidation_listener
 from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
 from sigforge.layer1_data.stream_accumulation import (
@@ -47,7 +51,6 @@ from sigforge.layer1_data.stream_accumulation import (
 from sigforge.runtime.single_instance import SingleInstanceLock
 
 # v2 lists POL/USDT instead of the renamed MATIC/USDT (HG-AUDIT-1025-12).
-UNIVERSE = Path("data/universe/binance_spot_v2.json")
 HEARTBEAT_S = 15
 BYBIT_LINEAR_WS = "wss://stream.bybit.com/v5/public/linear"
 BYBIT_PING_S = 20
@@ -89,9 +92,13 @@ def _append_run(root: Path, event: str, **extra) -> None:
         fh.write(json.dumps(line) + "\n")
 
 
-def universe_symbols() -> list[str]:
-    symbols = json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]
-    return [s.replace("/", "") for s in symbols]
+def universe_symbols(data_dir: Path = Path("data"), *, now: datetime | None = None) -> list[str]:
+    """The core 10 of the crypto 20 index in force (USDT-M perpetual symbols; CHG-2026-11-013).
+
+    Raises ``IndexContractError`` without a valid contract for the current month: the
+    collector then exits 3 instead of streaming a hand-written list.
+    """
+    return current_symbols(data_dir, part="core", perp=True, now=now)
 
 
 class Collector:
@@ -234,7 +241,13 @@ def main() -> int:
         # Installed before asyncio.run, which then keeps this handler.
         signal.signal(signal.SIGINT, lambda *_: _append_run(root, "sigint_ignored"))
     try:
-        return asyncio.run(main_async(args.symbols or universe_symbols(), root))
+        try:
+            symbols = args.symbols or universe_symbols(args.data_dir)
+        except IndexContractError as exc:
+            _append_run(root, "index_contract_unavailable", detail=str(exc))
+            print(f"crypto 20 index contract unavailable: {exc}")
+            return 3
+        return asyncio.run(main_async(symbols, root))
     except SystemExit as exc:
         return int(exc.code or 0)
     except BaseException as exc:
