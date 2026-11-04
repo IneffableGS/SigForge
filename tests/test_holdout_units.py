@@ -104,15 +104,16 @@ def test_weekly_rebalance_charges_cost_only_on_rebalance_days(dbs):
     assert charged == [0]  # ranks never change, so later rebalances trade nothing
 
 
-def test_first_batch_windows_are_unused_according_to_the_registry():
-    for unit in (*HOLDOUT_UNITS, TAKER):
-        symbols = ["ADAUSDT", "XRPUSDT"]
-        assert unused_check(unit, symbols) == [], unit.unit_id
+def test_first_batch_windows_were_unused_until_the_batch_itself_ran():
+    # after the 2026-11-04 holdout stage the only use of HO-FUNDING-7D's window is its own record
+    funding = next(u for u in HOLDOUT_UNITS if u.unit_id == "HO-FUNDING-7D")
+    assert [h["id"] for h in unused_check(funding, ["ADAUSDT", "XRPUSDT"])] == ["HOLDOUT-B1-HO-FUNDING-7D"]
+    assert unused_check(TAKER, ["ADAUSDT", "XRPUSDT"]) == []  # the derivative-metrics window stays unused
 
 
 def test_used_windows_or_symbols_are_refused():
     funding = next(u for u in HOLDOUT_UNITS if u.unit_id == "HO-FUNDING-7D")
-    assert unused_check(funding, ["BTCUSDT", "ADAUSDT"]) == []  # BTC is excluded from the unit
+    assert unused_check(funding, ["BTCUSDT", "XYZUSDT"]) == []  # BTC is excluded; XYZ was never used
     assert {h["id"] for h in unused_check(replace(funding, excluded_symbols=()), ["BTCUSDT"])} >= {"BASIS-CARRY"}
     oflow = replace(TAKER, segments=((date(2023, 5, 1), date(2023, 6, 15)),))
     assert "H-OFLOW-CHD" in {h["id"] for h in unused_check(oflow, ["ADAUSDT"])}

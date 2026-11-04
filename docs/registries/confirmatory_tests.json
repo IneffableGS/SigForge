@@ -20,7 +20,8 @@
     {"unit_id": "RG-05V2", "evaluated": "before 2026-09-24", "cells": 18, "verdict": "0 qualified", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "line 53"},
     {"unit_id": "RG-06", "evaluated": "before 2026-09-24", "cells": 42, "verdict": "0 qualified", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "line 53: RG-06 (42 cells, 0 qualified)"},
     {"unit_id": "RC-01-FALSIFICATION", "evaluated": "2026-09-24", "cells": 2, "verdict": "FALSIFIED", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "pre-registered falsification spike on zscore_24 / zscore_48"},
-    {"unit_id": "H03-SOL-1H-V1", "evaluated": "2026-10 (first-run directory dated 2026-10-05)", "cells": 2, "verdict": "FAIL (long and short CI below 0)", "evidence_ref": "docs/research/H03-SOL-1H-V1/first-run/directional_claim", "count_basis": "long and short directional claim measurements"}
+    {"unit_id": "H03-SOL-1H-V1", "evaluated": "2026-10 (first-run directory dated 2026-10-05)", "cells": 2, "verdict": "FAIL (long and short CI below 0)", "evidence_ref": "docs/research/H03-SOL-1H-V1/first-run/directional_claim", "count_basis": "long and short directional claim measurements"},
+    {"unit_id": "HO-FUNDING-7D", "evaluated": "2026-11-04", "cells": 1, "verdict": "FAIL (holdout stage: net CI low -6.0 bps/day, annualized Sharpe 0.62)", "evidence_ref": "docs/research/2026-11-04-holdout-batch-1-result.md", "count_basis": "two-stage evaluation: the holdout stage is the unit's evaluation; a FAIL ends it"}
   ],
   "not_counted": [
     {"unit_id": "H-XREV-4H", "reason": "withdrawn before evaluation (docs/research/2026-11-04-unit-amendment-sequential-evaluation.md)"},
