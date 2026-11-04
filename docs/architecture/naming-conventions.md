@@ -98,6 +98,9 @@
 | Data Vision 衍生品探索因子 | `layer2_factor/vision_derivative_factors.py`，因子 id 前缀 `vis_`（与冻结的 H-NEWINFO 面板定义不同） | — |
 | 风险平衡多空腿 | `measure.risk_balanced_leg_weights`；筛选选项 `weighting="inverse_vol"`（`factor_screen.WEIGHTING_INVERSE_VOL`） | — |
 | 低波动前瞻功效核算 | `scripts/research/low_volatility_power.py`（设计辅助，不是证据） | — |
+| 分阶段评估 | `layer7_evolution/research/sequential_evaluation.py`，`obrien_fleming_boundaries` / `evaluate_sequential`；结论 `EVIDENCE MISSING` / `CONTINUE` / `PASS` / `FAIL`（2026-11-04 单元修订） | "单次评估"（单次评估只看一次，二者不得混用） |
+| 按实际换手计成本 | `measure.leg_turnover` / `measure.factor_long_short_periods`；每期成本 `2 × PRODUCTION_CONSERVATIVE_TCA_BPS × 换手` | "全换手成本"（`factor_long_short_returns` 的口径，冻结单元使用） |
+| 单元修订评估 | `layer7_evolution/research/amended_units.py`（`AMENDMENT_ID = "UNIT-AMENDMENT-2026-11-04"`），`scripts/research/amended_units_evaluate.py`；撤回状态 `WITHDRAWN`（`single_evaluation.STATE_WITHDRAWN`） | — |
 | 周期无关研究门槛 | `layer7_evolution/research/period_invariant_gate.py`，`evaluate_period_invariant_gate`；条件键 `n_ge_50` / `net_ci_low_gt_0` / `net_mean_gt_0_at_2x_cost` / `holm` / `sharpe_annualized_gt_1_5`（HG-GATE-1103；只用于该决定之后新预注册的单元） | "Research Gate"（这是旧预注册里"每期 CI 下限 ≥ 22 bps"的名称，两者不得混用） |
 
 `市场数据总览` 的五个分区（行情、指标/因子、新闻/事件、资金流、大额资金行为）是**数据类别**，不是架构层，不得编号为 L1–L5。

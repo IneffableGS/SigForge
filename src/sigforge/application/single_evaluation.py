@@ -20,7 +20,11 @@ from typing import Any
 STATE_WAITING = "WAITING"
 STATE_FINAL = "FINAL"
 STATE_INVALID = "INVALID"
+STATE_WITHDRAWN = "WITHDRAWN"
 RATE_WINDOW = timedelta(days=7)
+# Not a verdict: before the first look (EVIDENCE MISSING) or after an interim look of a
+# group-sequential unit that did not stop (CONTINUE, 2026-11-04 unit amendment).
+_NOT_FINAL = ("EVIDENCE MISSING", "CONTINUE")
 
 
 def lock_mismatches(lock_path: str | Path, *, root: str | Path) -> list[str]:
@@ -36,8 +40,13 @@ def lock_mismatches(lock_path: str | Path, *, root: str | Path) -> list[str]:
 
 def _progress(result: Mapping[str, Any]) -> tuple[int | None, int | None]:
     progress = result.get("n_periods", result.get("n_trades"))
-    required = result.get("min_periods", result.get("min_decisions"))
+    required = result.get("next_look", result.get("min_periods", result.get("min_decisions")))
     return progress, required
+
+
+def withdrawn_rows(unit_ids: Iterable[str], *, amendment: str) -> list[dict[str, Any]]:
+    """Status rows for units withdrawn before any evaluation; nothing is ever written for them."""
+    return [{"unit_id": uid, "state": STATE_WITHDRAWN, "amendment": amendment} for uid in unit_ids]
 
 
 def record_outcomes(
@@ -58,7 +67,7 @@ def record_outcomes(
             rows.append({"unit_id": unit, "state": STATE_INVALID, "reason": invalid_reason})
             continue
         progress, required = _progress(result)
-        if result.get("verdict") == "EVIDENCE MISSING":
+        if result.get("verdict") in _NOT_FINAL:
             rows.append({"unit_id": unit, "state": STATE_WAITING, "progress": progress, "required": required})
             continue
         out.mkdir(parents=True, exist_ok=True)

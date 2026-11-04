@@ -1,0 +1,84 @@
+"""The scheduler after the 2026-11-04 unit amendment: amended units run group-sequentially,
+withdrawn units are listed and never evaluated, interim looks are never recorded."""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from sigforge.application.single_evaluation import (
+    STATE_FINAL,
+    STATE_WAITING,
+    STATE_WITHDRAWN,
+    record_outcomes,
+    withdrawn_rows,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+NOW = datetime(2026, 11, 4, 3, tzinfo=timezone.utc)
+
+
+def _scheduler():
+    spec = importlib.util.spec_from_file_location("run_single_evaluations",
+                                                  ROOT / "scripts/research/run_single_evaluations.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_continue_is_not_recorded(tmp_path):
+    result = {"unit_id": "H-FUND-4H", "verdict": "CONTINUE", "look": 1, "n_periods": 400, "next_look": 720}
+    rows = record_outcomes([result], tmp_path, now=NOW)
+    assert rows == [{"unit_id": "H-FUND-4H", "state": STATE_WAITING, "progress": 400, "required": 720}]
+    assert not (tmp_path / "H-FUND-4H.json").exists()
+
+
+def test_hard_stop_is_final(tmp_path):
+    result = {"unit_id": "H-FUND-4H", "verdict": "HARD STOP — DATA BUDGET INSUFFICIENT", "look": 2,
+              "n_periods": 800}
+    assert record_outcomes([result], tmp_path, now=NOW)[0]["state"] == STATE_FINAL
+
+
+def test_withdrawn_unit_row_and_no_file(tmp_path):
+    rows = withdrawn_rows(("H-XREV-4H",), amendment="UNIT-AMENDMENT-2026-11-04")
+    assert rows == [{"unit_id": "H-XREV-4H", "state": STATE_WITHDRAWN, "amendment": "UNIT-AMENDMENT-2026-11-04"}]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_scheduler_runs_the_amended_script_and_lists_withdrawn_units(tmp_path, monkeypatch):
+    module = _scheduler()
+    assert [script for script, _ in module.UNITS] == ["scripts/research/amended_units_evaluate.py"]
+    calls = []
+
+    def fake_run(script, data_dir):
+        calls.append(script)
+        return [{"unit_id": "H-FUND-4H", "amendment": "UNIT-AMENDMENT-2026-11-04", "verdict": "EVIDENCE MISSING",
+                 "look": 0, "n_periods": 55, "next_look": 360}]
+
+    monkeypatch.setattr(module, "run_frozen", fake_run)
+    assert module.main(["--data-dir", str(tmp_path)]) == 0
+    status = json.loads((tmp_path / "research/single_evaluations/status.json").read_text(encoding="utf-8"))
+    states = {row["unit_id"]: row["state"] for row in status["units"]}
+    assert states == {"H-FUND-4H": STATE_WAITING, "H-XREV-4H": STATE_WITHDRAWN, "H-OFLOW-1H": STATE_WITHDRAWN}
+    assert calls == ["scripts/research/amended_units_evaluate.py"]
+    assert {"finished_utc", "errors", "units"} <= set(status)
+
+
+@pytest.mark.parametrize("which", ["original", "amendment"])
+def test_lock_mismatch_marks_amended_units_invalid(tmp_path, monkeypatch, which):
+    module = _scheduler()
+    bad = tmp_path / "bad-lock.json"
+    bad.write_text(json.dumps({"files": {"README.md": hashlib.sha256(b"x").hexdigest()}}), encoding="utf-8")
+    if which == "original":
+        monkeypatch.setattr(module, "ORIGINAL_LOCKS", (str(bad),))
+    else:
+        monkeypatch.setattr(module, "UNITS", (("scripts/research/amended_units_evaluate.py", str(bad)),))
+    monkeypatch.setattr(module, "run_frozen", lambda script, data_dir: [
+        {"unit_id": "H-FUND-4H", "verdict": "EVIDENCE MISSING", "n_periods": 1, "next_look": 360}])
+    assert module.main(["--data-dir", str(tmp_path / "d")]) == 2
+    status = json.loads((tmp_path / "d/research/single_evaluations/status.json").read_text(encoding="utf-8"))
+    assert {r["unit_id"]: r["state"] for r in status["units"]}["H-FUND-4H"] == "INVALID"

@@ -1,11 +1,17 @@
 """Run the preregistered single evaluations once a day and keep the first verdict (07 DP-1 / DP-3).
 
-For each frozen evaluate script: check its preregistration lock, run the script itself
+For each evaluate script: check its lock, run the script itself
 (``main(["--data-dir", ..., "--out", tmp])``, nothing re-implemented), and pass its
 result(s) to ``application.single_evaluation.record_outcomes``: the first verdict that
-is not EVIDENCE MISSING is written once to data/research/single_evaluations/<unit>.json
-and never overwritten. Progress goes to runs.ndjson; status.json lists every unit with
-its projected completion date (and is read by the data-source health matrix).
+is not EVIDENCE MISSING / CONTINUE is written once to
+data/research/single_evaluations/<unit>.json and never overwritten. Progress goes to
+runs.ndjson; status.json lists every unit with its projected completion date (and is
+read by the data-source health matrix).
+
+Since the 2026-11-04 unit amendment (docs/research/2026-11-04-unit-amendment-sequential-evaluation.md)
+the only script is the amended evaluator. The original preregistration locks are still
+verified every run: the amendment rests on those files being unchanged, so a mismatch
+marks every amended unit INVALID. The two withdrawn units are listed as WITHDRAWN.
 
 Usage:
     python scripts/research/run_single_evaluations.py [--data-dir data]
@@ -25,13 +31,18 @@ from sigforge.application.single_evaluation import (
     lock_mismatches,
     projected_completion,
     record_outcomes,
+    withdrawn_rows,
 )
+from sigforge.layer7_evolution.research.amended_units import AMENDMENT_ID, WITHDRAWN_UNITS
 
 ROOT = Path(__file__).resolve().parents[2]
-UNITS = (  # (frozen evaluate script, preregistration lock)
-    ("scripts/research/h_xrev_evaluate.py", "docs/audits/2026-10-26-h-xrev-4h-preregistration-lock.json"),
-    ("scripts/research/h_newinfo_evaluate.py", "docs/audits/2026-10-26-h-newinfo-family-preregistration-lock.json"),
-    ("scripts/research/h_hlpos_evaluate.py", "docs/audits/2026-10-25-h-hlpos-24h-preregistration-lock.json"),
+UNITS = (  # (evaluate script, lock)
+    ("scripts/research/amended_units_evaluate.py", "docs/audits/2026-11-04-unit-amendment-lock.json"),
+)
+ORIGINAL_LOCKS = (  # preregistrations the amendment builds on; their files must stay unchanged
+    "docs/audits/2026-10-26-h-xrev-4h-preregistration-lock.json",
+    "docs/audits/2026-10-26-h-newinfo-family-preregistration-lock.json",
+    "docs/audits/2026-10-25-h-hlpos-24h-preregistration-lock.json",
 )
 
 
@@ -59,8 +70,10 @@ def main(argv: list[str] | None = None) -> int:
                if line.strip()] if history_path.exists() else []
 
     rows, errors = [], []
+    original_bad = [f"{Path(lock).name}: {rel}" for lock in ORIGINAL_LOCKS
+                    for rel in lock_mismatches(ROOT / lock, root=ROOT)]
     for script, lock in UNITS:
-        bad = lock_mismatches(ROOT / lock, root=ROOT)
+        bad = original_bad + lock_mismatches(ROOT / lock, root=ROOT)
         try:
             results = run_frozen(script, data)
         except Exception as exc:  # noqa: BLE001 - one unit failing must not stop the others
@@ -70,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
         if reason:
             errors.append(f"{script}: {reason}")
         rows.extend(record_outcomes(results, out_dir, now=now, invalid_reason=reason))
+    rows.extend(withdrawn_rows(WITHDRAWN_UNITS, amendment=AMENDMENT_ID))
 
     with history_path.open("a", encoding="utf-8") as fh:
         for row in rows:
