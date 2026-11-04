@@ -99,3 +99,15 @@ def test_history_is_sequential_and_fingerprinted():
     assert index_fingerprint(history, RULE) == index_fingerprint(
         build_index_history(["2026-06", "2026-07"], vols, listing, perp, rule=RULE), RULE)
     assert len(index_fingerprint(history, RULE)) == 64
+
+
+def test_pegged_assets_are_excluded_by_list_and_by_price_stability():
+    vols, listing, perp = _universe(25)
+    closes = {s: {d: 100.0 * (1 + 0.02 * ((i % 7) - 3)) for i, d in enumerate(v)} for s, v in vols.items()}
+    for sym in ("XAUTUSDT", "CRCLBUSDT", "NEWSTABLEUSDT"):
+        vols[sym], listing[sym], perp[sym] = _daily(1e12), "2024-01-01", "2024-01-01"
+        closes[sym] = {d: 100.0 * (1 + 0.02 * ((i % 7) - 3)) for i, d in enumerate(vols[sym])}
+    closes["NEWSTABLEUSDT"] = {d: 1.0 + 0.0001 * (i % 3) for i, d in enumerate(vols["NEWSTABLEUSDT"])}
+    m = index_month(MONTH, vols, listing, perp, previous=None, rule=RULE, daily_close=closes)
+    assert not {"XAUTUSDT", "CRCLBUSDT", "NEWSTABLEUSDT"} & set(m.members + m.watch)
+    assert {"XAUT", "CRCLB", "U"} <= set(RULE.excluded_bases)

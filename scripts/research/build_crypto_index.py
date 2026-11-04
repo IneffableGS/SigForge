@@ -82,18 +82,34 @@ def _prev(month: str, k: int) -> list[str]:
     return out
 
 
-def refresh_monthly_volume(cache: Path, symbols: list[str], months: list[str]) -> dict[str, dict[str, float]]:
+def _fetch_monthly(symbol: str, since_month: str) -> dict[str, float]:
+    since = _ms(date(int(since_month[:4]), int(since_month[5:7]), 1))
+    rows = _get(f"{SPOT}/klines?symbol={urllib.parse.quote(symbol)}&interval=1M&startTime={since}&limit=100") or []
+    time.sleep(0.05)
+    return {_day(r[0])[:7]: float(r[7]) for r in rows}
+
+
+def refresh_monthly_volume(cache: Path, symbols: list[str], months: list[str], *,
+                           fetch=_fetch_monthly) -> dict[str, dict[str, float]]:
+    """Monthly quote volume per symbol, fetched incrementally (resumable cache + checked marker).
+
+    A symbol is fetched in full once (from 2022-01), then only when the month before the
+    latest index month has not been checked yet, so a daily run makes no requests within
+    a month and one request per symbol after a month rollover.
+    """
     volumes = json.loads(cache.read_text(encoding="utf-8")) if cache.exists() else {}
-    since = _ms(date(2022, 1, 1))
+    marker_path = cache.with_suffix(".checked.json")
+    checked = json.loads(marker_path.read_text(encoding="utf-8")) if marker_path.exists() else {}
+    need = _prev(months[-1], 1)[0]
     for sym in symbols:
-        have = volumes.get(sym, {})
-        if have and all(m in have for m in months[-3:]) and min(have) <= "2022-06":
+        if checked.get(sym) == need:
             continue
-        rows = _get(f"{SPOT}/klines?symbol={urllib.parse.quote(sym)}&interval=1M&startTime={since}&limit=100") or []
-        volumes[sym] = {_day(r[0])[:7]: float(r[7]) for r in rows}
-        time.sleep(0.05)
+        since = "2022-01" if sym not in checked else _prev(need, 3)[-1]
+        volumes.setdefault(sym, {}).update(fetch(sym, since))
+        checked[sym] = need
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(volumes), encoding="utf-8")
+    marker_path.write_text(json.dumps(checked), encoding="utf-8")
     return volumes
 
 
@@ -140,13 +156,16 @@ def fetch_daily_bars(db: Path, symbols: list[str], end: date) -> dict[str, str]:
     return listing
 
 
-def load_daily_volume(db: Path, symbols: list[str]) -> dict[str, dict[str, float]]:
-    out: dict[str, dict[str, float]] = {s: {} for s in symbols}
+def load_daily(db: Path, symbols: list[str]) -> tuple[dict[str, dict[str, float]], dict[str, dict[str, float]]]:
+    """(symbol -> day -> quote volume, symbol -> day -> close)."""
+    volume: dict[str, dict[str, float]] = {s: {} for s in symbols}
+    close: dict[str, dict[str, float]] = {s: {} for s in symbols}
     with sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True) as conn:
-        for sym, day, qv in conn.execute("SELECT symbol, day, quote_volume FROM daily_bars"):
-            if sym in out:
-                out[sym][day] = qv
-    return out
+        for sym, day, c, qv in conn.execute("SELECT symbol, day, close, quote_volume FROM daily_bars"):
+            if sym in volume:
+                volume[sym][day] = qv
+                close[sym][day] = c
+    return volume, close
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -179,9 +198,9 @@ def main(argv: list[str] | None = None) -> int:
     cands = candidates(volumes, months)
     db = data / "research" / "crypto_index" / "daily_bars.db"
     listing = fetch_daily_bars(db, cands, now.date())
-    daily = load_daily_volume(db, cands)
+    daily, closes = load_daily(db, cands)
     rule = IndexRule()
-    history = build_index_history(months, daily, listing, perp_onboard, rule=rule)
+    history = build_index_history(months, daily, listing, perp_onboard, rule=rule, daily_close=closes)
     limitations = [
         "pairs removed from Binance exchangeInfo entirely are invisible (spot and USDT-M perpetual)",
         "perpetual availability uses the onboardDate of perpetuals listed today; a perpetual delisted earlier "

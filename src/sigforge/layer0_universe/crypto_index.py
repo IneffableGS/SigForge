@@ -46,6 +46,12 @@ class IndexRule:
     seasoning_days: int = 180
     lookback_days: int = 90
     completeness: float = 0.95
+    # Pegged assets beyond pit_membership's stablecoin / wrapped list (2026-11-04 audit):
+    # U (stablecoin), XAUT / PAXG (gold), tokenized equities CRCLB / SNDKB / SPCXB / MUB.
+    excluded_bases: tuple[str, ...] = ("U", "XAUT", "PAXG", "CRCLB", "SNDKB", "SPCXB", "MUB")
+    # A pair whose daily closes over the lookback vary less than this (coefficient of
+    # variation) behaves like a pegged asset and is excluded even when not listed above.
+    pegged_max_close_cv: float = 0.005
 
 
 @dataclass(frozen=True)
@@ -71,9 +77,20 @@ def _score(daily: Mapping[str, float], as_of: date, rule: IndexRule) -> float | 
     return float(statistics.median(values))
 
 
+def _price_pegged(closes: Mapping[str, float] | None, as_of: date, rule: IndexRule) -> bool:
+    if not closes:
+        return False
+    window = [float(closes[d]) for d in ((as_of - timedelta(days=k)).isoformat()
+                                         for k in range(1, rule.lookback_days + 1)) if d in closes]
+    if len(window) < 2:
+        return False
+    mean = statistics.fmean(window)
+    return mean > 0 and statistics.pstdev(window) / mean < rule.pegged_max_close_cv
+
+
 def _eligible(symbol: str, listing_day: Mapping[str, str], perp_onboard: Mapping[str, str | None], as_of: date,
               rule: IndexRule) -> bool:
-    if not eligible_symbol(symbol):
+    if not eligible_symbol(symbol) or symbol[:-4] in rule.excluded_bases:
         return False
     listed, perp = listing_day.get(symbol), perp_onboard.get(symbol)
     if not listed or not perp:
@@ -90,12 +107,17 @@ def index_month(
     *,
     previous: IndexMonth | None,
     rule: IndexRule = IndexRule(),
+    daily_close: Mapping[str, Mapping[str, float]] | None = None,
 ) -> IndexMonth:
-    """Membership in force during ``month`` (data strictly before its first day)."""
+    """Membership in force during ``month`` (data strictly before its first day).
+
+    ``daily_close`` (symbol -> day -> close) enables the price-stability guard against
+    pegged assets; without it only ``rule.excluded_bases`` applies.
+    """
     as_of = month_start(month)
     scores = {}
     for symbol, daily in daily_quote_volume.items():
-        if _eligible(symbol, listing_day, perp_onboard, as_of, rule):
+        if _eligible(symbol, listing_day, perp_onboard, as_of, rule) and                 not _price_pegged((daily_close or {}).get(symbol), as_of, rule):
             score = _score(daily, as_of, rule)
             if score is not None and score > 0:
                 scores[symbol] = score
@@ -129,11 +151,12 @@ def build_index_history(
     perp_onboard: Mapping[str, str | None],
     *,
     rule: IndexRule = IndexRule(),
+    daily_close: Mapping[str, Mapping[str, float]] | None = None,
 ) -> list[IndexMonth]:
     out: list[IndexMonth] = []
     for month in sorted(months):
         out.append(index_month(month, daily_quote_volume, listing_day, perp_onboard,
-                               previous=out[-1] if out else None, rule=rule))
+                               previous=out[-1] if out else None, rule=rule, daily_close=daily_close))
     return out
 
 
@@ -218,7 +241,10 @@ def load_index_contract(path) -> IndexContract:
     """Read and verify the contract (the fingerprint is recomputed, never trusted)."""
     try:
         body = json.loads(Path(path).read_text(encoding="utf-8"))
-        rule = IndexRule(**body["rule"])
+        raw_rule = dict(body["rule"])
+        if "excluded_bases" in raw_rule:
+            raw_rule["excluded_bases"] = tuple(raw_rule["excluded_bases"])
+        rule = IndexRule(**raw_rule)
         perps = {str(k): str(v) for k, v in (body.get("perp_symbols") or {}).items()}
         history = [IndexMonth(month=m["month"], members=tuple(m["members"]), core=tuple(m["core"]),
                               watch=tuple(m["watch"]), collection=tuple(m["collection"]),
