@@ -40,6 +40,7 @@ import numpy as np
 from sigforge.layer2_factor.ic import average_ranks, spearman
 from sigforge.layer7_evolution.alpha.measure import (
     LONG_SHORT_QUANTILE,
+    leg_turnover,
     long_short_leg_weights,
     risk_balanced_leg_weights,
 )
@@ -160,12 +161,7 @@ def screen_factor(
             else:
                 top, bottom = long_short_leg_weights(dict(zip(syms, x)), quantile)
             long_w, short_w = (top, bottom) if sign > 0 else (bottom, top)
-            if prev is None:
-                turnover = 1.0
-            else:
-                moved = [sum(abs(new.get(s, 0.0) - old.get(s, 0.0)) for s in set(new) | set(old)) / 2
-                         for new, old in ((long_w, prev[0]), (short_w, prev[1]))]
-                turnover = sum(moved) / 2
+            turnover = leg_turnover((long_w, short_w), prev)
             prev = (long_w, short_w)
         else:
             long_w, short_w = prev  # held between rebalances; a held symbol without a return adds 0

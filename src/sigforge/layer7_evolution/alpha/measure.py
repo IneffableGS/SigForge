@@ -223,6 +223,52 @@ def factor_long_short_returns(
     return out
 
 
+Legs = tuple[dict[str, float], dict[str, float]]  # (long weights, short weights), each summing to 1
+
+
+def leg_turnover(new: Legs, prev: Legs | None) -> float:
+    """Share of the long-short book replaced: 1.0 for the first period, else the mean over
+    the two legs of ``sum |w_new - w_old| / 2``. A full replacement of both legs is 1.0,
+    i.e. one round trip of each leg's notional (``2 x cost_bps`` per period)."""
+    if prev is None:
+        return 1.0
+    moved = [sum(abs(n.get(s, 0.0) - o.get(s, 0.0)) for s in set(n) | set(o)) / 2
+             for n, o in ((new[0], prev[0]), (new[1], prev[1]))]
+    return sum(moved) / 2
+
+
+def factor_long_short_periods(
+    factor_store,
+    *,
+    exchange: str,
+    factor_id: str,
+    horizon: str,
+    timestamps: list[str],
+    expected_direction: str,
+    quantile: float = LONG_SHORT_QUANTILE,
+) -> list[tuple[str, float, float]]:
+    """``(ts, gross_return, turnover)`` of the factor long-short book per timestamp that has at
+    least two usable symbols; legs from ``long_short_leg_weights`` (ties held fractionally),
+    flipped for ``expected_direction == "short"``. The turnover-scaled cost of a period is
+    ``2 x cost_bps x turnover`` (cf. the full-turnover ``factor_long_short_returns``)."""
+    out: list[tuple[str, float, float]] = []
+    prev: Legs | None = None
+    for ts in timestamps:
+        panel = factor_store.load_panel(ts=ts, exchange=exchange)
+        forward = factor_store.load_forward_returns(ts=ts, exchange=exchange, horizon=horizon)
+        usable = {sym: float(panel[sym][factor_id]) for sym, ret in forward.items()
+                  if ret is not None and factor_id in panel.get(sym, {})}
+        if len(usable) < 2:
+            continue
+        top, bottom = long_short_leg_weights(usable, quantile)
+        legs = (bottom, top) if expected_direction == "short" else (top, bottom)
+        gross = (sum(w * forward[s] for s, w in legs[0].items())
+                 - sum(w * forward[s] for s, w in legs[1].items()))
+        out.append((ts, gross, leg_turnover(legs, prev)))
+        prev = legs
+    return out
+
+
 def long_short_leg_weights(
     values: dict[str, float], quantile: float = LONG_SHORT_QUANTILE,
 ) -> tuple[dict[str, float], dict[str, float]]:
