@@ -185,13 +185,21 @@ class IndexContract:
         return self.months[max(self.months)]
 
 
-def perp_spot_symbol(perp_symbol: str) -> str:
-    """USDT-M perpetual symbol -> spot symbol (``1000PEPEUSDT`` -> ``PEPEUSDT``)."""
+def perp_spot_symbol(perp_symbol: str, spot_symbols: set[str] | frozenset[str] | None = None) -> str | None:
+    """USDT-M perpetual symbol -> spot symbol (``1000PEPEUSDT`` -> ``PEPEUSDT``).
+
+    With ``spot_symbols`` the answer is checked against the spot listing: a perpetual whose
+    spot ticker keeps the multiplier (``1000SATSUSDT``) maps to itself, and a perpetual
+    without any spot pair maps to ``None``. Without it the multiplier is stripped.
+    """
+    candidates = [perp_symbol]
     for prefix in _PERP_MULTIPLIERS:
-        if perp_symbol.startswith(prefix) and len(perp_symbol) > len(prefix) + 4 and \
-                not perp_symbol[len(prefix)].isdigit():
-            return perp_symbol[len(prefix):]
-    return perp_symbol
+        if perp_symbol.startswith(prefix) and len(perp_symbol) > len(prefix) + 4 and                 not perp_symbol[len(prefix)].isdigit():
+            candidates.append(perp_symbol[len(prefix):])
+            break
+    if spot_symbols is None:
+        return candidates[-1]
+    return next((c for c in candidates if c in spot_symbols), None)
 
 
 def write_index_contract(path, history: Sequence[IndexMonth], rule: IndexRule, *, generated_at: str,

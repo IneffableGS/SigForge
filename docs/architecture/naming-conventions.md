@@ -98,6 +98,8 @@
 | Data Vision 衍生品探索因子 | `layer2_factor/vision_derivative_factors.py`，因子 id 前缀 `vis_`（与冻结的 H-NEWINFO 面板定义不同） | — |
 | 风险平衡多空腿 | `measure.risk_balanced_leg_weights`；筛选选项 `weighting="inverse_vol"`（`factor_screen.WEIGHTING_INVERSE_VOL`） | — |
 | 低波动前瞻功效核算 | `scripts/research/low_volatility_power.py`（设计辅助，不是证据） | — |
+| 加密 20 指数（核心 10 / 观察带 / 采集集合） | `layer0_universe/crypto_index.py`（`IndexRule` / `index_month` / `load_index_contract` / `month_view` / `current_symbols` / `collection_symbols`），合同 `data/universe/binance_index20_v1.json`（`CONTRACT_NAME = "binance_index20_v1"`），生成器 `scripts/research/build_crypto_index.py`（CHG-2026-11-013） | 手写币种清单（`universe_tiers.yaml` 名单、页头 / 雷达数组） |
+| 指数研究面板 | `layer2_factor/index_panels.py`（`build_daily_panel` / `build_weekly_panel`），产物 `data/research/crypto_index/factor_panel_index20_{1d,1w}.db` | — |
 | 分层认证标准 | `application/certification_standard.py`（`evaluate_layered_economics` / `LayeredEconomics`，规则版本 `cert-v2`）；判定键 `n_ge_50` / `dsr_ge_0_95` / `sharpe_annualized_gt_1_5` / `capacity_within_validated_notional` / `net_mean_gt_0_at_2x_cost` / `cost_source_single`（CHG-2026-11-012） | "22 bps 认证"（`cert-v1`，只用于历史复算） |
 | 确认性检验登记 | `docs/registries/confirmatory_tests.json`，`layer7_evolution/research/confirmatory_registry.py`（`confirmatory_test_count`） | — |
 | 逐笔优势缓冲 | `production_contract.PRODUCTION_EDGE_BUFFER_BPS`（= 22 − 17）；策略引擎拒绝码 `EDGE_BELOW_COST_BUFFER`；就绪事实 `edge_buffer_verified`、晋级证据 `edge_buffer` | `ci_lower_ge_22bps(_verified)` |

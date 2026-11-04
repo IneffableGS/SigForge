@@ -60,3 +60,10 @@ def test_missing_month_and_missing_file_raise(tmp_path):
                                        ("1000000MOGUSDT", "MOGUSDT"), ("1MBABYDOGEUSDT", "BABYDOGEUSDT")])
 def test_perp_symbols_map_to_spot(perp, spot):
     assert perp_spot_symbol(perp) == spot
+
+
+def test_a_perp_whose_spot_ticker_keeps_the_multiplier_maps_to_itself():
+    # spot lists 1000SATSUSDT itself; stripping would invent SATSUSDT
+    assert perp_spot_symbol("1000SATSUSDT", spot_symbols={"1000SATSUSDT", "BTCUSDT"}) == "1000SATSUSDT"
+    assert perp_spot_symbol("1000PEPEUSDT", spot_symbols={"PEPEUSDT"}) == "PEPEUSDT"
+    assert perp_spot_symbol("1000XYZUSDT", spot_symbols={"BTCUSDT"}) is None  # no spot pair at all

@@ -161,12 +161,15 @@ def main(argv: list[str] | None = None) -> int:
 
     spot_info = _get(f"{SPOT}/exchangeInfo")["symbols"]
     spot = sorted(s["symbol"] for s in spot_info if s.get("quoteAsset") == "USDT" and eligible_symbol(s["symbol"]))
+    spot_set = {s["symbol"] for s in spot_info if s.get("quoteAsset") == "USDT"}
     perp_info = _get(f"{FAPI}/exchangeInfo")["symbols"]
     perp_onboard: dict[str, str | None] = {}
     perp_symbols: dict[str, str] = {}
     for s in perp_info:
         if s.get("contractType") == "PERPETUAL" and s.get("quoteAsset") == "USDT":
-            key = perp_spot_symbol(s["symbol"])
+            key = perp_spot_symbol(s["symbol"], spot_set)
+            if key is None:  # perpetual without a spot pair
+                continue
             day = _day(int(s["onboardDate"]))
             if not perp_onboard.get(key) or day < perp_onboard[key]:
                 perp_onboard[key] = day

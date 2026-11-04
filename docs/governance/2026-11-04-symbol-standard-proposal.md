@@ -23,7 +23,7 @@
 | 2 | `layer2_factor/universe.py` 的 `BINANCE_SPOT_USDT_CANDIDATES`（及 `_V2`） | 生成上面的合同 | 20 | 同上（v1 仍含 MATIC，用于复现） |
 | 3 | `layer1_data/panel_symbols.py` 的 `PANEL_SYMBOLS` | 早期均值回归研究面板；bookTicker 采集默认集合 | 19 | v2 去掉 POL |
 | 4 | `layer1_data/sources/bookticker/preflight.py` | bookTicker 采集预检 | 19 | 同 #3 |
-| 5 | `scripts/start_bookticker_collector.ps1` | bookTicker 采集启动脚本 | 18+ | 手工 |
+| 5 | `scripts/start_bookticker_collector.ps1` | bookTicker 采集启动脚本 | 19 | 手工 |
 | 6 | `scripts/research/microstructure/collector.py` | 微观结构采集 | 3（BTC / ETH / SOL） | 手工 |
 | 7 | `config/universe_tiers.yaml` | 前端分层标签（6 档）、默认行情和资金费率列表 | 第 6 档 14 个，第 5 档再加 15 个；默认行情 14 个、资金费率 12 个 | 从最初的 master 前端照搬 |
 | 8 | `frontend/src/components/Header.tsx` | 页头行情 | 10 | 手工 |
@@ -159,3 +159,27 @@
 - Liu, Tsyvinski & Wu, Common Risk Factors in Cryptocurrency：https://papers.ssrn.com/abstract=3379131
 - Schmeling, Schrimpf & Todorov, Crypto Carry：https://www.bis.org/publ/work1087.htm
 - Qlib Alpha158（二手说明）：https://docs.dolphindb.cn/zh/tutorials/alpha_158.html ；Qlib 仓库：https://www.github.com/microsoft/qlib
+
+## 批准记录
+
+- 决定：所有者 2026-11-04 原话"1、2、3均同意，可执行开发"，其中第 3 项为本提案 §10 按起草人建议批准：
+  - 采用"加密 20"；
+  - 不排除 meme 币；
+  - 排名用现货成交额；
+  - 秒级流收缩到核心 10；
+  - 增加周度持有与"日度持有 + 慢信号"；
+  - 因子按 §9 优先级扩展；
+  - 分 4 期实施。
+- approved_by：IneffableGS（仓库所有者）。
+- 台账：CHG-2026-11-013。
+
+## 执行记录（2026-11-04）
+
+| 期 | 结果 |
+|---|---|
+| 1 规则与成分历史 | `layer0_universe/crypto_index.py`（规则、按月成分、合同读写，指纹覆盖规则、历史与现货→永续代码映射）；生成器 `scripts/research/build_crypto_index.py`，产物 `data/universe/binance_index20_v1.json`、`data/research/crypto_index/daily_bars.db` |
+| 2 研究与采集 | 采集统一读合同：秒级流 = 核心 10（永续代码）；衍生品、Data Vision、公告、研究数据源 = 采集集合（成分 + 观察带）加 universe v2（修订后的衍生品单元仍在 v2 上评估）。合同缺失或没有当月时一律失败关闭（退出码 3 或空名单），不回退到手写名单。新研究面板 `layer2_factor/index_panels.py` + `scripts/research/build_index_panels.py`（日度持有 + 慢信号、周度持有；因子 = 价格类 + `size_qv90` + `amihud_28d`） |
+| 3 展示 | `/api` 分层标签与默认行情 / 资金费率列表由合同派生（第 6 档 = 核心 10，第 5 档 = 20 个成分）；`config/universe_tiers.yaml` 只保留阈值；前端页头与市场雷达改为显示后端默认列表，删除了目录为空时伪造 tick / step 的回退行 |
+| 4 清理 | 历史常量（`PANEL_SYMBOLS`、universe v1 / v2 候选）保留原值以便复现旧研究，并在文档字符串中注明；休眠的 bookTicker 与微观结构采集工具不改 |
+| 未改 | 冻结区交易配置的币种；已冻结 / 修订单元的 universe v2；派生面板代码（在 H-NEWINFO 锁内） |
+| **未实施（如实记录）** | （1）§5"事件剔除"：成分按月生效，月中下架或暂停的币要到下个月才移出，期间采集会对它报错（登记为 OI-53）；（2）§5"展示用指数点位"（等权与成交额加权两条序列）未做；（3）§6"单币研究、模型训练默认对象 = 核心 10"未改，`api/app.py`、简报、`cli/analysis.py` 等处仍默认 BTC、ETH（与"BTC、ETH 为锚点"一致，但不是核心 10） |
