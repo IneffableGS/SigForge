@@ -7,7 +7,8 @@ Writes ONLY:
     (OI-11 step 4 panels from derivatives_history.db and the stream collector;
     the flow panel is built incrementally with a weekly full rebuild, OI-34)
   data/panels_v2/factor_panel_v2_1h_flow.state.json (last full rebuild)
-  data/panels_v2/status.json and data/panels_v2/runs.ndjson (one line per run)
+  data/panels_v2/status.json and data/panels_v2/runs.ndjson (one line per run,
+    including each panel's newest timestamp and whether it is stale)
 
 Exit codes: 0 = every timeframe ok, 2 = some failed, 3 = all failed.
 
@@ -19,13 +20,14 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 from sigforge.core.config.proxy import apply_data_proxy
 from sigforge.core.config.settings import load_sigforge_settings
 from sigforge.layer2_factor.derivative_panels import build_derivative_panel
 from sigforge.layer2_factor.flow_panel_incremental import build_flow_panel_incremental
-from sigforge.layer2_factor.universe_factor_panels import PANEL_DIR, TIMEFRAMES, accumulate
+from sigforge.layer2_factor.universe_factor_panels import PANEL_DIR, TIMEFRAMES, accumulate, panel_freshness
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -43,6 +45,10 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as exc:  # noqa: BLE001 - one panel failing must not stop the others
             report[name] = {"error": f"{type(exc).__name__}: {exc}"}
         print(f"{name}: {report[name]}")
+    # Read the panels themselves: a run can report ok while a panel does not advance.
+    report["freshness"] = panel_freshness(args.data_dir, now=datetime.fromisoformat(report["run_at"]))
+    stale = [name for name, row in report["freshness"].items() if row["stale"]]
+    print(f"stale panels: {', '.join(stale) or 'none'}")
 
     out_dir = Path(args.data_dir) / PANEL_DIR
     out_dir.mkdir(parents=True, exist_ok=True)

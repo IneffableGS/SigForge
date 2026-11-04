@@ -15,10 +15,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+import ccxt
 
 from sigforge.layer2_factor.backfill import _bar_ms, backfill_ohlcv_history, end_cutoff_ms
 from sigforge.layer2_factor.ohlcv_history import OhlcvHistoryStore
@@ -32,12 +35,46 @@ TIMEFRAMES = ("4h", "1h", "1d")
 # ~1 year of 4h, ~2 years of 1h, ~4 years of 1d (younger listings return less).
 INITIAL_BARS = {"4h": 2190, "1h": 17520, "1d": 1460}
 OVERLAP_BARS = 2
+# Waits before re-trying a timeframe after a transient ccxt network error (the
+# proxy drops TLS handshakes now and then); the task itself runs only twice a day.
+NETWORK_RETRY_DELAYS_S = (30.0, 120.0)
 
 Backfill = Callable[..., dict]
 
 
 def panel_db_path(data_dir: str | Path, timeframe: str) -> Path:
     return Path(data_dir) / PANEL_DIR / f"factor_panel_v2_{timeframe}.db"
+
+
+# Panel name -> (file, bar). The newest panel timestamp normally trails the run by
+# about two bars (the newest bar's forward return needs the next bar to close).
+PANEL_FILES = {
+    "4h": ("factor_panel_v2_4h.db", 4.0), "1h": ("factor_panel_v2_1h.db", 1.0), "1d": ("factor_panel_v2_1d.db", 24.0),
+    "4h_deriv": ("factor_panel_v2_4h_deriv.db", 4.0), "1h_flow": ("factor_panel_v2_1h_flow.db", 1.0),
+}
+FRESHNESS_SLACK_H = 1.0
+
+
+def panel_freshness(data_dir: str | Path, *, now: datetime) -> dict[str, dict[str, Any]]:
+    """Newest timestamp of each v2 panel and whether it lags more than two bars (+ slack) behind ``now``.
+
+    A run can write rows and report ok while a panel does not advance (the 4h and
+    4h-derivative panels stopped at 2026-10-28 while later runs looked fine), so
+    this reads the panels themselves. A panel that was never built is stale.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for name, (file, bar_h) in PANEL_FILES.items():
+        path = Path(data_dir) / PANEL_DIR / file
+        newest = None
+        if path.is_file():
+            with sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True) as conn:
+                newest = conn.execute("SELECT MAX(ts) FROM factor_values").fetchone()[0]
+        if newest is None:
+            out[name] = {"newest_ts": None, "age_h": None, "stale": True}
+            continue
+        age_h = round((now - datetime.fromisoformat(newest)).total_seconds() / 3600, 1)
+        out[name] = {"newest_ts": newest, "age_h": age_h, "stale": age_h > 2 * bar_h + FRESHNESS_SLACK_H}
+    return out
 
 
 def load_universe(data_dir: str | Path) -> dict:
@@ -82,6 +119,7 @@ def accumulate(
     timeframes: tuple[str, ...] = TIMEFRAMES,
     now: datetime | None = None,
     backfill: Backfill = backfill_ohlcv_history,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
     now = now or datetime.now(timezone.utc)
     data_dir = Path(data_dir)
@@ -94,25 +132,36 @@ def accumulate(
     results: dict[str, Any] = {}
     for timeframe in timeframes:
         row: dict[str, Any] = {"timeframe": timeframe}
-        try:
-            target = bars_to_fetch(_newest_ts(ohlcv_db, symbols, timeframe), timeframe, now=now)
-            fetched = backfill(
-                ohlcv, universe=universe, market_type=universe["market_type"],
-                testnet=universe["testnet"], timeframe=timeframe, target_bars=target,
-                end_cutoff_iso=now.isoformat(),
-            )
-            built = build_factor_panel(
-                ohlcv, FactorPanelStore(panel_db_path(data_dir, timeframe)),
-                universe=universe, timeframe=timeframe,
-            )
-            row.update(
-                ok=True, target_bars=target, rows_written=fetched.get("rows_written"),
-                symbols_with_data=built["symbols_with_data"], symbols_total=built["symbols_total"],
-                factor_ts=built["total_factor_ts"], pit_violations=len(built["pit_violations"]),
-                factors=built["factors"],
-            )
-        except Exception as exc:  # noqa: BLE001 - one timeframe failing must not stop the others
-            row.update(ok=False, error=f"{type(exc).__name__}: {exc}")
+        attempts = 0
+        while True:
+            attempts += 1
+            try:
+                target = bars_to_fetch(_newest_ts(ohlcv_db, symbols, timeframe), timeframe, now=now)
+                fetched = backfill(
+                    ohlcv, universe=universe, market_type=universe["market_type"],
+                    testnet=universe["testnet"], timeframe=timeframe, target_bars=target,
+                    end_cutoff_iso=now.isoformat(),
+                )
+                built = build_factor_panel(
+                    ohlcv, FactorPanelStore(panel_db_path(data_dir, timeframe)),
+                    universe=universe, timeframe=timeframe,
+                )
+                row.update(
+                    ok=True, target_bars=target, rows_written=fetched.get("rows_written"),
+                    symbols_with_data=built["symbols_with_data"], symbols_total=built["symbols_total"],
+                    factor_ts=built["total_factor_ts"], pit_violations=len(built["pit_violations"]),
+                    factors=built["factors"],
+                )
+            except ccxt.NetworkError as exc:
+                if attempts <= len(NETWORK_RETRY_DELAYS_S):
+                    sleep(NETWORK_RETRY_DELAYS_S[attempts - 1])
+                    continue
+                row.update(ok=False, error=f"{type(exc).__name__}: {exc}")
+            except Exception as exc:  # noqa: BLE001 - one timeframe failing must not stop the others
+                row.update(ok=False, error=f"{type(exc).__name__}: {exc}")
+            break
+        if attempts > 1:
+            row["attempts"] = attempts
         results[timeframe] = row
     return {
         "universe_version": UNIVERSE_VERSION,

@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import ccxt
 import pytest
 
 from sigforge.layer2_factor.ohlcv_history import OhlcvHistoryStore
@@ -13,10 +14,12 @@ from sigforge.layer2_factor.panel import factor_ids_for, factors_from_known_clos
 from sigforge.layer2_factor.store import FactorPanelStore
 from sigforge.layer2_factor.universe_factor_panels import (
     INITIAL_BARS,
+    NETWORK_RETRY_DELAYS_S,
     OVERLAP_BARS,
     accumulate,
     bars_to_fetch,
     panel_db_path,
+    panel_freshness,
 )
 
 NOW = datetime(2026, 10, 25, 15, 30, tzinfo=timezone.utc)
@@ -89,6 +92,59 @@ def test_accumulate_builds_panels_and_isolates_failures(tmp_path: Path) -> None:
     calls.clear()
     accumulate(tmp_path, now=NOW, timeframes=("1h",), backfill=_fake_backfill(calls))
     assert calls[0]["target_bars"] < INITIAL_BARS["1h"]
+
+
+def _flaky_backfill(failures: int, calls: list[str]):
+    """Raise a ccxt network error ``failures`` times per timeframe, then behave like the fake backfill."""
+    ok = _fake_backfill([])
+    seen: dict[str, int] = {}
+
+    def backfill(store: OhlcvHistoryStore, **kwargs):
+        timeframe = kwargs["timeframe"]
+        calls.append(timeframe)
+        seen[timeframe] = seen.get(timeframe, 0) + 1
+        if seen[timeframe] <= failures:
+            raise ccxt.NetworkError("binance GET https://api.binance.com/api/v3/exchangeInfo")
+        return ok(store, **kwargs)
+    return backfill
+
+
+def test_accumulate_retries_a_transient_network_error(tmp_path: Path) -> None:
+    # 2026-11-03: one NetworkError on exchangeInfo dropped the whole 4h update until the next run 12 h later.
+    _seed_universe(tmp_path)
+    calls: list[str] = []
+    delays: list[float] = []
+    report = accumulate(tmp_path, now=NOW, timeframes=("4h",), backfill=_flaky_backfill(2, calls),
+                        sleep=delays.append)
+    row = report["timeframes"]["4h"]
+    assert row["ok"] and row["attempts"] == 3
+    assert calls == ["4h", "4h", "4h"] and delays == list(NETWORK_RETRY_DELAYS_S)
+
+
+def test_accumulate_reports_a_persistent_network_error_after_the_retries(tmp_path: Path) -> None:
+    _seed_universe(tmp_path)
+    calls: list[str] = []
+    report = accumulate(tmp_path, now=NOW, timeframes=("4h",), backfill=_flaky_backfill(99, calls),
+                        sleep=lambda _s: None)
+    row = report["timeframes"]["4h"]
+    assert not row["ok"] and row["error"].startswith("NetworkError: ")
+    assert row["attempts"] == len(NETWORK_RETRY_DELAYS_S) + 1 == len(calls)
+
+
+def test_panel_freshness_flags_a_stalled_panel(tmp_path: Path) -> None:
+    # 2026-11-03: the 4h and 4h-derivative panels sat at 2026-10-28T00:00 while the run itself reported ok rows.
+    def seed(name: str, ts: datetime) -> None:
+        FactorPanelStore(tmp_path / "panels_v2" / name).upsert_factors(
+            ts=ts.isoformat(), exchange="binance", symbol="BTC/USDT", factors={"x": 1.0})
+
+    seed("factor_panel_v2_1h.db", NOW - timedelta(hours=2))
+    seed("factor_panel_v2_4h.db", NOW - timedelta(days=6))
+    seed("factor_panel_v2_1d.db", NOW - timedelta(hours=40))
+    fresh = panel_freshness(tmp_path, now=NOW)
+    assert not fresh["1h"]["stale"] and fresh["1h"]["age_h"] == 2.0
+    assert fresh["4h"]["stale"] and fresh["4h"]["newest_ts"] == (NOW - timedelta(days=6)).isoformat()
+    assert not fresh["1d"]["stale"]
+    assert fresh["4h_deriv"] == {"newest_ts": None, "age_h": None, "stale": True}  # never built
 
 
 def test_accumulate_requires_the_v2_contract(tmp_path: Path) -> None:

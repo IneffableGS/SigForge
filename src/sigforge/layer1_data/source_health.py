@@ -48,7 +48,8 @@ OK_AVAILABILITY_PCT = 95.0
 # OI-36 sync jobs write status.json with "finished_utc" and an "errors" list.
 LOCAL_STALE_S = {"market_streams": 300, "derivatives_accumulation": 14 * 3600,
                  "binance_vision": 26 * 3600, "binance_announcements": 2 * 3600, "deribit_dvol": 26 * 3600,
-                 "research_sources": 8 * 3600}
+                 "research_sources": 8 * 3600, "factor_panels_v2": 13 * 3600,
+                 "single_evaluations": 26 * 3600}
 
 STATUS_OK = "OK"
 STATUS_DEGRADED = "DEGRADED"
@@ -424,24 +425,32 @@ def _round(value: float | None) -> float | None:
 
 
 _FAILING = (STATUS_DEGRADED, STATUS_DOWN)
+# Local rows whose failures are also notified (HG-EVOLVE-1103 D3): the factor panels
+# back preregistered units. Other local collectors stay visible in the UI only.
+ALERTING_LOCAL = ("factor_panels_v2",)
 
 
 def status_transitions(previous: dict[str, Any] | None, current: dict[str, Any]) -> list[dict[str, Any]]:
-    """Probed sources whose status entered or left DEGRADED / DOWN since ``previous``.
+    """Probed sources (and ``ALERTING_LOCAL`` local rows) whose status entered or left DEGRADED / DOWN.
 
     UNKNOWN and NOT_PROBED never count as a recovery or a failure: a source that
     simply was not probed has not recovered.
     """
-    before = {r["source_id"]: r["status"] for r in (previous or {}).get("sources", [])}
+    def alerting(report: dict[str, Any] | None) -> list[dict[str, Any]]:
+        report = report or {}
+        local = [r for r in report.get("local", []) if r["source_id"] in ALERTING_LOCAL]
+        return [*report.get("sources", []), *local]
+
+    before = {r["source_id"]: r["status"] for r in alerting(previous)}
     out = []
-    for row in current.get("sources", []):
+    for row in alerting(current):
         old, new = before.get(row["source_id"]), row["status"]
         if old is None or old == new:
             continue
         if new in _FAILING or (old in _FAILING and new == STATUS_OK):
             out.append({
                 "source_id": row["source_id"], "name": row["name"], "category": row["category"],
-                "from": old, "to": new, "last_error": row.get("last_error"),
+                "from": old, "to": new, "last_error": row.get("last_error") or row.get("detail"),
                 "availability_pct": row.get("availability_pct"),
                 "at": current.get("generated_at"),
             })
@@ -570,6 +579,19 @@ def stream_gap_summary(data_dir: str | Path) -> dict[str, Any] | None:
     }
 
 
+def _panel_run_problems(payload: dict[str, Any]) -> tuple[bool, str]:
+    """Failed timeframes / sub-panels and stalled panels from data/panels_v2/status.json.
+
+    The run exits 2 on a partial failure, which the scheduled-task check does not
+    treat as a failure, so the problems are read from the status file itself.
+    """
+    failed = [tf for tf, row in (payload.get("timeframes") or {}).items() if not row.get("ok")]
+    failed += [name for name in ("deriv_4h", "flow_1h") if (payload.get(name) or {}).get("error")]
+    stale = [name for name, row in (payload.get("freshness") or {}).items() if row.get("stale")]
+    parts = ([f"failed: {', '.join(failed)}"] if failed else []) + ([f"stale: {', '.join(stale)}"] if stale else [])
+    return bool(parts), "; ".join(parts) or "all panels ok"
+
+
 def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, Any]]:
     """Freshness of the local collectors' own status files."""
     data_dir = Path(data_dir)
@@ -583,6 +605,9 @@ def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, A
         ("deribit_dvol", "Deribit DVOL", data_dir / "deribit" / "status.json", "finished_utc"),
         ("research_sources", "Coin Metrics / DefiLlama / attention", data_dir / "research_sources" / "status.json",
          "finished_utc"),
+        ("factor_panels_v2", "Universe v2 factor panels", data_dir / "panels_v2" / "status.json", "run_at"),
+        ("single_evaluations", "Preregistered single evaluations",
+         data_dir / "research" / "single_evaluations" / "status.json", "finished_utc"),
     )
     rows = []
     for source_id, name, path, field in checks:
@@ -601,6 +626,8 @@ def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, A
         if source_id == "market_streams":
             failed = payload.get("health") != "healthy"
             detail = payload.get("health")
+        elif source_id == "factor_panels_v2":
+            failed, detail = _panel_run_problems(payload)
         elif "errors" in payload:
             failed = bool(payload["errors"])
             detail = f"errors={len(payload['errors'])}"

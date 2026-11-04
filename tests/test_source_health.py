@@ -140,6 +140,42 @@ def test_local_collectors(tmp_path: Path) -> None:
     assert rows["binance_vision"]["status"] == STATUS_UNKNOWN  # no status file yet
 
 
+def test_local_collectors_single_evaluations(tmp_path: Path) -> None:
+    # 07 DP-1: a lock mismatch or a failing frozen script must be visible, not just logged.
+    (tmp_path / "research" / "single_evaluations").mkdir(parents=True)
+    status = tmp_path / "research" / "single_evaluations" / "status.json"
+    status.write_text(json.dumps({"finished_utc": (NOW - timedelta(hours=2)).isoformat(), "errors": []}),
+                      encoding="utf-8")
+    rows = {r["source_id"]: r for r in local_collectors(tmp_path, now=NOW)}
+    assert rows["single_evaluations"]["status"] == STATUS_OK
+    status.write_text(json.dumps({"finished_utc": (NOW - timedelta(hours=2)).isoformat(),
+                                  "errors": ["h_xrev_evaluate.py: lock mismatch: x"]}), encoding="utf-8")
+    rows = {r["source_id"]: r for r in local_collectors(tmp_path, now=NOW)}
+    assert rows["single_evaluations"]["status"] == STATUS_DEGRADED
+
+
+def test_local_collectors_factor_panels(tmp_path: Path) -> None:
+    # A partial panel run exits 2 and still looked "ok" to the task check (2026-11-03, 4h NetworkError).
+    def status(**extra) -> None:
+        payload = {"run_at": (NOW - timedelta(hours=1)).isoformat(),
+                   "timeframes": {"4h": {"timeframe": "4h", "ok": True}, "1h": {"timeframe": "1h", "ok": True}},
+                   "deriv_4h": {"rows": 10, "timestamps": 1}, "flow_1h": {"rows": 5, "timestamps": 1},
+                   "freshness": {"4h": {"stale": False}, "1h": {"stale": False}}}
+        payload.update(extra)
+        (tmp_path / "panels_v2").mkdir(exist_ok=True)
+        (tmp_path / "panels_v2" / "status.json").write_text(json.dumps(payload), encoding="utf-8")
+
+    def row() -> dict:
+        return {r["source_id"]: r for r in local_collectors(tmp_path, now=NOW)}["factor_panels_v2"]
+
+    status()
+    assert row()["status"] == STATUS_OK and row()["detail"] == "all panels ok"
+    status(timeframes={"4h": {"timeframe": "4h", "ok": False, "error": "NetworkError: x"}})
+    assert row()["status"] == STATUS_DEGRADED and row()["detail"] == "failed: 4h"
+    status(freshness={"4h": {"stale": True}, "1h": {"stale": False}}, flow_1h={"error": "OSError: y"})
+    assert row()["status"] == STATUS_DEGRADED and row()["detail"] == "failed: flow_1h; stale: 4h"
+
+
 def test_default_targets_cover_feeds_and_keyed_sources() -> None:
     targets = default_targets(["https://www.coindesk.com/arc/outboundfeeds/rss/"])
     ids = {t.source_id for t in targets}
@@ -292,6 +328,24 @@ def test_status_transitions_only_for_failures_and_recoveries() -> None:
     moves = {t["source_id"]: (t["from"], t["to"]) for t in status_transitions(prev, cur)}
     assert moves == {"a": ("OK", "DOWN"), "b": ("DOWN", "OK"), "e": ("DEGRADED", "DOWN")}
     assert status_transitions(None, cur) == []
+
+
+def test_status_transitions_alert_on_the_factor_panels_only_among_local_rows() -> None:
+    # HG-EVOLVE-1103 D3: the panels back preregistered units; other local collectors stay UI-only.
+    from sigforge.layer1_data.source_health import status_transitions
+
+    def report(panels: str, streams: str, detail: str):
+        return {"generated_at": NOW.isoformat(), "sources": [], "local": [
+            {"source_id": "factor_panels_v2", "name": "Universe v2 factor panels", "category": "local",
+             "status": panels, "detail": detail},
+            {"source_id": "market_streams", "name": "Binance stream collector", "category": "local",
+             "status": streams, "detail": streams.lower()}]}
+
+    down = status_transitions(report("OK", "OK", "all panels ok"), report("DEGRADED", "DEGRADED", "failed: 4h"))
+    assert [(t["source_id"], t["from"], t["to"], t["last_error"]) for t in down] == [
+        ("factor_panels_v2", "OK", "DEGRADED", "failed: 4h")]
+    up = status_transitions(report("DEGRADED", "OK", "failed: 4h"), report("OK", "OK", "all panels ok"))
+    assert [(t["source_id"], t["to"]) for t in up] == [("factor_panels_v2", "OK")]
 
 
 def test_health_event_goes_through_the_notification_contract() -> None:
