@@ -146,7 +146,7 @@ sf pnl-backtest BTC/USDT --with-execution   # 含执行层风控 + FakeExchange
 sf admin forecast-retrain-scheduler BTC/USDT --once
 ```
 
-安装 ML 依赖：`pip install -e ".[dev,api,prediction,memory,timegpt,finrl,news]"`
+安装 ML 依赖：`pip install -e ".[dev,api,prediction,memory,timegpt,news]"`
 
 **LLM 多后端：** `config/sigforge.yaml` → `llm.provider: openai|anthropic|ollama`；Ollama 默认 `http://127.0.0.1:11434/v1`（也可用 `OPENAI_BASE_URL`）。
 
@@ -201,7 +201,6 @@ sf analyze BTC/USDT --show-tools  # 打印 JSON 席位 tool_trace 摘要
 sf admin outcomes
 sf admin leaderboard
 sf admin freqtrade-export BTC/USDT --out data/freqtrade_signal.json
-sf admin finrl-experiment --json
 ```
 
 ## Universe（全币种选择）

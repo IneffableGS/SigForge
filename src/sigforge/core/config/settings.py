@@ -68,16 +68,6 @@ class TimeGPTSettings(BaseModel):
     freq: str = "H"
 
 
-class FinRLSettings(BaseModel):
-    # DEFERRED (S1-C): no runtime consumer. The FinRL trainer is an optional
-    # ``[finrl]`` extra and is research/CLI-only; this flag does NOT wire a
-    # production runtime. Do not remove without a written disposition.
-    enabled: bool = True
-    device: str = "auto"
-    timesteps: int = Field(default=10_000, ge=1000, le=200_000)
-    model_dir: str = "data/rl_models"
-
-
 class MultiHorizonSettings(BaseModel):
     enabled: bool = True
     horizons: list[int] = Field(default_factory=lambda: [6, 12, 24])
@@ -520,17 +510,14 @@ class SocialSettings(BaseModel):
 
 
 class EvolutionSettings(BaseModel):
-    finrl_min_forecasts: int = 100
+    # Offline sizing and the FinRL experiment were removed (HG-EVOLVE-1103 D5, OI-45);
+    # their keys still present in frozen configs are ignored.
     debate_llm_enabled: bool = False
     schools_enabled: bool = False
     optimizer_dry_run: bool = False
     optimizer_auto_apply: bool = True
     optimizer_min_trades: int = Field(default=10, ge=1, le=100)
     optimizer_use_probabilities: bool = False
-    offline_sizing_enabled: bool = False
-    offline_sizing_path: str = "data/rl_models/offline_sizing.json"
-    offline_sizing_min_samples: int = Field(default=10, ge=3, le=500)
-    finrl: FinRLSettings = Field(default_factory=FinRLSettings)
 
 
 class LayerHealthProfileOverride(BaseModel):

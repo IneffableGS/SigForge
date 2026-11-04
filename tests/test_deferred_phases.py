@@ -1,4 +1,4 @@
-"""Deferred phase completion: joint training, TimeGPT, FinRL GPU, API extensions."""
+"""Deferred phase completion: joint training, TimeGPT, API extensions."""
 
 from __future__ import annotations
 
@@ -111,35 +111,6 @@ async def test_timegpt_model_live_with_mock():
         )
     assert raw.details.get("status") == "live"
     assert raw.trend == "up"
-
-
-def test_gpu_trainer_fallback_without_sb3(tmp_path: Path):
-    import asyncio
-    import sqlite3
-
-    from sigforge.layer7_evolution.rl.trainer import GPUPositionSizingTrainer
-
-    db = tmp_path / "f.db"
-    with sqlite3.connect(db) as conn:
-        conn.execute(
-            """
-            CREATE TABLE forecast_records (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                direction_prob REAL,
-                actual_return_pct REAL,
-                outcome_checked INTEGER
-            )
-            """
-        )
-        for i in range(50):
-            conn.execute(
-                "INSERT INTO forecast_records (direction_prob, actual_return_pct, outcome_checked) VALUES (?, ?, 1)",
-                (0.6, 1.5 if i % 2 == 0 else -0.8),
-            )
-    result = asyncio.run(GPUPositionSizingTrainer(timesteps=1000).train(str(db)))
-    assert result["status"] in {"trained", "trained_cpu_fallback", "insufficient_data"}
-    if result["status"] != "insufficient_data":
-        assert result.get("policy") is not None
 
 
 def test_ledger_sync_from_forecast_store(tmp_path: Path):

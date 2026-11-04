@@ -5,7 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from sigforge.application.alpha_hooks import Layer7AlphaHooks, load_offline_sizing_multiplier
+import importlib
+
+from sigforge.application.alpha_hooks import Layer7AlphaHooks
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
 from sigforge.layer4_decision.alpha_hooks import AlphaHooksMissing, require_alpha_hooks
 from sigforge.layer4_decision.orchestrator import DecisionOrchestrator
@@ -65,30 +67,28 @@ async def test_no_alpha_context_needs_no_hooks():
     assert "alpha_signals" not in state
 
 
-def test_offline_sizing_requires_a_loader(tmp_path):
-    with pytest.raises(ValueError, match="offline_sizing_loader"):
+def test_offline_sizing_is_retired():
+    # HG-EVOLVE-1103 D5 / OI-45: the offline size multiplier had no positive evidence.
+    with pytest.raises(ModuleNotFoundError):
+        importlib.import_module("sigforge.layer7_evolution.rl.offline_sizing")
+    with pytest.raises(TypeError):
         PortfolioManagerAgent(offline_sizing_enabled=True)
-    pm = PortfolioManagerAgent(offline_sizing_enabled=True, offline_sizing_path=str(tmp_path / "p.json"),
-                               offline_sizing_loader=lambda path: 0.5)
-    assert pm._offline_size_multiplier() == 0.5
-    assert PortfolioManagerAgent()._offline_size_multiplier() == 1.0
+    with pytest.raises(TypeError):
+        DecisionOrchestrator(offline_sizing_loader=lambda path: 0.5)
 
 
 def test_layer7_hooks_delegate_to_the_alpha_runtime(monkeypatch):
     import sigforge.layer7_evolution.alpha.combination as combination
     import sigforge.layer7_evolution.alpha.shadow_comparison as shadow
-    import sigforge.layer7_evolution.rl.offline_sizing as offline
 
     seen = []
     monkeypatch.setattr(shadow, "attach_alpha_shadow", lambda state, signals: seen.append(("shadow", signals)))
     monkeypatch.setattr(combination, "attach_routed_combination_to_state",
                         lambda state, *, regime: seen.append(("combination", regime)))
-    monkeypatch.setattr(offline, "load_offline_sizing_multiplier", lambda path: 0.7)
     hooks = Layer7AlphaHooks()
     hooks.attach_alpha_shadow({}, ["s"])
     hooks.attach_routed_combination_to_state({}, regime="trending")
     assert seen == [("shadow", ["s"]), ("combination", "trending")]
-    assert load_offline_sizing_multiplier("p") == 0.7
 
 
 def test_the_composition_root_injects_the_layer7_hooks():
@@ -97,4 +97,4 @@ def test_the_composition_root_injects_the_layer7_hooks():
     assert len(calls) == 1
     kwargs = {k.arg: ast.unparse(k.value) for k in calls[0].keywords}
     assert kwargs["alpha_hooks"] == "Layer7AlphaHooks()"
-    assert kwargs["offline_sizing_loader"] == "load_offline_sizing_multiplier"
+    assert not any(k.startswith("offline_sizing") for k in kwargs)

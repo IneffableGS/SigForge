@@ -14,7 +14,6 @@ from sigforge.layer2_forecast.regime_engine_v3 import detect_regime
 from sigforge.layer2_forecast.walkforward import ForecastWalkForward
 from sigforge.layer3_scenario.engine import ScenarioEngine
 from sigforge.layer7_evolution.ledger import EvaluationLedger
-from sigforge.layer7_evolution.rl.experiment import PositionSizingExperiment
 
 
 def _bars(n: int, step: float = 1.0):
@@ -103,14 +102,6 @@ def test_scenario_entity_extraction():
     engine = ScenarioEngine(run_only_when_news=False, extract_entities=True)
     scenario = engine._rules_simulate("BTC/USDT", snap)
     assert "SEC" in scenario.entities or "ETF" in scenario.entities
-
-
-@pytest.mark.asyncio
-async def test_finrl_experiment_skips_when_insufficient_data(tmp_path):
-    app = build_paper_app(data_dir=tmp_path, static_data=True, with_execution=False)
-    exp = PositionSizingExperiment(app.forecast_store, min_forecasts=100)
-    result = await exp.run()
-    assert result["status"] == "skipped"
 
 
 @pytest.mark.asyncio

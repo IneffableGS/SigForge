@@ -2768,47 +2768,6 @@ def cmd_alpha_runtime_resolve(args) -> int:
     return 0
 
 
-def cmd_offline_sizing_train(args) -> int:
-    from sigforge.application.factory import build_app
-    from sigforge.layer7_evolution.rl.offline_sizing import (
-        save_offline_sizing_policy,
-        train_offline_sizing_policy,
-    )
-
-    app = build_app("paper", with_execution=False)
-    if app.evaluation_ledger is None or app.settings is None:
-        print("offline sizing requires evaluation ledger")
-        return 1
-    evo = app.settings.evolution
-    policy = train_offline_sizing_policy(
-        app.evaluation_ledger,
-        min_samples=evo.offline_sizing_min_samples,
-    )
-    path = save_offline_sizing_policy(evo.offline_sizing_path, policy)
-    if args.apply:
-        print("note: set evolution.offline_sizing_enabled: true in config and restart serve")
-    payload = {
-        "path": str(path),
-        "size_multiplier": policy.size_multiplier,
-        "sharpe": policy.sharpe,
-        "max_drawdown_pct": policy.max_drawdown_pct,
-        "win_rate": policy.win_rate,
-        "sample_n": policy.sample_n,
-        "message": policy.message,
-    }
-    if args.json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
-    else:
-        print(f"offline-sizing saved to {path}")
-        print(
-            f"  multiplier={policy.size_multiplier:.3f} samples={policy.sample_n} "
-            f"sharpe={policy.sharpe} max_dd_pct={policy.max_drawdown_pct}"
-        )
-        if policy.message:
-            print(f"  {policy.message}")
-    return 0 if policy.sample_n >= evo.offline_sizing_min_samples else 1
-
-
 def cmd_certification_decide(args) -> int:
     """Run the unique Certification Authority on a sealed EvidencePackage.
 
