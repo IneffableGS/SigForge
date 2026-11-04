@@ -1,0 +1,93 @@
+"""Run the preregistered single evaluations once a day and keep the first verdict (07 DP-1 / DP-3).
+
+For each frozen evaluate script: check its preregistration lock, run the script itself
+(``main(["--data-dir", ..., "--out", tmp])``, nothing re-implemented), and pass its
+result(s) to ``application.single_evaluation.record_outcomes``: the first verdict that
+is not EVIDENCE MISSING is written once to data/research/single_evaluations/<unit>.json
+and never overwritten. Progress goes to runs.ndjson; status.json lists every unit with
+its projected completion date (and is read by the data-source health matrix).
+
+Usage:
+    python scripts/research/run_single_evaluations.py [--data-dir data]
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import sys
+import tempfile
+from datetime import datetime, timezone
+from pathlib import Path
+
+from sigforge.application.single_evaluation import (
+    STATE_WAITING,
+    lock_mismatches,
+    projected_completion,
+    record_outcomes,
+)
+
+ROOT = Path(__file__).resolve().parents[2]
+UNITS = (  # (frozen evaluate script, preregistration lock)
+    ("scripts/research/h_xrev_evaluate.py", "docs/audits/2026-10-26-h-xrev-4h-preregistration-lock.json"),
+    ("scripts/research/h_newinfo_evaluate.py", "docs/audits/2026-10-26-h-newinfo-family-preregistration-lock.json"),
+    ("scripts/research/h_hlpos_evaluate.py", "docs/audits/2026-10-25-h-hlpos-24h-preregistration-lock.json"),
+)
+
+
+def run_frozen(script: str, data_dir: Path) -> list[dict]:
+    spec = importlib.util.spec_from_file_location(Path(script).stem, ROOT / script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "result.json"
+        module.main(["--data-dir", str(data_dir), "--out", str(out)])
+        result = json.loads(out.read_text(encoding="utf-8"))
+    return result if isinstance(result, list) else [result]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--data-dir", default="data")
+    args = parser.parse_args(argv)
+    data = Path(args.data_dir)
+    out_dir = data / "research" / "single_evaluations"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    now = datetime.now(timezone.utc)
+    history_path = out_dir / "runs.ndjson"
+    history = [json.loads(line) for line in history_path.read_text(encoding="utf-8").splitlines()
+               if line.strip()] if history_path.exists() else []
+
+    rows, errors = [], []
+    for script, lock in UNITS:
+        bad = lock_mismatches(ROOT / lock, root=ROOT)
+        try:
+            results = run_frozen(script, data)
+        except Exception as exc:  # noqa: BLE001 - one unit failing must not stop the others
+            errors.append(f"{script}: {type(exc).__name__}: {exc}")
+            continue
+        reason = f"lock mismatch: {', '.join(bad)}" if bad else None
+        if reason:
+            errors.append(f"{script}: {reason}")
+        rows.extend(record_outcomes(results, out_dir, now=now, invalid_reason=reason))
+
+    with history_path.open("a", encoding="utf-8") as fh:
+        for row in rows:
+            if row["state"] == STATE_WAITING:
+                entry = {"at": now.isoformat(), "unit_id": row["unit_id"], "progress": row["progress"]}
+                history.append(entry)
+                fh.write(json.dumps(entry) + "\n")
+    for row in rows:
+        if row["state"] == STATE_WAITING and row.get("required"):
+            row["projected_completion"] = projected_completion(history, row["unit_id"], required=row["required"],
+                                                               now=now)
+        print(json.dumps(row, ensure_ascii=False))
+    (out_dir / "status.json").write_text(json.dumps(
+        {"finished_utc": now.isoformat(), "errors": errors, "units": rows}, indent=2), encoding="utf-8")
+    for line in errors:
+        print(f"ERROR {line}", file=sys.stderr)
+    return 2 if errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
