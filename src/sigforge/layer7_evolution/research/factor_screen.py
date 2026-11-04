@@ -99,6 +99,79 @@ def _centered_ranks(values: list[float]) -> list[float]:
     return [r - mean for r in ranks]
 
 
+def _scored_timestamps(factors: Panel, forwards: Panel, *, baselines: Mapping[str, Panel],
+                       risk: Panel | None) -> tuple[list[tuple[str, list[str]]], int]:
+    """(ts, symbols) of every scored timestamp, and the number of degenerate ones.
+
+    A timestamp is scored with the symbols that have a factor value, a forward return, every
+    baseline value and (with ``risk``) a positive risk value, if there are ``MIN_SYMBOLS`` of
+    them and the factor takes at least two distinct values among them.
+    """
+    scored: list[tuple[str, list[str]]] = []
+    degenerate = 0
+    for ts in sorted(factors):
+        fwd = forwards.get(ts, {})
+        syms = sorted(s for s in factors[ts] if s in fwd and all(s in b.get(ts, {}) for b in baselines.values())
+                      and (risk is None or risk.get(ts, {}).get(s, 0.0) > 0))
+        if len(syms) < MIN_SYMBOLS:
+            continue
+        if len({factors[ts][s] for s in syms}) < 2:
+            degenerate += 1
+            continue
+        scored.append((ts, syms))
+    return scored, degenerate
+
+
+def long_short_periods(
+    factors: Panel,
+    forwards: Panel,
+    *,
+    direction: str,
+    quantile: float = LONG_SHORT_QUANTILE,
+    rebalance_every: int = 1,
+    weighting: str = WEIGHTING_EQUAL,
+    risk: Panel | None = None,
+    baselines: Mapping[str, Panel] | None = None,
+) -> tuple[list[tuple[str, float, float]], int]:
+    """``(ts, gross_bps, turnover)`` of the factor long-short portfolio per scored timestamp, and
+    the number of degenerate timestamps (the portfolio ``screen_factor`` judges; also the
+    holdout units' construction, ``holdout_units``).
+
+    ``turnover`` is the leg-notional replaced at that timestamp (``measure.leg_turnover``), so
+    the net of a round-trip cost ``c`` is ``gross_bps - 2 * c * turnover``.
+    """
+    if direction not in ("long", "short"):
+        raise ValueError(f"direction must be long or short: {direction!r}")
+    if rebalance_every < 1:
+        raise ValueError(f"rebalance_every must be >= 1: {rebalance_every}")
+    if weighting not in WEIGHTINGS:
+        raise ValueError(f"weighting must be one of {WEIGHTINGS}: {weighting!r}")
+    if weighting == WEIGHTING_INVERSE_VOL and risk is None:
+        raise ValueError("inverse_vol weighting needs a risk panel")
+    sign = -1.0 if direction == "short" else 1.0
+    scored, degenerate = _scored_timestamps(factors, forwards, baselines=dict(baselines or {}), risk=risk)
+    rows: list[tuple[str, float, float]] = []
+    prev: tuple[dict[str, float], dict[str, float]] | None = None
+    for ts, syms in scored:
+        fwd = forwards[ts]
+        x = [factors[ts][s] for s in syms]
+        if prev is None or len(rows) % rebalance_every == 0:
+            if weighting == WEIGHTING_INVERSE_VOL:
+                top, bottom = risk_balanced_leg_weights(dict(zip(syms, x)), dict(risk[ts]), quantile)
+            else:
+                top, bottom = long_short_leg_weights(dict(zip(syms, x)), quantile)
+            long_w, short_w = (top, bottom) if sign > 0 else (bottom, top)
+            turnover = leg_turnover((long_w, short_w), prev)
+            prev = (long_w, short_w)
+        else:
+            long_w, short_w = prev  # held between rebalances; a held symbol without a return adds 0
+            turnover = 0.0
+        gross = (sum(w * fwd.get(s, 0.0) for s, w in long_w.items())
+                 - sum(w * fwd.get(s, 0.0) for s, w in short_w.items()))
+        rows.append((ts, gross * 1e4, turnover))
+    return rows, degenerate
+
+
 def screen_factor(
     factors: Panel,
     forwards: Panel,
@@ -120,32 +193,16 @@ def screen_factor(
     (e.g. the ``vol_28d`` panel) instead of equal weights; symbols without a positive
     risk value are not scored.
     """
-    if direction not in ("long", "short"):
-        raise ValueError(f"direction must be long or short: {direction!r}")
-    if rebalance_every < 1:
-        raise ValueError(f"rebalance_every must be >= 1: {rebalance_every}")
-    if weighting not in WEIGHTINGS:
-        raise ValueError(f"weighting must be one of {WEIGHTINGS}: {weighting!r}")
-    if weighting == WEIGHTING_INVERSE_VOL and risk is None:
-        raise ValueError("inverse_vol weighting needs a risk panel")
     sign = -1.0 if direction == "short" else 1.0
     baselines = dict(baselines or {})
+    rows, degenerate = long_short_periods(factors, forwards, direction=direction, quantile=quantile,
+                                          rebalance_every=rebalance_every, weighting=weighting, risk=risk,
+                                          baselines=baselines)
     ics: list[float] = []
     incremental: list[float] = []
-    rows: list[tuple[str, float, float]] = []  # (ts, gross_bps, turnover)
-    degenerate = 0
-    prev: tuple[dict[str, float], dict[str, float]] | None = None
-    for ts in sorted(factors):
-        fwd = forwards.get(ts, {})
-        syms = sorted(s for s in factors[ts] if s in fwd and all(s in b.get(ts, {}) for b in baselines.values())
-                      and (risk is None or risk.get(ts, {}).get(s, 0.0) > 0))
-        if len(syms) < MIN_SYMBOLS:
-            continue
+    for ts, syms in _scored_timestamps(factors, forwards, baselines=baselines, risk=risk)[0]:
         x = [factors[ts][s] for s in syms]
-        if len(set(x)) < 2:
-            degenerate += 1
-            continue
-        y = [fwd[s] for s in syms]
+        y = [forwards[ts][s] for s in syms]
         ic = spearman(x, y)
         if ic is not None:
             ics.append(ic)
@@ -155,20 +212,6 @@ def screen_factor(
             inc = spearman(res, y) if res is not None else None
             if inc is not None:
                 incremental.append(inc)
-        if prev is None or len(rows) % rebalance_every == 0:
-            if weighting == WEIGHTING_INVERSE_VOL:
-                top, bottom = risk_balanced_leg_weights(dict(zip(syms, x)), dict(risk[ts]), quantile)
-            else:
-                top, bottom = long_short_leg_weights(dict(zip(syms, x)), quantile)
-            long_w, short_w = (top, bottom) if sign > 0 else (bottom, top)
-            turnover = leg_turnover((long_w, short_w), prev)
-            prev = (long_w, short_w)
-        else:
-            long_w, short_w = prev  # held between rebalances; a held symbol without a return adds 0
-            turnover = 0.0
-        gross = (sum(w * fwd.get(s, 0.0) for s, w in long_w.items())
-                 - sum(w * fwd.get(s, 0.0) for s, w in short_w.items()))
-        rows.append((ts, gross * 1e4, turnover))
 
     base: dict[str, Any] = {"stat_kind": "EXPLORATORY", "direction": direction, "quantile": quantile,
                             "cost_bps_round_trip": cost_bps, "rebalance_every": rebalance_every,

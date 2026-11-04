@@ -69,6 +69,62 @@ def file_url(kind: str, symbol: str, day: date) -> str:
     return f"{BASE_URL}/{kind}/{symbol}/{symbol}-{kind}-{day.isoformat()}.zip"
 
 
+# Monthly history (historical holdout of the two-stage evaluation, CHG-2026-11-015). The
+# bucket keeps perpetuals that were delisted or renamed (MATICUSDT, FTMUSDT, ...), which
+# exchangeInfo no longer lists.
+MONTHLY_BASE_URL = "https://data.binance.vision/data/futures/um/monthly"
+LISTING_URL = "https://s3-ap-northeast-1.amazonaws.com/data.binance.vision"
+
+
+def monthly_file_url(kind: str, symbol: str, month: str) -> str:
+    """``kind`` is ``klines`` (1d bars) or ``fundingRate``; ``month`` is ``YYYY-MM``."""
+    if kind == "klines":
+        return f"{MONTHLY_BASE_URL}/klines/{symbol}/1d/{symbol}-1d-{month}.zip"
+    if kind == "fundingRate":
+        return f"{MONTHLY_BASE_URL}/fundingRate/{symbol}/{symbol}-fundingRate-{month}.zip"
+    raise ValueError(f"unknown monthly kind {kind!r}")
+
+
+def parse_klines_1d(zip_bytes: bytes, symbol: str) -> list[tuple]:
+    """``(symbol, day, close, quote_volume)`` per 1d bar; files before 2022 have no header row."""
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        with z.open(z.namelist()[0]) as fh:
+            rows = list(csv.reader(io.TextIOWrapper(fh, encoding="utf-8")))
+    out = []
+    for r in rows:
+        if not r or not r[0].strip().isdigit():
+            continue  # header
+        day = datetime.fromtimestamp(int(r[0]) / 1000, tz=timezone.utc).date().isoformat()
+        out.append((symbol, day, float(r[4]), float(r[7])))
+    return out
+
+
+def parse_funding_rates(zip_bytes: bytes, symbol: str) -> list[tuple]:
+    """``(symbol, funding_time_ms, rate)`` per settlement."""
+    return [(symbol, int(r["calc_time"]), float(r["last_funding_rate"])) for r in _csv_rows(zip_bytes)
+            if r.get("calc_time") and r.get("last_funding_rate") not in (None, "")]
+
+
+def list_vision_symbols(get: Callable[[str], tuple[int, bytes]], prefix: str) -> list[str]:
+    """Symbol directories under ``prefix`` (e.g. ``data/futures/um/monthly/klines/``), all pages."""
+    import re
+
+    symbols: list[str] = []
+    marker = ""
+    while True:
+        status, body = get(f"{LISTING_URL}?delimiter=/&prefix={prefix}" + (f"&marker={marker}" if marker else ""))
+        if status != 200:
+            raise OSError(f"HTTP {status} listing {prefix}")
+        text = body.decode("utf-8")
+        found = [p[len(prefix):].rstrip("/") for p in re.findall(r"<Prefix>([^<]+)</Prefix>", text)
+                 if p.startswith(prefix) and p != prefix]
+        symbols.extend(found)
+        if "<IsTruncated>true</IsTruncated>" not in text or not found:
+            return sorted(set(symbols))
+        next_marker = re.search(r"<NextMarker>([^<]+)</NextMarker>", text)
+        marker = next_marker.group(1) if next_marker else prefix + found[-1] + "/"
+
+
 def _utc_ms(text: str) -> int:
     return int(datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc).timestamp() * 1000)
 
