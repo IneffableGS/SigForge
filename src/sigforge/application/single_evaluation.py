@@ -28,7 +28,13 @@ _NOT_FINAL = ("EVIDENCE MISSING", "CONTINUE")
 
 
 def lock_mismatches(lock_path: str | Path, *, root: str | Path) -> list[str]:
-    """Files of a preregistration lock whose LF-normalized sha256 differs (or that are missing)."""
+    """Files of a preregistration lock whose LF-normalized sha256 differs (or that are missing).
+
+    A missing lock is itself a mismatch (its units are marked INVALID), never an exception that
+    would stop the other units' evaluations.
+    """
+    if not Path(lock_path).is_file():
+        return [f"{Path(lock_path).name} (lock missing)"]
     lock = json.loads(Path(lock_path).read_text(encoding="utf-8"))
     bad = []
     for rel, digest in lock.get("files", {}).items():

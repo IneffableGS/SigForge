@@ -51,7 +51,8 @@ def test_withdrawn_unit_row_and_no_file(tmp_path):
 
 def test_scheduler_runs_the_amended_script_and_lists_withdrawn_units(tmp_path, monkeypatch):
     module = _scheduler()
-    assert [script for script, _ in module.UNITS] == ["scripts/research/amended_units_evaluate.py"]
+    assert [script for script, _ in module.UNITS] == ["scripts/research/amended_units_evaluate.py",
+                                                       "scripts/research/low_vol_forward_evaluate.py"]
     calls = []
 
     def fake_run(script, data_dir):
@@ -65,7 +66,7 @@ def test_scheduler_runs_the_amended_script_and_lists_withdrawn_units(tmp_path, m
     states = {row["unit_id"]: row["state"] for row in status["units"]}
     assert states == {"H-FUND-4H": STATE_WAITING, "H-XREV-4H": STATE_WITHDRAWN, "H-OFLOW-1H": STATE_WITHDRAWN,
                       "H-TAKER-4H": STATE_WITHDRAWN}
-    assert calls == ["scripts/research/amended_units_evaluate.py"]
+    assert calls == ["scripts/research/amended_units_evaluate.py", "scripts/research/low_vol_forward_evaluate.py"]
     assert {"finished_utc", "errors", "units"} <= set(status)
 
 
@@ -98,3 +99,9 @@ def test_unit_withdrawn_after_its_holdout_replica_failed_is_never_recorded(tmp_p
     assert rows["H-TAKER-4H"] == {"unit_id": "H-TAKER-4H", "state": STATE_WITHDRAWN,
                                   "amendment": "UNIT-WITHDRAWAL-2026-11-04"}
     assert rows["H-FUND-4H"]["state"] == STATE_WAITING
+
+
+def test_a_missing_lock_marks_only_its_units_invalid(tmp_path, monkeypatch):
+    from sigforge.application.single_evaluation import lock_mismatches
+
+    assert lock_mismatches(tmp_path / "absent-lock.json", root=tmp_path) == ["absent-lock.json (lock missing)"]

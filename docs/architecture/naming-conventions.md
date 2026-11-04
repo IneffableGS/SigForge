@@ -113,6 +113,8 @@
 | 留出单元（第一批） | `layer7_evolution/research/holdout_units.py`（`HOLDOUT_UNITS`，检验族 `FAMILY_ID = "HOLDOUT-B1"`，单元 `HO-FUNDING-7D` 七日资金费率逆向、周度调仓），数据 `scripts/research/holdout_backfill.py`，执行器 `scripts/research/holdout_stage_run.py`，结果 `data/research/two_stage/HOLDOUT-B1/holdout.json` | — |
 | 留出单元（第二批） | `layer7_evolution/research/holdout_taker_4h.py`（检验族 `FAMILY_ID = "HOLDOUT-B2"`，单元 `HO-TAKER-4H`：冻结单元 H-TAKER-4H 在未用历史上的复刻，信号取永续 4h K 线主动买入量），数据 `scripts/research/holdout_b2_backfill.py`（`data/research/holdout_b2/bars_4h.db`），执行器 `scripts/research/holdout_b2_stage_run.py`；Data Vision 通用 K 线 `binance_vision.kline_file_url` / `parse_klines` | — |
 | 每日日报（推送） | `notifications/daily_report.py`（`build_report` / `render_html` / `render_text` / `daily_report_event`），事件 `report.daily`（状态 `issued`），`scripts/ops/send_daily_report.py`，计划任务 `SigForge-Daily-Report`，产物 `data/notifications/reports/<日期>.html`（HG-NOTIFY-DIGEST-1104） | 逐条数据源状态邮件 |
+| 研究门槛（Sharpe 下限 1.0） | `layer7_evolution/research/research_gate.py`（`evaluate_research_gate` / `evaluate_sequential_research_gate`，条件键 `sharpe_annualized_gt_1_0`，`GATE_ID = "HG-GATE-1104"`；只用于该决定之后新预注册的单元） | 把它与认证的 1.5 混为一谈 |
+| 低波动周度多空单元 | `layer7_evolution/research/low_vol_unit.py`（`UNIT_ID = "H-LOWVOL-1W"`，`target_weights` 供模拟 / 实验交易取目标权重），评估 `scripts/research/low_vol_forward_evaluate.py` | — |
 | 留出永续指数 | `data/research/holdout/index_history.json`（`contract = "holdout_perp_index20_v1"`：加密 20 规则用在 USDT-M 永续成交额上，含已下架 / 改名合约；只用于留出检验） | 当作生产的加密 20 合同 `binance_index20_v1` |
 | 探索组合构造 | `factor_screen.long_short_periods` / `factor_screen.scored_timestamps`（探索筛选与留出单元共用：至少 5 个币、退化日不计、可隔 n 期调仓）；冻结单元继续用 `measure.factor_long_short_periods` | — |
 

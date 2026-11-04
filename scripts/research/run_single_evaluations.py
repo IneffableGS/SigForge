@@ -44,6 +44,7 @@ from sigforge.layer7_evolution.research.amended_units import AMENDMENT_ID, WITHD
 ROOT = Path(__file__).resolve().parents[2]
 UNITS = (  # (evaluate script, lock)
     ("scripts/research/amended_units_evaluate.py", "docs/audits/2026-11-04-unit-amendment-lock.json"),
+    ("scripts/research/low_vol_forward_evaluate.py", "docs/audits/2026-11-04-h-lowvol-1w-preregistration-lock.json"),
 )
 LATER_WITHDRAWALS = {"H-TAKER-4H": "UNIT-WITHDRAWAL-2026-11-04"}
 ORIGINAL_LOCKS = (  # preregistrations the amendment builds on; their files must stay unchanged

@@ -1,0 +1,40 @@
+{
+  "preregistration": "H-LOWVOL-1W",
+  "units": [
+    "H-LOWVOL-1W"
+  ],
+  "forward_start": "2026-11-09T00:00:00+00:00",
+  "looks_periods": [
+    90,
+    180,
+    270,
+    365
+  ],
+  "one_sided_alpha": 0.025,
+  "gate": "HG-GATE-1104 (annualized Sharpe > 1.0)",
+  "period_hours": 24,
+  "block_size": 7,
+  "cost": "2 x PRODUCTION_CONSERVATIVE_TCA_BPS x turnover per period",
+  "authorization": [
+    "owner 2026-11-04: 可以现在开始给低波动因子做前瞻预注册",
+    "owner 2026-11-04: 改为1.0"
+  ],
+  "hash_rule": "sha256 of the file bytes with CRLF normalized to LF",
+  "files": {
+    "docs/research/2026-11-04-h-lowvol-1w-preregistration.md": "03e21fa32eb49b19252eafd6dd74d5def9c7fa06f76cf27d991c2f39cbd09738",
+    "src/sigforge/layer7_evolution/research/low_vol_unit.py": "fe26bdef8f76bdb78cb72f030bffb990c0aed4fcd3ed312e0692f0781f225024",
+    "src/sigforge/layer7_evolution/research/research_gate.py": "03c4d47b92d588080ec1eba83891fdfdadf8fe5b1bc67d23d8e2820b521a5aa1",
+    "src/sigforge/layer7_evolution/research/period_invariant_gate.py": "b27421b796826800e1f82c84867b6ac0c470195756f678e70f3f0d4f9e1adb84",
+    "src/sigforge/layer7_evolution/research/sequential_evaluation.py": "176ea77a56d85785faab3a083235e08846e17c63c9588d52169f93815659566a",
+    "src/sigforge/layer7_evolution/research/mean_reversion_cost_sensitivity.py": "add19fff5db6118f976bba22a8494343995dedf1215a73a3a1d1d90aed4e11df",
+    "src/sigforge/layer7_evolution/alpha/measure.py": "19758f7c407dda0b2f2327f4e5a4ab92443decd27545d14129b7f65f414c1b21",
+    "src/sigforge/layer7_evolution/alpha/policy.py": "50eb1a659aab20f76fdbabca64b00afdc90d46fd400a54b42ed659c83fc12697",
+    "src/sigforge/layer2_factor/index_panels.py": "8c11c9bb6e7da0ec4dd8b707af774932cb61206a930f6be60abae2c5f8968a05",
+    "src/sigforge/layer2_factor/pit_price_panel.py": "4178f5d785dae675c6d487b1c8079a41a76dbfb18c6021588a2a228481e968e7",
+    "src/sigforge/layer0_universe/crypto_index.py": "b5cbe98d91033fac96fec87a703dd6dd2f768d11632e9e21dcb98638bcd30b31",
+    "src/sigforge/contracts/production_costs.py": "d5ea26f1505a6c1825fb33c4bfca416d98a59600394b66b2bf7b0fe5c2352a1f",
+    "src/sigforge/contracts/risk_metrics.py": "0bb7395ce1297a28b2180e3f99d413e4937f5f59291b8ee8a887fd5fb60a7a28",
+    "scripts/research/low_vol_forward_evaluate.py": "039720d0c13c91d6c058720f60e59de4a66fb6a464ba5cfb2a5b7614d41d55cd",
+    "scripts/research/build_index_panels.py": "eca715c1d6f4996cced19347cf6bd78be8ed218be8ed0978f4a7d957b9201f20"
+  }
+}
