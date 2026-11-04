@@ -284,7 +284,7 @@
 |---|---|---|---|
 | Claim：样本数 / ICIR / 命中率 / 稳定性 / CI 下界 / OOS 周期 / bootstrap R | 200 / 0.30 / 0.52 / 0.60 / >0 / ≥3 / 5000 | `layer7_evolution/alpha/claim_policy.py:15 ClaimPolicy` | Research / Claim |
 | Claim 面板：10 symbols × 210 个 4h ts | — | `alpha/claim_evidence.py:38-39`（ADR-0513 D2） | Research / Claim |
-| Certification：ci_low ≥ 22 bps、n ≥ 50、net > 0 | `PRODUCTION_MIN_EDGE_BPS = 22.0` | `alpha/production_contract.py:6`；`application/research_certification.py` | Certification |
+| Certification（`cert-v2` 分层标准，2026-11-04 起）：n ≥ 50、DSR ≥ 0.95、年化 Sharpe > 1.5、容量、成本加倍后均值 > 0、样本来源单一；逐笔预期净优势 ≥ `PRODUCTION_EDGE_BUFFER_BPS`（5）。`cert-v1`（ci_low ≥ 22 bps、n ≥ 50、net > 0）只用于历史复算 | `application/certification_standard.py`；`PRODUCTION_MIN_EDGE_BPS = 22.0` | `alpha/production_contract.py:6`；`application/research_certification.py` | Certification |
 | OOS 窗口 35 天 | — | `alpha/oos_split.py:28` | Research |
 
 这些是受保护阈值（22/50/200/35/3），改动需要 Human Gate 并记入 `docs/governance/CHANGE-LEDGER.md`。它们**不是**执行层的前提条件（`41-research-to-production-boundary.md`）。

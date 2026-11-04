@@ -98,6 +98,9 @@
 | Data Vision 衍生品探索因子 | `layer2_factor/vision_derivative_factors.py`，因子 id 前缀 `vis_`（与冻结的 H-NEWINFO 面板定义不同） | — |
 | 风险平衡多空腿 | `measure.risk_balanced_leg_weights`；筛选选项 `weighting="inverse_vol"`（`factor_screen.WEIGHTING_INVERSE_VOL`） | — |
 | 低波动前瞻功效核算 | `scripts/research/low_volatility_power.py`（设计辅助，不是证据） | — |
+| 分层认证标准 | `application/certification_standard.py`（`evaluate_layered_economics` / `LayeredEconomics`，规则版本 `cert-v2`）；判定键 `n_ge_50` / `dsr_ge_0_95` / `sharpe_annualized_gt_1_5` / `capacity_within_validated_notional` / `net_mean_gt_0_at_2x_cost` / `cost_source_single`（CHG-2026-11-012） | "22 bps 认证"（`cert-v1`，只用于历史复算） |
+| 确认性检验登记 | `docs/registries/confirmatory_tests.json`，`layer7_evolution/research/confirmatory_registry.py`（`confirmatory_test_count`） | — |
+| 逐笔优势缓冲 | `production_contract.PRODUCTION_EDGE_BUFFER_BPS`（= 22 − 17）；策略引擎拒绝码 `EDGE_BELOW_COST_BUFFER`；就绪事实 `edge_buffer_verified`、晋级证据 `edge_buffer` | `ci_lower_ge_22bps(_verified)` |
 | 分阶段评估 | `layer7_evolution/research/sequential_evaluation.py`，`obrien_fleming_boundaries` / `evaluate_sequential`；结论 `EVIDENCE MISSING` / `CONTINUE` / `PASS` / `FAIL`（2026-11-04 单元修订） | "单次评估"（单次评估只看一次，二者不得混用） |
 | 按实际换手计成本 | `measure.leg_turnover` / `measure.factor_long_short_periods`；每期成本 `2 × PRODUCTION_CONSERVATIVE_TCA_BPS × 换手` | "全换手成本"（`factor_long_short_returns` 的口径，冻结单元使用） |
 | 单元修订评估 | `layer7_evolution/research/amended_units.py`（`AMENDMENT_ID = "UNIT-AMENDMENT-2026-11-04"`），`scripts/research/amended_units_evaluate.py`；撤回状态 `WITHDRAWN`（`single_evaluation.STATE_WITHDRAWN`） | — |

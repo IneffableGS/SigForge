@@ -177,3 +177,21 @@
 - Wiecki 等, All that Glitters Is Not Gold：https://quantpedia.com/quantopians-academic-paper-about-in-vs-out-of-sample-performance-of-trading-alg/
 - McLean & Pontiff：https://www.gwern.net/doc/economics/2016-mclean.pdf
 - Frazzini, Israel & Moskowitz, Trading Costs：https://papers.ssrn.com/abstract=3229719
+
+## 批准记录
+
+- 决定：所有者 2026-11-04 原话"1、2、3均同意，可执行开发"，其中第 1 项为本提案按 §9 的建议批准：A、B、C、E 层实施；D 层（实盘分级）等第一个候选出现时再实施。
+- approved_by：IneffableGS（仓库所有者）。
+- 台账：CHG-2026-11-012。
+
+## 执行记录（2026-11-04）
+
+| 项 | 结果 |
+|---|---|
+| 确认性检验登记 | `docs/registries/confirmatory_tests.json`，16 条。计数规则：一个命名的、做过单次评估的预注册假设记一次，假设内部的参数 / 周期 / 币种网格是格子，只列出、不计数。按格子计约 369 次，会把真实效应也压到通不过，与 §9 的理由相悖。读取：`layer7_evolution/research/confirmatory_registry.py` |
+| 分层经济判定 | `application/certification_standard.py` `evaluate_layered_economics`，判定键 `n_ge_50` / `dsr_ge_0_95` / `sharpe_annualized_gt_1_5` / `capacity_within_validated_notional` / `net_mean_gt_0_at_2x_cost` / `cost_source_single`。容量按第一级实盘（`config/small_live` 单笔上限 100 USDT，只读）是否在 17 bps 实测有效的 1000 USDT 内判定 |
+| 认证 | `evaluate_evidence_package` 在绑定前提通过之后计算分层判定，规则版本 `cert-v2`；分层判定为 UNKNOWN 的条件在决定中记为 `NOT_RUN`。`evaluate_certification` 不带分层判定时保持 `cert-v1`（决定 ID 逐字节不变），只用于历史复算 |
+| 经济资格（§2 漏列的一处） | `economic_truth_production.qualify_evidence` 原来同样用"成本后 CI 下限 ≥ 22"，成本也扣了两次；改为成本后 CI 下限不为负（`NET_CI_LOW_NON_NEGATIVE`）。提案 §2 的现状表漏掉了这一处，执行时补上 |
+| 逐笔门槛（E 层） | `PRODUCTION_EDGE_BUFFER_BPS = PRODUCTION_MIN_EDGE_BPS - PRODUCTION_CONSERVATIVE_TCA_BPS`（= 5，派生，不是新字面量）。策略引擎不再按 22 复查研究 CI 下限，改为预期净优势 ≥ 5（新拒绝码 `EDGE_BELOW_COST_BUFFER`）。小额实盘就绪事实与晋级阶梯候选验证级证据改名为 `edge_buffer_verified` / `edge_buffer` |
+| 未改 | `PRODUCTION_MIN_EDGE_BPS = 22.0` 字面量与 `config_invariant`；alpha 闸门 `alpha/gate.py` 与冻结区 `alpha.min_edge_bps: 22`（逐笔比较的就是 22 的原意，前提是输入为毛优势，见 OI-52）；冻结区零改动 |
+| 测试 | `tests/test_confirmatory_registry.py`、`test_certification_standard.py`、`test_certification_layered.py`（含 cert-v1 决定 ID 不变）；按新口径更新了 `test_economic_truth_production.py`、`test_certification_binding_entry.py`、`test_strategy_engine.py`、`test_threshold_semantics.py`、`test_promotion_contract.py`、`test_small_live_readiness_producers.py` |
