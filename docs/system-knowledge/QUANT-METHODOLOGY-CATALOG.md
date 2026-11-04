@@ -232,7 +232,7 @@
 | 确定性决策融合（forecast + 认证 alpha 边际 + regime + 候选） | WIRED | `layer4_decision/fusion.py:52 fuse_decision`（`DIRECTION_THRESHOLD=0.12`，权重 1.0/0.5/0.2） | 永不下单 |
 | 风险预算仓位建议 | WIRED | `layer4_decision/sizing.py:45 risk_based_size` | PortfolioEngine 才是唯一硬仓位事实 |
 | 相关性"风险平价"组合建议（advisory） | IMPL | `layer4_decision/portfolio_advisor.py:48 PortfolioAdvisor`（相关阈值 0.7，最小权重 0.05） | ADR-0304：只建议 |
-| 折扣 LinUCB 多臂老虎机（臂 = 交易流派） | IMPL | `layer7_evolution/bandit/policy.py:24 DiscountedLinUCB`、`prior.py`（AlphaScore softmax 先验）、`reward.py`（真实 outcome 校准） | 只推荐，不自动交易 |
+| 折扣 LinUCB 多臂老虎机（臂 = 交易流派） | PARTIAL | 2026-11-04 移除推荐（`recommend`）、运行时记录（`BanditRecorder`、`record_bandit_observation`）与 `sf alpha outcome settle`（OI-45）；保留 `bandit/policy.py DiscountedLinUCB` 作为 `outcome_replay` 回放历史账本的状态模型、`reward.py`、`scorecard.py`、`outcome_query.py`。`prior.py BanditPriorAdapter` 实为 AlphaScore softmax 与市场状态路由的 70/30 混合，仍在 alpha 决策路径上，去留待所有者决定 | 不推荐、不记录 |
 | PPO 仓位策略（stable-baselines3） | REMOVED | 2026-11-04 删除 `layer7_evolution/rl/`、PM 的仓位乘数参数、CLI `offline-sizing-train` / `finrl-experiment` 与依赖组 `finrl`（HG-EVOLVE-1103 D5，OI-45：无正向证据，默认一直关闭） | ADR-0303：在线学习延后 |
 | 离线仓位乘数（从 live_alpha 成交推导） | REMOVED | 2026-11-04 删除 `layer7_evolution/rl/`、PM 的仓位乘数参数、CLI `offline-sizing-train` / `finrl-experiment` 与依赖组 `finrl`（HG-EVOLVE-1103 D5，OI-45：无正向证据，默认一直关闭） | — |
 | 情景模拟（MiroFish-lite，多角色情绪） | WIRED | `layer3_scenario/engine.py:32 ScenarioEngine` | "MiroFish" 只作命名来源，未见引用 |
@@ -353,7 +353,7 @@
 1. **Sharpe/回撤定义未统一**：至少 5 份 Sharpe、5 份最大回撤实现；本次只修了两处明显错误，`alpha/{scorecard,governance,analyzers,evaluation}.py` 的口径未逐一核对（UNKNOWN）。
 2. **`layer2_factor` 的 `window_days` 实为 ts 个数**：1h 面板下 `window_days=30` 是 30 小时。命名与语义不符，未改（改动影响 API/CLI 语义）。
 3. **调参已是嵌套的**：`DirectionTrainer._fit` 只在训练行内部切 80/20 选参，OOS 点不参与，网格固定 3 组且写在代码里，因此 OOS 准确率不含调参选择偏差。试验次数没有写进 artifact metadata（只有 `best_params`），属于可追溯性小缺口，不影响结论。
-4. **school 型 Agent 未接线**：`TurtleAgent`、`MeanReversionAgent` 只有定义和测试，bandit 臂却引用其 id；bandit 推荐结果如何落地未核实（UNKNOWN）。
+4. **school 型 Agent 未接线**：`TurtleAgent`、`MeanReversionAgent` 只有定义和测试，bandit 臂却引用其 id；bandit 推荐已于 2026-11-04 移除（OI-45），臂 id 只用于历史账本。
 5. **关键词扫描的盲区**：方法若只以数学形式出现、没有可识别名称，可能漏检；纯前端启发式（`frontend/src/context/SigForgeContext.tsx computeConsensus`）只粗读过。
 6. **`docs/research/`、`docs/audits/` 中的历史实验结论**（H01–H07、H03、Phase 10C 等）只按"方法是否存在"引用，未复核其数值。
 7. **`alpha validate` 默认读 `data/factor_panel.db`**（实时库，见 CHANGE-LEDGER CHG-2026-09-032）：P0-A 修复后实时库的 forward 语义已正确，但该库目前只有 1 个时点，远不足以产生 IC 点；Claim Plane 的 4h 间隔门槛（D4）对每小时写入的实时库应会判 INSUFFICIENT，仍属推断、未实跑（UNKNOWN）。
@@ -375,7 +375,7 @@
 | `forecast.prediction.retrain.accuracy_threshold` / `brier_threshold` | 0.52 / 0.26（`retrain.enabled=false`） | §2.5 质量监控 | — |
 | `forecast.multi_horizon.horizons` | [6, 12, 24] | §5 联合训练 | — |
 | `forecast.regime_v2_enabled`、`regime_k1/k2/k3` | true、0.12/200/350 | §5 Regime V2 概率管线 | ADR-0302/0308，shadow 模式 |
-| `forecast.bandit_enabled` | false | §7 bandit | ADR-0303，observe-only |
+| `forecast.bandit_enabled` / `bandit_runtime`（2026-11-04 已删除，残留键被忽略） | — | §7 bandit | OI-45 |
 | `scenario.max_agents` / `simulation_rounds` / `run_only_when_news` | 12 / 2 / true | §7 情景模拟 | — |
 | `evolution.schools_enabled` | false | §6 流派 Agent | Livermore 默认不参与 |
 | `evolution.debate_llm_enabled` | true | §7 LLM 辩论 | — |
@@ -416,7 +416,7 @@
 | 事件冲击 | `test_event_shock_*.py` |
 | 决策融合 / 仓位 | `test_fusion_direction.py`、`test_fusion_candidate_to_provenance.py`、`test_risk_based_sizing.py`、`test_risk_budget_sizing.py` |
 | 流派 Agent | `test_decision_analysts.py` |
-| Bandit | `test_bandit_*.py`（16 个文件） |
+| Bandit | `test_bandit_*.py`、`test_bandit_retirement.py`（历史记录夹具 `tests/bandit_history.py`） |
 | 成本 / TCA | `test_canonical_cost_model.py`、`test_cost_semantics.py`、`test_tca_record.py`、`test_alpha_capability_closures.py` |
 | 研究评估器与 Phase 10 研究波 | `test_research_evaluator.py`、`test_research_validation.py`、`test_regime_mean_reversion.py`–`test_regime_threshold_calibration.py` |
 | 订单流 / 已收盘 K 线 | `test_orderflow_capability.py`、`test_h03_closed_candle_acquisition.py` |

@@ -7,6 +7,8 @@ policy isolation; execution isolation; fallback behavior.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -21,8 +23,6 @@ from sigforge.layer7_evolution.bandit.arms import ARM_IDS
 from sigforge.layer7_evolution.bandit.context import CONTEXT_DIM
 from sigforge.layer7_evolution.bandit.policy import DiscountedLinUCB
 from sigforge.layer7_evolution.bandit.prior import BanditPriorAdapter
-from sigforge.layer7_evolution.bandit.recorder import BanditRecorder
-from sigforge.layer7_evolution.bandit.reward import RewardConfig
 from sigforge.layer7_evolution.bandit.scorecard import StrategyScorecard
 from sigforge.layer7_evolution.shadow_evaluation import ShadowEvaluationPipeline
 
@@ -75,9 +75,9 @@ def _paper_records(n: int = 12) -> list[dict]:
     ]
 
 
-def _recorder(ledger: _FakeLedger) -> BanditRecorder:
-    return BanditRecorder(
-        ledger=ledger,
+def _recorder(ledger: _FakeLedger) -> SimpleNamespace:
+    """Policy state + scorecard; the recorder that used to hold them was retired (OI-45)."""
+    return SimpleNamespace(
         policy=DiscountedLinUCB(
             arms=ARM_IDS,
             dim=CONTEXT_DIM,
@@ -85,7 +85,6 @@ def _recorder(ledger: _FakeLedger) -> BanditRecorder:
             gamma=0.98,
         ),
         scorecard=StrategyScorecard(),
-        reward_config=RewardConfig(),
     )
 
 
@@ -210,7 +209,6 @@ def test_fallback_behavior_without_data() -> None:
     from types import SimpleNamespace
 
     ledger = _FakeLedger()
-    recorder = _recorder(ledger)
     app = SimpleNamespace(
         settings=SimpleNamespace(
             alpha=SimpleNamespace(
@@ -222,7 +220,6 @@ def test_fallback_behavior_without_data() -> None:
         ),
         alpha_decision_service=None,
         evaluation_ledger=ledger,
-        bandit_recorder=recorder,
     )
     # No service -> graceful skip (no raise), intent untouched.
     intent = SimpleNamespace(

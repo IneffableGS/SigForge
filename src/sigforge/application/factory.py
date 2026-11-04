@@ -70,7 +70,6 @@ from sigforge.application.factory_alpha import (  # noqa: F401
     _build_alpha_decision_service,
     _build_alpha_feedback_loop,
     _build_alpha_gate,
-    _build_bandit_recorder,
 )
 from sigforge.application.factory_cognitive import (  # noqa: F401
     _apply_forecast_weights,
@@ -130,7 +129,6 @@ class SigForgeApp:
     decision_ledger: DecisionLedger | None = None
     alpha_gate: AlphaGate | None = None
     alpha_decision_service: AlphaDecisionService | None = None
-    bandit_recorder: Any | None = None
     alpha_feedback_loop: Any | None = None
     data_market_mode: str = "mainnet"
     data_dir: Path = Path("data")
@@ -440,7 +438,6 @@ def build_dry_run_app(
         config_dir=config_dir,
     )
 
-    bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
         bus=bus,
         hub=hub,
@@ -468,10 +465,7 @@ def build_dry_run_app(
         alpha_decision_service=_build_alpha_decision_service(
             settings, decision_ledger
         ),
-        bandit_recorder=bandit_recorder,
-        alpha_feedback_loop=_build_alpha_feedback_loop(
-            evaluation_ledger, bandit_recorder
-        ),
+        alpha_feedback_loop=_build_alpha_feedback_loop(evaluation_ledger, settings),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -635,7 +629,6 @@ def build_testnet_app(
         config_dir=config_dir,
     )
 
-    bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
         bus=bus,
         hub=hub,
@@ -663,10 +656,7 @@ def build_testnet_app(
         alpha_decision_service=_build_alpha_decision_service(
             settings, decision_ledger
         ),
-        bandit_recorder=bandit_recorder,
-        alpha_feedback_loop=_build_alpha_feedback_loop(
-            evaluation_ledger, bandit_recorder
-        ),
+        alpha_feedback_loop=_build_alpha_feedback_loop(evaluation_ledger, settings),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -821,7 +811,6 @@ def build_live_app(
         config_dir=config_dir,
     )
 
-    bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
         bus=bus,
         hub=hub,
@@ -849,10 +838,7 @@ def build_live_app(
         alpha_decision_service=_build_alpha_decision_service(
             settings, decision_ledger
         ),
-        bandit_recorder=bandit_recorder,
-        alpha_feedback_loop=_build_alpha_feedback_loop(
-            evaluation_ledger, bandit_recorder
-        ),
+        alpha_feedback_loop=_build_alpha_feedback_loop(evaluation_ledger, settings),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -994,7 +980,6 @@ def build_paper_app(
             evaluation_ledger=evaluation_ledger,
         )
 
-    bandit_recorder = _build_bandit_recorder(settings, evaluation_ledger)
     app = SigForgeApp(
         bus=bus,
         hub=hub,
@@ -1020,10 +1005,7 @@ def build_paper_app(
         alpha_decision_service=_build_alpha_decision_service(
             settings, decision_ledger
         ),
-        bandit_recorder=bandit_recorder,
-        alpha_feedback_loop=_build_alpha_feedback_loop(
-            evaluation_ledger, bandit_recorder
-        ),
+        alpha_feedback_loop=_build_alpha_feedback_loop(evaluation_ledger, settings),
         data_market_mode=settings.data_market_mode,
         data_dir=data_dir,
         command_bus=_maybe_command_bus(settings, bus),
@@ -1457,7 +1439,6 @@ class AnalyzeService:
         try:
             from sigforge.application.decision_pipeline import (
                 prepare_snapshot,
-                record_bandit_observation,
                 run_alpha_decision,
                 run_alpha_gate,
                 run_council,
@@ -1808,12 +1789,6 @@ class AnalyzeService:
                         trace,
                     )
                     intent = alpha_result.get("intent", intent)
-                    record_bandit_observation(
-                        self._app,
-                        alpha_result,
-                        snapshot,
-                        trace,
-                    )
                     # Canonical provenance assembly (council + alpha +
                     # opportunity seam) before publish. strategy_source stays a
                     # legacy carrier; build never writes to it.

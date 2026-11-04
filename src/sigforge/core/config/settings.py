@@ -209,17 +209,6 @@ class AlphaSettings(BaseModel):
     production_evidence_symbols: dict[str, str] = Field(default_factory=dict)
 
 
-class BanditRuntimeSettings(BaseModel):
-    """Bandit runtime observation-only recording (P0-1c). Default OFF.
-
-    When enabled, analyze records ``bandit_pending`` observations only. It
-    never settles rewards, never updates policy / arm weights / scorecard, and
-    never influences TradeIntent / sizing / execution.
-    """
-
-    enabled: bool = False
-
-
 class ExecutionFreqtradeSettings(BaseModel):
     enabled: bool = True
     config_path: str = "freqtrade/user_data/config/sigforge_live.json"
@@ -347,25 +336,9 @@ class ForecastSettings(BaseModel):
     regime_k1: float = 0.12
     regime_k2: float = 200.0
     regime_k3: float = 350.0
-    # DEPRECATED (S1-C): no runtime consumer — runtime observation is
-    # controlled by ``bandit_runtime.enabled``. Kept for config back-compat;
-    # setting it true emits a deprecation warning and changes nothing.
-    bandit_enabled: bool = False
-    # Wired into BanditRecorder via factory._build_bandit_recorder (S1-C).
-    bandit_alpha: float = 1.0
-    bandit_gamma: float = 0.98
-    # Wired into RewardConfig via factory._build_bandit_recorder (S1-C).
-    bandit_lambda_return: float = 1.0
-    bandit_lambda_drawdown: float = 0.5
-    bandit_lambda_volatility: float = 0.3
-    bandit_lambda_cost: float = 0.2
-    # DEPRECATED (S1-C): no consumer found; retained for the future bandit
-    # context-schema / outcome-window design. Do not wire blindly.
-    bandit_horizon_bars: int = 6
+    # Bandit recording / recommendation were removed (HG-EVOLVE-1103 D5, OI-45); old
+    # bandit_* keys in configs are ignored. The decay still feeds the feedback-loop scorecard.
     bandit_scorecard_decay: float = 0.9
-    bandit_runtime: BanditRuntimeSettings = Field(
-        default_factory=BanditRuntimeSettings
-    )
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
     timesfm: TimesFmSettings = Field(default_factory=TimesFmSettings)
     chronos2: Chronos2Settings = Field(default_factory=Chronos2Settings)
@@ -374,17 +347,6 @@ class ForecastSettings(BaseModel):
     ensemble: ForecastEnsembleSettings = Field(default_factory=ForecastEnsembleSettings)
     prediction: PredictionSettings = Field(default_factory=PredictionSettings)
     multi_horizon: MultiHorizonSettings = Field(default_factory=MultiHorizonSettings)
-
-    @field_validator("bandit_enabled")
-    @classmethod
-    def _deprecate_bandit_enabled(cls, value: bool) -> bool:
-        if value:
-            logger.warning(
-                "forecast.bandit_enabled is deprecated: it has no runtime "
-                "consumer. Use forecast.bandit_runtime.enabled to control "
-                "observe-only bandit recording."
-            )
-        return value
 
 
 class OnChainProviderSettings(BaseModel):

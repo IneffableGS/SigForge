@@ -137,7 +137,6 @@ forecast:
   regime_k2: 200.0
   regime_k3: 350.0
   # ADR-0303: Strategy Bandit shadow stash (observe-only, default OFF)
-  bandit_enabled: false
   prediction:
     enabled: true
     artifact_dir: data/models

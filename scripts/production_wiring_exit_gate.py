@@ -11,7 +11,8 @@ Phase 3.2; Issue Breakdown E-1..E-4) through the real harness
   2. E-2 signal closed loop: seeded SignalStore (200 daily buckets) ->
      per-bucket IC -> non-backlog verdict; complete evidence chain
      (window_returns_source + lifecycle transition to passed).
-  3. E-3 zero engine change: a2 / b1 / b2 / b3 / b4 / b5 exit gates stay green
+  3. E-3 zero engine change: a2 / b1 / b2 / b3 / b4 exit gates stay green (the b5
+     outcome-wiring gate was retired with the bandit settle path, OI-45)
      (subprocess) + EP1 targeted pytest set stays green.
   4. E-4 determinism: two fresh assemblies produce identical assertion dicts.
 
@@ -268,7 +269,7 @@ def _run_pytest(files: list[str]) -> dict:
 
 
 def check_regression_gates(data_dir: Path) -> dict:
-    """E-3 zero-change boundary: a2 / b1 / b2 / b3 / b4 / b5 stay green."""
+    """E-3 zero-change boundary: a2 / b1 / b2 / b3 / b4 stay green (b5 retired, OI-45)."""
     results = {}
     for name, script in (
         ("a2_exit_gate", "a2_exit_gate.py"),
@@ -276,10 +277,9 @@ def check_regression_gates(data_dir: Path) -> dict:
         ("knowledge_graph_exit_gate", "knowledge_graph_exit_gate.py"),
         ("automated_experimentation_exit_gate", "automated_experimentation_exit_gate.py"),
         ("continuous_learning_exit_gate", "continuous_learning_exit_gate.py"),
-        ("outcome_wiring_exit_gate", "outcome_wiring_exit_gate.py"),
     ):
         cmd = [sys.executable, str(REPO_ROOT / "scripts" / script), "--data-dir", str(data_dir / name)]
-        if name in ("knowledge_graph_exit_gate", "automated_experimentation_exit_gate", "continuous_learning_exit_gate", "outcome_wiring_exit_gate"):
+        if name in ("knowledge_graph_exit_gate", "automated_experimentation_exit_gate", "continuous_learning_exit_gate"):
             cmd.append("--skip-pytest")
         proc = subprocess.run(cmd, capture_output=True, text=True, cwd=str(REPO_ROOT), timeout=1800)
         results[name] = {"rc": proc.returncode, "green": proc.returncode == 0}
