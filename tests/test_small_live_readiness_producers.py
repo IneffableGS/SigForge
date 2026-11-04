@@ -41,7 +41,7 @@ def test_missing_inputs_remain_blockers() -> None:
     assert facts.certified_candidate is None
     assert facts.certification_evidence_verified is None
     assert facts.positive_net_economics_verified is None
-    assert facts.ci_lower_ge_22bps_verified is None
+    assert facts.edge_buffer_verified is None
     assert facts.sample_count_ok is None
     assert facts.multiplicity_accounted is None
 
@@ -51,7 +51,7 @@ def test_valid_economics_maps_research_plane_facts() -> None:
         ResearchPlaneReadinessInputs(evidence=_evidence())
     )
     assert facts.positive_net_economics_verified is True
-    assert facts.ci_lower_ge_22bps_verified is True
+    assert facts.edge_buffer_verified is True
     assert facts.sample_count_ok is True
 
 
@@ -59,15 +59,15 @@ def test_insufficient_economics_fails_closed() -> None:
     facts = build_small_live_readiness_facts_from_research_plane(
         ResearchPlaneReadinessInputs(
             evidence=_evidence(
-                gross_edge_bps=20.0,
-                net_edge_bps=10.0,
-                ci_low=5.0,
+                gross_edge_bps=13.0,
+                net_edge_bps=3.0,
+                ci_low=-5.0,
                 sample_count=10,
             )
         )
     )
     assert facts.positive_net_economics_verified is True
-    assert facts.ci_lower_ge_22bps_verified is False
+    assert facts.edge_buffer_verified is False  # 3 bps net < 5 bps buffer
     assert facts.sample_count_ok is False
 
 
@@ -78,7 +78,7 @@ def test_bad_economics_does_not_invent_facts() -> None:
         ResearchPlaneReadinessInputs(evidence=evidence)
     )
     assert facts.positive_net_economics_verified is None
-    assert facts.ci_lower_ge_22bps_verified is None
+    assert facts.edge_buffer_verified is None
     assert facts.sample_count_ok is None
 
 

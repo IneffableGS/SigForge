@@ -45,7 +45,7 @@ def test_missing_evidence_is_running_not_passed() -> None:
         evidence={},
     )
     assert verdict.state == StageState.RUNNING
-    assert "ci_lower_ge_22bps" in verdict.blockers
+    assert "edge_buffer" in verdict.blockers
 
 
 def test_complete_r4_passes_and_r7_is_eligible() -> None:

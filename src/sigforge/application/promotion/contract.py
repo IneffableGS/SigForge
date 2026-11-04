@@ -42,7 +42,7 @@ R4 = PromotionContract(
     input_names=("candidate",),
     exit_evidence=(
         "certification_evidence",
-        "ci_lower_ge_22bps",
+        "edge_buffer",
         "sample_count_ok",
         "positive_net_economics",
         "multiplicity_accounted",

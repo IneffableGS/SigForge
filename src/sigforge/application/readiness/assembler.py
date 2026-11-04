@@ -34,7 +34,7 @@ class SmallLiveReadinessFacts:
     certified_candidate: bool | None = None
     certification_evidence_verified: bool | None = None
     positive_net_economics_verified: bool | None = None
-    ci_lower_ge_22bps_verified: bool | None = None
+    edge_buffer_verified: bool | None = None
     sample_count_ok: bool | None = None
     multiplicity_accounted: bool | None = None
     no_leakage_verified: bool | None = None

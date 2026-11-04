@@ -384,11 +384,14 @@ COST_SEMANTICS_REGISTRY: tuple[CostSemantics, ...] = (
     CostSemantics(
         name="production_min_edge_22",
         unit=_BPS,
-        definition="17.0 conservative TCA + 5.0 statistical buffer = 22.0 threshold",
+        definition="17.0 conservative TCA + 5.0 buffer = 22.0 per-trade gross edge requirement",
         producer_ref="production_contract.PRODUCTION_MIN_EDGE_BPS",
         source_class=SOURCE_DERIVED,
         authority="governance threshold (NOT a cost component)",
-        lifecycle_attribution="per evidence package (CI lower bound comparison)",
+        lifecycle_attribution=(
+            "per trade: expected net edge after cost >= 22 - 17 = 5 (PRODUCTION_EDGE_BUFFER_BPS); "
+            "certification no longer compares a CI low with it (layered standard, CHG-2026-11-012)"
+        ),
         planes=(PLANE_RESEARCH, PLANE_TCA, PLANE_CERTIFICATION_GRADE),
         availability=AVAILABILITY_AVAILABLE,
         certification_eligible=False,

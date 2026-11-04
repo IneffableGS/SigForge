@@ -25,7 +25,7 @@ from sigforge.application.research_certification import DEFAULT_MIN_SAMPLES
 from sigforge.contracts.dataset_identity import DatasetIdentity
 from sigforge.contracts.qualification_result import QualificationResult
 from sigforge.layer7_evolution.alpha.production_contract import (
-    PRODUCTION_MIN_EDGE_BPS,
+    PRODUCTION_EDGE_BUFFER_BPS,
 )
 
 
@@ -82,9 +82,10 @@ def build_small_live_readiness_facts_from_research_plane(
                 positive_net_economics_verified=(
                     economics.expected_net_edge_bps > Decimal("0")
                 ),
-                ci_lower_ge_22bps_verified=(
-                    economics.net_edge_ci_low_bps
-                    >= Decimal(str(PRODUCTION_MIN_EDGE_BPS))
+                # per-trade edge gate (CHG-2026-11-012): expected net edge >= 22 - 17 = 5 bps
+                edge_buffer_verified=(
+                    economics.expected_net_edge_bps
+                    >= Decimal(str(PRODUCTION_EDGE_BUFFER_BPS))
                 ),
                 sample_count_ok=int(inputs.evidence.sample_count) >= int(
                     DEFAULT_MIN_SAMPLES
