@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from sigforge.layer1_data.sources.binance_vision import VisionStore
-from sigforge.layer7_evolution.research.holdout_units import HOLDOUT_UNITS
+from sigforge.layer7_evolution.research.holdout_units import HoldoutUnit
 
 ROOT = Path(__file__).resolve().parents[1]
 SYMS = [f"{c * 3}USDT" for c in "ABCDEFG"]
@@ -59,8 +59,10 @@ def env(tmp_path, monkeypatch):
     lock.write_text(json.dumps({"index_fingerprint": "f" * 64, "files": {
         "frozen.txt": hashlib.sha256(b"frozen\n").hexdigest()}}), encoding="utf-8")
     module = _script()
-    units = tuple(replace(u, segments=((FIRST + timedelta(days=3), FIRST + timedelta(days=DAYS - 2)),))
-                  for u in HOLDOUT_UNITS if u.unit_id == "HO-TAKER-1D")
+    units = (HoldoutUnit(unit_id="TEST-TAKER-1D", factor_id="vis_taker_ratio", window_hours=24, direction="long",
+                         rebalance_every=1, quantile=0.3, families=("derivative_metrics",),
+                         segments=((FIRST + timedelta(days=3), FIRST + timedelta(days=DAYS - 2)),),
+                         signal_lookback_days=1, excluded_symbols=(), rationale="test"),)
     monkeypatch.setattr(module, "HOLDOUT_UNITS", units)
     monkeypatch.setattr(module, "ROOT", tmp_path)
     out = tmp_path / "result.json"
@@ -72,8 +74,8 @@ def test_evaluates_once_and_never_overwrites(env):
     assert module.main(argv) == 0
     first = out.read_bytes()
     body = json.loads(first)
-    assert body["units"]["HO-TAKER-1D"]["verdict"] in ("ADVANCE", "FAIL", "EVIDENCE MISSING")
-    assert body["units"]["HO-TAKER-1D"]["coverage"]["scorable_days"] > 0
+    assert body["units"]["TEST-TAKER-1D"]["verdict"] in ("ADVANCE", "FAIL", "EVIDENCE MISSING")
+    assert body["units"]["TEST-TAKER-1D"]["coverage"]["scorable_days"] > 0
     assert module.main(argv) == 0
     assert out.read_bytes() == first
 

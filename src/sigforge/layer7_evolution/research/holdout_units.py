@@ -57,16 +57,11 @@ class HoldoutUnit:
     rationale: str
 
 
+# Batch 1 holds one unit. The other candidates of the proposal (taker ratio, OI x price, top-trader
+# ratio) are not tested: the discovery screens of 2025-10-27..2026-10-25 show no edge net of cost for the
+# derivative-metric factors, and OI x price reads price data, which has no unused window; see the
+# preregistration. The derivative-metrics holdout window (2021-12..2025-09) therefore stays unused.
 HOLDOUT_UNITS: tuple[HoldoutUnit, ...] = (
-    HoldoutUnit(
-        unit_id="HO-TAKER-1D", factor_id="vis_taker_ratio", window_hours=24, direction="long", rebalance_every=1,
-        quantile=LONG_SHORT_QUANTILE, families=("derivative_metrics", "orderflow"),
-        # metrics exist for all coins but BTC from 2021-12-01; 2023-06-01..2023-08-01 order flow was used
-        # (H-OFLOW-CHD), and the signal reads the day before each decision
-        segments=((date(2021, 12, 2), date(2023, 5, 31)), (date(2023, 8, 3), date(2025, 9, 30))),
-        signal_lookback_days=1, excluded_symbols=(),
-        rationale="aggressive buying over the past day continues the next day (order-flow imbalance)",
-    ),
     HoldoutUnit(
         unit_id="HO-FUNDING-7D", factor_id="vis_funding_7d", window_hours=24, direction="short", rebalance_every=7,
         quantile=LONG_SHORT_QUANTILE, families=("funding",),

@@ -15,6 +15,7 @@ from sigforge.layer1_data.sources.binance_vision import VisionStore
 from sigforge.layer7_evolution.research.factor_screen import long_short_periods
 from sigforge.layer7_evolution.research.holdout_units import (
     HOLDOUT_UNITS,
+    HoldoutUnit,
     build_holdout_periods,
     data_windows,
     holdout_coverage,
@@ -28,7 +29,12 @@ RATIO = {s: 0.8 + 0.1 * k for k, s in enumerate(MEMBERS)} | {OUTSIDER: 5.0}
 DAILY = {s: 0.01 * (k - 2.5) for k, s in enumerate(MEMBERS)} | {OUTSIDER: -0.2}
 FIRST, LAST = date(2022, 1, 1), date(2022, 3, 1)
 INDEX = {"2022-01": MEMBERS, "2022-02": MEMBERS, "2022-03": MEMBERS}
-TAKER = next(u for u in HOLDOUT_UNITS if u.unit_id == "HO-TAKER-1D")
+# a derivative-metrics unit, to drive the synthetic metrics (not part of batch 1)
+TAKER = HoldoutUnit(
+    unit_id="TEST-TAKER-1D", factor_id="vis_taker_ratio", window_hours=24, direction="long", rebalance_every=1,
+    quantile=0.3, families=("derivative_metrics", "orderflow"),
+    segments=((date(2021, 12, 2), date(2023, 5, 31)), (date(2023, 8, 3), date(2025, 9, 30))),
+    signal_lookback_days=1, excluded_symbols=(), rationale="test")
 
 
 def _ms(d: date) -> int:
@@ -99,7 +105,7 @@ def test_weekly_rebalance_charges_cost_only_on_rebalance_days(dbs):
 
 
 def test_first_batch_windows_are_unused_according_to_the_registry():
-    for unit in HOLDOUT_UNITS:
+    for unit in (*HOLDOUT_UNITS, TAKER):
         symbols = ["ADAUSDT", "XRPUSDT"]
         assert unused_check(unit, symbols) == [], unit.unit_id
 
