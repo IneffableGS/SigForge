@@ -48,6 +48,15 @@ def env(tmp_path, monkeypatch):
     lock.write_text(json.dumps({"data_fingerprint": module.data_fingerprint(db),
                                 "files": {"frozen.txt": hashlib.sha256(b"frozen\n").hexdigest()}}), encoding="utf-8")
     monkeypatch.setattr(module, "ROOT", tmp_path)
+    # a registry of its own: the repo registry records the real batch-2 window as used since its run
+    (tmp_path / "evidence.md").write_text("x", encoding="utf-8")
+    registry = tmp_path / "usage.json"
+    registry.write_text(json.dumps({"entries": [
+        {"id": "OFLOW", "family": "orderflow", "symbols": "all", "start": "2023-06-01", "end": "2023-08-01",
+         "used_by": "test", "evidence_ref": "evidence.md"}]}), encoding="utf-8")
+    monkeypatch.setattr(module, "unused_check",
+                        lambda symbols, segments: ho.unused_check(symbols, segments=segments, path=registry,
+                                                                  root=tmp_path))
     monkeypatch.setattr(module, "SEGMENTS", ((date(2022, 1, 2), date(2022, 2, 5)),))
     monkeypatch.setattr(module, "V2_SYMBOLS", SYMS)
     out = tmp_path / "result.json"

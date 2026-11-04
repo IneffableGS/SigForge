@@ -1,0 +1,50 @@
+{
+  "block_size": 6,
+  "data_fingerprint": "0ebbde2ea282fc389fd13eeda04136477e0f937a474293fbe6cc7d7f041d03b8",
+  "evaluated_at": "2026-11-04T13:31:42.098240+00:00",
+  "family_id": "HOLDOUT-B2",
+  "lock": "2026-11-04-holdout-batch-2-preregistration-lock.json",
+  "lock_sha256": "6ff8f3d0e18d6745a71c908f04b030372fe679915a6e8afada15660cd3af1fea",
+  "n_boot": 2000,
+  "result_sha256": "aff345573f55c4ec6a2557eb0a90f3f296c0041f8bdad252d672dc872fe06303",
+  "seed": 0,
+  "units": {
+    "HO-TAKER-4H": {
+      "coverage": {
+        "decision_periods": 12216,
+        "scorable_periods": 12214
+      },
+      "criteria": {
+        "holm": "NOT_REQUIRED",
+        "n_ge_50": "PASS",
+        "net_ci_low_gt_0": "FAIL",
+        "net_mean_gt_0_at_2x_cost": "FAIL",
+        "sharpe_annualized_gt_1_5": "FAIL"
+      },
+      "family_size": 1,
+      "holm_alpha": null,
+      "n_periods": 12214,
+      "net_ci_high_bps": -18.632054917311784,
+      "net_ci_low_bps": -22.662368102243757,
+      "net_mean_bps": -20.671061405290054,
+      "p_value": 0.0,
+      "period_hours": 4.0,
+      "segments": [
+        [
+          "2020-01-02",
+          "2023-05-31"
+        ],
+        [
+          "2023-08-03",
+          "2025-09-30"
+        ]
+      ],
+      "sharpe_annualized": -8.509674410495794,
+      "stage": "holdout",
+      "stressed_net_mean_bps": -43.446663173752256,
+      "unit_id": "HO-TAKER-4H",
+      "verdict": "FAIL",
+      "z": -19.68740482295174
+    }
+  }
+}

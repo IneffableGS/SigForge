@@ -108,7 +108,9 @@ def test_first_batch_windows_were_unused_until_the_batch_itself_ran():
     # after the 2026-11-04 holdout stage the only use of HO-FUNDING-7D's window is its own record
     funding = next(u for u in HOLDOUT_UNITS if u.unit_id == "HO-FUNDING-7D")
     assert [h["id"] for h in unused_check(funding, ["ADAUSDT", "XRPUSDT"])] == ["HOLDOUT-B1-HO-FUNDING-7D"]
-    assert unused_check(TAKER, ["ADAUSDT", "XRPUSDT"]) == []  # the derivative-metrics window stays unused
+    # the derivative-metrics window was then used by batch 2 (HO-TAKER-4H) and nothing else
+    assert {h["id"] for h in unused_check(TAKER, ["ADAUSDT", "XRPUSDT"])} == {
+        "HOLDOUT-B2-HO-TAKER-4H", "HOLDOUT-B2-HO-TAKER-4H-ORDERFLOW"}
 
 
 def test_used_windows_or_symbols_are_refused():

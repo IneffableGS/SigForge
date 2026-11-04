@@ -13,6 +13,12 @@ the only script is the amended evaluator. The original preregistration locks are
 verified every run: the amendment rests on those files being unchanged, so a mismatch
 marks every amended unit INVALID. The two withdrawn units are listed as WITHDRAWN.
 
+``LATER_WITHDRAWALS`` are amended units withdrawn afterwards without touching the amendment's
+locked files: the amended evaluator still runs them, but their results are dropped here, never
+recorded, and they are listed as WITHDRAWN. H-TAKER-4H: its replica on unused 2020-2025 history
+failed (HO-TAKER-4H, docs/research/2026-11-04-holdout-batch-2-result.md). The other units keep
+their frozen boundaries (0.025 / 3 each); withdrawing a unit never re-allocates significance.
+
 Usage:
     python scripts/research/run_single_evaluations.py [--data-dir data]
 """
@@ -39,6 +45,7 @@ ROOT = Path(__file__).resolve().parents[2]
 UNITS = (  # (evaluate script, lock)
     ("scripts/research/amended_units_evaluate.py", "docs/audits/2026-11-04-unit-amendment-lock.json"),
 )
+LATER_WITHDRAWALS = {"H-TAKER-4H": "UNIT-WITHDRAWAL-2026-11-04"}
 ORIGINAL_LOCKS = (  # preregistrations the amendment builds on; their files must stay unchanged
     "docs/audits/2026-10-26-h-xrev-4h-preregistration-lock.json",
     "docs/audits/2026-10-26-h-newinfo-family-preregistration-lock.json",
@@ -75,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     for script, lock in UNITS:
         bad = original_bad + lock_mismatches(ROOT / lock, root=ROOT)
         try:
-            results = run_frozen(script, data)
+            results = [r for r in run_frozen(script, data) if r.get("unit_id") not in LATER_WITHDRAWALS]
         except Exception as exc:  # noqa: BLE001 - one unit failing must not stop the others
             errors.append(f"{script}: {type(exc).__name__}: {exc}")
             continue
@@ -84,6 +91,8 @@ def main(argv: list[str] | None = None) -> int:
             errors.append(f"{script}: {reason}")
         rows.extend(record_outcomes(results, out_dir, now=now, invalid_reason=reason))
     rows.extend(withdrawn_rows(WITHDRAWN_UNITS, amendment=AMENDMENT_ID))
+    for uid, record in LATER_WITHDRAWALS.items():
+        rows.extend(withdrawn_rows((uid,), amendment=record))
 
     with history_path.open("a", encoding="utf-8") as fh:
         for row in rows:

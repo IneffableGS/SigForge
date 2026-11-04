@@ -90,7 +90,7 @@ def test_coverage_counts_periods_with_two_usable_symbols(db):
 
 
 def test_declared_windows_are_unused_except_for_this_unit_s_own_record():
-    assert {h["id"] for h in ho.unused_check()} <= {"HOLDOUT-B2-HO-TAKER-4H"}
+    assert {h["id"] for h in ho.unused_check()} <= {"HOLDOUT-B2-HO-TAKER-4H", "HOLDOUT-B2-HO-TAKER-4H-ORDERFLOW"}
 
 
 def test_a_window_touching_used_order_flow_is_refused():
