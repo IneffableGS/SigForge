@@ -7,7 +7,8 @@ ledger total plus this batch. Sources:
 - ``pit_price``: daily price factors (``layer2_factor.pit_price_panel``) on the research
   point-in-time universe (``data/research/pit_universe/``, built by
   ``pit_universe_survivorship.py``) or on the static v2 list (``panels_v2/ohlcv_v2.db``);
-- ``vision``: Data Vision derivative factors on the v2 1d panel (v2 symbols only);
+- ``vision``: Data Vision derivative factors on the v2 1d panel (v2 symbols only); a candidate may
+  declare ``window_hours`` (default 24) for the metric window;
 - ``index_panel``: the crypto 20 index panels (``build_index_panels.py``; ``panel`` 1d =
   daily holding, 1w = weekly holding), point-in-time index membership (CHG-2026-11-013).
 
@@ -77,8 +78,9 @@ def main(argv: list[str] | None = None) -> int:
         lo, hi = spec["vision_period"]
         stamps = sorted(ts for ts in fwd if lo <= ts <= hi and ts < end)
         symbols = sorted({s for ts in stamps for s in fwd[ts]})
-        vis = build_vision_factors(data / "binance_vision" / "vision.db", data / "derivatives_history.db",
-                                   timestamps=stamps, window_hours=24, symbols=symbols)
+        windows = sorted({int(c.get("window_hours", 24)) for c in spec["candidates"] if c["source"] == "vision"})
+        vis = {w: build_vision_factors(data / "binance_vision" / "vision.db", data / "derivatives_history.db",
+                                       timestamps=stamps, window_hours=w, symbols=symbols) for w in windows}
         vision = (vis, fwd, {b: load_panel_factor(db, b, "1d")[0] for b in ("ret_1d", "vol_6d")})
 
     index_panels: dict[str, tuple[Path, dict]] = {}
@@ -101,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
             baselines = {b: load_panel_factor(db, b, c["panel"])[0] for b in ("ret_1d", "vol_28d") if b != c["factor"]}
         else:
             vis, fwd, baselines = vision
-            panel = vis[c["factor"]]
+            panel = vis[int(c.get("window_hours", 24))][c["factor"]]
         weighting = c.get("weighting", "equal")
         risk = factors["vol_28d"] if weighting == "inverse_vol" else None
         block = BLOCK_1W if c.get("panel") == "1w" else BLOCK_1D
@@ -110,7 +112,8 @@ def main(argv: list[str] | None = None) -> int:
                              rebalance_every=int(c.get("rebalance_every", 1)), weighting=weighting, risk=risk)
         record_screen(card, ledger, unit_id=spec["batch_id"],
                       description=f"{c['factor']} {c['universe']} {c['direction']} r{c.get('rebalance_every', 1)} "
-                                  f"{c.get('weighting', 'equal')}",
+                                  f"{c.get('weighting', 'equal')}"
+                                  + (f" w{c['window_hours']}h" if "window_hours" in c else ""),
                       parameters={**{k: v for k, v in c.items() if k != "rationale"}, "spec_sha256": spec["spec_sha256"]})
         report["results"].append({**c, **card})
         print(f"{c['factor']:24s} {c['universe']:9s} {c['direction']:5s} {card['status']:12s} n={card['n_periods']:4d} "
