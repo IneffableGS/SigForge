@@ -45,6 +45,8 @@
  "GET /api/research/datasets",
  "GET /api/research/evidence",
  "GET /api/research/evidence-chain/{hypothesis_id}",
+ "GET /api/research/literature",
+ "GET /api/research/literature/{paper_id}",
  "GET /api/research/pre-registered",
  "GET /api/research/runs",
  "GET /api/simulation/economic-samples",

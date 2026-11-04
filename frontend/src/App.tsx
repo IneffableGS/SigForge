@@ -15,6 +15,7 @@ import { AttributionView } from './components/AttributionView';
 import { ControlledSimulationView } from './components/ControlledSimulationView';
 import { AIModelRegistryView } from './components/AIModelRegistryView';
 import { StrategyLifecycleView } from './components/StrategyLifecycleView';
+import { LiteratureLibraryView } from './components/LiteratureLibraryView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { UniverseScannerView } from './components/UniverseScannerView';
@@ -366,6 +367,7 @@ const MainAppContent: React.FC = () => {
                 { id: 'lifecycle', label: '策略生命周期', icon: Layers },
                 { id: 'radar', label: 'Market Radar & Macro Flow', icon: Activity },
                 { id: 'attribution', label: 'Trade Attribution', icon: Layers },
+                { id: 'literature', label: '量化核心论文库', icon: BookOpen },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = researchSubTab === sub.id;
@@ -395,6 +397,7 @@ const MainAppContent: React.FC = () => {
               </>
             )}
             {researchSubTab === 'attribution' && <AttributionView />}
+            {researchSubTab === 'literature' && <LiteratureLibraryView />}
           </div>
         )}
 

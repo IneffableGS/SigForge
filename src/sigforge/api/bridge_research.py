@@ -391,3 +391,47 @@ async def bridge_research_evidence_chain(request: Request, hypothesis_id: str) -
     except Exception as exc:  # noqa: BLE001
         return {"hypothesis_id": hypothesis_id, "evidence_chain": None, "events": [], "count": 0,
                 "source": "alpha-lifecycle-ledger:error", "detail": str(exc)}
+
+
+_LITERATURE_DISCLAIMER = (
+    "Literature is a prior, not evidence: it suggests what to test and how much to discount "
+    "published effects; it never replaces SigForge's own tests, gates or authorization."
+)
+
+
+@router.get("/research/literature")
+async def bridge_research_literature() -> dict[str, Any]:
+    """Core quant literature library (CHG-2026-11-014; docs/research/literature/registry.jsonl)."""
+
+    def _load() -> dict[str, Any]:
+        from sigforge.layer7_evolution.research.literature_registry import (
+            REGISTRY_PATH,
+            literature_summary,
+            load_literature,
+        )
+
+        papers = load_literature()
+        return {"papers": papers, "summary": literature_summary(papers), "source": REGISTRY_PATH.as_posix(),
+                "disclaimer": _LITERATURE_DISCLAIMER}
+
+    try:
+        return await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001 - an unreadable registry shows as empty, never invented
+        return {"papers": [], "summary": None, "source": "literature-registry:error", "detail": str(exc),
+                "disclaimer": _LITERATURE_DISCLAIMER}
+
+
+@router.get("/research/literature/{paper_id}")
+async def bridge_research_literature_entry(paper_id: str) -> dict[str, Any]:
+    """One paper with its note text (``note_text`` null without a note); ``paper`` null when unknown."""
+
+    def _load() -> dict[str, Any]:
+        from sigforge.layer7_evolution.research.literature_registry import literature_entry
+
+        return {"paper": literature_entry(paper_id), "disclaimer": _LITERATURE_DISCLAIMER}
+
+    try:
+        return await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001
+        return {"paper": None, "source": "literature-registry:error", "detail": str(exc),
+                "disclaimer": _LITERATURE_DISCLAIMER}
