@@ -90,6 +90,15 @@
 | 实盘上线闸门 | `application/live_gate.py`（`run_live_gate` / `LiveGateReport`），CLI `sf admin live-gate` | Phase 6 Gate |
 | 市场数据总览 | `DataLayersView`、`/api/data-layers` | Data Layers (L1–L5) |
 | DEMO 决策链端到端演练 | `application/demo_e2e.py`，profile `demo_e2e` | P0-F Phase 1 demo、`p0_demo` |
+| 因子探索筛选（探索卡，非证据） | `layer7_evolution/research/factor_screen.py`（`screen_factor` / `record_screen`），`scripts/research/factor_screen_batch.py`（HG-EVOLVE-1103 D2） | — |
+| 前瞻单元单次评估记录 | `application/single_evaluation.py`，`scripts/research/run_single_evaluations.py`，计划任务 `SigForge-Single-Evaluations`，产物 `data/research/single_evaluations/`（07 DP-1） | — |
+| 研究用按时点成员资格（非 universe 合同） | `layer0_universe/pit_membership.py`（`monthly_membership`），产物 `data/research/pit_universe/`（HG-EVOLVE-1103 D4） | — |
+| 按时点日线价格因子（研究） | `layer2_factor/pit_price_panel.py`（`ret_1d` / `ret_7d` / `ret_28d` / `vol_28d`，07 DP-5） | — |
+| 探索批次规格 | `config/research/discovery/<日期>-batch-<id>.json`，`factor_screen.load_screen_spec`，运行器 `scripts/research/factor_screen_run.py`（07 DP-7） | — |
+| Data Vision 衍生品探索因子 | `layer2_factor/vision_derivative_factors.py`，因子 id 前缀 `vis_`（与冻结的 H-NEWINFO 面板定义不同） | — |
+| 风险平衡多空腿 | `measure.risk_balanced_leg_weights`；筛选选项 `weighting="inverse_vol"`（`factor_screen.WEIGHTING_INVERSE_VOL`） | — |
+| 低波动前瞻功效核算 | `scripts/research/low_volatility_power.py`（设计辅助，不是证据） | — |
+| 周期无关研究门槛 | `layer7_evolution/research/period_invariant_gate.py`，`evaluate_period_invariant_gate`；条件键 `n_ge_50` / `net_ci_low_gt_0` / `net_mean_gt_0_at_2x_cost` / `holm` / `sharpe_annualized_gt_1_5`（HG-GATE-1103；只用于该决定之后新预注册的单元） | "Research Gate"（这是旧预注册里"每期 CI 下限 ≥ 22 bps"的名称，两者不得混用） |
 
 `市场数据总览` 的五个分区（行情、指标/因子、新闻/事件、资金流、大额资金行为）是**数据类别**，不是架构层，不得编号为 L1–L5。
 
