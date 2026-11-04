@@ -152,6 +152,13 @@ def factor_ic_series_with_returns(
 
 
 LONG_SHORT_QUANTILE = 0.3
+# Tie handling of factor_long_short_returns (OI-42). FRACTIONAL (v2): a group of
+# equal factor values that straddles a leg boundary is held with equal fractional
+# weights, so the result never depends on forward returns inside a tie.
+# BY_FORWARD_RETURN reproduces factor_long_short_q30_v1 evidence only: it ordered
+# a tie by the forward return itself (look-ahead).
+TIES_FRACTIONAL = "fractional"
+TIES_BY_FORWARD_RETURN = "by_forward_return"
 
 
 def factor_long_short_returns(
@@ -164,6 +171,7 @@ def factor_long_short_returns(
     expected_direction: str = "long",
     quantile: float = LONG_SHORT_QUANTILE,
     cost_bps: float = 0.0,
+    ties: str = TIES_FRACTIONAL,
 ) -> list[float]:
     """Per-timestamp net return of a factor long-short portfolio (OI-26, HG-OPEN-1025).
 
@@ -179,9 +187,14 @@ def factor_long_short_returns(
     series depends on the factor, so the risk gate can tell factors apart.
     One return per given timestamp; a timestamp without two usable symbols
     contributes 0.0 so the series stays aligned with the IC points.
+
+    Equal factor values are handled by ``ties`` (see ``TIES_FRACTIONAL``); the
+    default never lets a forward return decide which leg a tied symbol joins.
     """
     if not 0 < quantile <= 0.5:
         raise ValueError(f"quantile must be in (0, 0.5]: {quantile}")
+    if ties not in (TIES_FRACTIONAL, TIES_BY_FORWARD_RETURN):
+        raise ValueError(f"unknown tie policy: {ties!r}")
     sign = -1.0 if expected_direction == "short" else 1.0
     cost = 2 * cost_bps / 10_000
     out: list[float] = []
@@ -196,12 +209,75 @@ def factor_long_short_returns(
         if len(pairs) < 2:
             out.append(0.0)
             continue
-        k = max(1, int(len(pairs) * quantile))
-        k = min(k, len(pairs) // 2)
-        top = sum(r for _, r in pairs[-k:]) / k
-        bottom = sum(r for _, r in pairs[:k]) / k
+        if ties == TIES_BY_FORWARD_RETURN:
+            k = min(max(1, int(len(pairs) * quantile)), len(pairs) // 2)
+            top = sum(r for _, r in pairs[-k:]) / k
+            bottom = sum(r for _, r in pairs[:k]) / k
+        else:
+            usable = {sym: float(panel[sym][factor_id]) for sym, ret in forward.items()
+                      if ret is not None and factor_id in panel.get(sym, {})}
+            top_w, bottom_w = long_short_leg_weights(usable, quantile)
+            top = sum(w * forward[sym] for sym, w in top_w.items())
+            bottom = sum(w * forward[sym] for sym, w in bottom_w.items())
         out.append(sign * (top - bottom) - cost)
     return out
+
+
+def long_short_leg_weights(
+    values: dict[str, float], quantile: float = LONG_SHORT_QUANTILE,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """(top, bottom) leg weights by factor value, each summing to 1 (empty with fewer than two symbols).
+
+    Each leg holds ``k = min(max(1, int(n * quantile)), n // 2)`` slots filled from
+    its end of the ranking; a group of equal values that straddles the slot boundary
+    shares the remaining slots equally (``TIES_FRACTIONAL``).
+    """
+    n = len(values)
+    if n < 2:
+        return {}, {}
+    k = min(max(1, int(n * quantile)), n // 2)
+    groups: list[list[str]] = []
+    previous: float | None = None
+    for sym, value in sorted(values.items(), key=lambda kv: kv[1]):
+        if groups and value == previous:
+            groups[-1].append(sym)
+        else:
+            groups.append([sym])
+        previous = value
+
+    def fill(ordered_groups) -> dict[str, float]:
+        weights: dict[str, float] = {}
+        remaining = float(k)
+        for syms in ordered_groups:
+            if remaining <= 0:
+                break
+            share = min(1.0, remaining / len(syms))
+            for sym in syms:
+                weights[sym] = share / k
+            remaining -= share * len(syms)
+        return weights
+
+    return fill(reversed(groups)), fill(groups)
+
+
+def risk_balanced_leg_weights(
+    values: dict[str, float], risk: dict[str, float], quantile: float = LONG_SHORT_QUANTILE,
+) -> tuple[dict[str, float], dict[str, float]]:
+    """(top, bottom) legs of ``long_short_leg_weights`` reweighted by inverse risk.
+
+    A position's weight is its slot share divided by its ``risk`` (e.g. trailing
+    volatility), with one common scale so the gross of both legs is 2: every full slot
+    then carries the same weight x risk, and the calmer leg carries more notional.
+    """
+    top, bottom = long_short_leg_weights(values, quantile)
+    held = [*top, *bottom]
+    if any(not risk.get(s, 0.0) > 0 for s in held):
+        raise ValueError("every held symbol needs a positive risk")
+    raw = [{s: w / risk[s] for s, w in leg.items()} for leg in (top, bottom)]
+    total = sum(sum(leg.values()) for leg in raw)
+    if not total:
+        return {}, {}
+    return tuple({s: 2 * w / total for s, w in leg.items()} for leg in raw)  # type: ignore[return-value]
 
 
 def _signal_buckets(signals, *, bucket_width: str = "1d") -> list[tuple[str, list]]:
