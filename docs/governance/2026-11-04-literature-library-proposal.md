@@ -139,3 +139,35 @@
 3. `verified=true` 由谁标记：只限所有者，还是允许 AI 在逐条对照原文并附页码后标记、由所有者抽查。
 4. 是否把 `literature_refs` 和功效核算栏作为今后预注册的必填项（建议必填，允许填写"无文献先验"）。
 5. 实施顺序：建议第 1、2 期连续做，完成后前端即可看到首批文献。
+
+## 批准记录
+
+- 所有者 2026-11-04 原话：
+  - "批准提案 §7"；
+  - "你来判断首批清单是否增减，然后你自行执行即可"；
+  - "预注册不必引用文献"。
+- 各项落实：
+  - §7.1：按 §4 建立。
+  - §7.2：清单由起草人调整。删去 Kyle (1985)：纯理论，SigForge 中没有用处。新增 5 篇，均为 SigForge 正在使用或下一步要用的方法 / 主题：
+    - Bailey & López de Prado (2012)：PSR 与最短记录长度；
+    - Lo (2002)：Sharpe 的统计性质与年化，年化 Sharpe 条件的依据；
+    - Novy-Marx & Velikov (2016)：异象的交易成本与换手；
+    - He, Manela, Ross & von Wachter：永续合约与资金费率定价，资金费率 / 基差因子的依据；
+    - Politis & Romano (1994)：时间块 bootstrap 的依据。
+
+    共 32 篇。
+  - §7.3：所有者问"为什么文献需要核实"，未在两种做法中选择。执行时采用：
+    - 元数据（标题、作者、期刊、卷期、页码、出版年）一律以 DOI 登记机构 Crossref 的记录为准，32 篇已全部核实；
+    - 结论（文中效应）只有在对照全文、注明页码 / 表号之后才标为已核实，标记人写入 `claims_verified_by`，所有者可以抽查或撤销；
+    - 目前 32 篇的结论均未核实。
+  - §7.4：预注册**不要求**引用文献（所有者决定）；有文献依据时可以引用。
+  - §7.5：第 1、2 期已连续实施。
+- 台账：CHG-2026-11-014。
+
+## 执行记录（2026-11-04）
+
+| 期 | 结果 |
+|---|---|
+| 1 | 登记 `docs/research/literature/registry.jsonl`（32 篇，13 个主题）。元数据来自 Crossref：先按标题检索，再按 DOI 取出版年；Crossref 没有印刷日期的，保留其在线年份并另存 `year_online`。读取校验 `layer7_evolution/research/literature_registry.py`：每条 `sigforge_refs` 必须能对应到修订 / 撤回单元、确认性检验登记、已声明的探索批次或仓库文件。测试 `tests/test_literature_registry.py`，15 项 |
+| 2 | 只读接口 `GET /api/research/literature`、`GET /api/research/literature/{paper_id}`（`tests/test_bridge_research.py` 新增 2 项）；研究工作台子页"量化核心论文库"（路由 `#/research/literature`，`frontend/src/components/LiteratureLibraryView.tsx`，纯函数 `frontend/src/utils/literature.ts`，vitest 4 项）；golden `api_routes.json` +2 条，`frontend/openapi.json` 与生成类型已同步 |
+| 未做 | 笔记（第 3 期，随新假设设计补写）；结论核实 |
