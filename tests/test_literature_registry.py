@@ -41,7 +41,7 @@ def test_summary_counts():
 
 
 def test_entry_detail_includes_the_note_text_when_present(tmp_path):
-    entry = _entry(paper_id="x-2020", note="docs/research/literature/notes/x-2020.md")
+    entry = _entry(paper_id="x-2020", note="docs/research/literature/notes/" + "x-2020.md")  # tmp only
     reg, notes = _registry(tmp_path, [entry]), tmp_path / "docs/research/literature/notes"
     notes.mkdir(parents=True)
     (notes / "x-2020.md").write_text("# x\nmechanism", encoding="utf-8")
