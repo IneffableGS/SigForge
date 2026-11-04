@@ -1,0 +1,216 @@
+"""SigForge daily report (每日日报; owner 2026-11-04: one e-mail a day at 09:00 Beijing time, five
+sections, Simplified Chinese; HG-NOTIFY-DIGEST-1104).
+
+Read-only: it summarizes files the system already writes and the paper-account state; it never
+decides, trades or changes a threshold. A missing input is shown as "无数据" (and as an action
+item where it matters), never filled in. Action items come from the data only:
+
+- an external data source not OK for at least ``DOWN_ACTION_AFTER``;
+- a local collector or panel that is not OK;
+- a scheduler error, a research unit with a final verdict in the last ``NEW_VERDICT_WINDOW``;
+- the trading service not answering.
+"""
+from __future__ import annotations
+
+import html as _html
+import json
+from collections.abc import Mapping
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from sigforge.notifications.event import NotificationEvent
+from sigforge.notifications.policy import DAILY_REPORT_EVENT, DAILY_REPORT_STATE
+
+SECTIONS = ("今日总览", "交易", "研究进展", "数据与系统", "需要你处理的事")
+BEIJING = timezone(timedelta(hours=8))
+DOWN_ACTION_AFTER = timedelta(hours=2)
+NEW_VERDICT_WINDOW = timedelta(hours=36)
+WEEKDAYS = "一二三四五六日"
+STATUS_COLORS = {"正常": "#1a7f37", "注意": "#b26a00", "异常": "#c62828"}
+LEVEL_COLORS = {"ok": "#1a7f37", "info": "#57606a", "warn": "#b26a00", "bad": "#c62828"}
+STATE_LABELS = {"WAITING": "评估中", "FINAL": "已出结论", "WITHDRAWN": "已撤回", "INVALID": "锁不符（暂停）"}
+
+
+def _read(path: Path) -> Any | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _at(value: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(value)).astimezone(timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def _span(delta: timedelta) -> str:
+    minutes = int(delta.total_seconds() // 60)
+    if minutes < 60:
+        return f"{minutes} 分钟"
+    hours = minutes // 60
+    return f"{hours} 小时" if hours < 48 else f"{hours // 24} 天"
+
+
+def _item(text: str, level: str = "info") -> dict[str, str]:
+    return {"text": text, "level": level}
+
+
+def _trading(paper_state: Mapping[str, Any] | None, actions: list[str]) -> list[dict[str, str]]:
+    if paper_state is None:
+        actions.append("交易服务（本机 8000 端口）无响应，无法读取模拟账户")
+        return [_item("交易服务无响应：模拟账户 无数据", "bad"), _item("实盘：未开通")]
+    orders, fills, positions = (len(paper_state.get(k) or []) for k in ("orders", "fills", "positions"))
+    items = [_item(f"模拟账户：委托 {orders} 笔、成交 {fills} 笔、持仓 {positions} 个", "ok" if positions else "info")]
+    for pos in (paper_state.get("positions") or [])[:10]:
+        items.append(_item(f"持仓 {pos.get('symbol')}：{pos.get('side', '')} {pos.get('quantity', pos.get('qty', ''))}"))
+    items.append(_item("实盘：未开通"))
+    return items
+
+
+def _research(data: Path, now: datetime, actions: list[str]) -> list[dict[str, str]]:
+    items: list[dict[str, str]] = []
+    status = _read(data / "research" / "single_evaluations" / "status.json")
+    if status is None:
+        items.append(_item("前瞻评估状态：无数据", "warn"))
+    else:
+        for err in status.get("errors") or []:
+            actions.append(f"每日评估运行出错：{err}")
+        for unit in status.get("units") or []:
+            uid, state = unit.get("unit_id"), unit.get("state")
+            label = STATE_LABELS.get(state, state)
+            if state == "WAITING":
+                tail = f"，预计 {unit['projected_completion']} 到达下一次查看" if unit.get("projected_completion") else ""
+                items.append(_item(f"{uid}：{label} {unit.get('progress')}/{unit.get('required')}{tail}"))
+            elif state == "FINAL":
+                items.append(_item(f"{uid}：{label} {unit.get('verdict')}", "warn"))
+                at = _at(unit.get("evaluated_at"))
+                if at and now - at <= NEW_VERDICT_WINDOW:
+                    actions.append(f"研究单元 {uid} 出结论：{unit.get('verdict')}，请查看")
+            elif state == "INVALID":
+                items.append(_item(f"{uid}：{label}", "bad"))
+                actions.append(f"研究单元 {uid} 的锁校验不符，评估已暂停")
+            else:
+                items.append(_item(f"{uid}：{label}"))
+    for path in sorted((data / "research" / "two_stage").glob("*/holdout.json")):
+        body = _read(path) or {}
+        for uid, unit in (body.get("units") or {}).items():
+            items.append(_item(f"{uid}（两段式第 1 段，{str(body.get('evaluated_at', ''))[:10]}）：{unit.get('verdict')}"))
+    return items
+
+
+def _systems(data: Path, now: datetime, actions: list[str]) -> tuple[list[dict[str, str]], tuple[int, int] | None]:
+    latest = _read(data / "source_health" / "latest.json")
+    if latest is None:
+        actions.append("数据源健康快照缺失，无法确认采集状态")
+        return [_item("数据源健康：无数据", "bad")], None
+    sources = latest.get("sources") or []
+    probed = [s for s in sources if s.get("status") != "NOT_PROBED"]
+    ok = sum(1 for s in probed if s.get("status") == "OK")
+    items = [_item(f"外部数据源 {ok}/{len(probed)} 正常", "ok" if ok == len(probed) else "warn")]
+    for s in probed:
+        if s.get("status") == "OK":
+            continue
+        last_ok = _at(s.get("last_ok_at"))
+        since = f"已持续 {_span(now - last_ok)}" if last_ok else "从未正常"
+        reason = f"，{s['reason']}" if s.get("reason") else ""
+        items.append(_item(f"{s.get('name')}：{s.get('status')}（{since}{reason}）", "bad" if s.get("status") == "DOWN" else "warn"))
+        if last_ok is None or now - last_ok >= DOWN_ACTION_AFTER:
+            actions.append(f"数据源「{s.get('name')}」{s.get('status')}，{since}")
+    for s in latest.get("local") or []:
+        if s.get("status") != "OK":
+            detail = f"（{s['detail']}）" if s.get("detail") else ""
+            items.append(_item(f"本地采集「{s.get('name')}」：{s.get('status')}{detail}", "warn"))
+            actions.append(f"本地采集「{s.get('name')}」状态 {s.get('status')}{detail}")
+    return items, (ok, len(probed))
+
+
+def build_report(data_dir: str | Path, *, now: datetime, paper_state: Mapping[str, Any] | None) -> dict[str, Any]:
+    data = Path(data_dir)
+    now = now.astimezone(timezone.utc)
+    local = now.astimezone(BEIJING)
+    actions: list[str] = []
+    trading = _trading(paper_state, actions)
+    research = _research(data, now, actions)
+    systems, counts = _systems(data, now, actions)
+    critical = paper_state is None or counts is None
+    status = "异常" if critical else ("注意" if actions else "正常")
+    waiting = sum(1 for i in research if "评估中" in i["text"])
+    sources = f"外部数据源 {counts[0]}/{counts[1]} 正常" if counts else "数据源状态无数据"
+    overview = [_item(f"{sources}；前瞻评估中的研究单元 {waiting} 个；实盘未开通。",
+                      {"正常": "ok", "注意": "warn", "异常": "bad"}[status])]
+    todo = [_item(a, "warn") for a in actions] or [_item("暂无", "ok")]
+    return {"date": local.date().isoformat(), "weekday": WEEKDAYS[local.weekday()], "generated_at": now.isoformat(),
+            "status": status, "actions": actions,
+            "sections": [{"title": t, "items": i} for t, i in zip(SECTIONS, (overview, trading, research, systems, todo))]}
+
+
+def report_subject(report: Mapping[str, Any]) -> str:
+    return f"[SigForge 日报] {report['date'][5:]} · {report['status']} / {len(report['actions'])} 项需处理"
+
+
+def render_text(report: Mapping[str, Any]) -> str:
+    lines = [f"SigForge 日报 · {report['date']}（周{report['weekday']}）· {report['status']}", ""]
+    for section in report["sections"]:
+        lines.append(f"【{section['title']}】")
+        lines.extend(f"  · {item['text']}" for item in section["items"])
+        lines.append("")
+    lines.append("本邮件由 SigForge 自动生成；数据只读汇总，不构成交易指令。")
+    return "\n".join(lines)
+
+
+def render_html(report: Mapping[str, Any]) -> str:
+    esc = _html.escape
+    color = STATUS_COLORS[report["status"]]
+    cards = []
+    for section in report["sections"]:
+        rows = "".join(
+            f'<tr><td style="width:14px;vertical-align:top;padding:6px 0 6px 0;">'
+            f'<span style="display:inline-block;width:8px;height:8px;border-radius:4px;margin-top:6px;'
+            f'background:{LEVEL_COLORS.get(item["level"], LEVEL_COLORS["info"])};"></span></td>'
+            f'<td class="sf-item" style="padding:4px 0 4px 6px;font-size:14px;line-height:1.6;color:#1f2328;">'
+            f'{esc(item["text"])}</td></tr>' for item in section["items"])
+        cards.append(
+            f'<tr><td style="padding:0 16px 14px 16px;"><table role="presentation" width="100%" cellspacing="0" '
+            f'cellpadding="0" class="sf-card" style="background:#ffffff;border:1px solid #d0d7de;border-radius:10px;">'
+            f'<tr><td style="padding:12px 16px 4px 16px;font-size:15px;font-weight:600;color:#1f3a5f;" class="sf-h">'
+            f'{esc(section["title"])}</td></tr><tr><td style="padding:0 16px 10px 16px;">'
+            f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0">{rows}</table></td></tr>'
+            f'</table></td></tr>')
+    return f"""<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>{esc(report_subject(report))}</title>
+<style>
+@media (prefers-color-scheme: dark) {{
+  .sf-body {{ background:#0d1117 !important; }}
+  .sf-card {{ background:#161b22 !important; border-color:#30363d !important; }}
+  .sf-item {{ color:#e6edf3 !important; }}
+  .sf-h {{ color:#8ab4f8 !important; }}
+  .sf-foot {{ color:#8b949e !important; }}
+}}
+</style></head>
+<body class="sf-body" style="margin:0;padding:0;background:#f3f5f8;font-family:-apple-system,'PingFang SC','Microsoft YaHei',Segoe UI,sans-serif;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="sf-body" style="background:#f3f5f8;">
+<tr><td align="center" style="padding:20px 8px;">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:640px;">
+<tr><td style="padding:0 16px 14px 16px;"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"
+ style="background:#1f3a5f;border-radius:10px;"><tr><td style="padding:16px 18px;color:#ffffff;">
+<div style="font-size:12px;letter-spacing:1px;opacity:.8;">SIGFORGE 日报</div>
+<div style="font-size:20px;font-weight:600;margin-top:4px;">{esc(report['date'])}（周{esc(report['weekday'])}）</div>
+</td><td align="right" style="padding:16px 18px;">
+<span style="display:inline-block;padding:6px 12px;border-radius:14px;background:{color};color:#ffffff;font-size:14px;font-weight:600;">
+{esc(report['status'])} · {len(report['actions'])} 项需处理</span></td></tr></table></td></tr>
+{''.join(cards)}
+<tr><td class="sf-foot" style="padding:4px 16px 24px 16px;font-size:12px;color:#57606a;line-height:1.6;">
+本邮件由 SigForge 自动生成，只汇总系统已有的数据，不构成交易指令。生成时间 {esc(report['generated_at'][:19])} UTC。
+</td></tr></table></td></tr></table></body></html>"""
+
+
+def daily_report_event(date: str, *, subject: str, text: str, html: str, evidence_ref: str | None,
+                       observed_at: datetime) -> NotificationEvent:
+    return NotificationEvent(event_type=DAILY_REPORT_EVENT, entity="daily_report", entity_id=date,
+                             state=DAILY_REPORT_STATE, source="scheduled", observed_at_utc=observed_at,
+                             evidence_ref=evidence_ref,
+                             payload={"subject": subject, "title": subject, "body": text, "html": html})

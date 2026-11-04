@@ -112,6 +112,7 @@
 | 数据使用登记 | `docs/registries/data_usage.json`，`layer7_evolution/research/data_usage.py`（`load_data_usage` / `holdout_conflicts`）；数据族 `price` / `funding` / `derivative_metrics` / `orderflow` / `liquidations` / `hyperliquid_positioning`；判断历史区间"未被使用"的唯一依据 | "干净数据"（口头判断，不以登记为准） |
 | 留出单元（第一批） | `layer7_evolution/research/holdout_units.py`（`HOLDOUT_UNITS`，检验族 `FAMILY_ID = "HOLDOUT-B1"`，单元 `HO-FUNDING-7D` 七日资金费率逆向、周度调仓），数据 `scripts/research/holdout_backfill.py`，执行器 `scripts/research/holdout_stage_run.py`，结果 `data/research/two_stage/HOLDOUT-B1/holdout.json` | — |
 | 留出单元（第二批） | `layer7_evolution/research/holdout_taker_4h.py`（检验族 `FAMILY_ID = "HOLDOUT-B2"`，单元 `HO-TAKER-4H`：冻结单元 H-TAKER-4H 在未用历史上的复刻，信号取永续 4h K 线主动买入量），数据 `scripts/research/holdout_b2_backfill.py`（`data/research/holdout_b2/bars_4h.db`），执行器 `scripts/research/holdout_b2_stage_run.py`；Data Vision 通用 K 线 `binance_vision.kline_file_url` / `parse_klines` | — |
+| 每日日报（推送） | `notifications/daily_report.py`（`build_report` / `render_html` / `render_text` / `daily_report_event`），事件 `report.daily`（状态 `issued`），`scripts/ops/send_daily_report.py`，计划任务 `SigForge-Daily-Report`，产物 `data/notifications/reports/<日期>.html`（HG-NOTIFY-DIGEST-1104） | 逐条数据源状态邮件 |
 | 留出永续指数 | `data/research/holdout/index_history.json`（`contract = "holdout_perp_index20_v1"`：加密 20 规则用在 USDT-M 永续成交额上，含已下架 / 改名合约；只用于留出检验） | 当作生产的加密 20 合同 `binance_index20_v1` |
 | 探索组合构造 | `factor_screen.long_short_periods` / `factor_screen.scored_timestamps`（探索筛选与留出单元共用：至少 5 个币、退化日不计、可隔 n 期调仓）；冻结单元继续用 `measure.factor_long_short_periods` | — |
 

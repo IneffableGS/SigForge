@@ -28,10 +28,11 @@ def _event(event_type="data.source_health", state="down", evidence="source_healt
                              payload={"title": "Farside down", "body": "http_403"})
 
 
-def test_policy_rule_is_scoped_to_source_health_with_evidence() -> None:
+def test_source_health_changes_go_to_the_daily_report_not_one_mail_each() -> None:
+    # HG-NOTIFY-DIGEST-1104 (owner 2026-11-04) replaced HG-NOTIFY-EMAIL-1026
     policy = NotificationPolicy()
     for state in ("down", "degraded", "healthy"):
-        assert policy.evaluate(_event(state=state)).human_priority == "P2"
+        assert policy.evaluate(_event(state=state)).human_priority == "P3"
     assert policy.evaluate(_event(evidence=None)).human_priority == "P3"
     assert policy.evaluate(_event(state="unknown")).human_priority == "P3"
     assert policy.evaluate(_event(event_type="runtime.health")).human_priority == "P3"  # unchanged
@@ -51,7 +52,7 @@ def test_settings_and_sender_rules(tmp_path: Path) -> None:
 def test_message_rendering() -> None:
     decision = NotificationPolicy().evaluate(_event())
     msg = build_message(_event(), decision, QQ)
-    assert msg["Subject"] == "[SigForge P2] Farside down" and msg["To"] == "me@qq.com"
+    assert msg["Subject"] == "[SigForge P3] Farside down" and msg["To"] == "me@qq.com"
     assert "http_403" in msg.get_content() and "event_id=" in msg.get_content()
 
 

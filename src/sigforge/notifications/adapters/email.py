@@ -67,10 +67,17 @@ def sender_of(settings: SmtpSettings) -> str:
     return settings.sender_address or settings.auth_user
 
 
+SUBJECT_KEY = "subject"  # a complete subject line (the daily report), used verbatim
+HTML_KEY = "html"  # an HTML alternative to the plain-text body
+
+
 def build_message(event: NotificationEvent, decision: NotificationDecision, settings: SmtpSettings) -> EmailMessage:
     msg = EmailMessage()
-    title = str(event.payload.get(TITLE_KEY) or f"[{decision.human_priority}] {event.event_type} · {event.entity_id}")
-    msg["Subject"] = f"[SigForge {decision.human_priority}] {title}"
+    if event.payload.get(SUBJECT_KEY):
+        msg["Subject"] = str(event.payload[SUBJECT_KEY])
+    else:
+        title = str(event.payload.get(TITLE_KEY) or f"[{decision.human_priority}] {event.event_type} · {event.entity_id}")
+        msg["Subject"] = f"[SigForge {decision.human_priority}] {title}"
     msg["From"] = sender_of(settings)
     msg["To"] = ", ".join(settings.recipient_emails)
     body = render_event(event, decision) if not event.payload.get(BODY_KEY) else str(event.payload[BODY_KEY])
@@ -78,6 +85,8 @@ def build_message(event: NotificationEvent, decision: NotificationDecision, sett
         f"{body}\n\n--\nevent_id={event.event_id} priority={decision.human_priority} "
         f"reason={decision.reason} observed_at_utc={event.observed_at_utc.isoformat()}\n"
     )
+    if event.payload.get(HTML_KEY):
+        msg.add_alternative(str(event.payload[HTML_KEY]), subtype="html")
     return msg
 
 
