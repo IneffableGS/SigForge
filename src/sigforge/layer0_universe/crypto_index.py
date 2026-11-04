@@ -1,0 +1,153 @@
+"""Rule-based point-in-time "crypto 20" index (加密 20 指数; symbol standard, CHG-2026-11-013).
+
+The single source of the symbols SigForge researches, collects and shows
+(``docs/governance/2026-11-04-symbol-standard-proposal.md`` §5–§6). Like the S&P 500 it is a
+rule plus a reconstitution schedule plus a membership history, not a fixed list:
+
+- eligible: a USDT spot pair (``pit_membership.eligible_symbol``: no stablecoin / fiat /
+  wrapped / leveraged token) that also has a USDT-M perpetual onboarded before the month,
+  has been listed on spot for at least ``seasoning_days``, and has a daily bar on at least
+  ``completeness`` of the ``lookback_days`` before the month;
+- ranked by the **median** daily spot quote volume over those days (a single spike cannot
+  buy a place);
+- reconstituted monthly with a buffer: a member stays while it ranks within ``exit_rank``,
+  an outsider enters only when it ranks within ``enter_rank``; the book is then trimmed or
+  filled by rank to ``size``;
+- ``core`` = the ``core_size`` best-ranked members; ``watch`` = eligible non-members within
+  ``watch_band`` (collected so a newcomer has history when it enters); ``collection`` =
+  members and watch.
+
+A month with fewer than ``size`` eligible pairs is ``UNDERFILLED``: it is never padded
+with ineligible pairs. Everything here is pure; the generator lives in
+``scripts/research/build_crypto_index.py``.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import statistics
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict, dataclass, field
+from datetime import date, timedelta
+
+from sigforge.layer0_universe.pit_membership import eligible_symbol
+
+UNDERFILLED = "UNDERFILLED"
+
+
+@dataclass(frozen=True)
+class IndexRule:
+    size: int = 20
+    core_size: int = 10
+    enter_rank: int = 15
+    exit_rank: int = 25
+    watch_band: int = 30
+    seasoning_days: int = 180
+    lookback_days: int = 90
+    completeness: float = 0.95
+
+
+@dataclass(frozen=True)
+class IndexMonth:
+    month: str  # "YYYY-MM"; membership in force from the first day of the month (UTC)
+    members: tuple[str, ...]  # by rank
+    core: tuple[str, ...]
+    watch: tuple[str, ...]
+    collection: tuple[str, ...]  # sorted
+    ranks: dict[str, int] = field(default_factory=dict)  # members and watch
+    flags: tuple[str, ...] = ()
+
+
+def month_start(month: str) -> date:
+    return date(int(month[:4]), int(month[5:7]), 1)
+
+
+def _score(daily: Mapping[str, float], as_of: date, rule: IndexRule) -> float | None:
+    window = [(as_of - timedelta(days=d)).isoformat() for d in range(1, rule.lookback_days + 1)]
+    values = [float(daily[day]) for day in window if day in daily and daily[day] is not None]
+    if len(values) < rule.completeness * rule.lookback_days:
+        return None
+    return float(statistics.median(values))
+
+
+def _eligible(symbol: str, listing_day: Mapping[str, str], perp_onboard: Mapping[str, str | None], as_of: date,
+              rule: IndexRule) -> bool:
+    if not eligible_symbol(symbol):
+        return False
+    listed, perp = listing_day.get(symbol), perp_onboard.get(symbol)
+    if not listed or not perp:
+        return False
+    return (as_of - date.fromisoformat(listed[:10])).days >= rule.seasoning_days and \
+        date.fromisoformat(perp[:10]) <= as_of
+
+
+def index_month(
+    month: str,
+    daily_quote_volume: Mapping[str, Mapping[str, float]],
+    listing_day: Mapping[str, str],
+    perp_onboard: Mapping[str, str | None],
+    *,
+    previous: IndexMonth | None,
+    rule: IndexRule = IndexRule(),
+) -> IndexMonth:
+    """Membership in force during ``month`` (data strictly before its first day)."""
+    as_of = month_start(month)
+    scores = {}
+    for symbol, daily in daily_quote_volume.items():
+        if _eligible(symbol, listing_day, perp_onboard, as_of, rule):
+            score = _score(daily, as_of, rule)
+            if score is not None and score > 0:
+                scores[symbol] = score
+    ranked = sorted(scores, key=lambda s: (-scores[s], s))
+    rank = {s: i + 1 for i, s in enumerate(ranked)}
+
+    if previous is None:
+        chosen = ranked[: rule.size]
+    else:
+        kept = [s for s in previous.members if rank.get(s, 10**9) <= rule.exit_rank]
+        entering = [s for s in ranked if s not in previous.members and rank[s] <= rule.enter_rank]
+        chosen = sorted(set(kept) | set(entering), key=rank.__getitem__)
+        for s in ranked:  # fill to size by rank
+            if len(chosen) >= rule.size:
+                break
+            if s not in chosen:
+                chosen.append(s)
+        chosen = sorted(chosen, key=rank.__getitem__)[: rule.size]
+    members = tuple(chosen)
+    watch = tuple(s for s in ranked if s not in members and rank[s] <= rule.watch_band)
+    flags = (UNDERFILLED,) if len(members) < rule.size else ()
+    return IndexMonth(month=month, members=members, core=members[: rule.core_size], watch=watch,
+                      collection=tuple(sorted(set(members) | set(watch))),
+                      ranks={s: rank[s] for s in members + watch}, flags=flags)
+
+
+def build_index_history(
+    months: Sequence[str],
+    daily_quote_volume: Mapping[str, Mapping[str, float]],
+    listing_day: Mapping[str, str],
+    perp_onboard: Mapping[str, str | None],
+    *,
+    rule: IndexRule = IndexRule(),
+) -> list[IndexMonth]:
+    out: list[IndexMonth] = []
+    for month in sorted(months):
+        out.append(index_month(month, daily_quote_volume, listing_day, perp_onboard,
+                               previous=out[-1] if out else None, rule=rule))
+    return out
+
+
+def index_payload(history: Sequence[IndexMonth], rule: IndexRule) -> dict:
+    return {"rule": asdict(rule),
+            "months": [{"month": m.month, "members": list(m.members), "core": list(m.core), "watch": list(m.watch),
+                        "collection": list(m.collection), "ranks": dict(sorted(m.ranks.items())),
+                        "flags": list(m.flags)} for m in history]}
+
+
+def index_fingerprint(history: Sequence[IndexMonth], rule: IndexRule) -> str:
+    body = json.dumps(index_payload(history, rule), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def to_pair(symbol: str) -> str:
+    """``BTCUSDT`` -> ``BTC/USDT`` (the ccxt form used by research panels and the UI)."""
+    return f"{symbol[:-4]}/USDT" if symbol.endswith("USDT") else symbol
