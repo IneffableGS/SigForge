@@ -58,7 +58,6 @@ prediction = [
 ]
 memory = ["chromadb>=0.5", "openai>=1.0", "sentence-transformers>=3.0"]
 timegpt = ["nixtla>=0.5", "pandas>=2.0"]
-finrl = ["gymnasium>=0.29", "stable-baselines3>=2.3", "torch>=2.0"]
 api = ["fastapi>=0.110", "uvicorn[standard]>=0.27"]
 dashboard = ["textual>=0.47.0"]
 # curl_cffi: browser TLS impersonation for farside.co.uk, which answers httpx

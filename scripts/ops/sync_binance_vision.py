@@ -1,4 +1,6 @@
-"""Sync Binance Data Vision USDⓈ-M daily metrics / bookDepth for universe v2 (OI-36). Data only.
+"""Sync Binance Data Vision USDⓈ-M daily metrics / bookDepth for the collection set (OI-36). Data only.
+
+Symbols: the crypto 20 index collection set in force plus universe v2 (CHG-2026-11-013).
 
 Writes ONLY data/binance_vision/vision.db (rows + per-file sha256) and
 data/binance_vision/status.json (last run, cross-check vs derivatives_history.db).
@@ -19,12 +21,12 @@ from pathlib import Path
 
 import httpx
 
+from sigforge.layer0_universe.crypto_index import IndexContractError, collection_symbols
 from sigforge.core.config.proxy import apply_data_proxy
 from sigforge.core.config.settings import load_sigforge_settings
 from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.sources.binance_vision import KINDS, VisionStore, cross_check_open_interest, sync
 
-UNIVERSE = Path("data/universe/binance_spot_v2.json")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,8 +38,15 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     apply_data_proxy(load_sigforge_settings(args.config_dir))
-    symbols = [s.replace("/", "") for s in json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]]
     root = Path(args.data_dir) / "binance_vision"
+    try:  # the crypto 20 collection set + universe v2 (CHG-2026-11-013)
+        symbols = collection_symbols(args.data_dir, perp=True)
+    except IndexContractError as exc:
+        root.mkdir(parents=True, exist_ok=True)
+        (root / "status.json").write_text(json.dumps({"finished_utc": datetime.now(timezone.utc).isoformat(),
+                                                       "errors": [f"index contract: {exc}"]}), encoding="utf-8")
+        print(f"crypto 20 index contract unavailable: {exc}")
+        return 3
     store = VisionStore(root / "vision.db")
     with httpx.Client(verify=shared_ssl_context(), timeout=60.0, follow_redirects=True) as client:
         def get(url: str) -> tuple[int, bytes]:

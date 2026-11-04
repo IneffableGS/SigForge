@@ -61,9 +61,10 @@ def test_production_thresholds_are_pinned() -> None:
     assert int(governance["thresholds"]["certification_min_samples"]) == 50
 
 
-def test_strategy_engine_enforces_22bps_ci_low_floor() -> None:
+def test_strategy_engine_enforces_the_per_trade_edge_buffer() -> None:
+    # 22 = 17 cost + 5 buffer: per trade the expected net edge must clear 5 bps (CHG-2026-11-012)
     engine = StrategyEngine()
-    assert engine.min_net_edge_ci_low_bps == Decimal("22.0")
+    assert engine.min_net_edge_buffer_bps == Decimal("5.0")
     assert engine.min_samples == 50
 
 

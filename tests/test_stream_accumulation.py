@@ -136,3 +136,59 @@ def test_late_partial_rows_merge_instead_of_overwriting(tmp_path):
         "symbol": "BTCUSDT", "ts_s": 1000, "bid": 1.0, "bid_qty": 2.0, "ask": 1.1, "ask_qty": 3.0,
         "buy_qty": 1.5, "sell_qty": 2.0, "trades": 3, "high": 1.08, "low": 1.01,
     }
+
+
+# OI-54 (2026-11-04): after a fatal heartbeat the collector logged fatal_exit but never
+# exited -- a stream task that swallows its cancellation (Python 3.11 asyncio.wait_for)
+# kept gather() waiting forever while it went on writing. Shutdown must be bounded.
+
+def test_shutdown_returns_when_every_task_stops():
+    import asyncio
+
+    from sigforge.layer1_data.stream_accumulation import shutdown_tasks
+
+    called = []
+
+    async def scenario():
+        task = asyncio.create_task(asyncio.sleep(3600))
+        await asyncio.sleep(0)
+        return await shutdown_tasks([task], grace_s=1.0, on_timeout=called.append)
+
+    assert asyncio.run(scenario()) is True and called == []
+
+
+def test_shutdown_calls_on_timeout_when_a_task_ignores_cancellation():
+    import asyncio
+
+    from sigforge.layer1_data.stream_accumulation import shutdown_tasks
+
+    called = []
+
+    async def stubborn():
+        while True:
+            try:
+                await asyncio.sleep(0.01)
+            except asyncio.CancelledError:
+                continue  # what a swallowed cancellation looks like
+
+    async def scenario():
+        task = asyncio.create_task(stubborn(), name="stubborn")
+        await asyncio.sleep(0)
+        return await shutdown_tasks([task], grace_s=0.2, on_timeout=called.append)
+
+    loop = asyncio.new_event_loop()
+    try:
+        ok = loop.run_until_complete(scenario())
+    finally:
+        for task in asyncio.all_tasks(loop):  # the stubborn task never ends by itself
+            task.get_coro().close()
+        loop.close()
+    assert ok is False and called == [["stubborn"]]
+
+
+def test_stream_loop_does_not_use_wait_for():
+    from pathlib import Path
+
+    source = (Path(__file__).resolve().parents[1] / "scripts/ops/run_market_streams.py").read_text(encoding="utf-8")
+    assert "asyncio.wait_for(" not in source  # swallows cancellations on Python 3.11
+    assert "asyncio.timeout(" in source

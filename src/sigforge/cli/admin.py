@@ -45,7 +45,6 @@ from sigforge.cli.admin_alpha_commands import (  # noqa: F401
     cmd_model_validation,
     cmd_multi_asset_signal,
     cmd_observability_status,
-    cmd_offline_sizing_train,
     cmd_online_learning,
     cmd_online_learning_eligibility,
     cmd_ops_gate,
@@ -66,7 +65,6 @@ from sigforge.cli.admin_ops_commands import (  # noqa: F401
 )
 from sigforge.cli.admin_freqtrade_commands import (  # noqa: F401
     cmd_fill_ingest,
-    cmd_finrl_experiment,
     cmd_freqtrade_backtest,
     cmd_freqtrade_export,
     cmd_freqtrade_health,
@@ -1065,14 +1063,6 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         )
         alpha_runtime_resolve.add_argument("--json", action="store_true")
 
-    offline_sizing = _add(
-        "offline-sizing-train",
-        help=f"{prefix}Train offline size multiplier from fill-ingest ledger",
-    )
-    if offline_sizing is not None:
-        offline_sizing.add_argument("--apply", action="store_true", help="Enable offline_sizing in runtime after train")
-        offline_sizing.add_argument("--json", action="store_true")
-
     doctor = _add("doctor", help=f"{prefix}Testnet API & data connectivity")
     native_recovery = _add(
         "native-recovery",
@@ -1289,10 +1279,6 @@ def register_admin_parsers(parent, *, legacy: bool = False) -> None:
         ft_sync.add_argument("--apply-config", action="store_true", help="Patch execution.freqtrade.config_path")
         ft_sync.add_argument("--json", action="store_true")
 
-    finrl = _add("finrl-experiment", help=f"{prefix}Gated FinRL position-sizing experiment")
-    finrl.add_argument("--paper", action="store_true")
-    finrl.add_argument("--json", action="store_true")
-
     live_pf = _add("live-preflight", help=f"{prefix}实盘可信前置检查（预测模型 / ML artifact / 门禁）")
     live_pf.add_argument("symbol", default="BTC/USDT", nargs="?")
     live_pf.add_argument("--profile", default="live_credible")
@@ -1484,8 +1470,6 @@ def dispatch_admin(args) -> int:
         return cmd_alpha_lifecycle(args)
     if cmd == "alpha-runtime-resolve":
         return cmd_alpha_runtime_resolve(args)
-    if cmd == "offline-sizing-train":
-        return cmd_offline_sizing_train(args)
     if cmd == "doctor":
         return asyncio.run(cmd_doctor(args))
     if cmd == "native-recovery":
@@ -1534,8 +1518,6 @@ def dispatch_admin(args) -> int:
         return cmd_freqtrade_start(args)
     if cmd == "ft-sync-whitelist":
         return asyncio.run(cmd_ft_sync_whitelist(args))
-    if cmd == "finrl-experiment":
-        return asyncio.run(cmd_finrl_experiment(args))
     if cmd == "observation-log":
         return cmd_observation_log(args)
     if cmd == "live-gate":
@@ -1561,8 +1543,6 @@ def dispatch_legacy(command: str, args) -> int | None:
         return asyncio.run(cmd_doctor(args))
     if command == "freqtrade-export":
         return asyncio.run(cmd_freqtrade_export(args))
-    if command == "finrl-experiment":
-        return asyncio.run(cmd_finrl_experiment(args))
     if command in _LEGACY_ALIASES:
         # Every other alias runs exactly like `sf admin <command>` (they used to
         # fall through to a silent exit 1).

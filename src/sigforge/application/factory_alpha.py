@@ -53,47 +53,9 @@ def _build_alpha_decision_service(
     )
 
 
-def _build_bandit_recorder(
-    settings: SigForgeSettings,
-    evaluation_ledger: EvaluationLedger | None,
-):
-    """Build an observe-only bandit recorder (never settles in runtime)."""
-
-    if evaluation_ledger is None:
-        return None
-    from sigforge.layer7_evolution.bandit.arms import ARM_IDS
-    from sigforge.layer7_evolution.bandit.context import CONTEXT_DIM
-    from sigforge.layer7_evolution.bandit.policy import DiscountedLinUCB
-    from sigforge.layer7_evolution.bandit.recorder import BanditRecorder
-    from sigforge.layer7_evolution.bandit.reward import RewardConfig
-    from sigforge.layer7_evolution.bandit.scorecard import StrategyScorecard
-
-    policy = DiscountedLinUCB(
-        arms=ARM_IDS,
-        dim=CONTEXT_DIM,
-        alpha=settings.forecast.bandit_alpha,
-        gamma=settings.forecast.bandit_gamma,
-    )
-    scorecard = StrategyScorecard(
-        decay=settings.forecast.bandit_scorecard_decay
-    )
-    reward_config = RewardConfig(
-        lambda_return=settings.forecast.bandit_lambda_return,
-        lambda_drawdown=settings.forecast.bandit_lambda_drawdown,
-        lambda_volatility=settings.forecast.bandit_lambda_volatility,
-        lambda_cost=settings.forecast.bandit_lambda_cost,
-    )
-    return BanditRecorder(
-        ledger=evaluation_ledger,
-        policy=policy,
-        scorecard=scorecard,
-        reward_config=reward_config,
-    )
-
-
 def _build_alpha_feedback_loop(
     evaluation_ledger: EvaluationLedger | None,
-    bandit_recorder: Any | None,
+    settings: SigForgeSettings,
 ):
     """Build the explicitly-invoked observation feedback loop (never auto-runs)."""
 
@@ -102,8 +64,7 @@ def _build_alpha_feedback_loop(
     from sigforge.layer7_evolution.alpha_feedback_loop import (
         AlphaFeedbackLoop,
     )
+    from sigforge.layer7_evolution.bandit.scorecard import StrategyScorecard
 
-    scorecard = (
-        bandit_recorder.scorecard if bandit_recorder is not None else None
-    )
+    scorecard = StrategyScorecard(decay=settings.forecast.bandit_scorecard_decay)
     return AlphaFeedbackLoop(evaluation_ledger, scorecard=scorecard)

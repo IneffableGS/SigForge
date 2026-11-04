@@ -16,7 +16,7 @@ class SmallLiveReadinessState:
     certified_candidate: bool = False
     certification_evidence_verified: bool = False
     positive_net_economics_verified: bool = False
-    ci_lower_ge_22bps_verified: bool = False
+    edge_buffer_verified: bool = False
     sample_count_ok: bool = False
     multiplicity_accounted: bool = False
     no_leakage_verified: bool = False

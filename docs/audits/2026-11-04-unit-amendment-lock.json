@@ -1,0 +1,69 @@
+{
+  "amendment": "UNIT-AMENDMENT-2026-11-04",
+  "amends": [
+    "docs/audits/2026-10-26-h-xrev-4h-preregistration-lock.json",
+    "docs/audits/2026-10-26-h-newinfo-family-preregistration-lock.json",
+    "docs/audits/2026-10-25-h-hlpos-24h-preregistration-lock.json"
+  ],
+  "withdrawn": [
+    "H-XREV-4H",
+    "H-OFLOW-1H"
+  ],
+  "units": {
+    "H-TAKER-4H": {
+      "looks_periods": [
+        360,
+        720,
+        1080,
+        2190
+      ],
+      "one_sided_alpha": "0.025/3"
+    },
+    "H-OICONF-4H": {
+      "looks_periods": [
+        360,
+        720,
+        1080,
+        2190
+      ],
+      "one_sided_alpha": "0.025/3"
+    },
+    "H-FUND-4H": {
+      "looks_periods": [
+        360,
+        720,
+        1080,
+        2190
+      ],
+      "one_sided_alpha": "0.025/3"
+    },
+    "H-HLPOS-24H": {
+      "looks_days": [
+        60,
+        120,
+        180,
+        365
+      ],
+      "one_sided_alpha": "0.025",
+      "decision_window_utc": "[00:00, 03:00)"
+    }
+  },
+  "cost": "2 x PRODUCTION_CONSERVATIVE_TCA_BPS x turnover per period (4h units); base_round_trip_cost_bps per trade (H-HLPOS-24H)",
+  "hard_stop_after": "2028-01-31",
+  "authorization": [
+    "owner 2026-11-04: 1、2、3均同意，可执行开发",
+    "CHG-2026-11-011"
+  ],
+  "hash_rule": "sha256 of the file bytes with CRLF normalized to LF",
+  "files": {
+    "docs/research/2026-11-04-unit-amendment-sequential-evaluation.md": "1a5f9eee21e3e6d8d073acbb33464cecd5f152a31c6cb4958bed730e4c069046",
+    "src/sigforge/layer7_evolution/research/amended_units.py": "d4c5cbdff079b3081b3b2d35bc25d663d2245f3561b79730768cc258bdc8b0f0",
+    "src/sigforge/layer7_evolution/research/sequential_evaluation.py": "176ea77a56d85785faab3a083235e08846e17c63c9588d52169f93815659566a",
+    "scripts/research/amended_units_evaluate.py": "22ab693b16108ef6d685892951c96ba7c95f58612739045fad7802c05e6b5047",
+    "src/sigforge/layer7_evolution/alpha/measure.py": "19758f7c407dda0b2f2327f4e5a4ab92443decd27545d14129b7f65f414c1b21",
+    "src/sigforge/layer7_evolution/research/period_invariant_gate.py": "b27421b796826800e1f82c84867b6ac0c470195756f678e70f3f0d4f9e1adb84",
+    "src/sigforge/layer7_evolution/research/mean_reversion_cost_sensitivity.py": "add19fff5db6118f976bba22a8494343995dedf1215a73a3a1d1d90aed4e11df",
+    "src/sigforge/layer7_evolution/research/validation.py": "23f805f7ab69033d2efe12e5ff4f6580e3f3e3c34ea88f56160bc4ab8343fd1b",
+    "src/sigforge/contracts/production_costs.py": "d5ea26f1505a6c1825fb33c4bfca416d98a59600394b66b2bf7b0fe5c2352a1f"
+  }
+}

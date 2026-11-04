@@ -24,7 +24,9 @@ window_returns semantics (ADR-0506 AD-2):
 - factor path: per-ts net return of the factor long-short portfolio (top 30%
   long / bottom 30% short by factor value, flipped for expected_direction
   "short", 2 x PRODUCTION_CONSERVATIVE_TCA_BPS charged per period), aligned
-  with the IC series ts (factor_long_short_q30_v1; OI-26 / HG-OPEN-1025).
+  with the IC series ts (factor_long_short_q30_v2: ties held fractionally,
+  OI-42 / HG-EVOLVE-1103; v1, OI-26 / HG-OPEN-1025, broke ties by the forward
+  return).
   Until 2026-10-25 it was the equal-weight cross-sectional forward-return mean
   (equal_weight_cross_sectional_v0.1), i.e. the market, the same for every
   factor; that evidence keeps its label and is not recomputed.
@@ -77,7 +79,11 @@ _TERMINAL_STATUSES = frozenset({"passed", "killed"})
 _SAMPLE_CLASS_CHECKS = frozenset({"sample_n", "sample_quality"})
 
 WINDOW_RETURNS_FACTOR_LEGACY = "equal_weight_cross_sectional_v0.1"  # before OI-26
-WINDOW_RETURNS_FACTOR = f"factor_long_short_q{int(LONG_SHORT_QUANTILE * 100)}_v1"
+# v1 (OI-26) broke factor ties by the forward return; v2 holds a tied group
+# fractionally (OI-42, HG-EVOLVE-1103 D1). Recorded v1 evidence is not recomputed;
+# measure.TIES_BY_FORWARD_RETURN reproduces it.
+WINDOW_RETURNS_FACTOR_V1 = f"factor_long_short_q{int(LONG_SHORT_QUANTILE * 100)}_v1"
+WINDOW_RETURNS_FACTOR = f"factor_long_short_q{int(LONG_SHORT_QUANTILE * 100)}_v2"
 WINDOW_RETURNS_SIGNAL = "signal_bucket_mean_v0.1"
 WINDOW_RETURNS_EXPLICIT = "explicit"
 

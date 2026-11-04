@@ -151,3 +151,21 @@ def test_evidence_chain_uses_ledger_events(client, sf):
     assert chain["chain_integrity_signature"] is None
     assert chain["regime_stratification"] is None
     assert client.get("/api/research/evidence-chain/HR-C1").json()["evidence_chain"] is None
+
+
+# Core quant literature library (CHG-2026-11-014): public read-only GETs, a prior not evidence.
+
+def test_literature_list_is_public_and_carries_the_disclaimer(sf):
+    public = TestClient(create_app(sf, api_key=API_KEY))  # no key header: GET under /api is public
+    body = public.get("/api/research/literature").json()
+    assert body["summary"]["papers"] == len(body["papers"]) == 32
+    assert body["summary"]["claims_verified"] == 0
+    assert "not evidence" in body["disclaimer"]
+    paper = next(p for p in body["papers"] if p["paper_id"] == "liu-tsyvinski-wu-2022")
+    assert paper["doi"] == "10.1111/jofi.13119" and paper["claims_verified"] is False
+
+
+def test_literature_detail_and_unknown_id(client):
+    detail = client.get("/api/research/literature/corsi-2009").json()
+    assert detail["paper"]["paper_id"] == "corsi-2009" and detail["paper"]["note_text"] is None
+    assert client.get("/api/research/literature/no-such-paper").json()["paper"] is None

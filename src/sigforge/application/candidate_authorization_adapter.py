@@ -6,7 +6,7 @@ from sigforge.application.first_order_authorization import (
     FirstOrderAuthorizationResult,
     evaluate_first_order_authorization,
 )
-from sigforge.contracts.first_order_candidate import FirstOrderCandidate
+from sigforge.contracts.first_order_candidate import FirstOrderCandidate, candidate_edge_ok
 
 
 def candidate_authorization_checks(
@@ -30,7 +30,8 @@ def candidate_authorization_checks(
         # are evidence-plane facts, never candidate.certified.
         "measured_edge_valid": bool(candidate.evidence_gate_passed and candidate.certified),
         "measured_edge_ge_min": bool(
-            candidate.evidence_gate_passed and candidate.certified and candidate.ci_low_bps >= float(min_edge_bps)
+            candidate.evidence_gate_passed and candidate.certified
+            and candidate_edge_ok(candidate, min_edge_bps=min_edge_bps)
         ),
         "direction_consistent": candidate.direction in {"long", "short"},
     }

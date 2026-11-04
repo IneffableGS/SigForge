@@ -154,7 +154,6 @@ forecast:
   regime_k2: 200.0
   regime_k3: 350.0
   # ADR-0303: Strategy Bandit shadow stash (observe-only, default OFF)
-  bandit_enabled: false
   prediction:
     enabled: true
     artifact_dir: data/models
@@ -203,7 +202,6 @@ council:
   json_agents_dir: agents
 
 evolution:
-  finrl_min_forecasts: 100
   debate_llm_enabled: true
   schools_enabled: false
   optimizer_dry_run: true
@@ -211,14 +209,6 @@ evolution:
   optimizer_min_trades: 50
   optimizer_use_probabilities: false
   # OUTCOME 达到 min_trades 后自动写入 sigforge_regime_weights.yaml（可改回 dry_run: true）
-  offline_sizing_enabled: false
-  offline_sizing_path: data/rl_models/offline_sizing.json
-  offline_sizing_min_samples: 10
-  finrl:
-    enabled: true
-    device: auto
-    timesteps: 10000
-    model_dir: data/rl_models
 
 # 层健康门禁（已合并 sigforge.cloud.yaml 的宽松 profile，便于 testnet 先跑通）
 layer_health:
@@ -448,5 +438,3 @@ observability:
 # --- Phase 5: Research Trust flags (flag-gated, safe defaults were OFF) ---
 research_trust:
   research_trust_v0: true
-  walk_forward_spine_v0: true
-  live_comparison_v0: true

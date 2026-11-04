@@ -30,7 +30,7 @@
 | 因子挖掘与因子研究 | §4 | `layer2_factor/*` |
 | 预测模型与机器学习 | §5 | `layer2_forecast/*`、`layer2_forecast/training/*` |
 | 策略族与交易思想 | §6 | `layer4_decision/agents/*`、`layer7_evolution/research/{hypotheses,wave2*}.py` |
-| 决策、AI Agent 与在线学习 | §7 | `layer4_decision/*`、`layer7_evolution/bandit/*`、`layer7_evolution/rl/*`、`layer3_scenario/*`、`layer6_memory/*` |
+| 决策、AI Agent 与在线学习 | §7 | `layer4_decision/*`、`layer7_evolution/bandit/*`、`layer3_scenario/*`、`layer6_memory/*` |
 | 交易成本、执行与风控 | §8 | `layer7_evolution/alpha/canonical_cost.py`、`layer7_evolution/alpha/tca.py`、`layer5_execution/risk/*`（Frozen Zone，只读） |
 | 数据与时点一致性（PIT） | §9 | `layer1_data/*`、`application/closed_candle_acquisition.py`、`layer2_factor/panel.py` |
 | 治理即方法论（研究门槛） | §10 | `alpha/claim_policy.py`、`alpha/production_contract.py`、`application/research_certification.py` |
@@ -129,7 +129,7 @@
 | Sharpe 相关字段（scorecard/governance/promotion） | WIRED | `layer7_evolution/alpha/{scorecard,governance,policy,analyzers,evaluation}.py`；`promotion/evidence.py:170` | 各自定义，未统一（§13） |
 | 最大回撤 | WIRED | `layer2_forecast/risk_metrics.py:19 max_drawdown`；`pnl_backtest._max_drawdown_pct`；`portfolio_backtest._max_drawdown`；`alpha/evaluation.py:118`；`shadow_portfolio.py:71` | 5 份实现，口径一致（峰谷比例） |
 | Calmar | IMPL | `layer2_forecast/risk_metrics.py:37 calmar` | — |
-| VaR / CVaR | IMPL | `layer7_evolution/risk_evidence.py:30`（MC）；`alpha/analyzers.py:48`；`bandit/scorecard.py:41`；`rl/offline_sizing.py:56` | — |
+| VaR / CVaR | IMPL | `layer7_evolution/risk_evidence.py:30`（MC）；`alpha/analyzers.py:48`；`bandit/scorecard.py:41` | — |
 | Sortino | **ABSENT** | — | — |
 | 胜率 / hit rate | WIRED | `layer2_factor/ic.py`（IC>0 比例）；`ClaimPolicy.hit_rate_min = 0.52` | — |
 | 换手率 | WIRED | `layer2_factor/portfolio_backtest.py:24 _turnover`（对称差 / 并集） | 成本 = 换手 × `turnover_cost_bps` |
@@ -232,9 +232,9 @@
 | 确定性决策融合（forecast + 认证 alpha 边际 + regime + 候选） | WIRED | `layer4_decision/fusion.py:52 fuse_decision`（`DIRECTION_THRESHOLD=0.12`，权重 1.0/0.5/0.2） | 永不下单 |
 | 风险预算仓位建议 | WIRED | `layer4_decision/sizing.py:45 risk_based_size` | PortfolioEngine 才是唯一硬仓位事实 |
 | 相关性"风险平价"组合建议（advisory） | IMPL | `layer4_decision/portfolio_advisor.py:48 PortfolioAdvisor`（相关阈值 0.7，最小权重 0.05） | ADR-0304：只建议 |
-| 折扣 LinUCB 多臂老虎机（臂 = 交易流派） | IMPL | `layer7_evolution/bandit/policy.py:24 DiscountedLinUCB`、`prior.py`（AlphaScore softmax 先验）、`reward.py`（真实 outcome 校准） | 只推荐，不自动交易 |
-| PPO 仓位策略（stable-baselines3） | PARTIAL | `layer7_evolution/rl/trainer.py:8 GPUPositionSizingTrainer`；依赖组 `finrl` | ADR-0303：在线学习延后 |
-| 离线仓位乘数（从 live_alpha 成交推导） | IMPL | `layer7_evolution/rl/offline_sizing.py:39` | — |
+| 折扣 LinUCB 多臂老虎机（臂 = 交易流派） | PARTIAL | 2026-11-04 移除推荐（`recommend`）、运行时记录（`BanditRecorder`、`record_bandit_observation`）与 `sf alpha outcome settle`（OI-45）；保留 `bandit/policy.py DiscountedLinUCB` 作为 `outcome_replay` 回放历史账本的状态模型、`reward.py`、`scorecard.py`、`outcome_query.py`。`prior.py BanditPriorAdapter` 实为 AlphaScore softmax 与市场状态路由的 70/30 混合，仍在 alpha 决策路径上，去留待所有者决定 | 不推荐、不记录 |
+| PPO 仓位策略（stable-baselines3） | REMOVED | 2026-11-04 删除 `layer7_evolution/rl/`、PM 的仓位乘数参数、CLI `offline-sizing-train` / `finrl-experiment` 与依赖组 `finrl`（HG-EVOLVE-1103 D5，OI-45：无正向证据，默认一直关闭） | ADR-0303：在线学习延后 |
+| 离线仓位乘数（从 live_alpha 成交推导） | REMOVED | 2026-11-04 删除 `layer7_evolution/rl/`、PM 的仓位乘数参数、CLI `offline-sizing-train` / `finrl-experiment` 与依赖组 `finrl`（HG-EVOLVE-1103 D5，OI-45：无正向证据，默认一直关闭） | — |
 | 情景模拟（MiroFish-lite，多角色情绪） | WIRED | `layer3_scenario/engine.py:32 ScenarioEngine` | "MiroFish" 只作命名来源，未见引用 |
 | 记忆 / RAG（chromadb + embedding） | IMPL | `layer6_memory/*`；依赖组 `memory` | — |
 | 研究 Copilot 技能（因子研究、证据审查） | IMPL | `application/copilot/skills/{factor-research,evidence-review}.md`；`application/copilot/*` | 技能文本提到 DSR |
@@ -284,7 +284,7 @@
 |---|---|---|---|
 | Claim：样本数 / ICIR / 命中率 / 稳定性 / CI 下界 / OOS 周期 / bootstrap R | 200 / 0.30 / 0.52 / 0.60 / >0 / ≥3 / 5000 | `layer7_evolution/alpha/claim_policy.py:15 ClaimPolicy` | Research / Claim |
 | Claim 面板：10 symbols × 210 个 4h ts | — | `alpha/claim_evidence.py:38-39`（ADR-0513 D2） | Research / Claim |
-| Certification：ci_low ≥ 22 bps、n ≥ 50、net > 0 | `PRODUCTION_MIN_EDGE_BPS = 22.0` | `alpha/production_contract.py:6`；`application/research_certification.py` | Certification |
+| Certification（`cert-v2` 分层标准，2026-11-04 起）：n ≥ 50、DSR ≥ 0.95、年化 Sharpe > 1.5、容量、成本加倍后均值 > 0、样本来源单一；逐笔预期净优势 ≥ `PRODUCTION_EDGE_BUFFER_BPS`（5）。`cert-v1`（ci_low ≥ 22 bps、n ≥ 50、net > 0）只用于历史复算 | `application/certification_standard.py`；`PRODUCTION_MIN_EDGE_BPS = 22.0` | `alpha/production_contract.py:6`；`application/research_certification.py` | Certification |
 | OOS 窗口 35 天 | — | `alpha/oos_split.py:28` | Research |
 
 这些是受保护阈值（22/50/200/35/3），改动需要 Human Gate 并记入 `docs/governance/CHANGE-LEDGER.md`。它们**不是**执行层的前提条件（`41-research-to-production-boundary.md`）。
@@ -312,7 +312,7 @@
 |---|---|---|---|
 | Freqtrade | 可选依赖 + 信号导出 / worker 对照 | IMPL | `pyproject.toml [freqtrade]`；`application/freqtrade_export.py`（"comparison only"）、`freqtrade_worker.py`；`freqtrade/user_data/` |
 | Hyper-Alpha-Arena | 数据源清单对齐（免费 RSS、行情→大资金五类信息链） | REF | `core/config/settings.py:911`；`docs/system-knowledge/11-research-data-and-replay.md` |
-| FinRL | 依赖组与 CLI 开关 | PARTIAL | `pyproject.toml [finrl]`；`cli/admin.py:69,1284`；`config/*/sigforge.yaml` |
+| FinRL | 依赖组与 CLI 开关 | REMOVED | 2026-11-04 删除 `layer7_evolution/rl/`、PM 的仓位乘数参数、CLI `offline-sizing-train` / `finrl-experiment` 与依赖组 `finrl`（HG-EVOLVE-1103 D5，OI-45：无正向证据，默认一直关闭）；冻结区与 pilot / experiment0 配置中残留的键被忽略 |
 | NautilusTrader、TradingAgents | 只允许借鉴原则 | REF | `docs/adr/0001-product-identity.md`、`docs/adr/0011-benchmark-policy.md` |
 | "finance-agent" 风格 | 命名来源 | REF | `application/backtest_service.py:22`、`layer3_research/plugins/crypto_sentiment.py:63` |
 | Qlib、vectorbt、QuantStats、MLflow、Optuna、LEAN、Dexter | **无** | ABSENT | `src/` 中 "lean" 命中均为英文单词 |
@@ -324,7 +324,7 @@
 | `prediction`：scikit-learn、joblib、lightgbm | §5 方向分类、isotonic 校准、调参 |
 | `factor-mining`：gplearn | §4.2 GP 因子挖掘 |
 | `forecast` / `timesfm` / `chronos` / `timegpt` | §5 时间序列基础模型 |
-| `finrl`：gymnasium、stable-baselines3、torch | §7 PPO 仓位 |
+| `finrl`（2026-11-04 已删除）：gymnasium、stable-baselines3、torch | §7 PPO 仓位（REMOVED） |
 | `memory`：chromadb、sentence-transformers | §7 RAG 记忆 |
 | `research-data`：cryptohftdata==0.7.0 | 盘口 BBO 研究数据（`research_data/cryptohftdata.py`） |
 | `dev`：pyarrow、zstandard | BBO canonical 管线 |
@@ -353,7 +353,7 @@
 1. **Sharpe/回撤定义未统一**：至少 5 份 Sharpe、5 份最大回撤实现；本次只修了两处明显错误，`alpha/{scorecard,governance,analyzers,evaluation}.py` 的口径未逐一核对（UNKNOWN）。
 2. **`layer2_factor` 的 `window_days` 实为 ts 个数**：1h 面板下 `window_days=30` 是 30 小时。命名与语义不符，未改（改动影响 API/CLI 语义）。
 3. **调参已是嵌套的**：`DirectionTrainer._fit` 只在训练行内部切 80/20 选参，OOS 点不参与，网格固定 3 组且写在代码里，因此 OOS 准确率不含调参选择偏差。试验次数没有写进 artifact metadata（只有 `best_params`），属于可追溯性小缺口，不影响结论。
-4. **school 型 Agent 未接线**：`TurtleAgent`、`MeanReversionAgent` 只有定义和测试，bandit 臂却引用其 id；bandit 推荐结果如何落地未核实（UNKNOWN）。
+4. **school 型 Agent 未接线**：`TurtleAgent`、`MeanReversionAgent` 只有定义和测试，bandit 臂却引用其 id；bandit 推荐已于 2026-11-04 移除（OI-45），臂 id 只用于历史账本。
 5. **关键词扫描的盲区**：方法若只以数学形式出现、没有可识别名称，可能漏检；纯前端启发式（`frontend/src/context/SigForgeContext.tsx computeConsensus`）只粗读过。
 6. **`docs/research/`、`docs/audits/` 中的历史实验结论**（H01–H07、H03、Phase 10C 等）只按"方法是否存在"引用，未复核其数值。
 7. **`alpha validate` 默认读 `data/factor_panel.db`**（实时库，见 CHANGE-LEDGER CHG-2026-09-032）：P0-A 修复后实时库的 forward 语义已正确，但该库目前只有 1 个时点，远不足以产生 IC 点；Claim Plane 的 4h 间隔门槛（D4）对每小时写入的实时库应会判 INSUFFICIENT，仍属推断、未实跑（UNKNOWN）。
@@ -375,11 +375,11 @@
 | `forecast.prediction.retrain.accuracy_threshold` / `brier_threshold` | 0.52 / 0.26（`retrain.enabled=false`） | §2.5 质量监控 | — |
 | `forecast.multi_horizon.horizons` | [6, 12, 24] | §5 联合训练 | — |
 | `forecast.regime_v2_enabled`、`regime_k1/k2/k3` | true、0.12/200/350 | §5 Regime V2 概率管线 | ADR-0302/0308，shadow 模式 |
-| `forecast.bandit_enabled` | false | §7 bandit | ADR-0303，observe-only |
+| `forecast.bandit_enabled` / `bandit_runtime`（2026-11-04 已删除，残留键被忽略） | — | §7 bandit | OI-45 |
 | `scenario.max_agents` / `simulation_rounds` / `run_only_when_news` | 12 / 2 / true | §7 情景模拟 | — |
 | `evolution.schools_enabled` | false | §6 流派 Agent | Livermore 默认不参与 |
 | `evolution.debate_llm_enabled` | true | §7 LLM 辩论 | — |
-| `evolution.offline_sizing_enabled` / `finrl_min_forecasts` | false / 100 | §7 RL | — |
+| `evolution.offline_sizing_enabled` / `finrl_min_forecasts`（2026-11-04 已删除，残留键被忽略） | — | §7 RL | — |
 | `alpha.min_edge_bps` / `min_live_samples` / `decay_window_days` / `decay_halt_threshold` / `decay_metric` / `benchmark` | 8 / 50 / 30 / −0.05 / ic / btc_buy_hold | alpha 生命周期与衰减 | 与 Certification 的 22 bps 是不同平面（§10），不可互相替代 |
 | `alpha.ops_gate.gap_p50_max_bps` | 15 | paper-live 差距门 | — |
 | `data_gate.floors` / `degrade` | paper 55/40、testnet 70/50、live 85/60；降级乘数 0.5–0.75 | 数据质量门 | — |
@@ -389,7 +389,7 @@
 | `factor_lab.graph.lookback_bars` / `lead_lag_max` | 24 / 3 | §4 图因子 | — |
 | `factor_lab.volume_ping.*` | 60 根 1m、阈值 0.3% / 10 BTC | §4 `volume_ping_1h` | — |
 | `analysis.default_profile` | universe_momentum | 因子权重 profile | — |
-| `research_trust.walk_forward_spine_v0` | true | §2.4 | flag |
+| ~~`research_trust.walk_forward_spine_v0`~~ | 已删除（2026-11-04） | §2.4 | 对应模块已在 2026-10 重构中删除，开关只让 live-gate 报 pass |
 
 其他配置目录：`config/pilot/`、`config/research/experiment0/`、`config/small_live/`（Frozen Zone）、`config/soak_demo/`（Frozen Zone）各有一份 `sigforge.yaml` 与 `sigforge_event_shock.yaml`（事件冲击半衰期等）。
 
@@ -416,7 +416,7 @@
 | 事件冲击 | `test_event_shock_*.py` |
 | 决策融合 / 仓位 | `test_fusion_direction.py`、`test_fusion_candidate_to_provenance.py`、`test_risk_based_sizing.py`、`test_risk_budget_sizing.py` |
 | 流派 Agent | `test_decision_analysts.py` |
-| Bandit | `test_bandit_*.py`（16 个文件） |
+| Bandit | `test_bandit_*.py`、`test_bandit_retirement.py`（历史记录夹具 `tests/bandit_history.py`） |
 | 成本 / TCA | `test_canonical_cost_model.py`、`test_cost_semantics.py`、`test_tca_record.py`、`test_alpha_capability_closures.py` |
 | 研究评估器与 Phase 10 研究波 | `test_research_evaluator.py`、`test_research_validation.py`、`test_regime_mean_reversion.py`–`test_regime_threshold_calibration.py` |
 | 订单流 / 已收盘 K 线 | `test_orderflow_capability.py`、`test_h03_closed_candle_acquisition.py` |

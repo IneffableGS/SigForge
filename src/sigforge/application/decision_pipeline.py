@@ -281,33 +281,6 @@ def enrich_forecast_event_payload(forecast: Any, snapshot: Any) -> dict[str, Any
     return payload
 
 
-def maybe_stash_bandit(
-    app,
-    snapshot,
-    *,
-    recorder=None,
-):
-    """Shadow-only bandit stash. Observe-only; never affects decision/execution.
-
-    No-op unless a recorder is provided by the caller. Mirrors maybe_stash_regime_v2.
-    DEPRECATED (S1-C): superseded by ``record_bandit_observation`` (the runtime
-    observation path). Kept as the test-guarded legacy stash seam with zero
-    runtime/CLI callers; do not extend.
-    """
-    if recorder is None:
-        return None
-    from sigforge.layer7_evolution.bandit.context import ContextV1Provider
-
-    context = ContextV1Provider().build(snapshot)
-    price = snapshot.ohlcv[-1].close if getattr(snapshot, "ohlcv", None) else 0.0
-    return recorder.stash(
-        trace_id=snapshot.trace_id,
-        symbol=snapshot.symbol,
-        context=context,
-        price_at_signal=float(price),
-    )
-
-
 async def run_forecast(
     app: Any,
     symbol: str,
@@ -854,49 +827,3 @@ def run_alpha_decision(
             "regime": regime if "regime" in locals() else "",
             "intent": intent,
         }
-
-
-def record_bandit_observation(
-    app: Any,
-    alpha_result: dict[str, Any],
-    snapshot: Any,
-    trace_id: str,
-) -> dict[str, Any] | None:
-    """Observation-only bandit recording after a validated AlphaDecision.
-
-    No-op unless BanditRuntimeSettings.enabled and a recorder is mounted.
-    Never settles / updates policy / scorecard / arm weights.
-    """
-
-    settings = getattr(app, "settings", None)
-    forecast = getattr(settings, "forecast", None)
-    runtime = getattr(forecast, "bandit_runtime", None)
-    if not (runtime and runtime.enabled):
-        return None
-    recorder = getattr(app, "bandit_recorder", None)
-    if recorder is None:
-        return None
-    if alpha_result.get("status") != "validated":
-        return None
-    try:
-        from sigforge.layer7_evolution.bandit.context import (
-            ContextV1Provider,
-        )
-
-        context = ContextV1Provider().build(snapshot)
-        return recorder.record_observation(
-            trace_id=trace_id,
-            decision_id=str(alpha_result.get("decision_id") or ""),
-            strategy_id=str(alpha_result.get("strategy_id") or ""),
-            symbol=str(getattr(snapshot, "symbol", "")),
-            regime=str(alpha_result.get("regime") or ""),
-            context=context,
-        )
-    except Exception as exc:  # noqa: BLE001 - observation never blocks trading
-        _alpha_failure_audit(
-            app,
-            trace_id,
-            str(getattr(snapshot, "symbol", "")),
-            f"bandit_observation_error: {exc}",
-        )
-        return None

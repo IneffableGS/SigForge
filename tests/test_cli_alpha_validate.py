@@ -348,7 +348,7 @@ def test_json_output_matches_run(tmp_path, seeded_stores, capsys):
     assert payload["hypothesis_id"] == "F01"
     assert payload["gate_status"] == "passed"
     assert payload["judgment"] == "validated"
-    assert payload["window_returns_source"] == "factor_long_short_q30_v1"
+    assert payload["window_returns_source"] == "factor_long_short_q30_v2"
     for key in ("measured", "ic_mean", "normalized_ic_mean", "sample_n", "status_after",
                 "reason_primary", "skipped_reason"):
         assert key in payload

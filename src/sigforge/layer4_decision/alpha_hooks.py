@@ -7,7 +7,6 @@ without hooks fails instead of silently dropping the alpha context.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import Any, Protocol
 
 
@@ -19,10 +18,6 @@ class AlphaStateHooks(Protocol):
     def attach_resolved_alpha(self, state: dict, resolved: Any) -> None: ...
 
     def attach_routed_combination_to_state(self, state: dict, *, regime: str) -> None: ...
-
-
-# path -> size multiplier (layer7_evolution.rl.offline_sizing.load_offline_sizing_multiplier)
-OfflineSizingLoader = Callable[[str], float]
 
 
 class AlphaHooksMissing(RuntimeError):

@@ -11,11 +11,6 @@ from sigforge.layer1_data.sources.web_scrape.obscura_client import ObscuraFetchC
 from sigforge.layer3_research.hypothesis import generate_factor_hypothesis
 from sigforge.layer7_evolution.alpha.analyzers import compute_alpha_analyzers
 from sigforge.layer7_evolution.ledger import EvaluationLedger
-from sigforge.layer7_evolution.rl.offline_sizing import (
-    load_offline_sizing_multiplier,
-    save_offline_sizing_policy,
-    train_offline_sizing_policy,
-)
 
 
 def test_domain_allowed():
@@ -71,7 +66,7 @@ async def test_rule_hypothesis():
     assert hyp.factor_id in ("funding_zscore", "return_7d", "liq_bias")
 
 
-def test_offline_sizing_and_analyzers(tmp_path):
+def test_alpha_analyzers(tmp_path):
     ledger = EvaluationLedger(tmp_path / "eval.db")
     for i, pnl in enumerate([0.01, -0.005, 0.02, 0.015, -0.002, 0.008, 0.004, 0.006, -0.001, 0.012]):
         ledger.append(
@@ -80,13 +75,6 @@ def test_offline_sizing_and_analyzers(tmp_path):
             kind="live_alpha",
             payload={"pnl_pct": pnl, "alpha_bps": pnl * 10000},
         )
-    policy = train_offline_sizing_policy(ledger, min_samples=5)
-    assert policy.sample_n == 10
-    assert 0.5 <= policy.size_multiplier <= 1.2
-    out = tmp_path / "sizing.json"
-    save_offline_sizing_policy(out, policy)
-    assert load_offline_sizing_multiplier(out) == policy.size_multiplier
-
     analyzers = compute_alpha_analyzers(ledger)
     assert analyzers.sample_n == 10
     assert analyzers.sharpe_ratio is not None

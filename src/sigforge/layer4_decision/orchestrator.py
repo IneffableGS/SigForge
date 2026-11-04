@@ -18,7 +18,7 @@ from sigforge.layer4_decision.agents.analysts import MacroAgent
 from sigforge.layer4_decision.agents.debate import DebateAgent
 from sigforge.layer4_decision.agents.debate_llm import llm_debate_conclude
 from sigforge.layer4_decision.agents.portfolio_manager import PortfolioManagerAgent
-from sigforge.layer4_decision.alpha_hooks import AlphaStateHooks, OfflineSizingLoader, require_alpha_hooks
+from sigforge.layer4_decision.alpha_hooks import AlphaStateHooks, require_alpha_hooks
 from sigforge.layer4_decision.agents.risk import RiskAgent
 from sigforge.layer4_decision.agents.supervisor import ExecutionSupervisorAgent
 from sigforge.layer4_decision.dual_brain import compute_dual_brain
@@ -55,8 +55,6 @@ class DecisionOrchestrator:
         debate_llm_enabled: bool = False,
         schools_enabled: bool = False,
         config_dir: str = "config",
-        offline_sizing_enabled: bool = False,
-        offline_sizing_path: str = "data/rl_models/offline_sizing.json",
         json_runner: JsonAgentRunner | None = None,
         json_seats: list[str] | None = None,
         agent_runtime_enabled: bool | None = None,
@@ -64,7 +62,6 @@ class DecisionOrchestrator:
         ai_output_governance_enabled: bool | None = None,
         session_timeout_sec: float = 300.0,
         alpha_hooks: AlphaStateHooks | None = None,
-        offline_sizing_loader: OfflineSizingLoader | None = None,
     ) -> None:
         self._bus = bus
         self._alpha_hooks = alpha_hooks
@@ -79,12 +76,7 @@ class DecisionOrchestrator:
         self._council_sentiment = CouncilSentimentAgent()
         self._debate = DebateAgent()
         self._risk = RiskAgent()
-        self._pm = PortfolioManagerAgent(
-            config_dir=config_dir,
-            offline_sizing_enabled=offline_sizing_enabled,
-            offline_sizing_path=offline_sizing_path,
-            offline_sizing_loader=offline_sizing_loader,
-        )
+        self._pm = PortfolioManagerAgent(config_dir=config_dir)
         self._json_runner = json_runner
         self._json_seats = list(json_seats or [])
         self._agent_runtime_enabled = agent_runtime_enabled

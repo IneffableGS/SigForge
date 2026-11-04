@@ -240,12 +240,6 @@ def run_live_gate(
         f"research_trust_v0={rt.research_trust_v0}",
         hint="enable research_trust_v0 for live-gate validation",
     ))
-    items.append(GateItem(
-        "Research Trust", "walk_forward_spine_v0",
-        "pass" if rt.walk_forward_spine_v0 else "warn",
-        f"walk_forward_spine_v0={rt.walk_forward_spine_v0}",
-        hint="enable walk_forward_spine_v0 for walk-forward validation",
-    ))
 
     # live-preflight (technical readiness)
     try:

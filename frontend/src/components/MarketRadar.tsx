@@ -19,7 +19,8 @@ export const MarketRadar: React.FC = () => {
   const { marketSnapshots, news, selectedSymbol, setSelectedSymbol } = useSigForge();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
-  const symbols: MarketSymbol[] = ['BTC/USDT', 'ETH/USDT', 'SOL/USDT', 'BNB/USDT', 'DOGE/USDT', 'XRP/USDT'];
+  // The backend default ticker list = core 10 of the crypto 20 index (CHG-2026-11-013).
+  const symbols = Object.keys(marketSnapshots) as MarketSymbol[];
 
   const filteredNews = selectedCategory === 'all'
     ? news

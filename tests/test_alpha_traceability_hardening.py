@@ -17,8 +17,6 @@ from sigforge.layer7_evolution.alpha_feedback_loop import AlphaFeedbackLoop
 from sigforge.layer7_evolution.bandit.arms import ARM_IDS
 from sigforge.layer7_evolution.bandit.context import CONTEXT_DIM
 from sigforge.layer7_evolution.bandit.policy import DiscountedLinUCB
-from sigforge.layer7_evolution.bandit.recorder import BanditRecorder
-from sigforge.layer7_evolution.bandit.reward import RewardConfig
 from sigforge.layer7_evolution.bandit.scorecard import StrategyScorecard
 from tests.integration.flags import PAPER_SPINE_ON
 from tests.integration.spine_fixtures import make_pipeline
@@ -116,13 +114,9 @@ def test_2_decision_id_links_decision_ledger_to_evaluation(tmp_path) -> None:
                     min_samples=10,
                 )
             ),
-            forecast=SimpleNamespace(
-                bandit_runtime=SimpleNamespace(enabled=True)
-            ),
         ),
         alpha_decision_service=service,
         evaluation_ledger=ledger,
-        bandit_recorder=None,
     )
     intent = _intent()
     result = run_alpha_decision(
@@ -193,9 +187,7 @@ def test_6_policy_state_unchanged_after_feedback() -> None:
             kind=rec["kind"],
             payload=rec["payload"],
         )
-    fb = _FakeLedger()
-    recorder = BanditRecorder(
-        ledger=fb,
+    recorder = SimpleNamespace(
         policy=DiscountedLinUCB(
             arms=ARM_IDS,
             dim=CONTEXT_DIM,
@@ -203,7 +195,6 @@ def test_6_policy_state_unchanged_after_feedback() -> None:
             gamma=0.98,
         ),
         scorecard=StrategyScorecard(),
-        reward_config=RewardConfig(),
     )
     before = recorder.policy.to_state()
     AlphaFeedbackLoop(

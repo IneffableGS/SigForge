@@ -2,15 +2,6 @@ import numpy as np
 from sigforge.layer7_evolution.bandit.policy import DiscountedLinUCB
 
 
-def test_recommend_returns_valid_arm_and_probabilities():
-    arms = ("a", "b", "c")
-    pol = DiscountedLinUCB(arms=arms, dim=2, alpha=1.0, gamma=0.98)
-    rec = pol.recommend(np.array([1.0, 0.0]))
-    assert rec.arm in arms
-    assert 0.0 <= rec.probability <= 1.0
-    assert abs(sum(rec.arm_probabilities.values()) - 1.0) < 1e-9
-
-
 def test_rank_one_update_matches_closed_form():
     pol = DiscountedLinUCB(arms=("a",), dim=2, alpha=0.0, gamma=1.0)
     x = np.array([1.0, 2.0])

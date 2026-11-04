@@ -3283,6 +3283,75 @@
     ]
    }
   },
+  "/api/research/literature": {
+   "get": {
+    "description": "Core quant literature library (CHG-2026-11-014; docs/research/literature/registry.jsonl).",
+    "operationId": "bridge_research_literature_api_research_literature_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Literature Api Research Literature Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Literature",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/literature/{paper_id}": {
+   "get": {
+    "description": "One paper with its note text (``note_text`` null without a note); ``paper`` null when unknown.",
+    "operationId": "bridge_research_literature_entry_api_research_literature__paper_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "paper_id",
+      "required": true,
+      "schema": {
+       "title": "Paper Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Literature Entry Api Research Literature  Paper Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Research Literature Entry",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
   "/api/research/pre-registered": {
    "get": {
     "description": "Registered hypotheses restored from the Alpha Lifecycle Ledger.",

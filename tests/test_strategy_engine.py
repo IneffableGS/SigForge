@@ -87,7 +87,7 @@ def _valid_context(**overrides) -> StrategyContext:
 
 
 def _engine() -> StrategyEngine:
-    return StrategyEngine(min_net_edge_ci_low_bps=Decimal("22"), min_confidence=Decimal("0.5"), min_samples=50)
+    return StrategyEngine(min_confidence=Decimal("0.5"), min_samples=50)
 
 
 def test_valid_certified_positive_net_edge_opens_long() -> None:
@@ -108,12 +108,21 @@ def test_negative_net_edge_rejects() -> None:
     assert decision.rejection_reason == StrategyRejectionReason.NEGATIVE_NET_EDGE
 
 
-def test_net_ci_lower_below_threshold_rejects() -> None:
-    opp = _valid_context().opportunity
-    bad = EconomicOpportunityContext(**{**opp.__dict__, "ci_low_bps": Decimal("10")})
-    decision = _engine().decide(_valid_context(opportunity=bad))
+def test_net_edge_below_the_cost_buffer_rejects() -> None:
+    # per-trade gate (CHG-2026-11-012): expected net edge after cost must clear 22 - 17 = 5 bps
+    research = _valid_context().research
+    thin = ResearchAlphaContext(**{**research.__dict__, "expected_net_edge_bps": Decimal("4.9")})
+    decision = _engine().decide(_valid_context(research=thin))
     assert decision.action == StrategyAction.REJECT
-    assert decision.rejection_reason == StrategyRejectionReason.CERTIFICATION_FAILED
+    assert decision.rejection_reason == StrategyRejectionReason.EDGE_BELOW_COST_BUFFER
+
+
+def test_research_ci_low_is_judged_by_certification_not_per_trade() -> None:
+    # the certified status already carries the statistical verdict; the engine no longer re-checks a CI low
+    opp = _valid_context().opportunity
+    low = EconomicOpportunityContext(**{**opp.__dict__, "ci_low_bps": Decimal("10")})
+    decision = _engine().decide(_valid_context(opportunity=low))
+    assert decision.action == StrategyAction.OPEN_LONG
 
 
 def test_missing_cost_rejects() -> None:

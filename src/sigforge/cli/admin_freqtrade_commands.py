@@ -141,26 +141,3 @@ async def cmd_freqtrade_export(args) -> int:
     path = write_freqtrade_export(args.out, payload)
     print(f"exported {path}")
     return 0
-
-
-async def cmd_finrl_experiment(args) -> int:
-    from sigforge.layer7_evolution.rl.experiment import PositionSizingExperiment
-
-    app = analysis_app()
-    if app.forecast_store is None:
-        print("forecast store not configured")
-        return 1
-    min_n = app.settings.evolution.finrl_min_forecasts if app.settings else 100
-    finrl_cfg = app.settings.evolution.finrl if app.settings else None
-    exp = PositionSizingExperiment(
-        app.forecast_store,
-        min_forecasts=min_n,
-        timesteps=finrl_cfg.timesteps if finrl_cfg else 10_000,
-        device=finrl_cfg.device if finrl_cfg else "auto",
-    )
-    result = await exp.run()
-    if args.json:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
-    else:
-        print(f"finrl experiment: {result.get('status')} — {result.get('reason', result.get('experiment', ''))}")
-    return 0

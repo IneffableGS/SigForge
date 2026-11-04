@@ -29,17 +29,20 @@ from sigforge.layer1_data.derivative_accumulation import (
     DerivativeHistoryStore,
     accumulate_symbol,
 )
+from sigforge.layer0_universe.crypto_index import collection_symbols
 from sigforge.layer1_data.http_client import market_data_http_client
 
 FAPI = "https://fapi.binance.com"
 # v2 lists POL/USDT instead of the renamed MATIC/USDT (HG-AUDIT-1025-12).
-UNIVERSE = Path("data/universe/binance_spot_v2.json")
 PAUSE_S = 0.3
 
 
-def universe_symbols() -> list[str]:
-    symbols = json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]
-    return [s.replace("/", "") for s in symbols]
+def universe_symbols(data_dir: Path = Path("data"), *, now: datetime | None = None) -> list[str]:
+    """Collection set of the crypto 20 index in force (members + watch band, as USDT-M perpetual
+    symbols; CHG-2026-11-013) plus the universe v2 symbols the amended derivative units are
+    still evaluated on. Raises ``IndexContractError`` without a valid contract.
+    """
+    return collection_symbols(data_dir, perp=True, now=now)
 
 
 async def run(symbols: list[str], data_dir: Path) -> dict:
@@ -71,8 +74,9 @@ def main() -> int:
     args = ap.parse_args()
 
     started = datetime.now(timezone.utc)
-    symbols = args.symbols or universe_symbols()
+    symbols: list[str] = list(args.symbols or [])
     try:
+        symbols = symbols or universe_symbols(args.data_dir)  # IndexContractError -> exit 3, recorded
         outcome = asyncio.run(run(symbols, args.data_dir))
         checks = [
             part["ok"]

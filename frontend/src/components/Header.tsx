@@ -33,11 +33,6 @@ interface HeaderProps {
   onNavigateToExecution?: () => void;
 }
 
-const DEFAULT_SYMBOLS: MarketSymbol[] = [
-  'BTC/USDT', 'ETH/USDT', 'SOL/USDT', 'BNB/USDT', 'DOGE/USDT', 'XRP/USDT',
-  'ADA/USDT', 'AVAX/USDT', 'LINK/USDT', 'SUI/USDT'
-];
-
 export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavigateToScanner, onNavigateToExecution }) => {
   const {
     selectedSymbol,
@@ -322,7 +317,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             </span>
 
             <div className="flex items-center space-x-1.5 overflow-x-auto">
-              {Array.from(new Set([...DEFAULT_SYMBOLS, selectedSymbol])).map(sym => {
+              {/* Symbols: the backend default ticker list = core 10 of the crypto 20 index (CHG-2026-11-013). */}
+              {Array.from(new Set([...(Object.keys(marketSnapshots) as MarketSymbol[]), selectedSymbol])).map(sym => {
                 // No snapshot yet -> show only the symbol (no seeded price).
                 const snap = marketSnapshots[sym];
                 const lastPrice = snap?.lastPrice ?? null;
@@ -648,13 +644,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
-                  {(availableSymbols.length > 0 ? availableSymbols : DEFAULT_SYMBOLS.map(s => ({
-                    symbol: s.replace('/', ''),
-                    baseAsset: s.split('/')[0],
-                    tier: 'QUALIFIED_TRADING',
-                    tickSize: s.includes('DOGE') ? '0.00001' : '0.01',
-                    stepSize: s.includes('DOGE') ? '1' : s.includes('SOL') ? '0.01' : '0.001',
-                  })))
+                  {/* No catalog -> no rows: never seeded tick / step sizes (CHG-2026-11-013). */}
+                  {availableSymbols
                     .filter((item: any) => {
                       if (!symbolSearchQuery) return true;
                       const q = symbolSearchQuery.toUpperCase().trim();

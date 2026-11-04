@@ -1,10 +1,13 @@
 # Register the H-HLPOS decision-window backup snapshot (HG-FIX-1026E, D4).
 # Idempotent: re-running replaces the same named task; other tasks untouched.
-# Usage: powershell -ExecutionPolicy Bypass -File scripts/ops/register_hyperliquid_positioning_task.ps1
+# Usage: powershell -ExecutionPolicy Bypass -File scripts/ops/register_hyperliquid_decision_backup_task.ps1
 #
-# Daily at 00:50 UTC it runs snapshot_hyperliquid_positioning.py --decision-backup,
-# which snapshots only if today's [00:00, 01:00) UTC window has no snapshot yet
-# (the hourly :39 run missed it). A late start outside the window does nothing.
+# Daily at 00:05, 00:20 and 00:35 UTC it runs snapshot_hyperliquid_positioning.py
+# --decision-backup, which snapshots only if today's [00:00, 01:00) UTC window has no
+# snapshot yet (the hourly :39 run missed it). A late start outside the window does nothing.
+# 2026-11-03 (07 DP-1 finding): the host sat in Modern Standby across 00:39 and 00:50 UTC
+# every morning since the H-HLPOS freeze, so no decision snapshot was ever taken; the task
+# now asks Windows to wake the computer (WakeToRun) and tries three times in the window.
 
 $ErrorActionPreference = "Stop"
 $TaskName = "SigForge-Hyperliquid-Decision-Backup"
@@ -19,13 +22,16 @@ $Action = New-ScheduledTaskAction `
     -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" --decision-backup' -f $Launcher) `
     -WorkingDirectory $RepoRoot
 
-# 00:50 UTC expressed in the host's local time zone
-$Trigger = New-ScheduledTaskTrigger -Daily -At ([datetime]::UtcNow.Date.AddMinutes(50).ToLocalTime())
+# 00:05 / 00:20 / 00:35 UTC expressed in the host's local time zone
+$Trigger = @(5, 20, 35) | ForEach-Object {
+    New-ScheduledTaskTrigger -Daily -At ([datetime]::UtcNow.Date.AddMinutes($_).ToLocalTime())
+}
 
 $Settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
     -DontStopIfGoingOnBatteries `
     -StartWhenAvailable `
+    -WakeToRun `
     -ExecutionTimeLimit (New-TimeSpan -Minutes 10) `
     -MultipleInstances IgnoreNew `
     -Hidden
@@ -40,5 +46,5 @@ Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Se
     -Description "SigForge: H-HLPOS decision-window backup snapshot (data only)" `
     | Out-Null
 
-Write-Host "Registered scheduled task: $TaskName (daily 00:50 UTC)"
+Write-Host "Registered scheduled task: $TaskName (daily 00:05 / 00:20 / 00:35 UTC, wakes the computer)"
 Write-Host "  writes: data/hyperliquid/positioning.db, data/hyperliquid/runs.ndjson"

@@ -17,7 +17,7 @@ def test_t1_valid_path_pass():
     m = build_economic_model(evidence=ev, scenario=s)
     assert m is not None and m.total_cost_bps == Decimal("17")
     q = qualify_evidence(evidence=ev, scenario=s, model=m, evidence_ref="trace-1", validation_scope="scope")
-    assert q is not None and q.verdict == "PASS" and q.hurdle_bps == Decimal("22")
+    assert q is not None and q.verdict == "PASS" and q.hurdle_bps == Decimal("0")  # CHG-2026-11-012
     payload = economic_qualified_to_artifact_payload(q)
     assert payload["verdict"] == "PASS" and payload["economic_model_fingerprint"] == m.economic_model_fingerprint
 def test_t2_missing_scenario_not_pass():
@@ -28,7 +28,8 @@ def test_t3_missing_gross_ci_not_pass():
     assert q is not None and q.verdict != "PASS"
 def test_t4_below_hurdle_fail():
     s = conservative_scenario()
-    q = qualify_evidence(evidence=_evidence(gross_edge_bps=20.0, gross_ci_low_bps=18.0, gross_ci_high_bps=22.0), scenario=s, evidence_ref="trace-1")
+    # net CI low = 15 - 17 = -2 < 0 (CHG-2026-11-012: the hurdle is a non-negative net CI low)
+    q = qualify_evidence(evidence=_evidence(gross_edge_bps=20.0, gross_ci_low_bps=15.0, gross_ci_high_bps=22.0), scenario=s, evidence_ref="trace-1")
     assert q is not None and q.verdict == "FAIL"
 def test_t5_edge_stats_produces_gross_ci():
     stats = _edge_stats([50.0] * 60, cost_bps=17.0, min_samples=10, min_edge_bps=22.0)
@@ -47,7 +48,8 @@ def test_t8_17_22_separated():
     from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_CONSERVATIVE_TCA_BPS, PRODUCTION_MIN_EDGE_BPS
     assert float(PRODUCTION_CONSERVATIVE_TCA_BPS) == 17.0 and float(PRODUCTION_MIN_EDGE_BPS) == 22.0
     q = qualify_evidence(evidence=_evidence(), scenario=conservative_scenario(), evidence_ref="trace-1")
-    assert q is not None and q.hurdle_bps == Decimal("22")
+    # 22 = 17 + 5 stays the per-trade gross requirement; the EQ hurdle is a non-negative net CI low
+    assert q is not None and q.hurdle_bps == Decimal("0") and q.hurdle_ref == "NET_CI_LOW_NON_NEGATIVE"
 def test_t9_no_net_to_gross_derivation():
     s = conservative_scenario()
     ev = _evidence(gross_edge_bps=None, gross_ci_low_bps=None, gross_ci_high_bps=None)
@@ -113,7 +115,7 @@ def test_fc4_normal_eq_paths_unchanged():
     s = conservative_scenario()
     q = qualify_evidence(evidence=_evidence(), scenario=s, evidence_ref="trace-1")
     assert q is not None and q.verdict == "PASS"
-    bad = _evidence(gross_edge_bps=20.0, gross_ci_low_bps=18.0, gross_ci_high_bps=22.0)
+    bad = _evidence(gross_edge_bps=20.0, gross_ci_low_bps=15.0, gross_ci_high_bps=22.0)
     q2 = qualify_evidence(evidence=bad, scenario=s, evidence_ref="trace-1")
     assert q2 is not None and q2.verdict == "FAIL"
 

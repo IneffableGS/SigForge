@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 import numpy as np
 
-from .policy import BanditPolicy
+from .policy import DiscountedLinUCB
 
 
 def is_voided(ledger, trace_id: str) -> bool:
@@ -55,7 +55,7 @@ def _fresh_state(live: dict) -> dict:
     return fresh
 
 
-def rebuild_policy_from_ledger(ledger, *, policy: BanditPolicy) -> dict:
+def rebuild_policy_from_ledger(ledger, *, policy: DiscountedLinUCB) -> dict:
     """Rebuild the bandit policy state dict from ledger (B5 I6).
 
     Base = latest bandit_state checkpoint that precedes the earliest voided

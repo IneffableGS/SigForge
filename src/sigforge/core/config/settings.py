@@ -68,16 +68,6 @@ class TimeGPTSettings(BaseModel):
     freq: str = "H"
 
 
-class FinRLSettings(BaseModel):
-    # DEFERRED (S1-C): no runtime consumer. The FinRL trainer is an optional
-    # ``[finrl]`` extra and is research/CLI-only; this flag does NOT wire a
-    # production runtime. Do not remove without a written disposition.
-    enabled: bool = True
-    device: str = "auto"
-    timesteps: int = Field(default=10_000, ge=1000, le=200_000)
-    model_dir: str = "data/rl_models"
-
-
 class MultiHorizonSettings(BaseModel):
     enabled: bool = True
     horizons: list[int] = Field(default_factory=lambda: [6, 12, 24])
@@ -219,17 +209,6 @@ class AlphaSettings(BaseModel):
     production_evidence_symbols: dict[str, str] = Field(default_factory=dict)
 
 
-class BanditRuntimeSettings(BaseModel):
-    """Bandit runtime observation-only recording (P0-1c). Default OFF.
-
-    When enabled, analyze records ``bandit_pending`` observations only. It
-    never settles rewards, never updates policy / arm weights / scorecard, and
-    never influences TradeIntent / sizing / execution.
-    """
-
-    enabled: bool = False
-
-
 class ExecutionFreqtradeSettings(BaseModel):
     enabled: bool = True
     config_path: str = "freqtrade/user_data/config/sigforge_live.json"
@@ -357,25 +336,9 @@ class ForecastSettings(BaseModel):
     regime_k1: float = 0.12
     regime_k2: float = 200.0
     regime_k3: float = 350.0
-    # DEPRECATED (S1-C): no runtime consumer — runtime observation is
-    # controlled by ``bandit_runtime.enabled``. Kept for config back-compat;
-    # setting it true emits a deprecation warning and changes nothing.
-    bandit_enabled: bool = False
-    # Wired into BanditRecorder via factory._build_bandit_recorder (S1-C).
-    bandit_alpha: float = 1.0
-    bandit_gamma: float = 0.98
-    # Wired into RewardConfig via factory._build_bandit_recorder (S1-C).
-    bandit_lambda_return: float = 1.0
-    bandit_lambda_drawdown: float = 0.5
-    bandit_lambda_volatility: float = 0.3
-    bandit_lambda_cost: float = 0.2
-    # DEPRECATED (S1-C): no consumer found; retained for the future bandit
-    # context-schema / outcome-window design. Do not wire blindly.
-    bandit_horizon_bars: int = 6
+    # Bandit recording / recommendation were removed (HG-EVOLVE-1103 D5, OI-45); old
+    # bandit_* keys in configs are ignored. The decay still feeds the feedback-loop scorecard.
     bandit_scorecard_decay: float = 0.9
-    bandit_runtime: BanditRuntimeSettings = Field(
-        default_factory=BanditRuntimeSettings
-    )
     kronos: KronosForecastSettings = Field(default_factory=KronosForecastSettings)
     timesfm: TimesFmSettings = Field(default_factory=TimesFmSettings)
     chronos2: Chronos2Settings = Field(default_factory=Chronos2Settings)
@@ -384,17 +347,6 @@ class ForecastSettings(BaseModel):
     ensemble: ForecastEnsembleSettings = Field(default_factory=ForecastEnsembleSettings)
     prediction: PredictionSettings = Field(default_factory=PredictionSettings)
     multi_horizon: MultiHorizonSettings = Field(default_factory=MultiHorizonSettings)
-
-    @field_validator("bandit_enabled")
-    @classmethod
-    def _deprecate_bandit_enabled(cls, value: bool) -> bool:
-        if value:
-            logger.warning(
-                "forecast.bandit_enabled is deprecated: it has no runtime "
-                "consumer. Use forecast.bandit_runtime.enabled to control "
-                "observe-only bandit recording."
-            )
-        return value
 
 
 class OnChainProviderSettings(BaseModel):
@@ -520,17 +472,14 @@ class SocialSettings(BaseModel):
 
 
 class EvolutionSettings(BaseModel):
-    finrl_min_forecasts: int = 100
+    # Offline sizing and the FinRL experiment were removed (HG-EVOLVE-1103 D5, OI-45);
+    # their keys still present in frozen configs are ignored.
     debate_llm_enabled: bool = False
     schools_enabled: bool = False
     optimizer_dry_run: bool = False
     optimizer_auto_apply: bool = True
     optimizer_min_trades: int = Field(default=10, ge=1, le=100)
     optimizer_use_probabilities: bool = False
-    offline_sizing_enabled: bool = False
-    offline_sizing_path: str = "data/rl_models/offline_sizing.json"
-    offline_sizing_min_samples: int = Field(default=10, ge=3, le=500)
-    finrl: FinRLSettings = Field(default_factory=FinRLSettings)
 
 
 class LayerHealthProfileOverride(BaseModel):
@@ -838,10 +787,12 @@ class AnalysisTraceSettings(BaseModel):
 
 
 class ResearchTrustSettings(BaseModel):
-    """Phase 5 Research Trust flags -- all default OFF."""
+    """Research trust switch, default OFF.
+
+    ``walk_forward_spine_v0`` / ``live_comparison_v0`` were removed on 2026-11-04:
+    the modules they gated were deleted in the 2026-10 refactor and the live gate
+    reported "pass" for a flag that verified nothing. Old keys are ignored."""
     research_trust_v0: bool = False
-    walk_forward_spine_v0: bool = False
-    live_comparison_v0: bool = False
 
 
 class OpsSettings(BaseModel):

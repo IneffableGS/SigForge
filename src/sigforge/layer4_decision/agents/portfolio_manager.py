@@ -11,7 +11,6 @@ from sigforge.layer4_decision.schema import (
     ReasoningStep,
 )
 from sigforge.layer1_data.models import MarketSnapshot
-from sigforge.layer4_decision.alpha_hooks import OfflineSizingLoader
 
 BIAS_SCORE = {"long": 1.0, "short": -1.0, "neutral": 0.0}
 
@@ -38,22 +37,12 @@ class PortfolioManagerAgent:
         default_tp_pct: float = 0.06,
         weights: dict[str, dict[str, float]] | None = None,
         config_dir: str | Path = "config",
-        offline_sizing_enabled: bool = False,
-        offline_sizing_path: str = "data/rl_models/offline_sizing.json",
-        offline_sizing_loader: OfflineSizingLoader | None = None,
     ) -> None:
-        if offline_sizing_enabled and offline_sizing_loader is None:
-            # fail-closed: never trade on a silently neutral multiplier (OI-13)
-            raise ValueError("offline_sizing_enabled requires offline_sizing_loader "
-                             "(application.alpha_hooks.load_offline_sizing_multiplier)")
         self._max_position_pct = max_position_pct
         self._default_sl_pct = default_sl_pct
         self._default_tp_pct = default_tp_pct
         self._config_dir = Path(config_dir)
         self._weights = weights or load_regime_weights(self._config_dir)
-        self._offline_sizing_enabled = offline_sizing_enabled
-        self._offline_sizing_path = offline_sizing_path
-        self._offline_sizing_loader = offline_sizing_loader
 
     def refresh_weights(self) -> None:
         self._weights = load_regime_weights(self._config_dir)
@@ -81,11 +70,6 @@ class PortfolioManagerAgent:
             for agent_id, w in reg_weights.items():
                 blended[agent_id] = blended.get(agent_id, 0.0) + w * prob
         return blended or self._weights.get(regime, self._weights.get("ranging", {}))
-
-    def _offline_size_multiplier(self) -> float:
-        if not self._offline_sizing_enabled:
-            return 1.0
-        return self._offline_sizing_loader(self._offline_sizing_path)
 
     def _dynamic_stops(self, snapshot: MarketSnapshot) -> tuple[float, float]:
         try:
@@ -286,7 +270,7 @@ class PortfolioManagerAgent:
             cap = event_shock.get("confidence_cap")
             if cap is not None:
                 confidence = min(confidence, float(cap))
-        size = min(self._max_position_pct, 0.03 + confidence * 0.02) * self._offline_size_multiplier()
+        size = min(self._max_position_pct, 0.03 + confidence * 0.02)
         if event_shock and event_tier not in (None, "none"):
             size = size * float(event_shock.get("size_mult") or 1.0)
 

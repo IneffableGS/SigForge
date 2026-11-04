@@ -58,6 +58,38 @@ def test_live_gate_verdict_go_with_all_docs(tmp_path):
     assert len(report.to_dict()["items"]) > 0
 
 
+def test_every_evidence_doc_the_live_gate_requires_exists_in_the_repo(tmp_path):
+    """OI-49: a docs prune deleted ``Research_Trust_Runbook.md`` and the gate went
+    NO-GO silently. Every doc pattern the gate globs must match a file in the repo."""
+    from sigforge.application.factory import build_app
+    from sigforge.application.live_gate import run_live_gate
+
+    repo_docs = Path(__file__).resolve().parents[1] / "docs" / "hardening"
+    sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
+
+    report = run_live_gate(sf, "BTC/USDT", docs_dir=repo_docs)
+    doc_items = [i for i in report.items if i.name.endswith(" docs")]
+
+    assert len(doc_items) == 5
+    assert [i.detail for i in doc_items if i.status != "pass"] == []
+
+
+def test_switches_without_an_implementation_are_gone(tmp_path):
+    """walk_forward_spine_v0 / live_comparison_v0 gated modules deleted in the
+    2026-10 refactor; the gate reported "pass" for a flag that verified nothing."""
+    from sigforge.application.factory import build_app
+    from sigforge.application.live_gate import run_live_gate
+    from sigforge.core.config.settings import ResearchTrustSettings
+
+    assert set(ResearchTrustSettings.model_fields) == {"research_trust_v0"}
+    # Old keys in a user's config are ignored, not rejected.
+    assert ResearchTrustSettings(walk_forward_spine_v0=True).research_trust_v0 is False
+
+    sf = build_app("paper", data_dir=tmp_path / "data", with_execution=False, static_data=True)
+    report = run_live_gate(sf, "BTC/USDT", docs_dir=tmp_path)
+    assert not [i.name for i in report.items if "walk_forward" in i.name or "live_comparison" in i.name]
+
+
 def test_live_gate_to_dict_serializable(tmp_path):
     import json
     from sigforge.application.factory import build_app

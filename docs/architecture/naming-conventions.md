@@ -90,6 +90,29 @@
 | 实盘上线闸门 | `application/live_gate.py`（`run_live_gate` / `LiveGateReport`），CLI `sf admin live-gate` | Phase 6 Gate |
 | 市场数据总览 | `DataLayersView`、`/api/data-layers` | Data Layers (L1–L5) |
 | DEMO 决策链端到端演练 | `application/demo_e2e.py`，profile `demo_e2e` | P0-F Phase 1 demo、`p0_demo` |
+| 因子探索筛选（探索卡，非证据） | `layer7_evolution/research/factor_screen.py`（`screen_factor` / `record_screen`），`scripts/research/factor_screen_batch.py`（HG-EVOLVE-1103 D2） | — |
+| 前瞻单元单次评估记录 | `application/single_evaluation.py`，`scripts/research/run_single_evaluations.py`，计划任务 `SigForge-Single-Evaluations`，产物 `data/research/single_evaluations/`（07 DP-1） | — |
+| 研究用按时点成员资格（非 universe 合同） | `layer0_universe/pit_membership.py`（`monthly_membership`），产物 `data/research/pit_universe/`（HG-EVOLVE-1103 D4） | — |
+| 按时点日线价格因子（研究） | `layer2_factor/pit_price_panel.py`（`ret_1d` / `ret_7d` / `ret_28d` / `vol_28d`，07 DP-5） | — |
+| 探索批次规格 | `config/research/discovery/<日期>-batch-<id>.json`，`factor_screen.load_screen_spec`，运行器 `scripts/research/factor_screen_run.py`（07 DP-7） | — |
+| Data Vision 衍生品探索因子 | `layer2_factor/vision_derivative_factors.py`，因子 id 前缀 `vis_`（与冻结的 H-NEWINFO 面板定义不同） | — |
+| 风险平衡多空腿 | `measure.risk_balanced_leg_weights`；筛选选项 `weighting="inverse_vol"`（`factor_screen.WEIGHTING_INVERSE_VOL`） | — |
+| 低波动前瞻功效核算 | `scripts/research/low_volatility_power.py`（设计辅助，不是证据） | — |
+| 加密 20 指数（核心 10 / 观察带 / 采集集合） | `layer0_universe/crypto_index.py`（`IndexRule` / `index_month` / `load_index_contract` / `month_view` / `current_symbols` / `collection_symbols`），合同 `data/universe/binance_index20_v1.json`（`CONTRACT_NAME = "binance_index20_v1"`），生成器 `scripts/research/build_crypto_index.py`（CHG-2026-11-013） | 手写币种清单（`universe_tiers.yaml` 名单、页头 / 雷达数组） |
+| 指数研究面板 | `layer2_factor/index_panels.py`（`build_daily_panel` / `build_weekly_panel`），产物 `data/research/crypto_index/factor_panel_index20_{1d,1w}.db` | — |
+| 量化核心论文库（文献登记） | `docs/research/literature/registry.jsonl`，`layer7_evolution/research/literature_registry.py`，`/api/research/literature*`，前端 `LiteratureLibraryView`（`#/research/literature`）；字段 `metadata_verified` / `claims_verified`（CHG-2026-11-014） | "论文 RAG"、"知识库问答"（未建，也不是这个东西） |
+| 分层认证标准 | `application/certification_standard.py`（`evaluate_layered_economics` / `LayeredEconomics`，规则版本 `cert-v2`）；判定键 `n_ge_50` / `dsr_ge_0_95` / `sharpe_annualized_gt_1_5` / `capacity_within_validated_notional` / `net_mean_gt_0_at_2x_cost` / `cost_source_single`（CHG-2026-11-012） | "22 bps 认证"（`cert-v1`，只用于历史复算） |
+| 确认性检验登记 | `docs/registries/confirmatory_tests.json`，`layer7_evolution/research/confirmatory_registry.py`（`confirmatory_test_count`） | — |
+| 逐笔优势缓冲 | `production_contract.PRODUCTION_EDGE_BUFFER_BPS`（= 22 − 17）；策略引擎拒绝码 `EDGE_BELOW_COST_BUFFER`；就绪事实 `edge_buffer_verified`、晋级证据 `edge_buffer` | `ci_lower_ge_22bps(_verified)` |
+| 分阶段评估 | `layer7_evolution/research/sequential_evaluation.py`，`obrien_fleming_boundaries` / `evaluate_sequential`；结论 `EVIDENCE MISSING` / `CONTINUE` / `PASS` / `FAIL`（2026-11-04 单元修订） | "单次评估"（单次评估只看一次，二者不得混用） |
+| 按实际换手计成本 | `measure.leg_turnover` / `measure.factor_long_short_periods`；每期成本 `2 × PRODUCTION_CONSERVATIVE_TCA_BPS × 换手` | "全换手成本"（`factor_long_short_returns` 的口径，冻结单元使用） |
+| 单元修订评估 | `layer7_evolution/research/amended_units.py`（`AMENDMENT_ID = "UNIT-AMENDMENT-2026-11-04"`），`scripts/research/amended_units_evaluate.py`；撤回状态 `WITHDRAWN`（`single_evaluation.STATE_WITHDRAWN`） | — |
+| 周期无关研究门槛 | `layer7_evolution/research/period_invariant_gate.py`，`evaluate_period_invariant_gate`；条件键 `n_ge_50` / `net_ci_low_gt_0` / `net_mean_gt_0_at_2x_cost` / `holm` / `sharpe_annualized_gt_1_5`（HG-GATE-1103；只用于该决定之后新预注册的单元） | "Research Gate"（这是旧预注册里"每期 CI 下限 ≥ 22 bps"的名称，两者不得混用） |
+| 两段式评估（历史留出 + 前瞻确认） | `layer7_evolution/research/two_stage_evaluation.py`（`evaluate_holdout_stage` / `evaluate_forward_stage` / `combined_z`）；第 1 段结论 `ADVANCE` / `FAIL` / `EVIDENCE MISSING`，第 2 段结论 `CONTINUE` / `PASS` / `FAIL` / `EVIDENCE MISSING`；第 2 段条件键 `n_ge_50` / `combined_z_ge_critical` / `forward_z_gt_0` / `forward_sharpe_ge_half_holdout` / `forward_net_mean_gt_0_at_2x_cost`（CHG-2026-11-015） | 把第 1 段的 `ADVANCE` 称为 PASS 或"研究门槛通过" |
+| 数据使用登记 | `docs/registries/data_usage.json`，`layer7_evolution/research/data_usage.py`（`load_data_usage` / `holdout_conflicts`）；数据族 `price` / `funding` / `derivative_metrics` / `orderflow` / `liquidations` / `hyperliquid_positioning`；判断历史区间"未被使用"的唯一依据 | "干净数据"（口头判断，不以登记为准） |
+| 留出单元（第一批） | `layer7_evolution/research/holdout_units.py`（`HOLDOUT_UNITS`，检验族 `FAMILY_ID = "HOLDOUT-B1"`，单元 `HO-FUNDING-7D` 七日资金费率逆向、周度调仓），数据 `scripts/research/holdout_backfill.py`，执行器 `scripts/research/holdout_stage_run.py`，结果 `data/research/two_stage/HOLDOUT-B1/holdout.json` | — |
+| 留出永续指数 | `data/research/holdout/index_history.json`（`contract = "holdout_perp_index20_v1"`：加密 20 规则用在 USDT-M 永续成交额上，含已下架 / 改名合约；只用于留出检验） | 当作生产的加密 20 合同 `binance_index20_v1` |
+| 探索组合构造 | `factor_screen.long_short_periods` / `factor_screen.scored_timestamps`（探索筛选与留出单元共用：至少 5 个币、退化日不计、可隔 n 期调仓）；冻结单元继续用 `measure.factor_long_short_periods` | — |
 
 `市场数据总览` 的五个分区（行情、指标/因子、新闻/事件、资金流、大额资金行为）是**数据类别**，不是架构层，不得编号为 L1–L5。
 

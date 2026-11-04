@@ -28,8 +28,3 @@ class Layer7AlphaHooks:
 
         attach_routed_combination_to_state(state, regime=regime)
 
-
-def load_offline_sizing_multiplier(path: str) -> float:
-    from sigforge.layer7_evolution.rl.offline_sizing import load_offline_sizing_multiplier as _load
-
-    return _load(path)

@@ -117,8 +117,24 @@ PREMIUM_INDEX = [
 FUNDING_INFO = [{"symbol": "DOTUSDT", "fundingIntervalHours": 4}]
 
 
+def _index_fixture(monkeypatch, directory):
+    """Crypto 20 index contract for the current month: core BTC / ETH / OP, member DOT (CHG-2026-11-013)."""
+    from datetime import datetime, timezone
+
+    from sigforge.layer0_universe.crypto_index import IndexMonth, IndexRule, write_index_contract
+
+    core = ("BTCUSDT", "ETHUSDT", "OPUSDT")
+    month = IndexMonth(month=datetime.now(timezone.utc).strftime("%Y-%m"), members=core + ("DOTUSDT",), core=core,
+                       watch=(), collection=tuple(sorted(core + ("DOTUSDT",))), ranks={})
+    path = directory / "binance_index20_v1.json"
+    write_index_contract(path, [month], IndexRule(), generated_at="fixture", sources={})
+    monkeypatch.setattr(mc, "INDEX_CONTRACT_PATH", path)
+    return path
+
+
 @pytest.fixture
-def calls(monkeypatch):
+def calls(monkeypatch, tmp_path_factory):
+    _index_fixture(monkeypatch, tmp_path_factory.mktemp("index"))
     seen: list[tuple[str, dict | None]] = []
     payloads = {
         "/fapi/v1/exchangeInfo": EXCHANGE_INFO,
@@ -234,15 +250,18 @@ def test_symbols_upstream_failure_is_explicit(client, monkeypatch):
     assert stats["success"] is False and stats["stats"] is None
 
 
-def test_universe_tiers_config_is_loaded_and_fails_closed(tmp_path):
+def test_universe_tiers_config_is_loaded_and_fails_closed(tmp_path, monkeypatch):
+    _index_fixture(monkeypatch, tmp_path)
     cfg = mc.load_universe_tiers()
     assert "BTCUSDT" in cfg.tier6_symbols and cfg.tier6_symbols <= cfg.tier5_symbols
-    assert "PEPEUSDT" in cfg.tier5_symbols and "PEPEUSDT" not in cfg.tier6_symbols
+    assert "DOTUSDT" in cfg.tier5_symbols and "DOTUSDT" not in cfg.tier6_symbols
     assert cfg.liquidity_min_quote_volume == 10_000_000
     assert cfg.monitored_min_quote_volume == 50_000_000
     assert cfg.default_ticker_symbols[0] == "BTCUSDT"
+    monkeypatch.setattr(mc, "INDEX_CONTRACT_PATH", tmp_path / "absent-index.json")
     missing = mc.load_universe_tiers(tmp_path / "absent.yaml")
-    assert missing.tier6_symbols == frozenset() and missing.source.startswith("unavailable:missing")
+    assert missing.tier6_symbols == frozenset() and missing.source.startswith("unavailable:index")
+    assert "unavailable:missing" in missing.source  # thresholds fell back as well
     entry = _perp("BTCUSDT", "BTC")
     assert mc.classify_tier(entry, 9e9, missing)[0] == "STRATEGY_MONITORED"
 

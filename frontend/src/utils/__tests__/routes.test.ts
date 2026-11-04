@@ -30,6 +30,7 @@ describe('parseRoute', () => {
 
   it('parses valid tab/sub', () => {
     expect(parseRoute('#/research/lifecycle')).toEqual({ tab: 'research', sub: 'lifecycle' });
+    expect(parseRoute('#/research/literature')).toEqual({ tab: 'research', sub: 'literature' });
   });
 
   it('falls back to default sub for invalid sub', () => {

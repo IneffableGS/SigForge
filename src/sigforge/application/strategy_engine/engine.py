@@ -9,7 +9,7 @@ from sigforge.application.strategy_engine.contract import (
     StrategyDecision,
     StrategyRejectionReason,
 )
-from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_EDGE_BUFFER_BPS
 
 
 class StrategyEngine:
@@ -24,13 +24,13 @@ class StrategyEngine:
     def __init__(
         self,
         *,
-        min_net_edge_ci_low_bps: Decimal = Decimal(str(PRODUCTION_MIN_EDGE_BPS)),
+        min_net_edge_buffer_bps: Decimal = Decimal(str(PRODUCTION_EDGE_BUFFER_BPS)),
         min_confidence: Decimal = Decimal("0.5"),
         min_samples: int = 50,
         max_evidence_age_seconds: int = 3600,
         supported_regimes: frozenset[str] = frozenset({"trending", "ranging"}),
     ) -> None:
-        self.min_net_edge_ci_low_bps = min_net_edge_ci_low_bps
+        self.min_net_edge_buffer_bps = min_net_edge_buffer_bps
         self.min_confidence = min_confidence
         self.min_samples = min_samples
         self.max_evidence_age_seconds = max_evidence_age_seconds
@@ -74,8 +74,14 @@ class StrategyEngine:
         if context.research.expected_net_edge_bps <= 0:
             return self._reject(context, StrategyRejectionReason.NEGATIVE_NET_EDGE, f"net_edge={context.research.expected_net_edge_bps}")
 
-        if context.opportunity.ci_low_bps is None or context.opportunity.ci_low_bps < self.min_net_edge_ci_low_bps:
-            return self._reject(context, StrategyRejectionReason.CERTIFICATION_FAILED, f"ci_low={context.opportunity.ci_low_bps}")
+        # Per-trade edge gate (layered certification standard, CHG-2026-11-012): 22 = 17 cost + 5
+        # buffer is a per-trade gross requirement, so the expected net edge after this trade's
+        # cost must clear the buffer. The statistical verdict (formerly a re-check of the research
+        # CI low against 22 here) belongs to certification, already required above.
+        if context.research.expected_net_edge_bps < self.min_net_edge_buffer_bps:
+            return self._reject(
+                context, StrategyRejectionReason.EDGE_BELOW_COST_BUFFER,
+                f"net_edge={context.research.expected_net_edge_bps} < buffer={self.min_net_edge_buffer_bps}")
 
         if context.opportunity.sample_count is None or context.opportunity.sample_count < self.min_samples:
             return self._reject(context, StrategyRejectionReason.INSUFFICIENT_SAMPLE, f"samples={context.opportunity.sample_count}")

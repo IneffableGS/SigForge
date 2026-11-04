@@ -15,6 +15,9 @@ Health (docs/research/2026-09-11-phase13-failure-postmortem.md), per connection
 wins): reconnect when no event arrives
 for 120 s; exit with code 3 after 600 s so the scheduled task restarts the process. A second start while one is alive exits 0.
 
+Symbols: the core 10 of the crypto 20 index in force (data/universe/binance_index20_v1.json,
+CHG-2026-11-013); without a valid contract for the current month the collector exits 3.
+
 Usage:
     python scripts/ops/run_market_streams.py [--data-dir data] [--symbols BTCUSDT ETHUSDT]
 """
@@ -33,6 +36,7 @@ from pathlib import Path
 
 import websockets
 
+from sigforge.layer0_universe.crypto_index import IndexContractError, current_symbols
 from sigforge.layer1_data.sources.liquidation.binance_ws import ensure_binance_liquidation_listener
 from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
 from sigforge.layer1_data.stream_accumulation import (
@@ -41,13 +45,13 @@ from sigforge.layer1_data.stream_accumulation import (
     SecondAggregator,
     parse_stream_message,
     stream_connections,
+    shutdown_tasks,
     stream_health,
     worst_health,
 )
 from sigforge.runtime.single_instance import SingleInstanceLock
 
 # v2 lists POL/USDT instead of the renamed MATIC/USDT (HG-AUDIT-1025-12).
-UNIVERSE = Path("data/universe/binance_spot_v2.json")
 HEARTBEAT_S = 15
 BYBIT_LINEAR_WS = "wss://stream.bybit.com/v5/public/linear"
 BYBIT_PING_S = 20
@@ -89,9 +93,13 @@ def _append_run(root: Path, event: str, **extra) -> None:
         fh.write(json.dumps(line) + "\n")
 
 
-def universe_symbols() -> list[str]:
-    symbols = json.loads(UNIVERSE.read_text(encoding="utf-8"))["symbols"]
-    return [s.replace("/", "") for s in symbols]
+def universe_symbols(data_dir: Path = Path("data"), *, now: datetime | None = None) -> list[str]:
+    """The core 10 of the crypto 20 index in force (USDT-M perpetual symbols; CHG-2026-11-013).
+
+    Raises ``IndexContractError`` without a valid contract for the current month: the
+    collector then exits 3 instead of streaming a hand-written list.
+    """
+    return current_symbols(data_dir, part="core", perp=True, now=now)
 
 
 class Collector:
@@ -131,7 +139,10 @@ class Collector:
                     backoff = 1.0
                     last_flush = time.time()
                     while True:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=STALE_AFTER_S)
+                        # asyncio.timeout, not wait_for: on Python 3.11 wait_for can swallow a
+                        # cancellation that races a completed recv (OI-54)
+                        async with asyncio.timeout(STALE_AFTER_S):
+                            raw = await ws.recv()
                         event = parse_stream_message(raw)
                         if event is not None:
                             self.agg.ingest(event)
@@ -166,7 +177,8 @@ class Collector:
                             await ws.send(json.dumps({"op": "ping"}))  # Bybit expects an application ping
                             last_ping = time.time()
                         # pongs arrive every BYBIT_PING_S, so silence means a dead link
-                        raw = await asyncio.wait_for(ws.recv(), timeout=3 * BYBIT_PING_S)
+                        async with asyncio.timeout(3 * BYBIT_PING_S):  # not wait_for (OI-54)
+                            raw = await ws.recv()
                         for ev in parse_bybit_liquidations(raw):
                             store.record_event(**ev)
                             self.state["last_bybit_liquidation_ms"] = ev["event_ts_ms"]
@@ -198,15 +210,22 @@ class Collector:
 async def main_async(symbols: list[str], root: Path) -> int:
     collector = Collector(symbols, root)
     collector._log("start", symbols=len(symbols), connections=list(collector.urls))
-    ensure_binance_liquidation_listener(db_path=str(root / "liquidations.db"), retention_ms=None)
-    streams = [asyncio.create_task(collector.streams(name, url)) for name, url in collector.urls.items()]
-    streams.append(asyncio.create_task(collector.bybit_liquidations()))
+    listener = ensure_binance_liquidation_listener(db_path=str(root / "liquidations.db"), retention_ms=None)
+    streams = [asyncio.create_task(collector.streams(name, url), name=name) for name, url in collector.urls.items()]
+    streams.append(asyncio.create_task(collector.bybit_liquidations(), name="bybit_liquidations"))
+    if listener is not None:
+        listener.set_name("binance_liquidations")
+        streams.append(listener)
     code = await collector.heartbeat()
-    # Cancel the connections before the loop closes; a SystemExit raised inside
-    # gather used to leave them logging "Event loop is closed" as reconnects.
-    for task in streams:
-        task.cancel()
-    await asyncio.gather(*streams, return_exceptions=True)
+    # Cancel every task before the loop closes (a SystemExit raised inside gather used to
+    # leave them logging "Event loop is closed"). Bounded (OI-54): a task that swallows its
+    # cancellation kept a fatal collector alive and writing for a day without a heartbeat,
+    # so after the grace period the process ends hard and the scheduled task restarts it.
+    def hard_exit(pending: list[str]) -> None:
+        collector._log("shutdown_timeout", pending=pending, code=code)
+        os._exit(code)
+
+    await shutdown_tasks(streams, on_timeout=hard_exit)
     return code
 
 
@@ -234,7 +253,13 @@ def main() -> int:
         # Installed before asyncio.run, which then keeps this handler.
         signal.signal(signal.SIGINT, lambda *_: _append_run(root, "sigint_ignored"))
     try:
-        return asyncio.run(main_async(args.symbols or universe_symbols(), root))
+        try:
+            symbols = args.symbols or universe_symbols(args.data_dir)
+        except IndexContractError as exc:
+            _append_run(root, "index_contract_unavailable", detail=str(exc))
+            print(f"crypto 20 index contract unavailable: {exc}")
+            return 3
+        return asyncio.run(main_async(symbols, root))
     except SystemExit as exc:
         return int(exc.code or 0)
     except BaseException as exc:

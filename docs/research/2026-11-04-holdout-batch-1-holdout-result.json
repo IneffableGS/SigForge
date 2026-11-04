@@ -1,0 +1,65 @@
+{
+  "block_size": 14,
+  "evaluated_at": "2026-11-04T12:27:01.254366+00:00",
+  "family_id": "HOLDOUT-B1",
+  "index_fingerprint": "2b52725bfa24e559efc3c7aa8a27391ec077618a16fd57316f9bb28571f3c8c6",
+  "lock": "2026-11-04-holdout-batch-1-preregistration-lock.json",
+  "lock_sha256": "a16085cea2026fdccaf457228b17424959d36f80913abcf372b112c8948dd8c5",
+  "n_boot": 2000,
+  "result_sha256": "9361cd0b84c916fc244744e7db5b60350086f7ffe8c75daebf777cba3bd8c3d5",
+  "seed": 0,
+  "units": {
+    "HO-FUNDING-7D": {
+      "coverage": {
+        "decision_days": 1856,
+        "scorable_days": 1856
+      },
+      "criteria": {
+        "holm": "NOT_REQUIRED",
+        "n_ge_50": "PASS",
+        "net_ci_low_gt_0": "FAIL",
+        "net_mean_gt_0_at_2x_cost": "PASS",
+        "sharpe_annualized_gt_1_5": "FAIL"
+      },
+      "degenerate_days": 0,
+      "family_size": 1,
+      "holm_alpha": null,
+      "n_periods": 1856,
+      "net_ci_high_bps": 21.413932095302773,
+      "net_ci_low_bps": -5.997838143447865,
+      "net_mean_bps": 8.822385064504008,
+      "p_value": 0.275,
+      "period_hours": 24.0,
+      "sharpe_annualized": 0.6166539528063257,
+      "stage": "holdout",
+      "stressed_net_mean_bps": 6.806050864101923,
+      "unit": {
+        "direction": "short",
+        "excluded_symbols": [
+          "BTCUSDT",
+          "ETHUSDT",
+          "SOLUSDT"
+        ],
+        "factor_id": "vis_funding_7d",
+        "families": [
+          "funding"
+        ],
+        "quantile": 0.3,
+        "rationale": "fade a week of expensive longs (crowded positioning), weekly; BTC / ETH / SOL funding was used",
+        "rebalance_every": 7,
+        "segments": [
+          [
+            "2020-09-01",
+            "2025-09-30"
+          ]
+        ],
+        "signal_lookback_days": 7,
+        "unit_id": "HO-FUNDING-7D",
+        "window_hours": 24
+      },
+      "unit_id": "HO-FUNDING-7D",
+      "verdict": "FAIL",
+      "z": 1.2484001712464337
+    }
+  }
+}
