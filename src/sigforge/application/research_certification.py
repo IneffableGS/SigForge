@@ -34,6 +34,9 @@ from sigforge.layer7_evolution.alpha.production_contract import (
 
 DEFAULT_RULES_VERSION = "cert-v1"
 DEFAULT_MIN_SAMPLES = 50
+# Sentinels: the authority entry resolves these itself unless a caller injects them.
+_FROM_REGISTRY = object()
+_FROM_FIRST_LIVE_RUNG = object()
 
 # Criteria that require a verifiable QualificationResult reference to be PASS.
 _QUALIFICATION_BACKED_CRITERIA = ("oos", "robustness", "replication", "multiplicity")
@@ -137,8 +140,16 @@ def evaluate_certification(
     evidence_type_verified: str | None = None,
     economic_qualified: Any | None = None,
     candidate_eligibility: Any | None = None,
+    layered_economics: Any | None = None,
 ) -> CertificationDecision:
     """Evaluate a sealed evidence package into an immutable decision.
+
+    ``layered_economics`` (a ``certification_standard.LayeredEconomics``) selects the
+    layered certification standard (rules ``cert-v2``, CHG-2026-11-012): its criteria
+    replace ``ci_low_ge_22bps`` / ``n_ge_50`` / ``net_gt_0``, and a supplied
+    ``economic_qualified`` adds the criterion ``economic_qualified`` (its verdict) instead
+    of owning the economic criteria. Without it the legacy numbers path (``cert-v1``)
+    runs unchanged, for recomputing historical decisions.
 
     ``evidence_type_verified`` is an ALREADY-VERIFIED value supplied by the
     authority entry point (``evaluate_evidence_package``), which resolves it
@@ -212,21 +223,35 @@ def evaluate_certification(
             return _invalid(package, 'EQ_MODEL_FINGERPRINT_MISSING_OR_MALFORMED')
         if not eq_evidence_ref:
             return _invalid(package, 'EQ_EVIDENCE_REF_MISSING')
-    numbers = package.get("numbers") or {}
-    net_ci_low = numbers.get("net_ci_low_bps")
-    sample_count = numbers.get("sample_count")
-    net_edge = numbers.get("net_edge_bps")
-    if eq_active:
-        eq_verdict = str(getattr(eq, "verdict", "UNKNOWN"))
-        ci_ok = eq_verdict == "PASS"
-        net_ok = eq_verdict == "PASS"
+    if layered_economics is not None:
+        rules_version = str(getattr(layered_economics, "rules_version", "cert-v2"))
+        for name, value in dict(getattr(layered_economics, "criteria", {}) or {}).items():
+            # the decision contract's vocabulary: an UNKNOWN layered criterion was not evaluable
+            criteria_results[str(name)] = (
+                "NOT_RUN" if value == "UNKNOWN" else (value if value in {"PASS", "FAIL"} else "INVALID")
+            )
+        if not criteria_results.keys() & {"n_ge_50", "dsr_ge_0_95"}:
+            return _invalid(package, "LAYERED_ECONOMICS_CRITERIA_MISSING")
+        if eq_active:
+            criteria_results["economic_qualified"] = (
+                "PASS" if str(getattr(eq, "verdict", "UNKNOWN")) == "PASS" else "FAIL"
+            )
     else:
-        ci_ok = isinstance(net_ci_low, (int, float)) and net_ci_low >= min_net_ci_low_bps
-        net_ok = isinstance(net_edge, (int, float)) and net_edge > 0
-    n_ok = isinstance(sample_count, int) and sample_count >= min_samples
-    criteria_results["ci_low_ge_22bps"] = "PASS" if ci_ok else "FAIL"
-    criteria_results["n_ge_50"] = "PASS" if n_ok else "FAIL"
-    criteria_results["net_gt_0"] = "PASS" if net_ok else "FAIL"
+        numbers = package.get("numbers") or {}
+        net_ci_low = numbers.get("net_ci_low_bps")
+        sample_count = numbers.get("sample_count")
+        net_edge = numbers.get("net_edge_bps")
+        if eq_active:
+            eq_verdict = str(getattr(eq, "verdict", "UNKNOWN"))
+            ci_ok = eq_verdict == "PASS"
+            net_ok = eq_verdict == "PASS"
+        else:
+            ci_ok = isinstance(net_ci_low, (int, float)) and net_ci_low >= min_net_ci_low_bps
+            net_ok = isinstance(net_edge, (int, float)) and net_edge > 0
+        n_ok = isinstance(sample_count, int) and sample_count >= min_samples
+        criteria_results["ci_low_ge_22bps"] = "PASS" if ci_ok else "FAIL"
+        criteria_results["n_ge_50"] = "PASS" if n_ok else "FAIL"
+        criteria_results["net_gt_0"] = "PASS" if net_ok else "FAIL"
 
     # HG-04 (Human Gate APPROVED): economic evidence must be a declared and
     # verified DIRECTIONAL_TRADE_EDGE. This is an ADDITIONAL, independent
@@ -401,8 +426,17 @@ def evaluate_evidence_package(
     sequence: Any | None = None,
     economic_qualified: Any | None = None,
     candidate_eligibility: Any | None = None,
+    confirmatory_tests: Any = _FROM_REGISTRY,
+    planned_notional_usdt: Any = _FROM_FIRST_LIVE_RUNG,
 ) -> CertificationDecision:
     """Authority entry for a canonical sealed EvidencePackage.
+
+    Layered certification standard (CHG-2026-11-012): after the binding precondition,
+    the COMPLETE samples of the bound sequence are judged by
+    ``certification_standard.evaluate_layered_economics`` with the project's
+    confirmatory test count (``docs/registries/confirmatory_tests.json``; an unreadable
+    registry gives ``None`` -> UNKNOWN) and the first live rung's per-order cap. Both
+    can be injected for tests.
 
     Binds the package's mechanically derived criteria/numbers into the
     authority payload. The EvidencePackage fingerprint target is locked by
@@ -495,6 +529,27 @@ def evaluate_evidence_package(
             authority, "BINDING_VERIFICATION_FAILED:" + ",".join(verdict.reasons)
         )
 
+    from sigforge.application.certification_standard import (
+        evaluate_layered_economics,
+        planned_order_notional_usdt,
+    )
+    from sigforge.layer7_evolution.research.confirmatory_registry import (
+        ConfirmatoryRegistryError,
+        confirmatory_test_count,
+    )
+
+    if confirmatory_tests is _FROM_REGISTRY:
+        try:
+            confirmatory_tests = confirmatory_test_count()
+        except ConfirmatoryRegistryError:
+            confirmatory_tests = None
+    if planned_notional_usdt is _FROM_FIRST_LIVE_RUNG:
+        planned_notional_usdt = planned_order_notional_usdt()
+    layered = evaluate_layered_economics(
+        tuple(getattr(bound_sequence, "samples", ()) or ()),
+        confirmatory_tests=confirmatory_tests,
+        planned_notional_usdt=planned_notional_usdt,
+    )
     return evaluate_certification(
         authority,
         min_net_ci_low_bps=PRODUCTION_MIN_EDGE_BPS,
@@ -502,6 +557,7 @@ def evaluate_evidence_package(
         evidence_type_verified=evidence_type,
         economic_qualified=economic_qualified,
         candidate_eligibility=candidate_eligibility,
+        layered_economics=layered,
     )
 
 

@@ -34,7 +34,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
+
+import yaml
 
 from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_VALIDATED_ORDER_NOTIONAL_USDT
 from sigforge.layer7_evolution.alpha.policy import ValidationPolicy
@@ -102,6 +105,23 @@ def _annualized_sharpe(samples: Sequence[Any], nets: Sequence[float]) -> float |
     if years <= 0 or sd <= 0:
         return None
     return mean / sd * math.sqrt(len(nets) / years)
+
+
+FIRST_LIVE_RUNG_PROFILE = "config/small_live/sigforge.yaml"
+_ROOT = Path(__file__).resolve().parents[3]
+
+
+def planned_order_notional_usdt(profile: str = FIRST_LIVE_RUNG_PROFILE, *, root: Path = _ROOT) -> Decimal | None:
+    """Per-order notional cap of the first live rung (read-only; None when unreadable).
+
+    A certified candidate trades there first, so the capacity criterion asks whether that
+    order size is inside the measured validity of the conservative cost.
+    """
+    try:
+        cfg = yaml.safe_load((root / profile).read_text(encoding="utf-8"))
+        return Decimal(str(cfg["capital_thin_limits"]["max_position_notional_usdt"]))
+    except (OSError, ValueError, KeyError, TypeError, yaml.YAMLError, ArithmeticError):
+        return None
 
 
 def evaluate_layered_economics(

@@ -39,10 +39,14 @@ CRITERION_KEYS = {
     "multiplicity",
     "evidence_integrity",
     "provenance_integrity",
-    "ci_low_ge_22bps",
-    "n_ge_50",
-    "net_gt_0",
     "evidence_type_directional",
+    # layered certification standard (cert-v2, CHG-2026-11-012)
+    "n_ge_50",
+    "dsr_ge_0_95",
+    "sharpe_annualized_gt_1_5",
+    "capacity_within_validated_notional",
+    "net_mean_gt_0_at_2x_cost",
+    "cost_source_single",
 }
 
 
@@ -77,9 +81,10 @@ def test_binding_pass_reaches_the_existing_certification_criteria(tmp_path) -> N
     decision = _entry(substrate)
     # the frozen criterion set ran (binding is not a criterion and adds none)
     assert set(decision.criteria_results) == CRITERION_KEYS
-    assert decision.criteria_results["ci_low_ge_22bps"] == "PASS"
-    assert decision.criteria_results["n_ge_50"] == "PASS"
-    assert decision.criteria_results["net_gt_0"] == "PASS"
+    assert decision.certification_rules_version == "cert-v2"
+    for name in ("n_ge_50", "dsr_ge_0_95", "sharpe_annualized_gt_1_5", "capacity_within_validated_notional",
+                 "net_mean_gt_0_at_2x_cost", "cost_source_single"):
+        assert decision.criteria_results[name] == "PASS", name
     assert decision.criteria_results["evidence_type_directional"] == "PASS"
 
 
