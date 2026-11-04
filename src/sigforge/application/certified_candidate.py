@@ -77,6 +77,7 @@ def certified_candidate_from_decision(
         evidence_fingerprint=decision.evidence_fingerprint,
         certification_decision_ref=decision.decision_id,
         certification_decision_fingerprint=decision.decision_fingerprint,
+        certification_rules_version=str(decision.certification_rules_version or ""),
         economic_qualified_fingerprint=economic_qualified_fingerprint,
         execution_feasibility_fingerprint=execution_feasibility_fingerprint,
         liquidity_available=liquidity_available,

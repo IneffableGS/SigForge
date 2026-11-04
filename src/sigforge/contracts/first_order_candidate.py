@@ -4,6 +4,8 @@ from typing import Literal, Sequence
 
 from pydantic import BaseModel, Field
 
+from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS
+
 
 class FirstOrderCandidate(BaseModel):
     """Candidate-level First-Order contract (dependency-free)."""
@@ -30,6 +32,9 @@ class FirstOrderCandidate(BaseModel):
     evidence_fingerprint: str = ""
     certification_decision_ref: str = ""
     certification_decision_fingerprint: str = ""
+    # Rules version of the certification decision behind this candidate (CHG-2026-11-012).
+    # "" = legacy (cert-v1 numbers rule); "cert-v2" = layered standard (per-trade edge buffer).
+    certification_rules_version: str = ""
     # M04 lineage (Human Gate APPROVED): read-only refs to canonical upstreams.
     # Not truth producers; absent (= "") preserves legacy behavior.
     economic_qualified_fingerprint: str = ""
@@ -47,9 +52,15 @@ def is_first_order_eligible(
     min_edge_bps: float,
 ) -> bool:
     """Pure candidate-level prefilter; not an execution authority."""
+    if candidate.certification_rules_version == "cert-v2":
+        # layered standard: the decision carries the statistical verdict; per trade the expected
+        # net edge must clear the buffer min_edge - conservative cost (22 - 17 = 5 bps)
+        edge_ok = candidate.net_edge_bps >= float(min_edge_bps) - PRODUCTION_CONSERVATIVE_TCA_BPS
+    else:
+        edge_ok = candidate.ci_low_bps >= float(min_edge_bps)
     return (
         candidate.certified
-        and candidate.ci_low_bps >= float(min_edge_bps)
+        and edge_ok
         and candidate.liquidity_available
         and candidate.venue_feasible
         and candidate.risk_approved
