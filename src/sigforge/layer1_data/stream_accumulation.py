@@ -200,3 +200,28 @@ _HEALTH_RANK = {"healthy": 0, "stale": 1, "fatal": 2}
 def worst_health(*states: str) -> str:
     """Overall health of several connections: one dead stream must not hide behind a live one."""
     return max(states, key=_HEALTH_RANK.__getitem__)
+
+
+SHUTDOWN_GRACE_S = 10.0
+
+
+async def shutdown_tasks(tasks, *, grace_s: float = SHUTDOWN_GRACE_S, on_timeout) -> bool:
+    """Cancel ``tasks`` and wait at most ``grace_s`` for them to finish (OI-54).
+
+    Returns True when every task ended. Otherwise ``on_timeout`` receives the names of the
+    tasks still running and False is returned: a task that swallows its cancellation
+    (Python 3.11 ``asyncio.wait_for`` can) must not keep a dead collector alive forever,
+    so the caller's ``on_timeout`` is expected to end the process.
+    """
+    import asyncio
+
+    tasks = [t for t in tasks if t is not None]
+    for task in tasks:
+        task.cancel()
+    if not tasks:
+        return True
+    _, pending = await asyncio.wait(tasks, timeout=grace_s)
+    if pending:
+        on_timeout(sorted(t.get_name() for t in pending))
+        return False
+    return True

@@ -45,6 +45,7 @@ from sigforge.layer1_data.stream_accumulation import (
     SecondAggregator,
     parse_stream_message,
     stream_connections,
+    shutdown_tasks,
     stream_health,
     worst_health,
 )
@@ -138,7 +139,10 @@ class Collector:
                     backoff = 1.0
                     last_flush = time.time()
                     while True:
-                        raw = await asyncio.wait_for(ws.recv(), timeout=STALE_AFTER_S)
+                        # asyncio.timeout, not wait_for: on Python 3.11 wait_for can swallow a
+                        # cancellation that races a completed recv (OI-54)
+                        async with asyncio.timeout(STALE_AFTER_S):
+                            raw = await ws.recv()
                         event = parse_stream_message(raw)
                         if event is not None:
                             self.agg.ingest(event)
@@ -173,7 +177,8 @@ class Collector:
                             await ws.send(json.dumps({"op": "ping"}))  # Bybit expects an application ping
                             last_ping = time.time()
                         # pongs arrive every BYBIT_PING_S, so silence means a dead link
-                        raw = await asyncio.wait_for(ws.recv(), timeout=3 * BYBIT_PING_S)
+                        async with asyncio.timeout(3 * BYBIT_PING_S):  # not wait_for (OI-54)
+                            raw = await ws.recv()
                         for ev in parse_bybit_liquidations(raw):
                             store.record_event(**ev)
                             self.state["last_bybit_liquidation_ms"] = ev["event_ts_ms"]
@@ -205,15 +210,22 @@ class Collector:
 async def main_async(symbols: list[str], root: Path) -> int:
     collector = Collector(symbols, root)
     collector._log("start", symbols=len(symbols), connections=list(collector.urls))
-    ensure_binance_liquidation_listener(db_path=str(root / "liquidations.db"), retention_ms=None)
-    streams = [asyncio.create_task(collector.streams(name, url)) for name, url in collector.urls.items()]
-    streams.append(asyncio.create_task(collector.bybit_liquidations()))
+    listener = ensure_binance_liquidation_listener(db_path=str(root / "liquidations.db"), retention_ms=None)
+    streams = [asyncio.create_task(collector.streams(name, url), name=name) for name, url in collector.urls.items()]
+    streams.append(asyncio.create_task(collector.bybit_liquidations(), name="bybit_liquidations"))
+    if listener is not None:
+        listener.set_name("binance_liquidations")
+        streams.append(listener)
     code = await collector.heartbeat()
-    # Cancel the connections before the loop closes; a SystemExit raised inside
-    # gather used to leave them logging "Event loop is closed" as reconnects.
-    for task in streams:
-        task.cancel()
-    await asyncio.gather(*streams, return_exceptions=True)
+    # Cancel every task before the loop closes (a SystemExit raised inside gather used to
+    # leave them logging "Event loop is closed"). Bounded (OI-54): a task that swallows its
+    # cancellation kept a fatal collector alive and writing for a day without a heartbeat,
+    # so after the grace period the process ends hard and the scheduled task restarts it.
+    def hard_exit(pending: list[str]) -> None:
+        collector._log("shutdown_timeout", pending=pending, code=code)
+        os._exit(code)
+
+    await shutdown_tasks(streams, on_timeout=hard_exit)
     return code
 
 
