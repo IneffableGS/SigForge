@@ -82,6 +82,9 @@ def test_risk_balanced_legs_with_equal_risk_are_the_equal_weight_legs() -> None:
 
     values = {"a": 1.0, "b": 2.0, "c": 2.0, "d": 3.0, "e": 4.0}
     top, bottom = risk_balanced_leg_weights(values, {s: 0.5 for s in values}, quantile=0.3)
-    assert (top, bottom) == pytest.approx(long_short_leg_weights(values, 0.3))
+    expected_top, expected_bottom = long_short_leg_weights(values, 0.3)
+    # one dict per approx: newer pytest rejects approx over nested structures
+    assert top == pytest.approx(expected_top)
+    assert bottom == pytest.approx(expected_bottom)
     with pytest.raises(ValueError):
         risk_balanced_leg_weights(values, {**{s: 0.5 for s in values}, "a": 0.0}, quantile=0.3)
