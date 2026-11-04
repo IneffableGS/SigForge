@@ -7,7 +7,8 @@ preregistration is locked (``holdout_stage_run.py``). Every zip is checked again
 Writes under ``<data>/research/holdout/``:
 
 1. ``perp_daily.db`` - USDT-M perpetual 1d bars (close, quote volume) 2020-01..2025-09 for
-   every USDT perpetual in the Data Vision bucket, including delisted and renamed ones;
+   every USDT perpetual in the Data Vision bucket, including delisted and renamed ones; days
+   missing from a truncated monthly file are filled from the daily files;
 2. ``index_history.json`` - the holdout perpetual index, monthly 2020-09..2025-09: the crypto
    20 rule (``layer0_universe.crypto_index.IndexRule``) on perpetual quote volume, listing day =
    first monthly file in the bucket;
@@ -42,6 +43,7 @@ from sigforge.layer1_data.sources.binance_vision import (
     LISTING_URL,
     FileMissing,
     VisionStore,
+    daily_kline_url,
     file_url,
     list_vision_symbols,
     monthly_file_url,
@@ -188,6 +190,29 @@ def main(argv: list[str] | None = None) -> int:
         bars.commit()
 
     integrity["steps"]["klines"] = {"symbols": len(listed), **download(jobs, args.workers, save_bars, "klines")}
+
+    # 1b. days missing inside a symbol's range (some monthly files are truncated, e.g. 2022-02 ends on the
+    # 25th for ~48 perpetuals) from the daily files; a day without a daily file stays missing
+    have_days: dict[str, set[str]] = {}
+    for sym, day in bars.execute("SELECT symbol, day FROM daily_bars"):
+        have_days.setdefault(sym, set()).add(day)
+    jobs = {}
+    for sym, days_ in have_days.items():
+        lo, hi = date.fromisoformat(min(days_)), date.fromisoformat(max(days_))
+        for i in range((hi - lo).days + 1):
+            day = (lo + timedelta(days=i)).isoformat()
+            if day not in days_:
+                jobs[daily_kline_url(sym, date.fromisoformat(day))] = (sym, day)
+
+    def save_daily_bar(key, body):
+        rows = parse_klines_1d(body, key[0])
+        bars.executemany("INSERT OR REPLACE INTO daily_bars VALUES (?, ?, ?, ?)", rows)
+        bars.execute("INSERT OR REPLACE INTO files VALUES ('klines_daily', ?, ?, ?, ?)",
+                     (key[0], key[1], hashlib.sha256(body).hexdigest(), len(rows)))
+        bars.commit()
+
+    integrity["steps"]["kline_gaps"] = {"days": len(jobs),
+                                        **download(jobs, args.workers, save_daily_bar, "kline gaps")}
 
     # 2. the holdout perpetual index
     volume: dict[str, dict[str, float]] = {}

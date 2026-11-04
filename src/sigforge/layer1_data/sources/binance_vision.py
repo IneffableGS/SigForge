@@ -85,6 +85,11 @@ def monthly_file_url(kind: str, symbol: str, month: str) -> str:
     raise ValueError(f"unknown monthly kind {kind!r}")
 
 
+def daily_kline_url(symbol: str, day: date) -> str:
+    """Daily 1d-bar file; fills days missing from a truncated monthly file (2022-02 / 2022-04 for ~48 perpetuals)."""
+    return f"{BASE_URL}/klines/{symbol}/1d/{symbol}-1d-{day.isoformat()}.zip"
+
+
 def parse_klines_1d(zip_bytes: bytes, symbol: str) -> list[tuple]:
     """``(symbol, day, close, quote_volume)`` per 1d bar; files before 2022 have no header row."""
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:

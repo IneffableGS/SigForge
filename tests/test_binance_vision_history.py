@@ -5,8 +5,10 @@ from __future__ import annotations
 
 import io
 import zipfile
+from datetime import date
 
 from sigforge.layer1_data.sources.binance_vision import (
+    daily_kline_url,
     list_vision_symbols,
     monthly_file_url,
     parse_funding_rates,
@@ -30,6 +32,12 @@ def test_monthly_urls():
         "https://data.binance.vision/data/futures/um/monthly/klines/BTCUSDT/1d/BTCUSDT-1d-2020-09.zip"
     assert monthly_file_url("fundingRate", "ADAUSDT", "2021-01") == \
         "https://data.binance.vision/data/futures/um/monthly/fundingRate/ADAUSDT/ADAUSDT-fundingRate-2021-01.zip"
+
+
+def test_daily_kline_url_fills_gaps_of_truncated_monthly_files():
+    # e.g. the 2022-02 monthly 1d files of ~48 perpetuals end on 2022-02-25
+    assert daily_kline_url("SOLUSDT", date(2022, 2, 26)) == \
+        "https://data.binance.vision/data/futures/um/daily/klines/SOLUSDT/1d/SOLUSDT-1d-2022-02-26.zip"
 
 
 def test_klines_with_and_without_header_give_the_same_rows():
