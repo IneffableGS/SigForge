@@ -1,0 +1,14 @@
+{
+  "batch_id": "DISCOVERY-B5-1104",
+  "declared_at": "2026-11-04",
+  "note": "Exploratory screen to choose the derivative-metric candidates of two-stage batch 2 (owner 2026-11-04: execute the recommended plan). Weekly rebalance and a one-week metric window, to keep turnover low (the daily and 4h versions in DISCOVERY-VISION-1103 lost to costs). Reads only data already used by DISCOVERY-B2-1103 (v2 symbols, Data Vision metrics from 2025-10-27; the period starts a week later so the first window is complete). Declared before the run.",
+  "selection_rule": "A candidate joins the holdout batch only if net_turnover_scaled_bps > 0 and scaled_net_boot_lo_bps > 0. Candidates that fail are not tested on the holdout.",
+  "discovery_end": "2026-10-25T00:00:00+00:00",
+  "vision_period": ["2025-11-03T00:00:00+00:00", "2026-10-24T00:00:00+00:00"],
+  "cost_bps_round_trip": 17.0,
+  "candidates": [
+    {"factor": "vis_taker_ratio", "source": "vision", "universe": "v2", "direction": "short", "rebalance_every": 7, "window_hours": 168, "rationale": "fade a week of aggressive buying (following it lost at 1d and 4h in DISCOVERY-VISION-1103)"},
+    {"factor": "vis_oi_change", "source": "vision", "universe": "v2", "direction": "long", "rebalance_every": 7, "window_hours": 168, "rationale": "a week of new open interest = capital entering the coin (1d gross was +10.8 bps/day but turnover 0.70)"},
+    {"factor": "vis_global_account_ratio", "source": "vision", "universe": "v2", "direction": "short", "rebalance_every": 7, "window_hours": 168, "rationale": "fade crowded retail accounts, held a week (contrarian retail positioning)"}
+  ]
+}

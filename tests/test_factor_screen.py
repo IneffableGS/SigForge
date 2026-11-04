@@ -213,3 +213,20 @@ def test_runner_screens_an_index_panel_and_records_the_trial(tmp_path):
     assert exploration_summary(tmp_path / "research" / "discovery" / "exploration_ledger.jsonl")["tests_conducted"] == 1
     report = _json.loads((tmp_path / "research" / "factor_screen_discovery-test.json").read_text(encoding="utf-8"))
     assert report["results"][0]["status"] == "OK" and report["results"][0]["n_periods"] == 40
+
+
+# 2026-11-04: weekly derivative screens read a week of metrics (two-stage batch 2 discovery).
+
+def test_vision_candidates_may_declare_the_signal_window(tmp_path):
+    from sigforge.layer7_evolution.research.factor_screen import load_screen_spec
+
+    cand = {"factor": "vis_taker_ratio", "source": "vision", "universe": "v2", "direction": "short",
+            "rebalance_every": 7, "window_hours": 168, "rationale": "fade a week of aggressive buying"}
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps({"batch_id": "B", "candidates": [cand]}), encoding="utf-8")
+    assert load_screen_spec(path)["candidates"][0]["window_hours"] == 168
+    for bad in ({"window_hours": 0}, {"window_hours": 2.5},
+                {"window_hours": 168, "source": "pit_price", "universe": "pit_top20", "factor": "vol_28d"}):
+        path.write_text(json.dumps({"batch_id": "B", "candidates": [{**cand, **bad}]}), encoding="utf-8")
+        with pytest.raises(ValueError):
+            load_screen_spec(path)

@@ -22,11 +22,14 @@
     {"unit_id": "RC-01-FALSIFICATION", "evaluated": "2026-09-24", "cells": 2, "verdict": "FALSIFIED", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "pre-registered falsification spike on zscore_24 / zscore_48"},
     {"unit_id": "H03-SOL-1H-V1", "evaluated": "2026-10 (first-run directory dated 2026-10-05)", "cells": 2, "verdict": "FAIL (long and short CI below 0)", "evidence_ref": "docs/research/H03-SOL-1H-V1/first-run/directional_claim", "count_basis": "long and short directional claim measurements"},
     {"unit_id": "HO-FUNDING-7D", "evaluated": "2026-11-04", "cells": 1, "verdict": "FAIL (holdout stage: net CI low -6.0 bps/day, annualized Sharpe 0.62)", "evidence_ref": "docs/research/2026-11-04-holdout-batch-1-result.md", "count_basis": "two-stage evaluation: the holdout stage is the unit's evaluation; a FAIL ends it"}
+,
+    {"unit_id": "HO-TAKER-4H", "evaluated": "2026-11-04", "cells": 1, "verdict": "FAIL (holdout stage: net -20.7 bps per 4h period, CI [-22.7, -18.6], annualized Sharpe -8.5)", "evidence_ref": "docs/research/2026-11-04-holdout-batch-2-result.md", "count_basis": "replica of H-TAKER-4H on unused history; H-TAKER-4H itself was then withdrawn and is not counted again"}
   ],
   "not_counted": [
     {"unit_id": "H-XREV-4H", "reason": "withdrawn before evaluation (docs/research/2026-11-04-unit-amendment-sequential-evaluation.md)"},
     {"unit_id": "H-OFLOW-1H", "reason": "withdrawn before evaluation (same record)"},
-    {"unit_id": "H-TAKER-4H / H-OICONF-4H / H-FUND-4H / H-HLPOS-24H", "reason": "in evaluation; each adds one entry at its final verdict"},
+    {"unit_id": "H-OICONF-4H / H-FUND-4H / H-HLPOS-24H", "reason": "in evaluation; each adds one entry at its final verdict"},
+    {"unit_id": "H-TAKER-4H", "reason": "forward evaluation withdrawn 2026-11-04 after its holdout replica HO-TAKER-4H failed (counted as HO-TAKER-4H)"},
     {"unit_id": "H-BBO-CD-BTCUSDT-H6", "reason": "admission and preregistration only; no evaluation recorded"},
     {"unit_id": "MICROSTRUCTURE-ALPHA", "reason": "preparation only, no result computation (docs/research/2026-09-11-microstructure-alpha-preregistration.md)"},
     {"unit_id": "BM-EDGE-ROUNDTRIP-1 / BM-EDGE-FUTURES-ROUNDTRIP-1", "reason": "measurement-only qualification, not an alpha hypothesis"}

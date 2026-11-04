@@ -293,5 +293,8 @@ def load_screen_spec(path: str | Path) -> dict[str, Any]:
             raise ValueError(f"weighting must be one of {WEIGHTINGS}: {c}")
         if weighting == WEIGHTING_INVERSE_VOL and c["source"] != "pit_price":
             raise ValueError(f"inverse_vol weighting uses the pit_price vol_28d panel: {c}")
+        if "window_hours" in c and (c["source"] != "vision" or not isinstance(c["window_hours"], int)
+                                    or isinstance(c["window_hours"], bool) or c["window_hours"] < 1):
+            raise ValueError(f"window_hours is a positive integer for vision candidates only: {c}")
     spec["spec_sha256"] = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
     return spec

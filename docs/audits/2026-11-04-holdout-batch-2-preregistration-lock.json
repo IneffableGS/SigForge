@@ -1,0 +1,53 @@
+{
+  "preregistration": "HOLDOUT-B2",
+  "units": [
+    "HO-TAKER-4H"
+  ],
+  "replicates": "H-TAKER-4H (docs/audits/2026-11-04-unit-amendment-lock.json)",
+  "evaluation": "two-stage, holdout stage once (two_stage_evaluation.evaluate_holdout_stage)",
+  "holdout_decision_days": [
+    [
+      "2020-01-02",
+      "2023-05-31"
+    ],
+    [
+      "2023-08-03",
+      "2025-09-30"
+    ]
+  ],
+  "families": [
+    "derivative_metrics",
+    "orderflow"
+  ],
+  "period_hours": 4,
+  "block_size": 6,
+  "n_boot": 2000,
+  "seed": 0,
+  "min_coverage": 0.8,
+  "cost": "2 x PRODUCTION_CONSERVATIVE_TCA_BPS x turnover per period",
+  "data_fingerprint": "0ebbde2ea282fc389fd13eeda04136477e0f937a474293fbe6cc7d7f041d03b8",
+  "on_fail": "withdraw H-TAKER-4H's forward evaluation by a new amendment record and lock",
+  "authorization": [
+    "owner 2026-11-04: 第 1 到 3 项全部都按你的建议去执行",
+    "CHG-2026-11-015"
+  ],
+  "hash_rule": "sha256 of the file bytes with CRLF normalized to LF",
+  "files": {
+    "docs/research/2026-11-04-holdout-batch-2-preregistration.md": "c8ef2edf71736a06276735cf952c9d07e33dba2b13622a6bfaf6e7507a891d95",
+    "src/sigforge/layer7_evolution/research/holdout_taker_4h.py": "8b81d96dce1e332d97215aacd7eeeb0e1d2691a574233c8d1115e2fc9d05d999",
+    "src/sigforge/layer7_evolution/research/two_stage_evaluation.py": "6670bc0b91efe5010aab21eb2763ddb100e04cae8dfc4d1a0c5bb71065492d6e",
+    "src/sigforge/layer7_evolution/research/period_invariant_gate.py": "b27421b796826800e1f82c84867b6ac0c470195756f678e70f3f0d4f9e1adb84",
+    "src/sigforge/layer7_evolution/research/sequential_evaluation.py": "176ea77a56d85785faab3a083235e08846e17c63c9588d52169f93815659566a",
+    "src/sigforge/layer7_evolution/research/mean_reversion_cost_sensitivity.py": "add19fff5db6118f976bba22a8494343995dedf1215a73a3a1d1d90aed4e11df",
+    "src/sigforge/layer7_evolution/research/h_newinfo.py": "ce3e7c48a10c99cc35ffe5db3870b6be8e5b1cb6d12690e15656bcec2ec3f495",
+    "src/sigforge/layer7_evolution/research/data_usage.py": "f5494cd886dbd0ab100d8e7018194e8c11748c5822a37e7616d4db6bf4a9442c",
+    "src/sigforge/layer7_evolution/alpha/measure.py": "19758f7c407dda0b2f2327f4e5a4ab92443decd27545d14129b7f65f414c1b21",
+    "src/sigforge/layer7_evolution/alpha/policy.py": "50eb1a659aab20f76fdbabca64b00afdc90d46fd400a54b42ed659c83fc12697",
+    "src/sigforge/layer1_data/sources/binance_vision.py": "c7b77c4796f01ae986f04a1abe5df414aba0dcae124021924020297d941149a6",
+    "src/sigforge/contracts/production_costs.py": "d5ea26f1505a6c1825fb33c4bfca416d98a59600394b66b2bf7b0fe5c2352a1f",
+    "src/sigforge/contracts/risk_metrics.py": "0bb7395ce1297a28b2180e3f99d413e4937f5f59291b8ee8a887fd5fb60a7a28",
+    "scripts/research/holdout_backfill.py": "2675e03ace27aaa2a91e7d2ab90d9d25d7f6ca231f0888969fbbce1a42f476cd",
+    "scripts/research/holdout_b2_backfill.py": "3a4f3431b4ae9bfbfce0d0a365e368865573093297f24751b1372563cb33b0f5",
+    "scripts/research/holdout_b2_stage_run.py": "d5a8fed7c4de5a0c4dac2a566fcf93bf15a381470caa1e3a19043987b48b61de"
+  }
+}
