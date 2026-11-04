@@ -16,6 +16,25 @@ _ORDER_CALL_PATTERNS = (
     r"\.execute_intent\s*\(",
 )
 _ALLOWED_PREFIX = ("src/sigforge/layer5_execution",)
+# Owner-approved, time-boxed exceptions: file -> signed scope (approved_by, expires_at). The file
+# may call the order API only while its scope is approved and unexpired; an expired or missing
+# scope blocks again. EXPERIMENTAL-LIVE-2026-11-04: the H-LOWVOL-1W experimental trader (owner
+# 2026-11-04: option A, and "安全边界检查选甲").
+_SCOPED_EXCEPTIONS = {
+    "src/sigforge/application/experimental_live.py": "docs/governance/2026-11-04-experimental-live-exception.json",
+}
+
+
+def _scope_active(root, scope_rel: str) -> bool:
+    import json
+    from datetime import datetime, timezone
+
+    try:
+        raw = json.loads((root / scope_rel).read_text(encoding="utf-8"))
+        expires = datetime.fromisoformat(str(raw["expires_at"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return bool(str(raw.get("approved_by", "")).strip()) and datetime.now(timezone.utc) < expires
 
 
 def _find_key(doc: object, key: str) -> object | None:
@@ -40,6 +59,8 @@ class SecurityBoundaryCheck:
         for f in src_root.rglob("*.py"):
             rel = f.relative_to(ctx.root).as_posix()
             if rel.startswith(_ALLOWED_PREFIX):
+                continue
+            if rel in _SCOPED_EXCEPTIONS and _scope_active(ctx.root, _SCOPED_EXCEPTIONS[rel]):
                 continue
             text = f.read_text(encoding="utf-8", errors="replace")
             for pattern in _ORDER_CALL_PATTERNS:

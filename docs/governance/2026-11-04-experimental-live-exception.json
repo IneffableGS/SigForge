@@ -1,0 +1,27 @@
+{
+  "exception_id": "EXPERIMENTAL-LIVE-2026-11-04",
+  "approved_by": "IneffableGS",
+  "approved_at": "2026-11-04T15:30:00+00:00",
+  "expires_at": "2026-12-04T23:59:59+00:00",
+  "owner_words": [
+    "第 3 项选 A、B、C，B 的上限是100美元",
+    "B 条款有些许改动。总额改为不超过120 USDT；市场改为合约，可以做多和做空（优先考虑做空），可以加杠杆（可以是高倍杠杆，但杠杆倍数需要严格分析得出）",
+    "授权批准按上述范围开设实验性授权通道（做 B，以及模拟环境版的 A）",
+    "B 按以上参数执行",
+    "我同意甲方案，但是不用开个子账号，用当前账号即可"
+  ],
+  "environments": ["demo", "mainnet"],
+  "rule": "H-LOWVOL-1W",
+  "venue": "binance_usdm",
+  "equity_usdt": 120.0,
+  "gross_cap_usdt": 240.0,
+  "per_symbol_cap_usdt": 100.0,
+  "symbol_leverage": 3,
+  "margin_type": "ISOLATED",
+  "excluded_symbols": ["BTCUSDT"],
+  "cumulative_stop_usdt": 30.0,
+  "plan_ttl_minutes": 120,
+  "client_order_prefix": "sfx",
+  "mainnet_requires_owner_approval_per_rebalance": true,
+  "bypasses": "the production chain and POST /trade (CLAUDE.md: real orders only via POST /trade); owner exception, option A of 2026-11-04"
+}
