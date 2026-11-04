@@ -17,6 +17,7 @@ from sigforge.layer7_evolution.research.holdout_units import (
     HOLDOUT_UNITS,
     build_holdout_periods,
     data_windows,
+    holdout_coverage,
     holdout_universe,
     unused_check,
 )
@@ -113,3 +114,23 @@ def test_used_windows_or_symbols_are_refused():
     edge = replace(TAKER, segments=((date(2023, 8, 2), date(2023, 9, 1)),))
     assert data_windows(edge)[0][0] < date(2023, 8, 2)
     assert "H-OFLOW-CHD" in {h["id"] for h in unused_check(edge, ["ADAUSDT"])}
+
+
+def test_download_plan_covers_exactly_what_the_units_read():
+    from sigforge.layer7_evolution.research.holdout_units import required_funding_months, required_metrics_days
+
+    index = {"2022-01": ("AAAUSDT", "BBBUSDT"), "2022-02": ("BBBUSDT", "CCCUSDT")}
+    taker = replace(TAKER, segments=((date(2022, 1, 31), date(2022, 2, 1)),))
+    assert required_metrics_days(taker, index) == {("AAAUSDT", date(2022, 1, 30)), ("BBBUSDT", date(2022, 1, 30)),
+                                                   ("BBBUSDT", date(2022, 1, 31)), ("CCCUSDT", date(2022, 1, 31))}
+    assert required_funding_months(taker, index) == set()  # the taker signal reads no funding
+    funding = replace(next(u for u in HOLDOUT_UNITS if u.unit_id == "HO-FUNDING-7D"),
+                      segments=((date(2022, 2, 1), date(2022, 2, 3)),), excluded_symbols=("CCCUSDT",))
+    assert required_funding_months(funding, index) == {("BBBUSDT", "2022-01"), ("BBBUSDT", "2022-02")}
+    assert required_metrics_days(funding, index) == set()
+
+
+def test_coverage_counts_scorable_days_without_computing_returns(dbs):
+    assert holdout_coverage(_unit(), index_months=INDEX, **dbs) == {"decision_days": 47, "scorable_days": 47}
+    longer = replace(TAKER, segments=((date(2022, 2, 20), date(2022, 3, 9)),))  # bars end 2022-02-28
+    assert holdout_coverage(longer, index_months=INDEX, **dbs) == {"decision_days": 18, "scorable_days": 9}

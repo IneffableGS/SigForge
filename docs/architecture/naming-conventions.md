@@ -108,6 +108,11 @@
 | 按实际换手计成本 | `measure.leg_turnover` / `measure.factor_long_short_periods`；每期成本 `2 × PRODUCTION_CONSERVATIVE_TCA_BPS × 换手` | "全换手成本"（`factor_long_short_returns` 的口径，冻结单元使用） |
 | 单元修订评估 | `layer7_evolution/research/amended_units.py`（`AMENDMENT_ID = "UNIT-AMENDMENT-2026-11-04"`），`scripts/research/amended_units_evaluate.py`；撤回状态 `WITHDRAWN`（`single_evaluation.STATE_WITHDRAWN`） | — |
 | 周期无关研究门槛 | `layer7_evolution/research/period_invariant_gate.py`，`evaluate_period_invariant_gate`；条件键 `n_ge_50` / `net_ci_low_gt_0` / `net_mean_gt_0_at_2x_cost` / `holm` / `sharpe_annualized_gt_1_5`（HG-GATE-1103；只用于该决定之后新预注册的单元） | "Research Gate"（这是旧预注册里"每期 CI 下限 ≥ 22 bps"的名称，两者不得混用） |
+| 两段式评估（历史留出 + 前瞻确认） | `layer7_evolution/research/two_stage_evaluation.py`（`evaluate_holdout_stage` / `evaluate_forward_stage` / `combined_z`）；第 1 段结论 `ADVANCE` / `FAIL` / `EVIDENCE MISSING`，第 2 段结论 `CONTINUE` / `PASS` / `FAIL` / `EVIDENCE MISSING`；第 2 段条件键 `n_ge_50` / `combined_z_ge_critical` / `forward_z_gt_0` / `forward_sharpe_ge_half_holdout` / `forward_net_mean_gt_0_at_2x_cost`（CHG-2026-11-015） | 把第 1 段的 `ADVANCE` 称为 PASS 或"研究门槛通过" |
+| 数据使用登记 | `docs/registries/data_usage.json`，`layer7_evolution/research/data_usage.py`（`load_data_usage` / `holdout_conflicts`）；数据族 `price` / `funding` / `derivative_metrics` / `orderflow` / `liquidations` / `hyperliquid_positioning`；判断历史区间"未被使用"的唯一依据 | "干净数据"（口头判断，不以登记为准） |
+| 留出单元（第一批） | `layer7_evolution/research/holdout_units.py`（`HOLDOUT_UNITS`，检验族 `FAMILY_ID = "HOLDOUT-B1"`，单元 `HO-TAKER-1D` 主动买卖比日度、`HO-FUNDING-7D` 七日资金费率逆向），数据 `scripts/research/holdout_backfill.py`，执行器 `scripts/research/holdout_stage_run.py`，结果 `data/research/two_stage/HOLDOUT-B1/holdout.json` | — |
+| 留出永续指数 | `data/research/holdout/index_history.json`（`contract = "holdout_perp_index20_v1"`：加密 20 规则用在 USDT-M 永续成交额上，含已下架 / 改名合约；只用于留出检验） | 当作生产的加密 20 合同 `binance_index20_v1` |
+| 探索组合构造 | `factor_screen.long_short_periods` / `factor_screen.scored_timestamps`（探索筛选与留出单元共用：至少 5 个币、退化日不计、可隔 n 期调仓）；冻结单元继续用 `measure.factor_long_short_periods` | — |
 
 `市场数据总览` 的五个分区（行情、指标/因子、新闻/事件、资金流、大额资金行为）是**数据类别**，不是架构层，不得编号为 L1–L5。
 

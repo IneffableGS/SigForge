@@ -99,7 +99,7 @@ def _centered_ranks(values: list[float]) -> list[float]:
     return [r - mean for r in ranks]
 
 
-def _scored_timestamps(factors: Panel, forwards: Panel, *, baselines: Mapping[str, Panel],
+def scored_timestamps(factors: Panel, forwards: Panel, *, baselines: Mapping[str, Panel],
                        risk: Panel | None) -> tuple[list[tuple[str, list[str]]], int]:
     """(ts, symbols) of every scored timestamp, and the number of degenerate ones.
 
@@ -149,7 +149,7 @@ def long_short_periods(
     if weighting == WEIGHTING_INVERSE_VOL and risk is None:
         raise ValueError("inverse_vol weighting needs a risk panel")
     sign = -1.0 if direction == "short" else 1.0
-    scored, degenerate = _scored_timestamps(factors, forwards, baselines=dict(baselines or {}), risk=risk)
+    scored, degenerate = scored_timestamps(factors, forwards, baselines=dict(baselines or {}), risk=risk)
     rows: list[tuple[str, float, float]] = []
     prev: tuple[dict[str, float], dict[str, float]] | None = None
     for ts, syms in scored:
@@ -200,7 +200,7 @@ def screen_factor(
                                           baselines=baselines)
     ics: list[float] = []
     incremental: list[float] = []
-    for ts, syms in _scored_timestamps(factors, forwards, baselines=baselines, risk=risk)[0]:
+    for ts, syms in scored_timestamps(factors, forwards, baselines=baselines, risk=risk)[0]:
         x = [factors[ts][s] for s in syms]
         y = [forwards[ts][s] for s in syms]
         ic = spearman(x, y)
