@@ -29,6 +29,7 @@ import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import date, timedelta
+from pathlib import Path
 
 from sigforge.layer0_universe.pit_membership import eligible_symbol
 
@@ -136,18 +137,99 @@ def build_index_history(
     return out
 
 
-def index_payload(history: Sequence[IndexMonth], rule: IndexRule) -> dict:
-    return {"rule": asdict(rule),
+def index_payload(history: Sequence[IndexMonth], rule: IndexRule,
+                  perp_symbols: Mapping[str, str] | None = None) -> dict:
+    return {"rule": asdict(rule), "perp_symbols": dict(sorted((perp_symbols or {}).items())),
             "months": [{"month": m.month, "members": list(m.members), "core": list(m.core), "watch": list(m.watch),
                         "collection": list(m.collection), "ranks": dict(sorted(m.ranks.items())),
                         "flags": list(m.flags)} for m in history]}
 
 
-def index_fingerprint(history: Sequence[IndexMonth], rule: IndexRule) -> str:
-    body = json.dumps(index_payload(history, rule), sort_keys=True, separators=(",", ":"))
+def index_fingerprint(history: Sequence[IndexMonth], rule: IndexRule,
+                      perp_symbols: Mapping[str, str] | None = None) -> str:
+    body = json.dumps(index_payload(history, rule, perp_symbols), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 def to_pair(symbol: str) -> str:
     """``BTCUSDT`` -> ``BTC/USDT`` (the ccxt form used by research panels and the UI)."""
     return f"{symbol[:-4]}/USDT" if symbol.endswith("USDT") else symbol
+
+
+# -- contract file ---------------------------------------------------------------------------
+
+CONTRACT_NAME = "binance_index20_v1"
+CONTRACT_RELPATH = "universe/binance_index20_v1.json"  # under the data directory
+_PERP_MULTIPLIERS = ("1000000", "10000", "1000", "1M")
+
+
+class IndexContractError(ValueError):
+    """The index contract is missing, inconsistent or has no month in force."""
+
+
+@dataclass(frozen=True)
+class IndexContract:
+    rule: IndexRule
+    months: dict[str, IndexMonth]
+    fingerprint: str
+    generated_at: str
+    sources: dict = field(default_factory=dict)
+    limitations: tuple[str, ...] = ()
+    perp_symbols: dict = field(default_factory=dict)  # spot symbol -> USDT-M perpetual symbol
+
+    def perp_symbol(self, spot_symbol: str) -> str:
+        return self.perp_symbols.get(spot_symbol, spot_symbol)
+
+    @property
+    def latest(self) -> IndexMonth:
+        return self.months[max(self.months)]
+
+
+def perp_spot_symbol(perp_symbol: str) -> str:
+    """USDT-M perpetual symbol -> spot symbol (``1000PEPEUSDT`` -> ``PEPEUSDT``)."""
+    for prefix in _PERP_MULTIPLIERS:
+        if perp_symbol.startswith(prefix) and len(perp_symbol) > len(prefix) + 4 and \
+                not perp_symbol[len(prefix)].isdigit():
+            return perp_symbol[len(prefix):]
+    return perp_symbol
+
+
+def write_index_contract(path, history: Sequence[IndexMonth], rule: IndexRule, *, generated_at: str,
+                         sources: Mapping, limitations: Sequence[str] = (),
+                         perp_symbols: Mapping[str, str] | None = None) -> dict:
+    body = {"contract": CONTRACT_NAME, **index_payload(history, rule, perp_symbols),
+            "fingerprint": index_fingerprint(history, rule, perp_symbols), "generated_at": generated_at,
+            "sources": dict(sources), "limitations": list(limitations)}
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(body, indent=2, ensure_ascii=False), encoding="utf-8")
+    return body
+
+
+def load_index_contract(path) -> IndexContract:
+    """Read and verify the contract (the fingerprint is recomputed, never trusted)."""
+    try:
+        body = json.loads(Path(path).read_text(encoding="utf-8"))
+        rule = IndexRule(**body["rule"])
+        perps = {str(k): str(v) for k, v in (body.get("perp_symbols") or {}).items()}
+        history = [IndexMonth(month=m["month"], members=tuple(m["members"]), core=tuple(m["core"]),
+                              watch=tuple(m["watch"]), collection=tuple(m["collection"]),
+                              ranks={k: int(v) for k, v in m["ranks"].items()}, flags=tuple(m["flags"]))
+                   for m in body["months"]]
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise IndexContractError(f"index contract unreadable: {path}: {exc}") from exc
+    if not history:
+        raise IndexContractError("index contract has no months")
+    if index_fingerprint(history, rule, perps) != body.get("fingerprint"):
+        raise IndexContractError("index contract fingerprint mismatch")
+    return IndexContract(rule=rule, months={m.month: m for m in history}, fingerprint=body["fingerprint"],
+                         generated_at=str(body.get("generated_at", "")), sources=dict(body.get("sources") or {}),
+                         limitations=tuple(body.get("limitations") or ()), perp_symbols=perps)
+
+
+def month_view(contract: IndexContract, at) -> IndexMonth:
+    """Membership in force at ``at`` (a UTC datetime); raises when that month is not in the contract."""
+    month = at.strftime("%Y-%m")
+    if month not in contract.months:
+        raise IndexContractError(f"index contract has no month {month} (latest {max(contract.months)})")
+    return contract.months[month]
