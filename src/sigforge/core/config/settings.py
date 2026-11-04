@@ -787,10 +787,12 @@ class AnalysisTraceSettings(BaseModel):
 
 
 class ResearchTrustSettings(BaseModel):
-    """Phase 5 Research Trust flags -- all default OFF."""
+    """Research trust switch, default OFF.
+
+    ``walk_forward_spine_v0`` / ``live_comparison_v0`` were removed on 2026-11-04:
+    the modules they gated were deleted in the 2026-10 refactor and the live gate
+    reported "pass" for a flag that verified nothing. Old keys are ignored."""
     research_trust_v0: bool = False
-    walk_forward_spine_v0: bool = False
-    live_comparison_v0: bool = False
 
 
 class OpsSettings(BaseModel):

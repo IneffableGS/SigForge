@@ -438,5 +438,3 @@ observability:
 # --- Phase 5: Research Trust flags (flag-gated, safe defaults were OFF) ---
 research_trust:
   research_trust_v0: true
-  walk_forward_spine_v0: true
-  live_comparison_v0: true

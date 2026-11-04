@@ -25,7 +25,7 @@
 ## 2. 研究验证路径
 
 - 已删除：`sf walk-forward` 命令与 `application/walk_forward.py`（OI-10）。
-- 配置项 `research_trust.walk_forward_spine_v0` 与 `live_comparison_v0` 仍在 `core/config/settings.py` 中，但已经没有实现模块。`config/sigforge.yaml` 把它们设为 `true`，所以 live-gate 对 `walk_forward_spine_v0` 报 pass，**但这个 pass 不对应任何实际验证**（OI-49 记录在案，是否移除这两个开关待定）。
+- 配置项 `research_trust.walk_forward_spine_v0` 与 `live_comparison_v0` 已于 2026-11-04 删除：它们控制的模块在 2026-10 重构中已经删除，live-gate 却对前者报 pass，这个 pass 不对应任何实际验证。旧配置里残留这两个键时会被忽略，不会报错。
 - `walk_forward_passed` 目前的来源：
   - `layer2_forecast/validation.py` 从模型验证报告中读取；
   - `sf admin model-validation`、`model-health-check`、`model-revalidation-status` 的 `--walk-forward-passed` 开关。这是**人工声明**，不是计算结果，不能当作研究证据。

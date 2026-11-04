@@ -389,7 +389,7 @@
 | `factor_lab.graph.lookback_bars` / `lead_lag_max` | 24 / 3 | §4 图因子 | — |
 | `factor_lab.volume_ping.*` | 60 根 1m、阈值 0.3% / 10 BTC | §4 `volume_ping_1h` | — |
 | `analysis.default_profile` | universe_momentum | 因子权重 profile | — |
-| `research_trust.walk_forward_spine_v0` | true | §2.4 | flag |
+| ~~`research_trust.walk_forward_spine_v0`~~ | 已删除（2026-11-04） | §2.4 | 对应模块已在 2026-10 重构中删除，开关只让 live-gate 报 pass |
 
 其他配置目录：`config/pilot/`、`config/research/experiment0/`、`config/small_live/`（Frozen Zone）、`config/soak_demo/`（Frozen Zone）各有一份 `sigforge.yaml` 与 `sigforge_event_shock.yaml`（事件冲击半衰期等）。
 
