@@ -29,7 +29,10 @@ from sigforge.application.strategy_engine.strategy_intent_resolver import (
 )
 from sigforge.contracts.certification_decision import CertificationDecision
 from sigforge.contracts.first_order_candidate import FirstOrderCandidate
-from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+from sigforge.layer7_evolution.alpha.production_contract import (
+    PRODUCTION_EDGE_BUFFER_BPS,
+    PRODUCTION_MIN_EDGE_BPS,
+)
 
 if TYPE_CHECKING:
     from sigforge.application.decision_store import DecisionStore
@@ -139,7 +142,12 @@ def bind_certified_strategy_version(
     if eq is not None:
         if str(getattr(eq, "verdict", "UNKNOWN")) != "PASS":
             return None
-    else:
+    elif str(getattr(certification_decision, "certification_rules_version", "")) == "cert-v2":
+        # Layered certification standard (CHG-2026-11-012): the decision already carries the
+        # statistical verdict; per trade the expected net edge must clear 22 - 17 = 5 bps.
+        if float(candidate.net_edge_bps) < float(PRODUCTION_EDGE_BUFFER_BPS):
+            return None
+    else:  # cert-v1 decisions keep the legacy numbers check
         if float(candidate.ci_low_bps) < float(PRODUCTION_MIN_EDGE_BPS):
             return None
         if float(candidate.net_edge_bps) <= 0.0:
