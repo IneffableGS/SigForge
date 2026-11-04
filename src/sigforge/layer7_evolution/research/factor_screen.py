@@ -217,8 +217,10 @@ def record_screen(card: Mapping[str, Any], ledger_path: str | Path, *, unit_id: 
     return append_exploration(record, ledger_path)
 
 
-SPEC_SOURCES = ("pit_price", "vision")
-SPEC_UNIVERSES = ("pit_top20", "v2")
+SPEC_SOURCES = ("pit_price", "vision", "index_panel")
+SPEC_UNIVERSES = ("pit_top20", "v2", "index20")
+# index_panel: data/research/crypto_index/factor_panel_index20_<panel>.db (CHG-2026-11-013)
+INDEX_PANELS = ("1d", "1w")
 
 
 def load_screen_spec(path: str | Path) -> dict[str, Any]:
@@ -238,6 +240,9 @@ def load_screen_spec(path: str | Path) -> dict[str, Any]:
             raise ValueError(f"unknown source / universe: {c}")
         if not c.get("factor") or not str(c.get("rationale", "")).strip():
             raise ValueError(f"factor and rationale are required: {c}")
+        if (c["source"] == "index_panel") != (c["universe"] == "index20") or (
+                c["source"] == "index_panel" and c.get("panel") not in INDEX_PANELS):
+            raise ValueError(f"index_panel candidates use universe index20 and a panel in {INDEX_PANELS}: {c}")
         if int(c.get("rebalance_every", 1)) < 1:
             raise ValueError(f"rebalance_every must be >= 1: {c}")
         weighting = c.get("weighting", WEIGHTING_EQUAL)

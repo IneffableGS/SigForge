@@ -1,0 +1,16 @@
+{
+  "batch_id": "DISCOVERY-B4-1104",
+  "declared_at": "2026-11-04",
+  "note": "First screen on the crypto 20 index panels (symbol standard CHG-2026-11-013, factor priority 1). Declared before the run. Exploratory only: a result here can at most justify a prospective preregistration with a power analysis. Same three slow signals on the weekly-holding panel and on the daily-holding panel (rebalanced daily, cost by the turnover actually traded). Size and illiquidity are proxies inside the 20 most liquid pairs, where the published small-coin premia are expected to be weak.",
+  "discovery_end": "2026-11-03T00:00:00+00:00",
+  "index_period": ["2023-01-01T00:00:00+00:00", "2026-11-03T00:00:00+00:00"],
+  "cost_bps_round_trip": 17.0,
+  "candidates": [
+    {"factor": "size_qv90", "source": "index_panel", "universe": "index20", "panel": "1w", "direction": "short", "rebalance_every": 1, "rationale": "size: hold the pairs with the smallest 90-day median quote volume, weekly (crypto size factor, Liu, Tsyvinski & Wu 2022)"},
+    {"factor": "amihud_28d", "source": "index_panel", "universe": "index20", "panel": "1w", "direction": "long", "rebalance_every": 1, "rationale": "illiquidity premium: hold the least liquid pairs by Amihud ratio, weekly (Amihud 2002)"},
+    {"factor": "ret_28d", "source": "index_panel", "universe": "index20", "panel": "1w", "direction": "long", "rebalance_every": 1, "rationale": "four-week cross-sectional momentum, weekly (crypto momentum factor, Liu, Tsyvinski & Wu 2022)"},
+    {"factor": "size_qv90", "source": "index_panel", "universe": "index20", "panel": "1d", "direction": "short", "rebalance_every": 1, "rationale": "same size signal held one day, rebalanced daily; slow signal, so turnover should stay low"},
+    {"factor": "amihud_28d", "source": "index_panel", "universe": "index20", "panel": "1d", "direction": "long", "rebalance_every": 1, "rationale": "same illiquidity signal held one day, rebalanced daily"},
+    {"factor": "ret_28d", "source": "index_panel", "universe": "index20", "panel": "1d", "direction": "long", "rebalance_every": 1, "rationale": "same momentum signal held one day, rebalanced daily"}
+  ]
+}

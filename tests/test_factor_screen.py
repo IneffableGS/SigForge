@@ -152,3 +152,64 @@ def test_screen_spec_rejects_an_unknown_weighting(tmp_path: Path) -> None:
         path.write_text(json.dumps({"batch_id": "B", "candidates": [{**cand, **bad}]}), encoding="utf-8")
         with pytest.raises(ValueError):
             load_screen_spec(path)
+
+
+# 2026-11-04: the first screen on the crypto 20 index panels (CHG-2026-11-013).
+
+def _index_spec(tmp_path, **override):
+    import json as _json
+
+    cand = {"factor": "size_qv90", "source": "index_panel", "universe": "index20", "panel": "1w",
+            "direction": "short", "rebalance_every": 1, "rationale": "size: hold the smallest"}
+    cand.update(override)
+    spec = {"batch_id": "DISCOVERY-TEST", "declared_at": "2026-11-04", "discovery_end": "2027-01-01T00:00:00+00:00",
+            "index_period": ["2026-01-01T00:00:00+00:00", "2026-12-31T00:00:00+00:00"],
+            "cost_bps_round_trip": 17.0, "candidates": [cand]}
+    path = tmp_path / "spec.json"
+    path.write_text(_json.dumps(spec), encoding="utf-8")
+    return path
+
+
+def test_index_panel_specs_need_the_index_universe_and_a_panel(tmp_path):
+    from sigforge.layer7_evolution.research.factor_screen import load_screen_spec
+
+    assert load_screen_spec(_index_spec(tmp_path))["candidates"][0]["panel"] == "1w"
+    with pytest.raises(ValueError):
+        load_screen_spec(_index_spec(tmp_path, universe="v2"))
+    with pytest.raises(ValueError):
+        load_screen_spec(_index_spec(tmp_path, panel="4h"))
+
+
+def test_runner_screens_an_index_panel_and_records_the_trial(tmp_path):
+    import importlib.util
+    import json as _json
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path as _Path
+
+    import numpy as np
+
+    from sigforge.layer2_factor.store import FactorPanelStore
+    from sigforge.layer7_evolution.research.exploration_accounting import exploration_summary
+
+    rng = np.random.default_rng(0)
+    db = tmp_path / "research" / "crypto_index" / "factor_panel_index20_1w.db"
+    db.parent.mkdir(parents=True)
+    factor_rows, forward_rows = [], []
+    start = datetime(2026, 1, 5, tzinfo=timezone.utc)
+    for k in range(40):
+        ts = (start + timedelta(days=7 * k)).isoformat()
+        for i in range(8):
+            sym = f"S{i}/USDT"
+            for fid in ("size_qv90", "ret_1d", "vol_28d"):
+                factor_rows.append((ts, "binance", sym, fid, float(rng.normal()), "slow"))
+            forward_rows.append((ts, "binance", sym, "1w", float(rng.normal(0, 0.05))))
+    FactorPanelStore(db).upsert_many(factor_rows=factor_rows, forward_rows=forward_rows)
+
+    root = _Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("factor_screen_run", root / "scripts/research/factor_screen_run.py")
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    assert runner.main(["--spec", str(_index_spec(tmp_path)), "--data-dir", str(tmp_path)]) == 0
+    assert exploration_summary(tmp_path / "research" / "discovery" / "exploration_ledger.jsonl")["tests_conducted"] == 1
+    report = _json.loads((tmp_path / "research" / "factor_screen_discovery-test.json").read_text(encoding="utf-8"))
+    assert report["results"][0]["status"] == "OK" and report["results"][0]["n_periods"] == 40

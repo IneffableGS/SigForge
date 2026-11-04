@@ -7,7 +7,9 @@ ledger total plus this batch. Sources:
 - ``pit_price``: daily price factors (``layer2_factor.pit_price_panel``) on the research
   point-in-time universe (``data/research/pit_universe/``, built by
   ``pit_universe_survivorship.py``) or on the static v2 list (``panels_v2/ohlcv_v2.db``);
-- ``vision``: Data Vision derivative factors on the v2 1d panel (v2 symbols only).
+- ``vision``: Data Vision derivative factors on the v2 1d panel (v2 symbols only);
+- ``index_panel``: the crypto 20 index panels (``build_index_panels.py``; ``panel`` 1d =
+  daily holding, 1w = weekly holding), point-in-time index membership (CHG-2026-11-013).
 
 Usage:
     python scripts/research/factor_screen_run.py --spec config/research/discovery/<batch>.json [--data-dir data]
@@ -32,6 +34,8 @@ from sigforge.layer7_evolution.research.factor_screen import (
 
 LEDGER = Path("research") / "discovery" / "exploration_ledger.jsonl"
 BLOCK_1D = 5
+BLOCK_1W = 4  # a month of weekly periods
+INDEX_DIR = Path("research") / "crypto_index"
 
 
 def v2_closes(data: Path) -> dict[str, dict[str, float]]:
@@ -77,6 +81,13 @@ def main(argv: list[str] | None = None) -> int:
                                    timestamps=stamps, window_hours=24, symbols=symbols)
         vision = (vis, fwd, {b: load_panel_factor(db, b, "1d")[0] for b in ("ret_1d", "vol_6d")})
 
+    index_panels: dict[str, tuple[Path, dict]] = {}
+    for panel in sorted({c["panel"] for c in spec["candidates"] if c["source"] == "index_panel"}):
+        db = data / INDEX_DIR / f"factor_panel_index20_{panel}.db"
+        lo, hi = spec["index_period"]
+        _, fwd = load_panel_factor(db, "ret_1d", panel)
+        index_panels[panel] = (db, {ts: v for ts, v in fwd.items() if lo <= ts <= hi and ts < end})
+
     report = {"generated_at": datetime.now(timezone.utc).isoformat(), "governed": False, "batch_id": spec["batch_id"],
               "spec": args.spec, "spec_sha256": spec["spec_sha256"], "number_of_trials": trials, "results": []}
     for c in spec["candidates"]:
@@ -84,12 +95,17 @@ def main(argv: list[str] | None = None) -> int:
             factors, fwd = prices[c["universe"]]
             panel = {ts: v for ts, v in factors[c["factor"]].items() if ts < end}
             baselines = {b: factors[b] for b in ("ret_1d", "vol_28d") if b != c["factor"]}
+        elif c["source"] == "index_panel":
+            db, fwd = index_panels[c["panel"]]
+            panel = {ts: v for ts, v in load_panel_factor(db, c["factor"], c["panel"])[0].items() if ts in fwd}
+            baselines = {b: load_panel_factor(db, b, c["panel"])[0] for b in ("ret_1d", "vol_28d") if b != c["factor"]}
         else:
             vis, fwd, baselines = vision
             panel = vis[c["factor"]]
         weighting = c.get("weighting", "equal")
         risk = factors["vol_28d"] if weighting == "inverse_vol" else None
-        card = screen_factor(panel, fwd, direction=c["direction"], cost_bps=cost, block_size=BLOCK_1D,
+        block = BLOCK_1W if c.get("panel") == "1w" else BLOCK_1D
+        card = screen_factor(panel, fwd, direction=c["direction"], cost_bps=cost, block_size=block,
                              baselines=baselines, number_of_trials=trials,
                              rebalance_every=int(c.get("rebalance_every", 1)), weighting=weighting, risk=risk)
         record_screen(card, ledger, unit_id=spec["batch_id"],
