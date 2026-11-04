@@ -63,15 +63,39 @@ def time_block_bootstrap_mean_ci(
     block size, the block is shrunk adaptively (>= 2 timestamps) so the bootstrap
     keeps variance; only a single timestamp is degenerate.
     """
-    if not trades:
+    mean, means = time_block_bootstrap_means(trades, block_size=block_size, seed=seed, n_boot=n_boot)
+    if mean is None:
         return (None, None, None)
+    if means is None:
+        return (mean, mean, mean)
+    return (
+        float(np.percentile(means, 2.5)),
+        mean,
+        float(np.percentile(means, 97.5)),
+    )
+
+
+def time_block_bootstrap_means(
+    trades: Sequence[PanelTrade],
+    *,
+    block_size: int,
+    seed: int = 0,
+    n_boot: int = 2000,
+) -> tuple[float | None, np.ndarray | None]:
+    """(sample mean, resampled means) of ``time_block_bootstrap_mean_ci``'s bootstrap.
+
+    The resampled means are None for a single timestamp (degenerate); both are None
+    without trades.
+    """
+    if not trades:
+        return (None, None)
     by_ts: dict[int, list[float]] = {}
     for t in trades:
         by_ts.setdefault(t.timestamp, []).append(t.net_bps)
     ts_keys = sorted(by_ts)
     mean = float(np.mean([v for values in by_ts.values() for v in values]))
     if len(ts_keys) < 2:
-        return (mean, mean, mean)
+        return (mean, None)
     block = min(block_size, max(2, len(ts_keys) // 3))
     rng = np.random.default_rng(seed)
     n_blocks = math.ceil(len(ts_keys) / block)
@@ -84,11 +108,7 @@ def time_block_bootstrap_mean_ci(
         chosen = chosen[: len(ts_keys)]
         vals = [v for k in chosen for v in by_ts[k]]
         means[i] = float(np.mean(vals))
-    return (
-        float(np.percentile(means, 2.5)),
-        mean,
-        float(np.percentile(means, 97.5)),
-    )
+    return (mean, means)
 
 
 def run_cost_sensitivity_cell(
