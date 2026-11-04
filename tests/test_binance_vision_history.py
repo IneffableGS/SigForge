@@ -72,3 +72,23 @@ def test_symbol_listing_follows_pagination():
 
     assert list_vision_symbols(get, "data/futures/um/monthly/klines/") == ["AUSDT", "MATICUSDT", "ZRXUSDT"]
     assert seen == ["", "data/futures/um/monthly/klines/MATICUSDT/"]
+
+
+# two-stage batch 2 (HO-TAKER-4H): 4h bars with taker buy volume, spot and USD-M, monthly or daily files
+
+def test_kline_file_urls_for_spot_and_futures_monthly_and_daily():
+    from sigforge.layer1_data.sources.binance_vision import kline_file_url
+
+    assert kline_file_url("spot", "BTCUSDT", "4h", "2020-01") == \
+        "https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/4h/BTCUSDT-4h-2020-01.zip"
+    assert kline_file_url("um", "SOLUSDT", "4h", "2022-02-27") == \
+        "https://data.binance.vision/data/futures/um/daily/klines/SOLUSDT/4h/SOLUSDT-4h-2022-02-27.zip"
+
+
+def test_klines_keep_taker_buy_volume_and_normalize_microsecond_spot_stamps():
+    from sigforge.layer1_data.sources.binance_vision import parse_klines
+
+    ms = "1577836800000,7195.24,7245,7175.46,7225.01,2833.749,1577851199999,20445895.8,32476,1548.865,11176594.4,0\n"
+    us = "1740787200000000,84349.95,85678.11,83824.78,85330.84,5097.797,1740801599999999,4.3e8,779615,2846.31,2.4e8,0\n"
+    assert parse_klines(_zip(HEADER + ms), "BTCUSDT") == [("BTCUSDT", 1577836800000, 7225.01, 2833.749, 1548.865)]
+    assert parse_klines(_zip(us), "BTCUSDT") == [("BTCUSDT", 1740787200000, 85330.84, 5097.797, 2846.31)]

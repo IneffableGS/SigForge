@@ -104,6 +104,34 @@ def parse_klines_1d(zip_bytes: bytes, symbol: str) -> list[tuple]:
     return out
 
 
+def kline_file_url(market: str, symbol: str, interval: str, period: str) -> str:
+    """``market`` "spot" or "um"; ``period`` "YYYY-MM" (monthly file) or "YYYY-MM-DD" (daily file)."""
+    if market not in ("spot", "um"):
+        raise ValueError(f"unknown market {market!r}")
+    base = "https://data.binance.vision/data/" + ("spot" if market == "spot" else "futures/um")
+    freq = "monthly" if len(period) == 7 else "daily"
+    return f"{base}/{freq}/klines/{symbol}/{interval}/{symbol}-{interval}-{period}.zip"
+
+
+def parse_klines(zip_bytes: bytes, symbol: str) -> list[tuple]:
+    """``(symbol, open_time_ms, close, volume, taker_buy_volume)`` per bar (base-asset volumes).
+
+    Spot files from 2025-01-01 stamp bars in microseconds; they are normalized to milliseconds.
+    """
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        with z.open(z.namelist()[0]) as fh:
+            rows = list(csv.reader(io.TextIOWrapper(fh, encoding="utf-8")))
+    out = []
+    for r in rows:
+        if not r or not r[0].strip().isdigit():
+            continue  # header
+        stamp = int(r[0])
+        if stamp >= 10**14:  # microseconds
+            stamp //= 1000
+        out.append((symbol, stamp, float(r[4]), float(r[5]), float(r[9])))
+    return out
+
+
 def parse_funding_rates(zip_bytes: bytes, symbol: str) -> list[tuple]:
     """``(symbol, funding_time_ms, rate)`` per settlement."""
     return [(symbol, int(r["calc_time"]), float(r["last_funding_rate"])) for r in _csv_rows(zip_bytes)
