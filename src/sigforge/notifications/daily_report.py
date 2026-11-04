@@ -58,14 +58,33 @@ def _item(text: str, level: str = "info") -> dict[str, str]:
     return {"text": text, "level": level}
 
 
-def _trading(paper_state: Mapping[str, Any] | None, actions: list[str]) -> list[dict[str, str]]:
+def _paper_book(data: Path, actions: list[str]) -> list[dict[str, str]]:
+    """The H-LOWVOL-1W book on the paper account (``scripts/ops/paper_low_vol.py``)."""
+    status = _read(data / "research" / "paper_low_vol" / "status.json")
+    if status is None:
+        return [_item("低波动模拟组合：未启动")]
+    positions = status.get("positions") or []
+    longs = sum(1 for p in positions if p.get("side") == "long")
+    shorts = sum(1 for p in positions if p.get("side") == "short")
+    pnl = float(status.get("pnl_usdt") or 0.0)
+    items = [_item(f"低波动模拟组合（模拟账户，本金 {status.get('start_equity_usdt', 120):.0f} USDT）："
+                   f"权益 {float(status.get('equity_usdt') or 0):.2f} USDT，累计 {pnl:+.2f}，"
+                   f"多头 {longs} 个、空头 {shorts} 个，上次调仓 {status.get('last_rebalance')}",
+                   "ok" if pnl >= 0 else "warn")]
+    for pos in sorted(positions, key=lambda p: -float(p.get("notional_usdt") or 0))[:6]:
+        side = "多" if pos.get("side") == "long" else "空"
+        items.append(_item(f"{pos.get('symbol')}：{side} {float(pos.get('notional_usdt') or 0):.1f} USDT"))
+    missing = status.get("missing_quotes") or []
+    if missing:
+        actions.append(f"低波动模拟组合有 {len(missing)} 个币缺报价，未能成交：{', '.join(missing)}")
+    return items
+
+
+def _trading(data: Path, paper_state: Mapping[str, Any] | None, actions: list[str]) -> list[dict[str, str]]:
+    items = _paper_book(data, actions)
     if paper_state is None:
-        actions.append("交易服务（本机 8000 端口）无响应，无法读取模拟账户")
-        return [_item("交易服务无响应：模拟账户 无数据", "bad"), _item("实盘：未开通")]
-    orders, fills, positions = (len(paper_state.get(k) or []) for k in ("orders", "fills", "positions"))
-    items = [_item(f"模拟账户：委托 {orders} 笔、成交 {fills} 笔、持仓 {positions} 个", "ok" if positions else "info")]
-    for pos in (paper_state.get("positions") or [])[:10]:
-        items.append(_item(f"持仓 {pos.get('symbol')}：{pos.get('side', '')} {pos.get('quantity', pos.get('qty', ''))}"))
+        actions.append("交易服务（本机 8000 端口）无响应")
+        items.append(_item("交易服务无响应", "bad"))
     items.append(_item("实盘：未开通"))
     return items
 
@@ -132,7 +151,7 @@ def build_report(data_dir: str | Path, *, now: datetime, paper_state: Mapping[st
     now = now.astimezone(timezone.utc)
     local = now.astimezone(BEIJING)
     actions: list[str] = []
-    trading = _trading(paper_state, actions)
+    trading = _trading(data, paper_state, actions)
     research = _research(data, now, actions)
     systems, counts = _systems(data, now, actions)
     critical = paper_state is None or counts is None
