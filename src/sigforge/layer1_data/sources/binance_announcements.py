@@ -163,3 +163,23 @@ def sync(store: AnnouncementStore, bases: Iterable[str], *, get: Callable[[str, 
         except Exception as exc:  # noqa: BLE001 - read again on the next run
             report["detail_errors"].append(f"article {article_id}: {type(exc).__name__}: {exc}"[:300])
     return report
+
+
+def backfill(store: AnnouncementStore, bases: Iterable[str], *, get: Callable[[str, dict], dict],
+             catalogs: Iterable[int] = tuple(CATALOGS), max_pages: int = 60, page_size: int = 50) -> dict[str, Any]:
+    """Older announcements, page by page until an empty page (data only; CHG-2026-11-035)."""
+    report: dict[str, Any] = {"new": 0, "pages": 0, "errors": []}
+    bases = list(bases)
+    for catalog_id in catalogs:
+        for page in range(1, max_pages + 1):
+            try:
+                articles = parse_articles(get(LIST_URL, {"type": 1, "pageNo": page, "pageSize": page_size,
+                                                         "catalogId": catalog_id}), catalog_id)
+            except Exception as exc:  # noqa: BLE001 - a page failing stops this catalog, not the others
+                report["errors"].append(f"catalog {catalog_id} page {page}: {type(exc).__name__}: {exc}"[:300])
+                break
+            if not articles:
+                break
+            report["new"] += store.add(articles, bases)
+            report["pages"] += 1
+    return report

@@ -21,7 +21,8 @@ from pathlib import Path
 from typing import Any
 
 DATA_USAGE_PATH = Path("docs/registries/data_usage.json")
-FAMILIES = ("price", "funding", "derivative_metrics", "orderflow", "liquidations", "hyperliquid_positioning")
+FAMILIES = ("price", "funding", "derivative_metrics", "orderflow", "liquidations", "hyperliquid_positioning",
+            "announcements")  # announcements: exchange listing / launch notices (S4 event study, CHG-2026-11-035)
 _ROOT = Path(__file__).resolve().parents[4]
 
 
