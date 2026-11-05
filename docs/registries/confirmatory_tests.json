@@ -5,33 +5,182 @@
   "purpose": "Number of confirmatory tests the project has run; the layered certification standard uses it as the DSR number of trials (certification proposal 2026-11-04 §9, approved).",
   "counting_rule": "One entry per named preregistered hypothesis that received its single evaluation (PASS and FAIL both count). Parameter / horizon / symbol grids inside a hypothesis are cells: they are handled by the unit's own multiplicity rule and by the qualification multiplicity criterion, and are listed for information only. Units withdrawn before any evaluation, units never evaluated, and measurement-only units do not count.",
   "entries": [
-    {"unit_id": "H-XSEC-4H", "evaluated": "2026-08-27", "cells": 9, "verdict": "NOT_CERTIFIED (8 cells FAIL; k24-h24 failed robustness)", "evidence_ref": "docs/research/2026-08-27-h-xsec-certification-final-report.md"},
-    {"unit_id": "H-FUNDREV", "evaluated": "not recorded (preregistered 2026-08-28; closed by 2026-09-09)", "cells": null, "verdict": "REJECTED/CLOSED", "evidence_ref": "docs/research/2026-09-09-alpha-research-line-reselection.md", "count_basis": "listed REJECTED/CLOSED (line 44); cell count not recorded"},
-    {"unit_id": "H-VOLX", "evaluated": "not recorded (preregistered 2026-08-28; closed by 2026-09-09)", "cells": null, "verdict": "REJECTED/CLOSED", "evidence_ref": "docs/research/2026-09-09-alpha-research-line-reselection.md", "count_basis": "listed REJECTED/CLOSED (line 45); cell count not recorded"},
-    {"unit_id": "H-LIQX", "evaluated": "not recorded (preregistered 2026-08-28; closed by 2026-09-09)", "cells": null, "verdict": "REJECTED", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "listed as rejected among fully consumed datasets (line 54)"},
-    {"unit_id": "H-OFLOW-CHD", "evaluated": "not recorded (preregistered 2026-08-29; closed by 2026-09-09)", "cells": null, "verdict": "REJECTED", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "cryptohftdata aggTrade-flow unit (docs/research/2026-08-29-h-oflow-cryptohftdata-preregistration.md), listed as rejected (line 54); not the withdrawn H-OFLOW-1H"},
-    {"unit_id": "OI-ONLY-BTCUSDT-8H", "evaluated": "2026-09-02", "cells": 1, "verdict": "FAIL (primary OOS)", "evidence_ref": "docs/research/2026-09-02-oi-only-unit-final-report.md"},
-    {"unit_id": "EXPERIMENT-1-SOL-1H", "evaluated": "2026-09-08", "cells": 48, "verdict": "INCONCLUSIVE / FAILED", "evidence_ref": "docs/research/2026-09-08-experiment-1-1h-core-alpha-results.md", "count_basis": "16 family-params x 3 horizons in data/experiment1_research/results.json (local)"},
-    {"unit_id": "EXPERIMENT-1B-MULTISYMBOL", "evaluated": "2026-09-08", "cells": 126, "verdict": "FAIL (no cross-symbol VAL+OOS positive cell)", "evidence_ref": "docs/research/2026-09-08-experiment-1b-multisymbol-results.md", "count_basis": "3 symbols x 14 family-params x 3 horizons (line 92)"},
-    {"unit_id": "BASIS-CARRY-H1", "evaluated": "2026-09-09", "cells": null, "verdict": "mechanistic evidence only, NOT PROMOTED", "evidence_ref": "docs/research/2026-09-09-basis-carry-alpha-line-closure.md"},
-    {"unit_id": "BASIS-CARRY-H2", "evaluated": "2026-09-09", "cells": null, "verdict": "no robust return prediction", "evidence_ref": "docs/research/2026-09-09-basis-carry-alpha-line-closure.md"},
-    {"unit_id": "BASIS-CARRY-H3", "evaluated": "2026-09-09", "cells": null, "verdict": "no robust carry edge", "evidence_ref": "docs/research/2026-09-09-basis-carry-alpha-line-closure.md"},
-    {"unit_id": "RG-05", "evaluated": "before 2026-09-24", "cells": 114, "verdict": "0 qualified", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "line 53: RG-05/RG-05v2 (114+18 cells, 0 qualified)"},
-    {"unit_id": "RG-05V2", "evaluated": "before 2026-09-24", "cells": 18, "verdict": "0 qualified", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "line 53"},
-    {"unit_id": "RG-06", "evaluated": "before 2026-09-24", "cells": 42, "verdict": "0 qualified", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "line 53: RG-06 (42 cells, 0 qualified)"},
-    {"unit_id": "RC-01-FALSIFICATION", "evaluated": "2026-09-24", "cells": 2, "verdict": "FALSIFIED", "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md", "count_basis": "pre-registered falsification spike on zscore_24 / zscore_48"},
-    {"unit_id": "H03-SOL-1H-V1", "evaluated": "2026-10 (first-run directory dated 2026-10-05)", "cells": 2, "verdict": "FAIL (long and short CI below 0)", "evidence_ref": "docs/research/H03-SOL-1H-V1/first-run/directional_claim", "count_basis": "long and short directional claim measurements"},
-    {"unit_id": "HO-FUNDING-7D", "evaluated": "2026-11-04", "cells": 1, "verdict": "FAIL (holdout stage: net CI low -6.0 bps/day, annualized Sharpe 0.62)", "evidence_ref": "docs/research/2026-11-04-holdout-batch-1-result.md", "count_basis": "two-stage evaluation: the holdout stage is the unit's evaluation; a FAIL ends it"}
-,
-    {"unit_id": "HO-TAKER-4H", "evaluated": "2026-11-04", "cells": 1, "verdict": "FAIL (holdout stage: net -20.7 bps per 4h period, CI [-22.7, -18.6], annualized Sharpe -8.5)", "evidence_ref": "docs/research/2026-11-04-holdout-batch-2-result.md", "count_basis": "replica of H-TAKER-4H on unused history; H-TAKER-4H itself was then withdrawn and is not counted again"}
+    {
+      "unit_id": "H-XSEC-4H",
+      "evaluated": "2026-08-27",
+      "cells": 9,
+      "verdict": "NOT_CERTIFIED (8 cells FAIL; k24-h24 failed robustness)",
+      "evidence_ref": "docs/research/2026-08-27-h-xsec-certification-final-report.md"
+    },
+    {
+      "unit_id": "H-FUNDREV",
+      "evaluated": "not recorded (preregistered 2026-08-28; closed by 2026-09-09)",
+      "cells": null,
+      "verdict": "REJECTED/CLOSED",
+      "evidence_ref": "docs/research/2026-09-09-alpha-research-line-reselection.md",
+      "count_basis": "listed REJECTED/CLOSED (line 44); cell count not recorded"
+    },
+    {
+      "unit_id": "H-VOLX",
+      "evaluated": "not recorded (preregistered 2026-08-28; closed by 2026-09-09)",
+      "cells": null,
+      "verdict": "REJECTED/CLOSED",
+      "evidence_ref": "docs/research/2026-09-09-alpha-research-line-reselection.md",
+      "count_basis": "listed REJECTED/CLOSED (line 45); cell count not recorded"
+    },
+    {
+      "unit_id": "H-LIQX",
+      "evaluated": "not recorded (preregistered 2026-08-28; closed by 2026-09-09)",
+      "cells": null,
+      "verdict": "REJECTED",
+      "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md",
+      "count_basis": "listed as rejected among fully consumed datasets (line 54)"
+    },
+    {
+      "unit_id": "H-OFLOW-CHD",
+      "evaluated": "not recorded (preregistered 2026-08-29; closed by 2026-09-09)",
+      "cells": null,
+      "verdict": "REJECTED",
+      "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md",
+      "count_basis": "cryptohftdata aggTrade-flow unit (docs/research/2026-08-29-h-oflow-cryptohftdata-preregistration.md), listed as rejected (line 54); not the withdrawn H-OFLOW-1H"
+    },
+    {
+      "unit_id": "OI-ONLY-BTCUSDT-8H",
+      "evaluated": "2026-09-02",
+      "cells": 1,
+      "verdict": "FAIL (primary OOS)",
+      "evidence_ref": "docs/research/2026-09-02-oi-only-unit-final-report.md"
+    },
+    {
+      "unit_id": "EXPERIMENT-1-SOL-1H",
+      "evaluated": "2026-09-08",
+      "cells": 48,
+      "verdict": "INCONCLUSIVE / FAILED",
+      "evidence_ref": "docs/research/2026-09-08-experiment-1-1h-core-alpha-results.md",
+      "count_basis": "16 family-params x 3 horizons in data/experiment1_research/results.json (local)"
+    },
+    {
+      "unit_id": "EXPERIMENT-1B-MULTISYMBOL",
+      "evaluated": "2026-09-08",
+      "cells": 126,
+      "verdict": "FAIL (no cross-symbol VAL+OOS positive cell)",
+      "evidence_ref": "docs/research/2026-09-08-experiment-1b-multisymbol-results.md",
+      "count_basis": "3 symbols x 14 family-params x 3 horizons (line 92)"
+    },
+    {
+      "unit_id": "BASIS-CARRY-H1",
+      "evaluated": "2026-09-09",
+      "cells": null,
+      "verdict": "mechanistic evidence only, NOT PROMOTED",
+      "evidence_ref": "docs/research/2026-09-09-basis-carry-alpha-line-closure.md"
+    },
+    {
+      "unit_id": "BASIS-CARRY-H2",
+      "evaluated": "2026-09-09",
+      "cells": null,
+      "verdict": "no robust return prediction",
+      "evidence_ref": "docs/research/2026-09-09-basis-carry-alpha-line-closure.md"
+    },
+    {
+      "unit_id": "BASIS-CARRY-H3",
+      "evaluated": "2026-09-09",
+      "cells": null,
+      "verdict": "no robust carry edge",
+      "evidence_ref": "docs/research/2026-09-09-basis-carry-alpha-line-closure.md"
+    },
+    {
+      "unit_id": "RG-05",
+      "evaluated": "before 2026-09-24",
+      "cells": 114,
+      "verdict": "0 qualified",
+      "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md",
+      "count_basis": "line 53: RG-05/RG-05v2 (114+18 cells, 0 qualified)"
+    },
+    {
+      "unit_id": "RG-05V2",
+      "evaluated": "before 2026-09-24",
+      "cells": 18,
+      "verdict": "0 qualified",
+      "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md",
+      "count_basis": "line 53"
+    },
+    {
+      "unit_id": "RG-06",
+      "evaluated": "before 2026-09-24",
+      "cells": 42,
+      "verdict": "0 qualified",
+      "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md",
+      "count_basis": "line 53: RG-06 (42 cells, 0 qualified)"
+    },
+    {
+      "unit_id": "RC-01-FALSIFICATION",
+      "evaluated": "2026-09-24",
+      "cells": 2,
+      "verdict": "FALSIFIED",
+      "evidence_ref": "docs/research/2026-09-24-rc01-rc03-closure-record.md",
+      "count_basis": "pre-registered falsification spike on zscore_24 / zscore_48"
+    },
+    {
+      "unit_id": "H03-SOL-1H-V1",
+      "evaluated": "2026-10 (first-run directory dated 2026-10-05)",
+      "cells": 2,
+      "verdict": "FAIL (long and short CI below 0)",
+      "evidence_ref": "docs/research/H03-SOL-1H-V1/first-run/directional_claim",
+      "count_basis": "long and short directional claim measurements"
+    },
+    {
+      "unit_id": "HO-FUNDING-7D",
+      "evaluated": "2026-11-04",
+      "cells": 1,
+      "verdict": "FAIL (holdout stage: net CI low -6.0 bps/day, annualized Sharpe 0.62)",
+      "evidence_ref": "docs/research/2026-11-04-holdout-batch-1-result.md",
+      "count_basis": "two-stage evaluation: the holdout stage is the unit's evaluation; a FAIL ends it"
+    },
+    {
+      "unit_id": "HO-TAKER-4H",
+      "evaluated": "2026-11-04",
+      "cells": 1,
+      "verdict": "FAIL (holdout stage: net -20.7 bps per 4h period, CI [-22.7, -18.6], annualized Sharpe -8.5)",
+      "evidence_ref": "docs/research/2026-11-04-holdout-batch-2-result.md",
+      "count_basis": "replica of H-TAKER-4H on unused history; H-TAKER-4H itself was then withdrawn and is not counted again"
+    },
+    {
+      "unit_id": "S3-FUNDCARRY-1W",
+      "cells": 1,
+      "evaluated": "2026-11-05",
+      "count_basis": "stage-1 historical holdout of the staged-capital funding carry (CHG-2026-11-034); one shot, pre-declared rule",
+      "evidence_ref": "config/research/incubation/2026-11-06-s3-funding-carry-holdout.json",
+      "verdict": "NOT_ENTERED (net 14.7 bps/week, 2x cost 6.7, p 0.387, Sharpe 0.36)"
+    }
   ],
   "not_counted": [
-    {"unit_id": "H-XREV-4H", "reason": "withdrawn before evaluation (docs/research/2026-11-04-unit-amendment-sequential-evaluation.md)"},
-    {"unit_id": "H-OFLOW-1H", "reason": "withdrawn before evaluation (same record)"},
-    {"unit_id": "H-OICONF-4H / H-FUND-4H / H-HLPOS-24H", "reason": "in evaluation; each adds one entry at its final verdict"},
-    {"unit_id": "H-TAKER-4H", "reason": "forward evaluation withdrawn 2026-11-04 after its holdout replica HO-TAKER-4H failed (counted as HO-TAKER-4H)"},
-    {"unit_id": "H-BBO-CD-BTCUSDT-H6", "reason": "admission and preregistration only; no evaluation recorded"},
-    {"unit_id": "MICROSTRUCTURE-ALPHA", "reason": "preparation only, no result computation (docs/research/2026-09-11-microstructure-alpha-preregistration.md)"},
-    {"unit_id": "BM-EDGE-ROUNDTRIP-1 / BM-EDGE-FUTURES-ROUNDTRIP-1", "reason": "measurement-only qualification, not an alpha hypothesis"}
+    {
+      "unit_id": "H-XREV-4H",
+      "reason": "withdrawn before evaluation (docs/research/2026-11-04-unit-amendment-sequential-evaluation.md)"
+    },
+    {
+      "unit_id": "H-OFLOW-1H",
+      "reason": "withdrawn before evaluation (same record)"
+    },
+    {
+      "unit_id": "H-OICONF-4H / H-FUND-4H / H-HLPOS-24H",
+      "reason": "in evaluation; each adds one entry at its final verdict"
+    },
+    {
+      "unit_id": "H-TAKER-4H",
+      "reason": "forward evaluation withdrawn 2026-11-04 after its holdout replica HO-TAKER-4H failed (counted as HO-TAKER-4H)"
+    },
+    {
+      "unit_id": "H-BBO-CD-BTCUSDT-H6",
+      "reason": "admission and preregistration only; no evaluation recorded"
+    },
+    {
+      "unit_id": "MICROSTRUCTURE-ALPHA",
+      "reason": "preparation only, no result computation (docs/research/2026-09-11-microstructure-alpha-preregistration.md)"
+    },
+    {
+      "unit_id": "BM-EDGE-ROUNDTRIP-1 / BM-EDGE-FUTURES-ROUNDTRIP-1",
+      "reason": "measurement-only qualification, not an alpha hypothesis"
+    }
   ]
 }

@@ -1,0 +1,52 @@
+{
+  "strategy_id": "S3B-OICROWD-1W",
+  "name": "持仓拥挤反转（杠杆堆积的合约跑输）",
+  "declared_at": "2026-11-05T17:08:27.711236+00:00",
+  "decision": "CHG-2026-11-034 (owner 2026-11-06: 逐一进行开发，直至完成全部5项任务)",
+  "stage": "1 of 2: historical holdout on daily metrics history no earlier research used; stage 2 is the live ladder",
+  "rule": {
+    "signal": "oi_chg_7d (research_panels): log of the open-interest value close of D-1 over D-8",
+    "book": "short the highest 30% (leverage built up), long the lowest 30%, risk-balanced legs (inverse 28-day volatility), gross 1",
+    "returns": "Sunday close to next Sunday close plus the funding received or paid, minus 8.5 bps per side on the weight change",
+    "cost_bps_per_side": 8.5,
+    "stress": "2x cost",
+    "min_symbols": 5,
+    "factor_id": "oi_chg_7d"
+  },
+  "holdout": {
+    "universe": "data/universe/binance_perp_index100_v1.json monthly members",
+    "excluded_symbols": [
+      "ADAUSDT",
+      "APTUSDT",
+      "ARBUSDT",
+      "ATOMUSDT",
+      "AVAXUSDT",
+      "BCHUSDT",
+      "BNBUSDT",
+      "BTCUSDT",
+      "DOGEUSDT",
+      "DOTUSDT",
+      "ETHUSDT",
+      "LINKUSDT",
+      "LTCUSDT",
+      "MATICUSDT",
+      "NEARUSDT",
+      "OPUSDT",
+      "SOLUSDT",
+      "SUIUSDT",
+      "UNIUSDT",
+      "XRPUSDT"
+    ],
+    "excluded_reason": "every symbol a docs/registries/data_usage.json derivative_metrics entry used before 2025-09-30",
+    "start": "2021-01-04",
+    "end": "2025-09-22",
+    "data": "data/holdout_metrics_u100/research/universe100/derivatives.db (metrics_1d, funding) and data/research/universe100/perp_daily.db"
+  },
+  "statistics": {
+    "block_weeks": 4,
+    "n_boot": 2000,
+    "seed": 0
+  },
+  "decision_rule": "ENTER_TIER0 if mean_weekly_2x_cost > 0 and p_positive_2x_cost <= 0.10, else NOT_ENTERED",
+  "status": "declared before the metrics history was downloaded; runs once when data/holdout_metrics_u100 is complete; factor_id added before any data or result existed"
+}
