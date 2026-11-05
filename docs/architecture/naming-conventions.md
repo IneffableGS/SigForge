@@ -117,6 +117,7 @@
 | 低波动周度多空单元 | `layer7_evolution/research/low_vol_unit.py`（`UNIT_ID = "H-LOWVOL-1W"`，`target_weights` 供模拟 / 实验交易取目标权重），评估 `scripts/research/low_vol_forward_evaluate.py` | — |
 | 留出永续指数 | `data/research/holdout/index_history.json`（`contract = "holdout_perp_index20_v1"`：加密 20 规则用在 USDT-M 永续成交额上，含已下架 / 改名合约；只用于留出检验） | 当作生产的加密 20 合同 `binance_index20_v1` |
 | 探索组合构造 | `factor_screen.long_short_periods` / `factor_screen.scored_timestamps`（探索筛选与留出单元共用：至少 5 个币、退化日不计、可隔 n 期调仓）；冻结单元继续用 `measure.factor_long_short_periods` | — |
+| 成交事件流（只读） | `application/account_event_stream.py`（`AccountEventClient` / `AccountEventJournal` / `AccountEventStream` / `backfill` / `reconcile` / `venue_fills`），`scripts/ops/account_event_stream.py`（`run` / `backfill` / `check` / `fees`）；成交来源 `stream` / `rest_backfill`；产物 `data/account_events/<环境>/{account_events.db, status.json, commission_rates.json}`；计划任务 `SigForge-Account-Events-Demo`（主网为 `-Mainnet`）（HG-EXEC-INFRA-1105 1a） | 把它当作执行真相（接入执行真相是第 2 步，需另行授权） |
 | 模拟环境无人值守调仓 | `scripts/ops/experimental_trader.py unattended-rebalance`（`cmd_unattended_rebalance`，仅 `UNATTENDED_ENVS = ("demo",)`）；拒绝码 `BOOK_DATA_STALE` / `BOOK_EMPTY`；运行记录 `data/experimental_live/demo/unattended_runs.jsonl`，结果 `OK` / `FAILED` / `STOPPED`，`status.json` 字段 `last_unattended_run`；告警状态 `rebalance_failed`；计划任务 `SigForge-Experimental-Rebalance-Demo`（HG-EXEC-INFRA-1105 ④） | "自动调仓"（不说明环境）；主网无人值守（未批准） |
 
 `市场数据总览` 的五个分区（行情、指标/因子、新闻/事件、资金流、大额资金行为）是**数据类别**，不是架构层，不得编号为 L1–L5。

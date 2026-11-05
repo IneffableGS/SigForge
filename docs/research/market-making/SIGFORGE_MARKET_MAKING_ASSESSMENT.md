@@ -121,7 +121,7 @@
 
 ### 2.4 Binance USDⓈ-M 的微观结构要点
 
-- **费率**：普通用户（VIP 0）USDⓈ-M maker 0.02%、taker 0.05%，BNB 抵扣 9 折（Binance FAQ）。USDC 本位永续在 2025-12-10 的公告中为 maker 0%、taker 0.04%，期限"until further notice"；**2026-11 当前是否仍有效：UNKNOWN**（需要在账户上查询 `GET /fapi/v1/commissionRate`）。
+- **费率**：普通用户（VIP 0）USDⓈ-M maker 0.02%、taker 0.05%，BNB 抵扣 9 折（Binance FAQ）。USDC 本位永续在 2025-12-10 的公告中为 maker 0%、taker 0.04%，期限"until further notice"。**2026-11-05 已在本账户上核实（FACT，`GET /fapi/v1/commissionRate`，HG-EXEC-INFRA-1105 ⑤）：**USDⓈ-M 的 BTC / ETH / SOL 为 maker 0.02%、taker 0.05%；USDC 本位的 BTC / ETH / SOL 为 maker 0%、taker 0.04%（`data/account_events/mainnet/commission_rates.json`）。
 - **做市商计划**：按"每周 maker 成交量占全站比例"分档；2025 年一档门槛为 0.10%。【推断】对 120 USDT 的账户而言，这个量级不可达。
 - **订单属性**【FACT，来自实验交易器回报】：回报中带 `selfTradePreventionMode: "EXPIRE_MAKER"`、`priceMatch: "NONE"`、`goodTillDate`。说明场所支持自成交防护、按最优价自动定价和 GTD。post-only 为 `timeInForce=GTX`。另有批量下单 / 改单、`countdownCancelAll`（断线自动撤单）和 WebSocket 下单接口（与 REST 同参数、同限频），具体上限以官方文档为准。
 - **tick 约束**【FACT，第 4 节】：BTC、ETH 的价差几乎总是一个 tick（0.01、0.04 bps）；ADA、ATOM 的一个 tick 分别为 4.9、6.2 bps，最优价排队名义的中位数为 5.7 万、8.9 千 USDT。前者没有价差可赚，后者赚钱的前提是排在队首。
@@ -280,7 +280,7 @@ Passivbot、OctoBot、Tribeca 等社区项目本轮未逐一核实【UNKNOWN】�
 1. **手续费下限（与模型无关）**【FACT】：只有 ADA（价差 4.90 bps）和 ATOM（6.17 bps）的半价差大于 2 bps 的 maker 费。其余 26 个币，即使零逆向选择、每次都成交，价差收入也覆盖不了手续费。BTC、ETH 的半价差（约 0.005、0.02 bps）比 maker 费小约两个数量级。
 2. **逆向选择**【FACT】：即使在乐观口径下，主流币的毛 markout 也只有 −0.15 到 +0.49 bps，大部分半价差被逆向选择吃掉。严格口径下，毛 markout 普遍为 −1 到 −2 bps，大于半价差。
 3. **排队与延迟**【推断】：真实结果在两个口径之间，取决于排队位置。约 450 ms 的往返延迟意味着 SigForge 几乎总在队尾，即接近严格口径。大 tick 币的利润集中在"新价位形成时第一个挂上去"，这是延迟竞赛。
-4. **费率情景**【推断】：如果能拿到 0 maker 费（USDC 本位永续的优惠，当前状态 UNKNOWN），乐观口径下有 9/28 个币毛值为正（+0.08 至 +2.57 bps），严格口径下仍然 28/28 为负。盈利完全取决于排队位置，即取决于 SigForge 没有的延迟优势。另外，USDC 本位的订单簿与 USDⓈ-M 不同，本轮没有数据【UNKNOWN】。
+4. **费率情景**【推断】：本账户在 USDC 本位永续上的 maker 费为 0（2026-11-05 核实，见 §2.4）。按 0 maker 费计算，乐观口径下有 9/28 个币毛值为正（+0.08 至 +2.57 bps），严格口径下仍然 28/28 为负。盈利完全取决于排队位置，即取决于 SigForge 没有的延迟优势。另外，USDC 本位的订单簿与 USDⓈ-M 不同，本轮没有数据【UNKNOWN】。
 5. **规模**【推断，示意计算，不是预测】：假设能做到每笔净 +0.5 bps，按 120 USDT 本金每天周转 50 倍（6,000 USDT）计算，每天约 0.30 USDT，一年约 110 USDT。工程投入约 3–4 人月（第 7.4 节），外加常开主机与运维成本。做市收益随资本扩张的上限也受排队份额约束。
 
 ### 4.6 局限
@@ -439,7 +439,7 @@ L2/L3 采集（常开主机）                            日亏损、价带、�
 
 ## 9. 不确定性（UNKNOWN）
 
-- USDC 本位永续 maker 0% 优惠在 2026-11 是否仍然有效，以及本账户的实际费率档。
+- ~~USDC 本位永续 maker 0% 优惠在 2026-11 是否仍然有效~~：2026-11-05 已核实为有效（§2.4）；优惠何时结束仍然未知。
 - 主网（而非模拟环境）的下单与回报延迟分布。
 - 真实排队位置对成交与 markout 的影响（没有 L2 序列与 L3 数据）。
 - USDC 本位订单簿的价差、深度与竞争程度。
