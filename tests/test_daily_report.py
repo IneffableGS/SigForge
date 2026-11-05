@@ -6,6 +6,8 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 from sigforge.notifications.adapters.email import SmtpSettings, build_message
 from sigforge.notifications.daily_report import (
     SECTIONS,
@@ -177,6 +179,27 @@ def test_experimental_live_alerts_are_immediate_p0_and_need_evidence():
     assert NotificationPolicy().evaluate(unbacked).human_priority == "P3"
 
 
+@pytest.mark.parametrize("state", ["rebalance_failed", "warning_line", "unattended_disabled"])
+def test_every_unattended_rebalance_alert_reaches_the_owner_at_once(state):
+    # 2026-11-05: "rebalance_failed" was sent but not mapped, so the policy demoted it to P3 (never e-mailed)
+    from sigforge.notifications.daily_report import experimental_alert_event
+
+    event = experimental_alert_event("mainnet", state, title="t", body="b",
+                                     evidence_ref="experimental_live/mainnet/unattended_runs.jsonl", observed_at=NOW)
+    decision = NotificationPolicy().evaluate(event)
+    assert decision.human_priority == "P0" and decision.deliver
+
+
+def test_a_rebalance_summary_is_sent_at_once_but_not_as_an_emergency():
+    from sigforge.notifications.daily_report import experimental_summary_event
+
+    event = experimental_summary_event("mainnet", title="调仓完成", body="成交 5 笔",
+                                       evidence_ref="experimental_live/mainnet/ledger.jsonl", observed_at=NOW)
+    decision = NotificationPolicy().evaluate(event)
+    assert decision.human_priority == "P2" and decision.deliver
+    assert "紧急" not in event.payload["subject"]
+
+
 def test_trading_section_shows_the_experimental_accounts(tmp_path):
     data = _data(tmp_path)
     _write(data / "experimental_live" / "demo" / "status.json", {
@@ -231,6 +254,13 @@ def test_a_silent_account_event_stream_becomes_an_action_item(tmp_path):
     trading, actions = _trading_with_account_events(tmp_path, NOW - timedelta(hours=2))
     assert "成交事件流（模拟环境）：已停止更新" in trading
     assert any("成交事件流" in a for a in actions)
+
+
+def test_a_tripped_circuit_breaker_is_shown_and_becomes_an_action_item(tmp_path):
+    trading, actions = _trading_with_unattended_run(tmp_path, {
+        "at": "2026-11-16T00:45:10+00:00", "result": "DISABLED", "executed": 0})
+    assert "无人值守调仓 2026-11-16：已熔断停用" in trading
+    assert any("STOP_UNATTENDED" in a for a in actions)
 
 
 def test_a_failed_unattended_rebalance_becomes_an_action_item(tmp_path):

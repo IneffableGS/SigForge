@@ -24,16 +24,25 @@ def _scope(**over):
 class FakeVenue:
     """Minimal USD-M venue: positions, filters, marks; records every signed POST."""
 
-    def __init__(self, *, hedge=False, positions=None):
+    def __init__(self, *, hedge=False, positions=None, balance=1000.0, prev_close=None):
         self.hedge = hedge
         self.pos = dict(positions or {})  # symbol -> (amount, side) ; side BOTH/LONG/SHORT
         self.posts: list[tuple[str, dict]] = []
         self.marks = {"ETHUSDT": 2000.0, "SOLUSDT": 100.0, "UNIUSDT": 5.0, "WLDUSDT": 1.0, "TRXUSDT": 0.2}
+        self.balance = balance
+        self.prev_close = dict(prev_close or {})  # symbol -> yesterday's close (default: the mark)
 
     def __call__(self, method, url, headers):
         parsed = urllib.parse.urlparse(url)
         q = dict(urllib.parse.parse_qsl(parsed.query))
         path = parsed.path
+        if method == "GET" and path == "/fapi/v2/balance":
+            return 200, json.dumps([{"asset": "BNB", "availableBalance": "1"},
+                                    {"asset": "USDT", "availableBalance": str(self.balance)}])
+        if method == "GET" and path == "/fapi/v1/klines":
+            close = self.prev_close.get(q["symbol"], self.marks.get(q["symbol"], 1.0))
+            return 200, json.dumps([[0, "1", "1", "1", str(close), "1", 86399999],
+                                    [86400000, "1", "1", "1", "1", "1", 172799999]])
         if method == "GET" and path == "/fapi/v1/positionSide/dual":
             return 200, json.dumps({"dualSidePosition": self.hedge})
         if method == "GET" and path == "/fapi/v1/exchangeInfo":
@@ -72,10 +81,15 @@ def _client(venue):
 
 def test_scope_is_the_signed_exception():
     scope = xl.load_scope(now=NOW, environment="demo")
+    assert scope.exception_id == "EXPERIMENTAL-LIVE-2026-11-05-UNATTENDED"  # HG-UNATTENDED-1105
     assert (scope.equity_usdt, scope.gross_cap_usdt, scope.symbol_leverage, scope.margin_type) == (120.0, 240.0, 3, "ISOLATED")
     assert scope.approved_by == "IneffableGS" and "BTCUSDT" in scope.excluded_symbols
+    assert scope.mainnet_unattended and scope.unattended_requires_prior_attended_rebalance
+    assert (scope.warning_loss_usdt, scope.max_run_notional_usdt, scope.max_run_orders, scope.max_price_deviation,
+            scope.consecutive_failure_limit, scope.monitor_max_age_minutes) == (20.0, 240.0, 40, 0.15, 2, 30)
+    xl.load_scope(now=datetime(2026, 12, 5, tzinfo=timezone.utc), environment="mainnet")  # the 11-04 scope ended 12-04
     with pytest.raises(xl.ExperimentalLiveError, match="EXPIRED"):
-        xl.load_scope(now=datetime(2026, 12, 5, tzinfo=timezone.utc), environment="demo")
+        xl.load_scope(now=datetime(2027, 2, 1, tzinfo=timezone.utc), environment="demo")
     with pytest.raises(xl.ExperimentalLiveError, match="ENVIRONMENT"):
         xl.load_scope(now=NOW, environment="testnet")
 
@@ -275,15 +289,23 @@ def _daily_bars(data: Path, newest: date) -> None:
         conn.execute("INSERT INTO daily_bars VALUES ('WAVESUSDT', '2024-06-17', 1.0, 1.0)")  # delisted long ago
 
 
-def _unattended(tmp_path, monkeypatch, *, venue, targets, newest, now=NOW):
+def _unattended(tmp_path, monkeypatch, *, venue, targets, newest, now=NOW, env="demo", monitor_age_min=5,
+                summaries=None):
     cli = _cli()
     data = tmp_path / "data"
     if newest is not None:
         _daily_bars(data, newest)
+    if monitor_age_min is not None:  # the stop-loss monitor's last status (a precondition of new risk)
+        sd = data / "experimental_live" / env
+        sd.mkdir(parents=True, exist_ok=True)
+        (sd / "status.json").write_text(json.dumps({"at": (now - timedelta(minutes=monitor_age_min)).isoformat()}),
+                                        encoding="utf-8")
     alerts = []
     monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: _client(venue))
     monkeypatch.setattr(cli, "book_targets", lambda data, now, scope, min_notional: dict(targets))
     monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    sink = summaries if summaries is not None else []
+    monkeypatch.setattr(cli, "send_summary", lambda data, env, title, body: sink.append((env, title, body)))
     monkeypatch.setattr(cli, "utcnow", lambda: now)
     return cli, data, alerts
 
@@ -293,8 +315,8 @@ def _runs(data: Path, env: str = "demo") -> list[dict]:
     return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
 
 
-def _own(data: Path, symbol: str) -> Path:
-    sd = data / "experimental_live" / "demo"
+def _own(data: Path, symbol: str, env: str = "demo") -> Path:
+    sd = data / "experimental_live" / env
     sd.mkdir(parents=True, exist_ok=True)
     (sd / "ledger.jsonl").write_text(json.dumps({"at": "2026-11-04T15:16:40+00:00", "order": {"symbol": symbol},
                                                  "ack": {"status": "FILLED"}}) + "\n", encoding="utf-8")
@@ -319,12 +341,125 @@ def test_unattended_rebalance_trades_the_book_differences_on_demo(tmp_path, monk
     assert alerts == []
 
 
-def test_unattended_rebalance_is_refused_on_mainnet(tmp_path, monkeypatch):
+def test_unattended_mainnet_is_refused_when_the_scope_does_not_allow_it(tmp_path, monkeypatch):
     venue = FakeVenue()
     cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
-                                    newest=date(2026, 11, 8))
+                                    newest=date(2026, 11, 8), env="mainnet")
+    _own(data, "SOLUSDT", env="mainnet")
+    real = xl.load_scope
+    monkeypatch.setattr(cli.xl, "load_scope", lambda **kw: xl.ExperimentalScope(
+        **{**real(**kw).__dict__, "mainnet_unattended": False}))
     code = cli.main(["unattended-rebalance", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)])
     assert code == 2 and venue.posts == []
+
+
+# ---------------------------------------------------------------- mainnet without the owner (HG-UNATTENDED-1105)
+
+
+def _mainnet(tmp_path, monkeypatch, *, venue, targets, summaries=None, **kw):
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets=targets, newest=date(2026, 11, 8),
+                                    env="mainnet", summaries=summaries, **kw)
+    return cli, data, alerts
+
+
+def _run_mainnet(cli, data):
+    return cli.main(["unattended-rebalance", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)])
+
+
+def test_the_first_mainnet_rebalance_needs_the_owner(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0})
+    assert _run_mainnet(cli, data) == 2  # decision 1 (乙): no attended mainnet rebalance yet
+    assert _orders(venue) == [] and alerts == [("mainnet", "rebalance_failed")]
+    assert "FIRST_MAINNET_REBALANCE_NEEDS_OWNER" in _runs(data, "mainnet")[-1]["error"]
+
+
+def test_after_an_attended_rebalance_mainnet_runs_alone_and_sends_a_summary(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    summaries = []
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0}, summaries=summaries)
+    _own(data, "ETHUSDT", env="mainnet")  # the owner's first rebalance is in the ledger
+    assert _run_mainnet(cli, data) == 0
+    assert [(q["symbol"], q["side"]) for q in _orders(venue)] == [("SOLUSDT", "BUY")]
+    assert alerts == [] and len(summaries) == 1 and summaries[0][0] == "mainnet"
+
+
+def test_a_silent_stop_loss_monitor_blocks_new_risk(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0}, monitor_age_min=45)
+    _own(data, "ETHUSDT", env="mainnet")
+    assert _run_mainnet(cli, data) == 2
+    assert _orders(venue) == [] and "MONITOR_NOT_RUNNING" in _runs(data, "mainnet")[-1]["error"]
+
+
+def test_too_little_free_margin_blocks_the_run(tmp_path, monkeypatch):
+    venue = FakeVenue(balance=10.0)  # 40 USDT at 3x needs 13.3 x 1.2 = 16 USDT
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0})
+    _own(data, "ETHUSDT", env="mainnet")
+    assert _run_mainnet(cli, data) == 2
+    assert _orders(venue) == [] and "BALANCE_INSUFFICIENT" in _runs(data, "mainnet")[-1]["error"]
+
+
+def test_a_price_far_from_yesterdays_close_blocks_the_run(tmp_path, monkeypatch):
+    venue = FakeVenue(prev_close={"SOLUSDT": 80.0})  # mark 100 is 25% above yesterday's close
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0})
+    _own(data, "ETHUSDT", env="mainnet")
+    assert _run_mainnet(cli, data) == 2
+    assert _orders(venue) == [] and "PRICE_DEVIATION" in _runs(data, "mainnet")[-1]["error"]
+
+
+def test_a_plan_trading_more_than_the_run_cap_is_blocked(tmp_path, monkeypatch):
+    # flipping two full longs into two full shorts would trade 400 USDT in one run (cap 240)
+    venue = FakeVenue(positions={"SOLUSDT": (1.0, "BOTH"), "ETHUSDT": (0.05, "BOTH")})
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": -100.0, "ETHUSDT": -100.0})
+    sd = _own(data, "SOLUSDT", env="mainnet")
+    with (sd / "ledger.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"at": "2026-11-04T15:16:41+00:00", "order": {"symbol": "ETHUSDT"},
+                            "ack": {"status": "FILLED"}}) + "\n")
+    assert _run_mainnet(cli, data) == 2
+    assert _orders(venue) == [] and "RUN_NOTIONAL_CAP" in _runs(data, "mainnet")[-1]["error"]
+
+
+def test_the_warning_line_lets_the_run_only_reduce(tmp_path, monkeypatch):
+    venue = FakeVenue(positions={"UNIUSDT": (-4.0, "BOTH")})
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"UNIUSDT": -10.0, "SOLUSDT": 40.0})
+    _own(data, "UNIUSDT", env="mainnet")
+    monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -21.0)
+    assert _run_mainnet(cli, data) == 0
+    assert [(q["symbol"], q["side"]) for q in _orders(venue)] == [("UNIUSDT", "BUY")]  # 20 -> 10 USDT short only
+    assert ("mainnet", "warning_line") in alerts
+
+
+def test_two_failures_in_a_row_switch_unattended_mainnet_off(tmp_path, monkeypatch):
+    venue = FakeVenue(balance=1.0)
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0})
+    _own(data, "ETHUSDT", env="mainnet")
+    assert _run_mainnet(cli, data) == 2 and _run_mainnet(cli, data) == 2
+    assert (data / "experimental_live" / "mainnet" / "STOP_UNATTENDED").exists()
+    assert ("mainnet", "unattended_disabled") in alerts
+    venue.balance = 1000.0
+    assert _run_mainnet(cli, data) == 3  # stays off until the owner removes STOP_UNATTENDED
+    assert _orders(venue) == [] and _runs(data, "mainnet")[-1]["result"] == "DISABLED"
+
+
+def test_a_second_monitor_does_nothing_while_one_is_running(tmp_path, monkeypatch):
+    from sigforge.runtime.single_instance import SingleInstanceLock
+
+    cli = _cli()
+    venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH")})
+    sd = tmp_path / "experimental_live" / "mainnet"
+    _own(tmp_path, "SOLUSDT", env="mainnet")
+    monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: _client(venue))
+    monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -31.0)
+    monkeypatch.setattr(cli, "send_alert", lambda *a: None)
+    monkeypatch.setattr(cli, "utcnow", lambda: NOW)
+    lock = SingleInstanceLock(sd, runtime="experimental_monitor")
+    assert lock.acquire()
+    try:
+        assert cli.main(["monitor", "--env", "mainnet", "--confirm-live", "--data-dir", str(tmp_path)]) == 0
+        assert _orders(venue) == []  # the running instance owns the flatten
+    finally:
+        lock.release()
 
 
 @pytest.mark.parametrize("newest", [date(2026, 11, 7), None])  # two days old on 11-09 is already stale
@@ -398,9 +533,9 @@ def test_a_half_done_unattended_plan_records_the_orders_that_filled(tmp_path, mo
 
 def test_unattended_rebalance_after_the_scope_expires_alerts_and_trades_nothing(tmp_path, monkeypatch):
     venue = FakeVenue()
-    later = datetime(2026, 12, 7, 0, 45, tzinfo=timezone.utc)
+    later = datetime(2027, 2, 2, 0, 45, tzinfo=timezone.utc)  # the 2026-11-05 scope ends 2027-01-31
     cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
-                                    newest=date(2026, 12, 6), now=later)
+                                    newest=date(2027, 2, 1), now=later)
     assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 2
     assert venue.posts == [] and alerts == [("demo", "rebalance_failed")]
     assert "SCOPE_EXPIRED" in _runs(data)[-1]["error"]

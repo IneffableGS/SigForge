@@ -19,7 +19,7 @@ import {
 // 这个页面不下单、不批准调仓；主网调仓仍按签字范围在终端确认。缺失的数据显示 "--"。
 
 const ENV_LABEL: Record<string, string> = { demo: '模拟环境', mainnet: '主网' };
-const RESULT_LABEL: Record<string, string> = { OK: '成功', FAILED: '失败', STOPPED: '已停止' };
+const RESULT_LABEL: Record<string, string> = { OK: '成功', FAILED: '失败或被阻断', STOPPED: '已停止', DISABLED: '已熔断停用' };
 
 const Badge: React.FC<{ level: keyof typeof TONE_CLASS; children: React.ReactNode }> = ({ level, children }) => (
   <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${TONE_CLASS[level]}`}>{children}</span>

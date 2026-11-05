@@ -21,7 +21,8 @@ _ALLOWED_PREFIX = ("src/sigforge/layer5_execution",)
 # scope blocks again. EXPERIMENTAL-LIVE-2026-11-04: the H-LOWVOL-1W experimental trader (owner
 # 2026-11-04: option A, and "安全边界检查选甲").
 _SCOPED_EXCEPTIONS = {
-    "src/sigforge/application/experimental_live.py": "docs/governance/2026-11-04-experimental-live-exception.json",
+    # HG-UNATTENDED-1105 (CHG-2026-11-022): the 2026-11-05 scope supersedes the 2026-11-04 one.
+    "src/sigforge/application/experimental_live.py": "docs/governance/2026-11-05-experimental-live-unattended-scope.json",
 }
 
 

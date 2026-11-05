@@ -110,7 +110,7 @@ def test_settings_v0_flag_default_true_fails(git_repo: Path, tmp_path: Path) -> 
 # owner exception EXPERIMENTAL-LIVE-2026-11-04 (option A): one file, only while the signed scope is active
 
 _XL = "src/sigforge/application/experimental_live.py"
-_SCOPE = "docs/governance/2026-11-04-experimental-live-exception.json"
+_SCOPE = "docs/governance/2026-11-05-experimental-live-unattended-scope.json"  # HG-UNATTENDED-1105
 
 
 def _xl_repo(git_repo: Path, *, expires: str | None, approved_by: str = "IneffableGS") -> None:

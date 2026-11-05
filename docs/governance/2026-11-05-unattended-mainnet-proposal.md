@@ -2,7 +2,7 @@
 
 > **类型：** Human Gate 提案（拟定 ID：HG-UNATTENDED-1105）
 > **日期：** 2026-11-05 起草
-> **状态：** **待所有者决定**，未实施任何改动
+> **状态：** 所有者已批准（2026-11-05，"主网 ① 乙 ② 默认 ③ 5 分钟 ④ 每次"），实施中；批准与执行记录见文末（CHG-2026-11-022）
 > **起草：** AI 助手，只负责分析和起草；决定由所有者作出
 > **所有者要求（原话）：** "目前是小额实盘的自动交易，我需要系统可以自动交易，不需要人工进行审核通过。但是必要的阻断、告警、熔断、风险管控机制是要有的。"
 > **涉及：** 修改 11-04 实验交易例外的一条条款（主网每次调仓需终端确认），以及 HG-EXEC-INFRA-1105 第 3 步的启动条件（"出现认证候选后另行提案"）。
@@ -74,3 +74,24 @@
 | ② 参数 | 按 §3 拟定值，或你逐项修改 | 按拟定值 |
 | ③ 主网监控频率 | 5 分钟 / 15 分钟 | 5 分钟 |
 | ④ 运行通知 | 每次运行发摘要邮件 / 只写进日报 | 每次发摘要 |
+
+## 批准与执行记录（CHG-2026-11-022）
+
+**批准（2026-11-05）：**所有者原话"主网 ① 乙 ② 默认 ③ 5 分钟 ④ 每次"。
+
+1. **① 乙**：第一次主网调仓由所有者在终端确认；主网账本里有过成交之后，才允许主网无人值守。这一条写进新范围文件，由代码强制执行。
+2. **② 默认**：参数按 §3；新范围文件有效期至 2027-01-31 23:59:59 UTC；11-04 的范围文件保留为历史记录，不再作为当前范围。
+3. **③ 5 分钟**：主网监控每 5 分钟一次（新计划任务，由所有者注册）；模拟环境仍 15 分钟。
+4. **④ 每次**：每次主网无人值守运行后发一封摘要邮件；失败与阻断发紧急邮件。
+
+**执行记录（2026-11-05）：**
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| 新范围文件 | 已生效 | `docs/governance/2026-11-05-experimental-live-unattended-scope.json`（`EXPERIMENTAL-LIVE-2026-11-05-UNATTENDED`，至 2027-01-31）；`experimental_live.SCOPE_PATH` 与 `security_boundary` 的例外路径改指向它；11-04 范围文件保留为历史记录 |
+| 主网放行条件 | 已实现 | 范围 `mainnet_unattended: true`；主网账本有成交之前，`unattended-rebalance` 拒绝主网（`FIRST_MAINNET_REBALANCE_NEEDS_OWNER`）；主网 `approve` 仍需交互终端 |
+| §4 新增机制 | 已实现 | 余额检查（`BALANCE_INSUFFICIENT`）、单次上限（`RUN_NOTIONAL_CAP` / `RUN_ORDER_CAP`）、价格偏离（`PRICE_DEVIATION`，与前一根日线收盘价比较）、预警线（只减仓，P0 `warning_line`）、连续 2 次失败熔断（写入 `STOP_UNATTENDED`，P0 `unattended_disabled`）、监控存活（`MONITOR_NOT_RUNNING`）、每次主网运行后的摘要邮件（P2 `experimental_live.summary`）；监控按环境加单实例锁，5 分钟与 15 分钟任务重叠时不会重复平仓 |
+| 顺带修正 | 已修正 | 1e 发出的 `rebalance_failed` 告警没有登记在通知策略里，会被降为 P3（不会立即发邮件）；已登记为 P0，并加测试 |
+| 计划任务 | 待所有者注册 | `register_account_event_stream_task.ps1 -Environment mainnet`、`register_experimental_mainnet_monitor_task.ps1`、`register_experimental_rebalance_task.ps1 -Environment mainnet` |
+| 第一次主网调仓 | 待所有者在终端执行 | 2026-11-05 只读预检：可用 135.00 USDT、双向持仓模式、账户无仓位；计划 11 笔开仓、单边约 224 USDT，所需保证金 × 1.2 为 89.56 USDT；单次上限与价格检查通过 |
+| 测试 | 通过 | `tests/test_experimental_live.py` 新增 10 项、`tests/test_daily_report.py` 新增 5 项，均先失败后通过 |

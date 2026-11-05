@@ -101,8 +101,15 @@ DAILY_REPORT_STATE = "issued"
 #: Experimental trader alerts (EXPERIMENTAL-LIVE-2026-11-04): a stop, an order failure or a monitor
 #: failure on real or demo positions interrupts the owner immediately (P0), evidence required.
 EXPERIMENTAL_LIVE_EVENT = "experimental_live.alert"
-EXPERIMENTAL_LIVE_STATES: frozenset[str] = frozenset({"stopped", "order_failed", "monitor_failed"})
+#: HG-EXEC-INFRA-1105 / HG-UNATTENDED-1105: an unattended rebalance that failed or was blocked, the
+#: -20 USDT warning line (reductions only) and the two-failure circuit breaker are P0 as well.
+EXPERIMENTAL_LIVE_STATES: frozenset[str] = frozenset({"stopped", "order_failed", "monitor_failed",
+                                                      "rebalance_failed", "warning_line", "unattended_disabled"})
 REASON_EXPERIMENTAL_LIVE = "experimental_live_alert_p0"
+#: HG-UNATTENDED-1105 decision 4: a summary after every unattended mainnet rebalance, sent at once (P2).
+EXPERIMENTAL_LIVE_SUMMARY_EVENT = "experimental_live.summary"
+EXPERIMENTAL_LIVE_SUMMARY_STATE = "rebalance_done"
+REASON_EXPERIMENTAL_SUMMARY = "experimental_live_summary_p2"
 
 #: States owned by the signal vocabulary. Everything else is an operational
 #: observation whose canonical human-disturbance mapping is still an open gap.
@@ -179,6 +186,11 @@ class NotificationPolicy:
             if not event.has_evidence:
                 return P3, REASON_MISSING_EVIDENCE
             return P0, REASON_EXPERIMENTAL_LIVE
+
+        if event.event_type == EXPERIMENTAL_LIVE_SUMMARY_EVENT and event.state == EXPERIMENTAL_LIVE_SUMMARY_STATE:
+            if not event.has_evidence:
+                return P3, REASON_MISSING_EVIDENCE
+            return P2, REASON_EXPERIMENTAL_SUMMARY
 
         if event.event_type == DAILY_REPORT_EVENT and event.state == DAILY_REPORT_STATE:
             if not event.has_evidence:

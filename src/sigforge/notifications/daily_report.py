@@ -20,7 +20,13 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.notifications.event import NotificationEvent
-from sigforge.notifications.policy import DAILY_REPORT_EVENT, DAILY_REPORT_STATE, EXPERIMENTAL_LIVE_EVENT
+from sigforge.notifications.policy import (
+    DAILY_REPORT_EVENT,
+    DAILY_REPORT_STATE,
+    EXPERIMENTAL_LIVE_EVENT,
+    EXPERIMENTAL_LIVE_SUMMARY_EVENT,
+    EXPERIMENTAL_LIVE_SUMMARY_STATE,
+)
 
 SECTIONS = ("今日总览", "交易", "研究进展", "数据与系统", "需要你处理的事")
 BEIJING = timezone(timedelta(hours=8))
@@ -108,6 +114,10 @@ def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
                 items.append(_item(f"无人值守调仓 {day}：成功，{int(run.get('executed') or 0)} 笔", "ok"))
             elif run.get("result") == "STOPPED":
                 items.append(_item(f"无人值守调仓 {day}：已停止，未交易", "warn"))
+            elif run.get("result") == "DISABLED":  # HG-UNATTENDED-1105 two-failure circuit breaker
+                items.append(_item(f"无人值守调仓 {day}：已熔断停用，未交易", "bad"))
+                actions.append(f"实验交易（{ENV_LABELS[env]}）无人值守调仓已熔断：查明原因后删除 "
+                               f"data/experimental_live/{env}/STOP_UNATTENDED 才会恢复")
             else:
                 items.append(_item(f"无人值守调仓 {day}：失败，已成交 {int(run.get('executed') or 0)} 笔"
                                    f"（{run.get('error', '')}）", "bad"))
@@ -311,3 +321,12 @@ def experimental_alert_event(env: str, state: str, *, title: str, body: str, evi
     return NotificationEvent(event_type=EXPERIMENTAL_LIVE_EVENT, entity="experimental_live", entity_id=env,
                              state=state, source="scheduled", observed_at_utc=observed_at, evidence_ref=evidence_ref,
                              payload={"subject": subject, "title": subject, "body": body})
+
+
+def experimental_summary_event(env: str, *, title: str, body: str, evidence_ref: str | None,
+                               observed_at: datetime) -> NotificationEvent:
+    """A summary after an unattended rebalance (P2, sent at once; HG-UNATTENDED-1105 decision 4)."""
+    subject = f"[SigForge] 实验交易（{ENV_LABELS.get(env, env)}）{title}"
+    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_SUMMARY_EVENT, entity="experimental_live", entity_id=env,
+                             state=EXPERIMENTAL_LIVE_SUMMARY_STATE, source="scheduled", observed_at_utc=observed_at,
+                             evidence_ref=evidence_ref, payload={"subject": subject, "title": subject, "body": body})

@@ -36,7 +36,8 @@ from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 from typing import Any
 
-SCOPE_PATH = Path("docs/governance/2026-11-04-experimental-live-exception.json")
+# HG-UNATTENDED-1105 (CHG-2026-11-022): the 2026-11-05 scope supersedes the 2026-11-04 one (kept as the record).
+SCOPE_PATH = Path("docs/governance/2026-11-05-experimental-live-unattended-scope.json")
 SYMBOL_NOT_OPEN = -4140  # venue: "Invalid symbol status for opening position"
 _ROOT = Path(__file__).resolve().parents[3]
 Request = Callable[[str, str, Mapping[str, str]], tuple[int, str]]
@@ -68,6 +69,16 @@ class ExperimentalScope:
     plan_ttl_minutes: int
     client_order_prefix: str
     mainnet_requires_owner_approval_per_rebalance: bool = True
+    # HG-UNATTENDED-1105: the risk envelope of unattended runs (None = the limit is not part of the scope)
+    mainnet_unattended: bool = False
+    unattended_requires_prior_attended_rebalance: bool = True
+    warning_loss_usdt: float | None = None
+    max_run_notional_usdt: float | None = None
+    max_run_orders: int | None = None
+    max_price_deviation: float | None = None
+    consecutive_failure_limit: int | None = None
+    monitor_max_age_minutes: int | None = None
+    margin_buffer: float = 1.2
 
 
 def _read_scope(path: Path | str, root: Path) -> dict[str, Any]:
@@ -76,6 +87,10 @@ def _read_scope(path: Path | str, root: Path) -> dict[str, Any]:
         return json.loads(full.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise ExperimentalLiveError("SCOPE_MISSING", str(full)) from exc
+
+
+def _opt(raw: Mapping[str, Any], key: str, kind: type) -> Any:
+    return None if raw.get(key) is None else kind(raw[key])
 
 
 def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str,
@@ -92,7 +107,17 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
             cumulative_stop_usdt=float(raw["cumulative_stop_usdt"]), plan_ttl_minutes=int(raw["plan_ttl_minutes"]),
             client_order_prefix=str(raw["client_order_prefix"]),
             mainnet_requires_owner_approval_per_rebalance=bool(raw.get("mainnet_requires_owner_approval_per_rebalance",
-                                                                       True)))
+                                                                       True)),
+            mainnet_unattended=bool(raw.get("mainnet_unattended", False)),
+            unattended_requires_prior_attended_rebalance=bool(raw.get("unattended_requires_prior_attended_rebalance",
+                                                                      True)),
+            warning_loss_usdt=_opt(raw, "warning_loss_usdt", float),
+            max_run_notional_usdt=_opt(raw, "max_run_notional_usdt", float),
+            max_run_orders=_opt(raw, "max_run_orders", int),
+            max_price_deviation=_opt(raw, "max_price_deviation", float),
+            consecutive_failure_limit=_opt(raw, "consecutive_failure_limit", int),
+            monitor_max_age_minutes=_opt(raw, "monitor_max_age_minutes", int),
+            margin_buffer=float(raw.get("margin_buffer", 1.2)))
     except (KeyError, TypeError, ValueError) as exc:
         raise ExperimentalLiveError("SCOPE_MALFORMED", str(exc)) from exc
     if not scope.approved_by.strip():
@@ -201,6 +226,19 @@ class ExperimentalFuturesClient:
         return [VenuePosition(r["symbol"], float(r["positionAmt"]), r.get("positionSide", "BOTH"),
                               float(r.get("unRealizedProfit") or 0))
                 for r in self._call("GET", "/fapi/v2/positionRisk") if float(r["positionAmt"]) != 0]
+
+    def available_balance_usdt(self) -> float:
+        for row in self._call("GET", "/fapi/v2/balance"):
+            if row.get("asset") == "USDT":
+                return float(row["availableBalance"])
+        raise ExperimentalLiveError("BALANCE_UNKNOWN", "no USDT row in /fapi/v2/balance")
+
+    def prev_daily_close(self, symbol: str) -> float:
+        """Close of the last completed 1d candle (public market data)."""
+        rows = self._call("GET", "/fapi/v1/klines", {"symbol": symbol, "interval": "1d", "limit": 2}, signed=False)
+        if not rows or len(rows) < 2:
+            raise ExperimentalLiveError("KLINES_UNAVAILABLE", symbol)
+        return float(rows[-2][4])
 
     def income(self, *, start_ms: int) -> list[dict[str, Any]]:
         return self._call("GET", "/fapi/v1/income", {"startTime": start_ms, "limit": 1000})
@@ -358,6 +396,44 @@ def flatten_plan(client: ExperimentalFuturesClient, *, own_symbols: Iterable[str
                                     position_side=p.position_side if hedge else "BOTH", reduce_only=not hedge,
                                     notional_usdt=0.0, purpose="reduce"))
     return RebalancePlan(orders=tuple(orders), notes=(), hedge=hedge, opens=())
+
+
+# ---------------------------------------------------------------- unattended risk envelope (HG-UNATTENDED-1105)
+
+
+def run_limit_violations(plan: RebalancePlan, scope: ExperimentalScope) -> list[str]:
+    """Per-run caps: the one-way notional of all orders and their count."""
+    out = []
+    traded = sum(abs(o.notional_usdt) for o in plan.orders)
+    if scope.max_run_notional_usdt is not None and traded > scope.max_run_notional_usdt + 1e-9:
+        out.append(f"RUN_NOTIONAL_CAP: {traded:.2f} > {scope.max_run_notional_usdt:g} USDT")
+    if scope.max_run_orders is not None and len(plan.orders) > scope.max_run_orders:
+        out.append(f"RUN_ORDER_CAP: {len(plan.orders)} > {scope.max_run_orders}")
+    return out
+
+
+def required_margin_usdt(plan: RebalancePlan, scope: ExperimentalScope) -> float:
+    """New isolated margin the increases need (reductions free margin, not counted)."""
+    return sum(abs(o.notional_usdt) for o in plan.orders if o.purpose == "increase") / scope.symbol_leverage
+
+
+def price_deviations(marks: Mapping[str, float], prev_closes: Mapping[str, float], max_deviation: float) -> list[str]:
+    out = []
+    for symbol, close in sorted(prev_closes.items()):
+        mark = marks.get(symbol)
+        if mark is None or close <= 0:
+            out.append(f"PRICE_DEVIATION: {symbol} has no mark or close")
+        elif abs(mark / close - 1) > max_deviation:
+            out.append(f"PRICE_DEVIATION: {symbol} mark {mark:g} vs yesterday {close:g} "
+                       f"({mark / close - 1:+.1%} beyond {max_deviation:.0%})")
+    return out
+
+
+def reductions_only(plan: RebalancePlan) -> RebalancePlan:
+    kept = tuple(o for o in plan.orders if o.purpose == "reduce")
+    dropped = len(plan.orders) - len(kept)
+    return RebalancePlan(orders=kept, notes=plan.notes + (f"WARNING_LINE: {dropped} increases dropped",),
+                         hedge=plan.hedge, opens=(), targets_usdt=plan.targets_usdt)
 
 
 def stop_reached(pnl_usdt: float, scope: ExperimentalScope) -> bool:

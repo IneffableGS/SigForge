@@ -34,8 +34,10 @@ from typing import Any
 from sigforge.application import experimental_live as xl
 from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs
 
-# HG-EXEC-INFRA-1105 decision 4: rebalancing without the owner is allowed on the demo venue only.
+# HG-EXEC-INFRA-1105 decision 4: demo may always rebalance without the owner; mainnet only when the signed
+# scope says ``mainnet_unattended`` (HG-UNATTENDED-1105, CHG-2026-11-022).
 UNATTENDED_ENVS = ("demo",)
+STOP_UNATTENDED = "STOP_UNATTENDED"  # written by the two-failure circuit breaker; the owner removes it
 DAILY_BARS_RELPATH = Path("research") / "crypto_index" / "daily_bars.db"
 
 
@@ -221,7 +223,39 @@ def send_alert(data: Path, env: str, state: str, title: str, body: str) -> None:
         print(f"ALERT NOT SENT ({state}): {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
+def send_summary(data: Path, env: str, title: str, body: str) -> None:
+    """Immediate P2 e-mail after an unattended rebalance (HG-UNATTENDED-1105 decision 4); never raises."""
+    from sigforge.notifications.adapters.email import EmailChannelAdapter
+    from sigforge.notifications.daily_report import experimental_summary_event
+    from sigforge.notifications.dispatcher import NotificationDispatcher
+
+    try:
+        adapter = EmailChannelAdapter.for_data_dir(data)
+        dispatcher = NotificationDispatcher.for_data_dir(data, channels={adapter.name: adapter})
+        event = experimental_summary_event(env, title=title, body=body,
+                                           evidence_ref=f"experimental_live/{env}/ledger.jsonl", observed_at=utcnow())
+        print(json.dumps({"summary": title, **dispatcher.dispatch(event, channel=adapter.name).to_dict()},
+                         default=str))
+    except Exception as exc:  # noqa: BLE001 - a notice failure must not fail the run
+        print(f"SUMMARY NOT SENT: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
 def cmd_monitor(args, data: Path, now: datetime) -> int:
+    from sigforge.runtime.single_instance import SingleInstanceLock
+
+    sd = state_dir(data, args.env)
+    sd.mkdir(parents=True, exist_ok=True)
+    lock = SingleInstanceLock(sd, runtime="experimental_monitor")  # the 5- and 15-minute tasks may overlap
+    if not lock.acquire():
+        print(f"monitor ({args.env}) already running; this run does nothing")
+        return 0
+    try:
+        return _monitor(args, data, now)
+    finally:
+        lock.release()
+
+
+def _monitor(args, data: Path, now: datetime) -> int:
     try:
         client = make_client(args.env, confirm_live=args.confirm_live)
         status = cmd_status(args, data, now, client=client)
@@ -277,20 +311,77 @@ def last_unattended_run(sd: Path) -> dict[str, Any] | None:
     return json.loads(lines[-1]) if lines else None
 
 
+def _failures_in_a_row(sd: Path) -> int:
+    path = sd / "unattended_runs.jsonl"
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] if path.exists() else []
+    count = 0
+    for row in reversed(rows):
+        if row.get("result") != "FAILED":
+            break
+        count += 1
+    return count
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _monitor_silence(sd: Path, now: datetime, scope: xl.ExperimentalScope) -> str | None:
+    """Why the stop-loss monitor does not look alive (``None`` when it does or the scope sets no limit)."""
+    if scope.monitor_max_age_minutes is None:
+        return None
+    status = _read_json(sd / "status.json") or {}
+    try:
+        age = now - datetime.fromisoformat(str(status.get("at")))
+    except ValueError:
+        return "no monitor status"
+    limit = timedelta(minutes=scope.monitor_max_age_minutes)
+    return None if age <= limit else f"last monitor status {age} ago (limit {limit})"
+
+
+def _envelope_violations(client, plan: xl.RebalancePlan, scope: xl.ExperimentalScope) -> list[str]:
+    """Per-run caps, free margin and price sanity (HG-UNATTENDED-1105 section 4)."""
+    out = xl.run_limit_violations(plan, scope)
+    need = xl.required_margin_usdt(plan, scope) * scope.margin_buffer
+    if need > 0:
+        free = client.available_balance_usdt()
+        if free < need:
+            out.append(f"BALANCE_INSUFFICIENT: {free:.2f} USDT free < {need:.2f} USDT needed")
+    if scope.max_price_deviation is not None and plan.orders:
+        marks = client.marks()
+        closes = {s: client.prev_daily_close(s) for s in sorted({o.symbol for o in plan.orders})}
+        out += xl.price_deviations(marks, closes, scope.max_price_deviation)
+    return out
+
+
 def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
-    """Plan and execute without the owner on the demo venue (HG-EXEC-INFRA-1105 decision 4)."""
-    if args.env not in UNATTENDED_ENVS:
-        print(f"REFUSED: unattended rebalancing is allowed on {', '.join(UNATTENDED_ENVS)} only", file=sys.stderr)
-        return 2
+    """Plan and execute without the owner (HG-EXEC-INFRA-1105 decision 4; mainnet: HG-UNATTENDED-1105)."""
     sd = state_dir(data, args.env)
     run: dict[str, Any] = {"at": now.isoformat(), "env": args.env, "plan_id": None, "executed": 0}
     scope = None
     try:
         scope = xl.load_scope(now=now, environment=args.env)
+        if args.env not in UNATTENDED_ENVS and not (args.env == "mainnet" and scope.mainnet_unattended):
+            print(f"REFUSED: the scope does not allow unattended rebalancing on {args.env}", file=sys.stderr)
+            return 2
         if (sd / "STOP").exists():
             record_unattended_run(sd, {**run, "result": "STOPPED"})
             print(json.dumps({"stopped": True, "executed": 0}))
             return 3
+        if (sd / STOP_UNATTENDED).exists():
+            record_unattended_run(sd, {**run, "result": "DISABLED"})
+            print(json.dumps({"disabled": True, "executed": 0}))
+            return 3
+        own, start_ms = ledger_ownership(sd)
+        if args.env == "mainnet" and scope.unattended_requires_prior_attended_rebalance and start_ms is None:
+            raise xl.ExperimentalLiveError("FIRST_MAINNET_REBALANCE_NEEDS_OWNER",
+                                           "the first mainnet plan is approved by the owner at a terminal")
+        silence = _monitor_silence(sd, now, scope)
+        if silence:
+            raise xl.ExperimentalLiveError("MONITOR_NOT_RUNNING", silence)
         newest, needed = newest_book_day(data), now.date() - timedelta(days=1)
         if newest is None or newest < needed:
             raise xl.ExperimentalLiveError("BOOK_DATA_STALE", f"newest daily bar {newest}, needed {needed}")
@@ -299,23 +390,46 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
         targets = book_targets(data, now, scope, {s: f.min_notional for s, f in filters.items()})
         if not targets:
             raise xl.ExperimentalLiveError("BOOK_EMPTY", "no book targets; an empty book would close every position")
-        plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=ledger_ownership(sd)[0])
+        plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=own)
+        if scope.warning_loss_usdt is not None and start_ms is not None:
+            pnl = xl.experiment_pnl(client, start_ms=start_ms, own_symbols=own)
+            if pnl <= -scope.warning_loss_usdt and any(o.purpose == "increase" for o in plan.orders):
+                plan = xl.reductions_only(plan)
+                send_alert(data, args.env, "warning_line", "亏损预警线：本次只减仓",
+                           f"累计盈亏 {pnl:.2f} USDT，达到预警线 -{scope.warning_loss_usdt:g} USDT，本次调仓只执行减仓。"
+                           f"累计亏损 {scope.cumulative_stop_usdt:g} USDT 时会全部平仓。")
+        violations = _envelope_violations(client, plan, scope)
+        if violations:
+            raise xl.ExperimentalLiveError(violations[0].split(":")[0], "; ".join(violations))
         run["plan_id"] = save_plan(sd, plan, env=args.env, now=now, scope=scope, unattended=True)["plan_id"]
         try:
             acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
         finally:
-            own, start_ms = ledger_ownership(sd)
-            save_state(sd, {"own_symbols": sorted(own), "start_ms": start_ms, "last_plan_id": run["plan_id"]})
+            own_after, start_after = ledger_ownership(sd)
+            save_state(sd, {"own_symbols": sorted(own_after), "start_ms": start_after, "last_plan_id": run["plan_id"]})
     except Exception as exc:  # noqa: BLE001 - every unattended failure is alerted, never retried
         error = f"{type(exc).__name__}: {exc}"
         executed = _acked_orders(sd, run["plan_id"], scope) if run["plan_id"] and scope else 0
         record_unattended_run(sd, {**run, "executed": executed, "result": "FAILED", "error": error})
-        send_alert(data, args.env, "rebalance_failed", "无人值守调仓失败，未重试",
+        send_alert(data, args.env, "rebalance_failed", "无人值守调仓失败或被阻断，未重试",
                    f"{error}；本次已成交 {executed} 笔。下次运行在下周，或由你手动 plan / approve。")
+        limit = scope.consecutive_failure_limit if scope else None
+        if limit and _failures_in_a_row(sd) >= limit:
+            (sd / STOP_UNATTENDED).write_text(f"{limit} unattended failures in a row, last at {now.isoformat()}",
+                                              encoding="utf-8")
+            send_alert(data, args.env, "unattended_disabled", "无人值守调仓已熔断",
+                       f"连续 {limit} 次失败或被阻断，已写入 {STOP_UNATTENDED}，停用无人值守调仓；"
+                       "终端手动调仓仍可用。查明原因后删除该文件即可恢复。")
         print(f"UNATTENDED REBALANCE FAILED: {error}", file=sys.stderr)
         return 2
+    notional = sum(abs(o.notional_usdt) for o in plan.orders)
     record_unattended_run(sd, {**run, "executed": len(acks), "result": "OK", "orders": len(plan.orders),
-                               "notes": list(plan.notes)})
+                               "notional_usdt": notional, "notes": list(plan.notes)})
+    if args.env == "mainnet":
+        notes = "".join(f"\n· {n}" for n in plan.notes)
+        send_summary(data, args.env, f"调仓完成：成交 {len(acks)} 笔",
+                     f"计划 {run['plan_id']}：{len(plan.orders)} 笔订单，成交 {len(acks)} 笔，"
+                     f"单边名义约 {notional:.2f} USDT。{notes}")
     print(json.dumps({"plan_id": run["plan_id"], "executed": len(acks)}, ensure_ascii=False))
     return 0
 
