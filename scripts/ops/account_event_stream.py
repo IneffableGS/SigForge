@@ -9,6 +9,10 @@ Subcommands (``--env demo``, or ``--env mainnet --confirm-live``):
                 exits 1 when they differ.
 - ``fees``      the account's maker / taker commission rates for ``--symbols`` (decision 5), written to
                 ``commission_rates.json``.
+- ``markouts``  the real-fill markout diagnostic of the journal's fills since ``--since`` (step 1c,
+                ``application/fill_markout.py``) on the mainnet per-second quotes, written to ``markouts.json``.
+                Demo fills are reported as ``REFERENCE_VENUE_MISMATCH``: Demo Trading has its own book.
+                Offline: no venue call.
 
 Watched symbols: the crypto 20 index members in force (perpetual symbols), the symbols already in
 the journal and ``--symbols``. Places no order; the only non-GET calls are the listen-key session.
@@ -124,6 +128,27 @@ def cmd_fees(args, data: Path) -> int:
     return 0 if all("error" not in r for r in rates) else 1
 
 
+def cmd_markouts(args, data: Path) -> int:
+    from sigforge.application import fill_markout as fm
+    from sigforge.application.quote_paper_account import stream_store_quotes
+    from sigforge.layer1_data.stream_accumulation import MarketStreamStore
+
+    stream_db = data / "market_streams" / "stream_1s.db"
+    quotes = stream_store_quotes(MarketStreamStore(stream_db))
+    since_ms = _ms(_since(args))
+    fills = [f for f in journal_for(data, args.env).fills() if f.trade_ms >= since_ms]
+    rows = [fm.measure_fill(f, quotes, fill_venue=args.env) for f in fills]
+    report = {"at": utcnow().isoformat(), "fill_venue": args.env,
+              "reference": {"venue": fm.REFERENCE_VENUE, "source": "market_streams/stream_1s.db",
+                            "max_quote_age_s": fm.MAX_QUOTE_AGE_S, "horizons_s": list(fm.HORIZONS_S)},
+              "summary": fm.summarize(rows), "fills": rows}
+    sd = state_dir(data, args.env)
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / "markouts.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report["summary"], indent=2))
+    return 0
+
+
 def cmd_run(args, data: Path) -> int:
     from sigforge.runtime.single_instance import SingleInstanceLock
 
@@ -147,7 +172,7 @@ def cmd_run(args, data: Path) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["run", "backfill", "check", "fees"])
+    parser.add_argument("command", choices=["run", "backfill", "check", "fees", "markouts"])
     parser.add_argument("--env", required=True, choices=["demo", "mainnet"])
     parser.add_argument("--confirm-live", action="store_true")
     parser.add_argument("--since", help="ISO date or time (UTC); default 7 days ago")
@@ -157,7 +182,8 @@ def main(argv: list[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     data = Path(args.data_dir)
-    commands = {"run": cmd_run, "backfill": cmd_backfill, "check": cmd_check, "fees": cmd_fees}
+    commands = {"run": cmd_run, "backfill": cmd_backfill, "check": cmd_check, "fees": cmd_fees,
+                "markouts": cmd_markouts}
     return commands[args.command](args, data)
 
 
