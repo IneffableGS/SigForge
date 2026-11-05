@@ -106,7 +106,7 @@ EXPERIMENTAL_LIVE_EVENT = "experimental_live.alert"
 #: CHG-2026-11-031: the event-risk guard closed a contract named by an exit announcement.
 EXPERIMENTAL_LIVE_STATES: frozenset[str] = frozenset({"stopped", "order_failed", "monitor_failed",
                                                       "rebalance_failed", "warning_line", "unattended_disabled",
-                                                      "event_exit"})
+                                                      "event_exit", "sleeve_stopped"})
 REASON_EXPERIMENTAL_LIVE = "experimental_live_alert_p0"
 #: HG-UNATTENDED-1105 decision 4: a summary after every unattended mainnet rebalance, sent at once (P2).
 EXPERIMENTAL_LIVE_SUMMARY_EVENT = "experimental_live.summary"

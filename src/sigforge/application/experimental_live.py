@@ -36,6 +36,8 @@ from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 from typing import Any
 
+from sigforge.application.sleeves import parse_sleeves
+
 # HG-UNATTENDED-1105 (CHG-2026-11-022): the 2026-11-05 scope supersedes the 2026-11-04 one (kept as the record).
 SCOPE_PATH = Path("docs/governance/2026-11-05-experimental-live-unattended-scope.json")
 SYMBOL_NOT_OPEN = -4140  # venue: "Invalid symbol status for opening position"
@@ -84,6 +86,9 @@ class ExperimentalScope:
     target_annual_vol: float | None = None
     # the ex-ante estimate times this calibration factor (realized / predicted weekly volatility of the book)
     risk_multiplier: float = 1.0
+    # CHG-2026-11-032: the strategies of the staged-capital ladder (application/sleeves.SleeveSpec); empty = the
+    # single legacy book
+    sleeves: tuple[Any, ...] = ()
 
 
 def _read_scope(path: Path | str, root: Path) -> dict[str, Any]:
@@ -124,6 +129,7 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
             monitor_max_age_minutes=_opt(raw, "monitor_max_age_minutes", int),
             target_annual_vol=_opt(raw, "target_annual_vol", float),
             risk_multiplier=float(raw.get("risk_multiplier", 1.0)),
+            sleeves=parse_sleeves(raw.get("sleeves")),
             margin_buffer=float(raw.get("margin_buffer", 1.2)))
     except (KeyError, TypeError, ValueError) as exc:
         raise ExperimentalLiveError("SCOPE_MALFORMED", str(exc)) from exc

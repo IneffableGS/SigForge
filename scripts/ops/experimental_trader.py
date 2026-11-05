@@ -37,7 +37,9 @@ from typing import Any
 
 from sigforge.application import event_risk as er
 from sigforge.application import experimental_live as xl
+from sigforge.application import sleeves as sl
 from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs
+from sigforge.application.trend_book import TrendSpec, trend_notionals
 from sigforge.layer2_factor.portfolio_risk import vol_target_scale
 
 # HG-EXEC-INFRA-1105 decision 4: demo may always rebalance without the owner; mainnet only when the signed
@@ -46,6 +48,7 @@ UNATTENDED_ENVS = ("demo",)
 STOP_UNATTENDED = "STOP_UNATTENDED"  # written by the two-failure circuit breaker; the owner removes it
 DAILY_BARS_RELPATH = Path("research") / "crypto_index" / "daily_bars.db"
 ANNOUNCEMENTS_RELPATH = Path("announcements") / "binance.db"  # the event-risk guard reads it (CHG-2026-11-031)
+SLEEVES_FILE = "sleeves.json"  # virtual attribution of each strategy (CHG-2026-11-032)
 
 
 def utcnow() -> datetime:
@@ -102,8 +105,8 @@ def make_client(env: str, *, confirm_live: bool) -> xl.ExperimentalFuturesClient
     return xl.ExperimentalFuturesClient(api_key=cred.api_key, api_secret=cred.api_secret, base_url=profile.endpoint)
 
 
-def book_targets(data: Path, now: datetime, scope: xl.ExperimentalScope,
-                 min_notional: dict[str, float]) -> dict[str, float]:
+def _book_inputs(data: Path, now: datetime) -> tuple[list[str], dict[str, str], dict[str, dict[str, float]]]:
+    """This month's crypto 20 members, their perpetual codes and the daily closes (keyed like the bars)."""
     from sigforge.layer0_universe.crypto_index import CONTRACT_RELPATH, load_index_contract, month_view
 
     contract = load_index_contract(data / CONTRACT_RELPATH)
@@ -115,6 +118,12 @@ def book_targets(data: Path, now: datetime, scope: xl.ExperimentalScope,
         for sym, day, close in conn.execute("SELECT symbol, day, close FROM daily_bars"):
             if close:
                 closes.setdefault(sym, {})[f"{day}T00:00:00+00:00"] = float(close)
+    return members, perp, closes
+
+
+def book_targets(data: Path, now: datetime, scope: xl.ExperimentalScope,
+                 min_notional: dict[str, float]) -> dict[str, float]:
+    members, perp, closes = _book_inputs(data, now)
     spec = BookSpec(equity_usdt=scope.equity_usdt, gross_leverage=scope.gross_cap_usdt / scope.equity_usdt,
                     symbol_leverage=scope.symbol_leverage, excluded=tuple(scope.excluded_symbols))
     mins = {s: min_notional.get(perp[s], spec.default_min_notional_usdt) for s in members}
@@ -124,6 +133,95 @@ def book_targets(data: Path, now: datetime, scope: xl.ExperimentalScope,
 
 def _stamp_key(d: date) -> str:
     return f"{d.isoformat()}T00:00:00+00:00"
+
+
+def trend_targets(data: Path, now: datetime, spec: sl.SleeveSpec, min_notional: dict[str, float]) -> dict[str, float]:
+    """S2-TSMOM-VT-1W on this month's crypto 20 members (application/trend_book)."""
+    members, perp, closes = _book_inputs(data, now)
+    tspec = TrendSpec(equity_usdt=spec.equity_usdt, target_annual_vol=spec.target_annual_vol or 0.25,
+                      risk_multiplier=spec.risk_multiplier, max_gross_usdt=spec.max_gross_usdt or 2 * spec.equity_usdt,
+                      excluded=tuple(spec.excluded_symbols))
+    mins = {s: min_notional.get(perp[s], tspec.default_min_notional_usdt) for s in members}
+    return {perp.get(s, s): v for s, v in trend_notionals(members, closes, now.date(), tspec, min_notional=mins).items()}
+
+
+def multi_sleeves(scope: xl.ExperimentalScope, env: str) -> list[sl.SleeveSpec]:
+    """The strategies of ``env`` when there are several; empty = the single legacy book."""
+    specs = sl.for_environment(scope.sleeves, env)
+    return specs if len(specs) > 1 else []
+
+
+def effective_scope(env: str, now: datetime) -> xl.ExperimentalScope:
+    """The signed scope; with several strategies the account limits are their sums (caps, stops, warning line)."""
+    scope = xl.load_scope(now=now, environment=env)
+    specs = multi_sleeves(scope, env)
+    if not specs:
+        return scope
+    caps = sum(s.gross_cap_usdt or s.max_gross_usdt or 2 * s.equity_usdt for s in specs)
+    stops = sum(s.stop_usdt for s in specs)
+    warning = (scope.warning_loss_usdt / scope.cumulative_stop_usdt * stops
+               if scope.warning_loss_usdt is not None and scope.cumulative_stop_usdt else scope.warning_loss_usdt)
+    return replace(scope, equity_usdt=sum(s.equity_usdt for s in specs), gross_cap_usdt=caps,
+                   cumulative_stop_usdt=stops, warning_loss_usdt=warning,
+                   max_run_notional_usdt=max(scope.max_run_notional_usdt or 0.0, caps)
+                   if scope.max_run_notional_usdt is not None else None)
+
+
+def strategy_books(data: Path, now: datetime, scope: xl.ExperimentalScope, env: str, min_notional: dict[str, float],
+                   sd: Path) -> dict[str, dict[str, float]]:
+    """Each strategy's book without the contracts the event-risk guard excludes."""
+    specs = multi_sleeves(scope, env)
+    if not specs:
+        return {"S1": without_event_risk(data, sd, now, book_targets(data, now, scope, min_notional))}
+    books = {}
+    for spec in specs:
+        if spec.rule == "H-LOWVOL-1W":
+            s1 = replace(scope, equity_usdt=spec.equity_usdt, gross_cap_usdt=spec.gross_cap_usdt or scope.gross_cap_usdt)
+            book = book_targets(data, now, s1, min_notional)
+        elif spec.rule == "S2-TSMOM-VT-1W":
+            book = trend_targets(data, now, spec, min_notional)
+        else:
+            raise xl.ExperimentalLiveError("SLEEVE_RULE_UNKNOWN", spec.rule)
+        books[spec.id] = without_event_risk(data, sd, now, book)
+    return books
+
+
+def load_sleeve_state(sd: Path) -> dict[str, Any]:
+    return _read_json(sd / SLEEVES_FILE) or {}
+
+
+def _save_sleeve_state(sd: Path, state: dict[str, Any]) -> None:
+    tmp = sd / (SLEEVES_FILE + ".tmp")
+    tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    tmp.replace(sd / SLEEVES_FILE)
+
+
+def apply_sleeve_stops(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client,
+                       books: dict[str, dict[str, float]]) -> tuple[dict[str, dict[str, float]], set[str]]:
+    """Zero the strategies at or beyond their own stop (alerted once) and those stopped before."""
+    specs = multi_sleeves(scope, env)
+    if not specs:
+        return books, set()
+    state = load_sleeve_state(sd)
+    newly = sl.stopped(state, specs, client.marks())
+    for sid, pnl in newly.items():
+        spec = next(s for s in specs if s.id == sid)
+        send_alert(data, env, "sleeve_stopped", f"策略 {sid} 达到停止线，已归零",
+                   f"策略 {sid}（{spec.rule}，第 {spec.tier} 级）虚拟累计盈亏 {pnl:.2f} USDT，达到停止线 -{spec.stop_usdt:g} USDT；"
+                   f"它的目标仓位已归零，其他策略照常。恢复需要你确认（{sd.name}/{SLEEVES_FILE}）。")
+    return sl.apply_stops(books, set(newly) | sl.already_stopped(state)), set(newly)
+
+
+def net_targets(books: dict[str, dict[str, float]]) -> dict[str, float]:
+    return dict(books["S1"]) if list(books) == ["S1"] else sl.combine(books)
+
+
+def record_sleeves(sd: Path, client, books: dict[str, dict[str, float]] | None, now: datetime,
+                   halted: set[str]) -> None:
+    if not books:
+        return
+    _save_sleeve_state(sd, sl.record_execution(load_sleeve_state(sd), books, marks=client.marks(),
+                                               at=now.isoformat(), stopped=halted))
 
 
 def vol_targeted_notionals(legs, spec: BookSpec, mins: dict[str, float], closes, day: date,
@@ -154,7 +252,8 @@ def owner_confirms(plan_id: str, *, env: str, stdin=sys.stdin) -> bool:
 
 
 def save_plan(sd: Path, plan: xl.RebalancePlan, *, env: str, now: datetime, scope: xl.ExperimentalScope,
-              unattended: bool = False) -> dict[str, Any]:
+              unattended: bool = False, sleeve_targets: dict[str, dict[str, float]] | None = None,
+              halted: set[str] = frozenset()) -> dict[str, Any]:
     plan_id = now.strftime("%Y%m%d%H%M")
     body = {"plan_id": plan_id, "env": env, "created_at": now.isoformat(),
             "expires_at": (now + timedelta(minutes=scope.plan_ttl_minutes)).isoformat(),
@@ -162,6 +261,8 @@ def save_plan(sd: Path, plan: xl.RebalancePlan, *, env: str, now: datetime, scop
             "orders": [o.__dict__ for o in plan.orders], "notes": list(plan.notes)}
     if unattended:
         body["unattended"] = True
+    if sleeve_targets is not None:
+        body["sleeve_targets"], body["sleeves_halted"] = sleeve_targets, sorted(halted)
     (sd / "plans").mkdir(parents=True, exist_ok=True)
     (sd / "plans" / f"{plan_id}.json").write_text(json.dumps(body, indent=2), encoding="utf-8")
     return body
@@ -181,7 +282,7 @@ def _new_risk_blockers(data: Path, sd: Path, now: datetime, scope: xl.Experiment
 
 
 def cmd_plan(args, data: Path, now: datetime) -> int:
-    scope = xl.load_scope(now=now, environment=args.env)
+    scope = effective_scope(args.env, now)
     sd = state_dir(data, args.env)
     blockers = _new_risk_blockers(data, sd, now, scope)
     if blockers:
@@ -189,8 +290,9 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
         return 2
     client = make_client(args.env, confirm_live=args.confirm_live)
     filters = client.filters()
-    targets = without_event_risk(data, sd, now, book_targets(data, now, scope, {s: f.min_notional
-                                                                                for s, f in filters.items()}))
+    books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd)
+    books, halted = apply_sleeve_stops(data, sd, args.env, scope, client, books)
+    targets = net_targets(books)
     if not targets:  # same guard as unattended-rebalance: an empty book would close every own position
         print("REFUSED: BOOK_EMPTY - no book targets (stale or missing daily bars?); no plan saved", file=sys.stderr)
         return 2
@@ -199,13 +301,14 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
     if violations:
         print(f"REFUSED: {'; '.join(violations)}; no plan saved", file=sys.stderr)
         return 2
-    body = save_plan(sd, plan, env=args.env, now=now, scope=scope)
+    body = save_plan(sd, plan, env=args.env, now=now, scope=scope,
+                     sleeve_targets=books if multi_sleeves(scope, args.env) else None, halted=halted)
     print(json.dumps(body, indent=2, ensure_ascii=False))
     return 0
 
 
 def cmd_approve(args, data: Path, now: datetime) -> int:
-    scope = xl.load_scope(now=now, environment=args.env)
+    scope = effective_scope(args.env, now)
     sd = state_dir(data, args.env)
     body = json.loads((sd / "plans" / f"{args.plan_id}.json").read_text(encoding="utf-8"))
     if body["env"] != args.env or now >= datetime.fromisoformat(body["expires_at"]):
@@ -228,6 +331,7 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
         return 2
     try:
         acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
+        record_sleeves(sd, client, body.get("sleeve_targets"), now, set(body.get("sleeves_halted") or ()))
     except xl.ExperimentalLiveError as exc:
         send_alert(data, args.env, "order_failed", "调仓下单失败，计划已停止", str(exc))
         raise
@@ -239,7 +343,7 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
 
 
 def cmd_status(args, data: Path, now: datetime, *, client=None) -> dict[str, Any]:
-    scope = xl.load_scope(now=now, environment=args.env)
+    scope = effective_scope(args.env, now)
     client = client or make_client(args.env, confirm_live=args.confirm_live)
     sd = state_dir(data, args.env)
     state = load_state(sd)
@@ -349,7 +453,7 @@ def _monitor(args, data: Path, now: datetime) -> int:
         held = [p["symbol"] for p in status["positions"] if p.get("amount")]
         if event_guard(data, state_dir(data, args.env), args.env, now, client, held):
             status = cmd_status(args, data, now, client=client)
-        scope = xl.load_scope(now=now, environment=args.env)
+        scope = effective_scope(args.env, now)
         if xl.stop_reached(status["pnl_usdt"], scope) and status["positions"]:
             sd = state_dir(data, args.env)
             reason = f"cumulative loss {status['pnl_usdt']:.2f} USDT reached the stop at {now.isoformat()}"
@@ -453,7 +557,7 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
     run: dict[str, Any] = {"at": now.isoformat(), "env": args.env, "plan_id": None, "executed": 0}
     scope = None
     try:
-        scope = xl.load_scope(now=now, environment=args.env)
+        scope = effective_scope(args.env, now)
         if args.env not in UNATTENDED_ENVS and not (args.env == "mainnet" and scope.mainnet_unattended):
             print(f"REFUSED: the scope does not allow unattended rebalancing on {args.env}", file=sys.stderr)
             return 2
@@ -477,8 +581,9 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
             raise xl.ExperimentalLiveError("BOOK_DATA_STALE", f"newest daily bar {newest}, needed {needed}")
         client = make_client(args.env, confirm_live=args.confirm_live)
         filters = client.filters()
-        targets = without_event_risk(data, sd, now, book_targets(data, now, scope, {s: f.min_notional
-                                                                                    for s, f in filters.items()}))
+        books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd)
+        books, halted = apply_sleeve_stops(data, sd, args.env, scope, client, books)
+        targets = net_targets(books)
         if not targets:
             raise xl.ExperimentalLiveError("BOOK_EMPTY", "no book targets; an empty book would close every position")
         plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=own)
@@ -492,9 +597,12 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
         violations = _envelope_violations(client, plan, scope)
         if violations:
             raise xl.ExperimentalLiveError(violations[0].split(":")[0], "; ".join(violations))
-        run["plan_id"] = save_plan(sd, plan, env=args.env, now=now, scope=scope, unattended=True)["plan_id"]
+        multi = bool(multi_sleeves(scope, args.env))
+        run["plan_id"] = save_plan(sd, plan, env=args.env, now=now, scope=scope, unattended=True,
+                                   sleeve_targets=books if multi else None, halted=halted)["plan_id"]
         try:
             acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
+            record_sleeves(sd, client, books if multi else None, now, halted)
         finally:
             own_after, start_after = ledger_ownership(sd)
             save_state(sd, {"own_symbols": sorted(own_after), "start_ms": start_after, "last_plan_id": run["plan_id"]})

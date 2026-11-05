@@ -17,6 +17,15 @@ NOW = datetime(2026, 11, 9, 1, 0, tzinfo=timezone.utc)
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def _single_book_unless_a_test_declares_strategies(monkeypatch):
+    """The signed scope declares S1 and S2 for demo (CHG-2026-11-032); the tests of the single book keep it single."""
+    from dataclasses import replace as _replace
+
+    real = xl.load_scope
+    monkeypatch.setattr(xl, "load_scope", lambda *a, **kw: _replace(real(*a, **kw), sleeves=()))
+
+
 def _scope(**over):
     return xl.ExperimentalScope(**{**xl.load_scope(now=NOW, environment="demo").__dict__, **over})
 
@@ -732,3 +741,83 @@ def test_a_rebalance_never_opens_an_excluded_or_newly_hit_contract(tmp_path, mon
     assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
     assert {q["symbol"] for q in _orders(venue)} == {"SOLUSDT"}
     assert set(json.loads((sd / "event_exclusions.json").read_text(encoding="utf-8"))) == {"ETHUSDT", "UNIUSDT"}
+
+
+
+# ------------------------------------------- several strategies in one account (staged capital, CHG-2026-11-032)
+
+
+def _with_sleeves(cli, monkeypatch, s1_targets, s2_targets):
+    from sigforge.application import sleeves as sl
+
+    real = xl.load_scope
+    raw = [{"id": "S1", "rule": "H-LOWVOL-1W", "environments": ["demo", "mainnet"], "tier": 1, "equity_usdt": 120.0,
+            "gross_cap_usdt": 110.0, "stop_usdt": 30.0},
+           {"id": "S2", "rule": "S2-TSMOM-VT-1W", "environments": ["demo"], "tier": 0, "equity_usdt": 120.0,
+            "target_annual_vol": 0.25, "risk_multiplier": 1.3, "max_gross_usdt": 240.0, "stop_usdt": 30.0}]
+    monkeypatch.setattr(cli.xl, "load_scope", lambda **kw: xl.ExperimentalScope(
+        **{**real(**kw).__dict__, "sleeves": sl.parse_sleeves(raw)}))
+    monkeypatch.setattr(cli, "book_targets", lambda data, now, scope, min_notional: dict(s1_targets))
+    monkeypatch.setattr(cli, "trend_targets", lambda data, now, spec, min_notional: dict(s2_targets))
+
+
+def test_two_strategies_trade_the_net_target_and_each_is_attributed(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8))
+    _with_sleeves(cli, monkeypatch, {"SOLUSDT": 40.0, "ETHUSDT": 30.0}, {"SOLUSDT": -10.0, "UNIUSDT": 20.0})
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    sent = {q["symbol"]: (q["side"], Decimal(q["quantity"])) for q in _orders(venue)}
+    assert sent["SOLUSDT"] == ("BUY", Decimal("0.3"))  # 40 - 10 = 30 USDT at 100
+    assert set(sent) == {"SOLUSDT", "ETHUSDT", "UNIUSDT"}
+    sd = data / "experimental_live" / "demo"
+    [plan] = (sd / "plans").glob("*.json")
+    body = json.loads(plan.read_text(encoding="utf-8"))
+    assert body["sleeve_targets"] == {"S1": {"SOLUSDT": 40.0, "ETHUSDT": 30.0}, "S2": {"SOLUSDT": -10.0, "UNIUSDT": 20.0}}
+    state = json.loads((sd / "sleeves.json").read_text(encoding="utf-8"))
+    assert state["S2"]["targets"] == {"SOLUSDT": -10.0, "UNIUSDT": 20.0} and state["S2"]["marks"]["UNIUSDT"] == 5.0
+
+
+def test_a_strategy_at_its_stop_is_zeroed_and_the_other_goes_on(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8))
+    _with_sleeves(cli, monkeypatch, {"ETHUSDT": 30.0}, {"UNIUSDT": 100.0})
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    venue.posts.clear()
+    venue.marks["UNIUSDT"] = 3.4  # S2's virtual loss: 100 x (3.4 / 5 - 1) = -32 USDT, beyond its 30 USDT stop
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    assert ("demo", "sleeve_stopped") in alerts
+    sent = {q["symbol"]: q["side"] for q in _orders(venue)}
+    assert sent == {"UNIUSDT": "SELL"}  # S2 closed, S1 unchanged
+    state = json.loads((data / "experimental_live" / "demo" / "sleeves.json").read_text(encoding="utf-8"))
+    assert state["S2"]["stopped"] is True and state["S2"]["cum_pnl_usdt"] == pytest.approx(-32.0)
+    assert state["S1"]["stopped"] is False
+
+
+def test_an_environment_with_one_strategy_keeps_the_single_book(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 11, 8), env="mainnet")
+    _own(data, "ETHUSDT", env="mainnet")
+    real = cli.xl.load_scope
+    from sigforge.application import sleeves as sl
+
+    monkeypatch.setattr(cli.xl, "load_scope", lambda **kw: xl.ExperimentalScope(**{**real(**kw).__dict__, "sleeves": sl.parse_sleeves([
+        {"id": "S1", "rule": "H-LOWVOL-1W", "environments": ["demo", "mainnet"], "tier": 1, "equity_usdt": 120.0,
+         "gross_cap_usdt": 110.0, "stop_usdt": 30.0}])}))
+    assert cli.main(["unattended-rebalance", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
+    sd = data / "experimental_live" / "mainnet"
+    [plan] = (sd / "plans").glob("*.json")
+    assert "sleeve_targets" not in json.loads(plan.read_text(encoding="utf-8")) and not (sd / "sleeves.json").exists()
+
+
+
+def test_the_signed_scope_declares_s1_everywhere_and_s2_on_demo_only():
+    from sigforge.application import sleeves as sl
+
+    raw = json.loads((ROOT / "docs/governance/2026-11-05-experimental-live-unattended-scope.json").read_text(encoding="utf-8"))
+    specs = sl.parse_sleeves(raw["sleeves"])
+    assert [s.id for s in sl.for_environment(specs, "mainnet")] == ["S1"]
+    demo = {s.id: s for s in sl.for_environment(specs, "demo")}
+    assert (demo["S1"].tier, demo["S1"].gross_cap_usdt, demo["S1"].stop_usdt) == (1, 110.0, 30.0)
+    assert (demo["S2"].tier, demo["S2"].rule, demo["S2"].target_annual_vol, demo["S2"].risk_multiplier) == (
+        0, "S2-TSMOM-VT-1W", 0.25, 1.3)
