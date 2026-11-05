@@ -64,23 +64,33 @@ def weekly_periods(members_by_month: Mapping[str, Sequence[str]], closes_by_symb
     for day in _mondays(start, end):
         w = target_weights(members_by_month.get(day.strftime("%Y-%m")) or [], funding, closes_by_symbol, day,
                            excluded=skip, factor=factor, metrics=metrics)
-        entry_day = _day(day - timedelta(days=1))
-        gross = 0.0
-        for sym, wt in list(w.items()):
-            entry, exit_ = closes_by_symbol[sym].get(entry_day), _exit_close(closes_by_symbol[sym], day)
-            if not entry or exit_ is None:
-                del w[sym]
-                continue
-            gross += wt * (exit_ / entry - 1)
-        lo, hi = _ms(day), _ms(day + timedelta(days=7))
-        fund = -sum(wt * _funding_sum(funding.get(sym, ()), lo, hi) for sym, wt in w.items())
-        turnover = sum(abs(w.get(s, 0.0) - prev.get(s, 0.0)) for s in set(w) | set(prev))
-        cost = turnover * cost_bps_per_side / 1e4
-        out.append({"day": _day(day), "symbols": len(w), "gross": gross, "funding": fund, "cost": cost,
-                    "net": gross + fund - cost, "net_2x_cost": gross + fund - 2 * cost, "turnover": turnover,
-                    "net_exposure": sum(w.values()), "weights": dict(w)})
-        prev = w
+        out.append(book_period(w, prev, closes_by_symbol, funding, day, cost_bps_per_side=cost_bps_per_side))
+        prev = out[-1]["weights"]
     return out
+
+
+def book_period(weights: Mapping[str, float], prev: Mapping[str, float],
+                closes_by_symbol: Mapping[str, Mapping[str, float]], funding: Mapping[str, Sequence[tuple[int, float]]],
+                day: date, *, cost_bps_per_side: float) -> dict[str, Any]:
+    """One week of a weekly book (also used by ``ml_factor``): the price change from the Sunday close before
+    ``day`` to the next Sunday close (a symbol without its entry or exit close is dropped), the funding the book
+    receives and the per-side cost on the weight change from ``prev``."""
+    w = dict(weights)
+    entry_day = _day(day - timedelta(days=1))
+    gross = 0.0
+    for sym, wt in list(w.items()):
+        entry, exit_ = closes_by_symbol[sym].get(entry_day), _exit_close(closes_by_symbol[sym], day)
+        if not entry or exit_ is None:
+            del w[sym]
+            continue
+        gross += wt * (exit_ / entry - 1)
+    lo, hi = _ms(day), _ms(day + timedelta(days=7))
+    fund = -sum(wt * _funding_sum(funding.get(sym, ()), lo, hi) for sym, wt in w.items())
+    turnover = sum(abs(w.get(s, 0.0) - prev.get(s, 0.0)) for s in set(w) | set(prev))
+    cost = turnover * cost_bps_per_side / 1e4
+    return {"day": _day(day), "symbols": len(w), "gross": gross, "funding": fund, "cost": cost,
+            "net": gross + fund - cost, "net_2x_cost": gross + fund - 2 * cost, "turnover": turnover,
+            "net_exposure": sum(w.values()), "weights": w}
 
 
 def bootstrap_p_positive(series: Sequence[float], *, block: int, n_boot: int, seed: int) -> float:
