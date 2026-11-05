@@ -152,4 +152,5 @@
 | CHANGE-LEDGER | 已记录 | CHG-2026-11-020 |
 | 07 路线 | 已追加修订注记 | §1 冻结清单与 §3 阶段 C 的"生产"一行；原文保留 |
 | 命名登记 | 随实现登记 | 各项实现时，在 `naming-conventions.md` §3 登记名称与代码标识，不提前登记未实现的标识 |
-| 第 1 步 1a–1e | 未开始 | 建议顺序：1e（下一次周一调仓为 11-09）→ 1a（含费率查询）→ 1c → 1b → 1d |
+| 1e 模拟环境无人值守调仓 | 已开发（2026-11-05），**待所有者注册计划任务** | `scripts/ops/experimental_trader.py unattended-rebalance`：仅模拟环境；授权过期、日线陈旧（最新一天早于昨天）、交易簿为空（否则会平掉全部仓位）、下单失败时，P0 告警并停止，不重试；`STOP` 存在时不动；每次运行写入 `unattended_runs.jsonl`，最近一次进入 `status.json` 与日报，失败时列入"需要你处理"。计划任务脚本 `scripts/ops/register_experimental_rebalance_task.ps1`（每周一 08:45，错过后尽快运行，唤醒电脑）。测试：`tests/test_experimental_live.py` 新增 10 项、`tests/test_daily_report.py` 新增 2 项，均先失败后通过 |
+| 1a–1d | 未开始 | 建议顺序：1a（含费率查询）→ 1c → 1b → 1d |

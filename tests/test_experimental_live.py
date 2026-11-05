@@ -3,8 +3,9 @@ bounded by the signed scope, isolated margin at leverage 3, own positions only, 
 from __future__ import annotations
 
 import json
+import sqlite3
 import urllib.parse
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -258,3 +259,150 @@ def test_monitor_failure_alerts(tmp_path, monkeypatch):
     monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
     assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 2
     assert alerts == [("demo", "monitor_failed")]
+
+
+# ---------------------------------------------------------------- unattended weekly rebalance (demo only;
+# HG-EXEC-INFRA-1105 decision 4)
+
+
+def _daily_bars(data: Path, newest: date) -> None:
+    db = data / "research" / "crypto_index" / "daily_bars.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE daily_bars (symbol TEXT, day TEXT, close REAL, quote_volume REAL, "
+                     "PRIMARY KEY (symbol, day))")
+        conn.execute("INSERT INTO daily_bars VALUES ('SOLUSDT', ?, 100.0, 1.0)", (newest.isoformat(),))
+        conn.execute("INSERT INTO daily_bars VALUES ('WAVESUSDT', '2024-06-17', 1.0, 1.0)")  # delisted long ago
+
+
+def _unattended(tmp_path, monkeypatch, *, venue, targets, newest, now=NOW):
+    cli = _cli()
+    data = tmp_path / "data"
+    if newest is not None:
+        _daily_bars(data, newest)
+    alerts = []
+    monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: _client(venue))
+    monkeypatch.setattr(cli, "book_targets", lambda data, now, scope, min_notional: dict(targets))
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    monkeypatch.setattr(cli, "utcnow", lambda: now)
+    return cli, data, alerts
+
+
+def _runs(data: Path, env: str = "demo") -> list[dict]:
+    path = data / "experimental_live" / env / "unattended_runs.jsonl"
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _own(data: Path, symbol: str) -> Path:
+    sd = data / "experimental_live" / "demo"
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / "ledger.jsonl").write_text(json.dumps({"at": "2026-11-04T15:16:40+00:00", "order": {"symbol": symbol},
+                                                 "ack": {"status": "FILLED"}}) + "\n", encoding="utf-8")
+    return sd
+
+
+def _orders(venue) -> list[dict]:
+    return [q for p, q in venue.posts if p == "/fapi/v1/order"]
+
+
+def test_unattended_rebalance_trades_the_book_differences_on_demo(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 11, 8))
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    assert [(q["symbol"], q["side"], Decimal(q["quantity"])) for q in _orders(venue)] == [
+        ("SOLUSDT", "BUY", Decimal("0.4"))]
+    run = _runs(data)[-1]
+    assert (run["result"], run["executed"], run["plan_id"]) == ("OK", 1, "202611090100")
+    state = json.loads((data / "experimental_live" / "demo" / "state.json").read_text(encoding="utf-8"))
+    assert state["last_plan_id"] == "202611090100" and state["own_symbols"] == ["SOLUSDT"]
+    assert alerts == []
+
+
+def test_unattended_rebalance_is_refused_on_mainnet(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 11, 8))
+    code = cli.main(["unattended-rebalance", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)])
+    assert code == 2 and venue.posts == []
+
+
+@pytest.mark.parametrize("newest", [date(2026, 11, 7), None])  # two days old on 11-09 is already stale
+def test_unattended_rebalance_refuses_stale_or_missing_book_data(tmp_path, monkeypatch, newest):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0}, newest=newest)
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 2
+    assert venue.posts == [] and alerts == [("demo", "rebalance_failed")]
+    run = _runs(data)[-1]
+    assert run["result"] == "FAILED" and "BOOK_DATA_STALE" in run["error"]
+
+
+def test_unattended_rebalance_refuses_an_empty_book_instead_of_closing_it(tmp_path, monkeypatch):
+    venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH")})
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8))
+    _own(data, "SOLUSDT")
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 2
+    assert venue.posts == [] and alerts == [("demo", "rebalance_failed")]
+    assert "BOOK_EMPTY" in _runs(data)[-1]["error"]
+
+
+def test_unattended_rebalance_stands_still_while_stopped(tmp_path, monkeypatch):
+    venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH")})
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 10.0},
+                                    newest=date(2026, 11, 8))
+    (_own(data, "SOLUSDT") / "STOP").write_text("owner", encoding="utf-8")
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 3
+    assert venue.posts == [] and alerts == []  # the stop itself was already alerted
+    assert _runs(data)[-1]["result"] == "STOPPED"
+
+
+def test_unattended_order_failure_alerts_once_and_is_not_retried(tmp_path, monkeypatch):
+    class Rejecting(FakeVenue):
+        def __call__(self, method, url, headers):
+            if method == "POST" and "/fapi/v1/order" in url:
+                self.posts.append(("/fapi/v1/order", {}))
+                return 400, json.dumps({"code": -2019, "msg": "Margin is insufficient."})
+            return super().__call__(method, url, headers)
+
+    venue = Rejecting()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0, "UNIUSDT": -10.0},
+                                    newest=date(2026, 11, 8))
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 2
+    assert len(_orders(venue)) == 1  # the first order failed and the plan stopped there
+    assert alerts == [("demo", "rebalance_failed")] and _runs(data)[-1]["result"] == "FAILED"
+
+
+def test_a_half_done_unattended_plan_records_the_orders_that_filled(tmp_path, monkeypatch):
+    class SecondRejected(FakeVenue):
+        def __call__(self, method, url, headers):
+            if method == "POST" and "/fapi/v1/order" in url and "symbol=UNIUSDT" in url:
+                self.posts.append(("/fapi/v1/order", {"symbol": "UNIUSDT"}))
+                return 400, json.dumps({"code": -2019, "msg": "Margin is insufficient."})
+            return super().__call__(method, url, headers)
+
+    venue = SecondRejected()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0, "UNIUSDT": -10.0},
+                                    newest=date(2026, 11, 8))
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 2
+    run = _runs(data)[-1]
+    assert (run["result"], run["executed"]) == ("FAILED", 1)  # SOLUSDT filled before UNIUSDT was rejected
+
+
+def test_unattended_rebalance_after_the_scope_expires_alerts_and_trades_nothing(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    later = datetime(2026, 12, 7, 0, 45, tzinfo=timezone.utc)
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 12, 6), now=later)
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 2
+    assert venue.posts == [] and alerts == [("demo", "rebalance_failed")]
+    assert "SCOPE_EXPIRED" in _runs(data)[-1]["error"]
+
+
+def test_status_carries_the_last_unattended_run(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 11, 8))
+    cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)])
+    assert cli.main(["status", "--env", "demo", "--data-dir", str(data)]) == 0
+    status = json.loads((data / "experimental_live" / "demo" / "status.json").read_text(encoding="utf-8"))
+    assert (status["last_unattended_run"]["result"], status["last_unattended_run"]["executed"]) == ("OK", 1)

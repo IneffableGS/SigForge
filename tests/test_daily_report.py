@@ -191,3 +191,28 @@ def test_trading_section_shows_the_experimental_accounts(tmp_path):
     assert "实验交易（模拟环境）" in trading and "+0.42" in trading and "多 1 个、空 1 个" in trading
     assert "实验交易（主网）" in trading and "已停止" in trading
     assert any("主网" in a and "停止" in a for a in report["actions"])
+
+
+def _trading_with_unattended_run(tmp_path, run: dict) -> tuple[str, list[str]]:
+    data = _data(tmp_path)
+    _write(data / "experimental_live" / "demo" / "status.json", {
+        "at": NOW.isoformat(), "env": "demo", "pnl_usdt": 0.42, "stop_at_usdt": -30.0, "stopped": False,
+        "positions": [], "scope_expires_at": "2026-12-04T23:59:59+00:00", "last_unattended_run": run})
+    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
+    return trading, report["actions"]
+
+
+def test_trading_section_shows_a_successful_unattended_rebalance(tmp_path):
+    trading, actions = _trading_with_unattended_run(tmp_path, {
+        "at": "2026-11-09T00:45:10+00:00", "result": "OK", "executed": 5, "plan_id": "202611090045"})
+    assert "无人值守调仓 2026-11-09：成功，5 笔" in trading
+    assert not any("无人值守调仓" in a for a in actions)
+
+
+def test_a_failed_unattended_rebalance_becomes_an_action_item(tmp_path):
+    trading, actions = _trading_with_unattended_run(tmp_path, {
+        "at": "2026-11-09T00:45:10+00:00", "result": "FAILED", "executed": 0,
+        "error": "BOOK_DATA_STALE: newest daily bar 2026-11-06"})
+    assert "无人值守调仓 2026-11-09：失败" in trading
+    assert any("无人值守调仓" in a and "失败" in a for a in actions)

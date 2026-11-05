@@ -9,9 +9,16 @@ Subcommands (``--env demo`` or ``--env mainnet --confirm-live``):
 - ``status``   own positions, cumulative PnL, scope expiry, stop state; writes ``status.json``;
 - ``monitor``  status, and when the cumulative loss reaches the scope's stop: flatten everything
                the trader owns and write ``STOP`` (scheduled);
-- ``flatten``  close every position the trader owns and write ``STOP``.
+- ``flatten``  close every position the trader owns and write ``STOP``;
+- ``unattended-rebalance``  plan and execute in one run without the owner, **demo only**
+               (模拟环境无人值守调仓, HG-EXEC-INFRA-1105 decision 4; scheduled weekly). Refuses, with a P0
+               alert and no retry, when the scope is expired, the daily bars are stale (newest day before
+               yesterday), the book comes out empty (it would otherwise close every position), or an order
+               fails; stands still without an alert while ``STOP`` exists. Every run is appended to
+               ``unattended_runs.jsonl``.
 
-State: ``<data>/experimental_live/<env>/`` (``state.json``, ``plans/``, ``ledger.jsonl``, ``STOP``).
+State: ``<data>/experimental_live/<env>/`` (``state.json``, ``plans/``, ``ledger.jsonl``, ``STOP``,
+``unattended_runs.jsonl``).
 """
 from __future__ import annotations
 
@@ -19,12 +26,17 @@ import argparse
 import json
 import sqlite3
 import sys
-from datetime import datetime, timedelta, timezone
+from contextlib import closing
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from sigforge.application import experimental_live as xl
 from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs
+
+# HG-EXEC-INFRA-1105 decision 4: rebalancing without the owner is allowed on the demo venue only.
+UNATTENDED_ENVS = ("demo",)
+DAILY_BARS_RELPATH = Path("research") / "crypto_index" / "daily_bars.db"
 
 
 def utcnow() -> datetime:
@@ -89,7 +101,7 @@ def book_targets(data: Path, now: datetime, scope: xl.ExperimentalScope,
     members = list(month_view(contract, now).members)
     perp = {s: contract.perp_symbols.get(s, s) for s in members}
     closes: dict[str, dict[str, float]] = {}
-    db = data / "research" / "crypto_index" / "daily_bars.db"
+    db = data / DAILY_BARS_RELPATH
     with sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True) as conn:
         for sym, day, close in conn.execute("SELECT symbol, day, close FROM daily_bars"):
             if close:
@@ -112,6 +124,20 @@ def owner_confirms(plan_id: str, *, env: str, stdin=sys.stdin) -> bool:
     return typed == plan_id
 
 
+def save_plan(sd: Path, plan: xl.RebalancePlan, *, env: str, now: datetime, scope: xl.ExperimentalScope,
+              unattended: bool = False) -> dict[str, Any]:
+    plan_id = now.strftime("%Y%m%d%H%M")
+    body = {"plan_id": plan_id, "env": env, "created_at": now.isoformat(),
+            "expires_at": (now + timedelta(minutes=scope.plan_ttl_minutes)).isoformat(),
+            "hedge": plan.hedge, "opens": list(plan.opens), "targets_usdt": plan.targets_usdt,
+            "orders": [o.__dict__ for o in plan.orders], "notes": list(plan.notes)}
+    if unattended:
+        body["unattended"] = True
+    (sd / "plans").mkdir(parents=True, exist_ok=True)
+    (sd / "plans" / f"{plan_id}.json").write_text(json.dumps(body, indent=2), encoding="utf-8")
+    return body
+
+
 def cmd_plan(args, data: Path, now: datetime) -> int:
     scope = xl.load_scope(now=now, environment=args.env)
     client = make_client(args.env, confirm_live=args.confirm_live)
@@ -119,13 +145,7 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
     filters = client.filters()
     targets = book_targets(data, now, scope, {s: f.min_notional for s, f in filters.items()})
     plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=ledger_ownership(sd)[0])
-    plan_id = now.strftime("%Y%m%d%H%M")
-    body = {"plan_id": plan_id, "env": args.env, "created_at": now.isoformat(),
-            "expires_at": (now + timedelta(minutes=scope.plan_ttl_minutes)).isoformat(),
-            "hedge": plan.hedge, "opens": list(plan.opens), "targets_usdt": plan.targets_usdt,
-            "orders": [o.__dict__ for o in plan.orders], "notes": list(plan.notes)}
-    (sd / "plans").mkdir(parents=True, exist_ok=True)
-    (sd / "plans" / f"{plan_id}.json").write_text(json.dumps(body, indent=2), encoding="utf-8")
+    body = save_plan(sd, plan, env=args.env, now=now, scope=scope)
     print(json.dumps(body, indent=2, ensure_ascii=False))
     return 0
 
@@ -166,7 +186,8 @@ def cmd_status(args, data: Path, now: datetime, *, client=None) -> dict[str, Any
     status = {"at": now.isoformat(), "env": args.env, "exception_id": scope.exception_id,
               "scope_expires_at": scope.expires_at.isoformat(), "pnl_usdt": pnl,
               "stop_at_usdt": -scope.cumulative_stop_usdt, "positions": positions,
-              "stopped": (sd / "STOP").exists(), "last_plan_id": state.get("last_plan_id")}
+              "stopped": (sd / "STOP").exists(), "last_plan_id": state.get("last_plan_id"),
+              "last_unattended_run": last_unattended_run(sd)}
     sd.mkdir(parents=True, exist_ok=True)
     (sd / "status.json").write_text(json.dumps(status, indent=2), encoding="utf-8")
     return status
@@ -219,9 +240,87 @@ def cmd_monitor(args, data: Path, now: datetime) -> int:
     return 0
 
 
+def newest_book_day(data: Path) -> date | None:
+    """Newest day in the crypto index daily bars (``None`` when the store is missing or empty)."""
+    db = data / DAILY_BARS_RELPATH
+    if not db.exists():
+        return None
+    with closing(sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)) as conn:
+        newest = conn.execute("SELECT MAX(day) FROM daily_bars").fetchone()[0]
+    return date.fromisoformat(newest) if newest else None
+
+
+def _acked_orders(sd: Path, plan_id: str, scope: xl.ExperimentalScope) -> int:
+    """Acknowledged orders of one plan in ``ledger.jsonl`` (client order ids ``<prefix>-<plan id>-<i>``)."""
+    path = sd / "ledger.jsonl"
+    if not path.exists():
+        return 0
+    prefix = f"{scope.client_order_prefix}-{plan_id[:16]}-"
+    rows = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    return sum(1 for r in rows if r.get("ack") and str(r.get("client_order_id", "")).startswith(prefix))
+
+
+def record_unattended_run(sd: Path, run: dict[str, Any]) -> None:
+    sd.mkdir(parents=True, exist_ok=True)
+    with (sd / "unattended_runs.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(run, ensure_ascii=False) + "\n")
+
+
+def last_unattended_run(sd: Path) -> dict[str, Any] | None:
+    path = sd / "unattended_runs.jsonl"
+    if not path.exists():
+        return None
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return json.loads(lines[-1]) if lines else None
+
+
+def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
+    """Plan and execute without the owner on the demo venue (HG-EXEC-INFRA-1105 decision 4)."""
+    if args.env not in UNATTENDED_ENVS:
+        print(f"REFUSED: unattended rebalancing is allowed on {', '.join(UNATTENDED_ENVS)} only", file=sys.stderr)
+        return 2
+    sd = state_dir(data, args.env)
+    run: dict[str, Any] = {"at": now.isoformat(), "env": args.env, "plan_id": None, "executed": 0}
+    scope = None
+    try:
+        scope = xl.load_scope(now=now, environment=args.env)
+        if (sd / "STOP").exists():
+            record_unattended_run(sd, {**run, "result": "STOPPED"})
+            print(json.dumps({"stopped": True, "executed": 0}))
+            return 3
+        newest, needed = newest_book_day(data), now.date() - timedelta(days=1)
+        if newest is None or newest < needed:
+            raise xl.ExperimentalLiveError("BOOK_DATA_STALE", f"newest daily bar {newest}, needed {needed}")
+        client = make_client(args.env, confirm_live=args.confirm_live)
+        filters = client.filters()
+        targets = book_targets(data, now, scope, {s: f.min_notional for s, f in filters.items()})
+        if not targets:
+            raise xl.ExperimentalLiveError("BOOK_EMPTY", "no book targets; an empty book would close every position")
+        plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=ledger_ownership(sd)[0])
+        run["plan_id"] = save_plan(sd, plan, env=args.env, now=now, scope=scope, unattended=True)["plan_id"]
+        try:
+            acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
+        finally:
+            own, start_ms = ledger_ownership(sd)
+            save_state(sd, {"own_symbols": sorted(own), "start_ms": start_ms, "last_plan_id": run["plan_id"]})
+    except Exception as exc:  # noqa: BLE001 - every unattended failure is alerted, never retried
+        error = f"{type(exc).__name__}: {exc}"
+        executed = _acked_orders(sd, run["plan_id"], scope) if run["plan_id"] and scope else 0
+        record_unattended_run(sd, {**run, "executed": executed, "result": "FAILED", "error": error})
+        send_alert(data, args.env, "rebalance_failed", "无人值守调仓失败，未重试",
+                   f"{error}；本次已成交 {executed} 笔。下次运行在下周，或由你手动 plan / approve。")
+        print(f"UNATTENDED REBALANCE FAILED: {error}", file=sys.stderr)
+        return 2
+    record_unattended_run(sd, {**run, "executed": len(acks), "result": "OK", "orders": len(plan.orders),
+                               "notes": list(plan.notes)})
+    print(json.dumps({"plan_id": run["plan_id"], "executed": len(acks)}, ensure_ascii=False))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=["plan", "approve", "status", "monitor", "flatten"])
+    parser.add_argument("command", choices=["plan", "approve", "status", "monitor", "flatten",
+                                            "unattended-rebalance"])
     parser.add_argument("plan_id", nargs="?")
     parser.add_argument("--env", required=True, choices=["demo", "mainnet"])
     parser.add_argument("--confirm-live", action="store_true")
@@ -241,6 +340,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "monitor":
         return cmd_monitor(args, data, now)
+    if args.command == "unattended-rebalance":
+        return cmd_unattended_rebalance(args, data, now)
     client = make_client(args.env, confirm_live=args.confirm_live)
     sd = state_dir(data, args.env)
     print(json.dumps({"closed": flatten(client, sd, ledger_ownership(sd)[0], "manual flatten")}))

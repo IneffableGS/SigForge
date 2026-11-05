@@ -101,6 +101,17 @@ def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
                            "bad" if status.get("stopped") else ("ok" if pnl >= 0 else "warn")))
         if status.get("stopped"):
             actions.append(f"实验交易（{ENV_LABELS[env]}）已停止，恢复需要你确认")
+        run = status.get("last_unattended_run")
+        if run:  # HG-EXEC-INFRA-1105 decision 4 (demo only)
+            day = str(run.get("at", ""))[:10]
+            if run.get("result") == "OK":
+                items.append(_item(f"无人值守调仓 {day}：成功，{int(run.get('executed') or 0)} 笔", "ok"))
+            elif run.get("result") == "STOPPED":
+                items.append(_item(f"无人值守调仓 {day}：已停止，未交易", "warn"))
+            else:
+                items.append(_item(f"无人值守调仓 {day}：失败，已成交 {int(run.get('executed') or 0)} 笔"
+                                   f"（{run.get('error', '')}）", "bad"))
+                actions.append(f"实验交易（{ENV_LABELS[env]}）无人值守调仓 {day} 失败，未重试；请查看原因后手动调仓")
     return items
 
 
