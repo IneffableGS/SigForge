@@ -260,10 +260,13 @@ def record_screen(card: Mapping[str, Any], ledger_path: str | Path, *, unit_id: 
     return append_exploration(record, ledger_path)
 
 
-SPEC_SOURCES = ("pit_price", "vision", "index_panel")
-SPEC_UNIVERSES = ("pit_top20", "v2", "index20")
+SPEC_SOURCES = ("pit_price", "vision", "index_panel", "research_panel")
+SPEC_UNIVERSES = ("pit_top20", "v2", "index20", "u100")
 # index_panel: data/research/crypto_index/factor_panel_index20_<panel>.db (CHG-2026-11-013)
 INDEX_PANELS = ("1d", "1w")
+# research_panel: data/research/universe100/factor_panel_u100_<panel>.db (CHG-2026-11-023); each candidate
+# declares its own period, since price and derivative factors have different windows (weekly_discovery)
+RESEARCH_PANELS = ("1d", "1w")
 
 
 def load_screen_spec(path: str | Path) -> dict[str, Any]:
@@ -286,6 +289,14 @@ def load_screen_spec(path: str | Path) -> dict[str, Any]:
         if (c["source"] == "index_panel") != (c["universe"] == "index20") or (
                 c["source"] == "index_panel" and c.get("panel") not in INDEX_PANELS):
             raise ValueError(f"index_panel candidates use universe index20 and a panel in {INDEX_PANELS}: {c}")
+        if (c["source"] == "research_panel") != (c["universe"] == "u100") or (
+                c["source"] == "research_panel" and c.get("panel") not in RESEARCH_PANELS):
+            raise ValueError(f"research_panel candidates use universe u100 and a panel in {RESEARCH_PANELS}: {c}")
+        if c["source"] == "research_panel":
+            period = c.get("period")
+            if not (isinstance(period, list) and len(period) == 2 and all(isinstance(p, str) for p in period)
+                    and datetime.fromisoformat(period[0]) < datetime.fromisoformat(period[1])):
+                raise ValueError(f"research_panel candidates declare a period [start, end) with start < end: {c}")
         if int(c.get("rebalance_every", 1)) < 1:
             raise ValueError(f"rebalance_every must be >= 1: {c}")
         weighting = c.get("weighting", WEIGHTING_EQUAL)

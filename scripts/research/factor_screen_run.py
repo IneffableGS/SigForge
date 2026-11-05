@@ -10,7 +10,10 @@ ledger total plus this batch. Sources:
 - ``vision``: Data Vision derivative factors on the v2 1d panel (v2 symbols only); a candidate may
   declare ``window_hours`` (default 24) for the metric window;
 - ``index_panel``: the crypto 20 index panels (``build_index_panels.py``; ``panel`` 1d =
-  daily holding, 1w = weekly holding), point-in-time index membership (CHG-2026-11-013).
+  daily holding, 1w = weekly holding), point-in-time index membership (CHG-2026-11-013);
+- ``research_panel``: the research universe "crypto 100" panels (``build_research_panels.py``), each candidate
+  inside its own declared ``period``; the card adds ``leg_liquidity_usdt`` (``weekly_discovery.leg_liquidity``,
+  a capacity proxy) and the ledger record carries ``library_entry`` / ``quarter`` (CHG-2026-11-023).
 
 Usage:
     python scripts/research/factor_screen_run.py --spec config/research/discovery/<batch>.json [--data-dir data]
@@ -32,11 +35,13 @@ from sigforge.layer7_evolution.research.factor_screen import (
     record_screen,
     screen_factor,
 )
+from sigforge.layer7_evolution.research.weekly_discovery import leg_liquidity
 
 LEDGER = Path("research") / "discovery" / "exploration_ledger.jsonl"
 BLOCK_1D = 5
 BLOCK_1W = 4  # a month of weekly periods
 INDEX_DIR = Path("research") / "crypto_index"
+RESEARCH_DIR = Path("research") / "universe100"
 
 
 def v2_closes(data: Path) -> dict[str, dict[str, float]]:
@@ -90,6 +95,7 @@ def main(argv: list[str] | None = None) -> int:
         _, fwd = load_panel_factor(db, "ret_1d", panel)
         index_panels[panel] = (db, {ts: v for ts, v in fwd.items() if lo <= ts <= hi and ts < end})
 
+    research_cache: dict[tuple[Path, str], tuple[dict, dict]] = {}
     report = {"generated_at": datetime.now(timezone.utc).isoformat(), "governed": False, "batch_id": spec["batch_id"],
               "spec": args.spec, "spec_sha256": spec["spec_sha256"], "number_of_trials": trials, "results": []}
     for c in spec["candidates"]:
@@ -101,6 +107,16 @@ def main(argv: list[str] | None = None) -> int:
             db, fwd = index_panels[c["panel"]]
             panel = {ts: v for ts, v in load_panel_factor(db, c["factor"], c["panel"])[0].items() if ts in fwd}
             baselines = {b: load_panel_factor(db, b, c["panel"])[0] for b in ("ret_1d", "vol_28d") if b != c["factor"]}
+        elif c["source"] == "research_panel":
+            db = data / RESEARCH_DIR / f"factor_panel_u100_{c['panel']}.db"
+            lo, hi = c["period"]
+            if (db, "ret_1d") not in research_cache:
+                research_cache[(db, "ret_1d")] = load_panel_factor(db, "ret_1d", c["panel"])
+            _, fwd_all = research_cache[(db, "ret_1d")]
+            fwd = {ts: v for ts, v in fwd_all.items() if lo <= ts < hi and ts < end}
+            panel = {ts: v for ts, v in load_panel_factor(db, c["factor"], c["panel"])[0].items() if ts in fwd}
+            baselines = {b: load_panel_factor(db, b, c["panel"])[0] for b in ("ret_1d", "vol_28d") if b != c["factor"]}
+            size = load_panel_factor(db, "size_qv90", c["panel"])[0]
         else:
             vis, fwd, baselines = vision
             panel = vis[int(c.get("window_hours", 24))][c["factor"]]
@@ -110,6 +126,8 @@ def main(argv: list[str] | None = None) -> int:
         card = screen_factor(panel, fwd, direction=c["direction"], cost_bps=cost, block_size=block,
                              baselines=baselines, number_of_trials=trials,
                              rebalance_every=int(c.get("rebalance_every", 1)), weighting=weighting, risk=risk)
+        if c["source"] == "research_panel":
+            card["leg_liquidity_usdt"] = leg_liquidity(panel, fwd, size)
         record_screen(card, ledger, unit_id=spec["batch_id"],
                       description=f"{c['factor']} {c['universe']} {c['direction']} r{c.get('rebalance_every', 1)} "
                                   f"{c.get('weighting', 'equal')}"

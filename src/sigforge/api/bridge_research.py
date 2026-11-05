@@ -32,9 +32,11 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from sigforge.api.workspace import workspace_data_dir
 from sigforge.application.alpha_registry_view import (  # noqa: F401 - re-exported (bridge_lifecycle)
     LEDGER_DB_NAME,
     RegistryView,
@@ -442,7 +444,9 @@ async def bridge_research_literature_entry(paper_id: str) -> dict[str, Any]:
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 _SCREEN_FIELDS = ("factor", "source", "direction", "rebalance_every", "status", "n_periods", "rank_ic_mean",
                   "rank_ic_t", "gross_bps", "mean_turnover", "net_turnover_scaled_bps", "scaled_net_boot_lo_bps",
-                  "scaled_net_boot_hi_bps", "deflated_sharpe_probability", "rationale")
+                  "scaled_net_boot_hi_bps", "deflated_sharpe_probability", "rationale",
+                  # weekly discovery on the research universe (CHG-2026-11-023)
+                  "library_entry", "panel", "direction_rank_ic_mean", "leg_liquidity_usdt")
 
 
 def _read_json(path: Path) -> Any | None:
@@ -486,15 +490,76 @@ def _screening(data_dir: Path | None) -> dict[str, Any]:
     certified = 0
     for path in _REPO_ROOT.glob("docs/audits/**/certification_decision.json"):
         certified += int((_read_json(path) or {}).get("decision") == "CERTIFIED")
+    from sigforge.application.discovery_candidates import candidate_view
+
     return {"index": index, "units": status.get("units") or [], "units_checked_utc": status.get("finished_utc"),
             "discovery": discovery, "confirmatory_tests": len(registry.get("entries") or []),
-            "certified_candidates": certified,
-            "research_universe": {"status": "NOT_BUILT", "decision": "HG-UNIVERSE-DISCOVERY-1105 (CHG-2026-11-023)",
-                                  "planned_size": 100},
-            "source": "single_evaluations / factor_screen / crypto_index / registries (read-only)"}
+            "certified_candidates": certified, "research_universe": _research_universe(data),
+            **candidate_view(data),
+            "source": "single_evaluations / factor_screen / crypto_index / research universe / discovery candidates "
+                      "/ registries (read-only)"}
+
+
+def _research_universe(data: Path) -> dict[str, Any]:
+    """The research universe "crypto 100" in force (HG-UNIVERSE-DISCOVERY-1105); never a substitute list."""
+    from datetime import datetime, timezone
+
+    from sigforge.layer0_universe.crypto_index import load_index_contract, month_view
+    from sigforge.layer0_universe.research_universe import (
+        RESEARCH_CONTRACT_NAME,
+        RESEARCH_CONTRACT_RELPATH,
+        RESEARCH_RULE,
+    )
+
+    out: dict[str, Any] = {"status": "NOT_BUILT", "contract": RESEARCH_CONTRACT_NAME,
+                           "decision": "HG-UNIVERSE-DISCOVERY-1105 (CHG-2026-11-023)", "planned_size": RESEARCH_RULE.size,
+                           "month": None, "members": [], "core": [], "flags": [], "fingerprint": None,
+                           "generated_at": None, "months": None, "detail": None}
+    path = data / RESEARCH_CONTRACT_RELPATH
+    if not path.is_file():
+        return out
+    try:
+        contract = load_index_contract(path)
+        view = month_view(contract, datetime.now(timezone.utc))
+    except Exception as exc:  # noqa: BLE001 - reported, never replaced
+        return {**out, "status": "UNAVAILABLE", "detail": f"{type(exc).__name__}: {exc}"}
+    return {**out, "status": "OK", "month": view.month, "members": list(view.members), "core": list(view.core),
+            "flags": list(view.flags), "fingerprint": contract.fingerprint[:16], "generated_at": contract.generated_at,
+            "months": len(contract.months)}
 
 
 @router.get("/research/screening")
 async def bridge_research_screening(request: Request) -> dict[str, Any]:
     """Index membership, preregistered units' progress, discovery batches and candidate counts (read-only)."""
-    return await run_in_threadpool(_screening, _data_dir(request))
+    return await run_in_threadpool(_screening, workspace_data_dir(request))  # where the research jobs write
+
+
+class CandidateDecisionBody(BaseModel):
+    confirm: str = Field(description="the candidate id typed again by the owner")
+    approved_by: str = Field(description="the owner's name, recorded with the decision")
+    note: str = ""
+
+
+async def _decide(request: Request, candidate_id: str, body: CandidateDecisionBody, action: str) -> dict[str, Any]:
+    from sigforge.application import discovery_candidates as dc
+
+    fn = dc.preregister_candidate if action == "preregister" else dc.decline_candidate
+    try:
+        return await run_in_threadpool(fn, workspace_data_dir(request) or Path("data"), candidate_id, confirm=body.confirm,
+                                       approved_by=body.approved_by, note=body.note)
+    except dc.CandidateDecisionError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+
+
+@router.post("/research/candidates/{candidate_id}/preregister")
+async def bridge_research_candidate_preregister(request: Request, candidate_id: str,
+                                                body: CandidateDecisionBody) -> dict[str, Any]:
+    """Owner approval (decision 3): freeze the candidate as a forward unit (HG-UNIVERSE-DISCOVERY-1105)."""
+    return await _decide(request, candidate_id, body, "preregister")
+
+
+@router.post("/research/candidates/{candidate_id}/decline")
+async def bridge_research_candidate_decline(request: Request, candidate_id: str,
+                                            body: CandidateDecisionBody) -> dict[str, Any]:
+    """Owner decision not to preregister the candidate (recorded; the candidate is never re-opened)."""
+    return await _decide(request, candidate_id, body, "decline")

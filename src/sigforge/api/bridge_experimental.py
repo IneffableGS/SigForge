@@ -24,6 +24,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from sigforge.api.workspace import workspace_data_dir
+
 router = APIRouter(prefix="/api", tags=["frontend-bridge-experimental"])
 
 ENVIRONMENTS = ("demo", "mainnet")
@@ -37,10 +39,10 @@ _FILL_COLUMNS = ("symbol", "trade_id", "order_id", "client_order_id", "side", "p
 
 
 def _data_dir(request: Request) -> Path:
-    data_dir = getattr(request.app.state.sf, "data_dir", None)
+    data_dir = workspace_data_dir(request)  # where the experimental trader writes, not the runtime store
     if data_dir is None:
         raise HTTPException(status_code=503, detail="EXPERIMENTAL_DATA_DIR_MISSING")
-    return Path(data_dir)
+    return data_dir
 
 
 def _env(env: str) -> str:

@@ -37,6 +37,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from sigforge.api.workspace import workspace_data_dir
 from sigforge.notifications.adapters.email import SmtpSettings
 
 logger = logging.getLogger(__name__)
@@ -154,7 +155,8 @@ def _channel_status(adapter: Any | None, error: str | None = None) -> dict[str, 
 
 
 def _data_dir(request: Request) -> Path:
-    return Path(getattr(request.app.state.sf, "data_dir", "data"))
+    # the dispatcher of the scheduled jobs reads and writes the workspace, not the runtime store
+    return workspace_data_dir(request) or Path("data")
 
 
 def _response(config: dict[str, Any], *, persisted: bool, path: Path) -> dict[str, Any]:

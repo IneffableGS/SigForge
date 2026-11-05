@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { filterAlerts, priorityTone, type AlertEvent } from '../alerts';
-import { bestScreenResult, unitProgress, unitTone, type ScreenResult, type ResearchUnit } from '../screening';
+import {
+  bestScreenResult,
+  candidateTone,
+  decisionReady,
+  unitProgress,
+  unitTone,
+  weeklyOutcomeText,
+  type ResearchUnit,
+  type ScreenResult,
+} from '../screening';
 import { parseRoute } from '../routes';
 
 const alert = (over: Partial<AlertEvent> = {}): AlertEvent => ({
@@ -57,6 +66,32 @@ describe('screening', () => {
     ];
     expect(bestScreenResult(results)?.factor).toBe('b');
     expect(bestScreenResult([{ factor: 'c', scaled_net_boot_lo_bps: null }])).toBeNull();
+  });
+});
+
+describe('discovery candidates', () => {
+  it('colours a pending candidate as needing a decision and closed ones as settled', () => {
+    expect(candidateTone('PENDING_PREREGISTRATION')).toBe('warn');
+    expect(candidateTone('PREREGISTERED')).toBe('ok');
+    expect(candidateTone('LAPSED')).toBe('missing');
+    expect(candidateTone('DECLINED')).toBe('missing');
+  });
+
+  it('enables a decision only when the id is typed exactly and the approver is named', () => {
+    expect(decisionReady('MOM-28D-1W', 'MOM-28D-1W', 'IneffableGS')).toBe(true);
+    expect(decisionReady('MOM-28D-1W', ' MOM-28D-1W ', 'IneffableGS')).toBe(true);
+    expect(decisionReady('MOM-28D-1W', 'mom-28d-1w', 'IneffableGS')).toBe(false);
+    expect(decisionReady('MOM-28D-1W', 'MOM-28D-1W', '  ')).toBe(false);
+  });
+
+  it('describes the last weekly run, or that none has run yet', () => {
+    expect(weeklyOutcomeText(null)).toBe('尚未运行（每周日 10:00 自动运行）');
+    expect(weeklyOutcomeText({ ran_at: '2026-11-08T02:00:05+00:00', outcome: 'SCREENED', screened: 10, new_candidates: ['A'] }))
+      .toBe('2026-11-08 02:00 UTC：初筛 10 个因子，新增候选 1 个');
+    expect(weeklyOutcomeText({ ran_at: '2026-11-15T02:00:05+00:00', outcome: 'NOTHING_DUE', reason: 'x' }))
+      .toBe('2026-11-15 02:00 UTC：本季度已全部初筛，未花费试验');
+    expect(weeklyOutcomeText({ ran_at: '2026-11-15T02:00:05+00:00', outcome: 'REFUSED', reason: 'panels stale' }))
+      .toBe('2026-11-15 02:00 UTC：拒绝运行（panels stale）');
   });
 });
 
