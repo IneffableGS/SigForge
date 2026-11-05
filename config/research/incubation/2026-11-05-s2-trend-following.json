@@ -1,0 +1,49 @@
+{
+  "strategy_id": "S2-TSMOM-1W",
+  "name": "趋势跟踪（时间序列动量）",
+  "declared_at": "2026-11-05T15:59:16.116512+00:00",
+  "decision": "CHG-2026-11-028 (staged-capital ladder; owner 2026-11-05: 按你的建议执行即可 / 不可以现在就开发吗)",
+  "literature": [
+    "moskowitz-ooi-pedersen-2012",
+    "liu-tsyvinski-2021"
+  ],
+  "rule": {
+    "module": "src/sigforge/layer7_evolution/research/trend_following.py",
+    "signal": "mean of sign(4-week return) and sign(12-week return) to the Sunday close before the Monday rebalance",
+    "lookbacks_days": [
+      28,
+      84
+    ],
+    "weights": "signal / 28-day volatility of daily log returns, gross exposure normalized to 1 (net long or short allowed)",
+    "vol_days": 28,
+    "rebalance": "weekly, Monday",
+    "holding": "Sunday close before the rebalance to the next Sunday close; a symbol delisted in the week exits at its last close",
+    "cost_bps_per_side": 8.5,
+    "funding": "included as a cost: a long pays positive funding, a short receives it (funding is not a signal here)"
+  },
+  "trials": [
+    {
+      "trial": "S2-INDEX20",
+      "universe": "index20",
+      "contract": "data/universe/binance_index20_v1.json",
+      "start": "2023-01-02",
+      "end": "2026-10-26",
+      "excluded": [
+        "BTCUSDT"
+      ],
+      "role": "the tradable form (crypto 20 members as perpetuals; BTC excluded: its minimum order does not fit tier 1)"
+    },
+    {
+      "trial": "S2-U100",
+      "universe": "u100",
+      "contract": "data/universe/binance_perp_index100_v1.json",
+      "start": "2021-01-04",
+      "end": "2026-10-26",
+      "excluded": [],
+      "role": "robustness on the research universe (100 perpetuals, delisted contracts included)"
+    }
+  ],
+  "evidence_status": "exploratory only: price history is treated as fully used (docs/registries/data_usage.json PRICE-EARLY-RESEARCH)",
+  "expectation_rule": "expected weekly mean = 0.5 x the S2-INDEX20 mean weekly net return (haircut); band width from its weekly stdev (staged-capital proposal section 2.1)",
+  "one_shot": "the evidence script refuses to run again once its report exists"
+}
