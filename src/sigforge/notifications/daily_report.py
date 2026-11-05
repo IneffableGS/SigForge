@@ -115,8 +115,41 @@ def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
     return items
 
 
-def _trading(data: Path, paper_state: Mapping[str, Any] | None, actions: list[str]) -> list[dict[str, str]]:
-    items = _paper_book(data, actions) + _experimental(data, actions)
+ACCOUNT_EVENTS_STALE_AFTER = timedelta(hours=1)
+
+
+def _account_events(data: Path, now: datetime, actions: list[str]) -> list[dict[str, str]]:
+    """The read-only account event stream (``scripts/ops/account_event_stream.py run``; HG-EXEC-INFRA-1105 1a).
+
+    The stream rewrites its status at least once a minute while it runs, idle or not, so a status older
+    than an hour means the process is not running (the laptop slept, or it died).
+    """
+    items = []
+    for env in ("demo", "mainnet"):
+        status = _read(data / "account_events" / env / "status.json")
+        if status is None:
+            continue
+        fills = status.get("fills_by_source") or {}
+        counts = f"实时 {int(fills.get('stream', 0))} 笔、补齐 {int(fills.get('rest_backfill', 0))} 笔"
+        try:
+            age = now - datetime.fromisoformat(str(status.get("updated_at")))
+        except ValueError:
+            age = None
+        if age is None or age > ACCOUNT_EVENTS_STALE_AFTER:
+            items.append(_item(f"成交事件流（{ENV_LABELS[env]}）：已停止更新（最后更新 "
+                               f"{str(status.get('updated_at', ''))[:16]}），{counts}", "bad"))
+            actions.append(f"成交事件流（{ENV_LABELS[env]}）超过 1 小时未更新：进程没有运行，"
+                           "检查计划任务 SigForge-Account-Events；重启后会自动补齐缺口")
+        else:
+            state = "在线" if status.get("connected") else "重连中"
+            items.append(_item(f"成交事件流（{ENV_LABELS[env]}）：{state}，{counts}，"
+                               f"重连 {int(status.get('reconnects') or 0)} 次", "ok" if status.get("connected") else "warn"))
+    return items
+
+
+def _trading(data: Path, paper_state: Mapping[str, Any] | None, actions: list[str],
+             now: datetime) -> list[dict[str, str]]:
+    items = _paper_book(data, actions) + _experimental(data, actions) + _account_events(data, now, actions)
     if paper_state is None:
         actions.append("交易服务（本机 8000 端口）无响应")
         items.append(_item("交易服务无响应", "bad"))
@@ -187,7 +220,7 @@ def build_report(data_dir: str | Path, *, now: datetime, paper_state: Mapping[st
     now = now.astimezone(timezone.utc)
     local = now.astimezone(BEIJING)
     actions: list[str] = []
-    trading = _trading(data, paper_state, actions)
+    trading = _trading(data, paper_state, actions, now)
     research = _research(data, now, actions)
     systems, counts = _systems(data, now, actions)
     critical = paper_state is None or counts is None

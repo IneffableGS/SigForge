@@ -200,6 +200,9 @@ class FakeConnection:
         item = self.messages.pop(0)
         if isinstance(item, BaseException):
             raise item
+        if callable(item):  # a probe: look at the state, then behave like an idle second
+            item()
+            raise TimeoutError()
         return item
 
 
@@ -287,6 +290,25 @@ def test_fees_writes_the_account_rates_and_never_the_key(tmp_path, monkeypatch):
     rates = {r["symbol"]: r["makerCommissionRate"] for r in json.loads(text)["rates"]}
     assert rates == {"SOLUSDT": "0.000200", "SOLUSDC": "0.000200"}
     assert "APIKEY-SECRET-XYZ" not in text and "S3CR3T" not in text
+
+
+def test_an_idle_connection_keeps_its_status_fresh(tmp_path):
+    # the daily report treats a status older than an hour as a stopped stream, so idle seconds must refresh it
+    rest = FakeRest()
+    journal = aes.AccountEventJournal(tmp_path / "events.db")
+    ticks = iter(range(1794012400000, 1794012400000 + 10**9, 60_000))
+    seen = []
+
+    def probe():
+        seen.append(json.loads((tmp_path / "status.json").read_text(encoding="utf-8"))["updated_at"])
+
+    stream = aes.AccountEventStream(client=_client(rest), journal=journal, environment="demo",
+                                    symbols=lambda: ["SOLUSDT"], state_dir=tmp_path,
+                                    connect=lambda url: FakeConnection([TimeoutError(), probe, TimeoutError(), probe]),
+                                    start_ms=1794012000000, clock_ms=lambda: next(ticks),
+                                    monotonic=lambda: 0.0, sleep=lambda s: asyncio.sleep(0))
+    asyncio.run(stream.run(max_sessions=1))
+    assert len(seen) == 2 and seen[0] < seen[1]  # refreshed while nothing arrived
 
 
 def test_a_listen_key_expiry_ends_the_session_and_a_new_key_is_requested(tmp_path):

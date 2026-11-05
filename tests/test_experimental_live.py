@@ -346,6 +346,14 @@ def test_unattended_rebalance_refuses_an_empty_book_instead_of_closing_it(tmp_pa
     assert "BOOK_EMPTY" in _runs(data)[-1]["error"]
 
 
+def test_an_attended_plan_with_an_empty_book_is_refused_and_saves_nothing(tmp_path, monkeypatch):
+    venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH")})
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8))
+    _own(data, "SOLUSDT")
+    assert cli.main(["plan", "--env", "demo", "--data-dir", str(data)]) == 2
+    assert not (data / "experimental_live" / "demo" / "plans").exists() and venue.posts == []
+
+
 def test_unattended_rebalance_stands_still_while_stopped(tmp_path, monkeypatch):
     venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH")})
     cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 10.0},

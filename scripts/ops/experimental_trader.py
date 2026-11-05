@@ -144,6 +144,9 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
     sd = state_dir(data, args.env)
     filters = client.filters()
     targets = book_targets(data, now, scope, {s: f.min_notional for s, f in filters.items()})
+    if not targets:  # same guard as unattended-rebalance: an empty book would close every own position
+        print("REFUSED: BOOK_EMPTY - no book targets (stale or missing daily bars?); no plan saved", file=sys.stderr)
+        return 2
     plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=ledger_ownership(sd)[0])
     body = save_plan(sd, plan, env=args.env, now=now, scope=scope)
     print(json.dumps(body, indent=2, ensure_ascii=False))

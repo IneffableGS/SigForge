@@ -210,6 +210,29 @@ def test_trading_section_shows_a_successful_unattended_rebalance(tmp_path):
     assert not any("无人值守调仓" in a for a in actions)
 
 
+def _trading_with_account_events(tmp_path, updated_at: datetime) -> tuple[str, list[str]]:
+    data = _data(tmp_path)
+    _write(data / "account_events" / "demo" / "status.json", {
+        "environment": "demo", "sessions": 3, "reconnects": 2, "connected": True, "last_message_at": None,
+        "last_error": None, "fills_by_source": {"rest_backfill": 11, "stream": 3}, "events": 5,
+        "parse_errors": 0, "updated_at": updated_at.isoformat()})
+    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
+    return trading, report["actions"]
+
+
+def test_trading_section_shows_a_live_account_event_stream(tmp_path):
+    trading, actions = _trading_with_account_events(tmp_path, NOW - timedelta(minutes=5))
+    assert "成交事件流（模拟环境）：在线" in trading and "实时 3 笔、补齐 11 笔" in trading
+    assert not any("成交事件流" in a for a in actions)
+
+
+def test_a_silent_account_event_stream_becomes_an_action_item(tmp_path):
+    trading, actions = _trading_with_account_events(tmp_path, NOW - timedelta(hours=2))
+    assert "成交事件流（模拟环境）：已停止更新" in trading
+    assert any("成交事件流" in a for a in actions)
+
+
 def test_a_failed_unattended_rebalance_becomes_an_action_item(tmp_path):
     trading, actions = _trading_with_unattended_run(tmp_path, {
         "at": "2026-11-09T00:45:10+00:00", "result": "FAILED", "executed": 0,

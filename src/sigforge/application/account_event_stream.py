@@ -423,6 +423,7 @@ class AccountEventStream:
                     await asyncio.to_thread(self._client.keepalive_user_stream)
                     last_keepalive = self._monotonic()
                 if raw is None:
+                    self._write_status()  # an idle but healthy connection still refreshes ``updated_at``
                     continue
                 received = _iso(self._clock_ms())
                 self._journal.record_message(raw, received_at=received)

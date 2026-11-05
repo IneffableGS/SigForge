@@ -51,6 +51,8 @@
 
 ## 尚未完成
 
-- 每 15 分钟一次的监控任务（止损触发时自动平仓）；
-- 止损、下单失败时的即时邮件；
-- 日报中的实验交易器状态。
+以下三项已于 2026-11-04 完成（`450c90df`），2026-11-05 核对后在此标注；原列表保留：
+
+- ~~每 15 分钟一次的监控任务（止损触发时自动平仓）~~：计划任务 `SigForge-Experimental-Monitor`（`scripts/ops/register_experimental_monitor_task.ps1`）；
+- ~~止损、下单失败时的即时邮件~~：`experimental_trader.py send_alert`（P0，`daily_report.experimental_alert_event`）；
+- ~~日报中的实验交易器状态~~：`notifications/daily_report.py _experimental`。
