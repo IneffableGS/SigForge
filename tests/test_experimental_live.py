@@ -807,7 +807,11 @@ def test_an_environment_with_one_strategy_keeps_the_single_book(tmp_path, monkey
     assert cli.main(["unattended-rebalance", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
     sd = data / "experimental_live" / "mainnet"
     [plan] = (sd / "plans").glob("*.json")
-    assert "sleeve_targets" not in json.loads(plan.read_text(encoding="utf-8")) and not (sd / "sleeves.json").exists()
+    body = json.loads(plan.read_text(encoding="utf-8"))
+    assert "sleeve_targets" not in body  # the single book trades exactly as before
+    state = json.loads((sd / "sleeves.json").read_text(encoding="utf-8"))  # and S1 is attributed for the ladder report
+    assert list(state) == ["S1"] and state["S1"]["targets"] == {"SOLUSDT": 40.0}
+    assert (sd / "ladder_report.json").exists()
 
 
 

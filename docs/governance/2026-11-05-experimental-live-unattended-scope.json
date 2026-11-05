@@ -54,6 +54,12 @@
       "decision": "CHG-2026-11-032",
       "owner_words": "按你的建议执行即可（资金阶梯 ⑤：S2 趋势跟踪先进第 0 级模拟盘）",
       "change": "sleeves: S1 (H-LOWVOL-1W, tier 1, demo and mainnet, gross 110, stop 30) and S2 (S2-TSMOM-VT-1W, tier 0, demo only, 25% annual volatility target with its own risk multiplier 1.3, gross at most 240, stop 30). Mainnet keeps the single S1 book; on demo the orders go on the net target and the account limits are the sums (gross 350, stop 60, warning 40)."
+    },
+    {
+      "at": "2026-11-06",
+      "decision": "CHG-2026-11-033",
+      "owner_words": "按你的建议执行即可",
+      "change": "each strategy carries its halved expectation (weekly return, weekly stdev) for the ladder report's return criterion"
     }
   ],
   "sleeves": [
@@ -67,7 +73,12 @@
       "tier": 1,
       "equity_usdt": 120.0,
       "gross_cap_usdt": 110.0,
-      "stop_usdt": 30.0
+      "stop_usdt": 30.0,
+      "expectation": {
+        "weekly_return": 0.00155,
+        "weekly_std": 0.036,
+        "source": "halved weekly mean and the weekly stdev of the S1 book at a constant 110 USDT, 2023-03..2026-10 (annual +16.1%, volatility 26%; CHG-2026-11-030), in sample"
+      }
     },
     {
       "id": "S2",
@@ -84,7 +95,12 @@
       "excluded_symbols": [
         "BTCUSDT"
       ],
-      "evidence": "config/research/incubation/2026-11-06-s2-trend-following-vol-target.json; its own realized / ex-ante weekly volatility 1.32 -> risk_multiplier 1.3"
+      "evidence": "config/research/incubation/2026-11-06-s2-trend-following-vol-target.json; its own realized / ex-ante weekly volatility 1.32 -> risk_multiplier 1.3",
+      "expectation": {
+        "weekly_return": 0.000808,
+        "weekly_std": 0.0255,
+        "source": "data/research/incubation/s2-tsmom-vt-1w_evidence.json expectation (halved S2VT-INDEX20 mean, its stdev), exploratory"
+      }
     }
   ]
 }

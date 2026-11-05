@@ -216,6 +216,19 @@ def net_targets(books: dict[str, dict[str, float]]) -> dict[str, float]:
     return dict(books["S1"]) if list(books) == ["S1"] else sl.combine(books)
 
 
+def ladder_report(data: Path, env: str, now: datetime) -> None:
+    """Refresh ``ladder_report.json`` after a rebalance (scripts/ops/ladder_report.py); never fails the run."""
+    import importlib.util
+
+    try:
+        spec = importlib.util.spec_from_file_location("ladder_report", Path(__file__).with_name("ladder_report.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.main(["--env", env, "--data-dir", str(data), "--now", now.isoformat()])
+    except Exception as exc:  # noqa: BLE001 - a report must not fail the rebalance
+        print(f"LADDER REPORT NOT WRITTEN: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
 def record_sleeves(sd: Path, client, books: dict[str, dict[str, float]] | None, now: datetime,
                    halted: set[str]) -> None:
     if not books:
@@ -331,7 +344,8 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
         return 2
     try:
         acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
-        record_sleeves(sd, client, body.get("sleeve_targets"), now, set(body.get("sleeves_halted") or ()))
+        record_sleeves(sd, client, body.get("sleeve_targets") or {"S1": body.get("targets_usdt") or {}}, now,
+                       set(body.get("sleeves_halted") or ()))
     except xl.ExperimentalLiveError as exc:
         send_alert(data, args.env, "order_failed", "调仓下单失败，计划已停止", str(exc))
         raise
@@ -602,7 +616,7 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
                                    sleeve_targets=books if multi else None, halted=halted)["plan_id"]
         try:
             acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
-            record_sleeves(sd, client, books if multi else None, now, halted)
+            record_sleeves(sd, client, books, now, halted)  # the single book is attributed as S1 too
         finally:
             own_after, start_after = ledger_ownership(sd)
             save_state(sd, {"own_symbols": sorted(own_after), "start_ms": start_after, "last_plan_id": run["plan_id"]})
@@ -622,6 +636,7 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
         print(f"UNATTENDED REBALANCE FAILED: {error}", file=sys.stderr)
         return 2
     notional = sum(abs(o.notional_usdt) for o in plan.orders)
+    ladder_report(data, args.env, now)
     record_unattended_run(sd, {**run, "executed": len(acks), "result": "OK", "orders": len(plan.orders),
                                "notional_usdt": notional, "notes": list(plan.notes)})
     if args.env == "mainnet":

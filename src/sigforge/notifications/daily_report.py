@@ -125,6 +125,32 @@ def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
     return items
 
 
+LADDER_LABELS = {"PROMOTABLE": "可进级", "OBSERVING": "观察中", "DEMOTE": "跌破预期下限，降级", "STOPPED": "已停止"}
+_CRITERIA_LABELS = {"weeks": "观察期", "rebalances": "调仓次数", "operations": "执行", "cost": "成本", "returns": "收益"}
+
+
+def _ladder(data: Path, actions: list[str]) -> list[dict[str, str]]:
+    """The weekly ladder report (``scripts/ops/ladder_report.py``; staged capital, CHG-2026-11-033)."""
+    items = []
+    for env in ("demo", "mainnet"):
+        report = _read(data / "experimental_live" / env / "ladder_report.json")
+        for s in (report or {}).get("strategies") or []:
+            verdict = s.get("verdict")
+            marks = "、".join(f"{_CRITERIA_LABELS.get(k, k)}{'✓' if v else '✗'}" for k, v in (s.get("criteria") or {}).items())
+            weeks = f"，已观察 {int(s.get('weeks') or 0)} 周" + (f"，还差 {int(s['weeks_to_go'])} 周" if s.get("weeks_to_go") else "")
+            text = (f"资金阶梯（{ENV_LABELS[env]}）{s.get('id')} 第 {s.get('tier')} 级：{LADDER_LABELS.get(verdict, verdict)}"
+                    f"{weeks}，累计 {float(s.get('cum_pnl_usdt') or 0):+.2f} USDT" + (f"（{marks}）" if marks else ""))
+            items.append(_item(text, {"PROMOTABLE": "ok", "OBSERVING": "info", "DEMOTE": "bad", "STOPPED": "bad"}.get(
+                verdict, "info")))
+            if verdict == "PROMOTABLE":
+                nxt = int(s.get("tier") or 0) + 1
+                actions.append(f"资金阶梯：{ENV_LABELS[env]} {s.get('id')} 满足进入第 {nxt} 级的条件；如同意，"
+                               f"转入第 {nxt} 级的资金并回复确认（AI 不会自行放开额度）")
+            elif verdict == "DEMOTE":
+                actions.append(f"资金阶梯：{ENV_LABELS[env]} {s.get('id')} 跌破预期下限，应降一级")
+    return items
+
+
 ACCOUNT_EVENTS_STALE_AFTER = timedelta(hours=1)
 
 
@@ -159,7 +185,8 @@ def _account_events(data: Path, now: datetime, actions: list[str]) -> list[dict[
 
 def _trading(data: Path, paper_state: Mapping[str, Any] | None, actions: list[str],
              now: datetime) -> list[dict[str, str]]:
-    items = _paper_book(data, actions) + _experimental(data, actions) + _account_events(data, now, actions)
+    items = (_paper_book(data, actions) + _experimental(data, actions) + _ladder(data, actions)
+             + _account_events(data, now, actions))
     if paper_state is None:
         actions.append("交易服务（本机 8000 端口）无响应")
         items.append(_item("交易服务无响应", "bad"))
