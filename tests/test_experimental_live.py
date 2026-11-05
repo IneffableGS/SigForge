@@ -679,3 +679,56 @@ def test_a_risk_multiplier_in_a_scope_scales_the_estimate():
     plain = cli.vol_targeted_notionals(legs, spec, {}, closes, day, _scope(target_annual_vol=0.25, risk_multiplier=1.0))
     damped = cli.vol_targeted_notionals(legs, spec, {}, closes, day, _scope(target_annual_vol=0.25, risk_multiplier=1.8))
     assert sum(abs(v) for v in damped.values()) == pytest.approx(sum(abs(v) for v in plain.values()) / 1.8)
+
+
+
+# ------------------------------------------------------- event-risk guard (owner 2026-11-06; CHG-2026-11-031)
+
+
+def _announce(data: Path, title: str, *, days_ago: float = 1.0, body_symbols=None, article_id: int = 7):
+    from sigforge.layer1_data.sources.binance_announcements import AnnouncementStore
+
+    store = AnnouncementStore(data / "announcements" / "binance.db")
+    store.add([{"id": article_id, "code": f"c{article_id}", "catalog_id": 161, "catalog_name": "Delisting", "title": title,
+                "release_ms": int((NOW - timedelta(days=days_ago)).timestamp() * 1000)}], bases=[])
+    if body_symbols is not None:
+        store.set_body_symbols(article_id, body_symbols)
+
+
+def test_the_monitor_closes_only_the_contract_an_exit_event_names(tmp_path, monkeypatch):
+    cli = _cli()
+    venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH"), "UNIUSDT": (-2.0, "BOTH")})
+    client = _client(venue)
+    sd = tmp_path / "experimental_live" / "demo"
+    sd.mkdir(parents=True)
+    (sd / "ledger.jsonl").write_text("\n".join(json.dumps(
+        {"at": "2026-11-04T15:16:40+00:00", "order": {"symbol": s}, "ack": {"status": "FILLED"}})
+        for s in ("SOLUSDT", "UNIUSDT")) + "\n", encoding="utf-8")
+    _announce(tmp_path, "Binance Futures Will Delist UNIUSDT USDⓈ-M Perpetual Contract (2026-11-12)")
+    alerts = []
+    monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: client)
+    monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -1.0)
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    monkeypatch.setattr(cli, "utcnow", lambda: NOW)
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
+    sent = [q for p, q in venue.posts if p == "/fapi/v1/order"]
+    assert {(q["symbol"], q["side"], q.get("reduceOnly")) for q in sent} == {("UNIUSDT", "BUY", "true")}
+    assert alerts == [("demo", "event_exit")] and not (sd / "STOP").exists()
+    assert "UNIUSDT" in json.loads((sd / "event_exclusions.json").read_text(encoding="utf-8"))
+    venue.posts.clear()
+    alerts.clear()
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0  # already handled
+    assert [q for p, q in venue.posts if p == "/fapi/v1/order"] == [] and alerts == []
+
+
+def test_a_rebalance_never_opens_an_excluded_or_newly_hit_contract(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue,
+                                    targets={"SOLUSDT": 40.0, "ETHUSDT": 40.0, "UNIUSDT": -20.0},
+                                    newest=date(2026, 11, 8))
+    sd = data / "experimental_live" / "demo"
+    (sd / "event_exclusions.json").write_text(json.dumps({"ETHUSDT": {"kind": "MONITORING_TAG"}}), encoding="utf-8")
+    _announce(data, "Binance Will Delist UNI, QUICK on 2026-11-20")
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    assert {q["symbol"] for q in _orders(venue)} == {"SOLUSDT"}
+    assert set(json.loads((sd / "event_exclusions.json").read_text(encoding="utf-8"))) == {"ETHUSDT", "UNIUSDT"}

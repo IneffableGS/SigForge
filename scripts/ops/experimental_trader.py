@@ -35,6 +35,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from sigforge.application import event_risk as er
 from sigforge.application import experimental_live as xl
 from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs
 from sigforge.layer2_factor.portfolio_risk import vol_target_scale
@@ -44,6 +45,7 @@ from sigforge.layer2_factor.portfolio_risk import vol_target_scale
 UNATTENDED_ENVS = ("demo",)
 STOP_UNATTENDED = "STOP_UNATTENDED"  # written by the two-failure circuit breaker; the owner removes it
 DAILY_BARS_RELPATH = Path("research") / "crypto_index" / "daily_bars.db"
+ANNOUNCEMENTS_RELPATH = Path("announcements") / "binance.db"  # the event-risk guard reads it (CHG-2026-11-031)
 
 
 def utcnow() -> datetime:
@@ -187,7 +189,8 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
         return 2
     client = make_client(args.env, confirm_live=args.confirm_live)
     filters = client.filters()
-    targets = book_targets(data, now, scope, {s: f.min_notional for s, f in filters.items()})
+    targets = without_event_risk(data, sd, now, book_targets(data, now, scope, {s: f.min_notional
+                                                                                for s, f in filters.items()}))
     if not targets:  # same guard as unattended-rebalance: an empty book would close every own position
         print("REFUSED: BOOK_EMPTY - no book targets (stale or missing daily bars?); no plan saved", file=sys.stderr)
         return 2
@@ -310,10 +313,42 @@ def cmd_monitor(args, data: Path, now: datetime) -> int:
         lock.release()
 
 
+def without_event_risk(data: Path, sd: Path, now: datetime, targets: dict[str, float]) -> dict[str, float]:
+    """The book without the contracts an exit event names (new hits are recorded) or already excluded."""
+    hits = er.guard(data / ANNOUNCEMENTS_RELPATH, targets, now=now)
+    if hits:
+        er.record_exclusions(sd, hits, now=now)
+    blocked = set(er.load_exclusions(sd))
+    return {s: v for s, v in targets.items() if s not in blocked}
+
+
+def event_guard(data: Path, sd: Path, env: str, now: datetime, client, held: list[str]) -> list[str]:
+    """Close, reduce only, the held contracts an exit event names or the exclusion list holds; record every hit;
+    alert once per close (CHG-2026-11-031). Other positions are not touched and no STOP is written."""
+    hits = er.guard(data / ANNOUNCEMENTS_RELPATH, held, now=now)
+    if hits:
+        er.record_exclusions(sd, hits, now=now)
+    excluded = er.load_exclusions(sd)
+    to_close = sorted(set(held) & set(excluded))
+    if not to_close:
+        return []
+    scope = xl.load_scope(now=now, environment=env)
+    plan = xl.flatten_plan(client, own_symbols=to_close)
+    acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=f"event-{now:%Y%m%d%H%M}")
+    lines = "\n".join(f"· {s}（{excluded[s].get('kind')}）：{excluded[s].get('title')}" for s in to_close)
+    send_alert(data, env, "event_exit", "事件风险：已平仓 " + "、".join(to_close),
+               f"币安公告涉及以下持仓：\n{lines}\n已只减仓平掉 {len(acks)} 笔；这些合约已列入排除名单"
+               f"（{sd.name}/{er.EXCLUSIONS_FILE}），交易簿不会再开。其他仓位未动。")
+    return to_close
+
+
 def _monitor(args, data: Path, now: datetime) -> int:
     try:
         client = make_client(args.env, confirm_live=args.confirm_live)
         status = cmd_status(args, data, now, client=client)
+        held = [p["symbol"] for p in status["positions"] if p.get("amount")]
+        if event_guard(data, state_dir(data, args.env), args.env, now, client, held):
+            status = cmd_status(args, data, now, client=client)
         scope = xl.load_scope(now=now, environment=args.env)
         if xl.stop_reached(status["pnl_usdt"], scope) and status["positions"]:
             sd = state_dir(data, args.env)
@@ -442,7 +477,8 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
             raise xl.ExperimentalLiveError("BOOK_DATA_STALE", f"newest daily bar {newest}, needed {needed}")
         client = make_client(args.env, confirm_live=args.confirm_live)
         filters = client.filters()
-        targets = book_targets(data, now, scope, {s: f.min_notional for s, f in filters.items()})
+        targets = without_event_risk(data, sd, now, book_targets(data, now, scope, {s: f.min_notional
+                                                                                    for s, f in filters.items()}))
         if not targets:
             raise xl.ExperimentalLiveError("BOOK_EMPTY", "no book targets; an empty book would close every position")
         plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=own)

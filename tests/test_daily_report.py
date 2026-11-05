@@ -179,7 +179,7 @@ def test_experimental_live_alerts_are_immediate_p0_and_need_evidence():
     assert NotificationPolicy().evaluate(unbacked).human_priority == "P3"
 
 
-@pytest.mark.parametrize("state", ["rebalance_failed", "warning_line", "unattended_disabled"])
+@pytest.mark.parametrize("state", ["rebalance_failed", "warning_line", "unattended_disabled", "event_exit"])
 def test_every_unattended_rebalance_alert_reaches_the_owner_at_once(state):
     # 2026-11-05: "rebalance_failed" was sent but not mapped, so the policy demoted it to P3 (never e-mailed)
     from sigforge.notifications.daily_report import experimental_alert_event

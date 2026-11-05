@@ -103,8 +103,10 @@ DAILY_REPORT_STATE = "issued"
 EXPERIMENTAL_LIVE_EVENT = "experimental_live.alert"
 #: HG-EXEC-INFRA-1105 / HG-UNATTENDED-1105: an unattended rebalance that failed or was blocked, the
 #: -20 USDT warning line (reductions only) and the two-failure circuit breaker are P0 as well.
+#: CHG-2026-11-031: the event-risk guard closed a contract named by an exit announcement.
 EXPERIMENTAL_LIVE_STATES: frozenset[str] = frozenset({"stopped", "order_failed", "monitor_failed",
-                                                      "rebalance_failed", "warning_line", "unattended_disabled"})
+                                                      "rebalance_failed", "warning_line", "unattended_disabled",
+                                                      "event_exit"})
 REASON_EXPERIMENTAL_LIVE = "experimental_live_alert_p0"
 #: HG-UNATTENDED-1105 decision 4: a summary after every unattended mainnet rebalance, sent at once (P2).
 EXPERIMENTAL_LIVE_SUMMARY_EVENT = "experimental_live.summary"
