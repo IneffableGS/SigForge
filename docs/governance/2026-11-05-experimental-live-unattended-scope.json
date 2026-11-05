@@ -7,17 +7,23 @@
   "expires_at": "2027-01-31T23:59:59+00:00",
   "owner_words": [
     "目前是小额实盘的自动交易，我需要系统可以自动交易，不需要人工进行审核通过。但是必要的阻断、告警、熔断、风险管控机制是要有的。",
-    "主网 ① 乙 ② 默认 ③ 5 分钟 ④ 每次"
+    "主网 ① 乙 ② 默认 ③ 5 分钟 ④ 每次",
+    "1、可以改为按目标波动率配仓。"
   ],
-  "environments": ["demo", "mainnet"],
+  "environments": [
+    "demo",
+    "mainnet"
+  ],
   "rule": "H-LOWVOL-1W",
   "venue": "binance_usdm",
   "equity_usdt": 120.0,
-  "gross_cap_usdt": 240.0,
+  "gross_cap_usdt": 110.0,
   "per_symbol_cap_usdt": 100.0,
   "symbol_leverage": 3,
   "margin_type": "ISOLATED",
-  "excluded_symbols": ["BTCUSDT"],
+  "excluded_symbols": [
+    "BTCUSDT"
+  ],
   "cumulative_stop_usdt": 30.0,
   "plan_ttl_minutes": 120,
   "client_order_prefix": "sfx",
@@ -31,5 +37,16 @@
   "consecutive_failure_limit": 2,
   "monitor_max_age_minutes": 30,
   "margin_buffer": 1.2,
-  "bypasses": "the production chain and POST /trade (CLAUDE.md: real orders only via POST /trade); owner exception, HG-UNATTENDED-1105"
+  "bypasses": "the production chain and POST /trade (CLAUDE.md: real orders only via POST /trade); owner exception, HG-UNATTENDED-1105",
+  "amendments": [
+    {
+      "at": "2026-11-06",
+      "decision": "CHG-2026-11-030",
+      "owner_words": "1、可以改为按目标波动率配仓。",
+      "change": "gross_cap_usdt 240 -> 110: target-volatility sizing at 25% of equity a year, set on the long-run realized volatility of the S1 book (54% of equity at 240 USDT over 191 weeks 2023-03..2026-10; constant 110 USDT gives 26%, Sharpe after cost 0.63, max drawdown 18.8%, no 25% stop within 26 weeks in any historical window). Weekly scaling with the ex-ante volatility was measured and rejected for S1: it de-risks the weeks S1 earns most (Sharpe 1.38 in the most volatile third of weeks), Sharpe after cost 0.26. The ex-ante daily-covariance estimate understated realized weekly volatility by 1.77x. max_run_notional_usdt stays 240 so the first smaller rebalance can reduce.",
+      "previous": {
+        "gross_cap_usdt": 240.0
+      }
+    }
+  ]
 }

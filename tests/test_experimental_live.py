@@ -82,7 +82,8 @@ def _client(venue):
 def test_scope_is_the_signed_exception():
     scope = xl.load_scope(now=NOW, environment="demo")
     assert scope.exception_id == "EXPERIMENTAL-LIVE-2026-11-05-UNATTENDED"  # HG-UNATTENDED-1105
-    assert (scope.equity_usdt, scope.gross_cap_usdt, scope.symbol_leverage, scope.margin_type) == (120.0, 240.0, 3, "ISOLATED")
+    # gross 240 -> 110 on 2026-11-06 (owner: target-volatility sizing, CHG-2026-11-030)
+    assert (scope.equity_usdt, scope.gross_cap_usdt, scope.symbol_leverage, scope.margin_type) == (120.0, 110.0, 3, "ISOLATED")
     assert scope.approved_by == "IneffableGS" and "BTCUSDT" in scope.excluded_symbols
     assert scope.mainnet_unattended and scope.unattended_requires_prior_attended_rebalance
     assert (scope.warning_loss_usdt, scope.max_run_notional_usdt, scope.max_run_orders, scope.max_price_deviation,
@@ -610,3 +611,71 @@ def test_approval_refuses_a_plan_made_in_another_position_mode(tmp_path, monkeyp
     venue.hedge = True  # the owner switched the account to hedge mode after planning
     assert cli.main(["approve", plan.stem, "--env", "demo", "--data-dir", str(data)]) == 2
     assert "POSITION_MODE_CHANGED" in capsys.readouterr().err and _orders(venue) == []
+
+
+# ----------------------------------------- volatility-targeted sizing (owner 2026-11-06: "可以改为按目标波动率配仓")
+
+
+def _stamped_closes(daily, *, days=70, end=date(2026, 11, 8)):
+    import math as _m
+
+    out, price = {}, 100.0
+    for k in range(days):
+        d = end - timedelta(days=days - 1 - k)
+        price = price * _m.exp(daily(k)) if k else price
+        out[f"{d.isoformat()}T00:00:00+00:00"] = price
+    return out
+
+
+def test_s1_is_sized_by_a_constant_gross_calibrated_to_a_quarter_of_equity_in_annual_volatility():
+    # owner 2026-11-06: target-volatility sizing. For S1 the long-run realized volatility (54% of equity at 240 USDT)
+    # sets a constant gross of 110 USDT; scaling with the ex-ante volatility week by week cut its Sharpe (it earns
+    # most in volatile weeks), so the dynamic target is off for S1 (CHG-2026-11-030)
+    scope = xl.load_scope(now=NOW, environment="mainnet")
+    assert scope.gross_cap_usdt == pytest.approx(110.0) and scope.target_annual_vol is None
+    assert scope.max_run_notional_usdt == pytest.approx(240.0)  # the first smaller rebalance can still reduce
+
+
+def test_a_volatile_book_is_scaled_down_to_the_target_and_a_calm_one_keeps_the_gross_cap():
+    cli = _cli()
+    legs = ({"AAAUSDT": 0.5, "BBBUSDT": 0.5}, {"CCCUSDT": 0.5, "DDDUSDT": 0.5})
+    import numpy as np
+
+    rng = np.random.default_rng(8)
+    syms = ["AAAUSDT", "BBBUSDT", "CCCUSDT", "DDDUSDT"]
+    wild = {s: _stamped_closes(lambda k, r=rng.normal(0, 0.06, 70): r[k]) for s in syms}  # independent, 6% a day
+    calm = {s: _stamped_closes(lambda k, r=rng.normal(0, 0.001, 70): r[k]) for s in syms}
+    spec = cli.BookSpec(equity_usdt=120.0, gross_leverage=2.0, symbol_leverage=3, excluded=())
+    scope = _scope(target_annual_vol=0.25, risk_multiplier=1.0)
+    day = date(2026, 11, 9)
+    full = sum(abs(v) for v in cli.book_notionals(legs, spec, min_notional={}).values())
+    scaled = cli.vol_targeted_notionals(legs, spec, {}, wild, day, scope)
+    assert 0 < sum(abs(v) for v in scaled.values()) < full
+    from sigforge.layer2_factor.portfolio_risk import ex_ante_annual_vol
+    key = lambda d: f"{d.isoformat()}T00:00:00+00:00"  # noqa: E731
+    # the ex-ante estimate times the calibrated multiplier meets the target
+    assert ex_ante_annual_vol(scaled, wild, day, key=key) * scope.risk_multiplier == pytest.approx(0.25 * 120.0, rel=1e-6)
+    assert sum(abs(v) for v in cli.vol_targeted_notionals(legs, spec, {}, calm, day, scope).values()) == pytest.approx(full)
+
+
+def test_a_book_without_the_volatility_history_is_refused_not_guessed():
+    cli = _cli()
+    legs = ({"AAAUSDT": 1.0}, {"CCCUSDT": 1.0})
+    short = {s: _stamped_closes(lambda k: 0.01, days=10) for s in ("AAAUSDT", "CCCUSDT")}
+    spec = cli.BookSpec(equity_usdt=120.0, gross_leverage=2.0, symbol_leverage=3, excluded=())
+    with pytest.raises(xl.ExperimentalLiveError, match="BOOK_VOL_UNKNOWN"):
+        cli.vol_targeted_notionals(legs, spec, {}, short, date(2026, 11, 9), _scope(target_annual_vol=0.25))
+
+
+def test_a_risk_multiplier_in_a_scope_scales_the_estimate():
+    cli = _cli()
+    import numpy as np
+
+    rng = np.random.default_rng(9)
+    closes = {s: _stamped_closes(lambda k, r=rng.normal(0, 0.05, 70): r[k]) for s in ("AAAUSDT", "CCCUSDT")}
+    legs = ({"AAAUSDT": 1.0}, {"CCCUSDT": 1.0})
+    spec = cli.BookSpec(equity_usdt=120.0, gross_leverage=2.0, symbol_leverage=3, excluded=())
+    day = date(2026, 11, 9)
+    plain = cli.vol_targeted_notionals(legs, spec, {}, closes, day, _scope(target_annual_vol=0.25, risk_multiplier=1.0))
+    damped = cli.vol_targeted_notionals(legs, spec, {}, closes, day, _scope(target_annual_vol=0.25, risk_multiplier=1.8))
+    assert sum(abs(v) for v in damped.values()) == pytest.approx(sum(abs(v) for v in plain.values()) / 1.8)

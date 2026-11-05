@@ -79,6 +79,11 @@ class ExperimentalScope:
     consecutive_failure_limit: int | None = None
     monitor_max_age_minutes: int | None = None
     margin_buffer: float = 1.2
+    # owner 2026-11-06 (CHG-2026-11-030): the book is sized to this ex-ante annual volatility x equity, never
+    # above gross_cap_usdt (None = the fixed gross cap)
+    target_annual_vol: float | None = None
+    # the ex-ante estimate times this calibration factor (realized / predicted weekly volatility of the book)
+    risk_multiplier: float = 1.0
 
 
 def _read_scope(path: Path | str, root: Path) -> dict[str, Any]:
@@ -117,6 +122,8 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
             max_price_deviation=_opt(raw, "max_price_deviation", float),
             consecutive_failure_limit=_opt(raw, "consecutive_failure_limit", int),
             monitor_max_age_minutes=_opt(raw, "monitor_max_age_minutes", int),
+            target_annual_vol=_opt(raw, "target_annual_vol", float),
+            risk_multiplier=float(raw.get("risk_multiplier", 1.0)),
             margin_buffer=float(raw.get("margin_buffer", 1.2)))
     except (KeyError, TypeError, ValueError) as exc:
         raise ExperimentalLiveError("SCOPE_MALFORMED", str(exc)) from exc

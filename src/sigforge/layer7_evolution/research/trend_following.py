@@ -23,6 +23,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
+from sigforge.layer2_factor.portfolio_risk import ex_ante_annual_vol
+
 LOOKBACKS_DAYS = (28, 84)
 VOL_DAYS = 28
 _FLAT = 1e-12  # a return this close to zero has no direction (float noise of a flat price)
@@ -102,8 +104,13 @@ def _mondays(start: date, end: date) -> list[date]:
 
 def weekly_periods(members_by_month: Mapping[str, Sequence[str]], closes_by_symbol: Mapping[str, Closes],
                    funding: Mapping[str, Sequence[tuple[int, float]]], *, start: date, end: date,
-                   cost_bps_per_side: float, excluded: Iterable[str] = ()) -> list[dict[str, Any]]:
-    """One row per Monday rebalance in [start, end] (``start`` moves to the next Monday)."""
+                   cost_bps_per_side: float, excluded: Iterable[str] = (), target_annual_vol: float | None = None,
+                   risk_multiplier: float = 1.0, max_gross: float = 1.0) -> list[dict[str, Any]]:
+    """One row per Monday rebalance in [start, end] (``start`` moves to the next Monday).
+
+    Without ``target_annual_vol`` the book has a gross exposure of 1. With it (owner 2026-11-06, target-volatility
+    sizing) the whole book is scaled to ``target / (risk_multiplier x ex-ante annual volatility)``, at most
+    ``max_gross``; returns are then per unit of equity. A week without the volatility history holds nothing."""
     out: list[dict[str, Any]] = []
     prev: dict[str, float] = {}
     for day in _mondays(start, end):
@@ -117,6 +124,13 @@ def weekly_periods(members_by_month: Mapping[str, Sequence[str]], closes_by_symb
                 del w[sym]
                 continue
             gross += wt * (exit_ / entry - 1)
+        predicted = None
+        if target_annual_vol is not None and w:
+            vol = ex_ante_annual_vol(w, closes_by_symbol, day)
+            scale = 0.0 if not vol else min(max_gross, target_annual_vol / (risk_multiplier * vol))
+            predicted = scale * vol if vol else None
+            w = {s: scale * v for s, v in w.items()}
+            gross *= scale
         lo, hi = _ms(day), _ms(day + timedelta(days=7))
         fund = -sum(wt * _funding_sum(funding.get(sym, ()), lo, hi) for sym, wt in w.items())
         turnover = sum(abs(w.get(s, 0.0) - prev.get(s, 0.0)) for s in set(w) | set(prev))
@@ -124,7 +138,7 @@ def weekly_periods(members_by_month: Mapping[str, Sequence[str]], closes_by_symb
         out.append({"day": _day(day), "symbols": len(w), "gross": gross, "cost": cost, "funding": fund,
                     "net": gross - cost + fund, "turnover": turnover,
                     "gross_exposure": sum(abs(v) for v in w.values()), "net_exposure": sum(w.values()),
-                    "weights": dict(w)})
+                    "predicted_vol": predicted, "weights": dict(w)})
         prev = w
     return out
 

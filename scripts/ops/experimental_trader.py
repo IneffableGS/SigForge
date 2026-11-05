@@ -30,12 +30,14 @@ import json
 import sqlite3
 import sys
 from contextlib import closing
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from sigforge.application import experimental_live as xl
 from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs
+from sigforge.layer2_factor.portfolio_risk import vol_target_scale
 
 # HG-EXEC-INFRA-1105 decision 4: demo may always rebalance without the owner; mainnet only when the signed
 # scope says ``mainnet_unattended`` (HG-UNATTENDED-1105, CHG-2026-11-022).
@@ -113,10 +115,30 @@ def book_targets(data: Path, now: datetime, scope: xl.ExperimentalScope,
                 closes.setdefault(sym, {})[f"{day}T00:00:00+00:00"] = float(close)
     spec = BookSpec(equity_usdt=scope.equity_usdt, gross_leverage=scope.gross_cap_usdt / scope.equity_usdt,
                     symbol_leverage=scope.symbol_leverage, excluded=tuple(scope.excluded_symbols))
-    notionals = book_notionals(target_legs(members, closes, now.date()), spec,
-                               min_notional={s: min_notional.get(perp[s], spec.default_min_notional_usdt)
-                                             for s in members})
+    mins = {s: min_notional.get(perp[s], spec.default_min_notional_usdt) for s in members}
+    notionals = vol_targeted_notionals(target_legs(members, closes, now.date()), spec, mins, closes, now.date(), scope)
     return {perp.get(s, s): v for s, v in notionals.items()}
+
+
+def _stamp_key(d: date) -> str:
+    return f"{d.isoformat()}T00:00:00+00:00"
+
+
+def vol_targeted_notionals(legs, spec: BookSpec, mins: dict[str, float], closes, day: date,
+                           scope: xl.ExperimentalScope) -> dict[str, float]:
+    """The book at the gross cap, scaled down so its ex-ante annual volatility is ``scope.target_annual_vol`` x
+    equity (owner 2026-11-06); rebuilt at the scaled gross, so the exchange minimums apply to the scaled sizes."""
+    notionals = book_notionals(legs, spec, min_notional=mins)
+    if scope.target_annual_vol is None or not notionals:
+        return notionals
+    k = vol_target_scale(notionals, closes, day, equity=spec.equity_usdt, target_annual_vol=scope.target_annual_vol,
+                         risk_multiplier=scope.risk_multiplier, key=_stamp_key)
+    if k is None:
+        raise xl.ExperimentalLiveError("BOOK_VOL_UNKNOWN", "a book symbol lacks the 28-day history its volatility "
+                                                           "target needs; nothing is guessed")
+    if k >= 1.0:
+        return notionals
+    return book_notionals(legs, replace(spec, gross_leverage=spec.gross_leverage * k), min_notional=mins)
 
 
 def owner_confirms(plan_id: str, *, env: str, stdin=sys.stdin) -> bool:

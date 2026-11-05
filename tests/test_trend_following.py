@@ -108,3 +108,23 @@ def test_the_evidence_script_runs_once_per_spec(tmp_path, capsys):
     out.write_text("{}", encoding="utf-8")
     assert script.main(["--spec", str(spec_path), "--data-dir", str(tmp_path / "data")]) == 2
     assert "one shot" in capsys.readouterr().err
+
+
+def test_a_volatility_target_sizes_the_whole_book_and_reports_the_prediction():
+    import numpy as np
+
+    from sigforge.layer2_factor.portfolio_risk import ex_ante_annual_vol
+
+    rng = np.random.default_rng(12)
+    end = MONDAY + timedelta(days=13)
+    closes = {s: _closes(100, lambda k, r=rng.normal(0.004, 0.05, 140): r[k], days=140, end=end)
+              for s in ("AUSDT", "BUSDT")}
+    members = {"2026-06": ["AUSDT", "BUSDT"]}
+    [plain] = tf.weekly_periods(members, closes, {}, start=MONDAY, end=MONDAY, cost_bps_per_side=8.5)
+    [sized] = tf.weekly_periods(members, closes, {}, start=MONDAY, end=MONDAY, cost_bps_per_side=8.5,
+                                target_annual_vol=0.25, risk_multiplier=1.8, max_gross=2.0)
+    vol = ex_ante_annual_vol(plain["weights"], closes, MONDAY)
+    scale = min(2.0, 0.25 / (1.8 * vol))
+    assert sized["gross_exposure"] == pytest.approx(scale)
+    assert sized["gross"] == pytest.approx(scale * plain["gross"])
+    assert sized["predicted_vol"] == pytest.approx(scale * vol)  # before the multiplier: the raw ex-ante estimate

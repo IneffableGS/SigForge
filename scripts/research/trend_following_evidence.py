@@ -107,7 +107,10 @@ def main(argv: list[str] | None = None) -> int:
         excluded = set(trial["excluded"])
         periods = tf.weekly_periods(members, closes, funding, start=date.fromisoformat(trial["start"]),
                                     end=date.fromisoformat(trial["end"]), cost_bps_per_side=rule["cost_bps_per_side"],
-                                    excluded=excluded)
+                                    excluded=excluded, target_annual_vol=rule.get("target_annual_vol"),
+                                    risk_multiplier=float(rule.get("risk_multiplier", 1.0)),
+                                    max_gross=float(rule.get("max_gross", 1.0)))
+        zs = [p["net"] / (p["predicted_vol"] / 52 ** 0.5) for p in periods if p.get("predicted_vol")]
         held = [(p["day"], s) for p in periods for s in p["weights"]]
         lo_hi = {p["day"]: (tf._ms(date.fromisoformat(p["day"])), tf._ms(date.fromisoformat(p["day"])) + 7 * 86400000)
                  for p in periods}
@@ -122,8 +125,9 @@ def main(argv: list[str] | None = None) -> int:
             "baseline_equal_weight_long": tf.summarize([{"net": r} for r in base]),
             "correlation_with_baseline": corr,
             "funding_coverage": funded / len(held) if held else None,
+            "ex_ante_bias": statistics.pstdev(zs) if len(zs) > 2 else None,
             "weeks": [{k: p[k] for k in ("day", "symbols", "gross", "cost", "funding", "net", "turnover",
-                                         "net_exposure")} for p in periods]}
+                                         "gross_exposure", "net_exposure", "predicted_vol")} for p in periods]}
         append_exploration(ExplorationRecord(
             exploration_id=f"{spec['strategy_id']}:{trial['trial']}:{spec_sha[:12]}", unit_id=spec["strategy_id"],
             utc_day=datetime.now(timezone.utc).date().isoformat(), description=trial["trial"], outcome="RECORDED",
@@ -143,7 +147,8 @@ def main(argv: list[str] | None = None) -> int:
         s = t["summary"]
         print(f"{name}: weeks={s['weeks']} sharpe={s['sharpe_annualized']:.2f} mean/wk={s['mean_weekly']:.4%} "
               f"maxDD={s['max_drawdown']:.1%} turnover={s['mean_turnover']:.2f} funding/wk={s['mean_funding']:.4%} "
-              f"net_exposure={s['mean_net_exposure']:.2f} corr_baseline={t['correlation_with_baseline']}")
+              f"net_exposure={s['mean_net_exposure']:.2f} corr_baseline={t['correlation_with_baseline']} "
+              f"ex_ante_bias={t['ex_ante_bias']}")
     print(f"wrote {out}; ledger {report['ledger']}")
     return 0
 
