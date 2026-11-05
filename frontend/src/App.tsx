@@ -20,6 +20,7 @@ import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { UniverseScannerView } from './components/UniverseScannerView';
 import { DataLayersView } from './components/DataLayersView';
+import { ExperimentalTradingView } from './components/ExperimentalTradingView';
 import { formatUsdt, formatBps } from './utils/math';
 import { useHashRoute } from './hooks/useHashRoute';
 import {
@@ -138,6 +139,7 @@ const MainAppContent: React.FC = () => {
                 { id: 'scanner', label: 'Universe Gross Edge Scanner', icon: TrendingUp },
                 { id: 'council', label: 'Decision Quorum (4 Seats)', icon: Brain },
                 { id: 'execution', label: 'OMS & Execution Truth', icon: Sliders },
+                { id: 'experimental', label: '实验交易', icon: Activity },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = tradingSubTab === sub.id;
@@ -352,6 +354,7 @@ const MainAppContent: React.FC = () => {
             )}
 
             {tradingSubTab === 'execution' && <ExecutionPanel />}
+            {tradingSubTab === 'experimental' && <ExperimentalTradingView />}
           </div>
         )}
 

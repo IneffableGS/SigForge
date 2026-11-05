@@ -15,7 +15,7 @@ export const DEFAULT_SUB: Record<Workbench, string | null> = {
 };
 
 export const SUBS: Record<Workbench, readonly string[]> = {
-  trading: ['cockpit', 'scanner', 'council', 'execution'],
+  trading: ['cockpit', 'scanner', 'council', 'execution', 'experimental'],
   research: ['evidence', 'lifecycle', 'radar', 'attribution', 'literature'],
   governance: ['simulation', 'audit', 'scorecard'],
   models: [],
@@ -58,6 +58,6 @@ export function normalizeRoute(r: AppRoute): AppRoute {
   return parseRoute(formatRoute(r));
 }
 
-export type TradingSub = 'cockpit' | 'scanner' | 'council' | 'execution';
+export type TradingSub = 'cockpit' | 'scanner' | 'council' | 'execution' | 'experimental';
 export type ResearchSub = 'evidence' | 'lifecycle' | 'radar' | 'attribution' | 'literature';
 export type GovernanceSub = 'simulation' | 'audit' | 'scorecard';
