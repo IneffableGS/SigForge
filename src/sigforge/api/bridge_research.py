@@ -435,3 +435,66 @@ async def bridge_research_literature_entry(paper_id: str) -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001
         return {"paper": None, "source": "literature-registry:error", "detail": str(exc),
                 "disclaimer": _LITERATURE_DISCLAIMER}
+
+
+# --- research screening view (owner 2026-11-05 "筛选"; CHG-2026-11-021) -------------------------
+
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+_SCREEN_FIELDS = ("factor", "source", "direction", "rebalance_every", "status", "n_periods", "rank_ic_mean",
+                  "rank_ic_t", "gross_bps", "mean_turnover", "net_turnover_scaled_bps", "scaled_net_boot_lo_bps",
+                  "scaled_net_boot_hi_bps", "deflated_sharpe_probability", "rationale")
+
+
+def _read_json(path: Path) -> Any | None:
+    import json
+
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _screening(data_dir: Path | None) -> dict[str, Any]:
+    from datetime import datetime, timezone
+
+    data = data_dir or Path("data")
+    index: dict[str, Any] = {"status": "UNAVAILABLE", "members": [], "core": [], "watch": [], "detail": None}
+    try:
+        from sigforge.layer0_universe.crypto_index import (
+            CONTRACT_NAME,
+            CONTRACT_RELPATH,
+            load_index_contract,
+            month_view,
+        )
+
+        contract = load_index_contract(data / CONTRACT_RELPATH)
+        view = month_view(contract, datetime.now(timezone.utc))
+        index = {"status": "OK", "contract": CONTRACT_NAME, "fingerprint": contract.fingerprint[:16],
+                 "generated_at": contract.generated_at, "month": getattr(view, "month", None),
+                 "members": list(view.members), "core": list(view.core), "watch": list(getattr(view, "watch", ())),
+                 "detail": None}
+    except Exception as exc:  # noqa: BLE001 - a missing or stale contract is reported, never replaced by a list
+        index["detail"] = f"{type(exc).__name__}: {exc}"
+    status = _read_json(data / "research" / "single_evaluations" / "status.json") or {}
+    discovery = []
+    for path in sorted((data / "research").glob("factor_screen_*.json"), reverse=True):
+        batch = _read_json(path) or {}
+        discovery.append({"batch_id": batch.get("batch_id"), "file": path.name,
+                          "generated_at": batch.get("generated_at"), "number_of_trials": batch.get("number_of_trials"),
+                          "results": [{k: r.get(k) for k in _SCREEN_FIELDS} for r in batch.get("results") or []]})
+    registry = _read_json(_REPO_ROOT / "docs" / "registries" / "confirmatory_tests.json") or {}
+    certified = 0
+    for path in _REPO_ROOT.glob("docs/audits/**/certification_decision.json"):
+        certified += int((_read_json(path) or {}).get("decision") == "CERTIFIED")
+    return {"index": index, "units": status.get("units") or [], "units_checked_utc": status.get("finished_utc"),
+            "discovery": discovery, "confirmatory_tests": len(registry.get("entries") or []),
+            "certified_candidates": certified,
+            "research_universe": {"status": "NOT_BUILT", "decision": "HG-UNIVERSE-DISCOVERY-1105 (CHG-2026-11-023)",
+                                  "planned_size": 100},
+            "source": "single_evaluations / factor_screen / crypto_index / registries (read-only)"}
+
+
+@router.get("/research/screening")
+async def bridge_research_screening(request: Request) -> dict[str, Any]:
+    """Index membership, preregistered units' progress, discovery batches and candidate counts (read-only)."""
+    return await run_in_threadpool(_screening, _data_dir(request))

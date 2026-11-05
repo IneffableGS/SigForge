@@ -233,3 +233,38 @@ def test_dispatch_email_goes_through_the_policy(client, fake, smtp):
 @pytest.mark.parametrize("body", [{"message": "m"}, {"title": "t"}, {"title": "t", "message": "m", "severity": "LOUD"}])
 def test_dispatch_validates_the_alert(client, body):
     assert client.post("/api/notifications/dispatch", json=body, headers=AUTH).status_code == 422
+
+
+# ---------------------------------------------------------------- alerts page (CHG-2026-11-021)
+
+
+def _journal_rows(data_dir, rows):
+    path = data_dir / "notifications" / "events.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+
+
+def test_alert_history_is_newest_first_filterable_and_counted(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from sigforge.api.app import create_app
+    from sigforge.application.factory import build_paper_app
+
+    data_dir = tmp_path / "data"
+    sf = build_paper_app(data_dir=data_dir, static_data=True, with_execution=False)
+    client = TestClient(create_app(sf, api_key="k"), headers={"X-API-Key": "k"})
+    _journal_rows(data_dir, [
+        {"recorded_at": "2026-11-09T00:45:00+00:00", "event_type": "experimental_live.summary", "state": "rebalance_done",
+         "human_priority": "P2", "delivered": True, "title": "调仓完成"},
+        {"recorded_at": "2026-11-09T01:00:00+00:00", "event_type": "data.source_health", "state": "down",
+         "human_priority": "P3", "delivered": False, "suppressed": "policy:data_source_health_p3", "title": "x"},
+        {"recorded_at": "2026-11-09T02:00:00+00:00", "event_type": "experimental_live.alert", "state": "stopped",
+         "human_priority": "P0", "delivered": True, "title": "止损触发"},
+    ])
+    body = client.get("/api/notifications/history").json()
+    assert [r["state"] for r in body["events"]] == ["stopped", "down", "rebalance_done"]
+    assert body["counts"] == {"P0": 1, "P2": 1, "P3": 1} and body["total"] == 3
+    p0 = client.get("/api/notifications/history?priority=P0").json()["events"]
+    assert [r["title"] for r in p0] == ["止损触发"]
+    assert TestClient(client.app).get("/api/notifications/history").status_code == 401
+    assert client.get("/api/notifications/history?priority=P9").status_code == 422

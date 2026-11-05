@@ -21,6 +21,8 @@ import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { UniverseScannerView } from './components/UniverseScannerView';
 import { DataLayersView } from './components/DataLayersView';
 import { ExperimentalTradingView } from './components/ExperimentalTradingView';
+import { AlertsView } from './components/AlertsView';
+import { ResearchScreeningView } from './components/ResearchScreeningView';
 import { formatUsdt, formatBps } from './utils/math';
 import { useHashRoute } from './hooks/useHashRoute';
 import {
@@ -371,6 +373,7 @@ const MainAppContent: React.FC = () => {
                 { id: 'radar', label: 'Market Radar & Macro Flow', icon: Activity },
                 { id: 'attribution', label: 'Trade Attribution', icon: Layers },
                 { id: 'literature', label: '量化核心论文库', icon: BookOpen },
+                { id: 'screening', label: '研究筛选', icon: Layers },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = researchSubTab === sub.id;
@@ -401,6 +404,7 @@ const MainAppContent: React.FC = () => {
             )}
             {researchSubTab === 'attribution' && <AttributionView />}
             {researchSubTab === 'literature' && <LiteratureLibraryView />}
+            {researchSubTab === 'screening' && <ResearchScreeningView />}
           </div>
         )}
 
@@ -421,6 +425,7 @@ const MainAppContent: React.FC = () => {
                 { id: 'simulation', label: 'Controlled Simulation & Intent Truth', icon: Sliders },
                 { id: 'audit', label: 'Cryptographic Audit Trail (SHA-256 Chain)', icon: Terminal },
                 { id: 'scorecard', label: 'Alpha Scorecard & Economic Ledger', icon: Award },
+                { id: 'alerts', label: '告警记录', icon: Bell },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = governanceSubTab === sub.id;
@@ -444,6 +449,7 @@ const MainAppContent: React.FC = () => {
             {governanceSubTab === 'simulation' && <ControlledSimulationView />}
             {governanceSubTab === 'audit' && <AuditTrail />}
             {governanceSubTab === 'scorecard' && <AlphaScorecardView />}
+            {governanceSubTab === 'alerts' && <AlertsView />}
           </div>
         )}
 
