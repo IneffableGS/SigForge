@@ -1,0 +1,44 @@
+{
+  "study_id": "EXEC-MAKER-FIRST-1105",
+  "decision": "HG-EXEC-INFRA-1105 step 1d: does maker-first execution save measurable cost for an order class the project researches (the start condition of step 2)",
+  "fixed_before_running": true,
+  "data": {
+    "store": "market_streams/stream_1s.db",
+    "venue": "binance_usdm_mainnet",
+    "symbols": "every symbol in the store",
+    "window": "every row in the store at run time (recorded in the result)"
+  },
+  "order_classes": {
+    "A_any_time": {"decision_every_s": 600, "description": "an uninformed rebalancing order at any time (the H-LOWVOL-1W kind)"},
+    "B_bar_close": {"decision_every_s": 3600, "description": "an order sent at an hourly bar close (the 1h-4h research kind), direction not predictive"}
+  },
+  "sides": ["buy", "sell"],
+  "notional_usdt": 100.0,
+  "latency_s": 1,
+  "fees_bps": {"maker": 2.0, "taker": 5.0, "source": "account commissionRate, USDT-M, 2026-11-05 (HG-EXEC-INFRA-1105 decision 5)"},
+  "policies": {
+    "TAKER": "market order at decision + latency (quote_fill_model.simulate_market_order)",
+    "MAKER_FIRST_<T>": "post at the touch (bid for a buy, ask for a sell) at decision + latency for T seconds; unfilled -> market order at decision + latency + T",
+    "ttl_s": [10, 30, 60, 300]
+  },
+  "fill_rules": {
+    "strict": "a resting order fills only when a trade prints strictly through it (quote_fill_model.simulate_limit_order); the decision uses this rule",
+    "optimistic": "a resting order fills when a trade prints at or through it (front of the queue); reported for information only"
+  },
+  "cost_bps": "side-signed (fill price - decision mid) / decision mid * 1e4 + fee; decision mid = last quote of [decision - 3 s, decision]",
+  "sample_validity": "quotes with no gap over 3 s from decision - 3 s to decision + latency + max(ttl) + latency + 3 s, and the market order filled within the top of book; the same samples for every policy",
+  "inference": {
+    "paired_difference": "cost(MAKER_FIRST_T) - cost(TAKER) per sample",
+    "series": "mean paired difference per decision time over all symbols and sides, in time order",
+    "bootstrap": {"method": "layer7_evolution.alpha.claim_stats.circular_block_bootstrap_means", "replicates": 2000, "seed": 20261105},
+    "tests": 8,
+    "ci_level": 0.99375,
+    "rule": "MEASURABLE_SAVING for (class, T) when the upper bound of the two-sided 99.375% CI (Bonferroni over 2 classes x 4 TTLs) of the mean paired difference under the strict rule is below 0",
+    "step_2_condition": "at least one (class, T) is MEASURABLE_SAVING"
+  },
+  "limitations": [
+    "uninformed orders only: no validated signal exists, so the cost of a signal-driven order that the price runs away from is not measured",
+    "one row per second: queue position is unknown; the strict rule is the back of the queue",
+    "about 11 days of data with laptop-standby gaps (about 33%-50% of seconds for the long-running symbols)"
+  ]
+}
