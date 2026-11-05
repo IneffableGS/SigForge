@@ -1,6 +1,7 @@
 # Hidden launcher for the 5-minute mainnet monitor of the experimental trader (HG-UNATTENDED-1105; Task Scheduler safe).
-# Does nothing until the trader has orders on mainnet; then status, and on the cumulative stop a reduce-only
-# flatten plus a P0 e-mail.
+# Runs from registration on, before the first mainnet order: status (read-only; the attended plan and the
+# unattended run refuse new risk without a fresh monitor status), and on the cumulative stop a reduce-only
+# flatten plus a P0 e-mail (owner 2026-11-05: the attended path runs the unattended checks).
 $ErrorActionPreference = "Continue"
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $Root
@@ -16,6 +17,5 @@ if (-not $Py) {
     exit 127
 }
 
-if (-not (Test-Path (Join-Path $Root "data\experimental_live\mainnet\ledger.jsonl"))) { exit 0 }
 & $Py (Join-Path $Root "scripts\ops\experimental_trader.py") monitor --env mainnet --confirm-live
 exit $LASTEXITCODE

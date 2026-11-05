@@ -95,3 +95,13 @@
 | 计划任务 | 待所有者注册 | `register_account_event_stream_task.ps1 -Environment mainnet`、`register_experimental_mainnet_monitor_task.ps1`、`register_experimental_rebalance_task.ps1 -Environment mainnet` |
 | 第一次主网调仓 | 待所有者在终端执行 | 2026-11-05 只读预检：可用 135.00 USDT、双向持仓模式、账户无仓位；计划 11 笔开仓、单边约 224 USDT，所需保证金 × 1.2 为 89.56 USDT；单次上限与价格检查通过 |
 | 测试 | 通过 | `tests/test_experimental_live.py` 新增 10 项、`tests/test_daily_report.py` 新增 5 项，均先失败后通过 |
+
+**执行记录更新（2026-11-05 晚，CHG-2026-11-026）：**
+
+| 项 | 状态 | 说明 |
+|---|---|---|
+| 手动调仓的检查 | 已实现 | 所有者 2026-11-05："需要补上"。`plan` 与无人值守运行做同样的检查（监控不在运行、日线陈旧、保证金不足、单次上限、价格偏离），不满足就拒绝且不保存计划；`approve` 在下单前重查监控、保证金、上限、价格和持仓模式（`POSITION_MODE_CHANGED`） |
+| 主网监控 | 已修正 | 启动脚本原先在主网没有订单时不运行，会让新检查拒绝第一次计划；改为从注册起运行（只读状态，止损时只减仓） |
+| 计划任务 | 2 / 3 已注册 | 经所有者授权：`SigForge-Account-Events-Mainnet`（已连接）、`SigForge-Experimental-Monitor-Mainnet`（21:26 首次写出状态：无仓位、盈亏 0）；无人值守调仓任务要等第一次主网调仓成交之后再注册（之前注册会被拒绝并计入熔断） |
+| 持仓模式 | 已切换 | 所有者在 App 中把主网账户切为单向持仓，只读核实 `dualSidePosition = false`、无挂单、无仓位、可用 135.00 USDT |
+| 第一次主网调仓 | 未执行 | 计划 `202611051342`（11 笔，单边 230.64 USDT）已生成并通过全部检查；所有者决定先做系统审视，计划于 2026-11-05 15:42 UTC 过期，未下任何订单 |

@@ -549,3 +549,64 @@ def test_status_carries_the_last_unattended_run(tmp_path, monkeypatch):
     assert cli.main(["status", "--env", "demo", "--data-dir", str(data)]) == 0
     status = json.loads((data / "experimental_live" / "demo" / "status.json").read_text(encoding="utf-8"))
     assert (status["last_unattended_run"]["result"], status["last_unattended_run"]["executed"]) == ("OK", 1)
+
+
+# ------------------------------------------------- the attended path runs the same checks (owner 2026-11-05 "需要补上")
+
+
+def _attended_plan(cli, data, env="demo"):
+    argv = ["plan", "--env", env, "--data-dir", str(data)] + (["--confirm-live"] if env == "mainnet" else [])
+    return cli.main(argv)
+
+
+@pytest.mark.parametrize("setup, code", [
+    ({"newest": date(2026, 11, 6)}, "BOOK_DATA_STALE"),
+    ({"monitor_age_min": 45}, "MONITOR_NOT_RUNNING"),
+    ({"venue": {"balance": 10.0}}, "BALANCE_INSUFFICIENT"),
+    ({"venue": {"prev_close": {"SOLUSDT": 80.0}}}, "PRICE_DEVIATION"),
+])
+def test_an_attended_plan_outside_the_envelope_is_refused_and_saves_nothing(tmp_path, monkeypatch, capsys, setup,
+                                                                             code):
+    venue = FakeVenue(**setup.get("venue", {}))
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0}, env="mainnet",
+                                    newest=setup.get("newest", date(2026, 11, 8)),
+                                    monitor_age_min=setup.get("monitor_age_min", 5))
+    assert _attended_plan(cli, data, "mainnet") == 2
+    assert code in capsys.readouterr().err
+    assert not (data / "experimental_live" / "mainnet" / "plans").exists() and venue.posts == []
+
+
+def test_an_attended_plan_over_the_run_cap_is_refused(tmp_path, monkeypatch, capsys):
+    venue = FakeVenue(positions={"SOLUSDT": (1.0, "BOTH"), "ETHUSDT": (0.05, "BOTH")})
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": -100.0, "ETHUSDT": -100.0})
+    sd = _own(data, "SOLUSDT", env="mainnet")
+    with (sd / "ledger.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"at": "2026-11-04T15:16:41+00:00", "order": {"symbol": "ETHUSDT"},
+                            "ack": {"status": "FILLED"}}) + "\n")
+    assert _attended_plan(cli, data, "mainnet") == 2
+    assert "RUN_NOTIONAL_CAP" in capsys.readouterr().err and _orders(venue) == []
+
+
+def test_approval_rechecks_the_envelope_before_any_order(tmp_path, monkeypatch, capsys):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 11, 8))
+    assert _attended_plan(cli, data) == 0  # inside the envelope: saved
+    [plan] = (data / "experimental_live" / "demo" / "plans").glob("*.json")
+    venue.balance = 10.0  # the free margin fell between the plan and the approval
+    assert cli.main(["approve", plan.stem, "--env", "demo", "--data-dir", str(data)]) == 2
+    assert "BALANCE_INSUFFICIENT" in capsys.readouterr().err and _orders(venue) == []
+    venue.balance = 1000.0
+    assert cli.main(["approve", plan.stem, "--env", "demo", "--data-dir", str(data)]) == 0
+    assert [q["symbol"] for q in _orders(venue)] == ["SOLUSDT"]
+
+
+def test_approval_refuses_a_plan_made_in_another_position_mode(tmp_path, monkeypatch, capsys):
+    venue = FakeVenue(hedge=False)
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 11, 8))
+    assert _attended_plan(cli, data) == 0
+    [plan] = (data / "experimental_live" / "demo" / "plans").glob("*.json")
+    venue.hedge = True  # the owner switched the account to hedge mode after planning
+    assert cli.main(["approve", plan.stem, "--env", "demo", "--data-dir", str(data)]) == 2
+    assert "POSITION_MODE_CHANGED" in capsys.readouterr().err and _orders(venue) == []

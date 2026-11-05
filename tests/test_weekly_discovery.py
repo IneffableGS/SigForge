@@ -34,7 +34,7 @@ def test_the_repo_factor_library_is_valid():
 @pytest.mark.parametrize("bad", [{"factor": "made_up"}, {"family": "funding"}, {"panel": "4h"},
                                  {"direction": "both"}, {"rationale": " "},
                                  {"reference": {"literature": "no-such-paper"}},
-                                 {"reference": {"record": "docs/no/such/file.md"}}, {"reference": {}},
+                                 {"reference": {"record": "research/no/such/record.md"}}, {"reference": {}},
                                  {"id": "../MOM-28D-1W"}, {"id": "mom-28d"}])
 def test_a_library_entry_must_name_a_known_factor_its_family_and_a_real_source(tmp_path, bad):
     with pytest.raises(ValueError):

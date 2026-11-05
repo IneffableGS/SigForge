@@ -3,9 +3,12 @@
 Subcommands (``--env demo`` or ``--env mainnet --confirm-live``):
 
 - ``plan``     compute the rebalance (book targets -> differences) and save it with an expiry;
-               places nothing;
-- ``approve``  execute a saved, unexpired plan. On mainnet the owner must type the plan id at an
-               interactive terminal (an unattended process cannot approve real orders);
+               places nothing. Refused, with nothing saved, under the same checks as unattended runs: a
+               silent stop-loss monitor, stale daily bars, too little free margin, the per-run caps, a price
+               far from yesterday's close;
+- ``approve``  execute a saved, unexpired plan after checking the monitor, the free margin, the caps and
+               the prices again. On mainnet the owner must type the plan id at an interactive terminal
+               (an unattended process cannot approve real orders);
 - ``status``   own positions, cumulative PnL, scope expiry, stop state; writes ``status.json``;
 - ``monitor``  status, and when the cumulative loss reaches the scope's stop: flatten everything
                the trader owns and write ``STOP`` (scheduled);
@@ -140,16 +143,37 @@ def save_plan(sd: Path, plan: xl.RebalancePlan, *, env: str, now: datetime, scop
     return body
 
 
+def _new_risk_blockers(data: Path, sd: Path, now: datetime, scope: xl.ExperimentalScope) -> list[str]:
+    """The preconditions unattended-rebalance checks before new risk, for the attended path: a live stop-loss
+    monitor and fresh book data (HG-UNATTENDED-1105 section 4; owner 2026-11-05 "需要补上")."""
+    out = []
+    silence = _monitor_silence(sd, now, scope)
+    if silence:
+        out.append(f"MONITOR_NOT_RUNNING: {silence}")
+    newest, needed = newest_book_day(data), now.date() - timedelta(days=1)
+    if newest is None or newest < needed:
+        out.append(f"BOOK_DATA_STALE: newest daily bar {newest}, needed {needed}")
+    return out
+
+
 def cmd_plan(args, data: Path, now: datetime) -> int:
     scope = xl.load_scope(now=now, environment=args.env)
-    client = make_client(args.env, confirm_live=args.confirm_live)
     sd = state_dir(data, args.env)
+    blockers = _new_risk_blockers(data, sd, now, scope)
+    if blockers:
+        print(f"REFUSED: {'; '.join(blockers)}; no plan saved", file=sys.stderr)
+        return 2
+    client = make_client(args.env, confirm_live=args.confirm_live)
     filters = client.filters()
     targets = book_targets(data, now, scope, {s: f.min_notional for s, f in filters.items()})
     if not targets:  # same guard as unattended-rebalance: an empty book would close every own position
         print("REFUSED: BOOK_EMPTY - no book targets (stale or missing daily bars?); no plan saved", file=sys.stderr)
         return 2
     plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=ledger_ownership(sd)[0])
+    violations = _envelope_violations(client, plan, scope)  # free margin, per-run caps, prices
+    if violations:
+        print(f"REFUSED: {'; '.join(violations)}; no plan saved", file=sys.stderr)
+        return 2
     body = save_plan(sd, plan, env=args.env, now=now, scope=scope)
     print(json.dumps(body, indent=2, ensure_ascii=False))
     return 0
@@ -162,12 +186,21 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
     if body["env"] != args.env or now >= datetime.fromisoformat(body["expires_at"]):
         print("REFUSED: plan expired or for another environment", file=sys.stderr)
         return 2
-    if not owner_confirms(args.plan_id, env=args.env):
-        print("REFUSED: mainnet plans need the owner's interactive confirmation", file=sys.stderr)
-        return 2
     client = make_client(args.env, confirm_live=args.confirm_live)
     plan = xl.RebalancePlan(orders=tuple(xl.OrderPlan(**o) for o in body["orders"]), notes=tuple(body["notes"]),
                             hedge=body["hedge"], opens=tuple(body["opens"]), targets_usdt=body["targets_usdt"])
+    # prices and free margin move between the plan and the approval: checked again before any order
+    silence = _monitor_silence(sd, now, scope)
+    violations = ([f"MONITOR_NOT_RUNNING: {silence}"] if silence else []) + _envelope_violations(client, plan, scope)
+    if client.hedge_mode() != bool(plan.hedge):  # orders carry the plan's position sides
+        violations.append(f"POSITION_MODE_CHANGED: planned in {'hedge' if plan.hedge else 'one-way'} mode; "
+                          "plan again")
+    if violations:
+        print(f"REFUSED: {'; '.join(violations)}; nothing executed", file=sys.stderr)
+        return 2
+    if not owner_confirms(args.plan_id, env=args.env):
+        print("REFUSED: mainnet plans need the owner's interactive confirmation", file=sys.stderr)
+        return 2
     try:
         acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
     except xl.ExperimentalLiveError as exc:
