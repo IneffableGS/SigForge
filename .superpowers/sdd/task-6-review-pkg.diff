@@ -1,0 +1,928 @@
+# Review package Task 6
+BASE: 14eee02
+HEAD: 366135b
+
+## Commits
+366135b fix(trace): verify cold bundle before GC promote and hot delete
+43cd4a6 feat(trace): add CLI list/show/export/replay/gc and docs
+
+## Stat
+ docs/cli-command-manual.md                         |  60 ++++
+ .../specs/2026-07-16-full-analysis-trace-design.md |   2 +-
+ src/sigforge/cli/main.py                           |  17 +-
+ src/sigforge/cli/trace_cmd.py                      | 324 +++++++++++++++++++++
+ .../core/observability/analysis_trace/export.py    |  49 ++++
+ .../core/observability/analysis_trace/gc.py        |  77 +++--
+ tests/test_analysis_trace_cli.py                   | 178 +++++++++++
+ 7 files changed, 681 insertions(+), 26 deletions(-)
+
+## Diff
+diff --git a/docs/cli-command-manual.md b/docs/cli-command-manual.md
+index e294db2..d2612d4 100644
+--- a/docs/cli-command-manual.md
++++ b/docs/cli-command-manual.md
+@@ -788,16 +788,70 @@ sig-forge agent seats [--json] [--config-dir config]
+ ```
+ 
+ **鍔熻兘锛?* 鍒楀嚭閰嶇疆鐨?JSON council seats銆? 
+ **閾撅細** `load_sigforge_settings` 鈫?`load_agent_definition`  
+ **绀轰緥锛?* `sig-forge agent seats --json`
+ 
+ ---
+ 
++### E7. `trace`锛坄cli/trace_cmd.py`锛夆€?Analysis Trace
++
++State-frozen 鐮旂┒澶嶇幇鍏ュ彛銆傛暟鎹牴鐩綍鏉ヨ嚜 `load_sigforge_settings().observability.analysis_trace.data_root`锛堥粯璁?`data/`锛夈€?+
++#### 涓夌銆宺eplay銆嶅嬁娣风敤
++
++| 鍛戒护 / API | 鍚箟 |
++|------------|------|
++| `sig-forge trace replay` | **Analysis Trace** state-frozen锛氬彧璇诲凡钀界洏 Span/Artifact锛?*闆?*澶栭儴 LLM/浜ゆ槗鎵€璋冪敤 |
++| `GET /trace/{id}/replay` / EventStore | 鐦﹂噷绋嬬鏃堕棿绾匡紙灞備簨浠剁储寮曪級锛屼笉鏄儢鍒跺搧澶嶇幇 |
++| `sig-forge replay-backtest` | 鍘嗗彶 OHLCV 婊氬姩閲嶇畻 L2鈥揕4锛屼笌 Analysis Trace 鏃犲叧 |
++
++#### `trace list`
++```bash
++sig-forge trace list [--symbol S] [--tier hot|cold] [--json]
++```
++
++#### `trace show`
++```bash
++sig-forge trace show <trace_id> [--full] [--layer NAME] [--json]
++```
++
++榛樿鎵撳嵃缂╄繘 span 鏍戯紙kind/name/status/duration锛夛紱`--full` 闄勫姞 artifact 棰勮锛堟埅鏂?500 瀛楃锛夈€?+
++#### `trace export`
++```bash
++sig-forge trace export <trace_id> [-o PATH]
++```
++
++瀵煎嚭鑷寘鍚爺绌跺寘锛歚manifest.json` + `spans.jsonl` + `artifacts/`銆?+
++#### `trace replay`
++```bash
++sig-forge trace replay <trace_id> [--format json|md]
++```
++
++#### `trace gc`
++```bash
++sig-forge trace gc [--dry-run]
++```
++
++鎸?`hot_retention_days` 灏嗚繃鏈?hot trace 鎵撴垚 cold bundle銆?+
++**绀轰緥锛?*
++```bash
++sig-forge trace list --json
++sig-forge trace show <id> --full
++sig-forge trace export <id> -o ./out
++sig-forge trace replay <id> --format md
++sig-forge trace gc --dry-run
++```
++
++---
++
+ ## F. Admin 杩愮淮锛坄cli/admin.py`锛? 
+ 鍙潬鍏ュ彛涓€寰嬫帹鑽愶細`sig-forge admin <cmd>`銆? 
+ 椤跺眰 legacy 鍒悕瑙?搂闂銆備互涓嬪弬鏁板潎浠?**admin 璺緞** 涓哄噯銆? 
+ ### F1. `admin backtest`
+ 
+ ```bash
+@@ -1230,16 +1284,22 @@ sig-forge
+ 鈹溾攢鈹€ paper
+ 鈹?  鈹溾攢鈹€ timeline
+ 鈹?  鈹溾攢鈹€ pnl
+ 鈹?  鈹斺攢鈹€ compare-live
+ 鈹溾攢鈹€ tools
+ 鈹?  鈹斺攢鈹€ list
+ 鈹溾攢鈹€ agent
+ 鈹?  鈹斺攢鈹€ seats
++鈹溾攢鈹€ trace
++鈹?  鈹溾攢鈹€ list
++鈹?  鈹溾攢鈹€ show
++鈹?  鈹溾攢鈹€ export
++鈹?  鈹溾攢鈹€ replay
++鈹?  鈹斺攢鈹€ gc
+ 鈹溾攢鈹€ admin
+ 鈹?  鈹溾攢鈹€ backtest
+ 鈹?  鈹溾攢鈹€ outcomes
+ 鈹?  鈹溾攢鈹€ forecast-eval
+ 鈹?  鈹溾攢鈹€ forecast-retrain-check
+ 鈹?  鈹溾攢鈹€ forecast-retrain
+ 鈹?  鈹溾攢鈹€ leaderboard
+ 鈹?  鈹溾攢鈹€ alpha-report
+diff --git a/docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md b/docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md
+index d2ef704..7594834 100644
+--- a/docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md
++++ b/docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md
+@@ -1,12 +1,12 @@
+ # Full Analysis Trace 璁捐锛圫tate-frozen 鐮旂┒澶嶇幇锛? 
+ **鏃ユ湡:** 2026-07-16  
+-**鐘舵€?** 璁″垝宸插氨缁紙瑙?`docs/superpowers/plans/2026-07-16-full-analysis-trace.md`锛? 
++**鐘舵€?** 璁″垝宸插氨缁?/ 瀹炵幇涓紙瑙?`docs/superpowers/plans/2026-07-16-full-analysis-trace.md`锛? 
+ **鐢ㄦ埛纭:** 鏂规 2锛堝弻灞傛ā鍨嬶級锛涗紭鍏堢骇 D>A>C锛汻eplay=B锛涘瓨鍌?C锛涘叆鍙?CLI>UI锛涙暟鍊艰繃绋?A+B  
+ **鍓嶇疆:** 鐜版湁 `EventBus` + `SQLiteEventStore` + `GET /trace/{id}/replay`锛沗ChatClient` / `ToolRegistry`锛汱1鈥揕4 缂栨帓  
+ **闈炵洰鏍?** UI MVP銆亀hat-if 閲嶈窇銆丱Tel銆佺缁忕綉缁滃唴閮ㄩ€愭鐘舵€併€佺嫭绔?Planning 瀛愮郴缁熴€佽儢 payload 鍐欏叆 EventStore
+ 
+ ---
+ 
+ ## 1. 鐩爣涓庢垚鍔熸爣鍑? 
+diff --git a/src/sigforge/cli/main.py b/src/sigforge/cli/main.py
+index ee1667e..a8752e4 100644
+--- a/src/sigforge/cli/main.py
++++ b/src/sigforge/cli/main.py
+@@ -1,16 +1,29 @@
+ from __future__ import annotations
+ 
+ import argparse
+ import sys
+ 
+ from sigforge.core.config.bootstrap import bootstrap_env
+ 
+-from sigforge.cli import admin, agent_cmd, analysis, factor, forecast, paper, scan, tools, trade, universe, workflow
++from sigforge.cli import (
++    admin,
++    agent_cmd,
++    analysis,
++    factor,
++    forecast,
++    paper,
++    scan,
++    tools,
++    trace_cmd,
++    trade,
++    universe,
++    workflow,
++)
+ 
+ # Backward-compatible re-exports for tests and extensions
+ register_admin_parsers = admin.register_admin_parsers
+ dispatch_admin = admin.dispatch_admin
+ _register_admin_parsers = register_admin_parsers
+ _dispatch_admin = dispatch_admin
+ 
+ 
+@@ -30,16 +43,17 @@ def main(argv: list[str] | None = None) -> int:
+     forecast.register_parsers(sub)
+     factor.register_parsers(sub)
+     scan.register_parsers(sub)
+     universe.register_parsers(sub)
+     workflow.register_parsers(sub)
+     paper.register_parsers(sub)
+     tools.register_parsers(sub)
+     agent_cmd.register_parsers(sub)
++    trace_cmd.register_parsers(sub)
+ 
+     admin_group = sub.add_parser("admin", help="杩愮淮锛歜acktest / outcomes / forecast-eval / leaderboard / doctor")
+     admin_sub = admin_group.add_subparsers(dest="admin_command", required=True)
+     register_admin_parsers(admin_sub)
+ 
+     # 鍚戝悗鍏煎椤跺眰鍒悕
+     register_admin_parsers(sub, legacy=True)
+ 
+@@ -54,16 +68,17 @@ def main(argv: list[str] | None = None) -> int:
+         forecast,
+         factor,
+         scan,
+         universe,
+         workflow,
+         paper,
+         tools,
+         agent_cmd,
++        trace_cmd,
+         admin,
+     ):
+         dispatch = getattr(module, "dispatch_legacy", module.dispatch)
+         code = dispatch(args.command, args)
+         if code is not None:
+             return code
+ 
+     return 1
+diff --git a/src/sigforge/cli/trace_cmd.py b/src/sigforge/cli/trace_cmd.py
+new file mode 100644
+index 0000000..ebc7065
+--- /dev/null
++++ b/src/sigforge/cli/trace_cmd.py
+@@ -0,0 +1,324 @@
++"""CLI for Analysis Trace: list / show / export / replay / gc."""
++
++from __future__ import annotations
++
++import argparse
++import json
++from datetime import datetime
++from pathlib import Path
++from typing import Any
++
++from sigforge.core.config.settings import load_sigforge_settings
++from sigforge.core.observability.analysis_trace.export import export_trace, read_artifact_bytes
++from sigforge.core.observability.analysis_trace.gc import gc_hot_traces
++from sigforge.core.observability.analysis_trace.models import AnalysisTraceRecord, SpanRecord
++from sigforge.core.observability.analysis_trace.replay import replay_trace
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++_PREVIEW_CHARS = 500
++
++
++def _store() -> AnalysisTraceStore:
++    settings = load_sigforge_settings()
++    root = Path(settings.observability.analysis_trace.data_root)
++    return AnalysisTraceStore(root)
++
++
++def _trace_to_dict(tr: AnalysisTraceRecord) -> dict[str, Any]:
++    return tr.model_dump(mode="json")
++
++
++def _parse_ts(value: str | None) -> datetime | None:
++    if not value:
++        return None
++    try:
++        dt = datetime.fromisoformat(value)
++    except ValueError:
++        return None
++    return dt
++
++
++def _duration_ms(span: SpanRecord) -> float | None:
++    start = _parse_ts(span.started_at)
++    end = _parse_ts(span.ended_at)
++    if start is None or end is None:
++        return None
++    return (end - start).total_seconds() * 1000.0
++
++
++def _build_children(spans: list[SpanRecord]) -> dict[str | None, list[SpanRecord]]:
++    children: dict[str | None, list[SpanRecord]] = {}
++    for span in spans:
++        children.setdefault(span.parent_span_id, []).append(span)
++    return children
++
++
++def _filter_layer_spans(spans: list[SpanRecord], layer: str) -> list[SpanRecord]:
++    """Keep matching layer span and its descendants (by parent_span_id)."""
++    roots = {s.span_id for s in spans if s.name == layer}
++    if not roots:
++        return []
++
++    keep: set[str] = set(roots)
++    changed = True
++    while changed:
++        changed = False
++        for span in spans:
++            if span.span_id in keep:
++                continue
++            if span.parent_span_id in keep:
++                keep.add(span.span_id)
++                changed = True
++    return [s for s in spans if s.span_id in keep]
++
++
++def _print_one_span(
++    span: SpanRecord,
++    depth: int,
++    *,
++    full: bool,
++    store: AnalysisTraceStore | None,
++    archive_path: str | None,
++) -> None:
++    dur = _duration_ms(span)
++    dur_s = f"{dur:.0f}ms" if dur is not None else "-"
++    indent = "  " * depth
++    print(f"{indent}{span.kind}/{span.name}  status={span.status}  duration={dur_s}")
++    if full and store is not None:
++        for artifact_id in span.artifact_refs:
++            data = read_artifact_bytes(
++                store,
++                artifact_id,
++                archive_path=archive_path,
++            )
++            if data is None:
++                print(f"{indent}  artifact:{artifact_id}  <missing>")
++                continue
++            preview = data.decode("utf-8", errors="replace")[:_PREVIEW_CHARS]
++            print(f"{indent}  artifact:{artifact_id}")
++            print(f"{indent}    {preview}")
++
++
++def _print_span_tree(
++    spans: list[SpanRecord],
++    *,
++    full: bool = False,
++    store: AnalysisTraceStore | None = None,
++    archive_path: str | None = None,
++) -> None:
++    children = _build_children(spans)
++    known_ids = {s.span_id for s in spans}
++
++    def walk(parent_id: str | None, depth: int) -> None:
++        for span in children.get(parent_id, []):
++            _print_one_span(
++                span,
++                depth,
++                full=full,
++                store=store,
++                archive_path=archive_path,
++            )
++            walk(span.span_id, depth + 1)
++
++    walk(None, 0)
++    # Filtered subtrees may start at a non-null parent that is outside the set
++    for span in spans:
++        if span.parent_span_id is None:
++            continue
++        if span.parent_span_id in known_ids:
++            continue
++        _print_one_span(
++            span,
++            0,
++            full=full,
++            store=store,
++            archive_path=archive_path,
++        )
++        walk(span.span_id, 1)
++
++
++def cmd_list(args: argparse.Namespace) -> int:
++    store = _store()
++    traces = store.list_traces(symbol=args.symbol, tier=args.tier)
++    rows = [_trace_to_dict(t) for t in traces]
++    if args.json:
++        print(json.dumps({"traces": rows, "count": len(rows)}, ensure_ascii=False, indent=2))
++        return 0
++    if not rows:
++        print("(no traces)")
++        return 0
++    for row in rows:
++        print(
++            f"{row['trace_id']}\t{row['symbol']}\t{row['status']}\t"
++            f"{row['storage_tier']}\t{row.get('started_at') or '-'}"
++        )
++    return 0
++
++
++def cmd_show(args: argparse.Namespace) -> int:
++    store = _store()
++    tr = store.get_trace(args.trace_id)
++    if tr is None:
++        print(f"error: trace not found: {args.trace_id}", flush=True)
++        return 1
++    spans = store.list_spans(args.trace_id)
++    if args.layer:
++        spans = _filter_layer_spans(spans, args.layer)
++
++    if args.json:
++        payload = {
++            "trace": _trace_to_dict(tr),
++            "spans": [s.model_dump(mode="json") for s in spans],
++        }
++        print(json.dumps(payload, ensure_ascii=False, indent=2))
++        return 0
++
++    print(
++        f"trace_id={tr.trace_id}  symbol={tr.symbol}  status={tr.status}  "
++        f"tier={tr.storage_tier}"
++    )
++    if tr.decision_summary:
++        print(f"decision_summary={json.dumps(tr.decision_summary, ensure_ascii=False)}")
++    _print_span_tree(
++        spans,
++        full=bool(args.full),
++        store=store if args.full else None,
++        archive_path=tr.archive_path,
++    )
++    return 0
++
++
++def cmd_export(args: argparse.Namespace) -> int:
++    store = _store()
++    dest = Path(args.output) if args.output else Path(f"trace-export-{args.trace_id}")
++    try:
++        out = export_trace(store, args.trace_id, dest)
++    except KeyError as exc:
++        print(f"error: {exc}", flush=True)
++        return 1
++    print(str(out))
++    return 0
++
++
++def _replay_md(events: list[dict[str, Any]]) -> str:
++    lines = ["# Analysis Trace Replay", ""]
++    for i, item in enumerate(events, start=1):
++        span = item.get("span") or {}
++        kind = span.get("kind", "?")
++        name = span.get("name", "?")
++        status = span.get("status", "?")
++        started = span.get("started_at", "-")
++        lines.append(f"{i}. `{kind}/{name}` status={status} started={started}")
++        if item.get("artifact_missing"):
++            lines.append("   - artifact_missing=true")
++        arts = item.get("artifacts") or []
++        if arts:
++            lines.append(f"   - artifacts={len(arts)}")
++    return "\n".join(lines) + "\n"
++
++
++def cmd_replay(args: argparse.Namespace) -> int:
++    store = _store()
++    try:
++        events = replay_trace(store, args.trace_id)
++    except KeyError as exc:
++        print(f"error: {exc}", flush=True)
++        return 1
++
++    fmt = args.format or "json"
++    if fmt == "md":
++        print(_replay_md(events), end="")
++        return 0
++
++    # JSON: bytes are not serializable 鈥?encode as utf-8 preview / base64-ish text
++    serializable: list[dict[str, Any]] = []
++    for item in events:
++        row: dict[str, Any] = {"span": item["span"]}
++        if "artifact_missing" in item:
++            row["artifact_missing"] = item["artifact_missing"]
++        arts = []
++        for art in item.get("artifacts") or []:
++            entry = {k: v for k, v in art.items() if k != "data"}
++            data = art.get("data")
++            if isinstance(data, (bytes, bytearray)):
++                entry["data_preview"] = bytes(data).decode("utf-8", errors="replace")[
++                    :_PREVIEW_CHARS
++                ]
++                entry["size"] = entry.get("size", len(data))
++            arts.append(entry)
++        if arts:
++            row["artifacts"] = arts
++        serializable.append(row)
++    print(json.dumps(serializable, ensure_ascii=False, indent=2))
++    return 0
++
++
++def cmd_gc(args: argparse.Namespace) -> int:
++    settings = load_sigforge_settings()
++    store = AnalysisTraceStore(Path(settings.observability.analysis_trace.data_root))
++    retention = settings.observability.analysis_trace.hot_retention_days
++    dry_run = bool(args.dry_run)
++    result = gc_hot_traces(store, retention_days=retention, dry_run=dry_run)
++    if dry_run:
++        print(f"dry-run candidates ({len(result)}): {', '.join(result) if result else '(none)'}")
++    else:
++        print(f"gced ({len(result)}): {', '.join(result) if result else '(none)'}")
++    return 0
++
++
++def register_parsers(sub: argparse._SubParsersAction) -> None:
++    trace = sub.add_parser("trace", help="Analysis Trace (state-frozen research replay)")
++    trace_sub = trace.add_subparsers(dest="trace_command", required=True)
++
++    lst = trace_sub.add_parser("list", help="List analysis traces")
++    lst.add_argument("--symbol", help="Filter by symbol")
++    lst.add_argument("--tier", choices=("hot", "cold"), help="Filter by storage tier")
++    lst.add_argument("--json", action="store_true", help="Emit JSON")
++
++    show = trace_sub.add_parser("show", help="Show span tree for a trace")
++    show.add_argument("trace_id", help="Trace id")
++    show.add_argument("--full", action="store_true", help="Include artifact previews")
++    show.add_argument("--layer", help="Filter to a layer span name and its children")
++    show.add_argument("--json", action="store_true", help="Emit JSON")
++
++    export_p = trace_sub.add_parser("export", help="Export a self-contained trace package")
++    export_p.add_argument("trace_id", help="Trace id")
++    export_p.add_argument(
++        "-o",
++        "--output",
++        dest="output",
++        help="Destination directory (default: trace-export-<id>)",
++    )
++
++    replay = trace_sub.add_parser("replay", help="State-frozen replay (no network/LLM)")
++    replay.add_argument("trace_id", help="Trace id")
++    replay.add_argument(
++        "--format",
++        choices=("json", "md"),
++        default="json",
++        help="Output format (default: json)",
++    )
++
++    gc = trace_sub.add_parser("gc", help="Archive expired hot traces to cold bundles")
++    gc.add_argument(
++        "--dry-run",
++        action="store_true",
++        help="List candidates without mutating storage",
++    )
++
++
++def dispatch(command: str, args: argparse.Namespace) -> int | None:
++    if command != "trace":
++        return None
++    cmd = args.trace_command
++    if cmd == "list":
++        return cmd_list(args)
++    if cmd == "show":
++        return cmd_show(args)
++    if cmd == "export":
++        return cmd_export(args)
++    if cmd == "replay":
++        return cmd_replay(args)
++    if cmd == "gc":
++        return cmd_gc(args)
++    return 1
+diff --git a/src/sigforge/core/observability/analysis_trace/export.py b/src/sigforge/core/observability/analysis_trace/export.py
+index 7a35ce1..bc1922c 100644
+--- a/src/sigforge/core/observability/analysis_trace/export.py
++++ b/src/sigforge/core/observability/analysis_trace/export.py
+@@ -6,16 +6,28 @@ import json
+ import zipfile
+ from pathlib import Path
+ from typing import Any
+ 
+ from sigforge.core.observability.analysis_trace.models import ArtifactRecord, TierPolicy
+ from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
+ 
+ 
++class ColdBundleIncompleteError(RuntimeError):
++    """Raised when required cold-pack artifacts are missing from a zip bundle."""
++
++    def __init__(self, trace_id: str, missing_artifact_ids: list[str]) -> None:
++        self.trace_id = trace_id
++        self.missing_artifact_ids = missing_artifact_ids
++        missing = ", ".join(missing_artifact_ids)
++        super().__init__(
++            f"cold bundle incomplete for {trace_id}: missing artifacts [{missing}]"
++        )
++
++
+ def _artifact_rows(store: AnalysisTraceStore, trace_id: str) -> list[Any]:
+     with store._connect() as conn:
+         return list(
+             conn.execute(
+                 "SELECT * FROM artifacts WHERE trace_id = ?",
+                 (trace_id,),
+             ).fetchall()
+         )
+@@ -40,16 +52,53 @@ def _archive_abs(store: AnalysisTraceStore, archive_path: str) -> Path:
+         return path
+     return store._root / path
+ 
+ 
+ def _hot_artifact_path(store: AnalysisTraceStore, rel_path: str) -> Path:
+     return store._root / rel_path
+ 
+ 
++def required_cold_artifact_ids(
++    store: AnalysisTraceStore,
++    trace_id: str,
++    *,
++    include_policies: set[TierPolicy],
++) -> list[str]:
++    """Artifact ids that must appear in a cold bundle for the given policies."""
++    required: list[str] = []
++    for row in _artifact_rows(store, trace_id):
++        art = _row_to_artifact(row)
++        if art.tier_policy in include_policies:
++            required.append(art.artifact_id)
++    return required
++
++
++def verify_cold_bundle(
++    store: AnalysisTraceStore,
++    trace_id: str,
++    bundle_path: Path,
++    *,
++    include_policies: set[TierPolicy],
++) -> None:
++    """Ensure every required cold-pack artifact is present in the zip."""
++    required = required_cold_artifact_ids(
++        store, trace_id, include_policies=include_policies
++    )
++    with zipfile.ZipFile(bundle_path) as zf:
++        names = set(zf.namelist())
++    missing = [
++        artifact_id
++        for artifact_id in required
++        if f"artifacts/{artifact_id}" not in names
++    ]
++    if missing:
++        raise ColdBundleIncompleteError(trace_id, missing)
++
++
+ def read_artifact_bytes(
+     store: AnalysisTraceStore,
+     artifact_id: str,
+     *,
+     archive_path: str | None = None,
+ ) -> bytes | None:
+     """Read artifact bytes from hot fs or cold zip. Returns None if missing."""
+     with store._connect() as conn:
+diff --git a/src/sigforge/core/observability/analysis_trace/gc.py b/src/sigforge/core/observability/analysis_trace/gc.py
+index 3a096ba..bd91d9a 100644
+--- a/src/sigforge/core/observability/analysis_trace/gc.py
++++ b/src/sigforge/core/observability/analysis_trace/gc.py
+@@ -1,30 +1,29 @@
+ """Hot鈫抍old GC for Analysis Trace storage."""
+ 
+ from __future__ import annotations
+ 
++import logging
++import os
+ from datetime import datetime, timedelta, timezone
+ 
+-from sigforge.core.observability.analysis_trace.export import _artifact_rows, _hot_artifact_path, _row_to_artifact, write_bundle
++from sigforge.core.observability.analysis_trace.export import (
++    ColdBundleIncompleteError,
++    verify_cold_bundle,
++    write_bundle,
++)
+ from sigforge.core.observability.analysis_trace.models import TierPolicy
+ from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
+ 
+-_COLD_PACK_POLICIES = {TierPolicy.PROMOTE_TO_COLD, TierPolicy.SUMMARIZE_ON_COLD}
++logger = logging.getLogger(__name__)
+ 
+-
+-def _promote_artifacts_ready(store: AnalysisTraceStore, trace_id: str) -> bool:
+-    """Return False when a cold-pack artifact row exists but hot file is missing."""
+-    for row in _artifact_rows(store, trace_id):
+-        art = _row_to_artifact(row)
+-        if art.tier_policy not in _COLD_PACK_POLICIES:
+-            continue
+-        if not _hot_artifact_path(store, art.rel_path).is_file():
+-            return False
+-    return True
++_COLD_PACK_POLICIES = frozenset(
++    {TierPolicy.PROMOTE_TO_COLD, TierPolicy.SUMMARIZE_ON_COLD}
++)
+ 
+ 
+ def _parse_ended_at(value: str) -> datetime:
+     dt = datetime.fromisoformat(value)
+     if dt.tzinfo is None:
+         return dt.replace(tzinfo=timezone.utc)
+     return dt
+ 
+@@ -36,39 +35,69 @@ def gc_hot_traces(
+     dry_run: bool = False,
+ ) -> list[str]:
+     """Archive expired hot traces into cold bundles.
+ 
+     For each hot trace whose ``ended_at`` is older than ``retention_days``:
+     write ``traces/archive/<id>.bundle`` (spans + promote_to_cold artifacts),
+     set ``storage_tier=cold`` + ``archive_path``, delete hot artifact files
+     (including ``hot_only``). DB row and ``decision_summary`` are kept.
++
++    Bundles are written to a temp path, verified for all required
++    ``promote_to_cold`` (and other cold-pack) artifacts, then atomically
++    replaced into the archive path. Incomplete bundles skip the trace
++    without ``set_tier(cold)`` or ``delete_hot_files``.
+     """
+     cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+     candidates: list[str] = []
++    policies = set(_COLD_PACK_POLICIES)
+ 
+     for tr in store.list_traces(tier="hot", limit=10_000):
+         if tr.ended_at is None:
+             continue
+         if _parse_ended_at(tr.ended_at) >= cutoff:
+             continue
+         candidates.append(tr.trace_id)
+ 
+     if dry_run:
+         return candidates
+ 
+     gced: list[str] = []
+     for trace_id in candidates:
+-        if not _promote_artifacts_ready(store, trace_id):
+-            continue
+         rel_archive = f"traces/archive/{trace_id}.bundle"
+         abs_archive = store._root / rel_archive
+-        write_bundle(
+-            store,
+-            trace_id,
+-            abs_archive,
+-            include_policies=set(_COLD_PACK_POLICIES),
+-        )
+-        store.set_tier(trace_id, "cold", archive_path=rel_archive)
+-        # Drop all hot files; promote_to_cold live in the bundle, hot_only are gone.
+-        store.delete_hot_files(trace_id, keep_artifact_ids=set())
+-        gced.append(trace_id)
++        abs_archive.parent.mkdir(parents=True, exist_ok=True)
++        tmp_path = abs_archive.with_name(f"{trace_id}.bundle.tmp")
++
++        try:
++            if tmp_path.is_file():
++                tmp_path.unlink()
++            write_bundle(
++                store,
++                trace_id,
++                tmp_path,
++                include_policies=policies,
++            )
++            verify_cold_bundle(
++                store,
++                trace_id,
++                tmp_path,
++                include_policies=policies,
++            )
++            os.replace(tmp_path, abs_archive)
++            store.set_tier(trace_id, "cold", archive_path=rel_archive)
++            # Drop all hot files; promote_to_cold live in the bundle, hot_only are gone.
++            store.delete_hot_files(trace_id, keep_artifact_ids=set())
++            gced.append(trace_id)
++        except ColdBundleIncompleteError as exc:
++            logger.warning(
++                "skipping GC for trace %s: cold bundle incomplete (%s)",
++                trace_id,
++                exc,
++            )
++            if tmp_path.is_file():
++                tmp_path.unlink()
++            continue
++        except Exception:
++            if tmp_path.is_file():
++                tmp_path.unlink()
++            raise
+     return gced
+diff --git a/tests/test_analysis_trace_cli.py b/tests/test_analysis_trace_cli.py
+new file mode 100644
+index 0000000..7381bcf
+--- /dev/null
++++ b/tests/test_analysis_trace_cli.py
+@@ -0,0 +1,178 @@
++"""CLI surface for Analysis Trace: list / show / export / replay / gc."""
++
++from __future__ import annotations
++
++import json
++from pathlib import Path
++
++from sigforge.cli.main import main
++from sigforge.core.config.settings import load_sigforge_settings
++from sigforge.core.observability.analysis_trace.models import (
++    SpanKind,
++    SpanRecord,
++    TierPolicy,
++)
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def _seed_store(root: Path, *, symbol: str = "BTC/USDT") -> str:
++    store = AnalysisTraceStore(root)
++    trace_id = "cli-trace-1"
++    store.start_trace(trace_id, symbol=symbol, profile="sigforge")
++    promote = store.put_artifact(
++        trace_id,
++        media_type="application/json",
++        data=b'{"decision":"long"}',
++        tier_policy=TierPolicy.PROMOTE_TO_COLD,
++    )
++    store.upsert_span(
++        SpanRecord(
++            span_id="s-root",
++            trace_id=trace_id,
++            parent_span_id=None,
++            kind=SpanKind.LAYER,
++            name="l1",
++            status="ok",
++            started_at="2026-01-01T00:00:00+00:00",
++            ended_at="2026-01-01T00:00:02+00:00",
++            artifact_refs=[promote.artifact_id],
++        )
++    )
++    store.upsert_span(
++        SpanRecord(
++            span_id="s-child",
++            trace_id=trace_id,
++            parent_span_id="s-root",
++            kind=SpanKind.CALC,
++            name="rule:ma",
++            status="ok",
++            started_at="2026-01-01T00:00:01+00:00",
++            ended_at="2026-01-01T00:00:01+00:00",
++        )
++    )
++    store.finalize_trace(
++        trace_id,
++        status="ok",
++        decision_summary={"action": "long"},
++    )
++    return trace_id
++
++
++def _patch_data_root(monkeypatch, root: Path) -> None:
++    real_load = load_sigforge_settings
++
++    def _load(*args, **kwargs):
++        settings = real_load(*args, **kwargs)
++        settings.observability.analysis_trace.data_root = str(root)
++        return settings
++
++    monkeypatch.setattr(
++        "sigforge.cli.trace_cmd.load_sigforge_settings",
++        _load,
++    )
++
++
++def test_trace_list_json(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "list", "--json"]) == 0
++    payload = json.loads(capsys.readouterr().out)
++    assert payload["count"] >= 1
++    ids = {row["trace_id"] for row in payload["traces"]}
++    assert "cli-trace-1" in ids
++    row = next(r for r in payload["traces"] if r["trace_id"] == "cli-trace-1")
++    assert row["symbol"] == "BTC/USDT"
++    assert row["storage_tier"] == "hot"
++
++
++def test_trace_list_filters_symbol(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    _seed_store(root, symbol="BTC/USDT")
++    store = AnalysisTraceStore(root)
++    store.start_trace("eth-1", symbol="ETH/USDT", profile="sigforge")
++    store.finalize_trace("eth-1", status="ok", decision_summary={})
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "list", "--symbol", "ETH/USDT", "--json"]) == 0
++    payload = json.loads(capsys.readouterr().out)
++    assert payload["count"] == 1
++    assert payload["traces"][0]["trace_id"] == "eth-1"
++
++
++def test_trace_show_tree_and_full(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "show", tid]) == 0
++    out = capsys.readouterr().out
++    assert "l1" in out
++    assert "rule:ma" in out
++    assert "layer" in out or "LAYER" in out.lower() or "kind" in out.lower() or "ok" in out
++
++    assert main(["trace", "show", tid, "--full"]) == 0
++    full = capsys.readouterr().out
++    assert "decision" in full or "long" in full
++
++
++def test_trace_show_json_and_layer(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "show", tid, "--json"]) == 0
++    payload = json.loads(capsys.readouterr().out)
++    assert payload["trace"]["trace_id"] == tid
++    assert len(payload["spans"]) == 2
++
++    assert main(["trace", "show", tid, "--layer", "l1", "--json"]) == 0
++    filtered = json.loads(capsys.readouterr().out)
++    names = {s["name"] for s in filtered["spans"]}
++    assert "l1" in names
++    # child under l1 may still appear when filtering by layer subtree
++    assert "rule:ma" in names or names == {"l1"}
++
++
++def test_trace_export(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    dest = tmp_path / "export-out"
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "export", tid, "-o", str(dest)]) == 0
++    assert (dest / "manifest.json").is_file()
++    assert (dest / "spans.jsonl").is_file()
++    out = capsys.readouterr().out
++    assert str(dest) in out or "export" in out.lower() or dest.name in out
++
++
++def test_trace_replay_json_and_md(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "replay", tid, "--format", "json"]) == 0
++    events = json.loads(capsys.readouterr().out)
++    assert isinstance(events, list)
++    assert len(events) == 2
++    assert events[0]["span"]["name"] == "l1"
++
++    assert main(["trace", "replay", tid, "--format", "md"]) == 0
++    md = capsys.readouterr().out
++    assert "l1" in md
++    assert "rule:ma" in md
++
++
++def test_trace_gc_dry_run(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "gc", "--dry-run"]) == 0
++    out = capsys.readouterr().out
++    assert "dry" in out.lower() or "candidate" in out.lower() or "0" in out or tid in out
++    # freshly ended trace is within retention; dry-run must not mutate tier
++    store = AnalysisTraceStore(root)
++    assert store.get_trace(tid).storage_tier == "hot"
+

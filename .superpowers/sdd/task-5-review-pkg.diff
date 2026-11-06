@@ -1,0 +1,534 @@
+﻿# Review package Task 5
+BASE: bce4272
+HEAD: de49b36
+
+## Commits
+de49b36 feat(trace): add export, state-frozen replay, and hot/cold GC
+
+
+## Stat
+ .../core/observability/analysis_trace/export.py    | 202 +++++++++++++++++++++
+ .../core/observability/analysis_trace/gc.py        |  62 +++++++
+ .../core/observability/analysis_trace/replay.py    |  70 +++++++
+ tests/test_analysis_trace_export_replay_gc.py      | 158 ++++++++++++++++
+ 4 files changed, 492 insertions(+)
+
+
+## Diff
+diff --git a/src/sigforge/core/observability/analysis_trace/export.py b/src/sigforge/core/observability/analysis_trace/export.py
+new file mode 100644
+index 0000000..7a35ce1
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/export.py
+@@ -0,0 +1,202 @@
++"""Export Analysis Trace packages and hydrate cold bundles."""
++
++from __future__ import annotations
++
++import json
++import zipfile
++from pathlib import Path
++from typing import Any
++
++from sigforge.core.observability.analysis_trace.models import ArtifactRecord, TierPolicy
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def _artifact_rows(store: AnalysisTraceStore, trace_id: str) -> list[Any]:
++    with store._connect() as conn:
++        return list(
++            conn.execute(
++                "SELECT * FROM artifacts WHERE trace_id = ?",
++                (trace_id,),
++            ).fetchall()
++        )
++
++
++def _row_to_artifact(row: Any) -> ArtifactRecord:
++    return ArtifactRecord(
++        artifact_id=row["artifact_id"],
++        trace_id=row["trace_id"],
++        media_type=row["media_type"],
++        sha256=row["sha256"],
++        size=row["size"],
++        rel_path=row["rel_path"],
++        tier_policy=row["tier_policy"],
++        truncated=bool(row["truncated"]),
++    )
++
++
++def _archive_abs(store: AnalysisTraceStore, archive_path: str) -> Path:
++    path = Path(archive_path)
++    if path.is_absolute():
++        return path
++    return store._root / path
++
++
++def _hot_artifact_path(store: AnalysisTraceStore, rel_path: str) -> Path:
++    return store._root / rel_path
++
++
++def read_artifact_bytes(
++    store: AnalysisTraceStore,
++    artifact_id: str,
++    *,
++    archive_path: str | None = None,
++) -> bytes | None:
++    """Read artifact bytes from hot fs or cold zip. Returns None if missing."""
++    with store._connect() as conn:
++        row = conn.execute(
++            "SELECT rel_path FROM artifacts WHERE artifact_id = ?",
++            (artifact_id,),
++        ).fetchone()
++    if row is None:
++        return None
++
++    hot = _hot_artifact_path(store, row["rel_path"])
++    if hot.is_file():
++        return hot.read_bytes()
++
++    if not archive_path:
++        return None
++
++    archive = _archive_abs(store, archive_path)
++    if not archive.is_file():
++        return None
++
++    member = f"artifacts/{artifact_id}"
++    with zipfile.ZipFile(archive) as zf:
++        if member not in zf.namelist():
++            return None
++        with zf.open(member) as fp:
++            return fp.read()
++
++
++def hydrate_bundle(store: AnalysisTraceStore, trace_id: str) -> Path | None:
++    """Locate cold archive for a trace. Prefer zip reads; no permanent restore.
++
++    Returns absolute archive path when available, else None.
++    """
++    tr = store.get_trace(trace_id)
++    if tr is None:
++        raise KeyError(f"trace not found: {trace_id}")
++    if tr.storage_tier != "cold" or not tr.archive_path:
++        return None
++    archive = _archive_abs(store, tr.archive_path)
++    if not archive.is_file():
++        raise FileNotFoundError(f"cold bundle missing: {archive}")
++    return archive
++
++
++def export_trace(store: AnalysisTraceStore, trace_id: str, dest: Path) -> Path:
++    """Write a self-contained research package under ``dest``."""
++    tr = store.get_trace(trace_id)
++    if tr is None:
++        raise KeyError(f"trace not found: {trace_id}")
++
++    if tr.storage_tier == "cold":
++        hydrate_bundle(store, trace_id)
++
++    dest = Path(dest)
++    dest.mkdir(parents=True, exist_ok=True)
++    artifacts_dir = dest / "artifacts"
++    artifacts_dir.mkdir(parents=True, exist_ok=True)
++
++    manifest = {
++        "trace_id": tr.trace_id,
++        "symbol": tr.symbol,
++        "profile": tr.profile,
++        "started_at": tr.started_at,
++        "ended_at": tr.ended_at,
++        "status": tr.status,
++        "config_fingerprint": tr.config_fingerprint,
++        "decision_summary": tr.decision_summary,
++        "storage_tier": tr.storage_tier,
++        "archive_path": tr.archive_path,
++    }
++    (dest / "manifest.json").write_text(
++        json.dumps(manifest, ensure_ascii=False, indent=2),
++        encoding="utf-8",
++    )
++
++    spans = store.list_spans(trace_id)
++    with (dest / "spans.jsonl").open("w", encoding="utf-8") as fp:
++        for span in spans:
++            fp.write(json.dumps(span.model_dump(mode="json"), ensure_ascii=False))
++            fp.write("\n")
++
++    for row in _artifact_rows(store, trace_id):
++        art = _row_to_artifact(row)
++        data = read_artifact_bytes(
++            store,
++            art.artifact_id,
++            archive_path=tr.archive_path,
++        )
++        if data is None:
++            continue
++        (artifacts_dir / art.artifact_id).write_bytes(data)
++
++    return dest
++
++
++def write_bundle(
++    store: AnalysisTraceStore,
++    trace_id: str,
++    bundle_path: Path,
++    *,
++    include_policies: set[TierPolicy] | None = None,
++) -> Path:
++    """Write a cold zip bundle (manifest + spans + selected artifacts)."""
++    tr = store.get_trace(trace_id)
++    if tr is None:
++        raise KeyError(f"trace not found: {trace_id}")
++
++    policies = include_policies or {
++        TierPolicy.PROMOTE_TO_COLD,
++        TierPolicy.SUMMARIZE_ON_COLD,
++    }
++
++    bundle_path = Path(bundle_path)
++    bundle_path.parent.mkdir(parents=True, exist_ok=True)
++
++    manifest = {
++        "trace_id": tr.trace_id,
++        "symbol": tr.symbol,
++        "profile": tr.profile,
++        "started_at": tr.started_at,
++        "ended_at": tr.ended_at,
++        "status": tr.status,
++        "config_fingerprint": tr.config_fingerprint,
++        "decision_summary": tr.decision_summary,
++        "storage_tier": "cold",
++    }
++
++    with zipfile.ZipFile(bundle_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
++        zf.writestr(
++            "manifest.json",
++            json.dumps(manifest, ensure_ascii=False, indent=2),
++        )
++        span_lines: list[str] = []
++        for span in store.list_spans(trace_id):
++            span_lines.append(
++                json.dumps(span.model_dump(mode="json"), ensure_ascii=False)
++            )
++        zf.writestr("spans.jsonl", "\n".join(span_lines) + ("\n" if span_lines else ""))
++
++        for row in _artifact_rows(store, trace_id):
++            art = _row_to_artifact(row)
++            if art.tier_policy not in policies:
++                continue
++            hot = _hot_artifact_path(store, art.rel_path)
++            if not hot.is_file():
++                continue
++            zf.write(hot, arcname=f"artifacts/{art.artifact_id}")
++
++    return bundle_path
+diff --git a/src/sigforge/core/observability/analysis_trace/gc.py b/src/sigforge/core/observability/analysis_trace/gc.py
+new file mode 100644
+index 0000000..8eecbf7
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/gc.py
+@@ -0,0 +1,62 @@
++"""Hot鈫抍old GC for Analysis Trace storage."""
++
++from __future__ import annotations
++
++from datetime import datetime, timedelta, timezone
++
++from sigforge.core.observability.analysis_trace.export import write_bundle
++from sigforge.core.observability.analysis_trace.models import TierPolicy
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def _parse_ended_at(value: str) -> datetime:
++    dt = datetime.fromisoformat(value)
++    if dt.tzinfo is None:
++        return dt.replace(tzinfo=timezone.utc)
++    return dt
++
++
++def gc_hot_traces(
++    store: AnalysisTraceStore,
++    *,
++    retention_days: int,
++    dry_run: bool = False,
++) -> list[str]:
++    """Archive expired hot traces into cold bundles.
++
++    For each hot trace whose ``ended_at`` is older than ``retention_days``:
++    write ``traces/archive/<id>.bundle`` (spans + promote_to_cold artifacts),
++    set ``storage_tier=cold`` + ``archive_path``, delete hot artifact files
++    (including ``hot_only``). DB row and ``decision_summary`` are kept.
++    """
++    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
++    candidates: list[str] = []
++
++    for tr in store.list_traces(tier="hot", limit=10_000):
++        if tr.ended_at is None:
++            continue
++        if _parse_ended_at(tr.ended_at) >= cutoff:
++            continue
++        candidates.append(tr.trace_id)
++
++    if dry_run:
++        return candidates
++
++    gced: list[str] = []
++    for trace_id in candidates:
++        rel_archive = f"traces/archive/{trace_id}.bundle"
++        abs_archive = store._root / rel_archive
++        write_bundle(
++            store,
++            trace_id,
++            abs_archive,
++            include_policies={
++                TierPolicy.PROMOTE_TO_COLD,
++                TierPolicy.SUMMARIZE_ON_COLD,
++            },
++        )
++        store.set_tier(trace_id, "cold", archive_path=rel_archive)
++        # Drop all hot files; promote_to_cold live in the bundle, hot_only are gone.
++        store.delete_hot_files(trace_id, keep_artifact_ids=set())
++        gced.append(trace_id)
++    return gced
+diff --git a/src/sigforge/core/observability/analysis_trace/replay.py b/src/sigforge/core/observability/analysis_trace/replay.py
+new file mode 100644
+index 0000000..121a0a9
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/replay.py
+@@ -0,0 +1,70 @@
++"""State-frozen Analysis Trace replay (zero network / LLM calls)."""
++
++from __future__ import annotations
++
++from typing import Any
++
++from sigforge.core.observability.analysis_trace.export import (
++    _artifact_rows,
++    _row_to_artifact,
++    hydrate_bundle,
++    read_artifact_bytes,
++)
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def replay_trace(store: AnalysisTraceStore, trace_id: str) -> list[dict[str, Any]]:
++    """Replay spans ordered by ``(started_at, span_id)`` with frozen artifacts.
++
++    Each item is ``{span, artifacts?: [...], artifact_missing?: bool}``.
++    Missing ``hot_only`` artifacts after GC set ``artifact_missing`` without
++    failing the whole replay.
++    """
++    tr = store.get_trace(trace_id)
++    if tr is None:
++        raise KeyError(f"trace not found: {trace_id}")
++
++    if tr.storage_tier == "cold":
++        hydrate_bundle(store, trace_id)
++
++    meta_by_id = {
++        row["artifact_id"]: _row_to_artifact(row)
++        for row in _artifact_rows(store, trace_id)
++    }
++
++    events: list[dict[str, Any]] = []
++    for span in store.list_spans(trace_id):
++        item: dict[str, Any] = {"span": span.model_dump(mode="json")}
++        loaded: list[dict[str, Any]] = []
++        missing = False
++        for artifact_id in span.artifact_refs:
++            art = meta_by_id.get(artifact_id)
++            data = read_artifact_bytes(
++                store,
++                artifact_id,
++                archive_path=tr.archive_path,
++            )
++            if data is None:
++                missing = True
++                continue
++            entry: dict[str, Any] = {
++                "artifact_id": artifact_id,
++                "data": data,
++            }
++            if art is not None:
++                entry.update(
++                    {
++                        "media_type": art.media_type,
++                        "sha256": art.sha256,
++                        "size": art.size,
++                        "tier_policy": str(art.tier_policy),
++                        "truncated": art.truncated,
++                    }
++                )
++            loaded.append(entry)
++        if loaded:
++            item["artifacts"] = loaded
++        if missing:
++            item["artifact_missing"] = True
++        events.append(item)
++    return events
+diff --git a/tests/test_analysis_trace_export_replay_gc.py b/tests/test_analysis_trace_export_replay_gc.py
+new file mode 100644
+index 0000000..33f605f
+--- /dev/null
++++ b/tests/test_analysis_trace_export_replay_gc.py
+@@ -0,0 +1,158 @@
++"""Export, state-frozen replay, and hot鈫抍old GC for Analysis Trace."""
++
++from __future__ import annotations
++
++import json
++import sqlite3
++import zipfile
++from datetime import datetime, timedelta, timezone
++from pathlib import Path
++
++from sigforge.core.observability.analysis_trace.export import export_trace
++from sigforge.core.observability.analysis_trace.gc import gc_hot_traces
++from sigforge.core.observability.analysis_trace.models import (
++    SpanKind,
++    SpanRecord,
++    TierPolicy,
++)
++from sigforge.core.observability.analysis_trace.replay import replay_trace
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def _seed_trace(store: AnalysisTraceStore, trace_id: str = "t1") -> tuple[str, str]:
++    store.start_trace(trace_id, symbol="BTC/USDT", profile="sigforge")
++    promote = store.put_artifact(
++        trace_id,
++        media_type="application/json",
++        data=b'{"decision":"long"}',
++        tier_policy=TierPolicy.PROMOTE_TO_COLD,
++    )
++    hot_only = store.put_artifact(
++        trace_id,
++        media_type="application/json",
++        data=b'{"steps":[1,2,3]}',
++        tier_policy=TierPolicy.HOT_ONLY,
++    )
++    store.upsert_span(
++        SpanRecord(
++            span_id="s1",
++            trace_id=trace_id,
++            parent_span_id=None,
++            kind=SpanKind.LAYER,
++            name="l1",
++            status="ok",
++            started_at="2026-01-01T00:00:00+00:00",
++            attrs={"bars_kept": 8},
++            artifact_refs=[promote.artifact_id],
++        )
++    )
++    store.upsert_span(
++        SpanRecord(
++            span_id="s2",
++            trace_id=trace_id,
++            parent_span_id="s1",
++            kind=SpanKind.CALC,
++            name="rule:ma",
++            status="ok",
++            started_at="2026-01-01T00:00:01+00:00",
++            artifact_refs=[hot_only.artifact_id],
++        )
++    )
++    store.finalize_trace(
++        trace_id,
++        status="ok",
++        decision_summary={"action": "long", "regime": "trend"},
++    )
++    return promote.artifact_id, hot_only.artifact_id
++
++
++def _force_ended_at(store: AnalysisTraceStore, trace_id: str, ended_at: str) -> None:
++    with sqlite3.connect(store._db_path) as conn:
++        conn.execute(
++            "UPDATE analysis_traces SET ended_at = ? WHERE trace_id = ?",
++            (ended_at, trace_id),
++        )
++
++
++def test_export_replay_roundtrip(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path / "data")
++    promote_id, hot_only_id = _seed_trace(store)
++
++    out = export_trace(store, "t1", tmp_path / "out")
++    assert out == tmp_path / "out"
++    assert (out / "manifest.json").is_file()
++    assert (out / "spans.jsonl").is_file()
++    assert (out / "artifacts" / promote_id).is_file()
++    assert (out / "artifacts" / hot_only_id).is_file()
++
++    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
++    assert manifest["trace_id"] == "t1"
++    assert manifest["symbol"] == "BTC/USDT"
++    assert manifest["decision_summary"]["action"] == "long"
++
++    span_lines = (out / "spans.jsonl").read_text(encoding="utf-8").strip().splitlines()
++    assert len(span_lines) == 2
++    assert json.loads(span_lines[0])["name"] == "l1"
++
++    events = replay_trace(store, "t1")
++    assert len(events) == 2
++    assert events[0]["span"]["name"] == "l1"
++    assert events[0]["span"]["span_id"] == "s1"
++    assert events[1]["span"]["name"] == "rule:ma"
++    assert "artifact_missing" not in events[0] or events[0].get("artifact_missing") is not True
++    assert any(a.get("artifact_id") == promote_id for a in events[0].get("artifacts", []))
++    assert any(a.get("artifact_id") == hot_only_id for a in events[1].get("artifacts", []))
++
++
++def test_gc_moves_to_cold_and_replay_hydrates(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path / "data")
++    promote_id, hot_only_id = _seed_trace(store)
++    old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
++    _force_ended_at(store, "t1", old)
++
++    dry = gc_hot_traces(store, retention_days=7, dry_run=True)
++    assert dry == ["t1"]
++    assert store.get_trace("t1").storage_tier == "hot"
++
++    gced = gc_hot_traces(store, retention_days=7, dry_run=False)
++    assert gced == ["t1"]
++
++    tr = store.get_trace("t1")
++    assert tr is not None
++    assert tr.storage_tier == "cold"
++    assert tr.archive_path is not None
++    assert tr.decision_summary["action"] == "long"
++
++    archive = store._root / tr.archive_path
++    assert archive.is_file()
++    with zipfile.ZipFile(archive) as zf:
++        names = set(zf.namelist())
++        assert "manifest.json" in names
++        assert "spans.jsonl" in names
++        assert f"artifacts/{promote_id}" in names
++        assert f"artifacts/{hot_only_id}" not in names
++
++    hot_promote = store._root / f"traces/t1/{promote_id}.json"
++    hot_only_path = store._root / f"traces/t1/{hot_only_id}.json"
++    assert not hot_promote.is_file()
++    assert not hot_only_path.is_file()
++
++    events = replay_trace(store, "t1")
++    assert len(events) == 2
++    assert events[0]["span"]["name"] == "l1"
++    promote_arts = events[0].get("artifacts") or []
++    assert any(a.get("artifact_id") == promote_id for a in promote_arts)
++    assert promote_arts[0].get("data") == b'{"decision":"long"}' or any(
++        (a.get("data") == b'{"decision":"long"}' or a.get("bytes") == b'{"decision":"long"}')
++        for a in promote_arts
++    )
++
++    calc_event = events[1]
++    assert calc_event["span"]["name"] == "rule:ma"
++    assert calc_event.get("artifact_missing") is True
++
++    out = export_trace(store, "t1", tmp_path / "cold_export")
++    assert (out / "manifest.json").is_file()
++    assert (out / "artifacts" / promote_id).is_file()
++    assert (out / "artifacts" / promote_id).read_bytes() == b'{"decision":"long"}'
++    assert not (out / "artifacts" / hot_only_id).is_file()
+

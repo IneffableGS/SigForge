@@ -1,0 +1,4739 @@
+# Final whole-branch review package
+MERGE_BASE: f8e38248641b24c095d183f1611a08637a2f902e
+HEAD: 366135b95ba4b3784bd979bd8644d65679e9c368
+
+## Commits
+366135b fix(trace): verify cold bundle before GC promote and hot delete
+43cd4a6 feat(trace): add CLI list/show/export/replay/gc and docs
+14eee02 fix(trace): skip GC when promote artifacts are missing on disk
+de49b36 feat(trace): add export, state-frozen replay, and hot/cold GC
+bce4272 fix(trace): harden L4 phase status, lean L1 artifact, public capture_calc
+163fbf0 feat(trace): wire AnalyzeService and L1-L4 span capture
+cb8ae50 feat(trace): record LLM and tool I/O via gateway hooks
+011e149 feat(trace): add TraceRecorder contextvars and observability settings
+4c49569 feat(trace): add AnalysisTraceStore models and SQLite+fs store
+84a51f8 docs: add Full Analysis Trace implementation plan
+
+## Stat
+ config/sigforge.yaml                               |  13 +
+ docs/cli-command-manual.md                         |  60 ++
+ .../plans/2026-07-16-full-analysis-trace.md        | 689 +++++++++++++++++++++
+ .../specs/2026-07-16-full-analysis-trace-design.md |   5 +-
+ src/sigforge/application/factory.py                | 395 ++++++------
+ src/sigforge/cli/main.py                           |  17 +-
+ src/sigforge/cli/trace_cmd.py                      | 324 ++++++++++
+ src/sigforge/core/config/settings.py               |  24 +
+ .../core/observability/analysis_trace/__init__.py  |  17 +
+ .../core/observability/analysis_trace/context.py   |  22 +
+ .../core/observability/analysis_trace/export.py    | 251 ++++++++
+ .../core/observability/analysis_trace/gc.py        | 103 +++
+ .../core/observability/analysis_trace/models.py    |  69 +++
+ .../core/observability/analysis_trace/recorder.py  | 311 ++++++++++
+ .../core/observability/analysis_trace/replay.py    |  70 +++
+ .../core/observability/analysis_trace/store.py     | 328 ++++++++++
+ src/sigforge/intelligence/llm_client.py            |  76 ++-
+ src/sigforge/intelligence/tools/registry.py        |  37 +-
+ src/sigforge/layer1_data/hub.py                    |  79 +++
+ src/sigforge/layer2_forecast/engine.py             | 134 ++--
+ .../layer4_decision/json_agents/rule_engine.py     |  36 ++
+ src/sigforge/layer4_decision/orchestrator.py       | 621 ++++++++++++-------
+ tests/test_analysis_trace_analyze_wire.py          |  40 ++
+ tests/test_analysis_trace_cli.py                   | 178 ++++++
+ tests/test_analysis_trace_export_replay_gc.py      | 185 ++++++
+ tests/test_analysis_trace_gateways.py              |  66 ++
+ tests/test_analysis_trace_recorder.py              |  40 ++
+ tests/test_analysis_trace_store.py                 |  41 ++
+ 28 files changed, 3778 insertions(+), 453 deletions(-)
+
+## Diff
+diff --git a/config/sigforge.yaml b/config/sigforge.yaml
+index cd6d65b..b0525e9 100644
+--- a/config/sigforge.yaml
++++ b/config/sigforge.yaml
+@@ -360,5 +360,18 @@ factor_lab:
+     min_pings_red: 5
+ 
+ analysis:
+   default_profile: universe_momentum
+   # profiles: watch_fast | single_deep | live_credible锛堝疄鐩樺墠楠岃瘉/trade 榛樿锛?+
++observability:
++  analysis_trace:
++    enabled: true
++    hot_retention_days: 14
++    data_root: data
++    capture:
++      llm_full_text: true
++      tool_io: true
++      calc_steps: true
++    limits:
++      max_artifact_bytes: 2000000
++      max_calc_steps_per_span: 200
+diff --git a/docs/cli-command-manual.md b/docs/cli-command-manual.md
+index e294db2..d2612d4 100644
+--- a/docs/cli-command-manual.md
++++ b/docs/cli-command-manual.md
+@@ -791,10 +791,64 @@ sig-forge agent seats [--json] [--config-dir config]
+ **閾撅細** `load_sigforge_settings` 鈫?`load_agent_definition`  
+ **绀轰緥锛?* `sig-forge agent seats --json`
+ 
+ ---
+ 
++### E7. `trace`锛坄cli/trace_cmd.py`锛夆€?Analysis Trace
++
++State-frozen 鐮旂┒澶嶇幇鍏ュ彛銆傛暟鎹牴鐩綍鏉ヨ嚜 `load_sigforge_settings().observability.analysis_trace.data_root`锛堥粯璁?`data/`锛夈€?+
++#### 涓夌銆宺eplay銆嶅嬁娣风敤
++
++| 鍛戒护 / API | 鍚箟 |
++|------------|------|
++| `sig-forge trace replay` | **Analysis Trace** state-frozen锛氬彧璇诲凡钀界洏 Span/Artifact锛?*闆?*澶栭儴 LLM/浜ゆ槗鎵€璋冪敤 |
++| `GET /trace/{id}/replay` / EventStore | 鐦﹂噷绋嬬鏃堕棿绾匡紙灞備簨浠剁储寮曪級锛屼笉鏄儢鍒跺搧澶嶇幇 |
++| `sig-forge replay-backtest` | 鍘嗗彶 OHLCV 婊氬姩閲嶇畻 L2鈥揕4锛屼笌 Analysis Trace 鏃犲叧 |
++
++#### `trace list`
++```bash
++sig-forge trace list [--symbol S] [--tier hot|cold] [--json]
++```
++
++#### `trace show`
++```bash
++sig-forge trace show <trace_id> [--full] [--layer NAME] [--json]
++```
++
++榛樿鎵撳嵃缂╄繘 span 鏍戯紙kind/name/status/duration锛夛紱`--full` 闄勫姞 artifact 棰勮锛堟埅鏂?500 瀛楃锛夈€?+
++#### `trace export`
++```bash
++sig-forge trace export <trace_id> [-o PATH]
++```
++
++瀵煎嚭鑷寘鍚爺绌跺寘锛歚manifest.json` + `spans.jsonl` + `artifacts/`銆?+
++#### `trace replay`
++```bash
++sig-forge trace replay <trace_id> [--format json|md]
++```
++
++#### `trace gc`
++```bash
++sig-forge trace gc [--dry-run]
++```
++
++鎸?`hot_retention_days` 灏嗚繃鏈?hot trace 鎵撴垚 cold bundle銆?+
++**绀轰緥锛?*
++```bash
++sig-forge trace list --json
++sig-forge trace show <id> --full
++sig-forge trace export <id> -o ./out
++sig-forge trace replay <id> --format md
++sig-forge trace gc --dry-run
++```
++
++---
++
+ ## F. Admin 杩愮淮锛坄cli/admin.py`锛? 
+ 鍙潬鍏ュ彛涓€寰嬫帹鑽愶細`sig-forge admin <cmd>`銆? 
+ 椤跺眰 legacy 鍒悕瑙?搂闂銆備互涓嬪弬鏁板潎浠?**admin 璺緞** 涓哄噯銆? 
+@@ -1233,10 +1287,16 @@ sig-forge
+ 鈹?  鈹斺攢鈹€ compare-live
+ 鈹溾攢鈹€ tools
+ 鈹?  鈹斺攢鈹€ list
+ 鈹溾攢鈹€ agent
+ 鈹?  鈹斺攢鈹€ seats
++鈹溾攢鈹€ trace
++鈹?  鈹溾攢鈹€ list
++鈹?  鈹溾攢鈹€ show
++鈹?  鈹溾攢鈹€ export
++鈹?  鈹溾攢鈹€ replay
++鈹?  鈹斺攢鈹€ gc
+ 鈹溾攢鈹€ admin
+ 鈹?  鈹溾攢鈹€ backtest
+ 鈹?  鈹溾攢鈹€ outcomes
+ 鈹?  鈹溾攢鈹€ forecast-eval
+ 鈹?  鈹溾攢鈹€ forecast-retrain-check
+diff --git a/docs/superpowers/plans/2026-07-16-full-analysis-trace.md b/docs/superpowers/plans/2026-07-16-full-analysis-trace.md
+new file mode 100644
+index 0000000..b203b03
+--- /dev/null
++++ b/docs/superpowers/plans/2026-07-16-full-analysis-trace.md
+@@ -0,0 +1,689 @@
++# Full Analysis Trace Implementation Plan
++
++> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
++
++**Goal:** Ship a State-frozen Analysis Trace store (Span + Artifact) with CLI `list/show/export/replay/gc`, wired through L1鈥揕4 and the LLM/Tool gateways, without changing EventStore lean replay semantics.
++
++**Architecture:** Keep `EventBus`/`SQLiteEventStore` as thin layer milestones. Add `AnalysisTraceStore` (`data/analysis_traces.db` + `data/traces/<id>/`) as the authoritative frozen artifact store. `TraceContext` (contextvars) + `TraceRecorder` record spans; `ChatClient`/`ToolRegistry` are the only full-text LLM/Tool capture points. Hot鈫抍old GC packs bundles after retention.
++
++**Tech Stack:** Python 3.11+, Pydantic, SQLite, pathlib/zipfile, existing pytest + `AnalyzeService` harnesses.
++
++**Spec:** [`docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md`](../specs/2026-07-16-full-analysis-trace-design.md)
++
++## Global Constraints
++
++- Replay is State-frozen only: zero LLM/exchange calls during `trace replay` / `export`.
++- Never write LLM full text or full Tool I/O into EventStore payloads.
++- Trace write failures must not fail `analyze` (`status=partial` + log).
++- Index DB path is fixed: `data/analysis_traces.db`; artifacts under `data/traces/<trace_id>/`; cold at `data/traces/archive/<trace_id>.bundle`.
++- MVP excludes UI, what-if re-run, OTel, neural internal steps, independent Planning subsystem.
++- Existing `GET /trace/{id}/replay` remains EventStore lean timeline (do not break tests).
++
++---
++
++## File map
++
++| File | Action |
++|------|--------|
++| `src/sigforge/core/observability/analysis_trace/__init__.py` | Create 鈥?public exports |
++| `src/sigforge/core/observability/analysis_trace/models.py` | Create 鈥?enums + Pydantic records |
++| `src/sigforge/core/observability/analysis_trace/store.py` | Create 鈥?SQLite + filesystem |
++| `src/sigforge/core/observability/analysis_trace/context.py` | Create 鈥?contextvars |
++| `src/sigforge/core/observability/analysis_trace/recorder.py` | Create 鈥?TraceRecorder / NullRecorder |
++| `src/sigforge/core/observability/analysis_trace/export.py` | Create 鈥?export package + hydrate |
++| `src/sigforge/core/observability/analysis_trace/replay.py` | Create 鈥?state-frozen replay |
++| `src/sigforge/core/observability/analysis_trace/gc.py` | Create 鈥?hot鈫抍old |
++| `src/sigforge/core/config/settings.py` | Modify 鈥?`AnalysisTraceSettings` on `SigForgeSettings` |
++| `config/sigforge.yaml` | Modify 鈥?`observability.analysis_trace` defaults |
++| `src/sigforge/application/factory.py` | Modify 鈥?bind/finalize recorder in `AnalyzeService.analyze` |
++| `src/sigforge/intelligence/llm_client.py` | Modify 鈥?record `llm` spans |
++| `src/sigforge/intelligence/tools/registry.py` | Modify 鈥?record `tool` spans |
++| `src/sigforge/layer1_data/hub.py` | Modify 鈥?`layer`/`degrade` + snapshot artifact |
++| `src/sigforge/layer2_forecast/engine.py` | Modify 鈥?`layer` + ensemble `calc` |
++| `src/sigforge/layer4_decision/json_agents/rule_engine.py` | Modify 鈥?score path `calc` steps |
++| `src/sigforge/layer4_decision/orchestrator.py` | Modify 鈥?`phase`/`agent` spans |
++| `src/sigforge/cli/trace_cmd.py` | Create 鈥?CLI surface |
++| `src/sigforge/cli/main.py` | Modify 鈥?register `trace` |
++| `docs/cli-command-manual.md` | Modify 鈥?document `trace` commands |
++| `docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md` | Modify 鈥?status 鈫?璁″垝宸插氨缁?|
++| `tests/test_analysis_trace_store.py` | Create |
++| `tests/test_analysis_trace_recorder.py` | Create |
++| `tests/test_analysis_trace_gateways.py` | Create |
++| `tests/test_analysis_trace_export_replay_gc.py` | Create |
++| `tests/test_analysis_trace_cli.py` | Create |
++| `tests/test_analysis_trace_analyze_wire.py` | Create |
++
++---
++
++### Task 1: Models + Store (SQLite + filesystem)
++
++**Files:**
++- Create: `src/sigforge/core/observability/analysis_trace/models.py`
++- Create: `src/sigforge/core/observability/analysis_trace/store.py`
++- Create: `src/sigforge/core/observability/analysis_trace/__init__.py`
++- Test: `tests/test_analysis_trace_store.py`
++
++**Interfaces:**
++- Produces:
++  - `SpanKind` StrEnum: `layer|phase|agent|llm|tool|calc|degrade`
++  - `TierPolicy` StrEnum: `hot_only|promote_to_cold|summarize_on_cold`
++  - `AnalysisTraceRecord`, `SpanRecord`, `ArtifactRecord` (Pydantic)
++  - `AnalysisTraceStore(root: Path)` with:
++    - `start_trace(trace_id, *, symbol, profile="") -> None`
++    - `upsert_span(span: SpanRecord) -> None`
++    - `put_artifact(trace_id, *, media_type, data: bytes, tier_policy, span_id=None) -> ArtifactRecord`
++    - `finalize_trace(trace_id, *, status, decision_summary: dict) -> None`
++    - `get_trace(trace_id) -> AnalysisTraceRecord | None`
++    - `list_traces(*, symbol=None, tier=None, limit=50) -> list[AnalysisTraceRecord]`
++    - `list_spans(trace_id) -> list[SpanRecord]`
++    - `read_artifact(artifact_id) -> bytes`
++    - `attach_artifact_ref(span_id, artifact_id) -> None`
++    - `set_tier(trace_id, tier, *, archive_path=None) -> None`
++    - `delete_hot_files(trace_id, *, keep_artifact_ids: set[str] | None = None) -> None`
++
++- [ ] **Step 1: Write failing store tests**
++
++```python
++# tests/test_analysis_trace_store.py
++from pathlib import Path
++from sigforge.core.observability.analysis_trace.models import (
++    SpanKind, SpanRecord, TierPolicy,
++)
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++def test_start_put_artifact_list_spans(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t1", symbol="BTC/USDT", profile="sigforge")
++    art = store.put_artifact(
++        "t1",
++        media_type="application/json",
++        data=b'{"ok":true}',
++        tier_policy=TierPolicy.PROMOTE_TO_COLD,
++    )
++    span = SpanRecord(
++        span_id="s1",
++        trace_id="t1",
++        parent_span_id=None,
++        kind=SpanKind.LAYER,
++        name="l1",
++        status="ok",
++        attrs={"bars_kept": 10},
++        artifact_refs=[art.artifact_id],
++    )
++    store.upsert_span(span)
++    store.finalize_trace("t1", status="ok", decision_summary={"action": "hold"})
++    tr = store.get_trace("t1")
++    assert tr is not None
++    assert tr.symbol == "BTC/USDT"
++    assert tr.storage_tier == "hot"
++    assert tr.decision_summary["action"] == "hold"
++    spans = store.list_spans("t1")
++    assert len(spans) == 1
++    assert store.read_artifact(art.artifact_id) == b'{"ok":true}'
++    assert (tmp_path / "traces" / "t1").is_dir()
++    assert (tmp_path / "analysis_traces.db").is_file()
++```
++
++- [ ] **Step 2: Run test 鈥?expect FAIL**
++
++```powershell
++cd D:\SigForge
++.\.venv\Scripts\Activate.ps1
++pytest tests/test_analysis_trace_store.py -v --tb=short
++```
++
++Expected: FAIL (module missing)
++
++- [ ] **Step 3: Implement models + store**
++
++`models.py` 鈥?Pydantic models with `span_id`/`artifact_id` defaulting to `uuid.uuid4().hex`; timestamps UTC ISO.
++
++`store.py` schema:
++
++```sql
++CREATE TABLE IF NOT EXISTS analysis_traces (
++  trace_id TEXT PRIMARY KEY,
++  symbol TEXT NOT NULL,
++  profile TEXT NOT NULL DEFAULT '',
++  started_at TEXT NOT NULL,
++  ended_at TEXT,
++  status TEXT NOT NULL DEFAULT 'running',
++  config_fingerprint TEXT NOT NULL DEFAULT '',
++  decision_summary TEXT NOT NULL DEFAULT '{}',
++  storage_tier TEXT NOT NULL DEFAULT 'hot',
++  archive_path TEXT
++);
++CREATE TABLE IF NOT EXISTS spans (
++  span_id TEXT PRIMARY KEY,
++  trace_id TEXT NOT NULL,
++  parent_span_id TEXT,
++  kind TEXT NOT NULL,
++  name TEXT NOT NULL,
++  status TEXT NOT NULL,
++  started_at TEXT NOT NULL,
++  ended_at TEXT,
++  attrs TEXT NOT NULL DEFAULT '{}',
++  artifact_refs TEXT NOT NULL DEFAULT '[]'
++);
++CREATE INDEX IF NOT EXISTS idx_spans_trace ON spans(trace_id);
++CREATE TABLE IF NOT EXISTS artifacts (
++  artifact_id TEXT PRIMARY KEY,
++  trace_id TEXT NOT NULL,
++  media_type TEXT NOT NULL,
++  sha256 TEXT NOT NULL,
++  size INTEGER NOT NULL,
++  rel_path TEXT NOT NULL,
++  tier_policy TEXT NOT NULL,
++  truncated INTEGER NOT NULL DEFAULT 0
++);
++```
++
++Root layout: `{root}/analysis_traces.db`, `{root}/traces/<trace_id>/<artifact_id>.bin` (or extension from media_type). Constructor: `AnalysisTraceStore(root: Path)` where tests pass `tmp_path` and production uses `Path("data")`.
++
++Truncate in `put_artifact` if `max_bytes` kwarg exceeded (default 2_000_000): set `truncated=True`, store sliced bytes.
++
++- [ ] **Step 4: Run tests 鈥?expect PASS**
++
++```powershell
++pytest tests/test_analysis_trace_store.py -v --tb=short
++```
++
++- [ ] **Step 5: Commit**
++
++```powershell
++git add src/sigforge/core/observability/analysis_trace tests/test_analysis_trace_store.py
++git commit -m "feat(trace): add AnalysisTraceStore models and SQLite+fs store"
++```
++
++---
++
++### Task 2: Context + Recorder + Settings
++
++**Files:**
++- Create: `src/sigforge/core/observability/analysis_trace/context.py`
++- Create: `src/sigforge/core/observability/analysis_trace/recorder.py`
++- Modify: `src/sigforge/core/config/settings.py`
++- Modify: `config/sigforge.yaml`
++- Test: `tests/test_analysis_trace_recorder.py`
++
++**Interfaces:**
++- Produces:
++  - `get_recorder() -> TraceRecorderProtocol`
++  - `bind_recorder(recorder) -> token` / `reset_recorder(token)`
++  - `TraceRecorder(store, trace_id, *, capture_llm=True, capture_tool=True, capture_calc=True, max_artifact_bytes=2_000_000, max_calc_steps=200)`
++    - `start_span(kind, name, *, parent_span_id=None, attrs=None) -> str` (span_id)
++    - `end_span(span_id, *, status="ok", attrs=None) -> None`
++    - `put_json_artifact(span_id, obj, *, media_type="application/json", tier_policy=PROMOTE_TO_COLD) -> str`
++    - `put_text_artifact(span_id, text, *, media_type="text/plain", tier_policy=PROMOTE_TO_COLD) -> str`
++    - `record_calc_steps(span_id, steps: list[dict], *, tier_policy=HOT_ONLY) -> str | None`
++    - `finalize(*, status="ok", decision_summary: dict) -> None`
++  - `NullRecorder` 鈥?all methods no-op; `start_span` returns `""`
++  - Settings:
++```python
++class AnalysisTraceCaptureSettings(BaseModel):
++    llm_full_text: bool = True
++    tool_io: bool = True
++    calc_steps: bool = True
++
++class AnalysisTraceLimitsSettings(BaseModel):
++    max_artifact_bytes: int = Field(default=2_000_000, ge=1024)
++    max_calc_steps_per_span: int = Field(default=200, ge=1)
++
++class AnalysisTraceSettings(BaseModel):
++    enabled: bool = True
++    hot_retention_days: int = Field(default=14, ge=1)
++    data_root: str = "data"
++    capture: AnalysisTraceCaptureSettings = Field(default_factory=AnalysisTraceCaptureSettings)
++    limits: AnalysisTraceLimitsSettings = Field(default_factory=AnalysisTraceLimitsSettings)
++
++class ObservabilitySettings(BaseModel):
++    analysis_trace: AnalysisTraceSettings = Field(default_factory=AnalysisTraceSettings)
++```
++  Add `observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)` on `SigForgeSettings`.
++
++- [ ] **Step 1: Write failing recorder tests**
++
++```python
++# tests/test_analysis_trace_recorder.py
++from pathlib import Path
++from sigforge.core.observability.analysis_trace.context import bind_recorder, get_recorder, reset_recorder
++from sigforge.core.observability.analysis_trace.recorder import TraceRecorder, NullRecorder
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++from sigforge.core.observability.analysis_trace.models import SpanKind
++
++def test_recorder_builds_span_tree(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t1", symbol="BTC/USDT")
++    rec = TraceRecorder(store, "t1")
++    root = rec.start_span(SpanKind.LAYER, "l4")
++    child = rec.start_span(SpanKind.PHASE, "debate", parent_span_id=root)
++    rec.put_text_artifact(child, "hello debate", media_type="text/plain")
++    rec.end_span(child)
++    rec.end_span(root)
++    rec.finalize(status="ok", decision_summary={"bias": "long"})
++    spans = store.list_spans("t1")
++    assert {s.name for s in spans} == {"l4", "debate"}
++    assert store.get_trace("t1").decision_summary["bias"] == "long"
++
++def test_null_recorder_is_default():
++    assert isinstance(get_recorder(), NullRecorder)
++
++def test_bind_exposes_recorder(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t2", symbol="ETH/USDT")
++    rec = TraceRecorder(store, "t2")
++    token = bind_recorder(rec)
++    try:
++        assert get_recorder() is rec
++    finally:
++        reset_recorder(token)
++```
++
++- [ ] **Step 2: Run 鈥?expect FAIL**
++
++```powershell
++pytest tests/test_analysis_trace_recorder.py -v --tb=short
++```
++
++- [ ] **Step 3: Implement context + recorder + settings + yaml**
++
++`context.py`:
++
++```python
++import contextvars
++from sigforge.core.observability.analysis_trace.recorder import NullRecorder, TraceRecorderProtocol
++
++_recorder: contextvars.ContextVar[TraceRecorderProtocol] = contextvars.ContextVar(
++    "analysis_trace_recorder", default=NullRecorder()
++)
++
++def get_recorder() -> TraceRecorderProtocol: ...
++def bind_recorder(recorder: TraceRecorderProtocol):
++    return _recorder.set(recorder)
++def reset_recorder(token) -> None:
++    _recorder.reset(token)
++```
++
++`recorder.py`: wrap store calls in `try/except Exception`; on failure set internal `_partial=True`, log with `logging.getLogger(__name__).exception`, never raise to caller. `finalize` writes `status="partial"` if `_partial`.
++
++`config/sigforge.yaml` append:
++
++```yaml
++observability:
++  analysis_trace:
++    enabled: true
++    hot_retention_days: 14
++    data_root: data
++    capture:
++      llm_full_text: true
++      tool_io: true
++      calc_steps: true
++    limits:
++      max_artifact_bytes: 2000000
++      max_calc_steps_per_span: 200
++```
++
++- [ ] **Step 4: Run 鈥?expect PASS**
++
++```powershell
++pytest tests/test_analysis_trace_recorder.py tests/test_analysis_trace_store.py -v --tb=short
++```
++
++- [ ] **Step 5: Commit**
++
++```powershell
++git add src/sigforge/core/observability/analysis_trace src/sigforge/core/config/settings.py config/sigforge.yaml tests/test_analysis_trace_recorder.py
++git commit -m "feat(trace): add TraceRecorder contextvars and observability settings"
++```
++
++---
++
++### Task 3: LLM + Tool gateway capture
++
++**Files:**
++- Modify: `src/sigforge/intelligence/llm_client.py`
++- Modify: `src/sigforge/intelligence/tools/registry.py`
++- Test: `tests/test_analysis_trace_gateways.py`
++
++**Interfaces:**
++- Consumes: `get_recorder()`, `SpanKind.LLM` / `SpanKind.TOOL`
++- Behavior: If recorder is `NullRecorder` or capture flags false, skip recording. Recording errors never change chat/tool return values.
++
++- [ ] **Step 1: Write failing gateway tests**
++
++```python
++# tests/test_analysis_trace_gateways.py
++import pytest
++from pathlib import Path
++from sigforge.core.observability.analysis_trace.context import bind_recorder, reset_recorder
++from sigforge.core.observability.analysis_trace.recorder import TraceRecorder
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++from sigforge.core.observability.analysis_trace.models import SpanKind
++from sigforge.intelligence.llm_client import ChatClient
++from sigforge.intelligence.tools.registry import ToolRegistry
++from sigforge.intelligence.tools.types import AuthLevel, ToolContext, ToolDef, ToolResult
++
++@pytest.mark.asyncio
++async def test_chat_records_llm_artifact(tmp_path: Path, monkeypatch):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t1", symbol="BTC/USDT")
++    rec = TraceRecorder(store, "t1", capture_llm=True)
++    token = bind_recorder(rec)
++    client = ChatClient(provider="openai", model="fake", _client=object())
++
++    async def fake_chat(**kwargs):
++        return "MODEL SAYS LONG"
++
++    # Patch the provider branch used by chat 鈥?simplest: monkeypatch ChatClient.chat body
++    # by replacing _client path: instead wrap via monkeypatch.setattr on a helper if added,
++    # OR monkeypatch the whole chat after injecting a stub that still calls record hooks.
++    # Preferred implementation: extract _invoke_provider; test calls real chat with mocked invoke.
++
++    monkeypatch.setattr(client, "_invoke_provider", fake_chat)
++    try:
++        out = await client.chat(system="sys", user="usr")
++        assert out == "MODEL SAYS LONG"
++    finally:
++        reset_recorder(token)
++        rec.finalize(status="ok", decision_summary={})
++    spans = [s for s in store.list_spans("t1") if s.kind == SpanKind.LLM]
++    assert len(spans) == 1
++    art_id = spans[0].artifact_refs[0]
++    body = store.read_artifact(art_id).decode("utf-8")
++    assert "sys" in body and "MODEL SAYS LONG" in body
++
++@pytest.mark.asyncio
++async def test_tool_records_io(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t1", symbol="BTC/USDT")
++    rec = TraceRecorder(store, "t1", capture_tool=True)
++    token = bind_recorder(rec)
++    reg = ToolRegistry()
++
++    async def handler(args, ctx):
++        return ToolResult(ok=True, data={"n": 1})
++
++    reg.register(ToolDef(
++        name="ping",
++        description="ping",
++        auth_level=AuthLevel.NONE,
++        input_schema={"type": "object", "properties": {}, "additionalProperties": True},
++        handler=handler,
++    ))
++    try:
++        result = await reg.call("ping", {"x": 1}, ToolContext())
++        assert result.ok
++    finally:
++        reset_recorder(token)
++        rec.finalize(status="ok", decision_summary={})
++    spans = [s for s in store.list_spans("t1") if s.kind == SpanKind.TOOL]
++    assert len(spans) == 1
++    assert spans[0].name == "ping"
++```
++
++Adapt `ToolDef`/`ToolContext` fields to match `src/sigforge/intelligence/tools/types.py` exactly (read file first).
++
++- [ ] **Step 2: Run 鈥?expect FAIL** (no recording)
++
++- [ ] **Step 3: Implement gateway hooks**
++
++In `ChatClient.chat`:
++1. Split provider call into `_invoke_provider(...)`.
++2. Before/after: `rec = get_recorder()`; if not null and capture: `span_id = rec.start_span(SpanKind.LLM, f"llm:{self.model}", attrs={...})`; on success `put_json_artifact` with `{"system","user","completion","provider","model"}`; `end_span`; on exception end_span status=error then re-raise.
++
++In `ToolRegistry.call`:
++1. After validation, start `tool` span with name=tool name.
++2. On result: artifact `{"args","ok","data"|"error"}` (JSON-serialize with default=str); end span.
++3. Wrap recording in try/except so tool handler errors still propagate cleanly after span end.
++
++- [ ] **Step 4: Run 鈥?expect PASS**
++
++```powershell
++pytest tests/test_analysis_trace_gateways.py -v --tb=short
++```
++
++- [ ] **Step 5: Commit**
++
++```powershell
++git add src/sigforge/intelligence/llm_client.py src/sigforge/intelligence/tools/registry.py tests/test_analysis_trace_gateways.py
++git commit -m "feat(trace): record LLM and tool I/O via gateway hooks"
++```
++
++---
++
++### Task 4: Wire AnalyzeService + L1 / L2 / L4 / rule calc
++
++**Files:**
++- Modify: `src/sigforge/application/factory.py` (`AnalyzeService.analyze`)
++- Modify: `src/sigforge/layer1_data/hub.py`
++- Modify: `src/sigforge/layer2_forecast/engine.py`
++- Modify: `src/sigforge/layer4_decision/orchestrator.py`
++- Modify: `src/sigforge/layer4_decision/json_agents/rule_engine.py`
++- Test: `tests/test_analysis_trace_analyze_wire.py`
++
++**Interfaces:**
++- `AnalyzeService.analyze` creates store from `settings.observability.analysis_trace` when `enabled`; `start_trace`; `bind_recorder`; `try/finally: finalize + reset`.
++- L1: around `get_snapshot`, start `layer:l1`; when source meta has `degraded`/`fallback_errors`, emit `degrade` child span; put snapshot JSON artifact (OHLCV truncated to last N bars, attrs `bars_kept`).
++- L2: `layer:l2` around `predict`/`forecast`; after `_ensemble`, `calc` span with steps listing each model_id weight + merged return.
++- L4: phase spans `analysts`, `debate`, `risk`, `pm`, `supervisor`; each debate round as `agent` span; agent report JSON artifact (summary fields only if huge).
++- Rule engine: when scoring, if `capture_calc`, append steps like `{"op":"ma_signal","value":...}` via `get_recorder().record_calc_steps` on a short-lived `calc` span (or attach to current agent span). Cap at `max_calc_steps_per_span`.
++
++- [ ] **Step 1: Write failing wire test**
++
++Reuse patterns from `tests/test_analyze_service.py` (fake hub / paper mode). Assert after `analyze`:
++- `store.get_trace(result.trace_id)` exists
++- at least one span kind in `{layer, phase}`
++- EventStore lean replay still works (`bus.replay` includes prior event types)
++
++```python
++@pytest.mark.asyncio
++async def test_analyze_writes_analysis_trace(tmp_path, monkeypatch):
++    # build SigForgeApp with data_root overridden to tmp_path via settings monkeypatch
++    # result = await AnalyzeService(app).analyze("BTC/USDT")
++    # store = AnalysisTraceStore(tmp_path)
++    # assert store.get_trace(result.trace_id) is not None
++    # assert store.list_spans(result.trace_id)
++```
++
++Read `tests/test_analyze_service.py` and mirror its fixture style; force `observability.analysis_trace.data_root` to `str(tmp_path)`.
++
++- [ ] **Step 2: Run 鈥?expect FAIL** (no trace row)
++
++- [ ] **Step 3: Implement wiring**
++
++`AnalyzeService.analyze` skeleton addition after `trace = ...`:
++
++```python
++from sigforge.core.observability.analysis_trace.context import bind_recorder, reset_recorder
++from sigforge.core.observability.analysis_trace.recorder import TraceRecorder, NullRecorder
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++cfg = getattr(self._app.settings, "observability", None)
++at = cfg.analysis_trace if cfg else None
++token = None
++rec: TraceRecorder | NullRecorder = NullRecorder()
++if at and at.enabled:
++    store = AnalysisTraceStore(Path(at.data_root))
++    store.start_trace(trace, symbol=symbol, profile=profile or "")
++    rec = TraceRecorder(
++        store, trace,
++        capture_llm=at.capture.llm_full_text,
++        capture_tool=at.capture.tool_io,
++        capture_calc=at.capture.calc_steps,
++        max_artifact_bytes=at.limits.max_artifact_bytes,
++        max_calc_steps=at.limits.max_calc_steps_per_span,
++    )
++    token = bind_recorder(rec)
++try:
++    # existing analyze body ...
++    decision_summary = {
++        "action": getattr(intent, "action", None) if intent else None,
++        "regime": getattr(state, "get", lambda *_: None)("regime") if state else None,
++    }
++    # build a plain dict from decision/intent safely
++finally:
++    try:
++        rec.finalize(status="ok", decision_summary=decision_summary if "decision_summary" in dir() else {})
++    except Exception:
++        pass
++    if token is not None:
++        reset_recorder(token)
++```
++
++Use real fields available on `AnalyzeResult` / `DecisionState` (read schemas); keep summary small.
++
++L1/L2/L4: use `get_recorder()`; if `start_span` returns `""` (null), skip further work.
++
++- [ ] **Step 4: Run wire + prior gateway/store tests**
++
++```powershell
++pytest tests/test_analysis_trace_analyze_wire.py tests/test_analyze_service.py -v --tb=short
++```
++
++Expected: PASS; existing analyze tests still green.
++
++- [ ] **Step 5: Commit**
++
++```powershell
++git add src/sigforge/application/factory.py src/sigforge/layer1_data/hub.py src/sigforge/layer2_forecast/engine.py src/sigforge/layer4_decision/orchestrator.py src/sigforge/layer4_decision/json_agents/rule_engine.py tests/test_analysis_trace_analyze_wire.py
++git commit -m "feat(trace): wire AnalyzeService and L1-L4 span capture"
++```
++
++---
++
++### Task 5: Export + Replay + GC
++
++**Files:**
++- Create: `src/sigforge/core/observability/analysis_trace/export.py`
++- Create: `src/sigforge/core/observability/analysis_trace/replay.py`
++- Create: `src/sigforge/core/observability/analysis_trace/gc.py`
++- Test: `tests/test_analysis_trace_export_replay_gc.py`
++
++**Interfaces:**
++- `export_trace(store, trace_id, dest: Path) -> Path`  
++  Writes `dest/manifest.json`, `spans.jsonl`, `artifacts/<id>`; if tier=cold, call `hydrate_bundle` first.
++- `replay_trace(store, trace_id) -> list[dict]`  
++  Ordered by `(started_at, span_id)`; each item `{span, artifacts?: [...], artifact_missing?: bool}`; **no network**.
++- `gc_hot_traces(store, *, retention_days, dry_run=False) -> list[str]`  
++  For traces with `ended_at` older than retention and tier=hot: zip bundle of spans + `promote_to_cold` artifacts to `traces/archive/<id>.bundle`; update `storage_tier=cold`, `archive_path`; delete hot artifact files with `hot_only` policy; keep DB row + decision_summary.
++
++Bundle format: zip containing `manifest.json`, `spans.jsonl`, `artifacts/*`.
++
++- [ ] **Step 1: Write failing tests**
++
++```python
++def test_export_replay_roundtrip(tmp_path: Path):
++    # start_trace, spans+artifacts, finalize
++    # out = export_trace(store, "t1", tmp_path / "out")
++    # assert (out / "manifest.json").exists()
++    # events = replay_trace(store, "t1")
++    # assert events[0]["span"]["name"] ...
++
++def test_gc_moves_to_cold_and_replay_hydrates(tmp_path: Path, monkeypatch):
++    # create old ended_at via direct SQL or store helper
++    # gc_hot_traces(store, retention_days=0)
++    # assert get_trace.storage_tier == "cold"
++    # assert archive exists
++    # events = replay_trace(store, "t1")  # must hydrate
++    # assert events
++```
++
++- [ ] **Step 2: Run 鈥?expect FAIL**
++
++- [ ] **Step 3: Implement export/replay/gc**
++
++`hydrate_bundle(store, trace_id)`: if hot files missing and `archive_path` set, extract artifacts needed for replay into a temp or restore under `traces/<id>/` for read; prefer read-from-zip without permanently restoring when possible (`ZipFile.open`).
++
++For missing `hot_only` artifacts after GC: replay item includes `"artifact_missing": True`.
++
++- [ ] **Step 4: Run 鈥?expect PASS**
++
++```powershell
++pytest tests/test_analysis_trace_export_replay_gc.py -v --tb=short
++```
++
++- [ ] **Step 5: Commit**
++
++```powershell
++git add src/sigforge/core/observability/analysis_trace/export.py src/sigforge/core/observability/analysis_trace/replay.py src/sigforge/core/observability/analysis_trace/gc.py tests/test_analysis_trace_export_replay_gc.py
++git commit -m "feat(trace): add export, state-frozen replay, and hot/cold GC"
++```
++
++---
++
++### Task 6: CLI + docs + regression
++
++**Files:**
++- Create: `src/sigforge/cli/trace_cmd.py`
++- Modify: `src/sigforge/cli/main.py`
++- Modify: `docs/cli-command-manual.md`
++- Modify: `docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md` (status: 璁″垝宸插氨缁?/ 瀹炵幇涓?
++- Test: `tests/test_analysis_trace_cli.py`
++
++**Interfaces:**
++- Commands under `sig-forge trace`:
++  - `list [--symbol S] [--tier hot|cold] [--json]`
++  - `show <trace_id> [--full] [--layer NAME] [--json]`
++  - `export <trace_id> [-o PATH]`
++  - `replay <trace_id> [--format json|md]`
++  - `gc [--dry-run]`
++- Resolve store via `load_sigforge_settings().observability.analysis_trace.data_root`.
++
++- [ ] **Step 1: Write CLI tests** using `main(["trace", "list", "--json"])` pattern from other CLI tests (search `tests/test_cli` or `tools` tests). Seed a store under tmp_path and monkeypatch settings `data_root`.
++
++- [ ] **Step 2: Run 鈥?expect FAIL**
++
++- [ ] **Step 3: Implement `trace_cmd.py` and register in `main.py`**
++
++Mirror `cli/tools.py` structure (`register_parsers` / `dispatch`).
++
++`show` default: print indented span tree (kind/name/status/duration); `--full` prints artifact previews (truncate to 500 chars).
++
++`replay --format md`: human timeline; `json`: list from `replay_trace`.
++
++Document in `docs/cli-command-manual.md` a short section clarifying:
++- `trace replay` = Analysis Trace state-frozen
++- `GET /trace/{id}/replay` / event store = lean milestones
++- `replay-backtest` = historical OHLCV recompute
++
++- [ ] **Step 4: Full regression slice**
++
++```powershell
++pytest tests/test_analysis_trace_*.py tests/test_analyze_service.py tests/test_foundation_integration.py tests/test_report_tool_trace.py -v --tb=short
++```
++
++Expected: all PASS.
++
++- [ ] **Step 5: Commit**
++
++```powershell
++git add src/sigforge/cli/trace_cmd.py src/sigforge/cli/main.py docs/cli-command-manual.md docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md tests/test_analysis_trace_cli.py
++git commit -m "feat(trace): add CLI list/show/export/replay/gc and docs"
++```
++
++---
++
++## Spec coverage checklist
++
++| Spec requirement | Task |
++|------------------|------|
++| Dual-store boundary; no fat EventStore payloads | 1, 3, 4 (Global Constraints) |
++| Models Span/Artifact/Trace + hot paths | 1 |
++| TraceContext + Recorder + NullRecorder | 2 |
++| Settings + yaml | 2 |
++| ChatClient / ToolRegistry capture | 3 |
++| L1 degrade + snapshot; L2/L4 phases; calc | 4 |
++| AnalyzeService bind/finalize; analyze not fail on trace errors | 2, 4 |
++| export / replay state-frozen | 5 |
++| hot/cold GC | 5 |
++| CLI first entry | 6 |
++| EventStore `/trace/{id}/replay` unchanged | 4, 6 regression |
++| UI / what-if / OTel / Planning / neural internals | Explicitly out of scope |
++
++## Placeholder / consistency self-review
++
++- No TBD steps; store path fixed to `{data_root}/analysis_traces.db` with `data_root` default `data`.
++- Method names aligned across tasks: `start_span` / `end_span` / `put_json_artifact` / `finalize` / `export_trace` / `replay_trace` / `gc_hot_traces`.
++- `SpanKind` values match the spec table.
++
++---
+diff --git a/docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md b/docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md
+index 7abfcb6..7594834 100644
+--- a/docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md
++++ b/docs/superpowers/specs/2026-07-16-full-analysis-trace-design.md
+@@ -1,9 +1,9 @@
+ # Full Analysis Trace 璁捐锛圫tate-frozen 鐮旂┒澶嶇幇锛? 
+ **鏃ユ湡:** 2026-07-16  
+-**鐘舵€?** 寰呭疄鐜? 
++**鐘舵€?** 璁″垝宸插氨缁?/ 瀹炵幇涓紙瑙?`docs/superpowers/plans/2026-07-16-full-analysis-trace.md`锛? 
+ **鐢ㄦ埛纭:** 鏂规 2锛堝弻灞傛ā鍨嬶級锛涗紭鍏堢骇 D>A>C锛汻eplay=B锛涘瓨鍌?C锛涘叆鍙?CLI>UI锛涙暟鍊艰繃绋?A+B  
+ **鍓嶇疆:** 鐜版湁 `EventBus` + `SQLiteEventStore` + `GET /trace/{id}/replay`锛沗ChatClient` / `ToolRegistry`锛汱1鈥揕4 缂栨帓  
+ **闈炵洰鏍?** UI MVP銆亀hat-if 閲嶈窇銆丱Tel銆佺缁忕綉缁滃唴閮ㄩ€愭鐘舵€併€佺嫭绔?Planning 瀛愮郴缁熴€佽儢 payload 鍐欏叆 EventStore
+ 
+ ---
+@@ -237,6 +237,7 @@ observability:
+ | 椤?| 纭 |
+ |----|------|
+ | 鏂规 2 鍙屽眰妯″瀷 | 2026-07-16 |
+ | 浼樺厛绾?D>A>C锛汻eplay B锛涘瓨鍌?C锛汣LI>UI锛涙暟鍊?C | 2026-07-16 |
+ | 璁捐 搂1鈥撀? | 2026-07-16 |
+-| 鏈枃 spec | 寰呯敤鎴峰闃呮枃浠跺悗杩涘叆 implementation plan |
++| 鏈枃 spec | 2026-07-16 鐢ㄦ埛纭 |
++| Implementation plan | 2026-07-16 宸插啓鍏?|
+diff --git a/src/sigforge/application/factory.py b/src/sigforge/application/factory.py
+index 24f2ccb..43cb444 100644
+--- a/src/sigforge/application/factory.py
++++ b/src/sigforge/application/factory.py
+@@ -762,211 +762,260 @@ class AnalyzeService:
+             if progress is not None:
+                 progress(msg)
+ 
+         trace = trace_id or new_trace_id()
+         from sigforge.application.live_credible import LIVE_CREDIBLE_PROFILE, require_live_preflight
++        from sigforge.core.observability.analysis_trace.context import bind_recorder, reset_recorder
++        from sigforge.core.observability.analysis_trace.recorder import NullRecorder, TraceRecorder
++        from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
+ 
+         # live-preflight is a live/testnet readiness gate (API keys, layer_health).
+         # Paper / static harness disables layer_health and often has no LLM key 鈥?skip there.
+         if profile == LIVE_CREDIBLE_PROFILE and self._app.mode != "paper":
+             require_live_preflight(self._app, symbol, profile=profile)
+-        from sigforge.application.decision_pipeline import (
+-            prepare_snapshot,
+-            run_alpha_gate,
+-            run_council,
+-            run_forecast,
+-            run_research,
+-            run_scenario,
+-        )
+ 
+-        snapshot, horizon, runtime_ctx = await prepare_snapshot(
+-            self._app,
+-            symbol,
+-            timeframe=timeframe,
+-            profile=profile,
+-            trace_id=trace,
+-            progress=progress,
+-            horizon=horizon,
+-            data_gate_path=data_gate_path,
+-        )
+-        runtime = runtime_ctx.flags
+-        lh_cfg = runtime_ctx.lh_cfg
+-        layer_checks = runtime_ctx.layer_checks
+-
+-        forecast, regime_hint = await run_forecast(
+-            self._app,
+-            symbol,
+-            snapshot,
+-            horizon=horizon,
+-            trace_id=trace,
+-            profile=profile,
+-            runtime=runtime,
+-            lh_cfg=lh_cfg,
+-            layer_checks=layer_checks,
+-            progress=progress,
+-        )
+-
+-        scenario = await run_scenario(
+-            self._app,
+-            symbol,
+-            snapshot,
+-            profile=profile,
+-            lh_cfg=lh_cfg,
+-            layer_checks=layer_checks,
+-            progress=progress,
+-        )
++        cfg = getattr(self._app.settings, "observability", None) if self._app.settings else None
++        at = cfg.analysis_trace if cfg else None
++        token = None
++        rec: TraceRecorder | NullRecorder = NullRecorder()
++        if at and at.enabled:
++            try:
++                store = AnalysisTraceStore(Path(at.data_root))
++                store.start_trace(trace, symbol=symbol, profile=profile or "")
++                rec = TraceRecorder(
++                    store,
++                    trace,
++                    capture_llm=at.capture.llm_full_text,
++                    capture_tool=at.capture.tool_io,
++                    capture_calc=at.capture.calc_steps,
++                    max_artifact_bytes=at.limits.max_artifact_bytes,
++                    max_calc_steps=at.limits.max_calc_steps_per_span,
++                )
++                token = bind_recorder(rec)
++            except Exception:
++                logger.exception("analysis trace bind failed trace=%s", trace)
++                rec = NullRecorder()
++                token = None
++
++        decision_summary: dict = {}
++        finalize_status = "ok"
++        try:
++            from sigforge.application.decision_pipeline import (
++                prepare_snapshot,
++                run_alpha_gate,
++                run_council,
++                run_forecast,
++                run_research,
++                run_scenario,
++            )
+ 
+-        research = await run_research(
+-            self._app,
+-            symbol,
+-            snapshot,
+-            trace_id=trace,
+-            lh_cfg=lh_cfg,
+-            layer_checks=layer_checks,
+-            progress=progress,
+-        )
++            snapshot, horizon, runtime_ctx = await prepare_snapshot(
++                self._app,
++                symbol,
++                timeframe=timeframe,
++                profile=profile,
++                trace_id=trace,
++                progress=progress,
++                horizon=horizon,
++                data_gate_path=data_gate_path,
++            )
++            runtime = runtime_ctx.flags
++            lh_cfg = runtime_ctx.lh_cfg
++            layer_checks = runtime_ctx.layer_checks
+ 
+-        state, intent = await run_council(
+-            self._app,
+-            symbol,
+-            snapshot,
+-            forecast,
+-            research,
+-            scenario,
+-            trace_id=trace,
+-            has_position=has_position,
+-            position_side=position_side,
+-            publish=True,
+-            publish_intent=self._app.intent_handler is None,
+-            runtime=runtime,
+-            progress=progress,
+-        )
+-        decision = state.get("decision")
++            forecast, regime_hint = await run_forecast(
++                self._app,
++                symbol,
++                snapshot,
++                horizon=horizon,
++                trace_id=trace,
++                profile=profile,
++                runtime=runtime,
++                lh_cfg=lh_cfg,
++                layer_checks=layer_checks,
++                progress=progress,
++            )
+ 
+-        data_gate_meta = snapshot.metadata.get("data_gate")
+-        if intent is not None and data_gate_meta:
+-            from sigforge.application.data_gate import OpenDataVerdict, apply_verdict_to_intent
++            scenario = await run_scenario(
++                self._app,
++                symbol,
++                snapshot,
++                profile=profile,
++                lh_cfg=lh_cfg,
++                layer_checks=layer_checks,
++                progress=progress,
++            )
+ 
+-            intent = apply_verdict_to_intent(
+-                intent,
+-                OpenDataVerdict.model_validate(data_gate_meta),
++            research = await run_research(
++                self._app,
++                symbol,
++                snapshot,
++                trace_id=trace,
++                lh_cfg=lh_cfg,
++                layer_checks=layer_checks,
++                progress=progress,
+             )
+ 
+-        if intent is not None and self._app.intent_handler is not None:
+-            gate_result = run_alpha_gate(
++            state, intent = await run_council(
+                 self._app,
+                 symbol,
++                snapshot,
+                 forecast,
+-                state,
+-                profile=profile,
++                research,
++                scenario,
++                trace_id=trace,
++                has_position=has_position,
++                position_side=position_side,
++                publish=True,
++                publish_intent=self._app.intent_handler is None,
++                runtime=runtime,
++                progress=progress,
+             )
+-            if gate_result.allowed:
+-                if self._app.pipeline is not None:
+-                    self._app.pipeline.expected_edge_bps = gate_result.expected_edge_bps
+-                block_key, block_reason = await self._publish_trade_intent(
+-                    trace,
++            decision = state.get("decision")
++
++            data_gate_meta = snapshot.metadata.get("data_gate")
++            if intent is not None and data_gate_meta:
++                from sigforge.application.data_gate import OpenDataVerdict, apply_verdict_to_intent
++
++                intent = apply_verdict_to_intent(
+                     intent,
+-                    data_gate=data_gate_meta,
++                    OpenDataVerdict.model_validate(data_gate_meta),
+                 )
+-                if block_reason and block_key:
+-                    state[block_key] = block_reason
+-            elif self._app.evaluation_ledger is not None:
++
++            if intent is not None and self._app.intent_handler is not None:
++                gate_result = run_alpha_gate(
++                    self._app,
++                    symbol,
++                    forecast,
++                    state,
++                    profile=profile,
++                )
++                if gate_result.allowed:
++                    if self._app.pipeline is not None:
++                        self._app.pipeline.expected_edge_bps = gate_result.expected_edge_bps
++                    block_key, block_reason = await self._publish_trade_intent(
++                        trace,
++                        intent,
++                        data_gate=data_gate_meta,
++                    )
++                    if block_reason and block_key:
++                        state[block_key] = block_reason
++                elif self._app.evaluation_ledger is not None:
++                    regime = state.get("regime", regime_hint)
++                    self._app.evaluation_ledger.append(
++                        trace_id=trace,
++                        symbol=symbol,
++                        kind="signal_alpha",
++                        regime=regime,
++                        payload={
++                            "status": "rejected",
++                            "reason": gate_result.reason,
++                            "expected_edge_bps": gate_result.expected_edge_bps,
++                        },
++                    )
++
++            layer_health_report = None
++            if lh_cfg and lh_cfg.enabled:
++                from sigforge.application.layer_health import (
++                    check_l6_memory_recall,
++                    require_healthy,
++                )
++
++                reasoning = state.get("reasoning_chain") or []
++                layer_checks.append(check_l6_memory_recall(reasoning, lh_cfg))
++                layer_health_report = require_healthy(layer_checks, lh_cfg)
++                snapshot.metadata["layer_health"] = layer_health_report.model_dump(mode="json")
++
++            _step("鐢熸垚鎶ュ憡 鈥?)
++            report = ReportBuilder.build(trace_id=trace, state=state, intent=intent)
++            _step("鍒嗘瀽瀹屾垚")
++            if self._app.signal_store and snapshot.ohlcv:
++                votes = {
++                    r.agent_id: {"bias": r.bias, "confidence": r.confidence}
++                    for r in state.get("analyst_reports") or []
++                }
++                self._app.signal_store.record(
++                    trace_id=trace,
++                    symbol=symbol,
++                    regime=state.get("regime", ""),
++                    bias=report.core_conclusion.bias,
++                    confidence=report.core_conclusion.confidence,
++                    price_at_signal=snapshot.ohlcv[-1].close,
++                    agent_votes=votes,
++                    horizon_bars=horizon,
++                )
++            if self._app.forecast_store and snapshot.ohlcv:
++                self._app.forecast_store.record(
++                    trace_id=trace,
++                    symbol=symbol,
++                    horizon=forecast.horizon,
++                    trend=forecast.trend,
++                    forecast_return=forecast.forecast_return,
++                    confidence=forecast.confidence,
++                    price_at_forecast=snapshot.ohlcv[-1].close,
++                    direction_prob=forecast.direction_prob,
++                    models_used=forecast.model_health,
++                )
++            if self._app.evaluation_ledger:
+                 regime = state.get("regime", regime_hint)
+                 self._app.evaluation_ledger.append(
+                     trace_id=trace,
+                     symbol=symbol,
+-                    kind="signal_alpha",
++                    kind="forecast",
+                     regime=regime,
+                     payload={
+-                        "status": "rejected",
+-                        "reason": gate_result.reason,
+-                        "expected_edge_bps": gate_result.expected_edge_bps,
++                        "trend": forecast.trend,
++                        "forecast_return": forecast.forecast_return,
++                        "direction_prob": forecast.direction_prob,
++                        "models": forecast.model_health,
++                    },
++                )
++                self._app.evaluation_ledger.append(
++                    trace_id=trace,
++                    symbol=symbol,
++                    kind="signal",
++                    regime=regime,
++                    payload={
++                        "bias": report.core_conclusion.bias,
++                        "confidence": report.core_conclusion.confidence,
+                     },
+                 )
+ 
+-        layer_health_report = None
+-        if lh_cfg and lh_cfg.enabled:
+-            from sigforge.application.layer_health import (
+-                build_report,
+-                check_l6_memory_recall,
+-                require_healthy,
+-            )
+-
++            events = await self._app.bus.replay(trace)
++            decision = state.get("decision")
+             reasoning = state.get("reasoning_chain") or []
+-            layer_checks.append(check_l6_memory_recall(reasoning, lh_cfg))
+-            layer_health_report = require_healthy(layer_checks, lh_cfg)
+-            snapshot.metadata["layer_health"] = layer_health_report.model_dump(mode="json")
+-
+-        _step("鐢熸垚鎶ュ憡 鈥?)
+-        report = ReportBuilder.build(trace_id=trace, state=state, intent=intent)
+-        _step("鍒嗘瀽瀹屾垚")
+-        if self._app.signal_store and snapshot.ohlcv:
+-            votes = {
+-                r.agent_id: {"bias": r.bias, "confidence": r.confidence}
+-                for r in state.get("analyst_reports") or []
++
++            intent_type = None
++            if intent is not None:
++                raw_type = getattr(intent, "intent_type", None)
++                intent_type = getattr(raw_type, "value", raw_type)
++            decision_summary = {
++                "action": getattr(decision, "action", None) if decision else None,
++                "regime": state.get("regime"),
++                "intent_type": intent_type,
+             }
+-            self._app.signal_store.record(
++
++            return AnalyzeResult(
+                 trace_id=trace,
+                 symbol=symbol,
++                snapshot=snapshot,
++                forecast=forecast,
++                research=research,
++                decision=decision,
++                intent=intent,
+                 regime=state.get("regime", ""),
+-                bias=report.core_conclusion.bias,
+-                confidence=report.core_conclusion.confidence,
+-                price_at_signal=snapshot.ohlcv[-1].close,
+-                agent_votes=votes,
+-                horizon_bars=horizon,
+-            )
+-        if self._app.forecast_store and snapshot.ohlcv:
+-            self._app.forecast_store.record(
+-                trace_id=trace,
+-                symbol=symbol,
+-                horizon=forecast.horizon,
+-                trend=forecast.trend,
+-                forecast_return=forecast.forecast_return,
+-                confidence=forecast.confidence,
+-                price_at_forecast=snapshot.ohlcv[-1].close,
+-                direction_prob=forecast.direction_prob,
+-                models_used=forecast.model_health,
+-            )
+-        if self._app.evaluation_ledger:
+-            regime = state.get("regime", regime_hint)
+-            self._app.evaluation_ledger.append(
+-                trace_id=trace,
+-                symbol=symbol,
+-                kind="forecast",
+-                regime=regime,
+-                payload={
+-                    "trend": forecast.trend,
+-                    "forecast_return": forecast.forecast_return,
+-                    "direction_prob": forecast.direction_prob,
+-                    "models": forecast.model_health,
+-                },
+-            )
+-            self._app.evaluation_ledger.append(
+-                trace_id=trace,
+-                symbol=symbol,
+-                kind="signal",
+-                regime=regime,
+-                payload={
+-                    "bias": report.core_conclusion.bias,
+-                    "confidence": report.core_conclusion.confidence,
+-                },
++                reasoning_steps=len(reasoning),
++                event_count=len(events),
++                report=report,
++                state=state,
++                layer_health=layer_health_report,
+             )
+-
+-        events = await self._app.bus.replay(trace)
+-        decision = state.get("decision")
+-        reasoning = state.get("reasoning_chain") or []
+-
+-        return AnalyzeResult(
+-            trace_id=trace,
+-            symbol=symbol,
+-            snapshot=snapshot,
+-            forecast=forecast,
+-            research=research,
+-            decision=decision,
+-            intent=intent,
+-            regime=state.get("regime", ""),
+-            reasoning_steps=len(reasoning),
+-            event_count=len(events),
+-            report=report,
+-            state=state,
+-            layer_health=layer_health_report,
+-        )
++        except Exception:
++            finalize_status = "error"
++            raise
++        finally:
++            try:
++                rec.finalize(status=finalize_status, decision_summary=decision_summary)
++            except Exception:
++                pass
++            if token is not None:
++                reset_recorder(token)
+diff --git a/src/sigforge/cli/main.py b/src/sigforge/cli/main.py
+index ee1667e..a8752e4 100644
+--- a/src/sigforge/cli/main.py
++++ b/src/sigforge/cli/main.py
+@@ -3,11 +3,24 @@ from __future__ import annotations
+ import argparse
+ import sys
+ 
+ from sigforge.core.config.bootstrap import bootstrap_env
+ 
+-from sigforge.cli import admin, agent_cmd, analysis, factor, forecast, paper, scan, tools, trade, universe, workflow
++from sigforge.cli import (
++    admin,
++    agent_cmd,
++    analysis,
++    factor,
++    forecast,
++    paper,
++    scan,
++    tools,
++    trace_cmd,
++    trade,
++    universe,
++    workflow,
++)
+ 
+ # Backward-compatible re-exports for tests and extensions
+ register_admin_parsers = admin.register_admin_parsers
+ dispatch_admin = admin.dispatch_admin
+ _register_admin_parsers = register_admin_parsers
+@@ -33,10 +46,11 @@ def main(argv: list[str] | None = None) -> int:
+     universe.register_parsers(sub)
+     workflow.register_parsers(sub)
+     paper.register_parsers(sub)
+     tools.register_parsers(sub)
+     agent_cmd.register_parsers(sub)
++    trace_cmd.register_parsers(sub)
+ 
+     admin_group = sub.add_parser("admin", help="杩愮淮锛歜acktest / outcomes / forecast-eval / leaderboard / doctor")
+     admin_sub = admin_group.add_subparsers(dest="admin_command", required=True)
+     register_admin_parsers(admin_sub)
+ 
+@@ -57,10 +71,11 @@ def main(argv: list[str] | None = None) -> int:
+         universe,
+         workflow,
+         paper,
+         tools,
+         agent_cmd,
++        trace_cmd,
+         admin,
+     ):
+         dispatch = getattr(module, "dispatch_legacy", module.dispatch)
+         code = dispatch(args.command, args)
+         if code is not None:
+diff --git a/src/sigforge/cli/trace_cmd.py b/src/sigforge/cli/trace_cmd.py
+new file mode 100644
+index 0000000..ebc7065
+--- /dev/null
++++ b/src/sigforge/cli/trace_cmd.py
+@@ -0,0 +1,324 @@
++"""CLI for Analysis Trace: list / show / export / replay / gc."""
++
++from __future__ import annotations
++
++import argparse
++import json
++from datetime import datetime
++from pathlib import Path
++from typing import Any
++
++from sigforge.core.config.settings import load_sigforge_settings
++from sigforge.core.observability.analysis_trace.export import export_trace, read_artifact_bytes
++from sigforge.core.observability.analysis_trace.gc import gc_hot_traces
++from sigforge.core.observability.analysis_trace.models import AnalysisTraceRecord, SpanRecord
++from sigforge.core.observability.analysis_trace.replay import replay_trace
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++_PREVIEW_CHARS = 500
++
++
++def _store() -> AnalysisTraceStore:
++    settings = load_sigforge_settings()
++    root = Path(settings.observability.analysis_trace.data_root)
++    return AnalysisTraceStore(root)
++
++
++def _trace_to_dict(tr: AnalysisTraceRecord) -> dict[str, Any]:
++    return tr.model_dump(mode="json")
++
++
++def _parse_ts(value: str | None) -> datetime | None:
++    if not value:
++        return None
++    try:
++        dt = datetime.fromisoformat(value)
++    except ValueError:
++        return None
++    return dt
++
++
++def _duration_ms(span: SpanRecord) -> float | None:
++    start = _parse_ts(span.started_at)
++    end = _parse_ts(span.ended_at)
++    if start is None or end is None:
++        return None
++    return (end - start).total_seconds() * 1000.0
++
++
++def _build_children(spans: list[SpanRecord]) -> dict[str | None, list[SpanRecord]]:
++    children: dict[str | None, list[SpanRecord]] = {}
++    for span in spans:
++        children.setdefault(span.parent_span_id, []).append(span)
++    return children
++
++
++def _filter_layer_spans(spans: list[SpanRecord], layer: str) -> list[SpanRecord]:
++    """Keep matching layer span and its descendants (by parent_span_id)."""
++    roots = {s.span_id for s in spans if s.name == layer}
++    if not roots:
++        return []
++
++    keep: set[str] = set(roots)
++    changed = True
++    while changed:
++        changed = False
++        for span in spans:
++            if span.span_id in keep:
++                continue
++            if span.parent_span_id in keep:
++                keep.add(span.span_id)
++                changed = True
++    return [s for s in spans if s.span_id in keep]
++
++
++def _print_one_span(
++    span: SpanRecord,
++    depth: int,
++    *,
++    full: bool,
++    store: AnalysisTraceStore | None,
++    archive_path: str | None,
++) -> None:
++    dur = _duration_ms(span)
++    dur_s = f"{dur:.0f}ms" if dur is not None else "-"
++    indent = "  " * depth
++    print(f"{indent}{span.kind}/{span.name}  status={span.status}  duration={dur_s}")
++    if full and store is not None:
++        for artifact_id in span.artifact_refs:
++            data = read_artifact_bytes(
++                store,
++                artifact_id,
++                archive_path=archive_path,
++            )
++            if data is None:
++                print(f"{indent}  artifact:{artifact_id}  <missing>")
++                continue
++            preview = data.decode("utf-8", errors="replace")[:_PREVIEW_CHARS]
++            print(f"{indent}  artifact:{artifact_id}")
++            print(f"{indent}    {preview}")
++
++
++def _print_span_tree(
++    spans: list[SpanRecord],
++    *,
++    full: bool = False,
++    store: AnalysisTraceStore | None = None,
++    archive_path: str | None = None,
++) -> None:
++    children = _build_children(spans)
++    known_ids = {s.span_id for s in spans}
++
++    def walk(parent_id: str | None, depth: int) -> None:
++        for span in children.get(parent_id, []):
++            _print_one_span(
++                span,
++                depth,
++                full=full,
++                store=store,
++                archive_path=archive_path,
++            )
++            walk(span.span_id, depth + 1)
++
++    walk(None, 0)
++    # Filtered subtrees may start at a non-null parent that is outside the set
++    for span in spans:
++        if span.parent_span_id is None:
++            continue
++        if span.parent_span_id in known_ids:
++            continue
++        _print_one_span(
++            span,
++            0,
++            full=full,
++            store=store,
++            archive_path=archive_path,
++        )
++        walk(span.span_id, 1)
++
++
++def cmd_list(args: argparse.Namespace) -> int:
++    store = _store()
++    traces = store.list_traces(symbol=args.symbol, tier=args.tier)
++    rows = [_trace_to_dict(t) for t in traces]
++    if args.json:
++        print(json.dumps({"traces": rows, "count": len(rows)}, ensure_ascii=False, indent=2))
++        return 0
++    if not rows:
++        print("(no traces)")
++        return 0
++    for row in rows:
++        print(
++            f"{row['trace_id']}\t{row['symbol']}\t{row['status']}\t"
++            f"{row['storage_tier']}\t{row.get('started_at') or '-'}"
++        )
++    return 0
++
++
++def cmd_show(args: argparse.Namespace) -> int:
++    store = _store()
++    tr = store.get_trace(args.trace_id)
++    if tr is None:
++        print(f"error: trace not found: {args.trace_id}", flush=True)
++        return 1
++    spans = store.list_spans(args.trace_id)
++    if args.layer:
++        spans = _filter_layer_spans(spans, args.layer)
++
++    if args.json:
++        payload = {
++            "trace": _trace_to_dict(tr),
++            "spans": [s.model_dump(mode="json") for s in spans],
++        }
++        print(json.dumps(payload, ensure_ascii=False, indent=2))
++        return 0
++
++    print(
++        f"trace_id={tr.trace_id}  symbol={tr.symbol}  status={tr.status}  "
++        f"tier={tr.storage_tier}"
++    )
++    if tr.decision_summary:
++        print(f"decision_summary={json.dumps(tr.decision_summary, ensure_ascii=False)}")
++    _print_span_tree(
++        spans,
++        full=bool(args.full),
++        store=store if args.full else None,
++        archive_path=tr.archive_path,
++    )
++    return 0
++
++
++def cmd_export(args: argparse.Namespace) -> int:
++    store = _store()
++    dest = Path(args.output) if args.output else Path(f"trace-export-{args.trace_id}")
++    try:
++        out = export_trace(store, args.trace_id, dest)
++    except KeyError as exc:
++        print(f"error: {exc}", flush=True)
++        return 1
++    print(str(out))
++    return 0
++
++
++def _replay_md(events: list[dict[str, Any]]) -> str:
++    lines = ["# Analysis Trace Replay", ""]
++    for i, item in enumerate(events, start=1):
++        span = item.get("span") or {}
++        kind = span.get("kind", "?")
++        name = span.get("name", "?")
++        status = span.get("status", "?")
++        started = span.get("started_at", "-")
++        lines.append(f"{i}. `{kind}/{name}` status={status} started={started}")
++        if item.get("artifact_missing"):
++            lines.append("   - artifact_missing=true")
++        arts = item.get("artifacts") or []
++        if arts:
++            lines.append(f"   - artifacts={len(arts)}")
++    return "\n".join(lines) + "\n"
++
++
++def cmd_replay(args: argparse.Namespace) -> int:
++    store = _store()
++    try:
++        events = replay_trace(store, args.trace_id)
++    except KeyError as exc:
++        print(f"error: {exc}", flush=True)
++        return 1
++
++    fmt = args.format or "json"
++    if fmt == "md":
++        print(_replay_md(events), end="")
++        return 0
++
++    # JSON: bytes are not serializable 鈥?encode as utf-8 preview / base64-ish text
++    serializable: list[dict[str, Any]] = []
++    for item in events:
++        row: dict[str, Any] = {"span": item["span"]}
++        if "artifact_missing" in item:
++            row["artifact_missing"] = item["artifact_missing"]
++        arts = []
++        for art in item.get("artifacts") or []:
++            entry = {k: v for k, v in art.items() if k != "data"}
++            data = art.get("data")
++            if isinstance(data, (bytes, bytearray)):
++                entry["data_preview"] = bytes(data).decode("utf-8", errors="replace")[
++                    :_PREVIEW_CHARS
++                ]
++                entry["size"] = entry.get("size", len(data))
++            arts.append(entry)
++        if arts:
++            row["artifacts"] = arts
++        serializable.append(row)
++    print(json.dumps(serializable, ensure_ascii=False, indent=2))
++    return 0
++
++
++def cmd_gc(args: argparse.Namespace) -> int:
++    settings = load_sigforge_settings()
++    store = AnalysisTraceStore(Path(settings.observability.analysis_trace.data_root))
++    retention = settings.observability.analysis_trace.hot_retention_days
++    dry_run = bool(args.dry_run)
++    result = gc_hot_traces(store, retention_days=retention, dry_run=dry_run)
++    if dry_run:
++        print(f"dry-run candidates ({len(result)}): {', '.join(result) if result else '(none)'}")
++    else:
++        print(f"gced ({len(result)}): {', '.join(result) if result else '(none)'}")
++    return 0
++
++
++def register_parsers(sub: argparse._SubParsersAction) -> None:
++    trace = sub.add_parser("trace", help="Analysis Trace (state-frozen research replay)")
++    trace_sub = trace.add_subparsers(dest="trace_command", required=True)
++
++    lst = trace_sub.add_parser("list", help="List analysis traces")
++    lst.add_argument("--symbol", help="Filter by symbol")
++    lst.add_argument("--tier", choices=("hot", "cold"), help="Filter by storage tier")
++    lst.add_argument("--json", action="store_true", help="Emit JSON")
++
++    show = trace_sub.add_parser("show", help="Show span tree for a trace")
++    show.add_argument("trace_id", help="Trace id")
++    show.add_argument("--full", action="store_true", help="Include artifact previews")
++    show.add_argument("--layer", help="Filter to a layer span name and its children")
++    show.add_argument("--json", action="store_true", help="Emit JSON")
++
++    export_p = trace_sub.add_parser("export", help="Export a self-contained trace package")
++    export_p.add_argument("trace_id", help="Trace id")
++    export_p.add_argument(
++        "-o",
++        "--output",
++        dest="output",
++        help="Destination directory (default: trace-export-<id>)",
++    )
++
++    replay = trace_sub.add_parser("replay", help="State-frozen replay (no network/LLM)")
++    replay.add_argument("trace_id", help="Trace id")
++    replay.add_argument(
++        "--format",
++        choices=("json", "md"),
++        default="json",
++        help="Output format (default: json)",
++    )
++
++    gc = trace_sub.add_parser("gc", help="Archive expired hot traces to cold bundles")
++    gc.add_argument(
++        "--dry-run",
++        action="store_true",
++        help="List candidates without mutating storage",
++    )
++
++
++def dispatch(command: str, args: argparse.Namespace) -> int | None:
++    if command != "trace":
++        return None
++    cmd = args.trace_command
++    if cmd == "list":
++        return cmd_list(args)
++    if cmd == "show":
++        return cmd_show(args)
++    if cmd == "export":
++        return cmd_export(args)
++    if cmd == "replay":
++        return cmd_replay(args)
++    if cmd == "gc":
++        return cmd_gc(args)
++    return 1
+diff --git a/src/sigforge/core/config/settings.py b/src/sigforge/core/config/settings.py
+index 70fa8fe..b8847ce 100644
+--- a/src/sigforge/core/config/settings.py
++++ b/src/sigforge/core/config/settings.py
+@@ -591,10 +591,33 @@ class VolumePingSettings(BaseModel):
+     ping_net_btc_threshold: float = Field(default=10.0, ge=0.1, le=1000.0)
+     min_pings_yellow: int = Field(default=3, ge=1, le=60)
+     min_pings_red: int = Field(default=5, ge=1, le=60)
+ 
+ 
++class AnalysisTraceCaptureSettings(BaseModel):
++    llm_full_text: bool = True
++    tool_io: bool = True
++    calc_steps: bool = True
++
++
++class AnalysisTraceLimitsSettings(BaseModel):
++    max_artifact_bytes: int = Field(default=2_000_000, ge=1024)
++    max_calc_steps_per_span: int = Field(default=200, ge=1)
++
++
++class AnalysisTraceSettings(BaseModel):
++    enabled: bool = True
++    hot_retention_days: int = Field(default=14, ge=1)
++    data_root: str = "data"
++    capture: AnalysisTraceCaptureSettings = Field(default_factory=AnalysisTraceCaptureSettings)
++    limits: AnalysisTraceLimitsSettings = Field(default_factory=AnalysisTraceLimitsSettings)
++
++
++class ObservabilitySettings(BaseModel):
++    analysis_trace: AnalysisTraceSettings = Field(default_factory=AnalysisTraceSettings)
++
++
+ class FactorLabSettings(BaseModel):
+     db_path: str = "factor_panel.db"
+     default_timeframe: str = "1h"
+     ohlcv_bars: int = Field(default=120, ge=30, le=500)
+     forward_horizons: list[str] = Field(default_factory=lambda: ["4h", "1d"])
+@@ -647,10 +670,11 @@ class SigForgeSettings(BaseModel):
+     ask: AskSettings = Field(default_factory=AskSettings)
+     workflow: WorkflowSettings = Field(default_factory=WorkflowSettings)
+     news_search: NewsSearchSettings = Field(default_factory=NewsSearchSettings)
+     llm: LLMSettings = Field(default_factory=LLMSettings)
+     social: SocialSettings = Field(default_factory=SocialSettings)
++    observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
+ 
+ 
+ class EnvSettings(BaseSettings):
+     model_config = SettingsConfigDict(
+         env_file=".env",
+diff --git a/src/sigforge/core/observability/analysis_trace/__init__.py b/src/sigforge/core/observability/analysis_trace/__init__.py
+new file mode 100644
+index 0000000..bcde262
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/__init__.py
+@@ -0,0 +1,17 @@
++from sigforge.core.observability.analysis_trace.models import (
++    AnalysisTraceRecord,
++    ArtifactRecord,
++    SpanKind,
++    SpanRecord,
++    TierPolicy,
++)
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++__all__ = [
++    "AnalysisTraceRecord",
++    "AnalysisTraceStore",
++    "ArtifactRecord",
++    "SpanKind",
++    "SpanRecord",
++    "TierPolicy",
++]
+diff --git a/src/sigforge/core/observability/analysis_trace/context.py b/src/sigforge/core/observability/analysis_trace/context.py
+new file mode 100644
+index 0000000..52dc330
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/context.py
+@@ -0,0 +1,22 @@
++from __future__ import annotations
++
++import contextvars
++
++from sigforge.core.observability.analysis_trace.recorder import NullRecorder, TraceRecorderProtocol
++
++_recorder: contextvars.ContextVar[TraceRecorderProtocol] = contextvars.ContextVar(
++    "analysis_trace_recorder",
++    default=NullRecorder(),
++)
++
++
++def get_recorder() -> TraceRecorderProtocol:
++    return _recorder.get()
++
++
++def bind_recorder(recorder: TraceRecorderProtocol):
++    return _recorder.set(recorder)
++
++
++def reset_recorder(token) -> None:
++    _recorder.reset(token)
+diff --git a/src/sigforge/core/observability/analysis_trace/export.py b/src/sigforge/core/observability/analysis_trace/export.py
+new file mode 100644
+index 0000000..bc1922c
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/export.py
+@@ -0,0 +1,251 @@
++"""Export Analysis Trace packages and hydrate cold bundles."""
++
++from __future__ import annotations
++
++import json
++import zipfile
++from pathlib import Path
++from typing import Any
++
++from sigforge.core.observability.analysis_trace.models import ArtifactRecord, TierPolicy
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++class ColdBundleIncompleteError(RuntimeError):
++    """Raised when required cold-pack artifacts are missing from a zip bundle."""
++
++    def __init__(self, trace_id: str, missing_artifact_ids: list[str]) -> None:
++        self.trace_id = trace_id
++        self.missing_artifact_ids = missing_artifact_ids
++        missing = ", ".join(missing_artifact_ids)
++        super().__init__(
++            f"cold bundle incomplete for {trace_id}: missing artifacts [{missing}]"
++        )
++
++
++def _artifact_rows(store: AnalysisTraceStore, trace_id: str) -> list[Any]:
++    with store._connect() as conn:
++        return list(
++            conn.execute(
++                "SELECT * FROM artifacts WHERE trace_id = ?",
++                (trace_id,),
++            ).fetchall()
++        )
++
++
++def _row_to_artifact(row: Any) -> ArtifactRecord:
++    return ArtifactRecord(
++        artifact_id=row["artifact_id"],
++        trace_id=row["trace_id"],
++        media_type=row["media_type"],
++        sha256=row["sha256"],
++        size=row["size"],
++        rel_path=row["rel_path"],
++        tier_policy=row["tier_policy"],
++        truncated=bool(row["truncated"]),
++    )
++
++
++def _archive_abs(store: AnalysisTraceStore, archive_path: str) -> Path:
++    path = Path(archive_path)
++    if path.is_absolute():
++        return path
++    return store._root / path
++
++
++def _hot_artifact_path(store: AnalysisTraceStore, rel_path: str) -> Path:
++    return store._root / rel_path
++
++
++def required_cold_artifact_ids(
++    store: AnalysisTraceStore,
++    trace_id: str,
++    *,
++    include_policies: set[TierPolicy],
++) -> list[str]:
++    """Artifact ids that must appear in a cold bundle for the given policies."""
++    required: list[str] = []
++    for row in _artifact_rows(store, trace_id):
++        art = _row_to_artifact(row)
++        if art.tier_policy in include_policies:
++            required.append(art.artifact_id)
++    return required
++
++
++def verify_cold_bundle(
++    store: AnalysisTraceStore,
++    trace_id: str,
++    bundle_path: Path,
++    *,
++    include_policies: set[TierPolicy],
++) -> None:
++    """Ensure every required cold-pack artifact is present in the zip."""
++    required = required_cold_artifact_ids(
++        store, trace_id, include_policies=include_policies
++    )
++    with zipfile.ZipFile(bundle_path) as zf:
++        names = set(zf.namelist())
++    missing = [
++        artifact_id
++        for artifact_id in required
++        if f"artifacts/{artifact_id}" not in names
++    ]
++    if missing:
++        raise ColdBundleIncompleteError(trace_id, missing)
++
++
++def read_artifact_bytes(
++    store: AnalysisTraceStore,
++    artifact_id: str,
++    *,
++    archive_path: str | None = None,
++) -> bytes | None:
++    """Read artifact bytes from hot fs or cold zip. Returns None if missing."""
++    with store._connect() as conn:
++        row = conn.execute(
++            "SELECT rel_path FROM artifacts WHERE artifact_id = ?",
++            (artifact_id,),
++        ).fetchone()
++    if row is None:
++        return None
++
++    hot = _hot_artifact_path(store, row["rel_path"])
++    if hot.is_file():
++        return hot.read_bytes()
++
++    if not archive_path:
++        return None
++
++    archive = _archive_abs(store, archive_path)
++    if not archive.is_file():
++        return None
++
++    member = f"artifacts/{artifact_id}"
++    with zipfile.ZipFile(archive) as zf:
++        if member not in zf.namelist():
++            return None
++        with zf.open(member) as fp:
++            return fp.read()
++
++
++def hydrate_bundle(store: AnalysisTraceStore, trace_id: str) -> Path | None:
++    """Locate cold archive for a trace. Prefer zip reads; no permanent restore.
++
++    Returns absolute archive path when available, else None.
++    """
++    tr = store.get_trace(trace_id)
++    if tr is None:
++        raise KeyError(f"trace not found: {trace_id}")
++    if tr.storage_tier != "cold" or not tr.archive_path:
++        return None
++    archive = _archive_abs(store, tr.archive_path)
++    if not archive.is_file():
++        raise FileNotFoundError(f"cold bundle missing: {archive}")
++    return archive
++
++
++def export_trace(store: AnalysisTraceStore, trace_id: str, dest: Path) -> Path:
++    """Write a self-contained research package under ``dest``."""
++    tr = store.get_trace(trace_id)
++    if tr is None:
++        raise KeyError(f"trace not found: {trace_id}")
++
++    if tr.storage_tier == "cold":
++        hydrate_bundle(store, trace_id)
++
++    dest = Path(dest)
++    dest.mkdir(parents=True, exist_ok=True)
++    artifacts_dir = dest / "artifacts"
++    artifacts_dir.mkdir(parents=True, exist_ok=True)
++
++    manifest = {
++        "trace_id": tr.trace_id,
++        "symbol": tr.symbol,
++        "profile": tr.profile,
++        "started_at": tr.started_at,
++        "ended_at": tr.ended_at,
++        "status": tr.status,
++        "config_fingerprint": tr.config_fingerprint,
++        "decision_summary": tr.decision_summary,
++        "storage_tier": tr.storage_tier,
++        "archive_path": tr.archive_path,
++    }
++    (dest / "manifest.json").write_text(
++        json.dumps(manifest, ensure_ascii=False, indent=2),
++        encoding="utf-8",
++    )
++
++    spans = store.list_spans(trace_id)
++    with (dest / "spans.jsonl").open("w", encoding="utf-8") as fp:
++        for span in spans:
++            fp.write(json.dumps(span.model_dump(mode="json"), ensure_ascii=False))
++            fp.write("\n")
++
++    for row in _artifact_rows(store, trace_id):
++        art = _row_to_artifact(row)
++        data = read_artifact_bytes(
++            store,
++            art.artifact_id,
++            archive_path=tr.archive_path,
++        )
++        if data is None:
++            continue
++        (artifacts_dir / art.artifact_id).write_bytes(data)
++
++    return dest
++
++
++def write_bundle(
++    store: AnalysisTraceStore,
++    trace_id: str,
++    bundle_path: Path,
++    *,
++    include_policies: set[TierPolicy] | None = None,
++) -> Path:
++    """Write a cold zip bundle (manifest + spans + selected artifacts)."""
++    tr = store.get_trace(trace_id)
++    if tr is None:
++        raise KeyError(f"trace not found: {trace_id}")
++
++    policies = include_policies or {
++        TierPolicy.PROMOTE_TO_COLD,
++        TierPolicy.SUMMARIZE_ON_COLD,
++    }
++
++    bundle_path = Path(bundle_path)
++    bundle_path.parent.mkdir(parents=True, exist_ok=True)
++
++    manifest = {
++        "trace_id": tr.trace_id,
++        "symbol": tr.symbol,
++        "profile": tr.profile,
++        "started_at": tr.started_at,
++        "ended_at": tr.ended_at,
++        "status": tr.status,
++        "config_fingerprint": tr.config_fingerprint,
++        "decision_summary": tr.decision_summary,
++        "storage_tier": "cold",
++    }
++
++    with zipfile.ZipFile(bundle_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
++        zf.writestr(
++            "manifest.json",
++            json.dumps(manifest, ensure_ascii=False, indent=2),
++        )
++        span_lines: list[str] = []
++        for span in store.list_spans(trace_id):
++            span_lines.append(
++                json.dumps(span.model_dump(mode="json"), ensure_ascii=False)
++            )
++        zf.writestr("spans.jsonl", "\n".join(span_lines) + ("\n" if span_lines else ""))
++
++        for row in _artifact_rows(store, trace_id):
++            art = _row_to_artifact(row)
++            if art.tier_policy not in policies:
++                continue
++            hot = _hot_artifact_path(store, art.rel_path)
++            if not hot.is_file():
++                continue
++            zf.write(hot, arcname=f"artifacts/{art.artifact_id}")
++
++    return bundle_path
+diff --git a/src/sigforge/core/observability/analysis_trace/gc.py b/src/sigforge/core/observability/analysis_trace/gc.py
+new file mode 100644
+index 0000000..bd91d9a
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/gc.py
+@@ -0,0 +1,103 @@
++"""Hot鈫抍old GC for Analysis Trace storage."""
++
++from __future__ import annotations
++
++import logging
++import os
++from datetime import datetime, timedelta, timezone
++
++from sigforge.core.observability.analysis_trace.export import (
++    ColdBundleIncompleteError,
++    verify_cold_bundle,
++    write_bundle,
++)
++from sigforge.core.observability.analysis_trace.models import TierPolicy
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++logger = logging.getLogger(__name__)
++
++_COLD_PACK_POLICIES = frozenset(
++    {TierPolicy.PROMOTE_TO_COLD, TierPolicy.SUMMARIZE_ON_COLD}
++)
++
++
++def _parse_ended_at(value: str) -> datetime:
++    dt = datetime.fromisoformat(value)
++    if dt.tzinfo is None:
++        return dt.replace(tzinfo=timezone.utc)
++    return dt
++
++
++def gc_hot_traces(
++    store: AnalysisTraceStore,
++    *,
++    retention_days: int,
++    dry_run: bool = False,
++) -> list[str]:
++    """Archive expired hot traces into cold bundles.
++
++    For each hot trace whose ``ended_at`` is older than ``retention_days``:
++    write ``traces/archive/<id>.bundle`` (spans + promote_to_cold artifacts),
++    set ``storage_tier=cold`` + ``archive_path``, delete hot artifact files
++    (including ``hot_only``). DB row and ``decision_summary`` are kept.
++
++    Bundles are written to a temp path, verified for all required
++    ``promote_to_cold`` (and other cold-pack) artifacts, then atomically
++    replaced into the archive path. Incomplete bundles skip the trace
++    without ``set_tier(cold)`` or ``delete_hot_files``.
++    """
++    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
++    candidates: list[str] = []
++    policies = set(_COLD_PACK_POLICIES)
++
++    for tr in store.list_traces(tier="hot", limit=10_000):
++        if tr.ended_at is None:
++            continue
++        if _parse_ended_at(tr.ended_at) >= cutoff:
++            continue
++        candidates.append(tr.trace_id)
++
++    if dry_run:
++        return candidates
++
++    gced: list[str] = []
++    for trace_id in candidates:
++        rel_archive = f"traces/archive/{trace_id}.bundle"
++        abs_archive = store._root / rel_archive
++        abs_archive.parent.mkdir(parents=True, exist_ok=True)
++        tmp_path = abs_archive.with_name(f"{trace_id}.bundle.tmp")
++
++        try:
++            if tmp_path.is_file():
++                tmp_path.unlink()
++            write_bundle(
++                store,
++                trace_id,
++                tmp_path,
++                include_policies=policies,
++            )
++            verify_cold_bundle(
++                store,
++                trace_id,
++                tmp_path,
++                include_policies=policies,
++            )
++            os.replace(tmp_path, abs_archive)
++            store.set_tier(trace_id, "cold", archive_path=rel_archive)
++            # Drop all hot files; promote_to_cold live in the bundle, hot_only are gone.
++            store.delete_hot_files(trace_id, keep_artifact_ids=set())
++            gced.append(trace_id)
++        except ColdBundleIncompleteError as exc:
++            logger.warning(
++                "skipping GC for trace %s: cold bundle incomplete (%s)",
++                trace_id,
++                exc,
++            )
++            if tmp_path.is_file():
++                tmp_path.unlink()
++            continue
++        except Exception:
++            if tmp_path.is_file():
++                tmp_path.unlink()
++            raise
++    return gced
+diff --git a/src/sigforge/core/observability/analysis_trace/models.py b/src/sigforge/core/observability/analysis_trace/models.py
+new file mode 100644
+index 0000000..89edd7a
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/models.py
+@@ -0,0 +1,69 @@
++from __future__ import annotations
++
++import uuid
++from datetime import datetime, timezone
++from enum import StrEnum
++from typing import Any
++
++from pydantic import BaseModel, Field
++
++
++def _utc_now_iso() -> str:
++    return datetime.now(timezone.utc).isoformat()
++
++
++def _new_id() -> str:
++    return uuid.uuid4().hex
++
++
++class SpanKind(StrEnum):
++    LAYER = "layer"
++    PHASE = "phase"
++    AGENT = "agent"
++    LLM = "llm"
++    TOOL = "tool"
++    CALC = "calc"
++    DEGRADE = "degrade"
++
++
++class TierPolicy(StrEnum):
++    HOT_ONLY = "hot_only"
++    PROMOTE_TO_COLD = "promote_to_cold"
++    SUMMARIZE_ON_COLD = "summarize_on_cold"
++
++
++class AnalysisTraceRecord(BaseModel):
++    trace_id: str
++    symbol: str
++    profile: str = ""
++    started_at: str = Field(default_factory=_utc_now_iso)
++    ended_at: str | None = None
++    status: str = "running"
++    config_fingerprint: str = ""
++    decision_summary: dict[str, Any] = Field(default_factory=dict)
++    storage_tier: str = "hot"
++    archive_path: str | None = None
++
++
++class SpanRecord(BaseModel):
++    span_id: str = Field(default_factory=_new_id)
++    trace_id: str
++    parent_span_id: str | None = None
++    kind: SpanKind
++    name: str
++    status: str
++    started_at: str = Field(default_factory=_utc_now_iso)
++    ended_at: str | None = None
++    attrs: dict[str, Any] = Field(default_factory=dict)
++    artifact_refs: list[str] = Field(default_factory=list)
++
++
++class ArtifactRecord(BaseModel):
++    artifact_id: str = Field(default_factory=_new_id)
++    trace_id: str
++    media_type: str
++    sha256: str
++    size: int
++    rel_path: str
++    tier_policy: TierPolicy
++    truncated: bool = False
+diff --git a/src/sigforge/core/observability/analysis_trace/recorder.py b/src/sigforge/core/observability/analysis_trace/recorder.py
+new file mode 100644
+index 0000000..bef6688
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/recorder.py
+@@ -0,0 +1,311 @@
++from __future__ import annotations
++
++import json
++import logging
++from typing import Any, Protocol, runtime_checkable
++
++from sigforge.core.observability.analysis_trace.models import (
++    SpanKind,
++    SpanRecord,
++    TierPolicy,
++    _new_id,
++    _utc_now_iso,
++)
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++logger = logging.getLogger(__name__)
++
++
++@runtime_checkable
++class TraceRecorderProtocol(Protocol):
++    @property
++    def capture_calc(self) -> bool: ...
++
++    def start_span(
++        self,
++        kind: SpanKind,
++        name: str,
++        *,
++        parent_span_id: str | None = None,
++        attrs: dict[str, Any] | None = None,
++    ) -> str: ...
++
++    def end_span(
++        self,
++        span_id: str,
++        *,
++        status: str = "ok",
++        attrs: dict[str, Any] | None = None,
++    ) -> None: ...
++
++    def put_json_artifact(
++        self,
++        span_id: str,
++        obj: Any,
++        *,
++        media_type: str = "application/json",
++        tier_policy: TierPolicy = TierPolicy.PROMOTE_TO_COLD,
++    ) -> str: ...
++
++    def put_text_artifact(
++        self,
++        span_id: str,
++        text: str,
++        *,
++        media_type: str = "text/plain",
++        tier_policy: TierPolicy = TierPolicy.PROMOTE_TO_COLD,
++    ) -> str: ...
++
++    def record_calc_steps(
++        self,
++        span_id: str,
++        steps: list[dict[str, Any]],
++        *,
++        tier_policy: TierPolicy = TierPolicy.HOT_ONLY,
++    ) -> str | None: ...
++
++    def finalize(
++        self,
++        *,
++        status: str = "ok",
++        decision_summary: dict[str, Any],
++    ) -> None: ...
++
++
++class NullRecorder:
++    """No-op recorder used when tracing is disabled or unbound."""
++
++    @property
++    def capture_calc(self) -> bool:
++        return False
++
++    def start_span(
++        self,
++        kind: SpanKind,
++        name: str,
++        *,
++        parent_span_id: str | None = None,
++        attrs: dict[str, Any] | None = None,
++    ) -> str:
++        return ""
++
++    def end_span(
++        self,
++        span_id: str,
++        *,
++        status: str = "ok",
++        attrs: dict[str, Any] | None = None,
++    ) -> None:
++        return None
++
++    def put_json_artifact(
++        self,
++        span_id: str,
++        obj: Any,
++        *,
++        media_type: str = "application/json",
++        tier_policy: TierPolicy = TierPolicy.PROMOTE_TO_COLD,
++    ) -> str:
++        return ""
++
++    def put_text_artifact(
++        self,
++        span_id: str,
++        text: str,
++        *,
++        media_type: str = "text/plain",
++        tier_policy: TierPolicy = TierPolicy.PROMOTE_TO_COLD,
++    ) -> str:
++        return ""
++
++    def record_calc_steps(
++        self,
++        span_id: str,
++        steps: list[dict[str, Any]],
++        *,
++        tier_policy: TierPolicy = TierPolicy.HOT_ONLY,
++    ) -> str | None:
++        return None
++
++    def finalize(
++        self,
++        *,
++        status: str = "ok",
++        decision_summary: dict[str, Any],
++    ) -> None:
++        return None
++
++
++class TraceRecorder:
++    """High-level span/artifact writer over AnalysisTraceStore."""
++
++    def __init__(
++        self,
++        store: AnalysisTraceStore,
++        trace_id: str,
++        *,
++        capture_llm: bool = True,
++        capture_tool: bool = True,
++        capture_calc: bool = True,
++        max_artifact_bytes: int = 2_000_000,
++        max_calc_steps: int = 200,
++    ) -> None:
++        self._store = store
++        self._trace_id = trace_id
++        self._capture_llm = capture_llm
++        self._capture_tool = capture_tool
++        self._capture_calc = capture_calc
++        self._max_artifact_bytes = max_artifact_bytes
++        self._max_calc_steps = max_calc_steps
++        self._partial = False
++        self._spans: dict[str, SpanRecord] = {}
++
++    @property
++    def capture_calc(self) -> bool:
++        return self._capture_calc
++
++    def start_span(
++        self,
++        kind: SpanKind,
++        name: str,
++        *,
++        parent_span_id: str | None = None,
++        attrs: dict[str, Any] | None = None,
++    ) -> str:
++        span_id = _new_id()
++        span = SpanRecord(
++            span_id=span_id,
++            trace_id=self._trace_id,
++            parent_span_id=parent_span_id,
++            kind=kind,
++            name=name,
++            status="running",
++            attrs=dict(attrs or {}),
++        )
++        try:
++            self._store.upsert_span(span)
++            self._spans[span_id] = span
++        except Exception:
++            self._partial = True
++            logger.exception("analysis trace start_span failed trace=%s name=%s", self._trace_id, name)
++        return span_id
++
++    def end_span(
++        self,
++        span_id: str,
++        *,
++        status: str = "ok",
++        attrs: dict[str, Any] | None = None,
++    ) -> None:
++        span = self._spans.get(span_id)
++        if span is None:
++            return
++        merged_attrs = {**span.attrs, **(attrs or {})}
++        updated = span.model_copy(
++            update={
++                "status": status,
++                "ended_at": _utc_now_iso(),
++                "attrs": merged_attrs,
++            },
++        )
++        try:
++            self._store.upsert_span(updated)
++            self._spans[span_id] = updated
++        except Exception:
++            self._partial = True
++            logger.exception("analysis trace end_span failed trace=%s span=%s", self._trace_id, span_id)
++
++    def _remember_artifact_ref(self, span_id: str, artifact_id: str) -> None:
++        if not span_id or not artifact_id:
++            return
++        span = self._spans.get(span_id)
++        if span is None:
++            return
++        if artifact_id not in span.artifact_refs:
++            span.artifact_refs.append(artifact_id)
++
++    def put_json_artifact(
++        self,
++        span_id: str,
++        obj: Any,
++        *,
++        media_type: str = "application/json",
++        tier_policy: TierPolicy = TierPolicy.PROMOTE_TO_COLD,
++    ) -> str:
++        try:
++            data = json.dumps(obj, ensure_ascii=False, default=str).encode("utf-8")
++            record = self._store.put_artifact(
++                self._trace_id,
++                media_type=media_type,
++                data=data,
++                tier_policy=tier_policy,
++                span_id=span_id or None,
++                max_bytes=self._max_artifact_bytes,
++            )
++            self._remember_artifact_ref(span_id, record.artifact_id)
++            return record.artifact_id
++        except Exception:
++            self._partial = True
++            logger.exception(
++                "analysis trace put_json_artifact failed trace=%s span=%s",
++                self._trace_id,
++                span_id,
++            )
++            return ""
++
++    def put_text_artifact(
++        self,
++        span_id: str,
++        text: str,
++        *,
++        media_type: str = "text/plain",
++        tier_policy: TierPolicy = TierPolicy.PROMOTE_TO_COLD,
++    ) -> str:
++        try:
++            record = self._store.put_artifact(
++                self._trace_id,
++                media_type=media_type,
++                data=text.encode("utf-8"),
++                tier_policy=tier_policy,
++                span_id=span_id or None,
++                max_bytes=self._max_artifact_bytes,
++            )
++            self._remember_artifact_ref(span_id, record.artifact_id)
++            return record.artifact_id
++        except Exception:
++            self._partial = True
++            logger.exception(
++                "analysis trace put_text_artifact failed trace=%s span=%s",
++                self._trace_id,
++                span_id,
++            )
++            return ""
++
++    def record_calc_steps(
++        self,
++        span_id: str,
++        steps: list[dict[str, Any]],
++        *,
++        tier_policy: TierPolicy = TierPolicy.HOT_ONLY,
++    ) -> str | None:
++        if not self._capture_calc:
++            return None
++        capped = steps[: self._max_calc_steps]
++        artifact_id = self.put_json_artifact(span_id, {"steps": capped}, tier_policy=tier_policy)
++        return artifact_id or None
++
++    def finalize(
++        self,
++        *,
++        status: str = "ok",
++        decision_summary: dict[str, Any],
++    ) -> None:
++        final_status = "partial" if self._partial else status
++        try:
++            self._store.finalize_trace(
++                self._trace_id,
++                status=final_status,
++                decision_summary=decision_summary,
++            )
++        except Exception:
++            logger.exception("analysis trace finalize failed trace=%s", self._trace_id)
+diff --git a/src/sigforge/core/observability/analysis_trace/replay.py b/src/sigforge/core/observability/analysis_trace/replay.py
+new file mode 100644
+index 0000000..121a0a9
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/replay.py
+@@ -0,0 +1,70 @@
++"""State-frozen Analysis Trace replay (zero network / LLM calls)."""
++
++from __future__ import annotations
++
++from typing import Any
++
++from sigforge.core.observability.analysis_trace.export import (
++    _artifact_rows,
++    _row_to_artifact,
++    hydrate_bundle,
++    read_artifact_bytes,
++)
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def replay_trace(store: AnalysisTraceStore, trace_id: str) -> list[dict[str, Any]]:
++    """Replay spans ordered by ``(started_at, span_id)`` with frozen artifacts.
++
++    Each item is ``{span, artifacts?: [...], artifact_missing?: bool}``.
++    Missing ``hot_only`` artifacts after GC set ``artifact_missing`` without
++    failing the whole replay.
++    """
++    tr = store.get_trace(trace_id)
++    if tr is None:
++        raise KeyError(f"trace not found: {trace_id}")
++
++    if tr.storage_tier == "cold":
++        hydrate_bundle(store, trace_id)
++
++    meta_by_id = {
++        row["artifact_id"]: _row_to_artifact(row)
++        for row in _artifact_rows(store, trace_id)
++    }
++
++    events: list[dict[str, Any]] = []
++    for span in store.list_spans(trace_id):
++        item: dict[str, Any] = {"span": span.model_dump(mode="json")}
++        loaded: list[dict[str, Any]] = []
++        missing = False
++        for artifact_id in span.artifact_refs:
++            art = meta_by_id.get(artifact_id)
++            data = read_artifact_bytes(
++                store,
++                artifact_id,
++                archive_path=tr.archive_path,
++            )
++            if data is None:
++                missing = True
++                continue
++            entry: dict[str, Any] = {
++                "artifact_id": artifact_id,
++                "data": data,
++            }
++            if art is not None:
++                entry.update(
++                    {
++                        "media_type": art.media_type,
++                        "sha256": art.sha256,
++                        "size": art.size,
++                        "tier_policy": str(art.tier_policy),
++                        "truncated": art.truncated,
++                    }
++                )
++            loaded.append(entry)
++        if loaded:
++            item["artifacts"] = loaded
++        if missing:
++            item["artifact_missing"] = True
++        events.append(item)
++    return events
+diff --git a/src/sigforge/core/observability/analysis_trace/store.py b/src/sigforge/core/observability/analysis_trace/store.py
+new file mode 100644
+index 0000000..aa8f551
+--- /dev/null
++++ b/src/sigforge/core/observability/analysis_trace/store.py
+@@ -0,0 +1,328 @@
++from __future__ import annotations
++
++import hashlib
++import json
++import sqlite3
++from datetime import datetime, timezone
++from pathlib import Path
++
++from sigforge.core.observability.analysis_trace.models import (
++    AnalysisTraceRecord,
++    ArtifactRecord,
++    SpanRecord,
++    TierPolicy,
++    _new_id,
++    _utc_now_iso,
++)
++
++_SCHEMA = """
++CREATE TABLE IF NOT EXISTS analysis_traces (
++  trace_id TEXT PRIMARY KEY,
++  symbol TEXT NOT NULL,
++  profile TEXT NOT NULL DEFAULT '',
++  started_at TEXT NOT NULL,
++  ended_at TEXT,
++  status TEXT NOT NULL DEFAULT 'running',
++  config_fingerprint TEXT NOT NULL DEFAULT '',
++  decision_summary TEXT NOT NULL DEFAULT '{}',
++  storage_tier TEXT NOT NULL DEFAULT 'hot',
++  archive_path TEXT
++);
++CREATE TABLE IF NOT EXISTS spans (
++  span_id TEXT PRIMARY KEY,
++  trace_id TEXT NOT NULL,
++  parent_span_id TEXT,
++  kind TEXT NOT NULL,
++  name TEXT NOT NULL,
++  status TEXT NOT NULL,
++  started_at TEXT NOT NULL,
++  ended_at TEXT,
++  attrs TEXT NOT NULL DEFAULT '{}',
++  artifact_refs TEXT NOT NULL DEFAULT '[]'
++);
++CREATE INDEX IF NOT EXISTS idx_spans_trace ON spans(trace_id);
++CREATE TABLE IF NOT EXISTS artifacts (
++  artifact_id TEXT PRIMARY KEY,
++  trace_id TEXT NOT NULL,
++  media_type TEXT NOT NULL,
++  sha256 TEXT NOT NULL,
++  size INTEGER NOT NULL,
++  rel_path TEXT NOT NULL,
++  tier_policy TEXT NOT NULL,
++  truncated INTEGER NOT NULL DEFAULT 0
++);
++"""
++
++_MEDIA_EXT: dict[str, str] = {
++    "application/json": ".json",
++    "text/plain": ".txt",
++}
++
++_DEFAULT_MAX_BYTES = 2_000_000
++
++
++def _artifact_extension(media_type: str) -> str:
++    return _MEDIA_EXT.get(media_type, ".bin")
++
++
++class AnalysisTraceStore:
++    """SQLite index + filesystem artifacts for Analysis Trace."""
++
++    def __init__(self, root: Path) -> None:
++        self._root = Path(root)
++        self._root.mkdir(parents=True, exist_ok=True)
++        self._db_path = self._root / "analysis_traces.db"
++        with self._connect() as conn:
++            conn.executescript(_SCHEMA)
++
++    def _connect(self) -> sqlite3.Connection:
++        conn = sqlite3.connect(self._db_path)
++        conn.row_factory = sqlite3.Row
++        return conn
++
++    def _trace_dir(self, trace_id: str) -> Path:
++        return self._root / "traces" / trace_id
++
++    def start_trace(self, trace_id: str, *, symbol: str, profile: str = "") -> None:
++        trace_dir = self._trace_dir(trace_id)
++        trace_dir.mkdir(parents=True, exist_ok=True)
++        started_at = _utc_now_iso()
++        with self._connect() as conn:
++            conn.execute(
++                "INSERT INTO analysis_traces "
++                "(trace_id, symbol, profile, started_at, status, storage_tier) "
++                "VALUES (?, ?, ?, ?, 'running', 'hot')",
++                (trace_id, symbol, profile, started_at),
++            )
++
++    def upsert_span(self, span: SpanRecord) -> None:
++        with self._connect() as conn:
++            conn.execute(
++                "INSERT OR REPLACE INTO spans "
++                "(span_id, trace_id, parent_span_id, kind, name, status, "
++                "started_at, ended_at, attrs, artifact_refs) "
++                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
++                (
++                    span.span_id,
++                    span.trace_id,
++                    span.parent_span_id,
++                    str(span.kind),
++                    span.name,
++                    span.status,
++                    span.started_at,
++                    span.ended_at,
++                    json.dumps(span.attrs),
++                    json.dumps(span.artifact_refs),
++                ),
++            )
++
++    def put_artifact(
++        self,
++        trace_id: str,
++        *,
++        media_type: str,
++        data: bytes,
++        tier_policy: TierPolicy,
++        span_id: str | None = None,
++        max_bytes: int = _DEFAULT_MAX_BYTES,
++    ) -> ArtifactRecord:
++        truncated = len(data) > max_bytes
++        payload = data[:max_bytes] if truncated else data
++        artifact_id = _new_id()
++        ext = _artifact_extension(media_type)
++        rel_path = f"traces/{trace_id}/{artifact_id}{ext}"
++        abs_path = self._root / rel_path
++        abs_path.parent.mkdir(parents=True, exist_ok=True)
++        abs_path.write_bytes(payload)
++        sha256 = hashlib.sha256(payload).hexdigest()
++        record = ArtifactRecord(
++            artifact_id=artifact_id,
++            trace_id=trace_id,
++            media_type=media_type,
++            sha256=sha256,
++            size=len(payload),
++            rel_path=rel_path,
++            tier_policy=tier_policy,
++            truncated=truncated,
++        )
++        with self._connect() as conn:
++            conn.execute(
++                "INSERT INTO artifacts "
++                "(artifact_id, trace_id, media_type, sha256, size, rel_path, "
++                "tier_policy, truncated) "
++                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
++                (
++                    record.artifact_id,
++                    record.trace_id,
++                    record.media_type,
++                    record.sha256,
++                    record.size,
++                    record.rel_path,
++                    str(record.tier_policy),
++                    int(record.truncated),
++                ),
++            )
++        if span_id is not None:
++            self.attach_artifact_ref(span_id, artifact_id)
++        return record
++
++    def finalize_trace(
++        self,
++        trace_id: str,
++        *,
++        status: str,
++        decision_summary: dict,
++    ) -> None:
++        ended_at = _utc_now_iso()
++        with self._connect() as conn:
++            conn.execute(
++                "UPDATE analysis_traces "
++                "SET ended_at = ?, status = ?, decision_summary = ? "
++                "WHERE trace_id = ?",
++                (ended_at, status, json.dumps(decision_summary), trace_id),
++            )
++
++    def get_trace(self, trace_id: str) -> AnalysisTraceRecord | None:
++        with self._connect() as conn:
++            row = conn.execute(
++                "SELECT * FROM analysis_traces WHERE trace_id = ?",
++                (trace_id,),
++            ).fetchone()
++        if row is None:
++            return None
++        return AnalysisTraceRecord(
++            trace_id=row["trace_id"],
++            symbol=row["symbol"],
++            profile=row["profile"],
++            started_at=row["started_at"],
++            ended_at=row["ended_at"],
++            status=row["status"],
++            config_fingerprint=row["config_fingerprint"],
++            decision_summary=json.loads(row["decision_summary"]),
++            storage_tier=row["storage_tier"],
++            archive_path=row["archive_path"],
++        )
++
++    def list_traces(
++        self,
++        *,
++        symbol: str | None = None,
++        tier: str | None = None,
++        limit: int = 50,
++    ) -> list[AnalysisTraceRecord]:
++        clauses: list[str] = []
++        params: list[object] = []
++        if symbol is not None:
++            clauses.append("symbol = ?")
++            params.append(symbol)
++        if tier is not None:
++            clauses.append("storage_tier = ?")
++            params.append(tier)
++        where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
++        params.append(limit)
++        with self._connect() as conn:
++            rows = conn.execute(
++                f"SELECT * FROM analysis_traces {where} "
++                "ORDER BY started_at DESC LIMIT ?",
++                params,
++            ).fetchall()
++        return [
++            AnalysisTraceRecord(
++                trace_id=row["trace_id"],
++                symbol=row["symbol"],
++                profile=row["profile"],
++                started_at=row["started_at"],
++                ended_at=row["ended_at"],
++                status=row["status"],
++                config_fingerprint=row["config_fingerprint"],
++                decision_summary=json.loads(row["decision_summary"]),
++                storage_tier=row["storage_tier"],
++                archive_path=row["archive_path"],
++            )
++            for row in rows
++        ]
++
++    def list_spans(self, trace_id: str) -> list[SpanRecord]:
++        with self._connect() as conn:
++            rows = conn.execute(
++                "SELECT * FROM spans WHERE trace_id = ? ORDER BY started_at, span_id",
++                (trace_id,),
++            ).fetchall()
++        return [
++            SpanRecord(
++                span_id=row["span_id"],
++                trace_id=row["trace_id"],
++                parent_span_id=row["parent_span_id"],
++                kind=row["kind"],
++                name=row["name"],
++                status=row["status"],
++                started_at=row["started_at"],
++                ended_at=row["ended_at"],
++                attrs=json.loads(row["attrs"]),
++                artifact_refs=json.loads(row["artifact_refs"]),
++            )
++            for row in rows
++        ]
++
++    def read_artifact(self, artifact_id: str) -> bytes:
++        with self._connect() as conn:
++            row = conn.execute(
++                "SELECT rel_path FROM artifacts WHERE artifact_id = ?",
++                (artifact_id,),
++            ).fetchone()
++        if row is None:
++            raise FileNotFoundError(f"artifact not found: {artifact_id}")
++        return (self._root / row["rel_path"]).read_bytes()
++
++    def attach_artifact_ref(self, span_id: str, artifact_id: str) -> None:
++        with self._connect() as conn:
++            row = conn.execute(
++                "SELECT artifact_refs FROM spans WHERE span_id = ?",
++                (span_id,),
++            ).fetchone()
++            if row is None:
++                raise KeyError(f"span not found: {span_id}")
++            refs: list[str] = json.loads(row["artifact_refs"])
++            if artifact_id not in refs:
++                refs.append(artifact_id)
++                conn.execute(
++                    "UPDATE spans SET artifact_refs = ? WHERE span_id = ?",
++                    (json.dumps(refs), span_id),
++                )
++
++    def set_tier(
++        self,
++        trace_id: str,
++        tier: str,
++        *,
++        archive_path: str | None = None,
++    ) -> None:
++        with self._connect() as conn:
++            conn.execute(
++                "UPDATE analysis_traces "
++                "SET storage_tier = ?, archive_path = ? "
++                "WHERE trace_id = ?",
++                (tier, archive_path, trace_id),
++            )
++
++    def delete_hot_files(
++        self,
++        trace_id: str,
++        *,
++        keep_artifact_ids: set[str] | None = None,
++    ) -> None:
++        trace_dir = self._trace_dir(trace_id)
++        if not trace_dir.is_dir():
++            return
++        keep = keep_artifact_ids or set()
++        with self._connect() as conn:
++            rows = conn.execute(
++                "SELECT artifact_id, rel_path FROM artifacts WHERE trace_id = ?",
++                (trace_id,),
++            ).fetchall()
++        for row in rows:
++            if row["artifact_id"] in keep:
++                continue
++            path = self._root / row["rel_path"]
++            if path.is_file():
++                path.unlink()
+diff --git a/src/sigforge/intelligence/llm_client.py b/src/sigforge/intelligence/llm_client.py
+index 1121421..b4103f7 100644
+--- a/src/sigforge/intelligence/llm_client.py
++++ b/src/sigforge/intelligence/llm_client.py
+@@ -1,54 +1,118 @@
+ from __future__ import annotations
+ 
+ import json
++import logging
+ import os
+ from dataclasses import dataclass
+ from datetime import datetime, timezone
+ from pathlib import Path
+ from typing import Literal
+ 
+ from sigforge.core.config.settings import LLMSettings, SigForgeSettings, load_sigforge_settings
++from sigforge.core.observability.analysis_trace.context import get_recorder
++from sigforge.core.observability.analysis_trace.models import SpanKind
++from sigforge.core.observability.analysis_trace.recorder import NullRecorder
++
++logger = logging.getLogger(__name__)
+ 
+ 
+ @dataclass
+ class ChatClient:
+     provider: Literal["openai", "anthropic", "ollama"]
+     model: str
+     _client: object
+     temperature: float = 0.2
+ 
+-    async def chat(
++    async def _invoke_provider(
+         self,
+         *,
+         system: str,
+         user: str,
+-        max_tokens: int = 800,
+-        temperature: float | None = None,
++        max_tokens: int,
++        temperature: float,
+     ) -> str:
+-        temp = self.temperature if temperature is None else temperature
+         if self.provider == "anthropic":
+             msg = await self._client.messages.create(  # type: ignore[union-attr]
+                 model=self.model,
+                 max_tokens=max_tokens,
+-                temperature=temp,
++                temperature=temperature,
+                 system=system,
+                 messages=[{"role": "user", "content": user}],
+             )
+             return msg.content[0].text
+ 
+         resp = await self._client.chat.completions.create(  # type: ignore[union-attr]
+             model=self.model,
+-            temperature=temp,
++            temperature=temperature,
+             max_tokens=max_tokens,
+             messages=[
+                 {"role": "system", "content": system},
+                 {"role": "user", "content": user},
+             ],
+         )
+         return resp.choices[0].message.content or ""
+ 
++    async def chat(
++        self,
++        *,
++        system: str,
++        user: str,
++        max_tokens: int = 800,
++        temperature: float | None = None,
++    ) -> str:
++        temp = self.temperature if temperature is None else temperature
++        rec = get_recorder()
++        capture = (
++            not isinstance(rec, NullRecorder)
++            and getattr(rec, "_capture_llm", True)
++        )
++        span_id = ""
++        if capture:
++            try:
++                span_id = rec.start_span(
++                    SpanKind.LLM,
++                    f"llm:{self.model}",
++                    attrs={"provider": self.provider, "model": self.model},
++                )
++            except Exception:
++                logger.exception("analysis trace llm start_span failed")
++                span_id = ""
++
++        try:
++            completion = await self._invoke_provider(
++                system=system,
++                user=user,
++                max_tokens=max_tokens,
++                temperature=temp,
++            )
++        except Exception:
++            if capture and span_id:
++                try:
++                    rec.end_span(span_id, status="error")
++                except Exception:
++                    logger.exception("analysis trace llm end_span failed")
++            raise
++
++        if capture and span_id:
++            try:
++                rec.put_json_artifact(
++                    span_id,
++                    {
++                        "system": system,
++                        "user": user,
++                        "completion": completion,
++                        "provider": self.provider,
++                        "model": self.model,
++                    },
++                )
++                rec.end_span(span_id, status="ok")
++            except Exception:
++                logger.exception("analysis trace llm record failed")
++
++        return completion
++
+ 
+ def resolve_api_key(provider: str, *, api_key_env: str | None = None) -> str:
+     if provider == "anthropic":
+         return os.getenv("ANTHROPIC_API_KEY", "") or os.getenv("LLM_API_KEY", "")
+     if provider == "ollama":
+diff --git a/src/sigforge/intelligence/tools/registry.py b/src/sigforge/intelligence/tools/registry.py
+index 316658d..16c873e 100644
+--- a/src/sigforge/intelligence/tools/registry.py
++++ b/src/sigforge/intelligence/tools/registry.py
+@@ -1,11 +1,17 @@
+ from __future__ import annotations
+ 
++import logging
+ from typing import Any
+ 
++from sigforge.core.observability.analysis_trace.context import get_recorder
++from sigforge.core.observability.analysis_trace.models import SpanKind
++from sigforge.core.observability.analysis_trace.recorder import NullRecorder
+ from sigforge.intelligence.tools.types import AuthLevel, ToolContext, ToolDef, ToolResult
+ 
++logger = logging.getLogger(__name__)
++
+ 
+ def _validate_input(schema: dict[str, Any], args: dict[str, Any]) -> str | None:
+     if schema.get("type") == "object" and not isinstance(args, dict):
+         return "arguments must be an object"
+ 
+@@ -50,9 +56,36 @@ class ToolRegistry:
+ 
+         validation_error = _validate_input(tool.input_schema, args)
+         if validation_error is not None:
+             return ToolResult(ok=False, error=validation_error)
+ 
++        rec = get_recorder()
++        capture = (
++            not isinstance(rec, NullRecorder)
++            and getattr(rec, "_capture_tool", True)
++        )
++        span_id = ""
++        if capture:
++            try:
++                span_id = rec.start_span(SpanKind.TOOL, name)
++            except Exception:
++                logger.exception("analysis trace tool start_span failed")
++                span_id = ""
++
+         try:
+-            return await tool.handler(args, ctx)
++            result = await tool.handler(args, ctx)
+         except Exception as exc:  # noqa: BLE001
+-            return ToolResult(ok=False, error=str(exc))
++            result = ToolResult(ok=False, error=str(exc))
++
++        if capture and span_id:
++            try:
++                payload: dict[str, Any] = {"args": args, "ok": result.ok}
++                if result.ok:
++                    payload["data"] = result.data
++                else:
++                    payload["error"] = result.error
++                rec.put_json_artifact(span_id, payload)
++                rec.end_span(span_id, status="ok" if result.ok else "error")
++            except Exception:
++                logger.exception("analysis trace tool record failed")
++
++        return result
+diff --git a/src/sigforge/layer1_data/hub.py b/src/sigforge/layer1_data/hub.py
+index 068183e..2acfff1 100644
+--- a/src/sigforge/layer1_data/hub.py
++++ b/src/sigforge/layer1_data/hub.py
+@@ -26,10 +26,12 @@ from sigforge.layer1_data.sources.base import DataSource
+ from sigforge.layer1_data.topics import make_topic, topic_to_query
+ 
+ if TYPE_CHECKING:
+     from sigforge.core.event_bus.protocol import EventBus
+ 
++_TRACE_OHLCV_BARS = 64
++
+ logger = logging.getLogger(__name__)
+ 
+ 
+ class MarketDataHub:
+     """Unified market data access 鈥?upper layers must not call sources directly."""
+@@ -174,10 +176,42 @@ class MarketDataHub:
+         query: SnapshotQuery,
+         *,
+         trace_id: str | None = None,
+         publish: bool = True,
+         require_min_bars: int | None = None,
++    ) -> MarketSnapshot:
++        from sigforge.core.observability.analysis_trace.context import get_recorder
++        from sigforge.core.observability.analysis_trace.models import SpanKind
++
++        rec = get_recorder()
++        span_id = rec.start_span(SpanKind.LAYER, "l1")
++        try:
++            snapshot = await self._build_snapshot(
++                query,
++                trace_id=trace_id,
++                publish=publish,
++                require_min_bars=require_min_bars,
++            )
++            if span_id:
++                bars_kept = _record_l1_snapshot_trace(rec, span_id, snapshot)
++                rec.end_span(span_id, status="ok", attrs={"bars_kept": bars_kept})
++            return snapshot
++        except Exception:
++            if span_id:
++                try:
++                    rec.end_span(span_id, status="error")
++                except Exception:
++                    pass
++            raise
++
++    async def _build_snapshot(
++        self,
++        query: SnapshotQuery,
++        *,
++        trace_id: str | None = None,
++        publish: bool = True,
++        require_min_bars: int | None = None,
+     ) -> MarketSnapshot:
+         trace = trace_id or new_trace_id()
+         sources_meta: dict[str, dict] = {}
+ 
+         fetch_plan: list[tuple[str, DataQuery]] = [
+@@ -377,5 +411,50 @@ class MarketDataHub:
+             return None, {"skipped": True}
+         try:
+             return await self.fetch_kind(query)
+         except Exception as exc:
+             return None, {"error": str(exc), "source": query.kind.value}
++
++
++def _record_l1_snapshot_trace(rec, span_id: str, snapshot: MarketSnapshot) -> int:
++    """Emit degrade children + lean snapshot artifact. Returns bars_kept."""
++    from sigforge.core.observability.analysis_trace.models import SpanKind
++
++    sources = (snapshot.metadata or {}).get("sources") or {}
++    for key, meta in sources.items():
++        if not isinstance(meta, dict):
++            continue
++        if not (meta.get("degraded") or meta.get("fallback_errors")):
++            continue
++        deg_id = rec.start_span(
++            SpanKind.DEGRADE,
++            f"degrade:{key}",
++            parent_span_id=span_id,
++            attrs={
++                "source_key": key,
++                "source": meta.get("source"),
++                "primary_source": meta.get("primary_source"),
++            },
++        )
++        if deg_id:
++            rec.end_span(
++                deg_id,
++                status="ok",
++                attrs={
++                    "degraded": bool(meta.get("degraded")),
++                    "fallback_errors": meta.get("fallback_errors") or [],
++                },
++            )
++
++    ohlcv = list(snapshot.ohlcv or [])
++    bars_kept = min(len(ohlcv), _TRACE_OHLCV_BARS)
++    meta = dict(snapshot.metadata or {})
++    sources = meta.get("sources") or {}
++    payload = {
++        "symbol": snapshot.symbol,
++        "timeframe": snapshot.timeframe,
++        "metadata": meta,
++        "sources": sources,
++        "ohlcv": [bar.model_dump(mode="json") for bar in ohlcv[-bars_kept:]],
++    }
++    rec.put_json_artifact(span_id, payload)
++    return bars_kept
+diff --git a/src/sigforge/layer2_forecast/engine.py b/src/sigforge/layer2_forecast/engine.py
+index 8e2d76d..65a1aab 100644
+--- a/src/sigforge/layer2_forecast/engine.py
++++ b/src/sigforge/layer2_forecast/engine.py
+@@ -43,56 +43,102 @@ class ForecastEngine:
+         models: list[str] | None = None,
+         *,
+         trace_id: str | None = None,
+         publish: bool = True,
+     ) -> Forecast:
+-        started = time.perf_counter()
+-        selected = models or list(self._models.keys())
+-        if not selected:
+-            raise ValueError("No forecast models registered")
+-
+-        raws: list[RawForecast] = []
+-        model_health: dict[str, str] = {}
+-        for model_id in selected:
+-            model = self._models.get(model_id)
+-            if model is None:
+-                continue
+-            raw = await model.predict(snapshot, horizon)
+-            if raw.details.get("fallback"):
+-                model_health[model_id] = "fallback"
+-            elif raw.details.get("reason") == "no_artifact":
+-                model_health[model_id] = "missing_artifact"
+-            else:
+-                model_health[model_id] = "ok"
+-            raws.append(raw)
+-
+-        raws = self._filter_raws(raws)
+-        if len(raws) < self._min_models:
+-            raise ValueError("Insufficient forecast models after filtering")
+-
+-        merged = self._ensemble(raws, symbol, model_health)
+-        trace = trace_id or new_trace_id()
+-        elapsed_ms = (time.perf_counter() - started) * 1000
+-
+-        if self._metrics is not None:
+-            self._metrics.observe("forecast_latency_ms", elapsed_ms, {"symbol": symbol.replace("/", "_")})
+-            for mid, status in model_health.items():
+-                self._metrics.inc("forecast_model_runs", {"model": mid, "status": status})
+-            if any(s == "fallback" for s in model_health.values()):
+-                self._metrics.inc("forecast_fallback_total", {"symbol": symbol.replace("/", "_")})
+-
+-        if publish and self._bus is not None:
+-            await self._bus.publish(
+-                Event(
+-                    event_type=EventType.FORECAST,
+-                    trace_id=trace,
+-                    source="layer2_forecast.engine",
+-                    payload=merged.model_dump(mode="json"),
++        from sigforge.core.observability.analysis_trace.context import get_recorder
++        from sigforge.core.observability.analysis_trace.models import SpanKind
++
++        rec = get_recorder()
++        span_id = rec.start_span(SpanKind.LAYER, "l2")
++        status = "ok"
++        try:
++            started = time.perf_counter()
++            selected = models or list(self._models.keys())
++            if not selected:
++                raise ValueError("No forecast models registered")
++
++            raws: list[RawForecast] = []
++            model_health: dict[str, str] = {}
++            for model_id in selected:
++                model = self._models.get(model_id)
++                if model is None:
++                    continue
++                raw = await model.predict(snapshot, horizon)
++                if raw.details.get("fallback"):
++                    model_health[model_id] = "fallback"
++                elif raw.details.get("reason") == "no_artifact":
++                    model_health[model_id] = "missing_artifact"
++                else:
++                    model_health[model_id] = "ok"
++                raws.append(raw)
++
++            raws = self._filter_raws(raws)
++            if len(raws) < self._min_models:
++                raise ValueError("Insufficient forecast models after filtering")
++
++            merged = self._ensemble(raws, symbol, model_health)
++            if span_id:
++                self._record_ensemble_calc(rec, span_id, raws, merged)
++
++            trace = trace_id or new_trace_id()
++            elapsed_ms = (time.perf_counter() - started) * 1000
++
++            if self._metrics is not None:
++                self._metrics.observe("forecast_latency_ms", elapsed_ms, {"symbol": symbol.replace("/", "_")})
++                for mid, health in model_health.items():
++                    self._metrics.inc("forecast_model_runs", {"model": mid, "status": health})
++                if any(s == "fallback" for s in model_health.values()):
++                    self._metrics.inc("forecast_fallback_total", {"symbol": symbol.replace("/", "_")})
++
++            if publish and self._bus is not None:
++                await self._bus.publish(
++                    Event(
++                        event_type=EventType.FORECAST,
++                        trace_id=trace,
++                        source="layer2_forecast.engine",
++                        payload=merged.model_dump(mode="json"),
++                    )
+                 )
+-            )
+ 
+-        return merged
++            return merged
++        except Exception:
++            status = "error"
++            raise
++        finally:
++            if span_id:
++                try:
++                    rec.end_span(span_id, status=status)
++                except Exception:
++                    pass
++
++    def _record_ensemble_calc(self, rec, parent_span_id: str, raws: list[RawForecast], merged: Forecast) -> None:
++        from sigforge.core.observability.analysis_trace.models import SpanKind
++
++        calc_id = rec.start_span(SpanKind.CALC, "ensemble", parent_span_id=parent_span_id)
++        if not calc_id:
++            return
++        steps: list[dict] = []
++        for raw in raws:
++            weight = self._weight_for(raw)
++            steps.append(
++                {
++                    "op": "model_weight",
++                    "model_id": raw.model_id,
++                    "weight": weight,
++                    "forecast_return": raw.forecast_return,
++                }
++            )
++        steps.append({"op": "merged_return", "value": merged.forecast_return})
++        try:
++            rec.record_calc_steps(calc_id, steps)
++            rec.end_span(calc_id, status="ok")
++        except Exception:
++            try:
++                rec.end_span(calc_id, status="error")
++            except Exception:
++                pass
+ 
+     def _filter_raws(self, raws: list[RawForecast]) -> list[RawForecast]:
+         if not self._drop_fallback_duplicates:
+             return raws
+         filtered = [
+diff --git a/src/sigforge/layer4_decision/json_agents/rule_engine.py b/src/sigforge/layer4_decision/json_agents/rule_engine.py
+index 5997960..68c1073 100644
+--- a/src/sigforge/layer4_decision/json_agents/rule_engine.py
++++ b/src/sigforge/layer4_decision/json_agents/rule_engine.py
+@@ -435,10 +435,44 @@ def _run_onchain_flow(
+         "onchain": onchain,
+     }
+     return score, evidence, meta
+ 
+ 
++def _rule_calc_steps(
++    _definition_id: str,
++    score: float,
++    metadata: dict[str, Any],
++) -> list[dict[str, Any]]:
++    """Build calc steps from existing score meta (components + score)."""
++    steps: list[dict[str, Any]] = []
++    for op, value in (metadata.get("components") or {}).items():
++        steps.append({"op": str(op), "value": value})
++    steps.append({"op": "score", "value": metadata.get("score", score)})
++    return steps
++
++
++def _record_rule_calc(definition_id: str, score: float, metadata: dict[str, Any]) -> None:
++    from sigforge.core.observability.analysis_trace.context import get_recorder
++    from sigforge.core.observability.analysis_trace.models import SpanKind
++
++    rec = get_recorder()
++    if not rec.capture_calc:
++        return
++    calc_id = rec.start_span(SpanKind.CALC, f"rule:{definition_id}")
++    if not calc_id:
++        return
++    try:
++        steps = _rule_calc_steps(definition_id, score, metadata)
++        rec.record_calc_steps(calc_id, steps)
++        rec.end_span(calc_id, status="ok")
++    except Exception:
++        try:
++            rec.end_span(calc_id, status="error")
++        except Exception:
++            pass
++
++
+ async def run(
+     definition: AgentDefinition,
+     ctx: ToolContext,
+     tools: ToolRegistry | None = None,
+ ) -> AnalystReport:
+@@ -461,10 +495,12 @@ async def run(
+ 
+     bias, confidence = _score_to_bias(score)
+     if not evidence:
+         evidence = ["rule signals unavailable"]
+ 
++    _record_rule_calc(definition.id, score, metadata)
++
+     metadata["engine"] = "rule"
+     metadata["tool_trace"] = tool_trace
+     return AnalystReport(
+         agent_id=definition.id,
+         bias=bias,
+diff --git a/src/sigforge/layer4_decision/orchestrator.py b/src/sigforge/layer4_decision/orchestrator.py
+index 5b6330b..c03d615 100644
+--- a/src/sigforge/layer4_decision/orchestrator.py
++++ b/src/sigforge/layer4_decision/orchestrator.py
+@@ -90,202 +90,376 @@ class DecisionOrchestrator:
+         position_side: str | None = None,
+         publish: bool = True,
+         publish_intent: bool = True,
+         debate_llm_enabled: bool | None = None,
+     ) -> tuple[DecisionState, TradeIntent | None]:
+-        trace = trace_id or new_trace_id()
+-        chain: list[ReasoningStep] = []
+-        research = research or Research(symbol=symbol, sentiment_score=0.0, confidence=0.0, market_summary="")
+-
+-        if self._schools_enabled:
+-            technical_report = await asyncio.to_thread(self._technical.analyze, snapshot)
+-        else:
+-            technical_report = await asyncio.to_thread(
+-                self._technical.analyze, snapshot, forecast
++        from sigforge.core.observability.analysis_trace.context import get_recorder
++        from sigforge.core.observability.analysis_trace.models import SpanKind
++
++        rec = get_recorder()
++        layer_id = rec.start_span(SpanKind.LAYER, "l4")
++        status = "ok"
++        try:
++            trace = trace_id or new_trace_id()
++            chain: list[ReasoningStep] = []
++            research = research or Research(
++                symbol=symbol, sentiment_score=0.0, confidence=0.0, market_summary=""
+             )
+ 
+-        flow_report, macro_report, sentiment_report = await asyncio.gather(
+-            asyncio.to_thread(self._flow.analyze, snapshot),
+-            asyncio.to_thread(self._macro.analyze, snapshot, research),
+-            asyncio.to_thread(self._council_sentiment.analyze, research, scenario),
+-        )
+-        reports = [technical_report, flow_report, macro_report, sentiment_report]
+-        for report in reports:
+-            chain.append(
+-                ReasoningStep(
+-                    agent_id=report.agent_id,
+-                    step="analyst_report",
+-                    summary=report.thesis,
+-                    confidence=report.confidence,
++            analysts_id = rec.start_span(SpanKind.PHASE, "analysts", parent_span_id=layer_id or None)
++            analysts_status = "ok"
++            try:
++                if self._schools_enabled:
++                    technical_report = await asyncio.to_thread(self._technical.analyze, snapshot)
++                else:
++                    technical_report = await asyncio.to_thread(
++                        self._technical.analyze, snapshot, forecast
++                    )
++
++                flow_report, macro_report, sentiment_report = await asyncio.gather(
++                    asyncio.to_thread(self._flow.analyze, snapshot),
++                    asyncio.to_thread(self._macro.analyze, snapshot, research),
++                    asyncio.to_thread(self._council_sentiment.analyze, research, scenario),
+                 )
+-            )
++                reports = [technical_report, flow_report, macro_report, sentiment_report]
++                for report in reports:
++                    chain.append(
++                        ReasoningStep(
++                            agent_id=report.agent_id,
++                            step="analyst_report",
++                            summary=report.thesis,
++                            confidence=report.confidence,
++                        )
++                    )
+ 
+-        if self._json_runner and self._json_seats:
+-            for seat_id in self._json_seats:
+-                try:
+-                    json_report = await self._json_runner.run(
+-                        seat_id,
+-                        snapshot=snapshot,
++                if self._json_runner and self._json_seats:
++                    for seat_id in self._json_seats:
++                        try:
++                            json_report = await self._json_runner.run(
++                                seat_id,
++                                snapshot=snapshot,
++                                forecast=forecast,
++                                research=research,
++                                scenario=scenario,
++                                gate=None,
++                                symbol=symbol,
++                                trace_id=trace,
++                            )
++                        except Exception:
++                            logger.exception("JSON council seat failed: %s", seat_id)
++                            continue
++                        if json_report is None:
++                            continue
++                        reports.append(json_report)
++                        chain.append(
++                            ReasoningStep(
++                                agent_id=json_report.agent_id,
++                                step="analyst_report",
++                                summary=json_report.thesis,
++                                confidence=json_report.confidence,
++                            )
++                        )
++
++                regime = detect_regime(snapshot, reports)
++                dual_brain = compute_dual_brain(forecast, scenario)
++
++                for report in reports:
++                    if analysts_id:
++                        _record_agent_report(rec, analysts_id, report)
++                    if self._memory:
++                        from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
++
++                        await self._memory.write(
++                            MemoryKind.EXPERIENCE,
++                            MemoryDoc(
++                                kind=MemoryKind.EXPERIENCE,
++                                symbol=symbol,
++                                text=f"{report.agent_id}: {report.thesis[:240]}",
++                                metadata={
++                                    "trace_id": trace,
++                                    "agent_id": report.agent_id,
++                                    "bias": report.bias,
++                                    "confidence": report.confidence,
++                                },
++                            ),
++                        )
++                    if publish and self._bus:
++                        await self._bus.publish(
++                            Event(
++                                event_type=EventType.ANALYST_REPORT,
++                                trace_id=trace,
++                                source=f"layer4_decision.{report.agent_id}",
++                                payload=report.model_dump(mode="json"),
++                            )
++                        )
++            except Exception:
++                analysts_status = "error"
++                raise
++            finally:
++                if analysts_id:
++                    try:
++                        rec.end_span(analysts_id, status=analysts_status)
++                    except Exception:
++                        pass
++
++            debate_id = rec.start_span(SpanKind.PHASE, "debate", parent_span_id=layer_id or None)
++            debate_status = "ok"
++            try:
++                debate = None
++                use_debate_llm = (
++                    self._debate_llm_enabled if debate_llm_enabled is None else debate_llm_enabled
++                )
++                if use_debate_llm:
++                    debate = await llm_debate_conclude(
++                        reports,
+                         forecast=forecast,
+-                        research=research,
+                         scenario=scenario,
+-                        gate=None,
+-                        symbol=symbol,
+-                        trace_id=trace,
++                        max_rounds=self._max_debate_rounds,
+                     )
+-                except Exception:
+-                    logger.exception("JSON council seat failed: %s", seat_id)
+-                    continue
+-                if json_report is None:
+-                    continue
+-                reports.append(json_report)
++                if debate is None:
++                    debate = self._debate.conclude(
++                        reports, max_rounds=self._max_debate_rounds, forecast=forecast
++                    )
++
++                if debate_id:
++                    for rnd in debate.rounds:
++                        _record_debate_round(rec, debate_id, rnd)
++                    rec.put_json_artifact(
++                        debate_id,
++                        {
++                            "bias": debate.bias,
++                            "confidence": debate.confidence,
++                            "summary": (debate.summary or "")[:500],
++                        },
++                    )
++
+                 chain.append(
+                     ReasoningStep(
+-                        agent_id=json_report.agent_id,
+-                        step="analyst_report",
+-                        summary=json_report.thesis,
+-                        confidence=json_report.confidence,
++                        agent_id="debate",
++                        step="debate_conclusion",
++                        summary=debate.summary,
++                        confidence=debate.confidence,
+                     )
+                 )
++                if publish and self._bus:
++                    await self._bus.publish(
++                        Event(
++                            event_type=EventType.DEBATE,
++                            trace_id=trace,
++                            source="layer4_decision.debate",
++                            payload={"rounds": [r.model_dump(mode="json") for r in debate.rounds]},
++                        )
++                    )
++                    await self._bus.publish(
++                        Event(
++                            event_type=EventType.DEBATE_CONCLUSION,
++                            trace_id=trace,
++                            source="layer4_decision.debate",
++                            payload=debate.model_dump(mode="json"),
++                        )
++                    )
++            except Exception:
++                debate_status = "error"
++                raise
++            finally:
++                if debate_id:
++                    try:
++                        rec.end_span(debate_id, status=debate_status)
++                    except Exception:
++                        pass
+ 
+-        regime = detect_regime(snapshot, reports)
+-        dual_brain = compute_dual_brain(forecast, scenario)
++            risk_id = rec.start_span(SpanKind.PHASE, "risk", parent_span_id=layer_id or None)
++            risk_status = "ok"
++            try:
++                risk = self._risk.assess(debate, forecast)
++                if risk_id:
++                    rec.put_json_artifact(
++                        risk_id,
++                        {
++                            "approved": risk.approved,
++                            "risk_score": risk.risk_score,
++                            "notes": (risk.notes or [])[:20],
++                        },
++                    )
++                chain.append(
++                    ReasoningStep(
++                        agent_id="risk",
++                        step="risk_assessment",
++                        summary="; ".join(risk.notes) or f"approved={risk.approved}",
++                        confidence=1.0 - risk.risk_score,
++                    )
++                )
++                if publish and self._bus:
++                    await self._bus.publish(
++                        Event(
++                            event_type=EventType.RISK_ASSESSMENT,
++                            trace_id=trace,
++                            source="layer4_decision.risk",
++                            payload=risk.model_dump(mode="json"),
++                        )
++                    )
++            except Exception:
++                risk_status = "error"
++                raise
++            finally:
++                if risk_id:
++                    try:
++                        rec.end_span(risk_id, status=risk_status)
++                    except Exception:
++                        pass
+ 
+-        for report in reports:
++            memory_context = ""
+             if self._memory:
+-                from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
++                from sigforge.layer6_memory.schema import MemoryKind
+ 
+-                await self._memory.write(
+-                    MemoryKind.EXPERIENCE,
+-                    MemoryDoc(
+-                        kind=MemoryKind.EXPERIENCE,
+-                        symbol=symbol,
+-                        text=f"{report.agent_id}: {report.thesis[:240]}",
+-                        metadata={
+-                            "trace_id": trace,
+-                            "agent_id": report.agent_id,
+-                            "bias": report.bias,
+-                            "confidence": report.confidence,
+-                        },
+-                    ),
++                docs = await self._memory.query(
++                    MemoryKind.REFLECTION,
++                    f"{symbol} {debate.bias} trading outcome",
++                    k=3,
++                )
++                if not docs:
++                    docs = await self._memory.recent(MemoryKind.SHORT, symbol, n=3)
++                if docs:
++                    memory_context = " | ".join(d.text[:160] for d in docs)
++                    recall_summary = memory_context[:240]
++                else:
++                    recall_summary = "memory.query: no prior reflections (empty recall)"
++                chain.append(
++                    ReasoningStep(
++                        agent_id="memory",
++                        step="memory_recall",
++                        summary=recall_summary,
++                        confidence=0.55 if docs else 0.35,
++                    )
++                )
++
++            agent_votes = {
++                r.agent_id: {"bias": r.bias, "confidence": r.confidence} for r in reports
++            }
++            pm_id = rec.start_span(SpanKind.PHASE, "pm", parent_span_id=layer_id or None)
++            pm_status = "ok"
++            try:
++                self._pm.refresh_weights()
++                cal_scale = _forecast_calibration_scale(forecast)
++                decision = self._pm.decide(
++                    symbol,
++                    snapshot,
++                    reports,
++                    debate,
++                    risk,
++                    regime,
++                    has_position=has_position,
++                    position_side=position_side,
++                    reasoning_chain=chain,
++                    dual_brain=dual_brain,
++                    memory_context=memory_context,
++                    calibration_scale=cal_scale,
+                 )
++                if pm_id and decision is not None:
++                    rec.put_json_artifact(
++                        pm_id,
++                        {
++                            "action": decision.action,
++                            "confidence": decision.confidence,
++                            "rationale": (decision.rationale or "")[:500],
++                        },
++                    )
++            except Exception:
++                pm_status = "error"
++                raise
++            finally:
++                if pm_id:
++                    try:
++                        rec.end_span(pm_id, status=pm_status)
++                    except Exception:
++                        pass
++
++            if decision is None:
++                state: DecisionState = {
++                    "trace_id": trace,
++                    "symbol": symbol,
++                    "snapshot": snapshot,
++                    "forecast": forecast,
++                    "research": research,
++                    "scenario": scenario,
++                    "dual_brain": dual_brain,
++                    "regime": regime,
++                    "analyst_reports": reports,
++                    "debate": debate,
++                    "risk": risk,
++                    "decision": None,
++                    "reasoning_chain": chain,
++                    "errors": [],
++                }
++                return state, None
++
+             if publish and self._bus:
+                 await self._bus.publish(
+                     Event(
+-                        event_type=EventType.ANALYST_REPORT,
++                        event_type=EventType.PORTFOLIO_DECISION,
+                         trace_id=trace,
+-                        source=f"layer4_decision.{report.agent_id}",
+-                        payload=report.model_dump(mode="json"),
++                        source="layer4_decision.pm",
++                        payload=decision.model_dump(mode="json"),
+                     )
+                 )
+ 
+-        debate = None
+-        use_debate_llm = self._debate_llm_enabled if debate_llm_enabled is None else debate_llm_enabled
+-        if use_debate_llm:
+-            debate = await llm_debate_conclude(
+-                reports,
+-                forecast=forecast,
+-                scenario=scenario,
+-                max_rounds=self._max_debate_rounds,
+-            )
+-        if debate is None:
+-            debate = self._debate.conclude(
+-                reports, max_rounds=self._max_debate_rounds, forecast=forecast
+-            )
+-
+-        chain.append(
+-            ReasoningStep(
+-                agent_id="debate",
+-                step="debate_conclusion",
+-                summary=debate.summary,
+-                confidence=debate.confidence,
+-            )
+-        )
+-        if publish and self._bus:
+-            await self._bus.publish(
+-                Event(
+-                    event_type=EventType.DEBATE,
+-                    trace_id=trace,
+-                    source="layer4_decision.debate",
+-                    payload={"rounds": [r.model_dump(mode="json") for r in debate.rounds]},
+-                )
+-            )
+-            await self._bus.publish(
+-                Event(
+-                    event_type=EventType.DEBATE_CONCLUSION,
+-                    trace_id=trace,
+-                    source="layer4_decision.debate",
+-                    payload=debate.model_dump(mode="json"),
+-                )
+-            )
+-
+-        risk = self._risk.assess(debate, forecast)
+-        chain.append(
+-            ReasoningStep(
+-                agent_id="risk",
+-                step="risk_assessment",
+-                summary="; ".join(risk.notes) or f"approved={risk.approved}",
+-                confidence=1.0 - risk.risk_score,
+-            )
+-        )
+-        if publish and self._bus:
+-            await self._bus.publish(
+-                Event(
+-                    event_type=EventType.RISK_ASSESSMENT,
+-                    trace_id=trace,
+-                    source="layer4_decision.risk",
+-                    payload=risk.model_dump(mode="json"),
+-                )
++            supervisor_id = rec.start_span(
++                SpanKind.PHASE, "supervisor", parent_span_id=layer_id or None
+             )
++            supervisor_status = "ok"
++            try:
++                errors = self._supervisor.validate_decision(decision)
++                intent = None
++                if not errors and decision.action != "hold":
++                    intent = self._supervisor.to_trade_intent(
++                        decision,
++                        snapshot,
++                        agent_votes=agent_votes,
++                        dissent=[n for n in risk.notes if "鏈壒鍑? in n or "鎶戝埗" in n],
++                    )
++                    if intent and publish and publish_intent and self._bus:
++                        await self._bus.publish(
++                            Event(
++                                event_type=EventType.TRADE_INTENT,
++                                trace_id=trace,
++                                source="layer4_decision.supervisor",
++                                payload=intent.model_dump(mode="json"),
++                            )
++                        )
++                if supervisor_id:
++                    intent_type = None
++                    if intent is not None:
++                        raw_type = getattr(intent, "intent_type", None)
++                        intent_type = getattr(raw_type, "value", raw_type)
++                    rec.put_json_artifact(
++                        supervisor_id,
++                        {"errors": errors, "intent_type": intent_type},
++                    )
++            except Exception:
++                supervisor_status = "error"
++                raise
++            finally:
++                if supervisor_id:
++                    try:
++                        rec.end_span(supervisor_id, status=supervisor_status)
++                    except Exception:
++                        pass
+ 
+-        memory_context = ""
+-        if self._memory:
+-            from sigforge.layer6_memory.schema import MemoryKind
++            if self._memory and decision.reasoning_chain:
++                from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+ 
+-            docs = await self._memory.query(
+-                MemoryKind.REFLECTION,
+-                f"{symbol} {debate.bias} trading outcome",
+-                k=3,
+-            )
+-            if not docs:
+-                docs = await self._memory.recent(MemoryKind.SHORT, symbol, n=3)
+-            if docs:
+-                memory_context = " | ".join(d.text[:160] for d in docs)
+-                recall_summary = memory_context[:240]
+-            else:
+-                recall_summary = "memory.query: no prior reflections (empty recall)"
+-            chain.append(
+-                ReasoningStep(
+-                    agent_id="memory",
+-                    step="memory_recall",
+-                    summary=recall_summary,
+-                    confidence=0.55 if docs else 0.35,
++                await self._memory.write(
++                    MemoryKind.SHORT,
++                    MemoryDoc(
++                        kind=MemoryKind.SHORT,
++                        symbol=symbol,
++                        text=decision.rationale,
++                        metadata={"trace_id": trace, "action": decision.action},
++                    ),
+                 )
+-            )
+ 
+-        agent_votes = {
+-            r.agent_id: {"bias": r.bias, "confidence": r.confidence} for r in reports
+-        }
+-        self._pm.refresh_weights()
+-        cal_scale = _forecast_calibration_scale(forecast)
+-        decision = self._pm.decide(
+-            symbol,
+-            snapshot,
+-            reports,
+-            debate,
+-            risk,
+-            regime,
+-            has_position=has_position,
+-            position_side=position_side,
+-            reasoning_chain=chain,
+-            dual_brain=dual_brain,
+-            memory_context=memory_context,
+-            calibration_scale=cal_scale,
+-        )
+-
+-        if decision is None:
+-            state: DecisionState = {
++            state = {
+                 "trace_id": trace,
+                 "symbol": symbol,
+                 "snapshot": snapshot,
+                 "forecast": forecast,
+                 "research": research,
+@@ -293,75 +467,72 @@ class DecisionOrchestrator:
+                 "dual_brain": dual_brain,
+                 "regime": regime,
+                 "analyst_reports": reports,
+                 "debate": debate,
+                 "risk": risk,
+-                "decision": None,
+-                "reasoning_chain": chain,
+-                "errors": [],
++                "decision": decision,
++                "reasoning_chain": decision.reasoning_chain,
++                "errors": errors,
+             }
+-            return state, None
+-
+-        if publish and self._bus:
+-            await self._bus.publish(
+-                Event(
+-                    event_type=EventType.PORTFOLIO_DECISION,
+-                    trace_id=trace,
+-                    source="layer4_decision.pm",
+-                    payload=decision.model_dump(mode="json"),
+-                )
+-            )
++            return state, intent
++        except Exception:
++            status = "error"
++            raise
++        finally:
++            if layer_id:
++                try:
++                    rec.end_span(layer_id, status=status)
++                except Exception:
++                    pass
+ 
+-        errors = self._supervisor.validate_decision(decision)
+-        intent = None
+-        if not errors and decision.action != "hold":
+-            intent = self._supervisor.to_trade_intent(
+-                decision,
+-                snapshot,
+-                agent_votes=agent_votes,
+-                dissent=[n for n in risk.notes if "鏈壒鍑? in n or "鎶戝埗" in n],
+-            )
+-            if intent and publish and publish_intent and self._bus:
+-                await self._bus.publish(
+-                    Event(
+-                        event_type=EventType.TRADE_INTENT,
+-                        trace_id=trace,
+-                        source="layer4_decision.supervisor",
+-                        payload=intent.model_dump(mode="json"),
+-                    )
+-                )
+ 
+-        if self._memory and decision.reasoning_chain:
+-            from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind
+-
+-            await self._memory.write(
+-                MemoryKind.SHORT,
+-                MemoryDoc(
+-                    kind=MemoryKind.SHORT,
+-                    symbol=symbol,
+-                    text=decision.rationale,
+-                    metadata={"trace_id": trace, "action": decision.action},
+-                ),
+-            )
++def _record_agent_report(rec, parent_span_id: str, report) -> None:
++    from sigforge.core.observability.analysis_trace.models import SpanKind
++
++    agent_id = rec.start_span(
++        SpanKind.AGENT,
++        report.agent_id,
++        parent_span_id=parent_span_id,
++    )
++    if not agent_id:
++        return
++    thesis = report.thesis or ""
++    evidence = list(report.evidence or [])[:10]
++    rec.put_json_artifact(
++        agent_id,
++        {
++            "agent_id": report.agent_id,
++            "bias": report.bias,
++            "confidence": report.confidence,
++            "thesis": thesis[:500],
++            "evidence": evidence,
++        },
++    )
++    rec.end_span(agent_id)
++
++
++def _record_debate_round(rec, parent_span_id: str, rnd) -> None:
++    from sigforge.core.observability.analysis_trace.models import SpanKind
+ 
+-        state = {
+-            "trace_id": trace,
+-            "symbol": symbol,
+-            "snapshot": snapshot,
+-            "forecast": forecast,
+-            "research": research,
+-            "scenario": scenario,
+-            "dual_brain": dual_brain,
+-            "regime": regime,
+-            "analyst_reports": reports,
+-            "debate": debate,
+-            "risk": risk,
+-            "decision": decision,
+-            "reasoning_chain": decision.reasoning_chain,
+-            "errors": errors,
+-        }
+-        return state, intent
++    agent_id = rec.start_span(
++        SpanKind.AGENT,
++        f"debate_round_{rnd.round_num}",
++        parent_span_id=parent_span_id,
++    )
++    if not agent_id:
++        return
++    rec.put_json_artifact(
++        agent_id,
++        {
++            "round_num": rnd.round_num,
++            "bull_thesis": (rnd.bull_thesis or "")[:500],
++            "bear_thesis": (rnd.bear_thesis or "")[:500],
++            "bull_confidence": rnd.bull_confidence,
++            "bear_confidence": rnd.bear_confidence,
++        },
++    )
++    rec.end_span(agent_id)
+ 
+ 
+ def _forecast_calibration_scale(forecast: Forecast | None) -> float:
+     """Scale PM aggressiveness from ml-direction OOS calibration quality."""
+     if forecast is None:
+diff --git a/tests/test_analysis_trace_analyze_wire.py b/tests/test_analysis_trace_analyze_wire.py
+new file mode 100644
+index 0000000..539906c
+--- /dev/null
++++ b/tests/test_analysis_trace_analyze_wire.py
+@@ -0,0 +1,40 @@
++import pytest
++
++from sigforge.application.factory import AnalyzeService, build_paper_app
++from sigforge.core.events.catalog import EventType
++from sigforge.core.observability.analysis_trace.models import SpanKind
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++@pytest.mark.asyncio
++async def test_analyze_writes_analysis_trace(tmp_path, monkeypatch):
++    app = build_paper_app(
++        data_dir=tmp_path / "data",
++        with_execution=False,
++        static_data=True,
++    )
++    assert app.settings is not None
++    at = app.settings.observability.analysis_trace.model_copy(
++        update={"enabled": True, "data_root": str(tmp_path)},
++    )
++    observability = app.settings.observability.model_copy(update={"analysis_trace": at})
++    monkeypatch.setattr(
++        app,
++        "settings",
++        app.settings.model_copy(update={"observability": observability}),
++    )
++
++    result = await AnalyzeService(app).analyze("BTC/USDT")
++
++    store = AnalysisTraceStore(tmp_path)
++    assert store.get_trace(result.trace_id) is not None
++    spans = store.list_spans(result.trace_id)
++    assert spans
++    kinds = {s.kind for s in spans}
++    assert kinds & {SpanKind.LAYER, SpanKind.PHASE}
++
++    replayed = await app.bus.replay(result.trace_id)
++    types = {e.event_type for e in replayed}
++    assert EventType.MARKET_DATA in types
++    assert EventType.FORECAST in types
++    assert EventType.RESEARCH in types
+diff --git a/tests/test_analysis_trace_cli.py b/tests/test_analysis_trace_cli.py
+new file mode 100644
+index 0000000..7381bcf
+--- /dev/null
++++ b/tests/test_analysis_trace_cli.py
+@@ -0,0 +1,178 @@
++"""CLI surface for Analysis Trace: list / show / export / replay / gc."""
++
++from __future__ import annotations
++
++import json
++from pathlib import Path
++
++from sigforge.cli.main import main
++from sigforge.core.config.settings import load_sigforge_settings
++from sigforge.core.observability.analysis_trace.models import (
++    SpanKind,
++    SpanRecord,
++    TierPolicy,
++)
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def _seed_store(root: Path, *, symbol: str = "BTC/USDT") -> str:
++    store = AnalysisTraceStore(root)
++    trace_id = "cli-trace-1"
++    store.start_trace(trace_id, symbol=symbol, profile="sigforge")
++    promote = store.put_artifact(
++        trace_id,
++        media_type="application/json",
++        data=b'{"decision":"long"}',
++        tier_policy=TierPolicy.PROMOTE_TO_COLD,
++    )
++    store.upsert_span(
++        SpanRecord(
++            span_id="s-root",
++            trace_id=trace_id,
++            parent_span_id=None,
++            kind=SpanKind.LAYER,
++            name="l1",
++            status="ok",
++            started_at="2026-01-01T00:00:00+00:00",
++            ended_at="2026-01-01T00:00:02+00:00",
++            artifact_refs=[promote.artifact_id],
++        )
++    )
++    store.upsert_span(
++        SpanRecord(
++            span_id="s-child",
++            trace_id=trace_id,
++            parent_span_id="s-root",
++            kind=SpanKind.CALC,
++            name="rule:ma",
++            status="ok",
++            started_at="2026-01-01T00:00:01+00:00",
++            ended_at="2026-01-01T00:00:01+00:00",
++        )
++    )
++    store.finalize_trace(
++        trace_id,
++        status="ok",
++        decision_summary={"action": "long"},
++    )
++    return trace_id
++
++
++def _patch_data_root(monkeypatch, root: Path) -> None:
++    real_load = load_sigforge_settings
++
++    def _load(*args, **kwargs):
++        settings = real_load(*args, **kwargs)
++        settings.observability.analysis_trace.data_root = str(root)
++        return settings
++
++    monkeypatch.setattr(
++        "sigforge.cli.trace_cmd.load_sigforge_settings",
++        _load,
++    )
++
++
++def test_trace_list_json(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "list", "--json"]) == 0
++    payload = json.loads(capsys.readouterr().out)
++    assert payload["count"] >= 1
++    ids = {row["trace_id"] for row in payload["traces"]}
++    assert "cli-trace-1" in ids
++    row = next(r for r in payload["traces"] if r["trace_id"] == "cli-trace-1")
++    assert row["symbol"] == "BTC/USDT"
++    assert row["storage_tier"] == "hot"
++
++
++def test_trace_list_filters_symbol(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    _seed_store(root, symbol="BTC/USDT")
++    store = AnalysisTraceStore(root)
++    store.start_trace("eth-1", symbol="ETH/USDT", profile="sigforge")
++    store.finalize_trace("eth-1", status="ok", decision_summary={})
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "list", "--symbol", "ETH/USDT", "--json"]) == 0
++    payload = json.loads(capsys.readouterr().out)
++    assert payload["count"] == 1
++    assert payload["traces"][0]["trace_id"] == "eth-1"
++
++
++def test_trace_show_tree_and_full(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "show", tid]) == 0
++    out = capsys.readouterr().out
++    assert "l1" in out
++    assert "rule:ma" in out
++    assert "layer" in out or "LAYER" in out.lower() or "kind" in out.lower() or "ok" in out
++
++    assert main(["trace", "show", tid, "--full"]) == 0
++    full = capsys.readouterr().out
++    assert "decision" in full or "long" in full
++
++
++def test_trace_show_json_and_layer(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "show", tid, "--json"]) == 0
++    payload = json.loads(capsys.readouterr().out)
++    assert payload["trace"]["trace_id"] == tid
++    assert len(payload["spans"]) == 2
++
++    assert main(["trace", "show", tid, "--layer", "l1", "--json"]) == 0
++    filtered = json.loads(capsys.readouterr().out)
++    names = {s["name"] for s in filtered["spans"]}
++    assert "l1" in names
++    # child under l1 may still appear when filtering by layer subtree
++    assert "rule:ma" in names or names == {"l1"}
++
++
++def test_trace_export(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    dest = tmp_path / "export-out"
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "export", tid, "-o", str(dest)]) == 0
++    assert (dest / "manifest.json").is_file()
++    assert (dest / "spans.jsonl").is_file()
++    out = capsys.readouterr().out
++    assert str(dest) in out or "export" in out.lower() or dest.name in out
++
++
++def test_trace_replay_json_and_md(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "replay", tid, "--format", "json"]) == 0
++    events = json.loads(capsys.readouterr().out)
++    assert isinstance(events, list)
++    assert len(events) == 2
++    assert events[0]["span"]["name"] == "l1"
++
++    assert main(["trace", "replay", tid, "--format", "md"]) == 0
++    md = capsys.readouterr().out
++    assert "l1" in md
++    assert "rule:ma" in md
++
++
++def test_trace_gc_dry_run(tmp_path: Path, monkeypatch, capsys):
++    root = tmp_path / "data"
++    tid = _seed_store(root)
++    _patch_data_root(monkeypatch, root)
++
++    assert main(["trace", "gc", "--dry-run"]) == 0
++    out = capsys.readouterr().out
++    assert "dry" in out.lower() or "candidate" in out.lower() or "0" in out or tid in out
++    # freshly ended trace is within retention; dry-run must not mutate tier
++    store = AnalysisTraceStore(root)
++    assert store.get_trace(tid).storage_tier == "hot"
+diff --git a/tests/test_analysis_trace_export_replay_gc.py b/tests/test_analysis_trace_export_replay_gc.py
+new file mode 100644
+index 0000000..9e49052
+--- /dev/null
++++ b/tests/test_analysis_trace_export_replay_gc.py
+@@ -0,0 +1,185 @@
++"""Export, state-frozen replay, and hot鈫抍old GC for Analysis Trace."""
++
++from __future__ import annotations
++
++import json
++import sqlite3
++import zipfile
++from datetime import datetime, timedelta, timezone
++from pathlib import Path
++
++from sigforge.core.observability.analysis_trace.export import export_trace
++from sigforge.core.observability.analysis_trace.gc import gc_hot_traces
++from sigforge.core.observability.analysis_trace.models import (
++    SpanKind,
++    SpanRecord,
++    TierPolicy,
++)
++from sigforge.core.observability.analysis_trace.replay import replay_trace
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def _seed_trace(store: AnalysisTraceStore, trace_id: str = "t1") -> tuple[str, str]:
++    store.start_trace(trace_id, symbol="BTC/USDT", profile="sigforge")
++    promote = store.put_artifact(
++        trace_id,
++        media_type="application/json",
++        data=b'{"decision":"long"}',
++        tier_policy=TierPolicy.PROMOTE_TO_COLD,
++    )
++    hot_only = store.put_artifact(
++        trace_id,
++        media_type="application/json",
++        data=b'{"steps":[1,2,3]}',
++        tier_policy=TierPolicy.HOT_ONLY,
++    )
++    store.upsert_span(
++        SpanRecord(
++            span_id="s1",
++            trace_id=trace_id,
++            parent_span_id=None,
++            kind=SpanKind.LAYER,
++            name="l1",
++            status="ok",
++            started_at="2026-01-01T00:00:00+00:00",
++            attrs={"bars_kept": 8},
++            artifact_refs=[promote.artifact_id],
++        )
++    )
++    store.upsert_span(
++        SpanRecord(
++            span_id="s2",
++            trace_id=trace_id,
++            parent_span_id="s1",
++            kind=SpanKind.CALC,
++            name="rule:ma",
++            status="ok",
++            started_at="2026-01-01T00:00:01+00:00",
++            artifact_refs=[hot_only.artifact_id],
++        )
++    )
++    store.finalize_trace(
++        trace_id,
++        status="ok",
++        decision_summary={"action": "long", "regime": "trend"},
++    )
++    return promote.artifact_id, hot_only.artifact_id
++
++
++def _force_ended_at(store: AnalysisTraceStore, trace_id: str, ended_at: str) -> None:
++    with sqlite3.connect(store._db_path) as conn:
++        conn.execute(
++            "UPDATE analysis_traces SET ended_at = ? WHERE trace_id = ?",
++            (ended_at, trace_id),
++        )
++
++
++def test_export_replay_roundtrip(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path / "data")
++    promote_id, hot_only_id = _seed_trace(store)
++
++    out = export_trace(store, "t1", tmp_path / "out")
++    assert out == tmp_path / "out"
++    assert (out / "manifest.json").is_file()
++    assert (out / "spans.jsonl").is_file()
++    assert (out / "artifacts" / promote_id).is_file()
++    assert (out / "artifacts" / hot_only_id).is_file()
++
++    manifest = json.loads((out / "manifest.json").read_text(encoding="utf-8"))
++    assert manifest["trace_id"] == "t1"
++    assert manifest["symbol"] == "BTC/USDT"
++    assert manifest["decision_summary"]["action"] == "long"
++
++    span_lines = (out / "spans.jsonl").read_text(encoding="utf-8").strip().splitlines()
++    assert len(span_lines) == 2
++    assert json.loads(span_lines[0])["name"] == "l1"
++
++    events = replay_trace(store, "t1")
++    assert len(events) == 2
++    assert events[0]["span"]["name"] == "l1"
++    assert events[0]["span"]["span_id"] == "s1"
++    assert events[1]["span"]["name"] == "rule:ma"
++    assert "artifact_missing" not in events[0] or events[0].get("artifact_missing") is not True
++    assert any(a.get("artifact_id") == promote_id for a in events[0].get("artifacts", []))
++    assert any(a.get("artifact_id") == hot_only_id for a in events[1].get("artifacts", []))
++
++
++def test_gc_moves_to_cold_and_replay_hydrates(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path / "data")
++    promote_id, hot_only_id = _seed_trace(store)
++    old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
++    _force_ended_at(store, "t1", old)
++
++    dry = gc_hot_traces(store, retention_days=7, dry_run=True)
++    assert dry == ["t1"]
++    assert store.get_trace("t1").storage_tier == "hot"
++
++    gced = gc_hot_traces(store, retention_days=7, dry_run=False)
++    assert gced == ["t1"]
++
++    tr = store.get_trace("t1")
++    assert tr is not None
++    assert tr.storage_tier == "cold"
++    assert tr.archive_path is not None
++    assert tr.decision_summary["action"] == "long"
++
++    archive = store._root / tr.archive_path
++    assert archive.is_file()
++    with zipfile.ZipFile(archive) as zf:
++        names = set(zf.namelist())
++        assert "manifest.json" in names
++        assert "spans.jsonl" in names
++        assert f"artifacts/{promote_id}" in names
++        assert f"artifacts/{hot_only_id}" not in names
++
++    hot_promote = store._root / f"traces/t1/{promote_id}.json"
++    hot_only_path = store._root / f"traces/t1/{hot_only_id}.json"
++    assert not hot_promote.is_file()
++    assert not hot_only_path.is_file()
++
++    events = replay_trace(store, "t1")
++    assert len(events) == 2
++    assert events[0]["span"]["name"] == "l1"
++    promote_arts = events[0].get("artifacts") or []
++    assert any(a.get("artifact_id") == promote_id for a in promote_arts)
++    assert promote_arts[0].get("data") == b'{"decision":"long"}' or any(
++        (a.get("data") == b'{"decision":"long"}' or a.get("bytes") == b'{"decision":"long"}')
++        for a in promote_arts
++    )
++
++    calc_event = events[1]
++    assert calc_event["span"]["name"] == "rule:ma"
++    assert calc_event.get("artifact_missing") is True
++
++    out = export_trace(store, "t1", tmp_path / "cold_export")
++    assert (out / "manifest.json").is_file()
++    assert (out / "artifacts" / promote_id).is_file()
++    assert (out / "artifacts" / promote_id).read_bytes() == b'{"decision":"long"}'
++    assert not (out / "artifacts" / hot_only_id).is_file()
++
++
++def test_gc_skips_when_promote_artifact_missing(tmp_path: Path):
++    """Missing promote_to_cold file must not cold-promote or wipe hot files."""
++    store = AnalysisTraceStore(tmp_path / "data")
++    promote_id, hot_only_id = _seed_trace(store, trace_id="t_missing")
++    old = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
++    _force_ended_at(store, "t_missing", old)
++
++    hot_promote = store._root / f"traces/t_missing/{promote_id}.json"
++    hot_only_path = store._root / f"traces/t_missing/{hot_only_id}.json"
++    assert hot_promote.is_file()
++    hot_promote.unlink()
++
++    gced = gc_hot_traces(store, retention_days=7, dry_run=False)
++    assert "t_missing" not in gced
++
++    tr = store.get_trace("t_missing")
++    assert tr is not None
++    assert tr.storage_tier == "hot"
++    assert tr.archive_path is None
++
++    archive = store._root / "traces/archive/t_missing.bundle"
++    assert not archive.is_file()
++
++    assert hot_only_path.is_file()
++    assert hot_only_path.read_bytes() == b'{"steps":[1,2,3]}'
+diff --git a/tests/test_analysis_trace_gateways.py b/tests/test_analysis_trace_gateways.py
+new file mode 100644
+index 0000000..2f035b1
+--- /dev/null
++++ b/tests/test_analysis_trace_gateways.py
+@@ -0,0 +1,66 @@
++import pytest
++from pathlib import Path
++
++from sigforge.core.observability.analysis_trace.context import bind_recorder, reset_recorder
++from sigforge.core.observability.analysis_trace.models import SpanKind
++from sigforge.core.observability.analysis_trace.recorder import TraceRecorder
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++from sigforge.intelligence.llm_client import ChatClient
++from sigforge.intelligence.tools.registry import ToolRegistry
++from sigforge.intelligence.tools.types import AuthLevel, ToolContext, ToolDef, ToolResult
++
++
++@pytest.mark.asyncio
++async def test_chat_records_llm_artifact(tmp_path: Path, monkeypatch):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t1", symbol="BTC/USDT")
++    rec = TraceRecorder(store, "t1", capture_llm=True)
++    token = bind_recorder(rec)
++    client = ChatClient(provider="openai", model="fake", _client=object())
++
++    async def fake_chat(**kwargs):
++        return "MODEL SAYS LONG"
++
++    monkeypatch.setattr(client, "_invoke_provider", fake_chat)
++    try:
++        out = await client.chat(system="sys", user="usr")
++        assert out == "MODEL SAYS LONG"
++    finally:
++        reset_recorder(token)
++        rec.finalize(status="ok", decision_summary={})
++    spans = [s for s in store.list_spans("t1") if s.kind == SpanKind.LLM]
++    assert len(spans) == 1
++    art_id = spans[0].artifact_refs[0]
++    body = store.read_artifact(art_id).decode("utf-8")
++    assert "sys" in body and "MODEL SAYS LONG" in body
++
++
++@pytest.mark.asyncio
++async def test_tool_records_io(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t1", symbol="BTC/USDT")
++    rec = TraceRecorder(store, "t1", capture_tool=True)
++    token = bind_recorder(rec)
++    reg = ToolRegistry()
++
++    async def handler(args, ctx):
++        return ToolResult(ok=True, data={"n": 1})
++
++    reg.register(
++        ToolDef(
++            name="ping",
++            description="ping",
++            auth_level=AuthLevel.NONE,
++            input_schema={"type": "object", "properties": {}, "additionalProperties": True},
++            handler=handler,
++        )
++    )
++    try:
++        result = await reg.call("ping", {"x": 1}, ToolContext())
++        assert result.ok
++    finally:
++        reset_recorder(token)
++        rec.finalize(status="ok", decision_summary={})
++    spans = [s for s in store.list_spans("t1") if s.kind == SpanKind.TOOL]
++    assert len(spans) == 1
++    assert spans[0].name == "ping"
+diff --git a/tests/test_analysis_trace_recorder.py b/tests/test_analysis_trace_recorder.py
+new file mode 100644
+index 0000000..dadf2fe
+--- /dev/null
++++ b/tests/test_analysis_trace_recorder.py
+@@ -0,0 +1,40 @@
++from pathlib import Path
++
++from sigforge.core.observability.analysis_trace.context import (
++    bind_recorder,
++    get_recorder,
++    reset_recorder,
++)
++from sigforge.core.observability.analysis_trace.models import SpanKind
++from sigforge.core.observability.analysis_trace.recorder import NullRecorder, TraceRecorder
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def test_recorder_builds_span_tree(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t1", symbol="BTC/USDT")
++    rec = TraceRecorder(store, "t1")
++    root = rec.start_span(SpanKind.LAYER, "l4")
++    child = rec.start_span(SpanKind.PHASE, "debate", parent_span_id=root)
++    rec.put_text_artifact(child, "hello debate", media_type="text/plain")
++    rec.end_span(child)
++    rec.end_span(root)
++    rec.finalize(status="ok", decision_summary={"bias": "long"})
++    spans = store.list_spans("t1")
++    assert {s.name for s in spans} == {"l4", "debate"}
++    assert store.get_trace("t1").decision_summary["bias"] == "long"
++
++
++def test_null_recorder_is_default():
++    assert isinstance(get_recorder(), NullRecorder)
++
++
++def test_bind_exposes_recorder(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t2", symbol="ETH/USDT")
++    rec = TraceRecorder(store, "t2")
++    token = bind_recorder(rec)
++    try:
++        assert get_recorder() is rec
++    finally:
++        reset_recorder(token)
+diff --git a/tests/test_analysis_trace_store.py b/tests/test_analysis_trace_store.py
+new file mode 100644
+index 0000000..473a50f
+--- /dev/null
++++ b/tests/test_analysis_trace_store.py
+@@ -0,0 +1,41 @@
++from pathlib import Path
++
++from sigforge.core.observability.analysis_trace.models import (
++    SpanKind,
++    SpanRecord,
++    TierPolicy,
++)
++from sigforge.core.observability.analysis_trace.store import AnalysisTraceStore
++
++
++def test_start_put_artifact_list_spans(tmp_path: Path):
++    store = AnalysisTraceStore(tmp_path)
++    store.start_trace("t1", symbol="BTC/USDT", profile="sigforge")
++    art = store.put_artifact(
++        "t1",
++        media_type="application/json",
++        data=b'{"ok":true}',
++        tier_policy=TierPolicy.PROMOTE_TO_COLD,
++    )
++    span = SpanRecord(
++        span_id="s1",
++        trace_id="t1",
++        parent_span_id=None,
++        kind=SpanKind.LAYER,
++        name="l1",
++        status="ok",
++        attrs={"bars_kept": 10},
++        artifact_refs=[art.artifact_id],
++    )
++    store.upsert_span(span)
++    store.finalize_trace("t1", status="ok", decision_summary={"action": "hold"})
++    tr = store.get_trace("t1")
++    assert tr is not None
++    assert tr.symbol == "BTC/USDT"
++    assert tr.storage_tier == "hot"
++    assert tr.decision_summary["action"] == "hold"
++    spans = store.list_spans("t1")
++    assert len(spans) == 1
++    assert store.read_artifact(art.artifact_id) == b'{"ok":true}'
++    assert (tmp_path / "traces" / "t1").is_dir()
++    assert (tmp_path / "analysis_traces.db").is_file()
+
