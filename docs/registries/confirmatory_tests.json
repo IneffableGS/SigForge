@@ -159,6 +159,14 @@
       "count_basis": "stage-1 announcement event study of the staged-capital new-perpetual fade (CHG-2026-11-035); one shot, pre-declared rule",
       "evidence_ref": "config/research/incubation/2026-11-06-s4-new-perp-fade-holdout.json",
       "verdict": "ENTER_TIER0 (119 events in 20 months, net 7.89%/event, 2x cost 7.72%, month-cluster p 0.066, funding coverage 92%)"
+    },
+    {
+      "unit_id": "S3B-OICROWD-1W",
+      "cells": 1,
+      "evaluated": "2026-11-05",
+      "count_basis": "stage-1 historical holdout of the staged-capital open-interest crowding reversal (CHG-2026-11-037); one shot, pre-declared rule",
+      "evidence_ref": "config/research/incubation/2026-11-06-s3b-oi-crowding-holdout.json",
+      "verdict": "NOT_ENTERED (247 weeks, 198 with a book from 2021-12-13; net -13.3 bps/week, 2x cost -23.9, p 0.964, Sharpe -0.48)"
     }
   ],
   "not_counted": [
