@@ -246,6 +246,17 @@ class ExperimentalFuturesClient:
                 return float(row["availableBalance"])
         raise ExperimentalLiveError("BALANCE_UNKNOWN", "no USDT row in /fapi/v2/balance")
 
+    def wallet_balance_usdt(self) -> float:
+        """The USDT wallet balance (free and posted margin; the event strategy's funding check, CHG-2026-11-038)."""
+        for row in self._call("GET", "/fapi/v2/balance"):
+            if row.get("asset") == "USDT":
+                return float(row["balance"])
+        raise ExperimentalLiveError("BALANCE_UNKNOWN", "no USDT row in /fapi/v2/balance")
+
+    def contracts(self) -> list[dict[str, Any]]:
+        """The exchangeInfo rows (public): status, contract and underlying type, onboard date of each contract."""
+        return list(self._call("GET", "/fapi/v1/exchangeInfo", signed=False)["symbols"])
+
     def prev_daily_close(self, symbol: str) -> float:
         """Close of the last completed 1d candle (public market data)."""
         rows = self._call("GET", "/fapi/v1/klines", {"symbol": symbol, "interval": "1d", "limit": 2}, signed=False)
@@ -425,9 +436,12 @@ def run_limit_violations(plan: RebalancePlan, scope: ExperimentalScope) -> list[
     return out
 
 
-def required_margin_usdt(plan: RebalancePlan, scope: ExperimentalScope) -> float:
-    """New isolated margin the increases need (reductions free margin, not counted)."""
-    return sum(abs(o.notional_usdt) for o in plan.orders if o.purpose == "increase") / scope.symbol_leverage
+def required_margin_usdt(plan: RebalancePlan, scope: ExperimentalScope,
+                         leverage: Mapping[str, int] | None = None) -> float:
+    """New isolated margin the increases need (reductions free margin, not counted), each at its own leverage."""
+    lev = dict(leverage or {})
+    return sum(abs(o.notional_usdt) / lev.get(o.symbol, scope.symbol_leverage)
+               for o in plan.orders if o.purpose == "increase")
 
 
 def price_deviations(marks: Mapping[str, float], prev_closes: Mapping[str, float], max_deviation: float) -> list[str]:
@@ -465,16 +479,23 @@ def experiment_pnl(client: ExperimentalFuturesClient, *, start_ms: int, own_symb
 
 
 def execute_plan(client: ExperimentalFuturesClient, plan: RebalancePlan, *, scope: ExperimentalScope,
-                 state_dir: Path | str, plan_id: str = "") -> list[dict[str, Any]]:
+                 state_dir: Path | str, plan_id: str = "",
+                 leverage: Mapping[str, int] | None = None) -> list[dict[str, Any]]:
+    """``leverage``: a strategy's own isolated leverage per symbol it opens (CHG-2026-11-038), within 1..3;
+    the scope's ``symbol_leverage`` elsewhere."""
     state = Path(state_dir)
     state.mkdir(parents=True, exist_ok=True)
     if (state / "STOP").exists() and any(o.purpose == "increase" for o in plan.orders):
         raise ExperimentalLiveError("KILL_SWITCH", "STOP file present: no new risk")
+    lev = {sym: int((leverage or {}).get(sym, scope.symbol_leverage)) for sym in plan.opens}
+    unsafe = {s: v for s, v in lev.items() if not 1 <= v <= 3}
+    if unsafe:
+        raise ExperimentalLiveError("LEVERAGE_UNSAFE", f"isolated leverage 1..3 only: {unsafe}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     tag = (plan_id or stamp)[:16]
     for sym in plan.opens:
         client.set_margin_type(sym, scope.margin_type)
-        client.set_leverage(sym, scope.symbol_leverage)
+        client.set_leverage(sym, lev[sym])
     acks = []
     with (state / "ledger.jsonl").open("a", encoding="utf-8") as ledger:
         for i, order in enumerate(plan.orders):

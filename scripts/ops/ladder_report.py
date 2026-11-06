@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from sigforge.application import event_sleeve as es
 from sigforge.application import experimental_live as xl
 from sigforge.application import ladder as ld
 from sigforge.application import sleeves as sl
@@ -66,6 +67,29 @@ def measured_cost(data: Path, env: str, sd: Path, prefix: str) -> dict[str, floa
     return ld.measured_cost(orders)
 
 
+def event_strategy_row(sd: Path, spec: sl.SleeveSpec, raw: dict[str, Any], now: datetime) -> dict[str, Any]:
+    """The event strategy S4 (CHG-2026-11-038): its events (``s4_events.json``), the venue PnL of its contracts as
+    the monitor last wrote it (``status.json``), its failed daily runs since the first entry."""
+    events = ((json.loads((sd / es.STATE_FILE).read_text(encoding="utf-8")) if (sd / es.STATE_FILE).exists() else {})
+              .get("events") or {})
+    opened = sorted(e["opened_at"] for e in events.values() if e.get("opened_at"))
+    start = opened[0] if opened else None
+    weeks = (now - datetime.fromisoformat(start)).days // 7 if start else 0
+    status = json.loads((sd / "status.json").read_text(encoding="utf-8")) if (sd / "status.json").exists() else {}
+    pnl = float(((status.get("strategies") or {}).get(spec.id) or {}).get("pnl_usdt") or 0.0)
+    failed = sum(1 for r in _jsonl(sd / "s4_runs.jsonl")
+                 if r.get("result") == "FAILED" and start is not None and str(r.get("at")) >= start)
+    completed = sum(1 for e in events.values() if e.get("status") in (es.CLOSED, es.GONE))
+    result = ld.event_verdict(tier=spec.tier, completed=completed, weeks=weeks, cum_pnl_usdt=pnl,
+                              expectation=raw.get("expectation"), runs_failed=failed,
+                              stopped=(sd / es.STOP_FILE).exists())
+    by_status: dict[str, int] = {}
+    for e in events.values():
+        by_status[e.get("status", "?")] = by_status.get(e.get("status", "?"), 0) + 1
+    return {"id": spec.id, "rule": spec.rule, "equity_usdt": spec.equity_usdt, "started_at": start,
+            "runs_failed": failed, "events_open": by_status.get(es.OPEN, 0), "events_by_status": by_status, **result}
+
+
 def build_report(data: Path, env: str, now: datetime) -> dict[str, Any]:
     sd = data / "experimental_live" / env
     specs, raw, prefix = _scope_strategies(now, env)
@@ -74,6 +98,9 @@ def build_report(data: Path, env: str, now: datetime) -> dict[str, Any]:
     cost = measured_cost(data, env, sd, prefix)
     strategies = []
     for spec in specs:
+        if spec.rule == es.RULE:
+            strategies.append(event_strategy_row(sd, spec, raw.get(spec.id) or {}, now))
+            continue
         entry = state.get(spec.id) or {}
         history = entry.get("history") or []
         start = history[0]["at"] if history else None

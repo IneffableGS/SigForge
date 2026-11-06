@@ -60,6 +60,18 @@
       "decision": "CHG-2026-11-033",
       "owner_words": "按你的建议执行即可",
       "change": "each strategy carries its halved expectation (weekly return, weekly stdev) for the ladder report's return criterion"
+    },
+    {
+      "at": "2026-11-06",
+      "decision": "CHG-2026-11-038",
+      "owner_words": "S4 的第二阶段选乙。",
+      "change": "sleeve S4 (S4-NEWPERP-FADE, tier 1, mainnet only, equity 120, its own stop 30 and warning line 20 on the venue PnL of its contracts): per event short 10 USDT of the new perpetual and long 10 USDT of ALLUSDT, both isolated at 2x, at most 6 events at once, entered at the first daily run after the entry-day close (at most one day late), held to the close of day 21; the weekly S1 rebalance never touches S4's contracts. Two changes to option 乙 as offered: (1) the hedge is ALLUSDT, Binance's equal-weight index of all its crypto perpetuals (518 at 0.19%, onboard 2025-08-06), instead of BTCUSDT, whose minimum order is 50 USDT (ETHUSDT: 20 USDT and held by S1); it is the equal-weight market leg the holdout measured; (2) the short is isolated at 2x: the 21-day high of a new perpetual was +28% or more in 45% of the holdout events, so the scope's 3x would liquidate almost half of them, while 2x caps one event's short loss near its 5 USDT margin; on the holdout events (exploratory, data/research/incubation/s4-live-shape_exploratory.json) the book's largest drawdown was 26.7 USDT at 2x against 34.3 at 1x. New entries stay off until the owner confirms the transfer of S4's 120 USDT (event.funded and event.active_from); exits never need new risk.",
+      "previous": {
+        "sleeves": [
+          "S1",
+          "S2"
+        ]
+      }
     }
   ],
   "sleeves": [
@@ -100,6 +112,37 @@
         "weekly_return": 0.000808,
         "weekly_std": 0.0255,
         "source": "data/research/incubation/s2-tsmom-vt-1w_evidence.json expectation (halved S2VT-INDEX20 mean, its stdev), exploratory"
+      }
+    },
+    {
+      "id": "S4",
+      "rule": "S4-NEWPERP-FADE",
+      "environments": [
+        "mainnet"
+      ],
+      "tier": 1,
+      "equity_usdt": 120.0,
+      "gross_cap_usdt": 120.0,
+      "stop_usdt": 30.0,
+      "event": {
+        "notional_usdt": 10.0,
+        "max_concurrent": 6,
+        "hold_days": 21,
+        "short_leverage": 2,
+        "hedge_symbol": "ALLUSDT",
+        "hedge_leverage": 2,
+        "entry_late_days": 1,
+        "min_wallet_usdt": 200.0,
+        "warning_loss_usdt": 20.0,
+        "active_from": null,
+        "funded": null
+      },
+      "evidence": "config/research/incubation/2026-11-06-s4-new-perp-fade-holdout.json (ENTER_TIER0, CHG-2026-11-035); live shape data/research/incubation/s4-live-shape_exploratory.json (exploratory)",
+      "expectation": {
+        "event_return": 0.0307,
+        "event_std": 0.404,
+        "notional_usdt": 10.0,
+        "source": "half the mean per event of the live shape on the holdout events (short at isolated 2x, the equal-weight index hedge, both legs' cost: +6.14%) and its stdev; exploratory"
       }
     }
   ]

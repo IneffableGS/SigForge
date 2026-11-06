@@ -70,6 +70,27 @@ def test_the_daily_report_shows_the_ladder_and_asks_for_the_transfer_when_promot
     assert any("S1" in a and "转入" in a for a in actions)
 
 
+def test_the_event_strategy_is_reported_by_its_completed_events(tmp_path):
+    # mainnet declares S1 and the event strategy S4 (CHG-2026-11-038)
+    data = tmp_path / "data"
+    sd = data / "experimental_live" / "mainnet"
+    sd.mkdir(parents=True)
+    events = {"AUSDT": {"status": "CLOSED", "opened_at": "2026-11-10T00:05:00+00:00"},
+              "BUSDT": {"status": "GONE", "opened_at": "2026-11-12T00:05:00+00:00"},
+              "CUSDT": {"status": "OPEN", "opened_at": "2026-12-01T00:05:00+00:00"},
+              "DUSDT": {"status": "MISSED"}}
+    (sd / "s4_events.json").write_text(json.dumps({"events": events}), encoding="utf-8")
+    (sd / "status.json").write_text(json.dumps({"at": NOW.isoformat(), "strategies": {"S4": {"pnl_usdt": 1.5}}}),
+                                    encoding="utf-8")
+    (sd / "s4_runs.jsonl").write_text(json.dumps({"at": "2026-11-11T00:05:00+00:00", "result": "OK"}) + "\n",
+                                      encoding="utf-8")
+    assert _script().main(["--env", "mainnet", "--data-dir", str(data), "--now", NOW.isoformat()]) == 0
+    rows = {r["id"]: r for r in json.loads((sd / "ladder_report.json").read_text(encoding="utf-8"))["strategies"]}
+    s4 = rows["S4"]
+    assert (s4["tier"], s4["events_completed"], s4["events_open"], s4["weeks"], s4["cum_pnl_usdt"]) == (1, 2, 1, 3, 1.5)
+    assert s4["verdict"] == "OBSERVING" and s4["criteria"]["events"] is False and s4["runs_failed"] == 0
+
+
 def test_the_first_execution_counts_before_any_history(tmp_path):
     data = tmp_path / "data"
     sd = _seed(data)

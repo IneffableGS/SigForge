@@ -47,6 +47,28 @@ def below_floor(cum_return: float, n: int, expectation: Mapping[str, float]) -> 
     return n > 0 and cum_return < _band(expectation, n, FLOOR_SIGMAS)
 
 
+MIN_EVENTS = {1: 4, 2: 12, 3: 26}  # an event strategy: completed events next to the weeks (CHG-2026-11-038)
+
+
+def event_verdict(*, tier: int, completed: int, weeks: int, cum_pnl_usdt: float,
+                  expectation: Mapping[str, float] | None, runs_failed: int, stopped: bool = False) -> dict[str, Any]:
+    """An event strategy (S4): the unit is the completed event (closed at its exit or by the venue), the bands are
+    the halved expectation per event on its notional, in USDT; the tier still needs its weeks."""
+    out: dict[str, Any] = {"tier": tier, "weeks": weeks, "events_completed": completed, "cum_pnl_usdt": cum_pnl_usdt}
+    if stopped:
+        return {**out, "verdict": STOPPED, "criteria": {}}
+    per = ({"weekly_return": expectation["event_return"] * expectation["notional_usdt"],
+            "weekly_std": expectation["event_std"] * expectation["notional_usdt"]} if expectation else None)
+    if per and below_floor(cum_pnl_usdt, completed, per):
+        return {**out, "verdict": DEMOTE, "criteria": {"returns": False}, "floor": _band(per, completed, FLOOR_SIGMAS)}
+    need_weeks, need_events = MIN_WEEKS.get(tier, 0), MIN_EVENTS.get(tier, 0)
+    criteria = {"weeks": weeks >= need_weeks, "events": completed >= need_events, "operations": runs_failed == 0,
+                "returns": bool(per) and returns_ok(tier, cum_pnl_usdt, completed, per)}
+    return {**out, "criteria": criteria, "weeks_to_go": max(0, need_weeks - weeks),
+            "events_to_go": max(0, need_events - completed),
+            "verdict": PROMOTABLE if all(criteria.values()) else OBSERVING}
+
+
 def measured_cost(orders: Sequence[Mapping[str, Any]]) -> dict[str, float] | None:
     """Per side, notional weighted: fees, and the adverse move of the fill against the planned price."""
     total = sum(float(o["notional"]) for o in orders)

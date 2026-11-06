@@ -64,3 +64,22 @@ def test_the_verdict_needs_the_minimum_weeks_and_all_three_criteria():
     stopped = ld.verdict(tier=1, history=good, equity=120.0, expectation=EXPECT, runs_failed=0, cost=None,
                          assumed_round_trip_bps=17.0, stopped=True)
     assert stopped["verdict"] == "STOPPED"
+
+
+EVENT_EXPECT = {"event_return": 0.0307, "event_std": 0.404, "notional_usdt": 10.0}
+
+
+def test_an_event_strategy_needs_four_weeks_and_four_completed_events_at_tier_one():
+    # CHG-2026-11-038: the unit is the completed event; the bands are per event on its notional, in USDT
+    r = ld.event_verdict(tier=1, completed=4, weeks=5, cum_pnl_usdt=1.0, expectation=EVENT_EXPECT, runs_failed=0)
+    assert r["verdict"] == "PROMOTABLE" and r["criteria"] == {"weeks": True, "events": True, "operations": True,
+                                                              "returns": True}
+    few = ld.event_verdict(tier=1, completed=2, weeks=6, cum_pnl_usdt=3.0, expectation=EVENT_EXPECT, runs_failed=0)
+    assert few["verdict"] == "OBSERVING" and few["criteria"]["events"] is False and few["events_to_go"] == 2
+    # 4 events: expected +1.23 USDT, 3 sigma sqrt(4) = 24.2 USDT below it is the floor
+    crash = ld.event_verdict(tier=1, completed=4, weeks=5, cum_pnl_usdt=-23.5, expectation=EVENT_EXPECT, runs_failed=0)
+    assert crash["verdict"] == "DEMOTE"
+    none_yet = ld.event_verdict(tier=1, completed=0, weeks=0, cum_pnl_usdt=0.0, expectation=EVENT_EXPECT, runs_failed=0)
+    assert none_yet["verdict"] == "OBSERVING" and none_yet["criteria"]["returns"] is False
+    assert ld.event_verdict(tier=1, completed=4, weeks=5, cum_pnl_usdt=1.0, expectation=EVENT_EXPECT, runs_failed=0,
+                            stopped=True)["verdict"] == "STOPPED"

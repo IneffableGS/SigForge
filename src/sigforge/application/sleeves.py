@@ -14,7 +14,7 @@ Pure functions; the trader persists the state in ``<state dir>/sleeves.json``.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 
@@ -31,6 +31,8 @@ class SleeveSpec:
     risk_multiplier: float = 1.0
     max_gross_usdt: float | None = None
     excluded_symbols: tuple[str, ...] = ()
+    # an event strategy's parameters (application/event_sleeve.parse_event_spec; CHG-2026-11-038); None = a weekly book
+    event: Any = field(default=None, compare=False, hash=False)
 
 
 def parse_sleeves(raw: Iterable[Mapping[str, Any]] | None) -> tuple[SleeveSpec, ...]:
@@ -49,7 +51,8 @@ def parse_sleeves(raw: Iterable[Mapping[str, Any]] | None) -> tuple[SleeveSpec, 
             target_annual_vol=None if r.get("target_annual_vol") is None else float(r["target_annual_vol"]),
             risk_multiplier=float(r.get("risk_multiplier", 1.0)),
             max_gross_usdt=None if r.get("max_gross_usdt") is None else float(r["max_gross_usdt"]),
-            excluded_symbols=tuple(r.get("excluded_symbols") or ())))
+            excluded_symbols=tuple(r.get("excluded_symbols") or ()),
+            event=dict(r["event"]) if r.get("event") else None))
     return tuple(out)
 
 

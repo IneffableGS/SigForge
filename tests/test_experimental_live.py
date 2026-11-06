@@ -40,14 +40,18 @@ class FakeVenue:
         self.marks = {"ETHUSDT": 2000.0, "SOLUSDT": 100.0, "UNIUSDT": 5.0, "WLDUSDT": 1.0, "TRXUSDT": 0.2}
         self.balance = balance
         self.prev_close = dict(prev_close or {})  # symbol -> yesterday's close (default: the mark)
+        self.status: dict[str, str] = {}  # symbol -> venue status (default TRADING)
+        self.onboard: dict[str, int] = {}  # symbol -> onboardDate ms
+        self.income: list[dict] = []
 
     def __call__(self, method, url, headers):
         parsed = urllib.parse.urlparse(url)
         q = dict(urllib.parse.parse_qsl(parsed.query))
         path = parsed.path
         if method == "GET" and path == "/fapi/v2/balance":
-            return 200, json.dumps([{"asset": "BNB", "availableBalance": "1"},
-                                    {"asset": "USDT", "availableBalance": str(self.balance)}])
+            return 200, json.dumps([{"asset": "BNB", "availableBalance": "1", "balance": "1"},
+                                    {"asset": "USDT", "availableBalance": str(self.balance),
+                                     "balance": str(self.balance + 30.0)}])
         if method == "GET" and path == "/fapi/v1/klines":
             close = self.prev_close.get(q["symbol"], self.marks.get(q["symbol"], 1.0))
             return 200, json.dumps([[0, "1", "1", "1", str(close), "1", 86399999],
@@ -56,7 +60,10 @@ class FakeVenue:
             return 200, json.dumps({"dualSidePosition": self.hedge})
         if method == "GET" and path == "/fapi/v1/exchangeInfo":
             syms = [{"symbol": s, "filters": [{"filterType": "LOT_SIZE", "stepSize": "0.001", "minQty": "0.001"},
-                                              {"filterType": "MIN_NOTIONAL", "notional": "20" if s == "ETHUSDT" else "5"}]}
+                                              {"filterType": "MIN_NOTIONAL", "notional": "20" if s == "ETHUSDT" else "5"}],
+                     "status": self.status.get(s, "TRADING"), "quoteAsset": "USDT",
+                     "contractType": "PERPETUAL", "underlyingType": "INDEX" if s == "ALLUSDT" else "COIN",
+                     "onboardDate": self.onboard.get(s, 1_600_000_000_000)}
                     for s in self.marks]
             return 200, json.dumps({"symbols": syms})
         if method == "GET" and path == "/fapi/v1/premiumIndex":
@@ -67,7 +74,7 @@ class FakeVenue:
                      "leverage": "3"} for s, (a, side) in self.pos.items()]
             return 200, json.dumps(rows)
         if method == "GET" and path == "/fapi/v1/income":
-            return 200, json.dumps([])
+            return 200, json.dumps(self.income)
         if method == "POST":
             self.posts.append((path, q))
             if path == "/fapi/v1/marginType":
@@ -156,6 +163,27 @@ def test_execute_sets_isolated_margin_and_leverage_before_opening(tmp_path):
     assert venue.posts[0][1]["marginType"] == "ISOLATED" and venue.posts[1][1]["leverage"] == "3"
     assert acks[0]["clientOrderId"].startswith("sfx-")
     assert (tmp_path / "ledger.jsonl").read_text(encoding="utf-8").count("\n") == 1
+
+
+def test_a_strategy_may_open_its_symbols_at_their_own_isolated_leverage(tmp_path):
+    # S4 (CHG-2026-11-038): the short of a new perpetual and the hedge at 2x, inside the scope's 1..3
+    venue = FakeVenue()
+    client = _client(venue)
+    plan = xl.plan_rebalance(client, {"SOLUSDT": -40.0, "UNIUSDT": 20.0}, scope=_scope(), own_symbols=set())
+    assert xl.required_margin_usdt(plan, _scope(), leverage={"SOLUSDT": 2}) == pytest.approx(40.0 / 2 + 20.0 / 3)
+    xl.execute_plan(client, plan, scope=_scope(), state_dir=tmp_path, leverage={"SOLUSDT": 2})
+    set_to = {q["symbol"]: q["leverage"] for p, q in venue.posts if p == "/fapi/v1/leverage"}
+    assert set_to == {"SOLUSDT": "2", "UNIUSDT": "3"}  # the scope's leverage where none is given
+    with pytest.raises(xl.ExperimentalLiveError, match="LEVERAGE"):
+        xl.execute_plan(client, plan, scope=_scope(), state_dir=tmp_path, leverage={"SOLUSDT": 5})
+
+
+def test_the_client_reads_the_wallet_balance_and_the_contract_list():
+    venue = FakeVenue(balance=150.0)
+    client = _client(venue)
+    assert client.wallet_balance_usdt() == pytest.approx(180.0)  # wallet, not just the free part
+    rows = client.contracts()
+    assert {r["symbol"] for r in rows} >= {"SOLUSDT"} and all("contractType" in r for r in rows)
 
 
 def test_stop_flattens_everything_the_trader_owns(tmp_path):
@@ -815,13 +843,228 @@ def test_an_environment_with_one_strategy_keeps_the_single_book(tmp_path, monkey
 
 
 
-def test_the_signed_scope_declares_s1_everywhere_and_s2_on_demo_only():
+def test_the_signed_scope_declares_s1_everywhere_s2_on_demo_and_s4_on_mainnet():
+    from sigforge.application import event_sleeve as es
     from sigforge.application import sleeves as sl
 
     raw = json.loads((ROOT / "docs/governance/2026-11-05-experimental-live-unattended-scope.json").read_text(encoding="utf-8"))
     specs = sl.parse_sleeves(raw["sleeves"])
-    assert [s.id for s in sl.for_environment(specs, "mainnet")] == ["S1"]
+    assert [s.id for s in sl.for_environment(specs, "mainnet")] == ["S1", "S4"]
+    s4 = next(s for s in specs if s.id == "S4")
+    ev = es.parse_event_spec(s4.event)
+    assert (s4.rule, s4.tier, s4.equity_usdt, s4.stop_usdt) == ("S4-NEWPERP-FADE", 1, 120.0, 30.0)
+    assert (ev.notional_usdt, ev.max_concurrent, ev.short_leverage, ev.hedge_symbol, ev.hedge_leverage) == (
+        10.0, 6, 2, "ALLUSDT", 2)
+    assert not ev.can_enter  # until the owner confirms the transfer of S4's equity
     demo = {s.id: s for s in sl.for_environment(specs, "demo")}
     assert (demo["S1"].tier, demo["S1"].gross_cap_usdt, demo["S1"].stop_usdt) == (1, 110.0, 30.0)
     assert (demo["S2"].tier, demo["S2"].rule, demo["S2"].target_annual_vol, demo["S2"].risk_multiplier) == (
         0, "S2-TSMOM-VT-1W", 0.25, 1.3)
+
+
+# ------------------------- S4 event strategy on mainnet (owner 2026-11-06 "S4 的第二阶段选乙"; CHG-2026-11-038)
+
+S4_EVENT = {"notional_usdt": 10.0, "max_concurrent": 6, "hold_days": 21, "short_leverage": 2,
+            "hedge_symbol": "ALLUSDT", "hedge_leverage": 2, "entry_late_days": 1, "min_wallet_usdt": 200.0,
+            "warning_loss_usdt": 20.0, "active_from": "2026-11-08", "funded": {"at": "2026-11-08", "amount_usdt": 120.0}}
+LAUNCH = "Binance Futures Will Launch USDⓈ-Margined NEWUSDT Perpetual Contract (2026-11-07)"
+
+
+def _with_s4(cli, monkeypatch, **event):
+    from sigforge.application import sleeves as sl
+
+    real = xl.load_scope
+    raw = [{"id": "S1", "rule": "H-LOWVOL-1W", "environments": ["demo", "mainnet"], "tier": 1, "equity_usdt": 120.0,
+            "gross_cap_usdt": 110.0, "stop_usdt": 30.0},
+           {"id": "S4", "rule": "S4-NEWPERP-FADE", "environments": ["mainnet"], "tier": 1, "equity_usdt": 120.0,
+            "gross_cap_usdt": 120.0, "stop_usdt": 30.0, "event": {**S4_EVENT, **event}}]
+    monkeypatch.setattr(cli.xl, "load_scope", lambda **kw: xl.ExperimentalScope(
+        **{**real(**kw).__dict__, "sleeves": sl.parse_sleeves(raw)}))
+
+
+def _listing(data: Path, title: str = LAUNCH, *, at: datetime = datetime(2026, 11, 7, 10, tzinfo=timezone.utc),
+             fresh: datetime = NOW - timedelta(minutes=10)) -> None:
+    from sigforge.layer1_data.sources.binance_announcements import AnnouncementStore
+
+    store = AnnouncementStore(data / "announcements" / "binance.db")
+    store.add([{"id": 4801, "code": "c4801", "catalog_id": 48, "catalog_name": "New Cryptocurrency Listing",
+                "title": title, "release_ms": int(at.timestamp() * 1000)}], bases=[])
+    (data / "announcements" / "status.json").write_text(json.dumps({"finished_utc": fresh.isoformat()}),
+                                                        encoding="utf-8")
+
+
+def _s4_venue(**kw) -> FakeVenue:
+    venue = FakeVenue(**kw)
+    venue.marks.update({"NEWUSDT": 1.0, "ALLUSDT": 0.5})
+    venue.onboard["NEWUSDT"] = int(datetime(2026, 11, 7, 8, tzinfo=timezone.utc).timestamp() * 1000)
+    return venue
+
+
+def _s4_run(cli, data, *extra):
+    return cli.main(["event-sleeve", "--env", "mainnet", "--confirm-live", "--data-dir", str(data), *extra])
+
+
+def _s4_state(data: Path) -> dict:
+    return json.loads((data / "experimental_live" / "mainnet" / "s4_events.json").read_text(encoding="utf-8"))
+
+
+def _s4_runs(data: Path) -> list[dict]:
+    path = data / "experimental_live" / "mainnet" / "s4_runs.jsonl"
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines()]
+
+
+def _ledger_rows(sd: Path, rows) -> None:
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / "ledger.jsonl").write_text("".join(json.dumps(
+        {"at": "2026-11-05T15:00:00+00:00", "client_order_id": cid, "order": {"symbol": s}, "ack": {"status": "FILLED"}})
+        + "\n" for s, cid in rows), encoding="utf-8")
+
+
+def test_the_event_strategy_shorts_a_new_perpetual_and_hedges_with_the_market_index(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    summaries = []
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={}, summaries=summaries)
+    _with_s4(cli, monkeypatch)
+    _listing(data)
+    assert _s4_run(cli, data) == 0
+    sent = {q["symbol"]: (q["side"], Decimal(q["quantity"]), q.get("reduceOnly")) for q in _orders(venue)}
+    assert sent == {"NEWUSDT": ("SELL", Decimal("10"), None), "ALLUSDT": ("BUY", Decimal("20"), None)}
+    assert {q["symbol"]: q["leverage"] for p, q in venue.posts if p == "/fapi/v1/leverage"} == {"NEWUSDT": "2",
+                                                                                                 "ALLUSDT": "2"}
+    event = _s4_state(data)["events"]["NEWUSDT"]
+    assert (event["status"], event["entry_day"], event["exit_day"], event["entry_qty"]) == (
+        "OPEN", "2026-11-08", "2026-11-29", -10.0)
+    assert alerts == [] and len(summaries) == 1
+    cids = [json.loads(x)["client_order_id"] for x in
+            (data / "experimental_live" / "mainnet" / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert cids and all(c.startswith("sfx-s4") for c in cids)
+    venue.posts.clear()
+    assert _s4_run(cli, data) == 0 and _orders(venue) == []  # the same day again: nothing twice
+
+
+def test_before_the_owner_confirms_the_funding_nothing_is_entered(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_s4(cli, monkeypatch, active_from=None, funded=None)
+    _listing(data)
+    assert _s4_run(cli, data) == 0
+    assert _orders(venue) == [] and alerts == []
+    assert any("S4_NOT_ACTIVATED" in b for b in _s4_runs(data)[-1]["blockers"])
+
+
+def test_a_wallet_below_the_funded_level_enters_nothing_and_the_event_waits(tmp_path, monkeypatch):
+    venue = _s4_venue(balance=100.0)  # wallet 130 < 200: the owner's transfer has not arrived
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_s4(cli, monkeypatch)
+    _listing(data)
+    assert _s4_run(cli, data) == 0
+    assert _orders(venue) == [] and _s4_state(data)["events"]["NEWUSDT"]["status"] == "PENDING"
+    assert any("S4_NOT_FUNDED" in b for b in _s4_runs(data)[-1]["blockers"])
+
+
+def test_stale_announcements_or_a_silent_monitor_block_new_entries(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={}, monitor_age_min=45)
+    _with_s4(cli, monkeypatch)
+    _listing(data, fresh=NOW - timedelta(hours=3))
+    assert _s4_run(cli, data) == 0
+    assert _orders(venue) == []
+    blockers = _s4_runs(data)[-1]["blockers"]
+    assert any("ANNOUNCEMENTS_STALE" in b for b in blockers) and any("MONITOR_NOT_RUNNING" in b for b in blockers)
+
+
+def test_a_price_far_from_the_close_holds_back_that_entry_only(tmp_path, monkeypatch):
+    venue = _s4_venue(prev_close={"NEWUSDT": 0.5})  # +100% since the close it should enter at
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_s4(cli, monkeypatch)
+    _listing(data)
+    assert _s4_run(cli, data) == 0
+    assert _orders(venue) == [] and _s4_state(data)["events"]["NEWUSDT"]["status"] == "PENDING"
+
+
+def test_a_dry_run_shows_the_plan_and_changes_nothing(tmp_path, monkeypatch, capsys):
+    venue = _s4_venue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_s4(cli, monkeypatch)
+    _listing(data)
+    assert _s4_run(cli, data, "--dry-run") == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["dry_run"] and {o["symbol"] for o in out["orders"]} == {"NEWUSDT", "ALLUSDT"}
+    assert venue.posts == [] and not (data / "experimental_live" / "mainnet" / "s4_events.json").exists()
+
+
+def test_a_failing_dry_run_records_nothing_and_alerts_nobody(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_s4(cli, monkeypatch)
+    _listing(data)
+
+    def broken(env, confirm_live):
+        raise RuntimeError("venue unreachable")
+
+    monkeypatch.setattr(cli, "make_client", broken)
+    assert _s4_run(cli, data, "--dry-run") == 2
+    assert alerts == [] and not (data / "experimental_live" / "mainnet" / "s4_runs.jsonl").exists()
+    assert _s4_run(cli, data) == 2  # a real run that fails is recorded and alerted
+    assert alerts == [("mainnet", "s4_failed")] and _s4_runs(data)[-1]["result"] == "FAILED"
+
+
+def _held_s4(data: Path, venue: FakeVenue, *, entry_day: str = "2026-11-08") -> Path:
+    sd = data / "experimental_live" / "mainnet"
+    _ledger_rows(sd, [("ETHUSDT", "sfx-202611050900-0"), ("NEWUSDT", "sfx-s4202611090005-0"),
+                      ("ALLUSDT", "sfx-s4202611090005-1")])
+    venue.pos.update({"ETHUSDT": (0.01, "BOTH"), "NEWUSDT": (-10.0, "BOTH"), "ALLUSDT": (20.0, "BOTH")})
+    exit_day = (date.fromisoformat(entry_day) + timedelta(days=21)).isoformat()
+    (sd / "s4_events.json").write_text(json.dumps({"events": {"NEWUSDT": {
+        "symbol": "NEWUSDT", "kind": "futures_launch", "title": LAUNCH, "announced": "2026-11-07T10:00:00+00:00",
+        "entry_day": entry_day, "exit_day": exit_day, "status": "OPEN", "entry_qty": -10.0}}}), encoding="utf-8")
+    return sd
+
+
+def test_the_weekly_s1_rebalance_never_touches_the_event_strategy_contracts(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0})
+    _with_s4(cli, monkeypatch)
+    _held_s4(data, venue)
+    assert _run_mainnet(cli, data) == 0
+    assert {q["symbol"]: q["side"] for q in _orders(venue)} == {"SOLUSDT": "BUY", "ETHUSDT": "SELL"}
+
+
+def test_exits_run_without_new_risk_and_the_hedge_closes_with_the_last_event(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    later = datetime(2026, 11, 30, 0, 10, tzinfo=timezone.utc)
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={}, now=later)
+    _with_s4(cli, monkeypatch)
+    sd = _held_s4(data, venue)
+    (sd / "STOP").write_text("S1 stop", encoding="utf-8")  # no new risk anywhere; exits still run
+    _listing(data, fresh=later - timedelta(minutes=5))
+    assert _s4_run(cli, data) == 0
+    sent = {q["symbol"]: (q["side"], q.get("reduceOnly")) for q in _orders(venue)}
+    assert sent == {"NEWUSDT": ("BUY", "true"), "ALLUSDT": ("SELL", "true")}
+    assert _s4_state(data)["events"]["NEWUSDT"]["status"] == "CLOSED"
+
+
+def test_the_monitor_stops_the_event_strategy_alone_at_its_own_stop(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_s4(cli, monkeypatch)
+    sd = _held_s4(data, venue)
+    monkeypatch.setattr(cli.xl, "experiment_pnl",
+                        lambda c, start_ms, own_symbols: -31.0 if "NEWUSDT" in own_symbols else -1.0)
+    assert cli.main(["monitor", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
+    sent = {q["symbol"]: (q["side"], q.get("reduceOnly")) for q in _orders(venue)}
+    assert sent == {"NEWUSDT": ("BUY", "true"), "ALLUSDT": ("SELL", "true")}  # S1's ETHUSDT untouched
+    assert (sd / "STOP_S4").exists() and not (sd / "STOP").exists() and ("mainnet", "s4_stopped") in alerts
+    status = json.loads((sd / "status.json").read_text(encoding="utf-8"))
+    assert status["pnl_usdt"] == -1.0 and status["strategies"]["S4"]["pnl_usdt"] == -31.0
+
+
+def test_the_s1_stop_flattens_s1_only_while_the_event_strategy_holds(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_s4(cli, monkeypatch)
+    sd = _held_s4(data, venue)
+    monkeypatch.setattr(cli.xl, "experiment_pnl",
+                        lambda c, start_ms, own_symbols: -1.0 if "NEWUSDT" in own_symbols else -31.0)
+    assert cli.main(["monitor", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 3
+    assert {q["symbol"] for q in _orders(venue)} == {"ETHUSDT"} and (sd / "STOP").exists()

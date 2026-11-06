@@ -126,7 +126,8 @@ def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
 
 
 LADDER_LABELS = {"PROMOTABLE": "可进级", "OBSERVING": "观察中", "DEMOTE": "跌破预期下限，降级", "STOPPED": "已停止"}
-_CRITERIA_LABELS = {"weeks": "观察期", "rebalances": "调仓次数", "operations": "执行", "cost": "成本", "returns": "收益"}
+_CRITERIA_LABELS = {"weeks": "观察期", "rebalances": "调仓次数", "operations": "执行", "cost": "成本", "returns": "收益",
+                    "events": "完成事件"}
 
 
 def _ladder(data: Path, actions: list[str]) -> list[dict[str, str]]:
