@@ -44,6 +44,8 @@ class FakeVenue:
         self.onboard: dict[str, int] = {}  # symbol -> onboardDate ms
         self.income: list[dict] = []
         self.orders: dict[str, dict] = {}  # client order id -> ack
+        self.algo: list[dict] = []  # open conditional (algo) orders
+        self.deletes: list[str] = []  # symbols whose algo open orders were cancelled
         self.server_ms: int | None = None  # set: signed calls outside 5 s of it are refused (-1021)
 
     def __call__(self, method, url, headers):
@@ -62,7 +64,8 @@ class FakeVenue:
             return 200, json.dumps({"dualSidePosition": self.hedge})
         if method == "GET" and path == "/fapi/v1/exchangeInfo":
             syms = [{"symbol": s, "filters": [{"filterType": "LOT_SIZE", "stepSize": "0.001", "minQty": "0.001"},
-                                              {"filterType": "MIN_NOTIONAL", "notional": "20" if s == "ETHUSDT" else "5"}],
+                                              {"filterType": "MIN_NOTIONAL", "notional": "20" if s == "ETHUSDT" else "5"},
+                                              {"filterType": "PRICE_FILTER", "tickSize": "0.001"}],
                      "status": self.status.get(s, "TRADING"), "quoteAsset": "USDT",
                      "contractType": "PERPETUAL", "underlyingType": "INDEX" if s == "ALLUSDT" else "COIN",
                      "onboardDate": self.onboard.get(s, 1_600_000_000_000)}
@@ -84,6 +87,13 @@ class FakeVenue:
         if method == "GET" and path == "/fapi/v1/order":
             known = self.orders.get(q["origClientOrderId"])
             return (200, json.dumps(known)) if known else (400, json.dumps({"code": -2013, "msg": "Order does not exist."}))
+        if method == "DELETE" and path == "/fapi/v1/algoOpenOrders":
+            self.deletes.append(q["symbol"])
+            self.algo = [a for a in self.algo if a["symbol"] != q["symbol"]]
+            return 200, json.dumps({"code": 200, "msg": "The operation of cancel all open order is done."})
+        if method == "POST" and path == "/fapi/v1/algoOrder":
+            self.algo.append(dict(q))
+            return 200, json.dumps({"algoId": len(self.algo), "clientAlgoId": q["clientAlgoId"], "algoStatus": "NEW"})
         if method == "POST":
             self.posts.append((path, q))
             if path == "/fapi/v1/marginType":
@@ -252,6 +262,37 @@ def test_a_timestamp_outside_the_window_resyncs_the_clock_once():
     client = _routed(venue)
     assert [p.symbol for p in client.positions()] == ["SOLUSDT"]
     assert [p.symbol for p in client.positions()] == ["SOLUSDT"]  # the offset is kept
+
+
+# ---------------------- exchange-side exits (owner 2026-11-06: "我需要按一定规则、策略自动平仓"; CHG-2026-11-045)
+
+
+def test_an_exit_order_is_a_conditional_algo_order_closing_the_position_at_the_mark():
+    venue = FakeVenue()
+    client = _client(venue)
+    client.create_exit_order(symbol="UNIUSDT", kind="stop", side="BUY", trigger_price="6.001", client_algo_id="sfx-xs-1")
+    client.create_exit_order(symbol="UNIUSDT", kind="take", side="BUY", trigger_price="4.000", client_algo_id="sfx-xt-1")
+    stop, take = venue.algo
+    assert (stop["algoType"], stop["type"], stop["side"], stop["triggerPrice"]) == ("CONDITIONAL", "STOP_MARKET", "BUY",
+                                                                                    "6.001")
+    assert take["type"] == "TAKE_PROFIT_MARKET" and take["clientAlgoId"] == "sfx-xt-1"
+    assert all((a["workingType"], a["closePosition"], a["priceProtect"]) == ("MARK_PRICE", "true", "true")
+               for a in venue.algo) and "quantity" not in stop and "reduceOnly" not in stop
+    client.cancel_exit_orders("UNIUSDT")
+    assert venue.algo == [] and venue.deletes == ["UNIUSDT"]
+    assert client.filters()["UNIUSDT"].tick == Decimal("0.001")
+
+
+def test_exit_orders_follow_the_levels_rounded_to_the_tick():
+    from sigforge.application import leg_exits as lx
+
+    spec = lx.parse_exit_spec({"environments": ["mainnet"], "exchange_environments": ["mainnet"], "legs": "short",
+                               "stop_sigma": 2.0, "take_sigma": 2.0})
+    state = lx.set_levels({"UNIUSDT": -20.0}, {"UNIUSDT": 5.0}, {"UNIUSDT": 0.1234}, spec,
+                          at=datetime(2026, 11, 9, 1, tzinfo=timezone.utc), plan_id="p")
+    orders = lx.exit_orders(state, {"UNIUSDT": Decimal("0.001")}, prefix="sfx", tag="x2611090100")
+    assert [(o["kind"], o["side"], o["trigger_price"]) for o in orders] == [("stop", "BUY", "6.234"), ("take", "BUY", "3.766")]
+    assert all(len(o["client_algo_id"]) <= 36 for o in orders) and spec.exchange_side("mainnet")
 
 
 # --------------------------------------- the signed scope expires (owner 2026-11-06: "授权到期后没人管仓位的问题要解决")
@@ -1023,6 +1064,99 @@ def test_mainnet_s1_sets_no_levels_until_the_owner_extends_the_exits(tmp_path, m
     assert not (data / "experimental_live" / "mainnet" / "s1_exits.json").exists()
 
 
+def _with_mainnet_exits(cli, monkeypatch, s1_targets):
+    from sigforge.application import sleeves as sl
+
+    real = xl.load_scope
+    raw = [{"id": "S1", "rule": "H-LOWVOL-1W", "environments": ["demo", "mainnet"], "tier": 1, "equity_usdt": 120.0,
+            "gross_cap_usdt": 110.0, "stop_usdt": 30.0,
+            "exits": {"environments": ["demo", "mainnet"], "exchange_environments": ["mainnet"], "legs": "short",
+                      "stop_sigma": 2.0, "take_sigma": 2.0}}]
+    monkeypatch.setattr(cli.xl, "load_scope", lambda **kw: xl.ExperimentalScope(
+        **{**real(**kw).__dict__, "sleeves": sl.parse_sleeves(raw)}))
+    monkeypatch.setattr(cli, "book_targets", lambda data, now, scope, min_notional: dict(s1_targets))
+    monkeypatch.setattr(cli, "leg_sigmas", lambda data, now, symbols: {s: 0.1 for s in symbols})
+
+
+def _mainnet_with_exits(tmp_path, monkeypatch, targets, summaries=None):
+    venue = FakeVenue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={}, summaries=summaries)
+    _with_mainnet_exits(cli, monkeypatch, targets)
+    _own(data, "ETHUSDT", env="mainnet")  # the owner's first rebalance is in the ledger
+    return cli, data, alerts, venue
+
+
+def test_a_mainnet_rebalance_replaces_the_exchange_side_exits_of_the_short_leg(tmp_path, monkeypatch):
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0})
+    venue.algo.append({"symbol": "UNIUSDT", "type": "STOP_MARKET", "clientAlgoId": "old"})  # last week's
+    assert _run_mainnet(cli, data) == 0
+    assert {"UNIUSDT", "SOLUSDT", "ETHUSDT"} <= set(venue.deletes)  # every S1 symbol cleared before the orders
+    assert [(a["symbol"], a["type"], a["side"], a["triggerPrice"]) for a in venue.algo] == [
+        ("UNIUSDT", "STOP_MARKET", "BUY", "6"), ("UNIUSDT", "TAKE_PROFIT_MARKET", "BUY", "4")]
+    state = json.loads((data / "experimental_live" / "mainnet" / "s1_exits.json").read_text(encoding="utf-8"))
+    assert set(state["orders"]["UNIUSDT"]) == {"stop", "take"} and alerts == []
+
+
+def test_when_an_exchange_exit_closed_a_short_the_monitor_cancels_its_sibling_and_books_it(tmp_path, monkeypatch):
+    summaries = []
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0},
+                                                   summaries=summaries)
+    assert _run_mainnet(cli, data) == 0
+    venue.posts.clear()
+    venue.deletes.clear()
+    venue.marks["UNIUSDT"] = 6.05
+    venue.pos["UNIUSDT"] = (0.0, "BOTH")  # the venue's stop fired
+    venue.algo = [a for a in venue.algo if a["type"] != "STOP_MARKET"]
+    assert cli.main(["monitor", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
+    assert venue.deletes == ["UNIUSDT"] and venue.algo == [] and _orders(venue) == []  # nothing sent at the market
+    sd = data / "experimental_live" / "mainnet"
+    assert json.loads((sd / "s1_exits.json").read_text(encoding="utf-8"))["done"]["UNIUSDT"]["kind"] == "stop"
+    assert "UNIUSDT" not in json.loads((sd / "sleeves.json").read_text(encoding="utf-8"))["S1"]["targets"]
+    assert any("S1" in title for _, title, _ in summaries)
+
+
+def test_set_exits_places_the_exchange_side_exits_now_for_the_current_shorts(tmp_path, monkeypatch):
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {})
+    sd = data / "experimental_live" / "mainnet"
+    _ledger_rows(sd, [("UNIUSDT", "sfx-202611050900-0"), ("SOLUSDT", "sfx-202611050900-1")])
+    venue.pos.update({"UNIUSDT": (-4.0, "BOTH"), "SOLUSDT": (0.4, "BOTH")})
+    assert cli.main(["set-exits", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
+    assert [(a["symbol"], a["type"], a["triggerPrice"]) for a in venue.algo] == [
+        ("UNIUSDT", "STOP_MARKET", "6"), ("UNIUSDT", "TAKE_PROFIT_MARKET", "4")]  # the long leg gets none
+    assert _orders(venue) == []
+    venue.algo.clear()
+    venue.deletes.clear()
+    assert cli.main(["set-exits", "--env", "mainnet", "--confirm-live", "--data-dir", str(data), "--dry-run"]) == 0
+    assert venue.algo == [] and venue.deletes == []  # a dry run sends and cancels nothing
+
+
+def test_a_failed_exit_order_alerts_and_the_monitor_closes_that_short_at_the_mark(tmp_path, monkeypatch):
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0})
+    real = venue.__call__
+
+    def refuse_algo(method, url, headers):
+        if method == "POST" and "/fapi/v1/algoOrder" in url:
+            return 400, json.dumps({"code": -4120, "msg": "refused"})
+        return real(method, url, headers)
+
+    monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: _client(refuse_algo))
+    assert _run_mainnet(cli, data) == 0  # the rebalance itself is done
+    assert ("mainnet", "exit_orders_failed") in alerts and venue.algo == []
+    venue.posts.clear()
+    venue.marks["UNIUSDT"] = 6.1
+    assert cli.main(["monitor", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
+    assert [(q["symbol"], q["side"]) for q in _orders(venue)] == [("UNIUSDT", "BUY")]
+
+
+def test_closing_by_the_monitor_also_cancels_the_exit_orders(tmp_path, monkeypatch):
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0})
+    assert _run_mainnet(cli, data) == 0
+    venue.deletes.clear()
+    monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -31.0)
+    assert cli.main(["monitor", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 3
+    assert {"UNIUSDT", "SOLUSDT"} <= set(venue.deletes) and venue.algo == []
+
+
 def test_an_environment_with_one_strategy_keeps_the_single_book(tmp_path, monkeypatch):
     venue = FakeVenue()
     cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
@@ -1063,8 +1197,10 @@ def test_the_signed_scope_declares_s1_everywhere_s2_on_demo_and_s4_on_mainnet():
     from sigforge.application import leg_exits as lx
 
     exits = lx.parse_exit_spec(next(s for s in specs if s.id == "S1").exits)
-    assert exits.applies("demo") and not exits.applies("mainnet")
     assert (exits.legs, exits.stop_sigma, exits.take_sigma) == ("short", 2.0, 2.0)
+    # owner 2026-11-06 "我需要按一定规则、策略自动平仓" (CHG-2026-11-045): mainnet too, exchange-side there
+    assert exits.applies("demo") and exits.applies("mainnet")
+    assert exits.exchange_side("mainnet") and not exits.exchange_side("demo")
     demo = {s.id: s for s in sl.for_environment(specs, "demo")}
     assert (demo["S1"].tier, demo["S1"].gross_cap_usdt, demo["S1"].stop_usdt) == (1, 110.0, 30.0)
     assert (demo["S2"].tier, demo["S2"].rule, demo["S2"].target_annual_vol, demo["S2"].risk_multiplier) == (

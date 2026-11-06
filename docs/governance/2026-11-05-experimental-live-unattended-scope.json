@@ -89,6 +89,18 @@
       "decision": "CHG-2026-11-042",
       "owner_words": "2、可以开始做① 。",
       "change": "S1 exits inside the week on demo only: every Monday rebalance sets, for each S1 short, a stop 2 weekly sigma above and a take-profit 2 weekly sigma below the execution mark (28-day volatility x sqrt 7); the demo monitor closes S1's share of a short through a level (the other strategies' share stays) and S1 holds none of it until the next Monday. Mainnet S1 unchanged until the owner confirms after the forward test. The S4 daily task moves to 09:15 local (owner: \"时间可以改为09:15吗\")."
+    },
+    {
+      "at": "2026-11-06",
+      "decision": "CHG-2026-11-045",
+      "owner_words": "1、主网 S1 的平仓条件是否已更新？我需要按一定规则、策略自动平仓，而不是一定要等到每个周一调仓才进行平仓。",
+      "change": "S1's short-leg exits on mainnet without waiting for the demo forward test: every S1 short holds a stop 2 weekly sigma above and a take-profit 2 weekly sigma below its entry mark as Binance conditional orders (/fapi/v1/algoOrder, STOP_MARKET / TAKE_PROFIT_MARKET, closePosition, mark price, price protection), which fire on the venue whether this machine is on or not; cancelled before every rebalance and placed again after it; the monitor cancels the sibling of one that fired; a flatten cancels them; a symbol whose orders cannot be placed is closed by the monitor at the mark. The long leg keeps no exit (the evidence: exits hurt it). Evidence: exploratory and post hoc (config/research/incubation/2026-11-06-s1-short-leg-exits.json); the demo test continues as its monitor.",
+      "previous": {
+        "environments": [
+          "demo"
+        ],
+        "forward_test": "demo only, at least 4 weeks; the monitor closes S1's share at the mark; mainnet only after the owner's confirmation, with exchange-side orders"
+      }
     }
   ],
   "sleeves": [
@@ -110,13 +122,17 @@
       },
       "exits": {
         "environments": [
-          "demo"
+          "demo",
+          "mainnet"
         ],
         "legs": "short",
         "stop_sigma": 2.0,
         "take_sigma": 2.0,
         "evidence": "config/research/incubation/2026-11-06-s1-short-leg-exits.json (exploratory, post hoc: Sharpe 1.18 against 0.77, drawdown 17.9 against 19.9 USDT, better in all three thirds of 190 weeks)",
-        "forward_test": "demo only, at least 4 weeks; the monitor closes S1's share at the mark; mainnet only after the owner's confirmation, with exchange-side orders"
+        "forward_test": "demo keeps running as the monitor of the rule (the monitor closes S1's share at the mark); mainnet uses exchange-side conditional orders from 2026-11-06 at the owner's request",
+        "exchange_environments": [
+          "mainnet"
+        ]
       }
     },
     {

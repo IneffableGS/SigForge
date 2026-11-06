@@ -196,6 +196,7 @@ class SymbolFilter:
     min_qty: Decimal
     min_notional: float
     status: str = "TRADING"
+    tick: Decimal = Decimal(0)  # PRICE_FILTER tickSize: the grid of trigger prices
 
 
 @dataclass(frozen=True)
@@ -263,8 +264,8 @@ class ExperimentalFuturesClient:
         try:
             return self._on(self._request, method, path, params, signed)
         except OSError:  # the connection failed (URLError, reset, timeout): nothing came back
-            if self._fallback is None:
-                raise
+            if self._fallback is None or (method == "POST" and path == "/fapi/v1/algoOrder"):
+                raise  # an exit order is placed again only after cancelling the symbol's (the trader does that)
             if method == "POST" and path == "/fapi/v1/order":
                 self._sleep(LOOKUP_WAIT_SECONDS)
                 try:  # did the venue get it? then it is never sent twice
@@ -287,7 +288,8 @@ class ExperimentalFuturesClient:
                 out[s["symbol"]] = SymbolFilter(step=Decimal(f["LOT_SIZE"]["stepSize"]),
                                                 min_qty=Decimal(f["LOT_SIZE"]["minQty"]),
                                                 min_notional=float((f.get("MIN_NOTIONAL") or {}).get("notional", 5)),
-                                                status=str(s.get("status", "TRADING")))
+                                                status=str(s.get("status", "TRADING")),
+                                                tick=Decimal((f.get("PRICE_FILTER") or {}).get("tickSize", "0")))
         return out
 
     def marks(self) -> dict[str, float]:
@@ -334,6 +336,21 @@ class ExperimentalFuturesClient:
 
     def set_leverage(self, symbol: str, leverage: int) -> None:
         self._call("POST", "/fapi/v1/leverage", {"symbol": symbol, "leverage": leverage})
+
+    def create_exit_order(self, *, symbol: str, kind: str, side: str, trigger_price: str,
+                          client_algo_id: str) -> dict[str, Any]:
+        """An exchange-side exit (CHG-2026-11-045): a conditional algo order (``/fapi/v1/algoOrder``, Binance's
+        conditional-order service since 2025-12) that closes the whole position when the mark price reaches
+        ``trigger_price``: ``kind`` stop -> STOP_MARKET, take -> TAKE_PROFIT_MARKET. It never opens a position
+        (``closePosition``) and runs on the venue whether this machine is on or not."""
+        order_type = {"stop": "STOP_MARKET", "take": "TAKE_PROFIT_MARKET"}[kind]
+        return self._call("POST", "/fapi/v1/algoOrder", {
+            "algoType": "CONDITIONAL", "symbol": symbol, "side": side, "type": order_type, "triggerPrice": trigger_price,
+            "workingType": "MARK_PRICE", "closePosition": "true", "priceProtect": "true", "clientAlgoId": client_algo_id})
+
+    def cancel_exit_orders(self, symbol: str) -> None:
+        """Cancel every open conditional (algo) order of ``symbol`` (idempotent)."""
+        self._call("DELETE", "/fapi/v1/algoOpenOrders", {"symbol": symbol})
 
     def create_order(self, *, symbol: str, side: str, quantity: str, position_side: str, reduce_only: bool,
                      client_order_id: str) -> dict[str, Any]:

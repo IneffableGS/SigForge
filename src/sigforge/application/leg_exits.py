@@ -12,6 +12,7 @@ import copy
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 STATE_FILE = "s1_exits.json"
@@ -23,9 +24,14 @@ class LegExitSpec:
     legs: str  # long / short
     stop_sigma: float | None
     take_sigma: float | None
+    # where the exits are exchange-side conditional orders (CHG-2026-11-045); elsewhere the monitor closes at the mark
+    exchange: tuple[str, ...] = ()
 
     def applies(self, env: str) -> bool:
         return env in self.environments
+
+    def exchange_side(self, env: str) -> bool:
+        return env in self.exchange
 
     def holds(self, notional: float) -> bool:
         return (notional < 0) if self.legs == "short" else (notional > 0)
@@ -34,7 +40,8 @@ class LegExitSpec:
 def parse_exit_spec(raw: Mapping[str, Any]) -> LegExitSpec:
     spec = LegExitSpec(environments=tuple(raw.get("environments") or ()), legs=str(raw.get("legs", "short")),
                        stop_sigma=None if raw.get("stop_sigma") is None else float(raw["stop_sigma"]),
-                       take_sigma=None if raw.get("take_sigma") is None else float(raw["take_sigma"]))
+                       take_sigma=None if raw.get("take_sigma") is None else float(raw["take_sigma"]),
+                       exchange=tuple(raw.get("exchange_environments") or ()))
     if spec.legs not in ("long", "short"):
         raise ValueError(f"legs {spec.legs!r}: long or short")
     if spec.stop_sigma is None and spec.take_sigma is None:
@@ -83,6 +90,30 @@ def mark_done(state: Mapping[str, Any], sym: str, kind: str, mark: float, *, at:
     st = copy.deepcopy(dict(state))
     st.setdefault("done", {})[sym] = {"kind": kind, "mark": float(mark), "at": at.isoformat()}
     return st
+
+
+def _on_tick(price: float, tick: Decimal) -> str:
+    if not tick:
+        return format(Decimal(str(round(price, 8))).normalize(), "f")
+    return format(((Decimal(str(price)) / tick).to_integral_value(rounding=ROUND_HALF_UP) * tick).normalize(), "f")
+
+
+def exit_orders(state: Mapping[str, Any], ticks: Mapping[str, Decimal], *, prefix: str,
+                tag: str) -> list[dict[str, str]]:
+    """The exchange-side orders of the open levels: a short closes with BUY, a long with SELL; trigger prices on
+    the venue's tick grid; client ids ``<prefix>-<tag>-<n><s|t>`` (at most 36 characters)."""
+    out = []
+    done = (state or {}).get("done") or {}
+    for n, (sym, lv) in enumerate(sorted(((state or {}).get("levels") or {}).items())):
+        if sym in done:
+            continue
+        side = "BUY" if lv["side"] < 0 else "SELL"
+        for kind in ("stop", "take"):
+            if lv.get(kind) is not None:
+                out.append({"symbol": sym, "kind": kind, "side": side,
+                            "trigger_price": _on_tick(float(lv[kind]), ticks.get(sym, Decimal(0))),
+                            "client_algo_id": f"{prefix}-{tag}-{n}{kind[0]}"[:36]})
+    return out
 
 
 def closed_symbols(state: Mapping[str, Any]) -> Iterable[str]:

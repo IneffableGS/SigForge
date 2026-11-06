@@ -23,6 +23,13 @@ Subcommands (``--env demo`` or ``--env mainnet --confirm-live``):
 - exits inside the week (CHG-2026-11-042): where the scope gives S1 ``exits`` for the environment (the demo
                forward test of the short-leg stop and take-profit at 2 weekly sigma), each rebalance sets the levels
                (``s1_exits.json``) and the monitor closes S1's share of a position whose mark goes through one;
+- exchange-side exits (CHG-2026-11-045): where the scope lists the environment in S1's
+               ``exits.exchange_environments`` (mainnet), the levels are conditional orders on the venue
+               (``create_exit_order``, closePosition at the mark): cancelled before every rebalance and placed again
+               after it; the monitor cancels the sibling when one fired and books it; a symbol whose orders could
+               not be placed falls back to the monitor closing it at the mark; every flatten cancels them;
+- ``set-exits``  place the exchange-side exits now for S1's current positions of the leg (they are replaced at the
+               next rebalance);
 - ``unattended-rebalance``  plan and execute in one run without the owner, **demo only**
                (模拟环境无人值守调仓, HG-EXEC-INFRA-1105 decision 4; scheduled weekly). Refuses, with a P0
                alert and no retry, when the scope is expired, the daily bars are stale (newest day before
@@ -299,15 +306,101 @@ def leg_sigmas(data: Path, now: datetime, symbols) -> dict[str, float]:
 
 def set_leg_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client, books, now: datetime,
                   plan_id: str) -> None:
-    """After a rebalance: the week's levels for S1's positions of the leg (replacing last week's)."""
+    """After a rebalance: the week's levels for S1's positions of the leg (replacing last week's); placed on the
+    venue where the exits are exchange-side."""
     spec = exit_spec_for(scope, env)
     if spec is None or not books:
         return
     s1 = dict(books.get("S1") or {})
     sigmas = leg_sigmas(data, now, [s for s, n in s1.items() if spec.holds(float(n))])
     state = lx.set_levels(s1, client.marks(), sigmas, spec, at=now, plan_id=plan_id)
+    if spec.exchange_side(env):
+        state = place_exchange_exits(data, sd, env, scope, client, state, tag=f"x{plan_id[2:]}", now=now)
     sd.mkdir(parents=True, exist_ok=True)
     (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def exchange_exits_active(scope: xl.ExperimentalScope, env: str) -> bool:
+    spec = exit_spec_for(scope, env)
+    return bool(spec and spec.exchange_side(env))
+
+
+def cancel_exchange_exits(client, symbols) -> None:
+    """Cancel the conditional orders of ``symbols`` (before a rebalance: a closePosition order left on a symbol
+    would close next week's position at last week's level)."""
+    for sym in sorted(set(symbols)):
+        client.cancel_exit_orders(sym)
+
+
+def _audit_exit_order(sd: Path, row: dict[str, Any]) -> None:
+    sd.mkdir(parents=True, exist_ok=True)
+    with (sd / "exit_orders.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def place_exchange_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client,
+                         state: dict[str, Any], *, tag: str, now: datetime) -> dict[str, Any]:
+    """Place both orders of every open level; a symbol where one fails is cancelled whole and left to the
+    monitor (closing at the mark), with one alert."""
+    filters = client.filters()
+    orders = lx.exit_orders(state, {s: f.tick for s, f in filters.items()}, prefix=scope.client_order_prefix, tag=tag)
+    placed: dict[str, dict[str, Any]] = {}
+    failed: dict[str, str] = {}
+    for o in orders:
+        if o["symbol"] in failed:
+            continue
+        try:
+            ack = client.create_exit_order(symbol=o["symbol"], kind=o["kind"], side=o["side"],
+                                           trigger_price=o["trigger_price"], client_algo_id=o["client_algo_id"])
+            placed.setdefault(o["symbol"], {})[o["kind"]] = {"client_algo_id": o["client_algo_id"],
+                                                             "trigger_price": o["trigger_price"],
+                                                             "algo_id": ack.get("algoId")}
+            _audit_exit_order(sd, {"at": now.isoformat(), **o, "ack": ack})
+        except Exception as exc:  # noqa: BLE001 - one symbol failing must not leave the others unprotected
+            failed[o["symbol"]] = f"{type(exc).__name__}: {exc}"
+            placed.pop(o["symbol"], None)
+            _audit_exit_order(sd, {"at": now.isoformat(), **o, "error": failed[o["symbol"]]})
+            try:
+                client.cancel_exit_orders(o["symbol"])
+            except Exception as cancel_exc:  # noqa: BLE001
+                failed[o["symbol"]] += f"; cancel: {cancel_exc}"
+    out = {**state, "orders": placed, "orders_failed": failed}
+    if failed:
+        send_alert(data, env, "exit_orders_failed", "交易所止损止盈单下单失败，改由监控执行",
+                   "以下 S1 空头的交易所条件单没有挂上，改由 5 分钟监控在标记价穿过触发价时平仓：\n"
+                   + "\n".join(f"· {s}：{e}" for s, e in sorted(failed.items())))
+    return out
+
+
+def cmd_set_exits(args, data: Path, now: datetime) -> int:
+    """Place the exchange-side exits now for S1's current positions of the leg (levels from the current marks)."""
+    scope = effective_scope(args.env, now)
+    spec = exit_spec_for(scope, args.env)
+    if not spec or not spec.exchange_side(args.env):
+        print(f"REFUSED: the scope gives S1 no exchange-side exits on {args.env}", file=sys.stderr)
+        return 2
+    sd = state_dir(data, args.env)
+    client = make_client(args.env, confirm_live=args.confirm_live)
+    s1_own = strategy_ownership(sd, scope)["S1"][0]
+    marks = client.marks()
+    book = {s: q * marks[s] for s, q in _net_held(client).items() if s in s1_own and q and s in marks}
+    old = _read_json(sd / lx.STATE_FILE) or {}
+    sigmas = leg_sigmas(data, now, [s for s, n in book.items() if spec.holds(n)])
+    plan_id = now.strftime("%Y%m%d%H%M")
+    state = lx.set_levels(book, marks, sigmas, spec, at=now, plan_id=plan_id)
+    if args.dry_run:  # what would be placed; nothing cancelled or sent
+        filters = client.filters()
+        orders = lx.exit_orders(state, {s: f.tick for s, f in filters.items()}, prefix=scope.client_order_prefix,
+                                tag=f"x{plan_id[2:]}")
+        print(json.dumps({"dry_run": True, "levels": state["levels"], "orders": orders, "skipped": state["skipped"]},
+                         indent=2, ensure_ascii=False))
+        return 0
+    cancel_exchange_exits(client, set(book) | set(old.get("levels") or {}))
+    state = place_exchange_exits(data, sd, args.env, scope, client, state, tag=f"x{plan_id[2:]}", now=now)
+    (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
+    print(json.dumps({"levels": state["levels"], "orders": state["orders"], "orders_failed": state["orders_failed"],
+                      "skipped": state["skipped"]}, indent=2, ensure_ascii=False))
+    return 0 if not state["orders_failed"] else 2
 
 
 def run_leg_exits(data: Path, sd: Path, env: str, now: datetime, client, scope: xl.ExperimentalScope) -> list[str]:
@@ -319,10 +412,29 @@ def run_leg_exits(data: Path, sd: Path, env: str, now: datetime, client, scope: 
         return []
     marks = client.marks()
     hits = lx.due(state, marks)
-    if not hits:
+    fired: dict[str, str] = {}
+    if spec.exchange_side(env):
+        placed = state.get("orders") or {}
+        hits = {s: k for s, k in hits.items() if s not in placed}  # the venue holds the others' orders
+        held = _net_held(client)
+        for sym, lv in (state.get("levels") or {}).items():
+            if sym in (state.get("done") or {}) or sym not in placed:
+                continue
+            q = float(held.get(sym, 0.0))
+            if q == 0 or (q > 0) != (lv["side"] > 0):  # an exit order fired (or the position was closed)
+                client.cancel_exit_orders(sym)  # its sibling
+                mark = marks.get(sym, 0.0)
+                beyond_stop = lv.get("stop") is not None and (mark >= lv["stop"] if lv["side"] < 0 else mark <= lv["stop"])
+                beyond_take = lv.get("take") is not None and (mark <= lv["take"] if lv["side"] < 0 else mark >= lv["take"])
+                fired[sym] = "stop" if beyond_stop else "take" if beyond_take else "closed"
+    if not hits and not fired:
         return []
     sleeves_state = load_sleeve_state(sd)
     closed = []
+    for sym, kind in sorted(fired.items()):
+        state = lx.mark_done(state, sym, kind, marks.get(sym, 0.0), at=now)
+        closed.append(f"{sym}（交易所{'止损' if kind == 'stop' else '止盈' if kind == 'take' else '平仓'}，"
+                      f"标记价 {marks.get(sym, 0.0):g}）")
     for sym, kind in sorted(hits.items()):
         rest = 0.0
         for sid, entry in sleeves_state.items():
@@ -336,13 +448,14 @@ def run_leg_exits(data: Path, sd: Path, env: str, now: datetime, client, scope: 
         state = lx.mark_done(state, sym, kind, marks[sym], at=now)
         closed.append(f"{sym}（{'止损' if kind == 'stop' else '止盈'}，标记价 {marks[sym]:g}）")
     (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
+    gone = set(hits) | set(fired)
     if "S1" in sleeves_state:
-        s1 = {s: n for s, n in (sleeves_state["S1"].get("targets") or {}).items() if s not in hits}
+        s1 = {s: n for s, n in (sleeves_state["S1"].get("targets") or {}).items() if s not in gone}
         _save_sleeve_state(sd, sl.record_execution(sleeves_state, {"S1": s1}, marks=marks, at=now.isoformat()))
-    send_summary(data, env, f"S1 周内退出：{'、'.join(sorted(hits))}",
-                 "按空头止损 / 止盈规则（2 倍周波动，模拟盘前向验证）平掉 S1 的那一份：" + "；".join(closed)
+    send_summary(data, env, f"S1 周内退出：{'、'.join(sorted(gone))}",
+                 "按空头止损 / 止盈规则（2 倍周波动）平掉 S1 的那一份：" + "；".join(closed)
                  + "。到下周一调仓前 S1 不再持有它们，其他策略的仓位不变。")
-    return sorted(hits)
+    return sorted(gone)
 
 
 def load_sleeve_state(sd: Path) -> dict[str, Any]:
@@ -502,6 +615,10 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
         print("REFUSED: mainnet plans need the owner's interactive confirmation", file=sys.stderr)
         return 2
     try:
+        if exchange_exits_active(scope, args.env):  # no closePosition order may survive into the new book
+            old = _read_json(sd / lx.STATE_FILE) or {}
+            cancel_exchange_exits(client, set(strategy_ownership(sd, scope)["S1"][0])
+                                  | {o.symbol for o in plan.orders} | set(old.get("levels") or {}))
         acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
         books = body.get("sleeve_targets") or {"S1": body.get("targets_usdt") or {}}
         record_sleeves(sd, client, books, now, set(body.get("sleeves_halted") or ()))
@@ -550,7 +667,18 @@ def flatten(client, sd: Path, own: set[str], reason: str) -> int:
     (sd / "STOP").write_text(reason, encoding="utf-8")
     scope_any = xl.load_scope(now=utcnow(), environment=sd.name, allow_expired=True)  # closing never waits
     acks = xl.execute_plan(client, plan, scope=scope_any, state_dir=sd, plan_id="flatten")
+    _cancel_after_close(client, scope_any, sd.name, {o.symbol for o in plan.orders})
     return len(acks)
+
+
+def _cancel_after_close(client, scope: xl.ExperimentalScope, env: str, symbols) -> None:
+    """Closed positions keep no exchange-side exit orders (a failure is printed: the next rebalance clears them)."""
+    if not symbols or not exchange_exits_active(scope, env):
+        return
+    try:
+        cancel_exchange_exits(client, symbols)
+    except Exception as exc:  # noqa: BLE001 - the positions are closed already
+        print(f"EXIT ORDERS NOT CANCELLED ({sorted(symbols)}): {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 def send_alert(data: Path, env: str, state: str, title: str, body: str) -> None:
@@ -624,6 +752,7 @@ def event_guard(data: Path, sd: Path, env: str, now: datetime, client, held: lis
     scope = xl.load_scope(now=now, environment=env, allow_expired=True)
     plan = xl.flatten_plan(client, own_symbols=to_close)
     acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=f"event-{now:%Y%m%d%H%M}")
+    _cancel_after_close(client, scope, env, set(to_close))
     lines = "\n".join(f"· {s}（{excluded[s].get('kind')}）：{excluded[s].get('title')}" for s in to_close)
     send_alert(data, env, "event_exit", "事件风险：已平仓 " + "、".join(to_close),
                f"币安公告涉及以下持仓：\n{lines}\n已只减仓平掉 {len(acks)} 笔；这些合约已列入排除名单"
@@ -1034,6 +1163,9 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
         multi = bool(multi_sleeves(scope, args.env))
         run["plan_id"] = save_plan(sd, plan, env=args.env, now=now, scope=scope, unattended=True,
                                    sleeve_targets=books if multi else None, halted=halted)["plan_id"]
+        if exchange_exits_active(scope, args.env):  # no closePosition order may survive into the new book
+            old = _read_json(sd / lx.STATE_FILE) or {}
+            cancel_exchange_exits(client, set(own) | {o.symbol for o in plan.orders} | set(old.get("levels") or {}))
         try:
             acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
             record_sleeves(sd, client, books, now, halted)  # the single book is attributed as S1 too
@@ -1075,7 +1207,7 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=["plan", "approve", "status", "monitor", "flatten",
-                                            "unattended-rebalance", "event-sleeve"])
+                                            "unattended-rebalance", "event-sleeve", "set-exits"])
     parser.add_argument("plan_id", nargs="?")
     parser.add_argument("--env", required=True, choices=["demo", "mainnet"])
     parser.add_argument("--confirm-live", action="store_true")
@@ -1100,6 +1232,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_unattended_rebalance(args, data, now)
     if args.command == "event-sleeve":
         return cmd_event_sleeve(args, data, now)
+    if args.command == "set-exits":
+        return cmd_set_exits(args, data, now)
     client = make_client(args.env, confirm_live=args.confirm_live)
     sd = state_dir(data, args.env)
     print(json.dumps({"closed": flatten(client, sd, ledger_ownership(sd)[0], "manual flatten")}))
