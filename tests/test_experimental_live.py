@@ -256,6 +256,29 @@ def test_an_order_whose_connection_failed_is_looked_up_before_it_is_sent_again()
     assert ack["clientOrderId"] == "sfx-b-0" and [p for p, _ in venue2.posts] == ["/fapi/v1/order"]  # never twice
 
 
+def test_reads_alternate_the_routes_up_to_four_attempts_and_count_them():
+    # measured 2026-11-06: fapi.binance.com answered 1 of 15 direct and 7 of 15 through the proxy
+    venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH")})
+    tries = {"proxy": 0}
+
+    def flaky_proxy(method, url, headers):
+        tries["proxy"] += 1
+        if tries["proxy"] == 1:
+            _eof()
+        return venue(method, url, headers)
+
+    client = _routed(_eof, flaky_proxy)
+    assert [p.symbol for p in client.positions()] == ["SOLUSDT"]  # direct, proxy, direct failed; proxy answered
+    assert dict(client.route_stats) == {"direct_fail": 2, "fallback_fail": 1, "fallback_ok": 1}
+
+
+def test_when_every_attempt_fails_the_error_names_each_route():
+    client = _routed(_eof, _eof)
+    with pytest.raises(xl.ExperimentalLiveError, match="VENUE_UNREACHABLE") as err:
+        client.positions()
+    assert "direct" in str(err.value) and "fallback" in str(err.value)
+
+
 def test_a_timestamp_outside_the_window_resyncs_the_clock_once():
     venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH")})
     venue.server_ms = 1_790_000_012_000  # the local clock is 12 s behind
@@ -467,6 +490,26 @@ def test_monitor_flattens_and_alerts_when_the_stop_is_reached(tmp_path, monkeypa
     sent = [q for p, q in venue.posts if p == "/fapi/v1/order"]
     assert {(q["symbol"], q["side"], q.get("reduceOnly")) for q in sent} == {("SOLUSDT", "SELL", "true"),
                                                                             ("UNIUSDT", "BUY", "true")}
+
+
+def test_each_monitor_run_records_how_the_routes_fared(tmp_path, monkeypatch):
+    cli = _cli()
+    venue = FakeVenue()
+    calls = {"n": 0}
+
+    def direct(method, url, headers):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            _eof()
+        return venue(method, url, headers)
+
+    monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: _routed(direct, venue))
+    monkeypatch.setattr(cli, "utcnow", lambda: NOW)
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
+    sd = tmp_path / "experimental_live" / "demo"
+    rows = [json.loads(x) for x in (sd / "routes.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert (rows[-1]["direct_fail"], rows[-1]["fallback_ok"], rows[-1]["result"]) == (1, 1, "ok")
+    assert json.loads((sd / "status.json").read_text(encoding="utf-8"))["routes"]["direct_fail"] == 1
 
 
 def test_monitor_failure_alerts(tmp_path, monkeypatch):

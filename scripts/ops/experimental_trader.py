@@ -718,6 +718,7 @@ def cmd_status(args, data: Path, now: datetime, *, client=None) -> dict[str, Any
     status = {"at": now.isoformat(), "env": args.env, "exception_id": scope.exception_id,
               "scope_expires_at": scope.expires_at.isoformat(), "pnl_usdt": pnl,
               "stop_at_usdt": -scope.cumulative_stop_usdt, "positions": positions, "scope_expired": scope.is_expired(now),
+              "routes": dict(getattr(client, "route_stats", {}) or {}),
               "stopped": (sd / "STOP").exists(), "last_plan_id": state.get("last_plan_id"),
               "last_unattended_run": last_unattended_run(sd)}
     found = event_strategy(scope, args.env)
@@ -832,9 +833,33 @@ def event_guard(data: Path, sd: Path, env: str, now: datetime, client, held: lis
     return to_close
 
 
+def record_routes(sd: Path, env: str, now: datetime, client, result: str) -> None:
+    """How the routes to the venue fared in this run (``routes.jsonl``; CHG-2026-11-049); never raises."""
+    try:
+        sd.mkdir(parents=True, exist_ok=True)
+        with (sd / "routes.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": now.isoformat(), "env": env, "result": result,
+                                **dict(getattr(client, "route_stats", {}) or {})}) + "\n")
+    except Exception as exc:  # noqa: BLE001 - a diagnostic must not fail the monitor
+        print(f"ROUTES NOT RECORDED: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
 def _monitor(args, data: Path, now: datetime) -> int:
+    client = None
+    result = "failed"
+    try:
+        code = _monitor_run(args, data, now, holder := {})
+        client = holder.get("client")
+        result = {0: "ok", 3: "stopped"}.get(code, "failed")
+        return code
+    finally:
+        record_routes(state_dir(data, args.env), args.env, now, client or holder.get("client"), result)
+
+
+def _monitor_run(args, data: Path, now: datetime, holder: dict) -> int:
     try:
         client = make_client(args.env, confirm_live=args.confirm_live)
+        holder["client"] = client
         status = cmd_status(args, data, now, client=client)
         sd = state_dir(data, args.env)
         scope = effective_scope(args.env, now, allow_expired=True)

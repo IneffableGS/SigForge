@@ -20,8 +20,9 @@ so this small, separate trader does, inside the signed scope
 - closing never depends on the scope being unexpired (CHG-2026-11-040): ``load_scope(allow_expired=True)`` serves
   the reduce-only paths (the monitor, ``flatten``, the event guard); new risk still needs an unexpired scope;
 - the venue is reached directly; when a connection fails (it did at times on 2026-11-05/06), the call goes once
-  through ``fallback_request`` (the configured local proxy), an order only after looking it up by its client order
-  id, so it is never sent twice; a timestamp the venue refuses (-1021) resyncs the clock to the venue once.
+  through ``fallback_request`` (the configured local proxy), alternating up to four attempts (CHG-2026-11-049),
+  an order only after looking it up by its client order id, so it is never sent twice; a timestamp the venue
+  refuses (-1021) resyncs the clock to the venue once.
 
 The governance ``security_boundary`` check allows order calls in this file only while the scope
 is approved and unexpired (``scope_is_active``).
@@ -34,6 +35,7 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -188,6 +190,8 @@ def proxy_request(proxy_url: str) -> Request:
 TIMESTAMP_OUTSIDE_WINDOW = -1021
 ORDER_DOES_NOT_EXIST = -2013
 LOOKUP_WAIT_SECONDS = 2.0  # an order sent on a failed connection may still be in flight
+# 2026-11-06 (measured): fapi.binance.com answered 1 of 15 direct and 7 of 15 through the proxy
+ROUTE_ATTEMPTS = 4
 
 
 @dataclass(frozen=True)
@@ -223,6 +227,7 @@ class ExperimentalFuturesClient:
         self._sleep = sleep or time.sleep
         self._recv = recv_window_ms
         self._offset_ms = 0  # venue time - local time, set when the venue refuses a timestamp
+        self.route_stats: Counter[str] = Counter()  # <route>_ok / <route>_fail per call (the monitor records them)
 
     def __repr__(self) -> str:  # never render credentials
         return f"ExperimentalFuturesClient(base_url={self._base!r})"
@@ -260,22 +265,45 @@ class ExperimentalFuturesClient:
             self._offset_ms = int(server) - int(self._clock_ms())
             return self._send(request, method, path, params, signed)
 
-    def _call(self, method: str, path: str, params: Mapping[str, Any] | None = None, *, signed: bool = True) -> Any:
+    def _counted(self, name: str, request: Request, method: str, path: str, params: Mapping[str, Any] | None,
+                 signed: bool) -> Any:
         try:
-            return self._on(self._request, method, path, params, signed)
-        except OSError:  # the connection failed (URLError, reset, timeout): nothing came back
-            if self._fallback is None or (method == "POST" and path == "/fapi/v1/algoOrder"):
-                raise  # an exit order is placed again only after cancelling the symbol's (the trader does that)
-            if method == "POST" and path == "/fapi/v1/order":
-                self._sleep(LOOKUP_WAIT_SECONDS)
-                try:  # did the venue get it? then it is never sent twice
-                    return self._on(self._fallback, "GET", "/fapi/v1/order",
-                                    {"symbol": (params or {})["symbol"],
-                                     "origClientOrderId": (params or {})["newClientOrderId"]}, True)
-                except ExperimentalLiveError as exc:
-                    if exc.venue_code != ORDER_DOES_NOT_EXIST:
-                        raise
-            return self._on(self._fallback, method, path, params, signed)
+            out = self._on(request, method, path, params, signed)
+        except OSError:
+            self.route_stats[f"{name}_fail"] += 1
+            raise
+        self.route_stats[f"{name}_ok"] += 1
+        return out
+
+    def _call(self, method: str, path: str, params: Mapping[str, Any] | None = None, *, signed: bool = True) -> Any:
+        """Direct first; with a second route, up to ``ROUTE_ATTEMPTS`` attempts alternating the two (a failed
+        connection returned nothing). An order is looked up by its client id before it is sent again, so it is
+        never sent twice; an exit order is never sent again (the trader cancels the symbol's and places anew)."""
+        if self._fallback is None:
+            return self._counted("direct", self._request, method, path, params, signed)
+        routes = (("direct", self._request), ("fallback", self._fallback))
+        errors: list[str] = []
+        for i in range(ROUTE_ATTEMPTS):
+            name, request = routes[i % 2]
+            try:
+                if i and method == "POST" and path == "/fapi/v1/order":
+                    self._sleep(LOOKUP_WAIT_SECONDS)
+                    try:  # did the venue get it? then it is never sent twice
+                        return self._counted(name, request, "GET", "/fapi/v1/order",
+                                             {"symbol": (params or {})["symbol"],
+                                              "origClientOrderId": (params or {})["newClientOrderId"]}, True)
+                    except ExperimentalLiveError as exc:
+                        if exc.venue_code != ORDER_DOES_NOT_EXIST:
+                            raise
+                return self._counted(name, request, method, path, params, signed)
+            except OSError as exc:
+                reason = getattr(exc, "reason", exc)
+                errors.append(f"{name}: {type(reason).__name__}: {reason}"[:160])
+                if method == "POST" and path == "/fapi/v1/algoOrder":
+                    raise ExperimentalLiveError("VENUE_UNREACHABLE", "; ".join(errors)) from exc
+                if i < ROUTE_ATTEMPTS - 1:
+                    self._sleep(min(float(i + 1), 3.0))
+        raise ExperimentalLiveError("VENUE_UNREACHABLE", "; ".join(errors))
 
     def hedge_mode(self) -> bool:
         return bool(self._call("GET", "/fapi/v1/positionSide/dual")["dualSidePosition"])
