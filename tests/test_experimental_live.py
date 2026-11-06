@@ -43,6 +43,8 @@ class FakeVenue:
         self.status: dict[str, str] = {}  # symbol -> venue status (default TRADING)
         self.onboard: dict[str, int] = {}  # symbol -> onboardDate ms
         self.income: list[dict] = []
+        self.orders: dict[str, dict] = {}  # client order id -> ack
+        self.server_ms: int | None = None  # set: signed calls outside 5 s of it are refused (-1021)
 
     def __call__(self, method, url, headers):
         parsed = urllib.parse.urlparse(url)
@@ -75,6 +77,13 @@ class FakeVenue:
             return 200, json.dumps(rows)
         if method == "GET" and path == "/fapi/v1/income":
             return 200, json.dumps(self.income)
+        if method == "GET" and path == "/fapi/v1/time":
+            return 200, json.dumps({"serverTime": self.server_ms})
+        if self.server_ms is not None and "timestamp" in q and abs(int(q["timestamp"]) - self.server_ms) > 5000:
+            return 400, json.dumps({"code": -1021, "msg": "Timestamp for this request is outside of the recvWindow."})
+        if method == "GET" and path == "/fapi/v1/order":
+            known = self.orders.get(q["origClientOrderId"])
+            return (200, json.dumps(known)) if known else (400, json.dumps({"code": -2013, "msg": "Order does not exist."}))
         if method == "POST":
             self.posts.append((path, q))
             if path == "/fapi/v1/marginType":
@@ -84,8 +93,10 @@ class FakeVenue:
                 sym = q["symbol"]
                 amount, side = self.pos.get(sym, (0.0, "BOTH"))
                 self.pos[sym] = (amount + qty, side)
-                return 200, json.dumps({"orderId": len(self.posts), "status": "FILLED", "executedQty": q["quantity"],
-                                        "avgPrice": str(self.marks[sym]), "clientOrderId": q["newClientOrderId"]})
+                ack = {"orderId": len(self.posts), "status": "FILLED", "executedQty": q["quantity"],
+                       "avgPrice": str(self.marks[sym]), "clientOrderId": q["newClientOrderId"]}
+                self.orders[q["newClientOrderId"]] = ack
+                return 200, json.dumps(ack)
             return 200, json.dumps({"ok": True})
         return 404, "{}"
 
@@ -184,6 +195,123 @@ def test_the_client_reads_the_wallet_balance_and_the_contract_list():
     assert client.wallet_balance_usdt() == pytest.approx(180.0)  # wallet, not just the free part
     rows = client.contracts()
     assert {r["symbol"] for r in rows} >= {"SOLUSDT"} and all("contractType" in r for r in rows)
+
+
+# ------------------- the direct route to Binance fails at times (8 monitor outages on 2026-11-05/06): a second route
+
+
+def _eof(*_):
+    import ssl
+    import urllib.error
+
+    raise urllib.error.URLError(ssl.SSLEOFError(8, "EOF occurred in violation of protocol"))
+
+
+def _routed(direct, fallback=None, clock=lambda: 1_790_000_000_000):
+    return xl.ExperimentalFuturesClient(api_key="k", api_secret="s", base_url="https://fapi.binance.com",
+                                        request=direct, fallback_request=fallback, clock_ms=clock,
+                                        sleep=lambda s: None)
+
+
+def test_a_read_whose_connection_failed_goes_through_the_second_route():
+    import urllib.error
+
+    venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH")})
+    routes = []
+
+    def proxied(method, url, headers):
+        routes.append("proxy")
+        return venue(method, url, headers)
+
+    assert [p.symbol for p in _routed(_eof, proxied).positions()] == ["SOLUSDT"] and routes == ["proxy"]
+    with pytest.raises(urllib.error.URLError):
+        _routed(_eof).positions()  # without a second route the failure surfaces as before
+
+
+def test_an_order_whose_connection_failed_is_looked_up_before_it_is_sent_again():
+    venue = FakeVenue()
+    ack = _routed(_eof, venue).create_order(symbol="SOLUSDT", side="BUY", quantity="0.4", position_side="BOTH",
+                                            reduce_only=False, client_order_id="sfx-a-0")
+    assert ack["clientOrderId"] == "sfx-a-0" and len(venue.orders) == 1  # not there: sent once on the second route
+
+    def reached_then_dropped(method, url, headers):  # the venue got it, the answer was lost
+        venue(method, url, headers)
+        _eof()
+
+    venue2 = FakeVenue()
+    venue = venue2
+    ack = _routed(reached_then_dropped, venue2).create_order(symbol="SOLUSDT", side="BUY", quantity="0.4",
+                                                             position_side="BOTH", reduce_only=False,
+                                                             client_order_id="sfx-b-0")
+    assert ack["clientOrderId"] == "sfx-b-0" and [p for p, _ in venue2.posts] == ["/fapi/v1/order"]  # never twice
+
+
+def test_a_timestamp_outside_the_window_resyncs_the_clock_once():
+    venue = FakeVenue(positions={"SOLUSDT": (0.4, "BOTH")})
+    venue.server_ms = 1_790_000_012_000  # the local clock is 12 s behind
+    client = _routed(venue)
+    assert [p.symbol for p in client.positions()] == ["SOLUSDT"]
+    assert [p.symbol for p in client.positions()] == ["SOLUSDT"]  # the offset is kept
+
+
+# --------------------------------------- the signed scope expires (owner 2026-11-06: "授权到期后没人管仓位的问题要解决")
+
+
+AFTER = datetime(2027, 2, 1, 1, 0, tzinfo=timezone.utc)  # the 2026-11-05 scope ends 2027-01-31T23:59:59Z
+
+
+def test_reduce_only_paths_can_read_an_expired_scope_new_risk_cannot():
+    with pytest.raises(xl.ExperimentalLiveError, match="EXPIRED"):
+        xl.load_scope(now=AFTER, environment="demo")
+    scope = xl.load_scope(now=AFTER, environment="demo", allow_expired=True)
+    assert scope.is_expired(AFTER) and not scope.is_expired(NOW)
+
+
+def _owned_demo(tmp_path, monkeypatch, *, now, positions=(("SOLUSDT", 0.4), ("UNIUSDT", -2.0))):
+    cli = _cli()
+    venue = FakeVenue(positions={s: (a, "BOTH") for s, a in positions})
+    sd = tmp_path / "experimental_live" / "demo"
+    sd.mkdir(parents=True)
+    (sd / "ledger.jsonl").write_text("".join(json.dumps(
+        {"at": "2026-11-04T15:16:40+00:00", "order": {"symbol": s}, "ack": {"status": "FILLED"}}) + "\n"
+        for s, _ in positions), encoding="utf-8")
+    alerts = []
+    monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: _client(venue))
+    monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -1.0)
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    monkeypatch.setattr(cli, "utcnow", lambda: now)
+    return cli, venue, sd, alerts
+
+
+def test_after_the_scope_expires_the_monitor_closes_every_position_once(tmp_path, monkeypatch):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=AFTER)
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 3
+    sent = {(q["symbol"], q["side"], q.get("reduceOnly")) for p, q in venue.posts if p == "/fapi/v1/order"}
+    assert sent == {("SOLUSDT", "SELL", "true"), ("UNIUSDT", "BUY", "true")}
+    assert "expired" in (sd / "STOP").read_text(encoding="utf-8") and alerts == [("demo", "scope_expired")]
+    venue.posts.clear()
+    alerts.clear()
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0  # nothing left, no repeat
+    assert [p for p, _ in venue.posts] == [] and alerts == []
+
+
+def test_the_owner_can_still_flatten_after_the_scope_expires(tmp_path, monkeypatch):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=AFTER)
+    assert cli.main(["flatten", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
+    assert {q["symbol"] for p, q in venue.posts if p == "/fapi/v1/order"} == {"SOLUSDT", "UNIUSDT"}
+
+
+def test_the_monitor_reminds_the_owner_before_the_scope_expires(tmp_path, monkeypatch):
+    six_days = datetime(2027, 1, 26, 1, 0, tzinfo=timezone.utc)
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=six_days)
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
+    assert alerts == [("demo", "scope_expiring")] and [p for p, _ in venue.posts] == []
+    alerts.clear()
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
+    assert alerts == []  # once per threshold (14, 7 and 1 days)
+    monkeypatch.setattr(cli, "utcnow", lambda: datetime(2027, 1, 31, 6, 0, tzinfo=timezone.utc))
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
+    assert alerts == [("demo", "scope_expiring")]
 
 
 def test_stop_flattens_everything_the_trader_owns(tmp_path):

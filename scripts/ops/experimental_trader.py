@@ -11,7 +11,9 @@ Subcommands (``--env demo`` or ``--env mainnet --confirm-live``):
                (an unattended process cannot approve real orders);
 - ``status``   own positions, cumulative PnL, scope expiry, stop state; writes ``status.json``;
 - ``monitor``  status, and when the cumulative loss reaches the scope's stop: flatten everything
-               the trader owns and write ``STOP`` (scheduled);
+               the trader owns and write ``STOP`` (scheduled). After the signed scope expires it closes every
+               position the trader owns (reduce only), writes ``STOP`` and alerts once; 14, 7 and 1 days before
+               the expiry it reminds the owner once each (CHG-2026-11-040);
 - ``flatten``  close every position the trader owns and write ``STOP``;
 - ``event-sleeve``  the daily run of the event strategy S4 (事件型策略, CHG-2026-11-038): new-perpetual events from
                the announcements, entries after the entry-day close, exits after day 21, the market-index hedge;
@@ -53,6 +55,8 @@ from sigforge.layer2_factor.portfolio_risk import vol_target_scale
 # scope says ``mainnet_unattended`` (HG-UNATTENDED-1105, CHG-2026-11-022).
 UNATTENDED_ENVS = ("demo",)
 STOP_UNATTENDED = "STOP_UNATTENDED"  # written by the two-failure circuit breaker; the owner removes it
+EXPIRY_REMINDER_DAYS = (14, 7, 1)  # the monitor reminds the owner before the signed scope expires
+EXPIRY_REMINDERS_FILE = "scope_reminders.json"
 DAILY_BARS_RELPATH = Path("research") / "crypto_index" / "daily_bars.db"
 ANNOUNCEMENTS_RELPATH = Path("announcements") / "binance.db"  # the event-risk guard reads it (CHG-2026-11-031)
 SLEEVES_FILE = "sleeves.json"  # virtual attribution of each strategy (CHG-2026-11-032)
@@ -168,7 +172,20 @@ def make_client(env: str, *, confirm_live: bool) -> xl.ExperimentalFuturesClient
     cred = BinanceCredentialProvider().get_credentials(environment)
     validate_environment_consistency(environment, endpoint=profile.endpoint, credential_source=cred.source,
                                      confirm_live=confirm_live)
-    return xl.ExperimentalFuturesClient(api_key=cred.api_key, api_secret=cred.api_secret, base_url=profile.endpoint)
+    return xl.ExperimentalFuturesClient(api_key=cred.api_key, api_secret=cred.api_secret, base_url=profile.endpoint,
+                                        fallback_request=_second_route())
+
+
+def _second_route():
+    """The configured local proxy (``data_proxy``) as the route a failed direct connection retries on."""
+    try:
+        from sigforge.core.config.settings import load_sigforge_settings
+
+        proxy = load_sigforge_settings("config").data_proxy
+        url = proxy.https_proxy or proxy.http_proxy
+    except Exception:  # noqa: BLE001 - no second route rather than no trader
+        return None
+    return xl.proxy_request(url) if url else None
 
 
 def _book_inputs(data: Path, now: datetime) -> tuple[list[str], dict[str, str], dict[str, dict[str, float]]]:
@@ -218,9 +235,10 @@ def multi_sleeves(scope: xl.ExperimentalScope, env: str) -> list[sl.SleeveSpec]:
     return specs if len(specs) > 1 else []
 
 
-def effective_scope(env: str, now: datetime) -> xl.ExperimentalScope:
-    """The signed scope; with several strategies the account limits are their sums (caps, stops, warning line)."""
-    scope = xl.load_scope(now=now, environment=env)
+def effective_scope(env: str, now: datetime, *, allow_expired: bool = False) -> xl.ExperimentalScope:
+    """The signed scope; with several strategies the account limits are their sums (caps, stops, warning line).
+    ``allow_expired``: the reduce-only paths (status, monitor) read it after it expired."""
+    scope = xl.load_scope(now=now, environment=env, allow_expired=allow_expired)
     specs = multi_sleeves(scope, env)
     if not specs:
         return scope
@@ -424,7 +442,7 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
 
 
 def cmd_status(args, data: Path, now: datetime, *, client=None) -> dict[str, Any]:
-    scope = effective_scope(args.env, now)
+    scope = effective_scope(args.env, now, allow_expired=True)
     client = client or make_client(args.env, confirm_live=args.confirm_live)
     sd = state_dir(data, args.env)
     state = load_state(sd)
@@ -435,7 +453,7 @@ def cmd_status(args, data: Path, now: datetime, *, client=None) -> dict[str, Any
     positions = [p.__dict__ for p in client.positions() if p.symbol in own]
     status = {"at": now.isoformat(), "env": args.env, "exception_id": scope.exception_id,
               "scope_expires_at": scope.expires_at.isoformat(), "pnl_usdt": pnl,
-              "stop_at_usdt": -scope.cumulative_stop_usdt, "positions": positions,
+              "stop_at_usdt": -scope.cumulative_stop_usdt, "positions": positions, "scope_expired": scope.is_expired(now),
               "stopped": (sd / "STOP").exists(), "last_plan_id": state.get("last_plan_id"),
               "last_unattended_run": last_unattended_run(sd)}
     found = event_strategy(scope, args.env)
@@ -455,7 +473,7 @@ def cmd_status(args, data: Path, now: datetime, *, client=None) -> dict[str, Any
 def flatten(client, sd: Path, own: set[str], reason: str) -> int:
     plan = xl.flatten_plan(client, own_symbols=own)
     (sd / "STOP").write_text(reason, encoding="utf-8")
-    scope_any = xl.load_scope(now=utcnow(), environment=sd.name)
+    scope_any = xl.load_scope(now=utcnow(), environment=sd.name, allow_expired=True)  # closing never waits
     acks = xl.execute_plan(client, plan, scope=scope_any, state_dir=sd, plan_id="flatten")
     return len(acks)
 
@@ -528,7 +546,7 @@ def event_guard(data: Path, sd: Path, env: str, now: datetime, client, held: lis
     to_close = sorted(set(held) & set(excluded))
     if not to_close:
         return []
-    scope = xl.load_scope(now=now, environment=env)
+    scope = xl.load_scope(now=now, environment=env, allow_expired=True)
     plan = xl.flatten_plan(client, own_symbols=to_close)
     acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=f"event-{now:%Y%m%d%H%M}")
     lines = "\n".join(f"· {s}（{excluded[s].get('kind')}）：{excluded[s].get('title')}" for s in to_close)
@@ -542,11 +560,14 @@ def _monitor(args, data: Path, now: datetime) -> int:
     try:
         client = make_client(args.env, confirm_live=args.confirm_live)
         status = cmd_status(args, data, now, client=client)
-        held = [p["symbol"] for p in status["positions"] if p.get("amount")]
-        if event_guard(data, state_dir(data, args.env), args.env, now, client, held):
-            status = cmd_status(args, data, now, client=client)
-        scope = effective_scope(args.env, now)
         sd = state_dir(data, args.env)
+        scope = effective_scope(args.env, now, allow_expired=True)
+        if scope.is_expired(now):
+            return expiry_close(data, sd, args.env, now, client, scope, status)
+        expiry_reminder(data, sd, args.env, now, scope)
+        held = [p["symbol"] for p in status["positions"] if p.get("amount")]
+        if event_guard(data, sd, args.env, now, client, held):
+            status = cmd_status(args, data, now, client=client)
         owners = strategy_ownership(sd, scope)
         event_stop(data, sd, args.env, now, client, scope, status, owners["S4"][0])
         s1_own = owners["S1"][0]
@@ -566,6 +587,40 @@ def _monitor(args, data: Path, now: datetime) -> int:
     return 0
 
 
+def expiry_close(data: Path, sd: Path, env: str, now: datetime, client, scope: xl.ExperimentalScope,
+                 status: dict[str, Any]) -> int:
+    """The signed scope expired: close every position the trader owns (reduce only), write ``STOP``, alert once."""
+    own = ledger_ownership(sd)[0]
+    held = [p["symbol"] for p in status["positions"] if p["symbol"] in own and p.get("amount")]
+    if not held:
+        print(json.dumps({"scope_expired": True, "positions": 0}))
+        return 0
+    reason = (f"scope {scope.exception_id} expired at {scope.expires_at.isoformat()}; every position closed at "
+              f"{now.isoformat()}")
+    closed = flatten(client, sd, own, reason)
+    send_alert(data, env, "scope_expired", "实验交易授权到期，已全部平仓",
+               f"授权 {scope.exception_id} 已于 {scope.expires_at:%Y-%m-%d %H:%M} UTC 到期。已只减仓平掉 {closed} 笔"
+               f"（{'、'.join(sorted(held))}），并写入停止标记；之后不会再开仓。续期需要你签字，并删除停止标记。")
+    print(json.dumps({"scope_expired": True, "closed": closed}))
+    return 3
+
+
+def expiry_reminder(data: Path, sd: Path, env: str, now: datetime, scope: xl.ExperimentalScope) -> None:
+    """14, 7 and 1 days before the expiry: one reminder each (the most urgent when several are due at once)."""
+    left = (scope.expires_at - now.astimezone(timezone.utc)).total_seconds() / 86400
+    sent = _read_json(sd / EXPIRY_REMINDERS_FILE) or {}
+    done = set(sent.get(scope.exception_id) or [])
+    due = [d for d in EXPIRY_REMINDER_DAYS if left <= d and d not in done]
+    if not due:
+        return
+    send_alert(data, env, "scope_expiring", f"实验交易授权还有 {max(left, 0):.1f} 天到期",
+               f"授权 {scope.exception_id} 将于 {scope.expires_at:%Y-%m-%d %H:%M} UTC 到期。到期后监控会只减仓平掉全部仓位"
+               "并停止开仓。如需继续交易，请在到期前签署续期。")
+    sent[scope.exception_id] = sorted(done | set(due))
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / EXPIRY_REMINDERS_FILE).write_text(json.dumps(sent, indent=2), encoding="utf-8")
+
+
 def event_stop(data: Path, sd: Path, env: str, now: datetime, client, scope: xl.ExperimentalScope,
                status: dict[str, Any], s4_own: set[str]) -> bool:
     """S4 at its own stop: close its contracts (reduce only), write ``STOP_S4``, alert once. S1 goes on."""
@@ -577,8 +632,8 @@ def event_stop(data: Path, sd: Path, env: str, now: datetime, client, scope: xl.
     reason = f"S4 cumulative loss {s4['pnl_usdt']:.2f} USDT reached its stop at {now.isoformat()}"
     (sd / es.STOP_FILE).write_text(reason, encoding="utf-8")
     plan = xl.flatten_plan(client, own_symbols=held)
-    acks = xl.execute_plan(client, plan, scope=xl.load_scope(now=now, environment=env), state_dir=sd,
-                           plan_id=f"{es.PLAN_PREFIX}stop{now:%Y%m%d%H%M}")
+    acks = xl.execute_plan(client, plan, scope=xl.load_scope(now=now, environment=env, allow_expired=True),
+                           state_dir=sd, plan_id=f"{es.PLAN_PREFIX}stop{now:%Y%m%d%H%M}")
     send_alert(data, env, "s4_stopped", "S4 达到停止线，已平掉 S4 全部仓位",
                f"S4（新合约上线后的回落）累计盈亏 {s4['pnl_usdt']:.2f} USDT，达到停止线 -{found[0].stop_usdt:g} USDT；"
                f"已只减仓平掉 {len(acks)} 笔（{'、'.join(held)}），写入 {es.STOP_FILE}。S1 照常。恢复需要你确认。")
@@ -648,7 +703,12 @@ def cmd_event_sleeve(args, data: Path, now: datetime) -> int:
     lock = None
     scope = None
     try:
-        scope = xl.load_scope(now=now, environment=args.env)
+        scope = xl.load_scope(now=now, environment=args.env, allow_expired=True)
+        if scope.is_expired(now):  # the monitor closes every position; nothing new opens
+            if not args.dry_run:
+                _record_s4_run(sd, {**run, "result": "EXPIRED"})
+            print(f"REFUSED: the scope expired at {scope.expires_at.isoformat()}", file=sys.stderr)
+            return 2
         found = event_strategy(scope, args.env)
         if not found:
             print(f"REFUSED: the scope declares no event strategy on {args.env}", file=sys.stderr)

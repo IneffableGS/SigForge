@@ -36,7 +36,7 @@ def _jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def _scope_strategies(now: datetime, env: str) -> tuple[list[sl.SleeveSpec], dict[str, dict], str]:
-    scope = xl.load_scope(now=now, environment=env)
+    scope = xl.load_scope(now=now, environment=env, allow_expired=True)  # a report, read only
     raw = json.loads((ROOT / xl.SCOPE_PATH).read_text(encoding="utf-8"))
     by_id = {s["id"]: s for s in raw.get("sleeves") or []}
     specs = sl.for_environment(scope.sleeves, env)

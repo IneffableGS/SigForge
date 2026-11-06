@@ -16,7 +16,12 @@ so this small, separate trader does, inside the signed scope
 - a ``STOP`` file in the state directory refuses any new risk (flattening stays possible);
   ``stop_reached`` turns a cumulative loss of ``cumulative_stop_usdt`` into a full flatten;
 - every order carries ``<client_order_prefix>-...`` and is appended to ``ledger.jsonl``; an order
-  failure stops the plan (no retry loop).
+  failure stops the plan (no retry loop);
+- closing never depends on the scope being unexpired (CHG-2026-11-040): ``load_scope(allow_expired=True)`` serves
+  the reduce-only paths (the monitor, ``flatten``, the event guard); new risk still needs an unexpired scope;
+- the venue is reached directly; when a connection fails (it did at times on 2026-11-05/06), the call goes once
+  through ``fallback_request`` (the configured local proxy), an order only after looking it up by its client order
+  id, so it is never sent twice; a timestamp the venue refuses (-1021) resyncs the clock to the venue once.
 
 The governance ``security_boundary`` check allows order calls in this file only while the scope
 is approved and unexpired (``scope_is_active``).
@@ -90,6 +95,9 @@ class ExperimentalScope:
     # single legacy book
     sleeves: tuple[Any, ...] = ()
 
+    def is_expired(self, now: datetime) -> bool:
+        return now.astimezone(timezone.utc) >= self.expires_at
+
 
 def _read_scope(path: Path | str, root: Path) -> dict[str, Any]:
     full = Path(path) if Path(path).is_absolute() else root / path
@@ -104,7 +112,8 @@ def _opt(raw: Mapping[str, Any], key: str, kind: type) -> Any:
 
 
 def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str,
-               root: Path | str = _ROOT) -> ExperimentalScope:
+               root: Path | str = _ROOT, allow_expired: bool = False) -> ExperimentalScope:
+    """The signed scope. ``allow_expired``: for reduce-only paths only (closing never needs an unexpired scope)."""
     raw = _read_scope(path, Path(root))
     try:
         scope = ExperimentalScope(
@@ -135,7 +144,7 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
         raise ExperimentalLiveError("SCOPE_MALFORMED", str(exc)) from exc
     if not scope.approved_by.strip():
         raise ExperimentalLiveError("SCOPE_NOT_APPROVED")
-    if now.astimezone(timezone.utc) >= scope.expires_at:
+    if scope.is_expired(now) and not allow_expired:
         raise ExperimentalLiveError("SCOPE_EXPIRED", scope.expires_at.isoformat())
     if environment not in scope.environments:
         raise ExperimentalLiveError("ENVIRONMENT_NOT_IN_SCOPE", environment)
@@ -155,13 +164,30 @@ def scope_is_active(path: Path | str = SCOPE_PATH, *, now: datetime, root: Path 
 # ---------------------------------------------------------------- venue client
 
 
-def _default_request(method: str, url: str, headers: Mapping[str, str]) -> tuple[int, str]:
+def _open(opener: urllib.request.OpenerDirector, method: str, url: str,
+          headers: Mapping[str, str]) -> tuple[int, str]:
     request = urllib.request.Request(url, headers=dict(headers), method=method)
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
+        with opener.open(request, timeout=20) as response:
             return int(response.status), response.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as exc:
         return int(exc.code), exc.read().decode("utf-8", "replace")
+
+
+def _default_request(method: str, url: str, headers: Mapping[str, str]) -> tuple[int, str]:
+    """Direct: no proxy, whatever the environment says."""
+    return _open(urllib.request.build_opener(urllib.request.ProxyHandler({})), method, url, headers)
+
+
+def proxy_request(proxy_url: str) -> Request:
+    """The second route: through an HTTP(S) proxy (``data_proxy`` in ``config/sigforge.yaml``)."""
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+    return lambda method, url, headers: _open(opener, method, url, headers)
+
+
+TIMESTAMP_OUTSIDE_WINDOW = -1021
+ORDER_DOES_NOT_EXIST = -2013
+LOOKUP_WAIT_SECONDS = 2.0  # an order sent on a failed connection may still be in flight
 
 
 @dataclass(frozen=True)
@@ -184,31 +210,36 @@ class ExperimentalFuturesClient:
     """Signed USD-M client; ``request`` is injectable (tests never reach the network)."""
 
     def __init__(self, *, api_key: str, api_secret: str, base_url: str, request: Request | None = None,
-                 clock_ms: Callable[[], int] | None = None, recv_window_ms: int = 5000) -> None:
+                 clock_ms: Callable[[], int] | None = None, recv_window_ms: int = 5000,
+                 fallback_request: Request | None = None, sleep: Callable[[float], None] | None = None) -> None:
         import time
 
         self._key, self._secret = api_key, api_secret
         self._base = base_url.rstrip("/")
         self._request = request or _default_request
+        self._fallback = fallback_request
         self._clock_ms = clock_ms or (lambda: int(time.time() * 1000))
+        self._sleep = sleep or time.sleep
         self._recv = recv_window_ms
+        self._offset_ms = 0  # venue time - local time, set when the venue refuses a timestamp
 
     def __repr__(self) -> str:  # never render credentials
         return f"ExperimentalFuturesClient(base_url={self._base!r})"
 
-    def _call(self, method: str, path: str, params: Mapping[str, Any] | None = None, *, signed: bool = True) -> Any:
+    def _send(self, request: Request, method: str, path: str, params: Mapping[str, Any] | None,
+              signed: bool) -> Any:
         query = {k: params[k] for k in sorted(params or {}) if params[k] is not None}
         headers: dict[str, str] = {}
         if signed:
             query["recvWindow"] = self._recv
-            query["timestamp"] = int(self._clock_ms())
+            query["timestamp"] = int(self._clock_ms()) + self._offset_ms
             encoded = urllib.parse.urlencode(query)
             signature = hmac.new(self._secret.encode(), encoded.encode(), hashlib.sha256).hexdigest()
             url = f"{self._base}{path}?{encoded}&signature={signature}"
             headers["X-MBX-APIKEY"] = self._key
         else:
             url = f"{self._base}{path}" + (f"?{urllib.parse.urlencode(query)}" if query else "")
-        status, body = self._request(method, url, headers)
+        status, body = request(method, url, headers)
         try:
             data = json.loads(body) if body else None
         except ValueError:
@@ -217,6 +248,33 @@ class ExperimentalFuturesClient:
             code = data.get("code") if isinstance(data, dict) else None
             raise ExperimentalLiveError(f"HTTP_{status}", str(data)[:200], venue_code=code)
         return data
+
+    def _on(self, request: Request, method: str, path: str, params: Mapping[str, Any] | None, signed: bool) -> Any:
+        try:
+            return self._send(request, method, path, params, signed)
+        except ExperimentalLiveError as exc:  # refused, never executed: safe to send again once
+            if not signed or exc.venue_code != TIMESTAMP_OUTSIDE_WINDOW:
+                raise
+            server = self._send(request, "GET", "/fapi/v1/time", None, False)["serverTime"]
+            self._offset_ms = int(server) - int(self._clock_ms())
+            return self._send(request, method, path, params, signed)
+
+    def _call(self, method: str, path: str, params: Mapping[str, Any] | None = None, *, signed: bool = True) -> Any:
+        try:
+            return self._on(self._request, method, path, params, signed)
+        except OSError:  # the connection failed (URLError, reset, timeout): nothing came back
+            if self._fallback is None:
+                raise
+            if method == "POST" and path == "/fapi/v1/order":
+                self._sleep(LOOKUP_WAIT_SECONDS)
+                try:  # did the venue get it? then it is never sent twice
+                    return self._on(self._fallback, "GET", "/fapi/v1/order",
+                                    {"symbol": (params or {})["symbol"],
+                                     "origClientOrderId": (params or {})["newClientOrderId"]}, True)
+                except ExperimentalLiveError as exc:
+                    if exc.venue_code != ORDER_DOES_NOT_EXIST:
+                        raise
+            return self._on(self._fallback, method, path, params, signed)
 
     def hedge_mode(self) -> bool:
         return bool(self._call("GET", "/fapi/v1/positionSide/dual")["dualSidePosition"])
