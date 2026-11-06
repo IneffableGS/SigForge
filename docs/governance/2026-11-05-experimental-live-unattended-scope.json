@@ -112,6 +112,12 @@
           "demo"
         ]
       }
+    },
+    {
+      "at": "2026-11-06",
+      "decision": "CHG-2026-11-048",
+      "owner_words": "乙",
+      "change": "expires_at stays 2027-01-31T23:59:59Z: the owner chose a review then (option 乙) over the staged-capital proposal's 2027-12-31 (item 6, approved 2026-11-05 but never written into this file). The monitor reminds 14, 7 and 1 days before; without a signed renewal it closes every position at the expiry (CHG-2026-11-040). No field changes."
     }
   ],
   "sleeves": [
