@@ -62,7 +62,7 @@ def test_every_read_needs_the_api_key(tmp_path):
     _seed(data_dir)
     anon = TestClient(client.app)
     for path in ("/api/experimental/overview", "/api/experimental/demo/orders", "/api/experimental/demo/runs",
-                 "/api/experimental/demo/fills"):
+                 "/api/experimental/demo/fills", "/api/experimental/mainnet/strategies"):
         assert anon.get(path).status_code == 401
         assert client.get(path).status_code == 200
 
@@ -77,7 +77,9 @@ def test_the_overview_reports_each_account_and_marks_a_missing_one_as_missing(tm
     assert demo["last_unattended_run"]["result"] == "OK"
     assert demo["account_events"]["connected"] is True
     assert accounts["mainnet"]["status"] is None and accounts["mainnet"]["account_events"] is None
-    assert body["scope"]["exception_id"] == "EXPERIMENTAL-LIVE-2026-11-04"
+    # the signed scope in force (CHG-2026-11-050; the 2026-11-04 one is the superseded record)
+    assert body["scope"]["exception_id"] == "EXPERIMENTAL-LIVE-2026-11-05-UNATTENDED"
+    assert body["scope"]["expires_at"].startswith("2027-01-31")
     assert body["trading_authority"] is False
 
 
@@ -117,3 +119,37 @@ def test_runs_come_newest_first(tmp_path):
 def test_a_bad_limit_is_rejected(tmp_path, limit):
     client, _ = _client(tmp_path)
     assert client.get(f"/api/experimental/demo/orders?limit={limit}").status_code == 422
+
+
+def test_the_strategies_view_shows_each_strategy_its_exits_its_events_and_the_routes(tmp_path):
+    # CHG-2026-11-050 (owner 2026-11-06: "先开始前端展示……的开发"): S1-S4, the S1 exit levels, the S4 events
+    client, data_dir = _client(tmp_path)
+    sd = data_dir / "experimental_live" / "mainnet"
+    _write(sd / "sleeves.json", {"S1": {"cum_pnl_usdt": -2.5, "stopped": False, "last_at": "2026-11-09T00:45:00+00:00",
+                                        "targets": {"SOLUSDT": 40.0, "UNIUSDT": -20.0}, "marks": {}, "history": []}})
+    _write(sd / "ladder_report.json", {"strategies": [{"id": "S1", "tier": 1, "verdict": "OBSERVING", "weeks": 1,
+                                                       "criteria": {"weeks": False}}]})
+    _write(sd / "s1_exits.json", {"set_at": "2026-11-06T06:05:00+00:00", "levels": {
+        "UNIUSDT": {"side": -1, "entry": 5.0, "stop": 6.0, "take": 4.0, "sigma_w": 0.1, "notional": -20.0, "qty": -4.0},
+        "WLDUSDT": {"side": -1, "entry": 1.0, "stop": 1.2, "take": 0.8, "sigma_w": 0.1, "notional": -10.0, "qty": -10.0}},
+        "orders": {"UNIUSDT": {"stop": {"trigger_price": "6"}, "take": {"trigger_price": "4"}}},
+        "monitor_only": ["WLDUSDT"], "orders_failed": {}, "done": {"WLDUSDT": {"kind": "take", "mark": 0.79}}})
+    _write(sd / "s4_events.json", {"events": {"NEWUSDT": {"symbol": "NEWUSDT", "kind": "futures_launch", "status": "OPEN",
+                                                         "entry_day": "2026-11-08", "exit_day": "2026-11-29"}}})
+    _lines(sd / "s4_runs.jsonl", [{"at": "2026-11-09T01:15:00+00:00", "result": "OK", "blockers": []}])
+    _lines(sd / "routes.jsonl", [{"at": "2026-11-09T01:00:00+00:00", "result": "ok", "direct_ok": 3, "direct_fail": 1},
+                                 {"at": "2026-11-09T01:05:00+00:00", "result": "failed", "direct_fail": 4,
+                                  "fallback_fail": 4}])
+    body = client.get("/api/experimental/mainnet/strategies").json()
+    by_id = {s["id"]: s for s in body["strategies"]}
+    assert {"S1", "S2", "S4"} <= set(by_id) and body["trading_authority"] is False
+    assert by_id["S1"]["virtual"]["cum_pnl_usdt"] == -2.5 and by_id["S1"]["ladder"]["verdict"] == "OBSERVING"
+    assert by_id["S2"]["tier"] == 1 and by_id["S2"]["active_from"] == "2026-11-16"
+    levels = {lv["symbol"]: lv for lv in body["exits"]["levels"]}
+    assert (levels["UNIUSDT"]["mode"], levels["UNIUSDT"]["state"]) == ("exchange", "open")
+    assert (levels["WLDUSDT"]["mode"], levels["WLDUSDT"]["state"]) == ("monitor", "take")
+    assert body["s4"]["events"][0]["symbol"] == "NEWUSDT" and body["s4"]["last_run"]["result"] == "OK"
+    assert body["routes"]["runs"] == 2 and body["routes"]["failed_runs"] == 1
+    assert body["routes"]["direct_fail"] == 5 and body["routes"]["fallback_fail"] == 4
+    empty = client.get("/api/experimental/demo/strategies").json()  # nothing written: missing, never invented
+    assert empty["exits"] is None and empty["s4"]["events"] == [] and empty["routes"]["runs"] == 0

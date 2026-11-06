@@ -9,6 +9,10 @@
 * ``GET /api/experimental/{env}/runs`` -- ``unattended_runs.jsonl``, newest first.
 * ``GET /api/experimental/{env}/fills`` -- the account event journal's fills, newest first, and the
   markout summary when ``markouts.json`` exists.
+* ``GET /api/experimental/{env}/strategies`` -- (CHG-2026-11-050) each strategy the signed scope declares for
+  the environment (tier there, start day, its virtual attribution, its ladder row), S1's exits inside the week
+  (each level, exchange-side or by the monitor, open or how it closed), the S4 events and its last run, and how
+  the routes to the venue fared over the last 24 hours of monitor runs.
 
 Reads only: no order path, no venue call, and a read never creates a file or a store. Missing data is
 ``None`` / an empty list, never a default. Real-account data, so every GET needs the API key
@@ -22,14 +26,18 @@ from contextlib import closing
 from pathlib import Path
 from typing import Any
 
+from datetime import date, datetime, timezone
+
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from sigforge.api.workspace import workspace_data_dir
+from sigforge.application import experimental_live as xl
+from sigforge.application import sleeves as sl
 
 router = APIRouter(prefix="/api", tags=["frontend-bridge-experimental"])
 
 ENVIRONMENTS = ("demo", "mainnet")
-SCOPE_PATH = Path("docs/governance/2026-11-04-experimental-live-exception.json")
+SCOPE_PATH = xl.SCOPE_PATH  # the signed scope in force (the 2026-11-04 file is the superseded record)
 _ROOT = Path(__file__).resolve().parents[3]
 _SCOPE_FIELDS = ("exception_id", "approved_by", "approved_at", "expires_at", "environments", "rule", "equity_usdt",
                  "gross_cap_usdt", "per_symbol_cap_usdt", "symbol_leverage", "margin_type", "excluded_symbols",
@@ -140,3 +148,62 @@ async def experimental_fills(request: Request, env: str, limit: int = Query(200,
     markouts = _json(ae / "markouts.json")
     return _base(env=env, fills=fills, markout_summary=(markouts or {}).get("summary"),
                  markout_reference=(markouts or {}).get("reference"))
+
+
+ROUTE_RUNS = 288  # the last 24 hours of 5-minute monitor runs
+
+
+def _strategies(raw: dict[str, Any], env: str, sd: Path) -> list[dict[str, Any]]:
+    try:
+        specs = [s for s in sl.parse_sleeves(raw.get("sleeves")) if env in s.environments]
+    except (KeyError, TypeError, ValueError):
+        return []
+    state = _json(sd / "sleeves.json") or {}
+    ladder = {r.get("id"): r for r in ((_json(sd / "ladder_report.json") or {}).get("strategies") or [])}
+    today = datetime.now(timezone.utc).date()
+    out = []
+    for s in specs:
+        entry = state.get(s.id) or {}
+        start = (s.active_from or {}).get(env)
+        out.append({"id": s.id, "rule": s.rule, "tier": int((s.tiers or {}).get(env, s.tier)),
+                    "equity_usdt": s.equity_usdt, "stop_usdt": s.stop_usdt, "active_from": start,
+                    "active": not start or today >= date.fromisoformat(start),
+                    "virtual": None if not entry else {
+                        "cum_pnl_usdt": entry.get("cum_pnl_usdt"), "stopped": bool(entry.get("stopped")),
+                        "last_at": entry.get("last_at"),
+                        "gross_usdt": sum(abs(float(v)) for v in (entry.get("targets") or {}).values())},
+                    "ladder": ladder.get(s.id)})
+    return out
+
+
+def _exits(sd: Path) -> dict[str, Any] | None:
+    state = _json(sd / "s1_exits.json")
+    if not state:
+        return None
+    placed, done = state.get("orders") or {}, state.get("done") or {}
+    levels = [{"symbol": sym, "side": lv.get("side"), "entry": lv.get("entry"), "stop": lv.get("stop"),
+               "take": lv.get("take"), "notional_usdt": lv.get("notional"), "sigma_w": lv.get("sigma_w"),
+               "mode": "exchange" if sym in placed else "monitor",
+               "state": (done.get(sym) or {}).get("kind") or "open", "closed_mark": (done.get(sym) or {}).get("mark")}
+              for sym, lv in sorted((state.get("levels") or {}).items())]
+    return {"set_at": state.get("set_at"), "levels": levels, "orders_failed": state.get("orders_failed") or {},
+            "skipped": state.get("skipped") or []}
+
+
+def _routes(sd: Path) -> dict[str, Any]:
+    rows = _jsonl(sd / "routes.jsonl")[-ROUTE_RUNS:]
+    sums = {k: sum(int(r.get(k) or 0) for r in rows)
+            for k in ("direct_ok", "direct_fail", "fallback_ok", "fallback_fail")}
+    return {"runs": len(rows), "failed_runs": sum(1 for r in rows if r.get("result") == "failed"), **sums,
+            "last": rows[-1] if rows else None}
+
+
+@router.get("/experimental/{env}/strategies")
+async def experimental_strategies(request: Request, env: str) -> dict[str, Any]:
+    sd = _data_dir(request) / "experimental_live" / _env(env)
+    events = list(((_json(sd / "s4_events.json") or {}).get("events") or {}).values())
+    runs = _jsonl(sd / "s4_runs.jsonl")
+    return _base(env=env, strategies=_strategies(_json(_ROOT / SCOPE_PATH) or {}, env, sd), exits=_exits(sd),
+                 s4={"events": sorted(events, key=lambda e: str(e.get("entry_day")), reverse=True),
+                     "stopped": (sd / "STOP_S4").exists(), "last_run": runs[-1] if runs else None},
+                 routes=_routes(sd))

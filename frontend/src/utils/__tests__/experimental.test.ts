@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
-import { accountHealth, outcomeTone, stopDistanceUsdt, streamHealth, type ExperimentalAccount } from '../experimental';
+import {
+  accountHealth,
+  eventStatusLabel,
+  exitModeLabel,
+  exitState,
+  levelMovePct,
+  outcomeTone,
+  routeHealth,
+  stopDistanceUsdt,
+  streamHealth,
+  verdictLabel,
+  type ExperimentalAccount,
+} from '../experimental';
 import { parseRoute } from '../routes';
 
 const NOW = Date.parse('2026-11-05T07:00:00Z');
@@ -66,5 +78,39 @@ describe('outcomeTone', () => {
 describe('route', () => {
   it('has an experimental trading sub-workbench', () => {
     expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'trading', sub: 'experimental' });
+  });
+});
+
+describe('strategy and exit views (CHG-2026-11-050)', () => {
+  it('names how an exit level stands and how it is carried out', () => {
+    expect(exitState('open')).toEqual({ level: 'ok', label: '挂单中' });
+    expect(exitState('stop')).toEqual({ level: 'bad', label: '已止损' });
+    expect(exitState('take')).toEqual({ level: 'ok', label: '已止盈' });
+    expect(exitState('closed').level).toBe('warn');
+    expect(exitModeLabel('exchange')).toBe('交易所条件单');
+    expect(exitModeLabel('monitor')).toBe('监控执行');
+  });
+
+  it('distance to a level is the percent move still needed from the entry', () => {
+    expect(levelMovePct(5, 6)).toBeCloseTo(20);
+    expect(levelMovePct(5, 4)).toBeCloseTo(-20);
+    expect(levelMovePct(null, 4)).toBeNull();
+  });
+
+  it('judges the routes by the share of failed monitor runs', () => {
+    expect(routeHealth({ runs: 0, failed_runs: 0, direct_ok: 0, direct_fail: 0, fallback_ok: 0, fallback_fail: 0 }).level).toBe('missing');
+    expect(routeHealth({ runs: 100, failed_runs: 0, direct_ok: 300, direct_fail: 0, fallback_ok: 0, fallback_fail: 0 }).level).toBe('ok');
+    expect(routeHealth({ runs: 100, failed_runs: 5, direct_ok: 200, direct_fail: 100, fallback_ok: 90, fallback_fail: 10 }).level).toBe('warn');
+    const bad = routeHealth({ runs: 100, failed_runs: 20, direct_ok: 10, direct_fail: 290, fallback_ok: 80, fallback_fail: 200 });
+    expect(bad.level).toBe('bad');
+    expect(bad.label).toContain('20 / 100');
+  });
+
+  it('labels the S4 event states and the ladder verdicts in Chinese', () => {
+    expect(eventStatusLabel('PENDING')).toBe('待入场');
+    expect(eventStatusLabel('GONE')).toBe('被交易所平掉');
+    expect(eventStatusLabel('WHATEVER')).toBe('WHATEVER');
+    expect(verdictLabel('PROMOTABLE')).toBe('可进级');
+    expect(verdictLabel(undefined)).toBe('--');
   });
 });
