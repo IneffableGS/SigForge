@@ -949,6 +949,80 @@ def test_a_strategy_at_its_stop_is_zeroed_and_the_other_goes_on(tmp_path, monkey
     assert state["S1"]["stopped"] is False
 
 
+def _with_short_exits(cli, monkeypatch, s1_targets, s2_targets):
+    from sigforge.application import sleeves as sl
+
+    real = xl.load_scope
+    raw = [{"id": "S1", "rule": "H-LOWVOL-1W", "environments": ["demo", "mainnet"], "tier": 1, "equity_usdt": 120.0,
+            "gross_cap_usdt": 110.0, "stop_usdt": 30.0,
+            "exits": {"environments": ["demo"], "legs": "short", "stop_sigma": 2.0, "take_sigma": 2.0}},
+           {"id": "S2", "rule": "S2-TSMOM-VT-1W", "environments": ["demo"], "tier": 0, "equity_usdt": 120.0,
+            "target_annual_vol": 0.25, "risk_multiplier": 1.3, "max_gross_usdt": 240.0, "stop_usdt": 30.0}]
+    monkeypatch.setattr(cli.xl, "load_scope", lambda **kw: xl.ExperimentalScope(
+        **{**real(**kw).__dict__, "sleeves": sl.parse_sleeves(raw)}))
+    monkeypatch.setattr(cli, "book_targets", lambda data, now, scope, min_notional: dict(s1_targets))
+    monkeypatch.setattr(cli, "trend_targets", lambda data, now, spec, min_notional: dict(s2_targets))
+    monkeypatch.setattr(cli, "leg_sigmas", lambda data, now, symbols: {s: 0.1 for s in symbols})
+
+
+def test_a_demo_rebalance_sets_the_s1_short_leg_levels(tmp_path, monkeypatch):
+    # owner 2026-11-06 "可以开始做①" (CHG-2026-11-042): the forward test of the short-leg stop and take-profit
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8))
+    _with_short_exits(cli, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0}, {"UNIUSDT": 10.0})
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    state = json.loads((data / "experimental_live" / "demo" / "s1_exits.json").read_text(encoding="utf-8"))
+    assert set(state["levels"]) == {"UNIUSDT"}  # the short leg only
+    lv = state["levels"]["UNIUSDT"]
+    assert (lv["entry"], lv["stop"], lv["take"], lv["qty"]) == pytest.approx((5.0, 6.0, 4.0, -4.0))
+
+
+def test_the_monitor_closes_only_s1s_share_of_a_short_through_its_stop(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    summaries = []
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8),
+                                    summaries=summaries)
+    _with_short_exits(cli, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0}, {"UNIUSDT": 10.0})
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    assert venue.pos["UNIUSDT"][0] == pytest.approx(-2.0)  # S1 -4 and S2 +2 on one net position
+    venue.posts.clear()
+    venue.marks["UNIUSDT"] = 6.1  # through the stop at 6.0
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(data)]) == 0
+    bought = sum(float(q["quantity"]) for p, q in venue.posts if p == "/fapi/v1/order" and q["symbol"] == "UNIUSDT"
+                 and q["side"] == "BUY")
+    assert bought == pytest.approx(4.0) and venue.pos["UNIUSDT"][0] == pytest.approx(2.0)  # S2's long stays
+    assert {q["symbol"] for p, q in venue.posts if p == "/fapi/v1/order"} == {"UNIUSDT"}  # SOLUSDT untouched
+    sd = data / "experimental_live" / "demo"
+    assert json.loads((sd / "s1_exits.json").read_text(encoding="utf-8"))["done"]["UNIUSDT"]["kind"] == "stop"
+    sleeves_state = json.loads((sd / "sleeves.json").read_text(encoding="utf-8"))
+    assert "UNIUSDT" not in sleeves_state["S1"]["targets"] and sleeves_state["S2"]["targets"] == {"UNIUSDT": 10.0}
+    assert any("S1" in title for _, title, _ in summaries)
+    venue.posts.clear()
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(data)]) == 0
+    assert [p for p, _ in venue.posts] == []  # once per level
+
+
+def test_a_short_through_its_take_profit_closes_and_nothing_opens_without_another_strategy(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8))
+    _with_short_exits(cli, monkeypatch, {"SOLUSDT": 40.0, "WLDUSDT": -10.0}, {"SOLUSDT": 10.0})
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    venue.posts.clear()
+    venue.marks["WLDUSDT"] = 0.79  # through the take-profit at 0.8
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(data)]) == 0
+    sent = [(q["symbol"], q["side"], q.get("reduceOnly")) for p, q in venue.posts if p == "/fapi/v1/order"]
+    assert sent == [("WLDUSDT", "BUY", "true")] and venue.pos["WLDUSDT"][0] == pytest.approx(0.0)
+
+
+def test_mainnet_s1_sets_no_levels_until_the_owner_extends_the_exits(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_short_exits(cli, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0}, {})
+    _own(data, "ETHUSDT", env="mainnet")
+    assert _run_mainnet(cli, data) == 0
+    assert not (data / "experimental_live" / "mainnet" / "s1_exits.json").exists()
+
+
 def test_an_environment_with_one_strategy_keeps_the_single_book(tmp_path, monkeypatch):
     venue = FakeVenue()
     cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
@@ -985,6 +1059,12 @@ def test_the_signed_scope_declares_s1_everywhere_s2_on_demo_and_s4_on_mainnet():
         10.0, 6, 2, "ALLUSDT", 2)
     # owner 2026-11-06 "1、选乙，不转账。" (the shared account; CHG-2026-11-039)
     assert ev.can_enter and ev.active_from == date(2026, 11, 7) and ev.min_wallet_usdt == 100.0
+    # owner 2026-11-06 "2、可以开始做① 。" (CHG-2026-11-042): S1's short-leg exits, demo forward test only
+    from sigforge.application import leg_exits as lx
+
+    exits = lx.parse_exit_spec(next(s for s in specs if s.id == "S1").exits)
+    assert exits.applies("demo") and not exits.applies("mainnet")
+    assert (exits.legs, exits.stop_sigma, exits.take_sigma) == ("short", 2.0, 2.0)
     demo = {s.id: s for s in sl.for_environment(specs, "demo")}
     assert (demo["S1"].tier, demo["S1"].gross_cap_usdt, demo["S1"].stop_usdt) == (1, 110.0, 30.0)
     assert (demo["S2"].tier, demo["S2"].rule, demo["S2"].target_annual_vol, demo["S2"].risk_multiplier) == (

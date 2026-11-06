@@ -20,6 +20,9 @@ Subcommands (``--env demo`` or ``--env mainnet --confirm-live``):
                only S4's own contracts, each at its own isolated leverage; ``--dry-run`` prints the plan and changes
                nothing. New entries need the owner's funding confirmation in the scope, a wallet at the funded level,
                a live monitor, fresh announcements and no stop; exits never need new risk;
+- exits inside the week (CHG-2026-11-042): where the scope gives S1 ``exits`` for the environment (the demo
+               forward test of the short-leg stop and take-profit at 2 weekly sigma), each rebalance sets the levels
+               (``s1_exits.json``) and the monitor closes S1's share of a position whose mark goes through one;
 - ``unattended-rebalance``  plan and execute in one run without the owner, **demo only**
                (模拟环境无人值守调仓, HG-EXEC-INFRA-1105 decision 4; scheduled weekly). Refuses, with a P0
                alert and no retry, when the scope is expired, the daily bars are stale (newest day before
@@ -34,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sqlite3
 import sys
 import time
@@ -46,8 +50,9 @@ from typing import Any
 from sigforge.application import event_risk as er
 from sigforge.application import event_sleeve as es
 from sigforge.application import experimental_live as xl
+from sigforge.application import leg_exits as lx
 from sigforge.application import sleeves as sl
-from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs
+from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs, vol_28d_at
 from sigforge.application.trend_book import TrendSpec, trend_notionals
 from sigforge.layer2_factor.portfolio_risk import vol_target_scale
 
@@ -271,6 +276,75 @@ def strategy_books(data: Path, now: datetime, scope: xl.ExperimentalScope, env: 
     return books
 
 
+def exit_spec_for(scope: xl.ExperimentalScope, env: str) -> lx.LegExitSpec | None:
+    """S1's exits inside the week for ``env`` (``None``: none there)."""
+    for spec in sl.for_environment(scope.sleeves, env):
+        if spec.id == "S1" and spec.exits:
+            ex = lx.parse_exit_spec(spec.exits)
+            return ex if ex.applies(env) else None
+    return None
+
+
+def leg_sigmas(data: Path, now: datetime, symbols) -> dict[str, float]:
+    """Weekly volatility (28-day daily volatility x sqrt 7, the crypto index daily bars) of the given perpetuals."""
+    members, perp, closes = _book_inputs(data, now)
+    member_of = {perp.get(m, m): m for m in members}
+    out = {}
+    for sym in symbols:
+        vol = vol_28d_at(closes.get(member_of.get(sym, sym), {}), now.date())
+        if vol:
+            out[sym] = vol * math.sqrt(7)
+    return out
+
+
+def set_leg_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client, books, now: datetime,
+                  plan_id: str) -> None:
+    """After a rebalance: the week's levels for S1's positions of the leg (replacing last week's)."""
+    spec = exit_spec_for(scope, env)
+    if spec is None or not books:
+        return
+    s1 = dict(books.get("S1") or {})
+    sigmas = leg_sigmas(data, now, [s for s, n in s1.items() if spec.holds(float(n))])
+    state = lx.set_levels(s1, client.marks(), sigmas, spec, at=now, plan_id=plan_id)
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def run_leg_exits(data: Path, sd: Path, env: str, now: datetime, client, scope: xl.ExperimentalScope) -> list[str]:
+    """Close S1's share of each position through a level: the net target becomes the other strategies' share
+    at today's mark (no other share: the position closes, reduce only); S1 stays out of it until Monday."""
+    spec = exit_spec_for(scope, env)
+    state = _read_json(sd / lx.STATE_FILE)
+    if spec is None or not state:
+        return []
+    marks = client.marks()
+    hits = lx.due(state, marks)
+    if not hits:
+        return []
+    sleeves_state = load_sleeve_state(sd)
+    closed = []
+    for sym, kind in sorted(hits.items()):
+        rest = 0.0
+        for sid, entry in sleeves_state.items():
+            n, m0 = (entry.get("targets") or {}).get(sym), (entry.get("marks") or {}).get(sym)
+            if sid != "S1" and n and m0:
+                rest += float(n) * marks[sym] / float(m0)
+        plan = xl.plan_rebalance(client, {sym: rest}, scope=scope, own_symbols={sym})
+        if plan.orders:
+            xl.execute_plan(client, plan, scope=xl.load_scope(now=now, environment=env, allow_expired=True),
+                            state_dir=sd, plan_id=f"x{now:%Y%m%d%H%M}{len(closed)}")
+        state = lx.mark_done(state, sym, kind, marks[sym], at=now)
+        closed.append(f"{sym}（{'止损' if kind == 'stop' else '止盈'}，标记价 {marks[sym]:g}）")
+    (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
+    if "S1" in sleeves_state:
+        s1 = {s: n for s, n in (sleeves_state["S1"].get("targets") or {}).items() if s not in hits}
+        _save_sleeve_state(sd, sl.record_execution(sleeves_state, {"S1": s1}, marks=marks, at=now.isoformat()))
+    send_summary(data, env, f"S1 周内退出：{'、'.join(sorted(hits))}",
+                 "按空头止损 / 止盈规则（2 倍周波动，模拟盘前向验证）平掉 S1 的那一份：" + "；".join(closed)
+                 + "。到下周一调仓前 S1 不再持有它们，其他策略的仓位不变。")
+    return sorted(hits)
+
+
 def load_sleeve_state(sd: Path) -> dict[str, Any]:
     return _read_json(sd / SLEEVES_FILE) or {}
 
@@ -429,8 +503,9 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
         return 2
     try:
         acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
-        record_sleeves(sd, client, body.get("sleeve_targets") or {"S1": body.get("targets_usdt") or {}}, now,
-                       set(body.get("sleeves_halted") or ()))
+        books = body.get("sleeve_targets") or {"S1": body.get("targets_usdt") or {}}
+        record_sleeves(sd, client, books, now, set(body.get("sleeves_halted") or ()))
+        set_leg_exits(data, sd, args.env, scope, client, books, now, args.plan_id)
     except xl.ExperimentalLiveError as exc:
         send_alert(data, args.env, "order_failed", "调仓下单失败，计划已停止", str(exc))
         raise
@@ -567,6 +642,8 @@ def _monitor(args, data: Path, now: datetime) -> int:
         expiry_reminder(data, sd, args.env, now, scope)
         held = [p["symbol"] for p in status["positions"] if p.get("amount")]
         if event_guard(data, sd, args.env, now, client, held):
+            status = cmd_status(args, data, now, client=client)
+        if run_leg_exits(data, sd, args.env, now, client, scope):
             status = cmd_status(args, data, now, client=client)
         owners = strategy_ownership(sd, scope)
         event_stop(data, sd, args.env, now, client, scope, status, owners["S4"][0])
@@ -960,6 +1037,7 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
         try:
             acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
             record_sleeves(sd, client, books, now, halted)  # the single book is attributed as S1 too
+            set_leg_exits(data, sd, args.env, scope, client, books, now, run["plan_id"])
         finally:
             own_after, start_after = ledger_ownership(sd)
             save_state(sd, {"own_symbols": sorted(own_after), "start_ms": start_after, "last_plan_id": run["plan_id"]})

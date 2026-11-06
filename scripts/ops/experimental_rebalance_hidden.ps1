@@ -20,9 +20,13 @@ if (-not $Py) {
 }
 
 $Script = Join-Path $Root "scripts\ops\experimental_trader.py"
+# A run started at boot (StartWhenAvailable) would find the 5-minute monitor's status stale and be refused:
+# refresh it first (a running monitor makes this a no-op; CHG-2026-11-042).
 if ($Environment -eq "mainnet") {
+    & $Py $Script monitor --env mainnet --confirm-live
     & $Py $Script unattended-rebalance --env mainnet --confirm-live
 } else {
+    & $Py $Script monitor --env demo
     & $Py $Script unattended-rebalance --env demo
 }
 exit $LASTEXITCODE

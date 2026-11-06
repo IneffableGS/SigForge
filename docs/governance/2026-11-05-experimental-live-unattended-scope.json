@@ -83,6 +83,12 @@
         "active_from": null,
         "funded": null
       }
+    },
+    {
+      "at": "2026-11-06",
+      "decision": "CHG-2026-11-042",
+      "owner_words": "2、可以开始做① 。",
+      "change": "S1 exits inside the week on demo only: every Monday rebalance sets, for each S1 short, a stop 2 weekly sigma above and a take-profit 2 weekly sigma below the execution mark (28-day volatility x sqrt 7); the demo monitor closes S1's share of a short through a level (the other strategies' share stays) and S1 holds none of it until the next Monday. Mainnet S1 unchanged until the owner confirms after the forward test. The S4 daily task moves to 09:15 local (owner: \"时间可以改为09:15吗\")."
     }
   ],
   "sleeves": [
@@ -101,6 +107,16 @@
         "weekly_return": 0.00155,
         "weekly_std": 0.036,
         "source": "halved weekly mean and the weekly stdev of the S1 book at a constant 110 USDT, 2023-03..2026-10 (annual +16.1%, volatility 26%; CHG-2026-11-030), in sample"
+      },
+      "exits": {
+        "environments": [
+          "demo"
+        ],
+        "legs": "short",
+        "stop_sigma": 2.0,
+        "take_sigma": 2.0,
+        "evidence": "config/research/incubation/2026-11-06-s1-short-leg-exits.json (exploratory, post hoc: Sharpe 1.18 against 0.77, drawdown 17.9 against 19.9 USDT, better in all three thirds of 190 weeks)",
+        "forward_test": "demo only, at least 4 weeks; the monitor closes S1's share at the mark; mainnet only after the owner's confirmation, with exchange-side orders"
       }
     },
     {

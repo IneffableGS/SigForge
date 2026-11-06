@@ -18,5 +18,8 @@ if (-not $Py) {
 }
 
 $Script = Join-Path $Root "scripts\ops\experimental_trader.py"
+# A run started at boot (StartWhenAvailable) would find the 5-minute monitor's status stale: refresh it first,
+# so the monitor precondition of new entries holds (a running monitor makes this a no-op; CHG-2026-11-042).
+& $Py $Script monitor --env mainnet --confirm-live
 & $Py $Script event-sleeve --env mainnet --confirm-live
 exit $LASTEXITCODE
