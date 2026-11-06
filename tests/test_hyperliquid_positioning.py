@@ -90,5 +90,24 @@ def test_decision_backup_only_inside_the_window_and_only_when_missing(tmp_path):
     with sqlite3.connect(db) as conn:
         conn.execute("INSERT INTO snapshots VALUES ('2026-10-27T00:39:12.5+00:00', 1, 1, 0)")
     assert not decision_backup_needed(db, in_window)  # the hourly run already covered it
-    late = datetime(2026, 10, 28, 1, 7, tzinfo=timezone.utc)  # woke after the window
+    late = datetime(2026, 10, 28, 3, 7, tzinfo=timezone.utc)  # woke after the window
     assert not decision_backup_needed(db, late)
+
+
+def test_decision_backup_follows_the_amended_window(tmp_path):
+    """UNIT-AMENDMENT-2026-11-04 widened the H-HLPOS decision window to [00:00, 03:00) UTC."""
+    import sqlite3
+    from datetime import datetime, timezone
+
+    from sigforge.layer1_data.hyperliquid_positioning import DECISION_WINDOW_HOURS, decision_backup_needed
+    from sigforge.layer7_evolution.research.amended_units import HLPOS_DECISION_WINDOW_HOURS
+
+    assert DECISION_WINDOW_HOURS == HLPOS_DECISION_WINDOW_HOURS
+    db = tmp_path / "positioning.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE snapshots (snapshot_at TEXT PRIMARY KEY, members INTEGER, read_ok INTEGER, read_failed INTEGER)")
+    at = datetime(2026, 11, 6, 2, 20, tzinfo=timezone.utc)  # host woke at 10:05 local
+    assert decision_backup_needed(db, at)
+    with sqlite3.connect(db) as conn:
+        conn.execute("INSERT INTO snapshots VALUES ('2026-11-06T01:39:00+00:00', 1, 1, 0)")
+    assert not decision_backup_needed(db, at)  # the 01:39 hourly snapshot is the decision

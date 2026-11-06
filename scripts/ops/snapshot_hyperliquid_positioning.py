@@ -10,8 +10,8 @@ Exit codes: 0 = every cohort member read, 2 = some reads failed, 3 = none read.
 Usage:
     python scripts/ops/snapshot_hyperliquid_positioning.py [--data-dir data] [--decision-backup]
 
---decision-backup (task SigForge-Hyperliquid-Decision-Backup, 00:50 UTC): take
-a snapshot only if none exists yet in today's [00:00, 01:00) UTC H-HLPOS
+--decision-backup (task SigForge-Hyperliquid-Decision-Backup, 01:50 / 02:20 / 02:45 UTC): take
+a snapshot only if none exists yet in today's [00:00, 03:00) UTC H-HLPOS
 decision window; otherwise exit 0 without touching data.
 """
 from __future__ import annotations
