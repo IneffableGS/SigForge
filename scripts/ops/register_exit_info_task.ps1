@@ -1,5 +1,5 @@
 # Register the daily H-EXITINFO-1 aggregates (CHG-2026-11-052; data only). Idempotent. Daily 09:30 local (after the
-# UTC day closes). Usage: powershell -ExecutionPolicy Bypass -File D:\SigForge\scripts\opsegister_exit_info_task.ps1
+# UTC day closes). Usage: powershell -ExecutionPolicy Bypass -File D:\SigForge\scripts\ops\register_exit_info_task.ps1
 $ErrorActionPreference = "Stop"
 $TaskName = "SigForge-Exit-Info-Daily"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
