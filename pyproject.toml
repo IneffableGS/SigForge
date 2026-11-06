@@ -92,6 +92,7 @@ markers = [
     "embedding_integration: loads real sentence-transformers embedding model (network)",
     "windows_only: PowerShell/NSSM/Windows-deployment tests; run on a Windows runner",
     "network: calls a live exchange endpoint (api.binance.com); skipped when CI is set",
+    "kronos_real: keeps the real Kronos loader (every other test runs its fallback; CHG-2026-11-051)",
 ]
 
 # Dead-code: `vulture src/ tests/ freqtrade/ vulture_whitelist.py` (allowlist);

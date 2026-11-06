@@ -81,6 +81,31 @@
     "title": "BriefRequest",
     "type": "object"
    },
+   "CandidateDecisionBody": {
+    "properties": {
+     "approved_by": {
+      "description": "the owner's name, recorded with the decision",
+      "title": "Approved By",
+      "type": "string"
+     },
+     "confirm": {
+      "description": "the candidate id typed again by the owner",
+      "title": "Confirm",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "confirm",
+     "approved_by"
+    ],
+    "title": "CandidateDecisionBody",
+    "type": "object"
+   },
    "ConfirmBody": {
     "additionalProperties": false,
     "properties": {
@@ -1830,6 +1855,241 @@
     ]
    }
   },
+  "/api/experimental/overview": {
+   "get": {
+    "operationId": "experimental_overview_api_experimental_overview_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Experimental Overview Api Experimental Overview Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Experimental Overview",
+    "tags": [
+     "frontend-bridge-experimental"
+    ]
+   }
+  },
+  "/api/experimental/{env}/fills": {
+   "get": {
+    "operationId": "experimental_fills_api_experimental__env__fills_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "env",
+      "required": true,
+      "schema": {
+       "title": "Env",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "maximum": 5000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Experimental Fills Api Experimental  Env  Fills Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Experimental Fills",
+    "tags": [
+     "frontend-bridge-experimental"
+    ]
+   }
+  },
+  "/api/experimental/{env}/orders": {
+   "get": {
+    "operationId": "experimental_orders_api_experimental__env__orders_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "env",
+      "required": true,
+      "schema": {
+       "title": "Env",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "maximum": 2000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Experimental Orders Api Experimental  Env  Orders Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Experimental Orders",
+    "tags": [
+     "frontend-bridge-experimental"
+    ]
+   }
+  },
+  "/api/experimental/{env}/runs": {
+   "get": {
+    "operationId": "experimental_runs_api_experimental__env__runs_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "env",
+      "required": true,
+      "schema": {
+       "title": "Env",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 100,
+       "maximum": 2000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Experimental Runs Api Experimental  Env  Runs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Experimental Runs",
+    "tags": [
+     "frontend-bridge-experimental"
+    ]
+   }
+  },
+  "/api/experimental/{env}/strategies": {
+   "get": {
+    "operationId": "experimental_strategies_api_experimental__env__strategies_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "env",
+      "required": true,
+      "schema": {
+       "title": "Env",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Experimental Strategies Api Experimental  Env  Strategies Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Experimental Strategies",
+    "tags": [
+     "frontend-bridge-experimental"
+    ]
+   }
+  },
   "/api/governance/kill-switch": {
    "post": {
     "description": "HALT trading. Manual sources require confirm=KILL_HALT (real SafetyStateMachine).",
@@ -2845,6 +3105,71 @@
     ]
    }
   },
+  "/api/notifications/history": {
+   "get": {
+    "description": "Every evaluated notification event, newest first (``notifications/events.jsonl``; CHG-2026-11-021).\n\nDelivered and suppressed events alike, with the policy's priority and reason. Read-only.",
+    "operationId": "bridge_notifications_history_api_notifications_history_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 300,
+       "maximum": 5000,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "priority",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^P[0-3]$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Priority"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Notifications History Api Notifications History Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Notifications History",
+    "tags": [
+     "frontend-bridge-notifications"
+    ]
+   }
+  },
   "/api/notifications/test": {
    "post": {
     "operationId": "bridge_notifications_test_api_notifications_test_post",
@@ -3021,6 +3346,116 @@
     "summary": "Bridge Economic Writes Not Wired",
     "tags": [
      "frontend-bridge"
+    ]
+   }
+  },
+  "/api/research/candidates/{candidate_id}/decline": {
+   "post": {
+    "description": "Owner decision not to preregister the candidate (recorded; the candidate is never re-opened).",
+    "operationId": "bridge_research_candidate_decline_api_research_candidates__candidate_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "candidate_id",
+      "required": true,
+      "schema": {
+       "title": "Candidate Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CandidateDecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Candidate Decline Api Research Candidates  Candidate Id  Decline Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Research Candidate Decline",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/candidates/{candidate_id}/preregister": {
+   "post": {
+    "description": "Owner approval (decision 3): freeze the candidate as a forward unit (HG-UNIVERSE-DISCOVERY-1105).",
+    "operationId": "bridge_research_candidate_preregister_api_research_candidates__candidate_id__preregister_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "candidate_id",
+      "required": true,
+      "schema": {
+       "title": "Candidate Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CandidateDecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Candidate Preregister Api Research Candidates  Candidate Id  Preregister Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Research Candidate Preregister",
+    "tags": [
+     "frontend-bridge-research"
     ]
    }
   },
@@ -3394,6 +3829,30 @@
      }
     },
     "summary": "Bridge Research Runs",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/screening": {
+   "get": {
+    "description": "Index membership, preregistered units' progress, discovery batches and candidate counts (read-only).",
+    "operationId": "bridge_research_screening_api_research_screening_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Screening Api Research Screening Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Screening",
     "tags": [
      "frontend-bridge-research"
     ]

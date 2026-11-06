@@ -105,3 +105,36 @@ def test_settings_v0_flag_default_true_fails(git_repo: Path, tmp_path: Path) -> 
     )
     res = SecurityBoundaryCheck().run(RepoContext.create(git_repo), _cfg(tmp_path))
     assert res.verdict is Verdict.FAIL
+
+
+# owner exception EXPERIMENTAL-LIVE-2026-11-04 (option A): one file, only while the signed scope is active
+
+_XL = "src/sigforge/application/experimental_live.py"
+_SCOPE = "docs/governance/2026-11-05-experimental-live-unattended-scope.json"  # HG-UNATTENDED-1105
+
+
+def _xl_repo(git_repo: Path, *, expires: str | None, approved_by: str = "IneffableGS") -> None:
+    write_file(git_repo, _XL, "def go(client):\n    return client.create_order(symbol='X')\n")
+    if expires is not None:
+        write_file(git_repo, _SCOPE, '{"approved_by": "%s", "expires_at": "%s"}' % (approved_by, expires))
+
+
+def test_experimental_trader_allowed_only_while_its_scope_is_active(git_repo: Path, tmp_path: Path) -> None:
+    _xl_repo(git_repo, expires="2099-01-01T00:00:00+00:00")
+    assert SecurityBoundaryCheck().run(RepoContext.create(git_repo), _cfg(tmp_path)).verdict is Verdict.PASS
+
+
+def test_experimental_trader_blocked_when_the_scope_expired_or_is_missing(git_repo: Path, tmp_path: Path) -> None:
+    _xl_repo(git_repo, expires="2000-01-01T00:00:00+00:00")
+    assert SecurityBoundaryCheck().run(RepoContext.create(git_repo), _cfg(tmp_path)).verdict is Verdict.FAIL
+
+
+def test_experimental_trader_blocked_without_a_scope_or_an_approver(git_repo: Path, tmp_path: Path) -> None:
+    _xl_repo(git_repo, expires=None)
+    assert SecurityBoundaryCheck().run(RepoContext.create(git_repo), _cfg(tmp_path)).verdict is Verdict.FAIL
+
+
+def test_the_exception_covers_no_other_file(git_repo: Path, tmp_path: Path) -> None:
+    _xl_repo(git_repo, expires="2099-01-01T00:00:00+00:00")
+    write_file(git_repo, "src/sigforge/application/other.py", "def go(c):\n    return c.create_order()\n")
+    assert SecurityBoundaryCheck().run(RepoContext.create(git_repo), _cfg(tmp_path)).verdict is Verdict.FAIL

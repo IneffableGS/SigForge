@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from sigforge.contracts.exit_codes import ExitCode
@@ -455,6 +456,8 @@ def _serve_trading_impl(args, environment) -> int:
                 "/trade and confirm rejected until recovery succeeds"
             )
     app = create_app(sf, watch_loop=args.watch)
+    # operations pages read where the scheduled jobs write, not this runtime's own store (sigforge.api.workspace)
+    app.state.workspace_data_dir = Path(getattr(args, "workspace_data_dir", "data"))
     print(f"SigForge Trading Runtime: http://{args.host}:{args.port}/ui/")
     print(
         "serve-trading: execution runtime ENABLED; "
@@ -614,6 +617,11 @@ def register_parsers(sub: argparse._SubParsersAction) -> None:
         "--data-dir",
         default="data/soak_testnet_v2",
         help="数据目录（默认 data/soak_testnet_v2）",
+    )
+    serve_trading.add_argument(
+        "--workspace-data-dir",
+        default="data",
+        help="运营页面读取的工作区数据目录（定时任务写入处：实验交易、账户事件、通知、研究；默认 data）",
     )
     serve_trading.add_argument(
         "--watch",

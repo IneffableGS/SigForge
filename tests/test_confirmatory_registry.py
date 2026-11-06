@@ -19,8 +19,9 @@ from sigforge.layer7_evolution.research.confirmatory_registry import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_repo_registry_counts_eighteen_entries():
-    assert confirmatory_test_count() == 18  # + HO-FUNDING-7D, HO-TAKER-4H (2026-11-04)
+def test_repo_registry_counts_twenty_one_entries():
+    # + HO-FUNDING-7D, HO-TAKER-4H (2026-11-04); S3-FUNDCARRY-1W, S4-NEWPERP-FADE, S3B-OICROWD-1W (2026-11-05)
+    assert confirmatory_test_count() == 21
 
 
 def test_every_evidence_ref_exists():

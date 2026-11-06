@@ -28,9 +28,11 @@ Canonical first-version rules (HG-NOTIFY-IMPLEMENT-02, D1 = A):
   from operational severity to human disturbance is **not closed yet**, so the
   policy fails closed instead of inventing operational rules or accepting the
   producer's own level. ``severity_hint`` is recorded but cannot escalate.
-* exception, closed by the owner (HG-NOTIFY-EMAIL-1026): ``data.source_health``
-  events in state ``down`` / ``degraded`` / ``healthy`` (an external data
-  source failing or recovering) -> ``P2``, evidence required.
+* owner decision HG-NOTIFY-DIGEST-1104 (2026-11-04, "精简 ... 形成一封邮件"),
+  replacing HG-NOTIFY-EMAIL-1026: ``data.source_health`` transitions are
+  recorded as ``P3`` and reported in the daily report, never e-mailed one by
+  one; the daily report itself (``report.daily``, state ``issued``) is ``P2``,
+  evidence (the rendered report file) required.
 
 Explicit non-rules:
 
@@ -86,12 +88,30 @@ REASON_OPEN = "open_p2"
 REASON_DIRECTION_REVERSAL = "direction_reversal_p1"
 REASON_MISSING_EVIDENCE = "missing_evidence_fail_closed"
 REASON_UNMAPPED_STATE = "unmapped_non_signal_state_p3"
-REASON_DATA_SOURCE_HEALTH = "data_source_health_transition_p2"
+REASON_DATA_SOURCE_HEALTH = "data_source_health_in_daily_report_p3"
+REASON_DAILY_REPORT = "daily_report_p2"
 
 #: The only operational event with a closed human-disturbance mapping
 #: (HG-NOTIFY-EMAIL-1026): external data source status transitions.
 DATA_SOURCE_HEALTH_EVENT = "data.source_health"
 DATA_SOURCE_HEALTH_STATES: frozenset[str] = frozenset({"down", "degraded", "healthy"})
+#: The one scheduled digest a human receives (HG-NOTIFY-DIGEST-1104).
+DAILY_REPORT_EVENT = "report.daily"
+DAILY_REPORT_STATE = "issued"
+#: Experimental trader alerts (EXPERIMENTAL-LIVE-2026-11-04): a stop, an order failure or a monitor
+#: failure on real or demo positions interrupts the owner immediately (P0), evidence required.
+EXPERIMENTAL_LIVE_EVENT = "experimental_live.alert"
+#: HG-EXEC-INFRA-1105 / HG-UNATTENDED-1105: an unattended rebalance that failed or was blocked, the
+#: -20 USDT warning line (reductions only) and the two-failure circuit breaker are P0 as well.
+#: CHG-2026-11-031: the event-risk guard closed a contract named by an exit announcement.
+EXPERIMENTAL_LIVE_STATES: frozenset[str] = frozenset({"stopped", "order_failed", "monitor_failed",
+                                                      "rebalance_failed", "warning_line", "unattended_disabled",
+                                                      "event_exit", "sleeve_stopped"})
+REASON_EXPERIMENTAL_LIVE = "experimental_live_alert_p0"
+#: HG-UNATTENDED-1105 decision 4: a summary after every unattended mainnet rebalance, sent at once (P2).
+EXPERIMENTAL_LIVE_SUMMARY_EVENT = "experimental_live.summary"
+EXPERIMENTAL_LIVE_SUMMARY_STATE = "rebalance_done"
+REASON_EXPERIMENTAL_SUMMARY = "experimental_live_summary_p2"
 
 #: States owned by the signal vocabulary. Everything else is an operational
 #: observation whose canonical human-disturbance mapping is still an open gap.
@@ -161,12 +181,23 @@ class NotificationPolicy:
             return P2, REASON_OPEN
 
         if event.event_type == DATA_SOURCE_HEALTH_EVENT and event.state in DATA_SOURCE_HEALTH_STATES:
-            # HG-NOTIFY-EMAIL-1026: the one closed operational mapping. A data
-            # source entering DEGRADED / DOWN, or recovering, is P2 - with
-            # evidence only (fail-closed like every other immediate alert).
+            # HG-NOTIFY-DIGEST-1104: recorded, summarized in the daily report, not e-mailed one by one.
+            return P3, REASON_DATA_SOURCE_HEALTH
+
+        if event.event_type == EXPERIMENTAL_LIVE_EVENT and event.state in EXPERIMENTAL_LIVE_STATES:
             if not event.has_evidence:
                 return P3, REASON_MISSING_EVIDENCE
-            return P2, REASON_DATA_SOURCE_HEALTH
+            return P0, REASON_EXPERIMENTAL_LIVE
+
+        if event.event_type == EXPERIMENTAL_LIVE_SUMMARY_EVENT and event.state == EXPERIMENTAL_LIVE_SUMMARY_STATE:
+            if not event.has_evidence:
+                return P3, REASON_MISSING_EVIDENCE
+            return P2, REASON_EXPERIMENTAL_SUMMARY
+
+        if event.event_type == DAILY_REPORT_EVENT and event.state == DAILY_REPORT_STATE:
+            if not event.has_evidence:
+                return P3, REASON_MISSING_EVIDENCE
+            return P2, REASON_DAILY_REPORT
 
         # Non-signal / operational state: canonical mapping NOT CLOSED. Fail
         # closed rather than let the producer own the human-disturbance level.

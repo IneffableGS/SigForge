@@ -230,3 +230,64 @@ def test_vision_candidates_may_declare_the_signal_window(tmp_path):
         path.write_text(json.dumps({"batch_id": "B", "candidates": [{**cand, **bad}]}), encoding="utf-8")
         with pytest.raises(ValueError):
             load_screen_spec(path)
+
+
+# 2026-11-05: the research universe panels (HG-UNIVERSE-DISCOVERY-1105, weekly discovery).
+
+def _research_spec(tmp_path, **override):
+    cand = {"factor": "funding_7d", "source": "research_panel", "universe": "u100", "panel": "1w",
+            "direction": "short", "rebalance_every": 1, "library_entry": "FUNDING-7D-1W", "quarter": "2026Q2",
+            "period": ["2026-01-05T00:00:00+00:00", "2027-01-01T00:00:00+00:00"], "rationale": "fade expensive longs"}
+    cand.update(override)
+    spec = {"batch_id": "DISCOVERY-WEEKLY-TEST", "declared_at": "2026-11-05", "discovery_end": "2027-01-01T00:00:00+00:00",
+            "cost_bps_round_trip": 17.0, "candidates": [cand]}
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    return path
+
+
+def test_research_panel_specs_need_the_research_universe_a_panel_and_a_period(tmp_path):
+    from sigforge.layer7_evolution.research.factor_screen import load_screen_spec
+
+    assert load_screen_spec(_research_spec(tmp_path))["candidates"][0]["universe"] == "u100"
+    for bad in ({"universe": "index20"}, {"panel": "4h"}, {"period": None},
+                {"period": ["2027-01-01T00:00:00+00:00", "2026-01-01T00:00:00+00:00"]},
+                {"source": "index_panel"}):
+        with pytest.raises(ValueError):
+            load_screen_spec(_research_spec(tmp_path, **bad))
+
+
+def test_runner_screens_a_research_panel_inside_the_declared_period(tmp_path):
+    import importlib.util
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path as _Path
+
+    import numpy as np
+
+    from sigforge.layer2_factor.store import FactorPanelStore
+
+    rng = np.random.default_rng(1)
+    db = tmp_path / "research" / "universe100" / "factor_panel_u100_1w.db"
+    db.parent.mkdir(parents=True)
+    factor_rows, forward_rows = [], []
+    start = datetime(2025, 12, 1, tzinfo=timezone.utc)
+    for k in range(45):  # 2025-12-01 .. ; the declared period starts 2026-01-05 (5 weeks later)
+        ts = (start + timedelta(days=7 * k)).isoformat()
+        for i in range(12):
+            sym = f"S{i}USDT"
+            for fid in ("funding_7d", "ret_1d", "vol_28d", "size_qv90"):
+                factor_rows.append((ts, "binance", sym, fid, float(rng.normal()), "slow"))
+            forward_rows.append((ts, "binance", sym, "1w", float(rng.normal(0, 0.05))))
+    FactorPanelStore(db).upsert_many(factor_rows=factor_rows, forward_rows=forward_rows)
+
+    root = _Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("factor_screen_run", root / "scripts/research/factor_screen_run.py")
+    runner = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runner)
+    assert runner.main(["--spec", str(_research_spec(tmp_path)), "--data-dir", str(tmp_path)]) == 0
+    report = json.loads((tmp_path / "research" / "factor_screen_discovery-weekly-test.json").read_text(encoding="utf-8"))
+    card = report["results"][0]
+    assert card["status"] == "OK" and card["n_periods"] == 40 and card["first_ts"] == "2026-01-05T00:00:00+00:00"
+    assert card["leg_liquidity_usdt"] > 0
+    ledger = (tmp_path / "research" / "discovery" / "exploration_ledger.jsonl").read_text(encoding="utf-8")
+    assert json.loads(ledger.splitlines()[0])["parameters"]["library_entry"] == "FUNDING-7D-1W"

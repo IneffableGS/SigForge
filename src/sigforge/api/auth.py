@@ -37,6 +37,8 @@ _SENSITIVE_READ_PREFIXES = (
     "/api/jobs",
     # Trade attribution: realized live PnL (USDT) per symbol / regime / alpha.
     "/api/attribution",
+    # Experimental trader and account event stream: real-account positions, PnL, orders and fills.
+    "/api/experimental",
 )
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

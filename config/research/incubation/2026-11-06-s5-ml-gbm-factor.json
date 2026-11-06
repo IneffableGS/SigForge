@@ -1,0 +1,87 @@
+{
+  "strategy_id": "S5-ML-GBM-1W",
+  "name": "机器学习组合因子（梯度提升树）",
+  "declared_at": "2026-11-05T17:42:25.624821+00:00",
+  "decision": "CHG-2026-11-036 (owner 2026-11-05: 方向A，加入机器学习挖掘因子，每个模型配置计入探索记账; 2026-11-06: 逐一进行开发，直至完成全部5项任务)",
+  "literature": [
+    "gu-kelly-xiu-2020",
+    "liu-tsyvinski-wu-2022"
+  ],
+  "universe": {
+    "contract": "data/universe/binance_perp_index100_v1.json",
+    "membership": "point-in-time research universe members of each Monday's month (research_universe.research_members)",
+    "eligible": "a member with the Sunday close before the Monday and a positive 28-day volatility; a week with fewer than 30 eligible holds nothing"
+  },
+  "features": {
+    "panel": [
+      "ret_1d",
+      "ret_7d",
+      "ret_28d",
+      "vol_28d",
+      "size_qv90",
+      "amihud_28d"
+    ],
+    "panel_source": "data/research/universe100/factor_panel_u100_1w.db factor_values at the Monday (point-in-time price factors)",
+    "funding": [
+      "funding_7d"
+    ],
+    "funding_source": "research_panels.derivative_factors over data/research/universe100/derivatives.db funding_rates (the 7 days of settlements before the Monday)",
+    "from_closes": {
+      "ret_84d": "Sunday close / close 84 days earlier - 1",
+      "max_ret_28d": "the largest daily close-to-close return of the 28 days to the Sunday close"
+    },
+    "transform": "each feature ranked cross-sectionally per Monday into (0, 1] (average ranks for ties); a missing value is 0.5",
+    "not_used": "derivative metrics (open interest, long/short, taker): the 2021-2025 history is reserved for the S3B holdout (config/research/incubation/2026-11-06-s3b-oi-crowding-holdout.json); adding them later is a new spec with new trials"
+  },
+  "target": "next week's cross-sectional rank of the price return (the Sunday close before the Monday to the next Sunday close; a contract delisted in the week exits at its last close) into (0, 1], minus 0.5",
+  "walk_forward": {
+    "first_training_week": "2021-01-04",
+    "oos_start": "2023-01-02",
+    "oos_end": "2026-10-26",
+    "retrain_every_weeks": 13,
+    "training_set": "every eligible member-week from first_training_week whose label is complete on the retraining Monday (the label's Sunday close is before it); expanding window; the model scores the 13 Mondays from the retraining Monday on"
+  },
+  "book": {
+    "rule": "long the 10 highest predicted scores, short the 10 lowest (ties share slots), inverse 28-day volatility within the legs (measure.risk_balanced_leg_weights with quantile min(0.5, 10.5 / n)), gross 1",
+    "rebalance": "weekly, Monday",
+    "holding": "the Sunday close before the Monday to the next Sunday close; a contract delisted in the week exits at its last close",
+    "cost_bps_per_side": 8.5,
+    "stress": "2x cost on the weight change",
+    "funding": "a long pays positive funding, a short receives it (settlements in the holding week)",
+    "why_10": "the tradable form: tier-0 gross of about 240 USDT over 20 contracts keeps every order above the 5 USDT minimum notional"
+  },
+  "trials": [
+    {
+      "trial": "S5-RIDGE",
+      "model": "sklearn.linear_model.Ridge(alpha=1.0)",
+      "role": "linear baseline on the same features: what the trees must beat"
+    },
+    {
+      "trial": "S5-GBM-D3",
+      "model": "lightgbm.LGBMRegressor(n_estimators=300, learning_rate=0.03, max_depth=3, num_leaves=7, min_child_samples=200, subsample=0.8, subsample_freq=1, colsample_bytree=0.8, random_state=0, n_jobs=4, verbose=-1)",
+      "role": "shallow trees"
+    },
+    {
+      "trial": "S5-GBM-D5",
+      "model": "lightgbm.LGBMRegressor(n_estimators=500, learning_rate=0.03, max_depth=5, num_leaves=31, min_child_samples=100, subsample=0.8, subsample_freq=1, colsample_bytree=0.8, random_state=0, n_jobs=4, verbose=-1)",
+      "role": "deeper trees"
+    }
+  ],
+  "statistics": {
+    "bootstrap": "moving-block bootstrap of the out-of-sample weekly net (funding_carry.bootstrap_p_positive)",
+    "block_weeks": 4,
+    "n_boot": 5000,
+    "seed": 0
+  },
+  "decision_rule": "ENTER_TIER0 for the GBM trial with the higher out-of-sample mean weekly net at 2x cost if that mean is > 0, its one-sided block-bootstrap p at 2x cost is <= 0.05 (0.10 Bonferroni over the two GBM trials) and its out-of-sample annualized Sharpe (net) is above S5-RIDGE's; else NOT_ENTERED",
+  "reported_not_decisive": [
+    "the out-of-sample rank IC of each trial",
+    "the gain importance of each GBM trial's last model",
+    "the weekly correlation with S2-TSMOM-VT-1W (INDEX20 trial) and S3-FUNDCARRY-1W over common weeks",
+    "per-year net"
+  ],
+  "evidence_status": "exploratory: price and funding history are already used (docs/registries/data_usage.json PRICE-EARLY-RESEARCH, HOLDOUT-S3-FUNDCARRY-1W); the walk-forward weeks are out of sample for the model, not for the researcher",
+  "trial_accounting": "each trial is one exploration-ledger record (data/research/discovery/exploration_ledger.jsonl) whatever its outcome: 3 trials",
+  "expectation_rule": "expected weekly mean = 0.5 x the chosen trial's out-of-sample mean weekly net (haircut); band width from its weekly stdev",
+  "one_shot": "the evidence script refuses to run again once its report exists"
+}

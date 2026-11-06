@@ -1,0 +1,271 @@
+"""SigForge daily report (owner 2026-11-04: one e-mail a day at 09:00, five sections, Simplified
+Chinese; HG-NOTIFY-DIGEST-1104). Data source status changes are no longer e-mailed one by one."""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+from sigforge.notifications.adapters.email import SmtpSettings, build_message
+from sigforge.notifications.daily_report import (
+    SECTIONS,
+    build_report,
+    daily_report_event,
+    render_html,
+    render_text,
+    report_subject,
+)
+from sigforge.notifications.event import NotificationEvent
+from sigforge.notifications.policy import NotificationPolicy
+
+NOW = datetime(2026, 11, 5, 1, 0, tzinfo=timezone.utc)  # 09:00 Beijing
+
+
+def _write(path: Path, body) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(body), encoding="utf-8")
+
+
+def _data(tmp_path: Path) -> Path:
+    data = tmp_path / "data"
+    _write(data / "source_health" / "latest.json", {
+        "generated_at": NOW.isoformat(),
+        "sources": [
+            {"source_id": "binance_futures", "name": "Binance USDT-M REST", "status": "OK",
+             "last_ok_at": NOW.isoformat()},
+            {"source_id": "farside", "name": "Farside ETF", "status": "DOWN", "reason": "HTTP 403",
+             "last_ok_at": (NOW - timedelta(hours=5)).isoformat()},
+            {"source_id": "coinmetrics", "name": "Coin Metrics", "status": "DEGRADED", "reason": "slow",
+             "last_ok_at": (NOW - timedelta(minutes=40)).isoformat()},
+        ],
+        "local": [{"source_id": "binance_vision", "name": "Binance Data Vision sync", "status": "DEGRADED",
+                   "detail": "errors=10"}]})
+    _write(data / "research" / "single_evaluations" / "status.json", {
+        "finished_utc": NOW.isoformat(), "errors": [],
+        "units": [
+            {"unit_id": "H-FUND-4H", "state": "WAITING", "progress": 120, "required": 360,
+             "projected_completion": "2026-12-25"},
+            {"unit_id": "H-TAKER-4H", "state": "WITHDRAWN", "amendment": "UNIT-WITHDRAWAL-2026-11-04"},
+            {"unit_id": "H-HLPOS-24H", "state": "FINAL", "verdict": "FAIL", "evaluated_at": NOW.isoformat()}]})
+    _write(data / "research" / "two_stage" / "HOLDOUT-B2" / "holdout.json", {
+        "family_id": "HOLDOUT-B2", "evaluated_at": "2026-11-04T13:31:42+00:00",
+        "units": {"HO-TAKER-4H": {"verdict": "FAIL", "net_mean_bps": -20.67, "sharpe_annualized": -8.5}}})
+    return data
+
+
+def test_report_has_the_five_sections_in_simplified_chinese(tmp_path):
+    report = build_report(_data(tmp_path), now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    assert [s["title"] for s in report["sections"]] == list(SECTIONS) == [
+        "今日总览", "交易", "研究进展", "数据与系统", "需要你处理的事"]
+    html, text = render_html(report), render_text(report)
+    for title in SECTIONS:
+        assert title in html and title in text
+    assert "<html" in html and "Farside ETF" in html
+
+
+def test_action_items_come_from_the_data_only(tmp_path):
+    report = build_report(_data(tmp_path), now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    actions = report["actions"]
+    assert any("Farside ETF" in a for a in actions)  # down for 5 h
+    assert not any("Coin Metrics" in a for a in actions)  # degraded for 40 min: shown, not an action
+    assert any("H-HLPOS-24H" in a for a in actions)  # a new final verdict to review
+    assert report["status"] == "注意"
+    assert report_subject(report) == "[SigForge 日报] 11-05 · 注意 / 3 项需处理"
+
+
+def test_missing_inputs_are_reported_as_missing_not_invented(tmp_path):
+    report = build_report(tmp_path / "empty", now=NOW, paper_state=None)
+    text = render_text(report)
+    assert "无数据" in text
+    assert any("交易服务" in a for a in report["actions"])
+
+
+def test_policy_reports_source_changes_in_the_digest_and_delivers_the_report():
+    policy = NotificationPolicy()
+    change = NotificationEvent(event_type="data.source_health", entity="data_source", entity_id="farside",
+                               state="down", source="scheduled", observed_at_utc=NOW, evidence_ref="x")
+    assert policy.evaluate(change).human_priority == "P3"  # recorded, in the daily report, no e-mail
+    report = daily_report_event("2026-11-05", subject="s", text="t", html="<html></html>",
+                                evidence_ref="notifications/reports/2026-11-05.html", observed_at=NOW)
+    decision = policy.evaluate(report)
+    assert decision.human_priority == "P2" and decision.deliver
+    unbacked = daily_report_event("2026-11-05", subject="s", text="t", html="h", evidence_ref=None, observed_at=NOW)
+    assert policy.evaluate(unbacked).human_priority == "P3"
+
+
+def test_report_mail_is_html_with_a_plain_text_part_and_its_own_subject():
+    event = daily_report_event("2026-11-05", subject="[SigForge 日报] 11-05 · 正常 / 0 项需处理", text="纯文本",
+                               html="<html><body>卡片</body></html>", evidence_ref="r.html", observed_at=NOW)
+    decision = NotificationPolicy().evaluate(event)
+    settings = SmtpSettings(enabled=True, host="smtp.qq.com", auth_user="me@qq.com", recipient_emails=["me@qq.com"])
+    msg = build_message(event, decision, settings)
+    assert msg["Subject"] == "[SigForge 日报] 11-05 · 正常 / 0 项需处理"
+    kinds = [part.get_content_type() for part in msg.iter_parts()]
+    assert kinds == ["text/plain", "text/html"]
+    assert "卡片" in msg.get_body(preferencelist=("html",)).get_content()
+
+
+def _sender(tmp_path, monkeypatch):
+    import importlib.util
+
+    from sigforge.notifications.adapters import email as email_mod
+
+    sent = []
+
+    class FakeServer:
+        def send_message(self, msg):
+            sent.append(msg)
+            return {}
+
+        def quit(self):
+            pass
+
+    monkeypatch.setattr(email_mod, "_connect", lambda settings: FakeServer())
+    monkeypatch.setenv("SIGFORGE_NOTIFY_MAX_ATTEMPTS", "1")
+    spec = importlib.util.spec_from_file_location(
+        "send_daily_report", Path(__file__).resolve().parents[1] / "scripts" / "ops" / "send_daily_report.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    monkeypatch.setattr(module, "fetch_paper_state", lambda api: {"orders": [], "fills": [], "positions": []})
+    monkeypatch.setattr(module, "utcnow", lambda: NOW)
+    return module, sent
+
+
+def test_dry_run_writes_the_preview_and_sends_nothing(tmp_path, monkeypatch):
+    module, sent = _sender(tmp_path, monkeypatch)
+    data = _data(tmp_path)
+    assert module.main(["--data-dir", str(data), "--dry-run"]) == 0
+    assert (data / "notifications" / "reports" / "2026-11-05.html").read_text(encoding="utf-8").startswith("<!doctype")
+    assert sent == []
+
+
+def test_sends_one_report_a_day(tmp_path, monkeypatch):
+    module, sent = _sender(tmp_path, monkeypatch)
+    data = _data(tmp_path)
+    (data / "notifications").mkdir(parents=True, exist_ok=True)
+    (data / "notifications" / "config.json").write_text(json.dumps({"smtp": {
+        "enabled": True, "host": "smtp.qq.com", "port": 465, "secure": True, "auth_user": "me@qq.com",
+        "auth_pass": "code", "recipient_emails": ["me@qq.com"]}}), encoding="utf-8")
+    assert module.main(["--data-dir", str(data)]) == 0
+    assert module.main(["--data-dir", str(data)]) == 0
+    assert len(sent) == 1 and sent[0]["Subject"].startswith("[SigForge 日报] 11-05")
+
+
+def test_trading_section_shows_the_paper_book(tmp_path):
+    data = _data(tmp_path)
+    _write(data / "research" / "paper_low_vol" / "status.json", {
+        "at": NOW.isoformat(), "equity_usdt": 118.4, "pnl_usdt": -1.6, "last_rebalance": "2026-11-02",
+        "positions": [{"symbol": "ETHUSDT", "side": "long", "qty": 0.01, "notional_usdt": 38.0},
+                      {"symbol": "UNIUSDT", "side": "short", "qty": -2.0, "notional_usdt": 14.0}],
+        "missing_quotes": ["TAOUSDT"], "authority": "PAPER_EVIDENCE_ONLY"})
+    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    trading = next(s for s in report["sections"] if s["title"] == "交易")
+    text = " ".join(i["text"] for i in trading["items"])
+    assert "低波动模拟组合" in text and "118.40" in text and "-1.60" in text and "多头 1 个、空头 1 个" in text
+    assert any("TAOUSDT" in a for a in report["actions"])  # a position that could not be priced
+
+
+def test_experimental_live_alerts_are_immediate_p0_and_need_evidence():
+    from sigforge.notifications.daily_report import experimental_alert_event
+
+    event = experimental_alert_event("mainnet", "stopped", title="止损触发", body="累计 -30.10 USDT，已全部平仓",
+                                     evidence_ref="experimental_live/mainnet/ledger.jsonl", observed_at=NOW)
+    decision = NotificationPolicy().evaluate(event)
+    assert decision.human_priority == "P0" and decision.deliver
+    unbacked = experimental_alert_event("demo", "order_failed", title="t", body="b", evidence_ref=None,
+                                        observed_at=NOW)
+    assert NotificationPolicy().evaluate(unbacked).human_priority == "P3"
+
+
+@pytest.mark.parametrize("state", ["rebalance_failed", "warning_line", "unattended_disabled", "event_exit", "sleeve_stopped"])
+def test_every_unattended_rebalance_alert_reaches_the_owner_at_once(state):
+    # 2026-11-05: "rebalance_failed" was sent but not mapped, so the policy demoted it to P3 (never e-mailed)
+    from sigforge.notifications.daily_report import experimental_alert_event
+
+    event = experimental_alert_event("mainnet", state, title="t", body="b",
+                                     evidence_ref="experimental_live/mainnet/unattended_runs.jsonl", observed_at=NOW)
+    decision = NotificationPolicy().evaluate(event)
+    assert decision.human_priority == "P0" and decision.deliver
+
+
+def test_a_rebalance_summary_is_sent_at_once_but_not_as_an_emergency():
+    from sigforge.notifications.daily_report import experimental_summary_event
+
+    event = experimental_summary_event("mainnet", title="调仓完成", body="成交 5 笔",
+                                       evidence_ref="experimental_live/mainnet/ledger.jsonl", observed_at=NOW)
+    decision = NotificationPolicy().evaluate(event)
+    assert decision.human_priority == "P2" and decision.deliver
+    assert "紧急" not in event.payload["subject"]
+
+
+def test_trading_section_shows_the_experimental_accounts(tmp_path):
+    data = _data(tmp_path)
+    _write(data / "experimental_live" / "demo" / "status.json", {
+        "at": NOW.isoformat(), "env": "demo", "pnl_usdt": 0.42, "stop_at_usdt": -30.0, "stopped": False,
+        "positions": [{"symbol": "ETHUSDT", "amount": 0.015}, {"symbol": "UNIUSDT", "amount": -1.0}],
+        "scope_expires_at": "2026-12-04T23:59:59+00:00"})
+    _write(data / "experimental_live" / "mainnet" / "status.json", {
+        "at": NOW.isoformat(), "env": "mainnet", "pnl_usdt": -30.5, "stop_at_usdt": -30.0, "stopped": True,
+        "positions": [], "scope_expires_at": "2026-12-04T23:59:59+00:00"})
+    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
+    assert "实验交易（模拟环境）" in trading and "+0.42" in trading and "多 1 个、空 1 个" in trading
+    assert "实验交易（主网）" in trading and "已停止" in trading
+    assert any("主网" in a and "停止" in a for a in report["actions"])
+
+
+def _trading_with_unattended_run(tmp_path, run: dict) -> tuple[str, list[str]]:
+    data = _data(tmp_path)
+    _write(data / "experimental_live" / "demo" / "status.json", {
+        "at": NOW.isoformat(), "env": "demo", "pnl_usdt": 0.42, "stop_at_usdt": -30.0, "stopped": False,
+        "positions": [], "scope_expires_at": "2026-12-04T23:59:59+00:00", "last_unattended_run": run})
+    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
+    return trading, report["actions"]
+
+
+def test_trading_section_shows_a_successful_unattended_rebalance(tmp_path):
+    trading, actions = _trading_with_unattended_run(tmp_path, {
+        "at": "2026-11-09T00:45:10+00:00", "result": "OK", "executed": 5, "plan_id": "202611090045"})
+    assert "无人值守调仓 2026-11-09：成功，5 笔" in trading
+    assert not any("无人值守调仓" in a for a in actions)
+
+
+def _trading_with_account_events(tmp_path, updated_at: datetime) -> tuple[str, list[str]]:
+    data = _data(tmp_path)
+    _write(data / "account_events" / "demo" / "status.json", {
+        "environment": "demo", "sessions": 3, "reconnects": 2, "connected": True, "last_message_at": None,
+        "last_error": None, "fills_by_source": {"rest_backfill": 11, "stream": 3}, "events": 5,
+        "parse_errors": 0, "updated_at": updated_at.isoformat()})
+    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
+    return trading, report["actions"]
+
+
+def test_trading_section_shows_a_live_account_event_stream(tmp_path):
+    trading, actions = _trading_with_account_events(tmp_path, NOW - timedelta(minutes=5))
+    assert "成交事件流（模拟环境）：在线" in trading and "实时 3 笔、补齐 11 笔" in trading
+    assert not any("成交事件流" in a for a in actions)
+
+
+def test_a_silent_account_event_stream_becomes_an_action_item(tmp_path):
+    trading, actions = _trading_with_account_events(tmp_path, NOW - timedelta(hours=2))
+    assert "成交事件流（模拟环境）：已停止更新" in trading
+    assert any("成交事件流" in a for a in actions)
+
+
+def test_a_tripped_circuit_breaker_is_shown_and_becomes_an_action_item(tmp_path):
+    trading, actions = _trading_with_unattended_run(tmp_path, {
+        "at": "2026-11-16T00:45:10+00:00", "result": "DISABLED", "executed": 0})
+    assert "无人值守调仓 2026-11-16：已熔断停用" in trading
+    assert any("STOP_UNATTENDED" in a for a in actions)
+
+
+def test_a_failed_unattended_rebalance_becomes_an_action_item(tmp_path):
+    trading, actions = _trading_with_unattended_run(tmp_path, {
+        "at": "2026-11-09T00:45:10+00:00", "result": "FAILED", "executed": 0,
+        "error": "BOOK_DATA_STALE: newest daily bar 2026-11-06"})
+    assert "无人值守调仓 2026-11-09：失败" in trading
+    assert any("无人值守调仓" in a and "失败" in a for a in actions)

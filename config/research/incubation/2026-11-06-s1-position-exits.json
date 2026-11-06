@@ -1,0 +1,63 @@
+{
+  "strategy_id": "S1-EXITS",
+  "name": "S1 仓位的周内止损与止盈",
+  "declared_at": "2026-11-06T03:07:38.106037+00:00",
+  "decision": "CHG-2026-11-041 (owner 2026-11-06: 应该增加仓位的止损或止盈……请你一定仔细思考、分析和设计)",
+  "evidence_kind": "exploratory: S1's price history was used before (H-LOWVOL-1W and its sizing, CHG-2026-11-030); each variant below is one exploration-ledger trial",
+  "book": {
+    "rule": "H-LOWVOL-1W as traded live (application/low_vol_book): the crypto 20 members of the Monday's month, BTCUSDT excluded, long the calmest 30% and short the most volatile 30% on the 28-day volatility, risk-balanced legs, gross 110 USDT constant, minimum order 5 USDT (ETHUSDT 20), rebalanced every Monday at the Sunday close by differences",
+    "equity_usdt": 120.0,
+    "gross_usdt": 110.0
+  },
+  "window": {
+    "first_monday": "2023-03-06",
+    "last_monday": "2026-10-19"
+  },
+  "prices": "Data Vision USD-M daily klines (open, high, low, close) of the perpetuals for the path and the PnL; the signal and the volatility from the crypto index daily bars, as the live trader reads them; a symbol-day without a kline uses that close for all four prices (counted)",
+  "costs": {
+    "cost_bps_per_side": 8.5,
+    "exit_slip": 0.001,
+    "funding": "data/research/universe100/derivatives.db funding settlements (0 where unknown, counted)"
+  },
+  "variants": [
+    {
+      "trial": "S1X-SL1",
+      "stop_sigma": 1.0,
+      "role": "per-position stop at 1 weekly sigma"
+    },
+    {
+      "trial": "S1X-SL2",
+      "stop_sigma": 2.0,
+      "role": "per-position stop at 2 weekly sigma"
+    },
+    {
+      "trial": "S1X-TP1",
+      "take_sigma": 1.0,
+      "role": "per-position take-profit at 1 weekly sigma"
+    },
+    {
+      "trial": "S1X-TP2",
+      "take_sigma": 2.0,
+      "role": "per-position take-profit at 2 weekly sigma"
+    },
+    {
+      "trial": "S1X-BR2",
+      "stop_sigma": 2.0,
+      "take_sigma": 2.0,
+      "role": "per-position stop and take-profit at 2 sigma"
+    },
+    {
+      "trial": "S1X-BSL7",
+      "book_stop": 0.07,
+      "role": "book flat to Monday at a week-to-date loss of 7% of equity (about 2 book sigma)"
+    },
+    {
+      "trial": "S1X-BTP7",
+      "book_take": 0.07,
+      "role": "book flat to Monday at a week-to-date gain of 7% of equity"
+    }
+  ],
+  "decision_rule": "A variant is adopted only if, against the baseline on the same weeks: (a) the annualized Sharpe after cost is at least 0.10 higher; (b) the mean weekly net is at least 90% of the baseline's; (c) the largest drawdown is not larger; (d) its Sharpe is higher in at least two of the three equal sub-periods of weeks. Several: the highest Sharpe. None: the weekly rebalance stays the only position exit.",
+  "descriptive": "the largest giveback from a positive high-water mark of the baseline and of any adopted variant, against 30 USDT (25% of the tier-1 equity), for a book-level profit-protection stop",
+  "status": "declared before any kline was downloaded or any variant computed"
+}

@@ -1,0 +1,28 @@
+{
+  "library_id": "U100-FACTOR-LIBRARY",
+  "declared_at": "2026-11-05",
+  "decision": "HG-UNIVERSE-DISCOVERY-1105 (CHG-2026-11-023), item 4 of the proposal: first scope price / volume, funding, open interest, long / short ratios, taker flow; every entry has a source in the literature registry or an existing research record",
+  "note": "The weekly discovery screens only these entries, each at most once per data quarter, on the research universe 'crypto 100' weekly-holding panel (data/research/universe100/factor_panel_u100_1w.db). Daily holding is left out: every daily version in batches B4 and DISCOVERY-VISION-1103 lost to costs. Add an entry here (with its source) before it can be screened; never edit or remove an entry that has been screened, add a new id instead.",
+  "entries": [
+    {"id": "MOM-28D-1W", "factor": "ret_28d", "family": "price", "panel": "1w", "direction": "long",
+     "rationale": "four-week cross-sectional momentum, held a week", "reference": {"literature": "liu-tsyvinski-wu-2022"}},
+    {"id": "REV-7D-1W", "factor": "ret_7d", "family": "price", "panel": "1w", "direction": "short",
+     "rationale": "one-week reversal, held a week (as declared in batch B2)", "reference": {"record": "config/research/discovery/2026-11-03-batch-b2.json"}},
+    {"id": "LOWVOL-28D-1W", "factor": "vol_28d", "family": "price", "panel": "1w", "direction": "short",
+     "rationale": "low-risk anomaly: hold the calmest coins, short the most volatile", "reference": {"literature": "frazzini-pedersen-2014"}},
+    {"id": "SIZE-QV90-1W", "factor": "size_qv90", "family": "price", "panel": "1w", "direction": "short",
+     "rationale": "size: hold the coins with the smallest 90-day median quote volume (crypto size factor)", "reference": {"literature": "liu-tsyvinski-wu-2022"}},
+    {"id": "ILLIQ-28D-1W", "factor": "amihud_28d", "family": "price", "panel": "1w", "direction": "long",
+     "rationale": "illiquidity premium: hold the least liquid coins by Amihud ratio", "reference": {"literature": "amihud-2002"}},
+    {"id": "FUNDING-7D-1W", "factor": "funding_7d", "family": "funding", "panel": "1w", "direction": "short",
+     "rationale": "fade a week of expensive longs (leveraged long demand); price return only, the funding the short leg would receive is not counted", "reference": {"literature": "schmeling-schrimpf-todorov-crypto-carry"}},
+    {"id": "OI-CHG-7D-1W", "factor": "oi_chg_7d", "family": "derivative_metrics", "panel": "1w", "direction": "long",
+     "rationale": "a week of new open interest = capital entering the coin", "reference": {"record": "config/research/discovery/2026-11-04-batch-b5.json"}},
+    {"id": "TAKER-7D-1W", "factor": "taker_ratio_7d", "family": "derivative_metrics", "panel": "1w", "direction": "short",
+     "rationale": "fade a week of aggressive taker buying", "reference": {"record": "config/research/discovery/2026-11-04-batch-b5.json"}},
+    {"id": "ACCOUNT-LS-7D-1W", "factor": "long_short_7d", "family": "derivative_metrics", "panel": "1w", "direction": "short",
+     "rationale": "fade crowded retail accounts (contrarian retail positioning)", "reference": {"record": "config/research/discovery/2026-11-04-batch-b5.json"}},
+    {"id": "TOPTRADER-7D-1W", "factor": "toptrader_ls_7d", "family": "derivative_metrics", "panel": "1w", "direction": "long",
+     "rationale": "follow top-trader positioning", "reference": {"record": "config/research/discovery/2026-11-03-batch-b2.json"}}
+  ]
+}

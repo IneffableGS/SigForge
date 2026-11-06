@@ -1,0 +1,35 @@
+{
+  "strategy_id": "S4-NEWPERP-FADE",
+  "name": "新合约上线后的回落（公告事件研究）",
+  "declared_at": "2026-11-05T17:13:55.078103+00:00",
+  "decision": "CHG-2026-11-035 (owner 2026-11-06: 逐一进行开发，直至完成全部5项任务; crypto is news driven)",
+  "stage": "1 of 2: historical holdout; the signal family (exchange announcements) was never used by earlier research",
+  "events": {
+    "store": "data/announcements/binance.db (catalog 48, backfilled 2026-11-06)",
+    "window": [
+      "2021-01-01",
+      "2025-09-07"
+    ],
+    "kinds": [
+      "spot listing 'Binance Will List <Name> (<TICKER>)' (listing_events.listed_ticker) whose USDT perpetual (TICKER/1000TICKER/1000000TICKERUSDT) has a close by the day after the announcement",
+      "single-contract futures launch 'Futures Will Launch ... <SYMBOL>USDT ... Perpetual' (titles naming 'Multiple' excluded) whose first close is within 3 days of the announcement"
+    ],
+    "dedupe": "one event per perpetual: the earliest announcement"
+  },
+  "trade": {
+    "side": "short",
+    "entry": "close of max(announcement day + 1, the perpetual's first day + 1)",
+    "hold_days": 21,
+    "benchmark": "equal-weighted daily index of the research universe members (listing_events.market_index)",
+    "cost_bps_round_trip": 17.0,
+    "stress": "2x cost",
+    "funding": "settlements in the holding window from public GET /fapi/v1/fundingRate, a short receives positive funding"
+  },
+  "statistics": {
+    "bootstrap": "events resampled by calendar month of the entry (cluster bootstrap)",
+    "n_boot": 5000,
+    "seed": 0
+  },
+  "decision_rule": "ENTER_TIER0 if funding is known for >= 80% of the events, the mean net return at 2x cost > 0 and the one-sided p <= 0.10; else NOT_ENTERED",
+  "one_shot": "the event script refuses to run again once its result exists"
+}

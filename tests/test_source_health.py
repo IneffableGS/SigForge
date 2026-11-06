@@ -362,16 +362,16 @@ def test_health_event_goes_through_the_notification_contract() -> None:
 
     from sigforge.notifications.policy import NotificationPolicy
 
-    # HG-NOTIFY-EMAIL-1026: without evidence it stays P3; with evidence it is P2.
+    # HG-NOTIFY-DIGEST-1104: recorded as P3 and summarized in the daily report, never mailed one by one.
     assert NotificationPolicy().evaluate(event, previous_state=None).human_priority == "P3"
     with_evidence = module.build_health_event(
         {"source_id": "farside_btc", "name": "Farside", "category": "flows", "from": "OK", "to": "DOWN",
          "at": NOW.isoformat()}, evidence_ref="source_health:latest.json@x")
     decision = NotificationPolicy().evaluate(with_evidence, previous_state=None)
-    assert decision.human_priority == "P2" and decision.deliver
+    assert decision.human_priority == "P3" and not decision.deliver
 
 
-def test_transitions_are_emailed_through_the_dispatcher(tmp_path: Path, monkeypatch) -> None:
+def test_transitions_are_recorded_but_not_emailed(tmp_path: Path, monkeypatch) -> None:
     import importlib.util
 
     from sigforge.notifications.adapters import email as email_mod
@@ -399,10 +399,8 @@ def test_transitions_are_emailed_through_the_dispatcher(tmp_path: Path, monkeypa
     spec.loader.exec_module(module)
     outcomes = module._dispatch(tmp_path, [{"source_id": "farside_btc", "name": "Farside", "category": "flows",
                                            "from": "OK", "to": "DOWN", "at": NOW.isoformat()}])
-    assert outcomes[0]["delivered"] is True and outcomes[0]["human_priority"] == "P2"
-    [msg] = sent
-    assert msg["From"] == "me@qq.com"  # QQ rejects a From other than the login account
-    assert "Farside: OK -> DOWN" in msg["Subject"]
+    assert outcomes[0]["delivered"] is False and outcomes[0]["human_priority"] == "P3"
+    assert sent == []  # the daily report carries it (HG-NOTIFY-DIGEST-1104)
 
 
 def test_digest_reaches_the_snapshot_and_the_report_line(tmp_path: Path) -> None:

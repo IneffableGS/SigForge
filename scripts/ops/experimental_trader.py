@@ -1,0 +1,1343 @@
+"""Experimental live trader CLI for the H-LOWVOL-1W book (owner exception EXPERIMENTAL-LIVE-2026-11-04).
+
+Subcommands (``--env demo`` or ``--env mainnet --confirm-live``):
+
+- ``plan``     compute the rebalance (book targets -> differences) and save it with an expiry;
+               places nothing. Refused, with nothing saved, under the same checks as unattended runs: a
+               silent stop-loss monitor, stale daily bars, too little free margin, the per-run caps, a price
+               far from yesterday's close;
+- ``approve``  execute a saved, unexpired plan after checking the monitor, the free margin, the caps and
+               the prices again. On mainnet the owner must type the plan id at an interactive terminal
+               (an unattended process cannot approve real orders);
+- ``status``   own positions, cumulative PnL, scope expiry, stop state; writes ``status.json``;
+- ``monitor``  status, and when the cumulative loss reaches the scope's stop: flatten everything
+               the trader owns and write ``STOP`` (scheduled). After the signed scope expires it closes every
+               position the trader owns (reduce only), writes ``STOP`` and alerts once; 14, 7 and 1 days before
+               the expiry it reminds the owner once each (CHG-2026-11-040);
+- ``flatten``  close every position the trader owns and write ``STOP``;
+- ``event-sleeve``  the daily run of the event strategy S4 (事件型策略, CHG-2026-11-038): new-perpetual events from
+               the announcements, entries after the entry-day close, exits after day 21, the market-index hedge;
+               only S4's own contracts, each at its own isolated leverage; ``--dry-run`` prints the plan and changes
+               nothing. New entries need the owner's funding confirmation in the scope, a wallet at the funded level,
+               a live monitor, fresh announcements and no stop; exits never need new risk;
+- exits inside the week (CHG-2026-11-042): where the scope gives S1 ``exits`` for the environment (the demo
+               forward test of the short-leg stop and take-profit at 2 weekly sigma), each rebalance sets the levels
+               (``s1_exits.json``) and the monitor closes S1's share of a position whose mark goes through one;
+- exchange-side exits (CHG-2026-11-045): where the scope lists the environment in S1's
+               ``exits.exchange_environments`` (mainnet), the levels are conditional orders on the venue
+               (``create_exit_order``, closePosition at the mark): cancelled before every rebalance and placed again
+               after it; the monitor cancels the sibling when one fired and books it; a symbol whose orders could
+               not be placed falls back to the monitor closing it at the mark; every flatten cancels them;
+- ``set-exits``  place the exchange-side exits now for S1's current positions of the leg (they are replaced at the
+               next rebalance);
+- ``unattended-rebalance``  plan and execute in one run without the owner, **demo only**
+               (模拟环境无人值守调仓, HG-EXEC-INFRA-1105 decision 4; scheduled weekly). Refuses, with a P0
+               alert and no retry, when the scope is expired, the daily bars are stale (newest day before
+               yesterday), the book comes out empty (it would otherwise close every position), or an order
+               fails; stands still without an alert while ``STOP`` exists. Every run is appended to
+               ``unattended_runs.jsonl``.
+
+State: ``<data>/experimental_live/<env>/`` (``state.json``, ``plans/``, ``ledger.jsonl``, ``STOP``,
+``unattended_runs.jsonl``; S4: ``s4_events.json``, ``s4_runs.jsonl``, ``STOP_S4``).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sqlite3
+import sys
+import time
+from contextlib import closing
+from dataclasses import replace
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from sigforge.application import event_risk as er
+from sigforge.application import event_sleeve as es
+from sigforge.application import experimental_live as xl
+from sigforge.application import ladder as ld
+from sigforge.application import leg_exits as lx
+from sigforge.application import sleeves as sl
+from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs, vol_28d_at
+from sigforge.application.trend_book import TrendSpec, trend_notionals
+from sigforge.layer2_factor.portfolio_risk import vol_target_scale
+
+# HG-EXEC-INFRA-1105 decision 4: demo may always rebalance without the owner; mainnet only when the signed
+# scope says ``mainnet_unattended`` (HG-UNATTENDED-1105, CHG-2026-11-022).
+UNATTENDED_ENVS = ("demo",)
+STOP_UNATTENDED = "STOP_UNATTENDED"  # written by the two-failure circuit breaker; the owner removes it
+EXPIRY_REMINDER_DAYS = (14, 7, 1)  # the monitor reminds the owner before the signed scope expires
+EXPIRY_REMINDERS_FILE = "scope_reminders.json"
+DAILY_BARS_RELPATH = Path("research") / "crypto_index" / "daily_bars.db"
+ANNOUNCEMENTS_RELPATH = Path("announcements") / "binance.db"  # the event-risk guard reads it (CHG-2026-11-031)
+SLEEVES_FILE = "sleeves.json"  # virtual attribution of each strategy (CHG-2026-11-032)
+LISTING_CATALOG = 48  # New Cryptocurrency Listing: the S4 events (CHG-2026-11-038)
+ANNOUNCEMENTS_MAX_AGE = timedelta(hours=2)  # the source-health limit of the 30-minute announcement sync
+S4_RUNS_FILE = "s4_runs.jsonl"
+TRADE_LOCK_WAIT_SECONDS = 600  # the weekly rebalance and the daily event run never trade at the same time
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def state_dir(data: Path, env: str) -> Path:
+    return data / "experimental_live" / env
+
+
+def load_state(sd: Path) -> dict[str, Any]:
+    path = sd / "state.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"own_symbols": [], "start_ms": None}
+
+
+def ledger_ownership(sd: Path) -> tuple[set[str], int | None]:
+    """Symbols with acknowledged orders in ``ledger.jsonl`` and the first acknowledgement (ms).
+
+    Derived from the ledger itself, so a plan that stopped half-way is still accounted for.
+    """
+    path = sd / "ledger.jsonl"
+    own: set[str] = set()
+    first: int | None = None
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if row.get("ack"):
+                own.add(row["order"]["symbol"])
+                at = int(datetime.fromisoformat(row["at"]).timestamp() * 1000)
+                first = at if first is None else min(first, at)
+    return own, first
+
+
+def _acked_rows(sd: Path) -> list[dict[str, Any]]:
+    path = sd / "ledger.jsonl"
+    if not path.exists():
+        return []
+    rows = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    return [r for r in rows if r.get("ack")]
+
+
+def strategy_ownership(sd: Path, scope: xl.ExperimentalScope) -> dict[str, tuple[set[str], int | None]]:
+    """``{"S1": (symbols, first ack ms), "S4": (...)}``. A symbol any event-strategy order touched (client order
+    ids ``<prefix>-s4...``) is S4's; every other acknowledged symbol is the weekly book's. Without S4 orders this
+    is exactly ``ledger_ownership``."""
+    s4_prefix = f"{scope.client_order_prefix}-{es.PLAN_PREFIX}"
+    rows = _acked_rows(sd)
+    s4 = {r["order"]["symbol"] for r in rows if str(r.get("client_order_id", "")).startswith(s4_prefix)}
+    out: dict[str, tuple[set[str], int | None]] = {}
+    for sid, mine in (("S1", [r for r in rows if r["order"]["symbol"] not in s4]),
+                      ("S4", [r for r in rows if r["order"]["symbol"] in s4])):
+        times = [int(datetime.fromisoformat(r["at"]).timestamp() * 1000) for r in mine]
+        out[sid] = ({r["order"]["symbol"] for r in mine}, min(times) if times else None)
+    return out
+
+
+def event_strategy(scope: xl.ExperimentalScope, env: str) -> tuple[sl.SleeveSpec, es.EventSpec] | None:
+    """The event strategy of ``env`` (S4) with its parameters, or ``None``."""
+    for spec in sl.for_environment(scope.sleeves, env):
+        if spec.rule == es.RULE and spec.event:
+            return spec, es.parse_event_spec(spec.event)
+    return None
+
+
+def load_event_state(sd: Path) -> dict[str, Any]:
+    return _read_json(sd / es.STATE_FILE) or {}
+
+
+def save_event_state(sd: Path, state: dict[str, Any]) -> None:
+    sd.mkdir(parents=True, exist_ok=True)
+    tmp = sd / (es.STATE_FILE + ".tmp")
+    tmp.write_text(json.dumps(state, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(sd / es.STATE_FILE)
+
+
+def trade_lock(sd: Path, *, wait_seconds: float = TRADE_LOCK_WAIT_SECONDS):
+    """The trading lock of ``sd`` (separate from the monitor's), waited for; ``None`` when it stays busy."""
+    from sigforge.runtime.single_instance import SingleInstanceLock
+
+    lock = SingleInstanceLock(sd / "locks" / "trade", runtime="experimental_trade")
+    deadline = time.monotonic() + wait_seconds
+    while not lock.acquire():
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(5)
+    return lock
+
+
+def save_state(sd: Path, state: dict[str, Any]) -> None:
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / "state.json").write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def make_client(env: str, *, confirm_live: bool) -> xl.ExperimentalFuturesClient:
+    from sigforge.core.config.binance_env import (
+        BinanceEnvironment,
+        BinanceEnvironmentProfile,
+        validate_environment_consistency,
+    )
+    from sigforge.core.secrets.provider import BinanceCredentialProvider
+
+    environment = BinanceEnvironment(env)
+    profile = BinanceEnvironmentProfile.for_environment(environment)
+    cred = BinanceCredentialProvider().get_credentials(environment)
+    validate_environment_consistency(environment, endpoint=profile.endpoint, credential_source=cred.source,
+                                     confirm_live=confirm_live)
+    return xl.ExperimentalFuturesClient(api_key=cred.api_key, api_secret=cred.api_secret, base_url=profile.endpoint,
+                                        fallback_request=_second_route())
+
+
+def _second_route():
+    """The configured local proxy (``data_proxy``) as the route a failed direct connection retries on."""
+    try:
+        from sigforge.core.config.settings import load_sigforge_settings
+
+        proxy = load_sigforge_settings("config").data_proxy
+        url = proxy.https_proxy or proxy.http_proxy
+    except Exception:  # noqa: BLE001 - no second route rather than no trader
+        return None
+    return xl.proxy_request(url) if url else None
+
+
+def _book_inputs(data: Path, now: datetime) -> tuple[list[str], dict[str, str], dict[str, dict[str, float]]]:
+    """This month's crypto 20 members, their perpetual codes and the daily closes (keyed like the bars)."""
+    from sigforge.layer0_universe.crypto_index import CONTRACT_RELPATH, load_index_contract, month_view
+
+    contract = load_index_contract(data / CONTRACT_RELPATH)
+    members = list(month_view(contract, now).members)
+    perp = {s: contract.perp_symbols.get(s, s) for s in members}
+    closes: dict[str, dict[str, float]] = {}
+    db = data / DAILY_BARS_RELPATH
+    with sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True) as conn:
+        for sym, day, close in conn.execute("SELECT symbol, day, close FROM daily_bars"):
+            if close:
+                closes.setdefault(sym, {})[f"{day}T00:00:00+00:00"] = float(close)
+    return members, perp, closes
+
+
+def book_targets(data: Path, now: datetime, scope: xl.ExperimentalScope,
+                 min_notional: dict[str, float]) -> dict[str, float]:
+    members, perp, closes = _book_inputs(data, now)
+    spec = BookSpec(equity_usdt=scope.equity_usdt, gross_leverage=scope.gross_cap_usdt / scope.equity_usdt,
+                    symbol_leverage=scope.symbol_leverage, excluded=tuple(scope.excluded_symbols))
+    mins = {s: min_notional.get(perp[s], spec.default_min_notional_usdt) for s in members}
+    notionals = vol_targeted_notionals(target_legs(members, closes, now.date()), spec, mins, closes, now.date(), scope)
+    return {perp.get(s, s): v for s, v in notionals.items()}
+
+
+def _stamp_key(d: date) -> str:
+    return f"{d.isoformat()}T00:00:00+00:00"
+
+
+def trend_targets(data: Path, now: datetime, spec: sl.SleeveSpec, min_notional: dict[str, float]) -> dict[str, float]:
+    """S2-TSMOM-VT-1W on this month's crypto 20 members (application/trend_book)."""
+    members, perp, closes = _book_inputs(data, now)
+    tspec = TrendSpec(equity_usdt=spec.equity_usdt, target_annual_vol=spec.target_annual_vol or 0.25,
+                      risk_multiplier=spec.risk_multiplier, max_gross_usdt=spec.max_gross_usdt or 2 * spec.equity_usdt,
+                      excluded=tuple(spec.excluded_symbols))
+    mins = {s: min_notional.get(perp[s], tspec.default_min_notional_usdt) for s in members}
+    return {perp.get(s, s): v for s, v in trend_notionals(members, closes, now.date(), tspec, min_notional=mins).items()}
+
+
+def multi_sleeves(scope: xl.ExperimentalScope, env: str) -> list[sl.SleeveSpec]:
+    """The weekly-book strategies of ``env`` when there are several; empty = the single legacy book. The event
+    strategy (S4) trades its own contracts daily and is never part of the weekly net target."""
+    specs = [s for s in sl.for_environment(scope.sleeves, env) if s.rule != es.RULE]
+    return specs if len(specs) > 1 else []
+
+
+def effective_scope(env: str, now: datetime, *, allow_expired: bool = False) -> xl.ExperimentalScope:
+    """The signed scope; with several strategies the account limits are their sums (caps, stops, warning line).
+    ``allow_expired``: the reduce-only paths (status, monitor) read it after it expired."""
+    scope = xl.load_scope(now=now, environment=env, allow_expired=allow_expired)
+    scope = replace(scope, sleeves=tuple(sl.active(scope.sleeves, env, now)))  # the day's strategies at their tiers
+    specs = multi_sleeves(scope, env)
+    if not specs:
+        return scope
+    caps = sum(s.gross_cap_usdt or s.max_gross_usdt or 2 * s.equity_usdt for s in specs)
+    stops = sum(s.stop_usdt for s in specs)
+    warning = (scope.warning_loss_usdt / scope.cumulative_stop_usdt * stops
+               if scope.warning_loss_usdt is not None and scope.cumulative_stop_usdt else scope.warning_loss_usdt)
+    return replace(scope, equity_usdt=sum(s.equity_usdt for s in specs), gross_cap_usdt=caps,
+                   cumulative_stop_usdt=stops, warning_loss_usdt=warning,
+                   max_run_notional_usdt=max(scope.max_run_notional_usdt or 0.0, caps)
+                   if scope.max_run_notional_usdt is not None else None)
+
+
+def strategy_books(data: Path, now: datetime, scope: xl.ExperimentalScope, env: str, min_notional: dict[str, float],
+                   sd: Path) -> dict[str, dict[str, float]]:
+    """Each strategy's book without the contracts the event-risk guard excludes."""
+    specs = multi_sleeves(scope, env)
+    if not specs:
+        return {"S1": without_event_risk(data, sd, now, book_targets(data, now, scope, min_notional))}
+    books = {}
+    for spec in specs:
+        if spec.needs_demo_promotion(env):
+            passed, why = demo_promoted(data, spec.id)
+            if not passed:  # held back this run; the others trade
+                books[spec.id] = {}
+                send_alert(data, env, "sleeve_gated", f"策略 {spec.id} 本次不上{env}",
+                           f"策略 {spec.id}（{spec.rule}）在模拟盘第 0 级的条件尚未满足：{why}。本次它的目标为空，其他策略照常。")
+                continue
+        if spec.rule == "H-LOWVOL-1W":
+            s1 = replace(scope, equity_usdt=spec.equity_usdt, gross_cap_usdt=spec.gross_cap_usdt or scope.gross_cap_usdt)
+            book = book_targets(data, now, s1, min_notional)
+        elif spec.rule == "S2-TSMOM-VT-1W":
+            book = trend_targets(data, now, spec, min_notional)
+        else:
+            raise xl.ExperimentalLiveError("SLEEVE_RULE_UNKNOWN", spec.rule)
+        books[spec.id] = without_event_risk(data, sd, now, book)
+    return books
+
+
+def exit_spec_for(scope: xl.ExperimentalScope, env: str) -> lx.LegExitSpec | None:
+    """S1's exits inside the week for ``env`` (``None``: none there)."""
+    for spec in sl.for_environment(scope.sleeves, env):
+        if spec.id == "S1" and spec.exits:
+            ex = lx.parse_exit_spec(spec.exits)
+            return ex if ex.applies(env) else None
+    return None
+
+
+def leg_sigmas(data: Path, now: datetime, symbols) -> dict[str, float]:
+    """Weekly volatility (28-day daily volatility x sqrt 7, the crypto index daily bars) of the given perpetuals."""
+    members, perp, closes = _book_inputs(data, now)
+    member_of = {perp.get(m, m): m for m in members}
+    out = {}
+    for sym in symbols:
+        sig = lx.weekly_sigma(closes.get(member_of.get(sym, sym), {}), now.date())  # the bars may lag a day or two
+        if sig:
+            out[sym] = sig
+    return out
+
+
+def set_leg_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client, books, now: datetime,
+                  plan_id: str) -> None:
+    """After a rebalance: the week's levels for S1's positions of the leg (replacing last week's); placed on the
+    venue where the exits are exchange-side."""
+    spec = exit_spec_for(scope, env)
+    if spec is None or not books:
+        return
+    s1 = dict(books.get("S1") or {})
+    sigmas = leg_sigmas(data, now, [s for s, n in s1.items() if spec.holds(float(n))])
+    state = lx.set_levels(s1, client.marks(), sigmas, spec, at=now, plan_id=plan_id)
+    if spec.exchange_side(env):
+        state = place_exchange_exits(data, sd, env, scope, client, state, tag=f"x{plan_id[2:]}", now=now,
+                                     skip=_shared_with_others(state, books))
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def exchange_exits_active(scope: xl.ExperimentalScope, env: str) -> bool:
+    spec = exit_spec_for(scope, env)
+    return bool(spec and spec.exchange_side(env))
+
+
+def cancel_exchange_exits(client, symbols) -> None:
+    """Cancel the conditional orders of ``symbols`` (before a rebalance: a closePosition order left on a symbol
+    would close next week's position at last week's level)."""
+    for sym in sorted(set(symbols)):
+        client.cancel_exit_orders(sym)
+
+
+def _audit_exit_order(sd: Path, row: dict[str, Any]) -> None:
+    sd.mkdir(parents=True, exist_ok=True)
+    with (sd / "exit_orders.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def _shared_with_others(state: dict[str, Any], books: dict[str, dict[str, float]]) -> set[str]:
+    """S1's levels on a contract another strategy also holds: a closePosition order would close its share too."""
+    return {s for s in (state.get("levels") or {})
+            if any(abs(float(b.get(s, 0.0))) > 1e-12 for sid, b in books.items() if sid != "S1")}
+
+
+def place_exchange_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client,
+                         state: dict[str, Any], *, tag: str, now: datetime, skip=()) -> dict[str, Any]:
+    """Place both orders of every open level; a symbol where one fails is cancelled whole and left to the
+    monitor (closing at the mark), with one alert. ``skip``: contracts another strategy also holds, left to the
+    monitor (it closes S1's share only)."""
+    filters = client.filters()
+    orders = [o for o in lx.exit_orders(state, {s: f.tick for s, f in filters.items()}, prefix=scope.client_order_prefix,
+                                        tag=tag) if o["symbol"] not in set(skip)]
+    placed: dict[str, dict[str, Any]] = {}
+    failed: dict[str, str] = {}
+    for o in orders:
+        if o["symbol"] in failed:
+            continue
+        try:
+            ack = client.create_exit_order(symbol=o["symbol"], kind=o["kind"], side=o["side"],
+                                           trigger_price=o["trigger_price"], client_algo_id=o["client_algo_id"])
+            placed.setdefault(o["symbol"], {})[o["kind"]] = {"client_algo_id": o["client_algo_id"],
+                                                             "trigger_price": o["trigger_price"],
+                                                             "algo_id": ack.get("algoId")}
+            _audit_exit_order(sd, {"at": now.isoformat(), **o, "ack": ack})
+        except Exception as exc:  # noqa: BLE001 - one symbol failing must not leave the others unprotected
+            failed[o["symbol"]] = f"{type(exc).__name__}: {exc}"
+            placed.pop(o["symbol"], None)
+            _audit_exit_order(sd, {"at": now.isoformat(), **o, "error": failed[o["symbol"]]})
+            try:
+                client.cancel_exit_orders(o["symbol"])
+            except Exception as cancel_exc:  # noqa: BLE001
+                failed[o["symbol"]] += f"; cancel: {cancel_exc}"
+    out = {**state, "orders": placed, "orders_failed": failed, "monitor_only": sorted(set(skip))}
+    if failed:
+        send_alert(data, env, "exit_orders_failed", "交易所止损止盈单下单失败，改由监控执行",
+                   "以下 S1 空头的交易所条件单没有挂上，改由 5 分钟监控在标记价穿过触发价时平仓：\n"
+                   + "\n".join(f"· {s}：{e}" for s, e in sorted(failed.items())))
+    return out
+
+
+def cmd_set_exits(args, data: Path, now: datetime) -> int:
+    """Place the exchange-side exits now for S1's current positions of the leg (levels from the current marks)."""
+    scope = effective_scope(args.env, now)
+    spec = exit_spec_for(scope, args.env)
+    if not spec or not spec.exchange_side(args.env):
+        print(f"REFUSED: the scope gives S1 no exchange-side exits on {args.env}", file=sys.stderr)
+        return 2
+    sd = state_dir(data, args.env)
+    client = make_client(args.env, confirm_live=args.confirm_live)
+    s1_own = strategy_ownership(sd, scope)["S1"][0]
+    marks = client.marks()
+    book = {s: q * marks[s] for s, q in _net_held(client).items() if s in s1_own and q and s in marks}
+    old = _read_json(sd / lx.STATE_FILE) or {}
+    sigmas = leg_sigmas(data, now, [s for s, n in book.items() if spec.holds(n)])
+    plan_id = now.strftime("%Y%m%d%H%M")
+    state = lx.set_levels(book, marks, sigmas, spec, at=now, plan_id=plan_id)
+    if args.dry_run:  # what would be placed; nothing cancelled or sent
+        filters = client.filters()
+        orders = lx.exit_orders(state, {s: f.tick for s, f in filters.items()}, prefix=scope.client_order_prefix,
+                                tag=f"x{plan_id[2:]}")
+        print(json.dumps({"dry_run": True, "levels": state["levels"], "orders": orders, "skipped": state["skipped"]},
+                         indent=2, ensure_ascii=False))
+        return 0
+    cancel_exchange_exits(client, set(book) | set(old.get("levels") or {}))
+    others = {sid: dict(e.get("targets") or {}) for sid, e in load_sleeve_state(sd).items() if sid != "S1"}
+    state = place_exchange_exits(data, sd, args.env, scope, client, state, tag=f"x{plan_id[2:]}", now=now,
+                                 skip=_shared_with_others(state, others))
+    (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
+    print(json.dumps({"levels": state["levels"], "orders": state["orders"], "orders_failed": state["orders_failed"],
+                      "skipped": state["skipped"]}, indent=2, ensure_ascii=False))
+    return 0 if not state["orders_failed"] else 2
+
+
+def run_leg_exits(data: Path, sd: Path, env: str, now: datetime, client, scope: xl.ExperimentalScope) -> list[str]:
+    """Close S1's share of each position through a level: the net target becomes the other strategies' share
+    at today's mark (no other share: the position closes, reduce only); S1 stays out of it until Monday."""
+    spec = exit_spec_for(scope, env)
+    state = _read_json(sd / lx.STATE_FILE)
+    if spec is None or not state:
+        return []
+    marks = client.marks()
+    hits = lx.due(state, marks)
+    fired: dict[str, str] = {}
+    if spec.exchange_side(env):
+        placed = state.get("orders") or {}
+        hits = {s: k for s, k in hits.items() if s not in placed}  # the venue holds the others' orders
+        held = _net_held(client)
+        for sym, lv in (state.get("levels") or {}).items():
+            if sym in (state.get("done") or {}) or sym not in placed:
+                continue
+            q = float(held.get(sym, 0.0))
+            if q == 0 or (q > 0) != (lv["side"] > 0):  # an exit order fired (or the position was closed)
+                client.cancel_exit_orders(sym)  # its sibling
+                mark = marks.get(sym, 0.0)
+                beyond_stop = lv.get("stop") is not None and (mark >= lv["stop"] if lv["side"] < 0 else mark <= lv["stop"])
+                beyond_take = lv.get("take") is not None and (mark <= lv["take"] if lv["side"] < 0 else mark >= lv["take"])
+                fired[sym] = "stop" if beyond_stop else "take" if beyond_take else "closed"
+    if not hits and not fired:
+        return []
+    sleeves_state = load_sleeve_state(sd)
+    closed = []
+    for sym, kind in sorted(fired.items()):
+        state = lx.mark_done(state, sym, kind, marks.get(sym, 0.0), at=now)
+        closed.append(f"{sym}（交易所{'止损' if kind == 'stop' else '止盈' if kind == 'take' else '平仓'}，"
+                      f"标记价 {marks.get(sym, 0.0):g}）")
+    for sym, kind in sorted(hits.items()):
+        rest = 0.0
+        for sid, entry in sleeves_state.items():
+            n, m0 = (entry.get("targets") or {}).get(sym), (entry.get("marks") or {}).get(sym)
+            if sid != "S1" and n and m0:
+                rest += float(n) * marks[sym] / float(m0)
+        plan = xl.plan_rebalance(client, {sym: rest}, scope=scope, own_symbols={sym})
+        if plan.orders:
+            xl.execute_plan(client, plan, scope=xl.load_scope(now=now, environment=env, allow_expired=True),
+                            state_dir=sd, plan_id=f"x{now:%Y%m%d%H%M}{len(closed)}")
+        state = lx.mark_done(state, sym, kind, marks[sym], at=now)
+        closed.append(f"{sym}（{'止损' if kind == 'stop' else '止盈'}，标记价 {marks[sym]:g}）")
+    (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
+    gone = set(hits) | set(fired)
+    if "S1" in sleeves_state:
+        s1 = {s: n for s, n in (sleeves_state["S1"].get("targets") or {}).items() if s not in gone}
+        _save_sleeve_state(sd, sl.record_execution(sleeves_state, {"S1": s1}, marks=marks, at=now.isoformat()))
+    send_summary(data, env, f"S1 周内退出：{'、'.join(sorted(gone))}",
+                 "按空头止损 / 止盈规则（2 倍周波动）平掉 S1 的那一份：" + "；".join(closed)
+                 + "。到下周一调仓前 S1 不再持有它们，其他策略的仓位不变。")
+    return sorted(gone)
+
+
+def run_sleeve_stops(data: Path, sd: Path, env: str, now: datetime, client,
+                     scope: xl.ExperimentalScope) -> list[str]:
+    """Several strategies: a strategy whose provisional virtual loss reaches its own stop is zeroed at once
+    (CHG-2026-11-047): each of its contracts goes to the other strategies' share at today's mark (none: closed,
+    reduce only), it is booked and marked stopped, alerted once. The weekly rebalance keeps it zeroed."""
+    specs = multi_sleeves(scope, env)
+    if not specs:
+        return []
+    state = load_sleeve_state(sd)
+    marks = client.marks()
+    newly = sl.stopped(state, specs, marks)
+    if not newly:
+        return []
+    halted = set(newly) | sl.already_stopped(state)
+    symbols = sorted({s for sid in newly for s in ((state.get(sid) or {}).get("targets") or {}) if s in marks})
+    targets = {sym: sum(float(e["targets"][sym]) * marks[sym] / float(e["marks"][sym])
+                        for sid, e in state.items()
+                        if sid not in halted and sym in (e.get("targets") or {}) and (e.get("marks") or {}).get(sym))
+               for sym in symbols}
+    plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=set(targets))
+    if plan.orders:
+        xl.execute_plan(client, plan, scope=xl.load_scope(now=now, environment=env, allow_expired=True),
+                        state_dir=sd, plan_id=f"k{now:%Y%m%d%H%M}")
+    _save_sleeve_state(sd, sl.record_execution(state, {sid: {} for sid in newly}, marks=marks, at=now.isoformat(),
+                                               stopped=newly))
+    if "S1" in newly:
+        _cancel_after_close(client, scope, env, set((state.get("S1") or {}).get("targets") or {}))
+    for sid, pnl in newly.items():
+        spec = next(s for s in specs if s.id == sid)
+        send_alert(data, env, "sleeve_stopped", f"策略 {sid} 达到停止线，已平掉它的份额",
+                   f"策略 {sid}（{spec.rule}，第 {spec.tier} 级）虚拟累计盈亏 {pnl:.2f} USDT，达到停止线 -{spec.stop_usdt:g} USDT；"
+                   f"监控已把它在 {'、'.join(symbols)} 上的份额平掉，其他策略照常。恢复需要你确认（{sd.name}/{SLEEVES_FILE}）。")
+    return sorted(newly)
+
+
+def demo_promoted(data: Path, sid: str) -> tuple[bool, str]:
+    """Whether ``sid`` passed its demo tier 0: at least two rebalances executed and no failed demo run since its
+    first (the ladder report's tier-0 rule, read from the demo state)."""
+    sd = state_dir(data, "demo")
+    entry = load_sleeve_state(sd).get(sid) or {}
+    history = entry.get("history") or []
+    executions = len(history) + (1 if entry.get("last_at") else 0)
+    start = history[0]["at"] if history else entry.get("last_at")
+    failed = sum(1 for r in _jsonl(sd / "unattended_runs.jsonl")
+                 if r.get("result") == "FAILED" and start and str(r.get("at")) >= str(start))
+    if executions < ld.TIER0_REBALANCES:
+        return False, f"模拟盘只执行了 {executions} 次调仓（需要 {ld.TIER0_REBALANCES} 次）"
+    if failed:
+        return False, f"模拟盘自 {start} 起有 {failed} 次运行失败"
+    return True, f"模拟盘执行 {executions} 次、无失败"
+
+
+def load_sleeve_state(sd: Path) -> dict[str, Any]:
+    return _read_json(sd / SLEEVES_FILE) or {}
+
+
+def _save_sleeve_state(sd: Path, state: dict[str, Any]) -> None:
+    tmp = sd / (SLEEVES_FILE + ".tmp")
+    tmp.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    tmp.replace(sd / SLEEVES_FILE)
+
+
+def apply_sleeve_stops(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client,
+                       books: dict[str, dict[str, float]]) -> tuple[dict[str, dict[str, float]], set[str]]:
+    """Zero the strategies at or beyond their own stop (alerted once) and those stopped before."""
+    specs = multi_sleeves(scope, env)
+    if not specs:
+        return books, set()
+    state = load_sleeve_state(sd)
+    newly = sl.stopped(state, specs, client.marks())
+    for sid, pnl in newly.items():
+        spec = next(s for s in specs if s.id == sid)
+        send_alert(data, env, "sleeve_stopped", f"策略 {sid} 达到停止线，已归零",
+                   f"策略 {sid}（{spec.rule}，第 {spec.tier} 级）虚拟累计盈亏 {pnl:.2f} USDT，达到停止线 -{spec.stop_usdt:g} USDT；"
+                   f"它的目标仓位已归零，其他策略照常。恢复需要你确认（{sd.name}/{SLEEVES_FILE}）。")
+    return sl.apply_stops(books, set(newly) | sl.already_stopped(state)), set(newly)
+
+
+def net_targets(books: dict[str, dict[str, float]]) -> dict[str, float]:
+    return dict(books["S1"]) if list(books) == ["S1"] else sl.combine(books)
+
+
+def ladder_report(data: Path, env: str, now: datetime) -> None:
+    """Refresh ``ladder_report.json`` after a rebalance (scripts/ops/ladder_report.py); never fails the run."""
+    import importlib.util
+
+    try:
+        spec = importlib.util.spec_from_file_location("ladder_report", Path(__file__).with_name("ladder_report.py"))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.main(["--env", env, "--data-dir", str(data), "--now", now.isoformat()])
+    except Exception as exc:  # noqa: BLE001 - a report must not fail the rebalance
+        print(f"LADDER REPORT NOT WRITTEN: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def record_sleeves(sd: Path, client, books: dict[str, dict[str, float]] | None, now: datetime,
+                   halted: set[str]) -> None:
+    if not books:
+        return
+    _save_sleeve_state(sd, sl.record_execution(load_sleeve_state(sd), books, marks=client.marks(),
+                                               at=now.isoformat(), stopped=halted))
+
+
+def vol_targeted_notionals(legs, spec: BookSpec, mins: dict[str, float], closes, day: date,
+                           scope: xl.ExperimentalScope) -> dict[str, float]:
+    """The book at the gross cap, scaled down so its ex-ante annual volatility is ``scope.target_annual_vol`` x
+    equity (owner 2026-11-06); rebuilt at the scaled gross, so the exchange minimums apply to the scaled sizes."""
+    notionals = book_notionals(legs, spec, min_notional=mins)
+    if scope.target_annual_vol is None or not notionals:
+        return notionals
+    k = vol_target_scale(notionals, closes, day, equity=spec.equity_usdt, target_annual_vol=scope.target_annual_vol,
+                         risk_multiplier=scope.risk_multiplier, key=_stamp_key)
+    if k is None:
+        raise xl.ExperimentalLiveError("BOOK_VOL_UNKNOWN", "a book symbol lacks the 28-day history its volatility "
+                                                           "target needs; nothing is guessed")
+    if k >= 1.0:
+        return notionals
+    return book_notionals(legs, replace(spec, gross_leverage=spec.gross_leverage * k), min_notional=mins)
+
+
+def owner_confirms(plan_id: str, *, env: str, stdin=sys.stdin) -> bool:
+    """Mainnet: the owner types the plan id at an interactive terminal. Demo: approved by the exception."""
+    if env != "mainnet":
+        return True
+    if not stdin.isatty():
+        return False
+    typed = input(f"在主网执行计划 {plan_id}？请输入计划编号确认：").strip()
+    return typed == plan_id
+
+
+def save_plan(sd: Path, plan: xl.RebalancePlan, *, env: str, now: datetime, scope: xl.ExperimentalScope,
+              unattended: bool = False, sleeve_targets: dict[str, dict[str, float]] | None = None,
+              halted: set[str] = frozenset()) -> dict[str, Any]:
+    plan_id = now.strftime("%Y%m%d%H%M")
+    body = {"plan_id": plan_id, "env": env, "created_at": now.isoformat(),
+            "expires_at": (now + timedelta(minutes=scope.plan_ttl_minutes)).isoformat(),
+            "hedge": plan.hedge, "opens": list(plan.opens), "targets_usdt": plan.targets_usdt,
+            "orders": [o.__dict__ for o in plan.orders], "notes": list(plan.notes)}
+    if unattended:
+        body["unattended"] = True
+    if sleeve_targets is not None:
+        body["sleeve_targets"], body["sleeves_halted"] = sleeve_targets, sorted(halted)
+    (sd / "plans").mkdir(parents=True, exist_ok=True)
+    (sd / "plans" / f"{plan_id}.json").write_text(json.dumps(body, indent=2), encoding="utf-8")
+    return body
+
+
+def _new_risk_blockers(data: Path, sd: Path, now: datetime, scope: xl.ExperimentalScope) -> list[str]:
+    """The preconditions unattended-rebalance checks before new risk, for the attended path: a live stop-loss
+    monitor and fresh book data (HG-UNATTENDED-1105 section 4; owner 2026-11-05 "需要补上")."""
+    out = []
+    silence = _monitor_silence(sd, now, scope)
+    if silence:
+        out.append(f"MONITOR_NOT_RUNNING: {silence}")
+    newest, needed = newest_book_day(data), now.date() - timedelta(days=1)
+    if newest is None or newest < needed:
+        out.append(f"BOOK_DATA_STALE: newest daily bar {newest}, needed {needed}")
+    return out
+
+
+def cmd_plan(args, data: Path, now: datetime) -> int:
+    scope = effective_scope(args.env, now)
+    sd = state_dir(data, args.env)
+    blockers = _new_risk_blockers(data, sd, now, scope)
+    if blockers:
+        print(f"REFUSED: {'; '.join(blockers)}; no plan saved", file=sys.stderr)
+        return 2
+    client = make_client(args.env, confirm_live=args.confirm_live)
+    filters = client.filters()
+    books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd)
+    books, halted = apply_sleeve_stops(data, sd, args.env, scope, client, books)
+    targets = net_targets(books)
+    if not targets:  # same guard as unattended-rebalance: an empty book would close every own position
+        print("REFUSED: BOOK_EMPTY - no book targets (stale or missing daily bars?); no plan saved", file=sys.stderr)
+        return 2
+    plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=strategy_ownership(sd, scope)["S1"][0])
+    violations = _envelope_violations(client, plan, scope)  # free margin, per-run caps, prices
+    if violations:
+        print(f"REFUSED: {'; '.join(violations)}; no plan saved", file=sys.stderr)
+        return 2
+    body = save_plan(sd, plan, env=args.env, now=now, scope=scope,
+                     sleeve_targets=books if multi_sleeves(scope, args.env) else None, halted=halted)
+    print(json.dumps(body, indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_approve(args, data: Path, now: datetime) -> int:
+    scope = effective_scope(args.env, now)
+    sd = state_dir(data, args.env)
+    body = json.loads((sd / "plans" / f"{args.plan_id}.json").read_text(encoding="utf-8"))
+    if body["env"] != args.env or now >= datetime.fromisoformat(body["expires_at"]):
+        print("REFUSED: plan expired or for another environment", file=sys.stderr)
+        return 2
+    client = make_client(args.env, confirm_live=args.confirm_live)
+    plan = xl.RebalancePlan(orders=tuple(xl.OrderPlan(**o) for o in body["orders"]), notes=tuple(body["notes"]),
+                            hedge=body["hedge"], opens=tuple(body["opens"]), targets_usdt=body["targets_usdt"])
+    # prices and free margin move between the plan and the approval: checked again before any order
+    silence = _monitor_silence(sd, now, scope)
+    violations = ([f"MONITOR_NOT_RUNNING: {silence}"] if silence else []) + _envelope_violations(client, plan, scope)
+    if client.hedge_mode() != bool(plan.hedge):  # orders carry the plan's position sides
+        violations.append(f"POSITION_MODE_CHANGED: planned in {'hedge' if plan.hedge else 'one-way'} mode; "
+                          "plan again")
+    if violations:
+        print(f"REFUSED: {'; '.join(violations)}; nothing executed", file=sys.stderr)
+        return 2
+    if not owner_confirms(args.plan_id, env=args.env):
+        print("REFUSED: mainnet plans need the owner's interactive confirmation", file=sys.stderr)
+        return 2
+    try:
+        if exchange_exits_active(scope, args.env):  # no closePosition order may survive into the new book
+            old = _read_json(sd / lx.STATE_FILE) or {}
+            cancel_exchange_exits(client, set(strategy_ownership(sd, scope)["S1"][0])
+                                  | {o.symbol for o in plan.orders} | set(old.get("levels") or {}))
+        acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
+        books = body.get("sleeve_targets") or {"S1": body.get("targets_usdt") or {}}
+        record_sleeves(sd, client, books, now, set(body.get("sleeves_halted") or ()))
+        set_leg_exits(data, sd, args.env, scope, client, books, now, args.plan_id)
+    except xl.ExperimentalLiveError as exc:
+        send_alert(data, args.env, "order_failed", "调仓下单失败，计划已停止", str(exc))
+        raise
+    finally:
+        own, start_ms = ledger_ownership(sd)
+        save_state(sd, {"own_symbols": sorted(own), "start_ms": start_ms, "last_plan_id": args.plan_id})
+    print(json.dumps({"executed": len(acks), "plan_id": args.plan_id}, ensure_ascii=False))
+    return 0
+
+
+def cmd_status(args, data: Path, now: datetime, *, client=None) -> dict[str, Any]:
+    scope = effective_scope(args.env, now, allow_expired=True)
+    client = client or make_client(args.env, confirm_live=args.confirm_live)
+    sd = state_dir(data, args.env)
+    state = load_state(sd)
+    own, _ = ledger_ownership(sd)
+    owners = strategy_ownership(sd, scope)
+    s1_own, s1_start = owners["S1"]  # the weekly book's PnL against its stop; S4 is accounted on its own
+    pnl = xl.experiment_pnl(client, start_ms=s1_start, own_symbols=s1_own) if s1_start else 0.0
+    positions = [p.__dict__ for p in client.positions() if p.symbol in own]
+    status = {"at": now.isoformat(), "env": args.env, "exception_id": scope.exception_id,
+              "scope_expires_at": scope.expires_at.isoformat(), "pnl_usdt": pnl,
+              "stop_at_usdt": -scope.cumulative_stop_usdt, "positions": positions, "scope_expired": scope.is_expired(now),
+              "routes": dict(getattr(client, "route_stats", {}) or {}),
+              "stopped": (sd / "STOP").exists(), "last_plan_id": state.get("last_plan_id"),
+              "last_unattended_run": last_unattended_run(sd)}
+    found = event_strategy(scope, args.env)
+    if found:
+        sleeve, _spec = found
+        s4_own, s4_start = owners["S4"]
+        events = load_event_state(sd).get("events") or {}
+        status["strategies"] = {sleeve.id: {
+            "pnl_usdt": xl.experiment_pnl(client, start_ms=s4_start, own_symbols=s4_own) if s4_start else 0.0,
+            "stop_at_usdt": -sleeve.stop_usdt, "stopped": (sd / es.STOP_FILE).exists(), "symbols": sorted(s4_own),
+            "open_events": sorted(s for s, e in events.items() if e.get("status") == es.OPEN)}}
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / "status.json").write_text(json.dumps(status, indent=2), encoding="utf-8")
+    return status
+
+
+def flatten(client, sd: Path, own: set[str], reason: str) -> int:
+    plan = xl.flatten_plan(client, own_symbols=own)
+    (sd / "STOP").write_text(reason, encoding="utf-8")
+    scope_any = xl.load_scope(now=utcnow(), environment=sd.name, allow_expired=True)  # closing never waits
+    acks = xl.execute_plan(client, plan, scope=scope_any, state_dir=sd, plan_id="flatten")
+    _cancel_after_close(client, scope_any, sd.name, {o.symbol for o in plan.orders})
+    return len(acks)
+
+
+def _cancel_after_close(client, scope: xl.ExperimentalScope, env: str, symbols) -> None:
+    """Closed positions keep no exchange-side exit orders (a failure is printed: the next rebalance clears them)."""
+    if not symbols or not exchange_exits_active(scope, env):
+        return
+    try:
+        cancel_exchange_exits(client, symbols)
+    except Exception as exc:  # noqa: BLE001 - the positions are closed already
+        print(f"EXIT ORDERS NOT CANCELLED ({sorted(symbols)}): {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def send_alert(data: Path, env: str, state: str, title: str, body: str) -> None:
+    """Immediate P0 e-mail (``daily_report.experimental_alert_event``); a send failure is printed, never raised."""
+    from sigforge.notifications.adapters.email import EmailChannelAdapter
+    from sigforge.notifications.daily_report import experimental_alert_event
+    from sigforge.notifications.dispatcher import NotificationDispatcher
+
+    try:
+        adapter = EmailChannelAdapter.for_data_dir(data)
+        dispatcher = NotificationDispatcher.for_data_dir(data, channels={adapter.name: adapter})
+        event = experimental_alert_event(env, state, title=title, body=body,
+                                         evidence_ref=f"experimental_live/{env}/ledger.jsonl", observed_at=utcnow())
+        print(json.dumps({"alert": state, **dispatcher.dispatch(event, channel=adapter.name).to_dict()},
+                         default=str))
+    except Exception as exc:  # noqa: BLE001 - an alert failure must not hide the original problem
+        print(f"ALERT NOT SENT ({state}): {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def send_summary(data: Path, env: str, title: str, body: str) -> None:
+    """Immediate P2 e-mail after an unattended rebalance (HG-UNATTENDED-1105 decision 4); never raises."""
+    from sigforge.notifications.adapters.email import EmailChannelAdapter
+    from sigforge.notifications.daily_report import experimental_summary_event
+    from sigforge.notifications.dispatcher import NotificationDispatcher
+
+    try:
+        adapter = EmailChannelAdapter.for_data_dir(data)
+        dispatcher = NotificationDispatcher.for_data_dir(data, channels={adapter.name: adapter})
+        event = experimental_summary_event(env, title=title, body=body,
+                                           evidence_ref=f"experimental_live/{env}/ledger.jsonl", observed_at=utcnow())
+        print(json.dumps({"summary": title, **dispatcher.dispatch(event, channel=adapter.name).to_dict()},
+                         default=str))
+    except Exception as exc:  # noqa: BLE001 - a notice failure must not fail the run
+        print(f"SUMMARY NOT SENT: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def cmd_monitor(args, data: Path, now: datetime) -> int:
+    from sigforge.runtime.single_instance import SingleInstanceLock
+
+    sd = state_dir(data, args.env)
+    sd.mkdir(parents=True, exist_ok=True)
+    lock = SingleInstanceLock(sd, runtime="experimental_monitor")  # the 5- and 15-minute tasks may overlap
+    if not lock.acquire():
+        print(f"monitor ({args.env}) already running; this run does nothing")
+        return 0
+    try:
+        return _monitor(args, data, now)
+    finally:
+        lock.release()
+
+
+def without_event_risk(data: Path, sd: Path, now: datetime, targets: dict[str, float]) -> dict[str, float]:
+    """The book without the contracts an exit event names (new hits are recorded) or already excluded."""
+    hits = er.guard(data / ANNOUNCEMENTS_RELPATH, targets, now=now)
+    if hits:
+        er.record_exclusions(sd, hits, now=now)
+    blocked = set(er.load_exclusions(sd))
+    return {s: v for s, v in targets.items() if s not in blocked}
+
+
+def event_guard(data: Path, sd: Path, env: str, now: datetime, client, held: list[str]) -> list[str]:
+    """Close, reduce only, the held contracts an exit event names or the exclusion list holds; record every hit;
+    alert once per close (CHG-2026-11-031). Other positions are not touched and no STOP is written."""
+    hits = er.guard(data / ANNOUNCEMENTS_RELPATH, held, now=now)
+    if hits:
+        er.record_exclusions(sd, hits, now=now)
+    excluded = er.load_exclusions(sd)
+    to_close = sorted(set(held) & set(excluded))
+    if not to_close:
+        return []
+    scope = xl.load_scope(now=now, environment=env, allow_expired=True)
+    plan = xl.flatten_plan(client, own_symbols=to_close)
+    acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=f"event-{now:%Y%m%d%H%M}")
+    _cancel_after_close(client, scope, env, set(to_close))
+    lines = "\n".join(f"· {s}（{excluded[s].get('kind')}）：{excluded[s].get('title')}" for s in to_close)
+    send_alert(data, env, "event_exit", "事件风险：已平仓 " + "、".join(to_close),
+               f"币安公告涉及以下持仓：\n{lines}\n已只减仓平掉 {len(acks)} 笔；这些合约已列入排除名单"
+               f"（{sd.name}/{er.EXCLUSIONS_FILE}），交易簿不会再开。其他仓位未动。")
+    return to_close
+
+
+def record_routes(sd: Path, env: str, now: datetime, client, result: str) -> None:
+    """How the routes to the venue fared in this run (``routes.jsonl``; CHG-2026-11-049); never raises."""
+    try:
+        sd.mkdir(parents=True, exist_ok=True)
+        with (sd / "routes.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": now.isoformat(), "env": env, "result": result,
+                                **dict(getattr(client, "route_stats", {}) or {})}) + "\n")
+    except Exception as exc:  # noqa: BLE001 - a diagnostic must not fail the monitor
+        print(f"ROUTES NOT RECORDED: {type(exc).__name__}: {exc}", file=sys.stderr)
+
+
+def _monitor(args, data: Path, now: datetime) -> int:
+    client = None
+    result = "failed"
+    try:
+        code = _monitor_run(args, data, now, holder := {})
+        client = holder.get("client")
+        result = {0: "ok", 3: "stopped"}.get(code, "failed")
+        return code
+    finally:
+        record_routes(state_dir(data, args.env), args.env, now, client or holder.get("client"), result)
+
+
+def _monitor_run(args, data: Path, now: datetime, holder: dict) -> int:
+    try:
+        client = make_client(args.env, confirm_live=args.confirm_live)
+        holder["client"] = client
+        status = cmd_status(args, data, now, client=client)
+        sd = state_dir(data, args.env)
+        scope = effective_scope(args.env, now, allow_expired=True)
+        if scope.is_expired(now):
+            return expiry_close(data, sd, args.env, now, client, scope, status)
+        expiry_reminder(data, sd, args.env, now, scope)
+        held = [p["symbol"] for p in status["positions"] if p.get("amount")]
+        if event_guard(data, sd, args.env, now, client, held):
+            status = cmd_status(args, data, now, client=client)
+        if run_leg_exits(data, sd, args.env, now, client, scope):
+            status = cmd_status(args, data, now, client=client)
+        if run_sleeve_stops(data, sd, args.env, now, client, scope):
+            status = cmd_status(args, data, now, client=client)
+        owners = strategy_ownership(sd, scope)
+        event_stop(data, sd, args.env, now, client, scope, status, owners["S4"][0])
+        s1_own = owners["S1"][0]
+        if xl.stop_reached(status["pnl_usdt"], scope) and any(p["symbol"] in s1_own for p in status["positions"]):
+            reason = f"cumulative loss {status['pnl_usdt']:.2f} USDT reached the stop at {now.isoformat()}"
+            closed = flatten(client, sd, s1_own, reason)
+            send_alert(data, args.env, "stopped", "止损触发，已全部平仓",
+                       f"累计盈亏 {status['pnl_usdt']:.2f} USDT，达到止损线 -{scope.cumulative_stop_usdt:g} USDT；"
+                       f"已只减仓平掉 {closed} 个仓位，并写入停止标记。恢复需要你确认。")
+            print(json.dumps({"stopped": True, "closed": closed, "pnl_usdt": status["pnl_usdt"]}))
+            return 3
+    except Exception as exc:  # noqa: BLE001 - an unwatched account is itself an alert
+        send_alert(data, args.env, "monitor_failed", "监控失败", f"{type(exc).__name__}: {exc}")
+        print(f"MONITOR FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
+    print(json.dumps({k: status[k] for k in ("pnl_usdt", "stopped")} | {"positions": len(status["positions"])}))
+    return 0
+
+
+def expiry_close(data: Path, sd: Path, env: str, now: datetime, client, scope: xl.ExperimentalScope,
+                 status: dict[str, Any]) -> int:
+    """The signed scope expired: close every position the trader owns (reduce only), write ``STOP``, alert once."""
+    own = ledger_ownership(sd)[0]
+    held = [p["symbol"] for p in status["positions"] if p["symbol"] in own and p.get("amount")]
+    if not held:
+        print(json.dumps({"scope_expired": True, "positions": 0}))
+        return 0
+    reason = (f"scope {scope.exception_id} expired at {scope.expires_at.isoformat()}; every position closed at "
+              f"{now.isoformat()}")
+    closed = flatten(client, sd, own, reason)
+    send_alert(data, env, "scope_expired", "实验交易授权到期，已全部平仓",
+               f"授权 {scope.exception_id} 已于 {scope.expires_at:%Y-%m-%d %H:%M} UTC 到期。已只减仓平掉 {closed} 笔"
+               f"（{'、'.join(sorted(held))}），并写入停止标记；之后不会再开仓。续期需要你签字，并删除停止标记。")
+    print(json.dumps({"scope_expired": True, "closed": closed}))
+    return 3
+
+
+def expiry_reminder(data: Path, sd: Path, env: str, now: datetime, scope: xl.ExperimentalScope) -> None:
+    """14, 7 and 1 days before the expiry: one reminder each (the most urgent when several are due at once)."""
+    left = (scope.expires_at - now.astimezone(timezone.utc)).total_seconds() / 86400
+    sent = _read_json(sd / EXPIRY_REMINDERS_FILE) or {}
+    done = set(sent.get(scope.exception_id) or [])
+    due = [d for d in EXPIRY_REMINDER_DAYS if left <= d and d not in done]
+    if not due:
+        return
+    send_alert(data, env, "scope_expiring", f"实验交易授权还有 {max(left, 0):.1f} 天到期",
+               f"授权 {scope.exception_id} 将于 {scope.expires_at:%Y-%m-%d %H:%M} UTC 到期。到期后监控会只减仓平掉全部仓位"
+               "并停止开仓。如需继续交易，请在到期前签署续期。")
+    sent[scope.exception_id] = sorted(done | set(due))
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / EXPIRY_REMINDERS_FILE).write_text(json.dumps(sent, indent=2), encoding="utf-8")
+
+
+def event_stop(data: Path, sd: Path, env: str, now: datetime, client, scope: xl.ExperimentalScope,
+               status: dict[str, Any], s4_own: set[str]) -> bool:
+    """S4 at its own stop: close its contracts (reduce only), write ``STOP_S4``, alert once. S1 goes on."""
+    found = event_strategy(scope, env)
+    s4 = (status.get("strategies") or {}).get(found[0].id) if found else None
+    held = [p["symbol"] for p in status["positions"] if p["symbol"] in s4_own and p.get("amount")]
+    if not found or not s4 or not held or s4["pnl_usdt"] > -found[0].stop_usdt:
+        return False
+    reason = f"S4 cumulative loss {s4['pnl_usdt']:.2f} USDT reached its stop at {now.isoformat()}"
+    (sd / es.STOP_FILE).write_text(reason, encoding="utf-8")
+    plan = xl.flatten_plan(client, own_symbols=held)
+    acks = xl.execute_plan(client, plan, scope=xl.load_scope(now=now, environment=env, allow_expired=True),
+                           state_dir=sd, plan_id=f"{es.PLAN_PREFIX}stop{now:%Y%m%d%H%M}")
+    send_alert(data, env, "s4_stopped", "S4 达到停止线，已平掉 S4 全部仓位",
+               f"S4（新合约上线后的回落）累计盈亏 {s4['pnl_usdt']:.2f} USDT，达到停止线 -{found[0].stop_usdt:g} USDT；"
+               f"已只减仓平掉 {len(acks)} 笔（{'、'.join(held)}），写入 {es.STOP_FILE}。S1 照常。恢复需要你确认。")
+    return True
+
+
+def _announcement_rows(data: Path) -> list[tuple[str, int]]:
+    db = data / ANNOUNCEMENTS_RELPATH
+    if not db.exists():
+        return []
+    with closing(sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)) as conn:
+        return conn.execute("SELECT title, release_ms FROM announcements WHERE catalog_id = ?",
+                            (LISTING_CATALOG,)).fetchall()
+
+
+def _announcements_stale(data: Path, now: datetime) -> str | None:
+    status = _read_json(data / ANNOUNCEMENTS_RELPATH.parent / "status.json") or {}
+    try:
+        age = now - datetime.fromisoformat(str(status.get("finished_utc")))
+    except ValueError:
+        return "no announcement sync status"
+    return None if age <= ANNOUNCEMENTS_MAX_AGE else f"last sync {age} ago (limit {ANNOUNCEMENTS_MAX_AGE})"
+
+
+def _net_held(client) -> dict[str, float]:
+    held: dict[str, float] = {}
+    for p in client.positions():
+        held[p.symbol] = held.get(p.symbol, 0.0) + p.amount
+    return held
+
+
+def _without_entries(plan: es.EventPlan, dropped: set[str], why: str) -> es.EventPlan:
+    kept = [s for s in plan.entries if s not in dropped]
+    gone = len(plan.entries) - len(kept)
+    if not gone:
+        return plan
+    return replace(plan, entries=kept, hedge_target_usdt=plan.hedge_target_usdt - gone * plan.notional_usdt,
+                   notes=[*plan.notes, *(f"{s}: entry held back ({why})" for s in sorted(dropped & set(plan.entries)))])
+
+
+def _jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    return [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+def _s4_failures_in_a_row(sd: Path) -> int:
+    count = 0
+    for row in reversed(_jsonl(sd / S4_RUNS_FILE)):
+        if row.get("result") != "FAILED":
+            break
+        count += 1
+    return count
+
+
+def _record_s4_run(sd: Path, run: dict[str, Any]) -> None:
+    sd.mkdir(parents=True, exist_ok=True)
+    with (sd / S4_RUNS_FILE).open("a", encoding="utf-8") as f:
+        f.write(json.dumps(run, ensure_ascii=False) + "\n")
+
+
+def cmd_event_sleeve(args, data: Path, now: datetime) -> int:
+    """The daily run of the event strategy (CHG-2026-11-038); only S4's own contracts are traded."""
+    sd = state_dir(data, args.env)
+    run: dict[str, Any] = {"at": now.isoformat(), "env": args.env, "plan_id": None, "executed": 0,
+                           "dry_run": bool(args.dry_run)}
+    lock = None
+    scope = None
+    try:
+        scope = xl.load_scope(now=now, environment=args.env, allow_expired=True)
+        if scope.is_expired(now):  # the monitor closes every position; nothing new opens
+            if not args.dry_run:
+                _record_s4_run(sd, {**run, "result": "EXPIRED"})
+            print(f"REFUSED: the scope expired at {scope.expires_at.isoformat()}", file=sys.stderr)
+            return 2
+        found = event_strategy(scope, args.env)
+        if not found:
+            print(f"REFUSED: the scope declares no event strategy on {args.env}", file=sys.stderr)
+            return 2
+        sleeve, spec = found
+        if args.env == "mainnet" and not scope.mainnet_unattended:
+            print("REFUSED: the scope does not allow unattended runs on mainnet", file=sys.stderr)
+            return 2
+        if not args.dry_run:
+            lock = trade_lock(sd)
+            if lock is None:
+                raise xl.ExperimentalLiveError("TRADE_LOCK_BUSY", "another trading run held the lock for 10 minutes")
+        client = make_client(args.env, confirm_live=args.confirm_live)
+        contracts = client.contracts()
+        tradable = {c["symbol"]: str(c.get("status")) for c in contracts}
+        events = es.detect_events(_announcement_rows(data), es.perpetual_onboard_days(contracts), now=now)
+        held = _net_held(client)
+        owners = strategy_ownership(sd, scope)
+        s1_own, s4_own, s4_start = owners["S1"][0], owners["S4"][0], owners["S4"][1]
+        s4_pnl = xl.experiment_pnl(client, start_ms=s4_start, own_symbols=s4_own) if s4_start else 0.0
+        blockers = []
+        if not spec.can_enter:
+            blockers.append("S4_NOT_ACTIVATED: the owner's funding confirmation and the start day are not in the scope")
+        for marker in ("STOP", es.STOP_FILE):
+            if (sd / marker).exists():
+                blockers.append(f"{marker}: {(sd / marker).read_text(encoding='utf-8')[:160]}")
+        if s4_pnl <= -spec.warning_loss_usdt:
+            blockers.append(f"WARNING_LINE: S4 {s4_pnl:.2f} USDT at or below -{spec.warning_loss_usdt:g}")
+        silence = _monitor_silence(sd, now, scope)
+        if silence:
+            blockers.append(f"MONITOR_NOT_RUNNING: {silence}")
+        stale = _announcements_stale(data, now)
+        if stale:
+            blockers.append(f"ANNOUNCEMENTS_STALE: {stale}")
+        wallet = client.wallet_balance_usdt()
+        if wallet < spec.min_wallet_usdt:
+            blockers.append(f"S4_NOT_FUNDED: wallet {wallet:.2f} USDT below {spec.min_wallet_usdt:g}")
+        recent = (now.date() - timedelta(days=spec.entry_late_days + 2)).isoformat()
+        hits = er.guard(data / ANNOUNCEMENTS_RELPATH, sorted({e["symbol"] for e in events if e["entry_day"] >= recent}),
+                        now=now)
+        if hits and not args.dry_run:
+            er.record_exclusions(sd, hits, now=now)
+        s1_book = set((load_sleeve_state(sd).get("S1") or {}).get("targets") or {})
+        blocked = (set(scope.excluded_symbols) | set(er.load_exclusions(sd)) | set(hits) | s1_book | s1_own
+                   | {spec.hedge_symbol})
+        state, plan = es.advance(load_event_state(sd), events, now=now, spec=spec, held=held, tradable=tradable,
+                                 blocked=blocked, new_risk=not blockers)
+        s4_scope = replace(scope, gross_cap_usdt=sleeve.gross_cap_usdt or 2 * sleeve.equity_usdt,
+                           cumulative_stop_usdt=sleeve.stop_usdt)
+        if plan.entries and scope.max_price_deviation is not None:  # an entry far from the close it should take
+            marks = client.marks()
+            far = set()
+            for sym in [*plan.entries, plan.hedge_symbol]:
+                close = client.prev_daily_close(sym)
+                if sym not in marks or close <= 0 or abs(marks[sym] / close - 1) > scope.max_price_deviation:
+                    far.add(sym)
+            if plan.hedge_symbol in far:
+                far |= set(plan.entries)
+            plan = _without_entries(plan, far, f"price beyond {scope.max_price_deviation:.0%} of the close")
+        rplan = xl.plan_rebalance(client, plan.targets(), scope=s4_scope, own_symbols=set(plan.targets()))
+        need = xl.required_margin_usdt(rplan, s4_scope, leverage=plan.leverage()) * scope.margin_buffer
+        if plan.entries and need > 0:
+            free = client.available_balance_usdt()
+            if free < need:
+                blockers.append(f"BALANCE_INSUFFICIENT: {free:.2f} USDT free < {need:.2f} USDT needed")
+                plan = _without_entries(plan, set(plan.entries), "too little free margin")
+                rplan = xl.plan_rebalance(client, plan.targets(), scope=s4_scope, own_symbols=set(plan.targets()))
+        if blockers and any(o.purpose == "increase" for o in rplan.orders):
+            rplan = xl.reductions_only(rplan)
+        violations = xl.run_limit_violations(rplan, scope)
+        if violations:
+            raise xl.ExperimentalLiveError(violations[0].split(":")[0], "; ".join(violations))
+        summary = {"entries": plan.entries, "exits": plan.exits, "hedge_target_usdt": plan.hedge_target_usdt,
+                   "blockers": blockers, "notes": [*plan.notes, *rplan.notes], "s4_pnl_usdt": s4_pnl,
+                   "pending": sorted(s for s, e in state["events"].items() if e["status"] == es.PENDING)}
+        if args.dry_run:
+            print(json.dumps({"dry_run": True, **summary, "orders": [o.__dict__ for o in rplan.orders]},
+                             indent=2, ensure_ascii=False))
+            return 0
+        run["plan_id"] = f"{es.PLAN_PREFIX}{now:%Y%m%d%H%M}"
+        acks = []
+        if rplan.orders:
+            acks = xl.execute_plan(client, rplan, scope=s4_scope, state_dir=sd, plan_id=run["plan_id"],
+                                   leverage=plan.leverage())
+        state = es.record_fills(state, plan, held=_net_held(client) if rplan.orders else held, marks=client.marks(),
+                                at=now)
+        save_event_state(sd, state)
+    except Exception as exc:  # noqa: BLE001 - every failure is alerted, never retried
+        error = f"{type(exc).__name__}: {exc}"
+        if args.dry_run:  # a look at the plan: no record, no alert, never towards the circuit breaker
+            print(f"EVENT SLEEVE DRY RUN FAILED: {error}", file=sys.stderr)
+            return 2
+        _record_s4_run(sd, {**run, "result": "FAILED", "error": error})
+        send_alert(data, args.env, "s4_failed", "S4 每日运行失败，未重试", f"{error}。下次运行在明天。")
+        limit = scope.consecutive_failure_limit if scope else None
+        if limit and _s4_failures_in_a_row(sd) >= limit:
+            (sd / es.STOP_FILE).write_text(f"{limit} S4 failures in a row, last at {now.isoformat()}", encoding="utf-8")
+            send_alert(data, args.env, "s4_disabled", "S4 已熔断",
+                       f"连续 {limit} 次失败，已写入 {es.STOP_FILE}：不再开新仓，到期平仓照常。查明原因后删除该文件即可恢复。")
+        print(f"EVENT SLEEVE FAILED: {error}", file=sys.stderr)
+        return 2
+    finally:
+        if lock is not None:
+            lock.release()
+    _record_s4_run(sd, {**run, "result": "OK", "executed": len(acks), "orders": len(rplan.orders), **summary})
+    if acks and args.env == "mainnet":
+        lines = "".join(f"\n· {n}" for n in summary["notes"])
+        send_summary(data, args.env, f"S4 事件策略：成交 {len(acks)} 笔",
+                     f"入场 {'、'.join(plan.entries) or '无'}；平仓 {'、'.join(plan.exits) or '无'}；"
+                     f"ALLUSDT 对冲目标 {plan.hedge_target_usdt:g} USDT。{lines}")
+    print(json.dumps({"plan_id": run["plan_id"], "executed": len(acks), **summary}, ensure_ascii=False))
+    return 0
+
+
+def newest_book_day(data: Path) -> date | None:
+    """Newest day in the crypto index daily bars (``None`` when the store is missing or empty)."""
+    db = data / DAILY_BARS_RELPATH
+    if not db.exists():
+        return None
+    with closing(sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)) as conn:
+        newest = conn.execute("SELECT MAX(day) FROM daily_bars").fetchone()[0]
+    return date.fromisoformat(newest) if newest else None
+
+
+def _acked_orders(sd: Path, plan_id: str, scope: xl.ExperimentalScope) -> int:
+    """Acknowledged orders of one plan in ``ledger.jsonl`` (client order ids ``<prefix>-<plan id>-<i>``)."""
+    path = sd / "ledger.jsonl"
+    if not path.exists():
+        return 0
+    prefix = f"{scope.client_order_prefix}-{plan_id[:16]}-"
+    rows = (json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+    return sum(1 for r in rows if r.get("ack") and str(r.get("client_order_id", "")).startswith(prefix))
+
+
+def record_unattended_run(sd: Path, run: dict[str, Any]) -> None:
+    sd.mkdir(parents=True, exist_ok=True)
+    with (sd / "unattended_runs.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(run, ensure_ascii=False) + "\n")
+
+
+def last_unattended_run(sd: Path) -> dict[str, Any] | None:
+    path = sd / "unattended_runs.jsonl"
+    if not path.exists():
+        return None
+    lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    return json.loads(lines[-1]) if lines else None
+
+
+def _failures_in_a_row(sd: Path) -> int:
+    path = sd / "unattended_runs.jsonl"
+    rows = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()] if path.exists() else []
+    count = 0
+    for row in reversed(rows):
+        if row.get("result") != "FAILED":
+            break
+        count += 1
+    return count
+
+
+def _read_json(path: Path) -> dict[str, Any] | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _monitor_silence(sd: Path, now: datetime, scope: xl.ExperimentalScope) -> str | None:
+    """Why the stop-loss monitor does not look alive (``None`` when it does or the scope sets no limit)."""
+    if scope.monitor_max_age_minutes is None:
+        return None
+    status = _read_json(sd / "status.json") or {}
+    try:
+        age = now - datetime.fromisoformat(str(status.get("at")))
+    except ValueError:
+        return "no monitor status"
+    limit = timedelta(minutes=scope.monitor_max_age_minutes)
+    return None if age <= limit else f"last monitor status {age} ago (limit {limit})"
+
+
+def _envelope_violations(client, plan: xl.RebalancePlan, scope: xl.ExperimentalScope) -> list[str]:
+    """Per-run caps, free margin and price sanity (HG-UNATTENDED-1105 section 4)."""
+    out = xl.run_limit_violations(plan, scope)
+    need = xl.required_margin_usdt(plan, scope) * scope.margin_buffer
+    if need > 0:
+        free = client.available_balance_usdt()
+        if free < need:
+            out.append(f"BALANCE_INSUFFICIENT: {free:.2f} USDT free < {need:.2f} USDT needed")
+    if scope.max_price_deviation is not None and plan.orders:
+        marks = client.marks()
+        closes = {s: client.prev_daily_close(s) for s in sorted({o.symbol for o in plan.orders})}
+        out += xl.price_deviations(marks, closes, scope.max_price_deviation)
+    return out
+
+
+def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
+    """Plan and execute without the owner (HG-EXEC-INFRA-1105 decision 4; mainnet: HG-UNATTENDED-1105)."""
+    sd = state_dir(data, args.env)
+    run: dict[str, Any] = {"at": now.isoformat(), "env": args.env, "plan_id": None, "executed": 0}
+    scope = None
+    lock = None
+    try:
+        scope = effective_scope(args.env, now)
+        if args.env not in UNATTENDED_ENVS and not (args.env == "mainnet" and scope.mainnet_unattended):
+            print(f"REFUSED: the scope does not allow unattended rebalancing on {args.env}", file=sys.stderr)
+            return 2
+        if (sd / "STOP").exists():
+            record_unattended_run(sd, {**run, "result": "STOPPED"})
+            print(json.dumps({"stopped": True, "executed": 0}))
+            return 3
+        if (sd / STOP_UNATTENDED).exists():
+            record_unattended_run(sd, {**run, "result": "DISABLED"})
+            print(json.dumps({"disabled": True, "executed": 0}))
+            return 3
+        lock = trade_lock(sd)
+        if lock is None:
+            raise xl.ExperimentalLiveError("TRADE_LOCK_BUSY", "another trading run held the lock for 10 minutes")
+        _, start_ms = ledger_ownership(sd)
+        own, s1_start = strategy_ownership(sd, scope)["S1"]  # S4's contracts are never part of this plan
+        if args.env == "mainnet" and scope.unattended_requires_prior_attended_rebalance and start_ms is None:
+            raise xl.ExperimentalLiveError("FIRST_MAINNET_REBALANCE_NEEDS_OWNER",
+                                           "the first mainnet plan is approved by the owner at a terminal")
+        silence = _monitor_silence(sd, now, scope)
+        if silence:
+            raise xl.ExperimentalLiveError("MONITOR_NOT_RUNNING", silence)
+        newest, needed = newest_book_day(data), now.date() - timedelta(days=1)
+        if newest is None or newest < needed:
+            raise xl.ExperimentalLiveError("BOOK_DATA_STALE", f"newest daily bar {newest}, needed {needed}")
+        client = make_client(args.env, confirm_live=args.confirm_live)
+        filters = client.filters()
+        books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd)
+        books, halted = apply_sleeve_stops(data, sd, args.env, scope, client, books)
+        targets = net_targets(books)
+        if not targets:
+            raise xl.ExperimentalLiveError("BOOK_EMPTY", "no book targets; an empty book would close every position")
+        plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=own)
+        if scope.warning_loss_usdt is not None and s1_start is not None:
+            pnl = xl.experiment_pnl(client, start_ms=s1_start, own_symbols=own)
+            if pnl <= -scope.warning_loss_usdt and any(o.purpose == "increase" for o in plan.orders):
+                plan = xl.reductions_only(plan)
+                send_alert(data, args.env, "warning_line", "亏损预警线：本次只减仓",
+                           f"累计盈亏 {pnl:.2f} USDT，达到预警线 -{scope.warning_loss_usdt:g} USDT，本次调仓只执行减仓。"
+                           f"累计亏损 {scope.cumulative_stop_usdt:g} USDT 时会全部平仓。")
+        violations = _envelope_violations(client, plan, scope)
+        if violations:
+            raise xl.ExperimentalLiveError(violations[0].split(":")[0], "; ".join(violations))
+        multi = bool(multi_sleeves(scope, args.env))
+        run["plan_id"] = save_plan(sd, plan, env=args.env, now=now, scope=scope, unattended=True,
+                                   sleeve_targets=books if multi else None, halted=halted)["plan_id"]
+        if exchange_exits_active(scope, args.env):  # no closePosition order may survive into the new book
+            old = _read_json(sd / lx.STATE_FILE) or {}
+            cancel_exchange_exits(client, set(own) | {o.symbol for o in plan.orders} | set(old.get("levels") or {}))
+        try:
+            acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
+            record_sleeves(sd, client, books, now, halted)  # the single book is attributed as S1 too
+            set_leg_exits(data, sd, args.env, scope, client, books, now, run["plan_id"])
+        finally:
+            own_after, start_after = ledger_ownership(sd)
+            save_state(sd, {"own_symbols": sorted(own_after), "start_ms": start_after, "last_plan_id": run["plan_id"]})
+    except Exception as exc:  # noqa: BLE001 - every unattended failure is alerted, never retried
+        error = f"{type(exc).__name__}: {exc}"
+        executed = _acked_orders(sd, run["plan_id"], scope) if run["plan_id"] and scope else 0
+        record_unattended_run(sd, {**run, "executed": executed, "result": "FAILED", "error": error})
+        send_alert(data, args.env, "rebalance_failed", "无人值守调仓失败或被阻断，未重试",
+                   f"{error}；本次已成交 {executed} 笔。下次运行在下周，或由你手动 plan / approve。")
+        limit = scope.consecutive_failure_limit if scope else None
+        if limit and _failures_in_a_row(sd) >= limit:
+            (sd / STOP_UNATTENDED).write_text(f"{limit} unattended failures in a row, last at {now.isoformat()}",
+                                              encoding="utf-8")
+            send_alert(data, args.env, "unattended_disabled", "无人值守调仓已熔断",
+                       f"连续 {limit} 次失败或被阻断，已写入 {STOP_UNATTENDED}，停用无人值守调仓；"
+                       "终端手动调仓仍可用。查明原因后删除该文件即可恢复。")
+        print(f"UNATTENDED REBALANCE FAILED: {error}", file=sys.stderr)
+        return 2
+    finally:
+        if lock is not None:
+            lock.release()
+    notional = sum(abs(o.notional_usdt) for o in plan.orders)
+    ladder_report(data, args.env, now)
+    record_unattended_run(sd, {**run, "executed": len(acks), "result": "OK", "orders": len(plan.orders),
+                               "notional_usdt": notional, "notes": list(plan.notes)})
+    if args.env == "mainnet":
+        notes = "".join(f"\n· {n}" for n in plan.notes)
+        send_summary(data, args.env, f"调仓完成：成交 {len(acks)} 笔",
+                     f"计划 {run['plan_id']}：{len(plan.orders)} 笔订单，成交 {len(acks)} 笔，"
+                     f"单边名义约 {notional:.2f} USDT。{notes}")
+    print(json.dumps({"plan_id": run["plan_id"], "executed": len(acks)}, ensure_ascii=False))
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("command", choices=["plan", "approve", "status", "monitor", "flatten",
+                                            "unattended-rebalance", "event-sleeve", "set-exits"])
+    parser.add_argument("plan_id", nargs="?")
+    parser.add_argument("--env", required=True, choices=["demo", "mainnet"])
+    parser.add_argument("--confirm-live", action="store_true")
+    parser.add_argument("--data-dir", default="data")
+    parser.add_argument("--dry-run", action="store_true", help="event-sleeve: print the plan, change nothing")
+    args = parser.parse_args(argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    data, now = Path(args.data_dir), utcnow()
+    if args.command == "plan":
+        return cmd_plan(args, data, now)
+    if args.command == "approve":
+        if not args.plan_id:
+            parser.error("approve needs a plan id")
+        return cmd_approve(args, data, now)
+    if args.command == "status":
+        print(json.dumps(cmd_status(args, data, now), indent=2, ensure_ascii=False))
+        return 0
+    if args.command == "monitor":
+        return cmd_monitor(args, data, now)
+    if args.command == "unattended-rebalance":
+        return cmd_unattended_rebalance(args, data, now)
+    if args.command == "event-sleeve":
+        return cmd_event_sleeve(args, data, now)
+    if args.command == "set-exits":
+        return cmd_set_exits(args, data, now)
+    client = make_client(args.env, confirm_live=args.confirm_live)
+    sd = state_dir(data, args.env)
+    print(json.dumps({"closed": flatten(client, sd, ledger_ownership(sd)[0], "manual flatten")}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

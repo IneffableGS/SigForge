@@ -19,6 +19,10 @@ recorded, and they are listed as WITHDRAWN. H-TAKER-4H: its replica on unused 20
 failed (HO-TAKER-4H, docs/research/2026-11-04-holdout-batch-2-result.md). The other units keep
 their frozen boundaries (0.025 / 3 each); withdrawing a unit never re-allocates significance.
 
+``DISCOVERED_SCRIPT`` evaluates the units the owner preregistered from the weekly discovery
+(HG-UNIVERSE-DISCOVERY-1105; ``layer7_evolution.research.discovered_unit``): each has its own lock under
+``data/research/preregistrations/``; a unit whose spec or locked code changed is listed INVALID and never recorded.
+
 Usage:
     python scripts/research/run_single_evaluations.py [--data-dir data]
 """
@@ -40,11 +44,14 @@ from sigforge.application.single_evaluation import (
     withdrawn_rows,
 )
 from sigforge.layer7_evolution.research.amended_units import AMENDMENT_ID, WITHDRAWN_UNITS
+from sigforge.layer7_evolution.research.discovered_unit import UNIT_PREFIX as DISCOVERED_UNIT_PREFIX
 
 ROOT = Path(__file__).resolve().parents[2]
 UNITS = (  # (evaluate script, lock)
     ("scripts/research/amended_units_evaluate.py", "docs/audits/2026-11-04-unit-amendment-lock.json"),
+    ("scripts/research/low_vol_forward_evaluate.py", "docs/audits/2026-11-04-h-lowvol-1w-preregistration-lock.json"),
 )
+DISCOVERED_SCRIPT = "scripts/research/discovered_units_evaluate.py"  # per-unit locks in data/research/preregistrations
 LATER_WITHDRAWALS = {"H-TAKER-4H": "UNIT-WITHDRAWAL-2026-11-04"}
 ORIGINAL_LOCKS = (  # preregistrations the amendment builds on; their files must stay unchanged
     "docs/audits/2026-10-26-h-xrev-4h-preregistration-lock.json",
@@ -90,6 +97,19 @@ def main(argv: list[str] | None = None) -> int:
         if reason:
             errors.append(f"{script}: {reason}")
         rows.extend(record_outcomes(results, out_dir, now=now, invalid_reason=reason))
+    try:
+        # the discovered evaluator speaks only for discovered units
+        discovered = [r for r in run_frozen(DISCOVERED_SCRIPT, data)
+                      if str(r.get("unit_id", "")).startswith(DISCOVERED_UNIT_PREFIX)]
+    except Exception as exc:  # noqa: BLE001 - the other units' rows are still written
+        errors.append(f"{DISCOVERED_SCRIPT}: {type(exc).__name__}: {exc}")
+        discovered = []
+    for result in discovered:
+        problems = result.pop("lock_problems", None) or []
+        reason = f"lock mismatch: {', '.join(problems)}" if problems else None
+        if reason:
+            errors.append(f"{result['unit_id']}: {reason}")
+        rows.extend(record_outcomes([result], out_dir, now=now, invalid_reason=reason))
     rows.extend(withdrawn_rows(WITHDRAWN_UNITS, amendment=AMENDMENT_ID))
     for uid, record in LATER_WITHDRAWALS.items():
         rows.extend(withdrawn_rows((uid,), amendment=record))

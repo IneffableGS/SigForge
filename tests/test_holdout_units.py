@@ -105,9 +105,11 @@ def test_weekly_rebalance_charges_cost_only_on_rebalance_days(dbs):
 
 
 def test_first_batch_windows_were_unused_until_the_batch_itself_ran():
-    # after the 2026-11-04 holdout stage the only use of HO-FUNDING-7D's window is its own record
+    # after the 2026-11-04 holdout stage the uses of HO-FUNDING-7D's window are its own record and, from
+    # 2026-11-05, the S5 machine-learning factor that read the funding of every research-universe member
     funding = next(u for u in HOLDOUT_UNITS if u.unit_id == "HO-FUNDING-7D")
-    assert [h["id"] for h in unused_check(funding, ["ADAUSDT", "XRPUSDT"])] == ["HOLDOUT-B1-HO-FUNDING-7D"]
+    assert [h["id"] for h in unused_check(funding, ["ADAUSDT", "XRPUSDT"])] == [
+        "HOLDOUT-B1-HO-FUNDING-7D", "S5-ML-GBM-1W-FUNDING"]
     # the derivative-metrics window was then used by batch 2 (HO-TAKER-4H) and nothing else
     assert {h["id"] for h in unused_check(TAKER, ["ADAUSDT", "XRPUSDT"])} == {
         "HOLDOUT-B2-HO-TAKER-4H", "HOLDOUT-B2-HO-TAKER-4H-ORDERFLOW"}

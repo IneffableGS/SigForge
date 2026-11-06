@@ -1,0 +1,55 @@
+{
+  "strategy_id": "S2-TSMOM-VT-1W",
+  "name": "趋势跟踪（时间序列动量）· 按目标波动率配仓",
+  "declared_at": "2026-11-05T16:24:42.299458+00:00",
+  "decision": "CHG-2026-11-030 (owner 2026-11-06: 按'目标波动率配仓'写一份新规格，再测一次，计入试验次数)",
+  "literature": [
+    "moskowitz-ooi-pedersen-2012",
+    "liu-tsyvinski-2021"
+  ],
+  "rule": {
+    "module": "src/sigforge/layer7_evolution/research/trend_following.py",
+    "signal": "mean of sign(4-week return) and sign(12-week return) to the Sunday close before the Monday rebalance",
+    "lookbacks_days": [
+      28,
+      84
+    ],
+    "weights": "signal / 28-day volatility of daily log returns, gross exposure normalized to 1 (net long or short allowed)",
+    "vol_days": 28,
+    "rebalance": "weekly, Monday",
+    "holding": "Sunday close before the rebalance to the next Sunday close; a symbol delisted in the week exits at its last close",
+    "cost_bps_per_side": 8.5,
+    "funding": "included as a cost: a long pays positive funding, a short receives it (funding is not a signal here)",
+    "sizing": "the whole book is scaled each Monday to target_annual_vol / (risk_multiplier x ex-ante annual volatility), at most max_gross x equity; ex-ante volatility = the larger of a 28-day sample covariance and a RiskMetrics EWMA (lambda 0.94, up to 60 days) of daily log returns (src/sigforge/layer2_factor/portfolio_risk.py); returns are per unit of equity; a week without the volatility history holds nothing",
+    "target_annual_vol": 0.25,
+    "risk_multiplier": 1.8,
+    "risk_multiplier_source": "S1 calibration: realized weekly / ex-ante volatility 1.77 over 187 weeks (CHG-2026-11-030); S2's own ratio is reported, not used",
+    "max_gross": 2.0
+  },
+  "trials": [
+    {
+      "trial": "S2VT-INDEX20",
+      "universe": "index20",
+      "contract": "data/universe/binance_index20_v1.json",
+      "start": "2023-01-02",
+      "end": "2026-10-26",
+      "excluded": [
+        "BTCUSDT"
+      ],
+      "role": "the tradable form (crypto 20 members as perpetuals; BTC excluded: its minimum order does not fit tier 1)"
+    },
+    {
+      "trial": "S2VT-U100",
+      "universe": "u100",
+      "contract": "data/universe/binance_perp_index100_v1.json",
+      "start": "2021-01-04",
+      "end": "2026-10-26",
+      "excluded": [],
+      "role": "robustness on the research universe (100 perpetuals, delisted contracts included)"
+    }
+  ],
+  "evidence_status": "exploratory only: price history is treated as fully used (docs/registries/data_usage.json PRICE-EARLY-RESEARCH)",
+  "expectation_rule": "expected weekly mean = 0.5 x the S2VT-INDEX20 mean weekly net return per unit of equity (haircut); band width from its weekly stdev",
+  "one_shot": "the evidence script refuses to run again once its report exists",
+  "supersedes_trial_of": "S2-TSMOM-1W (config/research/incubation/2026-11-05-s2-trend-following.json): same signal and per-symbol weights; only the book's size changes"
+}

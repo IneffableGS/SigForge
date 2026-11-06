@@ -1,0 +1,28 @@
+{
+  "preregistration": "H-EXITINFO-1",
+  "units": [
+    "H-EXITINFO-1-H1",
+    "H-EXITINFO-1-H2",
+    "H-EXITINFO-1-H3"
+  ],
+  "forward_start": "2026-11-07T00:00:00+00:00",
+  "forward_end": "2027-05-07T23:59:59+00:00",
+  "one_sided_alpha": 0.05,
+  "bonferroni_alpha": 0.0167,
+  "block": "weeks",
+  "signal_families": {
+    "liquidations": "2026-11-07 onward",
+    "orderflow": "2026-11-07 onward (H-OFLOW-1H used to 2026-11-04)"
+  },
+  "authorization": [
+    "owner 2026-11-06: 1、通过H-EXITINFO 研究假设的审批。"
+  ],
+  "hash_rule": "sha256 of the file bytes with CRLF normalized to LF",
+  "files": {
+    "docs/research/2026-11-06-h-exitinfo-preregistration.md": "68e3e5df31d0246521c2012439712b468f52108dc7685c0c87299ab465b8f4e6",
+    "src/sigforge/layer1_data/exit_info.py": "3373bb3626c2794b9e1f424d7f5b1ed5f88bcceab298c5ceaf1cb619ef1ed61e",
+    "scripts/ops/aggregate_exit_info.py": "debcccdc22d792933e1ef87dd1bf4d9b5d34423ad0fe0d4e1a18e68927363211"
+  },
+  "locked_at": "2026-11-06T07:18:49.026078+00:00",
+  "note": "locked before any result was computed (only source spans and row counts were checked)"
+}

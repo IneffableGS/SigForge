@@ -1,0 +1,41 @@
+{
+  "strategy_id": "S1-EXITS-SHORT",
+  "name": "S1 空头腿的周内止损与止盈（事后假设）",
+  "declared_at": "2026-11-06T03:27:16.624344+00:00",
+  "decision": "CHG-2026-11-041 (owner 2026-11-06: 应该增加仓位的止损或止盈……请你一定仔细思考、分析和设计)",
+  "origin": "post hoc: S1-EXITS (config/research/incubation/2026-11-06-s1-position-exits.json, NONE_ADOPTED) split by leg showed the long leg's stopped or profitable positions did better held to Sunday, the short leg's worse (descriptive, same data). The 2-sigma levels are set by reasoning (fewer triggers, half the extra turnover of 1 sigma), after those descriptive numbers were seen: exploratory evidence only",
+  "evidence_kind": "exploratory; each variant below is one exploration-ledger trial",
+  "book": {
+    "rule": "H-LOWVOL-1W as traded live (application/low_vol_book): the crypto 20 members of the Monday's month, BTCUSDT excluded, long the calmest 30% and short the most volatile 30% on the 28-day volatility, risk-balanced legs, gross 110 USDT constant, minimum order 5 USDT (ETHUSDT 20), rebalanced every Monday at the Sunday close by differences",
+    "equity_usdt": 120.0,
+    "gross_usdt": 110.0
+  },
+  "window": {
+    "first_monday": "2023-03-06",
+    "last_monday": "2026-10-19"
+  },
+  "prices": "Data Vision USD-M daily klines (open, high, low, close) of the perpetuals for the path and the PnL; the signal and the volatility from the crypto index daily bars, as the live trader reads them; a symbol-day without a kline uses that close for all four prices (counted)",
+  "costs": {
+    "cost_bps_per_side": 8.5,
+    "exit_slip": 0.001,
+    "funding": "data/research/universe100/derivatives.db funding settlements (0 where unknown, counted)"
+  },
+  "output": "s1-exits-short_exploratory.json",
+  "variants": [
+    {
+      "trial": "S1X-SHORT-BR2",
+      "stop_sigma": 2.0,
+      "take_sigma": 2.0,
+      "legs": "short",
+      "role": "short leg only: stop and take-profit at 2 weekly sigma"
+    },
+    {
+      "trial": "S1X-SHORT-SL2",
+      "stop_sigma": 2.0,
+      "legs": "short",
+      "role": "short leg only: stop at 2 weekly sigma"
+    }
+  ],
+  "decision_rule": "Same as S1-EXITS: adopted only if, against the baseline on the same weeks, the Sharpe after cost is at least 0.10 higher, the mean weekly net at least 90% of the baseline's, the largest drawdown not larger, and the Sharpe higher in at least two of the three equal sub-periods. Because the hypothesis is post hoc, an adopted variant goes to the demo account (tier 0) as a forward test before any mainnet use.",
+  "status": "declared before either variant was computed"
+}

@@ -32,11 +32,12 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from sigforge.api.workspace import workspace_data_dir
 from sigforge.notifications.adapters.email import SmtpSettings
 
 logger = logging.getLogger(__name__)
@@ -154,7 +155,8 @@ def _channel_status(adapter: Any | None, error: str | None = None) -> dict[str, 
 
 
 def _data_dir(request: Request) -> Path:
-    return Path(getattr(request.app.state.sf, "data_dir", "data"))
+    # the dispatcher of the scheduled jobs reads and writes the workspace, not the runtime store
+    return workspace_data_dir(request) or Path("data")
 
 
 def _response(config: dict[str, Any], *, persisted: bool, path: Path) -> dict[str, Any]:
@@ -175,6 +177,28 @@ def _response(config: dict[str, Any], *, persisted: bool, path: Path) -> dict[st
 
 def _error(status: int, message: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"success": False, "error": message})
+
+
+@router.get("/notifications/history")
+async def bridge_notifications_history(
+    request: Request,
+    limit: int = Query(300, ge=1, le=5000),
+    priority: str | None = Query(None, pattern="^P[0-3]$"),
+) -> dict[str, Any]:
+    """Every evaluated notification event, newest first (``notifications/events.jsonl``; CHG-2026-11-021).
+
+    Delivered and suppressed events alike, with the policy's priority and reason. Read-only.
+    """
+    from collections import Counter
+
+    from sigforge.notifications.dedup import notifications_dir
+    from sigforge.notifications.journal import JOURNAL_FILENAME, NotificationJournal
+
+    rows = NotificationJournal(notifications_dir(_data_dir(request)) / JOURNAL_FILENAME).read()
+    counts = dict(sorted(Counter(str(r.get("human_priority")) for r in rows).items()))
+    selected = [r for r in reversed(rows) if priority is None or r.get("human_priority") == priority]
+    return {"events": selected[:limit], "counts": counts, "total": len(rows),
+            "source": f"notifications/{JOURNAL_FILENAME}"}
 
 
 @router.get("/notifications/config")

@@ -1,0 +1,41 @@
+{
+  "strategy_id": "S1-DYNEXIT",
+  "name": "S1 仓位的动态退出（最优停止：按继续持有的期望收益决定何时平仓）",
+  "declared_at": "2026-11-06T04:47:24.459523+00:00",
+  "decision": "CHG-2026-11-043 (owner 2026-11-06: 开始；要利用一切手段、技术、算法来制定每个仓位最合理的盈利条件)",
+  "evidence_kind": "exploratory: S1's history was used before (H-LOWVOL-1W, S1-EXITS, S1-EXITS-SHORT); each trial below is one exploration-ledger trial",
+  "book_spec": "config/research/incubation/2026-11-06-s1-position-exits.json: the same book, 190 weeks, prices and costs (scripts/research/s1_position_exits.build_weeks)",
+  "rows": "every S1 position at the close of Monday..Saturday (layer7_evolution/research/dynamic_exits.position_rows): the move since entry, the best and worst excursion so far, the market (equal-weight crypto 20 members of the Monday's month) and BTC since entry, the funding received since entry and on the day, the distance from the 7-day mean close, the move of the 6 days before entry, the volatility rank in the book, the day, the weekly sigma; label: the move from that close to the Sunday close, in the position's weekly sigma",
+  "walk_forward": {
+    "first_oos": "2024-03-04",
+    "retrain_every_weeks": 13,
+    "embargo_weeks": 1,
+    "per_leg": true
+  },
+  "exit": {
+    "rule": "close at the first decision close whose estimate is below -cost / sigma_w",
+    "cost": 0.0027,
+    "cost_basis": "8.5 bps out + 10 bps slip + 8.5 bps back in on Monday"
+  },
+  "comparators": {
+    "BASE": "the weekly rebalance only",
+    "S1X-SHORT-BR2": "short leg stop and take-profit at 2 weekly sigma (the demo forward test)"
+  },
+  "trials": [
+    {
+      "trial": "S1DX-RIDGE",
+      "model": "StandardScaler + Ridge(alpha=10.0), one per leg"
+    },
+    {
+      "trial": "S1DX-GBM",
+      "model": "LightGBM regressor, one per leg: 300 trees, learning rate 0.03, max depth 3, 7 leaves, min 200 rows a leaf, subsample 0.8 (every tree), colsample 0.8, seed 0"
+    },
+    {
+      "trial": "S1DX-GBM+BR2",
+      "model": "S1DX-GBM's exits on top of the S1X-SHORT-BR2 bracket"
+    }
+  ],
+  "decision_rule": "On the out-of-sample weeks (from first_oos), against S1X-SHORT-BR2 on the same weeks: a trial replaces it in the demo forward test only if its Sharpe after cost is at least 0.10 higher, its mean weekly net at least 90% of BR2's, its largest drawdown not larger, and its Sharpe higher in at least two of the three equal thirds of those weeks; the highest Sharpe if several. Otherwise S1X-SHORT-BR2 stays the forward test and the models are reported, not used.",
+  "diagnostics": "out-of-sample rank correlation of the estimate with the label per leg; the label's mean by estimate decile; the GBM feature gains",
+  "status": "declared before any row was built or any model fitted"
+}

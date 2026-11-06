@@ -1,0 +1,209 @@
+"""Read-only bridge of the experimental trader and the account event stream (owner 2026-11-05: "增加对应的
+前端页面"; HG-EXEC-INFRA-1105 1a / 1e; EXPERIMENTAL-LIVE-2026-11-04).
+
+* ``GET /api/experimental/overview`` -- per environment (demo, mainnet): the trader's ``status.json``,
+  the ``STOP`` file, the last unattended run, the account event stream status and the account's fee
+  rates; plus the signed scope (exception id, expiry, caps).
+* ``GET /api/experimental/{env}/orders`` -- ``ledger.jsonl``, newest first, with the outcome of each
+  order (``FILLED`` / ``ERROR`` / ``SKIPPED`` / the venue status).
+* ``GET /api/experimental/{env}/runs`` -- ``unattended_runs.jsonl``, newest first.
+* ``GET /api/experimental/{env}/fills`` -- the account event journal's fills, newest first, and the
+  markout summary when ``markouts.json`` exists.
+* ``GET /api/experimental/{env}/strategies`` -- (CHG-2026-11-050) each strategy the signed scope declares for
+  the environment (tier there, start day, its virtual attribution, its ladder row), S1's exits inside the week
+  (each level, exchange-side or by the monitor, open or how it closed), the S4 events and its last run, and how
+  the routes to the venue fared over the last 24 hours of monitor runs.
+
+Reads only: no order path, no venue call, and a read never creates a file or a store. Missing data is
+``None`` / an empty list, never a default. Real-account data, so every GET needs the API key
+(``api/auth.py``).
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from typing import Any
+
+from datetime import date, datetime, timezone
+
+from fastapi import APIRouter, HTTPException, Query, Request
+
+from sigforge.api.workspace import workspace_data_dir
+from sigforge.application import experimental_live as xl
+from sigforge.application import sleeves as sl
+
+router = APIRouter(prefix="/api", tags=["frontend-bridge-experimental"])
+
+ENVIRONMENTS = ("demo", "mainnet")
+SCOPE_PATH = xl.SCOPE_PATH  # the signed scope in force (the 2026-11-04 file is the superseded record)
+_ROOT = Path(__file__).resolve().parents[3]
+_SCOPE_FIELDS = ("exception_id", "approved_by", "approved_at", "expires_at", "environments", "rule", "equity_usdt",
+                 "gross_cap_usdt", "per_symbol_cap_usdt", "symbol_leverage", "margin_type", "excluded_symbols",
+                 "cumulative_stop_usdt", "mainnet_requires_owner_approval_per_rebalance")
+_FILL_COLUMNS = ("symbol", "trade_id", "order_id", "client_order_id", "side", "position_side", "qty", "price",
+                 "commission", "commission_asset", "maker", "realized_pnl", "trade_ms", "source")
+
+
+def _data_dir(request: Request) -> Path:
+    data_dir = workspace_data_dir(request)  # where the experimental trader writes, not the runtime store
+    if data_dir is None:
+        raise HTTPException(status_code=503, detail="EXPERIMENTAL_DATA_DIR_MISSING")
+    return data_dir
+
+
+def _env(env: str) -> str:
+    if env not in ENVIRONMENTS:
+        raise HTTPException(status_code=404, detail=f"UNKNOWN_ENVIRONMENT: {env}")
+    return env
+
+
+def _json(path: Path) -> Any | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def _jsonl(path: Path) -> list[dict[str, Any]]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    rows = []
+    for line in text.splitlines():
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def _base(**payload: Any) -> dict[str, Any]:
+    return {"trading_authority": False, "source": "experimental_live / account_events (read-only)", **payload}
+
+
+def _scope() -> dict[str, Any] | None:
+    raw = _json(_ROOT / SCOPE_PATH)
+    return None if raw is None else {k: raw.get(k) for k in _SCOPE_FIELDS} | {"path": SCOPE_PATH.as_posix()}
+
+
+def _order_row(row: dict[str, Any]) -> dict[str, Any]:
+    order = row.get("order") or {}
+    ack = row.get("ack") or {}
+    if row.get("error"):
+        outcome, detail = "ERROR", row["error"]
+    elif row.get("skipped"):
+        outcome, detail = "SKIPPED", row["skipped"]
+    else:
+        outcome, detail = str(ack.get("status") or "UNKNOWN"), None
+    return {"at": row.get("at"), "client_order_id": row.get("client_order_id"), "symbol": order.get("symbol"),
+            "side": order.get("side"), "quantity": order.get("quantity"), "purpose": order.get("purpose"),
+            "notional_usdt": order.get("notional_usdt"), "reduce_only": order.get("reduce_only"),
+            "outcome": outcome, "detail": detail, "executed_qty": ack.get("executedQty"),
+            "avg_price": ack.get("avgPrice") or None, "exchange_order_id": ack.get("orderId")}
+
+
+@router.get("/experimental/overview")
+async def experimental_overview(request: Request) -> dict[str, Any]:
+    data = _data_dir(request)
+    accounts = []
+    for env in ENVIRONMENTS:
+        sd, ae = data / "experimental_live" / env, data / "account_events" / env
+        status = _json(sd / "status.json")
+        runs = _jsonl(sd / "unattended_runs.jsonl")
+        accounts.append({"env": env, "status": status, "state": _json(sd / "state.json"),
+                         "stop_file": (sd / "STOP").exists(),
+                         "last_unattended_run": runs[-1] if runs else None,
+                         "account_events": _json(ae / "status.json"),
+                         "commission_rates": _json(ae / "commission_rates.json")})
+    return _base(scope=_scope(), accounts=accounts)
+
+
+@router.get("/experimental/{env}/orders")
+async def experimental_orders(request: Request, env: str, limit: int = Query(200, ge=1, le=2000)) -> dict[str, Any]:
+    rows = _jsonl(_data_dir(request) / "experimental_live" / _env(env) / "ledger.jsonl")
+    return _base(env=env, orders=[_order_row(r) for r in reversed(rows)][:limit], total=len(rows))
+
+
+@router.get("/experimental/{env}/runs")
+async def experimental_runs(request: Request, env: str, limit: int = Query(100, ge=1, le=2000)) -> dict[str, Any]:
+    rows = _jsonl(_data_dir(request) / "experimental_live" / _env(env) / "unattended_runs.jsonl")
+    return _base(env=env, runs=list(reversed(rows))[:limit], total=len(rows))
+
+
+@router.get("/experimental/{env}/fills")
+async def experimental_fills(request: Request, env: str, limit: int = Query(200, ge=1, le=5000)) -> dict[str, Any]:
+    ae = _data_dir(request) / "account_events" / _env(env)
+    db = ae / "account_events.db"
+    fills: list[dict[str, Any]] = []
+    if db.exists():
+        with closing(sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)) as conn:
+            cur = conn.execute(f"SELECT {', '.join(_FILL_COLUMNS)} FROM fills ORDER BY trade_ms DESC LIMIT ?",
+                               (limit,))
+            fills = [dict(zip(_FILL_COLUMNS, r)) | {"maker": bool(r[10])} for r in cur]
+    markouts = _json(ae / "markouts.json")
+    return _base(env=env, fills=fills, markout_summary=(markouts or {}).get("summary"),
+                 markout_reference=(markouts or {}).get("reference"))
+
+
+ROUTE_RUNS = 288  # the last 24 hours of 5-minute monitor runs
+
+
+def _strategies(raw: dict[str, Any], env: str, sd: Path) -> list[dict[str, Any]]:
+    try:
+        specs = [s for s in sl.parse_sleeves(raw.get("sleeves")) if env in s.environments]
+    except (KeyError, TypeError, ValueError):
+        return []
+    state = _json(sd / "sleeves.json") or {}
+    ladder = {r.get("id"): r for r in ((_json(sd / "ladder_report.json") or {}).get("strategies") or [])}
+    today = datetime.now(timezone.utc).date()
+    out = []
+    for s in specs:
+        entry = state.get(s.id) or {}
+        start = (s.active_from or {}).get(env)
+        out.append({"id": s.id, "rule": s.rule, "tier": int((s.tiers or {}).get(env, s.tier)),
+                    "equity_usdt": s.equity_usdt, "stop_usdt": s.stop_usdt, "active_from": start,
+                    "active": not start or today >= date.fromisoformat(start),
+                    "virtual": None if not entry else {
+                        "cum_pnl_usdt": entry.get("cum_pnl_usdt"), "stopped": bool(entry.get("stopped")),
+                        "last_at": entry.get("last_at"),
+                        "gross_usdt": sum(abs(float(v)) for v in (entry.get("targets") or {}).values())},
+                    "ladder": ladder.get(s.id)})
+    return out
+
+
+def _exits(sd: Path) -> dict[str, Any] | None:
+    state = _json(sd / "s1_exits.json")
+    if not state:
+        return None
+    placed, done = state.get("orders") or {}, state.get("done") or {}
+    levels = [{"symbol": sym, "side": lv.get("side"), "entry": lv.get("entry"), "stop": lv.get("stop"),
+               "take": lv.get("take"), "notional_usdt": lv.get("notional"), "sigma_w": lv.get("sigma_w"),
+               "mode": "exchange" if sym in placed else "monitor",
+               "state": (done.get(sym) or {}).get("kind") or "open", "closed_mark": (done.get(sym) or {}).get("mark")}
+              for sym, lv in sorted((state.get("levels") or {}).items())]
+    return {"set_at": state.get("set_at"), "levels": levels, "orders_failed": state.get("orders_failed") or {},
+            "skipped": state.get("skipped") or []}
+
+
+def _routes(sd: Path) -> dict[str, Any]:
+    rows = _jsonl(sd / "routes.jsonl")[-ROUTE_RUNS:]
+    sums = {k: sum(int(r.get(k) or 0) for r in rows)
+            for k in ("direct_ok", "direct_fail", "fallback_ok", "fallback_fail")}
+    return {"runs": len(rows), "failed_runs": sum(1 for r in rows if r.get("result") == "failed"), **sums,
+            "last": rows[-1] if rows else None}
+
+
+@router.get("/experimental/{env}/strategies")
+async def experimental_strategies(request: Request, env: str) -> dict[str, Any]:
+    sd = _data_dir(request) / "experimental_live" / _env(env)
+    events = list(((_json(sd / "s4_events.json") or {}).get("events") or {}).values())
+    runs = _jsonl(sd / "s4_runs.jsonl")
+    return _base(env=env, strategies=_strategies(_json(_ROOT / SCOPE_PATH) or {}, env, sd), exits=_exits(sd),
+                 s4={"events": sorted(events, key=lambda e: str(e.get("entry_day")), reverse=True),
+                     "stopped": (sd / "STOP_S4").exists(), "last_run": runs[-1] if runs else None},
+                 routes=_routes(sd))

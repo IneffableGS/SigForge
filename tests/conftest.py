@@ -316,3 +316,29 @@ def binance_fake_mainnet_credentials(monkeypatch):
         monkeypatch.setenv("BINANCE_MAINNET_API_KEY", _FAKE_MAINNET_API_KEY)
     if not os.environ.get("BINANCE_MAINNET_API_SECRET"):
         monkeypatch.setenv("BINANCE_MAINNET_API_SECRET", _FAKE_MAINNET_API_SECRET)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_kronos_weights(request, monkeypatch):
+    """Tests run the Kronos fallback, as CI does without the weights (CHG-2026-11-051).
+
+    21 analyze-path tests loaded the real weights of this frozen, unqualified model in a background thread; under
+    xdist on Windows that crashed workers (access violation in torch / safetensors) or exhausted memory in two of
+    three full runs on 2026-11-06, each time blaming whatever test the worker ran next. A test that needs the
+    real loader says so with ``@pytest.mark.kronos_real``; ``tests/test_tsfm_kronos_inference.py`` keeps it too.
+    """
+    if request.node.get_closest_marker("kronos_real") or request.node.path.name == "test_tsfm_kronos_inference.py":
+        yield
+        return
+    from sigforge.layer2_forecast.models import kronos
+
+    real = kronos.KronosForecastModel._ensure_predictor
+
+    def _fallback_only(self):
+        if self._predictor is None and self._load_error is None:
+            self._load_error = "real Kronos weights are not loaded in tests"
+            return False
+        return real(self)
+
+    monkeypatch.setattr(kronos.KronosForecastModel, "_ensure_predictor", _fallback_only)
+    yield

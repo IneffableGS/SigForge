@@ -42,6 +42,7 @@ from sigforge.notifications.delivery import (
     utc_now,
 )
 from sigforge.notifications.event import NotificationEvent
+from sigforge.notifications.journal import JOURNAL_FILENAME, NotificationJournal
 from sigforge.notifications.policy import NotificationPolicy
 
 DEFAULT_CHANNEL = "feishu"
@@ -96,7 +97,9 @@ class NotificationDispatcher:
         config: DeliveryConfig | None = None,
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = utc_now,
+        journal: NotificationJournal | None = None,
     ) -> None:
+        self._journal = journal
         self._ledger = ledger
         self._dedup = dedup
         self._channels: dict[str, ChannelAdapter] = dict(channels or {})
@@ -130,8 +133,19 @@ class NotificationDispatcher:
             ledger=DeliveryLedger(base / "delivery_ledger.jsonl"),
             dedup=NotificationDedupStore(base / "dedup_state.json"),
             channels=channels,
+            journal=NotificationJournal(base / JOURNAL_FILENAME),
             **kwargs,
         )
+
+    def _record(self, event: NotificationEvent, decision, *, delivered: bool, suppressed: str | None,
+                error: str | None = None) -> None:
+        if self._journal is None:
+            return
+        try:
+            self._journal.record(event, human_priority=decision.human_priority, policy_reason=decision.reason,
+                                 delivered=delivered, suppressed=suppressed, recorded_at=self._now(), error=error)
+        except OSError:  # the journal is an audit view; it never blocks a notification
+            pass
 
     def dispatch(
         self,
@@ -154,6 +168,7 @@ class NotificationDispatcher:
                 if not decision.deliver
                 else f"dedup:{dedup_decision.reason}"
             )
+            self._record(event, decision, delivered=False, suppressed=suppressed)
             return DispatchOutcome(
                 event_id=event.event_id,
                 channel=channel,
@@ -188,6 +203,7 @@ class NotificationDispatcher:
             self._dedup.mark_notified(
                 event, human_priority=decision.human_priority, now=self._now()
             )
+        self._record(event, decision, delivered=result.delivered, suppressed=None, error=result.error)
         return DispatchOutcome(
             event_id=event.event_id,
             channel=adapter.name,
