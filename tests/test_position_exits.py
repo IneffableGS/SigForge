@@ -71,6 +71,14 @@ def test_per_position_exits_can_apply_to_one_leg_only():
         px.ExitRule("X", stop_sigma=1.0, legs="middle")
 
 
+def test_an_exit_that_comes_first_cancels_the_later_trigger_of_the_same_position():
+    days = [(100.0, 100.0, 88.0, 88.0), (88.0, 88.0, 79.0, 80.0), *[(80.0, 80.0, 80.0, 80.0)] * 5]
+    weeks = [_week("2024-01-01", {"A": 60.0}, days=days, sigma=0.1)]
+    # the 2-sigma stop (80) is touched on Tuesday; the book stop (5% of 120 = 6 USDT) at Monday's close (-7.2)
+    out = px.simulate(weeks, px.ExitRule("BOTH", stop_sigma=2.0, book_stop=0.05), equity=120.0, cost_bps=0.0, slip=0.0)
+    assert out[0]["exits"] == {"book_stop": 1} and out[0]["gross"] == pytest.approx(-7.2)
+
+
 def test_funding_is_paid_for_the_days_held():
     weeks = [_week("2024-01-01", {"A": 70.0}, funding=0.001)]
     out = px.simulate(weeks, px.ExitRule("BASE"), equity=120.0, cost_bps=0.0, slip=0.0)

@@ -102,24 +102,12 @@ def _months(d0: date, d1: date) -> list[str]:
     return out
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--spec", default=str(SPEC))
-    parser.add_argument("--data-dir", default="data")
-    parser.add_argument("--workers", type=int, default=8)
-    args = parser.parse_args(argv)
-    data, spec_path = Path(args.data_dir), Path(args.spec)
-    raw = spec_path.read_bytes()
-    spec = json.loads(raw)
-    out = data / (OUT.parent / spec["output"] if spec.get("output") else OUT)  # one report per declared spec
-    if out.exists():
-        print(f"REFUSED: {out} exists; the evidence was already produced (one shot)", file=sys.stderr)
-        return 2
-    sha = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
-    book, costs = spec["book"], spec["costs"]
+def build_weeks(data: Path, spec: dict, *, workers: int = 8) -> dict:
+    """The S1 book of every Monday of the spec's window as the live trader forms it, with the Data Vision daily
+    klines of the held perpetuals and their funding: the inputs of ``position_exits.simulate`` (also read by the
+    dynamic-exit study, CHG-2026-11-043)."""
+    book = spec["book"]
     first, last = (date.fromisoformat(spec["window"][k]) for k in ("first_monday", "last_monday"))
-    apply_data_proxy(load_sigforge_settings("config"))
-
     contract = load_index_contract(data / CONTRACT_RELPATH)
     closes: dict[str, dict[str, float]] = {}
     with closing(_ro(data / BARS)) as conn:
@@ -150,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     klines: dict[str, dict[str, tuple]] = {}
     missing_files = []
-    with ThreadPoolExecutor(args.workers) as pool:
+    with ThreadPoolExecutor(workers) as pool:
         for (sym, month), rows in pool.map(lambda j: _fetch(cache, j), jobs):
             if rows is None:
                 missing_files.append(f"{sym} {month}")
@@ -195,6 +183,32 @@ def main(argv: list[str] | None = None) -> int:
         weeks.append({"day": monday.isoformat(), "targets": w["targets"], "entry": entry, "sigma_w": sig, "days": days,
                       "funding": fund})
         prev_targets = w["targets"]
+    return {"weeks": weeks, "plan": plan, "closes": closes, "contract": contract, "klines": klines,
+            "funding": funding, "member_all": member_all, "held_any": held_any, "jobs": jobs,
+            "missing_files": missing_files, "fallback_days": fallback_days, "unknown_funding": unknown_funding}
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--spec", default=str(SPEC))
+    parser.add_argument("--data-dir", default="data")
+    parser.add_argument("--workers", type=int, default=8)
+    args = parser.parse_args(argv)
+    data, spec_path = Path(args.data_dir), Path(args.spec)
+    raw = spec_path.read_bytes()
+    spec = json.loads(raw)
+    out = data / (OUT.parent / spec["output"] if spec.get("output") else OUT)  # one report per declared spec
+    if out.exists():
+        print(f"REFUSED: {out} exists; the evidence was already produced (one shot)", file=sys.stderr)
+        return 2
+    sha = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+    book, costs = spec["book"], spec["costs"]
+    apply_data_proxy(load_sigforge_settings("config"))
+
+    built = build_weeks(data, spec, workers=args.workers)
+    weeks, held_any, jobs = built["weeks"], built["held_any"], built["jobs"]
+    missing_files, fallback_days, unknown_funding = (built["missing_files"], built["fallback_days"],
+                                                     built["unknown_funding"])
 
     equity = book["equity_usdt"]
     rules = {"BASE": px.ExitRule("BASE")}

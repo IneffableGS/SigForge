@@ -65,10 +65,11 @@ def path_exit(side: int, entry: float, sigma_w: float, days: Sequence[tuple[floa
 
 
 def simulate(weeks: Sequence[Mapping[str, Any]], rule: ExitRule, *, equity: float, cost_bps: float,
-             slip: float) -> list[dict[str, Any]]:
+             slip: float, close_exits: Mapping[str, Mapping[str, int]] | None = None) -> list[dict[str, Any]]:
     """Weekly records of the book under ``rule``. Each week: ``day``, ``targets`` (signed USDT at the Sunday close),
     ``entry`` (Sunday close of every held or target symbol), ``sigma_w``, ``days`` (seven OHLC per symbol),
-    ``funding`` (the week's summed funding rate per symbol; a long pays a positive rate)."""
+    ``funding`` (the week's summed funding rate per symbol; a long pays a positive rate). ``close_exits``: week ->
+    symbol -> the day whose close a model chose to close it at (``dynamic_exits``; an earlier trigger wins)."""
     rate = cost_bps / 1e4
     qty: dict[str, float] = {}
     last: dict[str, float] = {}
@@ -82,6 +83,7 @@ def simulate(weeks: Sequence[Mapping[str, Any]], rule: ExitRule, *, equity: floa
         exits: Counter[str] = Counter()
         exit_day: dict[str, int] = {}
         exit_price: dict[str, float] = {}
+        exit_kind: dict[str, str] = {}
         if rule.stop_sigma or rule.take_sigma:
             for s, q in qty.items():
                 if not rule.applies(1 if q > 0 else -1):
@@ -89,8 +91,17 @@ def simulate(weeks: Sequence[Mapping[str, Any]], rule: ExitRule, *, equity: floa
                 ex = path_exit(1 if q > 0 else -1, entry[s], week["sigma_w"][s], days[s],
                                stop_sigma=rule.stop_sigma, take_sigma=rule.take_sigma, slip=slip)
                 if ex:
-                    exit_day[s], exit_price[s] = ex.day, ex.price
+                    exit_day[s], exit_price[s], exit_kind[s] = ex.day, ex.price, ex.kind
                     exits[ex.kind] += 1
+        for s, t in ((close_exits or {}).get(week["day"]) or {}).items():
+            if s in qty and (s not in exit_day or exit_day[s] > t):
+                if s in exit_kind:  # the later trigger never happens: the position is already closed
+                    exits[exit_kind[s]] -= 1
+                    if not exits[exit_kind[s]]:
+                        del exits[exit_kind[s]]
+                side = 1 if qty[s] > 0 else -1
+                exit_day[s], exit_price[s], exit_kind[s] = t, days[s][t][3] * (1 - side * slip), "model"
+                exits["model"] += 1
         if rule.book_stop or rule.book_take:
             for i in range(7):
                 wtd = sum(q * ((exit_price[s] if s in exit_day and exit_day[s] <= i else days[s][i][3]) - entry[s])
@@ -100,8 +111,12 @@ def simulate(weeks: Sequence[Mapping[str, Any]], rule: ExitRule, *, equity: floa
                 if kind:
                     for s, q in qty.items():
                         if s not in exit_day or exit_day[s] > i:
+                            if s in exit_kind:  # a later trigger of this position never happens
+                                exits[exit_kind[s]] -= 1
+                                if not exits[exit_kind[s]]:
+                                    del exits[exit_kind[s]]
                             side = 1 if q > 0 else -1
-                            exit_day[s], exit_price[s] = i, days[s][i][3] * (1 - side * slip)
+                            exit_day[s], exit_price[s], exit_kind[s] = i, days[s][i][3] * (1 - side * slip), kind
                             exits[kind] += 1
                     break
         gross = funding = exit_turnover = 0.0
