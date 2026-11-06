@@ -1,0 +1,5 @@
+# False positives only, one fingerprint each (commit:file:rule:line); each is reviewed and approved by the owner.
+# research_gate.py:30 SHARPE_KEY = "sharpe_annualized_gt_1_0" is a dict key name, not a credential. The file is
+# hashed in docs/audits/2026-11-04-h-lowvol-1w-preregistration-lock.json, so it is not renamed.
+# Owner 2026-11-06: "同意加入忽略清单".
+e6bb89a4262eba73cc7d837234a227d9c3893c03:src/sigforge/layer7_evolution/research/research_gate.py:generic-api-key:30
