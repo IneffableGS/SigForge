@@ -9,9 +9,10 @@ until the next Monday. Pure functions; the trader persists the state in ``<state
 from __future__ import annotations
 
 import copy
+import math
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -90,6 +91,18 @@ def mark_done(state: Mapping[str, Any], sym: str, kind: str, mark: float, *, at:
     st = copy.deepcopy(dict(state))
     st.setdefault("done", {})[sym] = {"kind": kind, "mark": float(mark), "at": at.isoformat()}
     return st
+
+
+def weekly_sigma(closes: Mapping[str, float], day: date, *, max_lag_days: int = 3) -> float | None:
+    """28-day daily volatility x sqrt 7 at ``day``, or at up to ``max_lag_days`` earlier when the newest daily bars
+    lag (the crypto index task runs once a day; levels placed between rebalances need it)."""
+    from sigforge.application.low_vol_book import vol_28d_at
+
+    for lag in range(max_lag_days + 1):
+        vol = vol_28d_at(closes, day - timedelta(days=lag))
+        if vol:
+            return vol * math.sqrt(7)
+    return None
 
 
 def _on_tick(price: float, tick: Decimal) -> str:

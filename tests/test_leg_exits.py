@@ -35,6 +35,18 @@ def test_a_level_without_a_volatility_is_not_set():
     assert state["levels"] == {} and state["skipped"] == ["UNIUSDT"]
 
 
+def test_the_weekly_sigma_uses_the_newest_bars_up_to_three_days_back():
+    from datetime import date, timedelta
+
+    day = date(2026, 11, 6)
+    closes = {f"{(day - timedelta(days=k)).isoformat()}T00:00:00+00:00": 100.0 * (1.02 if k % 2 else 0.98)
+              for k in range(2, 40)}  # the newest bar is two days old (the crypto index task lags)
+    sig = lx.weekly_sigma(closes, day)
+    assert sig is not None and sig > 0
+    assert lx.weekly_sigma(closes, day, max_lag_days=0) is None  # without the allowance: no volatility
+    assert lx.weekly_sigma({}, day) is None
+
+
 def test_a_mark_through_a_level_is_due_once():
     state = lx.set_levels({"UNIUSDT": -20.0, "WLDUSDT": -10.0}, {"UNIUSDT": 5.0, "WLDUSDT": 1.0},
                           {"UNIUSDT": 0.1, "WLDUSDT": 0.1}, SPEC, at=AT, plan_id="p")

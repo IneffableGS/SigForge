@@ -298,9 +298,9 @@ def leg_sigmas(data: Path, now: datetime, symbols) -> dict[str, float]:
     member_of = {perp.get(m, m): m for m in members}
     out = {}
     for sym in symbols:
-        vol = vol_28d_at(closes.get(member_of.get(sym, sym), {}), now.date())
-        if vol:
-            out[sym] = vol * math.sqrt(7)
+        sig = lx.weekly_sigma(closes.get(member_of.get(sym, sym), {}), now.date())  # the bars may lag a day or two
+        if sig:
+            out[sym] = sig
     return out
 
 
