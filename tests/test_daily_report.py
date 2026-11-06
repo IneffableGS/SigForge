@@ -190,6 +190,65 @@ def test_every_unattended_rebalance_alert_reaches_the_owner_at_once(state):
     assert decision.human_priority == "P0" and decision.deliver
 
 
+def test_every_alert_state_the_trader_sends_reaches_the_owner():
+    # 2026-11-06: exit_orders_failed, scope_expired, scope_expiring, s4_stopped, s4_failed, s4_disabled and
+    # sleeve_gated were sent but not mapped, so the policy demoted them to P3 (never e-mailed)
+    import re
+    from pathlib import Path
+
+    from sigforge.notifications.daily_report import experimental_alert_event
+
+    source = (Path(__file__).resolve().parents[1] / "scripts" / "ops" / "experimental_trader.py").read_text(
+        encoding="utf-8")
+    states = set(re.findall(r'send_alert\(\s*data,\s*(?:args\.)?env,\s*"([a-z0-9_]+)"', source))
+    states |= set(re.findall(r'MONITOR_[A-Z_]*STATE\s*=\s*"([a-z0-9_]+)"', source))
+    assert {"monitor_failed", "monitor_recovered", "scope_expired", "s4_stopped"} <= states
+    for state in sorted(states):
+        event = experimental_alert_event("mainnet", state, title="t", body="b",
+                                         evidence_ref="experimental_live/mainnet/ledger.jsonl", observed_at=NOW)
+        decision = NotificationPolicy().evaluate(event)
+        assert decision.deliver and decision.human_priority in ("P0", "P2"), state
+        assert ("紧急" in event.payload["subject"]) == (decision.human_priority == "P0"), state
+
+
+def test_a_new_alert_is_not_swallowed_by_an_earlier_one(tmp_path):
+    # 2026-11-06: every alert of an environment shared one dedup key, so after the first monitor_failed
+    # e-mail (11-05) the next 85 were suppressed as "persistent_state"; the same held for a second stop
+    from datetime import timedelta
+
+    from sigforge.notifications.daily_report import experimental_alert_event
+    from sigforge.notifications.dedup import NotificationDedupStore
+
+    def alert(state, title, at, occurrence=None):
+        return experimental_alert_event("mainnet", state, title=title, body="b", evidence_ref="e", observed_at=at,
+                                        occurrence=occurrence)
+
+    first = alert("stopped", "止损触发", NOW)
+    assert alert("stopped", "止损触发", NOW + timedelta(minutes=5)).dedup_key == first.dedup_key  # same hour: once
+    assert alert("stopped", "止损触发", NOW + timedelta(days=3)).dedup_key != first.dedup_key
+    assert alert("sleeve_stopped", "策略 S1 达到停止线", NOW).dedup_key != \
+        alert("sleeve_stopped", "策略 S4 达到停止线", NOW).dedup_key
+    assert alert("monitor_failed", "t", NOW, "outage-a").dedup_key != alert("monitor_failed", "t", NOW, "outage-b").dedup_key
+    assert first.entity_id.startswith("mainnet")
+
+    store = NotificationDedupStore(tmp_path / "dedup_state.json")
+    for at in (NOW, NOW + timedelta(days=3)):
+        event = alert("stopped", "止损触发", at)
+        assert store.observe(event, human_priority="P0", deliverable=True, now=at).deliver
+        store.mark_notified(event, human_priority="P0", now=at)
+
+
+def test_every_rebalance_summary_is_sent():
+    from datetime import timedelta
+
+    from sigforge.notifications.daily_report import experimental_summary_event
+
+    week1 = experimental_summary_event("mainnet", title="调仓完成", body="b", evidence_ref="e", observed_at=NOW)
+    week2 = experimental_summary_event("mainnet", title="调仓完成", body="b", evidence_ref="e",
+                                       observed_at=NOW + timedelta(days=7))
+    assert week1.dedup_key != week2.dedup_key
+
+
 def test_a_rebalance_summary_is_sent_at_once_but_not_as_an_emergency():
     from sigforge.notifications.daily_report import experimental_summary_event
 

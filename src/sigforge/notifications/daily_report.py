@@ -12,6 +12,7 @@ item where it matters), never filled in. Action items come from the data only:
 """
 from __future__ import annotations
 
+import hashlib
 import html as _html
 import json
 from collections.abc import Mapping
@@ -24,6 +25,7 @@ from sigforge.notifications.policy import (
     DAILY_REPORT_EVENT,
     DAILY_REPORT_STATE,
     EXPERIMENTAL_LIVE_EVENT,
+    EXPERIMENTAL_LIVE_STATES,
     EXPERIMENTAL_LIVE_SUMMARY_EVENT,
     EXPERIMENTAL_LIVE_SUMMARY_STATE,
 )
@@ -342,11 +344,24 @@ def daily_report_event(date: str, *, subject: str, text: str, html: str, evidenc
                              payload={"subject": subject, "title": subject, "body": text, "html": html})
 
 
+def _occurrence(observed_at: datetime, *parts: str) -> str:
+    """Hour bucket + a short digest: the same alert repeated within the hour is one e-mail, a new one is not."""
+    digest = hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:8]
+    return f"{observed_at.astimezone(timezone.utc):%Y-%m-%dT%H}-{digest}"
+
+
 def experimental_alert_event(env: str, state: str, *, title: str, body: str, evidence_ref: str | None,
-                             observed_at: datetime) -> NotificationEvent:
-    """An immediate alert of the experimental trader (P0 with evidence; EXPERIMENTAL-LIVE-2026-11-04)."""
-    subject = f"[SigForge 紧急] 实验交易（{ENV_LABELS.get(env, env)}）{title}"
-    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_EVENT, entity="experimental_live", entity_id=env,
+                             observed_at: datetime, occurrence: str | None = None) -> NotificationEvent:
+    """An immediate alert of the experimental trader (P0 with evidence, or a P2 notice; EXPERIMENTAL-LIVE-2026-11-04).
+
+    Each occurrence has its own dedup key (``<env>#<occurrence>``, CHG-2026-11-055): every alert of an environment
+    used to share one key, so after the first ``monitor_failed`` e-mail the dedup suppressed every later one as
+    "persistent_state". ``occurrence`` defaults to the UTC hour plus a digest of state and title.
+    """
+    urgent = state in EXPERIMENTAL_LIVE_STATES
+    subject = f"[SigForge{' 紧急' if urgent else ''}] 实验交易（{ENV_LABELS.get(env, env)}）{title}"
+    key = occurrence or _occurrence(observed_at, state, title)
+    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_EVENT, entity="experimental_live", entity_id=f"{env}#{key}",
                              state=state, source="scheduled", observed_at_utc=observed_at, evidence_ref=evidence_ref,
                              payload={"subject": subject, "title": subject, "body": body})
 
@@ -355,6 +370,8 @@ def experimental_summary_event(env: str, *, title: str, body: str, evidence_ref:
                                observed_at: datetime) -> NotificationEvent:
     """A summary after an unattended rebalance (P2, sent at once; HG-UNATTENDED-1105 decision 4)."""
     subject = f"[SigForge] 实验交易（{ENV_LABELS.get(env, env)}）{title}"
-    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_SUMMARY_EVENT, entity="experimental_live", entity_id=env,
+    key = _occurrence(observed_at, EXPERIMENTAL_LIVE_SUMMARY_STATE, title)  # every rebalance its own key (CHG-2026-11-055)
+    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_SUMMARY_EVENT, entity="experimental_live",
+                             entity_id=f"{env}#{key}",
                              state=EXPERIMENTAL_LIVE_SUMMARY_STATE, source="scheduled", observed_at_utc=observed_at,
                              evidence_ref=evidence_ref, payload={"subject": subject, "title": subject, "body": body})
