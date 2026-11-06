@@ -57,6 +57,7 @@ from typing import Any
 from sigforge.application import event_risk as er
 from sigforge.application import event_sleeve as es
 from sigforge.application import experimental_live as xl
+from sigforge.application import ladder as ld
 from sigforge.application import leg_exits as lx
 from sigforge.application import sleeves as sl
 from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs, vol_28d_at
@@ -251,6 +252,7 @@ def effective_scope(env: str, now: datetime, *, allow_expired: bool = False) -> 
     """The signed scope; with several strategies the account limits are their sums (caps, stops, warning line).
     ``allow_expired``: the reduce-only paths (status, monitor) read it after it expired."""
     scope = xl.load_scope(now=now, environment=env, allow_expired=allow_expired)
+    scope = replace(scope, sleeves=tuple(sl.active(scope.sleeves, env, now)))  # the day's strategies at their tiers
     specs = multi_sleeves(scope, env)
     if not specs:
         return scope
@@ -272,6 +274,13 @@ def strategy_books(data: Path, now: datetime, scope: xl.ExperimentalScope, env: 
         return {"S1": without_event_risk(data, sd, now, book_targets(data, now, scope, min_notional))}
     books = {}
     for spec in specs:
+        if spec.needs_demo_promotion(env):
+            passed, why = demo_promoted(data, spec.id)
+            if not passed:  # held back this run; the others trade
+                books[spec.id] = {}
+                send_alert(data, env, "sleeve_gated", f"策略 {spec.id} 本次不上{env}",
+                           f"策略 {spec.id}（{spec.rule}）在模拟盘第 0 级的条件尚未满足：{why}。本次它的目标为空，其他策略照常。")
+                continue
         if spec.rule == "H-LOWVOL-1W":
             s1 = replace(scope, equity_usdt=spec.equity_usdt, gross_cap_usdt=spec.gross_cap_usdt or scope.gross_cap_usdt)
             book = book_targets(data, now, s1, min_notional)
@@ -315,7 +324,8 @@ def set_leg_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, c
     sigmas = leg_sigmas(data, now, [s for s, n in s1.items() if spec.holds(float(n))])
     state = lx.set_levels(s1, client.marks(), sigmas, spec, at=now, plan_id=plan_id)
     if spec.exchange_side(env):
-        state = place_exchange_exits(data, sd, env, scope, client, state, tag=f"x{plan_id[2:]}", now=now)
+        state = place_exchange_exits(data, sd, env, scope, client, state, tag=f"x{plan_id[2:]}", now=now,
+                                     skip=_shared_with_others(state, books))
     sd.mkdir(parents=True, exist_ok=True)
     (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
 
@@ -338,12 +348,20 @@ def _audit_exit_order(sd: Path, row: dict[str, Any]) -> None:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
+def _shared_with_others(state: dict[str, Any], books: dict[str, dict[str, float]]) -> set[str]:
+    """S1's levels on a contract another strategy also holds: a closePosition order would close its share too."""
+    return {s for s in (state.get("levels") or {})
+            if any(abs(float(b.get(s, 0.0))) > 1e-12 for sid, b in books.items() if sid != "S1")}
+
+
 def place_exchange_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client,
-                         state: dict[str, Any], *, tag: str, now: datetime) -> dict[str, Any]:
+                         state: dict[str, Any], *, tag: str, now: datetime, skip=()) -> dict[str, Any]:
     """Place both orders of every open level; a symbol where one fails is cancelled whole and left to the
-    monitor (closing at the mark), with one alert."""
+    monitor (closing at the mark), with one alert. ``skip``: contracts another strategy also holds, left to the
+    monitor (it closes S1's share only)."""
     filters = client.filters()
-    orders = lx.exit_orders(state, {s: f.tick for s, f in filters.items()}, prefix=scope.client_order_prefix, tag=tag)
+    orders = [o for o in lx.exit_orders(state, {s: f.tick for s, f in filters.items()}, prefix=scope.client_order_prefix,
+                                        tag=tag) if o["symbol"] not in set(skip)]
     placed: dict[str, dict[str, Any]] = {}
     failed: dict[str, str] = {}
     for o in orders:
@@ -364,7 +382,7 @@ def place_exchange_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalS
                 client.cancel_exit_orders(o["symbol"])
             except Exception as cancel_exc:  # noqa: BLE001
                 failed[o["symbol"]] += f"; cancel: {cancel_exc}"
-    out = {**state, "orders": placed, "orders_failed": failed}
+    out = {**state, "orders": placed, "orders_failed": failed, "monitor_only": sorted(set(skip))}
     if failed:
         send_alert(data, env, "exit_orders_failed", "交易所止损止盈单下单失败，改由监控执行",
                    "以下 S1 空头的交易所条件单没有挂上，改由 5 分钟监控在标记价穿过触发价时平仓：\n"
@@ -396,7 +414,9 @@ def cmd_set_exits(args, data: Path, now: datetime) -> int:
                          indent=2, ensure_ascii=False))
         return 0
     cancel_exchange_exits(client, set(book) | set(old.get("levels") or {}))
-    state = place_exchange_exits(data, sd, args.env, scope, client, state, tag=f"x{plan_id[2:]}", now=now)
+    others = {sid: dict(e.get("targets") or {}) for sid, e in load_sleeve_state(sd).items() if sid != "S1"}
+    state = place_exchange_exits(data, sd, args.env, scope, client, state, tag=f"x{plan_id[2:]}", now=now,
+                                 skip=_shared_with_others(state, others))
     (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
     print(json.dumps({"levels": state["levels"], "orders": state["orders"], "orders_failed": state["orders_failed"],
                       "skipped": state["skipped"]}, indent=2, ensure_ascii=False))
@@ -456,6 +476,58 @@ def run_leg_exits(data: Path, sd: Path, env: str, now: datetime, client, scope: 
                  "按空头止损 / 止盈规则（2 倍周波动）平掉 S1 的那一份：" + "；".join(closed)
                  + "。到下周一调仓前 S1 不再持有它们，其他策略的仓位不变。")
     return sorted(gone)
+
+
+def run_sleeve_stops(data: Path, sd: Path, env: str, now: datetime, client,
+                     scope: xl.ExperimentalScope) -> list[str]:
+    """Several strategies: a strategy whose provisional virtual loss reaches its own stop is zeroed at once
+    (CHG-2026-11-047): each of its contracts goes to the other strategies' share at today's mark (none: closed,
+    reduce only), it is booked and marked stopped, alerted once. The weekly rebalance keeps it zeroed."""
+    specs = multi_sleeves(scope, env)
+    if not specs:
+        return []
+    state = load_sleeve_state(sd)
+    marks = client.marks()
+    newly = sl.stopped(state, specs, marks)
+    if not newly:
+        return []
+    halted = set(newly) | sl.already_stopped(state)
+    symbols = sorted({s for sid in newly for s in ((state.get(sid) or {}).get("targets") or {}) if s in marks})
+    targets = {sym: sum(float(e["targets"][sym]) * marks[sym] / float(e["marks"][sym])
+                        for sid, e in state.items()
+                        if sid not in halted and sym in (e.get("targets") or {}) and (e.get("marks") or {}).get(sym))
+               for sym in symbols}
+    plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=set(targets))
+    if plan.orders:
+        xl.execute_plan(client, plan, scope=xl.load_scope(now=now, environment=env, allow_expired=True),
+                        state_dir=sd, plan_id=f"k{now:%Y%m%d%H%M}")
+    _save_sleeve_state(sd, sl.record_execution(state, {sid: {} for sid in newly}, marks=marks, at=now.isoformat(),
+                                               stopped=newly))
+    if "S1" in newly:
+        _cancel_after_close(client, scope, env, set((state.get("S1") or {}).get("targets") or {}))
+    for sid, pnl in newly.items():
+        spec = next(s for s in specs if s.id == sid)
+        send_alert(data, env, "sleeve_stopped", f"策略 {sid} 达到停止线，已平掉它的份额",
+                   f"策略 {sid}（{spec.rule}，第 {spec.tier} 级）虚拟累计盈亏 {pnl:.2f} USDT，达到停止线 -{spec.stop_usdt:g} USDT；"
+                   f"监控已把它在 {'、'.join(symbols)} 上的份额平掉，其他策略照常。恢复需要你确认（{sd.name}/{SLEEVES_FILE}）。")
+    return sorted(newly)
+
+
+def demo_promoted(data: Path, sid: str) -> tuple[bool, str]:
+    """Whether ``sid`` passed its demo tier 0: at least two rebalances executed and no failed demo run since its
+    first (the ladder report's tier-0 rule, read from the demo state)."""
+    sd = state_dir(data, "demo")
+    entry = load_sleeve_state(sd).get(sid) or {}
+    history = entry.get("history") or []
+    executions = len(history) + (1 if entry.get("last_at") else 0)
+    start = history[0]["at"] if history else entry.get("last_at")
+    failed = sum(1 for r in _jsonl(sd / "unattended_runs.jsonl")
+                 if r.get("result") == "FAILED" and start and str(r.get("at")) >= str(start))
+    if executions < ld.TIER0_REBALANCES:
+        return False, f"模拟盘只执行了 {executions} 次调仓（需要 {ld.TIER0_REBALANCES} 次）"
+    if failed:
+        return False, f"模拟盘自 {start} 起有 {failed} 次运行失败"
+    return True, f"模拟盘执行 {executions} 次、无失败"
 
 
 def load_sleeve_state(sd: Path) -> dict[str, Any]:
@@ -773,6 +845,8 @@ def _monitor(args, data: Path, now: datetime) -> int:
         if event_guard(data, sd, args.env, now, client, held):
             status = cmd_status(args, data, now, client=client)
         if run_leg_exits(data, sd, args.env, now, client, scope):
+            status = cmd_status(args, data, now, client=client)
+        if run_sleeve_stops(data, sd, args.env, now, client, scope):
             status = cmd_status(args, data, now, client=client)
         owners = strategy_ownership(sd, scope)
         event_stop(data, sd, args.env, now, client, scope, status, owners["S4"][0])

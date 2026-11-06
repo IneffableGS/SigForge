@@ -39,7 +39,7 @@ def _scope_strategies(now: datetime, env: str) -> tuple[list[sl.SleeveSpec], dic
     scope = xl.load_scope(now=now, environment=env, allow_expired=True)  # a report, read only
     raw = json.loads((ROOT / xl.SCOPE_PATH).read_text(encoding="utf-8"))
     by_id = {s["id"]: s for s in raw.get("sleeves") or []}
-    specs = sl.for_environment(scope.sleeves, env)
+    specs = sl.active(scope.sleeves, env, now)  # the day's strategies at their tier there (CHG-2026-11-047)
     if not specs:
         specs = [sl.SleeveSpec(id="S1", rule=scope.rule, environments=(env,), tier=1, equity_usdt=scope.equity_usdt,
                                stop_usdt=scope.cumulative_stop_usdt, gross_cap_usdt=scope.gross_cap_usdt)]

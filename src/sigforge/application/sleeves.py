@@ -14,7 +14,8 @@ Pure functions; the trader persists the state in ``<state dir>/sleeves.json``.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime
 from typing import Any
 
 
@@ -35,6 +36,14 @@ class SleeveSpec:
     event: Any = field(default=None, compare=False, hash=False)
     # exits inside the week for one leg (application/leg_exits.parse_exit_spec; CHG-2026-11-042); None = none
     exits: Any = field(default=None, compare=False, hash=False)
+    # per environment (CHG-2026-11-047): the tier there, the first day there, and whether the demo tier 0 must have
+    # passed first (2 rebalances executed, none failed)
+    tiers: Any = field(default=None, compare=False, hash=False)
+    active_from: Any = field(default=None, compare=False, hash=False)
+    requires_demo_promotable: tuple[str, ...] = ()
+
+    def needs_demo_promotion(self, env: str) -> bool:
+        return env in self.requires_demo_promotable
 
 
 def parse_sleeves(raw: Iterable[Mapping[str, Any]] | None) -> tuple[SleeveSpec, ...]:
@@ -55,12 +64,26 @@ def parse_sleeves(raw: Iterable[Mapping[str, Any]] | None) -> tuple[SleeveSpec, 
             max_gross_usdt=None if r.get("max_gross_usdt") is None else float(r["max_gross_usdt"]),
             excluded_symbols=tuple(r.get("excluded_symbols") or ()),
             event=dict(r["event"]) if r.get("event") else None,
-            exits=dict(r["exits"]) if r.get("exits") else None))
+            exits=dict(r["exits"]) if r.get("exits") else None,
+            tiers=dict(r["tiers"]) if r.get("tiers") else None,
+            active_from=dict(r["active_from"]) if r.get("active_from") else None,
+            requires_demo_promotable=tuple(r.get("requires_demo_promotable") or ())))
     return tuple(out)
 
 
 def for_environment(specs: Iterable[SleeveSpec], env: str) -> list[SleeveSpec]:
     return [s for s in specs if env in s.environments]
+
+
+def active(specs: Iterable[SleeveSpec], env: str, now: datetime) -> list[SleeveSpec]:
+    """The strategies of ``env`` on ``now``'s day, each at its tier there (one that starts later is left out)."""
+    out = []
+    for s in for_environment(specs, env):
+        start = (s.active_from or {}).get(env)
+        if start and now.date() < date.fromisoformat(start):
+            continue
+        out.append(replace(s, tier=int((s.tiers or {}).get(env, s.tier))))
+    return out
 
 
 def combine(books: Mapping[str, Mapping[str, float]]) -> dict[str, float]:

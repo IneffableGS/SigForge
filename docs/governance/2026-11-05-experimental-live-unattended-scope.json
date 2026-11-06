@@ -101,6 +101,17 @@
         ],
         "forward_test": "demo only, at least 4 weeks; the monitor closes S1's share at the mark; mainnet only after the owner's confirmation, with exchange-side orders"
       }
+    },
+    {
+      "at": "2026-11-06",
+      "decision": "CHG-2026-11-047",
+      "owner_words": "1、同意 S2-VT 11-16 上主网。",
+      "change": "S2 (S2-TSMOM-VT-1W) on mainnet at tier 1 from the 2026-11-16 rebalance, on the shared account (no transfer), only once its demo tier 0 passed (two rebalances executed, none failed; checked by the trader at every mainnet rebalance, else S2 holds nothing that week and an alert says why); demo stays tier 0. Its own stop 30 USDT, 25% annual volatility target with risk multiplier 1.3, gross at most 240. Margin (FACT, the demo targets of 2026-11-05): S1 89.6 and S2 40.0 USDT gross net to 129.6, about 43 USDT of margin at 3x. The stops of S1, S2 and S4 sum to 90 USDT on a 134.86 USDT wallet. S1's exchange-side exits skip a contract S2 also holds (closePosition would close S2's share): the monitor closes S1's share there.",
+      "previous": {
+        "environments": [
+          "demo"
+        ]
+      }
     }
   ],
   "sleeves": [
@@ -139,7 +150,8 @@
       "id": "S2",
       "rule": "S2-TSMOM-VT-1W",
       "environments": [
-        "demo"
+        "demo",
+        "mainnet"
       ],
       "tier": 0,
       "equity_usdt": 120.0,
@@ -155,6 +167,18 @@
         "weekly_return": 0.000808,
         "weekly_std": 0.0255,
         "source": "data/research/incubation/s2-tsmom-vt-1w_evidence.json expectation (halved S2VT-INDEX20 mean, its stdev), exploratory"
+      },
+      "tiers": {
+        "mainnet": 1
+      },
+      "active_from": {
+        "mainnet": "2026-11-16"
+      },
+      "requires_demo_promotable": [
+        "mainnet"
+      ],
+      "funding": {
+        "mainnet": "shared account with S1 and S4, no transfer (the owner accepted the proposal as offered)"
       }
     },
     {

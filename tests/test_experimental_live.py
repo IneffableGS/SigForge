@@ -1157,6 +1157,109 @@ def test_closing_by_the_monitor_also_cancels_the_exit_orders(tmp_path, monkeypat
     assert {"UNIUSDT", "SOLUSDT"} <= set(venue.deletes) and venue.algo == []
 
 
+MONDAY_16 = datetime(2026, 11, 16, 0, 50, tzinfo=timezone.utc)
+
+
+def _with_s2_on_mainnet(cli, monkeypatch, s1_targets, s2_targets, *, exits=False):
+    from sigforge.application import sleeves as sl
+
+    real = xl.load_scope
+    s1 = {"id": "S1", "rule": "H-LOWVOL-1W", "environments": ["demo", "mainnet"], "tier": 1, "equity_usdt": 120.0,
+          "gross_cap_usdt": 110.0, "stop_usdt": 30.0}
+    if exits:
+        s1["exits"] = {"environments": ["demo", "mainnet"], "exchange_environments": ["mainnet"], "legs": "short",
+                       "stop_sigma": 2.0, "take_sigma": 2.0}
+    raw = [s1, {"id": "S2", "rule": "S2-TSMOM-VT-1W", "environments": ["demo", "mainnet"], "tier": 0,
+                "tiers": {"mainnet": 1}, "active_from": {"mainnet": "2026-11-16"},
+                "requires_demo_promotable": ["mainnet"], "equity_usdt": 120.0, "target_annual_vol": 0.25,
+                "risk_multiplier": 1.3, "max_gross_usdt": 240.0, "stop_usdt": 30.0}]
+    monkeypatch.setattr(cli.xl, "load_scope", lambda **kw: xl.ExperimentalScope(
+        **{**real(**kw).__dict__, "sleeves": sl.parse_sleeves(raw)}))
+    monkeypatch.setattr(cli, "book_targets", lambda data, now, scope, min_notional: dict(s1_targets))
+    monkeypatch.setattr(cli, "trend_targets", lambda data, now, spec, min_notional: dict(s2_targets))
+    monkeypatch.setattr(cli, "leg_sigmas", lambda data, now, symbols: {s: 0.1 for s in symbols})
+
+
+def _demo_s2(data: Path, *, executions: int, failed: bool = False) -> None:
+    sd = data / "experimental_live" / "demo"
+    sd.mkdir(parents=True, exist_ok=True)
+    days = ["2026-11-05T17:01:05+00:00", "2026-11-09T00:45:00+00:00", "2026-11-16T00:45:00+00:00"][:executions]
+    hist = [{"at": d, "pnl_usdt": 0.1, "cum_pnl_usdt": 0.1, "gross_usdt": 40.0} for d in days[1:]]
+    (sd / "sleeves.json").write_text(json.dumps({"S2": {"history": hist, "last_at": days[-1], "targets": {},
+                                                        "marks": {}, "cum_pnl_usdt": 0.1, "stopped": False}}),
+                                     encoding="utf-8")
+    runs = [{"at": d, "result": "OK"} for d in days] + ([{"at": days[-1], "result": "FAILED"}] if failed else [])
+    (sd / "unattended_runs.jsonl").write_text("".join(json.dumps(r) + "\n" for r in runs), encoding="utf-8")
+
+
+def _mainnet_on(tmp_path, monkeypatch, now, *, alerts_sink=None):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=(now - timedelta(days=1)).date(),
+                                    env="mainnet", now=now)
+    _own(data, "ETHUSDT", env="mainnet")
+    return cli, data, alerts, venue
+
+
+def test_s2_trend_joins_mainnet_only_from_11_16(tmp_path, monkeypatch):
+    cli, data, alerts, venue = _mainnet_on(tmp_path, monkeypatch, NOW)  # Monday 11-09
+    _with_s2_on_mainnet(cli, monkeypatch, {"SOLUSDT": 40.0}, {"UNIUSDT": 10.0})
+    _demo_s2(data, executions=2)
+    assert _run_mainnet(cli, data) == 0
+    assert {q["symbol"] for q in _orders(venue)} == {"SOLUSDT"}  # S2 not yet on mainnet
+    [plan] = (data / "experimental_live" / "mainnet" / "plans").glob("*.json")
+    assert "sleeve_targets" not in json.loads(plan.read_text(encoding="utf-8"))
+
+
+def test_from_11_16_s2_trades_on_mainnet_at_tier_one_once_its_demo_tier_passed(tmp_path, monkeypatch):
+    cli, data, alerts, venue = _mainnet_on(tmp_path, monkeypatch, MONDAY_16)
+    _with_s2_on_mainnet(cli, monkeypatch, {"SOLUSDT": 40.0}, {"UNIUSDT": 10.0})
+    _demo_s2(data, executions=2)
+    assert _run_mainnet(cli, data) == 0
+    assert {q["symbol"] for q in _orders(venue)} == {"SOLUSDT", "UNIUSDT"} and alerts == []
+    [plan] = (data / "experimental_live" / "mainnet" / "plans").glob("*.json")
+    assert json.loads(plan.read_text(encoding="utf-8"))["sleeve_targets"]["S2"] == {"UNIUSDT": 10.0}
+
+
+def test_s2_stays_off_mainnet_while_its_demo_tier_has_not_passed(tmp_path, monkeypatch):
+    cli, data, alerts, venue = _mainnet_on(tmp_path, monkeypatch, MONDAY_16)
+    _with_s2_on_mainnet(cli, monkeypatch, {"SOLUSDT": 40.0}, {"UNIUSDT": 10.0})
+    _demo_s2(data, executions=2, failed=True)  # a demo run failed: tier 0 not passed
+    assert _run_mainnet(cli, data) == 0
+    assert {q["symbol"] for q in _orders(venue)} == {"SOLUSDT"} and ("mainnet", "sleeve_gated") in alerts
+
+
+def test_exchange_side_exits_skip_a_short_another_strategy_also_holds(tmp_path, monkeypatch):
+    # closePosition would close S2's share too: such a short is left to the monitor (S1's share only)
+    cli, data, alerts, venue = _mainnet_on(tmp_path, monkeypatch, MONDAY_16)
+    _with_s2_on_mainnet(cli, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0, "WLDUSDT": -10.0}, {"UNIUSDT": 10.0},
+                        exits=True)
+    _demo_s2(data, executions=2)
+    assert _run_mainnet(cli, data) == 0
+    assert {a["symbol"] for a in venue.algo} == {"WLDUSDT"}
+    state = json.loads((data / "experimental_live" / "mainnet" / "s1_exits.json").read_text(encoding="utf-8"))
+    assert state["monitor_only"] == ["UNIUSDT"] and set(state["levels"]) == {"UNIUSDT", "WLDUSDT"} and alerts == []
+
+
+def test_the_monitor_stops_one_strategy_at_its_own_stop_between_rebalances(tmp_path, monkeypatch):
+    # with several strategies each stop is watched every few minutes too, not only at the Monday rebalance
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8))
+    _with_sleeves(cli, monkeypatch, {"ETHUSDT": 30.0, "UNIUSDT": -10.0}, {"UNIUSDT": 100.0})
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    venue.posts.clear()
+    venue.marks["UNIUSDT"] = 3.4  # S2: 100 x (3.4 / 5 - 1) = -32 USDT; S1's short gains 3.2
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(data)]) == 0
+    assert ("demo", "sleeve_stopped") in alerts
+    # the net target of UNIUSDT becomes S1's share alone: -10 x 3.4 / 5 = -6.8 USDT = -2 UNI
+    assert venue.pos["UNIUSDT"][0] == pytest.approx(-2.0) and {q["symbol"] for q in _orders(venue)} == {"UNIUSDT"}
+    state = json.loads((data / "experimental_live" / "demo" / "sleeves.json").read_text(encoding="utf-8"))
+    assert state["S2"]["stopped"] is True and state["S2"]["targets"] == {} and state["S1"]["stopped"] is False
+    venue.posts.clear()
+    alerts.clear()
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(data)]) == 0
+    assert _orders(venue) == [] and alerts == []  # once
+
+
 def test_an_environment_with_one_strategy_keeps_the_single_book(tmp_path, monkeypatch):
     venue = FakeVenue()
     cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
@@ -1185,7 +1288,11 @@ def test_the_signed_scope_declares_s1_everywhere_s2_on_demo_and_s4_on_mainnet():
 
     raw = json.loads((ROOT / "docs/governance/2026-11-05-experimental-live-unattended-scope.json").read_text(encoding="utf-8"))
     specs = sl.parse_sleeves(raw["sleeves"])
-    assert [s.id for s in sl.for_environment(specs, "mainnet")] == ["S1", "S4"]
+    assert [s.id for s in sl.for_environment(specs, "mainnet")] == ["S1", "S2", "S4"]
+    # owner 2026-11-06 "同意 S2-VT 11-16 上主网" (CHG-2026-11-047): tier 1 there from 11-16, after its demo tier
+    assert [s.id for s in sl.active(specs, "mainnet", datetime(2026, 11, 15, tzinfo=timezone.utc))] == ["S1", "S4"]
+    s2_main = {s.id: s for s in sl.active(specs, "mainnet", datetime(2026, 11, 16, 1, tzinfo=timezone.utc))}["S2"]
+    assert s2_main.tier == 1 and s2_main.needs_demo_promotion("mainnet")
     s4 = next(s for s in specs if s.id == "S4")
     ev = es.parse_event_spec(s4.event)
     assert (s4.rule, s4.tier, s4.equity_usdt, s4.stop_usdt) == ("S4-NEWPERP-FADE", 1, 120.0, 30.0)

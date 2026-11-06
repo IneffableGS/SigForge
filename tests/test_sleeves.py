@@ -28,6 +28,21 @@ def test_sleeves_are_read_from_the_scope_per_environment():
         sl.parse_sleeves([RAW[0], RAW[0]])  # ids are unique
 
 
+def test_a_strategy_can_join_an_environment_on_a_day_at_its_own_tier():
+    # owner 2026-11-06 "同意 S2-VT 11-16 上主网" (CHG-2026-11-047): demo tier 0, mainnet tier 1 from 11-16
+    from datetime import datetime, timezone
+
+    raw = [RAW[0], {**RAW[1], "environments": ["demo", "mainnet"], "tiers": {"mainnet": 1},
+                    "active_from": {"mainnet": "2026-11-16"}, "requires_demo_promotable": ["mainnet"]}]
+    specs = sl.parse_sleeves(raw)
+    before, on = datetime(2026, 11, 15, 23, tzinfo=timezone.utc), datetime(2026, 11, 16, 0, 45, tzinfo=timezone.utc)
+    assert [s.id for s in sl.active(specs, "mainnet", before)] == ["S1"]
+    s2 = {s.id: s for s in sl.active(specs, "mainnet", on)}["S2"]
+    assert s2.tier == 1 and s2.needs_demo_promotion("mainnet")
+    demo = {s.id: s for s in sl.active(specs, "demo", before)}["S2"]
+    assert demo.tier == 0 and not demo.needs_demo_promotion("demo")
+
+
 def test_orders_go_on_the_net_target():
     net = sl.combine({"S1": {"ETHUSDT": 30.0, "UNIUSDT": -10.0}, "S2": {"ETHUSDT": -12.0, "SOLUSDT": 20.0}})
     assert net == {"ETHUSDT": pytest.approx(18.0), "UNIUSDT": -10.0, "SOLUSDT": 20.0}
