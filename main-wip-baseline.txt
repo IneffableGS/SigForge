@@ -1,0 +1,207 @@
+ M AGENTS.md
+ M config/research/requirements.jsonl
+ M docs/audits/2026-09-06-bbo-cd-discovery-start/discovery-ledger.json
+ M docs/governance/2026-09-19-dec-certauth-section-10-evidence-package-canonical-binding-spec.md
+ M docs/governance/2026-09-research-unit-admission-contract-v1.md
+ M docs/governance/2026-09-research-unit-artifact-schema-v1.md
+ M docs/governance/CHANGE-LEDGER.md
+ M docs/ops/native-soak-incident-log.md
+ M docs/system-reconstruction/12-vs02c/VS-02C-claim-plane-qualification.md
+ M src/sigforge/api/app.py
+ M src/sigforge/application/canonical_research_entry.py
+ M src/sigforge/application/economic_evaluation_boundary.py
+ M src/sigforge/application/hg13_research_run_builder.py
+ M src/sigforge/application/l1_eligibility.py
+ M src/sigforge/application/production_strategy_decision.py
+ M src/sigforge/application/production_strategy_registry.py
+ M src/sigforge/application/research_unit_resolver.py
+ M src/sigforge/application/statistical_contract.py
+ M src/sigforge/application/strategy_engine/authority.py
+ M src/sigforge/application/trade_service.py
+M  src/sigforge/cli/admin.py
+M  src/sigforge/cli/admin_alpha_commands.py
+ M src/sigforge/cli/alpha.py
+ M src/sigforge/contracts/l1_dataset_truth.py
+ M src/sigforge/contracts/l1_research_requirement.py
+ M src/sigforge/contracts/research_run.py
+ M src/sigforge/layer1_data/sources/ohlcv.py
+ M src/sigforge/layer5_execution/exchange/base.py
+ M src/sigforge/layer5_execution/exchange/binance.py
+ M src/sigforge/layer5_execution/exchange/fake.py
+ M src/sigforge/layer7_evolution/alpha/canonical.py
+ M src/sigforge/layer7_evolution/alpha/draft.py
+D  src/sigforge/layer7_evolution/alpha/evidence_provider.py
+ M src/sigforge/layer7_evolution/alpha/hypothesis_registry.py
+ M src/sigforge/layer7_evolution/alpha/regime_label.py
+ M src/sigforge/layer7_evolution/alpha/spec.py
+ M src/sigforge/layer7_evolution/research/evaluator.py
+ M tests/governance/test_pre_discovery_amendment.py
+D  tests/test_alpha_evidence_provider.py
+ M tests/test_api.py
+ M tests/test_c06_strategy_decision_to_trade_intent.py
+ M tests/test_evidence_binding.py
+ M tests/test_m07_trade_intent_closure.py
+ M tests/test_m24_evaluation_evolution_research_intent.py
+ M tests/test_production_strategy_decision.py
+ M tests/test_production_strategy_registry.py
+?? .codex/
+?? .vscode/
+?? artifacts/
+?? config/research/requirements-h03-sol-1h-v3.jsonl
+?? config/research/requirements-h03-v2.jsonl
+?? data_runs/
+?? docs/adr/0517-qualification-consumption-semantic-boundary.md
+?? docs/audits/2026-09-25-hg1-fresh-preview-blocker.md
+?? docs/audits/2026-09-25-hg1-real-measurement.md
+?? docs/audits/2026-09-26-measurement-plane-commit-boundary.md
+?? docs/audits/2026-09-26-production-human-decision-pack-v1.md
+?? docs/audits/2026-09-26-research-to-production-engineering-convergence.md
+?? docs/audits/2026-09-26-strategy-driven-live-trading-human-gate.md
+?? docs/audits/2026-09-26-strategy-driven-production-human-gate.md
+?? docs/governance/2026-09-26-measurement-to-candidate-boundary-decision-package.md
+?? docs/governance/2026-09-27-hg-l2-13-no-replay-attestation-decision.md
+?? docs/governance/2026-09-27-mom-1-ic-falsifiability-design-decision.md
+?? docs/governance/2026-09-27-mom-1-ic-falsifiability-design.json
+?? docs/governance/2026-09-28-hg-c1-1-cost-assumption-carrier-decision.md
+?? docs/governance/2026-09-28-hg-d-1-confidence-canonical-ownership-decision.md
+?? docs/governance/2026-09-28-stop-7-economic-semantics-decision.md
+?? docs/governance/2026-09-29-h03-v1-contract-freeze.md
+?? docs/governance/2026-10-01-vs02h-qualification-semantic-boundary-decision.md
+?? docs/governance/2026-10-01-vs02i-criterion-wiring-policy-decision.md
+?? docs/governance/2026-10-01-vs02l-implementation-authorization-decision.md
+?? docs/governance/h03/
+?? docs/planning/
+?? docs/research/BM-EDGE-FUTURES-ROUNDTRIP-1/declarations/hg1-solusdt-roundtrip-7.json
+?? docs/research/H03-SOL-1H-V1/
+?? docs/research/rcs-15a/docs_corpus.json
+?? docs/superpowers/analysis/
+?? docs/system-knowledge/ADMISSION-VERDICT-SHAPE-HUMAN-GATE.md
+?? docs/system-knowledge/KNOWLEDGE-GOVERNANCE.md
+?? docs/system-reconstruction/00-index/
+?? docs/system-reconstruction/00-project-master/
+?? docs/system-reconstruction/01-system/
+?? docs/system-reconstruction/02-architecture/
+?? docs/system-reconstruction/04-data-flow/
+?? docs/system-reconstruction/05-runtime/
+?? docs/system-reconstruction/06-governance/
+?? docs/system-reconstruction/07-current-state/
+?? docs/system-reconstruction/08-gaps/
+?? docs/system-reconstruction/09-roadmap/
+?? docs/system-reconstruction/10-evidence/
+?? docs/system-reconstruction/11-vs02a/
+?? docs/system-reconstruction/11-vs02b/
+?? docs/system-reconstruction/12-vs02e/
+?? docs/system-reconstruction/12-vs02f/
+?? docs/system-reconstruction/12-vs02g/
+?? docs/system-reconstruction/12-vs02h/
+?? docs/system-reconstruction/12-vs02i/VS-02J-implementation-impact-audit.md
+?? docs/system-reconstruction/12-vs02i/VS-02K-implementation-authorization-package.md
+?? docs/system-reconstruction/12-vs02i/VS-02M-implementation-design-plan.md
+?? docs/system-reconstruction/12-vs02i/VS-02N-stage0-regression-baseline.md
+?? docs/system-reconstruction/12-vs02i/VS-02O-phase1-readiness-check.md
+?? docs/system-reconstruction/12-vs02i/VS-02P-post-implementation-semantic-audit.md
+?? docs/system-reconstruction/12-vs02i/VS-02Q-replication-reality-audit.md
+?? docs/system-reconstruction/12-vs02i/VS-02R-replication-data-scope-decision-gate.md
+?? docs/system-reconstruction/12-vs02i/VS-02S-replication-data-scope-approval.md
+?? docs/system-reconstruction/12-vs02i/VS-02T1-replication-window-decision.md
+?? docs/system-reconstruction/12-vs02i/VS-02T2-replication-implementation-authorization.md
+?? docs/system-reconstruction/12-vs02i/VS-02U-PREFLIGHT-AUDIT.md
+?? docs/system-reconstruction/12-vs02i/VS-02U-session-handoff.md
+?? docs/system-reconstruction/13-a2-directional-claim/A2-DIRECTIONAL-CLAIM-EVALUATION-CONTRACT-DRAFT.md
+?? docs/system-reconstruction/13-a2-directional-claim/A2-DIRECTIONAL-CLAIM-Q1-Q8-CALIBRATION.md
+?? docs/system-reconstruction/13-a2-directional-claim/A2-FINAL-HUMAN-DECISION-SHEET.md
+?? docs/system-reconstruction/13-a2-directional-claim/A2-P1-P7-PIN-RESOLUTION-AUDIT.md
+?? docs/system-reconstruction/15-post-a2-mainline/
+?? docs/system-reconstruction/16-post-a2-human-decision/
+?? docs/system-reconstruction/16-research-qualification-boundary/
+?? docs/system-reconstruction/17-22bps-ci-audit/
+?? docs/system-reconstruction/17-research-qualification-governance/
+?? docs/system-reconstruction/18-22bps-statistical-decision/22BPS-STATISTICAL-CONTRACT-DECISION.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/22BPS-STATISTICAL-DECISION-AUDIT.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-DATASET-REPRODUCIBILITY-HUMAN-DECISION.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-H1-H5-TECHNICAL-RECOMMENDATION.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-HD2-HD7-CANDIDATE-LEGALITY.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-HD2-HD7-DECISION-SUPPORT.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-HORIZON-CANDIDATE-RANGE-ANALYSIS.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-HORIZON-FAMILY-DECISION-ANALYSIS.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-HUMAN-STATISTICAL-DESIGN-DECISION-SURFACE.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-REAL-MEASUREMENT-LOCKED-INFERENCE.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-SIGNAL-SEMANTICS-OBSERVATION-AUDIT.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-STATISTICAL-CONTRACT-DRAFT.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-STATISTICAL-DESIGN-PREPARATION.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/H03-STATISTICAL-INFERENCE-IMPLEMENTATION.md
+?? docs/system-reconstruction/18-22bps-statistical-decision/audit-coverage-simulation.json
+?? docs/system-reconstruction/18-22bps-statistical-decision/audit-h03-h9-dependency-map.json
+?? docs/system-reconstruction/18-22bps-statistical-decision/audit-h03-horizon-analysis.json
+?? docs/system-reconstruction/18-22bps-statistical-decision/audit-h03-horizon-structure.json
+?? docs/system-reconstruction/18-22bps-statistical-decision/audit-h03-methods.json
+?? docs/system-reconstruction/18-22bps-statistical-decision/audit-h03-signal-semantics.json
+?? docs/system-reconstruction/18-directional-return-claim-governance/
+?? docs/system-reconstruction/19-h03-closed-candle-admission/
+?? docs/system-reconstruction/19-human-decision-package/
+?? docs/system-reconstruction/20-h03-closed-candle-acquisition/
+?? docs/system-reconstruction/21-h03-real-measurement-locked-inference/
+?? docs/system-reconstruction/22-git-governance-sync-audit/
+?? scripts/research_calibration/
+?? src/sigforge/application/authorized_trade_intent.py
+?? src/sigforge/application/canonical_confidence.py
+?? src/sigforge/application/canonical_expected_economics.py
+?? src/sigforge/application/canonical_submission.py
+?? src/sigforge/application/closed_candle_acquisition.py
+?? src/sigforge/application/economic_feedback_store.py
+?? src/sigforge/application/h03_event_claim.py
+?? src/sigforge/application/h03_measurement_pipeline.py
+?? src/sigforge/application/h03_research_market_profile.py
+?? src/sigforge/application/h03_statistical_inference.py
+?? src/sigforge/application/production_authority_gate.py
+?? src/sigforge/application/readiness/assembler.py
+?? src/sigforge/application/readiness/producers.py
+?? src/sigforge/application/research_market.py
+?? src/sigforge/application/research_unit_binding.py
+?? src/sigforge/application/strategy_decision_coordinator.py
+?? src/sigforge/contracts/economic_feedback.py
+?? tests/test_closed_candle_and_pooled_slice.py
+?? tests/test_coordinator_idempotency.py
+?? tests/test_economic_feedback_store.py
+?? tests/test_evidence_qual_slice.py
+?? tests/test_h03_closed_candle_acquisition.py
+?? tests/test_h03_dataset_reproducibility.py
+?? tests/test_h03_event_independence_slice.py
+?? tests/test_h03_market_profile_slice.py
+?? tests/test_h03_real_measurement_locked_inference.py
+?? tests/test_h03_statistical_inference.py
+?? tests/test_h03v1b_manifest_binding.py
+?? tests/test_hd07_regime_integration.py
+?? tests/test_l2_binding_e2e.py
+?? tests/test_l2_canonical_entry.py
+?? tests/test_l2_reference_immutability.py
+?? tests/test_l2_research_unit_binding.py
+?? tests/test_m05_certification_issuance.py
+?? tests/test_m06_authority_enforcement.py
+?? tests/test_m06_canonical_closure.py
+?? tests/test_m06_evidence_lineage_gate.py
+?? tests/test_m08_policy_risk_hitl_oms_closure.py
+?? tests/test_mom1_falsifiability_contract.py
+?? tests/test_paper_persisted_id_convergence.py
+?? tests/test_pit_momentum_regime.py
+?? tests/test_real_context_integration.py
+?? tests/test_req_eval_qual_wiring_slice.py
+?? tests/test_research_governance_gates_slice.py
+?? tests/test_research_market_data_path.py
+?? tests/test_result_evidence_seam_slice.py
+?? tests/test_small_live_readiness_assembler.py
+?? tests/test_small_live_readiness_producers.py
+?? tests/test_strategy_decision_context_integration.py
+?? tests/test_strategy_decision_coordinator.py
+?? tests/test_strategy_decision_coordinator_integration.py
+?? tests/test_strategy_decision_economics_consistency.py
+?? tests/test_vs01_canonical_producer.py
+?? tests/test_vs01b_d7_to_intent.py
+?? tests/test_vs01c_spine_to_oms.py
+?? tests/test_vs01d_demo_boundary.py
+?? tests/test_vs02c_h03_claim_qualification.py
+ src/sigforge/cli/admin.py                          |  24 --
+ src/sigforge/cli/admin_alpha_commands.py           |  98 +------
+ .../layer7_evolution/alpha/evidence_provider.py    | 228 ---------------
+ tests/test_alpha_evidence_provider.py              | 322 ---------------------
+ 4 files changed, 1 insertion(+), 671 deletions(-)
