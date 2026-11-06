@@ -855,7 +855,8 @@ def test_the_signed_scope_declares_s1_everywhere_s2_on_demo_and_s4_on_mainnet():
     assert (s4.rule, s4.tier, s4.equity_usdt, s4.stop_usdt) == ("S4-NEWPERP-FADE", 1, 120.0, 30.0)
     assert (ev.notional_usdt, ev.max_concurrent, ev.short_leverage, ev.hedge_symbol, ev.hedge_leverage) == (
         10.0, 6, 2, "ALLUSDT", 2)
-    assert not ev.can_enter  # until the owner confirms the transfer of S4's equity
+    # owner 2026-11-06 "1、选乙，不转账。" (the shared account; CHG-2026-11-039)
+    assert ev.can_enter and ev.active_from == date(2026, 11, 7) and ev.min_wallet_usdt == 100.0
     demo = {s.id: s for s in sl.for_environment(specs, "demo")}
     assert (demo["S1"].tier, demo["S1"].gross_cap_usdt, demo["S1"].stop_usdt) == (1, 110.0, 30.0)
     assert (demo["S2"].tier, demo["S2"].rule, demo["S2"].target_annual_vol, demo["S2"].risk_multiplier) == (

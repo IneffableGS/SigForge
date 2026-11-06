@@ -72,6 +72,17 @@
           "S2"
         ]
       }
+    },
+    {
+      "at": "2026-11-06",
+      "decision": "CHG-2026-11-039",
+      "owner_words": "1、选乙，不转账。",
+      "change": "S4 activated on the shared account (option 乙 of the funding question): no transfer, the wallet check of new entries 200 -> 100 USDT (below it S1 has lost about 35 USDT), active_from 2026-11-07. The absolute worst case is unchanged (each strategy's stop 30 USDT); a full S4 book can leave too little free margin for an S1 increase, which is then refused and alerted, never mis-traded.",
+      "previous": {
+        "min_wallet_usdt": 200.0,
+        "active_from": null,
+        "funded": null
+      }
     }
   ],
   "sleeves": [
@@ -132,10 +143,15 @@
         "hedge_symbol": "ALLUSDT",
         "hedge_leverage": 2,
         "entry_late_days": 1,
-        "min_wallet_usdt": 200.0,
+        "min_wallet_usdt": 100.0,
         "warning_loss_usdt": 20.0,
-        "active_from": null,
-        "funded": null
+        "active_from": "2026-11-07",
+        "funded": {
+          "at": "2026-11-06",
+          "owner_words": "1、选乙，不转账。",
+          "basis": "option 乙 of 2026-11-06: no transfer, S4 shares the mainnet account with S1 (futures wallet 134.86 USDT, 60.16 free, at the confirmation)",
+          "wallet_usdt": 134.86
+        }
       },
       "evidence": "config/research/incubation/2026-11-06-s4-new-perp-fade-holdout.json (ENTER_TIER0, CHG-2026-11-035); live shape data/research/incubation/s4-live-shape_exploratory.json (exploratory)",
       "expectation": {
