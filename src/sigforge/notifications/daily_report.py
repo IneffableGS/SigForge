@@ -12,8 +12,10 @@ item where it matters), never filled in. Action items come from the data only:
 """
 from __future__ import annotations
 
+import hashlib
 import html as _html
 import json
+import re
 from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -24,6 +26,7 @@ from sigforge.notifications.policy import (
     DAILY_REPORT_EVENT,
     DAILY_REPORT_STATE,
     EXPERIMENTAL_LIVE_EVENT,
+    EXPERIMENTAL_LIVE_STATES,
     EXPERIMENTAL_LIVE_SUMMARY_EVENT,
     EXPERIMENTAL_LIVE_SUMMARY_STATE,
 )
@@ -36,6 +39,19 @@ WEEKDAYS = "一二三四五六日"
 STATUS_COLORS = {"正常": "#1a7f37", "注意": "#b26a00", "异常": "#c62828"}
 LEVEL_COLORS = {"ok": "#1a7f37", "info": "#57606a", "warn": "#b26a00", "bad": "#c62828"}
 STATE_LABELS = {"WAITING": "评估中", "FINAL": "已出结论", "WITHDRAWN": "已撤回", "INVALID": "锁不符（暂停）"}
+#: The report is Simplified Chinese end to end (owner 2026-11-07): the stable codes the producers write stay as
+#: they are in the data files and the API; only what the owner reads is translated, and an unknown code is shown as is.
+VERDICT_LABELS = {"PASS": "通过", "FAIL": "未通过", "INCONCLUSIVE": "无定论", "INSUFFICIENT": "数据不足",
+                  "NOT_RUN": "未运行", "UNKNOWN": "未知"}
+HEALTH_LABELS = {"OK": "正常", "DEGRADED": "降级", "DOWN": "不可用", "UNKNOWN": "状态未知", "NOT_PROBED": "未探测"}
+LOCAL_NAMES = {"market_streams": "Binance 实时行情采集", "derivatives_accumulation": "衍生品数据累积",
+               "binance_vision": "Binance Data Vision 历史数据同步", "binance_announcements": "Binance 公告采集",
+               "deribit_dvol": "Deribit 波动率指数", "research_sources": "Coin Metrics / DefiLlama / 关注度数据",
+               "factor_panels_v2": "Universe v2 因子面板", "single_evaluations": "预注册单元评估",
+               "crypto_index": "Crypto 20 指数合同"}
+_LOCAL_REASONS = {"status file is stale": "状态文件过期", "status file missing or unreadable": "状态文件缺失或无法读取"}
+_LOCAL_DETAILS = {"healthy": "正常", "degraded": "降级", "stale": "过期", "all panels ok": "全部正常"}
+_DETAIL_PARTS = {"failed": "失败", "stale": "过期"}
 
 
 def _read(path: Path) -> Any | None:
@@ -62,6 +78,36 @@ def _span(delta: timedelta) -> str:
 
 def _item(text: str, level: str = "info") -> dict[str, str]:
     return {"text": text, "level": level}
+
+
+def _health(status: Any) -> str:
+    return HEALTH_LABELS.get(str(status), str(status))
+
+
+def _verdict(verdict: Any) -> str:
+    return VERDICT_LABELS.get(str(verdict), str(verdict))
+
+
+def _local_detail(row: Mapping[str, Any]) -> str:
+    """A local collector's detail (``source_health.local_collectors``) in Chinese; an unknown form is shown as is."""
+    if row.get("status") == "UNKNOWN":  # the detail is the last run's, the reason is why the state is unknown
+        reason = _LOCAL_REASONS.get(str(row.get("reason")), str(row.get("reason") or "原因未记录"))
+        at = _at(row.get("updated_at"))
+        return reason + (f"，最后更新 {at.astimezone(BEIJING):%m-%d %H:%M}" if at else "")
+    detail = str(row.get("detail") or "")
+    if detail in _LOCAL_DETAILS:
+        return _LOCAL_DETAILS[detail]
+    if match := re.fullmatch(r"exit_code=(-?\d+|None)", detail):
+        return f"退出码 {match[1]}" if match[1] != "None" else "退出码未记录"
+    if match := re.fullmatch(r"errors=(\d+)", detail):
+        return f"{match[1]} 个错误"
+    parts = []
+    for part in detail.split("; "):
+        head, sep, names = part.partition(": ")
+        if not sep or head not in _DETAIL_PARTS:
+            return detail
+        parts.append(f"{_DETAIL_PARTS[head]}：{'、'.join(names.split(', '))}")
+    return "；".join(parts)
 
 
 def _paper_book(data: Path, actions: list[str]) -> list[dict[str, str]]:
@@ -211,10 +257,10 @@ def _research(data: Path, now: datetime, actions: list[str]) -> list[dict[str, s
                 tail = f"，预计 {unit['projected_completion']} 到达下一次查看" if unit.get("projected_completion") else ""
                 items.append(_item(f"{uid}：{label} {unit.get('progress')}/{unit.get('required')}{tail}"))
             elif state == "FINAL":
-                items.append(_item(f"{uid}：{label} {unit.get('verdict')}", "warn"))
+                items.append(_item(f"{uid}：{label} {_verdict(unit.get('verdict'))}", "warn"))
                 at = _at(unit.get("evaluated_at"))
                 if at and now - at <= NEW_VERDICT_WINDOW:
-                    actions.append(f"研究单元 {uid} 出结论：{unit.get('verdict')}，请查看")
+                    actions.append(f"研究单元 {uid} 出结论：{_verdict(unit.get('verdict'))}，请查看")
             elif state == "INVALID":
                 items.append(_item(f"{uid}：{label}", "bad"))
                 actions.append(f"研究单元 {uid} 的锁校验不符，评估已暂停")
@@ -223,7 +269,8 @@ def _research(data: Path, now: datetime, actions: list[str]) -> list[dict[str, s
     for path in sorted((data / "research" / "two_stage").glob("*/holdout.json")):
         body = _read(path) or {}
         for uid, unit in (body.get("units") or {}).items():
-            items.append(_item(f"{uid}（两段式第 1 段，{str(body.get('evaluated_at', ''))[:10]}）：{unit.get('verdict')}"))
+            items.append(_item(f"{uid}（两段式第 1 段，{str(body.get('evaluated_at', ''))[:10]}）："
+                               f"{_verdict(unit.get('verdict'))}"))
     return items
 
 
@@ -241,15 +288,23 @@ def _systems(data: Path, now: datetime, actions: list[str]) -> tuple[list[dict[s
             continue
         last_ok = _at(s.get("last_ok_at"))
         since = f"已持续 {_span(now - last_ok)}" if last_ok else "从未正常"
+        shown = since
+        if last_ok and last_ok == _at(s.get("last_probed_at")):  # degraded over the window, the latest probe passed
+            shown = "最近一次探测正常"
+        if s.get("availability_pct") is not None and latest.get("window_hours"):
+            shown += f"，近 {latest['window_hours']} 小时可用率 {float(s['availability_pct']):.0f}%"
         reason = f"，{s['reason']}" if s.get("reason") else ""
-        items.append(_item(f"{s.get('name')}：{s.get('status')}（{since}{reason}）", "bad" if s.get("status") == "DOWN" else "warn"))
+        items.append(_item(f"{s.get('name')}：{_health(s.get('status'))}（{shown}{reason}）",
+                           "bad" if s.get("status") == "DOWN" else "warn"))
         if last_ok is None or now - last_ok >= DOWN_ACTION_AFTER:
-            actions.append(f"数据源「{s.get('name')}」{s.get('status')}，{since}")
+            actions.append(f"数据源「{s.get('name')}」{_health(s.get('status'))}，{since}")
     for s in latest.get("local") or []:
         if s.get("status") != "OK":
-            detail = f"（{s['detail']}）" if s.get("detail") else ""
-            items.append(_item(f"本地采集「{s.get('name')}」：{s.get('status')}{detail}", "warn"))
-            actions.append(f"本地采集「{s.get('name')}」状态 {s.get('status')}{detail}")
+            name = LOCAL_NAMES.get(str(s.get("source_id")), s.get("name"))
+            detail = _local_detail(s)
+            detail = f"（{detail}）" if detail else ""
+            items.append(_item(f"本地采集「{name}」：{_health(s.get('status'))}{detail}", "warn"))
+            actions.append(f"本地采集「{name}」{_health(s.get('status'))}{detail}")
     return items, (ok, len(probed))
 
 
@@ -265,7 +320,10 @@ def build_report(data_dir: str | Path, *, now: datetime, paper_state: Mapping[st
     status = "异常" if critical else ("注意" if actions else "正常")
     waiting = sum(1 for i in research if "评估中" in i["text"])
     sources = f"外部数据源 {counts[0]}/{counts[1]} 正常" if counts else "数据源状态无数据"
-    overview = [_item(f"{sources}；前瞻评估中的研究单元 {waiting} 个；实盘未开通。",
+    mainnet = _read(data / "experimental_live" / "mainnet" / "status.json")
+    live = ("实盘未开通" if mainnet is None
+            else f"实盘：主网实验交易{'已停止' if mainnet.get('stopped') else '运行中'}")
+    overview = [_item(f"{sources}；前瞻评估中的研究单元 {waiting} 个；{live}。",
                       {"正常": "ok", "注意": "warn", "异常": "bad"}[status])]
     todo = [_item(a, "warn") for a in actions] or [_item("暂无", "ok")]
     return {"date": local.date().isoformat(), "weekday": WEEKDAYS[local.weekday()], "generated_at": now.isoformat(),
@@ -342,11 +400,24 @@ def daily_report_event(date: str, *, subject: str, text: str, html: str, evidenc
                              payload={"subject": subject, "title": subject, "body": text, "html": html})
 
 
+def _occurrence(observed_at: datetime, *parts: str) -> str:
+    """Hour bucket + a short digest: the same alert repeated within the hour is one e-mail, a new one is not."""
+    digest = hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()[:8]
+    return f"{observed_at.astimezone(timezone.utc):%Y-%m-%dT%H}-{digest}"
+
+
 def experimental_alert_event(env: str, state: str, *, title: str, body: str, evidence_ref: str | None,
-                             observed_at: datetime) -> NotificationEvent:
-    """An immediate alert of the experimental trader (P0 with evidence; EXPERIMENTAL-LIVE-2026-11-04)."""
-    subject = f"[SigForge 紧急] 实验交易（{ENV_LABELS.get(env, env)}）{title}"
-    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_EVENT, entity="experimental_live", entity_id=env,
+                             observed_at: datetime, occurrence: str | None = None) -> NotificationEvent:
+    """An immediate alert of the experimental trader (P0 with evidence, or a P2 notice; EXPERIMENTAL-LIVE-2026-11-04).
+
+    Each occurrence has its own dedup key (``<env>#<occurrence>``, CHG-2026-11-055): every alert of an environment
+    used to share one key, so after the first ``monitor_failed`` e-mail the dedup suppressed every later one as
+    "persistent_state". ``occurrence`` defaults to the UTC hour plus a digest of state and title.
+    """
+    urgent = state in EXPERIMENTAL_LIVE_STATES
+    subject = f"[SigForge{' 紧急' if urgent else ''}] 实验交易（{ENV_LABELS.get(env, env)}）{title}"
+    key = occurrence or _occurrence(observed_at, state, title)
+    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_EVENT, entity="experimental_live", entity_id=f"{env}#{key}",
                              state=state, source="scheduled", observed_at_utc=observed_at, evidence_ref=evidence_ref,
                              payload={"subject": subject, "title": subject, "body": body})
 
@@ -355,6 +426,8 @@ def experimental_summary_event(env: str, *, title: str, body: str, evidence_ref:
                                observed_at: datetime) -> NotificationEvent:
     """A summary after an unattended rebalance (P2, sent at once; HG-UNATTENDED-1105 decision 4)."""
     subject = f"[SigForge] 实验交易（{ENV_LABELS.get(env, env)}）{title}"
-    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_SUMMARY_EVENT, entity="experimental_live", entity_id=env,
+    key = _occurrence(observed_at, EXPERIMENTAL_LIVE_SUMMARY_STATE, title)  # every rebalance its own key (CHG-2026-11-055)
+    return NotificationEvent(event_type=EXPERIMENTAL_LIVE_SUMMARY_EVENT, entity="experimental_live",
+                             entity_id=f"{env}#{key}",
                              state=EXPERIMENTAL_LIVE_SUMMARY_STATE, source="scheduled", observed_at_utc=observed_at,
                              evidence_ref=evidence_ref, payload={"subject": subject, "title": subject, "body": body})

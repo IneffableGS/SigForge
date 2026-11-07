@@ -104,10 +104,17 @@ EXPERIMENTAL_LIVE_EVENT = "experimental_live.alert"
 #: HG-EXEC-INFRA-1105 / HG-UNATTENDED-1105: an unattended rebalance that failed or was blocked, the
 #: -20 USDT warning line (reductions only) and the two-failure circuit breaker are P0 as well.
 #: CHG-2026-11-031: the event-risk guard closed a contract named by an exit announcement.
+#: CHG-2026-11-055: exit orders not placed, the scope expired (everything closed), S4 stopped / failed /
+#: disabled were sent but unmapped (P3, never e-mailed) until 2026-11-06.
 EXPERIMENTAL_LIVE_STATES: frozenset[str] = frozenset({"stopped", "order_failed", "monitor_failed",
                                                       "rebalance_failed", "warning_line", "unattended_disabled",
-                                                      "event_exit", "sleeve_stopped"})
+                                                      "event_exit", "sleeve_stopped", "exit_orders_failed",
+                                                      "scope_expired", "s4_stopped", "s4_failed", "s4_disabled"})
 REASON_EXPERIMENTAL_LIVE = "experimental_live_alert_p0"
+#: CHG-2026-11-055: notices that need the owner but are not emergencies, sent at once (P2): the scope expiry
+#: reminders, a strategy held back from an environment, and the monitor reaching the venue again after an outage.
+EXPERIMENTAL_LIVE_NOTICE_STATES: frozenset[str] = frozenset({"scope_expiring", "sleeve_gated", "monitor_recovered"})
+REASON_EXPERIMENTAL_NOTICE = "experimental_live_notice_p2"
 #: HG-UNATTENDED-1105 decision 4: a summary after every unattended mainnet rebalance, sent at once (P2).
 EXPERIMENTAL_LIVE_SUMMARY_EVENT = "experimental_live.summary"
 EXPERIMENTAL_LIVE_SUMMARY_STATE = "rebalance_done"
@@ -188,6 +195,11 @@ class NotificationPolicy:
             if not event.has_evidence:
                 return P3, REASON_MISSING_EVIDENCE
             return P0, REASON_EXPERIMENTAL_LIVE
+
+        if event.event_type == EXPERIMENTAL_LIVE_EVENT and event.state in EXPERIMENTAL_LIVE_NOTICE_STATES:
+            if not event.has_evidence:
+                return P3, REASON_MISSING_EVIDENCE
+            return P2, REASON_EXPERIMENTAL_NOTICE
 
         if event.event_type == EXPERIMENTAL_LIVE_SUMMARY_EVENT and event.state == EXPERIMENTAL_LIVE_SUMMARY_STATE:
             if not event.has_evidence:

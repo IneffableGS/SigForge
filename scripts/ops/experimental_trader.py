@@ -76,6 +76,11 @@ SLEEVES_FILE = "sleeves.json"  # virtual attribution of each strategy (CHG-2026-
 LISTING_CATALOG = 48  # New Cryptocurrency Listing: the S4 events (CHG-2026-11-038)
 ANNOUNCEMENTS_MAX_AGE = timedelta(hours=2)  # the source-health limit of the 30-minute announcement sync
 S4_RUNS_FILE = "s4_runs.jsonl"
+MONITOR_HEALTH_FILE = "monitor_health.json"  # consecutive failed monitor runs (CHG-2026-11-055)
+MONITOR_ALERT_AFTER = 3  # failed runs in a row before an outage is alerted (5-minute task: ~15 minutes)
+MONITOR_REALERT_EVERY = 72  # further failures between reminders while the outage lasts (~6 hours)
+MONITOR_FAILED_STATE = "monitor_failed"
+MONITOR_RECOVERED_STATE = "monitor_recovered"
 TRADE_LOCK_WAIT_SECONDS = 600  # the weekly rebalance and the daily event run never trade at the same time
 
 
@@ -754,8 +759,11 @@ def _cancel_after_close(client, scope: xl.ExperimentalScope, env: str, symbols) 
         print(f"EXIT ORDERS NOT CANCELLED ({sorted(symbols)}): {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
-def send_alert(data: Path, env: str, state: str, title: str, body: str) -> None:
-    """Immediate P0 e-mail (``daily_report.experimental_alert_event``); a send failure is printed, never raised."""
+def send_alert(data: Path, env: str, state: str, title: str, body: str, occurrence: str | None = None) -> None:
+    """Immediate e-mail (``daily_report.experimental_alert_event``); a send failure is printed, never raised.
+
+    ``occurrence`` names the incident for the dedup (default: the UTC hour and the title).
+    """
     from sigforge.notifications.adapters.email import EmailChannelAdapter
     from sigforge.notifications.daily_report import experimental_alert_event
     from sigforge.notifications.dispatcher import NotificationDispatcher
@@ -764,7 +772,8 @@ def send_alert(data: Path, env: str, state: str, title: str, body: str) -> None:
         adapter = EmailChannelAdapter.for_data_dir(data)
         dispatcher = NotificationDispatcher.for_data_dir(data, channels={adapter.name: adapter})
         event = experimental_alert_event(env, state, title=title, body=body,
-                                         evidence_ref=f"experimental_live/{env}/ledger.jsonl", observed_at=utcnow())
+                                         evidence_ref=f"experimental_live/{env}/ledger.jsonl", observed_at=utcnow(),
+                                         occurrence=occurrence)
         print(json.dumps({"alert": state, **dispatcher.dispatch(event, channel=adapter.name).to_dict()},
                          default=str))
     except Exception as exc:  # noqa: BLE001 - an alert failure must not hide the original problem
@@ -854,6 +863,46 @@ def _monitor(args, data: Path, now: datetime) -> int:
         return code
     finally:
         record_routes(state_dir(data, args.env), args.env, now, client or holder.get("client"), result)
+        monitor_health(data, state_dir(data, args.env), args.env, now, failed=result == "failed",
+                       error=holder.get("error"))
+
+
+def monitor_health(data: Path, sd: Path, env: str, now: datetime, *, failed: bool, error: str | None) -> None:
+    """Alert on an outage, not on a blip, and say when it ends (CHG-2026-11-055); never raises.
+
+    ``MONITOR_ALERT_AFTER`` failed runs in a row (5 minutes apart) are an outage: one alert, then a reminder every
+    ``MONITOR_REALERT_EVERY`` further failures while it lasts; the first run that works after an alerted outage
+    sends ``monitor_recovered``. A run that never got as far as an error (``failed`` without ``error``) still counts.
+    """
+    try:
+        path = sd / MONITOR_HEALTH_FILE
+        health = _read_json(path) or {}
+        n = int(health.get("consecutive_failures") or 0)
+        if failed:
+            n += 1
+            since = health.get("since") or now.isoformat()
+            alerted = bool(health.get("alerted"))
+            health = {"consecutive_failures": n, "since": since, "alerted": alerted, "last_failed_at": now.isoformat(),
+                      "last_error": error or health.get("last_error")}
+            extra = n - MONITOR_ALERT_AFTER
+            if extra >= 0 and extra % MONITOR_REALERT_EVERY == 0:
+                minutes = round((now - datetime.fromisoformat(since)).total_seconds() / 60)
+                send_alert(data, env, MONITOR_FAILED_STATE, f"监控连续 {n} 次失败",
+                           f"自 {since[:16]} UTC 起（约 {minutes} 分钟）连续 {n} 次没能完成检查，这段时间仓位没人看管。"
+                           f"S1 空头的交易所条件单照常有效；多头和累计停止线要等监控恢复。\n最近一次错误：{health['last_error']}",
+                           occurrence=f"outage-{since}-{n}")
+                health["alerted"] = True
+        else:
+            if health.get("alerted"):
+                send_alert(data, env, MONITOR_RECOVERED_STATE, "监控已恢复",
+                           f"自 {str(health.get('since'))[:16]} UTC 起连续 {n} 次失败之后，{now.isoformat()[:16]} UTC 的检查"
+                           "已正常完成。", occurrence=f"recovered-{health.get('since')}")
+            health = {"consecutive_failures": 0, "since": None, "alerted": False, "last_ok_at": now.isoformat(),
+                      "last_error": health.get("last_error")}
+        sd.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(health, indent=2), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001 - a diagnostic must not fail the monitor
+        print(f"MONITOR HEALTH NOT RECORDED: {type(exc).__name__}: {exc}", file=sys.stderr)
 
 
 def _monitor_run(args, data: Path, now: datetime, holder: dict) -> int:
@@ -884,9 +933,9 @@ def _monitor_run(args, data: Path, now: datetime, holder: dict) -> int:
                        f"已只减仓平掉 {closed} 个仓位，并写入停止标记。恢复需要你确认。")
             print(json.dumps({"stopped": True, "closed": closed, "pnl_usdt": status["pnl_usdt"]}))
             return 3
-    except Exception as exc:  # noqa: BLE001 - an unwatched account is itself an alert
-        send_alert(data, args.env, "monitor_failed", "监控失败", f"{type(exc).__name__}: {exc}")
-        print(f"MONITOR FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - an unwatched account is itself an alert (``monitor_health``)
+        holder["error"] = f"{type(exc).__name__}: {exc}"
+        print(f"MONITOR FAILED: {holder['error']}", file=sys.stderr)
         return 2
     print(json.dumps({k: status[k] for k in ("pnl_usdt", "stopped")} | {"positions": len(status["positions"])}))
     return 0

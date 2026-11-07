@@ -190,6 +190,65 @@ def test_every_unattended_rebalance_alert_reaches_the_owner_at_once(state):
     assert decision.human_priority == "P0" and decision.deliver
 
 
+def test_every_alert_state_the_trader_sends_reaches_the_owner():
+    # 2026-11-06: exit_orders_failed, scope_expired, scope_expiring, s4_stopped, s4_failed, s4_disabled and
+    # sleeve_gated were sent but not mapped, so the policy demoted them to P3 (never e-mailed)
+    import re
+    from pathlib import Path
+
+    from sigforge.notifications.daily_report import experimental_alert_event
+
+    source = (Path(__file__).resolve().parents[1] / "scripts" / "ops" / "experimental_trader.py").read_text(
+        encoding="utf-8")
+    states = set(re.findall(r'send_alert\(\s*data,\s*(?:args\.)?env,\s*"([a-z0-9_]+)"', source))
+    states |= set(re.findall(r'MONITOR_[A-Z_]*STATE\s*=\s*"([a-z0-9_]+)"', source))
+    assert {"monitor_failed", "monitor_recovered", "scope_expired", "s4_stopped"} <= states
+    for state in sorted(states):
+        event = experimental_alert_event("mainnet", state, title="t", body="b",
+                                         evidence_ref="experimental_live/mainnet/ledger.jsonl", observed_at=NOW)
+        decision = NotificationPolicy().evaluate(event)
+        assert decision.deliver and decision.human_priority in ("P0", "P2"), state
+        assert ("紧急" in event.payload["subject"]) == (decision.human_priority == "P0"), state
+
+
+def test_a_new_alert_is_not_swallowed_by_an_earlier_one(tmp_path):
+    # 2026-11-06: every alert of an environment shared one dedup key, so after the first monitor_failed
+    # e-mail (11-05) the next 85 were suppressed as "persistent_state"; the same held for a second stop
+    from datetime import timedelta
+
+    from sigforge.notifications.daily_report import experimental_alert_event
+    from sigforge.notifications.dedup import NotificationDedupStore
+
+    def alert(state, title, at, occurrence=None):
+        return experimental_alert_event("mainnet", state, title=title, body="b", evidence_ref="e", observed_at=at,
+                                        occurrence=occurrence)
+
+    first = alert("stopped", "止损触发", NOW)
+    assert alert("stopped", "止损触发", NOW + timedelta(minutes=5)).dedup_key == first.dedup_key  # same hour: once
+    assert alert("stopped", "止损触发", NOW + timedelta(days=3)).dedup_key != first.dedup_key
+    assert alert("sleeve_stopped", "策略 S1 达到停止线", NOW).dedup_key != \
+        alert("sleeve_stopped", "策略 S4 达到停止线", NOW).dedup_key
+    assert alert("monitor_failed", "t", NOW, "outage-a").dedup_key != alert("monitor_failed", "t", NOW, "outage-b").dedup_key
+    assert first.entity_id.startswith("mainnet")
+
+    store = NotificationDedupStore(tmp_path / "dedup_state.json")
+    for at in (NOW, NOW + timedelta(days=3)):
+        event = alert("stopped", "止损触发", at)
+        assert store.observe(event, human_priority="P0", deliverable=True, now=at).deliver
+        store.mark_notified(event, human_priority="P0", now=at)
+
+
+def test_every_rebalance_summary_is_sent():
+    from datetime import timedelta
+
+    from sigforge.notifications.daily_report import experimental_summary_event
+
+    week1 = experimental_summary_event("mainnet", title="调仓完成", body="b", evidence_ref="e", observed_at=NOW)
+    week2 = experimental_summary_event("mainnet", title="调仓完成", body="b", evidence_ref="e",
+                                       observed_at=NOW + timedelta(days=7))
+    assert week1.dedup_key != week2.dedup_key
+
+
 def test_a_rebalance_summary_is_sent_at_once_but_not_as_an_emergency():
     from sigforge.notifications.daily_report import experimental_summary_event
 
@@ -269,3 +328,73 @@ def test_a_failed_unattended_rebalance_becomes_an_action_item(tmp_path):
         "error": "BOOK_DATA_STALE: newest daily bar 2026-11-06"})
     assert "无人值守调仓 2026-11-09：失败" in trading
     assert any("无人值守调仓" in a and "失败" in a for a in actions)
+
+
+def _systems_report(tmp_path, local, mainnet=None):
+    data = _data(tmp_path)
+    body = json.loads((data / "source_health" / "latest.json").read_text(encoding="utf-8"))
+    _write(data / "source_health" / "latest.json", {**body, "local": local})
+    if mainnet is not None:
+        _write(data / "experimental_live" / "mainnet" / "status.json", mainnet)
+    return build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+
+
+def _section(report, title: str) -> list[str]:
+    return [i["text"] for s in report["sections"] if s["title"] == title for i in s["items"]]
+
+
+def test_the_data_and_system_section_reads_in_simplified_chinese(tmp_path):
+    report = _systems_report(tmp_path, [
+        {"source_id": "derivatives_accumulation", "name": "Derivatives accumulation", "status": "DEGRADED",
+         "detail": "exit_code=2"},
+        {"source_id": "binance_vision", "name": "Binance Data Vision sync", "status": "DEGRADED", "detail": "errors=18"},
+        {"source_id": "factor_panels_v2", "name": "Universe v2 factor panels", "status": "DEGRADED",
+         "detail": "failed: 4h, 1h, 1d; stale: 4h, 1h, 4h_deriv, 1h_flow"},
+        {"source_id": "crypto_index", "name": "Crypto 20 index contract", "status": "UNKNOWN", "detail": "errors=0",
+         "reason": "status file is stale", "updated_at": "2026-11-03T01:03:36+00:00"}])
+    systems, actions = _section(report, "数据与系统"), report["actions"]
+    assert "本地采集「衍生品数据累积」：降级（退出码 2）" in systems
+    assert "本地采集「Binance Data Vision 历史数据同步」：降级（18 个错误）" in systems
+    assert "本地采集「Universe v2 因子面板」：降级（失败：4h、1h、1d；过期：4h、1h、4h_deriv、1h_flow）" in systems
+    assert "本地采集「Crypto 20 指数合同」：状态未知（状态文件过期，最后更新 11-03 09:03）" in systems
+    assert any(t.startswith("Farside ETF：不可用") for t in systems)
+    assert any(t.startswith("Coin Metrics：降级") for t in systems)
+    assert any("本地采集「衍生品数据累积」降级（退出码 2）" in a for a in actions)
+    assert any("数据源「Farside ETF」不可用" in a for a in actions)
+    text = " | ".join(systems + actions)
+    for english in ("DEGRADED", "UNKNOWN", "DOWN", "exit_code", "errors=", "failed:", "stale:", "status file"):
+        assert english not in text
+
+
+def test_research_verdicts_read_in_simplified_chinese(tmp_path):
+    report = _systems_report(tmp_path, [])
+    research = _section(report, "研究进展")
+    assert "H-HLPOS-24H：已出结论 未通过" in research
+    assert "HO-TAKER-4H（两段式第 1 段，2026-11-04）：未通过" in research
+    assert "研究单元 H-HLPOS-24H 出结论：未通过，请查看" in report["actions"]
+
+
+def test_the_overview_says_live_trading_runs_when_the_mainnet_trader_runs(tmp_path):
+    running = {"at": NOW.isoformat(), "env": "mainnet", "pnl_usdt": -3.19, "stop_at_usdt": -30.0, "stopped": False,
+               "positions": [], "scope_expires_at": "2027-01-31T23:59:59+00:00"}
+    overview = _section(_systems_report(tmp_path / "a", [], mainnet=running), "今日总览")[0]
+    assert "实盘：主网实验交易运行中" in overview and "未开通" not in overview
+    stopped = _section(_systems_report(tmp_path / "b", [], mainnet={**running, "stopped": True}), "今日总览")[0]
+    assert "实盘：主网实验交易已停止" in stopped
+    assert "实盘未开通" in _section(_systems_report(tmp_path / "c", []), "今日总览")[0]
+
+
+def test_a_degraded_source_whose_last_probe_passed_shows_its_availability_not_a_duration(tmp_path):
+    data = _data(tmp_path)
+    body = json.loads((data / "source_health" / "latest.json").read_text(encoding="utf-8"))
+    recovered = {"source_id": "binance_spot", "name": "Binance spot REST", "status": "DEGRADED",
+                 "availability_pct": 47.5, "last_probed_at": NOW.isoformat(), "last_ok_at": NOW.isoformat()}
+    failing = {"source_id": "gateio", "name": "Gate.io REST", "status": "DEGRADED", "availability_pct": 90.0,
+               "last_probed_at": NOW.isoformat(), "last_ok_at": (NOW - timedelta(minutes=30)).isoformat()}
+    _write(data / "source_health" / "latest.json", {**body, "window_hours": 24,
+                                                    "sources": [*body["sources"], recovered, failing]})
+    systems = _section(build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []}),
+                       "数据与系统")
+    assert "Binance spot REST：降级（最近一次探测正常，近 24 小时可用率 48%）" in systems
+    assert "Gate.io REST：降级（已持续 30 分钟，近 24 小时可用率 90%）" in systems
+    assert any(t.startswith("Farside ETF：不可用（已持续 5 小时") for t in systems)  # no availability recorded

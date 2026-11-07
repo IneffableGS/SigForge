@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -27,6 +28,21 @@ from sigforge.core.config.settings import load_sigforge_settings
 from sigforge.layer1_data.http_client import shared_ssl_context
 from sigforge.layer1_data.sources.binance_vision import KINDS, VisionStore, cross_check_open_interest, sync
 
+# CHG-2026-11-056: public files, so a dropped connection is retried (a status code is returned to the caller);
+# behind a TUN proxy the first download of a run failed with an SSL EOF
+FETCH_RETRY_DELAYS_S = (2.0, 5.0)
+
+
+def download(client: httpx.Client, url: str) -> tuple[int, bytes]:
+    for delay in (*FETCH_RETRY_DELAYS_S, None):
+        try:
+            r = client.get(url)
+            return r.status_code, r.content
+        except httpx.TransportError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -50,8 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     store = VisionStore(root / "vision.db")
     with httpx.Client(verify=shared_ssl_context(), timeout=60.0, follow_redirects=True) as client:
         def get(url: str) -> tuple[int, bytes]:
-            r = client.get(url)
-            return r.status_code, r.content
+            return download(client, url)
 
         report = sync(store, symbols, days=args.days, kinds=args.kinds, get=get)
     report["cross_check_open_interest"] = cross_check_open_interest(store, Path(args.data_dir) / "derivatives_history.db")

@@ -520,9 +520,72 @@ def test_monitor_failure_alerts(tmp_path, monkeypatch):
 
     alerts = []
     monkeypatch.setattr(cli, "make_client", broken)
-    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body, occurrence=None: alerts.append((env, state)))
     assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 2
+    assert alerts == []  # one failed run is a blip on a flaky route, not yet an outage
+    for _ in range(cli.MONITOR_ALERT_AFTER - 1):
+        assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 2
     assert alerts == [("demo", "monitor_failed")]
+
+
+def test_a_monitor_outage_alerts_once_then_again_while_it_lasts_and_on_recovery(tmp_path, monkeypatch):
+    # 2026-11-06: the first monitor_failed e-mail (11-05) silenced every later one; 70 mainnet failures, 1 e-mail
+    cli = _cli()
+    venue = _client(FakeVenue())
+    up = {"ok": False}
+
+    def client(env, confirm_live):
+        if not up["ok"]:
+            raise RuntimeError("VENUE_UNREACHABLE: direct: SSLEOFError")
+        return venue
+
+    alerts = []
+    monkeypatch.setattr(cli, "make_client", client)
+    monkeypatch.setattr(cli, "utcnow", lambda: NOW)
+    monkeypatch.setattr(cli, "send_alert",
+                        lambda data, env, state, title, body, occurrence=None: alerts.append((state, occurrence)))
+    monkeypatch.setattr(cli, "MONITOR_ALERT_AFTER", 3)
+    monkeypatch.setattr(cli, "MONITOR_REALERT_EVERY", 4)
+
+    def run(n):
+        for _ in range(n):
+            cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)])
+
+    run(3)
+    assert [s for s, _ in alerts] == ["monitor_failed"]
+    run(3)
+    assert [s for s, _ in alerts] == ["monitor_failed"]  # still the same outage
+    run(1)
+    assert [s for s, _ in alerts] == ["monitor_failed", "monitor_failed"]  # 3 + 4 failures: a reminder
+    assert alerts[0][1] != alerts[1][1]  # a reminder is a new occurrence, never deduplicated away
+    up["ok"] = True
+    run(2)
+    assert [s for s, _ in alerts] == ["monitor_failed", "monitor_failed", "monitor_recovered"]
+    up["ok"] = False
+    run(2)
+    assert len(alerts) == 3  # a new outage counts from zero
+    health = json.loads((tmp_path / "experimental_live" / "demo" / "monitor_health.json").read_text(encoding="utf-8"))
+    assert health["consecutive_failures"] == 2 and "SSLEOFError" in health["last_error"]
+
+
+def test_a_short_blip_never_alerts_and_never_sends_a_recovery(tmp_path, monkeypatch):
+    cli = _cli()
+    venue = _client(FakeVenue())
+    calls = {"n": 0}
+
+    def client(env, confirm_live):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("blip")
+        return venue
+
+    alerts = []
+    monkeypatch.setattr(cli, "make_client", client)
+    monkeypatch.setattr(cli, "utcnow", lambda: NOW)
+    monkeypatch.setattr(cli, "send_alert", lambda *a, **k: alerts.append(a[2]))
+    for _ in range(3):
+        cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)])
+    assert alerts == []
 
 
 # ---------------------------------------------------------------- unattended weekly rebalance (demo only;
