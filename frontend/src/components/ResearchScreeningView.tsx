@@ -124,7 +124,7 @@ const DecisionPanel: React.FC<{ candidate: DiscoveryCandidate; action: Action; o
 };
 
 const Card: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 shadow-xl">
+  <div className="bg-surface border border-slate-800 rounded-xl p-4 shadow-xl">
     <div className="text-xs font-bold text-slate-300 mb-3">{title}</div>
     {children}
   </div>
@@ -249,7 +249,7 @@ export const ResearchScreeningView: React.FC = () => {
                 <tr className="border-t border-slate-800">
                   <td>
                     {c.candidate_id}
-                    <div className="text-[10px] text-slate-500">{t('screening.candidates.meta', { factor: c.factor ?? '--', panel: c.panel ?? '--', first: c.first_batch ?? '--', screens: c.screens })}</div>
+                    <div className="text-[11px] text-slate-500">{t('screening.candidates.meta', { factor: c.factor ?? '--', panel: c.panel ?? '--', first: c.first_batch ?? '--', screens: c.screens })}</div>
                   </td>
                   <td className="text-center">
                     <span className={`px-2 py-0.5 rounded border text-[11px] ${TONE_CLASS[candidateTone(c.status)]}`}>{candidateStatusLabel(c.status)}</span>

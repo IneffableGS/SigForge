@@ -63,9 +63,9 @@ const TurnView: React.FC<{ turn: Turn }> = ({ turn }) => {
       <div className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300 space-y-1">
         <div className="flex items-center gap-2">
           <span className="font-bold text-cyan-400">{t('copilot.tool', { name: turn.tool ?? '?' })}</span>
-          <span className={`px-1.5 py-0.5 rounded border text-[10px] ${style}`}>{turn.status ?? t('copilot.unknownStatus')}</span>
+          <span className={`px-1.5 py-0.5 rounded border text-[11px] ${style}`}>{turn.status ?? t('copilot.unknownStatus')}</span>
         </div>
-        <pre className="whitespace-pre-wrap font-mono text-[11px] text-slate-400">{turn.content}</pre>
+        <pre className="whitespace-pre-wrap font-code text-[11px] text-slate-400">{turn.content}</pre>
       </div>
     );
   }
@@ -152,12 +152,12 @@ export const CopilotPanel: React.FC = () => {
   };
 
   return (
-    <div className="bg-[#0f172a] border border-cyan-900/60 rounded-xl p-5 shadow-2xl space-y-4" data-testid="copilot-panel">
+    <div className="bg-surface border border-cyan-900/60 rounded-xl p-5 shadow-2xl space-y-4" data-testid="copilot-panel">
       <div className="flex items-center gap-2 pb-3 border-b border-slate-800">
         <Sparkles className="w-5 h-5 text-cyan-400" />
         <h3 className="font-bold text-sm text-slate-100">{t('copilot.title')}</h3>
         {session && (
-          <span className="ml-auto text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">
+          <span className="ml-auto text-[11px] font-mono px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">
             {session.status}
           </span>
         )}
@@ -195,7 +195,7 @@ export const CopilotPanel: React.FC = () => {
             onKeyDown={e => {
               if (e.key === 'Enter') void handleStart();
             }}
-            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200 placeholder:text-slate-600"
+            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200 placeholder:text-slate-500"
             placeholder={t('copilot.placeholder')}
           />
         </div>

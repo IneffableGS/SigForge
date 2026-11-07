@@ -31,6 +31,8 @@ import {
   Sparkles,
   UserCheck,
   XCircle,
+  X,
+  Lightbulb,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useI18n } from '../i18n';
@@ -197,7 +199,7 @@ export const StrategyLifecycleView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top banner: lifecycle overview */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div className="flex items-center space-x-3">
             <div className="p-2.5 rounded-lg bg-indigo-950/80 border border-indigo-800 text-indigo-400">
@@ -205,10 +207,10 @@ export const StrategyLifecycleView: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h2 className="text-base font-extrabold text-slate-100 uppercase tracking-wide">
+                <h2 className="text-base font-extrabold text-slate-100">
                   {t('lifecycle.title')}
                 </h2>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-950 text-indigo-400 border border-indigo-800">
+                <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-indigo-950 text-indigo-400 border border-indigo-800">
                   {t('lifecycle.badge')}
                 </span>
               </div>
@@ -230,8 +232,8 @@ export const StrategyLifecycleView: React.FC = () => {
 
         {/* 4 Key Pillars HUD */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 text-xs">
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('lifecycle.hud.monitored')}</div>
+          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
+            <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.monitored')}</div>
             <div className="text-lg font-black font-mono text-cyan-400 mt-0.5">
               {t('lifecycle.hud.active', { n: decayTrackers.length })}
             </div>
@@ -243,8 +245,8 @@ export const StrategyLifecycleView: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('lifecycle.hud.drift')}</div>
+          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
+            <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.drift')}</div>
             <div className="text-lg font-black font-mono text-amber-400 mt-0.5">
               {t('lifecycle.hud.features', { n: driftMetrics.length })}
             </div>
@@ -253,8 +255,8 @@ export const StrategyLifecycleView: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('lifecycle.hud.memory')}</div>
+          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
+            <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.memory')}</div>
             <div className="text-lg font-black font-mono text-rose-400 mt-0.5">
               {t('lifecycle.hud.entries', { n: knowledgeBase.length })}
             </div>
@@ -263,8 +265,8 @@ export const StrategyLifecycleView: React.FC = () => {
             </div>
           </div>
 
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('lifecycle.hud.recs')}</div>
+          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
+            <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.recs')}</div>
             <div className="text-lg font-black font-mono text-indigo-400 mt-0.5">
               {t('lifecycle.hud.inQueue', { n: recommendations.length })}
             </div>
@@ -284,14 +286,21 @@ export const StrategyLifecycleView: React.FC = () => {
                 : 'bg-cyan-950/40 border-cyan-800 text-cyan-300'
             }`}
           >
-            <span>{feedbackMsg.text}</span>
+            <span className="flex items-start gap-1.5">
+              {feedbackMsg.type === 'error' ? (
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : feedbackMsg.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : null}
+              <span>{feedbackMsg.text}</span>
+            </span>
             <button
               onClick={() => setFeedbackMsg(null)}
               title={t('lifecycle.fb.dismiss')}
               aria-label={t('lifecycle.fb.dismiss')}
               className="text-slate-400 hover:text-slate-200 ml-3"
             >
-              ✕
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -300,7 +309,7 @@ export const StrategyLifecycleView: React.FC = () => {
       {/* Grid: 2 Columns */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Column 1: Alpha Decay Radar & Automated Circuit-Breaker Revocation */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between space-y-4">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
@@ -309,7 +318,7 @@ export const StrategyLifecycleView: React.FC = () => {
                   {t('lifecycle.decay.title')}
                 </h3>
               </div>
-              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800">
                 {t('lifecycle.decay.gate')}
               </span>
             </div>
@@ -340,12 +349,12 @@ export const StrategyLifecycleView: React.FC = () => {
                           {trk.strategy_identity ?? trk.tracker_id}
                         </span>
                         <span className="text-[11px] text-slate-400">({trk.hypothesis_id ?? NO_DATA})</span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-400">
+                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-400">
                           {trk.symbol}
                         </span>
                       </div>
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase border ${
+                        className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
                           isKilled
                             ? 'bg-rose-950 text-rose-400 border-rose-700 animate-pulse'
                             : isDecaying
@@ -383,7 +392,7 @@ export const StrategyLifecycleView: React.FC = () => {
                     </div>
 
                     {trk.revocation_reference && (
-                      <div className="mt-2 text-[10px] text-rose-300 bg-rose-950/60 px-2 py-1 rounded border border-rose-900 flex items-center space-x-1">
+                      <div className="mt-2 text-[11px] text-rose-300 bg-rose-950/60 px-2 py-1 rounded border border-rose-900 flex items-center space-x-1">
                         <ShieldAlert className="w-3 h-3 flex-shrink-0" />
                         <span className="truncate">{t('lifecycle.decay.revocation', { ref: trk.revocation_reference })}</span>
                       </div>
@@ -398,12 +407,12 @@ export const StrategyLifecycleView: React.FC = () => {
           <form onSubmit={handleRecordObservation} className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-3">
             <div className="font-bold text-slate-200 flex items-center justify-between">
               <span>{t('lifecycle.decay.simTitle')}</span>
-              <span className="text-[10px] text-cyan-400 font-mono">{t('lifecycle.decay.simBadge')}</span>
+              <span className="text-[11px] text-cyan-400 font-mono">{t('lifecycle.decay.simBadge')}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">{t('lifecycle.decay.target')}</label>
+                <label className="text-[11px] text-slate-400 block mb-1">{t('lifecycle.decay.target')}</label>
                 <select
                   value={selectedHypothesisForDecay}
                   onChange={e => setSelectedHypothesisForDecay(e.target.value)}
@@ -418,7 +427,7 @@ export const StrategyLifecycleView: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">{t('lifecycle.decay.observed')}</label>
+                <label className="text-[11px] text-slate-400 block mb-1">{t('lifecycle.decay.observed')}</label>
                 <input
                   type="number"
                   step="0.1"
@@ -441,7 +450,7 @@ export const StrategyLifecycleView: React.FC = () => {
         </div>
 
         {/* Column 2: Data Drift & Feature Drift Monitoring (KS-Statistic & PSI) */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <Activity className="w-4 h-4 text-amber-400" />
@@ -449,7 +458,7 @@ export const StrategyLifecycleView: React.FC = () => {
                 {t('lifecycle.drift.title')}
               </h3>
             </div>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800">
               {t('lifecycle.drift.badge')}
             </span>
           </div>
@@ -477,10 +486,10 @@ export const StrategyLifecycleView: React.FC = () => {
                   <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
                     <div>
                       <span className="font-bold text-slate-100 text-sm">{m.feature_name}</span>
-                      <span className="text-[10px] text-slate-400 ml-2">[{m.symbol}]</span>
+                      <span className="text-[11px] text-slate-400 ml-2">[{m.symbol}]</span>
                     </div>
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase border ${
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
                         isSevere
                           ? 'bg-rose-950 text-rose-400 border-rose-700'
                           : isModerate
@@ -514,7 +523,7 @@ export const StrategyLifecycleView: React.FC = () => {
                   </div>
 
                   {isSevere && (
-                    <div className="mt-2 text-[10px] text-rose-300 bg-rose-950/50 p-1.5 rounded border border-rose-900/60 flex items-center space-x-1.5">
+                    <div className="mt-2 text-[11px] text-rose-300 bg-rose-950/50 p-1.5 rounded border border-rose-900/60 flex items-center space-x-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
                       <span>{t('lifecycle.drift.warning')}</span>
                     </div>
@@ -529,7 +538,7 @@ export const StrategyLifecycleView: React.FC = () => {
       {/* Grid Row 2: Anti-Repetition Falsification Knowledge Base & AI Recommendation HITL Queue */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Anti-Repetition Falsification Knowledge Base */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <BookOpen className="w-4 h-4 text-cyan-400" />
@@ -537,7 +546,7 @@ export const StrategyLifecycleView: React.FC = () => {
                 {t('lifecycle.kb.title')}
               </h3>
             </div>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
               {t('lifecycle.kb.badge')}
             </span>
           </div>
@@ -555,9 +564,9 @@ export const StrategyLifecycleView: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <div className="flex items-center space-x-2">
                     <span className="font-bold text-slate-100">{k.factor_name}</span>
-                    <span className="text-[10px] text-slate-400">({k.failure_id})</span>
+                    <span className="text-[11px] text-slate-400">({k.failure_id})</span>
                   </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800">
+                  <span className="text-[11px] px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800">
                     {k.failure_category}
                   </span>
                 </div>
@@ -567,13 +576,14 @@ export const StrategyLifecycleView: React.FC = () => {
                   {k.rejection_root_cause}
                 </div>
 
-                <div className="p-2 bg-slate-900 border border-slate-800 rounded text-[10px] text-amber-300/90">
+                <div className="p-2 bg-slate-900 border border-slate-800 rounded text-[11px] text-amber-300/90">
                   <span className="font-bold text-slate-400">{t('lifecycle.kb.forbidden')}</span>
                   {JSON.stringify(k.forbidden_parameter_space)}
                 </div>
 
-                <div className="text-[11px] text-cyan-300/80 italic">
-                  {t('lifecycle.kb.lesson', { lesson: k.lessons_learned })}
+                <div className="text-[11px] text-cyan-300 italic flex items-start gap-1.5">
+                  <Lightbulb className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('lifecycle.kb.lesson', { lesson: k.lessons_learned })}</span>
                 </div>
               </div>
             ))}
@@ -584,7 +594,7 @@ export const StrategyLifecycleView: React.FC = () => {
             <div className="font-bold text-slate-200">{t('lifecycle.kb.testTitle')}</div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">{t('lifecycle.kb.factor')}</label>
+                <label className="text-[11px] text-slate-400 block mb-1">{t('lifecycle.kb.factor')}</label>
                 <input
                   type="text"
                   value={testFactorName}
@@ -593,7 +603,7 @@ export const StrategyLifecycleView: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">{t('lifecycle.kb.holding')}</label>
+                <label className="text-[11px] text-slate-400 block mb-1">{t('lifecycle.kb.holding')}</label>
                 <input
                   type="number"
                   value={testHoldingHours}
@@ -635,7 +645,7 @@ export const StrategyLifecycleView: React.FC = () => {
         </div>
 
         {/* AI Experiment Recommendations & Strict Human-in-the-Loop Governance Boundary */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <Sparkles className="w-4 h-4 text-indigo-400" />
@@ -643,7 +653,7 @@ export const StrategyLifecycleView: React.FC = () => {
                 {t('lifecycle.recs.title')}
               </h3>
             </div>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800">
               {t('lifecycle.recs.badge')}
             </span>
           </div>
@@ -670,12 +680,12 @@ export const StrategyLifecycleView: React.FC = () => {
                       <span className="font-bold text-slate-100 text-sm">
                         {rec.recommendation_id}
                       </span>
-                      <span className="text-[10px] text-slate-400">
+                      <span className="text-[11px] text-slate-400">
                         {t('lifecycle.recs.parent', { id: rec.parent_hypothesis_id })}
                       </span>
                     </div>
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase border ${
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
                         isApproved
                           ? 'bg-emerald-950 text-emerald-400 border-emerald-700'
                           : 'bg-amber-950 text-amber-400 border-amber-700'
@@ -707,7 +717,7 @@ export const StrategyLifecycleView: React.FC = () => {
                   </div>
 
                   {isApproved ? (
-                    <div className="flex items-center justify-between pt-1 text-[10px] text-emerald-400">
+                    <div className="flex items-center justify-between pt-1 text-[11px] text-emerald-400">
                       <div className="flex items-center space-x-1">
                         <UserCheck className="w-3.5 h-3.5" />
                         <span>{t('lifecycle.recs.approvedBy', { by: rec.approved_by })}</span>
@@ -718,7 +728,7 @@ export const StrategyLifecycleView: React.FC = () => {
                     <button
                       onClick={() => handleApproveRecommendation(rec.recommendation_id)}
                       disabled={approvingId === rec.recommendation_id}
-                      className="w-full py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md shadow-indigo-600/20"
+                      className="w-full py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
                       <span>

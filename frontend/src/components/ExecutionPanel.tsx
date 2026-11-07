@@ -25,10 +25,13 @@ import {
   Settings,
   HelpCircle,
   Sparkles,
+  FlaskConical,
+  Star,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { opensBlocked } from '../utils/safety';
 import { useI18n } from '../i18n';
+import { SimBadge } from './ui/SimBadge';
 
 export const ExecutionPanel: React.FC = () => {
   const {
@@ -269,7 +272,7 @@ export const ExecutionPanel: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Binance Live Account & Execution Truth Monitor */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div className="flex items-center space-x-3">
             <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400">
@@ -277,11 +280,11 @@ export const ExecutionPanel: React.FC = () => {
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h3 className="font-extrabold text-sm text-slate-100 uppercase tracking-wider">
+                <h3 className="font-extrabold text-sm text-slate-100">
                   {t('execAccount.title')}
                 </h3>
                 <span
-                  className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                  className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold ${
                     binanceAccount?.authenticated
                       ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                       : binanceAccount?.connected
@@ -295,11 +298,11 @@ export const ExecutionPanel: React.FC = () => {
                     ? t('execAccount.authRequired')
                     : t('execAccount.unconfigured')}
                 </span>
-                <span className="text-[10px] text-slate-400 font-mono">
+                <span className="text-[11px] text-slate-400 font-mono">
                   {t('execAccount.env')}<strong className="text-cyan-400 uppercase">{environment}</strong>
                 </span>
                 {binanceAccount?.authenticated && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-800/80">
+                  <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-800/80">
                     {binanceAccount.positionMode === 'HEDGE' ? t('execAccount.hedge') : t('execAccount.oneWay')}
                   </span>
                 )}
@@ -322,7 +325,7 @@ export const ExecutionPanel: React.FC = () => {
             <button
               onClick={handleManualSync}
               disabled={isSyncingBinance}
-              className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 border border-cyan-400 text-xs font-mono font-bold transition-all flex items-center space-x-1.5 shadow-sm shadow-cyan-600/20"
+              className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 border border-cyan-400 text-xs font-mono font-bold transition-all flex items-center space-x-1.5 shadow-sm"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncingBinance ? 'animate-spin text-slate-950' : 'text-slate-950'}`} />
               <span>{isSyncingBinance ? t('execAccount.syncing') : t('execAccount.sync')}</span>
@@ -374,14 +377,19 @@ export const ExecutionPanel: React.FC = () => {
 
         {/* Real Account Stats Grid */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4 font-mono text-xs">
-          <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80 relative">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] text-slate-400 uppercase block">{t('execAccount.stat.equity')}</span>
+          <div
+            className={`p-3 rounded-lg relative ${
+              binanceAccount?.authenticated ? 'bg-slate-950 border border-slate-800/80' : 'bg-indigo-950 ring-1 ring-indigo-800'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-400 block">{t('execAccount.stat.equity')}</span>
+              {!binanceAccount?.authenticated && <SimBadge />}
               {!binanceAccount?.authenticated && (
                 <button
                   type="button"
                   onClick={() => setIsEditingEquity(!isEditingEquity)}
-                  className="text-[10px] text-cyan-400 hover:underline"
+                  className="text-[11px] text-cyan-400 hover:underline"
                 >
                   {isEditingEquity ? t('execAccount.stat.cancel') : t('execAccount.stat.setCapital')}
                 </button>
@@ -402,7 +410,7 @@ export const ExecutionPanel: React.FC = () => {
                     if (val > 0) setUserAccountEquity(val);
                     setIsEditingEquity(false);
                   }}
-                  className="px-2 py-0.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 rounded text-[10px] font-bold"
+                  className="px-2 py-0.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 rounded text-[11px] font-bold"
                 >
                   {t('execAccount.stat.save')}
                 </button>
@@ -414,33 +422,33 @@ export const ExecutionPanel: React.FC = () => {
                   : formatUsdt(userAccountEquity)}
               </span>
             )}
-            <span className="text-[10px] text-slate-400">
-              {binanceAccount?.authenticated ? t('execAccount.stat.liveFromBinance') : t('execAccount.stat.simulatedCapital')}
+            <span className="text-[11px] text-slate-400">
+              {binanceAccount?.authenticated ? t('execAccount.stat.liveFromBinance') : <span className="text-indigo-300">{t('execAccount.stat.simulatedCapital')}</span>}
             </span>
           </div>
 
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
-            <span className="text-[10px] text-slate-400 uppercase block">{t('execAccount.stat.available')}</span>
+            <span className="text-[11px] text-slate-400 block">{t('execAccount.stat.available')}</span>
             <span className="text-lg font-black text-cyan-400 mt-0.5 block">
               {binanceAccount?.authenticated ? formatUsdt(binanceAccount.availableBalance) : '--'}
             </span>
-            <span className="text-[10px] text-slate-400">
+            <span className="text-[11px] text-slate-400">
               {binanceAccount?.authenticated ? t('execAccount.stat.ready') : t('execAccount.stat.notAuthed')}
             </span>
           </div>
 
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
-            <span className="text-[10px] text-slate-400 uppercase block">{t('execAccount.stat.positions')}</span>
+            <span className="text-[11px] text-slate-400 block">{t('execAccount.stat.positions')}</span>
             <span className="text-lg font-black text-slate-100 mt-0.5 block">
               {t('execAccount.stat.open', { n: binanceAccount?.authenticated ? binanceAccount.positions.length : 0 })}
             </span>
-            <span className="text-[10px] text-slate-400">
+            <span className="text-[11px] text-slate-400">
               {binanceAccount?.authenticated ? t('execAccount.stat.netCount') : t('execAccount.stat.notAuthed')}
             </span>
           </div>
 
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
-            <span className="text-[10px] text-slate-400 uppercase block">{t('execAccount.stat.permission')}</span>
+            <span className="text-[11px] text-slate-400 block">{t('execAccount.stat.permission')}</span>
             <span
               className={`text-sm font-bold mt-1.5 block ${
                 binanceAccount?.authenticated ? 'text-emerald-400' : 'text-amber-400'
@@ -448,13 +456,13 @@ export const ExecutionPanel: React.FC = () => {
             >
               {binanceAccount?.authenticated ? t('execAccount.stat.readOnly') : t('execAccount.stat.setupRequired')}
             </span>
-            <span className="text-[10px] text-slate-400">{t('execAccount.stat.frontendReadOnly')}</span>
+            <span className="text-[11px] text-slate-400">{t('execAccount.stat.frontendReadOnly')}</span>
           </div>
         </div>
 
         {/* Diagnostic banner if Binance auth failed with -2015 */}
         {!binanceAccount?.authenticated && (
-          <div className="mt-4 p-4 bg-gradient-to-r from-amber-950/60 to-slate-950 border border-amber-800/80 rounded-xl text-xs font-mono space-y-2.5">
+          <div className="mt-4 p-4 bg-amber-950 border border-amber-800/80 rounded-xl text-xs font-mono space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center space-x-2 text-amber-300 font-bold">
                 <AlertOctagon className="w-4 h-4 text-amber-400 flex-shrink-0" />
@@ -474,7 +482,7 @@ export const ExecutionPanel: React.FC = () => {
               </button>
             </div>
 
-            <div className="p-3 bg-slate-950/80 rounded-lg border border-slate-800 text-slate-300 space-y-2">
+            <div className="pt-2.5 border-t border-amber-800 text-slate-300 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-amber-300 font-bold">
                   {t('execAccount.diag.ipLabel')}
@@ -529,10 +537,10 @@ export const ExecutionPanel: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <h3 className="font-extrabold text-sm text-slate-100 uppercase tracking-wider">
+              <h3 className="font-extrabold text-sm text-slate-100">
                 {t('execDesk.sizing.title')}
               </h3>
-              <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-400 border border-slate-700">
+              <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-slate-800 text-slate-400 border border-slate-700">
                 {t('execDesk.sizing.static')}
               </span>
             </div>
@@ -545,15 +553,15 @@ export const ExecutionPanel: React.FC = () => {
         {/* Hard caps indicators */}
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
           <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
-            <span className="text-slate-400 text-[10px] block">{t('execDesk.sizing.maxPos')}</span>
+            <span className="text-slate-400 text-[11px] block">{t('execDesk.sizing.maxPos')}</span>
             <span className="text-cyan-400 font-bold">{t('execDesk.sizing.maxPosValue')}</span>
           </div>
           <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
-            <span className="text-slate-400 text-[10px] block">{t('execDesk.sizing.notionalCap')}</span>
+            <span className="text-slate-400 text-[11px] block">{t('execDesk.sizing.notionalCap')}</span>
             <span className="text-cyan-400 font-bold">$5,000 USDT</span>
           </div>
           <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
-            <span className="text-slate-400 text-[10px] block">{t('execDesk.sizing.active')}</span>
+            <span className="text-slate-400 text-[11px] block">{t('execDesk.sizing.active')}</span>
             <span className="text-slate-200 font-bold">{t('execDesk.sizing.activeValue', { n: positions.length })}</span>
           </div>
         </div>
@@ -580,10 +588,10 @@ export const ExecutionPanel: React.FC = () => {
       {/* Pending HITL Approval Banner (Anchor Ref) */}
       <div ref={hitlRef}>
         {pendingIntent && (
-          <div className="bg-gradient-to-r from-amber-950/80 via-slate-900 to-amber-950/70 border-2 border-amber-500 rounded-xl p-5 shadow-2xl animate-pulse-subtle">
+          <div className="bg-amber-950 border-2 border-amber-500 rounded-xl p-5 shadow-2xl ">
             <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-amber-800/60">
               <div className="flex items-center space-x-3">
-                <div className="p-2.5 rounded-xl bg-amber-500 text-slate-950 font-black animate-bounce">
+                <div className="p-2.5 rounded-xl bg-amber-500 text-slate-950 font-black">
                   <AlertOctagon className="w-6 h-6" />
                 </div>
                 <div>
@@ -614,7 +622,7 @@ export const ExecutionPanel: React.FC = () => {
             {/* Intent Details Grid */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3 my-4 font-mono text-xs">
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.target')}</span>
+                <span className="text-[11px] text-slate-400">{t('execDesk.hitl.target')}</span>
                 <div className="font-bold text-slate-100 text-sm mt-0.5 flex items-center gap-1.5">
                   <span className={pendingIntent.direction === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}>
                     {pendingIntent.direction}
@@ -624,39 +632,39 @@ export const ExecutionPanel: React.FC = () => {
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.notional')}</span>
+                <span className="text-[11px] text-slate-400">{t('execDesk.hitl.notional')}</span>
                 <div className="font-bold text-cyan-400 text-sm mt-0.5">
                   {formatUsdt(pendingIntent.positionSizeUsdt)}
                 </div>
-                <div className="text-[10px] text-slate-400 font-normal mt-0.5">
+                <div className="text-[11px] text-slate-400 font-normal mt-0.5">
                   {t('execDesk.hitl.margin', {
                     margin: formatUsdt(pendingIntent.marginUsdt ?? pendingIntent.positionSizeUsdt / pendingIntent.leverage),
                     pct: (pendingIntent.positionSizePct * 100).toFixed(1),
                   })}
                 </div>
                 {pendingIntent.coinQuantity !== undefined && (
-                  <div className="text-[10px] text-emerald-400 font-mono mt-0.5 font-bold">
+                  <div className="text-[11px] text-emerald-400 font-mono mt-0.5 font-bold">
                     ≈ {pendingIntent.coinQuantity} {pendingIntent.symbol.split('/')[0]}
                   </div>
                 )}
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.leverage')}</span>
+                <span className="text-[11px] text-slate-400">{t('execDesk.hitl.leverage')}</span>
                 <div className="font-bold text-slate-100 text-sm mt-0.5">
                   {t('execDesk.hitl.isolated', { n: pendingIntent.leverage })}
                 </div>
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.sl')}</span>
+                <span className="text-[11px] text-slate-400">{t('execDesk.hitl.sl')}</span>
                 <div className="font-bold text-rose-400 text-sm mt-0.5">
                   {formatUsdt(pendingIntent.stopLossPrice)}
                 </div>
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.tp')}</span>
+                <span className="text-[11px] text-slate-400">{t('execDesk.hitl.tp')}</span>
                 <div className="font-bold text-emerald-400 text-sm mt-0.5">
                   {formatUsdt(pendingIntent.takeProfitPrice)}
                 </div>
@@ -665,7 +673,7 @@ export const ExecutionPanel: React.FC = () => {
 
             {/* Policy Gates Verification Checklist */}
             <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800 text-xs font-mono space-y-1 mb-4">
-              <div className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1">
+              <div className="text-[11px] text-slate-400 font-bold mb-1">
                 {t('execDesk.hitl.precheck')}
               </div>
               <div className="flex items-center space-x-2 text-slate-300">
@@ -696,7 +704,7 @@ export const ExecutionPanel: React.FC = () => {
 
             {/* Rejection / Execution Error Notice */}
             {pendingIntent.executionError && (
-              <div className="bg-rose-950/90 border-2 border-rose-600 rounded-xl p-4 my-3 text-xs font-mono space-y-2.5 shadow-xl shadow-rose-950/60 animate-in fade-in duration-200">
+              <div className="bg-rose-950/90 border-2 border-rose-600 rounded-xl p-4 my-3 text-xs font-mono space-y-2.5 shadow-xl animate-in fade-in duration-200">
                 <div className="flex items-center space-x-2 text-rose-300 font-black text-sm">
                   <AlertOctagon className="w-5 h-5 text-rose-400 shrink-0" />
                   <span>{t('execDesk.hitl.rejected')}</span>
@@ -724,7 +732,7 @@ export const ExecutionPanel: React.FC = () => {
                 <button
                   onClick={handleApprove}
                   disabled={isApproving}
-                  className="px-6 py-2.5 rounded-lg text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-all flex items-center space-x-1.5 shadow-lg shadow-emerald-500/30"
+                  className="px-6 py-2.5 rounded-lg text-xs font-black bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition-all flex items-center space-x-1.5 shadow-lg"
                 >
                   <Check className="w-4 h-4 stroke-[3]" />
                   <span>
@@ -740,7 +748,7 @@ export const ExecutionPanel: React.FC = () => {
       {/* Main Execution Two-Column: Order Formulation & OMS Table */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Trade Intent Formulator */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <Sliders className="w-4 h-4 text-cyan-400" />
@@ -751,7 +759,7 @@ export const ExecutionPanel: React.FC = () => {
 
           {/* Direction toggle */}
           <div>
-            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
+            <label className="text-[11px] font-bold text-slate-400 block mb-1.5">
               {t('execDesk.form.direction')}
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -759,7 +767,7 @@ export const ExecutionPanel: React.FC = () => {
                 onClick={() => setDirection('BUY')}
                 className={`py-2 rounded-lg text-xs font-bold font-mono flex items-center justify-center space-x-1.5 border transition-all ${
                   direction === 'BUY'
-                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-md shadow-emerald-600/30'
+                    ? 'bg-emerald-600 text-white border-emerald-500 shadow-md'
                     : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
                 }`}
               >
@@ -770,7 +778,7 @@ export const ExecutionPanel: React.FC = () => {
                 onClick={() => setDirection('SELL')}
                 className={`py-2 rounded-lg text-xs font-bold font-mono flex items-center justify-center space-x-1.5 border transition-all ${
                   direction === 'SELL'
-                    ? 'bg-rose-600 text-white border-rose-500 shadow-md shadow-rose-600/30'
+                    ? 'bg-rose-600 text-white border-rose-500 shadow-md'
                     : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
                 }`}
               >
@@ -781,13 +789,13 @@ export const ExecutionPanel: React.FC = () => {
           </div>
 
           {/* Isolated Leverage with Slider & Number Input & Binance Official Limits */}
-          <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 space-y-2.5">
+          <div className="pt-4 border-t border-slate-800 space-y-2.5">
             <div className="flex items-center justify-between text-xs font-mono">
               <div className="flex items-center space-x-2">
-                <span className="text-slate-300 font-bold uppercase tracking-wider text-[11px]">
+                <span className="text-slate-300 font-bold text-[11px]">
                   {t('execDesk.form.leverage')}
                 </span>
-                <span className="text-[10px] text-cyan-400 bg-cyan-950/80 px-2 py-0.5 rounded border border-cyan-800 font-bold">
+                <span className="text-[11px] text-cyan-400 bg-cyan-950/80 px-2 py-0.5 rounded border border-cyan-800 font-bold">
                   {t('execDesk.form.maxLev', { n: maxLeverage, symbol: selectedSymbol })}
                 </span>
               </div>
@@ -865,7 +873,7 @@ export const ExecutionPanel: React.FC = () => {
                 }}
                 className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
               />
-              <div className="flex justify-between text-[10px] font-mono text-slate-400 px-0.5">
+              <div className="flex justify-between text-[11px] font-mono text-slate-400 px-0.5">
                 <span>1x</span>
                 {maxLeverage >= 37 && <span className="text-amber-400 font-bold">{t('execDesk.form.exclusive')}</span>}
                 {maxLeverage >= 75 && <span>50x</span>}
@@ -888,25 +896,33 @@ export const ExecutionPanel: React.FC = () => {
                     }}
                     className={`px-2.5 py-1 rounded text-xs font-mono font-bold border transition-all ${
                       selectedLeverage === lev
-                        ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm shadow-cyan-500/20'
+                        ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm'
                         : lev === 37
                         ? 'bg-amber-950/60 text-amber-300 border-amber-600/70 hover:bg-amber-900/80 hover:text-amber-200'
                         : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700'
                     }`}
                   >
-                    {lev === 37 ? '37x ⭐' : lev === maxLeverage ? t('execDesk.form.max', { n: lev }) : `${lev}x`}
+                    {lev === 37 ? (
+                      <span className="inline-flex items-center gap-1">
+                        37x <Star className="w-3 h-3 fill-current" aria-hidden="true" />
+                      </span>
+                    ) : lev === maxLeverage ? (
+                      t('execDesk.form.max', { n: lev })
+                    ) : (
+                      `${lev}x`
+                    )}
                   </button>
                 ))}
             </div>
 
             {/* Decision council recommended leverage banner */}
             {councilConsensus?.recommendedLeverage && (
-              <div className="p-2.5 rounded-lg bg-indigo-950/50 border border-indigo-500/40 text-xs font-mono flex items-center justify-between gap-2">
+              <div className="p-2.5 rounded-lg bg-indigo-950 text-xs font-mono flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-indigo-300">
                   <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
                   <div>
                     <span>{t('execBook.recLev')}<strong className="text-indigo-200">{councilConsensus.recommendedLeverage}x</strong></span>
-                    <span className="text-[10px] text-slate-400 block">{councilConsensus.recommendedLeverageRationale}</span>
+                    <span className="text-[11px] text-slate-400 block">{councilConsensus.recommendedLeverageRationale}</span>
                   </div>
                 </div>
                 <button
@@ -925,7 +941,7 @@ export const ExecutionPanel: React.FC = () => {
 
             {/* Risk Warnings */}
             {selectedLeverage > 3 && (
-              <div className="text-[10px] text-amber-400 font-mono flex items-center justify-between pt-1 border-t border-slate-900">
+              <div className="text-[11px] text-amber-400 font-mono flex items-center justify-between pt-1 border-t border-slate-900">
                 <span>{t('execBook.riskNote')}</span>
                 {selectedLeverage >= 20 && (
                   <span className="text-rose-400 font-bold">
@@ -939,7 +955,7 @@ export const ExecutionPanel: React.FC = () => {
           {/* Allocation Slider with true USDT Capital Sizing */}
           <div>
             <div className="flex items-center justify-between text-xs font-mono mb-1.5">
-              <span className="text-slate-300 font-bold uppercase tracking-wider text-[11px]">
+              <span className="text-slate-300 font-bold text-[11px]">
                 {t('execBook.sizing.title')}
               </span>
               <span className="text-cyan-400 font-bold">
@@ -971,7 +987,7 @@ export const ExecutionPanel: React.FC = () => {
                     }`}
                   >
                     <div className="font-extrabold text-xs text-slate-100">{label}</div>
-                    <div className="text-[10px] text-slate-400 mt-0.5 truncate">{formatUsdt(margin)}</div>
+                    <div className="text-[11px] text-slate-400 mt-0.5 truncate">{formatUsdt(margin)}</div>
                   </button>
                 );
               })}
@@ -986,7 +1002,7 @@ export const ExecutionPanel: React.FC = () => {
               onChange={e => setAllocationPct(parseFloat(e.target.value))}
               className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
             />
-            <div className="flex justify-between text-[10px] text-slate-400 font-mono mt-1">
+            <div className="flex justify-between text-[11px] text-slate-400 font-mono mt-1">
               <span>1% ({formatUsdt(effectiveEquity * 0.01)})</span>
               <span>25% ({formatUsdt(effectiveEquity * 0.25)})</span>
               <span>50% ({formatUsdt(effectiveEquity * 0.50)})</span>
@@ -994,35 +1010,35 @@ export const ExecutionPanel: React.FC = () => {
             </div>
 
             {/* Three-Tier Capital Calculation Card */}
-            <div className="p-3 mt-2.5 bg-slate-950 rounded-xl border border-slate-800 text-xs font-mono space-y-2">
-              <div className="text-[11px] text-slate-400 font-bold uppercase tracking-wider pb-1 border-b border-slate-900 flex justify-between">
+            <div className="mt-3 pt-3 border-t border-slate-800 text-xs font-mono space-y-2">
+              <div className="text-[11px] text-slate-400 font-bold pb-1 border-b border-slate-900 flex justify-between">
                 <span>{t('execBook.sizing.tierTitle')}</span>
                 <span className="text-cyan-400 font-normal">{t('execBook.sizing.symbol', { symbol: selectedSymbol })}</span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center pt-0.5">
-                <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{t('execBook.sizing.margin')}</div>
+                <div className="bg-slate-950 p-2 rounded-lg">
+                  <div className="text-[11px] text-slate-400">{t('execBook.sizing.margin')}</div>
                   <div className="font-black text-slate-100 text-sm mt-0.5">
                     {formatUsdt(marginRequired)}
                   </div>
-                  <div className="text-[10px] text-cyan-400 font-bold">{(allocationPct * 100).toFixed(0)}% USDT</div>
+                  <div className="text-[11px] text-cyan-400 font-bold">{(allocationPct * 100).toFixed(0)}% USDT</div>
                 </div>
-                <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{t('execBook.sizing.notional')}</div>
+                <div className="bg-slate-950 p-2 rounded-lg">
+                  <div className="text-[11px] text-slate-400">{t('execBook.sizing.notional')}</div>
                   <div className="font-black text-cyan-300 text-sm mt-0.5">
                     {formatUsdt(calculatedNotional)}
                   </div>
-                  <div className="text-[10px] text-slate-400">{t('execBook.sizing.levMult', { n: selectedLeverage })}</div>
+                  <div className="text-[11px] text-slate-400">{t('execBook.sizing.levMult', { n: selectedLeverage })}</div>
                 </div>
-                <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
-                  <div className="text-[10px] text-slate-400">{t('execBook.sizing.qty')}</div>
+                <div className="bg-slate-950 p-2 rounded-lg">
+                  <div className="text-[11px] text-slate-400">{t('execBook.sizing.qty')}</div>
                   <div className="font-black text-emerald-400 text-sm mt-0.5">
                     {markPrice !== null ? (calculatedNotional / markPrice >= 1000 ? (calculatedNotional / markPrice).toFixed(1) : (calculatedNotional / markPrice).toFixed(3)) : '--'}
                   </div>
-                  <div className="text-[10px] text-slate-400">{selectedSymbol.split('/')[0]}</div>
+                  <div className="text-[11px] text-slate-400">{selectedSymbol.split('/')[0]}</div>
                 </div>
               </div>
-              <div className="text-[10px] text-slate-400 pt-1 flex items-center justify-between border-t border-slate-900">
+              <div className="text-[11px] text-slate-400 pt-1 flex items-center justify-between border-t border-slate-900">
                 <span>{t('execBook.sizing.base')}<strong className="text-slate-200">{formatUsdt(effectiveEquity)} USDT</strong></span>
                 <span>{t('execBook.sizing.mark')}<strong className="text-slate-200">{formatUsdt(markPrice)}</strong></span>
               </div>
@@ -1030,7 +1046,7 @@ export const ExecutionPanel: React.FC = () => {
           </div>
 
           {/* Calculated Sizing and Risk Summary */}
-          <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2 text-xs font-mono">
+          <div className="pt-4 border-t border-slate-800 space-y-2 text-xs font-mono">
             <div className="flex justify-between">
               <span className="text-slate-400">{t('execBook.summary.mark')}</span>
               <span className="text-slate-200 font-bold">{formatUsdt(markPrice)}</span>
@@ -1066,7 +1082,7 @@ export const ExecutionPanel: React.FC = () => {
             className={`w-full py-3 rounded-xl text-xs font-black font-mono transition-all flex items-center justify-center space-x-2 ${
               opensBlocked(safetyState) || positions.length >= 3
                 ? 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700'
-                : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20 active:scale-95'
+                : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-lg active:scale-95'
             }`}
           >
             <span>
@@ -1085,14 +1101,21 @@ export const ExecutionPanel: React.FC = () => {
           {/* Active Positions Table */}
           <div
             id="oms-truth-active-positions"
-            className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl transition-all duration-500 scroll-mt-24"
+            className={`bg-surface rounded-xl p-5 shadow-xl transition-all duration-500 scroll-mt-24 ${
+              environment === 'mainnet' ? 'border border-slate-800' : 'ring-1 ring-indigo-800'
+            }`}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                {environment === 'mainnet' ? (
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                ) : (
+                  <FlaskConical className="w-4 h-4 text-indigo-400" />
+                )}
                 <h3 className="font-extrabold text-sm text-slate-100">
                   {environment === 'mainnet' ? t('execBook.pos.titleMainnet') : t('execBook.pos.titleSim')} ({positions.length})
                 </h3>
+                {environment !== 'mainnet' && <SimBadge />}
               </div>
               <div className="flex items-center space-x-2 text-xs font-mono">
                 <span className="text-slate-400">{t('execBook.pos.env')}<strong className="text-cyan-400 uppercase">{environment}</strong></span>
@@ -1147,7 +1170,7 @@ export const ExecutionPanel: React.FC = () => {
                           <td className="py-3 font-bold text-slate-100">{pos.symbol}</td>
                           <td className="py-3">
                             <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                              className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                                 pos.side === 'LONG'
                                   ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                                   : 'bg-rose-950 text-rose-400 border border-rose-800'
@@ -1187,13 +1210,14 @@ export const ExecutionPanel: React.FC = () => {
           </div>
 
           {/* Order Fills History */}
-          <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+          <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
-                <Layers className="w-4 h-4 text-cyan-400" />
+                <FlaskConical className="w-4 h-4 text-indigo-400" />
                 <h3 className="font-extrabold text-sm text-slate-100">
                   {t('execBook.fills.title', { n: recentFills.length })}
                 </h3>
+                <SimBadge />
               </div>
               <span className="text-xs font-mono text-slate-400">{t('execBook.fills.ledger')}</span>
             </div>
@@ -1244,8 +1268,8 @@ export const ExecutionPanel: React.FC = () => {
 
       {/* Binance Connection & IP Diagnostic Modal */}
       {showApiConfigModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-[#0f172a] border border-slate-700 rounded-2xl max-w-2xl w-full p-6 shadow-2xl font-mono max-h-[90vh] overflow-y-auto space-y-5">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim backdrop-blur-[2px] animate-in fade-in duration-200">
+          <div className="bg-surface ring-1 ring-slate-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto space-y-5">
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-800">
               <div className="flex items-center space-x-2.5">
@@ -1274,7 +1298,7 @@ export const ExecutionPanel: React.FC = () => {
             {/* Core Diagnostic Status Card */}
             <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-slate-400 font-bold uppercase">
+                <span className="text-xs text-slate-400 font-bold">
                   {t('execApi.egress')}
                 </span>
                 <div className="flex items-center space-x-2">
@@ -1313,7 +1337,7 @@ export const ExecutionPanel: React.FC = () => {
 
             {/* 4-Step Resolution Guide */}
             <div className="space-y-2">
-              <h4 className="text-xs font-extrabold uppercase text-slate-300 tracking-wider">
+              <h4 className="text-xs font-extrabold text-slate-300 tracking-wider">
                 {t('execApi.steps')}
               </h4>
               <div className="grid grid-cols-1 gap-2 text-xs">
@@ -1370,7 +1394,7 @@ export const ExecutionPanel: React.FC = () => {
             {/* Test Connection Suite */}
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-300 uppercase">{t('execApi.probeTitle')}</span>
+                <span className="text-xs font-bold text-slate-300">{t('execApi.probeTitle')}</span>
                 <button
                   type="button"
                   onClick={async () => {
@@ -1398,13 +1422,13 @@ export const ExecutionPanel: React.FC = () => {
                 <div className="space-y-2 text-xs pt-1 border-t border-slate-800/80">
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                      <div className="text-[10px] text-slate-400">{t('execApi.ping')}</div>
+                      <div className="text-[11px] text-slate-400">{t('execApi.ping')}</div>
                       <div className="font-bold text-emerald-400 mt-0.5">
                         {testResult.ping ? t('execApi.pingOk', { ms: testResult.pingLatencyMs ?? '--' }) : testResult.ping === false ? t('execApi.timeout') : '--'}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                      <div className="text-[10px] text-slate-400">{t('execApi.spot')}</div>
+                      <div className="text-[11px] text-slate-400">{t('execApi.spot')}</div>
                       <div className={`font-bold mt-0.5 ${testResult.spotStatus?.ok ? 'text-emerald-400' : testResult.spotStatus?.probed === false ? 'text-slate-400' : 'text-amber-400'}`}>
                         {testResult.spotStatus?.ok
                           ? 'OK'
@@ -1417,7 +1441,7 @@ export const ExecutionPanel: React.FC = () => {
                       </div>
                     </div>
                     <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                      <div className="text-[10px] text-slate-400">{t('execApi.futures')}</div>
+                      <div className="text-[11px] text-slate-400">{t('execApi.futures')}</div>
                       <div className={`font-bold mt-0.5 ${testResult.futuresStatus?.ok ? 'text-emerald-400' : testResult.futuresStatus?.probed === false ? 'text-slate-400' : 'text-rose-400'}`}>
                         {testResult.futuresStatus?.ok
                           ? t('execApi.futuresOk')
@@ -1442,10 +1466,10 @@ export const ExecutionPanel: React.FC = () => {
             {/* API Key Credentials Status Card (Server-side .env Injection) */}
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-300 uppercase">
+                <span className="text-xs font-bold text-slate-300">
                   {t('execApi.credTitle')}
                 </span>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                <span className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
                   binanceAccount?.hasApiKey
                     ? 'bg-emerald-950/80 text-emerald-400 border-emerald-800'
                     : 'bg-amber-950/80 text-amber-400 border-amber-800'

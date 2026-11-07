@@ -22,6 +22,7 @@ import {
 import { apiFetch } from '../utils/api';
 import type { EvaluateProductionEligibilityBody } from '../generated/bodies';
 import { useI18n, type MessageKey, type TFunction } from '../i18n';
+import { SimBadge } from './ui/SimBadge';
 
 /**
  * Controlled Simulation & Intent Truth — 4-step flow.
@@ -131,7 +132,7 @@ const Light: React.FC<{ state: boolean | null; label: string; hint?: string }> =
     )}
     <div>
       <div className={state === true ? 'text-emerald-300' : state === false ? 'text-rose-300' : 'text-slate-400'}>{label}</div>
-      {hint && <div className="text-[10px] text-slate-500">{hint}</div>}
+      {hint && <div className="text-[11px] text-slate-500">{hint}</div>}
     </div>
   </div>
 );
@@ -466,15 +467,13 @@ export const ControlledSimulationView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Header + quick actions */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center space-x-2">
               <Sliders className="w-5 h-5 text-cyan-400" />
               <h2 className="text-lg font-black text-slate-100">{t('simulation.title')}</h2>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-950 text-amber-300 border border-amber-800">
-                {t('simulation.sandboxOnly')}
-              </span>
+              <SimBadge label={t('simulation.sandboxOnly')} />
             </div>
             <p className="text-xs text-slate-400 mt-1">
               {t('simulation.subtitle')}
@@ -510,8 +509,8 @@ export const ControlledSimulationView: React.FC = () => {
             </button>
           </div>
         </div>
-        <div className="mt-4 p-3 rounded-lg bg-amber-950/30 border border-amber-800/60 text-[11px] text-amber-200 flex items-start space-x-2">
-          <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400" />
+        <div className="mt-4 p-3 rounded-lg bg-indigo-950 ring-1 ring-indigo-800 text-xs text-indigo-300 flex items-start gap-2">
+          <FlaskConical className="w-4 h-4 shrink-0 text-indigo-400" />
           <span>
             {t('simulation.banner')}
           </span>
@@ -520,7 +519,7 @@ export const ControlledSimulationView: React.FC = () => {
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* STEP 1 */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <StepHeader n={1} title={t('simulation.s1.title')} done={intentVerified} subtitle={t('simulation.s1.subtitle')} />
           <div className="grid grid-cols-2 gap-3 text-xs font-mono">
             <label className="space-y-1">
@@ -614,7 +613,7 @@ export const ControlledSimulationView: React.FC = () => {
         </div>
 
         {/* STEP 2 */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <StepHeader
             n={2}
             title={t('simulation.s2.title')}
@@ -658,7 +657,7 @@ export const ControlledSimulationView: React.FC = () => {
                   {!a.revoked && (
                     <button
                       onClick={() => handleRevoke(a.id)}
-                      className="px-2 py-1 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 text-[10px] font-bold shrink-0"
+                      className="px-2 py-1 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 text-[11px] font-bold shrink-0"
                     >
                       {t('simulation.s2.revoke')}
                     </button>
@@ -668,12 +667,12 @@ export const ControlledSimulationView: React.FC = () => {
             )}
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-2">
+          <div className="pt-4 border-t border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
                 <Key className="w-3.5 h-3.5 text-amber-400" /> {t('simulation.s2.issueTitle')}
               </span>
-              <button onClick={fillAuthorizationFromIntent} className="text-[10px] text-cyan-400 hover:underline font-mono">
+              <button onClick={fillAuthorizationFromIntent} className="text-[11px] text-cyan-400 hover:underline font-mono">
                 {t('simulation.s2.fill')}
               </button>
             </div>
@@ -721,7 +720,7 @@ export const ControlledSimulationView: React.FC = () => {
         </div>
 
         {/* STEP 3 */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <StepHeader
             n={3}
             title={t('simulation.s3.title')}
@@ -785,7 +784,7 @@ export const ControlledSimulationView: React.FC = () => {
         </div>
 
         {/* STEP 4 */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <StepHeader n={4} title={t('simulation.s4.title')} done={!!exec} subtitle={t('simulation.s4.subtitle')} />
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
@@ -801,13 +800,13 @@ export const ControlledSimulationView: React.FC = () => {
               [t('simulation.s4.netEdge'), formatBps(econ?.net_edge_bps)],
             ].map(([label, value]) => (
               <div key={label} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800">
-                <div className="text-[10px] text-slate-400">{label}</div>
+                <div className="text-[11px] text-slate-400">{label}</div>
                 <div className="text-slate-100 font-bold mt-0.5">{value}</div>
               </div>
             ))}
           </div>
           {exec?.execution_environment && (
-            <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
+            <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1">
               <FlaskConical className="w-3 h-3" /> {t('simulation.s4.environment', { env: exec.execution_environment })}
             </div>
           )}

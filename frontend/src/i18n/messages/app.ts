@@ -48,7 +48,6 @@ export default defineMessages(
     footer: {
       workbenches: '五个工作台：交易驾驶舱 | 研究实验室 | 模型与算力 | 治理 | 设置',
       tagline: '确定性策略与执行真相',
-      target: '技术栈：React SPA（Vite）• TypeScript • Tailwind CSS',
     },
   },
   {
@@ -98,7 +97,6 @@ export default defineMessages(
     footer: {
       workbenches: 'Five Workbenches: Trading Cockpit | Research Lab | Models & Compute | Governance | Settings',
       tagline: 'Deterministic Policy & Execution Truth',
-      target: 'Target: React SPA on Vite • TypeScript • Tailwind CSS',
     },
   },
 );

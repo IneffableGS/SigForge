@@ -6,7 +6,8 @@ export default defineMessages(
     subtitle: 'RegimeEngineV3 · universe v2 · 仅作研究参考，不构成交易意图',
     newestBar: ' · 最新 K 线 {age}',
     stale: ' · 数据已过期',
-    unavailable: '市场状态看板不可用：{error}',
+    unavailable: '暂无市场状态数据',
+    reasonLabel: '原因：',
     refresh: '刷新',
     col: {
       symbol: '交易对',
@@ -30,7 +31,8 @@ export default defineMessages(
     subtitle: 'RegimeEngineV3 · universe v2 · research reference only, never a trade intent',
     newestBar: ' · newest bar {age}',
     stale: ' · data stale',
-    unavailable: 'regime board unavailable: {error}',
+    unavailable: 'Regime data not available',
+    reasonLabel: 'Reason: ',
     refresh: 'Refresh',
     col: {
       symbol: 'Symbol',

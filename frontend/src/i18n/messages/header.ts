@@ -2,8 +2,6 @@ import { defineMessages } from '../define';
 
 export default defineMessages(
   {
-    pipelineActive: '自主管线运行中',
-    heartbeat: '心跳：42ms',
     env: '环境：',
     envPaper: '模拟盘',
     envDemo: 'Binance Demo',
@@ -89,8 +87,6 @@ export default defineMessages(
     },
   },
   {
-    pipelineActive: 'Autonomous Pipeline Active',
-    heartbeat: 'Heartbeat: 42ms',
     env: 'Env:',
     envPaper: 'Paper',
     envDemo: 'Binance Demo',
@@ -127,12 +123,12 @@ export default defineMessages(
     positions: 'Positions:',
     unrealizedPnl: 'Unrealized PnL:',
     nav: {
-      trading: 'Trading & OMS Cockpit',
-      research: 'Research & Hypothesis Lab',
-      models: 'Models & Compute Engine',
-      governance: 'Governance & Audit Center',
-      dataLayers: 'Market Data Overview',
-      settings: 'Settings & Channel Center',
+      trading: 'Trading & OMS',
+      research: 'Research Lab',
+      models: 'Models & Compute',
+      governance: 'Governance & Audit',
+      dataLayers: 'Market Data',
+      settings: 'Settings & Channels',
     },
     live: {
       title: 'Live Mainnet Confirmation',

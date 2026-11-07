@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Compass, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Compass, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useI18n } from '../i18n';
 import { formatAge } from '../utils/sourceHealth';
@@ -42,12 +42,12 @@ export const RegimeBoardPanel: React.FC = () => {
   const rows = board?.rows ? sortByDistance(board.rows) : [];
 
   return (
-    <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4 mb-4">
+    <div className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5 mb-6">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center space-x-2">
           <Compass className="w-4 h-4 text-cyan-400" />
           <h3 className="text-sm font-semibold text-slate-200">{t('regime.title')}</h3>
-          <span className="text-[10px] text-slate-500">
+          <span className="text-[11px] text-slate-500">
             {t('regime.subtitle')}
             {board?.newest_bar_ts ? t('regime.newestBar', { age: formatAge(board.newest_bar_ts) }) : ''}
             {board?.stale ? t('regime.stale') : ''}
@@ -74,8 +74,18 @@ export const RegimeBoardPanel: React.FC = () => {
           </button>
         </div>
       </div>
-      {error && <div className="text-xs text-red-300">{t('regime.unavailable', { error })}</div>}
-      {board && !board.available && <div className="text-xs text-slate-500">{board.reason}</div>}
+      {(error || (board && !board.available)) && (
+        <div className="py-3 text-xs flex items-start gap-2.5">
+          <AlertTriangle className={`w-4 h-4 mt-px shrink-0 ${error ? 'text-rose-400' : 'text-amber-400'}`} />
+          <div className="space-y-1 min-w-0">
+            <div className={`font-semibold ${error ? 'text-rose-400' : 'text-amber-300'}`}>{t('regime.unavailable')}</div>
+            <div className="max-w-[72ch] text-slate-500">
+              <span>{t('regime.reasonLabel')}</span>
+              <span className="font-code text-[11px] [overflow-wrap:anywhere]">{error ?? board?.reason ?? '--'}</span>
+            </div>
+          </div>
+        </div>
+      )}
       {board?.available && (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
@@ -93,7 +103,7 @@ export const RegimeBoardPanel: React.FC = () => {
               {rows.map(r => (
                 <tr key={r.symbol} className="border-t border-slate-800/60">
                   <td className="py-1 text-slate-300">{r.symbol}</td>
-                  <td><span className={`text-[10px] px-1.5 py-0.5 rounded-full ${stateClass(r)}`}>{stateLabel(r)}</span></td>
+                  <td><span className={`text-[11px] px-1.5 py-0.5 rounded-full ${stateClass(r)}`}>{stateLabel(r)}</span></td>
                   <td className="font-mono text-slate-400">{r.confidence === undefined ? '--' : `${Math.round(r.confidence * 100)}%`}</td>
                   <td className="font-mono text-slate-400">{r.indicators?.trend_gap == null ? '--' : `${(r.indicators.trend_gap * 100).toFixed(2)}%`}</td>
                   <td className="font-mono text-slate-400">{r.indicators?.volatility == null ? '--' : `${(r.indicators.volatility * 100).toFixed(2)}%`}</td>

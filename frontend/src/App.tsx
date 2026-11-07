@@ -25,6 +25,7 @@ import { AlertsView } from './components/AlertsView';
 import { ResearchScreeningView } from './components/ResearchScreeningView';
 import { formatUsdt, formatBps } from './utils/math';
 import { useI18n } from './i18n';
+import { SubNav } from './components/ui/SubNav';
 import { useHashRoute } from './hooks/useHashRoute';
 import {
   DEFAULT_SUB,
@@ -111,16 +112,16 @@ const MainAppContent: React.FC = () => {
       const el = document.getElementById('oms-truth-active-positions');
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.classList.add('ring-2', 'ring-cyan-400', 'shadow-2xl', 'shadow-cyan-500/20');
+        el.classList.add('ring-2', 'ring-cyan-700');
         setTimeout(() => {
-          el.classList.remove('ring-2', 'ring-cyan-400', 'shadow-2xl', 'shadow-cyan-500/20');
+          el.classList.remove('ring-2', 'ring-cyan-700');
         }, 2200);
       }
     }, 150);
   };
 
   return (
-    <div className="min-h-screen bg-[#0b0f19] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-canvas text-slate-300 flex flex-col">
       <Header
         activeTab={activeTab}
         setActiveTab={(tab: string) => setRoute(parseRoute('#/' + tab))}
@@ -130,39 +131,23 @@ const MainAppContent: React.FC = () => {
         onNavigateToExecution={navigateToActivePositions}
       />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+      <main className="flex-1 max-w-[1480px] w-full mx-auto px-4 sm:px-6 pt-5 pb-10 space-y-6">
         {/* ========================================================================= */}
         {/* WORKBENCH 1: TRADING & OMS COCKPIT                                        */}
         {/* ========================================================================= */}
         {activeTab === 'trading' && (
           <div className="space-y-6">
-            {/* Sub-workbench Switcher */}
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
-              {[
-                { id: 'cockpit', label: t('app.trading.cockpit'), icon: BarChart3 },
-                { id: 'scanner', label: t('app.trading.scanner'), icon: TrendingUp },
-                { id: 'council', label: t('app.trading.council'), icon: Brain },
-                { id: 'execution', label: t('app.trading.execution'), icon: Sliders },
-                { id: 'experimental', label: t('app.trading.experimental'), icon: Activity },
-              ].map(sub => {
-                const Icon = sub.icon;
-                const isSubActive = tradingSubTab === sub.id;
-                return (
-                  <button
-                    key={sub.id}
-                    onClick={() => setTradingSubTab(sub.id as TradingSub)}
-                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      isSubActive
-                        ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 shadow-md shadow-cyan-950/40'
-                        : 'bg-slate-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{sub.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <SubNav<TradingSub>
+              items={[
+                  { id: 'cockpit', label: t('app.trading.cockpit'), icon: BarChart3 },
+                  { id: 'scanner', label: t('app.trading.scanner'), icon: TrendingUp },
+                  { id: 'council', label: t('app.trading.council'), icon: Brain },
+                  { id: 'execution', label: t('app.trading.execution'), icon: Sliders },
+                  { id: 'experimental', label: t('app.trading.experimental'), icon: Activity },
+              ]}
+              active={tradingSubTab}
+              onSelect={setTradingSubTab}
+            />
 
             {tradingSubTab === 'cockpit' && (
               <div className="space-y-6">
@@ -175,14 +160,14 @@ const MainAppContent: React.FC = () => {
                 {/* Middle Cockpit: 3 columns */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                   {/* Left Column: Decision Council Quick Stance */}
-                  <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between">
+                  <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                         <div className="flex items-center space-x-2">
                           <Brain className="w-4 h-4 text-cyan-400" />
                           <h3 className="font-extrabold text-sm text-slate-100">{t('app.council.title')}</h3>
                         </div>
-                        <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
+                        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
                           {t('app.council.badge')}
                         </span>
                       </div>
@@ -240,9 +225,9 @@ const MainAppContent: React.FC = () => {
                     <div className="pt-3 space-y-2">
                       <button
                         onClick={() => runAnalysis(undefined, true)}
-                        className="w-full py-2 rounded-lg bg-gradient-to-r from-cyan-950 via-slate-900 to-indigo-950 hover:border-cyan-500 text-xs font-bold text-cyan-300 border border-cyan-800/80 transition-all flex items-center justify-center space-x-1.5 shadow-sm shadow-cyan-950/40"
+                        className="w-full py-2 rounded-lg bg-cyan-950 hover:border-cyan-500 text-xs font-bold text-cyan-300 border border-cyan-800/80 transition-all flex items-center justify-center space-x-1.5 shadow-sm"
                       >
-                        <Zap className={`w-3.5 h-3.5 text-cyan-400 ${isAnalyzing ? 'animate-bounce' : ''}`} />
+                        <Zap className={`w-3.5 h-3.5 text-cyan-400 ${isAnalyzing ? '' : ''}`} />
                         <span>{isAnalyzing ? t('app.council.running') : t('app.council.run')}</span>
                       </button>
 
@@ -258,8 +243,8 @@ const MainAppContent: React.FC = () => {
                           onClick={handleDraftIntent}
                           className={`flex-1 py-2 rounded-lg font-extrabold text-xs transition-all shadow-md flex items-center justify-center space-x-1 ${
                             targetDirection === 'SELL'
-                              ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/30'
-                              : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-cyan-600/20'
+                              ? 'bg-rose-600 hover:bg-rose-500 text-white'
+                              : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950'
                           }`}
                           title={t('app.council.draftIntentTitle', { side: targetDirection })}
                         >
@@ -270,7 +255,7 @@ const MainAppContent: React.FC = () => {
                   </div>
 
                   {/* Middle Column: Active Positions (OMS Truth) */}
-                  <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between">
+                  <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between">
                     <div>
                       <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                         <div className="flex items-center space-x-2">
@@ -297,7 +282,7 @@ const MainAppContent: React.FC = () => {
                                 <div className="flex items-center space-x-2">
                                   <span className="font-bold text-slate-100">{pos.symbol}</span>
                                   <span
-                                    className={`px-1 py-0.2 rounded text-[10px] font-bold ${
+                                    className={`px-1 py-0.2 rounded text-[11px] font-bold ${
                                       pos.side === 'LONG'
                                         ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                                         : 'bg-rose-950 text-rose-400 border border-rose-800'
@@ -321,7 +306,7 @@ const MainAppContent: React.FC = () => {
                                 </div>
                                 <button
                                   onClick={() => closePosition(pos.id)}
-                                  className="text-[10px] text-slate-400 hover:text-rose-400 mt-0.5 underline block ml-auto"
+                                  className="text-[11px] text-slate-400 hover:text-rose-400 mt-0.5 underline block ml-auto"
                                 >
                                   {t('app.positions.close')}
                                 </button>
@@ -367,34 +352,18 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {activeTab === 'research' && (
           <div className="space-y-6">
-            {/* Sub-workbench Switcher */}
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
-              {[
-                { id: 'evidence', label: t('app.research.evidence'), icon: BookOpen },
-                { id: 'lifecycle', label: t('app.research.lifecycle'), icon: Layers },
-                { id: 'radar', label: t('app.research.radar'), icon: Activity },
-                { id: 'attribution', label: t('app.research.attribution'), icon: Layers },
-                { id: 'literature', label: t('app.research.literature'), icon: BookOpen },
-                { id: 'screening', label: t('app.research.screening'), icon: Layers },
-              ].map(sub => {
-                const Icon = sub.icon;
-                const isSubActive = researchSubTab === sub.id;
-                return (
-                  <button
-                    key={sub.id}
-                    onClick={() => setResearchSubTab(sub.id as ResearchSub)}
-                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      isSubActive
-                        ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 shadow-md shadow-cyan-950/40'
-                        : 'bg-slate-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{sub.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <SubNav<ResearchSub>
+              items={[
+                  { id: 'evidence', label: t('app.research.evidence'), icon: BookOpen },
+                  { id: 'lifecycle', label: t('app.research.lifecycle'), icon: Layers },
+                  { id: 'radar', label: t('app.research.radar'), icon: Activity },
+                  { id: 'attribution', label: t('app.research.attribution'), icon: Layers },
+                  { id: 'literature', label: t('app.research.literature'), icon: BookOpen },
+                  { id: 'screening', label: t('app.research.screening'), icon: Layers },
+              ]}
+              active={researchSubTab}
+              onSelect={setResearchSubTab}
+            />
 
             {researchSubTab === 'evidence' && <ResearchEvidenceView />}
             {researchSubTab === 'lifecycle' && <StrategyLifecycleView />}
@@ -421,32 +390,16 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {activeTab === 'governance' && (
           <div className="space-y-6">
-            {/* Sub-workbench Switcher */}
-            <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
-              {[
-                { id: 'simulation', label: t('app.governance.simulation'), icon: Sliders },
-                { id: 'audit', label: t('app.governance.audit'), icon: Terminal },
-                { id: 'scorecard', label: t('app.governance.scorecard'), icon: Award },
-                { id: 'alerts', label: t('app.governance.alerts'), icon: Bell },
-              ].map(sub => {
-                const Icon = sub.icon;
-                const isSubActive = governanceSubTab === sub.id;
-                return (
-                  <button
-                    key={sub.id}
-                    onClick={() => setGovernanceSubTab(sub.id as GovernanceSub)}
-                    className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-                      isSubActive
-                        ? 'bg-cyan-950 text-cyan-300 border border-cyan-800 shadow-md shadow-cyan-950/40'
-                        : 'bg-slate-900/60 text-slate-400 hover:text-slate-200 border border-slate-800/80'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{sub.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <SubNav<GovernanceSub>
+              items={[
+                  { id: 'simulation', label: t('app.governance.simulation'), icon: Sliders },
+                  { id: 'audit', label: t('app.governance.audit'), icon: Terminal },
+                  { id: 'scorecard', label: t('app.governance.scorecard'), icon: Award },
+                  { id: 'alerts', label: t('app.governance.alerts'), icon: Bell },
+              ]}
+              active={governanceSubTab}
+              onSelect={setGovernanceSubTab}
+            />
 
             {governanceSubTab === 'simulation' && <ControlledSimulationView />}
             {governanceSubTab === 'audit' && <AuditTrail />}
@@ -462,17 +415,14 @@ const MainAppContent: React.FC = () => {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800/60 bg-[#0a0e19] px-6 py-4 text-xs font-mono text-slate-400">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center space-x-3">
-            <span className="font-extrabold text-slate-300">SigForge Alpha OS</span>
-            <span>•</span>
+      <footer className="border-t border-slate-800 px-4 sm:px-6 py-5 text-xs text-slate-400">
+        <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="font-semibold text-slate-200">SigForge Alpha OS</span>
+            <span aria-hidden="true" className="w-1 h-1 rounded-full bg-slate-600" />
             <span>{t('app.footer.workbenches')}</span>
-            <span>•</span>
+            <span aria-hidden="true" className="w-1 h-1 rounded-full bg-slate-600" />
             <span className="text-cyan-400">{t('app.footer.tagline')}</span>
-          </div>
-          <div>
-            <span>{t('app.footer.target')}</span>
           </div>
         </div>
       </footer>

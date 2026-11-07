@@ -84,12 +84,12 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-fadeIn">
-      <div className="bg-[#0b101d] border border-cyan-500/40 rounded-2xl w-full max-w-4xl shadow-2xl shadow-cyan-950/50 flex flex-col max-h-[90vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-scrim backdrop-blur-[2px] animate-fadeIn">
+      <div className="bg-surface ring-1 ring-slate-800 rounded-2xl w-full max-w-4xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
         {/* Header */}
         <div className="p-5 border-b border-slate-800 bg-slate-900/60 flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-indigo-600 flex items-center justify-center text-slate-950 shadow-md shadow-cyan-500/30">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-950 shadow-md">
               <Brain className="w-5 h-5 text-slate-950 animate-pulse" />
             </div>
             <div>
@@ -101,7 +101,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   {selectedSymbol}
                 </span>
                 {latestAnalysis && (
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-950/80 text-emerald-400 border border-emerald-800">
+                  <span className="px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-emerald-950/80 text-emerald-400 border border-emerald-800">
                     {t('pipeline.received')}
                   </span>
                 )}
@@ -161,7 +161,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   key={step.num}
                   className={`p-2.5 rounded-xl border text-center transition-all ${
                     isCurrent
-                      ? 'bg-cyan-950/80 border-cyan-400 text-cyan-300 shadow-lg shadow-cyan-500/20 ring-1 ring-cyan-400/50'
+                      ? 'bg-cyan-950/80 border-cyan-400 text-cyan-300 shadow-lg ring-1 ring-cyan-400/50'
                       : isDone
                       ? 'bg-emerald-950/40 border-emerald-800/80 text-emerald-300'
                       : 'bg-slate-900/40 border-slate-800 text-slate-500'
@@ -173,15 +173,15 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                     ) : isCurrent ? (
                       <RotateCcw className="w-3.5 h-3.5 text-cyan-400 animate-spin" />
                     ) : (
-                      <span className="w-3.5 h-3.5 rounded-full border border-slate-600 text-[10px] inline-flex items-center justify-center text-slate-400 font-mono">
+                      <span className="w-3.5 h-3.5 rounded-full border border-slate-600 text-[11px] inline-flex items-center justify-center text-slate-400 font-mono">
                         {step.num}
                       </span>
                     )}
-                    <span className="text-[11px] font-bold font-mono uppercase">
+                    <span className="text-[11px] font-bold font-mono">
                       {step.id}
                     </span>
                   </div>
-                  <div className="text-[10px] text-slate-400 truncate font-mono">{step.desc}</div>
+                  <div className="text-[11px] text-slate-400 truncate font-mono">{step.desc}</div>
                 </div>
               );
             })}
@@ -199,7 +199,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   <Activity className="w-4 h-4 text-cyan-400" />
                   <span className="font-bold text-slate-100 text-sm">{t('pipeline.data.title')}</span>
                 </div>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
+                <span className={`px-2 py-0.5 rounded text-[11px] font-mono border ${
                   latestAnalysis ? 'bg-emerald-950 text-emerald-400 border-emerald-800' : 'bg-slate-900 text-slate-400 border-slate-700'
                 }`}>
                   {latestAnalysis ? t('pipeline.data.received') : t('pipeline.data.none')}
@@ -207,13 +207,13 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs font-mono">
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">{t('pipeline.data.price')}</span>
+                  <span className="text-[11px] text-slate-400">{t('pipeline.data.price')}</span>
                   <div className="text-sm font-bold text-slate-100 mt-0.5">
                     {isNum(ind?.currentPrice) ? `$${ind.currentPrice.toLocaleString('en-US')}` : '--'}
                   </div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">{t('pipeline.data.funding')}</span>
+                  <span className="text-[11px] text-slate-400">{t('pipeline.data.funding')}</span>
                   <div className="text-sm font-bold text-emerald-400 mt-0.5">
                     {isNum(currentSnapshot?.fundingRate8h)
                       ? `${currentSnapshot.fundingRate8h >= 0 ? '+' : ''}${(currentSnapshot.fundingRate8h * 100).toFixed(4)}% (${(currentSnapshot.fundingRate8h * 3 * 365 * 100).toFixed(2)}% APR)`
@@ -221,11 +221,11 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   </div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">{t('pipeline.data.timeframe')}</span>
+                  <span className="text-[11px] text-slate-400">{t('pipeline.data.timeframe')}</span>
                   <div className="text-sm font-bold text-slate-200 mt-0.5">{latestAnalysis?.timeframe ?? '--'}</div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">{t('pipeline.data.provenance')}</span>
+                  <span className="text-[11px] text-slate-400">{t('pipeline.data.provenance')}</span>
                   <div className="text-sm font-bold text-indigo-400 mt-0.5">Binance USDT-M</div>
                 </div>
               </div>
@@ -238,35 +238,35 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   <BarChart2 className="w-4 h-4 text-indigo-400" />
                   <span className="font-bold text-slate-100 text-sm">{t('pipeline.forecast.title')}</span>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
+                <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
                   {t('pipeline.forecast.deterministic')}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-xs font-mono">
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">RSI(14)</span>
+                  <span className="text-[11px] text-slate-400">RSI(14)</span>
                   <div className="text-sm font-bold text-slate-200 mt-0.5">{formatNum(ind?.rsi14, 1)}</div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">ATR(14)</span>
+                  <span className="text-[11px] text-slate-400">ATR(14)</span>
                   <div className="text-sm font-bold text-slate-200 mt-0.5">{isNum(ind?.atr14) ? `$${ind.atr14}` : '--'}</div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">{t('pipeline.forecast.volPct')}</span>
+                  <span className="text-[11px] text-slate-400">{t('pipeline.forecast.volPct')}</span>
                   <div className="text-sm font-bold text-amber-400 mt-0.5">{formatNum(ind?.volatilityPercentile, 0, '%')}</div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">EMA 9 / 21</span>
+                  <span className="text-[11px] text-slate-400">EMA 9 / 21</span>
                   <div className="text-[11px] font-bold text-slate-300 mt-0.5 truncate">
                     {isNum(ind?.ema9) ? `$${Math.round(ind.ema9)}` : '--'} / {isNum(ind?.ema21) ? `$${Math.round(ind.ema21)}` : '--'}
                   </div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">{t('pipeline.forecast.volRatio')}</span>
+                  <span className="text-[11px] text-slate-400">{t('pipeline.forecast.volRatio')}</span>
                   <div className="text-sm font-bold text-cyan-400 mt-0.5">{formatNum(ind?.volumeRatio20, 2, 'x')}</div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">{t('pipeline.forecast.bbWidth')}</span>
+                  <span className="text-[11px] text-slate-400">{t('pipeline.forecast.bbWidth')}</span>
                   <div className="text-sm font-bold text-slate-200 mt-0.5">
                     {isNum(ind?.bollingerBands?.bandwidth) ? `${(ind.bollingerBands.bandwidth * 100).toFixed(2)}%` : '--'}
                   </div>
@@ -282,7 +282,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                 <Cpu className="w-4 h-4 text-amber-400" />
                 <span className="font-bold text-slate-100 text-sm">{t('pipeline.hypothesis.title')}</span>
               </div>
-              <span className="text-[10px] font-mono text-slate-400">
+              <span className="text-[11px] font-mono text-slate-400">
                 {t('pipeline.hypothesis.weighting')}
               </span>
             </div>
@@ -298,11 +298,11 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-slate-200 text-xs">{s.name}</span>
                     <div className="flex items-center space-x-1.5">
-                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
+                      <span className="text-[11px] font-mono px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
                         {t('pipeline.hypothesis.weight', { w: isNum(s.weight) ? `${(s.weight * 100).toFixed(0)}%` : '--' })}
                       </span>
                       <span
-                        className={`text-[10px] font-bold font-mono px-1.5 py-0.2 rounded ${
+                        className={`text-[11px] font-bold font-mono px-1.5 py-0.2 rounded ${
                           s.direction === 'LONG'
                             ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                             : s.direction === 'SHORT'
@@ -321,20 +321,20 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
           </div>
 
           {/* Decision council: consensus & hard sizing truth */}
-          <div className="p-4 bg-gradient-to-r from-slate-900/90 to-indigo-950/40 border border-indigo-500/40 rounded-xl space-y-3">
+          <div className="p-4 bg-indigo-950/60 border border-indigo-500/40 rounded-xl space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Brain className="w-4 h-4 text-cyan-400" />
                 <span className="font-bold text-slate-100 text-sm">{t('pipeline.council.title')}</span>
               </div>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800 uppercase">
+              <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800 uppercase">
                 {latestAnalysis?.regime || councilConsensus.regime}
               </span>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-mono">
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">{t('pipeline.council.stance')}</span>
+                <span className="text-[11px] text-slate-400">{t('pipeline.council.stance')}</span>
                 <div
                   className={`text-base font-black mt-0.5 ${
                     latestAnalysis?.consensusDirection?.includes('BUY') || councilConsensus.overallStance === 'LONG'
@@ -348,7 +348,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">{t('pipeline.council.grossEdge')}</span>
+                <span className="text-[11px] text-slate-400">{t('pipeline.council.grossEdge')}</span>
                 <div className="text-base font-black text-cyan-300 mt-0.5">
                   {isNum(latestAnalysis?.grossEdgeBps)
                     ? `${latestAnalysis.grossEdgeBps >= 0 ? '+' : ''}${latestAnalysis.grossEdgeBps} bps`
@@ -356,19 +356,19 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">{t('pipeline.council.composite')}</span>
+                <span className="text-[11px] text-slate-400">{t('pipeline.council.composite')}</span>
                 <div className="text-base font-bold text-cyan-400 mt-0.5">
                   {latestAnalysis?.consensusScore ?? councilConsensus.compositeScore}
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">{t('pipeline.council.conviction')}</span>
+                <span className="text-[11px] text-slate-400">{t('pipeline.council.conviction')}</span>
                 <div className="text-base font-bold text-slate-200 mt-0.5">
                   {isNum(latestAnalysis?.confidence) ? Math.round(latestAnalysis.confidence * 100) : councilConsensus.convictionPct}%
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">{t('pipeline.council.lev')}</span>
+                <span className="text-[11px] text-slate-400">{t('pipeline.council.lev')}</span>
                 <div className="text-base font-black text-indigo-400 mt-0.5">
                   {intent?.recommendedLeverage ?? councilConsensus.recommendedLeverage ?? '--'}x
                 </div>
@@ -439,7 +439,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center space-x-1.5 ${
                 isHold || !targetDirection
                   ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed opacity-80'
-                  : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-md shadow-cyan-600/30'
+                  : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-md'
               }`}
               title={
                 isHold || !targetDirection

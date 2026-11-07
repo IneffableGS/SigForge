@@ -18,6 +18,8 @@ import {
   ShieldCheck,
   Scale,
   Lock,
+  Check,
+  X,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { formatNum, isNum, NO_DATA } from '../utils/math';
@@ -106,7 +108,7 @@ export const ResearchEvidenceView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Banner: Goal 1 Reproducible Research Mandate & Certification Truth */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center space-x-2">
@@ -156,7 +158,7 @@ export const ResearchEvidenceView: React.FC = () => {
       {/* Grid: Datasets & Research Runs */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Datasets with PIT Fingerprints */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <Database className="w-4 h-4 text-cyan-400" />
@@ -168,16 +170,17 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
 
           <div className="mt-4 space-y-3">
+            {datasets.length === 0 && <p className="py-6 text-center text-xs text-slate-500">{t('evidence.empty.datasets')}</p>}
             {datasets.map(ds => (
               <div key={ds.dataset_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-cyan-400">{ds.symbol ?? (ds as any).dataset_ref ?? NO_DATA} ({ds.timeframe ?? NO_DATA})</span>
                   {ds.pit_compliant === true ? (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
+                    <span className="px-1.5 py-0.5 rounded text-[11px] bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
                       {t('evidence.datasets.pitOk')}
                     </span>
                   ) : (
-                    <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-900 text-slate-400 border border-slate-700 font-bold">
+                    <span className="px-1.5 py-0.5 rounded text-[11px] bg-slate-900 text-slate-400 border border-slate-700 font-bold">
                       {t('evidence.datasets.pitUnverified')}
                     </span>
                   )}
@@ -187,7 +190,7 @@ export const ResearchEvidenceView: React.FC = () => {
                   <span>{isoDay(ds.start_time_utc)} → {isoDay(ds.end_time_utc)}</span>
                   <span>{t('evidence.datasets.rows', { n: isNum(ds.row_count) ? ds.row_count.toLocaleString('en-US') : NO_DATA })}</span>
                 </div>
-                <div className="text-slate-400 flex items-center gap-1.5 text-[10px] break-all">
+                <div className="text-slate-400 flex items-center gap-1.5 text-[11px] break-all">
                   <Fingerprint className="w-3 h-3 text-slate-400 shrink-0" />
                   <span className="text-slate-400">SHA256: {ds.fingerprint}</span>
                 </div>
@@ -197,7 +200,7 @@ export const ResearchEvidenceView: React.FC = () => {
         </div>
 
         {/* Reproducible Research Runs */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <Layers className="w-4 h-4 text-cyan-400" />
@@ -209,13 +212,14 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
 
           <div className="mt-4 space-y-3">
+            {researchRuns.length === 0 && <p className="py-6 text-center text-xs text-slate-500">{t('evidence.empty.runs')}</p>}
             {researchRuns.map(run => (
               <div key={run.run_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-200">{run.run_id}</span>
                   <span className="text-[11px] text-cyan-400 font-mono">{run.code_version ?? NO_DATA}</span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-[10px] pt-1">
+                <div className="grid grid-cols-3 gap-2 text-[11px] pt-1">
                   <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
                     <span className="text-slate-400 block">{t('evidence.runs.train')}</span>
                     <span className="text-slate-300">{windowText(run.train_window)}</span>
@@ -238,7 +242,7 @@ export const ResearchEvidenceView: React.FC = () => {
       </div>
 
       {/* Validation evidence & Alpha validity claim gate evaluator (decision record: ADR-0514) */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center space-x-2">
@@ -354,12 +358,19 @@ export const ResearchEvidenceView: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800 bg-slate-950/40">
+                {validationEvidence.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="py-6 text-center text-slate-500">
+                      {t('evidence.empty.evidence')}
+                    </td>
+                  </tr>
+                )}
                 {validationEvidence.map(ev => (
                   <tr key={ev.evidence_id} className="hover:bg-slate-900/50">
                     <td className="py-2.5 px-3 font-bold text-slate-200">{ev.evidence_id}</td>
                     <td className="py-2.5 px-3 text-cyan-400">{ev.factor_name ?? (ev as any).research_unit_ref ?? NO_DATA}</td>
                     <td className="py-2.5 px-3">
-                      <span className="px-1.5 py-0.5 rounded text-[10px] bg-cyan-950 text-cyan-300 border border-cyan-800">
+                      <span className="px-1.5 py-0.5 rounded text-[11px] bg-cyan-950 text-cyan-300 border border-cyan-800">
                         {ev.measurement_source ?? (ev as any).measurement_status ?? NO_DATA}
                       </span>
                     </td>
@@ -387,7 +398,7 @@ export const ResearchEvidenceView: React.FC = () => {
       </div>
 
       {/* Research credibility & overfitting protection suite */}
-      <div className="bg-[#0f172a] border border-cyan-900/50 rounded-xl p-5 shadow-2xl space-y-5">
+      <div className="bg-surface border border-cyan-900/50 rounded-xl p-5 shadow-2xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center space-x-2">
@@ -395,7 +406,7 @@ export const ResearchEvidenceView: React.FC = () => {
               <h3 className="font-extrabold text-base text-slate-100">
                 {t('evidence.credibility.title')}
               </h3>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
+              <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
                 {t('evidence.credibility.badge')}
               </span>
             </div>
@@ -416,24 +427,26 @@ export const ResearchEvidenceView: React.FC = () => {
         {/* 2-Column: Purged Walk-Forward Visualizer & Deflated Sharpe Calculator */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 font-mono text-xs">
           {/* Left: Purged Walk-Forward Cross-Validation Folds */}
-          <div className="space-y-3 bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+          <div className="space-y-3 lg:pr-6 lg:border-r border-slate-800">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <span className="font-bold text-slate-200 flex items-center space-x-1.5">
                 <GitBranch className="w-4 h-4 text-cyan-400" />
                 <span>{t('evidence.credibility.folds')}</span>
               </span>
-              <span className="text-[10px] text-cyan-400 font-bold">
+              <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${credibilityZeroLeakage ? 'text-emerald-400' : 'text-amber-400'}`}>
+                {credibilityZeroLeakage ? <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" /> : <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />}
                 {credibilityZeroLeakage ? t('evidence.credibility.zeroLeak') : t('evidence.credibility.leak')}
               </span>
             </div>
 
             <div className="space-y-2.5">
+              {credibilityFolds.length === 0 && <p className="py-6 text-center text-xs text-slate-500">{t('evidence.empty.folds')}</p>}
               {credibilityFolds.map(fold => (
                 <div key={fold.fold_index} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800/80 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-slate-200">{t('evidence.credibility.fold', { n: fold.fold_index })}</span>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                         fold.passed_hurdle
                           ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                           : 'bg-rose-950 text-rose-300 border border-rose-800'
@@ -444,7 +457,7 @@ export const ResearchEvidenceView: React.FC = () => {
                   </div>
 
                   {/* Visual timeline bar */}
-                  <div className="grid grid-cols-12 h-3 rounded overflow-hidden text-[8px] font-bold text-slate-950">
+                  <div className="grid grid-cols-12 h-3 rounded overflow-hidden text-[9px] font-bold text-slate-950">
                     <div className="col-span-6 bg-blue-500/80 flex items-center justify-center" title={t('evidence.credibility.trainWin')}>
                       {t('evidence.credibility.barTrain')}
                     </div>
@@ -459,7 +472,7 @@ export const ResearchEvidenceView: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex justify-between text-[10px] text-slate-400 pt-1">
+                  <div className="flex justify-between text-[11px] text-slate-400 pt-1">
                     <span>{t('evidence.credibility.trainRange', { from: fold.train_window.start_utc.split('T')[0], to: fold.train_window.end_utc.split('T')[0] })}</span>
                     <span>{t('evidence.credibility.oosRange', { from: fold.oos_window.start_utc.split('T')[0], to: fold.oos_window.end_utc.split('T')[0] })}</span>
                   </div>
@@ -469,13 +482,13 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
 
           {/* Right: Deflated Sharpe Ratio (DSR) & Overfitting Tool */}
-          <div className="space-y-3 bg-slate-900/70 p-4 rounded-xl border border-slate-800">
+          <div className="space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <span className="font-bold text-slate-200 flex items-center space-x-1.5">
                 <Scale className="w-4 h-4 text-amber-400" />
                 <span>{t('evidence.credibility.dsrTitle')}</span>
               </span>
-              <span className="text-[10px] text-slate-400">{t('evidence.credibility.penalty')}</span>
+              <span className="text-[11px] text-slate-400">{t('evidence.credibility.penalty')}</span>
             </div>
 
             <p className="text-[11px] text-slate-400 font-sans">
@@ -492,11 +505,11 @@ export const ResearchEvidenceView: React.FC = () => {
                 onChange={e => setCredibilityTrials(Math.max(1, parseInt(e.target.value) || 1))}
                 className="w-20 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-cyan-400 font-bold"
               />
-              <span className="text-[10px] text-slate-500">{t('evidence.credibility.trialsHint')}</span>
+              <span className="text-[11px] text-slate-500">{t('evidence.credibility.trialsHint')}</span>
             </div>
 
             {credibilityDsr && (
-              <div className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
+              <div className="p-3 rounded-lg bg-slate-950 space-y-2">
                 <div className="grid grid-cols-2 gap-2 text-[11px]">
                   <div>
                     <span className="text-slate-500">{t('evidence.credibility.observed')}</span>{' '}
@@ -519,15 +532,22 @@ export const ResearchEvidenceView: React.FC = () => {
                 </div>
 
                 <div
-                  className={`p-2 rounded text-[11px] font-sans ${
+                  className={`p-2 rounded-lg text-[11px] flex items-start gap-1.5 ${
                     credibilityDsr.is_statistically_significant
                       ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800'
                       : 'bg-rose-950/60 text-rose-300 border border-rose-800'
                   }`}
                 >
-                  {credibilityDsr.is_statistically_significant
-                    ? t('evidence.credibility.verified')
-                    : t('evidence.credibility.overfitDetected')}
+                  {credibilityDsr.is_statistically_significant ? (
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />
+                  )}
+                  <span>
+                    {credibilityDsr.is_statistically_significant
+                      ? t('evidence.credibility.verified')
+                      : t('evidence.credibility.overfitDetected')}
+                  </span>
                 </div>
               </div>
             )}
@@ -540,8 +560,9 @@ export const ResearchEvidenceView: React.FC = () => {
                   {credibilityEvidenceChain.regime_stratification.map((r: any) => (
                     <div key={r.regime} className="p-1.5 rounded bg-slate-950/60 border border-slate-800/80 flex justify-between">
                       <span className="text-slate-400 capitalize">{r.regime}:</span>
-                      <span className={r.passed_regime_hurdle ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}>
-                        {r.net_edge_bps} bps {r.passed_regime_hurdle ? '✓' : '✗'}
+                      <span className={`inline-flex items-center gap-1 ${r.passed_regime_hurdle ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}`}>
+                        {r.net_edge_bps} bps
+                        {r.passed_regime_hurdle ? <Check className="w-3 h-3" aria-hidden="true" /> : <X className="w-3 h-3" aria-hidden="true" />}
                       </span>
                     </div>
                   ))}
@@ -553,7 +574,7 @@ export const ResearchEvidenceView: React.FC = () => {
       </div>
 
       {/* 22.0 bps Production Certification Gate & Cost Model Section */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-5">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center space-x-2">

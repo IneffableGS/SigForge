@@ -14,7 +14,7 @@ import {
 
 const StatusBadge: React.FC<{ status: SourceHealthRow['status'] }> = ({ status }) => {
   const s = normaliseStatus(status);
-  return <span className={`text-[10px] px-1.5 py-0.5 rounded-full ${statusClass(s)}`}>{s}</span>;
+  return <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${statusClass(s)}`}>{s}</span>;
 };
 
 export const SourceHealthPanel: React.FC = () => {
@@ -53,13 +53,13 @@ export const SourceHealthPanel: React.FC = () => {
   const gaps = report?.stream_gaps ?? null;
 
   return (
-    <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4">
+    <div className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center space-x-2">
           <HeartPulse className="w-4 h-4 text-cyan-400" />
           <h3 className="text-sm font-semibold text-slate-200">{t('sourceHealth.title')}</h3>
           {report && (
-            <span className="text-[10px] text-slate-500">
+            <span className="text-[11px] text-slate-500">
               {t('sourceHealth.window', { hours: report.window_hours, age: formatAge(report.newest_probe_at) })}
             </span>
           )}

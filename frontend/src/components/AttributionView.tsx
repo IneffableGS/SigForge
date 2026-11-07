@@ -47,7 +47,7 @@ const AttributionTable: React.FC<{
   // by-alpha has no usdt field: drop the column rather than show a fake value.
   const cols = dim === 'by-alpha' ? COLS.filter(c => c.field !== 'total_pnl_usdt') : COLS;
   return (
-    <section className="bg-slate-900/60 border border-slate-800 rounded-lg p-4 space-y-2">
+    <section className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5 space-y-2">
       <h3 className="text-sm font-bold text-slate-200">{t(title)}</h3>
       {state.loading && <p className="text-xs text-slate-500">{t('attribution.loading')}</p>}
       {state.error && <p className="text-xs text-rose-400">{t('attribution.requestFailed', { error: state.error })}</p>}
@@ -80,7 +80,7 @@ const AttributionTable: React.FC<{
               </tbody>
             </table>
           </div>
-          <p className="text-[10px] text-slate-500">
+          <p className="text-[11px] text-slate-500">
             {t('attribution.footer', {
               records: formatCell(data.total_records, 'int'),
               skipped: formatCell(data.skipped, 'int'),
@@ -147,11 +147,11 @@ export const AttributionView: React.FC = () => {
           state={states[tb.dim] ?? { loading: true }}
         />
       ))}
-      <section className="bg-slate-900/60 border border-slate-800 rounded-lg p-4">
+      <section className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5">
         <h3 className="text-sm font-bold text-slate-200">{t('attribution.byFactor')}</h3>
         <p className="text-xs text-amber-400">{t('attribution.factorUnwired')}</p>
       </section>
-      <p className="text-[10px] text-slate-500">{t('attribution.readOnly')}</p>
+      <p className="text-[11px] text-slate-500">{t('attribution.readOnly')}</p>
     </div>
   );
 };

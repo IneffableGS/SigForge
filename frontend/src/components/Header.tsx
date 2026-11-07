@@ -25,6 +25,7 @@ import {
   X,
   Bell,
   ArrowRight,
+  ChevronDown,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -84,166 +85,238 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
     setShowLiveConfirmModal(false);
   };
 
+  // Risk weather: the horizon band takes its hue from the backend safety state.
+  const weather =
+    safetyState === 'NORMAL' ? 'clear' : safetyState === 'HALTED' ? 'dusk' : safetyState === 'UNKNOWN' ? 'unknown' : 'haze';
+  const totalUnrealized = positions.reduce((acc, p) => acc + p.unrealizedPnlUsdt, 0);
+  const envOptions: { id: ExecutionEnvironment; label: string; active: string; idle: string }[] = [
+    { id: 'paper', label: t('header.envPaper'), active: 'bg-surface text-slate-100 shadow-sm ring-1 ring-slate-800', idle: 'text-slate-400 hover:text-slate-100' },
+    { id: 'demo', label: t('header.envDemo'), active: 'bg-surface text-amber-300 shadow-sm ring-1 ring-amber-800', idle: 'text-slate-400 hover:text-slate-100' },
+    { id: 'mainnet', label: t('header.envMainnet'), active: 'bg-rose-600 text-white shadow-sm', idle: 'text-rose-400 hover:text-rose-300' },
+  ];
+  const navItems = [
+    { id: 'trading', label: t('header.nav.trading'), icon: BarChart3 },
+    { id: 'research', label: t('header.nav.research'), icon: BookOpen },
+    { id: 'models', label: t('header.nav.models'), icon: Cpu },
+    { id: 'governance', label: t('header.nav.governance'), icon: ShieldCheck },
+    { id: 'data-layers', label: t('header.nav.dataLayers'), icon: Layers },
+    { id: 'settings', label: t('header.nav.settings'), icon: Bell },
+  ];
+
   return (
     <>
-      <header className="border-b border-slate-800/80 bg-[#0e1424]/90 backdrop-blur-md sticky top-0 z-40">
-        {/* Top Operational Status Bar */}
-        <div className="px-4 py-2 border-b border-slate-800/50 flex flex-wrap items-center justify-between text-xs gap-3">
-          {/* Brand & Identity */}
-          <div className="flex items-center space-x-3">
-            <div className="flex items-center space-x-2">
-              <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-cyan-600 to-blue-500 flex items-center justify-center font-black tracking-tighter text-slate-950 shadow-md shadow-cyan-500/20">
-                <Cpu className="w-5 h-5 text-slate-950" />
+      <header className="sticky top-0 z-40 shadow-[0_1px_0_var(--color-line)]">
+        {/* Horizon band: identity, environment, risk weather and the controls that act on the whole system */}
+        <div className="sf-horizon" data-weather={weather}>
+          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center shadow-sm">
+                <Cpu className="w-[18px] h-[18px] text-slate-950" strokeWidth={1.8} />
               </div>
-              <div>
-                <div className="flex items-center space-x-2">
-                  <span className="font-extrabold text-sm tracking-wide text-slate-100 uppercase">SigForge</span>
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-cyan-950/80 text-cyan-400 border border-cyan-800/60 font-mono">
-                    ALPHA OS v2.6
-                  </span>
+              <div className="leading-tight">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-[15px] font-semibold tracking-[-0.01em] text-slate-100">SigForge</span>
+                  <span className="text-[11px] font-medium text-slate-400">Alpha OS</span>
                 </div>
-                <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
-                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>{t('header.pipelineActive')}</span>
-                  <span className="text-slate-600">|</span>
-                  <span className="text-slate-400 font-mono">{t('header.heartbeat')}</span>
+                <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                  <span className={`inline-block w-1.5 h-1.5 rounded-full ${backendConnected ? 'bg-emerald-500 animate-breathe' : 'bg-amber-500 animate-breathe'}`} />
+                  <span>{backendConnected ? t('header.apiLive') : t('header.initializing')}</span>
                 </div>
               </div>
             </div>
-            <LanguageSwitcher />
-          </div>
 
-          {/* Execution Environment Selector */}
-          <div className="flex items-center space-x-2 bg-slate-900/90 p-1 rounded-lg border border-slate-800">
-            <span className="text-slate-400 text-[11px] font-medium px-2 flex items-center gap-1">
-              <Radio className="w-3 h-3 text-cyan-400" /> {t('header.env')}
-            </span>
-            <button
-              onClick={() => handleEnvChange('paper')}
-              className={`px-2.5 py-1 rounded text-xs font-semibold transition-all ${
-                environment === 'paper'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-              }`}
-            >
-              {t('header.envPaper')}
-            </button>
-            <button
-              onClick={() => handleEnvChange('demo')}
-              className={`px-2.5 py-1 rounded text-xs font-semibold transition-all ${
-                environment === 'demo'
-                  ? 'bg-amber-600 text-white shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800'
-              }`}
-            >
-              {t('header.envDemo')}
-            </button>
-            <button
-              onClick={() => handleEnvChange('mainnet')}
-              className={`px-2.5 py-1 rounded text-xs font-semibold transition-all ${
-                environment === 'mainnet'
-                  ? 'bg-rose-600 text-white shadow-sm animate-pulse'
-                  : 'text-rose-400 hover:text-rose-300 hover:bg-rose-950/40'
-              }`}
-            >
-              {t('header.envMainnet')}
-            </button>
-          </div>
-
-          {/* Binance Account Live Status Pill */}
-          <button
-            onClick={() => setActiveTab('execution')}
-            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-lg border font-mono text-xs transition-all ${
-              binanceAccount?.authenticated
-                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-700 hover:bg-emerald-900/60'
-                : binanceAccount?.connected
-                ? 'bg-amber-950/60 text-amber-300 border-amber-700 hover:bg-amber-900/60'
-                : 'bg-slate-900 text-slate-400 border-slate-800'
-            }`}
-            title={
-              binanceAccount?.authenticated
-                ? t('header.binanceAuthTitle', { wallet: formatUsdt(binanceAccount.totalWalletBalance) })
-                : binanceAccount?.authError?.message || t('header.binanceStatusTitle')
-            }
-          >
-            <span
-              className={`w-2 h-2 rounded-full ${
-                binanceAccount?.authenticated
-                  ? 'bg-emerald-400'
-                  : binanceAccount?.connected
-                  ? 'bg-amber-400 animate-pulse'
-                  : 'bg-slate-500'
-              }`}
-            />
-            <span className="font-bold">
-              {binanceAccount?.authenticated
-                ? t('header.binanceAuthed', { wallet: formatUsdt(binanceAccount.totalWalletBalance), n: binanceAccount.positions.length })
-                : binanceAccount?.connected
-                ? binanceAccount.authError?.code === -2015
-                  ? t('header.binanceNeedWhitelist')
-                  : t('header.binanceUnauthed')
-                : t('header.binanceDisconnected')}
-            </span>
-          </button>
-
-          {/* Real Domain Authority State (Goal 1 & Goal 2 Truth) */}
-          <div className="hidden lg:flex items-center space-x-2 font-mono text-[11px]">
-            <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-slate-900 border border-slate-800">
-              <span className={`w-2 h-2 rounded-full ${backendConnected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
-              <span className="text-slate-300 font-bold">{backendConnected ? t('header.apiLive') : t('header.initializing')}</span>
-            </div>
-            <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-amber-950/40 border border-amber-800/60 text-amber-400 font-bold" title={t('header.candidateTitle')}>
-              <span>{t('header.candidate', { status: certificationRecord?.status ?? 'NONE' })}</span>
-            </div>
-            <div className="flex items-center space-x-1.5 px-2 py-0.5 rounded bg-rose-950/40 border border-rose-800/60 text-rose-300 font-bold" title={t('header.realTradingTitle')}>
-              <span>{t('header.realTrading')}</span>
-            </div>
-          </div>
-
-          {/* Safety State Controls (Frozen Zone) */}
-          <div className="flex items-center space-x-2">
-            {/* Safety badge */}
+            {/* Execution environment: a segmented control, mainnet always reads as danger */}
             <div
-              className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md border font-mono text-[11px] font-bold ${
-                safetyState === 'NORMAL'
-                  ? 'bg-emerald-950/40 text-emerald-400 border-emerald-800/60'
-                  : safetyState === 'DEGRADED'
-                  ? 'bg-amber-950/40 text-amber-400 border-amber-800/60'
-                  : safetyState === 'UNKNOWN'
-                  ? 'bg-amber-950/40 text-amber-400 border-amber-700'
-                  : 'bg-rose-950/60 text-rose-300 border-rose-700 animate-pulse'
-              }`}
+              role="group"
+              aria-label={t('header.env')}
+              className="hidden md:flex items-center gap-0.5 p-1 rounded-full bg-white/55 ring-1 ring-white/70 backdrop-blur-sm ml-2"
             >
-              {safetyState === 'NORMAL' ? (
-                <ShieldCheck className="w-3.5 h-3.5" />
-              ) : (
-                <ShieldAlert className="w-3.5 h-3.5" />
-              )}
-              <span>{safetyState}</span>
+              <span className="flex items-center gap-1 pl-2 pr-1 text-[11px] font-medium text-slate-400">
+                <Radio className="w-3 h-3" /> {t('header.env')}
+              </span>
+              {envOptions.map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={environment === opt.id}
+                  onClick={() => handleEnvChange(opt.id)}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${environment === opt.id ? opt.active : opt.idle}`}
+                >
+                  {opt.label}
+                </button>
+              ))}
             </div>
 
-            {/* Run Analyze Button & HUD Inspect */}
-            <div className="flex items-center space-x-1.5">
+            <div className="flex-1" />
+
+            {/* Account and authority truth */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('execution')}
+              className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium ring-1 transition-colors ${
+                binanceAccount?.authenticated
+                  ? 'bg-white/70 text-emerald-300 ring-emerald-800 hover:bg-surface'
+                  : binanceAccount?.connected
+                  ? 'bg-white/70 text-amber-300 ring-amber-800 hover:bg-surface'
+                  : 'bg-white/55 text-slate-400 ring-white/70 hover:bg-surface'
+              }`}
+              title={
+                binanceAccount?.authenticated
+                  ? t('header.binanceAuthTitle', { wallet: formatUsdt(binanceAccount.totalWalletBalance) })
+                  : binanceAccount?.authError?.message || t('header.binanceStatusTitle')
+              }
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  binanceAccount?.authenticated
+                    ? 'bg-emerald-500'
+                    : binanceAccount?.connected
+                    ? 'bg-amber-500 animate-breathe'
+                    : 'bg-slate-600'
+                }`}
+              />
+              <span className="font-semibold">
+                {binanceAccount?.authenticated
+                  ? t('header.binanceAuthed', { wallet: formatUsdt(binanceAccount.totalWalletBalance), n: binanceAccount.positions.length })
+                  : binanceAccount?.connected
+                  ? binanceAccount.authError?.code === -2015
+                    ? t('header.binanceNeedWhitelist')
+                    : t('header.binanceUnauthed')
+                  : t('header.binanceDisconnected')}
+              </span>
+            </button>
+            <span
+              className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-full bg-white/55 ring-1 ring-amber-800 text-[11px] font-semibold text-amber-300"
+              title={t('header.candidateTitle')}
+            >
+              {t('header.candidate', { status: certificationRecord?.status ?? 'NONE' })}
+            </span>
+            <span
+              className="hidden 2xl:inline-flex items-center px-2.5 py-1 rounded-full bg-white/55 ring-1 ring-rose-800 text-[11px] font-semibold text-rose-300"
+              title={t('header.realTradingTitle')}
+            >
+              {t('header.realTrading')}
+            </span>
+
+            <LanguageSwitcher />
+
+            {/* Safety cluster: environment (compact, small screens), state, kill switch, emergency flatten */}
+            <div className="flex items-center gap-1.5">
+              <label className="md:hidden relative flex items-center">
+                <span className="sr-only">{t('header.env')}</span>
+                <select
+                  value={environment}
+                  onChange={e => handleEnvChange(e.target.value as ExecutionEnvironment)}
+                  className={`appearance-none pl-3 pr-7 py-1.5 rounded-full text-[11px] font-semibold ring-1 ${
+                    environment === 'mainnet'
+                      ? 'bg-rose-600 text-white ring-rose-600'
+                      : environment === 'demo'
+                      ? 'bg-surface text-amber-300 ring-amber-800'
+                      : 'bg-surface text-slate-100 ring-slate-800'
+                  }`}
+                >
+                  {envOptions.map(opt => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`pointer-events-none absolute right-2 w-3 h-3 ${environment === 'mainnet' ? 'text-white' : 'text-slate-400'}`}
+                />
+              </label>
+              <span
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-semibold ring-1 ${
+                  safetyState === 'NORMAL'
+                    ? 'bg-emerald-950 text-emerald-300 ring-emerald-800'
+                    : safetyState === 'HALTED'
+                    ? 'bg-rose-950 text-rose-300 ring-rose-800'
+                    : 'bg-amber-950 text-amber-300 ring-amber-800'
+                }`}
+              >
+                {safetyState === 'NORMAL' ? <ShieldCheck className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5" />}
+                <span>{safetyState}</span>
+              </span>
               <button
+                type="button"
+                onClick={() => {
+                  setKillReason('');
+                  setKillError(null);
+                  setShowKillSwitchModal(true);
+                }}
+                disabled={safetyState === 'UNKNOWN'}
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold ring-1 transition-colors ${
+                  safetyState === 'UNKNOWN'
+                    ? 'bg-white/50 text-slate-500 ring-slate-800 cursor-not-allowed'
+                    : safetyState === 'HALTED'
+                    ? 'bg-emerald-600 text-white ring-emerald-600 hover:bg-emerald-500'
+                    : 'bg-surface text-rose-400 ring-rose-800 hover:bg-rose-950'
+                }`}
+                title={safetyState === 'UNKNOWN' ? t('header.killUnknownTitle') : t('header.killTitle')}
+              >
+                <ShieldAlert className="w-3.5 h-3.5" />
+                <span>{safetyState === 'HALTED' ? t('header.resumeTrading') : t('header.killSwitch')}</span>
+              </button>
+              {positions.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowFlattenConfirmModal(true)}
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-surface text-amber-400 ring-1 ring-amber-800 hover:bg-amber-950 transition-colors"
+                  title={environment === 'mainnet' ? mainnetExternalOnly : t('header.flattenSimTitle')}
+                >
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>{t('header.emergencyFlatten')}</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Workbench navigation and analysis actions, still on the horizon */}
+          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 h-12 flex items-center gap-3">
+            <nav aria-label="SigForge" className="flex items-center gap-1 overflow-x-auto -mx-1 px-1 min-w-0">
+              {navItems.map(tab => {
+                const Icon = tab.icon;
+                const isTabActive =
+                  activeTab === tab.id ||
+                  (tab.id === 'trading' && (activeTab === 'overview' || activeTab === 'council' || activeTab === 'execution')) ||
+                  (tab.id === 'research' && (activeTab === 'scorecard' || activeTab === 'radar')) ||
+                  (tab.id === 'governance' && (activeTab === 'simulation' || activeTab === 'audit'));
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    aria-current={isTabActive ? 'page' : undefined}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors ${
+                      isTabActive
+                        ? 'bg-surface text-slate-100 shadow-sm ring-1 ring-slate-800'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-white/55'
+                    }`}
+                  >
+                    <Icon className={`w-4 h-4 ${isTabActive ? 'text-cyan-400' : ''}`} strokeWidth={1.8} />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="flex-1" />
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
                 onClick={() => runAnalysis(undefined, true)}
                 disabled={isAnalyzing}
-                className={`flex items-center space-x-1.5 px-3 py-1 rounded-md text-xs font-semibold transition-all shadow-sm ${
-                  isAnalyzing
-                    ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
-                    : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold shadow-cyan-600/30'
+                className={`flex items-center gap-1.5 px-3 min-[1440px]:px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                  isAnalyzing ? 'bg-slate-800 text-slate-400 cursor-not-allowed' : 'bg-slate-100 text-slate-950 hover:bg-slate-300'
                 }`}
                 title={t('header.runTitle', { symbol: selectedSymbol })}
+                aria-label={t('header.run')}
               >
-                {isAnalyzing ? (
-                  <RotateCcw className="w-3.5 h-3.5 animate-spin text-cyan-400" />
-                ) : (
-                  <Play className="w-3.5 h-3.5 fill-current" />
-                )}
-                <span>{isAnalyzing ? t('header.analyzing') : t('header.run')}</span>
+                {isAnalyzing ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                <span className="hidden min-[1440px]:inline">{isAnalyzing ? t('header.analyzing') : t('header.run')}</span>
               </button>
-
-              {/* All Binance Symbols Run Button */}
               <button
+                type="button"
                 onClick={() => {
                   if (onNavigateToScanner) {
                     onNavigateToScanner();
@@ -253,74 +326,35 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                   runUniverseScan();
                 }}
                 disabled={isScanningUniverse}
-                className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md text-xs font-semibold transition-all border shadow-sm ${
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold ring-1 transition-colors ${
                   isScanningUniverse
-                    ? 'bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed'
-                    : 'bg-indigo-950/90 hover:bg-indigo-900 text-indigo-300 hover:text-white border-indigo-700/80 shadow-indigo-950/40'
+                    ? 'bg-slate-800 text-slate-400 ring-slate-800 cursor-not-allowed'
+                    : 'bg-surface text-slate-200 ring-slate-800 hover:ring-slate-700 hover:bg-slate-900'
                 }`}
                 title={t('header.scanTitle')}
+                aria-label={t('header.scan')}
               >
-                <TrendingUp className={`w-3.5 h-3.5 text-indigo-400 ${isScanningUniverse ? 'animate-spin' : ''}`} />
-                <span>{isScanningUniverse ? t('header.scanning') : t('header.scan')}</span>
+                <TrendingUp className={`w-3.5 h-3.5 text-cyan-400 ${isScanningUniverse ? 'animate-spin' : ''}`} />
+                <span className="hidden min-[1440px]:inline">{isScanningUniverse ? t('header.scanning') : t('header.scan')}</span>
               </button>
-
               <button
+                type="button"
                 onClick={() => setShowPipelineModal(true)}
-                className="px-2 py-1 rounded-md bg-slate-900/90 hover:bg-slate-800 text-slate-300 hover:text-cyan-300 border border-slate-700/80 text-[11px] font-mono flex items-center space-x-1 transition-all"
+                className="w-8 h-8 rounded-full bg-surface ring-1 ring-slate-800 text-slate-400 hover:text-cyan-400 hover:ring-slate-700 flex items-center justify-center transition-colors"
                 title={t('header.hudTitle')}
+                aria-label={t('header.hudTitle')}
               >
-                <Layers className="w-3 h-3 text-cyan-400" />
-                <span className="hidden xl:inline">HUD</span>
+                <Layers className="w-4 h-4" />
               </button>
             </div>
-
-            {/* Kill Switch */}
-            <button
-              onClick={() => {
-                setKillReason('');
-                setKillError(null);
-                setShowKillSwitchModal(true);
-              }}
-              disabled={safetyState === 'UNKNOWN'}
-              className={`flex items-center space-x-1 px-2.5 py-1 rounded-md text-[11px] font-bold border transition-all ${
-                safetyState === 'UNKNOWN'
-                  ? 'bg-slate-900 text-slate-500 border-slate-700 cursor-not-allowed'
-                  : safetyState === 'HALTED'
-                  ? 'bg-emerald-600 text-white border-emerald-500 hover:bg-emerald-500'
-                  : 'bg-rose-950/80 text-rose-300 border-rose-800 hover:bg-rose-900/90'
-              }`}
-              title={
-                safetyState === 'UNKNOWN'
-                  ? t('header.killUnknownTitle')
-                  : t('header.killTitle')
-              }
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>{safetyState === 'HALTED' ? t('header.resumeTrading') : t('header.killSwitch')}</span>
-            </button>
-
-            {/* Emergency Flatten */}
-            {positions.length > 0 && (
-              <button
-                onClick={() => setShowFlattenConfirmModal(true)}
-                className="flex items-center space-x-1 px-2.5 py-1 rounded-md text-[11px] font-bold bg-amber-950/80 text-amber-300 border border-amber-800 hover:bg-amber-900/90 transition-all"
-                title={environment === 'mainnet' ? mainnetExternalOnly : t('header.flattenSimTitle')}
-              >
-                <Flame className="w-3.5 h-3.5" />
-                <span>{t('header.emergencyFlatten')}</span>
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Market Symbols Ticker Bar */}
-        <div className="px-4 py-2 bg-slate-950/50 flex items-center justify-between overflow-x-auto gap-2 border-b border-slate-800/40">
-          <div className="flex items-center space-x-2">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider pl-1">
-              {t('header.pairs')}
-            </span>
-
-            <div className="flex items-center space-x-1.5 overflow-x-auto">
+        {/* Market strip: symbols, catalog, open positions */}
+        <div className="bg-surface/95 backdrop-blur-sm border-t border-slate-800">
+          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 h-11 flex items-center gap-3">
+            <span className="text-[11px] font-medium text-slate-400 shrink-0">{t('header.pairs')}</span>
+            <div className="flex items-center gap-1 overflow-x-auto min-w-0 flex-1 [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)] pr-8">
               {/* Symbols: the backend default ticker list = core 10 of the crypto 20 index (CHG-2026-11-013). */}
               {Array.from(new Set([...(Object.keys(marketSnapshots) as MarketSymbol[]), selectedSymbol])).map(sym => {
                 // No snapshot yet -> show only the symbol (no seeded price).
@@ -333,27 +367,25 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 return (
                   <button
                     key={sym}
+                    type="button"
+                    aria-pressed={isSelected}
                     onClick={() => {
                       setSelectedSymbol(sym);
                     }}
-                    className={`px-2.5 py-1.5 rounded-lg flex items-center space-x-1.5 text-xs font-mono transition-all border flex-shrink-0 ${
+                    className={`px-2.5 py-1 rounded-full flex items-center gap-1.5 text-xs transition-colors shrink-0 ring-1 ${
                       isSelected
-                        ? 'bg-slate-800/90 border-cyan-500 text-slate-100 shadow-sm shadow-cyan-500/10'
-                        : 'bg-slate-900/60 border-slate-800/80 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                        ? 'bg-cyan-950 ring-cyan-800 text-slate-100'
+                        : 'ring-transparent text-slate-400 hover:bg-slate-900 hover:text-slate-100'
                     }`}
                   >
-                    <span className="font-bold text-slate-200">{sym.split('/')[0]}</span>
-                    <span className="text-slate-300 font-medium">
+                    <span className="font-semibold text-slate-100">{sym.split('/')[0]}</span>
+                    <span className="text-slate-300">
                       {lastPrice !== null && lastPrice > 0
                         ? formatUsdt(lastPrice, sym.includes('DOGE') ? 4 : sym.includes('XRP') ? 3 : 1)
                         : '--'}
                     </span>
                     {change !== null && change !== 0 && (
-                      <span
-                        className={`text-[10px] font-bold ${
-                          isPositive ? 'text-emerald-400' : 'text-rose-400'
-                        }`}
-                      >
+                      <span className={`text-[11px] font-semibold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
                         {formatPercent(change)}
                       </span>
                     )}
@@ -363,89 +395,47 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
               {/* Browse Catalog Button */}
               <button
+                type="button"
                 onClick={() => setShowSymbolSearchModal(true)}
-                className="px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 text-xs font-mono bg-cyan-950/60 border border-cyan-800 text-cyan-300 hover:bg-cyan-900/60 transition-all flex-shrink-0"
+                className="px-2.5 py-1 rounded-full flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:bg-cyan-950 transition-colors shrink-0"
                 title={t('header.catalogTitle')}
               >
-                <Search className="w-3.5 h-3.5 text-cyan-400" />
+                <Search className="w-3.5 h-3.5" />
                 <span>{t('header.catalogButton', { n: availableSymbols.length || '300+' })}</span>
               </button>
             </div>
-          </div>
 
-          {/* Quick Active Position & Unrealized PnL Clickable Badge */}
-          <button
-            onClick={() => {
-              // One click = one navigation (one history entry): the parent sets trading/execution in a single step.
-              if (onNavigateToExecution) {
-                onNavigateToExecution();
-              } else {
-                setActiveTab('execution');
-              }
-            }}
-            className="flex items-center space-x-2 text-xs font-mono bg-slate-900/90 hover:bg-slate-850 px-3 py-1 rounded-lg border border-slate-800 hover:border-cyan-600 transition-all text-slate-300 shadow-sm group shrink-0"
-            title={t('header.positionsTitle')}
-          >
-            <div className="flex items-center space-x-1.5">
-              <span className="text-slate-400 group-hover:text-cyan-300">{t('header.positions')}</span>
-              <span className="font-bold text-cyan-400">{positions.length}/3</span>
-            </div>
-            <span className="text-slate-600">|</span>
-            <div className="flex items-center space-x-1.5">
-              <span className="text-slate-400 group-hover:text-cyan-300">{t('header.unrealizedPnl')}</span>
-              <span
-                className={`font-bold ${
-                  positions.reduce((acc, p) => acc + p.unrealizedPnlUsdt, 0) >= 0
-                    ? 'text-emerald-400'
-                    : 'text-rose-400'
-                }`}
-              >
-                {formatUsdt(positions.reduce((acc, p) => acc + p.unrealizedPnlUsdt, 0))}
+            {/* Quick Active Position & Unrealized PnL Clickable Badge */}
+            <button
+              type="button"
+              onClick={() => {
+                // One click = one navigation (one history entry): the parent sets trading/execution in a single step.
+                if (onNavigateToExecution) {
+                  onNavigateToExecution();
+                } else {
+                  setActiveTab('execution');
+                }
+              }}
+              className="hidden md:flex items-center gap-2 text-xs px-3 py-1 rounded-full ring-1 ring-slate-800 hover:ring-cyan-800 hover:bg-cyan-950 transition-colors text-slate-300 group shrink-0"
+              title={t('header.positionsTitle')}
+            >
+              <span className="text-slate-400">{t('header.positions')}</span>
+              <span className="font-semibold text-slate-100">{positions.length}/3</span>
+              <span className="w-px h-3 bg-slate-800" />
+              <span className="text-slate-400">{t('header.unrealizedPnl')}</span>
+              <span className={`font-semibold ${totalUnrealized >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                {formatUsdt(totalUnrealized)}
               </span>
-            </div>
-            <ArrowRight className="w-3 h-3 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-all" />
-          </button>
-        </div>
-
-        {/* Primary navigation: 5 workbenches */}
-        <div className="px-4 flex items-center space-x-1 border-t border-slate-800/40 bg-slate-950/20 overflow-x-auto">
-          {[
-            { id: 'trading', label: t('header.nav.trading'), icon: BarChart3 },
-            { id: 'research', label: t('header.nav.research'), icon: BookOpen },
-            { id: 'models', label: t('header.nav.models'), icon: Cpu },
-            { id: 'governance', label: t('header.nav.governance'), icon: ShieldCheck },
-            { id: 'data-layers', label: t('header.nav.dataLayers'), icon: Layers },
-            { id: 'settings', label: t('header.nav.settings'), icon: Bell },
-          ].map(tab => {
-            const Icon = tab.icon;
-            const isTabActive =
-              activeTab === tab.id ||
-              (tab.id === 'trading' && (activeTab === 'overview' || activeTab === 'council' || activeTab === 'execution')) ||
-              (tab.id === 'research' && (activeTab === 'scorecard' || activeTab === 'radar')) ||
-              (tab.id === 'governance' && (activeTab === 'simulation' || activeTab === 'audit'));
-
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center space-x-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-all ${
-                  isTabActive
-                    ? 'border-cyan-400 text-cyan-400 bg-cyan-950/30'
-                    : 'border-transparent text-slate-400 hover:text-slate-200 hover:border-slate-700'
-                }`}
-              >
-                <Icon className={`w-3.5 h-3.5 ${isTabActive ? 'text-cyan-400' : 'text-slate-400'}`} />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+              <ArrowRight className="w-3 h-3 text-slate-500 group-hover:text-cyan-400 group-hover:translate-x-0.5 transition-transform" />
+            </button>
+          </div>
         </div>
       </header>
 
       {/* Confirmation modal for mainnet live (decision records: ADR-0002, ADR-0205) */}
       {showLiveConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border-2 border-rose-600/80 rounded-xl max-w-md w-full p-6 shadow-2xl shadow-rose-950/40">
+        <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-surface ring-1 ring-rose-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
             <div className="flex items-center space-x-3 mb-4 text-rose-400">
               <ShieldAlert className="w-8 h-8 flex-shrink-0" />
               <div>
@@ -473,7 +463,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               </button>
               <button
                 onClick={confirmLiveTrading}
-                className="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-500 shadow-md shadow-rose-600/30"
+                className="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-500 shadow-md"
               >
                 {t('header.live.confirm')}
               </button>
@@ -484,8 +474,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
       {/* Kill switch / resume modal (backend SafetyStateMachine) */}
       {showKillSwitchModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border-2 border-rose-700 rounded-xl max-w-md w-full p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-surface ring-1 ring-rose-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
             <h3 className="font-extrabold text-lg text-slate-100 mb-1">
               {safetyState === 'HALTED' ? t('header.kill.resumeTitle') : t('header.kill.engageTitle')}
             </h3>
@@ -549,8 +539,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
       {/* Confirmation Modal for Emergency Flatten */}
       {showFlattenConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border-2 border-amber-600 rounded-xl max-w-md w-full p-6 shadow-2xl shadow-amber-950/40">
+        <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-surface ring-1 ring-amber-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
             <div className="flex items-center space-x-3 mb-4 text-amber-400">
               <Flame className="w-8 h-8 flex-shrink-0" />
               <div>
@@ -584,7 +574,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     triggerEmergencyFlatten();
                     setShowFlattenConfirmModal(false);
                   }}
-                  className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-600 text-slate-950 hover:bg-amber-500 font-extrabold shadow-md shadow-amber-600/30"
+                  className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-600 text-slate-950 hover:bg-amber-500 font-extrabold shadow-md"
                 >
                   {t('header.flatten.execute')}
                 </button>
@@ -596,8 +586,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
       {/* Binance futures 6-tier candidate catalog modal */}
       {showSymbolSearchModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0f172a] border border-cyan-500/50 rounded-2xl max-w-2xl w-full p-6 shadow-2xl shadow-cyan-950/30 flex flex-col max-h-[85vh]">
+        <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-surface ring-1 ring-slate-800 rounded-2xl max-w-2xl w-full p-6 shadow-2xl flex flex-col max-h-[85vh]">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2.5">
                 <div className="p-2 bg-cyan-950/80 border border-cyan-800 rounded-lg text-cyan-400">
@@ -676,7 +666,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                             </div>
                           </td>
                           <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-800">
+                            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-800">
                               {item.tier || 'QUALIFIED_TRADING'}
                             </span>
                           </td>

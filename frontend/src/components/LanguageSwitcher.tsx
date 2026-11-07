@@ -10,9 +10,9 @@ export const LanguageSwitcher: React.FC = () => {
       role="group"
       aria-label={t('common.language.label')}
       title={t('common.language.switchTo')}
-      className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 text-[10px] font-mono font-bold"
+      className="flex items-center gap-0.5 p-0.5 rounded-full bg-white/55 ring-1 ring-white/70 text-[11px] font-semibold"
     >
-      <Languages className="w-3.5 h-3.5 text-slate-400 mx-1" aria-hidden="true" />
+      <Languages className="w-3.5 h-3.5 text-slate-400 mx-1.5" aria-hidden="true" />
       {LOCALES.map(code => (
         <button
           key={code}
@@ -20,8 +20,8 @@ export const LanguageSwitcher: React.FC = () => {
           lang={code}
           aria-pressed={locale === code}
           onClick={() => setLocale(code)}
-          className={`px-2 py-1 rounded-md transition-all whitespace-nowrap ${
-            locale === code ? 'bg-cyan-950 text-cyan-300 border border-cyan-800' : 'text-slate-400 hover:text-slate-200'
+          className={`px-2.5 py-1 rounded-full transition-colors whitespace-nowrap ${
+            locale === code ? 'bg-surface text-slate-100 shadow-sm ring-1 ring-slate-800' : 'text-slate-400 hover:text-slate-100'
           }`}
         >
           {LOCALE_LABELS[code]}

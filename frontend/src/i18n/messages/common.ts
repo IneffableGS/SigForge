@@ -47,6 +47,7 @@ export default defineMessages(
       off: '关闭',
       enabled: '已启用',
       disabled: '已禁用',
+      simulated: '模拟',
     },
     units: {
       rows: '行',
@@ -97,6 +98,7 @@ export default defineMessages(
       off: 'Off',
       enabled: 'Enabled',
       disabled: 'Disabled',
+      simulated: 'Simulated',
     },
     units: {
       rows: 'rows',

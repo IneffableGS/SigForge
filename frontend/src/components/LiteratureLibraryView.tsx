@@ -76,7 +76,7 @@ export const LiteratureLibraryView: React.FC = () => {
           [t('literature.stat.claimsVerified'), summary?.claims_verified],
           [t('literature.stat.linked'), summary?.linked_to_sigforge],
         ].map(([label, value]) => (
-          <div key={String(label)} className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
+          <div key={String(label)} className="rounded-xl border border-slate-800 bg-surface shadow-sm p-4">
             <div className="text-[11px] text-slate-500">{label}</div>
             <div className="font-mono text-lg text-slate-200">{value ?? '--'}</div>
           </div>
@@ -120,13 +120,13 @@ export const LiteratureLibraryView: React.FC = () => {
             <button
               key={p.paper_id}
               onClick={() => openPaper(p.paper_id)}
-              className={`w-full rounded-lg border p-3 text-left transition-colors ${
-                selected?.paper_id === p.paper_id ? 'border-cyan-700 bg-cyan-950/20' : 'border-slate-800 bg-slate-900/50 hover:border-slate-600'
+              className={`w-full rounded-xl border p-4 text-left transition-colors ${
+                selected?.paper_id === p.paper_id ? 'border-cyan-700 bg-cyan-950/20' : 'border-slate-800 bg-surface hover:border-slate-600'
               }`}
             >
               <div className="text-sm font-semibold text-slate-100">{p.title}</div>
               <div className="mt-0.5 text-[11px] text-slate-400">{formatCitation(p)}</div>
-              <div className="mt-2 flex flex-wrap gap-1 text-[10px]">
+              <div className="mt-2 flex flex-wrap gap-1 text-[11px]">
                 {p.topics.map((tp) => <span key={tp} className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-400">{tp}</span>)}
                 <span className="rounded border border-indigo-800 px-1.5 py-0.5 text-indigo-300">
                   {(() => { const k = applicabilityKey(p.crypto_applicability.level); return k ? t(k) : '--'; })()}
@@ -141,7 +141,7 @@ export const LiteratureLibraryView: React.FC = () => {
 
         <div className="lg:col-span-2">
           {selected ? (
-            <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
+            <div className="space-y-3 rounded-xl border border-slate-800 bg-surface shadow-xl p-5 text-xs text-slate-300">
               <div className="flex items-start space-x-2">
                 <BookMarked className="mt-0.5 h-4 w-4 text-cyan-400" />
                 <div className="text-sm font-semibold text-slate-100">{selected.title}</div>

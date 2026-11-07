@@ -32,19 +32,19 @@ export const MarketRadar: React.FC = () => {
     switch (sentiment) {
       case 'BULLISH':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">
+          <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">
             +{score.toFixed(2)} {t('radar.news.sentiment.BULLISH')}
           </span>
         );
       case 'BEARISH':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-950 text-rose-400 border border-rose-800">
+          <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-rose-950 text-rose-400 border border-rose-800">
             {score.toFixed(2)} {t('radar.news.sentiment.BEARISH')}
           </span>
         );
       case 'NEUTRAL':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
+          <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
             {score > 0 ? `+${score.toFixed(2)}` : score.toFixed(2)} {t('radar.news.sentiment.NEUTRAL')}
           </span>
         );
@@ -54,7 +54,7 @@ export const MarketRadar: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Top Cross-Market Derivatives Comparison Grid */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex items-center justify-between pb-3 border-b border-slate-800">
           <div className="flex items-center space-x-2">
             <Layers className="w-4 h-4 text-cyan-400" />
@@ -139,7 +139,7 @@ export const MarketRadar: React.FC = () => {
       </div>
 
       {/* Real-time Narrative & News Intelligence */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
           <div className="flex items-center space-x-2">
             <Globe className="w-4 h-4 text-cyan-400" />
@@ -174,6 +174,12 @@ export const MarketRadar: React.FC = () => {
 
         {/* News Items List */}
         <div className="space-y-3">
+          {filteredNews.length === 0 && (
+            <div className="py-8 flex flex-col items-center gap-2 text-xs text-slate-500">
+              <Radio className="w-4 h-4 text-slate-600" />
+              <span>{t('radar.news.empty')}</span>
+            </div>
+          )}
           {filteredNews.map(item => (
             <div
               key={item.id}

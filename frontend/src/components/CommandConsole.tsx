@@ -83,13 +83,13 @@ export const CommandConsole: React.FC = () => {
   };
 
   return (
-    <div className="bg-[#0b101d] border border-slate-800 rounded-xl p-4 shadow-xl font-mono text-xs">
+    <div className="bg-surface border border-slate-800 rounded-xl p-4 shadow-xl text-xs">
       <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-800/80">
         <div className="flex items-center space-x-2 text-cyan-400">
           <Terminal className="w-4 h-4" />
-          <span className="font-extrabold text-slate-100 tracking-wide uppercase">{t('console.title')}</span>
+          <span className="font-semibold text-sm text-slate-100">{t('console.title')}</span>
         </div>
-        <span className="text-[10px] text-slate-400">{t('console.gateway')}</span>
+        <span className="text-[11px] text-slate-400">{t('console.gateway')}</span>
       </div>
 
       {/* Preset shortcut buttons */}
@@ -101,7 +101,7 @@ export const CommandConsole: React.FC = () => {
             className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded border border-slate-800 text-[11px] transition-all hover:border-cyan-500/50 flex items-center gap-1"
           >
             <Play className="w-2.5 h-2.5 text-cyan-400 fill-current" />
-            <span>{preset}</span>
+            <span className="font-code">{preset}</span>
           </button>
         ))}
       </div>
@@ -115,13 +115,13 @@ export const CommandConsole: React.FC = () => {
         className="flex items-center space-x-2 mb-3"
       >
         <div className="flex-1 relative">
-          <span className="absolute left-2.5 top-2 text-cyan-400 font-bold">$</span>
+          <span className="absolute left-2.5 top-2 text-cyan-400 font-bold font-code">$</span>
           <input
             type="text"
             placeholder={t('console.placeholder')}
             value={command}
             onChange={e => setCommand(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-7 pr-3 py-1.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+            className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-7 pr-3 py-1.5 text-slate-100 font-code placeholder-slate-500 focus:outline-none focus:border-cyan-500"
           />
         </div>
         <button
@@ -138,11 +138,11 @@ export const CommandConsole: React.FC = () => {
       <div className="space-y-2 max-h-48 overflow-y-auto bg-slate-950/80 p-3 rounded-lg border border-slate-900">
         {outputHistory.map((item, idx) => (
           <div key={idx} className="border-b border-slate-900 pb-2 last:border-0 last:pb-0">
-            <div className="flex items-center justify-between text-slate-400 text-[10px]">
-              <span className="text-cyan-400 font-bold">$ {item.cmd}</span>
+            <div className="flex items-center justify-between text-slate-400 text-[11px]">
+              <span className="text-cyan-400 font-semibold font-code">$ {item.cmd}</span>
               <span>{item.time}</span>
             </div>
-            <pre className="text-slate-300 text-[11px] whitespace-pre-wrap mt-1 leading-relaxed font-mono">
+            <pre className="text-slate-300 text-[11px] whitespace-pre-wrap mt-1 leading-relaxed font-code">
               {item.boot ? t('console.bootResult') : item.result}
             </pre>
           </div>

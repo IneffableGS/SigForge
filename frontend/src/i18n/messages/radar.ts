@@ -20,6 +20,7 @@ export default defineMessages(
     },
     news: {
       title: '叙事雷达：精选快讯与宏观触发',
+      empty: '该来源暂无快讯。',
       cat: {
         all: '全部来源',
         etf: 'ETF 资金流',
@@ -53,6 +54,7 @@ export default defineMessages(
     },
     news: {
       title: 'Narrative Radar: Curated Flash News & Macro Triggers',
+      empty: 'No headlines from this feed yet.',
       cat: {
         all: 'All Feeds',
         etf: 'ETF Flows',

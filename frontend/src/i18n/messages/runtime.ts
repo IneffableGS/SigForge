@@ -10,7 +10,7 @@ export default defineMessages(
       step2: '预测：正在计算 ATR、RSI、EMA 与波动率分位...',
       step3: '假设评估：正在评估趋势跟随、资金费率套息与微结构...',
       step4: '决策委员会：正在推演 {symbol} 的市场状态共识...',
-      done: '✓ 分析管线推演完成：{regime}（{direction}）',
+      done: '分析管线推演完成：{regime}（{direction}）',
       failed: '分析失败 - 请检查服务器连接',
     },
     consensus: {
@@ -82,7 +82,7 @@ export default defineMessages(
       step2: 'Forecast: computing ATR, RSI, EMA and volatility percentile...',
       step3: 'Hypotheses: evaluating trend-following, funding carry and microstructure...',
       step4: 'Decision council: deliberating the regime consensus for {symbol}...',
-      done: '✓ Analysis pipeline completed: {regime} ({direction})',
+      done: 'Analysis pipeline completed: {regime} ({direction})',
       failed: 'Analysis failed - check server connection',
     },
     consensus: {

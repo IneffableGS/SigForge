@@ -20,6 +20,7 @@ import {
   AlertTriangle,
   Flame,
   Sparkles,
+  X,
 } from 'lucide-react';
 
 export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> = ({
@@ -61,15 +62,15 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
   const getStanceBadge = (stance: StanceType) => {
     switch (stance) {
       case 'STRONG_LONG':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-900/60 text-emerald-300 border border-emerald-700/60 font-mono">{t('council.stance.STRONG_LONG')}</span>;
+        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-900/60 text-emerald-300 border border-emerald-700/60 font-mono">{t('council.stance.STRONG_LONG')}</span>;
       case 'LEAN_LONG':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono">{t('council.stance.LEAN_LONG')}</span>;
+        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono">{t('council.stance.LEAN_LONG')}</span>;
       case 'NEUTRAL':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700 font-mono">{t('council.stance.NEUTRAL')}</span>;
+        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 border border-slate-700 font-mono">{t('council.stance.NEUTRAL')}</span>;
       case 'LEAN_SHORT':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950 text-rose-400 border border-rose-800 font-mono">{t('council.stance.LEAN_SHORT')}</span>;
+        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-950 text-rose-400 border border-rose-800 font-mono">{t('council.stance.LEAN_SHORT')}</span>;
       case 'STRONG_SHORT':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-900/60 text-rose-300 border border-rose-700/60 font-mono">{t('council.stance.STRONG_SHORT')}</span>;
+        return <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-rose-900/60 text-rose-300 border border-rose-700/60 font-mono">{t('council.stance.STRONG_SHORT')}</span>;
     }
   };
 
@@ -156,7 +157,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
       {/* Analysis Running Progress Stepper & Pipeline Status */}
       <div className={`p-4 rounded-xl border transition-all ${
         isAnalyzing
-          ? 'bg-slate-900/95 border-cyan-500 shadow-lg shadow-cyan-950/30'
+          ? 'bg-slate-900/95 border-cyan-500 shadow-lg'
           : 'bg-slate-950/60 border-slate-800'
       }`}>
         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -165,7 +166,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             <span className="text-xs font-bold text-slate-200">
               {isAnalyzing ? t('council.running') : t('council.healthy')}
             </span>
-            <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-cyan-950 text-cyan-400 border border-cyan-800">
+            <span className="px-1.5 py-0.2 rounded text-[11px] font-mono bg-cyan-950 text-cyan-400 border border-cyan-800">
               {selectedSymbol}
             </span>
           </div>
@@ -174,7 +175,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             <button
               onClick={() => runAnalysis(undefined, true)}
               disabled={isAnalyzing}
-              className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-700/60 transition-all"
+              className="px-2 py-0.5 rounded text-[11px] font-bold bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-700/60 transition-all"
             >
               {isAnalyzing ? t('council.runningBtn') : t('council.run')}
             </button>
@@ -196,18 +197,18 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                 key={step.num}
                 className={`p-2 rounded-lg text-center border font-mono text-xs transition-all ${
                   isCurrent
-                    ? 'bg-cyan-950/90 border-cyan-400 text-cyan-300 font-bold shadow-md shadow-cyan-500/20 ring-1 ring-cyan-400'
+                    ? 'bg-cyan-950/90 border-cyan-400 text-cyan-300 font-bold shadow-md ring-1 ring-cyan-400'
                     : isDone
                     ? 'bg-emerald-950/40 border-emerald-800 text-emerald-400'
                     : 'bg-slate-950/60 border-slate-800 text-slate-400'
                 }`}
               >
-                <div className="flex items-center justify-center space-x-1 text-[10px] text-slate-400">
+                <div className="flex items-center justify-center space-x-1 text-[11px] text-slate-400">
                   <span>{t('council.step.label', { n: step.num })}</span>
                   {isDone && !isCurrent && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400 inline" />}
                 </div>
                 <div className="font-bold truncate">{step.label}</div>
-                <div className="text-[9px] text-slate-500 truncate">{step.desc}</div>
+                <div className="text-[11px] text-slate-500 truncate">{step.desc}</div>
               </div>
             );
           })}
@@ -215,10 +216,10 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
       </div>
 
       {/* Council Deliberation & Consensus Summary Card */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 to-indigo-600 flex items-center justify-center text-slate-950 shadow-md shadow-cyan-500/20">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-950 shadow-md">
               <Brain className="w-6 h-6 text-slate-950" />
             </div>
             <div>
@@ -263,7 +264,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 py-4 border-b border-slate-800/80">
           {/* Composite Score */}
           <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 font-mono">
-            <div className="text-[11px] text-slate-400 uppercase tracking-wider">{t('council.composite')}</div>
+            <div className="text-[11px] text-slate-400">{t('council.composite')}</div>
             <div className="text-2xl font-black mt-1 text-slate-100 flex items-center justify-between">
               <span>{councilConsensus.compositeScore > 0 ? `+${councilConsensus.compositeScore}` : councilConsensus.compositeScore}</span>
               <span className="text-xs text-slate-400 font-normal font-sans">{t('council.range')}</span>
@@ -281,7 +282,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
 
           {/* Conviction Level */}
           <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 font-mono">
-            <div className="text-[11px] text-slate-400 uppercase tracking-wider">{t('council.conviction')}</div>
+            <div className="text-[11px] text-slate-400">{t('council.conviction')}</div>
             <div className="text-2xl font-black mt-1 text-cyan-400 flex items-center justify-between">
               <span>{councilConsensus.convictionPct}%</span>
               <span className="text-xs font-normal text-slate-400 font-sans">
@@ -300,31 +301,31 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
 
           {/* Forecast: multi-horizon directional returns */}
           <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 font-mono col-span-1 md:col-span-2">
-            <div className="text-[11px] text-slate-400 uppercase tracking-wider flex items-center justify-between">
+            <div className="text-[11px] text-slate-400 flex items-center justify-between">
               <span>{t('council.horizonTitle')}</span>
-              <span className="text-cyan-400 text-[10px]">{t('council.netForecast')}</span>
+              <span className="text-cyan-400 text-[11px]">{t('council.netForecast')}</span>
             </div>
             <div className="grid grid-cols-4 gap-2 mt-2">
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-400">{t('council.h1')}</div>
+                <div className="text-[11px] text-slate-400">{t('council.h1')}</div>
                 <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h1 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h1)}
                 </div>
               </div>
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-400">{t('council.h4')}</div>
+                <div className="text-[11px] text-slate-400">{t('council.h4')}</div>
                 <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h4 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h4)}
                 </div>
               </div>
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-400">{t('council.h12')}</div>
+                <div className="text-[11px] text-slate-400">{t('council.h12')}</div>
                 <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h12 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h12)}
                 </div>
               </div>
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-400">{t('council.h24')}</div>
+                <div className="text-[11px] text-slate-400">{t('council.h24')}</div>
                 <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h24 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h24)}
                 </div>
@@ -366,7 +367,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               </button>
               <button
                 onClick={handleGenerateIntent}
-                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md shadow-cyan-600/30 transition-all"
+                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md transition-all"
                 title={t('council.formulateTitle')}
               >
                 <span>{t('council.formulate')}</span>
@@ -398,9 +399,9 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                 onClick={() => setIntentFeedback(null)}
                 title={t('council.feedback.dismiss')}
                 aria-label={t('council.feedback.dismiss')}
-                className="text-slate-400 hover:text-slate-200 font-bold ml-2"
+                className="text-slate-400 hover:text-slate-200 ml-2"
               >
-                ✕
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           )}
@@ -409,9 +410,9 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
 
       {/* Forecast: technical indicators & microstructure readout */}
       {latestAnalysis?.indicators && (
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 font-mono text-xs shadow-md">
+        <div className="bg-surface border border-slate-800 rounded-xl p-4 font-mono text-xs shadow-md">
           <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-800/80">
-            <span className="text-slate-400 font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+            <span className="text-slate-400 font-bold text-[11px] flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
               {t('council.signalsTitle', { symbol: latestAnalysis.symbol, tf: latestAnalysis.timeframe })}
             </span>
@@ -421,11 +422,11 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-              <div className="text-[10px] text-slate-400 uppercase">{t('council.price')}</div>
+              <div className="text-[11px] text-slate-400">{t('council.price')}</div>
               <div className="font-bold text-slate-100 text-sm mt-0.5">${latestAnalysis.indicators.currentPrice}</div>
             </div>
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-              <div className="text-[10px] text-slate-400 uppercase">RSI(14)</div>
+              <div className="text-[11px] text-slate-400">RSI(14)</div>
               <div className={`font-bold text-sm mt-0.5 ${
                 latestAnalysis.indicators.rsi14 >= 70 ? 'text-rose-400' : latestAnalysis.indicators.rsi14 <= 30 ? 'text-emerald-400' : 'text-slate-200'
               }`}>
@@ -433,13 +434,13 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               </div>
             </div>
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-              <div className="text-[10px] text-slate-400 uppercase">ATR(14)</div>
+              <div className="text-[11px] text-slate-400">ATR(14)</div>
               <div className="font-bold text-slate-200 text-sm mt-0.5">
                 ${latestAnalysis.indicators.atr14} ({latestAnalysis.indicators.atrPercent}%)
               </div>
             </div>
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-              <div className="text-[10px] text-slate-400 uppercase">{t('council.volPct')}</div>
+              <div className="text-[11px] text-slate-400">{t('council.volPct')}</div>
               <div className={`font-bold text-sm mt-0.5 ${
                 latestAnalysis.indicators.volatilityPercentile > 75 ? 'text-amber-400' : 'text-slate-200'
               }`}>
@@ -447,13 +448,13 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               </div>
             </div>
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-              <div className="text-[10px] text-slate-400 uppercase">EMA 9 / 21</div>
+              <div className="text-[11px] text-slate-400">EMA 9 / 21</div>
               <div className="font-bold text-slate-300 text-xs mt-0.5 truncate">
                 ${latestAnalysis.indicators.ema9} / ${latestAnalysis.indicators.ema21}
               </div>
             </div>
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-              <div className="text-[10px] text-slate-400 uppercase">{t('council.volVsMa')}</div>
+              <div className="text-[11px] text-slate-400">{t('council.volVsMa')}</div>
               <div className={`font-bold text-sm mt-0.5 ${
                 latestAnalysis.indicators.volumeRatio20 > 1.2 ? 'text-cyan-400' : 'text-slate-300'
               }`}>
@@ -466,49 +467,49 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
 
       {/* Pre-flight snapped execution intent card */}
       {latestAnalysis?.executionIntent && (
-        <div className="bg-slate-900/90 border border-emerald-500/50 rounded-xl p-4 font-mono text-xs shadow-lg shadow-emerald-950/20">
+        <div className="bg-slate-900/90 border border-emerald-500/50 rounded-xl p-4 font-mono text-xs shadow-lg">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-800">
-            <span className="text-emerald-400 font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+            <span className="text-emerald-400 font-bold text-[11px] flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               {t('council.intentReady')}
             </span>
-            <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
+            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
               {t('council.minNotional')}
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 text-xs">
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">{t('council.side')}</span>
+              <span className="text-[11px] text-slate-400">{t('council.side')}</span>
               <div className={`font-black text-sm ${latestAnalysis.executionIntent.side === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {latestAnalysis.executionIntent.side}
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">{t('council.qty')}</span>
+              <span className="text-[11px] text-slate-400">{t('council.qty')}</span>
               <div className="font-bold text-slate-100 text-sm">
-                {latestAnalysis.executionIntent.quantityStr} <span className="text-[10px] text-slate-400 font-normal">{t('council.step2', { step: latestAnalysis.executionIntent.stepSize })}</span>
+                {latestAnalysis.executionIntent.quantityStr} <span className="text-[11px] text-slate-400 font-normal">{t('council.step2', { step: latestAnalysis.executionIntent.stepSize })}</span>
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">{t('council.notional')}</span>
+              <span className="text-[11px] text-slate-400">{t('council.notional')}</span>
               <div className="font-bold text-slate-100 text-sm">
                 ${latestAnalysis.executionIntent.notionalUsdt} USDT
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">{t('council.dynLev')}</span>
+              <span className="text-[11px] text-slate-400">{t('council.dynLev')}</span>
               <div className="font-bold text-indigo-300 text-sm">
                 {latestAnalysis.executionIntent.recommendedLeverage}x
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">{t('council.sl')}</span>
+              <span className="text-[11px] text-slate-400">{t('council.sl')}</span>
               <div className="font-bold text-rose-400 text-sm">
                 ${latestAnalysis.executionIntent.stopLossPriceStr}
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">{t('council.tp')}</span>
+              <span className="text-[11px] text-slate-400">{t('council.tp')}</span>
               <div className="font-bold text-emerald-400 text-sm">
                 ${latestAnalysis.executionIntent.takeProfitPriceStr}
               </div>
@@ -525,7 +526,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           return (
             <div
               key={seat.id}
-              className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 shadow-md flex flex-col justify-between hover:border-slate-700 transition-all"
+              className="bg-surface border border-slate-800 rounded-xl p-4 shadow-md flex flex-col justify-between hover:border-slate-700 transition-all"
             >
               <div>
                 {/* Agent Header */}
@@ -537,7 +538,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                     <div>
                       <div className="flex items-center space-x-2">
                         <span className="font-black text-sm text-slate-100">{seat.name}</span>
-                        <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-900 text-slate-400 border border-slate-800">
+                        <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-slate-900 text-slate-400 border border-slate-800">
                           {t('council.weight', { w: Number.isFinite(seat.weight) ? `${(seat.weight * 100).toFixed(0)}%` : '--' })}
                         </span>
                       </div>
@@ -551,20 +552,20 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                 {/* Score & Confidence */}
                 <div className="grid grid-cols-2 gap-2 my-3 p-2 bg-slate-950/60 rounded-lg border border-slate-800/80 font-mono text-xs">
                   <div>
-                    <span className="text-[10px] text-slate-400 uppercase">{t('council.agentScore')}</span>
+                    <span className="text-[11px] text-slate-400">{t('council.agentScore')}</span>
                     <div className="font-bold text-slate-200 mt-0.5">
                       {seat.score > 0 ? `+${seat.score}` : seat.score}
                     </div>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 uppercase">{t('council.confidence')}</span>
+                    <span className="text-[11px] text-slate-400">{t('council.confidence')}</span>
                     <div className="font-bold text-cyan-400 mt-0.5">{Number.isFinite(seat.confidence) ? `${(seat.confidence * 100).toFixed(0)}%` : '--'}</div>
                   </div>
                 </div>
 
                 {/* Detected Signals */}
                 <div className="space-y-1.5 my-3">
-                  <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                  <div className="text-[11px] font-bold text-slate-400">
                     {t('council.signals')}
                   </div>
                   {seat.signals.map((sig, sIdx) => (
@@ -602,7 +603,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                       <div key={tIdx} className="border-b border-slate-900 pb-1.5 last:border-0 last:pb-0">
                         <div className="flex items-center justify-between text-cyan-300">
                           <span>{trace.tool}</span>
-                          <span className="text-slate-400 text-[10px]">{trace.latencyMs}ms</span>
+                          <span className="text-slate-400 text-[11px]">{trace.latencyMs}ms</span>
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5 truncate">{trace.result}</div>
                       </div>

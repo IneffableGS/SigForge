@@ -1,40 +1,315 @@
 @import "tailwindcss";
 
-@layer base {
-  body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+/*
+ * SigForge design tokens ("Clear Air"). See /DESIGN.md for the rules.
+ *
+ * Two layers:
+ *  1. Semantic tokens (canvas, surface, inset, line, ink, tide, up, down, warn, sim):
+ *     use these in new code, e.g. bg-surface, border-line, text-ink-3.
+ *  2. Role ramps: the Tailwind palette names already used across the app are re-defined
+ *     by ROLE rather than by lightness, so existing classes render the light theme:
+ *       950-900  tinted grounds          (bg-cyan-950 = soft tide tint)
+ *       800-700  hairlines and borders   (border-slate-800 = hairline)
+ *       600-500  solid fills             (bg-cyan-600 = primary button, white text)
+ *       400-100  inks                    (text-slate-100 = heading ink)
+ *     text-slate-950 is the near-white ink used on solid fills.
+ */
+
+@theme {
+  /* ---- Type ---- */
+  --font-sans: "Inter Variable", "Inter", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* The app uses font-mono for labels and figures; it renders in the UI face with tabular numerals. */
+  --font-mono: "Inter Variable", "Inter", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --font-code: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  /* Weights: calm, not shouty. Existing font-bold/extrabold/black classes render lighter. */
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+  --font-weight-bold: 620;
+  --font-weight-extrabold: 660;
+  --font-weight-black: 700;
+
+  /* ---- Semantic colours ---- */
+  --color-canvas: #eef2f7;
+  --color-surface: #ffffff;
+  --color-inset: #f2f5f9;
+  --color-line: #e3e9f0;
+  --color-line-strong: #d2dae4;
+  --color-ink: #13243f;
+  --color-ink-2: #33445b;
+  --color-ink-3: #536176;
+  --color-ink-4: #5f6c7f;
+  --color-tide: #1b58aa;
+  --color-tide-soft: #edf4fd;
+  --color-up: #0d7a50;
+  --color-down: #c22c44;
+  --color-warn: #9a5c0a;
+  --color-sim: #4e41bb;
+  --color-scrim: rgb(12 26 49 / 0.38);
+
+  /* ---- Role ramps (see header comment) ---- */
+  --color-slate-50: #0b1a31;
+  --color-slate-100: #13243f;
+  --color-slate-200: #1f2f47;
+  --color-slate-300: #33445b;
+  --color-slate-400: #536176;
+  --color-slate-500: #5f6c7f;
+  --color-slate-600: #9aa6b5;
+  --color-slate-700: #d2dae4;
+  --color-slate-800: #e3e9f0;
+  --color-slate-850: #ebf0f5;
+  --color-slate-900: #f7f9fb;
+  --color-slate-950: #f2f5f9;
+
+  /* tide: primary accent, selection, focus */
+  --color-cyan-50: #0b2547;
+  --color-cyan-100: #0f2f5c;
+  --color-cyan-200: #143f78;
+  --color-cyan-300: #17509a;
+  --color-cyan-400: #1b5fb3;
+  --color-cyan-500: #2266c4;
+  --color-cyan-600: #1b58aa;
+  --color-cyan-700: #9cc0ec;
+  --color-cyan-800: #c7dbf5;
+  --color-cyan-900: #e1ecfb;
+  --color-cyan-950: #edf4fd;
+
+  /* up / long / pass */
+  --color-emerald-50: #064630;
+  --color-emerald-100: #074f36;
+  --color-emerald-200: #0a5a3b;
+  --color-emerald-300: #0b6a45;
+  --color-emerald-400: #0d7a50;
+  --color-emerald-500: #0f7f55;
+  --color-emerald-600: #0e7a51;
+  --color-emerald-700: #8fd1b0;
+  --color-emerald-800: #bfe5d1;
+  --color-emerald-900: #dcf2e7;
+  --color-emerald-950: #ebf8f1;
+
+  /* down / short / fail / danger */
+  --color-rose-50: #6e1527;
+  --color-rose-100: #7d192d;
+  --color-rose-200: #8f1d33;
+  --color-rose-300: #a8233c;
+  --color-rose-400: #c22c44;
+  --color-rose-500: #c93249;
+  --color-rose-600: #bd2b43;
+  --color-rose-700: #ec9aa8;
+  --color-rose-800: #f6c6ce;
+  --color-rose-900: #fbe0e5;
+  --color-rose-950: #fdeff1;
+
+  --color-red-50: #6e1527;
+  --color-red-100: #7d192d;
+  --color-red-200: #8f1d33;
+  --color-red-300: #a8233c;
+  --color-red-400: #c22c44;
+  --color-red-500: #c93249;
+  --color-red-600: #bd2b43;
+  --color-red-700: #ec9aa8;
+  --color-red-800: #f6c6ce;
+  --color-red-900: #fbe0e5;
+  --color-red-950: #fdeff1;
+
+  /* caution / degraded / unknown */
+  --color-amber-50: #4f2f05;
+  --color-amber-100: #5c3706;
+  --color-amber-200: #6a3f07;
+  --color-amber-300: #7f4c08;
+  --color-amber-400: #9a5c0a;
+  --color-amber-500: #9c600b;
+  --color-amber-600: #94590a;
+  --color-amber-700: #e8c27a;
+  --color-amber-800: #f3dcaa;
+  --color-amber-900: #fbecd0;
+  --color-amber-950: #fdf6e7;
+
+  /* iris: simulated / sandbox / model output, never execution truth */
+  --color-indigo-50: #251c5c;
+  --color-indigo-100: #2b2169;
+  --color-indigo-200: #33297a;
+  --color-indigo-300: #3f3399;
+  --color-indigo-400: #4e41bb;
+  --color-indigo-500: #5b4ed0;
+  --color-indigo-600: #4c3fbd;
+  --color-indigo-700: #b2aaf0;
+  --color-indigo-800: #d3cef8;
+  --color-indigo-900: #e6e3fb;
+  --color-indigo-950: #f2f0fd;
+
+  --color-blue-50: #12304f;
+  --color-blue-100: #173a60;
+  --color-blue-200: #1b4470;
+  --color-blue-300: #215489;
+  --color-blue-400: #2a64a1;
+  --color-blue-500: #2f72b6;
+  --color-blue-600: #2864a3;
+  --color-blue-700: #a3c4e6;
+  --color-blue-800: #cddff2;
+  --color-blue-900: #e2edf8;
+  --color-blue-950: #eef5fb;
+
+  --color-violet-200: #4d2380;
+  --color-violet-300: #5d2c99;
+  --color-violet-400: #6c37b0;
+  --color-violet-500: #7a45c4;
+  --color-violet-600: #6a38ad;
+  --color-violet-800: #e0d1f7;
+  --color-violet-950: #f6f0fd;
+  --color-purple-300: #5d2c99;
+  --color-purple-400: #6c37b0;
+  --color-purple-500: #7a45c4;
+  --color-purple-600: #6a38ad;
+  --color-purple-800: #e0d1f7;
+  --color-purple-950: #f6f0fd;
+
+  /* ---- Shape ---- */
+  --radius: 6px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 20px;
+
+  /* ---- Depth: soft navy, always offset ---- */
+  --shadow-xs: 0 1px 2px rgb(16 36 64 / 0.05);
+  --shadow-sm: 0 1px 2px rgb(16 36 64 / 0.05), 0 1px 1px rgb(16 36 64 / 0.03);
+  --shadow: 0 1px 3px rgb(16 36 64 / 0.06), 0 1px 2px rgb(16 36 64 / 0.04);
+  --shadow-md: 0 1px 2px rgb(16 36 64 / 0.04), 0 6px 14px -8px rgb(16 36 64 / 0.14);
+  --shadow-lg: 0 1px 2px rgb(16 36 64 / 0.04), 0 10px 24px -14px rgb(16 36 64 / 0.18);
+  --shadow-xl: 0 1px 2px rgb(16 36 64 / 0.04), 0 14px 32px -22px rgb(16 36 64 / 0.22);
+  --shadow-2xl: 0 2px 6px rgb(16 36 64 / 0.06), 0 28px 64px -28px rgb(16 36 64 / 0.32);
+  --shadow-inner: inset 0 1px 2px rgb(16 36 64 / 0.06);
+
+  /* ---- Motion: slow, ease-out, breathing instead of blinking ---- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 240ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pulse: sf-breathe 4s ease-in-out infinite;
+  --animate-ping: sf-breathe 4s ease-in-out infinite;
+  --animate-breathe: sf-breathe 4s ease-in-out infinite;
+  --animate-rise: sf-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes sf-breathe {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.55; transform: scale(0.86); }
   }
-  code, pre, .font-mono {
-    font-family: 'JetBrains Mono', monospace;
+  @keyframes sf-rise {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 }
 
-/* Custom scrollbar */
+@utility font-code {
+  font-family: var(--font-code);
+  font-variant-numeric: normal;
+}
+
+/* Risk-weather horizon: the header sky takes its hue from the backend safety state. */
+@property --horizon-top {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #cfe0f5;
+}
+@property --horizon-mid {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #e6effb;
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    background: var(--color-canvas);
+  }
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-canvas);
+    color: var(--color-ink-2);
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  pre, code, kbd {
+    font-family: var(--font-code);
+  }
+  ::selection {
+    background: #c7dbf5;
+    color: var(--color-ink);
+  }
+  input, textarea, select {
+    caret-color: var(--color-tide);
+  }
+  input::placeholder, textarea::placeholder {
+    color: var(--color-ink-4);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-tide);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), select {
+    cursor: pointer;
+  }
+}
+
+.sf-horizon {
+  --horizon-top: #cfe0f5;
+  --horizon-mid: #e6effb;
+  background:
+    linear-gradient(180deg, var(--horizon-top) 0%, var(--horizon-mid) 62%, rgb(255 255 255 / 0.94) 100%);
+  transition: --horizon-top 1.6s var(--ease-calm), --horizon-mid 1.6s var(--ease-calm);
+}
+.sf-horizon[data-weather="haze"] {
+  --horizon-top: #f3e1bd;
+  --horizon-mid: #faf1df;
+}
+.sf-horizon[data-weather="unknown"] {
+  --horizon-top: #e7e2d6;
+  --horizon-mid: #f4f1ea;
+}
+.sf-horizon[data-weather="dusk"] {
+  --horizon-top: #f1cfd7;
+  --horizon-mid: #fbe9ed;
+}
+
+/* Scrollbars: thin, mist-coloured */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c9d2de transparent;
+}
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(51, 65, 85, 0.7);
-  border-radius: 3px;
+  background: #cfd7e2;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(71, 85, 105, 0.9);
+  background: #aeb9c7;
+  background-clip: content-box;
 }
 
-/* Glow effects */
-.glow-cyan {
-  box-shadow: 0 0 20px -5px rgba(6, 182, 212, 0.3);
-}
-.glow-emerald {
-  box-shadow: 0 0 20px -5px rgba(16, 185, 129, 0.3);
-}
-.glow-rose {
-  box-shadow: 0 0 20px -5px rgba(244, 63, 94, 0.3);
-}
-.glow-amber {
-  box-shadow: 0 0 20px -5px rgba(245, 158, 11, 0.3);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
 }

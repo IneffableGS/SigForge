@@ -27,13 +27,13 @@ interface DataLayersPayload {
 }
 
 const Card: React.FC<{ title: string; icon: React.ElementType; children: React.ReactNode; badge?: string }> = ({ title, icon: Icon, children, badge }) => (
-  <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4">
+  <div className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5">
     <div className="flex items-center justify-between mb-3">
       <div className="flex items-center space-x-2">
         <Icon className="w-4 h-4 text-cyan-400" />
         <h3 className="text-sm font-semibold text-slate-200">{title}</h3>
       </div>
-      {badge && <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">{badge}</span>}
+      {badge && <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">{badge}</span>}
     </div>
     {children}
   </div>
@@ -41,7 +41,7 @@ const Card: React.FC<{ title: string; icon: React.ElementType; children: React.R
 
 const fmt = (v: number | null | undefined, digits = 2): string =>
   // Fixed en-US grouping: numeric display never depends on the UI or browser language.
-  v === null || v === undefined ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: digits });
+  v === null || v === undefined ? '--' : v.toLocaleString('en-US', { maximumFractionDigits: digits });
 
 export const DataLayersView: React.FC = () => {
   const { selectedSymbol } = useSigForge();
@@ -135,7 +135,7 @@ export const DataLayersView: React.FC = () => {
               <div className="text-xs text-slate-500">{t('dataLayers.insufficientBars')}</div>
             )}
             <div className="text-xs text-slate-500 mt-3">
-              {t('dataLayers.fearGreed')}<span className="text-slate-300 font-mono">{data.fear_greed_index ?? '—'}</span>
+              {t('dataLayers.fearGreed')}<span className="text-slate-300 font-mono">{data.fear_greed_index ?? '--'}</span>
             </div>
           </Card>
 
@@ -148,7 +148,7 @@ export const DataLayersView: React.FC = () => {
                   <li key={i} className="flex items-start justify-between space-x-2">
                     <span className="text-slate-300 truncate">{n.title}</span>
                     {n.impact_hint ? (
-                      <span className={`text-[10px] px-1.5 py-0.5 rounded-full shrink-0 ${n.impact_hint === 'high' ? 'bg-red-900/60 text-red-300' : 'bg-slate-800 text-slate-400'}`}>
+                      <span className={`text-[11px] px-1.5 py-0.5 rounded-full shrink-0 ${n.impact_hint === 'high' ? 'bg-red-900/60 text-red-300' : 'bg-slate-800 text-slate-400'}`}>
                         {n.impact_hint}
                       </span>
                     ) : null}
@@ -160,7 +160,7 @@ export const DataLayersView: React.FC = () => {
 
           <Card title={t('dataLayers.flow')} icon={Waves} badge={flow ? String(flow.source ?? '') : t('dataLayers.noFlow')}>
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div><div className="text-slate-500">{t('dataLayers.funding8h')}</div><div className={`font-mono ${(fundingPct ?? 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fundingPct === null ? '—' : formatPercent(fundingPct)}</div></div>
+              <div><div className="text-slate-500">{t('dataLayers.funding8h')}</div><div className={`font-mono ${fundingPct === null ? 'text-slate-500' : fundingPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{fundingPct === null ? '--' : formatPercent(fundingPct)}</div></div>
               <div><div className="text-slate-500">{t('dataLayers.openInterest')}</div><div className="font-mono text-slate-200">{fmt(data.open_interest)}</div></div>
               <div><div className="text-slate-500">{t('dataLayers.takerBuy')}</div><div className="font-mono text-emerald-400">{formatCompactUsd(Number(flow?.taker_buy_notional ?? 0))}</div></div>
               <div><div className="text-slate-500">{t('dataLayers.takerSell')}</div><div className="font-mono text-red-400">{formatCompactUsd(Number(flow?.taker_sell_notional ?? 0))}</div></div>

@@ -103,7 +103,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
   const isPositive = hasRate && (activeRate.fundingRate8h as number) >= 0;
 
   return (
-    <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 sm:p-5 shadow-xl">
+    <div className="bg-surface border border-slate-800 rounded-xl p-4 sm:p-5 shadow-xl">
       {/* Widget Header */}
       <div className="flex flex-wrap items-center justify-between pb-3 border-b border-slate-800 gap-2">
         <div className="flex items-center space-x-2.5">
@@ -113,7 +113,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
           <div>
             <div className="flex items-center space-x-2">
               <h3 className="font-extrabold text-sm text-slate-100">{t('funding.title')}</h3>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
                 Binance Futures fapi
               </span>
             </div>
@@ -145,7 +145,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
       {/* Main Row: Active Symbol Details + Multi-Asset Ticker Matrix */}
       <div className="mt-4 grid grid-cols-1 lg:grid-cols-4 gap-4">
         {/* Active Symbol Highlight Card */}
-        <div className="lg:col-span-1 bg-gradient-to-br from-slate-900/90 to-slate-950/90 p-4 rounded-xl border border-slate-800/80 flex flex-col justify-between">
+        <div className="lg:col-span-1 lg:pr-5 lg:border-r border-slate-800 pb-4 lg:pb-0 border-b lg:border-b-0 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-slate-400">{t('funding.currentSymbol')}</span>
@@ -155,7 +155,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
             <div className="mt-2 flex items-baseline space-x-2">
               <span
                 className={`text-2xl font-black font-mono tracking-tight ${
-                  isPositive ? 'text-emerald-400' : 'text-rose-400'
+                  !hasRate ? 'text-slate-500' : isPositive ? 'text-emerald-400' : 'text-rose-400'
                 }`}
               >
                 {hasRate ? `${((activeRate.fundingRate8h as number) * 100).toFixed(4)}%` : '--'}
@@ -165,16 +165,16 @@ export const BinanceFundingRateWidget: React.FC = () => {
 
             <div className="mt-1 flex items-center space-x-2 text-xs font-mono">
               <span className="text-slate-400">{t('funding.apr')}</span>
-              <span className={`font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
+              <span className={`font-bold ${!hasRate ? 'text-slate-500' : isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {isNum(activeRate.fundingRateAnnualizedPct) && activeRate.fundingRateAnnualizedPct >= 0 ? '+' : ''}
                 {formatNum(activeRate.fundingRateAnnualizedPct, 2, '%')}
               </span>
             </div>
 
-            <div className="mt-3 p-2 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono">
+            <div className="mt-3 pt-3 border-t border-slate-800 text-[11px] font-mono">
               <div className="flex items-center justify-between text-slate-400">
                 <span>{t('funding.direction')}</span>
-                <span className={`font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
+                <span className={`font-bold ${!hasRate ? 'text-slate-500' : isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {!hasRate ? '--' : isPositive ? t('funding.longsPay') : t('funding.shortsPay')}
                 </span>
               </div>
@@ -189,7 +189,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-3 pt-2 border-t border-slate-800/80 text-[10px] text-slate-400 font-mono flex items-center justify-between">
+          <div className="mt-3 pt-2 border-t border-slate-800/80 text-[11px] text-slate-400 font-mono flex items-center justify-between">
             <span>{t('funding.frequency')}</span>
             <span className="text-cyan-400">{t('funding.realData')}</span>
           </div>
@@ -217,7 +217,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
                 onClick={() => setSelectedSymbol(item.sym as MarketSymbol)}
                 className={`p-3 rounded-xl border text-left font-mono transition-all relative ${
                   isSelected
-                    ? 'bg-slate-900 border-cyan-500 shadow-md shadow-cyan-500/10'
+                    ? 'bg-slate-900 border-cyan-500 shadow-md'
                     : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 hover:bg-slate-900/50'
                 }`}
               >
@@ -227,24 +227,24 @@ export const BinanceFundingRateWidget: React.FC = () => {
                     <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
                   )}
                 </div>
-                <div className="text-[10px] text-slate-400 mb-1">{item.name}</div>
+                <div className="text-[11px] text-slate-400 mb-1">{item.name}</div>
 
                 <div className="flex items-baseline justify-between mt-1">
                   <span
                     className={`text-sm font-black ${
-                      pos ? 'text-emerald-400' : 'text-rose-400'
+                      rate8h === null ? 'text-slate-500' : pos ? 'text-emerald-400' : 'text-rose-400'
                     }`}
                   >
                     {rate8h !== null ? `${(rate8h * 100).toFixed(4)}%` : '--'}
                   </span>
-                  <span className={`text-[10px] font-bold ${pos ? 'text-emerald-500' : 'text-rose-500'}`}>
+                  <span className={`text-[11px] font-bold whitespace-nowrap ${apr === null ? 'text-slate-500' : pos ? 'text-emerald-500' : 'text-rose-500'}`}>
                     {apr !== null ? `${apr >= 0 ? '+' : ''}${apr.toFixed(1)}% APR` : '-- APR'}
                   </span>
                 </div>
 
-                <div className="mt-2 text-[10px] text-slate-400 flex items-center justify-between border-t border-slate-800/60 pt-1">
+                <div className="mt-2 text-[11px] text-slate-400 flex items-center justify-between border-t border-slate-800/60 pt-1">
                   <span>{t('funding.mark', { price: data ? formatUsdt(data.markPrice) : '--' })}</span>
-                  <span className="text-cyan-400 hover:underline flex items-center gap-0.5">
+                  <span className="text-cyan-400 hover:underline flex items-center gap-0.5 whitespace-nowrap shrink-0">
                     {t('funding.switch')} <ArrowUpRight className="w-2.5 h-2.5" />
                   </span>
                 </div>

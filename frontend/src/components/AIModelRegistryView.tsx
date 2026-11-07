@@ -18,6 +18,7 @@ import {
   Database,
   AlertOctagon,
   Check,
+  AlertTriangle,
 } from 'lucide-react';
 import { CopilotPanel } from './CopilotPanel';
 import { ComputeInfraView } from './ComputeInfraView';
@@ -142,12 +143,12 @@ export const AIModelRegistryView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Platform Title & Invariant Banner */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center space-x-2">
             <Brain className="w-5 h-5 text-cyan-400" />
             <h2 className="text-lg font-bold text-slate-100">{t('models.title')}</h2>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
               {t('models.badge')}
             </span>
           </div>
@@ -165,46 +166,46 @@ export const AIModelRegistryView: React.FC = () => {
 
       {/* Observability & Telemetry HUD */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 font-mono">
-        <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.uptime')}</div>
+        <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
+          <div className="text-[11px] text-slate-400">{t('models.hud.uptime')}</div>
           <div className="text-base font-bold text-slate-200 mt-1 flex items-center space-x-1">
             <Clock className="w-3.5 h-3.5 text-cyan-400" />
             <span>{observabilityMetrics?.server_uptime_seconds ?? 0}s</span>
           </div>
         </div>
 
-        <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.api')}</div>
+        <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
+          <div className="text-[11px] text-slate-400">{t('models.hud.api')}</div>
           <div className="text-base font-bold text-cyan-400 mt-1 flex items-center space-x-1">
             <Activity className="w-3.5 h-3.5" />
             <span>{observabilityMetrics?.total_api_requests ?? 0}</span>
           </div>
         </div>
 
-        <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.auths')}</div>
+        <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
+          <div className="text-[11px] text-slate-400">{t('models.hud.auths')}</div>
           <div className="text-base font-bold text-emerald-400 mt-1">
             {observabilityMetrics?.active_authorizations ?? 0}
           </div>
         </div>
 
-        <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.attempts')}</div>
+        <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
+          <div className="text-[11px] text-slate-400">{t('models.hud.attempts')}</div>
           <div className="text-base font-bold text-amber-400 mt-1">
             {observabilityMetrics?.consumed_attempts ?? 0}
           </div>
         </div>
 
-        <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.reconciled')}</div>
+        <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
+          <div className="text-[11px] text-slate-400">{t('models.hud.reconciled')}</div>
           <div className="text-base font-bold text-emerald-400 mt-1 flex items-center space-x-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
             <span>{observabilityMetrics?.reconciliation_balanced ? t('models.hud.balanced') : t('models.hud.desync')}</span>
           </div>
         </div>
 
-        <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.gate')}</div>
+        <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
+          <div className="text-[11px] text-slate-400">{t('models.hud.gate')}</div>
           <div className="text-base font-bold text-rose-300 mt-1">
             {observabilityMetrics?.production_min_edge_bps ?? 22.0} bps
           </div>
@@ -212,12 +213,12 @@ export const AIModelRegistryView: React.FC = () => {
       </div>
 
       {/* Baseline seal & integrity verification panel */}
-      <div className="bg-[#0d1527] border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4 font-mono text-xs">
+      <div className="bg-surface border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4 font-mono text-xs">
         <div className="space-y-1">
           <div className="flex items-center space-x-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
             <span className="font-bold text-slate-200">{t('models.baseline.title')}</span>
-            <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px]">
+            <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[11px]">
               {t('models.baseline.verified')}
             </span>
           </div>
@@ -225,8 +226,8 @@ export const AIModelRegistryView: React.FC = () => {
             {t('models.baseline.desc')}
           </p>
           {baselineReport && (
-            <div className="pt-1.5 text-[11px] text-emerald-400">
-              ✓ {baselineReport.evidence_summary} ({baselineReport.verified_at_utc.split('T')[1].split('.')[0]} UTC)
+            <div className="pt-1.5 text-[11px] text-emerald-400 flex items-center gap-1">
+              <Check className="w-3.5 h-3.5" aria-hidden="true" /> {baselineReport.evidence_summary} ({baselineReport.verified_at_utc.split('T')[1].split('.')[0]} UTC)
             </div>
           )}
         </div>
@@ -246,7 +247,7 @@ export const AIModelRegistryView: React.FC = () => {
       </div>
 
       {/* Foundation time-series benchmark suite (AAAI 2026 Kronos vs Chronos-Bolt) */}
-      <div className="bg-[#0f172a] border border-cyan-900/60 rounded-xl p-5 shadow-xl space-y-4">
+      <div className="bg-surface border border-cyan-900/60 rounded-xl p-5 shadow-xl space-y-4">
         <div className="flex flex-wrap items-center justify-between pb-3 border-b border-slate-800 gap-3">
           <div className="flex items-center space-x-2">
             <Sparkles className="w-5 h-5 text-cyan-400" />
@@ -255,7 +256,7 @@ export const AIModelRegistryView: React.FC = () => {
                 <h3 className="font-extrabold text-sm text-slate-100">
                   {t('models.bench.title')}
                 </h3>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">
+                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">
                   {t('models.bench.badge')}
                 </span>
               </div>
@@ -268,7 +269,7 @@ export const AIModelRegistryView: React.FC = () => {
           <button
             onClick={handleRunBenchmark}
             disabled={runningBenchmark}
-            className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-md shadow-cyan-600/30"
+            className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-md"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${runningBenchmark ? 'animate-spin' : ''}`} />
             <span>{runningBenchmark ? t('models.bench.running') : t('models.bench.run')}</span>
@@ -279,7 +280,7 @@ export const AIModelRegistryView: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left font-mono text-xs">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase">
+              <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
                 <th className="pb-2">{t('models.bench.col.model')}</th>
                 <th className="pb-2">{t('models.bench.col.horizon')}</th>
                 <th className="pb-2">RankIC</th>
@@ -311,7 +312,7 @@ export const AIModelRegistryView: React.FC = () => {
                     </td>
                     <td className="py-2.5 pr-2">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                        className={`px-2 py-0.5 rounded text-[11px] font-bold border ${
                           passed
                             ? 'bg-emerald-950/80 text-emerald-300 border-emerald-800'
                             : 'bg-rose-950/80 text-rose-300 border-rose-800'
@@ -320,7 +321,7 @@ export const AIModelRegistryView: React.FC = () => {
                         {b.adr0514_verdict}
                       </span>
                     </td>
-                    <td className="py-2.5 text-[10px] text-slate-400">
+                    <td className="py-2.5 text-[11px] text-slate-400">
                       <code>{b.onnx_artifact_sha256.substring(0, 10)}...</code>
                     </td>
                   </tr>
@@ -343,7 +344,7 @@ export const AIModelRegistryView: React.FC = () => {
       {/* Model Catalog Grid */}
       <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-300 flex items-center space-x-2">
+          <h3 className="text-sm font-extrabold text-slate-300 flex items-center space-x-2">
             <Layers className="w-4 h-4 text-cyan-400" />
             <span>{t('models.catalog.title', { n: models.length })}</span>
           </h3>
@@ -354,13 +355,13 @@ export const AIModelRegistryView: React.FC = () => {
           {models.map(m => (
             <div
               key={m.model_id}
-              className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 flex flex-col justify-between hover:border-slate-700 transition-all shadow-md"
+              className="bg-surface border border-slate-800 rounded-xl p-4 flex flex-col justify-between hover:border-slate-700 transition-all shadow-md"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-xs font-bold text-slate-100 line-clamp-1">{m.name}</span>
                   <span
-                    className={`text-[9px] font-mono px-1.5 py-0.5 rounded font-bold uppercase ${
+                    className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-bold ${
                       m.status === 'ACTIVE_CANDIDATE'
                         ? 'bg-cyan-950 text-cyan-300 border border-cyan-800'
                         : m.status === 'VALIDATING'
@@ -419,7 +420,7 @@ export const AIModelRegistryView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="mt-3 pt-2 text-[10px] text-slate-500 font-mono truncate">
+              <div className="mt-3 pt-2 text-[11px] text-slate-500 font-mono truncate">
                 {t('models.catalog.features', { list: m.features_used.join(', ') })}
               </div>
             </div>
@@ -430,13 +431,13 @@ export const AIModelRegistryView: React.FC = () => {
       {/* Two Column Layout: Model Comparison & Experiment Tracker */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Left: Benchmark vs. Challenger Model Comparison */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <BarChart2 className="w-4 h-4 text-cyan-400" />
               <h3 className="font-bold text-sm text-slate-100">{t('models.compare.title')}</h3>
             </div>
-            <span className="text-[10px] font-mono text-slate-400">{t('models.compare.badge')}</span>
+            <span className="text-[11px] font-mono text-slate-400">{t('models.compare.badge')}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -499,7 +500,7 @@ export const AIModelRegistryView: React.FC = () => {
 
               <div className="overflow-x-auto">
                 <table className="w-full text-left font-mono text-xs">
-                  <thead className="text-[10px] uppercase text-slate-400 border-b border-slate-800">
+                  <thead className="text-[11px] text-slate-400 border-b border-slate-800">
                     <tr>
                       <th className="py-2">{t('models.compare.col.metric')}</th>
                       <th className="py-2 text-right">{t('models.compare.col.benchmark')}</th>
@@ -523,7 +524,7 @@ export const AIModelRegistryView: React.FC = () => {
                         </td>
                         <td className="py-2 text-right">
                           <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                            className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                               c.winner === 'CHALLENGER'
                                 ? 'bg-emerald-950 text-emerald-400'
                                 : 'bg-blue-950 text-blue-400'
@@ -548,13 +549,13 @@ export const AIModelRegistryView: React.FC = () => {
         </div>
 
         {/* Right: Experiment Run Tracker & Lineage */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <GitBranch className="w-4 h-4 text-cyan-400" />
               <h3 className="font-bold text-sm text-slate-100">{t('models.exp.title')}</h3>
             </div>
-            <span className="text-[10px] font-mono text-slate-400">{t('models.exp.badge')}</span>
+            <span className="text-[11px] font-mono text-slate-400">{t('models.exp.badge')}</span>
           </div>
 
           <div className="space-y-3">
@@ -566,7 +567,7 @@ export const AIModelRegistryView: React.FC = () => {
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-200">{exp.experiment_id}</span>
                   <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                    className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                       exp.meets_oos_criteria
                         ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                         : 'bg-rose-950 text-rose-300 border border-rose-800'
@@ -609,7 +610,7 @@ export const AIModelRegistryView: React.FC = () => {
       <CopilotPanel />
 
       {/* Strategy lifecycle dashboard */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-6">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div>
             <div className="flex items-center space-x-2">
@@ -617,7 +618,7 @@ export const AIModelRegistryView: React.FC = () => {
               <h3 className="font-extrabold text-base text-slate-100">
                 {t('models.lc.title')}
               </h3>
-              <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-800">
+              <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-800">
                 {t('models.lc.badge')}
               </span>
             </div>
@@ -640,7 +641,7 @@ export const AIModelRegistryView: React.FC = () => {
                 <AlertOctagon className="w-4 h-4 text-amber-400" />
                 <span>{t('models.lc.decayTitle')}</span>
               </span>
-              <span className="text-[10px] text-slate-400">{t('models.lc.threshold')}</span>
+              <span className="text-[11px] text-slate-400">{t('models.lc.threshold')}</span>
             </div>
 
             <div className="space-y-2.5">
@@ -649,7 +650,7 @@ export const AIModelRegistryView: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-slate-200">{d.strategy_identity ?? d.tracker_id} ({d.symbol})</span>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                         d.decay_status === 'HEALTHY'
                           ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                           : d.decay_status === 'DECAYING'
@@ -670,8 +671,9 @@ export const AIModelRegistryView: React.FC = () => {
                   </div>
 
                   {isNum(d.consecutive_sub_threshold_observations) && isNum(d.max_tolerated_sub_threshold) && d.consecutive_sub_threshold_observations >= d.max_tolerated_sub_threshold && (
-                    <div className="text-[10px] text-rose-400 pt-1">
-                      {t('models.lc.killEngaged')}
+                    <div className="text-[11px] text-rose-400 pt-1 flex items-start gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t('models.lc.killEngaged')}</span>
                     </div>
                   )}
                 </div>
@@ -686,7 +688,7 @@ export const AIModelRegistryView: React.FC = () => {
                 <Activity className="w-4 h-4 text-cyan-400" />
                 <span>{t('models.lc.driftTitle')}</span>
               </span>
-              <span className="text-[10px] text-slate-400">{t('models.lc.psiAlert')}</span>
+              <span className="text-[11px] text-slate-400">{t('models.lc.psiAlert')}</span>
             </div>
 
             <div className="space-y-2.5">
@@ -695,7 +697,7 @@ export const AIModelRegistryView: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-slate-200">{dr.feature_name} ({dr.symbol})</span>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                         dr.drift_status === 'STABLE'
                           ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                           : dr.drift_status === 'MODERATE_DRIFT'
@@ -727,7 +729,7 @@ export const AIModelRegistryView: React.FC = () => {
                 <Database className="w-4 h-4 text-rose-400" />
                 <span>{t('models.lc.kbTitle')}</span>
               </span>
-              <span className="text-[10px] text-slate-400">{t('models.lc.lessons', { n: lifecycleKnowledge.length })}</span>
+              <span className="text-[11px] text-slate-400">{t('models.lc.lessons', { n: lifecycleKnowledge.length })}</span>
             </div>
 
             <div className="space-y-2.5 max-h-64 overflow-y-auto">
@@ -735,10 +737,10 @@ export const AIModelRegistryView: React.FC = () => {
                 <div key={k.failure_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-slate-200">{k.factor_name}</span>
-                    <span className="text-rose-400 font-bold text-[10px]">{k.failure_category}</span>
+                    <span className="text-rose-400 font-bold text-[11px]">{k.failure_category}</span>
                   </div>
                   <p className="text-[11px] text-slate-400 font-sans">{k.rejection_root_cause}</p>
-                  <p className="text-[10px] text-amber-300/90 font-sans italic pt-1">
+                  <p className="text-[11px] text-amber-300/90 font-sans italic pt-1">
                     {t('models.lc.rule', { rule: k.lessons_learned })}
                   </p>
                 </div>
@@ -753,7 +755,7 @@ export const AIModelRegistryView: React.FC = () => {
                 <Sparkles className="w-4 h-4 text-cyan-400" />
                 <span>{t('models.lc.propTitle')}</span>
               </span>
-              <span className="text-[10px] text-slate-400">{t('models.lc.governed')}</span>
+              <span className="text-[11px] text-slate-400">{t('models.lc.governed')}</span>
             </div>
 
             <div className="space-y-2.5 max-h-64 overflow-y-auto">
@@ -762,7 +764,7 @@ export const AIModelRegistryView: React.FC = () => {
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-bold text-slate-200">{rec.recommendation_id}</span>
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                         rec.approval_status === 'APPROVED'
                           ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
                           : 'bg-amber-950 text-amber-400 border border-amber-800'
@@ -773,16 +775,16 @@ export const AIModelRegistryView: React.FC = () => {
                   </div>
 
                   <p className="text-[11px] text-slate-300 font-sans">{rec.proposed_variation}</p>
-                  <p className="text-[10px] text-emerald-400 font-mono">{t('models.lc.impact', { impact: rec.expected_improvement })}</p>
+                  <p className="text-[11px] text-emerald-400 font-mono">{t('models.lc.impact', { impact: rec.expected_improvement })}</p>
 
                   <div className="flex items-center justify-between pt-1">
-                    <span className="text-[10px] text-slate-500">
+                    <span className="text-[11px] text-slate-500">
                       {rec.approved_by ? t('models.lc.approvedBy', { by: rec.approved_by }) : t('models.lc.pending')}
                     </span>
                     {rec.approval_status !== 'APPROVED' && (
                       <button
                         onClick={() => handleApproveRecommendation(rec.recommendation_id)}
-                        className="px-2.5 py-1 rounded bg-cyan-700 hover:bg-cyan-600 text-slate-950 font-bold text-[10px] flex items-center space-x-1"
+                        className="px-2.5 py-1 rounded bg-cyan-700 hover:bg-cyan-600 text-slate-950 font-bold text-[11px] flex items-center space-x-1"
                       >
                         <Check className="w-3 h-3" />
                         <span>{t('models.lc.approve')}</span>

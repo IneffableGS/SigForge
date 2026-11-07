@@ -113,10 +113,10 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Banner & Control Bar */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-600 via-indigo-600 to-purple-600 flex items-center justify-center text-slate-950 shadow-md shadow-cyan-500/20">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-950 shadow-md">
               <TrendingUp className="w-5 h-5 text-slate-950" />
             </div>
             <div>
@@ -167,7 +167,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all shadow-md ${
                 isScanningUniverse
                   ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
-                  : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-cyan-600/30'
+                  : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950'
               }`}
             >
               <RotateCcw className={`w-3.5 h-3.5 ${isScanningUniverse ? 'animate-spin' : ''}`} />
@@ -178,8 +178,8 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
 
         {/* 4 Summary KPIs */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 text-xs">
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono flex items-center justify-between">
+          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
+            <div className="text-[11px] text-slate-400 font-mono flex items-center justify-between">
               <span>{t('scanner.kpi.top')}</span>
               <Award className="w-3.5 h-3.5 text-amber-400" />
             </div>
@@ -196,8 +196,8 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
             </div>
           </div>
 
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('scanner.kpi.avg')}</div>
+          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
+            <div className="text-[11px] text-slate-400 font-mono">{t('scanner.kpi.avg')}</div>
             <div className="text-lg font-black font-mono text-emerald-400 mt-0.5">
               {fmtSigned(avgEdge, 1, ' bps')}
             </div>
@@ -206,8 +206,8 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
             </div>
           </div>
 
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('scanner.kpi.directional')}</div>
+          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
+            <div className="text-[11px] text-slate-400 font-mono">{t('scanner.kpi.directional')}</div>
             <div className="text-lg font-black font-mono text-indigo-400 mt-0.5">
               {t('scanner.kpi.pairs', { n: directionalCount })}
             </div>
@@ -216,8 +216,8 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
             </div>
           </div>
 
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('scanner.kpi.universe')}</div>
+          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
+            <div className="text-[11px] text-slate-400 font-mono">{t('scanner.kpi.universe')}</div>
             <div className="text-lg font-black font-mono text-slate-200 mt-0.5">
               {t('scanner.kpi.symbols', { n: results.length })}
             </div>
@@ -271,11 +271,11 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
       </div>
 
       {/* Main Leaderboard Table */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl overflow-hidden shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl overflow-hidden shadow-xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs font-mono">
             <thead>
-              <tr className="bg-slate-900/90 text-slate-400 text-[11px] border-b border-slate-800 uppercase tracking-wider">
+              <tr className="bg-slate-900/90 text-slate-400 text-[11px] border-b border-slate-800">
                 <th className="py-3 px-4 text-center w-14">{t('scanner.col.rank')}</th>
                 <th className="py-3 px-4">{t('scanner.col.symbol')}</th>
                 <th className="py-3 px-4 text-right">{t('scanner.col.grossEdge')}</th>
@@ -334,7 +334,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                             {slashSym}
                           </span>
                           {isCurrent && (
-                            <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
+                            <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
                               {t('scanner.active')}
                             </span>
                           )}
@@ -346,10 +346,10 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
 
                       {/* Gross Edge (Sorted Descending) */}
                       <td className="py-3 px-4 text-right">
-                        <div className="inline-block px-2.5 py-1 rounded-lg bg-cyan-950/60 border border-cyan-700/60 text-cyan-300 font-black text-sm shadow-sm shadow-cyan-950/40">
+                        <div className="inline-block px-2.5 py-1 rounded-lg bg-cyan-950/60 border border-cyan-700/60 text-cyan-300 font-black text-sm shadow-sm">
                           {fmtSigned(item.grossEdgeBps, -1, ' bps')}
                         </div>
-                        <div className="text-[10px] text-cyan-400/80 font-bold mt-0.5">
+                        <div className="text-[11px] text-cyan-400/80 font-bold mt-0.5">
                           {isNum(item.grossEdgePct) ? `(${fmtSigned(item.grossEdgePct, -1, '%')})` : ''}
                         </div>
                       </td>
@@ -359,7 +359,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                         <div className="font-extrabold text-slate-200 text-sm">
                           {isNum(item.estimatedProfitUsdt) ? `$${item.estimatedProfitUsdt} USDT` : '--'}
                         </div>
-                        <div className="text-[10px] text-slate-500">
+                        <div className="text-[11px] text-slate-500">
                           {t('scanner.perSize')}
                         </div>
                       </td>
@@ -384,7 +384,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                         <span className="text-[11px] text-slate-300 font-semibold uppercase truncate block max-w-[160px]">
                           {typeof item.regime === 'string' ? item.regime.replace(/_/g, ' ') : '--'}
                         </span>
-                        <div className="text-[10px] text-slate-500 truncate max-w-[180px]">
+                        <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
                           {item.regimeExplanation}
                         </div>
                       </td>
@@ -394,7 +394,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                         <div className="font-bold text-slate-200">
                           {isNum(item.consensusScore) ? (item.consensusScore > 0 ? `+${item.consensusScore}` : item.consensusScore) : '--'}
                         </div>
-                        <div className="text-[10px] text-cyan-400">
+                        <div className="text-[11px] text-cyan-400">
                           {t('scanner.conviction', { pct: isNum(item.confidence) ? `${(item.confidence * 100).toFixed(0)}%` : '--' })}
                         </div>
                       </td>

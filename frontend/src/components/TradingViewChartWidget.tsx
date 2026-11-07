@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { MarketSymbol, TimeFrame } from '../types';
 import { ExternalLink, RefreshCw, Layers, ShieldCheck, PenTool, Sparkles, BarChart2 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { CHART } from '../theme/chartPalette';
 
 interface TradingViewChartWidgetProps {
   symbol: MarketSymbol;
@@ -91,7 +92,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
             symbol: tvSymbol,
             interval: tvInterval,
             timezone: 'Etc/UTC',
-            theme: 'dark',
+            theme: 'light',
             style: '1',
             locale: tvLocale,
             enable_publishing: false,
@@ -112,16 +113,16 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
               'use_localstorage_for_settings',
             ],
             overrides: {
-              'paneProperties.background': '#0b101d',
-              'paneProperties.vertGridProperties.color': '#1e293b',
-              'paneProperties.horzGridProperties.color': '#1e293b',
-              'scalesProperties.textColor': '#94a3b8',
-              'mainSeriesProperties.candleStyle.upColor': '#10b981',
-              'mainSeriesProperties.candleStyle.downColor': '#f43f5e',
-              'mainSeriesProperties.candleStyle.borderUpColor': '#10b981',
-              'mainSeriesProperties.candleStyle.borderDownColor': '#f43f5e',
-              'mainSeriesProperties.candleStyle.wickUpColor': '#10b981',
-              'mainSeriesProperties.candleStyle.wickDownColor': '#f43f5e',
+              'paneProperties.background': CHART.background,
+              'paneProperties.vertGridProperties.color': CHART.grid,
+              'paneProperties.horzGridProperties.color': CHART.grid,
+              'scalesProperties.textColor': CHART.text,
+              'mainSeriesProperties.candleStyle.upColor': CHART.up,
+              'mainSeriesProperties.candleStyle.downColor': CHART.down,
+              'mainSeriesProperties.candleStyle.borderUpColor': CHART.up,
+              'mainSeriesProperties.candleStyle.borderDownColor': CHART.down,
+              'mainSeriesProperties.candleStyle.wickUpColor': CHART.up,
+              'mainSeriesProperties.candleStyle.wickDownColor': CHART.down,
             },
           });
           clearTimeout(fallbackTimer);
@@ -170,15 +171,15 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
   // Construct iframe embed URL for direct zero-failure fallback
   const iframeSrc = useMemo(() => {
     const tvTicker = mapSymbolToTradingViewTicker(symbol);
-    return `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_embed&symbol=BINANCE%3A${encodeURIComponent(tvTicker)}&interval=${tvInterval}&hidesidetoolbar=0&symboledit=0&saveimage=1&toolbarbg=f1f3f6&studies=%5B%5D&theme=dark&style=1&timezone=Etc%2FUTC&studies_overrides=%7B%7D&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=${tvLocale}&utm_source=localhost`;
+    return `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_embed&symbol=BINANCE%3A${encodeURIComponent(tvTicker)}&interval=${tvInterval}&hidesidetoolbar=0&symboledit=0&saveimage=1&toolbarbg=f2f5f9&studies=%5B%5D&theme=light&style=1&timezone=Etc%2FUTC&studies_overrides=%7B%7D&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=${tvLocale}&utm_source=localhost`;
   }, [symbol, tvInterval, tvLocale]);
 
   return (
-    <div className="relative w-full rounded-xl overflow-hidden bg-[#0b101d] border border-slate-800">
+    <div className="relative w-full rounded-xl overflow-hidden bg-surface border border-slate-800">
       {/* Top Engine Features Capability Bar */}
       <div className="px-4 py-2 bg-slate-900/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
         <div className="flex items-center space-x-2">
-          <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px] font-bold flex items-center gap-1">
+          <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[11px] font-bold flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
             {t('tradingView.engineActive')}
           </span>
@@ -216,7 +217,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
 
       {/* Loading state indicator */}
       {isLoading && (
-        <div className="absolute inset-0 bg-[#0b101d]/80 z-20 flex flex-col items-center justify-center space-y-2">
+        <div className="absolute inset-0 bg-surface/80 z-20 flex flex-col items-center justify-center space-y-2">
           <RefreshCw className="w-6 h-6 text-cyan-400 animate-spin" />
           <div className="text-xs font-mono text-slate-300">
             {t('tradingView.initializing', { symbol: tvSymbol })}
@@ -248,7 +249,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
           <ShieldCheck className="w-3 h-3 text-emerald-400" />
           <span>{t('tradingView.source')}</span>
         </div>
-        <div className="text-slate-500 text-[10px]">
+        <div className="text-slate-500 text-[11px]">
           {t('tradingView.hint')}
         </div>
       </div>

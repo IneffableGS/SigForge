@@ -30,15 +30,15 @@ export const AuditTrail: React.FC = () => {
   const getLevelBadge = (level: AuditLogEntry['level']) => {
     switch (level) {
       case 'INFO':
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 font-mono">INFO</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-800 text-slate-300 font-mono">INFO</span>;
       case 'WARN':
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-950 text-amber-400 border border-amber-800 font-mono">WARN</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-amber-950 text-amber-400 border border-amber-800 font-mono">WARN</span>;
       case 'ERROR':
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-950 text-rose-300 border border-rose-800 font-mono">ERROR</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-rose-950 text-rose-300 border border-rose-800 font-mono">ERROR</span>;
       case 'GATE':
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700 font-mono">GATE</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700 font-mono">GATE</span>;
       case 'EXECUTION':
-        return <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">EXEC</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">EXEC</span>;
     }
   };
 
@@ -68,7 +68,7 @@ export const AuditTrail: React.FC = () => {
   };
 
   return (
-    <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+    <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
       {/* Header and Filter Controls */}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
         <div className="flex items-center space-x-2.5">

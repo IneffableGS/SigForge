@@ -78,7 +78,7 @@ export const AlertsView: React.FC = () => {
         </div>
       )}
 
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-4 shadow-xl">
         <table className="w-full text-xs text-slate-300">
           <thead className="text-slate-500">
             <tr>

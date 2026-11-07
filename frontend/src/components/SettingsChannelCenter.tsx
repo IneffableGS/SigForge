@@ -87,9 +87,10 @@ export const SettingsChannelCenter: React.FC = () => {
   const [testResult, setTestResult] = useState<{ channel: string; success: boolean; message: string } | null>(null);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [diagnosticPing, setDiagnosticPing] = useState<{ pingMs: number; status: string; timestamp: string }>({
-    pingMs: 42,
-    status: 'ONLINE',
+  const [diagnosticPing, setDiagnosticPing] = useState<{ pingMs: number | null; status: string; timestamp: string }>({
+    // Unmeasured until the operator pings: no invented latency.
+    pingMs: null,
+    status: '--',
     timestamp: formatTime(new Date()),
   });
   const [pingLoading, setPingLoading] = useState(false);
@@ -202,10 +203,10 @@ export const SettingsChannelCenter: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Workbench Banner */}
-      <div className="bg-gradient-to-r from-slate-900 via-[#0f172a] to-slate-900 border border-slate-800 rounded-xl p-6 shadow-2xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-6 shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-xl bg-cyan-950 border border-cyan-800 flex items-center justify-center text-cyan-400 shadow-lg shadow-cyan-950/50">
+            <div className="w-10 h-10 rounded-xl bg-cyan-950 border border-cyan-800 flex items-center justify-center text-cyan-400 shadow-lg">
               <Bell className="w-5 h-5" />
             </div>
             <div>
@@ -221,7 +222,7 @@ export const SettingsChannelCenter: React.FC = () => {
           <div className="flex items-center space-x-3">
             <button
               onClick={handleSave}
-              className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all shadow-md shadow-cyan-600/30"
+              className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all shadow-md"
             >
               <CheckCircle2 className="w-4 h-4" />
               <span>{t('settings.save')}</span>
@@ -240,7 +241,7 @@ export const SettingsChannelCenter: React.FC = () => {
         {/* Column 1: Notification Channels */}
         <div className="space-y-6">
           {/* Feishu / Lark Robot Webhook */}
-          <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Send className="w-4 h-4 text-cyan-400" />
@@ -314,7 +315,7 @@ export const SettingsChannelCenter: React.FC = () => {
           </div>
 
           {/* Email SMTP Pipeline */}
-          <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Mail className="w-4 h-4 text-indigo-400" />
@@ -480,7 +481,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 <AlertTriangle className="w-4 h-4 flex-shrink-0 text-rose-400 mt-0.5" />
               )}
               <div>
-                <div className="font-bold uppercase tracking-wider">
+                <div className="font-bold">
                   {t('settings.test.result', { channel: testResult.channel })}
                 </div>
                 <div className="mt-1 leading-relaxed">{testResult.message}</div>
@@ -492,7 +493,7 @@ export const SettingsChannelCenter: React.FC = () => {
         {/* Column 2: Notification Policies & Platform Diagnostics */}
         <div className="space-y-6">
           {/* Rule Policies & Aggregation */}
-          <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
             <div className="flex items-center space-x-2 pb-3 border-b border-slate-800">
               <ShieldAlert className="w-4 h-4 text-amber-400" />
               <h3 className="font-extrabold text-sm text-slate-100">{t('settings.rules.title')}</h3>
@@ -573,7 +574,7 @@ export const SettingsChannelCenter: React.FC = () => {
 
                   {/* Quick Preset Buttons */}
                   <div className="flex items-center space-x-1 font-mono text-[11px]">
-                    <span className="text-slate-400 mr-1 text-[10px]">{t('settings.rules.presets')}</span>
+                    <span className="text-slate-400 mr-1 text-[11px]">{t('settings.rules.presets')}</span>
                     {[1, 3, 5, 15, 30, 60].map(mins => (
                       <button
                         key={mins}
@@ -657,7 +658,7 @@ export const SettingsChannelCenter: React.FC = () => {
           </div>
 
           {/* Connection & Platform Diagnostics */}
-          <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Server className="w-4 h-4 text-emerald-400" />
@@ -677,9 +678,9 @@ export const SettingsChannelCenter: React.FC = () => {
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
                 <div className="text-slate-400">{t('settings.diag.latency')}</div>
                 <div className="text-base font-bold text-emerald-400 mt-1">
-                  {diagnosticPing.pingMs} ms
+                  {diagnosticPing.pingMs === null ? '--' : `${diagnosticPing.pingMs} ms`}
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">{diagnosticPing.status}</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">{diagnosticPing.status}</div>
               </div>
 
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
@@ -687,7 +688,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 <div className="text-base font-bold text-cyan-400 mt-1">
                   {binanceAccount?.connected ? t('settings.diag.connected') : t('settings.diag.standby')}
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">
+                <div className="text-[11px] text-slate-400 mt-0.5">
                   {t('settings.diag.auth', { state: binanceAccount?.authenticated ? t('settings.diag.liveKey') : t('settings.diag.readonly') })}
                 </div>
               </div>
@@ -701,7 +702,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 >
                   {safetyState}
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">{t('settings.diag.failClosed')}</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">{t('settings.diag.failClosed')}</div>
               </div>
 
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
@@ -709,7 +710,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 <div className="text-base font-bold text-slate-200 mt-1">
                   {backendConnected ? t('settings.diag.nominal') : t('settings.diag.offline')}
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">{t('settings.diag.port')}</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">{t('settings.diag.port')}</div>
               </div>
             </div>
 

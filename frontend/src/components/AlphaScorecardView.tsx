@@ -97,7 +97,7 @@ export const AlphaScorecardView: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Governance Gate Protocol Header */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div className="flex items-center space-x-3">
             <div className="p-2.5 rounded-lg bg-indigo-950/80 border border-indigo-800 text-indigo-400">
@@ -108,7 +108,7 @@ export const AlphaScorecardView: React.FC = () => {
                 <h2 className="font-extrabold text-base text-slate-100">
                   {t('scorecard.title')}
                 </h2>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
+                <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
                   {t('scorecard.standard')}
                 </span>
               </div>
@@ -120,7 +120,7 @@ export const AlphaScorecardView: React.FC = () => {
 
           <button
             onClick={() => setShowNewHypoModal(true)}
-            className="px-3.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md shadow-cyan-600/20 transition-all"
+            className="px-3.5 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md transition-all"
           >
             <Plus className="w-4 h-4 stroke-[3]" />
             <span>{t('scorecard.register')}</span>
@@ -130,22 +130,22 @@ export const AlphaScorecardView: React.FC = () => {
         {/* Gate Invariants Checklist */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4 text-xs font-mono">
           <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800">
-            <div className="text-[10px] text-slate-400 uppercase">{t('scorecard.inv.edgeTitle')}</div>
+            <div className="text-[11px] text-slate-400">{t('scorecard.inv.edgeTitle')}</div>
             <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.edgeValue')}</div>
             <div className="text-[11px] text-slate-400 mt-1">{t('scorecard.inv.edgeNote')}</div>
           </div>
           <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800">
-            <div className="text-[10px] text-slate-400 uppercase">{t('scorecard.inv.oosTitle')}</div>
+            <div className="text-[11px] text-slate-400">{t('scorecard.inv.oosTitle')}</div>
             <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.oosValue')}</div>
             <div className="text-[11px] text-slate-400 mt-1">{t('scorecard.inv.oosNote')}</div>
           </div>
           <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800">
-            <div className="text-[10px] text-slate-400 uppercase">{t('scorecard.inv.ciTitle')}</div>
+            <div className="text-[11px] text-slate-400">{t('scorecard.inv.ciTitle')}</div>
             <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.ciValue')}</div>
             <div className="text-[11px] text-slate-400 mt-1">{t('scorecard.inv.ciNote')}</div>
           </div>
           <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800">
-            <div className="text-[10px] text-slate-400 uppercase">{t('scorecard.inv.truthTitle')}</div>
+            <div className="text-[11px] text-slate-400">{t('scorecard.inv.truthTitle')}</div>
             <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.truthValue')}</div>
             <div className="text-[11px] text-slate-400 mt-1">{t('scorecard.inv.truthNote')}</div>
           </div>
@@ -158,7 +158,7 @@ export const AlphaScorecardView: React.FC = () => {
           onClick={() => setSubTab('lifecycle')}
           className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
             subTab === 'lifecycle'
-              ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+              ? 'bg-indigo-600 text-white shadow-md'
               : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
           }`}
         >
@@ -170,7 +170,7 @@ export const AlphaScorecardView: React.FC = () => {
           onClick={() => setSubTab('matrix')}
           className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
             subTab === 'matrix'
-              ? 'bg-cyan-600 text-slate-950 shadow-md shadow-cyan-600/20'
+              ? 'bg-cyan-600 text-slate-950 shadow-md'
               : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
           }`}
         >
@@ -185,7 +185,7 @@ export const AlphaScorecardView: React.FC = () => {
         /* Main Split: Candidate Hypotheses Table & Detailed Scorecard Inspector */
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left: Hypotheses List */}
-          <div className="lg:col-span-2 bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <div className="lg:col-span-2 bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <BookOpen className="w-4 h-4 text-cyan-400" />
@@ -225,7 +225,7 @@ export const AlphaScorecardView: React.FC = () => {
                   onClick={() => setSelectedHypo(hypo)}
                   className={`p-3.5 rounded-xl border cursor-pointer transition-all ${
                     isSelected
-                      ? 'bg-slate-900/90 border-cyan-500 shadow-md shadow-cyan-950/30'
+                      ? 'bg-slate-900/90 border-cyan-500 shadow-md'
                       : 'bg-slate-950/60 border-slate-800/80 hover:border-slate-700'
                   }`}
                 >
@@ -234,7 +234,7 @@ export const AlphaScorecardView: React.FC = () => {
                       <span className="font-mono font-bold text-xs text-cyan-400">{hypo.id}</span>
                       <span className="font-extrabold text-sm text-slate-100">{hypo.name}</span>
                     </div>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${stageMeta.color}`}>
+                    <span className={`px-2 py-0.5 rounded text-[11px] font-mono font-bold border ${stageMeta.color}`}>
                       {t(stageMeta.label)}
                     </span>
                   </div>
@@ -277,7 +277,7 @@ export const AlphaScorecardView: React.FC = () => {
 
         {/* Right: Selected Hypothesis Scorecard Inspector */}
         {selectedHypo && (
-          <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
+          <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
             <div className="pb-3 border-b border-slate-800">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-cyan-400">{selectedHypo.id}</span>
@@ -289,7 +289,7 @@ export const AlphaScorecardView: React.FC = () => {
 
             {/* Scorecard Table */}
             <div className="space-y-2 text-xs font-mono">
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+              <div className="text-[11px] font-bold text-slate-400">
                 {t('scorecard.metrics')}
               </div>
 
@@ -339,14 +339,14 @@ export const AlphaScorecardView: React.FC = () => {
 
             {/* Targeted Regimes */}
             <div>
-              <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+              <div className="text-[11px] font-bold text-slate-400 mb-1.5">
                 {t('scorecard.regimes')}
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {selectedHypo.regimeTarget.map(r => (
                   <span
                     key={r}
-                    className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-900 border border-slate-800 text-slate-300 uppercase"
+                    className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-900 border border-slate-800 text-slate-300 uppercase"
                   >
                     {r.replace('_', ' ')}
                   </span>
@@ -372,8 +372,8 @@ export const AlphaScorecardView: React.FC = () => {
 
       {/* New Hypothesis Modal */}
       {showNewHypoModal && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-slate-700 rounded-xl max-w-md w-full p-6 shadow-2xl">
+        <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-surface ring-1 ring-slate-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
               <h3 className="font-extrabold text-base text-slate-100">{t('scorecard.modal.title')}</h3>
               <button onClick={() => setShowNewHypoModal(false)} title={t('common.actions.close')} aria-label={t('common.actions.close')} className="text-slate-400 hover:text-slate-200">
