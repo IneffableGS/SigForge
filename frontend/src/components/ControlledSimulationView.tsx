@@ -40,6 +40,9 @@ import { useI18n, type MessageKey, type TFunction } from '../i18n';
 
 type Side = 'BUY' | 'SELL';
 
+// Sent to the backend as the revocation reason: a stable record value, not UI text, so it is not translated.
+const REVOKE_DEFAULT_REASON = 'Revoked from the controlled-simulation page';
+
 const MIN_NOTIONAL_USDT = 5; // Binance USDⓈ-M minimum order notional
 
 /** Gate flag -> label (null = not evaluated). */
@@ -315,9 +318,9 @@ export const ControlledSimulationView: React.FC = () => {
       setAuthMessage({ ok: false, text: t('simulation.msg.nameBeforeRevoke') });
       return;
     }
-    const reason = window.prompt(t('simulation.msg.revokePrompt', { id: authId }), t('simulation.msg.revokeDefault'));
+    const reason = window.prompt(t('simulation.msg.revokePrompt', { id: authId }), REVOKE_DEFAULT_REASON);
     if (reason === null) return;
-    const ok = await revokeProductionAuthorization(authId, revokedBy, reason || t('simulation.msg.revokeDefault'));
+    const ok = await revokeProductionAuthorization(authId, revokedBy, reason || REVOKE_DEFAULT_REASON);
     if (ok) {
       setIssuedLocally(prev => prev.map(a => (a.authorization_id === authId ? { ...a, status: 'REVOKED', is_revoked: true } : a)));
       if (selectedAuthId === authId) setSelectedAuthId('');

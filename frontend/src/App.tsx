@@ -137,7 +137,7 @@ const MainAppContent: React.FC = () => {
         {activeTab === 'trading' && (
           <div className="space-y-6">
             {/* Sub-workbench Switcher */}
-            <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
               {[
                 { id: 'cockpit', label: t('app.trading.cockpit'), icon: BarChart3 },
                 { id: 'scanner', label: t('app.trading.scanner'), icon: TrendingUp },
@@ -368,7 +368,7 @@ const MainAppContent: React.FC = () => {
         {activeTab === 'research' && (
           <div className="space-y-6">
             {/* Sub-workbench Switcher */}
-            <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
               {[
                 { id: 'evidence', label: t('app.research.evidence'), icon: BookOpen },
                 { id: 'lifecycle', label: t('app.research.lifecycle'), icon: Layers },
@@ -422,7 +422,7 @@ const MainAppContent: React.FC = () => {
         {activeTab === 'governance' && (
           <div className="space-y-6">
             {/* Sub-workbench Switcher */}
-            <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
+            <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-2">
               {[
                 { id: 'simulation', label: t('app.governance.simulation'), icon: Sliders },
                 { id: 'audit', label: t('app.governance.audit'), icon: Terminal },

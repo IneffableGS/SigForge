@@ -259,9 +259,9 @@ export const ResearchEvidenceView: React.FC = () => {
               onChange={e => handleEvaluate(e.target.value)}
               className="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 font-mono"
             >
-              <option value="HYP-FACTOR-RET4H">HYP-FACTOR-RET4H (ret_4h · {t('evidence.claim.panel')})</option>
-              <option value="HYP-FACTOR-RET24H">HYP-FACTOR-RET24H (ret_24h · {t('evidence.claim.panel')})</option>
-              <option value="HYP-FACTOR-VOL24H">HYP-FACTOR-VOL24H (vol_24h · {t('evidence.claim.panel')})</option>
+              <option value="HYP-FACTOR-RET4H">{`HYP-FACTOR-RET4H (ret_4h · ${t('evidence.claim.panel')})`}</option>
+              <option value="HYP-FACTOR-RET24H">{`HYP-FACTOR-RET24H (ret_24h · ${t('evidence.claim.panel')})`}</option>
+              <option value="HYP-FACTOR-VOL24H">{`HYP-FACTOR-VOL24H (vol_24h · ${t('evidence.claim.panel')})`}</option>
             </select>
             <button
               onClick={() => handleEvaluate(selectedHypothesis)}

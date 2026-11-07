@@ -7,10 +7,12 @@ export const CommandConsole: React.FC = () => {
   const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState } = useSigForge();
   const { t, formatTime } = useI18n();
   const [command, setCommand] = useState<string>('');
-  const [outputHistory, setOutputHistory] = useState<Array<{ cmd: string; result: string; time: string }>>([
+  const [outputHistory, setOutputHistory] = useState<Array<{ cmd: string; result: string; time: string; boot?: boolean }>>([
     {
       cmd: 'sig-forge serve --no-watch',
-      result: t('console.bootResult'),
+      // Rendered at display time so it follows a language switch.
+      result: '',
+      boot: true,
       time: '06:30:12',
     },
   ]);
@@ -141,7 +143,7 @@ export const CommandConsole: React.FC = () => {
               <span>{item.time}</span>
             </div>
             <pre className="text-slate-300 text-[11px] whitespace-pre-wrap mt-1 leading-relaxed font-mono">
-              {item.result}
+              {item.boot ? t('console.bootResult') : item.result}
             </pre>
           </div>
         ))}
