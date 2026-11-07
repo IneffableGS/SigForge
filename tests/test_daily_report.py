@@ -328,3 +328,73 @@ def test_a_failed_unattended_rebalance_becomes_an_action_item(tmp_path):
         "error": "BOOK_DATA_STALE: newest daily bar 2026-11-06"})
     assert "无人值守调仓 2026-11-09：失败" in trading
     assert any("无人值守调仓" in a and "失败" in a for a in actions)
+
+
+def _systems_report(tmp_path, local, mainnet=None):
+    data = _data(tmp_path)
+    body = json.loads((data / "source_health" / "latest.json").read_text(encoding="utf-8"))
+    _write(data / "source_health" / "latest.json", {**body, "local": local})
+    if mainnet is not None:
+        _write(data / "experimental_live" / "mainnet" / "status.json", mainnet)
+    return build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+
+
+def _section(report, title: str) -> list[str]:
+    return [i["text"] for s in report["sections"] if s["title"] == title for i in s["items"]]
+
+
+def test_the_data_and_system_section_reads_in_simplified_chinese(tmp_path):
+    report = _systems_report(tmp_path, [
+        {"source_id": "derivatives_accumulation", "name": "Derivatives accumulation", "status": "DEGRADED",
+         "detail": "exit_code=2"},
+        {"source_id": "binance_vision", "name": "Binance Data Vision sync", "status": "DEGRADED", "detail": "errors=18"},
+        {"source_id": "factor_panels_v2", "name": "Universe v2 factor panels", "status": "DEGRADED",
+         "detail": "failed: 4h, 1h, 1d; stale: 4h, 1h, 4h_deriv, 1h_flow"},
+        {"source_id": "crypto_index", "name": "Crypto 20 index contract", "status": "UNKNOWN", "detail": "errors=0",
+         "reason": "status file is stale", "updated_at": "2026-11-03T01:03:36+00:00"}])
+    systems, actions = _section(report, "数据与系统"), report["actions"]
+    assert "本地采集「衍生品数据累积」：降级（退出码 2）" in systems
+    assert "本地采集「Binance Data Vision 历史数据同步」：降级（18 个错误）" in systems
+    assert "本地采集「Universe v2 因子面板」：降级（失败：4h、1h、1d；过期：4h、1h、4h_deriv、1h_flow）" in systems
+    assert "本地采集「Crypto 20 指数合同」：状态未知（状态文件过期，最后更新 11-03 09:03）" in systems
+    assert any(t.startswith("Farside ETF：不可用") for t in systems)
+    assert any(t.startswith("Coin Metrics：降级") for t in systems)
+    assert any("本地采集「衍生品数据累积」降级（退出码 2）" in a for a in actions)
+    assert any("数据源「Farside ETF」不可用" in a for a in actions)
+    text = " | ".join(systems + actions)
+    for english in ("DEGRADED", "UNKNOWN", "DOWN", "exit_code", "errors=", "failed:", "stale:", "status file"):
+        assert english not in text
+
+
+def test_research_verdicts_read_in_simplified_chinese(tmp_path):
+    report = _systems_report(tmp_path, [])
+    research = _section(report, "研究进展")
+    assert "H-HLPOS-24H：已出结论 未通过" in research
+    assert "HO-TAKER-4H（两段式第 1 段，2026-11-04）：未通过" in research
+    assert "研究单元 H-HLPOS-24H 出结论：未通过，请查看" in report["actions"]
+
+
+def test_the_overview_says_live_trading_runs_when_the_mainnet_trader_runs(tmp_path):
+    running = {"at": NOW.isoformat(), "env": "mainnet", "pnl_usdt": -3.19, "stop_at_usdt": -30.0, "stopped": False,
+               "positions": [], "scope_expires_at": "2027-01-31T23:59:59+00:00"}
+    overview = _section(_systems_report(tmp_path / "a", [], mainnet=running), "今日总览")[0]
+    assert "实盘：主网实验交易运行中" in overview and "未开通" not in overview
+    stopped = _section(_systems_report(tmp_path / "b", [], mainnet={**running, "stopped": True}), "今日总览")[0]
+    assert "实盘：主网实验交易已停止" in stopped
+    assert "实盘未开通" in _section(_systems_report(tmp_path / "c", []), "今日总览")[0]
+
+
+def test_a_degraded_source_whose_last_probe_passed_shows_its_availability_not_a_duration(tmp_path):
+    data = _data(tmp_path)
+    body = json.loads((data / "source_health" / "latest.json").read_text(encoding="utf-8"))
+    recovered = {"source_id": "binance_spot", "name": "Binance spot REST", "status": "DEGRADED",
+                 "availability_pct": 47.5, "last_probed_at": NOW.isoformat(), "last_ok_at": NOW.isoformat()}
+    failing = {"source_id": "gateio", "name": "Gate.io REST", "status": "DEGRADED", "availability_pct": 90.0,
+               "last_probed_at": NOW.isoformat(), "last_ok_at": (NOW - timedelta(minutes=30)).isoformat()}
+    _write(data / "source_health" / "latest.json", {**body, "window_hours": 24,
+                                                    "sources": [*body["sources"], recovered, failing]})
+    systems = _section(build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []}),
+                       "数据与系统")
+    assert "Binance spot REST：降级（最近一次探测正常，近 24 小时可用率 48%）" in systems
+    assert "Gate.io REST：降级（已持续 30 分钟，近 24 小时可用率 90%）" in systems
+    assert any(t.startswith("Farside ETF：不可用（已持续 5 小时") for t in systems)  # no availability recorded

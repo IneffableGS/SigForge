@@ -25,6 +25,8 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
+import httpx
+
 from sigforge.layer1_data.derivative_accumulation import (
     DerivativeHistoryStore,
     accumulate_symbol,
@@ -35,6 +37,25 @@ from sigforge.layer1_data.http_client import market_data_http_client
 FAPI = "https://fapi.binance.com"
 # v2 lists POL/USDT instead of the renamed MATIC/USDT (HG-AUDIT-1025-12).
 PAUSE_S = 0.3
+# CHG-2026-11-056: read-only public data, so a dropped connection is retried (an HTTP error is not); behind a TUN
+# proxy the first request of a run failed with ConnectError and lost that symbol's series for the run
+FETCH_RETRY_DELAYS_S = (2.0, 5.0)
+
+
+async def get_json(client, url: str, params: dict) -> list[dict]:
+    for delay in (*FETCH_RETRY_DELAYS_S, None):
+        try:
+            resp = await client.get(url, params=params)
+            break
+        except httpx.TransportError:
+            if delay is None:
+                raise
+            await asyncio.sleep(delay)
+    resp.raise_for_status()
+    data = resp.json()
+    if not isinstance(data, list):
+        raise RuntimeError(f"unexpected response: {str(data)[:200]}")
+    return data
 
 
 def universe_symbols(data_dir: Path = Path("data"), *, now: datetime | None = None) -> list[str]:
@@ -51,12 +72,8 @@ async def run(symbols: list[str], data_dir: Path) -> dict:
 
     async with market_data_http_client(timeout=20.0) as client:
         async def fetch_json(path: str, params: dict) -> list[dict]:
-            resp = await client.get(f"{FAPI}{path}", params=params)
-            resp.raise_for_status()
+            data = await get_json(client, f"{FAPI}{path}", params)
             await asyncio.sleep(PAUSE_S)
-            data = resp.json()
-            if not isinstance(data, list):
-                raise RuntimeError(f"unexpected response: {str(data)[:200]}")
             return data
 
         results = []
