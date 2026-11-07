@@ -544,8 +544,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           neutrals: (analysis.seats || []).filter((s: any) => s.direction === 'NEUTRAL').length,
           shorts: (analysis.seats || []).filter((s: any) => s.direction === 'SHORT').length,
         },
-        recommendedLeverage: analysis.executionIntent?.recommendedLeverage || (mappedRegime === 'high_volatility' ? 3 : 5),
-        recommendedLeverageRationale: translate('runtime.consensus.dynamicLev', { vol: analysis.indicators?.volatilityPercentile ?? '--', atr: analysis.indicators?.atr14 ?? '--' }),
+        // No backend recommendation means no recommendation: the UI shows "--" and offers nothing to apply.
+        recommendedLeverage: analysis.executionIntent?.recommendedLeverage || undefined,
+        recommendedLeverageRationale: analysis.executionIntent?.recommendedLeverage
+          ? translate('runtime.consensus.dynamicLev', { vol: analysis.indicators?.volatilityPercentile ?? '--', atr: analysis.indicators?.atr14 ?? '--' })
+          : undefined,
       };
 
       setCouncilConsensus(newConsensus);

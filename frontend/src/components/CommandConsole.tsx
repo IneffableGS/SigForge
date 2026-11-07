@@ -69,10 +69,9 @@ export const CommandConsole: React.FC = () => {
       result = t('console.opsGate', { state: safetyState });
     } else if (raw.includes('trade')) {
       const dir = (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) ? 'SELL' : 'BUY';
-      const lev = councilConsensus.recommendedLeverage || 2;
-      const intent = generateTradeIntent(dir, 0.05, lev);
+      const intent = generateTradeIntent(dir, 0.05, councilConsensus.recommendedLeverage);
       result = intent
-        ? t('console.tradeDrafted', { side: dir, lev })
+        ? t('console.tradeDrafted', { side: dir, lev: intent.leverage })
         : t('console.tradeBlocked');
     } else {
       result = t('console.unknown', { cmd: raw });

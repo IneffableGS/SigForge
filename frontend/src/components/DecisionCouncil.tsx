@@ -74,8 +74,11 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     }
   };
 
+  const recLevLabel = councilConsensus.recommendedLeverage ? `${councilConsensus.recommendedLeverage}x` : '--';
+
   const handleApplyLeverage = () => {
-    const lev = councilConsensus.recommendedLeverage || 2;
+    const lev = councilConsensus.recommendedLeverage;
+    if (!lev) return;
     applyRecommendedLeverage(lev);
     setIntentFeedback({
       type: 'SUCCESS',
@@ -237,7 +240,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             {/* Recommended Leverage Badge */}
             <div className="px-3 py-1.5 rounded-lg border font-mono text-xs font-bold bg-indigo-950/80 border-indigo-600/80 text-indigo-300 flex items-center gap-1.5 shadow-sm">
               <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-              <span>{t('council.recLev', { lev: councilConsensus.recommendedLeverage || 37 })}</span>
+              <span>{t('council.recLev', { lev: councilConsensus.recommendedLeverage ? `${councilConsensus.recommendedLeverage}x` : '--' })}</span>
             </div>
 
             {/* Regime Badge */}
@@ -343,7 +346,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                 <span className="font-bold text-slate-100">{t('council.rationale')}</span>
                 {councilConsensus.summaryRationale}
                 <div className="text-[11px] text-indigo-300 mt-1 font-mono">
-                  <span className="font-bold text-indigo-200">{t('council.levReason', { lev: councilConsensus.recommendedLeverage || 2 })}</span>
+                  <span className="font-bold text-indigo-200">{t('council.levReason', { lev: recLevLabel })}</span>
                   {councilConsensus.recommendedLeverageRationale || t('council.levReasonDefault')}
                 </div>
               </div>
@@ -352,11 +355,12 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 onClick={handleApplyLeverage}
-                className="px-3 py-2 rounded-lg border border-indigo-500/60 bg-indigo-950/80 hover:bg-indigo-900 text-xs font-bold text-indigo-300 transition-all flex items-center gap-1.5 shadow-sm"
+                disabled={!councilConsensus.recommendedLeverage}
+                className="px-3 py-2 rounded-lg border border-indigo-500/60 bg-indigo-950/80 hover:bg-indigo-900 text-xs font-bold text-indigo-300 transition-all flex items-center gap-1.5 shadow-sm disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-indigo-950/80"
                 title={t('council.applyLevTitle')}
               >
                 <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                <span>{t('council.applyLev', { lev: councilConsensus.recommendedLeverage || 2 })}</span>
+                <span>{t('council.applyLev', { lev: recLevLabel })}</span>
               </button>
               <button
                 onClick={() => runAnalysis()}

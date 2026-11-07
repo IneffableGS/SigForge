@@ -212,7 +212,7 @@ const MainAppContent: React.FC = () => {
                         <div className="flex items-baseline justify-between">
                           <span className="text-xs font-mono text-slate-400">{t('app.council.recommendedLev')}</span>
                           <span className="text-xs font-mono font-black text-indigo-400 bg-indigo-950/80 px-1.5 py-0.5 rounded border border-indigo-800/60">
-                            {councilConsensus.recommendedLeverage || 37}x
+                            {councilConsensus.recommendedLeverage ? `${councilConsensus.recommendedLeverage}x` : '--'}
                           </span>
                         </div>
 

@@ -928,7 +928,8 @@ export const ExecutionPanel: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => {
-                    const rec = councilConsensus.recommendedLeverage || 37;
+                    const rec = councilConsensus.recommendedLeverage;
+                    if (!rec) return;
                     setSelectedLeverage(rec);
                     setLeverageInputStr(rec.toString());
                   }}

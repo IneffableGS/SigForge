@@ -69,7 +69,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
       return;
     }
 
-    generateTradeIntent(targetDirection, 0.05, councilConsensus.recommendedLeverage || 3);
+    generateTradeIntent(targetDirection, 0.05, councilConsensus.recommendedLeverage);
     onClose();
     if (onNavigateToExecution) {
       onNavigateToExecution();
