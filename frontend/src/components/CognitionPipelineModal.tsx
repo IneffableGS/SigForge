@@ -18,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { formatUsdt, formatPercent, formatNum, isNum } from '../utils/math';
+import { useI18n } from '../i18n';
 
 interface CognitionPipelineModalProps {
   isOpen: boolean;
@@ -45,6 +46,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
     generateTradeIntent,
     currentSnapshot,
   } = useSigForge();
+  const { t } = useI18n();
 
   if (!isOpen) return null;
 
@@ -63,7 +65,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
   const handleStageIntent = () => {
     if (!targetDirection) {
-      alert(`当前 4 席位合议共识为 HOLD / 观望状态（综合评分 ${latestAnalysis?.consensusScore ?? councilConsensus.compositeScore}），无确定性方向优势。依据风控准则（Fail-Closed Invariant）不生成方向性开仓意图，建议保持观望。`);
+      alert(t('pipeline.holdAlert', { score: latestAnalysis?.consensusScore ?? councilConsensus.compositeScore }));
       return;
     }
 
@@ -93,19 +95,19 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
             <div>
               <div className="flex items-center space-x-2">
                 <h3 className="font-black text-slate-100 text-base tracking-wide">
-                  分析管线：数据 → 预测 → 假设 → 决策委员会
+                  {t('pipeline.title')}
                 </h3>
                 <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
                   {selectedSymbol}
                 </span>
                 {latestAnalysis && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-950/80 text-emerald-400 border border-emerald-800">
-                    BACKEND ANALYSIS RECEIVED
+                    {t('pipeline.received')}
                   </span>
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                确定性四阶段推演：市场数据中心 → 预测 → 多假设因子 → 委员会共识
+                {t('pipeline.subtitle')}
               </p>
             </div>
           </div>
@@ -119,13 +121,15 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   ? 'bg-slate-800 text-slate-400 border-slate-700 cursor-not-allowed'
                   : 'bg-slate-800 hover:bg-slate-700 text-cyan-400 border-slate-700'
               }`}
-              title="Re-run pipeline on current market tick"
+              title={t('pipeline.rerunTitle')}
             >
               <RotateCcw className={`w-3.5 h-3.5 ${isAnalyzing ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline">{isAnalyzing ? 'Executing...' : 'Re-Run'}</span>
+              <span className="hidden sm:inline">{isAnalyzing ? t('pipeline.executing') : t('pipeline.rerun')}</span>
             </button>
             <button
               onClick={onClose}
+              title={t('pipeline.close')}
+              aria-label={t('pipeline.close')}
               className="p-2 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-400 hover:text-slate-200 border border-slate-700"
             >
               <X className="w-4 h-4" />
@@ -138,17 +142,17 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-bold text-slate-300 flex items-center gap-2">
               <span className={`w-2.5 h-2.5 rounded-full ${isAnalyzing ? 'bg-cyan-400 animate-ping' : 'bg-emerald-400'}`}></span>
-              {isAnalyzing ? 'Real-Time Pipeline Execution in Progress' : 'Pipeline Execution Completed & Verified'}
+              {isAnalyzing ? t('pipeline.inProgress') : t('pipeline.completed')}
             </span>
             <span className="text-xs font-mono text-cyan-400 font-bold">{analysisStatusText}</span>
           </div>
 
           <div className="grid grid-cols-4 gap-3 pt-1">
             {[
-              { num: 1, id: '市场数据', desc: 'Binance Ingestion & Flow' },
-              { num: 2, id: '预测', desc: 'EMAs, RSI, Volatility %' },
-              { num: 3, id: '假设评估', desc: '4 Multi-Factor Engines' },
-              { num: 4, id: '决策委员会', desc: 'Regime Consensus & Sizing' },
+              { num: 1, id: t('pipeline.step.data'), desc: t('pipeline.step.dataDesc') },
+              { num: 2, id: t('pipeline.step.forecast'), desc: t('pipeline.step.forecastDesc') },
+              { num: 3, id: t('pipeline.step.hypothesis'), desc: t('pipeline.step.hypothesisDesc') },
+              { num: 4, id: t('pipeline.step.council'), desc: t('pipeline.step.councilDesc') },
             ].map(step => {
               const isCurrent = currentStep === step.num && isAnalyzing;
               const isDone = currentStep >= step.num;
@@ -193,23 +197,23 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <div className="flex items-center space-x-2">
                   <Activity className="w-4 h-4 text-cyan-400" />
-                  <span className="font-bold text-slate-100 text-sm">市场数据：Binance 接入与市场数据中心</span>
+                  <span className="font-bold text-slate-100 text-sm">{t('pipeline.data.title')}</span>
                 </div>
                 <span className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
                   latestAnalysis ? 'bg-emerald-950 text-emerald-400 border-emerald-800' : 'bg-slate-900 text-slate-400 border-slate-700'
                 }`}>
-                  {latestAnalysis ? 'DATA RECEIVED' : 'NO ANALYSIS YET'}
+                  {latestAnalysis ? t('pipeline.data.received') : t('pipeline.data.none')}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-2 text-xs font-mono">
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">Current Price</span>
+                  <span className="text-[10px] text-slate-400">{t('pipeline.data.price')}</span>
                   <div className="text-sm font-bold text-slate-100 mt-0.5">
-                    {isNum(ind?.currentPrice) ? `$${ind.currentPrice.toLocaleString()}` : '--'}
+                    {isNum(ind?.currentPrice) ? `$${ind.currentPrice.toLocaleString('en-US')}` : '--'}
                   </div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">8h Funding Rate</span>
+                  <span className="text-[10px] text-slate-400">{t('pipeline.data.funding')}</span>
                   <div className="text-sm font-bold text-emerald-400 mt-0.5">
                     {isNum(currentSnapshot?.fundingRate8h)
                       ? `${currentSnapshot.fundingRate8h >= 0 ? '+' : ''}${(currentSnapshot.fundingRate8h * 100).toFixed(4)}% (${(currentSnapshot.fundingRate8h * 3 * 365 * 100).toFixed(2)}% APR)`
@@ -217,11 +221,11 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   </div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">Analysis Timeframe</span>
+                  <span className="text-[10px] text-slate-400">{t('pipeline.data.timeframe')}</span>
                   <div className="text-sm font-bold text-slate-200 mt-0.5">{latestAnalysis?.timeframe ?? '--'}</div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">Contract Provenance</span>
+                  <span className="text-[10px] text-slate-400">{t('pipeline.data.provenance')}</span>
                   <div className="text-sm font-bold text-indigo-400 mt-0.5">Binance USDT-M</div>
                 </div>
               </div>
@@ -232,10 +236,10 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <div className="flex items-center space-x-2">
                   <BarChart2 className="w-4 h-4 text-indigo-400" />
-                  <span className="font-bold text-slate-100 text-sm">预测：量化特征分解</span>
+                  <span className="font-bold text-slate-100 text-sm">{t('pipeline.forecast.title')}</span>
                 </div>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-indigo-950 text-indigo-300 border border-indigo-800">
-                  DETERMINISTIC
+                  {t('pipeline.forecast.deterministic')}
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-xs font-mono">
@@ -248,7 +252,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   <div className="text-sm font-bold text-slate-200 mt-0.5">{isNum(ind?.atr14) ? `$${ind.atr14}` : '--'}</div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">Vol Percentile</span>
+                  <span className="text-[10px] text-slate-400">{t('pipeline.forecast.volPct')}</span>
                   <div className="text-sm font-bold text-amber-400 mt-0.5">{formatNum(ind?.volatilityPercentile, 0, '%')}</div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
@@ -258,11 +262,11 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   </div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">Volume Ratio (20)</span>
+                  <span className="text-[10px] text-slate-400">{t('pipeline.forecast.volRatio')}</span>
                   <div className="text-sm font-bold text-cyan-400 mt-0.5">{formatNum(ind?.volumeRatio20, 2, 'x')}</div>
                 </div>
                 <div className="p-2 bg-slate-950/60 rounded border border-slate-800/60">
-                  <span className="text-[10px] text-slate-400">BB Bandwidth</span>
+                  <span className="text-[10px] text-slate-400">{t('pipeline.forecast.bbWidth')}</span>
                   <div className="text-sm font-bold text-slate-200 mt-0.5">
                     {isNum(ind?.bollingerBands?.bandwidth) ? `${(ind.bollingerBands.bandwidth * 100).toFixed(2)}%` : '--'}
                   </div>
@@ -276,17 +280,17 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Cpu className="w-4 h-4 text-amber-400" />
-                <span className="font-bold text-slate-100 text-sm">假设评估：多假设因子引擎（4 席）</span>
+                <span className="font-bold text-slate-100 text-sm">{t('pipeline.hypothesis.title')}</span>
               </div>
               <span className="text-[10px] font-mono text-slate-400">
-                Regime-Adjusted Dynamic Weighting Sum = 100%
+                {t('pipeline.hypothesis.weighting')}
               </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {seats.length === 0 && (
                 <div className="md:col-span-2 p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-[11px] text-slate-400 font-mono">
-                  No seat results yet: run the pipeline to receive the backend's per-seat scores.
+                  {t('pipeline.hypothesis.empty')}
                 </div>
               )}
               {seats.map((s: any) => (
@@ -295,7 +299,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                     <span className="font-bold text-slate-200 text-xs">{s.name}</span>
                     <div className="flex items-center space-x-1.5">
                       <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-slate-900 text-slate-400 border border-slate-800">
-                        Weight: {isNum(s.weight) ? `${(s.weight * 100).toFixed(0)}%` : '--'}
+                        {t('pipeline.hypothesis.weight', { w: isNum(s.weight) ? `${(s.weight * 100).toFixed(0)}%` : '--' })}
                       </span>
                       <span
                         className={`text-[10px] font-bold font-mono px-1.5 py-0.2 rounded ${
@@ -321,7 +325,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Brain className="w-4 h-4 text-cyan-400" />
-                <span className="font-bold text-slate-100 text-sm">决策委员会：共识与仓位硬裁决</span>
+                <span className="font-bold text-slate-100 text-sm">{t('pipeline.council.title')}</span>
               </div>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800 uppercase">
                 {latestAnalysis?.regime || councilConsensus.regime}
@@ -330,7 +334,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs font-mono">
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">Consensus Stance</span>
+                <span className="text-[10px] text-slate-400">{t('pipeline.council.stance')}</span>
                 <div
                   className={`text-base font-black mt-0.5 ${
                     latestAnalysis?.consensusDirection?.includes('BUY') || councilConsensus.overallStance === 'LONG'
@@ -344,7 +348,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">Gross Edge (毛优势)</span>
+                <span className="text-[10px] text-slate-400">{t('pipeline.council.grossEdge')}</span>
                 <div className="text-base font-black text-cyan-300 mt-0.5">
                   {isNum(latestAnalysis?.grossEdgeBps)
                     ? `${latestAnalysis.grossEdgeBps >= 0 ? '+' : ''}${latestAnalysis.grossEdgeBps} bps`
@@ -352,19 +356,19 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">Composite Score</span>
+                <span className="text-[10px] text-slate-400">{t('pipeline.council.composite')}</span>
                 <div className="text-base font-bold text-cyan-400 mt-0.5">
                   {latestAnalysis?.consensusScore ?? councilConsensus.compositeScore}
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">Conviction Level</span>
+                <span className="text-[10px] text-slate-400">{t('pipeline.council.conviction')}</span>
                 <div className="text-base font-bold text-slate-200 mt-0.5">
                   {isNum(latestAnalysis?.confidence) ? Math.round(latestAnalysis.confidence * 100) : councilConsensus.convictionPct}%
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400">Recommended Lev</span>
+                <span className="text-[10px] text-slate-400">{t('pipeline.council.lev')}</span>
                 <div className="text-base font-black text-indigo-400 mt-0.5">
                   {intent?.recommendedLeverage ?? councilConsensus.recommendedLeverage ?? '--'}x
                 </div>
@@ -376,20 +380,20 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               <div className="p-3 bg-slate-950/90 rounded-lg border border-cyan-800/60 font-mono text-xs flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center space-x-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                  <span className="text-slate-200 font-bold">Compliant Intent Generated:</span>
+                  <span className="text-slate-200 font-bold">{t('pipeline.council.intentGenerated')}</span>
                   <span className="text-emerald-400 font-bold">{intent.side} {intent.quantityStr} {intent.symbol}</span>
                   <span className="text-slate-400 text-[11px]">(${intent.notionalUsdt} USDT)</span>
                 </div>
                 <div className="text-[11px] text-slate-400">
-                  SL: <span className="text-rose-400">${intent.stopLossPriceStr}</span> | TP: <span className="text-emerald-400">${intent.takeProfitPriceStr}</span> (Tick: {intent.tickSize}, Step: {intent.stepSize})
+                  {t('pipeline.council.sl')}<span className="text-rose-400">${intent.stopLossPriceStr}</span> | {t('pipeline.council.tp')}<span className="text-emerald-400">${intent.takeProfitPriceStr}</span> {t('pipeline.council.filters', { tick: intent.tickSize, step: intent.stepSize })}
                 </div>
               </div>
             ) : (
               <div className="p-3 bg-slate-950/60 rounded-lg border border-slate-800 font-mono text-[11px] text-slate-400 flex items-center justify-between">
                 <span>
                   {latestAnalysis
-                    ? 'No execution intent in the analysis (HOLD or no directional edge). Capital preserved.'
-                    : 'No analysis yet.'}
+                    ? t('pipeline.council.noIntent')
+                    : t('pipeline.council.noAnalysis')}
                 </span>
               </div>
             )}
@@ -402,8 +406,8 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
             <span className={`w-2 h-2 rounded-full ${latestAnalysis ? 'bg-emerald-400' : 'bg-slate-500'}`}></span>
             <span>
               {latestAnalysis
-                ? `Last analysis: ${latestAnalysis.symbol ?? selectedSymbol} @ ${latestAnalysis.timestampUtc ?? '--'}`
-                : 'No backend analysis received yet'}
+                ? t('pipeline.footer.last', { symbol: latestAnalysis.symbol ?? selectedSymbol, at: latestAnalysis.timestampUtc ?? '--' })
+                : t('pipeline.footer.none')}
             </span>
           </div>
 
@@ -417,7 +421,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                 className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-300 border border-slate-700 transition-all flex items-center space-x-1.5"
               >
                 <TrendingUp className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Universe Gross Edge Ranking</span>
+                <span>{t('pipeline.footer.ranking')}</span>
               </button>
             )}
 
@@ -425,7 +429,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               onClick={handleGoCouncil}
               className="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-all flex items-center space-x-1.5"
             >
-              <span>Inspect All 4 Seats in Council</span>
+              <span>{t('pipeline.footer.inspect')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
 
@@ -439,15 +443,15 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               }`}
               title={
                 isHold || !targetDirection
-                  ? '当前共识为 HOLD 观望，无确定性方向优势，风控门禁禁止生成开仓意图'
-                  : `生成合规的 ${targetDirection} 意图并前往执行台（OMS）审核`
+                  ? t('pipeline.footer.holdTitle')
+                  : t('pipeline.footer.stageTitle', { side: targetDirection })
               }
             >
               <Zap className="w-3.5 h-3.5 fill-current" />
               <span>
                 {isHold || !targetDirection
-                  ? 'Consensus is HOLD (Stand Aside)'
-                  : `Stage Compliant ${targetDirection} Intent in Execution OMS`}
+                  ? t('pipeline.footer.hold')
+                  : t('pipeline.footer.stage', { side: targetDirection })}
               </span>
             </button>
           </div>

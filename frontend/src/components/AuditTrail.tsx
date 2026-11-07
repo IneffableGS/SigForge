@@ -11,9 +11,11 @@ import {
   Layers,
   Cpu,
 } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 export const AuditTrail: React.FC = () => {
   const { auditLogs } = useSigForge();
+  const { t, formatTime } = useI18n();
   const [planeFilter, setPlaneFilter] = useState<string>('all');
   const [levelFilter, setLevelFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -73,10 +75,10 @@ export const AuditTrail: React.FC = () => {
           <Terminal className="w-5 h-5 text-cyan-400" />
           <div>
             <h3 className="font-extrabold text-sm text-slate-100">
-              System Audit Trail & ADR Governance Ledger
+              {t('audit.title')}
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Immutable four-plane audit event stream (Cognition / Policy / Execution / Evolution)
+              {t('audit.subtitle')}
             </p>
           </div>
         </div>
@@ -85,7 +87,7 @@ export const AuditTrail: React.FC = () => {
           {/* Search box */}
           <input
             type="text"
-            placeholder="Search logs..."
+            placeholder={t('audit.searchPlaceholder')}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             className="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-xs text-slate-200 font-mono focus:outline-none focus:border-cyan-500 w-36"
@@ -97,7 +99,7 @@ export const AuditTrail: React.FC = () => {
             onChange={e => setPlaneFilter(e.target.value)}
             className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-300 font-mono focus:outline-none focus:border-cyan-500"
           >
-            <option value="all">All Planes</option>
+            <option value="all">{t('audit.allPlanes')}</option>
             <option value="Cognition">Cognition</option>
             <option value="Policy">Policy</option>
             <option value="Execution">Execution</option>
@@ -111,7 +113,7 @@ export const AuditTrail: React.FC = () => {
             onChange={e => setLevelFilter(e.target.value)}
             className="bg-slate-900 border border-slate-800 rounded-lg px-2 py-1 text-xs text-slate-300 font-mono focus:outline-none focus:border-cyan-500"
           >
-            <option value="all">All Levels</option>
+            <option value="all">{t('audit.allLevels')}</option>
             <option value="INFO">INFO</option>
             <option value="GATE">GATE</option>
             <option value="EXECUTION">EXECUTION</option>
@@ -125,7 +127,7 @@ export const AuditTrail: React.FC = () => {
             className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-mono flex items-center space-x-1.5 transition-all border border-slate-700"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Export</span>
+            <span>{t('audit.export')}</span>
           </button>
         </div>
       </div>
@@ -134,7 +136,7 @@ export const AuditTrail: React.FC = () => {
       <div className="space-y-1.5 max-h-[600px] overflow-y-auto pr-1">
         {filteredLogs.length === 0 ? (
           <div className="py-12 text-center text-slate-400 text-xs font-mono">
-            No audit records matching filter criteria.
+            {t('audit.empty')}
           </div>
         ) : (
           filteredLogs.map(log => (
@@ -143,7 +145,7 @@ export const AuditTrail: React.FC = () => {
               className="p-2.5 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono hover:border-slate-700 transition-all flex items-start space-x-3"
             >
               <span className="text-slate-400 text-[11px] whitespace-nowrap mt-0.5">
-                {new Date(log.timestamp).toLocaleTimeString()}
+                {formatTime(log.timestamp)}
               </span>
 
               <div className="flex-shrink-0 mt-0.5">{getLevelBadge(log.level)}</div>

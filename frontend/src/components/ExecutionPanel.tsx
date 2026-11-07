@@ -27,7 +27,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
-import { opensBlocked, MAINNET_EXTERNAL_ONLY } from '../utils/safety';
+import { opensBlocked } from '../utils/safety';
+import { useI18n } from '../i18n';
 
 export const ExecutionPanel: React.FC = () => {
   const {
@@ -52,6 +53,8 @@ export const ExecutionPanel: React.FC = () => {
     councilConsensus,
     applyRecommendedLeverage,
   } = useSigForge();
+  const { t, formatTime } = useI18n();
+  const mainnetExternalOnly = t('safety.mainnetExternalOnly');
 
   const [direction, setDirection] = useState<'BUY' | 'SELL'>('BUY');
   const [allocationPct, setAllocationPct] = useState<number>(0.05); // 5% default USDT equity
@@ -125,7 +128,7 @@ export const ExecutionPanel: React.FC = () => {
       setCountdownSeconds(prev => {
         if (prev <= 1) {
           clearInterval(interval);
-          rejectIntent(pendingIntent.intentId, 'Approval timeout expired (600s)');
+          rejectIntent(pendingIntent.intentId, t('execAccount.timeoutReason'));
           return 0;
         }
         return prev - 1;
@@ -147,33 +150,33 @@ export const ExecutionPanel: React.FC = () => {
         if (data.futuresStatus?.ok) {
           setSyncToast({
             type: 'success',
-            message: '币安合约只读接口已联通，账户余额与持仓已同步（只读）。',
+            message: t('execAccount.toast.futuresOk'),
           });
         } else if (data.futuresStatus?.probed === false) {
           setSyncToast({
             type: 'info',
-            message: `合约账户未探测：${data.futuresStatus?.message || data.diagnosis || '未配置只读凭据'}`,
+            message: t('execAccount.toast.notProbed', { reason: data.futuresStatus?.message || data.diagnosis || t('execAccount.toast.noCreds') }),
           });
         } else if (data.futuresStatus?.code === -2015) {
           const targetIp = data.rejectedIp || data.detectedIp || '--';
           setSyncToast({
             type: 'error',
-            message: `币安拒绝(-2015)：请求出口 IP [${targetIp}]。请在币安「API 管理」中检查 IP 白名单与「允许合约」权限。`,
+            message: t('execAccount.toast.rejected2015', { ip: targetIp }),
           });
         } else if (!data.futuresStatus?.ok && data.futuresStatus?.message) {
           setSyncToast({
             type: 'error',
-            message: `币安合约接口返回${data.futuresStatus?.code != null ? ` ${data.futuresStatus.code}` : ''}：${data.futuresStatus.message}`,
+            message: t('execAccount.toast.futuresError', { code: data.futuresStatus?.code != null ? ` ${data.futuresStatus.code}` : '', message: data.futuresStatus.message }),
           });
         } else {
           setSyncToast({
             type: 'info',
-            message: data.diagnosis || '已从币安获取最新状态。',
+            message: data.diagnosis || t('execAccount.toast.latest'),
           });
         }
       }
     } catch (err: any) {
-      setSyncToast({ type: 'error', message: `连接异常: ${err.message}` });
+      setSyncToast({ type: 'error', message: t('execAccount.toast.connError', { error: err.message }) });
     } finally {
       setIsSyncingBinance(false);
     }
@@ -192,14 +195,14 @@ export const ExecutionPanel: React.FC = () => {
   const handleCreateIntent = () => {
     setBlockMessage(null);
     if (opensBlocked(safetyState)) {
-      setBlockMessage(`新开仓被阻止：safety state = ${safetyState}`);
+      setBlockMessage(t('execAccount.block.opens', { state: safetyState }));
       return;
     }
     if (positions.length >= 3) {
       if (environment !== 'mainnet') {
-        setBlockMessage('已达到 3 笔持仓上限。请点击下方“一键清空模拟仓位”后继续测试，或平掉现有仓位。');
+        setBlockMessage(t('execAccount.block.maxSim'));
       } else {
-        setBlockMessage('币安实盘已达到 3 笔持仓硬上限。请在币安先平掉已有合约仓位。');
+        setBlockMessage(t('execAccount.block.maxLive'));
       }
       return;
     }
@@ -226,18 +229,18 @@ export const ExecutionPanel: React.FC = () => {
       if (res && typeof res === 'object' && !res.success) {
         setSyncToast({
           type: 'error',
-          message: `执行被拒 (Fail-Closed): ${res.error || '--'}`,
+          message: t('execAccount.toast.execRejected', { error: res.error || '--' }),
         });
       } else if (res && typeof res === 'object' && res.success) {
         setSyncToast({
           type: 'success',
-          message: `后端模拟账户（非 OMS truth）已按记录的盘口成交${res.orderId ? `：${res.orderId}` : ''}（未向交易所发送任何订单）`,
+          message: t('execAccount.toast.simFilled', { order: res.orderId ? `: ${res.orderId}` : '' }),
         });
       }
     } catch (err: any) {
       setSyncToast({
         type: 'error',
-        message: `提交异常: ${err.message}`,
+        message: t('execAccount.toast.submitError', { error: err.message }),
       });
     } finally {
       setIsApproving(false);
@@ -275,7 +278,7 @@ export const ExecutionPanel: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <h3 className="font-extrabold text-sm text-slate-100 uppercase tracking-wider">
-                  Binance Live Account & Funds Truth
+                  {t('execAccount.title')}
                 </h3>
                 <span
                   className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
@@ -287,22 +290,22 @@ export const ExecutionPanel: React.FC = () => {
                   }`}
                 >
                   {binanceAccount?.authenticated
-                    ? 'AUTHENTICATED'
+                    ? t('execAccount.authenticated')
                     : binanceAccount?.connected
-                    ? 'AUTH REQUIRED (CODE -2015)'
-                    : 'UNCONFIGURED'}
+                    ? t('execAccount.authRequired')
+                    : t('execAccount.unconfigured')}
                 </span>
                 <span className="text-[10px] text-slate-400 font-mono">
-                  Env: <strong className="text-cyan-400 uppercase">{environment}</strong>
+                  {t('execAccount.env')}<strong className="text-cyan-400 uppercase">{environment}</strong>
                 </span>
                 {binanceAccount?.authenticated && (
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-800/80">
-                    {binanceAccount.positionMode === 'HEDGE' ? '对冲双向持仓 (HEDGE)' : '单向持仓 (ONE-WAY)'}
+                    {binanceAccount.positionMode === 'HEDGE' ? t('execAccount.hedge') : t('execAccount.oneWay')}
                   </span>
                 )}
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Real Binance Futures account balances, margin status, and actual exchange positions.
+                {t('execAccount.subtitle')}
               </p>
             </div>
           </div>
@@ -311,10 +314,10 @@ export const ExecutionPanel: React.FC = () => {
             <button
               onClick={() => setShowApiConfigModal(true)}
               className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-mono font-bold text-cyan-300 transition-all flex items-center space-x-1.5 shadow-sm"
-              title="配置币安 API Key 与查看 IP 白名单详情"
+              title={t('execAccount.apiTitle')}
             >
               <Settings className="w-3.5 h-3.5 text-cyan-400" />
-              <span>API与IP诊断设置</span>
+              <span>{t('execAccount.api')}</span>
             </button>
             <button
               onClick={handleManualSync}
@@ -322,16 +325,16 @@ export const ExecutionPanel: React.FC = () => {
               className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 border border-cyan-400 text-xs font-mono font-bold transition-all flex items-center space-x-1.5 shadow-sm shadow-cyan-600/20"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isSyncingBinance ? 'animate-spin text-slate-950' : 'text-slate-950'}`} />
-              <span>{isSyncingBinance ? 'Syncing...' : 'Sync Binance'}</span>
+              <span>{isSyncingBinance ? t('execAccount.syncing') : t('execAccount.sync')}</span>
             </button>
             {environment !== 'mainnet' && positions.length > 0 && (
               <button
                 onClick={clearSimulatedPositions}
                 className="px-3 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-xs font-mono font-bold text-rose-300 transition-all flex items-center space-x-1.5"
-                title="Wipe simulated demo positions"
+                title={t('execAccount.clearTitle')}
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Clear Demo Positions</span>
+                <span>{t('execAccount.clear')}</span>
               </button>
             )}
           </div>
@@ -360,6 +363,8 @@ export const ExecutionPanel: React.FC = () => {
             </div>
             <button
               onClick={() => setSyncToast(null)}
+              title={t('execAccount.toast.dismiss')}
+              aria-label={t('execAccount.toast.dismiss')}
               className="text-slate-400 hover:text-slate-100 ml-3"
             >
               <X className="w-3.5 h-3.5" />
@@ -371,14 +376,14 @@ export const ExecutionPanel: React.FC = () => {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4 font-mono text-xs">
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80 relative">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] text-slate-400 uppercase block">Wallet Equity (USDT)</span>
+              <span className="text-[10px] text-slate-400 uppercase block">{t('execAccount.stat.equity')}</span>
               {!binanceAccount?.authenticated && (
                 <button
                   type="button"
                   onClick={() => setIsEditingEquity(!isEditingEquity)}
                   className="text-[10px] text-cyan-400 hover:underline"
                 >
-                  {isEditingEquity ? 'Cancel' : 'Set Base Capital'}
+                  {isEditingEquity ? t('execAccount.stat.cancel') : t('execAccount.stat.setCapital')}
                 </button>
               )}
             </div>
@@ -399,7 +404,7 @@ export const ExecutionPanel: React.FC = () => {
                   }}
                   className="px-2 py-0.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 rounded text-[10px] font-bold"
                 >
-                  Save
+                  {t('execAccount.stat.save')}
                 </button>
               </div>
             ) : (
@@ -410,40 +415,40 @@ export const ExecutionPanel: React.FC = () => {
               </span>
             )}
             <span className="text-[10px] text-slate-400">
-              {binanceAccount?.authenticated ? 'Live from Binance' : 'Simulated Base Capital'}
+              {binanceAccount?.authenticated ? t('execAccount.stat.liveFromBinance') : t('execAccount.stat.simulatedCapital')}
             </span>
           </div>
 
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
-            <span className="text-[10px] text-slate-400 uppercase block">Available Margin</span>
+            <span className="text-[10px] text-slate-400 uppercase block">{t('execAccount.stat.available')}</span>
             <span className="text-lg font-black text-cyan-400 mt-0.5 block">
               {binanceAccount?.authenticated ? formatUsdt(binanceAccount.availableBalance) : '--'}
             </span>
             <span className="text-[10px] text-slate-400">
-              {binanceAccount?.authenticated ? 'Ready for allocation' : 'Account not authenticated'}
+              {binanceAccount?.authenticated ? t('execAccount.stat.ready') : t('execAccount.stat.notAuthed')}
             </span>
           </div>
 
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
-            <span className="text-[10px] text-slate-400 uppercase block">Real Binance Positions</span>
+            <span className="text-[10px] text-slate-400 uppercase block">{t('execAccount.stat.positions')}</span>
             <span className="text-lg font-black text-slate-100 mt-0.5 block">
-              {binanceAccount?.authenticated ? binanceAccount.positions.length : 0} Open
+              {t('execAccount.stat.open', { n: binanceAccount?.authenticated ? binanceAccount.positions.length : 0 })}
             </span>
             <span className="text-[10px] text-slate-400">
-              {binanceAccount?.authenticated ? 'Net exchange count' : 'Account not authenticated'}
+              {binanceAccount?.authenticated ? t('execAccount.stat.netCount') : t('execAccount.stat.notAuthed')}
             </span>
           </div>
 
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800/80">
-            <span className="text-[10px] text-slate-400 uppercase block">Live Trade Permission</span>
+            <span className="text-[10px] text-slate-400 uppercase block">{t('execAccount.stat.permission')}</span>
             <span
               className={`text-sm font-bold mt-1.5 block ${
                 binanceAccount?.authenticated ? 'text-emerald-400' : 'text-amber-400'
               }`}
             >
-              {binanceAccount?.authenticated ? 'READ-ONLY CONNECTED' : 'AUTH SETUP REQUIRED'}
+              {binanceAccount?.authenticated ? t('execAccount.stat.readOnly') : t('execAccount.stat.setupRequired')}
             </span>
-            <span className="text-[10px] text-slate-400">前端只读；主网下单仅后端 POST /trade</span>
+            <span className="text-[10px] text-slate-400">{t('execAccount.stat.frontendReadOnly')}</span>
           </div>
         </div>
 
@@ -454,14 +459,17 @@ export const ExecutionPanel: React.FC = () => {
               <div className="flex items-center space-x-2 text-amber-300 font-bold">
                 <AlertOctagon className="w-4 h-4 text-amber-400 flex-shrink-0" />
                 <span>
-                  Binance 账户诊断: {binanceAccount?.authError?.code != null ? `Error ${binanceAccount.authError.code}` : '未认证'} ({binanceAccount?.authError?.message || binanceAccount?.reason || '--'})
+                  {t('execAccount.diag.title', {
+                    code: binanceAccount?.authError?.code != null ? t('execAccount.diag.error', { code: binanceAccount.authError.code }) : t('execAccount.diag.unauthed'),
+                    message: binanceAccount?.authError?.message || binanceAccount?.reason || '--',
+                  })}
                 </span>
               </div>
               <button
                 onClick={() => setShowApiConfigModal(true)}
                 className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center space-x-1 transition-colors"
               >
-                <span>查看修复指引与API设置</span>
+                <span>{t('execAccount.diag.guide')}</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -469,7 +477,7 @@ export const ExecutionPanel: React.FC = () => {
             <div className="p-3 bg-slate-950/80 rounded-lg border border-slate-800 text-slate-300 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-amber-300 font-bold">
-                  币安实际拦截的请求出口 IP 为:
+                  {t('execAccount.diag.ipLabel')}
                 </span>
                 <div className="flex items-center space-x-2">
                   <span className="text-sm font-mono font-black text-cyan-300 bg-cyan-950/80 px-2.5 py-1 rounded border border-cyan-700/80 select-all">
@@ -486,26 +494,26 @@ export const ExecutionPanel: React.FC = () => {
                     className="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded text-[11px] text-slate-200 flex items-center space-x-1"
                   >
                     {copiedIp ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                    <span>{copiedIp ? '已复制' : '一键复制 IP'}</span>
+                    <span>{copiedIp ? t('execAccount.diag.copied') : t('execAccount.diag.copy')}</span>
                   </button>
                 </div>
               </div>
 
               <p className="text-[11px] text-slate-300 leading-relaxed">
-                <strong className="text-amber-200">重要排查提示：</strong>
+                <strong className="text-amber-200">{t('execAccount.diag.tipTitle')}</strong>
                 {binanceAccount?.authError?.diagnosticHelp ||
-                  '若币安返回 -2015，请以上方显示的实际出口 IP（由后端从币安报错中解析，未知时显示 --）核对 API Key 的 IP 白名单与权限。'}
+                  t('execAccount.diag.tip')}
               </p>
 
               <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-3 pt-1 border-t border-slate-800/80">
                 <span className="flex items-center gap-1 text-slate-200">
-                  <Check className="w-3.5 h-3.5 text-cyan-400" /> 1. 白名单添加: {binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || '--'}
+                  <Check className="w-3.5 h-3.5 text-cyan-400" /> {t('execAccount.diag.step1', { ip: binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || '--' })}
                 </span>
                 <span className="flex items-center gap-1 text-slate-200">
-                  <Check className="w-3.5 h-3.5 text-cyan-400" /> 2. 勾选权限: 允许合约 (Enable Futures)
+                  <Check className="w-3.5 h-3.5 text-cyan-400" /> {t('execAccount.diag.step2')}
                 </span>
                 <span className="flex items-center gap-1 text-slate-200">
-                  <Check className="w-3.5 h-3.5 text-cyan-400" /> 3. 勾选权限: 允许读取 (Enable Reading)
+                  <Check className="w-3.5 h-3.5 text-cyan-400" /> {t('execAccount.diag.step3')}
                 </span>
               </div>
             </div>
@@ -522,14 +530,14 @@ export const ExecutionPanel: React.FC = () => {
           <div>
             <div className="flex items-center space-x-2">
               <h3 className="font-extrabold text-sm text-slate-100 uppercase tracking-wider">
-                Sizing Reference (frontend static values)
+                {t('execDesk.sizing.title')}
               </h3>
               <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-400 border border-slate-700">
-                STATIC
+                {t('execDesk.sizing.static')}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              AI produces advice only. Hard sizing authority resides solely in PortfolioEngine.
+              {t('execDesk.sizing.desc')}
             </p>
           </div>
         </div>
@@ -537,16 +545,16 @@ export const ExecutionPanel: React.FC = () => {
         {/* Hard caps indicators */}
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
           <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
-            <span className="text-slate-400 text-[10px] block">Max Position Cap</span>
-            <span className="text-cyan-400 font-bold">8.0% Account Equity</span>
+            <span className="text-slate-400 text-[10px] block">{t('execDesk.sizing.maxPos')}</span>
+            <span className="text-cyan-400 font-bold">{t('execDesk.sizing.maxPosValue')}</span>
           </div>
           <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
-            <span className="text-slate-400 text-[10px] block">Notional Hard Cap</span>
+            <span className="text-slate-400 text-[10px] block">{t('execDesk.sizing.notionalCap')}</span>
             <span className="text-cyan-400 font-bold">$5,000 USDT</span>
           </div>
           <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
-            <span className="text-slate-400 text-[10px] block">Active Positions</span>
-            <span className="text-slate-200 font-bold">{positions.length} / 3 Max</span>
+            <span className="text-slate-400 text-[10px] block">{t('execDesk.sizing.active')}</span>
+            <span className="text-slate-200 font-bold">{t('execDesk.sizing.activeValue', { n: positions.length })}</span>
           </div>
         </div>
       </div>
@@ -563,7 +571,7 @@ export const ExecutionPanel: React.FC = () => {
               onClick={clearSimulatedPositions}
               className="px-3 py-1 bg-rose-900 hover:bg-rose-800 rounded text-white font-bold ml-4"
             >
-              Clear Demo Positions Now
+              {t('execDesk.clearNow')}
             </button>
           )}
         </div>
@@ -581,13 +589,13 @@ export const ExecutionPanel: React.FC = () => {
                 <div>
                   <div className="flex items-center space-x-2">
                     <h3 className="font-extrabold text-base text-amber-300">
-                      TradeIntent 草稿（未审批）
+                      {t('execDesk.hitl.title')}
                     </h3>
                   </div>
                   <p className="text-xs text-slate-300 mt-0.5">
                     {pendingIntent.environment === 'mainnet'
-                      ? MAINNET_EXTERNAL_ONLY
-                      : '批准只会在后端模拟账户按记录的盘口撮合（非 OMS truth），不会向交易所发送订单。'}
+                      ? mainnetExternalOnly
+                      : t('execDesk.hitl.simNote')}
                   </p>
                 </div>
               </div>
@@ -595,7 +603,7 @@ export const ExecutionPanel: React.FC = () => {
               {/* Timeout countdown */}
               <div className="flex items-center space-x-2 bg-slate-950 px-3 py-1.5 rounded-lg border border-amber-800/80 font-mono text-xs">
                 <Clock className="w-4 h-4 text-amber-400" />
-                <span className="text-slate-400">Timeout:</span>
+                <span className="text-slate-400">{t('execDesk.hitl.timeout')}</span>
                 <span className="text-amber-400 font-bold">
                   {Math.floor(countdownSeconds / 60)}:
                   {(countdownSeconds % 60).toString().padStart(2, '0')}
@@ -606,7 +614,7 @@ export const ExecutionPanel: React.FC = () => {
             {/* Intent Details Grid */}
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3 my-4 font-mono text-xs">
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">Target</span>
+                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.target')}</span>
                 <div className="font-bold text-slate-100 text-sm mt-0.5 flex items-center gap-1.5">
                   <span className={pendingIntent.direction === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}>
                     {pendingIntent.direction}
@@ -616,12 +624,15 @@ export const ExecutionPanel: React.FC = () => {
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">Notional Size (USDT)</span>
+                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.notional')}</span>
                 <div className="font-bold text-cyan-400 text-sm mt-0.5">
                   {formatUsdt(pendingIntent.positionSizeUsdt)}
                 </div>
                 <div className="text-[10px] text-slate-400 font-normal mt-0.5">
-                  保证金: {formatUsdt(pendingIntent.marginUsdt ?? pendingIntent.positionSizeUsdt / pendingIntent.leverage)} ({(pendingIntent.positionSizePct * 100).toFixed(1)}%)
+                  {t('execDesk.hitl.margin', {
+                    margin: formatUsdt(pendingIntent.marginUsdt ?? pendingIntent.positionSizeUsdt / pendingIntent.leverage),
+                    pct: (pendingIntent.positionSizePct * 100).toFixed(1),
+                  })}
                 </div>
                 {pendingIntent.coinQuantity !== undefined && (
                   <div className="text-[10px] text-emerald-400 font-mono mt-0.5 font-bold">
@@ -631,21 +642,21 @@ export const ExecutionPanel: React.FC = () => {
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">Leverage</span>
+                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.leverage')}</span>
                 <div className="font-bold text-slate-100 text-sm mt-0.5">
-                  {pendingIntent.leverage}x isolated
+                  {t('execDesk.hitl.isolated', { n: pendingIntent.leverage })}
                 </div>
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">Stop Loss</span>
+                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.sl')}</span>
                 <div className="font-bold text-rose-400 text-sm mt-0.5">
                   {formatUsdt(pendingIntent.stopLossPrice)}
                 </div>
               </div>
 
               <div className="bg-slate-950/80 p-2.5 rounded-lg border border-slate-800">
-                <span className="text-[10px] text-slate-400 uppercase">Take Profit</span>
+                <span className="text-[10px] text-slate-400 uppercase">{t('execDesk.hitl.tp')}</span>
                 <div className="font-bold text-emerald-400 text-sm mt-0.5">
                   {formatUsdt(pendingIntent.takeProfitPrice)}
                 </div>
@@ -655,30 +666,30 @@ export const ExecutionPanel: React.FC = () => {
             {/* Policy Gates Verification Checklist */}
             <div className="bg-slate-950/60 p-3 rounded-lg border border-slate-800 text-xs font-mono space-y-1 mb-4">
               <div className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1">
-                前端本地预检（非后端风控 / 门禁结论）:
+                {t('execDesk.hitl.precheck')}
               </div>
               <div className="flex items-center space-x-2 text-slate-300">
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  USDT 保证金占比: {(pendingIntent.positionSizePct * 100).toFixed(1)}% &lt;= 100% 可用 USDT 资产（本地计算）
+                  {t('execDesk.hitl.marginPct', { pct: (pendingIntent.positionSizePct * 100).toFixed(1) })}
                 </span>
               </div>
               <div className="flex items-center space-x-2 text-slate-300">
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  合约名义价值: ${pendingIntent.positionSizeUsdt.toLocaleString()} USDT ({pendingIntent.leverage}x 杠杆)（本地计算）
+                  {t('execDesk.hitl.notionalCheck', { notional: pendingIntent.positionSizeUsdt.toLocaleString('en-US'), lev: pendingIntent.leverage })}
                 </span>
               </div>
               <div className="flex items-center space-x-2 text-slate-300">
                 <Check className="w-3.5 h-3.5" />
-                <span>本地持仓数: {positions.length} / 3（本地计算）</span>
+                <span>{t('execDesk.hitl.positions', { n: positions.length })}</span>
               </div>
               <div className="flex items-center space-x-2 text-slate-300">
                 <Check className="w-3.5 h-3.5" />
                 <span>
-                  Environment:{' '}
+                  {t('execDesk.hitl.env')}
                   <strong className="uppercase underline">{pendingIntent.environment}</strong>
-                  {pendingIntent.environment === 'mainnet' && '（前端不派发主网订单）'}
+                  {pendingIntent.environment === 'mainnet' && t('execDesk.hitl.noMainnet')}
                 </span>
               </div>
             </div>
@@ -688,7 +699,7 @@ export const ExecutionPanel: React.FC = () => {
               <div className="bg-rose-950/90 border-2 border-rose-600 rounded-xl p-4 my-3 text-xs font-mono space-y-2.5 shadow-xl shadow-rose-950/60 animate-in fade-in duration-200">
                 <div className="flex items-center space-x-2 text-rose-300 font-black text-sm">
                   <AlertOctagon className="w-5 h-5 text-rose-400 shrink-0" />
-                  <span>执行被拒 (Fail-Closed)</span>
+                  <span>{t('execDesk.hitl.rejected')}</span>
                 </div>
                 <div className="text-slate-200 bg-slate-950/80 p-3 rounded-lg border border-rose-900/60 leading-relaxed break-all font-mono">
                   {pendingIntent.executionError}
@@ -703,11 +714,11 @@ export const ExecutionPanel: React.FC = () => {
                 className="px-4 py-2 rounded-lg text-xs font-bold text-slate-300 bg-slate-800 hover:bg-slate-700 transition-all flex items-center space-x-1.5"
               >
                 <X className="w-4 h-4 text-rose-400" />
-                <span>Reject Intent</span>
+                <span>{t('execDesk.hitl.reject')}</span>
               </button>
               {pendingIntent.environment === 'mainnet' ? (
                 <div className="max-w-md px-3 py-2 rounded-lg text-[11px] font-bold bg-slate-950 text-amber-300 border border-amber-700">
-                  {MAINNET_EXTERNAL_ONLY}
+                  {mainnetExternalOnly}
                 </div>
               ) : (
                 <button
@@ -717,7 +728,7 @@ export const ExecutionPanel: React.FC = () => {
                 >
                   <Check className="w-4 h-4 stroke-[3]" />
                   <span>
-                    {isApproving ? '模拟撮合中...' : '批准（模拟账户）'}
+                    {isApproving ? t('execDesk.hitl.matching') : t('execDesk.hitl.approve')}
                   </span>
                 </button>
               )}
@@ -733,7 +744,7 @@ export const ExecutionPanel: React.FC = () => {
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <Sliders className="w-4 h-4 text-cyan-400" />
-              <h3 className="font-extrabold text-sm text-slate-100">TradeIntent Formulator</h3>
+              <h3 className="font-extrabold text-sm text-slate-100">{t('execDesk.form.title')}</h3>
             </div>
             <span className="text-xs font-mono text-cyan-400 font-bold">{selectedSymbol}</span>
           </div>
@@ -741,7 +752,7 @@ export const ExecutionPanel: React.FC = () => {
           {/* Direction toggle */}
           <div>
             <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
-              Execution Direction
+              {t('execDesk.form.direction')}
             </label>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -753,7 +764,7 @@ export const ExecutionPanel: React.FC = () => {
                 }`}
               >
                 <TrendingUp className="w-3.5 h-3.5" />
-                <span>BUY (LONG)</span>
+                <span>{t('execDesk.form.buy')}</span>
               </button>
               <button
                 onClick={() => setDirection('SELL')}
@@ -764,7 +775,7 @@ export const ExecutionPanel: React.FC = () => {
                 }`}
               >
                 <TrendingDown className="w-3.5 h-3.5" />
-                <span>SELL (SHORT)</span>
+                <span>{t('execDesk.form.sell')}</span>
               </button>
             </div>
           </div>
@@ -774,10 +785,10 @@ export const ExecutionPanel: React.FC = () => {
             <div className="flex items-center justify-between text-xs font-mono">
               <div className="flex items-center space-x-2">
                 <span className="text-slate-300 font-bold uppercase tracking-wider text-[11px]">
-                  Isolated Leverage (逐仓杠杆)
+                  {t('execDesk.form.leverage')}
                 </span>
                 <span className="text-[10px] text-cyan-400 bg-cyan-950/80 px-2 py-0.5 rounded border border-cyan-800 font-bold">
-                  Binance官方上限: {maxLeverage}x ({selectedSymbol})
+                  {t('execDesk.form.maxLev', { n: maxLeverage, symbol: selectedSymbol })}
                 </span>
               </div>
 
@@ -787,7 +798,7 @@ export const ExecutionPanel: React.FC = () => {
                   type="button"
                   onClick={() => setSelectedLeverage(Math.max(1, selectedLeverage - 1))}
                   className="w-7 h-7 rounded bg-slate-900 border border-slate-700 text-slate-300 hover:text-cyan-400 hover:border-cyan-500 font-bold flex items-center justify-center text-sm transition-all"
-                  title="减小杠杆"
+                  title={t('execDesk.form.dec')}
                 >
                   -
                 </button>
@@ -820,7 +831,7 @@ export const ExecutionPanel: React.FC = () => {
                       }
                     }}
                     className="w-14 bg-transparent text-center font-mono font-black text-cyan-300 text-base focus:outline-none"
-                    placeholder="杠杆"
+                    placeholder={t('execDesk.form.levPlaceholder')}
                   />
                   <span className="text-xs font-bold text-cyan-400 ml-0.5">x</span>
                 </div>
@@ -832,7 +843,7 @@ export const ExecutionPanel: React.FC = () => {
                     setLeverageInputStr(next.toString());
                   }}
                   className="w-7 h-7 rounded bg-slate-900 border border-slate-700 text-slate-300 hover:text-cyan-400 hover:border-cyan-500 font-bold flex items-center justify-center text-sm transition-all"
-                  title="增加杠杆"
+                  title={t('execDesk.form.inc')}
                 >
                   +
                 </button>
@@ -856,10 +867,10 @@ export const ExecutionPanel: React.FC = () => {
               />
               <div className="flex justify-between text-[10px] font-mono text-slate-400 px-0.5">
                 <span>1x</span>
-                {maxLeverage >= 37 && <span className="text-amber-400 font-bold">37x (专属)</span>}
+                {maxLeverage >= 37 && <span className="text-amber-400 font-bold">{t('execDesk.form.exclusive')}</span>}
                 {maxLeverage >= 75 && <span>50x</span>}
                 {maxLeverage >= 100 && <span>75x</span>}
-                <span className="font-bold text-cyan-400">{maxLeverage}x (MAX)</span>
+                <span className="font-bold text-cyan-400">{t('execDesk.form.max', { n: maxLeverage })}</span>
               </div>
             </div>
 
@@ -883,7 +894,7 @@ export const ExecutionPanel: React.FC = () => {
                         : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700'
                     }`}
                   >
-                    {lev === 37 ? '37x ⭐' : lev === maxLeverage ? `${lev}x (MAX)` : `${lev}x`}
+                    {lev === 37 ? '37x ⭐' : lev === maxLeverage ? t('execDesk.form.max', { n: lev }) : `${lev}x`}
                   </button>
                 ))}
             </div>
@@ -894,7 +905,7 @@ export const ExecutionPanel: React.FC = () => {
                 <div className="flex items-center gap-1.5 text-indigo-300">
                   <Sparkles className="w-4 h-4 text-indigo-400 shrink-0" />
                   <div>
-                    <span>决策委员会推荐杠杆: <strong className="text-indigo-200">{councilConsensus.recommendedLeverage}x</strong></span>
+                    <span>{t('execBook.recLev')}<strong className="text-indigo-200">{councilConsensus.recommendedLeverage}x</strong></span>
                     <span className="text-[10px] text-slate-400 block">{councilConsensus.recommendedLeverageRationale}</span>
                   </div>
                 </div>
@@ -907,7 +918,7 @@ export const ExecutionPanel: React.FC = () => {
                   }}
                   className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-slate-950 font-black text-[11px] whitespace-nowrap shadow-sm transition-all"
                 >
-                  应用推荐
+                  {t('execBook.applyRec')}
                 </button>
               </div>
             )}
@@ -915,10 +926,10 @@ export const ExecutionPanel: React.FC = () => {
             {/* Risk Warnings */}
             {selectedLeverage > 3 && (
               <div className="text-[10px] text-amber-400 font-mono flex items-center justify-between pt-1 border-t border-slate-900">
-                <span>* 机构保守准则推荐 ≤ 3x；当前为自主高杠杆模式</span>
+                <span>{t('execBook.riskNote')}</span>
                 {selectedLeverage >= 20 && (
                   <span className="text-rose-400 font-bold">
-                    强平缓冲距离: 仅约 {(100 / selectedLeverage).toFixed(1)}%
+                    {t('execBook.liqBuffer', { pct: (100 / selectedLeverage).toFixed(1) })}
                   </span>
                 )}
               </div>
@@ -929,7 +940,7 @@ export const ExecutionPanel: React.FC = () => {
           <div>
             <div className="flex items-center justify-between text-xs font-mono mb-1.5">
               <span className="text-slate-300 font-bold uppercase tracking-wider text-[11px]">
-                Capital Sizing (USDT 保证金投入比例):
+                {t('execBook.sizing.title')}
               </span>
               <span className="text-cyan-400 font-bold">
                 {(allocationPct * 100).toFixed(1)}% ({formatUsdt(marginRequired)})
@@ -979,32 +990,32 @@ export const ExecutionPanel: React.FC = () => {
               <span>1% ({formatUsdt(effectiveEquity * 0.01)})</span>
               <span>25% ({formatUsdt(effectiveEquity * 0.25)})</span>
               <span>50% ({formatUsdt(effectiveEquity * 0.50)})</span>
-              <span className="text-cyan-400 font-bold">100% 全部可用 ({formatUsdt(effectiveEquity)})</span>
+              <span className="text-cyan-400 font-bold">{t('execBook.sizing.all', { amount: formatUsdt(effectiveEquity) })}</span>
             </div>
 
             {/* Three-Tier Capital Calculation Card */}
             <div className="p-3 mt-2.5 bg-slate-950 rounded-xl border border-slate-800 text-xs font-mono space-y-2">
               <div className="text-[11px] text-slate-400 font-bold uppercase tracking-wider pb-1 border-b border-slate-900 flex justify-between">
-                <span>头寸三级计算 (百分比基准: 账户可用 USDT)</span>
-                <span className="text-cyan-400 font-normal">标的: {selectedSymbol}</span>
+                <span>{t('execBook.sizing.tierTitle')}</span>
+                <span className="text-cyan-400 font-normal">{t('execBook.sizing.symbol', { symbol: selectedSymbol })}</span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-center pt-0.5">
                 <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
-                  <div className="text-[10px] text-slate-400">1. 投入保证金</div>
+                  <div className="text-[10px] text-slate-400">{t('execBook.sizing.margin')}</div>
                   <div className="font-black text-slate-100 text-sm mt-0.5">
                     {formatUsdt(marginRequired)}
                   </div>
                   <div className="text-[10px] text-cyan-400 font-bold">{(allocationPct * 100).toFixed(0)}% USDT</div>
                 </div>
                 <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
-                  <div className="text-[10px] text-slate-400">2. 名义总值</div>
+                  <div className="text-[10px] text-slate-400">{t('execBook.sizing.notional')}</div>
                   <div className="font-black text-cyan-300 text-sm mt-0.5">
                     {formatUsdt(calculatedNotional)}
                   </div>
-                  <div className="text-[10px] text-slate-400">{selectedLeverage}x 杠杆乘数</div>
+                  <div className="text-[10px] text-slate-400">{t('execBook.sizing.levMult', { n: selectedLeverage })}</div>
                 </div>
                 <div className="bg-slate-900/80 p-2 rounded-lg border border-slate-800">
-                  <div className="text-[10px] text-slate-400">3. 折合代币数量</div>
+                  <div className="text-[10px] text-slate-400">{t('execBook.sizing.qty')}</div>
                   <div className="font-black text-emerald-400 text-sm mt-0.5">
                     {markPrice !== null ? (calculatedNotional / markPrice >= 1000 ? (calculatedNotional / markPrice).toFixed(1) : (calculatedNotional / markPrice).toFixed(3)) : '--'}
                   </div>
@@ -1012,8 +1023,8 @@ export const ExecutionPanel: React.FC = () => {
                 </div>
               </div>
               <div className="text-[10px] text-slate-400 pt-1 flex items-center justify-between border-t border-slate-900">
-                <span>基准可用资金: <strong className="text-slate-200">{formatUsdt(effectiveEquity)} USDT</strong></span>
-                <span>当前标记价: <strong className="text-slate-200">{formatUsdt(markPrice)}</strong></span>
+                <span>{t('execBook.sizing.base')}<strong className="text-slate-200">{formatUsdt(effectiveEquity)} USDT</strong></span>
+                <span>{t('execBook.sizing.mark')}<strong className="text-slate-200">{formatUsdt(markPrice)}</strong></span>
               </div>
             </div>
           </div>
@@ -1021,29 +1032,29 @@ export const ExecutionPanel: React.FC = () => {
           {/* Calculated Sizing and Risk Summary */}
           <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2 text-xs font-mono">
             <div className="flex justify-between">
-              <span className="text-slate-400">Mark Price (标记价格):</span>
+              <span className="text-slate-400">{t('execBook.summary.mark')}</span>
               <span className="text-slate-200 font-bold">{formatUsdt(markPrice)}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Position Notional (名义头寸):</span>
+              <span className="text-slate-400">{t('execBook.summary.notional')}</span>
               <span className="text-cyan-400 font-bold">{formatUsdt(calculatedNotional)} USDT</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Margin Required (占用保证金):</span>
+              <span className="text-slate-400">{t('execBook.summary.margin')}</span>
               <span className="text-slate-200 font-bold">{formatUsdt(marginRequired)} USDT</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Est. Quantity (预估代币数量):</span>
+              <span className="text-slate-400">{t('execBook.summary.qty')}</span>
               <span className="text-emerald-400 font-bold">
                 {markPrice !== null ? (calculatedNotional / markPrice).toFixed(3) : '--'} {selectedSymbol.split('/')[0]}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Est. Stop Loss:</span>
+              <span className="text-slate-400">{t('execBook.summary.sl')}</span>
               <span className="text-rose-400 font-bold">{formatUsdt(estStopLoss)} (-2.5%)</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">Est. Take Profit:</span>
+              <span className="text-slate-400">{t('execBook.summary.tp')}</span>
               <span className="text-emerald-400 font-bold">{formatUsdt(estTakeProfit)} (+5.5%)</span>
             </div>
           </div>
@@ -1060,10 +1071,10 @@ export const ExecutionPanel: React.FC = () => {
           >
             <span>
               {opensBlocked(safetyState)
-                ? `OPENS BLOCKED (SAFETY: ${safetyState})`
+                ? t('execBook.submit.blocked', { state: safetyState })
                 : positions.length >= 3
-                ? 'MAX 3 POSITIONS REACHED'
-                : `DRAFT ${direction} INTENT`}
+                ? t('execBook.submit.max')
+                : t('execBook.submit.draft', { side: direction })}
             </span>
             <ArrowUpRight className="w-4 h-4" />
           </button>
@@ -1080,17 +1091,17 @@ export const ExecutionPanel: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 <h3 className="font-extrabold text-sm text-slate-100">
-                  {environment === 'mainnet' ? 'Binance Positions (read-only)' : '模拟账户仓位（非 OMS truth）'} ({positions.length})
+                  {environment === 'mainnet' ? t('execBook.pos.titleMainnet') : t('execBook.pos.titleSim')} ({positions.length})
                 </h3>
               </div>
               <div className="flex items-center space-x-2 text-xs font-mono">
-                <span className="text-slate-400">Env: <strong className="text-cyan-400 uppercase">{environment}</strong></span>
+                <span className="text-slate-400">{t('execBook.pos.env')}<strong className="text-cyan-400 uppercase">{environment}</strong></span>
                 {environment !== 'mainnet' && positions.length > 0 && (
                   <button
                     onClick={clearSimulatedPositions}
                     className="text-[11px] text-rose-400 hover:underline ml-2"
                   >
-                    Clear Demo
+                    {t('execBook.pos.clear')}
                   </button>
                 )}
               </div>
@@ -1101,16 +1112,16 @@ export const ExecutionPanel: React.FC = () => {
                 <div className="font-bold text-slate-300">
                   {environment === 'mainnet'
                     ? binanceAccount?.authenticated
-                      ? 'Binance 实盘账户中当前无任何活动持仓（真实状态，非假仓位）。'
-                      : '账户未认证：无法读取 Binance 持仓（--）'
-                    : '模拟账户（非 OMS truth）中无持仓。'}
+                      ? t('execBook.pos.emptyMainnet')
+                      : t('execBook.pos.unauthed')
+                    : t('execBook.pos.emptySim')}
                 </div>
                 <div className="text-[11px] text-slate-400">
                   {environment === 'mainnet'
                     ? binanceAccount?.authenticated
-                      ? '已通过 fapi.binance.com 真实账本核对：持仓数量为 0。'
+                      ? t('execBook.pos.verified')
                       : '--'
-                    : '点击左侧 DRAFT INTENT 可发起模拟下单流程。'}
+                    : t('execBook.pos.hint')}
                 </div>
               </div>
             ) : (
@@ -1118,14 +1129,14 @@ export const ExecutionPanel: React.FC = () => {
                 <table className="w-full text-left text-xs font-mono">
                   <thead>
                     <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                      <th className="pb-2">Symbol</th>
-                      <th className="pb-2">Side</th>
-                      <th className="pb-2">Entry</th>
-                      <th className="pb-2">Mark</th>
-                      <th className="pb-2">Size</th>
-                      <th className="pb-2">Unrealized PnL</th>
-                      <th className="pb-2">SL / TP</th>
-                      <th className="pb-2 text-right">Action</th>
+                      <th className="pb-2">{t('execBook.pos.col.symbol')}</th>
+                      <th className="pb-2">{t('execBook.pos.col.side')}</th>
+                      <th className="pb-2">{t('execBook.pos.col.entry')}</th>
+                      <th className="pb-2">{t('execBook.pos.col.mark')}</th>
+                      <th className="pb-2">{t('execBook.pos.col.size')}</th>
+                      <th className="pb-2">{t('execBook.pos.col.pnl')}</th>
+                      <th className="pb-2">{t('execBook.pos.col.sltp')}</th>
+                      <th className="pb-2 text-right">{t('execBook.pos.col.action')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
@@ -1154,16 +1165,16 @@ export const ExecutionPanel: React.FC = () => {
                             </div>
                           </td>
                           <td className="py-3 text-[11px] text-slate-400">
-                            <div>SL: {formatUsdt(pos.stopLoss)}</div>
-                            <div>TP: {formatUsdt(pos.takeProfit)}</div>
+                            <div>{t('execBook.pos.sl', { price: formatUsdt(pos.stopLoss) })}</div>
+                            <div>{t('execBook.pos.tp', { price: formatUsdt(pos.takeProfit) })}</div>
                           </td>
                           <td className="py-3 text-right">
                             <button
                               onClick={() => closePosition(pos.id)}
-                              title={environment === 'mainnet' ? MAINNET_EXTERNAL_ONLY : '提交反向市价模拟单平仓（非 OMS truth）'}
+                              title={environment === 'mainnet' ? mainnetExternalOnly : t('execBook.pos.closeSimTitle')}
                               className="px-2.5 py-1 rounded text-[11px] font-bold bg-slate-800 hover:bg-rose-950/80 hover:text-rose-300 text-slate-300 border border-slate-700 transition-all"
                             >
-                              Close
+                              {t('execBook.pos.close')}
                             </button>
                           </td>
                         </tr>
@@ -1181,34 +1192,34 @@ export const ExecutionPanel: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <Layers className="w-4 h-4 text-cyan-400" />
                 <h3 className="font-extrabold text-sm text-slate-100">
-                  Execution Fills & Outcome Feed ({recentFills.length})
+                  {t('execBook.fills.title', { n: recentFills.length })}
                 </h3>
               </div>
-              <span className="text-xs font-mono text-slate-400">Ledger: 后端模拟账户（记录的盘口，非 OMS truth）</span>
+              <span className="text-xs font-mono text-slate-400">{t('execBook.fills.ledger')}</span>
             </div>
 
             {recentFills.length === 0 ? (
               <div className="py-6 text-center text-slate-400 text-xs font-mono">
-                模拟账户暂无成交（模拟成交不进入进化层）。
+                {t('execBook.fills.empty')}
               </div>
             ) : (
               <div className="overflow-x-auto mt-3">
                 <table className="w-full text-left text-xs font-mono">
                   <thead>
                     <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                      <th className="pb-2">Time</th>
-                      <th className="pb-2">Side & Symbol</th>
-                      <th className="pb-2">Fill Price</th>
-                      <th className="pb-2">Notional</th>
-                      <th className="pb-2">Fee</th>
-                      <th className="pb-2">Env</th>
+                      <th className="pb-2">{t('execBook.fills.col.time')}</th>
+                      <th className="pb-2">{t('execBook.fills.col.sideSymbol')}</th>
+                      <th className="pb-2">{t('execBook.fills.col.price')}</th>
+                      <th className="pb-2">{t('execBook.fills.col.notional')}</th>
+                      <th className="pb-2">{t('execBook.fills.col.fee')}</th>
+                      <th className="pb-2">{t('execBook.fills.col.env')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
                     {recentFills.map(f => (
                       <tr key={f.fillId} className="hover:bg-slate-900/40">
                         <td className="py-2.5 text-slate-400">
-                          {new Date(f.timestamp).toLocaleTimeString()}
+                          {formatTime(f.timestamp)}
                         </td>
                         <td className="py-2.5">
                           <span
@@ -1243,15 +1254,17 @@ export const ExecutionPanel: React.FC = () => {
                 </div>
                 <div>
                   <h3 className="text-base font-extrabold text-slate-100">
-                    币安实盘连接与 IP 白名单诊断中心
+                    {t('execApi.title')}
                   </h3>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    排查 -2015 鉴权错误、白名单出口 IP 与合约权限
+                    {t('execApi.subtitle')}
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setShowApiConfigModal(false)}
+                title={t('execApi.close')}
+                aria-label={t('execApi.close')}
                 className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-slate-200 transition-colors"
               >
                 <X className="w-5 h-5" />
@@ -1262,7 +1275,7 @@ export const ExecutionPanel: React.FC = () => {
             <div className="p-4 rounded-xl bg-slate-950/80 border border-slate-800 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs text-slate-400 font-bold uppercase">
-                  币安实际拦截的请求出口 IP (Egress IP):
+                  {t('execApi.egress')}
                 </span>
                 <div className="flex items-center space-x-2">
                   <span className="text-base font-black text-cyan-300 bg-cyan-950 px-3 py-1 rounded-lg border border-cyan-700 select-all">
@@ -1279,7 +1292,7 @@ export const ExecutionPanel: React.FC = () => {
                     className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-slate-950 rounded font-bold text-xs flex items-center space-x-1 transition-colors"
                   >
                     {copiedIp ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedIp ? '已复制' : '复制 IP'}</span>
+                    <span>{copiedIp ? t('execApi.copied') : t('execApi.copy')}</span>
                   </button>
                 </div>
               </div>
@@ -1287,10 +1300,10 @@ export const ExecutionPanel: React.FC = () => {
               <div className="p-3 rounded-lg bg-amber-950/30 border border-amber-800/60 text-xs text-amber-200/90 leading-relaxed space-y-1">
                 <div className="font-bold text-amber-300 flex items-center gap-1.5">
                   <AlertOctagon className="w-4 h-4 text-amber-400" />
-                  <span>为什么添加了白名单仍然报错 -2015？</span>
+                  <span>{t('execApi.whyTitle')}</span>
                 </div>
                 <p>
-                  白名单里的 IP 必须是币安实际看到的出口 IP。币安在 -2015 报错中会回传 <code>request ip</code>，后端解析后显示在上方（未知时为 --）。最近一次币安返回：
+                  {t('execApi.why1')}<code>request ip</code>{t('execApi.why2')}
                   <code className="text-cyan-300 block bg-slate-950 p-1.5 rounded mt-1">
                     {testResult?.futuresStatus?.message || binanceAccount?.authError?.message || '--'}
                   </code>
@@ -1301,7 +1314,7 @@ export const ExecutionPanel: React.FC = () => {
             {/* 4-Step Resolution Guide */}
             <div className="space-y-2">
               <h4 className="text-xs font-extrabold uppercase text-slate-300 tracking-wider">
-                四步解决联通问题 (Checklist):
+                {t('execApi.steps')}
               </h4>
               <div className="grid grid-cols-1 gap-2 text-xs">
                 <div className="p-3 bg-slate-900/60 border border-slate-800 rounded-lg flex items-start space-x-3">
@@ -1309,9 +1322,9 @@ export const ExecutionPanel: React.FC = () => {
                     1
                   </div>
                   <div>
-                    <div className="font-bold text-slate-200">登录币安官网 API 管理</div>
+                    <div className="font-bold text-slate-200">{t('execApi.s1Title')}</div>
                     <div className="text-slate-400 text-[11px] mt-0.5">
-                      进入 <strong>Binance API Management</strong>，找到您创建的 API Key 并点击「编辑」。
+                      {t('execApi.s1a')}<strong>Binance API Management</strong>{t('execApi.s1b')}
                     </div>
                   </div>
                 </div>
@@ -1321,9 +1334,9 @@ export const ExecutionPanel: React.FC = () => {
                     2
                   </div>
                   <div>
-                    <div className="font-bold text-slate-200">更新 IP 白名单或选择无限制</div>
+                    <div className="font-bold text-slate-200">{t('execApi.s2Title')}</div>
                     <div className="text-slate-400 text-[11px] mt-0.5">
-                      将 <strong>{binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || '--'}</strong> 添加到 IP 白名单（以币安实际看到的出口 IP 为准）。
+                      {t('execApi.s2a')}<strong>{binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || '--'}</strong>{t('execApi.s2b')}
                     </div>
                   </div>
                 </div>
@@ -1333,9 +1346,9 @@ export const ExecutionPanel: React.FC = () => {
                     3
                   </div>
                   <div>
-                    <div className="font-bold text-slate-200">必须勾选「允许合约（Enable Futures）」权限</div>
+                    <div className="font-bold text-slate-200">{t('execApi.s3Title')}</div>
                     <div className="text-slate-400 text-[11px] mt-0.5">
-                      本系统对接 Binance Futures（U本位合约）。若 API Key 仅有现货权限而没有勾选「允许合约」，币安同样会拒绝并报错 -2015。
+                      {t('execApi.s3')}
                     </div>
                   </div>
                 </div>
@@ -1345,9 +1358,9 @@ export const ExecutionPanel: React.FC = () => {
                     4
                   </div>
                   <div>
-                    <div className="font-bold text-slate-200">点击「保存」，并在下方点击「测试连通性」</div>
+                    <div className="font-bold text-slate-200">{t('execApi.s4Title')}</div>
                     <div className="text-slate-400 text-[11px] mt-0.5">
-                      币安修改权限通常需手机或谷歌验证码确认，确认后点击下方按钮测试。
+                      {t('execApi.s4')}
                     </div>
                   </div>
                 </div>
@@ -1357,7 +1370,7 @@ export const ExecutionPanel: React.FC = () => {
             {/* Test Connection Suite */}
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-300 uppercase">实时连通性探测诊断</span>
+                <span className="text-xs font-bold text-slate-300 uppercase">{t('execApi.probeTitle')}</span>
                 <button
                   type="button"
                   onClick={async () => {
@@ -1368,7 +1381,7 @@ export const ExecutionPanel: React.FC = () => {
                       setTestResult(data);
                       await syncBinanceAccount();
                     } catch (e: any) {
-                      setTestResult({ diagnosis: `测试异常: ${e.message}` });
+                      setTestResult({ diagnosis: t('execApi.testError', { error: e.message }) });
                     } finally {
                       setIsTestingConn(false);
                     }
@@ -1377,7 +1390,7 @@ export const ExecutionPanel: React.FC = () => {
                   className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 text-xs font-bold flex items-center space-x-1.5 transition-all shadow-sm"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isTestingConn ? 'animate-spin' : ''}`} />
-                  <span>{isTestingConn ? '正在测试...' : '立即测试连通性'}</span>
+                  <span>{isTestingConn ? t('execApi.testing') : t('execApi.test')}</span>
                 </button>
               </div>
 
@@ -1385,35 +1398,41 @@ export const ExecutionPanel: React.FC = () => {
                 <div className="space-y-2 text-xs pt-1 border-t border-slate-800/80">
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                      <div className="text-[10px] text-slate-400">Ping 延迟</div>
+                      <div className="text-[10px] text-slate-400">{t('execApi.ping')}</div>
                       <div className="font-bold text-emerald-400 mt-0.5">
-                        {testResult.ping ? `${testResult.pingLatencyMs ?? '--'}ms (正常)` : testResult.ping === false ? '超时' : '--'}
+                        {testResult.ping ? t('execApi.pingOk', { ms: testResult.pingLatencyMs ?? '--' }) : testResult.ping === false ? t('execApi.timeout') : '--'}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                      <div className="text-[10px] text-slate-400">现货 API</div>
+                      <div className="text-[10px] text-slate-400">{t('execApi.spot')}</div>
                       <div className={`font-bold mt-0.5 ${testResult.spotStatus?.ok ? 'text-emerald-400' : testResult.spotStatus?.probed === false ? 'text-slate-400' : 'text-amber-400'}`}>
                         {testResult.spotStatus?.ok
                           ? 'OK'
                           : testResult.spotStatus?.probed === false || !testResult.spotStatus
-                          ? '未探测'
-                          : `拒绝${testResult.spotStatus?.code != null ? ` (${testResult.spotStatus.code})` : ''}${testResult.spotStatus?.message ? `: ${testResult.spotStatus.message}` : ''}`}
+                          ? t('execApi.notProbed')
+                          : t('execApi.rejected', {
+                              code: testResult.spotStatus?.code != null ? ` (${testResult.spotStatus.code})` : '',
+                              message: testResult.spotStatus?.message ? `: ${testResult.spotStatus.message}` : '',
+                            })}
                       </div>
                     </div>
                     <div className="p-2 rounded bg-slate-900 border border-slate-800">
-                      <div className="text-[10px] text-slate-400">合约 API (fapi)</div>
+                      <div className="text-[10px] text-slate-400">{t('execApi.futures')}</div>
                       <div className={`font-bold mt-0.5 ${testResult.futuresStatus?.ok ? 'text-emerald-400' : testResult.futuresStatus?.probed === false ? 'text-slate-400' : 'text-rose-400'}`}>
                         {testResult.futuresStatus?.ok
-                          ? 'OK (已连通)'
+                          ? t('execApi.futuresOk')
                           : testResult.futuresStatus?.probed === false || !testResult.futuresStatus
-                          ? '未探测'
-                          : `拒绝${testResult.futuresStatus?.code != null ? ` (${testResult.futuresStatus.code})` : ''}${testResult.futuresStatus?.message ? `: ${testResult.futuresStatus.message}` : ''}`}
+                          ? t('execApi.notProbed')
+                          : t('execApi.rejected', {
+                              code: testResult.futuresStatus?.code != null ? ` (${testResult.futuresStatus.code})` : '',
+                              message: testResult.futuresStatus?.message ? `: ${testResult.futuresStatus.message}` : '',
+                            })}
                       </div>
                     </div>
                   </div>
 
                   <div className="p-2.5 rounded bg-slate-900/80 border border-slate-800 text-[11px] text-slate-300">
-                    <span className="font-bold text-cyan-300">诊断结果: </span>
+                    <span className="font-bold text-cyan-300">{t('execApi.diagnosis')}</span>
                     <span>{testResult.diagnosis || testResult.detail || '--'}</span>
                   </div>
                 </div>
@@ -1424,28 +1443,28 @@ export const ExecutionPanel: React.FC = () => {
             <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-300 uppercase">
-                  服务端凭据安全隔离状态
+                  {t('execApi.credTitle')}
                 </span>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
                   binanceAccount?.hasApiKey
                     ? 'bg-emerald-950/80 text-emerald-400 border-emerald-800'
                     : 'bg-amber-950/80 text-amber-400 border-amber-800'
                 }`}>
-                  {binanceAccount?.hasApiKey ? '凭证已安全注入' : '未在服务端配置 .env'}
+                  {binanceAccount?.hasApiKey ? t('execApi.credInjected') : t('execApi.credMissing')}
                 </span>
               </div>
 
               <div className="p-3 bg-slate-900/60 border border-slate-800/80 rounded-lg text-xs space-y-1.5 text-slate-300">
                 <div className="flex justify-between items-center text-[11px]">
-                  <span className="text-slate-400">凭证托管模式:</span>
-                  <span className="font-mono text-cyan-300">服务端 .env 环境变量注入（前端零秘钥）</span>
+                  <span className="text-slate-400">{t('execApi.credMode')}</span>
+                  <span className="font-mono text-cyan-300">{t('execApi.credModeValue')}</span>
                 </div>
                 <div className="flex justify-between items-center text-[11px]">
-                  <span className="text-slate-400">脱敏标识:</span>
+                  <span className="text-slate-400">{t('execApi.masked')}</span>
                   <span className="font-mono text-slate-200">{binanceAccount?.apiKeyMasked || '--'}</span>
                 </div>
                 <p className="text-[11px] text-slate-400 pt-1 border-t border-slate-800">
-                  根据量化系统凭证安全规范，生产 API Key 与 Secret 仅在服务端进程中解密使用，前端禁止直接明文输入或内存留存。
+                  {t('execApi.credNote')}
                 </p>
               </div>
             </div>
@@ -1456,7 +1475,7 @@ export const ExecutionPanel: React.FC = () => {
                 onClick={() => setShowApiConfigModal(false)}
                 className="px-5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition-colors"
               >
-                关闭
+                {t('execApi.close')}
               </button>
             </div>
           </div>

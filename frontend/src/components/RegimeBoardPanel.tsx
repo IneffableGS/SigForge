@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Compass, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { useI18n } from '../i18n';
 import { formatAge } from '../utils/sourceHealth';
 import { sortByDistance, stateClass, stateLabel, type RegimeBoard, type RegimeTimeframe } from '../utils/regimeBoard';
 
 const TIMEFRAMES: RegimeTimeframe[] = ['1h', '4h', '1d'];
 
 export const RegimeBoardPanel: React.FC = () => {
+  const { t } = useI18n();
   const [timeframe, setTimeframe] = useState<RegimeTimeframe>('4h');
   const [board, setBoard] = useState<RegimeBoard | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,11 +46,11 @@ export const RegimeBoardPanel: React.FC = () => {
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center space-x-2">
           <Compass className="w-4 h-4 text-cyan-400" />
-          <h3 className="text-sm font-semibold text-slate-200">市场状态看板</h3>
+          <h3 className="text-sm font-semibold text-slate-200">{t('regime.title')}</h3>
           <span className="text-[10px] text-slate-500">
-            RegimeEngineV3 · universe v2 · 仅作研究参考，不构成交易意图
-            {board?.newest_bar_ts ? ` · 最新 K 线 ${formatAge(board.newest_bar_ts)}` : ''}
-            {board?.stale ? ' · 数据已过期' : ''}
+            {t('regime.subtitle')}
+            {board?.newest_bar_ts ? t('regime.newestBar', { age: formatAge(board.newest_bar_ts) }) : ''}
+            {board?.stale ? t('regime.stale') : ''}
           </span>
         </div>
         <div className="flex items-center space-x-1">
@@ -64,25 +66,27 @@ export const RegimeBoardPanel: React.FC = () => {
           <button
             onClick={() => load(timeframe)}
             disabled={loading}
+            title={t('regime.refresh')}
+            aria-label={t('regime.refresh')}
             className="text-xs px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50"
           >
             <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
-      {error && <div className="text-xs text-red-300">regime board unavailable: {error}</div>}
+      {error && <div className="text-xs text-red-300">{t('regime.unavailable', { error })}</div>}
       {board && !board.available && <div className="text-xs text-slate-500">{board.reason}</div>}
       {board?.available && (
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
               <tr className="text-slate-500 text-left">
-                <th className="pb-1">Symbol</th>
-                <th>State</th>
-                <th>Conf.</th>
-                <th>Trend gap</th>
-                <th>Range (14)</th>
-                <th>Invalidation</th>
+                <th className="pb-1">{t('regime.col.symbol')}</th>
+                <th>{t('regime.col.state')}</th>
+                <th>{t('regime.col.confidence')}</th>
+                <th>{t('regime.col.trendGap')}</th>
+                <th>{t('regime.col.range')}</th>
+                <th>{t('regime.col.invalidation')}</th>
               </tr>
             </thead>
             <tbody>

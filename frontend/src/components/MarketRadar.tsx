@@ -14,9 +14,11 @@ import {
   ExternalLink,
   Filter,
 } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 export const MarketRadar: React.FC = () => {
   const { marketSnapshots, news, selectedSymbol, setSelectedSymbol } = useSigForge();
+  const { t } = useI18n();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
   // The backend default ticker list = core 10 of the crypto 20 index (CHG-2026-11-013).
@@ -31,19 +33,19 @@ export const MarketRadar: React.FC = () => {
       case 'BULLISH':
         return (
           <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">
-            +{score.toFixed(2)} BULLISH
+            +{score.toFixed(2)} {t('radar.news.sentiment.BULLISH')}
           </span>
         );
       case 'BEARISH':
         return (
           <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-950 text-rose-400 border border-rose-800">
-            {score.toFixed(2)} BEARISH
+            {score.toFixed(2)} {t('radar.news.sentiment.BEARISH')}
           </span>
         );
       case 'NEUTRAL':
         return (
           <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
-            {score > 0 ? `+${score.toFixed(2)}` : score.toFixed(2)} NEUTRAL
+            {score > 0 ? `+${score.toFixed(2)}` : score.toFixed(2)} {t('radar.news.sentiment.NEUTRAL')}
           </span>
         );
     }
@@ -57,24 +59,24 @@ export const MarketRadar: React.FC = () => {
           <div className="flex items-center space-x-2">
             <Layers className="w-4 h-4 text-cyan-400" />
             <h3 className="font-extrabold text-sm text-slate-100">
-              Cross-Market Derivatives Radar
+              {t('radar.derivatives.title')}
             </h3>
           </div>
-          <span className="text-xs font-mono text-slate-400">Mainnet Data Feed</span>
+          <span className="text-xs font-mono text-slate-400">{t('radar.derivatives.feed')}</span>
         </div>
 
         <div className="overflow-x-auto mt-3">
           <table className="w-full text-left text-xs font-mono">
             <thead>
               <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                <th className="pb-2">Asset</th>
-                <th className="pb-2">Last Price</th>
-                <th className="pb-2">24h Chg</th>
-                <th className="pb-2">8h Funding</th>
-                <th className="pb-2">Open Interest</th>
-                <th className="pb-2">OI 24h Delta</th>
-                <th className="pb-2">Perp Basis</th>
-                <th className="pb-2">24h Liquidations</th>
+                <th className="pb-2">{t('radar.derivatives.col.asset')}</th>
+                <th className="pb-2">{t('radar.derivatives.col.lastPrice')}</th>
+                <th className="pb-2">{t('radar.derivatives.col.change24h')}</th>
+                <th className="pb-2">{t('radar.derivatives.col.funding8h')}</th>
+                <th className="pb-2">{t('radar.derivatives.col.openInterest')}</th>
+                <th className="pb-2">{t('radar.derivatives.col.oiDelta')}</th>
+                <th className="pb-2">{t('radar.derivatives.col.basis')}</th>
+                <th className="pb-2">{t('radar.derivatives.col.liquidations')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -120,9 +122,9 @@ export const MarketRadar: React.FC = () => {
                     <td className="py-3 text-slate-300">
                       {liq ? (
                         <div className="flex items-center space-x-1.5">
-                          <span className="text-emerald-400">${(liq.longsUsd / 1_000_000).toFixed(1)}M L</span>
+                          <span className="text-emerald-400">${(liq.longsUsd / 1_000_000).toFixed(1)}M {t('radar.derivatives.long')}</span>
                           <span className="text-slate-600">/</span>
-                          <span className="text-rose-400">${(liq.shortsUsd / 1_000_000).toFixed(1)}M S</span>
+                          <span className="text-rose-400">${(liq.shortsUsd / 1_000_000).toFixed(1)}M {t('radar.derivatives.short')}</span>
                         </div>
                       ) : (
                         <span className="text-slate-500">--</span>
@@ -142,18 +144,18 @@ export const MarketRadar: React.FC = () => {
           <div className="flex items-center space-x-2">
             <Globe className="w-4 h-4 text-cyan-400" />
             <h3 className="font-extrabold text-sm text-slate-100">
-              叙事雷达：精选快讯与宏观触发
+              {t('radar.news.title')}
             </h3>
           </div>
 
           {/* Category filter */}
           <div className="flex items-center space-x-1.5 text-xs font-mono">
             {[
-              { id: 'all', label: 'All Feeds' },
-              { id: 'etf', label: 'ETF Flows' },
-              { id: 'crypto_fast', label: 'Crypto Fast' },
-              { id: 'macro_fed', label: 'Fed Macro' },
-              { id: 'regulatory', label: 'Regulatory' },
+              { id: 'all', label: t('radar.news.cat.all') },
+              { id: 'etf', label: t('radar.news.cat.etf') },
+              { id: 'crypto_fast', label: t('radar.news.cat.crypto_fast') },
+              { id: 'macro_fed', label: t('radar.news.cat.macro_fed') },
+              { id: 'regulatory', label: t('radar.news.cat.regulatory') },
             ].map(cat => (
               <button
                 key={cat.id}

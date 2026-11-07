@@ -5,6 +5,7 @@ import { enrichKlinesWithIndicators } from '../utils/math';
 import { formatCompactUsd, formatPercent } from '../utils/math';
 import { apiFetch } from '../utils/api';
 import { SourceHealthPanel } from './SourceHealthPanel';
+import { useI18n } from '../i18n';
 
 interface DataLayersPayload {
   available: boolean;
@@ -39,10 +40,12 @@ const Card: React.FC<{ title: string; icon: React.ElementType; children: React.R
 );
 
 const fmt = (v: number | null | undefined, digits = 2): string =>
-  v === null || v === undefined ? '—' : v.toLocaleString(undefined, { maximumFractionDigits: digits });
+  // Fixed en-US grouping: numeric display never depends on the UI or browser language.
+  v === null || v === undefined ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: digits });
 
 export const DataLayersView: React.FC = () => {
   const { selectedSymbol } = useSigForge();
+  const { t, formatTime } = useI18n();
   const [data, setData] = useState<DataLayersPayload | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -52,7 +55,7 @@ export const DataLayersView: React.FC = () => {
       const res = await apiFetch(`/api/data-layers?symbol=${encodeURIComponent(selectedSymbol)}`);
       const contentType = res.headers.get('content-type') ?? '';
       if (!contentType.includes('application/json')) {
-        setData({ available: false, detail: 'backend API not reachable (is `sf serve` running on port 8000?)' });
+        setData({ available: false, detail: t('dataLayers.backendUnreachable') });
       } else {
         setData(res.ok ? await res.json() : { available: false, detail: `HTTP ${res.status}` });
       }
@@ -78,9 +81,9 @@ export const DataLayersView: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-bold text-slate-100">市场数据总览</h2>
+          <h2 className="text-lg font-bold text-slate-100">{t('dataLayers.title')}</h2>
           <p className="text-xs text-slate-500">
-            行情 · 指标/因子 · 新闻/事件 · 资金流 · 大额资金行为 — {selectedSymbol}
+            {t('dataLayers.subtitle', { symbol: selectedSymbol })}
           </p>
         </div>
         <button
@@ -89,7 +92,7 @@ export const DataLayersView: React.FC = () => {
           className="flex items-center space-x-1 text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50"
         >
           <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-          <span>Refresh</span>
+          <span>{t('dataLayers.refresh')}</span>
         </button>
       </div>
 
@@ -97,22 +100,22 @@ export const DataLayersView: React.FC = () => {
 
       {data && !data.available && (
         <div className="bg-red-950/40 border border-red-900 rounded-xl p-4 text-sm text-red-300">
-          Snapshot unavailable{data.detail ? `: ${data.detail}` : ''}
+          {data.detail ? t('dataLayers.unavailableDetail', { detail: data.detail }) : t('dataLayers.unavailable')}
         </div>
       )}
 
       {data?.available && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Card title="原始行情 (OHLCV)" icon={Database} badge={data.analysis_venue ?? data.timeframe}>
+          <Card title={t('dataLayers.ohlcv')} icon={Database} badge={data.analysis_venue ?? data.timeframe}>
             <div className="text-xs text-slate-400 mb-2">
-              bars: {data.bar_count ?? 0} · last close: <span className="text-slate-200 font-mono">{fmt(last?.close)}</span>
+              {t('dataLayers.barsLine', { n: data.bar_count ?? 0 })}<span className="text-slate-200 font-mono">{fmt(last?.close)}</span>
             </div>
             <table className="w-full text-xs">
-              <thead><tr className="text-slate-500 text-left"><th className="pb-1">Time</th><th>Close</th><th>Volume</th></tr></thead>
+              <thead><tr className="text-slate-500 text-left"><th className="pb-1">{t('dataLayers.col.time')}</th><th>{t('dataLayers.col.close')}</th><th>{t('dataLayers.col.volume')}</th></tr></thead>
               <tbody>
                 {(data.ohlcv_tail ?? []).slice(-5).map(b => (
                   <tr key={b.timestamp} className="border-t border-slate-800/60">
-                    <td className="py-1 font-mono text-slate-400">{new Date(b.timestamp).toLocaleTimeString()}</td>
+                    <td className="py-1 font-mono text-slate-400">{formatTime(b.timestamp)}</td>
                     <td className="font-mono text-slate-200">{fmt(b.close)}</td>
                     <td className="font-mono text-slate-400">{formatCompactUsd(b.volume)}</td>
                   </tr>
@@ -121,7 +124,7 @@ export const DataLayersView: React.FC = () => {
             </table>
           </Card>
 
-          <Card title="技术指标 / 因子" icon={Activity} badge="derived">
+          <Card title={t('dataLayers.indicators')} icon={Activity} badge={t('dataLayers.derived')}>
             {last ? (
               <div className="grid grid-cols-3 gap-2 text-xs">
                 <div><div className="text-slate-500">MA20</div><div className="font-mono text-slate-200">{fmt(last.ma20)}</div></div>
@@ -129,16 +132,16 @@ export const DataLayersView: React.FC = () => {
                 <div><div className="text-slate-500">RSI14</div><div className="font-mono text-slate-200">{fmt(last.rsi, 1)}</div></div>
               </div>
             ) : (
-              <div className="text-xs text-slate-500">insufficient bars</div>
+              <div className="text-xs text-slate-500">{t('dataLayers.insufficientBars')}</div>
             )}
             <div className="text-xs text-slate-500 mt-3">
-              Fear &amp; Greed: <span className="text-slate-300 font-mono">{data.fear_greed_index ?? '—'}</span>
+              {t('dataLayers.fearGreed')}<span className="text-slate-300 font-mono">{data.fear_greed_index ?? '—'}</span>
             </div>
           </Card>
 
-          <Card title="新闻 / 事件" icon={Newspaper} badge={`${data.news_count ?? 0} items`}>
+          <Card title={t('dataLayers.news')} icon={Newspaper} badge={t('dataLayers.newsItems', { n: data.news_count ?? 0 })}>
             {(data.news ?? []).length === 0 ? (
-              <div className="text-xs text-slate-500">no recent headlines</div>
+              <div className="text-xs text-slate-500">{t('dataLayers.noNews')}</div>
             ) : (
               <ul className="space-y-1.5 text-xs">
                 {(data.news ?? []).slice(-5).reverse().map((n, i) => (
@@ -155,24 +158,24 @@ export const DataLayersView: React.FC = () => {
             )}
           </Card>
 
-          <Card title="资金流方向" icon={Waves} badge={flow ? String(flow.source ?? '') : 'no flow'}>
+          <Card title={t('dataLayers.flow')} icon={Waves} badge={flow ? String(flow.source ?? '') : t('dataLayers.noFlow')}>
             <div className="grid grid-cols-2 gap-2 text-xs">
-              <div><div className="text-slate-500">Funding (8h)</div><div className={`font-mono ${(fundingPct ?? 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fundingPct === null ? '—' : formatPercent(fundingPct)}</div></div>
-              <div><div className="text-slate-500">Open Interest</div><div className="font-mono text-slate-200">{fmt(data.open_interest)}</div></div>
-              <div><div className="text-slate-500">Taker Buy</div><div className="font-mono text-emerald-400">{formatCompactUsd(Number(flow?.taker_buy_notional ?? 0))}</div></div>
-              <div><div className="text-slate-500">Taker Sell</div><div className="font-mono text-red-400">{formatCompactUsd(Number(flow?.taker_sell_notional ?? 0))}</div></div>
+              <div><div className="text-slate-500">{t('dataLayers.funding8h')}</div><div className={`font-mono ${(fundingPct ?? 0) >= 0 ? 'text-emerald-400' : 'text-red-400'}`}>{fundingPct === null ? '—' : formatPercent(fundingPct)}</div></div>
+              <div><div className="text-slate-500">{t('dataLayers.openInterest')}</div><div className="font-mono text-slate-200">{fmt(data.open_interest)}</div></div>
+              <div><div className="text-slate-500">{t('dataLayers.takerBuy')}</div><div className="font-mono text-emerald-400">{formatCompactUsd(Number(flow?.taker_buy_notional ?? 0))}</div></div>
+              <div><div className="text-slate-500">{t('dataLayers.takerSell')}</div><div className="font-mono text-red-400">{formatCompactUsd(Number(flow?.taker_sell_notional ?? 0))}</div></div>
             </div>
           </Card>
 
-          <Card title="大额资金行为" icon={Crosshair} badge={flow ? `≥ ${formatCompactUsd(Number(flow.whale_threshold_usdt ?? 0))}` : 'no flow'}>
+          <Card title={t('dataLayers.whale')} icon={Crosshair} badge={flow ? `≥ ${formatCompactUsd(Number(flow.whale_threshold_usdt ?? 0))}` : t('dataLayers.noFlow')}>
             {flow && Number(flow.whale_trade_count ?? 0) >= 0 ? (
               <>
                 <div className="grid grid-cols-3 gap-2 text-xs mb-3">
-                  <div><div className="text-slate-500">Whale Trades</div><div className="font-mono text-slate-200">{fmt(Number(flow.whale_trade_count ?? 0), 0)}</div></div>
-                  <div><div className="text-slate-500">Whale Buy</div><div className="font-mono text-emerald-400">{formatCompactUsd(Number(flow.whale_buy_notional ?? 0))}</div></div>
-                  <div><div className="text-slate-500">Whale Sell</div><div className="font-mono text-red-400">{formatCompactUsd(Number(flow.whale_sell_notional ?? 0))}</div></div>
+                  <div><div className="text-slate-500">{t('dataLayers.whaleTrades')}</div><div className="font-mono text-slate-200">{fmt(Number(flow.whale_trade_count ?? 0), 0)}</div></div>
+                  <div><div className="text-slate-500">{t('dataLayers.whaleBuy')}</div><div className="font-mono text-emerald-400">{formatCompactUsd(Number(flow.whale_buy_notional ?? 0))}</div></div>
+                  <div><div className="text-slate-500">{t('dataLayers.whaleSell')}</div><div className="font-mono text-red-400">{formatCompactUsd(Number(flow.whale_sell_notional ?? 0))}</div></div>
                 </div>
-                <div className="text-xs text-slate-500 mb-1">Imbalance</div>
+                <div className="text-xs text-slate-500 mb-1">{t('dataLayers.imbalance')}</div>
                 <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
                   <div
                     className={`h-full ${whaleImb >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`}
@@ -181,7 +184,7 @@ export const DataLayersView: React.FC = () => {
                 </div>
               </>
             ) : (
-              <div className="text-xs text-slate-500">no whale flow data</div>
+              <div className="text-xs text-slate-500">{t('dataLayers.noWhale')}</div>
             )}
           </Card>
         </div>

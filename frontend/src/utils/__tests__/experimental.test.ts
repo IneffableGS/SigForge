@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   accountHealth,
@@ -14,6 +14,10 @@ import {
   type ExperimentalAccount,
 } from '../experimental';
 import { parseRoute } from '../routes';
+import { setLocale } from '../../i18n';
+
+// Labels are rendered in the active UI language; these assertions pin the Simplified Chinese copy.
+beforeEach(() => setLocale('zh-CN'));
 
 const NOW = Date.parse('2026-11-05T07:00:00Z');
 

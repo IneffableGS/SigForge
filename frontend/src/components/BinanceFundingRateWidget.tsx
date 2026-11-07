@@ -5,6 +5,7 @@ import { Clock, TrendingUp, TrendingDown, RefreshCw, Zap, ShieldAlert, ArrowUpRi
 import { formatUsdt, formatNum, isNum } from '../utils/math';
 import { apiFetch } from '../utils/api';
 import { usePolling } from '../hooks/usePolling';
+import { useI18n } from '../i18n';
 
 interface FundingRateData {
   symbol: string;
@@ -19,6 +20,7 @@ interface FundingRateData {
 
 export const BinanceFundingRateWidget: React.FC = () => {
   const { selectedSymbol, setSelectedSymbol, currentSnapshot } = useSigForge();
+  const { t } = useI18n();
   const [rates, setRates] = useState<FundingRateData[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [lastUpdated, setLastUpdated] = useState<number>(Date.now());
@@ -110,13 +112,13 @@ export const BinanceFundingRateWidget: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center space-x-2">
-              <h3 className="font-extrabold text-sm text-slate-100">Binance 实时资金费率与合约监控</h3>
+              <h3 className="font-extrabold text-sm text-slate-100">{t('funding.title')}</h3>
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
                 Binance Futures fapi
               </span>
             </div>
             <p className="text-[11px] text-slate-400">
-              永续合约每8小时结算一次资金费用（00:00, 08:00, 16:00 UTC），当前倒计时与基差监控
+              {t('funding.subtitle')}
             </p>
           </div>
         </div>
@@ -124,7 +126,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
         <div className="flex items-center space-x-3 text-xs font-mono">
           <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
             <Clock className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="text-slate-400">下次结算倒计时:</span>
+            <span className="text-slate-400">{t('funding.countdown')}</span>
             <span className="font-bold text-cyan-400">{countdownStr}</span>
           </div>
           <button
@@ -133,7 +135,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
               fetchRates().finally(() => setLoading(false));
             }}
             className="p-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 transition-all"
-            title="刷新资金费率"
+            title={t('funding.refresh')}
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
           </button>
@@ -146,7 +148,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
         <div className="lg:col-span-1 bg-gradient-to-br from-slate-900/90 to-slate-950/90 p-4 rounded-xl border border-slate-800/80 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-slate-400">当前标的:</span>
+              <span className="text-slate-400">{t('funding.currentSymbol')}</span>
               <span className="font-bold text-cyan-300">{selectedSymbol}</span>
             </div>
 
@@ -162,7 +164,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
             </div>
 
             <div className="mt-1 flex items-center space-x-2 text-xs font-mono">
-              <span className="text-slate-400">年化 APR:</span>
+              <span className="text-slate-400">{t('funding.apr')}</span>
               <span className={`font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {isNum(activeRate.fundingRateAnnualizedPct) && activeRate.fundingRateAnnualizedPct >= 0 ? '+' : ''}
                 {formatNum(activeRate.fundingRateAnnualizedPct, 2, '%')}
@@ -171,25 +173,25 @@ export const BinanceFundingRateWidget: React.FC = () => {
 
             <div className="mt-3 p-2 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono">
               <div className="flex items-center justify-between text-slate-400">
-                <span>结算方向:</span>
+                <span>{t('funding.direction')}</span>
                 <span className={`font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {!hasRate ? '--' : isPositive ? '多头支付空头 (Longs pay Shorts)' : '空头支付多头 (Shorts pay Longs)'}
+                  {!hasRate ? '--' : isPositive ? t('funding.longsPay') : t('funding.shortsPay')}
                 </span>
               </div>
               <div className="flex items-center justify-between text-slate-400 mt-1">
-                <span>标记价格:</span>
+                <span>{t('funding.markPrice')}</span>
                 <span className="text-slate-200">{formatUsdt(activeRate.markPrice)}</span>
               </div>
               <div className="flex items-center justify-between text-slate-400 mt-1">
-                <span>指数价格:</span>
+                <span>{t('funding.indexPrice')}</span>
                 <span className="text-slate-200">{formatUsdt(activeRate.indexPrice)}</span>
               </div>
             </div>
           </div>
 
           <div className="mt-3 pt-2 border-t border-slate-800/80 text-[10px] text-slate-400 font-mono flex items-center justify-between">
-            <span>结算频率: 8小时 / 次</span>
-            <span className="text-cyan-400">真实币安实时数据</span>
+            <span>{t('funding.frequency')}</span>
+            <span className="text-cyan-400">{t('funding.realData')}</span>
           </div>
         </div>
 
@@ -241,9 +243,9 @@ export const BinanceFundingRateWidget: React.FC = () => {
                 </div>
 
                 <div className="mt-2 text-[10px] text-slate-400 flex items-center justify-between border-t border-slate-800/60 pt-1">
-                  <span>Mark: {data ? formatUsdt(data.markPrice) : '--'}</span>
+                  <span>{t('funding.mark', { price: data ? formatUsdt(data.markPrice) : '--' })}</span>
                   <span className="text-cyan-400 hover:underline flex items-center gap-0.5">
-                    切换 <ArrowUpRight className="w-2.5 h-2.5" />
+                    {t('funding.switch')} <ArrowUpRight className="w-2.5 h-2.5" />
                   </span>
                 </div>
               </button>

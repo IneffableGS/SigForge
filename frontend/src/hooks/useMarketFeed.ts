@@ -3,6 +3,7 @@ import type { BinanceAccountInfo, KlineBar, MarketSnapshot, MarketSymbol, TimeFr
 import { apiFetch } from '../utils/api';
 import { enrichKlinesWithIndicators, isNum } from '../utils/math';
 import { usePolling } from './usePolling';
+import { translate } from '../i18n';
 
 /** Binance clean symbol (BTCUSDT) -> UI symbol (BTC/USDT). */
 function toUiSymbol(cleanSym: string): MarketSymbol {
@@ -133,7 +134,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
         } catch {
           // keep the status text
         }
-        setKlineError(res.status === 422 ? `Interval ${tf} unsupported: ${detail}` : detail);
+        setKlineError(res.status === 422 ? translate('runtime.kline.unsupported', { tf, detail }) : detail);
         setMarketSnapshots(prev => (prev[sym] ? { ...prev, [sym]: { ...prev[sym], klines: [] } } : prev));
         return;
       }
@@ -141,7 +142,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
         const data = await res.json();
         if (klineRequestKey.current !== key) return;
         if (!Array.isArray(data?.klines) || data.klines.length === 0) {
-          setKlineError(data?.detail ? String(data.detail) : 'No bars returned');
+          setKlineError(data?.detail ? String(data.detail) : translate('runtime.kline.noBars'));
           setMarketSnapshots(prev => (prev[sym] ? { ...prev, [sym]: { ...prev[sym], klines: [] } } : prev));
           return;
         }

@@ -23,6 +23,7 @@ import { CopilotPanel } from './CopilotPanel';
 import { ComputeInfraView } from './ComputeInfraView';
 import { apiFetch } from '../utils/api';
 import { formatBps, isNum, NO_DATA } from '../utils/math';
+import { useI18n } from '../i18n';
 
 export const AIModelRegistryView: React.FC = () => {
   const {
@@ -31,6 +32,7 @@ export const AIModelRegistryView: React.FC = () => {
     observabilityMetrics,
     compareModels,
   } = useSigForge();
+  const { t } = useI18n();
 
   // Model comparison state
   const [benchmarkId, setBenchmarkId] = useState<string>('MOD-BASIS-SSM-1H-V1');
@@ -144,27 +146,27 @@ export const AIModelRegistryView: React.FC = () => {
         <div>
           <div className="flex items-center space-x-2">
             <Brain className="w-5 h-5 text-cyan-400" />
-            <h2 className="text-lg font-bold text-slate-100">AI Model Registry & Unified Observability</h2>
+            <h2 className="text-lg font-bold text-slate-100">{t('models.title')}</h2>
             <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-              Goal 3 Architecture
+              {t('models.badge')}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Authoritative registry of multi-horizon quantitative forecasters, reproducible experiment lineage, and AI research capabilities.
+            {t('models.subtitle')}
           </p>
         </div>
 
         {/* Strict Invariant Callout */}
         <div className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-amber-950/40 border border-amber-800/60 text-amber-300 text-xs font-mono">
           <Lock className="w-4 h-4 text-amber-400 flex-shrink-0" />
-          <span>INVARIANT: Model outputs are ASSISTIVE_ONLY. Trade authority requires an explicit human-approved production execution authorization.</span>
+          <span>{t('models.invariant')}</span>
         </div>
       </div>
 
       {/* Observability & Telemetry HUD */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 font-mono">
         <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">Uptime</div>
+          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.uptime')}</div>
           <div className="text-base font-bold text-slate-200 mt-1 flex items-center space-x-1">
             <Clock className="w-3.5 h-3.5 text-cyan-400" />
             <span>{observabilityMetrics?.server_uptime_seconds ?? 0}s</span>
@@ -172,7 +174,7 @@ export const AIModelRegistryView: React.FC = () => {
         </div>
 
         <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">API Invocations</div>
+          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.api')}</div>
           <div className="text-base font-bold text-cyan-400 mt-1 flex items-center space-x-1">
             <Activity className="w-3.5 h-3.5" />
             <span>{observabilityMetrics?.total_api_requests ?? 0}</span>
@@ -180,29 +182,29 @@ export const AIModelRegistryView: React.FC = () => {
         </div>
 
         <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">Active Authorizations</div>
+          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.auths')}</div>
           <div className="text-base font-bold text-emerald-400 mt-1">
             {observabilityMetrics?.active_authorizations ?? 0}
           </div>
         </div>
 
         <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">Consumed Attempts</div>
+          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.attempts')}</div>
           <div className="text-base font-bold text-amber-400 mt-1">
             {observabilityMetrics?.consumed_attempts ?? 0}
           </div>
         </div>
 
         <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">State Reconciled</div>
+          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.reconciled')}</div>
           <div className="text-base font-bold text-emerald-400 mt-1 flex items-center space-x-1">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{observabilityMetrics?.reconciliation_balanced ? 'BALANCED' : 'DESYNC'}</span>
+            <span>{observabilityMetrics?.reconciliation_balanced ? t('models.hud.balanced') : t('models.hud.desync')}</span>
           </div>
         </div>
 
         <div className="bg-[#0e1626] border border-slate-800/80 rounded-lg p-3">
-          <div className="text-[10px] text-slate-400 uppercase">Production Gate</div>
+          <div className="text-[10px] text-slate-400 uppercase">{t('models.hud.gate')}</div>
           <div className="text-base font-bold text-rose-300 mt-1">
             {observabilityMetrics?.production_min_edge_bps ?? 22.0} bps
           </div>
@@ -214,13 +216,13 @@ export const AIModelRegistryView: React.FC = () => {
         <div className="space-y-1">
           <div className="flex items-center space-x-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span className="font-bold text-slate-200">基线封存：冻结架构与证据账本</span>
+            <span className="font-bold text-slate-200">{t('models.baseline.title')}</span>
             <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px]">
-              VERIFIED
+              {t('models.baseline.verified')}
             </span>
           </div>
           <p className="text-[11px] text-slate-400 font-sans">
-            Sealed via SHA-256 hashes of core governance contracts, package.json, bun.lock, and the non-negotiable 22.0 bps net-edge claim gate.
+            {t('models.baseline.desc')}
           </p>
           {baselineReport && (
             <div className="pt-1.5 text-[11px] text-emerald-400">
@@ -239,7 +241,7 @@ export const AIModelRegistryView: React.FC = () => {
           ) : (
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
           )}
-          <span>{verifyingBaseline ? 'Verifying Hashes...' : 'Verify Baseline Integrity'}</span>
+          <span>{verifyingBaseline ? t('models.baseline.verifying') : t('models.baseline.verify')}</span>
         </button>
       </div>
 
@@ -251,14 +253,14 @@ export const AIModelRegistryView: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <h3 className="font-extrabold text-sm text-slate-100">
-                  Foundation Model Benchmark Suite (Kronos vs Chronos-Bolt)
+                  {t('models.bench.title')}
                 </h3>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-800">
-                  Alpha Validated
+                  {t('models.bench.badge')}
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Purged Walk-Forward (100d Train → 30d Val → 50d OOS) over 180-day Binance K-lines accounting for mandatory 18.1 bps friction floor.
+                {t('models.bench.desc')}
               </p>
             </div>
           </div>
@@ -269,7 +271,7 @@ export const AIModelRegistryView: React.FC = () => {
             className="px-3.5 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-md shadow-cyan-600/30"
           >
             <RotateCcw className={`w-3.5 h-3.5 ${runningBenchmark ? 'animate-spin' : ''}`} />
-            <span>{runningBenchmark ? 'Re-Evaluating...' : 'Re-Run Benchmark Suite'}</span>
+            <span>{runningBenchmark ? t('models.bench.running') : t('models.bench.run')}</span>
           </button>
         </div>
 
@@ -278,15 +280,15 @@ export const AIModelRegistryView: React.FC = () => {
           <table className="w-full text-left font-mono text-xs">
             <thead>
               <tr className="border-b border-slate-800 text-slate-400 text-[11px] uppercase">
-                <th className="pb-2">Model Name</th>
-                <th className="pb-2">Horizon</th>
+                <th className="pb-2">{t('models.bench.col.model')}</th>
+                <th className="pb-2">{t('models.bench.col.horizon')}</th>
                 <th className="pb-2">RankIC</th>
                 <th className="pb-2">IC_IR</th>
-                <th className="pb-2">Dir Acc</th>
-                <th className="pb-2">Gross Edge</th>
-                <th className="pb-2">Friction</th>
-                <th className="pb-2">Net Edge (OOS)</th>
-                <th className="pb-2">Validation Gate (22.0 bps)</th>
+                <th className="pb-2">{t('models.bench.col.dirAcc')}</th>
+                <th className="pb-2">{t('models.bench.col.gross')}</th>
+                <th className="pb-2">{t('models.bench.col.friction')}</th>
+                <th className="pb-2">{t('models.bench.col.net')}</th>
+                <th className="pb-2">{t('models.bench.col.gate')}</th>
                 <th className="pb-2">ONNX SHA-256</th>
               </tr>
             </thead>
@@ -330,10 +332,10 @@ export const AIModelRegistryView: React.FC = () => {
 
         <div className="p-3 bg-slate-950/60 border border-slate-800/80 rounded-lg text-xs font-mono flex items-center justify-between text-slate-400">
           <div>
-            * Baseline Friction Floor: <strong>18.1 bps</strong> (10 bps taker fee + 5.1 bps slippage + 3.0 bps funding delta).
+            {t('models.bench.friction1')}<strong>18.1 bps</strong>{t('models.bench.friction2')}
           </div>
           <div>
-            Production Gate: <strong>&ge; 22.0 bps Net Edge</strong> | Research Paper: <code>docs/research/timeseries_benchmark_report.md</code>
+            {t('models.bench.gate1')}<strong>{t('models.bench.gate2')}</strong>{t('models.bench.gate3')}<code>docs/research/timeseries_benchmark_report.md</code>
           </div>
         </div>
       </div>
@@ -343,9 +345,9 @@ export const AIModelRegistryView: React.FC = () => {
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-extrabold uppercase tracking-wider text-slate-300 flex items-center space-x-2">
             <Layers className="w-4 h-4 text-cyan-400" />
-            <span>Registered Predictive Models ({models.length})</span>
+            <span>{t('models.catalog.title', { n: models.length })}</span>
           </h3>
-          <span className="text-xs text-slate-400 font-mono">Lineage Verified</span>
+          <span className="text-xs text-slate-400 font-mono">{t('models.catalog.lineage')}</span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -381,11 +383,11 @@ export const AIModelRegistryView: React.FC = () => {
 
                 <div className="mt-3 pt-3 border-t border-slate-800/80 space-y-1.5 font-mono text-xs">
                   <div className="flex justify-between text-slate-400">
-                    <span>Architecture:</span>
+                    <span>{t('models.catalog.arch')}</span>
                     <span className="text-slate-200 text-[11px]">{m.architecture.split('_')[0]}</span>
                   </div>
                   <div className="flex justify-between text-slate-400">
-                    <span>Horizon / Symbol:</span>
+                    <span>{t('models.catalog.horizon')}</span>
                     <span className="text-slate-200">{m.prediction_horizon} • {m.target_symbol}</span>
                   </div>
                   <div className="flex justify-between text-slate-400">
@@ -395,13 +397,13 @@ export const AIModelRegistryView: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex justify-between text-slate-400">
-                    <span>Directional Acc:</span>
+                    <span>{t('models.catalog.directional')}</span>
                     <span className="text-emerald-400 font-bold">
                       {m.metrics.directional_accuracy_pct}%
                     </span>
                   </div>
                   <div className="flex justify-between text-slate-400">
-                    <span>Net Edge (bps):</span>
+                    <span>{t('models.catalog.netEdge')}</span>
                     <span
                       className={`font-bold ${
                         m.metrics.simulated_net_edge_bps >= 22.0 ? 'text-emerald-400' : 'text-amber-400'
@@ -411,14 +413,14 @@ export const AIModelRegistryView: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex justify-between text-slate-400">
-                    <span>Inference Latency:</span>
+                    <span>{t('models.catalog.latency')}</span>
                     <span className="text-slate-300">{m.metrics.inference_latency_ms} ms</span>
                   </div>
                 </div>
               </div>
 
               <div className="mt-3 pt-2 text-[10px] text-slate-500 font-mono truncate">
-                Features: {m.features_used.join(', ')}
+                {t('models.catalog.features', { list: m.features_used.join(', ') })}
               </div>
             </div>
           ))}
@@ -432,14 +434,14 @@ export const AIModelRegistryView: React.FC = () => {
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <BarChart2 className="w-4 h-4 text-cyan-400" />
-              <h3 className="font-bold text-sm text-slate-100">Model Comparison Matrix</h3>
+              <h3 className="font-bold text-sm text-slate-100">{t('models.compare.title')}</h3>
             </div>
-            <span className="text-[10px] font-mono text-slate-400">Statistical Delta Test</span>
+            <span className="text-[10px] font-mono text-slate-400">{t('models.compare.badge')}</span>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] font-mono text-slate-400 block mb-1">Benchmark Model</label>
+              <label className="text-[11px] font-mono text-slate-400 block mb-1">{t('models.compare.benchmark')}</label>
               <select
                 value={benchmarkId}
                 onChange={e => setBenchmarkId(e.target.value)}
@@ -454,7 +456,7 @@ export const AIModelRegistryView: React.FC = () => {
             </div>
 
             <div>
-              <label className="text-[11px] font-mono text-slate-400 block mb-1">Challenger Model</label>
+              <label className="text-[11px] font-mono text-slate-400 block mb-1">{t('models.compare.challenger')}</label>
               <select
                 value={challengerId}
                 onChange={e => setChallengerId(e.target.value)}
@@ -475,13 +477,13 @@ export const AIModelRegistryView: React.FC = () => {
             className="w-full py-2 bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold rounded-lg text-xs font-mono transition-all flex items-center justify-center space-x-1.5"
           >
             {comparing ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
-            <span>{comparing ? 'Evaluating...' : 'Run Quantitative Head-to-Head'}</span>
+            <span>{comparing ? t('models.compare.evaluating') : t('models.compare.run')}</span>
           </button>
 
           {comparisonResult && (
             <div className="space-y-3 pt-2">
               <div className="flex items-center justify-between text-xs font-mono p-2.5 rounded-lg bg-slate-900 border border-slate-800">
-                <span className="text-slate-400">Evaluation Outcome:</span>
+                <span className="text-slate-400">{t('models.compare.outcome')}</span>
                 <span
                   className={`font-bold px-2 py-0.5 rounded ${
                     comparisonResult.overall_winner === 'CHALLENGER'
@@ -491,7 +493,7 @@ export const AIModelRegistryView: React.FC = () => {
                       : 'bg-slate-800 text-slate-300'
                   }`}
                 >
-                  WINNER: {comparisonResult.overall_winner}
+                  {t('models.compare.winner', { w: comparisonResult.overall_winner })}
                 </span>
               </div>
 
@@ -499,11 +501,11 @@ export const AIModelRegistryView: React.FC = () => {
                 <table className="w-full text-left font-mono text-xs">
                   <thead className="text-[10px] uppercase text-slate-400 border-b border-slate-800">
                     <tr>
-                      <th className="py-2">Metric</th>
-                      <th className="py-2 text-right">Benchmark</th>
-                      <th className="py-2 text-right">Challenger</th>
-                      <th className="py-2 text-right">Delta</th>
-                      <th className="py-2 text-right">Advantage</th>
+                      <th className="py-2">{t('models.compare.col.metric')}</th>
+                      <th className="py-2 text-right">{t('models.compare.col.benchmark')}</th>
+                      <th className="py-2 text-right">{t('models.compare.col.challenger')}</th>
+                      <th className="py-2 text-right">{t('models.compare.col.delta')}</th>
+                      <th className="py-2 text-right">{t('models.compare.col.advantage')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
@@ -550,9 +552,9 @@ export const AIModelRegistryView: React.FC = () => {
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
               <GitBranch className="w-4 h-4 text-cyan-400" />
-              <h3 className="font-bold text-sm text-slate-100">Reproducible Experiment Runs</h3>
+              <h3 className="font-bold text-sm text-slate-100">{t('models.exp.title')}</h3>
             </div>
-            <span className="text-[10px] font-mono text-slate-400">DatasetManifest Bound</span>
+            <span className="text-[10px] font-mono text-slate-400">{t('models.exp.badge')}</span>
           </div>
 
           <div className="space-y-3">
@@ -570,28 +572,28 @@ export const AIModelRegistryView: React.FC = () => {
                         : 'bg-rose-950 text-rose-300 border border-rose-800'
                     }`}
                   >
-                    OOS GATE: {exp.meets_oos_criteria ? 'PASS' : 'FAIL'}
+                    {t('models.exp.gate', { state: exp.meets_oos_criteria ? t('models.exp.pass') : t('models.exp.fail') })}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-2 text-[11px] text-slate-400">
                   <div>
-                    <span className="text-slate-500">Model:</span> {exp.model_id}
+                    <span className="text-slate-500">{t('models.exp.model')}</span> {exp.model_id}
                   </div>
                   <div>
-                    <span className="text-slate-500">Hypothesis:</span> {exp.hypothesis_ref}
+                    <span className="text-slate-500">{t('models.exp.hypothesis')}</span> {exp.hypothesis_ref}
                   </div>
                   <div className="col-span-2 truncate">
-                    <span className="text-slate-500">Dataset:</span> {exp.dataset_manifest_ref}
+                    <span className="text-slate-500">{t('models.exp.dataset')}</span> {exp.dataset_manifest_ref}
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[11px]">
                   <span className="text-slate-400">
-                    OOS Window: {exp.oos_window.start_utc.split('T')[0]} → {exp.oos_window.end_utc.split('T')[0]}
+                    {t('models.exp.oosWindow', { from: exp.oos_window.start_utc.split('T')[0], to: exp.oos_window.end_utc.split('T')[0] })}
                   </span>
                   <span className="text-amber-400 font-bold">
-                    Net Edge: {exp.metrics.simulated_net_edge_bps} bps (Floor 18.1 bps)
+                    {t('models.exp.netEdge', { bps: exp.metrics.simulated_net_edge_bps })}
                   </span>
                 </div>
 
@@ -613,19 +615,19 @@ export const AIModelRegistryView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <Activity className="w-5 h-5 text-cyan-400" />
               <h3 className="font-extrabold text-base text-slate-100">
-                策略生命周期
+                {t('models.lc.title')}
               </h3>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-800">
-                CIRCUIT BREAKER ACTIVE
+                {t('models.lc.badge')}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Monitors Alpha decay, data/feature drift (PSI/KS), records falsification root causes to avoid repeat failures, and queues new experiment recommendations.
+              {t('models.lc.desc')}
             </p>
           </div>
           <div className="flex items-center space-x-2 text-xs font-mono text-slate-400">
             <Lock className="w-3.5 h-3.5 text-amber-400" />
-            <span>Human Governance Boundary Enforced</span>
+            <span>{t('models.lc.boundary')}</span>
           </div>
         </div>
 
@@ -636,9 +638,9 @@ export const AIModelRegistryView: React.FC = () => {
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <span className="font-bold text-slate-200 flex items-center space-x-1.5">
                 <AlertOctagon className="w-4 h-4 text-amber-400" />
-                <span>Alpha Decay &amp; Auto-Revocation Monitor</span>
+                <span>{t('models.lc.decayTitle')}</span>
               </span>
-              <span className="text-[10px] text-slate-400">Threshold: 22.0 bps</span>
+              <span className="text-[10px] text-slate-400">{t('models.lc.threshold')}</span>
             </div>
 
             <div className="space-y-2.5">
@@ -662,14 +664,14 @@ export const AIModelRegistryView: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 pt-1">
-                    <div>Baseline: <span className="text-slate-200">{formatBps(d.baseline_net_edge_bps)}</span></div>
-                    <div>Realized: <span className={!isNum(d.current_realized_edge_bps) ? 'text-slate-400 font-bold' : d.current_realized_edge_bps >= 22 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>{formatBps(d.current_realized_edge_bps)}</span></div>
-                    <div>Sub-22 breaches: <span className="text-amber-400 font-bold">{d.consecutive_sub_threshold_observations ?? NO_DATA}/{d.max_tolerated_sub_threshold ?? NO_DATA}</span></div>
+                    <div>{t('models.lc.baseline')}<span className="text-slate-200">{formatBps(d.baseline_net_edge_bps)}</span></div>
+                    <div>{t('models.lc.realized')}<span className={!isNum(d.current_realized_edge_bps) ? 'text-slate-400 font-bold' : d.current_realized_edge_bps >= 22 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>{formatBps(d.current_realized_edge_bps)}</span></div>
+                    <div>{t('models.lc.breaches')}<span className="text-amber-400 font-bold">{d.consecutive_sub_threshold_observations ?? NO_DATA}/{d.max_tolerated_sub_threshold ?? NO_DATA}</span></div>
                   </div>
 
                   {isNum(d.consecutive_sub_threshold_observations) && isNum(d.max_tolerated_sub_threshold) && d.consecutive_sub_threshold_observations >= d.max_tolerated_sub_threshold && (
                     <div className="text-[10px] text-rose-400 pt-1">
-                      ⚠ Kill-switch engaged: Active production execution authorizations revoked automatically.
+                      {t('models.lc.killEngaged')}
                     </div>
                   )}
                 </div>
@@ -682,9 +684,9 @@ export const AIModelRegistryView: React.FC = () => {
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <span className="font-bold text-slate-200 flex items-center space-x-1.5">
                 <Activity className="w-4 h-4 text-cyan-400" />
-                <span>Feature Drift (KS &amp; Population Stability Index)</span>
+                <span>{t('models.lc.driftTitle')}</span>
               </span>
-              <span className="text-[10px] text-slate-400">PSI &gt; 0.25 Alert</span>
+              <span className="text-[10px] text-slate-400">{t('models.lc.psiAlert')}</span>
             </div>
 
             <div className="space-y-2.5">
@@ -706,9 +708,9 @@ export const AIModelRegistryView: React.FC = () => {
                   </div>
 
                   <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 pt-1">
-                    <div>KS Distance: <span className="text-slate-200">{dr.ks_statistic}</span></div>
-                    <div>PSI Index: <span className="text-cyan-400 font-bold">{dr.psi_index}</span></div>
-                    <div>Baseline Mean: <span className="text-slate-300">{dr.baseline_mean}</span></div>
+                    <div>{t('models.lc.ks')}<span className="text-slate-200">{dr.ks_statistic}</span></div>
+                    <div>{t('models.lc.psi')}<span className="text-cyan-400 font-bold">{dr.psi_index}</span></div>
+                    <div>{t('models.lc.baselineMean')}<span className="text-slate-300">{dr.baseline_mean}</span></div>
                   </div>
                 </div>
               ))}
@@ -723,9 +725,9 @@ export const AIModelRegistryView: React.FC = () => {
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <span className="font-bold text-slate-200 flex items-center space-x-1.5">
                 <Database className="w-4 h-4 text-rose-400" />
-                <span>Falsification Knowledge Base (Anti-Repetition)</span>
+                <span>{t('models.lc.kbTitle')}</span>
               </span>
-              <span className="text-[10px] text-slate-400">{lifecycleKnowledge.length} Lessons</span>
+              <span className="text-[10px] text-slate-400">{t('models.lc.lessons', { n: lifecycleKnowledge.length })}</span>
             </div>
 
             <div className="space-y-2.5 max-h-64 overflow-y-auto">
@@ -737,7 +739,7 @@ export const AIModelRegistryView: React.FC = () => {
                   </div>
                   <p className="text-[11px] text-slate-400 font-sans">{k.rejection_root_cause}</p>
                   <p className="text-[10px] text-amber-300/90 font-sans italic pt-1">
-                    Rule: {k.lessons_learned}
+                    {t('models.lc.rule', { rule: k.lessons_learned })}
                   </p>
                 </div>
               ))}
@@ -749,9 +751,9 @@ export const AIModelRegistryView: React.FC = () => {
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <span className="font-bold text-slate-200 flex items-center space-x-1.5">
                 <Sparkles className="w-4 h-4 text-cyan-400" />
-                <span>Experiment Proposals (Human Gate Required)</span>
+                <span>{t('models.lc.propTitle')}</span>
               </span>
-              <span className="text-[10px] text-slate-400">Governance Controlled</span>
+              <span className="text-[10px] text-slate-400">{t('models.lc.governed')}</span>
             </div>
 
             <div className="space-y-2.5 max-h-64 overflow-y-auto">
@@ -771,11 +773,11 @@ export const AIModelRegistryView: React.FC = () => {
                   </div>
 
                   <p className="text-[11px] text-slate-300 font-sans">{rec.proposed_variation}</p>
-                  <p className="text-[10px] text-emerald-400 font-mono">Impact: {rec.expected_improvement}</p>
+                  <p className="text-[10px] text-emerald-400 font-mono">{t('models.lc.impact', { impact: rec.expected_improvement })}</p>
 
                   <div className="flex items-center justify-between pt-1">
                     <span className="text-[10px] text-slate-500">
-                      {rec.approved_by ? `Approved by ${rec.approved_by}` : 'Pending Human Approval'}
+                      {rec.approved_by ? t('models.lc.approvedBy', { by: rec.approved_by }) : t('models.lc.pending')}
                     </span>
                     {rec.approval_status !== 'APPROVED' && (
                       <button
@@ -783,7 +785,7 @@ export const AIModelRegistryView: React.FC = () => {
                         className="px-2.5 py-1 rounded bg-cyan-700 hover:bg-cyan-600 text-slate-950 font-bold text-[10px] flex items-center space-x-1"
                       >
                         <Check className="w-3 h-3" />
-                        <span>Approve (Human Signoff)</span>
+                        <span>{t('models.lc.approve')}</span>
                       </button>
                     )}
                   </div>

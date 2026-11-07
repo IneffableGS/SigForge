@@ -31,8 +31,10 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { useI18n } from '../i18n';
 
 export const ComputeInfraView: React.FC = () => {
+  const { t } = useI18n();
   const [artifacts, setArtifacts] = useState<ModelArtifactManifest[]>([]);
   const [poolStatus, setPoolStatus] = useState<WorkerPoolStatus | null>(null);
   const [tasks, setTasks] = useState<WorkerTask[]>([]);
@@ -66,8 +68,8 @@ export const ComputeInfraView: React.FC = () => {
         setPoolStatus(p.status || null);
       }
       if (tasksRes.ok) {
-        const t = await tasksRes.json();
-        setTasks(t.tasks || []);
+        const tj = await tasksRes.json();
+        setTasks(tj.tasks || []);
       }
     } catch (err) {
       console.error('Failed to load compute infra data:', err);
@@ -151,14 +153,14 @@ export const ComputeInfraView: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="text-base font-extrabold text-slate-100 uppercase tracking-wide">
-                  AI 与算力基础设施
+                  {t('compute.title')}
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
-                  RESOURCE ISOLATION & ARTIFACT VAULT
+                  {t('compute.badge')}
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Versioned Weights • SHA-256 Storage • Unified Engine (Train/Infer/Eval) • Worker Priority Queue
+                {t('compute.subtitle')}
               </p>
             </div>
           </div>
@@ -169,60 +171,60 @@ export const ComputeInfraView: React.FC = () => {
             className="flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300 border border-slate-700 transition-all"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
-            <span>Refresh Infra</span>
+            <span>{t('compute.refresh')}</span>
           </button>
         </div>
 
         {/* Worker Pool HUD Metrics */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 pt-4 text-xs font-mono">
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase">Worker Pool</div>
+            <div className="text-[10px] text-slate-400 uppercase">{t('compute.pool.title')}</div>
             <div className="text-base font-black text-cyan-400 mt-0.5">
-              {poolStatus?.active_workers ?? '--'} / {poolStatus?.total_workers ?? '--'} Busy
+              {t('compute.pool.busy', { active: poolStatus?.active_workers ?? '--', total: poolStatus?.total_workers ?? '--' })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              {poolStatus?.idle_workers ?? '--'} idle slots
+              {t('compute.pool.idle', { n: poolStatus?.idle_workers ?? '--' })}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase">Resource Isolation</div>
+            <div className="text-[10px] text-slate-400 uppercase">{t('compute.pool.isolation')}</div>
             <div className="text-base font-black text-emerald-400 mt-0.5">
-              {poolStatus?.active_training_jobs ?? '--'} / {poolStatus?.max_training_concurrency ?? '--'} Max Train
+              {t('compute.pool.maxTrain', { active: poolStatus?.active_training_jobs ?? '--', max: poolStatus?.max_training_concurrency ?? '--' })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              Guarantees event loop headroom
+              {t('compute.pool.headroom')}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase">Inference Latency</div>
+            <div className="text-[10px] text-slate-400 uppercase">{t('compute.pool.latency')}</div>
             <div className="text-base font-black text-indigo-400 mt-0.5 flex items-center space-x-1">
               <Zap className="w-3.5 h-3.5" />
               <span>{poolStatus?.average_inference_latency_us ?? '--'} μs</span>
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              Sub-millisecond quant execution
+              {t('compute.pool.subMs')}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase">Memory Allocation</div>
+            <div className="text-[10px] text-slate-400 uppercase">{t('compute.pool.memory')}</div>
             <div className="text-base font-black text-amber-400 mt-0.5">
               {poolStatus?.memory_allocated_mb ?? '--'} MB
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              Virtual worker heap quota
+              {t('compute.pool.quota')}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase">Task Queue Depth</div>
+            <div className="text-[10px] text-slate-400 uppercase">{t('compute.pool.queue')}</div>
             <div className="text-base font-black text-slate-200 mt-0.5">
-              {poolStatus?.queued_tasks_count ?? '--'} Queued
+              {t('compute.pool.queued', { n: poolStatus?.queued_tasks_count ?? '--' })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              {poolStatus?.completed_tasks_count ?? '--'} completed
+              {t('compute.pool.completed', { n: poolStatus?.completed_tasks_count ?? '--' })}
             </div>
           </div>
         </div>
@@ -236,16 +238,16 @@ export const ComputeInfraView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <HardDrive className="w-4 h-4 text-cyan-400" />
               <h3 className="font-extrabold text-sm text-slate-100">
-                Model Weights &amp; Artifact Storage Vault
+                {t('compute.vault.title')}
               </h3>
             </div>
             <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-              SHA-256 Immutability
+              {t('compute.vault.badge')}
             </span>
           </div>
 
           <p className="text-xs text-slate-400">
-            Cryptographically sealed model weights and hyperparameter manifests. Byte-level alterations invalidate the artifact and abort inference fail-closed.
+            {t('compute.vault.desc')}
           </p>
 
           <div className="space-y-3">
@@ -268,27 +270,27 @@ export const ComputeInfraView: React.FC = () => {
 
                     <button
                       disabled
-                      title="校验接口未接线（后端无该路由）"
+                      title={t('compute.vault.verifyUnwired')}
                       className="px-2.5 py-1 rounded bg-slate-800 text-slate-500 border border-slate-700 text-[10px] flex items-center space-x-1 cursor-not-allowed"
                     >
                       <ShieldCheck className="w-3 h-3 text-slate-500" />
-                      <span>校验接口未接线（后端无该路由）</span>
+                      <span>{t('compute.vault.verifyUnwired')}</span>
                     </button>
                   </div>
 
                   <div className="text-[11px] text-slate-300">
-                    <span className="text-slate-500">Storage URI: </span>
+                    <span className="text-slate-500">{t('compute.vault.storage')}</span>
                     <span className="text-slate-300">{art.storage_path}</span>
-                    <span className="text-slate-500 ml-2">({art.weights_size_bytes} bytes)</span>
+                    <span className="text-slate-500 ml-2">{t('compute.vault.bytes', { n: art.weights_size_bytes })}</span>
                   </div>
 
                   <div className="p-2 bg-slate-900 rounded border border-slate-800 text-[10px] break-all">
-                    <span className="text-slate-400 font-bold">SHA-256 Digest: </span>
+                    <span className="text-slate-400 font-bold">{t('compute.vault.digest')}</span>
                     <span className="text-cyan-300">{art.weights_sha256}</span>
                   </div>
 
                   <div className="text-[10px] text-slate-400">
-                    Features ({art.feature_schema.length}): {art.feature_schema.join(', ')}
+                    {t('compute.vault.features', { n: art.feature_schema.length, list: art.feature_schema.join(', ') })}
                   </div>
                 </div>
               );
@@ -302,22 +304,22 @@ export const ComputeInfraView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <Cpu className="w-4 h-4 text-indigo-400" />
               <h3 className="font-extrabold text-sm text-slate-100">
-                Unified Lifecycle Engine &amp; Worker Dispatcher
+                {t('compute.engine.title')}
               </h3>
             </div>
             <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800">
-              Train • Infer • Eval
+              {t('compute.engine.badge')}
             </span>
           </div>
 
           <p className="text-xs text-slate-400">
-            Execute high-frequency inference, out-of-sample benchmark evaluation, or dispatch background training tasks with priority scheduling.
+            {t('compute.engine.desc')}
           </p>
 
           <form onSubmit={handleDispatchTask} className="p-3.5 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-3 font-mono">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Target Artifact</label>
+                <label className="text-[10px] text-slate-400 block mb-1">{t('compute.engine.artifact')}</label>
                 <select
                   value={selectedArtifactId}
                   onChange={e => setSelectedArtifactId(e.target.value)}
@@ -332,7 +334,7 @@ export const ComputeInfraView: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Operation Type</label>
+                <label className="text-[10px] text-slate-400 block mb-1">{t('compute.engine.operation')}</label>
                 <select
                   value={taskType}
                   onChange={e => {
@@ -344,23 +346,23 @@ export const ComputeInfraView: React.FC = () => {
                   }}
                   className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 text-xs"
                 >
-                  <option value="INFER">INFER (Synchronous Microsecond)</option>
-                  <option value="EVALUATE">EVALUATE (OOS 22.0 bps Gate)</option>
-                  <option value="TRAIN">TRAIN (Background Isolated Worker)</option>
+                  <option value="INFER">{t('compute.engine.optInfer')}</option>
+                  <option value="EVALUATE">{t('compute.engine.optEvaluate')}</option>
+                  <option value="TRAIN">{t('compute.engine.optTrain')}</option>
                 </select>
               </div>
             </div>
 
             <div>
-              <label className="text-[10px] text-slate-400 block mb-1">Queue Priority</label>
+              <label className="text-[10px] text-slate-400 block mb-1">{t('compute.engine.priority')}</label>
               <select
                 value={taskPriority}
                 onChange={e => setTaskPriority(e.target.value as any)}
                 className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 text-xs"
               >
-                <option value="CRITICAL_INFERENCE">CRITICAL_INFERENCE (Preemptive)</option>
-                <option value="HIGH_EVALUATION">HIGH_EVALUATION (Benchmarking)</option>
-                <option value="BACKGROUND_TRAINING">BACKGROUND_TRAINING (Isolated)</option>
+                <option value="CRITICAL_INFERENCE">{t('compute.engine.optCritical')}</option>
+                <option value="HIGH_EVALUATION">{t('compute.engine.optHigh')}</option>
+                <option value="BACKGROUND_TRAINING">{t('compute.engine.optBackground')}</option>
               </select>
             </div>
 
@@ -370,7 +372,7 @@ export const ComputeInfraView: React.FC = () => {
               className="w-full py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md shadow-indigo-600/20"
             >
               <Play className="w-3.5 h-3.5" />
-              <span>{executing ? 'Executing on Compute Engine...' : `Dispatch ${taskType} Job`}</span>
+              <span>{executing ? t('compute.engine.executing') : t('compute.engine.dispatch', { type: taskType })}</span>
             </button>
           </form>
 
@@ -378,22 +380,22 @@ export const ComputeInfraView: React.FC = () => {
           {lastResult && (
             <div className="p-3 bg-slate-950 border border-slate-800 rounded-lg text-xs font-mono space-y-2">
               <div className="flex items-center justify-between pb-1 border-b border-slate-800">
-                <span className="font-bold text-slate-200">Execution Result ({lastResult.type})</span>
-                <span className="text-[10px] text-emerald-400">COMPLETED</span>
+                <span className="font-bold text-slate-200">{t('compute.engine.result', { type: lastResult.type })}</span>
+                <span className="text-[10px] text-emerald-400">{t('compute.engine.completed')}</span>
               </div>
 
               {lastResult.type === 'INFER' && (
                 <div className="space-y-1.5 text-[11px]">
                   <div>
-                    <span className="text-slate-400">Latency: </span>
+                    <span className="text-slate-400">{t('compute.engine.latency')}</span>
                     <span className="text-cyan-400 font-bold">{lastResult.data.latency_microseconds} μs</span>
                   </div>
                   <div>
-                    <span className="text-slate-400">Predictions (bps): </span>
+                    <span className="text-slate-400">{t('compute.engine.predictions')}</span>
                     <span className="text-emerald-400 font-bold">{JSON.stringify(lastResult.data.predictions)}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400">Confidence Scores: </span>
+                    <span className="text-slate-400">{t('compute.engine.confidence')}</span>
                     <span className="text-indigo-400">{JSON.stringify(lastResult.data.confidence_scores)}</span>
                   </div>
                 </div>
@@ -406,17 +408,17 @@ export const ComputeInfraView: React.FC = () => {
                     <span className="text-cyan-400 font-bold">{lastResult.data.metrics.information_coefficient}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400">Net Edge: </span>
+                    <span className="text-slate-400">{t('compute.engine.netEdge')}</span>
                     <span className="text-emerald-400 font-bold">{lastResult.data.metrics.net_edge_bps} bps</span>
                   </div>
                   <div>
-                    <span className="text-slate-400">Annualized Sharpe: </span>
+                    <span className="text-slate-400">{t('compute.engine.sharpe')}</span>
                     <span className="text-slate-200 font-bold">{lastResult.data.metrics.annualized_sharpe}</span>
                   </div>
                   <div>
-                    <span className="text-slate-400">22.0 bps Gate: </span>
+                    <span className="text-slate-400">{t('compute.engine.gate')}</span>
                     <span className={`font-bold ${lastResult.data.metrics.meets_production_gate ? 'text-emerald-400' : 'text-rose-400'}`}>
-                      {lastResult.data.metrics.meets_production_gate ? 'PASSED' : 'REJECTED'}
+                      {lastResult.data.metrics.meets_production_gate ? t('compute.engine.passed') : t('compute.engine.rejected')}
                     </span>
                   </div>
                 </div>
@@ -424,7 +426,7 @@ export const ComputeInfraView: React.FC = () => {
 
               {lastResult.type === 'QUEUED_TASK' && (
                 <div className="text-[11px] text-slate-300">
-                  Task <span className="text-cyan-400 font-bold">{lastResult.data.task_id}</span> accepted into worker queue with status <span className="text-amber-400">{lastResult.data.status}</span>.
+                  {t('compute.engine.taskAccepted', { id: lastResult.data.task_id, status: lastResult.data.status })}
                 </div>
               )}
             </div>
@@ -432,29 +434,29 @@ export const ComputeInfraView: React.FC = () => {
 
           {/* Recent Worker Tasks */}
           <div className="space-y-2">
-            <div className="text-xs font-bold text-slate-300">Recent Worker Tasks ({tasks.length})</div>
+            <div className="text-xs font-bold text-slate-300">{t('compute.engine.recent', { n: tasks.length })}</div>
             <div className="max-h-48 overflow-y-auto space-y-1.5 text-[11px] font-mono">
               {tasks.length === 0 ? (
-                <div className="text-slate-500 py-2">No background worker tasks executed yet.</div>
+                <div className="text-slate-500 py-2">{t('compute.engine.noTasks')}</div>
               ) : (
-                tasks.slice(-4).reverse().map(t => (
-                  <div key={t.task_id} className="p-2 rounded bg-slate-950/70 border border-slate-800 flex items-center justify-between">
+                tasks.slice(-4).reverse().map(tk => (
+                  <div key={tk.task_id} className="p-2 rounded bg-slate-950/70 border border-slate-800 flex items-center justify-between">
                     <div>
-                      <span className="font-bold text-slate-200">{t.task_type}</span>
-                      <span className="text-[10px] text-slate-500 ml-1.5">[{t.priority}]</span>
+                      <span className="font-bold text-slate-200">{tk.task_type}</span>
+                      <span className="text-[10px] text-slate-500 ml-1.5">[{tk.priority}]</span>
                     </div>
                     <div className="flex items-center space-x-2">
-                      <span className="text-[10px] text-slate-400">{t.allocated_memory_mb} MB</span>
+                      <span className="text-[10px] text-slate-400">{tk.allocated_memory_mb} MB</span>
                       <span
                         className={`px-1.5 py-0.2 rounded text-[10px] font-bold ${
-                          t.status === 'COMPLETED'
+                          tk.status === 'COMPLETED'
                             ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                            : t.status === 'RUNNING'
+                            : tk.status === 'RUNNING'
                             ? 'bg-cyan-950 text-cyan-400 border border-cyan-800 animate-pulse'
                             : 'bg-amber-950 text-amber-400 border border-amber-800'
                         }`}
                       >
-                        {t.status}
+                        {tk.status}
                       </span>
                     </div>
                   </div>

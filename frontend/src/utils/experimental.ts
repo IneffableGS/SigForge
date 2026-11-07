@@ -1,6 +1,7 @@
 // Experimental trader and account event stream (HG-EXEC-INFRA-1105; owner 2026-11-05 "增加对应的前端页面").
 // Read-only view helpers over GET /api/experimental/*. Missing data stays missing ("--"); nothing is
 // derived that the backend does not carry.
+import { translate, type MessageKey } from '../i18n';
 
 export type Level = 'ok' | 'warn' | 'bad' | 'missing';
 
@@ -102,18 +103,20 @@ const ageMs = (iso: string | undefined | null, nowMs: number): number | null => 
 };
 
 export function accountHealth(account: ExperimentalAccount, nowMs: number): Health {
-  if (account.stop_file || account.status?.stopped) return { level: 'bad', label: '已停止（恢复需要你确认）' };
-  if (!account.status) return { level: 'missing', label: '无数据' };
+  if (account.stop_file || account.status?.stopped) return { level: 'bad', label: translate('experimental.health.stopped') };
+  if (!account.status) return { level: 'missing', label: translate('experimental.health.noData') };
   const age = ageMs(account.status.at, nowMs);
-  if (age === null || age > HOUR_MS) return { level: 'warn', label: '状态超过 1 小时未更新' };
-  return { level: 'ok', label: '运行中' };
+  if (age === null || age > HOUR_MS) return { level: 'warn', label: translate('experimental.health.stale') };
+  return { level: 'ok', label: translate('experimental.health.running') };
 }
 
 export function streamHealth(stream: StreamStatus | null, nowMs: number): Health {
-  if (!stream) return { level: 'missing', label: '未运行' };
+  if (!stream) return { level: 'missing', label: translate('experimental.health.notRunning') };
   const age = ageMs(stream.updated_at, nowMs);
-  if (age === null || age > HOUR_MS) return { level: 'bad', label: '已停止更新' };
-  return stream.connected ? { level: 'ok', label: '在线' } : { level: 'warn', label: '重连中' };
+  if (age === null || age > HOUR_MS) return { level: 'bad', label: translate('experimental.health.streamStale') };
+  return stream.connected
+    ? { level: 'ok', label: translate('experimental.health.online') }
+    : { level: 'warn', label: translate('experimental.health.reconnecting') };
 }
 
 /** USDT of further loss allowed before the cumulative stop flattens everything. */
@@ -190,17 +193,21 @@ export interface StrategiesView {
   routes: RouteSummary & { last: Record<string, unknown> | null };
 }
 
-const EXIT_STATE: Record<string, Health> = {
-  open: { level: 'ok', label: '挂单中' },
-  stop: { level: 'bad', label: '已止损' },
-  take: { level: 'ok', label: '已止盈' },
+const EXIT_STATE: Record<string, { level: Level; label: MessageKey }> = {
+  open: { level: 'ok', label: 'experimental.exit.open' },
+  stop: { level: 'bad', label: 'experimental.exit.stop' },
+  take: { level: 'ok', label: 'experimental.exit.take' },
 };
 
 export function exitState(state: string): Health {
-  return EXIT_STATE[state] ?? { level: 'warn', label: '已平仓（其他原因）' };
+  const known = EXIT_STATE[state];
+  return known
+    ? { level: known.level, label: translate(known.label) }
+    : { level: 'warn', label: translate('experimental.exit.other') };
 }
 
-export const exitModeLabel = (mode: string): string => (mode === 'exchange' ? '交易所条件单' : '监控执行');
+export const exitModeLabel = (mode: string): string =>
+  translate(mode === 'exchange' ? 'experimental.exit.modeExchange' : 'experimental.exit.modeMonitor');
 
 /** Percent move from the entry to a level (positive = up). */
 export function levelMovePct(entry: number | null | undefined, level: number | null | undefined): number | null {
@@ -209,17 +216,18 @@ export function levelMovePct(entry: number | null | undefined, level: number | n
 }
 
 export function routeHealth(r: RouteSummary | null | undefined): Health {
-  if (!r || !r.runs) return { level: 'missing', label: '无记录' };
+  if (!r || !r.runs) return { level: 'missing', label: translate('experimental.health.noRecord') };
   const share = r.failed_runs / r.runs;
-  const label = `近 24 小时监控失败 ${r.failed_runs} / ${r.runs} 次`;
+  const label = translate('experimental.health.routeFailures', { failed: r.failed_runs, runs: r.runs });
   if (share === 0) return { level: 'ok', label };
   return { level: share <= 0.1 ? 'warn' : 'bad', label };
 }
 
-const EVENT_STATUS: Record<string, string> = {
-  PENDING: '待入场', OPEN: '持有中', CLOSED: '已到期平仓', GONE: '被交易所平掉', MISSED: '错过', SKIPPED: '跳过',
-};
-export const eventStatusLabel = (s: string): string => EVENT_STATUS[s] ?? s;
+// Backend codes stay as-is; only codes with a catalog entry get a translated label.
+const EVENT_STATUS = ['PENDING', 'OPEN', 'CLOSED', 'GONE', 'MISSED', 'SKIPPED'];
+export const eventStatusLabel = (s: string): string =>
+  EVENT_STATUS.includes(s) ? translate(`experimental.eventStatus.${s}` as MessageKey) : s;
 
-const VERDICT: Record<string, string> = { PROMOTABLE: '可进级', OBSERVING: '观察中', DEMOTE: '应降级', STOPPED: '已停止' };
-export const verdictLabel = (v: string | undefined | null): string => (v ? VERDICT[v] ?? v : '--');
+const VERDICT = ['PROMOTABLE', 'OBSERVING', 'DEMOTE', 'STOPPED'];
+export const verdictLabel = (v: string | undefined | null): string =>
+  v ? (VERDICT.includes(v) ? translate(`experimental.verdict.${v}` as MessageKey) : v) : '--';

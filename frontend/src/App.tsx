@@ -24,6 +24,7 @@ import { ExperimentalTradingView } from './components/ExperimentalTradingView';
 import { AlertsView } from './components/AlertsView';
 import { ResearchScreeningView } from './components/ResearchScreeningView';
 import { formatUsdt, formatBps } from './utils/math';
+import { useI18n } from './i18n';
 import { useHashRoute } from './hooks/useHashRoute';
 import {
   DEFAULT_SUB,
@@ -53,6 +54,7 @@ import {
 
 const MainAppContent: React.FC = () => {
   const [route, setRoute] = useHashRoute();
+  const { t } = useI18n();
   const activeTab = route.tab;
   const tradingSubTab = (route.tab === 'trading' ? route.sub : DEFAULT_SUB.trading) as TradingSub;
   const researchSubTab = (route.tab === 'research' ? route.sub : DEFAULT_SUB.research) as ResearchSub;
@@ -137,11 +139,11 @@ const MainAppContent: React.FC = () => {
             {/* Sub-workbench Switcher */}
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
               {[
-                { id: 'cockpit', label: 'Trading Cockpit & Microstructure', icon: BarChart3 },
-                { id: 'scanner', label: 'Universe Gross Edge Scanner', icon: TrendingUp },
-                { id: 'council', label: 'Decision Quorum (4 Seats)', icon: Brain },
-                { id: 'execution', label: 'OMS & Execution Truth', icon: Sliders },
-                { id: 'experimental', label: '实验交易', icon: Activity },
+                { id: 'cockpit', label: t('app.trading.cockpit'), icon: BarChart3 },
+                { id: 'scanner', label: t('app.trading.scanner'), icon: TrendingUp },
+                { id: 'council', label: t('app.trading.council'), icon: Brain },
+                { id: 'execution', label: t('app.trading.execution'), icon: Sliders },
+                { id: 'experimental', label: t('app.trading.experimental'), icon: Activity },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = tradingSubTab === sub.id;
@@ -178,16 +180,16 @@ const MainAppContent: React.FC = () => {
                       <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                         <div className="flex items-center space-x-2">
                           <Brain className="w-4 h-4 text-cyan-400" />
-                          <h3 className="font-extrabold text-sm text-slate-100">Council Deliberation</h3>
+                          <h3 className="font-extrabold text-sm text-slate-100">{t('app.council.title')}</h3>
                         </div>
                         <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-                          决策委员会
+                          {t('app.council.badge')}
                         </span>
                       </div>
 
                       <div className="my-3.5 space-y-2.5">
                         <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">Consensus Stance:</span>
+                          <span className="text-xs font-mono text-slate-400">{t('app.council.consensusStance')}</span>
                           <span
                             className={`text-base font-black font-mono px-2 py-0.5 rounded ${
                               councilConsensus.overallStance === 'LONG'
@@ -202,28 +204,28 @@ const MainAppContent: React.FC = () => {
                         </div>
 
                         <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">Conviction Level:</span>
+                          <span className="text-xs font-mono text-slate-400">{t('app.council.conviction')}</span>
                           <span className="text-sm font-bold font-mono text-cyan-400">
                             {councilConsensus.convictionPct}%
                           </span>
                         </div>
 
                         <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">Market Regime:</span>
+                          <span className="text-xs font-mono text-slate-400">{t('app.council.regime')}</span>
                           <span className="text-xs font-mono uppercase font-bold text-slate-200">
                             {councilConsensus.regime.replace('_', ' ')}
                           </span>
                         </div>
 
                         <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">预测 12h 收益:</span>
+                          <span className="text-xs font-mono text-slate-400">{t('app.council.forecast12h')}</span>
                           <span className="text-xs font-mono font-bold text-emerald-400">
                             {formatBps(councilConsensus.horizonBpsExpected.h12)}
                           </span>
                         </div>
 
                         <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">Recommended Lev:</span>
+                          <span className="text-xs font-mono text-slate-400">{t('app.council.recommendedLev')}</span>
                           <span className="text-xs font-mono font-black text-indigo-400 bg-indigo-950/80 px-1.5 py-0.5 rounded border border-indigo-800/60">
                             {councilConsensus.recommendedLeverage || 37}x
                           </span>
@@ -241,7 +243,7 @@ const MainAppContent: React.FC = () => {
                         className="w-full py-2 rounded-lg bg-gradient-to-r from-cyan-950 via-slate-900 to-indigo-950 hover:border-cyan-500 text-xs font-bold text-cyan-300 border border-cyan-800/80 transition-all flex items-center justify-center space-x-1.5 shadow-sm shadow-cyan-950/40"
                       >
                         <Zap className={`w-3.5 h-3.5 text-cyan-400 ${isAnalyzing ? 'animate-bounce' : ''}`} />
-                        <span>{isAnalyzing ? '分析管线运行中...' : '运行分析管线并查看'}</span>
+                        <span>{isAnalyzing ? t('app.council.running') : t('app.council.run')}</span>
                       </button>
 
                       <div className="flex items-center space-x-2">
@@ -249,7 +251,7 @@ const MainAppContent: React.FC = () => {
                           onClick={() => setTradingSubTab('council')}
                           className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-all flex items-center justify-center space-x-1"
                         >
-                          <span>View All 4 Seats</span>
+                          <span>{t('app.council.viewAllSeats')}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
                         <button
@@ -259,9 +261,9 @@ const MainAppContent: React.FC = () => {
                               ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-rose-600/30'
                               : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-cyan-600/20'
                           }`}
-                          title={`根据 4 席位合议共识 (${targetDirection}) 生成严格对齐的 TradeIntent`}
+                          title={t('app.council.draftIntentTitle', { side: targetDirection })}
                         >
-                          <span>Draft {targetDirection} Intent</span>
+                          <span>{t('app.council.draftIntent', { side: targetDirection })}</span>
                         </button>
                       </div>
                     </div>
@@ -273,17 +275,17 @@ const MainAppContent: React.FC = () => {
                       <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                         <div className="flex items-center space-x-2">
                           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                          <h3 className="font-extrabold text-sm text-slate-100">OMS Active Positions</h3>
+                          <h3 className="font-extrabold text-sm text-slate-100">{t('app.positions.title')}</h3>
                         </div>
                         <span className="text-xs font-mono text-cyan-400 font-bold">
-                          {positions.length} / 3 Open
+                          {t('app.positions.openCount', { n: positions.length })}
                         </span>
                       </div>
 
                       <div className="my-3 space-y-2">
                         {positions.length === 0 ? (
                           <div className="py-8 text-center text-xs font-mono text-slate-400">
-                            Zero positions open. PortfolioEngine is flat.
+                            {t('app.positions.empty')}
                           </div>
                         ) : (
                           positions.map(pos => (
@@ -305,7 +307,7 @@ const MainAppContent: React.FC = () => {
                                   </span>
                                 </div>
                                 <div className="text-[11px] text-slate-400 mt-0.5">
-                                  Size: {formatUsdt(pos.sizeUsdt)} @ {formatUsdt(pos.entryPrice)}
+                                  {t('app.positions.size', { size: formatUsdt(pos.sizeUsdt), price: formatUsdt(pos.entryPrice) })}
                                 </div>
                               </div>
 
@@ -321,7 +323,7 @@ const MainAppContent: React.FC = () => {
                                   onClick={() => closePosition(pos.id)}
                                   className="text-[10px] text-slate-400 hover:text-rose-400 mt-0.5 underline block ml-auto"
                                 >
-                                  Close
+                                  {t('app.positions.close')}
                                 </button>
                               </div>
                             </div>
@@ -335,7 +337,7 @@ const MainAppContent: React.FC = () => {
                         onClick={() => setTradingSubTab('execution')}
                         className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-all flex items-center justify-center space-x-1"
                       >
-                        <span>打开执行台（OMS）</span>
+                        <span>{t('app.positions.openDesk')}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -368,12 +370,12 @@ const MainAppContent: React.FC = () => {
             {/* Sub-workbench Switcher */}
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
               {[
-                { id: 'evidence', label: 'Alpha 验证与证据', icon: BookOpen },
-                { id: 'lifecycle', label: '策略生命周期', icon: Layers },
-                { id: 'radar', label: 'Market Radar & Macro Flow', icon: Activity },
-                { id: 'attribution', label: 'Trade Attribution', icon: Layers },
-                { id: 'literature', label: '量化核心论文库', icon: BookOpen },
-                { id: 'screening', label: '研究筛选', icon: Layers },
+                { id: 'evidence', label: t('app.research.evidence'), icon: BookOpen },
+                { id: 'lifecycle', label: t('app.research.lifecycle'), icon: Layers },
+                { id: 'radar', label: t('app.research.radar'), icon: Activity },
+                { id: 'attribution', label: t('app.research.attribution'), icon: Layers },
+                { id: 'literature', label: t('app.research.literature'), icon: BookOpen },
+                { id: 'screening', label: t('app.research.screening'), icon: Layers },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = researchSubTab === sub.id;
@@ -422,10 +424,10 @@ const MainAppContent: React.FC = () => {
             {/* Sub-workbench Switcher */}
             <div className="flex items-center space-x-2 border-b border-slate-800 pb-2">
               {[
-                { id: 'simulation', label: 'Controlled Simulation & Intent Truth', icon: Sliders },
-                { id: 'audit', label: 'Cryptographic Audit Trail (SHA-256 Chain)', icon: Terminal },
-                { id: 'scorecard', label: 'Alpha Scorecard & Economic Ledger', icon: Award },
-                { id: 'alerts', label: '告警记录', icon: Bell },
+                { id: 'simulation', label: t('app.governance.simulation'), icon: Sliders },
+                { id: 'audit', label: t('app.governance.audit'), icon: Terminal },
+                { id: 'scorecard', label: t('app.governance.scorecard'), icon: Award },
+                { id: 'alerts', label: t('app.governance.alerts'), icon: Bell },
               ].map(sub => {
                 const Icon = sub.icon;
                 const isSubActive = governanceSubTab === sub.id;
@@ -465,12 +467,12 @@ const MainAppContent: React.FC = () => {
           <div className="flex items-center space-x-3">
             <span className="font-extrabold text-slate-300">SigForge Alpha OS</span>
             <span>•</span>
-            <span>Five Workbenches: Trading Cockpit | Research Lab | Models & Compute | Governance | Settings</span>
+            <span>{t('app.footer.workbenches')}</span>
             <span>•</span>
-            <span className="text-cyan-400">Deterministic Policy & Execution Truth</span>
+            <span className="text-cyan-400">{t('app.footer.tagline')}</span>
           </div>
           <div>
-            <span>Target: React SPA on Vite • TypeScript • Tailwind CSS</span>
+            <span>{t('app.footer.target')}</span>
           </div>
         </div>
       </footer>

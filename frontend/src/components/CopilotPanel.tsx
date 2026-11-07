@@ -13,12 +13,15 @@ import {
   type Turn,
 } from '../utils/copilotApi';
 import { confirmDisabled, finalAnswerText, toolStatusStyle } from '../utils/copilotView';
+import copilotMessages from '../i18n/messages/copilot';
+import { translate, useI18n } from '../i18n';
 
-export const COPILOT_FOOTER = 'Copilot 只读研究数据并起草待审假设；不能审批、晋级或下单。';
+/** Canonical (zh-CN) footer; the panel renders the active-language text. */
+export const COPILOT_FOOTER = copilotMessages.zh.footer;
 
 function describeError(status: number, detail: string): string {
-  if (status === 503 && detail === 'LLM_NOT_CONFIGURED') return '未配置 LLM（LLM_NOT_CONFIGURED）';
-  if (status === 0) return `无法连接后端：${detail}`;
+  if (status === 503 && detail === 'LLM_NOT_CONFIGURED') return translate('copilot.llmNotConfigured');
+  if (status === 0) return translate('copilot.cannotConnect', { detail });
   return `${status} ${detail}`;
 }
 
@@ -28,14 +31,18 @@ function secondsLeft(expiresAt: string, nowMs: number): number {
   return Math.max(0, Math.ceil((t - nowMs) / 1000));
 }
 
-const RawText: React.FC<{ content: string }> = ({ content }) => (
-  <details className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300">
-    <summary className="cursor-pointer text-cyan-400">assistant（原始文本，默认折叠）</summary>
-    <pre className="whitespace-pre-wrap font-sans mt-2">{content}</pre>
-  </details>
-);
+const RawText: React.FC<{ content: string }> = ({ content }) => {
+  const { t } = useI18n();
+  return (
+    <details className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300">
+      <summary className="cursor-pointer text-cyan-400">{t('copilot.rawText')}</summary>
+      <pre className="whitespace-pre-wrap font-sans mt-2">{content}</pre>
+    </details>
+  );
+};
 
 const TurnView: React.FC<{ turn: Turn }> = ({ turn }) => {
+  const { t } = useI18n();
   if (turn.role === 'assistant') {
     // Only a final turn's parsed answer is shown; React renders it as plain text.
     const answer = turn.status === 'final' ? finalAnswerText(turn.content) : null;
@@ -55,14 +62,14 @@ const TurnView: React.FC<{ turn: Turn }> = ({ turn }) => {
     return (
       <div className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300 space-y-1">
         <div className="flex items-center gap-2">
-          <span className="font-bold text-cyan-400">tool: {turn.tool ?? '?'}</span>
-          <span className={`px-1.5 py-0.5 rounded border text-[10px] ${style}`}>{turn.status ?? 'unknown'}</span>
+          <span className="font-bold text-cyan-400">{t('copilot.tool', { name: turn.tool ?? '?' })}</span>
+          <span className={`px-1.5 py-0.5 rounded border text-[10px] ${style}`}>{turn.status ?? t('copilot.unknownStatus')}</span>
         </div>
         <pre className="whitespace-pre-wrap font-mono text-[11px] text-slate-400">{turn.content}</pre>
       </div>
     );
   }
-  const label = turn.role === 'user' ? 'you' : 'note';
+  const label = turn.role === 'user' ? t('copilot.you') : t('copilot.note');
   return (
     <div className="rounded border border-slate-800 bg-slate-900/60 p-2 text-xs text-slate-200">
       <span className="text-slate-500 mr-2">{label}</span>
@@ -72,6 +79,7 @@ const TurnView: React.FC<{ turn: Turn }> = ({ turn }) => {
 };
 
 export const CopilotPanel: React.FC = () => {
+  const { t } = useI18n();
   const [skills, setSkills] = useState<CopilotSkill[]>([]);
   const [skill, setSkill] = useState<string>('');
   const [message, setMessage] = useState('');
@@ -147,7 +155,7 @@ export const CopilotPanel: React.FC = () => {
     <div className="bg-[#0f172a] border border-cyan-900/60 rounded-xl p-5 shadow-2xl space-y-4" data-testid="copilot-panel">
       <div className="flex items-center gap-2 pb-3 border-b border-slate-800">
         <Sparkles className="w-5 h-5 text-cyan-400" />
-        <h3 className="font-bold text-sm text-slate-100">Research Copilot</h3>
+        <h3 className="font-bold text-sm text-slate-100">{t('copilot.title')}</h3>
         {session && (
           <span className="ml-auto text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">
             {session.status}
@@ -158,7 +166,7 @@ export const CopilotPanel: React.FC = () => {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
         <div>
           <label className="text-[11px] text-slate-400 block mb-1" htmlFor="copilot-skill">
-            Skill
+            {t('copilot.skill')}
           </label>
           <select
             id="copilot-skill"
@@ -166,7 +174,7 @@ export const CopilotPanel: React.FC = () => {
             onChange={e => setSkill(e.target.value)}
             className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200"
           >
-            <option value="">（无 skill）</option>
+            <option value="">{t('copilot.noSkill')}</option>
             {skills.map(s => (
               <option key={s.name} value={s.name} title={s.description}>
                 {s.name}
@@ -176,7 +184,7 @@ export const CopilotPanel: React.FC = () => {
         </div>
         <div className="sm:col-span-2">
           <label className="text-[11px] text-slate-400 block mb-1" htmlFor="copilot-message">
-            Message
+            {t('copilot.message')}
           </label>
           <input
             id="copilot-message"
@@ -188,7 +196,7 @@ export const CopilotPanel: React.FC = () => {
               if (e.key === 'Enter') void handleStart();
             }}
             className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200 placeholder:text-slate-600"
-            placeholder="例如：列出现有假设并建议下一步研究"
+            placeholder={t('copilot.placeholder')}
           />
         </div>
       </div>
@@ -199,7 +207,7 @@ export const CopilotPanel: React.FC = () => {
         className="w-full py-2 bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 text-slate-950 font-bold rounded-lg text-xs font-mono flex items-center justify-center gap-2"
       >
         {busy ? <RotateCcw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-        <span>{busy ? '处理中…' : '开始新会话'}</span>
+        <span>{busy ? t('copilot.busy') : t('copilot.start')}</span>
       </button>
 
       {error && (
@@ -210,29 +218,29 @@ export const CopilotPanel: React.FC = () => {
 
       {session && (
         <div className="space-y-2">
-          {session.turns.map((t, i) => (
-            <TurnView key={`${t.at}-${i}`} turn={t} />
+          {session.turns.map((turn, i) => (
+            <TurnView key={`${turn.at}-${i}`} turn={turn} />
           ))}
           {session.failure && (
-            <div className="text-xs font-mono text-rose-300">失败：{session.failure}</div>
+            <div className="text-xs font-mono text-rose-300">{t('copilot.failure', { reason: session.failure })}</div>
           )}
         </div>
       )}
 
       {pending && session?.status === 'awaiting_confirmation' && (
         <div className="rounded-lg border border-amber-800 bg-amber-950/30 p-3 space-y-2 text-xs font-mono" data-testid="copilot-confirm">
-          <div className="text-amber-300 font-bold">待确认：{pending.tool}</div>
+          <div className="text-amber-300 font-bold">{t('copilot.pending', { tool: pending.tool })}</div>
           <div className="text-slate-200 whitespace-pre-wrap font-sans">{pending.description}</div>
           <div className="text-slate-400">
-            {remaining > 0 ? `剩余 ${remaining} 秒` : '已过期，请重新发起'}
+            {remaining > 0 ? t('copilot.remaining', { n: remaining }) : t('copilot.expired')}
           </div>
           <input
             type="text"
             maxLength={64}
             value={operator}
             onChange={e => setOperator(e.target.value)}
-            placeholder="操作员姓名（必填）"
-            aria-label="operator"
+            placeholder={t('copilot.operatorPlaceholder')}
+            aria-label={t('copilot.operatorLabel')}
             className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200"
           />
           <div className="flex gap-2">
@@ -241,20 +249,20 @@ export const CopilotPanel: React.FC = () => {
               disabled={confirmLocked}
               className="flex-1 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-slate-950 font-bold"
             >
-              Approve
+              {t('copilot.approve')}
             </button>
             <button
               onClick={() => void handleConfirm(false)}
               disabled={confirmLocked}
               className="flex-1 py-1.5 rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-100 font-bold"
             >
-              Reject
+              {t('copilot.reject')}
             </button>
           </div>
         </div>
       )}
 
-      <p className="text-[11px] text-slate-500 border-t border-slate-800 pt-3">{COPILOT_FOOTER}</p>
+      <p className="text-[11px] text-slate-500 border-t border-slate-800 pt-3">{t('copilot.footer')}</p>
     </div>
   );
 };

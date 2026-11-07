@@ -11,6 +11,7 @@ import {
   type LiteraturePaper,
   type LiteratureSummary,
 } from '../utils/literature';
+import { useI18n, type MessageKey } from '../i18n';
 
 // 量化交易核心论文库 (CHG-2026-11-014). Read-only: GET /api/research/literature(/{paper_id}).
 // Literature is a prior, never evidence. Unverified content is labelled; missing values show "--".
@@ -21,13 +22,12 @@ const TONE_CLASS: Record<string, string> = {
   neutral: 'bg-slate-900 text-slate-400 border-slate-700',
 };
 
-const APPLICABILITY_LABEL: Record<string, string> = {
-  direct: '直接适用于加密',
-  analog: '类比迁移',
-  'method-only': '方法论',
-};
+const APPLICABILITY = ['direct', 'analog', 'method-only'] as const;
+const applicabilityKey = (level: string): MessageKey | null =>
+  (APPLICABILITY as readonly string[]).includes(level) ? (`literature.applicability.${level}` as MessageKey) : null;
 
 export const LiteratureLibraryView: React.FC = () => {
+  const { t } = useI18n();
   const [papers, setPapers] = useState<LiteraturePaper[]>([]);
   const [summary, setSummary] = useState<LiteratureSummary | null>(null);
   const [disclaimer, setDisclaimer] = useState<string>('');
@@ -66,15 +66,15 @@ export const LiteratureLibraryView: React.FC = () => {
     <div className="space-y-4">
       <div className="flex items-start space-x-2 rounded-lg border border-amber-800 bg-amber-950/30 p-3 text-xs text-amber-200">
         <ShieldAlert className="mt-0.5 h-4 w-4 flex-none" />
-        <span>文献是先验，不是证据，不能替代 SigForge 的检验。{disclaimer ? ` ${disclaimer}` : ''}</span>
+        <span>{t('literature.priorNotEvidence')}{disclaimer ? ` ${disclaimer}` : ''}</span>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         {[
-          ['论文', summary?.papers],
-          ['元数据已核实', summary?.metadata_verified],
-          ['结论已核实', summary?.claims_verified],
-          ['已关联 SigForge', summary?.linked_to_sigforge],
+          [t('literature.stat.papers'), summary?.papers],
+          [t('literature.stat.metadataVerified'), summary?.metadata_verified],
+          [t('literature.stat.claimsVerified'), summary?.claims_verified],
+          [t('literature.stat.linked'), summary?.linked_to_sigforge],
         ].map(([label, value]) => (
           <div key={String(label)} className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
             <div className="text-[11px] text-slate-500">{label}</div>
@@ -91,25 +91,25 @@ export const LiteratureLibraryView: React.FC = () => {
           <input
             value={filter.query}
             onChange={(e) => setFilter({ ...filter, query: e.target.value })}
-            placeholder="标题 / 作者 / 期刊"
+            placeholder={t('literature.searchPlaceholder')}
             className="bg-transparent px-2 py-1 text-slate-200 outline-none"
           />
         </div>
         <select value={filter.topic} onChange={(e) => setFilter({ ...filter, topic: e.target.value })}
                 className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200">
-          <option value="all">全部主题</option>
-          {topics.map((t) => <option key={t} value={t}>{t} ({summary?.by_topic[t]})</option>)}
+          <option value="all">{t('literature.allTopics')}</option>
+          {topics.map((tp) => <option key={tp} value={tp}>{tp} ({summary?.by_topic[tp]})</option>)}
         </select>
         <select value={filter.applicability} onChange={(e) => setFilter({ ...filter, applicability: e.target.value })}
                 className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200">
-          <option value="all">全部适用性</option>
-          {Object.entries(APPLICABILITY_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          <option value="all">{t('literature.allApplicability')}</option>
+          {APPLICABILITY.map((k) => <option key={k} value={k}>{t(`literature.applicability.${k}`)}</option>)}
         </select>
         <select value={filter.linked} onChange={(e) => setFilter({ ...filter, linked: e.target.value as LiteratureFilter['linked'] })}
                 className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-200">
-          <option value="all">全部</option>
-          <option value="linked">已关联 SigForge</option>
-          <option value="unlinked">未关联</option>
+          <option value="all">{t('literature.all')}</option>
+          <option value="linked">{t('literature.linked')}</option>
+          <option value="unlinked">{t('literature.unlinked')}</option>
         </select>
         <span className="text-slate-500">{shown.length} / {papers.length}</span>
       </div>
@@ -127,11 +127,11 @@ export const LiteratureLibraryView: React.FC = () => {
               <div className="text-sm font-semibold text-slate-100">{p.title}</div>
               <div className="mt-0.5 text-[11px] text-slate-400">{formatCitation(p)}</div>
               <div className="mt-2 flex flex-wrap gap-1 text-[10px]">
-                {p.topics.map((t) => <span key={t} className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-400">{t}</span>)}
+                {p.topics.map((tp) => <span key={tp} className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-400">{tp}</span>)}
                 <span className="rounded border border-indigo-800 px-1.5 py-0.5 text-indigo-300">
-                  {APPLICABILITY_LABEL[p.crypto_applicability.level] ?? '--'}
+                  {(() => { const k = applicabilityKey(p.crypto_applicability.level); return k ? t(k) : '--'; })()}
                 </span>
-                {!p.claims_verified && <span className="rounded border border-amber-800 px-1.5 py-0.5 text-amber-300">结论未核实</span>}
+                {!p.claims_verified && <span className="rounded border border-amber-800 px-1.5 py-0.5 text-amber-300">{t('literature.claimsUnverified')}</span>}
                 <span className={`rounded border px-1.5 py-0.5 ${TONE_CLASS[resultTone(p.sigforge_result)]}`}>{p.sigforge_result}</span>
               </div>
             </button>
@@ -152,15 +152,15 @@ export const LiteratureLibraryView: React.FC = () => {
                   {selected.doi ?? selected.url} <ExternalLink className="ml-1 h-3 w-3" />
                 </a>
               )}
-              <div><span className="text-slate-500">主题：</span>{selected.topic_summary ?? '--'}</div>
-              <div><span className="text-slate-500">适用性：</span>{selected.crypto_applicability.reason || '--'}</div>
+              <div><span className="text-slate-500">{t('literature.topic')}</span>{selected.topic_summary ?? '--'}</div>
+              <div><span className="text-slate-500">{t('literature.applicabilityLabel')}</span>{selected.crypto_applicability.reason || '--'}</div>
               <div>
-                <span className="text-slate-500">文中效应：</span>
+                <span className="text-slate-500">{t('literature.reportedEffect')}</span>
                 {selected.reported_effect ?? '--'}
-                {!selected.claims_verified && <span className="ml-1 text-amber-300">（未核实）</span>}
+                {!selected.claims_verified && <span className="ml-1 text-amber-300">{t('literature.unverified')}</span>}
               </div>
               <div>
-                <div className="text-slate-500">SigForge 关联：</div>
+                <div className="text-slate-500">{t('literature.refs')}</div>
                 {selected.sigforge_refs.length === 0 ? '--' : (
                   <ul className="mt-1 space-y-0.5 font-mono text-[11px]">
                     {selected.sigforge_refs.map((r) => {
@@ -169,17 +169,17 @@ export const LiteratureLibraryView: React.FC = () => {
                     })}
                   </ul>
                 )}
-                <div className="mt-1">结果：{selected.sigforge_result}</div>
+                <div className="mt-1">{t('literature.result', { result: selected.sigforge_result })}</div>
               </div>
               <div>
-                <div className="text-slate-500">笔记：</div>
+                <div className="text-slate-500">{t('literature.notes')}</div>
                 {selected.note_text ? (
                   <pre className="mt-1 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-slate-950 p-2 font-sans text-[11px] text-slate-300">{selected.note_text}</pre>
                 ) : '--'}
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-dashed border-slate-800 p-4 text-xs text-slate-500">选择一篇文献查看详情</div>
+            <div className="rounded-lg border border-dashed border-slate-800 p-4 text-xs text-slate-500">{t('literature.selectHint')}</div>
           )}
         </div>
       </div>

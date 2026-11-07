@@ -33,8 +33,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { useI18n } from '../i18n';
 
 export const StrategyLifecycleView: React.FC = () => {
+  const { t } = useI18n();
   const [decayTrackers, setDecayTrackers] = useState<AlphaDecayTracker[]>([]);
   const [driftMetrics, setDriftMetrics] = useState<DriftMonitorMetrics[]>([]);
   const [knowledgeBase, setKnowledgeBase] = useState<FalsificationKnowledgeEntry[]>([]);
@@ -114,20 +116,26 @@ export const StrategyLifecycleView: React.FC = () => {
         if (data.circuit_breaker_triggered) {
           setFeedbackMsg({
             type: 'error',
-            text: `⚠️ CIRCUIT BREAKER ACTIVATED: Strategy ${selectedHypothesisForDecay} consecutively breached 22.0 bps gate! All live authorizations automatically REVOKED.`,
+            text: t('lifecycle.fb.breaker', { id: selectedHypothesisForDecay }),
           });
         } else {
           setFeedbackMsg({
             type: 'info',
-            text: `Observation recorded for ${selectedHypothesisForDecay}: Realized Net Edge = ${data.tracker.current_realized_edge_bps} bps (Status: ${data.tracker.decay_status}, Consecutive Sub-Threshold = ${data.tracker.consecutive_sub_threshold_observations}/${data.tracker.max_tolerated_sub_threshold})`,
+            text: t('lifecycle.fb.recorded', {
+              id: selectedHypothesisForDecay,
+              edge: data.tracker.current_realized_edge_bps,
+              status: data.tracker.decay_status,
+              n: data.tracker.consecutive_sub_threshold_observations,
+              max: data.tracker.max_tolerated_sub_threshold,
+            }),
           });
         }
         await fetchLifecycleData();
       } else {
-        setFeedbackMsg({ type: 'error', text: data.error || 'Failed to record decay observation' });
+        setFeedbackMsg({ type: 'error', text: data.error || t('lifecycle.fb.recordFailed') });
       }
     } catch (err: unknown) {
-      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : 'Network error' });
+      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : t('lifecycle.fb.network') });
     } finally {
       setRecordingDecay(false);
     }
@@ -143,7 +151,7 @@ export const StrategyLifecycleView: React.FC = () => {
       if (entry.factor_name.toLowerCase() === testFactorName.toLowerCase()) {
         if (entry.failure_category === 'COST_FLOOR_EROSION' && testHoldingHours <= 4) {
           isForbidden = true;
-          forbidReason = `Rejected by Knowledge Entry [${entry.failure_id}]: ${entry.rejection_root_cause} (Forbidden parameters: holding_period <= 4h)`;
+          forbidReason = t('lifecycle.fb.rejectedBy', { id: entry.failure_id, cause: entry.rejection_root_cause });
           break;
         }
       }
@@ -154,7 +162,7 @@ export const StrategyLifecycleView: React.FC = () => {
       forbidden: isForbidden,
       reason: isForbidden
         ? forbidReason
-        : 'Permitted: Parameter space does not violate registered falsification boundaries.',
+        : t('lifecycle.fb.permitted'),
     });
   };
 
@@ -173,14 +181,14 @@ export const StrategyLifecycleView: React.FC = () => {
       if (res.ok) {
         setFeedbackMsg({
           type: 'success',
-          text: `✅ Recommendation [${recId}] signed off by Human Governor. Formal research branch authorized.`,
+          text: t('lifecycle.fb.approved', { id: recId }),
         });
         await fetchLifecycleData();
       } else {
-        setFeedbackMsg({ type: 'error', text: data.error || 'Approval failed' });
+        setFeedbackMsg({ type: 'error', text: data.error || t('lifecycle.fb.approveFailed') });
       }
     } catch (err: unknown) {
-      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : 'Approval network error' });
+      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : t('lifecycle.fb.approveNetwork') });
     } finally {
       setApprovingId(null);
     }
@@ -198,14 +206,14 @@ export const StrategyLifecycleView: React.FC = () => {
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="text-base font-extrabold text-slate-100 uppercase tracking-wide">
-                  策略生命周期
+                  {t('lifecycle.title')}
                 </h2>
                 <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-950 text-indigo-400 border border-indigo-800">
-                  STRATEGY GOVERNANCE
+                  {t('lifecycle.badge')}
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Alpha Decay Circuit-Breaker • KS & PSI Drift Detection • Falsification Memory • HITL Recommendation Boundary
+                {t('lifecycle.subtitle')}
               </p>
             </div>
           </div>
@@ -216,50 +224,52 @@ export const StrategyLifecycleView: React.FC = () => {
             className="flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300 border border-slate-700 transition-all"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
-            <span>Refresh State</span>
+            <span>{t('lifecycle.refresh')}</span>
           </button>
         </div>
 
         {/* 4 Key Pillars HUD */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 text-xs">
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">Monitored Strategies</div>
+            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('lifecycle.hud.monitored')}</div>
             <div className="text-lg font-black font-mono text-cyan-400 mt-0.5">
-              {decayTrackers.length} Active
+              {t('lifecycle.hud.active', { n: decayTrackers.length })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              {decayTrackers.filter(t => t.decay_status === 'HEALTHY').length} Healthy •{' '}
-              {decayTrackers.filter(t => t.decay_status === 'KILLED' || t.decay_status === 'REVOCATION_TRIGGERED').length} Killed
+              {t('lifecycle.hud.healthyKilled', {
+                healthy: decayTrackers.filter(trk => trk.decay_status === 'HEALTHY').length,
+                killed: decayTrackers.filter(trk => trk.decay_status === 'KILLED' || trk.decay_status === 'REVOCATION_TRIGGERED').length,
+              })}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">Drift Monitors</div>
+            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('lifecycle.hud.drift')}</div>
             <div className="text-lg font-black font-mono text-amber-400 mt-0.5">
-              {driftMetrics.length} Features
+              {t('lifecycle.hud.features', { n: driftMetrics.length })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              {driftMetrics.filter(m => m.drift_status === 'SEVERE_DRIFT').length} Severe Drift Alerts
+              {t('lifecycle.hud.severe', { n: driftMetrics.filter(m => m.drift_status === 'SEVERE_DRIFT').length })}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">Falsification Memory</div>
+            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('lifecycle.hud.memory')}</div>
             <div className="text-lg font-black font-mono text-rose-400 mt-0.5">
-              {knowledgeBase.length} Entries
+              {t('lifecycle.hud.entries', { n: knowledgeBase.length })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              Anti-repetition parameter shields active
+              {t('lifecycle.hud.shields')}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">AI Recommendations</div>
+            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('lifecycle.hud.recs')}</div>
             <div className="text-lg font-black font-mono text-indigo-400 mt-0.5">
-              {recommendations.length} In Queue
+              {t('lifecycle.hud.inQueue', { n: recommendations.length })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              {recommendations.filter(r => r.approval_status === 'PENDING_HUMAN_APPROVAL').length} Pending Human Signoff
+              {t('lifecycle.hud.pending', { n: recommendations.filter(r => r.approval_status === 'PENDING_HUMAN_APPROVAL').length })}
             </div>
           </div>
         </div>
@@ -277,6 +287,8 @@ export const StrategyLifecycleView: React.FC = () => {
             <span>{feedbackMsg.text}</span>
             <button
               onClick={() => setFeedbackMsg(null)}
+              title={t('lifecycle.fb.dismiss')}
+              aria-label={t('lifecycle.fb.dismiss')}
               className="text-slate-400 hover:text-slate-200 ml-3"
             >
               ✕
@@ -294,26 +306,26 @@ export const StrategyLifecycleView: React.FC = () => {
               <div className="flex items-center space-x-2">
                 <AlertOctagon className="w-4 h-4 text-rose-400" />
                 <h3 className="font-extrabold text-sm text-slate-100">
-                  Alpha Decay & Circuit-Breaker Revocation
+                  {t('lifecycle.decay.title')}
                 </h3>
               </div>
               <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800">
-                Gate: &ge; 22.0 bps
+                {t('lifecycle.decay.gate')}
               </span>
             </div>
 
             <p className="text-xs text-slate-400 mt-2">
-              Continuous monitoring of out-of-sample and production net margin. If net edge remains consecutively below the 22.0 bps hurdle for &ge; 3 evaluations, an automated kill-switch immediately revokes all active execution authorizations.
+              {t('lifecycle.decay.desc')}
             </p>
 
             <div className="space-y-3 mt-4">
-              {decayTrackers.map(t => {
-                const isKilled = t.decay_status === 'KILLED' || t.decay_status === 'REVOCATION_TRIGGERED';
-                const isDecaying = t.decay_status === 'DECAYING';
+              {decayTrackers.map(trk => {
+                const isKilled = trk.decay_status === 'KILLED' || trk.decay_status === 'REVOCATION_TRIGGERED';
+                const isDecaying = trk.decay_status === 'DECAYING';
 
                 return (
                   <div
-                    key={t.hypothesis_id ?? t.tracker_id}
+                    key={trk.hypothesis_id ?? trk.tracker_id}
                     className={`p-3.5 rounded-lg border text-xs font-mono transition-all ${
                       isKilled
                         ? 'bg-rose-950/20 border-rose-800/80 text-rose-200'
@@ -325,11 +337,11 @@ export const StrategyLifecycleView: React.FC = () => {
                     <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
                       <div className="flex items-center space-x-2">
                         <span className="font-bold text-slate-100 text-sm">
-                          {t.strategy_identity ?? t.tracker_id}
+                          {trk.strategy_identity ?? trk.tracker_id}
                         </span>
-                        <span className="text-[11px] text-slate-400">({t.hypothesis_id ?? NO_DATA})</span>
+                        <span className="text-[11px] text-slate-400">({trk.hypothesis_id ?? NO_DATA})</span>
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-400">
-                          {t.symbol}
+                          {trk.symbol}
                         </span>
                       </div>
                       <span
@@ -338,42 +350,42 @@ export const StrategyLifecycleView: React.FC = () => {
                             ? 'bg-rose-950 text-rose-400 border-rose-700 animate-pulse'
                             : isDecaying
                             ? 'bg-amber-950 text-amber-400 border-amber-700'
-                            : t.decay_status === 'INSUFFICIENT'
+                            : trk.decay_status === 'INSUFFICIENT'
                             ? 'bg-slate-900 text-slate-400 border-slate-700'
                             : 'bg-emerald-950 text-emerald-400 border-emerald-700'
                         }`}
                       >
-                        {t.decay_status}
+                        {trk.decay_status}
                       </span>
                     </div>
 
                     <div className="grid grid-cols-3 gap-2 pt-2.5 text-[11px]">
                       <div>
-                        <div className="text-slate-400">Baseline Edge:</div>
-                        <div className="font-bold text-slate-200">{formatBps(t.baseline_net_edge_bps)}</div>
+                        <div className="text-slate-400">{t('lifecycle.decay.baseline')}</div>
+                        <div className="font-bold text-slate-200">{formatBps(trk.baseline_net_edge_bps)}</div>
                       </div>
                       <div>
-                        <div className="text-slate-400">Realized Edge:</div>
+                        <div className="text-slate-400">{t('lifecycle.decay.realized')}</div>
                         <div
                           className={`font-bold ${
-                            !isNum(t.current_realized_edge_bps) ? 'text-slate-400' : t.current_realized_edge_bps >= 22.0 ? 'text-emerald-400' : 'text-rose-400'
+                            !isNum(trk.current_realized_edge_bps) ? 'text-slate-400' : trk.current_realized_edge_bps >= 22.0 ? 'text-emerald-400' : 'text-rose-400'
                           }`}
                         >
-                          {formatBps(t.current_realized_edge_bps)}
+                          {formatBps(trk.current_realized_edge_bps)}
                         </div>
                       </div>
                       <div>
-                        <div className="text-slate-400">Sub-Threshold Breaches:</div>
+                        <div className="text-slate-400">{t('lifecycle.decay.breaches')}</div>
                         <div className="font-bold text-slate-200">
-                          {t.consecutive_sub_threshold_observations ?? NO_DATA} / {t.max_tolerated_sub_threshold ?? NO_DATA}
+                          {trk.consecutive_sub_threshold_observations ?? NO_DATA} / {trk.max_tolerated_sub_threshold ?? NO_DATA}
                         </div>
                       </div>
                     </div>
 
-                    {t.revocation_reference && (
+                    {trk.revocation_reference && (
                       <div className="mt-2 text-[10px] text-rose-300 bg-rose-950/60 px-2 py-1 rounded border border-rose-900 flex items-center space-x-1">
                         <ShieldAlert className="w-3 h-3 flex-shrink-0" />
-                        <span className="truncate">Revocation Ref: {t.revocation_reference}</span>
+                        <span className="truncate">{t('lifecycle.decay.revocation', { ref: trk.revocation_reference })}</span>
                       </div>
                     )}
                   </div>
@@ -385,28 +397,28 @@ export const StrategyLifecycleView: React.FC = () => {
           {/* Interactive Observation Simulator */}
           <form onSubmit={handleRecordObservation} className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-3">
             <div className="font-bold text-slate-200 flex items-center justify-between">
-              <span>Simulate Live Net Edge Observation (bps)</span>
-              <span className="text-[10px] text-cyan-400 font-mono">Test Auto-Revocation</span>
+              <span>{t('lifecycle.decay.simTitle')}</span>
+              <span className="text-[10px] text-cyan-400 font-mono">{t('lifecycle.decay.simBadge')}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Target Strategy</label>
+                <label className="text-[10px] text-slate-400 block mb-1">{t('lifecycle.decay.target')}</label>
                 <select
                   value={selectedHypothesisForDecay}
                   onChange={e => setSelectedHypothesisForDecay(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
                 >
-                  {decayTrackers.map(t => (
-                    <option key={t.hypothesis_id ?? t.tracker_id} value={t.hypothesis_id ?? t.tracker_id ?? ''}>
-                      {t.strategy_identity ?? t.tracker_id} ({t.hypothesis_id ?? NO_DATA})
+                  {decayTrackers.map(trk => (
+                    <option key={trk.hypothesis_id ?? trk.tracker_id} value={trk.hypothesis_id ?? trk.tracker_id ?? ''}>
+                      {trk.strategy_identity ?? trk.tracker_id} ({trk.hypothesis_id ?? NO_DATA})
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Observed Edge (bps)</label>
+                <label className="text-[10px] text-slate-400 block mb-1">{t('lifecycle.decay.observed')}</label>
                 <input
                   type="number"
                   step="0.1"
@@ -422,7 +434,7 @@ export const StrategyLifecycleView: React.FC = () => {
               disabled={recordingDecay}
               className="w-full py-1.5 rounded bg-rose-600/80 hover:bg-rose-500 text-white font-bold text-xs transition-all flex items-center justify-center space-x-1"
             >
-              <span>{recordingDecay ? 'Evaluating Circuit Breaker...' : 'Record Observation & Evaluate Circuit-Breaker'}</span>
+              <span>{recordingDecay ? t('lifecycle.decay.evaluating') : t('lifecycle.decay.record')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </form>
@@ -434,16 +446,16 @@ export const StrategyLifecycleView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <Activity className="w-4 h-4 text-amber-400" />
               <h3 className="font-extrabold text-sm text-slate-100">
-                Feature Drift & Data Drift Monitoring
+                {t('lifecycle.drift.title')}
               </h3>
             </div>
             <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800">
-              KS & PSI Invariant
+              {t('lifecycle.drift.badge')}
             </span>
           </div>
 
           <p className="text-xs text-slate-400">
-            Tracks distribution shifts between baseline training and current market dynamics using Kolmogorov-Smirnov distance and Population Stability Index (PSI). High drift triggers retuning holds.
+            {t('lifecycle.drift.desc')}
           </p>
 
           <div className="space-y-3">
@@ -482,21 +494,21 @@ export const StrategyLifecycleView: React.FC = () => {
 
                   <div className="grid grid-cols-4 gap-2 pt-2.5 text-[11px]">
                     <div>
-                      <div className="text-slate-400">KS-Distance:</div>
+                      <div className="text-slate-400">{t('lifecycle.drift.ks')}</div>
                       <div className="font-bold text-slate-200">{m.ks_statistic}</div>
                     </div>
                     <div>
-                      <div className="text-slate-400">PSI Index:</div>
+                      <div className="text-slate-400">{t('lifecycle.drift.psi')}</div>
                       <div className={`font-bold ${m.psi_index > 0.25 ? 'text-rose-400' : 'text-slate-200'}`}>
                         {m.psi_index}
                       </div>
                     </div>
                     <div>
-                      <div className="text-slate-400">Baseline Mean:</div>
+                      <div className="text-slate-400">{t('lifecycle.drift.baselineMean')}</div>
                       <div className="font-bold text-slate-200">{m.baseline_mean}</div>
                     </div>
                     <div>
-                      <div className="text-slate-400">Current Mean:</div>
+                      <div className="text-slate-400">{t('lifecycle.drift.currentMean')}</div>
                       <div className="font-bold text-slate-200">{m.current_mean}</div>
                     </div>
                   </div>
@@ -504,7 +516,7 @@ export const StrategyLifecycleView: React.FC = () => {
                   {isSevere && (
                     <div className="mt-2 text-[10px] text-rose-300 bg-rose-950/50 p-1.5 rounded border border-rose-900/60 flex items-center space-x-1.5">
                       <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
-                      <span>Warning: Feature distribution has severely diverged from training baseline. Model outputs may suffer degraded generalization.</span>
+                      <span>{t('lifecycle.drift.warning')}</span>
                     </div>
                   )}
                 </div>
@@ -522,16 +534,16 @@ export const StrategyLifecycleView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <BookOpen className="w-4 h-4 text-cyan-400" />
               <h3 className="font-extrabold text-sm text-slate-100">
-                Anti-Repetition Falsification Memory
+                {t('lifecycle.kb.title')}
               </h3>
             </div>
             <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-              Knowledge Accumulation
+              {t('lifecycle.kb.badge')}
             </span>
           </div>
 
           <p className="text-xs text-slate-400">
-            Explicit memory of previously falsified factors and hypotheses. Prevents recurring research waste by enforcing forbidden parameter spaces across new experimental attempts.
+            {t('lifecycle.kb.desc')}
           </p>
 
           <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
@@ -551,17 +563,17 @@ export const StrategyLifecycleView: React.FC = () => {
                 </div>
 
                 <div className="text-[11px] text-slate-300">
-                  <span className="text-slate-400 font-semibold">Root Cause: </span>
+                  <span className="text-slate-400 font-semibold">{t('lifecycle.kb.rootCause')}</span>
                   {k.rejection_root_cause}
                 </div>
 
                 <div className="p-2 bg-slate-900 border border-slate-800 rounded text-[10px] text-amber-300/90">
-                  <span className="font-bold text-slate-400">Forbidden Parameters: </span>
+                  <span className="font-bold text-slate-400">{t('lifecycle.kb.forbidden')}</span>
                   {JSON.stringify(k.forbidden_parameter_space)}
                 </div>
 
                 <div className="text-[11px] text-cyan-300/80 italic">
-                  💡 Lesson: {k.lessons_learned}
+                  {t('lifecycle.kb.lesson', { lesson: k.lessons_learned })}
                 </div>
               </div>
             ))}
@@ -569,10 +581,10 @@ export const StrategyLifecycleView: React.FC = () => {
 
           {/* Interactive Anti-Repetition Check */}
           <form onSubmit={handleTestAntiRepetition} className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-3">
-            <div className="font-bold text-slate-200">Test Candidate Factor Against Falsification Memory</div>
+            <div className="font-bold text-slate-200">{t('lifecycle.kb.testTitle')}</div>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Factor Name</label>
+                <label className="text-[10px] text-slate-400 block mb-1">{t('lifecycle.kb.factor')}</label>
                 <input
                   type="text"
                   value={testFactorName}
@@ -581,7 +593,7 @@ export const StrategyLifecycleView: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Holding Period (hours)</label>
+                <label className="text-[10px] text-slate-400 block mb-1">{t('lifecycle.kb.holding')}</label>
                 <input
                   type="number"
                   value={testHoldingHours}
@@ -595,7 +607,7 @@ export const StrategyLifecycleView: React.FC = () => {
               type="submit"
               className="w-full py-1.5 rounded bg-cyan-600/80 hover:bg-cyan-500 text-slate-950 font-bold text-xs transition-all flex items-center justify-center space-x-1"
             >
-              <span>Test Anti-Repetition Shield</span>
+              <span>{t('lifecycle.kb.test')}</span>
             </button>
 
             {repetitionCheckResult && (
@@ -628,16 +640,16 @@ export const StrategyLifecycleView: React.FC = () => {
             <div className="flex items-center space-x-2">
               <Sparkles className="w-4 h-4 text-indigo-400" />
               <h3 className="font-extrabold text-sm text-slate-100">
-                AI Recommendations & HITL Boundary
+                {t('lifecycle.recs.title')}
               </h3>
             </div>
             <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800">
-              Safety Gate
+              {t('lifecycle.recs.badge')}
             </span>
           </div>
 
           <p className="text-xs text-slate-400">
-            Autonomous experiment suggestions generated by AI models. AI models can propose variations, but cannot execute or promote strategies without explicit, recorded human governance sign-off.
+            {t('lifecycle.recs.desc')}
           </p>
 
           <div className="space-y-3">
@@ -659,7 +671,7 @@ export const StrategyLifecycleView: React.FC = () => {
                         {rec.recommendation_id}
                       </span>
                       <span className="text-[10px] text-slate-400">
-                        (Parent: {rec.parent_hypothesis_id})
+                        {t('lifecycle.recs.parent', { id: rec.parent_hypothesis_id })}
                       </span>
                     </div>
                     <span
@@ -674,23 +686,23 @@ export const StrategyLifecycleView: React.FC = () => {
                   </div>
 
                   <div className="text-slate-200">
-                    <span className="text-slate-400 font-semibold">Proposed Variation: </span>
+                    <span className="text-slate-400 font-semibold">{t('lifecycle.recs.variation')}</span>
                     {rec.proposed_variation}
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-[11px]">
                     <div>
-                      <span className="text-slate-400">Target Regime: </span>
+                      <span className="text-slate-400">{t('lifecycle.recs.regime')}</span>
                       <span className="text-cyan-400 font-bold uppercase">{rec.target_regime}</span>
                     </div>
                     <div>
-                      <span className="text-slate-400">Expected Gain: </span>
+                      <span className="text-slate-400">{t('lifecycle.recs.gain')}</span>
                       <span className="text-emerald-400 font-bold">{rec.expected_improvement}</span>
                     </div>
                   </div>
 
                   <div className="p-2 bg-slate-900 border border-slate-800 rounded text-[11px] text-slate-400">
-                    <span className="text-slate-300 font-semibold">Rationale: </span>
+                    <span className="text-slate-300 font-semibold">{t('lifecycle.recs.rationale')}</span>
                     {rec.rationale}
                   </div>
 
@@ -698,7 +710,7 @@ export const StrategyLifecycleView: React.FC = () => {
                     <div className="flex items-center justify-between pt-1 text-[10px] text-emerald-400">
                       <div className="flex items-center space-x-1">
                         <UserCheck className="w-3.5 h-3.5" />
-                        <span>Approved by: {rec.approved_by}</span>
+                        <span>{t('lifecycle.recs.approvedBy', { by: rec.approved_by })}</span>
                       </div>
                       <span className="text-slate-400">{rec.approved_at_utc}</span>
                     </div>
@@ -711,8 +723,8 @@ export const StrategyLifecycleView: React.FC = () => {
                       <UserCheck className="w-3.5 h-3.5" />
                       <span>
                         {approvingId === rec.recommendation_id
-                          ? 'Recording Human Signoff...'
-                          : 'Human Operator: Signoff & Approve Experiment'}
+                          ? t('lifecycle.recs.recording')
+                          : t('lifecycle.recs.approve')}
                       </span>
                     </button>
                   )}

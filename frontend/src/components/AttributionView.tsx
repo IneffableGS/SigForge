@@ -8,25 +8,23 @@ import {
   type AttributionRow,
   type CellKind,
 } from '../utils/attribution';
+import { useI18n, type MessageKey } from '../i18n';
 
-const KIND_LABEL: Record<AttributionKind, string> = {
-  live_alpha: '成交（execution truth，含 testnet/demo）',
-  paper_alpha: 'Paper（非经济真相）',
-};
+const KINDS: AttributionKind[] = ['live_alpha', 'paper_alpha'];
 
-const TABLES: { dim: AttributionDimension; title: string; keyLabel: string }[] = [
-  { dim: 'by-symbol', title: '按标的', keyLabel: 'Symbol' },
-  { dim: 'by-regime', title: '按市场状态', keyLabel: 'Regime' },
-  { dim: 'by-alpha', title: '按 Alpha', keyLabel: 'Alpha' },
+const TABLES: { dim: AttributionDimension; title: MessageKey; keyLabel: MessageKey }[] = [
+  { dim: 'by-symbol', title: 'attribution.table.bySymbol', keyLabel: 'attribution.key.symbol' },
+  { dim: 'by-regime', title: 'attribution.table.byRegime', keyLabel: 'attribution.key.regime' },
+  { dim: 'by-alpha', title: 'attribution.table.byAlpha', keyLabel: 'attribution.key.alpha' },
 ];
 
-const COLS: { field: string; label: string; kind: CellKind }[] = [
-  { field: 'trades', label: 'Trades', kind: 'int' },
-  { field: 'wins', label: 'Wins', kind: 'int' },
-  { field: 'win_rate', label: 'Win rate', kind: 'pct' },
-  { field: 'total_pnl_pct', label: 'Total PnL %', kind: 'pct' },
-  { field: 'avg_pnl_pct', label: 'Avg PnL %', kind: 'pct' },
-  { field: 'total_pnl_usdt', label: 'Total PnL USDT', kind: 'usdt' },
+const COLS: { field: string; label: MessageKey; kind: CellKind }[] = [
+  { field: 'trades', label: 'attribution.col.trades', kind: 'int' },
+  { field: 'wins', label: 'attribution.col.wins', kind: 'int' },
+  { field: 'win_rate', label: 'attribution.col.winRate', kind: 'pct' },
+  { field: 'total_pnl_pct', label: 'attribution.col.totalPnlPct', kind: 'pct' },
+  { field: 'avg_pnl_pct', label: 'attribution.col.avgPnlPct', kind: 'pct' },
+  { field: 'total_pnl_usdt', label: 'attribution.col.totalPnlUsdt', kind: 'usdt' },
 ];
 
 const rowKey = (r: AttributionRow): string => ('key' in r ? r.key : r.alpha_ref);
@@ -39,30 +37,31 @@ const cell = (r: AttributionRow, field: string, kind: CellKind): string => {
 type State = { loading: boolean; data?: AttributionResponse; error?: string };
 
 const AttributionTable: React.FC<{
-  title: string;
-  keyLabel: string;
+  title: MessageKey;
+  keyLabel: MessageKey;
   state: State;
   dim: AttributionDimension;
 }> = ({ title, keyLabel, state, dim }) => {
+  const { t } = useI18n();
   const { data } = state;
   // by-alpha has no usdt field: drop the column rather than show a fake value.
   const cols = dim === 'by-alpha' ? COLS.filter(c => c.field !== 'total_pnl_usdt') : COLS;
   return (
     <section className="bg-slate-900/60 border border-slate-800 rounded-lg p-4 space-y-2">
-      <h3 className="text-sm font-bold text-slate-200">{title}</h3>
-      {state.loading && <p className="text-xs text-slate-500">加载中…</p>}
-      {state.error && <p className="text-xs text-rose-400">请求失败：{state.error}</p>}
-      {data && !data.available && <p className="text-xs text-amber-400">不可用：{data.reason ?? '--'}</p>}
+      <h3 className="text-sm font-bold text-slate-200">{t(title)}</h3>
+      {state.loading && <p className="text-xs text-slate-500">{t('attribution.loading')}</p>}
+      {state.error && <p className="text-xs text-rose-400">{t('attribution.requestFailed', { error: state.error })}</p>}
+      {data && !data.available && <p className="text-xs text-amber-400">{t('attribution.unavailable', { reason: data.reason ?? '--' })}</p>}
       {data?.available && data.rows && (
         <>
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead>
                 <tr className="text-slate-400">
-                  <th className="pr-3 py-1">{keyLabel}</th>
+                  <th className="pr-3 py-1">{t(keyLabel)}</th>
                   {cols.map(c => (
                     <th key={c.field} className="pr-3 py-1">
-                      {c.label}
+                      {t(c.label)}
                     </th>
                   ))}
                 </tr>
@@ -82,8 +81,11 @@ const AttributionTable: React.FC<{
             </table>
           </div>
           <p className="text-[10px] text-slate-500">
-            records {formatCell(data.total_records, 'int')} · skipped {formatCell(data.skipped, 'int')} · source{' '}
-            {data.source}
+            {t('attribution.footer', {
+              records: formatCell(data.total_records, 'int'),
+              skipped: formatCell(data.skipped, 'int'),
+              source: data.source,
+            })}
           </p>
         </>
       )}
@@ -92,6 +94,7 @@ const AttributionTable: React.FC<{
 };
 
 export const AttributionView: React.FC = () => {
+  const { t } = useI18n();
   const [kind, setKind] = useState<AttributionKind>('live_alpha');
   const [states, setStates] = useState<Record<string, State>>({});
 
@@ -120,7 +123,7 @@ export const AttributionView: React.FC = () => {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        {(Object.keys(KIND_LABEL) as AttributionKind[]).map(k => (
+        {KINDS.map(k => (
           <button
             key={k}
             onClick={() => setKind(k)}
@@ -131,24 +134,24 @@ export const AttributionView: React.FC = () => {
                 : 'bg-slate-900/60 text-slate-400 border-slate-800/80'
             }`}
           >
-            {KIND_LABEL[k]}
+            {t(`attribution.kind.${k}`)}
           </button>
         ))}
       </div>
-      {TABLES.map(t => (
+      {TABLES.map(tb => (
         <AttributionTable
-          key={t.dim}
-          title={t.title}
-          keyLabel={t.keyLabel}
-          dim={t.dim}
-          state={states[t.dim] ?? { loading: true }}
+          key={tb.dim}
+          title={tb.title}
+          keyLabel={tb.keyLabel}
+          dim={tb.dim}
+          state={states[tb.dim] ?? { loading: true }}
         />
       ))}
       <section className="bg-slate-900/60 border border-slate-800 rounded-lg p-4">
-        <h3 className="text-sm font-bold text-slate-200">按因子</h3>
-        <p className="text-xs text-amber-400">未接线：成交记录无因子标签</p>
+        <h3 className="text-sm font-bold text-slate-200">{t('attribution.byFactor')}</h3>
+        <p className="text-xs text-amber-400">{t('attribution.factorUnwired')}</p>
       </section>
-      <p className="text-[10px] text-slate-500">只读归因，不参与任何门禁或授权。</p>
+      <p className="text-[10px] text-slate-500">{t('attribution.readOnly')}</p>
     </div>
   );
 };

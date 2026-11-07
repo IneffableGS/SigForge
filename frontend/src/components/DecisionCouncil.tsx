@@ -3,6 +3,7 @@ import { useSigForge } from '../context/SigForgeContext';
 import { AgentSeat, RegimeType, StanceType } from '../types';
 import { formatBps } from '../utils/math';
 import { opensBlocked } from '../utils/safety';
+import { useI18n } from '../i18n';
 import {
   Cpu,
   Brain,
@@ -40,6 +41,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     positions,
   } = useSigForge();
 
+  const { t } = useI18n();
   const [expandedTraceSeatId, setExpandedTraceSeatId] = useState<string | null>(null);
   const [intentFeedback, setIntentFeedback] = useState<{ type: 'SUCCESS' | 'WARN' | 'ERROR'; message: string } | null>(null);
 
@@ -59,15 +61,15 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
   const getStanceBadge = (stance: StanceType) => {
     switch (stance) {
       case 'STRONG_LONG':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-900/60 text-emerald-300 border border-emerald-700/60 font-mono">STRONG LONG</span>;
+        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-900/60 text-emerald-300 border border-emerald-700/60 font-mono">{t('council.stance.STRONG_LONG')}</span>;
       case 'LEAN_LONG':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono">LEAN LONG</span>;
+        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono">{t('council.stance.LEAN_LONG')}</span>;
       case 'NEUTRAL':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700 font-mono">NEUTRAL</span>;
+        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700 font-mono">{t('council.stance.NEUTRAL')}</span>;
       case 'LEAN_SHORT':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950 text-rose-400 border border-rose-800 font-mono">LEAN SHORT</span>;
+        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950 text-rose-400 border border-rose-800 font-mono">{t('council.stance.LEAN_SHORT')}</span>;
       case 'STRONG_SHORT':
-        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-900/60 text-rose-300 border border-rose-700/60 font-mono">STRONG SHORT</span>;
+        return <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-900/60 text-rose-300 border border-rose-700/60 font-mono">{t('council.stance.STRONG_SHORT')}</span>;
     }
   };
 
@@ -76,7 +78,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     applyRecommendedLeverage(lev);
     setIntentFeedback({
       type: 'SUCCESS',
-      message: `已成功将执行杠杆更新为策略推荐杠杆 (${lev}x)！${councilConsensus.recommendedLeverageRationale || ''}`,
+      message: t('council.feedback.levApplied', { lev, rationale: councilConsensus.recommendedLeverageRationale || '' }),
     });
   };
 
@@ -85,8 +87,8 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
       setIntentFeedback({
         type: 'ERROR',
         message:
-          `新开仓被阻止：safety state = ${safetyState}` +
-          (safetyState === 'UNKNOWN' ? '（后端状态未知，无法确认）。' : '。请先在顶部菜单处理熔断状态。'),
+          t('council.feedback.blocked', { state: safetyState }) +
+          (safetyState === 'UNKNOWN' ? t('council.feedback.blockedUnknown') : t('council.feedback.blockedHalted')),
       });
       return;
     }
@@ -94,7 +96,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     if (positions.length >= 3) {
       setIntentFeedback({
         type: 'WARN',
-        message: `无法生成交易意图：当前活跃持仓已达系统上限 (3/3)，请先在执行面板 (OMS) 平掉已有仓位以释放配额。`,
+        message: t('council.feedback.maxPositions'),
       });
       return;
     }
@@ -105,7 +107,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     if (isHold) {
       setIntentFeedback({
         type: 'WARN',
-        message: `当前 4 席位合议共识为 HOLD / 观望（综合评分: ${councilConsensus.compositeScore > 0 ? '+' : ''}${councilConsensus.compositeScore}），无确定性方向优势。风控门禁拦截盲目开仓意图（Fail-Closed Invariant），建议保持观望。`,
+        message: t('council.feedback.hold', { score: `${councilConsensus.compositeScore > 0 ? '+' : ''}${councilConsensus.compositeScore}` }),
       });
       return;
     }
@@ -134,7 +136,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     if (intent) {
       setIntentFeedback({
         type: 'SUCCESS',
-        message: `交易意图 (TradeIntent) 生成成功！方向: ${direction} | 杠杆: ${lev}x | 拟下单金额: $${intent.positionSizeUsdt} USDT。正在前往执行面板审核批准 (2000ms)...`,
+        message: t('council.feedback.success', { side: direction, lev, size: intent.positionSizeUsdt }),
       });
       setTimeout(() => {
         if (onNavigateToExecution) {
@@ -144,7 +146,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     } else {
       setIntentFeedback({
         type: 'WARN',
-        message: '交易意图生成受限，请检查风控约束或账户状态。',
+        message: t('council.feedback.limited'),
       });
     }
   };
@@ -161,7 +163,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           <div className="flex items-center space-x-2">
             <span className={`w-2.5 h-2.5 rounded-full ${isAnalyzing ? 'bg-cyan-400 animate-ping' : 'bg-emerald-400'}`}></span>
             <span className="text-xs font-bold text-slate-200">
-              {isAnalyzing ? '分析管线运行中' : '分析管线运行正常'}
+              {isAnalyzing ? t('council.running') : t('council.healthy')}
             </span>
             <span className="px-1.5 py-0.2 rounded text-[10px] font-mono bg-cyan-950 text-cyan-400 border border-cyan-800">
               {selectedSymbol}
@@ -174,7 +176,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               disabled={isAnalyzing}
               className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-600/20 hover:bg-cyan-600/40 text-cyan-300 border border-cyan-700/60 transition-all"
             >
-              {isAnalyzing ? 'Running...' : '运行分析管线'}
+              {isAnalyzing ? t('council.runningBtn') : t('council.run')}
             </button>
           </div>
         </div>
@@ -182,10 +184,10 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         {/* Stepper bubbles */}
         <div className="grid grid-cols-4 gap-2 pt-1">
           {[
-            { num: 1, label: '市场数据', desc: 'Binance OHLCV' },
-            { num: 2, label: '预测', desc: 'Technical & Vol' },
-            { num: 3, label: '假设评估', desc: '4 Multi-Factors' },
-            { num: 4, label: '决策委员会', desc: 'Quorum Consensus' },
+            { num: 1, label: t('council.step.data'), desc: t('council.step.dataDesc') },
+            { num: 2, label: t('council.step.forecast'), desc: t('council.step.forecastDesc') },
+            { num: 3, label: t('council.step.hypothesis'), desc: t('council.step.hypothesisDesc') },
+            { num: 4, label: t('council.step.council'), desc: t('council.step.councilDesc') },
           ].map(step => {
             const isCurrent = isAnalyzing && analysisProgressStep === step.num;
             const isDone = analysisProgressStep >= step.num;
@@ -201,7 +203,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                 }`}
               >
                 <div className="flex items-center justify-center space-x-1 text-[10px] text-slate-400">
-                  <span>Step {step.num}</span>
+                  <span>{t('council.step.label', { n: step.num })}</span>
                   {isDone && !isCurrent && <CheckCircle2 className="w-2.5 h-2.5 text-emerald-400 inline" />}
                 </div>
                 <div className="font-bold truncate">{step.label}</div>
@@ -221,11 +223,11 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             </div>
             <div>
               <div className="flex items-center space-x-2">
-                <h2 className="text-lg font-black text-slate-100">决策委员会共识</h2>
+                <h2 className="text-lg font-black text-slate-100">{t('council.title')}</h2>
                 <span className="text-xs text-slate-400 font-mono">({selectedSymbol})</span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Deliberated across 4 autonomous agents with normalized governance weights
+                {t('council.subtitle')}
               </p>
             </div>
           </div>
@@ -234,12 +236,12 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             {/* Recommended Leverage Badge */}
             <div className="px-3 py-1.5 rounded-lg border font-mono text-xs font-bold bg-indigo-950/80 border-indigo-600/80 text-indigo-300 flex items-center gap-1.5 shadow-sm">
               <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-              <span>策略推荐杠杆: {councilConsensus.recommendedLeverage || 37}x</span>
+              <span>{t('council.recLev', { lev: councilConsensus.recommendedLeverage || 37 })}</span>
             </div>
 
             {/* Regime Badge */}
             <div className={`px-3 py-1.5 rounded-lg border font-mono text-xs font-bold uppercase ${getRegimeColor(councilConsensus.regime)}`}>
-              Regime: {councilConsensus.regime.replace('_', ' ')}
+              {t('council.regime', { regime: councilConsensus.regime.replace('_', ' ') })}
             </div>
 
             {/* Overall Stance */}
@@ -252,7 +254,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                   : 'bg-slate-900 border-slate-700 text-slate-300'
               }`}
             >
-              Stance: {councilConsensus.overallStance}
+              {t('council.stanceLabel', { stance: councilConsensus.overallStance })}
             </div>
           </div>
         </div>
@@ -261,10 +263,10 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4 py-4 border-b border-slate-800/80">
           {/* Composite Score */}
           <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 font-mono">
-            <div className="text-[11px] text-slate-400 uppercase tracking-wider">Composite Score</div>
+            <div className="text-[11px] text-slate-400 uppercase tracking-wider">{t('council.composite')}</div>
             <div className="text-2xl font-black mt-1 text-slate-100 flex items-center justify-between">
               <span>{councilConsensus.compositeScore > 0 ? `+${councilConsensus.compositeScore}` : councilConsensus.compositeScore}</span>
-              <span className="text-xs text-slate-400 font-normal font-sans">(-1.0 to +1.0)</span>
+              <span className="text-xs text-slate-400 font-normal font-sans">{t('council.range')}</span>
             </div>
             <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
               <div
@@ -279,50 +281,50 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
 
           {/* Conviction Level */}
           <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 font-mono">
-            <div className="text-[11px] text-slate-400 uppercase tracking-wider">Council Conviction</div>
+            <div className="text-[11px] text-slate-400 uppercase tracking-wider">{t('council.conviction')}</div>
             <div className="text-2xl font-black mt-1 text-cyan-400 flex items-center justify-between">
               <span>{councilConsensus.convictionPct}%</span>
               <span className="text-xs font-normal text-slate-400 font-sans">
-                {councilConsensus.convictionPct >= 70 ? 'High' : 'Moderate'}
+                {councilConsensus.convictionPct >= 70 ? t('council.high') : t('council.moderate')}
               </span>
             </div>
             <div className="text-[11px] text-slate-400 mt-2 flex items-center gap-1 font-sans">
-              <span>Quorum votes:</span>
-              <span className="text-emerald-400 font-bold">{councilConsensus.councilVoteBreakdown.longs} Long</span>
+              <span>{t('council.votes')}</span>
+              <span className="text-emerald-400 font-bold">{t('council.longs', { n: councilConsensus.councilVoteBreakdown.longs })}</span>
               <span className="text-slate-400">•</span>
-              <span className="text-slate-300 font-bold">{councilConsensus.councilVoteBreakdown.neutrals} Neu</span>
+              <span className="text-slate-300 font-bold">{t('council.neutrals', { n: councilConsensus.councilVoteBreakdown.neutrals })}</span>
               <span className="text-slate-400">•</span>
-              <span className="text-rose-400 font-bold">{councilConsensus.councilVoteBreakdown.shorts} Short</span>
+              <span className="text-rose-400 font-bold">{t('council.shorts', { n: councilConsensus.councilVoteBreakdown.shorts })}</span>
             </div>
           </div>
 
           {/* Forecast: multi-horizon directional returns */}
           <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 font-mono col-span-1 md:col-span-2">
             <div className="text-[11px] text-slate-400 uppercase tracking-wider flex items-center justify-between">
-              <span>预测：Chronos2 多周期优势</span>
-              <span className="text-cyan-400 text-[10px]">Net Forecast</span>
+              <span>{t('council.horizonTitle')}</span>
+              <span className="text-cyan-400 text-[10px]">{t('council.netForecast')}</span>
             </div>
             <div className="grid grid-cols-4 gap-2 mt-2">
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-400">1 Hour</div>
+                <div className="text-[10px] text-slate-400">{t('council.h1')}</div>
                 <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h1 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h1)}
                 </div>
               </div>
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-400">4 Hours</div>
+                <div className="text-[10px] text-slate-400">{t('council.h4')}</div>
                 <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h4 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h4)}
                 </div>
               </div>
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-400">12 Hours</div>
+                <div className="text-[10px] text-slate-400">{t('council.h12')}</div>
                 <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h12 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h12)}
                 </div>
               </div>
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
-                <div className="text-[10px] text-slate-400">24 Hours</div>
+                <div className="text-[10px] text-slate-400">{t('council.h24')}</div>
                 <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h24 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h24)}
                 </div>
@@ -337,11 +339,11 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             <div className="text-xs text-slate-300 max-w-2xl leading-relaxed flex items-start gap-2">
               <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold text-slate-100">Consensus Rationale: </span>
+                <span className="font-bold text-slate-100">{t('council.rationale')}</span>
                 {councilConsensus.summaryRationale}
                 <div className="text-[11px] text-indigo-300 mt-1 font-mono">
-                  <span className="font-bold text-indigo-200">推荐杠杆原因 ({councilConsensus.recommendedLeverage || 2}x): </span>
-                  {councilConsensus.recommendedLeverageRationale || '基于当前市场年化波动率与 Risk Sentinel 风险席位动态评级计算（高波动防御性降杠杆）。'}
+                  <span className="font-bold text-indigo-200">{t('council.levReason', { lev: councilConsensus.recommendedLeverage || 2 })}</span>
+                  {councilConsensus.recommendedLeverageRationale || t('council.levReasonDefault')}
                 </div>
               </div>
             </div>
@@ -350,24 +352,24 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               <button
                 onClick={handleApplyLeverage}
                 className="px-3 py-2 rounded-lg border border-indigo-500/60 bg-indigo-950/80 hover:bg-indigo-900 text-xs font-bold text-indigo-300 transition-all flex items-center gap-1.5 shadow-sm"
-                title="一键将执行杠杆更新为策略推荐杠杆"
+                title={t('council.applyLevTitle')}
               >
                 <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
-                <span>设置推荐杠杆 ({councilConsensus.recommendedLeverage || 2}x)</span>
+                <span>{t('council.applyLev', { lev: councilConsensus.recommendedLeverage || 2 })}</span>
               </button>
               <button
                 onClick={() => runAnalysis()}
                 disabled={isAnalyzing}
                 className="px-3 py-2 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 transition-all"
               >
-                Re-run Council Poll
+                {t('council.rerun')}
               </button>
               <button
                 onClick={handleGenerateIntent}
                 className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md shadow-cyan-600/30 transition-all"
-                title="根据委员会共识生成经过精确精度取整的 TradeIntent 交易意图"
+                title={t('council.formulateTitle')}
               >
-                <span>Formulate TradeIntent</span>
+                <span>{t('council.formulate')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -394,6 +396,8 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               </div>
               <button
                 onClick={() => setIntentFeedback(null)}
+                title={t('council.feedback.dismiss')}
+                aria-label={t('council.feedback.dismiss')}
                 className="text-slate-400 hover:text-slate-200 font-bold ml-2"
               >
                 ✕
@@ -409,15 +413,15 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-800/80">
             <span className="text-slate-400 font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-cyan-400"></span>
-              预测：量化信号分解 ({latestAnalysis.symbol} • {latestAnalysis.timeframe})
+              {t('council.signalsTitle', { symbol: latestAnalysis.symbol, tf: latestAnalysis.timeframe })}
             </span>
             <span className="text-[11px] text-indigo-400">
-              Regime: {latestAnalysis.regime}
+              {t('council.regime', { regime: latestAnalysis.regime })}
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2.5">
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-              <div className="text-[10px] text-slate-400 uppercase">Current Price</div>
+              <div className="text-[10px] text-slate-400 uppercase">{t('council.price')}</div>
               <div className="font-bold text-slate-100 text-sm mt-0.5">${latestAnalysis.indicators.currentPrice}</div>
             </div>
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
@@ -435,7 +439,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               </div>
             </div>
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-              <div className="text-[10px] text-slate-400 uppercase">Vol Percentile</div>
+              <div className="text-[10px] text-slate-400 uppercase">{t('council.volPct')}</div>
               <div className={`font-bold text-sm mt-0.5 ${
                 latestAnalysis.indicators.volatilityPercentile > 75 ? 'text-amber-400' : 'text-slate-200'
               }`}>
@@ -449,7 +453,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               </div>
             </div>
             <div className="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-              <div className="text-[10px] text-slate-400 uppercase">Volume vs MA20</div>
+              <div className="text-[10px] text-slate-400 uppercase">{t('council.volVsMa')}</div>
               <div className={`font-bold text-sm mt-0.5 ${
                 latestAnalysis.indicators.volumeRatio20 > 1.2 ? 'text-cyan-400' : 'text-slate-300'
               }`}>
@@ -466,45 +470,45 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-800">
             <span className="text-emerald-400 font-bold uppercase tracking-wider text-[11px] flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              执行意图就绪（已按交易所过滤规则对齐）
+              {t('council.intentReady')}
             </span>
             <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
-              MIN_NOTIONAL: PASSED
+              {t('council.minNotional')}
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 text-xs">
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">Order Side</span>
+              <span className="text-[10px] text-slate-400 uppercase">{t('council.side')}</span>
               <div className={`font-black text-sm ${latestAnalysis.executionIntent.side === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}`}>
                 {latestAnalysis.executionIntent.side}
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">Snapped Qty</span>
+              <span className="text-[10px] text-slate-400 uppercase">{t('council.qty')}</span>
               <div className="font-bold text-slate-100 text-sm">
-                {latestAnalysis.executionIntent.quantityStr} <span className="text-[10px] text-slate-400 font-normal">({latestAnalysis.executionIntent.stepSize} step)</span>
+                {latestAnalysis.executionIntent.quantityStr} <span className="text-[10px] text-slate-400 font-normal">{t('council.step2', { step: latestAnalysis.executionIntent.stepSize })}</span>
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">Notional</span>
+              <span className="text-[10px] text-slate-400 uppercase">{t('council.notional')}</span>
               <div className="font-bold text-slate-100 text-sm">
                 ${latestAnalysis.executionIntent.notionalUsdt} USDT
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">Dynamic Lev</span>
+              <span className="text-[10px] text-slate-400 uppercase">{t('council.dynLev')}</span>
               <div className="font-bold text-indigo-300 text-sm">
                 {latestAnalysis.executionIntent.recommendedLeverage}x
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">Stop Loss</span>
+              <span className="text-[10px] text-slate-400 uppercase">{t('council.sl')}</span>
               <div className="font-bold text-rose-400 text-sm">
                 ${latestAnalysis.executionIntent.stopLossPriceStr}
               </div>
             </div>
             <div>
-              <span className="text-[10px] text-slate-400 uppercase">Take Profit</span>
+              <span className="text-[10px] text-slate-400 uppercase">{t('council.tp')}</span>
               <div className="font-bold text-emerald-400 text-sm">
                 ${latestAnalysis.executionIntent.takeProfitPriceStr}
               </div>
@@ -534,7 +538,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                       <div className="flex items-center space-x-2">
                         <span className="font-black text-sm text-slate-100">{seat.name}</span>
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-900 text-slate-400 border border-slate-800">
-                          Weight: {Number.isFinite(seat.weight) ? `${(seat.weight * 100).toFixed(0)}%` : '--'}
+                          {t('council.weight', { w: Number.isFinite(seat.weight) ? `${(seat.weight * 100).toFixed(0)}%` : '--' })}
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-400">{seat.role}</div>
@@ -547,13 +551,13 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                 {/* Score & Confidence */}
                 <div className="grid grid-cols-2 gap-2 my-3 p-2 bg-slate-950/60 rounded-lg border border-slate-800/80 font-mono text-xs">
                   <div>
-                    <span className="text-[10px] text-slate-400 uppercase">Agent Score</span>
+                    <span className="text-[10px] text-slate-400 uppercase">{t('council.agentScore')}</span>
                     <div className="font-bold text-slate-200 mt-0.5">
                       {seat.score > 0 ? `+${seat.score}` : seat.score}
                     </div>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-400 uppercase">Confidence</span>
+                    <span className="text-[10px] text-slate-400 uppercase">{t('council.confidence')}</span>
                     <div className="font-bold text-cyan-400 mt-0.5">{Number.isFinite(seat.confidence) ? `${(seat.confidence * 100).toFixed(0)}%` : '--'}</div>
                   </div>
                 </div>
@@ -561,7 +565,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                 {/* Detected Signals */}
                 <div className="space-y-1.5 my-3">
                   <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    Observed Market Signals
+                    {t('council.signals')}
                   </div>
                   {seat.signals.map((sig, sIdx) => (
                     <div
@@ -587,7 +591,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                   className="w-full flex items-center justify-between text-xs font-mono text-slate-400 hover:text-slate-200"
                 >
                   <span className="flex items-center gap-1.5">
-                    <Wrench className="w-3 h-3 text-cyan-400" /> Tool Execution Trace ({seat.toolTrace.length} tools)
+                    <Wrench className="w-3 h-3 text-cyan-400" /> {t('council.trace', { n: seat.toolTrace.length })}
                   </span>
                   {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 </button>

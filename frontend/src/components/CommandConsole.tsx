@@ -1,14 +1,16 @@
 import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { Terminal, Send, Play, Sparkles, HelpCircle } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 export const CommandConsole: React.FC = () => {
   const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState } = useSigForge();
+  const { t, formatTime } = useI18n();
   const [command, setCommand] = useState<string>('');
   const [outputHistory, setOutputHistory] = useState<Array<{ cmd: string; result: string; time: string }>>([
     {
       cmd: 'sig-forge serve --no-watch',
-      result: 'API & observation runtime listening on 0.0.0.0:8000. Heartbeat active. Lightweight Charts dashboard ready.',
+      result: t('console.bootResult'),
       time: '06:30:12',
     },
   ]);
@@ -25,46 +27,53 @@ export const CommandConsole: React.FC = () => {
     const raw = cmdToRun.trim();
     if (!raw) return;
 
-    const time = new Date().toLocaleTimeString();
+    const time = formatTime(new Date());
     let result = '';
 
     if (raw.startsWith('sig-forge analyze') || raw.startsWith('sf analyze')) {
-      result = `已请求后端决策管线分析 ${selectedSymbol}（结果见 Pipeline 面板；无模型时后端 fail-closed）。\n` +
-        `[决策委员会] 当前共识: ${councilConsensus.overallStance} (Conviction: ${councilConsensus.convictionPct}%).`;
+      result = t('console.analyze', {
+        symbol: selectedSymbol,
+        stance: councilConsensus.overallStance,
+        conviction: councilConsensus.convictionPct,
+      });
       await runAnalysis();
     } else if (raw.includes('ask')) {
-      result = `[READONLY SUMMARY - ${selectedSymbol}]\n` +
-        `Council stance: ${councilConsensus.overallStance}.\n` +
-        `Funding / OI: 本控制台不拉取，见行情面板。`;
+      result = t('console.askSummary', { symbol: selectedSymbol, stance: councilConsensus.overallStance });
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
-        message: `ReadOnly Ask summary executed: "${raw}"`,
+        message: t('console.askAudit', { cmd: raw }),
       });
     } else if (raw.includes('forecast')) {
-      result = `预测 Walk-forward (${selectedSymbol}):\n` +
-        `* 1h Horizon: ${councilConsensus.horizonBpsExpected.h1} bps expected\n` +
-        `* 4h Horizon: ${councilConsensus.horizonBpsExpected.h4} bps expected\n` +
-        `* 12h Horizon: ${councilConsensus.horizonBpsExpected.h12} bps expected\n` +
-        `* 24h Horizon: ${councilConsensus.horizonBpsExpected.h24} bps expected`;
+      result = t('console.forecast', {
+        symbol: selectedSymbol,
+        h1: councilConsensus.horizonBpsExpected.h1,
+        h4: councilConsensus.horizonBpsExpected.h4,
+        h12: councilConsensus.horizonBpsExpected.h12,
+        h24: councilConsensus.horizonBpsExpected.h24,
+      });
     } else if (raw.includes('alpha-report')) {
       const countBy = (status: string) => hypotheses.filter(h => h.status === status).length;
-      result = `Alpha 假设计数（仅前端列表，不代表门禁结论）:\n` +
-        `Total: ${hypotheses.length}\n` +
-        `backlog: ${countBy('backlog')} / validating: ${countBy('validating')} / passed: ${countBy('passed')}\n` +
-        `shadow: ${countBy('shadow')} / small_capital: ${countBy('small_capital')} / production: ${countBy('production')}`;
+      result = t('console.alphaReport', {
+        total: hypotheses.length,
+        backlog: countBy('backlog'),
+        validating: countBy('validating'),
+        passed: countBy('passed'),
+        shadow: countBy('shadow'),
+        smallCapital: countBy('small_capital'),
+        production: countBy('production'),
+      });
     } else if (raw.includes('ops-gate')) {
-      result = `Safety State（后端 kill switch 状态）: ${safetyState}\n` +
-        `运行 python -m sigforge.governance check 获取门禁结论`;
+      result = t('console.opsGate', { state: safetyState });
     } else if (raw.includes('trade')) {
       const dir = (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) ? 'SELL' : 'BUY';
       const lev = councilConsensus.recommendedLeverage || 2;
       const intent = generateTradeIntent(dir, 0.05, lev);
       result = intent
-        ? `已起草 TradeIntent（未审批）：${dir} ${lev}x，见 Execution 面板。`
-        : `TradeIntent 未生成（被前端预检阻止，原因见审计日志）。`;
+        ? t('console.tradeDrafted', { side: dir, lev })
+        : t('console.tradeBlocked');
     } else {
-      result = `未识别的命令: "${raw}"。本控制台只是前端快捷面板，未向后端发送任何命令。`;
+      result = t('console.unknown', { cmd: raw });
     }
 
     setOutputHistory(prev => [{ cmd: raw, result, time }, ...prev]);
@@ -76,9 +85,9 @@ export const CommandConsole: React.FC = () => {
       <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-800/80">
         <div className="flex items-center space-x-2 text-cyan-400">
           <Terminal className="w-4 h-4" />
-          <span className="font-extrabold text-slate-100 tracking-wide uppercase">SigForge Interactive CLI</span>
+          <span className="font-extrabold text-slate-100 tracking-wide uppercase">{t('console.title')}</span>
         </div>
-        <span className="text-[10px] text-slate-400">FastAPI & CLI Gateway</span>
+        <span className="text-[10px] text-slate-400">{t('console.gateway')}</span>
       </div>
 
       {/* Preset shortcut buttons */}
@@ -107,7 +116,7 @@ export const CommandConsole: React.FC = () => {
           <span className="absolute left-2.5 top-2 text-cyan-400 font-bold">$</span>
           <input
             type="text"
-            placeholder="Enter command (e.g. sig-forge analyze BTC/USDT)..."
+            placeholder={t('console.placeholder')}
             value={command}
             onChange={e => setCommand(e.target.value)}
             className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-7 pr-3 py-1.5 text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500"
@@ -115,6 +124,8 @@ export const CommandConsole: React.FC = () => {
         </div>
         <button
           type="submit"
+          title={t('console.send')}
+          aria-label={t('console.send')}
           className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold rounded-lg transition-all"
         >
           <Send className="w-3.5 h-3.5" />

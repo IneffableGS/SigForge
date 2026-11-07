@@ -5,6 +5,7 @@ import { formatUsdt, formatPercent, formatCompactUsd, formatBps, calculateRSI, c
 import { Clock, ZoomIn, ZoomOut, RotateCcw, ArrowRightToLine, Activity, Sliders, Settings, ChevronDown, ChevronUp, BarChart2, Zap, PenTool, Sparkles } from 'lucide-react';
 import { TradingViewChartWidget } from './TradingViewChartWidget';
 import { LightweightKlineChart } from './charts/LightweightKlineChart';
+import { useI18n } from '../i18n';
 
 // Indicators use the shared industry-standard implementations in utils/math:
 // RSI = Wilder smoothing; MACD: DIF = EMA(fast) - EMA(slow), DEA = EMA(signal) of DIF,
@@ -23,6 +24,7 @@ type ChartEngine = 'lw' | 'quant' | 'tradingview';
 
 export const CandleChart: React.FC = () => {
   const { currentSnapshot, selectedSymbol, selectedTimeframe, setSelectedTimeframe, klineError } = useSigForge();
+  const { t, formatTime } = useI18n();
   const [hoveredBar, setHoveredBar] = useState<KlineBar | null>(null);
 
   // Chart engines: 'lw' (lightweight-charts, default), 'quant' (hand-drawn SVG),
@@ -313,15 +315,15 @@ export const CandleChart: React.FC = () => {
               </span>
             </div>
             <div className="flex items-center space-x-3 text-[11px] text-slate-400 font-mono mt-0.5">
-              <span>Mark: {formatUsdt(currentSnapshot?.markPrice, decimals)}</span>
+              <span>{t('chart.mark', { price: formatUsdt(currentSnapshot?.markPrice, decimals) })}</span>
               <span className="text-slate-600">|</span>
-              <span>Index: {formatUsdt(currentSnapshot?.indexPrice, decimals)}</span>
+              <span>{t('chart.index', { price: formatUsdt(currentSnapshot?.indexPrice, decimals) })}</span>
               <span className="text-slate-600">|</span>
               <span>
-                24h H: <span className="text-slate-300">{formatUsdt(currentSnapshot?.high24h, decimals)}</span>
+                {t('chart.high24h')}<span className="text-slate-300">{formatUsdt(currentSnapshot?.high24h, decimals)}</span>
               </span>
               <span>
-                24h L: <span className="text-slate-300">{formatUsdt(currentSnapshot?.low24h, decimals)}</span>
+                {t('chart.low24h')}<span className="text-slate-300">{formatUsdt(currentSnapshot?.low24h, decimals)}</span>
               </span>
             </div>
           </div>
@@ -332,7 +334,7 @@ export const CandleChart: React.FC = () => {
           {/* Funding Rate */}
           <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
             <div className="text-[10px] text-slate-400 flex items-center justify-between gap-2">
-              <span>8h Funding Rate</span>
+              <span>{t('chart.funding')}</span>
               <span className="text-cyan-400 flex items-center gap-1">
                 <Clock className="w-2.5 h-2.5" />
                 {formatCountdown(currentSnapshot?.nextFundingTime)}
@@ -343,7 +345,7 @@ export const CandleChart: React.FC = () => {
                 <>
                   {(currentSnapshot.fundingRate8h * 100).toFixed(4)}%
                   <span className="text-[10px] text-slate-400 font-normal ml-1.5">
-                    ({currentSnapshot.fundingRate8h >= 0 ? 'Long pays' : 'Short pays'})
+                    ({currentSnapshot.fundingRate8h >= 0 ? t('chart.longPays') : t('chart.shortPays')})
                   </span>
                 </>
               ) : (
@@ -354,7 +356,7 @@ export const CandleChart: React.FC = () => {
 
           {/* Open Interest */}
           <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
-            <div className="text-[10px] text-slate-400">Open Interest (OI)</div>
+            <div className="text-[10px] text-slate-400">{t('chart.oi')}</div>
             <div className="font-bold text-slate-100 mt-0.5 flex items-center gap-1.5">
               <span>{formatCompactUsd(currentSnapshot?.openInterestUsd)}</span>
               <span
@@ -373,7 +375,7 @@ export const CandleChart: React.FC = () => {
 
           {/* Basis Spread */}
           <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
-            <div className="text-[10px] text-slate-400">Perp-Spot Basis</div>
+            <div className="text-[10px] text-slate-400">{t('chart.basis')}</div>
             <div className="font-bold text-cyan-300 mt-0.5">{formatBps(currentSnapshot?.basisBps)}</div>
           </div>
 
@@ -381,12 +383,12 @@ export const CandleChart: React.FC = () => {
           {klines.length > 0 ? (
             <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-emerald-400 text-xs font-mono">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="font-bold">Binance Live Feed ({selectedTimeframe})</span>
+              <span className="font-bold">{t('chart.liveFeed', { tf: selectedTimeframe })}</span>
             </div>
           ) : (
             <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 text-xs font-mono">
               <span className="w-2 h-2 rounded-full bg-slate-500" />
-              <span className="font-bold">Waiting for market data ({selectedTimeframe})</span>
+              <span className="font-bold">{t('chart.waiting', { tf: selectedTimeframe })}</span>
             </div>
           )}
 
@@ -401,9 +403,9 @@ export const CandleChart: React.FC = () => {
               { tf: '4h' as TimeFrame, label: '4h' },
               { tf: '1d' as TimeFrame, label: '1d' },
               { tf: '1w' as TimeFrame, label: '1w' },
-              { tf: '1M' as TimeFrame, label: '1 month' },
-              { tf: '6M' as TimeFrame, label: '6 month' },
-              { tf: '12M' as TimeFrame, label: '12 month' },
+              { tf: '1M' as TimeFrame, label: t('chart.tf.1M') },
+              { tf: '6M' as TimeFrame, label: t('chart.tf.6M') },
+              { tf: '12M' as TimeFrame, label: t('chart.tf.12M') },
             ].map(({ tf, label }) => (
               <button
                 key={tf}
@@ -413,7 +415,7 @@ export const CandleChart: React.FC = () => {
                     ? 'bg-cyan-500 text-slate-950 shadow-sm shadow-cyan-500/20'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
                 }`}
-                title={`Switch to ${label} interval`}
+                title={t('chart.tf.switch', { tf: label })}
               >
                 {label}
               </button>
@@ -429,10 +431,10 @@ export const CandleChart: React.FC = () => {
                   ? 'bg-emerald-600 text-slate-950 shadow-sm shadow-emerald-600/30'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
-              title="Lightweight Charts（TradingView 开源库，Apache-2.0）：后端真实 K 线 + 成交量 + 可调 RSI/MACD 分窗"
+              title={t('chart.engine.lwTitle')}
             >
               <Sparkles className="w-3 h-3" />
-              <span>Lightweight (默认)</span>
+              <span>{t('chart.engine.lw')}</span>
             </button>
             <button
               onClick={() => handleSwitchEngine('quant')}
@@ -441,10 +443,10 @@ export const CandleChart: React.FC = () => {
                   ? 'bg-cyan-600 text-slate-950 shadow-sm shadow-cyan-600/30'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
-              title="SigForge Quant Pro：自研量化引擎，微秒级极速渲染，原生集成分析管线信号分解与可调 RSI/MACD"
+              title={t('chart.engine.quantTitle')}
             >
               <Zap className="w-3 h-3" />
-              <span>Quant Pro (自研量化)</span>
+              <span>{t('chart.engine.quant')}</span>
             </button>
             <button
               onClick={() => handleSwitchEngine('tradingview')}
@@ -453,10 +455,10 @@ export const CandleChart: React.FC = () => {
                   ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/30'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
-              title="TradingView Pro：完整版专业画线引擎，80+ 专业画线工具、斐波那契回撤与全量指标库"
+              title={t('chart.engine.tvTitle')}
             >
               <PenTool className="w-3 h-3" />
-              <span>TradingView (专业画线)</span>
+              <span>{t('chart.engine.tv')}</span>
             </button>
           </div>
         </div>
@@ -475,13 +477,13 @@ export const CandleChart: React.FC = () => {
           <Activity className={`w-5 h-5 ${klineError ? 'text-amber-500' : 'text-slate-500 animate-pulse'}`} />
           {klineError ? (
             <>
-              <span className="text-amber-300">No {chartSymbol} {selectedTimeframe} candles: {klineError}</span>
-              <span className="text-[10px] text-slate-500">Pick another interval; nothing is drawn without real bars.</span>
+              <span className="text-amber-300">{t('chart.noCandles', { symbol: chartSymbol, tf: selectedTimeframe, error: klineError })}</span>
+              <span className="text-[10px] text-slate-500">{t('chart.pickAnother')}</span>
             </>
           ) : (
             <>
-              <span>Loading {chartSymbol} {selectedTimeframe} candles from the backend...</span>
-              <span className="text-[10px] text-slate-500">No chart is drawn until real bars arrive (GET /api/binance/klines).</span>
+              <span>{t('chart.loading', { symbol: chartSymbol, tf: selectedTimeframe })}</span>
+              <span className="text-[10px] text-slate-500">{t('chart.noChartYet')}</span>
             </>
           )}
         </div>
@@ -494,18 +496,18 @@ export const CandleChart: React.FC = () => {
             <>
               <span className="text-slate-400 font-bold">
                 {['1s', '1m', '5m', '15m'].includes(selectedTimeframe)
-                  ? new Date(activeBar.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+                  ? formatTime(activeBar.timestamp)
                   : ['1h', '4h'].includes(selectedTimeframe)
-                  ? `${new Date(activeBar.timestamp).getMonth() + 1}/${new Date(activeBar.timestamp).getDate()} ${new Date(activeBar.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                  ? `${new Date(activeBar.timestamp).getMonth() + 1}/${new Date(activeBar.timestamp).getDate()} ${formatTime(activeBar.timestamp, false)}`
                   : new Date(activeBar.timestamp).toISOString().split('T')[0]}
               </span>
-              <span>O: <span className="text-slate-100">{formatUsdt(activeBar.open, decimals)}</span></span>
-              <span>H: <span className="text-slate-100">{formatUsdt(activeBar.high, decimals)}</span></span>
-              <span>L: <span className="text-slate-100">{formatUsdt(activeBar.low, decimals)}</span></span>
-              <span>C: <span className={activeBar.close >= activeBar.open ? 'text-emerald-400' : 'text-rose-400'}>
+              <span>{t('chart.readout.o')}<span className="text-slate-100">{formatUsdt(activeBar.open, decimals)}</span></span>
+              <span>{t('chart.readout.h')}<span className="text-slate-100">{formatUsdt(activeBar.high, decimals)}</span></span>
+              <span>{t('chart.readout.l')}<span className="text-slate-100">{formatUsdt(activeBar.low, decimals)}</span></span>
+              <span>{t('chart.readout.c')}<span className={activeBar.close >= activeBar.open ? 'text-emerald-400' : 'text-rose-400'}>
                 {formatUsdt(activeBar.close, decimals)}
               </span></span>
-              <span>Vol: <span className="text-slate-200">{formatCompactUsd(activeBar.volume)}</span></span>
+              <span>{t('chart.readout.vol')}<span className="text-slate-200">{formatCompactUsd(activeBar.volume)}</span></span>
               {activeBar.ma20 && (
                 <span className="text-amber-400 font-semibold">
                   MA20: {formatUsdt(activeBar.ma20, decimals)}
@@ -529,41 +531,41 @@ export const CandleChart: React.FC = () => {
         {chartEngine === 'quant' && (
         <div className="flex items-center space-x-2 text-[11px]">
           <span className="text-slate-400 hidden md:inline">
-            缩放: <strong className="text-cyan-400">{visibleKlines.length}</strong> / {klines.length} 根
-            <span className="text-slate-400 ml-1.5">(滚轮缩放 / 拖拽平移)</span>
+            {t('chart.zoom.label')}<strong className="text-cyan-400">{visibleKlines.length}</strong> / {klines.length}{t('chart.zoom.bars')}
+            <span className="text-slate-400 ml-1.5">{t('chart.zoom.hint')}</span>
           </span>
 
           <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 space-x-0.5">
             <button
               onClick={handleZoomIn}
               className="p-1 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 rounded transition-colors"
-              title="放大 K 线 (Zoom In / 鼠标滚轮向上)"
+              title={t('chart.zoom.in')}
             >
               <ZoomIn className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={handleZoomOut}
               className="p-1 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 rounded transition-colors"
-              title="缩小 K 线 (Zoom Out / 鼠标滚轮向下)"
+              title={t('chart.zoom.out')}
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
             <button
               onClick={handleResetZoom}
               className="px-1.5 py-0.5 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 rounded text-[10px] font-bold transition-colors flex items-center gap-1"
-              title="重置缩放比例"
+              title={t('chart.zoom.resetTitle')}
             >
               <RotateCcw className="w-2.5 h-2.5" />
-              <span>重置</span>
+              <span>{t('chart.zoom.reset')}</span>
             </button>
             {panOffset > 0 && (
               <button
                 onClick={() => setPanOffset(0)}
                 className="px-1.5 py-0.5 bg-cyan-950/80 border border-cyan-800 hover:bg-cyan-900 text-cyan-300 rounded text-[10px] font-bold transition-colors flex items-center gap-0.5"
-                title="回到最新 K 线"
+                title={t('chart.zoom.latestTitle')}
               >
                 <ArrowRightToLine className="w-2.5 h-2.5" />
-                <span>最新</span>
+                <span>{t('chart.zoom.latest')}</span>
               </button>
             )}
           </div>
@@ -710,19 +712,19 @@ export const CandleChart: React.FC = () => {
         <div className="mt-1 flex items-center justify-between text-[11px] px-2 font-mono text-slate-400 border-t border-slate-900 pt-1">
           <div className="flex items-center space-x-4">
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-0.5 bg-amber-500 rounded"></span> MA20 Trend
+              <span className="w-2.5 h-0.5 bg-amber-500 rounded"></span> {t('chart.legend.ma20')}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-0.5 bg-cyan-500 rounded"></span> MA50 Baseline
+              <span className="w-2.5 h-0.5 bg-cyan-500 rounded"></span> {t('chart.legend.ma50')}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 bg-emerald-500/40 rounded-sm"></span> Volume Profile
+              <span className="w-2 h-2 bg-emerald-500/40 rounded-sm"></span> {t('chart.legend.volume')}
             </span>
           </div>
           <div className="flex items-center space-x-2 text-[10px]">
-            <span>当前视野: {visibleKlines.length} 根</span>
+            <span>{t('chart.legend.visible', { n: visibleKlines.length })}</span>
             <span>•</span>
-            <span className="text-cyan-400">总计加载: {klines.length} 根</span>
+            <span className="text-cyan-400">{t('chart.legend.total', { n: klines.length })}</span>
           </div>
         </div>
       </div>
@@ -732,7 +734,7 @@ export const CandleChart: React.FC = () => {
       <div className="bg-[#0c1222] border-t border-slate-800/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
         <div className="flex items-center space-x-2">
           <span className="text-slate-400 font-bold text-[11px] uppercase tracking-wider">
-            技术副图指标:
+            {t('chart.sub.label')}
           </span>
           <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
             <button
@@ -743,7 +745,7 @@ export const CandleChart: React.FC = () => {
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              MACD + RSI (双图)
+              {t('chart.sub.both')}
             </button>
             <button
               onClick={() => setSubIndicatorMode('macd')}
@@ -753,7 +755,7 @@ export const CandleChart: React.FC = () => {
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              MACD (可调)
+              {t('chart.sub.macd')}
             </button>
             <button
               onClick={() => setSubIndicatorMode('rsi')}
@@ -763,7 +765,7 @@ export const CandleChart: React.FC = () => {
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              RSI (可调)
+              {t('chart.sub.rsi')}
             </button>
           </div>
         </div>
@@ -776,10 +778,10 @@ export const CandleChart: React.FC = () => {
                 ? 'bg-cyan-950/80 border-cyan-700 text-cyan-300'
                 : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
             }`}
-            title="调节 MACD 与 RSI 的参数周期"
+            title={t('chart.sub.tuneTitle')}
           >
             <Sliders className="w-3.5 h-3.5 text-cyan-400" />
-            <span>参数微调</span>
+            <span>{t('chart.sub.tune')}</span>
             {showIndicatorSettings ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
           </button>
         </div>
@@ -792,7 +794,7 @@ export const CandleChart: React.FC = () => {
           <div className="p-2.5 bg-slate-900/60 rounded-lg border border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-violet-400 font-bold pb-1 border-b border-slate-800/60">
               <span className="flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5" /> RSI 参数调节
+                <Activity className="w-3.5 h-3.5" /> {t('chart.sub.rsiTitle')}
               </span>
               <button
                 onClick={() => {
@@ -802,12 +804,12 @@ export const CandleChart: React.FC = () => {
                 }}
                 className="text-[10px] text-slate-400 hover:text-slate-200 underline"
               >
-                重置默认
+                {t('chart.sub.resetDefaults')}
               </button>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="text-[10px] text-slate-400 block">周期 (Period)</label>
+                <label className="text-[10px] text-slate-400 block">{t('chart.sub.period')}</label>
                 <input
                   type="number"
                   min="2"
@@ -818,7 +820,7 @@ export const CandleChart: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-400 block">超买线 (Overbought)</label>
+                <label className="text-[10px] text-slate-400 block">{t('chart.sub.overbought')}</label>
                 <input
                   type="number"
                   min="50"
@@ -829,7 +831,7 @@ export const CandleChart: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-400 block">超卖线 (Oversold)</label>
+                <label className="text-[10px] text-slate-400 block">{t('chart.sub.oversold')}</label>
                 <input
                   type="number"
                   min="5"
@@ -846,7 +848,7 @@ export const CandleChart: React.FC = () => {
           <div className="p-2.5 bg-slate-900/60 rounded-lg border border-slate-800 space-y-2">
             <div className="flex items-center justify-between text-cyan-400 font-bold pb-1 border-b border-slate-800/60">
               <span className="flex items-center gap-1.5">
-                <BarChart2 className="w-3.5 h-3.5" /> MACD 参数调节
+                <BarChart2 className="w-3.5 h-3.5" /> {t('chart.sub.macdTitle')}
               </span>
               <button
                 onClick={() => {
@@ -856,12 +858,12 @@ export const CandleChart: React.FC = () => {
                 }}
                 className="text-[10px] text-slate-400 hover:text-slate-200 underline"
               >
-                重置默认
+                {t('chart.sub.resetDefaults')}
               </button>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
-                <label className="text-[10px] text-slate-400 block">快线 EMA (Fast)</label>
+                <label className="text-[10px] text-slate-400 block">{t('chart.sub.fast')}</label>
                 <input
                   type="number"
                   min="3"
@@ -872,7 +874,7 @@ export const CandleChart: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-400 block">慢线 EMA (Slow)</label>
+                <label className="text-[10px] text-slate-400 block">{t('chart.sub.slow')}</label>
                 <input
                   type="number"
                   min="5"
@@ -883,7 +885,7 @@ export const CandleChart: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-400 block">信号线 (Signal)</label>
+                <label className="text-[10px] text-slate-400 block">{t('chart.sub.signal')}</label>
                 <input
                   type="number"
                   min="2"
@@ -907,19 +909,19 @@ export const CandleChart: React.FC = () => {
             </span>
             <div className="flex items-center space-x-3 text-[11px]">
               <span>
-                DIF (Fast-Slow):{' '}
+                {t('chart.sub.dif')}
                 <span className="font-bold text-cyan-400">
                   {lastDefined(visibleMacd.macd)?.toFixed(2) ?? '--'}
                 </span>
               </span>
               <span>
-                DEA (Signal):{' '}
+                {t('chart.sub.dea')}
                 <span className="font-bold text-amber-400">
                   {lastDefined(visibleMacd.signal)?.toFixed(2) ?? '--'}
                 </span>
               </span>
               <span>
-                MACD柱:{' '}
+                {t('chart.sub.hist')}
                 <span
                   className={`font-bold ${
                     lastDefined(visibleMacd.histogram) === undefined
@@ -987,14 +989,14 @@ export const CandleChart: React.FC = () => {
         <div className="p-3 bg-[#0c1222] border-t border-slate-800/80">
           <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
             <span className="flex items-center gap-1.5 text-violet-300 font-semibold">
-              <Activity className="w-3 h-3 text-violet-400" /> RSI ({rsiPeriod} Period Oscillator)
+              <Activity className="w-3 h-3 text-violet-400" /> {t('chart.sub.rsiPanel', { n: rsiPeriod })}
             </span>
             <span className="text-slate-400 text-[11px]">
-              Current:{' '}
+              {t('chart.sub.current')}
               <span className="font-bold text-violet-400">
                 {lastDefined(visibleRsi)?.toFixed(1) ?? '--'}
               </span>{' '}
-              (Overbought: <span className="text-rose-400 font-bold">{rsiOverbought}</span> / Oversold: <span className="text-emerald-400 font-bold">{rsiOversold}</span>)
+              ({t('chart.sub.obLabel')}<span className="text-rose-400 font-bold">{rsiOverbought}</span> / {t('chart.sub.osLabel')}<span className="text-emerald-400 font-bold">{rsiOversold}</span>)
             </span>
           </div>
           <svg viewBox={`0 0 ${chartWidth} ${rsiHeight}`} className="w-full h-16 block overflow-visible">

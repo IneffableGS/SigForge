@@ -1,0 +1,42 @@
+import { defineMessages } from '../define';
+
+export default defineMessages(
+  {
+    bootResult: 'API 与观测运行时监听于 0.0.0.0:8000。心跳正常。Lightweight Charts 仪表盘就绪。',
+    title: 'SigForge 交互式 CLI',
+    gateway: 'FastAPI 与 CLI 网关',
+    placeholder: '输入命令（例如 sig-forge analyze BTC/USDT）...',
+    send: '执行命令',
+    analyze:
+      '已请求后端决策管线分析 {symbol}（结果见 Pipeline 面板；无模型时后端 fail-closed）。\n[决策委员会] 当前共识：{stance}（Conviction：{conviction}%）。',
+    askSummary: '[只读摘要 - {symbol}]\n委员会立场：{stance}。\nFunding / OI：本控制台不拉取，见行情面板。',
+    askAudit: '已执行只读 Ask 摘要："{cmd}"',
+    forecast:
+      '预测 Walk-forward（{symbol}）：\n* 1h 周期：预期 {h1} bps\n* 4h 周期：预期 {h4} bps\n* 12h 周期：预期 {h12} bps\n* 24h 周期：预期 {h24} bps',
+    alphaReport:
+      'Alpha 假设计数（仅前端列表，不代表门禁结论）：\n总数：{total}\nbacklog：{backlog} / validating：{validating} / passed：{passed}\nshadow：{shadow} / small_capital：{smallCapital} / production：{production}',
+    opsGate: 'Safety State（后端 kill switch 状态）：{state}\n运行 python -m sigforge.governance check 获取门禁结论',
+    tradeDrafted: '已起草 TradeIntent（未审批）：{side} {lev}x，见 Execution 面板。',
+    tradeBlocked: 'TradeIntent 未生成（被前端预检阻止，原因见审计日志）。',
+    unknown: '未识别的命令："{cmd}"。本控制台只是前端快捷面板，未向后端发送任何命令。',
+  },
+  {
+    bootResult: 'API & observation runtime listening on 0.0.0.0:8000. Heartbeat active. Lightweight Charts dashboard ready.',
+    title: 'SigForge Interactive CLI',
+    gateway: 'FastAPI & CLI Gateway',
+    placeholder: 'Enter command (e.g. sig-forge analyze BTC/USDT)...',
+    send: 'Run command',
+    analyze:
+      'Requested a backend decision-pipeline analysis of {symbol} (see the Pipeline panel; the backend fails closed without a model).\n[Decision Council] Current consensus: {stance} (Conviction: {conviction}%).',
+    askSummary: '[READONLY SUMMARY - {symbol}]\nCouncil stance: {stance}.\nFunding / OI: not fetched by this console, see the market panels.',
+    askAudit: 'ReadOnly Ask summary executed: "{cmd}"',
+    forecast:
+      'Forecast walk-forward ({symbol}):\n* 1h Horizon: {h1} bps expected\n* 4h Horizon: {h4} bps expected\n* 12h Horizon: {h12} bps expected\n* 24h Horizon: {h24} bps expected',
+    alphaReport:
+      'Alpha hypothesis counts (frontend list only, not a gate verdict):\nTotal: {total}\nbacklog: {backlog} / validating: {validating} / passed: {passed}\nshadow: {shadow} / small_capital: {smallCapital} / production: {production}',
+    opsGate: 'Safety State (backend kill switch status): {state}\nRun python -m sigforge.governance check for the gate verdict',
+    tradeDrafted: 'TradeIntent drafted (not approved): {side} {lev}x, see the Execution panel.',
+    tradeBlocked: 'TradeIntent not generated (blocked by the frontend pre-check, see the audit log for the reason).',
+    unknown: 'Unrecognized command: "{cmd}". This console is only a frontend shortcut panel; nothing was sent to the backend.',
+  },
+);

@@ -5,12 +5,12 @@ import { apiFetch } from '../utils/api';
 import { fmt, TONE_CLASS } from '../utils/experimental';
 import {
   bestScreenResult,
+  candidateStatusLabel,
   candidateTone,
-  CANDIDATE_STATUS_LABEL,
   decisionReady,
   unitProgress,
+  unitStateLabel,
   unitTone,
-  UNIT_STATE_LABEL,
   weeklyOutcomeText,
   type DiscoveredUnit,
   type DiscoveryCandidate,
@@ -18,6 +18,7 @@ import {
   type ScreenBatch,
   type WeeklyStatus,
 } from '../utils/screening';
+import { useI18n } from '../i18n';
 
 // 研究筛选（CHG-2026-11-021；研究池、每周自动发现与候选批准 CHG-2026-11-023）。
 // GET /api/research/screening 只读；探索批次的初筛结果不是证据，只有预注册单元的单次评估、资格审查和认证才是。
@@ -55,6 +56,7 @@ const DecisionPanel: React.FC<{ candidate: DiscoveryCandidate; action: Action; o
   onDone,
   onCancel,
 }) => {
+  const { t } = useI18n();
   const [typed, setTyped] = useState('');
   const [approver, setApprover] = useState('');
   const [note, setNote] = useState('');
@@ -82,7 +84,7 @@ const DecisionPanel: React.FC<{ candidate: DiscoveryCandidate; action: Action; o
             });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        throw new Error(`HTTP ${res.status}：${body.detail ?? '--'}`);
+        throw new Error(t('screening.decision.httpError', { status: res.status, detail: body.detail ?? '--' }));
       }
       onDone();
     } catch (exc) {
@@ -96,13 +98,13 @@ const DecisionPanel: React.FC<{ candidate: DiscoveryCandidate; action: Action; o
     <div className="mt-2 p-3 rounded-lg border border-amber-800 bg-amber-950/20 space-y-2 text-xs text-slate-300">
       <div>
         {action === 'preregister'
-          ? `预注册 ${candidate.candidate_id}：冻结为前瞻单元 H-U100-${candidate.candidate_id}（下一个周一 UTC 00:00 开始，按 90/180/270/365 天分期检验）。预注册不可撤销；单元得出结论时确认性检验次数 +1。`
-          : `不预注册 ${candidate.candidate_id}：记录你的决定，此候选不再重新打开。`}
+          ? t('screening.decision.preregisterBody', { id: candidate.candidate_id })
+          : t('screening.decision.declineBody', { id: candidate.candidate_id })}
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-        <input className="bg-slate-900 border border-slate-700 rounded px-2 py-1" placeholder={`输入 ${candidate.candidate_id} 确认`} value={typed} onChange={(e) => setTyped(e.target.value)} />
-        <input className="bg-slate-900 border border-slate-700 rounded px-2 py-1" placeholder="批准人姓名" value={approver} onChange={(e) => setApprover(e.target.value)} />
-        <input className="bg-slate-900 border border-slate-700 rounded px-2 py-1" placeholder="备注（可选）" value={note} onChange={(e) => setNote(e.target.value)} />
+        <input className="bg-slate-900 border border-slate-700 rounded px-2 py-1" placeholder={t('screening.decision.typeToConfirm', { id: candidate.candidate_id })} value={typed} onChange={(e) => setTyped(e.target.value)} />
+        <input className="bg-slate-900 border border-slate-700 rounded px-2 py-1" placeholder={t('screening.decision.approver')} value={approver} onChange={(e) => setApprover(e.target.value)} />
+        <input className="bg-slate-900 border border-slate-700 rounded px-2 py-1" placeholder={t('screening.decision.note')} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <div className="flex items-center space-x-2">
         <button
@@ -110,10 +112,10 @@ const DecisionPanel: React.FC<{ candidate: DiscoveryCandidate; action: Action; o
           disabled={!ready}
           onClick={submit}
         >
-          {busy ? '提交中…' : action === 'preregister' ? '确认预注册' : '确认不预注册'}
+          {busy ? t('screening.decision.submitting') : action === 'preregister' ? t('screening.decision.confirmPreregister') : t('screening.decision.confirmDecline')}
         </button>
         <button className="px-3 py-1 rounded border border-slate-700 text-slate-400 hover:bg-slate-800" onClick={onCancel}>
-          取消
+          {t('screening.decision.cancel')}
         </button>
         {error && <span className="text-rose-300">{error}</span>}
       </div>
@@ -129,6 +131,7 @@ const Card: React.FC<{ title: string; children: React.ReactNode }> = ({ title, c
 );
 
 export const ResearchScreeningView: React.FC = () => {
+  const { t } = useI18n();
   const [data, setData] = useState<Screening | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openBatch, setOpenBatch] = useState<string | null>(null);
@@ -157,41 +160,43 @@ export const ResearchScreeningView: React.FC = () => {
       </div>
     );
   }
-  if (!data) return <div className="text-xs text-slate-500">加载中…</div>;
+  if (!data) return <div className="text-xs text-slate-500">{t('screening.loading')}</div>;
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
-        <Card title="认证候选">
+        <Card title={t('screening.certified.title')}>
           <div className="text-2xl font-bold text-slate-100">{data.certified_candidates}</div>
-          <div className="text-[11px] text-slate-500">确认性检验累计 {data.confirmatory_tests} 次（DSR 按此折扣）</div>
+          <div className="text-[11px] text-slate-500">{t('screening.certified.tests', { n: data.confirmatory_tests })}</div>
         </Card>
-        <Card title="交易池（加密 20）">
+        <Card title={t('screening.tradingPool.title')}>
           <div className="text-xs text-slate-300">
-            {data.index.status === 'OK' ? `${data.index.month} 成分 ${data.index.members.length} 个，核心 ${data.index.core.length} 个` : `不可用：${data.index.detail ?? '--'}`}
+            {data.index.status === 'OK'
+              ? t('screening.tradingPool.ok', { month: data.index.month, members: data.index.members.length, core: data.index.core.length })
+              : t('screening.tradingPool.unavailable', { detail: data.index.detail ?? '--' })}
           </div>
         </Card>
-        <Card title="研究池（加密 100）">
+        <Card title={t('screening.researchPool.title')}>
           <div className="text-xs text-slate-300">
             {data.research_universe.status === 'OK'
-              ? `${data.research_universe.month} 成分 ${data.research_universe.members?.length ?? 0} 个（计划 ${data.research_universe.planned_size}）${data.research_universe.flags?.length ? `，${data.research_universe.flags.join('、')}` : ''}`
+              ? `${t('screening.researchPool.ok', { month: data.research_universe.month, members: data.research_universe.members?.length ?? 0, planned: data.research_universe.planned_size })}${data.research_universe.flags?.length ? t('screening.researchPool.flags', { flags: data.research_universe.flags.join(', ') }) : ''}`
               : data.research_universe.status === 'NOT_BUILT'
-                ? `未建（${data.research_universe.decision}，计划 ${data.research_universe.planned_size} 个）`
-                : `不可用：${data.research_universe.detail ?? '--'}`}
+                ? t('screening.researchPool.notBuilt', { decision: data.research_universe.decision, planned: data.research_universe.planned_size })
+                : t('screening.researchPool.unavailable', { detail: data.research_universe.detail ?? '--' })}
           </div>
           {data.research_universe.status === 'OK' && (
             <button className="text-[11px] text-cyan-400 hover:underline pt-1" onClick={() => setShowResearchMembers(!showResearchMembers)}>
-              {showResearchMembers ? '收起成分' : '查看成分'}
+              {showResearchMembers ? t('screening.researchPool.hideMembers') : t('screening.researchPool.showMembers')}
             </button>
           )}
         </Card>
-        <Card title="自动发现（每周）">
+        <Card title={t('screening.weeklyCard.title')}>
           <div className="text-xs text-slate-300">{weeklyOutcomeText(data.weekly_discovery)}</div>
-          <div className="text-[11px] text-slate-500 pt-1">每个因子每个数据季度最多初筛一次；每次初筛计入试验次数</div>
+          <div className="text-[11px] text-slate-500 pt-1">{t('screening.weeklyCard.note')}</div>
         </Card>
       </div>
 
-      <Card title="当月指数成分（按排名）">
+      <Card title={t('screening.indexMembers')}>
         <div className="flex flex-wrap gap-1.5">
           {data.index.members.map((s, i) => (
             <span
@@ -208,7 +213,7 @@ export const ResearchScreeningView: React.FC = () => {
       </Card>
 
       {showResearchMembers && data.research_universe.status === 'OK' && (
-        <Card title={`研究池当月成分（${data.research_universe.month}，按排名；前 ${data.research_universe.core?.length ?? 0} 个为核心）`}>
+        <Card title={t('screening.researchPool.membersTitle', { month: data.research_universe.month, core: data.research_universe.core?.length ?? 0 })}>
           <div className="flex flex-wrap gap-1.5">
             {(data.research_universe.members ?? []).map((s, i) => (
               <span
@@ -224,18 +229,18 @@ export const ResearchScreeningView: React.FC = () => {
         </Card>
       )}
 
-      <Card title="待预注册候选（自动发现到此为止，预注册由你决定）">
+      <Card title={t('screening.candidates.title')}>
         <table className="w-full text-xs text-slate-300">
           <thead className="text-slate-500">
             <tr>
-              <th className="text-left">候选</th>
-              <th>状态</th>
-              <th>方向</th>
-              <th className="text-right">期数</th>
-              <th className="text-right">净收益区间（bps/期）</th>
-              <th className="text-right">DSR</th>
-              <th className="text-right">腿最薄成交额</th>
-              <th className="text-left pl-3">操作 / 决定</th>
+              <th className="text-left">{t('screening.candidates.col.candidate')}</th>
+              <th>{t('screening.candidates.col.status')}</th>
+              <th>{t('screening.candidates.col.direction')}</th>
+              <th className="text-right">{t('screening.candidates.col.periods')}</th>
+              <th className="text-right">{t('screening.candidates.col.netRange')}</th>
+              <th className="text-right">{t('screening.candidates.col.dsr')}</th>
+              <th className="text-right">{t('screening.candidates.col.legLiquidity')}</th>
+              <th className="text-left pl-3">{t('screening.candidates.col.action')}</th>
             </tr>
           </thead>
           <tbody>
@@ -244,10 +249,10 @@ export const ResearchScreeningView: React.FC = () => {
                 <tr className="border-t border-slate-800">
                   <td>
                     {c.candidate_id}
-                    <div className="text-[10px] text-slate-500">{`${c.factor ?? '--'} · ${c.panel ?? '--'} · 首次 ${c.first_batch ?? '--'} · 初筛 ${c.screens} 次`}</div>
+                    <div className="text-[10px] text-slate-500">{t('screening.candidates.meta', { factor: c.factor ?? '--', panel: c.panel ?? '--', first: c.first_batch ?? '--', screens: c.screens })}</div>
                   </td>
                   <td className="text-center">
-                    <span className={`px-2 py-0.5 rounded border text-[11px] ${TONE_CLASS[candidateTone(c.status)]}`}>{CANDIDATE_STATUS_LABEL[c.status ?? ''] ?? c.status ?? '--'}</span>
+                    <span className={`px-2 py-0.5 rounded border text-[11px] ${TONE_CLASS[candidateTone(c.status)]}`}>{candidateStatusLabel(c.status)}</span>
                   </td>
                   <td className="text-center">{c.direction ?? '--'}</td>
                   <td className="text-right">{c.latest?.n_periods ?? '--'}</td>
@@ -258,14 +263,14 @@ export const ResearchScreeningView: React.FC = () => {
                     {c.status === 'PENDING_PREREGISTRATION' ? (
                       <span className="space-x-2">
                         <button className="px-2 py-0.5 rounded border border-amber-700 text-amber-200 hover:bg-amber-900/40" onClick={() => setDeciding({ id: c.candidate_id, action: 'preregister' })}>
-                          批准预注册
+                          {t('screening.candidates.approve')}
                         </button>
                         <button className="px-2 py-0.5 rounded border border-slate-700 text-slate-400 hover:bg-slate-800" onClick={() => setDeciding({ id: c.candidate_id, action: 'decline' })}>
-                          不预注册
+                          {t('screening.candidates.decline')}
                         </button>
                       </span>
                     ) : (
-                      <span className="text-slate-500">{c.unit_id ? `${c.unit_id}，` : ''}{c.decided_by ? `${c.decided_by} ${c.decided_at?.slice(0, 10) ?? ''}` : '--'}</span>
+                      <span className="text-slate-500">{c.unit_id ? `${c.unit_id}, ` : ''}{c.decided_by ? `${c.decided_by} ${c.decided_at?.slice(0, 10) ?? ''}` : '--'}</span>
                     )}
                   </td>
                 </tr>
@@ -289,29 +294,33 @@ export const ResearchScreeningView: React.FC = () => {
             {!(data.candidates ?? []).length && (
               <tr>
                 <td colSpan={8} className="text-slate-500 pt-2">
-                  暂无候选：通过事先固定门槛的初筛结果会出现在这里
+                  {t('screening.candidates.empty')}
                 </td>
               </tr>
             )}
           </tbody>
         </table>
-        <div className="text-[11px] text-slate-500 pt-2">{`门槛：${data.candidate_rule ?? '--'}`}</div>
+        <div className="text-[11px] text-slate-500 pt-2">{t('screening.candidates.rule', { rule: data.candidate_rule ?? '--' })}</div>
         {!!(data.preregistrations ?? []).length && (
           <div className="text-[11px] text-slate-400 pt-2">
-            {`已预注册：${(data.preregistrations ?? []).map((u) => `${u.unit_id}（${u.forward_start?.slice(0, 10) ?? '--'} 起，${u.approved_by ?? '--'} 批准）`).join('；')}`}
+            {t('screening.candidates.preregistered', {
+              list: (data.preregistrations ?? [])
+                .map((u) => t('screening.candidates.preregisteredItem', { unit: u.unit_id, start: u.forward_start?.slice(0, 10) ?? '--', by: u.approved_by ?? '--' }))
+                .join('; '),
+            })}
           </div>
         )}
       </Card>
 
-      <Card title={`预注册研究单元（检查时间 ${data.units_checked_utc?.slice(0, 16).replace('T', ' ') ?? '--'} UTC）`}>
+      <Card title={t('screening.units.title', { at: data.units_checked_utc?.slice(0, 16).replace('T', ' ') ?? '--' })}>
         <table className="w-full text-xs text-slate-300">
           <thead className="text-slate-500">
             <tr>
-              <th className="text-left">单元</th>
-              <th>状态</th>
-              <th className="text-left w-1/3">期数进度</th>
-              <th>预计到期</th>
-              <th>结论</th>
+              <th className="text-left">{t('screening.units.col.unit')}</th>
+              <th>{t('screening.units.col.status')}</th>
+              <th className="text-left w-1/3">{t('screening.units.col.progress')}</th>
+              <th>{t('screening.units.col.projected')}</th>
+              <th>{t('screening.units.col.verdict')}</th>
             </tr>
           </thead>
           <tbody>
@@ -321,7 +330,7 @@ export const ResearchScreeningView: React.FC = () => {
                 <tr key={u.unit_id} className="border-t border-slate-800">
                   <td>{u.unit_id}</td>
                   <td className="text-center">
-                    <span className={`px-2 py-0.5 rounded border text-[11px] ${TONE_CLASS[unitTone(u)]}`}>{UNIT_STATE_LABEL[u.state] ?? u.state}</span>
+                    <span className={`px-2 py-0.5 rounded border text-[11px] ${TONE_CLASS[unitTone(u)]}`}>{unitStateLabel(u.state)}</span>
                   </td>
                   <td>
                     {p === null ? (
@@ -336,7 +345,7 @@ export const ResearchScreeningView: React.FC = () => {
                     )}
                   </td>
                   <td className="text-center">{u.projected_completion ?? '--'}</td>
-                  <td className="text-center">{u.verdict ?? (u.amendment ? `撤回：${u.amendment}` : '--')}</td>
+                  <td className="text-center">{u.verdict ?? (u.amendment ? t('screening.units.withdrawn', { amendment: u.amendment }) : '--')}</td>
                 </tr>
               );
             })}
@@ -344,15 +353,15 @@ export const ResearchScreeningView: React.FC = () => {
         </table>
       </Card>
 
-      <Card title="发现批次（探索性初筛，不是证据）">
+      <Card title={t('screening.batches.title')}>
         <table className="w-full text-xs text-slate-300">
           <thead className="text-slate-500">
             <tr>
-              <th className="text-left">批次</th>
-              <th>时间</th>
-              <th className="text-right">累计试验</th>
-              <th className="text-right">候选数</th>
-              <th className="text-left pl-3">最好的结果（按净收益下界）</th>
+              <th className="text-left">{t('screening.batches.col.batch')}</th>
+              <th>{t('screening.batches.col.time')}</th>
+              <th className="text-right">{t('screening.batches.col.trials')}</th>
+              <th className="text-right">{t('screening.batches.col.candidates')}</th>
+              <th className="text-left pl-3">{t('screening.batches.col.best')}</th>
             </tr>
           </thead>
           <tbody>
@@ -367,7 +376,15 @@ export const ResearchScreeningView: React.FC = () => {
                     <td className="text-right">{b.number_of_trials ?? '--'}</td>
                     <td className="text-right">{b.results.length}</td>
                     <td className="pl-3">
-                      {best ? `${best.factor}（${best.direction ?? '--'}）：区间 [${fmt(best.scaled_net_boot_lo_bps, 1)}, ${fmt(best.scaled_net_boot_hi_bps, 1)}] bps，DSR ${fmt(best.deflated_sharpe_probability, 2)}` : '--'}
+                      {best
+                        ? t('screening.batches.best', {
+                            factor: best.factor,
+                            direction: best.direction ?? '--',
+                            lo: fmt(best.scaled_net_boot_lo_bps, 1),
+                            hi: fmt(best.scaled_net_boot_hi_bps, 1),
+                            dsr: fmt(best.deflated_sharpe_probability, 2),
+                          })
+                        : '--'}
                     </td>
                   </tr>
                   {openBatch === key &&
@@ -375,9 +392,15 @@ export const ResearchScreeningView: React.FC = () => {
                       <tr key={`${key}-${r.factor}-${r.direction}`} className="bg-slate-950/60 text-slate-400">
                         <td className="pl-4">{r.factor}</td>
                         <td className="text-center">{r.direction ?? '--'}</td>
-                        <td className="text-right">{r.n_periods ?? '--'} 期</td>
+                        <td className="text-right">{t('screening.batches.periods', { n: r.n_periods ?? '--' })}</td>
                         <td className="text-right">IC {fmt(r.rank_ic_mean, 3)}</td>
-                        <td className="pl-3">{`净 ${fmt(r.net_turnover_scaled_bps, 1)} bps，区间 [${fmt(r.scaled_net_boot_lo_bps, 1)}, ${fmt(r.scaled_net_boot_hi_bps, 1)}]，DSR ${fmt(r.deflated_sharpe_probability, 2)}，${r.status ?? '--'}`}</td>
+                        <td className="pl-3">{t('screening.batches.row', {
+                          net: fmt(r.net_turnover_scaled_bps, 1),
+                          lo: fmt(r.scaled_net_boot_lo_bps, 1),
+                          hi: fmt(r.scaled_net_boot_hi_bps, 1),
+                          dsr: fmt(r.deflated_sharpe_probability, 2),
+                          status: r.status ?? '--',
+                        })}</td>
                       </tr>
                     ))}
                 </React.Fragment>
@@ -387,7 +410,7 @@ export const ResearchScreeningView: React.FC = () => {
         </table>
         <div className="flex items-center space-x-1 text-[11px] text-slate-500 pt-2">
           <FlaskConical className="w-3.5 h-3.5" />
-          <span>每个因子 × 周期都计入试验次数；初筛通过只代表"值得预注册"，预注册由所有者批准</span>
+          <span>{t('screening.batches.note')}</span>
           <ShieldCheck className="w-3.5 h-3.5 ml-2" />
         </div>
       </Card>

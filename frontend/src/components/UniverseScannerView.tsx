@@ -22,6 +22,7 @@ import {
   DollarSign,
 } from 'lucide-react';
 import { isNum } from '../utils/math';
+import { useI18n } from '../i18n';
 
 interface UniverseScannerViewProps {
   onNavigateToExecution?: () => void;
@@ -44,6 +45,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
     generateTradeIntent,
   } = useSigForge();
 
+  const { t, formatTime } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDirection, setFilterDirection] = useState<'ALL' | 'DIRECTIONAL' | 'LONG' | 'SHORT' | 'HOLD'>('ALL');
   const [selectedTimeframe, setSelectedTimeframe] = useState<'15m' | '1h' | '4h' | '1d' | '1w' | '1M'>('1h');
@@ -120,14 +122,14 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
             <div>
               <div className="flex items-center space-x-2">
                 <h2 className="text-lg font-black text-slate-100">
-                  Binance Universe Alpha Scanner & Gross Edge Ranking
+                  {t('scanner.title')}
                 </h2>
                 <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
-                  全币种 Gross Edge 降序排序
+                  {t('scanner.badge')}
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
-                Analysis pipeline across all Binance USDⓈ-M perpetual contracts ranked strictly by profitable Gross Edge
+                {t('scanner.subtitle')}
               </p>
             </div>
           </div>
@@ -141,7 +143,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                 { id: '4h', label: '4h' },
                 { id: '1d', label: '1d' },
                 { id: '1w', label: '1w' },
-                { id: '1M', label: '1 month' },
+                { id: '1M', label: t('scanner.month') },
               ].map(tf => (
                 <button
                   key={tf.id}
@@ -151,7 +153,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                       ? 'bg-cyan-600 text-slate-950 shadow'
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
-                  title={`在 ${tf.label} 周期运行分析管线`}
+                  title={t('scanner.tfTitle', { tf: tf.label })}
                 >
                   {tf.label}
                 </button>
@@ -169,7 +171,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               }`}
             >
               <RotateCcw className={`w-3.5 h-3.5 ${isScanningUniverse ? 'animate-spin' : ''}`} />
-              <span>{isScanningUniverse ? (universeScanProgress ? `扫描进度 ${universeScanProgress.done}/${universeScanProgress.total}` : '全币种扫描中...') : '全币种扫描'}</span>
+              <span>{isScanningUniverse ? (universeScanProgress ? t('scanner.progress', { done: universeScanProgress.done, total: universeScanProgress.total }) : t('scanner.scanning')) : t('scanner.scan')}</span>
             </button>
           </div>
         </div>
@@ -178,7 +180,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 text-xs">
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
             <div className="text-[10px] text-slate-400 uppercase font-mono flex items-center justify-between">
-              <span>Top Gross Edge</span>
+              <span>{t('scanner.kpi.top')}</span>
               <Award className="w-3.5 h-3.5 text-amber-400" />
             </div>
             <div className="text-lg font-black font-mono text-cyan-400 mt-0.5">
@@ -186,38 +188,41 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
             </div>
             <div className="text-[11px] text-slate-400 mt-1 truncate">
               {topResult
-                ? `${topResult.symbol} • Est: ${isNum(topResult.estimatedProfitUsdt) ? `$${topResult.estimatedProfitUsdt} USDT` : '--'}`
-                : 'No scan data'}
+                ? t('scanner.kpi.topDetail', {
+                    symbol: topResult.symbol,
+                    profit: isNum(topResult.estimatedProfitUsdt) ? `$${topResult.estimatedProfitUsdt} USDT` : '--',
+                  })
+                : t('scanner.kpi.noData')}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">Average Gross Edge</div>
+            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('scanner.kpi.avg')}</div>
             <div className="text-lg font-black font-mono text-emerald-400 mt-0.5">
               {fmtSigned(avgEdge, 1, ' bps')}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              {edgeRows.length}/{results.length} rows with a gross edge (before fees)
+              {t('scanner.kpi.avgDetail', { n: edgeRows.length, total: results.length })}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">Directional Opportunities</div>
+            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('scanner.kpi.directional')}</div>
             <div className="text-lg font-black font-mono text-indigo-400 mt-0.5">
-              {directionalCount} Pairs
+              {t('scanner.kpi.pairs', { n: directionalCount })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
-              Non-Hold Council Consensus
+              {t('scanner.kpi.nonHold')}
             </div>
           </div>
 
           <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">Scanned Universe</div>
+            <div className="text-[10px] text-slate-400 uppercase font-mono">{t('scanner.kpi.universe')}</div>
             <div className="text-lg font-black font-mono text-slate-200 mt-0.5">
-              {results.length} Symbols
+              {t('scanner.kpi.symbols', { n: results.length })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1 truncate font-mono">
-              {universeScanTimestamp ? new Date(universeScanTimestamp).toLocaleTimeString() : 'Ready'}
+              {universeScanTimestamp ? formatTime(universeScanTimestamp) : t('scanner.kpi.ready')}
             </div>
           </div>
         </div>
@@ -227,11 +232,11 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center space-x-1.5 overflow-x-auto">
           {[
-            { id: 'ALL', label: 'All Pairs' },
-            { id: 'DIRECTIONAL', label: 'Directional Only (Buy/Sell)' },
-            { id: 'LONG', label: 'Long Only' },
-            { id: 'SHORT', label: 'Short Only' },
-            { id: 'HOLD', label: 'Hold / Ranging' },
+            { id: 'ALL', label: t('scanner.filter.all') },
+            { id: 'DIRECTIONAL', label: t('scanner.filter.directional') },
+            { id: 'LONG', label: t('scanner.filter.long') },
+            { id: 'SHORT', label: t('scanner.filter.short') },
+            { id: 'HOLD', label: t('scanner.filter.hold') },
           ].map(f => (
             <button
               key={f.id}
@@ -259,7 +264,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               setSearchQuery(e.target.value);
               setCurrentPage(1);
             }}
-            placeholder="Filter symbols (e.g. BTC, SOL)..."
+            placeholder={t('scanner.filter.placeholder')}
             className="w-full pl-9 pr-3 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs font-mono text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500"
           />
         </div>
@@ -271,22 +276,22 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
           <table className="w-full text-left text-xs font-mono">
             <thead>
               <tr className="bg-slate-900/90 text-slate-400 text-[11px] border-b border-slate-800 uppercase tracking-wider">
-                <th className="py-3 px-4 text-center w-14">Rank</th>
-                <th className="py-3 px-4">Symbol</th>
-                <th className="py-3 px-4 text-right">Gross Edge (毛优势)</th>
-                <th className="py-3 px-4 text-right">Est. Profit (预估利润)</th>
-                <th className="py-3 px-4 text-center">Consensus Direction</th>
-                <th className="py-3 px-4">Market Regime</th>
-                <th className="py-3 px-4 text-right">Score / Conviction</th>
-                <th className="py-3 px-4 text-center">Rec. Leverage</th>
-                <th className="py-3 px-4 text-right">Actions</th>
+                <th className="py-3 px-4 text-center w-14">{t('scanner.col.rank')}</th>
+                <th className="py-3 px-4">{t('scanner.col.symbol')}</th>
+                <th className="py-3 px-4 text-right">{t('scanner.col.grossEdge')}</th>
+                <th className="py-3 px-4 text-right">{t('scanner.col.profit')}</th>
+                <th className="py-3 px-4 text-center">{t('scanner.col.direction')}</th>
+                <th className="py-3 px-4">{t('scanner.col.regime')}</th>
+                <th className="py-3 px-4 text-right">{t('scanner.col.score')}</th>
+                <th className="py-3 px-4 text-center">{t('scanner.col.lev')}</th>
+                <th className="py-3 px-4 text-right">{t('scanner.col.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
               {filteredResults.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-slate-500 font-mono">
-                    {isScanningUniverse ? '正在对 Binance 全币种运行分析管线...' : 'No symbols matching current filter criteria.'}
+                    {isScanningUniverse ? t('scanner.scanningAll') : t('scanner.noMatch')}
                   </td>
                 </tr>
               ) : (
@@ -330,12 +335,12 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                           </span>
                           {isCurrent && (
                             <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-cyan-950 text-cyan-400 border border-cyan-800">
-                              ACTIVE
+                              {t('scanner.active')}
                             </span>
                           )}
                         </div>
                         <div className="text-[11px] text-slate-400 mt-0.5">
-                          {isNum(item.indicators?.currentPrice) ? `$${item.indicators.currentPrice.toLocaleString()}` : '--'}
+                          {isNum(item.indicators?.currentPrice) ? `$${item.indicators.currentPrice.toLocaleString('en-US')}` : '--'}
                         </div>
                       </td>
 
@@ -355,7 +360,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                           {isNum(item.estimatedProfitUsdt) ? `$${item.estimatedProfitUsdt} USDT` : '--'}
                         </div>
                         <div className="text-[10px] text-slate-500">
-                          per standard size
+                          {t('scanner.perSize')}
                         </div>
                       </td>
 
@@ -390,7 +395,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                           {isNum(item.consensusScore) ? (item.consensusScore > 0 ? `+${item.consensusScore}` : item.consensusScore) : '--'}
                         </div>
                         <div className="text-[10px] text-cyan-400">
-                          {isNum(item.confidence) ? `${(item.confidence * 100).toFixed(0)}%` : '--'} Conviction
+                          {t('scanner.conviction', { pct: isNum(item.confidence) ? `${(item.confidence * 100).toFixed(0)}%` : '--' })}
                         </div>
                       </td>
 
@@ -411,9 +416,9 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                               ? 'bg-cyan-950 text-cyan-300 border-cyan-700 cursor-default'
                               : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
                           }`}
-                          title="Switch active symbol without running analysis"
+                          title={t('scanner.selectTitle')}
                         >
-                          {isCurrent ? 'Selected' : 'Select Symbol'}
+                          {isCurrent ? t('scanner.selected') : t('scanner.select')}
                         </button>
 
                         {/* Inspect analysis-pipeline breakdown in modal (Inspects scanned result without re-running) */}
@@ -424,9 +429,9 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                             setShowPipelineModal(true);
                           }}
                           className="px-2.5 py-1 rounded bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-cyan-400 text-xs font-bold transition-all border border-slate-700"
-                          title="在诊断面板查看已扫描结果的分析推演"
+                          title={t('scanner.inspectTitle')}
                         >
-                          查看推演
+                          {t('scanner.inspect')}
                         </button>
 
                         {/* Trade in OMS */}
@@ -447,9 +452,9 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                           }}
                           disabled={!(item.consensusDirection?.includes('SELL') || item.consensusDirection?.includes('BUY'))}
                           className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-sm"
-                          title="Generate TradeIntent (consensus direction) and jump to OMS Execution; disabled on HOLD"
+                          title={t('scanner.tradeTitle')}
                         >
-                          Trade in OMS
+                          {t('scanner.trade')}
                         </button>
                       </td>
                     </tr>
@@ -465,7 +470,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
           {/* Left: Page Size Selector & Count */}
           <div className="flex items-center space-x-3">
             <div className="flex items-center space-x-1.5 text-slate-400">
-              <span>每页显示:</span>
+              <span>{t('scanner.page.perPage')}</span>
               <div className="flex items-center bg-slate-950 border border-slate-800 rounded-md p-0.5">
                 {([10, 50, 100] as const).map(size => (
                   <button
@@ -480,7 +485,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                         : 'text-slate-400 hover:text-slate-200'
                     }`}
                   >
-                    {size}/页
+                    {t('scanner.page.size', { n: size })}
                   </button>
                 ))}
               </div>
@@ -489,7 +494,11 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
             <span className="text-slate-600 hidden sm:inline">|</span>
 
             <span className="text-slate-400">
-              显示第 <strong className="text-slate-200">{filteredResults.length === 0 ? 0 : startIndex + 1}</strong> - <strong className="text-slate-200">{Math.min(startIndex + pageSize, filteredResults.length)}</strong> 条 / 共 <strong className="text-cyan-400">{filteredResults.length}</strong> 个币种
+              {t('scanner.page.range', {
+                from: filteredResults.length === 0 ? 0 : startIndex + 1,
+                to: Math.min(startIndex + pageSize, filteredResults.length),
+                total: filteredResults.length,
+              })}
             </span>
           </div>
 
@@ -499,7 +508,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               onClick={() => setCurrentPage(1)}
               disabled={validCurrentPage <= 1}
               className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 border border-slate-700/80 transition-all"
-              title="首页"
+              title={t('scanner.page.first')}
             >
               <ChevronsLeft className="w-3.5 h-3.5" />
             </button>
@@ -508,13 +517,13 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
               disabled={validCurrentPage <= 1}
               className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 border border-slate-700/80 transition-all"
-              title="上一页"
+              title={t('scanner.page.prev')}
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
 
             <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-slate-950 border border-slate-800 text-slate-300 font-bold text-xs">
-              <span>第</span>
+              <span>{t('scanner.page.pageLabel')}</span>
               <input
                 type="number"
                 min={1}
@@ -542,16 +551,16 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                   }
                 }}
                 className="w-12 bg-slate-900 border border-slate-700 focus:border-cyan-400 rounded px-1.5 py-0.5 text-center text-cyan-300 font-mono font-bold text-xs focus:outline-none"
-                title="输入页码并按回车直接跳转"
+                title={t('scanner.page.inputTitle')}
               />
-              <span>/ {totalPages} 页</span>
+              <span>{t('scanner.page.of', { n: totalPages })}</span>
             </div>
 
             <button
               onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
               disabled={validCurrentPage >= totalPages}
               className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 border border-slate-700/80 transition-all"
-              title="下一页"
+              title={t('scanner.page.next')}
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -560,7 +569,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               onClick={() => setCurrentPage(totalPages)}
               disabled={validCurrentPage >= totalPages}
               className="p-1.5 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-300 border border-slate-700/80 transition-all"
-              title="末页"
+              title={t('scanner.page.last')}
             >
               <ChevronsRight className="w-3.5 h-3.5" />
             </button>

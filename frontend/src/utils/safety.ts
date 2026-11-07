@@ -1,4 +1,5 @@
 import type { SafetyState } from '../types';
+import safetyMessages from '../i18n/messages/safety';
 
 export interface KillSwitchStatus {
   state: string;
@@ -94,7 +95,7 @@ export function opensBlocked(state: SafetyState): boolean {
   return state !== 'NORMAL';
 }
 
-export const MAINNET_EXTERNAL_ONLY =
-  '主网下单只能经后端 POST /trade（API key + 生产执行授权 + HITL；CLI：sf trade / sf trade-confirm）执行，前端不派发主网订单。';
+// Canonical (zh-CN) wording; views render the active-language text via t('safety.*').
+export const MAINNET_EXTERNAL_ONLY = safetyMessages.zh.mainnetExternalOnly;
 
-export const PROMOTION_EXTERNAL_ONLY = '前端不执行晋级：晋级须经 sf alpha-lifecycle 门禁与人工批准。';
+export const PROMOTION_EXTERNAL_ONLY = safetyMessages.zh.promotionExternalOnly;

@@ -2,6 +2,7 @@
 // candidate counts (GET /api/research/screening); exploratory screens are not evidence. Since CHG-2026-11-023:
 // the research universe, the weekly discovery run and its candidates, which the owner preregisters or declines
 // (POST /api/research/candidates/{id}/preregister | decline, API key + the typed candidate id).
+import { translate, type MessageKey } from '../i18n';
 
 import type { Level } from './experimental';
 
@@ -62,12 +63,16 @@ export function bestScreenResult(results: ScreenResult[]): ScreenResult | null {
   return scored.reduce((a, b) => ((b.scaled_net_boot_lo_bps as number) > (a.scaled_net_boot_lo_bps as number) ? b : a));
 }
 
-export const UNIT_STATE_LABEL: Record<string, string> = {
-  WAITING: '前瞻评估中',
-  FINAL: '已出结论',
-  WITHDRAWN: '已撤回',
-  'EVIDENCE MISSING': '证据不足',
+const UNIT_STATE_KEY: Record<string, MessageKey> = {
+  WAITING: 'screening.unitState.WAITING',
+  FINAL: 'screening.unitState.FINAL',
+  WITHDRAWN: 'screening.unitState.WITHDRAWN',
+  'EVIDENCE MISSING': 'screening.unitState.EVIDENCE_MISSING',
 };
+
+/** Label of a unit state in the active UI language; unknown backend codes are shown as-is. */
+export const unitStateLabel = (state: string): string =>
+  UNIT_STATE_KEY[state] ? translate(UNIT_STATE_KEY[state]) : state;
 
 export interface CandidateScreen {
   batch_id: string;
@@ -120,12 +125,11 @@ export interface DiscoveredUnit {
   approved_at: string | null;
 }
 
-export const CANDIDATE_STATUS_LABEL: Record<string, string> = {
-  PENDING_PREREGISTRATION: '待预注册',
-  PREREGISTERED: '已预注册',
-  LAPSED: '已失效（复筛未通过）',
-  DECLINED: '已拒绝',
-};
+const CANDIDATE_STATUS = ['PENDING_PREREGISTRATION', 'PREREGISTERED', 'LAPSED', 'DECLINED'];
+
+/** Label of a candidate status in the active UI language; unknown codes as-is, missing as "--". */
+export const candidateStatusLabel = (status: string | null | undefined): string =>
+  !status ? '--' : CANDIDATE_STATUS.includes(status) ? translate(`screening.candidateStatus.${status}` as MessageKey) : status;
 
 export function candidateTone(status: string | null | undefined): Level {
   if (status === 'PENDING_PREREGISTRATION') return 'warn';
@@ -143,18 +147,18 @@ function utcMinute(ts: string | null | undefined): string {
 }
 
 export function weeklyOutcomeText(status: WeeklyStatus | null | undefined): string {
-  if (!status || !status.ran_at) return '尚未运行（每周日 10:00 自动运行）';
+  if (!status || !status.ran_at) return translate('screening.weekly.notRun');
   const at = utcMinute(status.ran_at);
   switch (status.outcome) {
     case 'SCREENED':
-      return `${at}：初筛 ${status.screened ?? '--'} 个因子，新增候选 ${status.new_candidates?.length ?? 0} 个`;
+      return translate('screening.weekly.screened', { at, screened: status.screened ?? '--', n: status.new_candidates?.length ?? 0 });
     case 'NOTHING_DUE':
-      return `${at}：本季度已全部初筛，未花费试验`;
+      return translate('screening.weekly.nothingDue', { at });
     case 'REFUSED':
-      return `${at}：拒绝运行（${status.reason ?? '--'}）`;
+      return translate('screening.weekly.refused', { at, reason: status.reason ?? '--' });
     case 'FAILED':
-      return `${at}：运行失败（${status.reason ?? '--'}）`;
+      return translate('screening.weekly.failed', { at, reason: status.reason ?? '--' });
     default:
-      return `${at}：${status.outcome ?? '--'}`;
+      return translate('screening.weekly.other', { at, outcome: status.outcome ?? '--' });
   }
 }

@@ -39,6 +39,7 @@ import { isNum } from '../utils/math';
 import { useMarketFeed } from '../hooks/useMarketFeed';
 import { useBackendSnapshot } from '../hooks/useBackendSnapshot';
 import { useExecutionDesk } from '../hooks/useExecutionDesk';
+import { translate, useI18n, type MessageKey, type TParams } from '../i18n';
 
 const DEFAULT_AGENT_SEATS: AgentSeat[] = [
   {
@@ -338,10 +339,10 @@ function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot | null, s
     passedRiskGate: Math.abs(compositeScore) >= 0.25 && regime !== 'event_risk',
     summaryRationale:
       compositeScore >= 0.3
-        ? `Bullish alignment across ${longs} of 4 council seats. High conviction momentum backed by spot demand.`
+        ? translate('runtime.consensus.bullish', { n: longs })
         : compositeScore <= -0.3
-        ? `Bearish bias detected with sell-side pressure and negative sentiment dominance.`
-        : `Mixed signals between momentum and carry engines. Market is in ${regime} phase; observing tight boundaries.`,
+        ? translate('runtime.consensus.bearish')
+        : translate('runtime.consensus.mixed', { regime }),
     horizonBpsExpected: horizonBps,
     councilVoteBreakdown: { longs, neutrals, shorts },
     recommendedLeverage: levEval.recommendedLeverage,
@@ -360,7 +361,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(4);
-  const [analysisStatusText, setAnalysisStatusText] = useState<string>('Ready');
+  // Status is kept as a message key so the text follows a language switch immediately.
+  const { t, locale } = useI18n();
+  const [analysisStatus, setAnalysisStatus] = useState<{ key: MessageKey; params?: TParams }>({ key: 'runtime.status.ready' });
+  const analysisStatusText = t(analysisStatus.key, analysisStatus.params);
   const [showPipelineModal, setShowPipelineModal] = useState<boolean>(false);
 
   const [selectedLeverage, setSelectedLeverage] = useState<number>(USER_FAVORITE_LEVERAGE);
@@ -415,7 +419,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (currentSnapshot && !latestAnalysis) {
       setCouncilConsensus(computeConsensus(agentSeats, currentSnapshot, selectedSymbol));
     }
-  }, [selectedSymbol, agentSeats, currentSnapshot, latestAnalysis]);
+    // locale: the derived rationale text is re-rendered in the active UI language.
+  }, [selectedSymbol, agentSeats, currentSnapshot, latestAnalysis, locale]);
 
   // When symbol changes, clear stale analysis
   useEffect(() => {
@@ -431,26 +436,26 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
     setIsAnalyzing(true);
     setAnalysisProgressStep(1);
-    setAnalysisStatusText(`市场数据：正在接入 ${cleanSym} 的实时 OHLCV 与微结构...`);
+    setAnalysisStatus({ key: 'runtime.status.step1', params: { symbol: cleanSym } });
 
     addAuditLog({
       level: 'INFO',
       plane: 'Cognition',
-      message: `Analyzing ${sym} through the server-side analysis pipeline.`,
+      message: translate('runtime.audit.analyzing', { symbol: sym }),
     });
 
     try {
       // Step 1: market data ingestion
       await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(2);
-      setAnalysisStatusText(`预测：正在计算 ATR、RSI、EMA 与波动率分位...`);
+      setAnalysisStatus({ key: 'runtime.status.step2' });
 
       // Trigger the backend analysis pipeline
       const res = await apiFetch(`/api/decision/pipeline/analyze?symbol=${cleanSym}&timeframe=1h&targetAccountBalance=${userAccountEquity}`);
 
       await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(3);
-      setAnalysisStatusText(`假设评估：正在评估趋势跟随、资金费率套息与微结构...`);
+      setAnalysisStatus({ key: 'runtime.status.step3' });
 
       if (!res.ok) {
         throw new Error(`Pipeline API returned status ${res.status}`);
@@ -463,7 +468,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(4);
-      setAnalysisStatusText(`决策委员会：正在推演 ${cleanSym} 的市场状态共识...`);
+      setAnalysisStatus({ key: 'runtime.status.step4', params: { symbol: cleanSym } });
 
       const analysis = data.analysis;
       setLatestAnalysis(analysis);
@@ -477,10 +482,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         else if (seat.score <= -0.15) stance = 'LEAN_SHORT';
 
         const roleMap: Record<string, string> = {
-          trend_follower: 'Multi-horizon breakout & trend directionality',
-          funding_carry: 'Basis exploitation & perp funding rate arb',
-          onchain_flow: 'Orderbook skew, taker aggression & flow',
-          risk_sentinel: 'Mean reversion & risk boundary protection',
+          trend_follower: translate('runtime.role.trend_follower'),
+          funding_carry: translate('runtime.role.funding_carry'),
+          onchain_flow: translate('runtime.role.onchain_flow'),
+          risk_sentinel: translate('runtime.role.risk_sentinel'),
         };
 
         const engineMap: Record<string, 'rule' | 'ml' | 'hybrid'> = {
@@ -540,16 +545,22 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           shorts: (analysis.seats || []).filter((s: any) => s.direction === 'SHORT').length,
         },
         recommendedLeverage: analysis.executionIntent?.recommendedLeverage || (mappedRegime === 'high_volatility' ? 3 : 5),
-        recommendedLeverageRationale: `Dynamic sizing by Decision Council: Volatility percentile is ${analysis.indicators?.volatilityPercentile ?? '--'}%, ATR is ${analysis.indicators?.atr14 ?? '--'}.`,
+        recommendedLeverageRationale: translate('runtime.consensus.dynamicLev', { vol: analysis.indicators?.volatilityPercentile ?? '--', atr: analysis.indicators?.atr14 ?? '--' }),
       };
 
       setCouncilConsensus(newConsensus);
-      setAnalysisStatusText(`✓ 分析管线推演完成: ${analysis.regime} (${analysis.consensusDirection || overallStance})`);
+      setAnalysisStatus({ key: 'runtime.status.done', params: { regime: analysis.regime, direction: analysis.consensusDirection || overallStance } });
 
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
-        message: `Analysis pipeline completed for ${sym}. Regime: ${analysis.regime}, Consensus: ${analysis.consensusDirection} (Score: ${analysis.consensusScore ?? '--'}, Conviction: ${isNum(analysis.confidence) ? (analysis.confidence * 100).toFixed(0) : '--'}%).`,
+        message: translate('runtime.audit.analysisDone', {
+          symbol: sym,
+          regime: analysis.regime,
+          direction: analysis.consensusDirection,
+          score: analysis.consensusScore ?? '--',
+          conviction: isNum(analysis.confidence) ? (analysis.confidence * 100).toFixed(0) : '--',
+        }),
       });
 
       // Keep step 4 visible and mark analyzed
@@ -559,10 +570,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       addAuditLog({
         level: 'WARN',
         plane: 'Cognition',
-        message: `Analysis error for ${sym}: ${err.message}. Retained baseline heuristics.`,
+        message: translate('runtime.audit.analysisError', { symbol: sym, error: err.message }),
       });
       setAnalysisProgressStep(0);
-      setAnalysisStatusText('Analysis failed - check server connection');
+      setAnalysisStatus({ key: 'runtime.status.failed' });
       setIsAnalyzing(false);
     }
   }, [selectedSymbol, userAccountEquity, addAuditLog]);
@@ -573,7 +584,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addAuditLog({
       level: 'INFO',
       plane: 'Cognition',
-      message: `Triggered full Binance universe analysis scan across all tradable symbols.`,
+      message: translate('runtime.audit.scanStart'),
     });
 
     try {
@@ -602,7 +613,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
-        message: `Completed full universe analysis scan: ${sorted.length} symbols ranked. Top Gross Edge: ${sorted[0]?.symbol ?? '--'} (${isNum(sorted[0]?.grossEdgeBps) ? `+${sorted[0].grossEdgeBps} bps` : '-- bps'}).`,
+        message: translate('runtime.audit.scanDone', {
+          n: sorted.length,
+          symbol: sorted[0]?.symbol ?? '--',
+          edge: isNum(sorted[0]?.grossEdgeBps) ? `+${sorted[0].grossEdgeBps} bps` : '-- bps',
+        }),
       });
 
       return sorted;
@@ -610,7 +625,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       addAuditLog({
         level: 'WARN',
         plane: 'Cognition',
-        message: `Universe scan error: ${err.message}`,
+        message: translate('runtime.audit.scanError', { error: err.message }),
       });
       return [];
     } finally {
@@ -626,7 +641,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     addAuditLog({
       level: 'INFO',
       plane: 'Policy',
-      message: `Updated execution leverage to ${targetLev}x. ${councilConsensus.recommendedLeverageRationale || ''}`,
+      message: translate('runtime.audit.levUpdated', { lev: targetLev, rationale: councilConsensus.recommendedLeverageRationale || '' }),
     });
   }, [councilConsensus, addAuditLog]);
 
@@ -667,7 +682,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       await refreshBackendData();
       return { authorization: data?.authorization ?? null };
     } catch (err: any) {
-      return { authorization: null, error: err?.message || 'Backend connection failed' };
+      return { authorization: null, error: err?.message || translate('runtime.audit.backendFailed') };
     }
   }, [refreshBackendData]);
 

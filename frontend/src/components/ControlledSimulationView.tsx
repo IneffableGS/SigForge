@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import type { EvaluateProductionEligibilityBody } from '../generated/bodies';
+import { useI18n, type MessageKey, type TFunction } from '../i18n';
 
 /**
  * Controlled Simulation & Intent Truth — 4-step flow.
@@ -42,19 +43,19 @@ type Side = 'BUY' | 'SELL';
 const MIN_NOTIONAL_USDT = 5; // Binance USDⓈ-M minimum order notional
 
 /** Gate flag -> label (null = not evaluated). */
-const gateLabel = (flag: boolean | null | undefined): string =>
-  flag === true ? 'passed' : flag === false ? 'failed' : '--';
+const gateLabel = (t: TFunction, flag: boolean | null | undefined): string =>
+  flag === true ? t('simulation.gate.passed') : flag === false ? t('simulation.gate.failed') : '--';
 
 /** Plain-language labels for the eight eligibility conditions returned by the backend. */
-const ELIGIBILITY_CONDITIONS: { key: string; label: string; source: 'operator' | 'backend' }[] = [
-  { key: 'authorization_valid', label: 'A valid human authorization is selected', source: 'operator' },
-  { key: 'runtime_readiness_valid', label: 'Runtime is ready (feeds, venue link)', source: 'backend' },
-  { key: 'canonical_production_provenance_valid', label: 'Strategy provenance chain verified', source: 'operator' },
-  { key: 'trade_intent_valid', label: 'Trade intent verified (step 1)', source: 'operator' },
-  { key: 'risk_valid', label: 'Size and leverage within the authorization', source: 'operator' },
-  { key: 'hitl_valid', label: 'Human confirmation given', source: 'operator' },
-  { key: 'cross_state_invariant_valid', label: 'System state is consistent', source: 'backend' },
-  { key: 'venue_valid', label: 'Real venue checks passed', source: 'operator' },
+const ELIGIBILITY_CONDITIONS: { key: string; label: MessageKey; source: 'operator' | 'backend' }[] = [
+  { key: 'authorization_valid', label: 'simulation.cond.authorization_valid', source: 'operator' },
+  { key: 'runtime_readiness_valid', label: 'simulation.cond.runtime_readiness_valid', source: 'backend' },
+  { key: 'canonical_production_provenance_valid', label: 'simulation.cond.canonical_production_provenance_valid', source: 'operator' },
+  { key: 'trade_intent_valid', label: 'simulation.cond.trade_intent_valid', source: 'operator' },
+  { key: 'risk_valid', label: 'simulation.cond.risk_valid', source: 'operator' },
+  { key: 'hitl_valid', label: 'simulation.cond.hitl_valid', source: 'operator' },
+  { key: 'cross_state_invariant_valid', label: 'simulation.cond.cross_state_invariant_valid', source: 'backend' },
+  { key: 'venue_valid', label: 'simulation.cond.venue_valid', source: 'operator' },
 ];
 
 function cleanSymbol(sym: string): string {
@@ -164,6 +165,7 @@ export const ControlledSimulationView: React.FC = () => {
     runControlledSimulation,
     refreshBackendData,
   } = useSigForge();
+  const { t } = useI18n();
 
   // ---------------- Step 1: intent parameters ----------------
   const [symbol, setSymbol] = useState<string>(selectedSymbol);
@@ -196,11 +198,11 @@ export const ControlledSimulationView: React.FC = () => {
   }, [intentJson]);
 
   const checks = [
-    { ok: /^[A-Z0-9]+USDT$/.test(cleanSymbol(symbol)), label: 'Symbol is a USDT-margined perpetual' },
-    { ok: qty !== null, label: 'Quantity is a positive number' },
-    { ok: price !== null, label: 'Reference price is a positive number' },
-    { ok: notional !== null && notional >= MIN_NOTIONAL_USDT, label: `Notional ≥ ${MIN_NOTIONAL_USDT} USDT (exchange minimum)` },
-    { ok: leverage >= 1 && leverage <= maxLev, label: `Leverage between 1x and ${maxLev}x` },
+    { ok: /^[A-Z0-9]+USDT$/.test(cleanSymbol(symbol)), label: t('simulation.s1.checkSymbol') },
+    { ok: qty !== null, label: t('simulation.s1.checkQty') },
+    { ok: price !== null, label: t('simulation.s1.checkPrice') },
+    { ok: notional !== null && notional >= MIN_NOTIONAL_USDT, label: t('simulation.s1.checkNotional', { n: MIN_NOTIONAL_USDT }) },
+    { ok: leverage >= 1 && leverage <= maxLev, label: t('simulation.s1.checkLev', { n: maxLev }) },
   ];
   const allChecksPass = checks.every(c => c.ok);
   const intentVerified = verifiedDigest !== null && verifiedDigest === intentJson;
@@ -254,15 +256,15 @@ export const ControlledSimulationView: React.FC = () => {
     const maxCapital = parsePositive(authForm.maximum_capital);
     const minutes = parsePositive(authForm.valid_minutes);
     if (!authForm.approved_by.trim()) {
-      setAuthMessage({ ok: false, text: 'An accountable human approver name is required (AI cannot approve).' });
+      setAuthMessage({ ok: false, text: t('simulation.msg.approverRequired') });
       return;
     }
     if (!authForm.strategy_decision_id.trim() || !authForm.approval_provenance.trim() || !authForm.account_scope.trim()) {
-      setAuthMessage({ ok: false, text: 'Decision ID, approval reference and account scope are required.' });
+      setAuthMessage({ ok: false, text: t('simulation.msg.fieldsRequired') });
       return;
     }
     if (maxNotional === null || maxCapital === null || minutes === null) {
-      setAuthMessage({ ok: false, text: 'Maximum notional, maximum capital and validity must be positive numbers.' });
+      setAuthMessage({ ok: false, text: t('simulation.msg.positiveRequired') });
       return;
     }
     // Risk scope: entered by the human approver, never defaulted (the backend rejects a missing bound).
@@ -272,7 +274,7 @@ export const ControlledSimulationView: React.FC = () => {
     if (maxPosition === null || maxLoss === null || !Number.isInteger(riskLeverage) || riskLeverage < 1) {
       setAuthMessage({
         ok: false,
-        text: 'Risk scope: maximum position and maximum loss (USDT) must be positive numbers, maximum leverage a whole number ≥ 1.',
+        text: t('simulation.msg.riskScope'),
       });
       return;
     }
@@ -301,26 +303,26 @@ export const ControlledSimulationView: React.FC = () => {
     if (result.authorization) {
       setIssuedLocally(prev => [result.authorization, ...prev]);
       if (result.authorization.authorization_id) setSelectedAuthId(result.authorization.authorization_id);
-      setAuthMessage({ ok: true, text: `Authorization ${result.authorization.authorization_id || ''} issued and recorded.` });
+      setAuthMessage({ ok: true, text: t('simulation.msg.issued', { id: result.authorization.authorization_id || '' }) });
     } else {
-      setAuthMessage({ ok: false, text: `Rejected by the backend: ${result.error || 'unknown reason'}` });
+      setAuthMessage({ ok: false, text: t('simulation.msg.rejected', { error: result.error || t('simulation.msg.unknownReason') }) });
     }
   };
 
   const handleRevoke = async (authId: string) => {
     const revokedBy = authForm.approved_by.trim();
     if (!revokedBy) {
-      setAuthMessage({ ok: false, text: 'Enter your name in "Approved by (human)" before revoking.' });
+      setAuthMessage({ ok: false, text: t('simulation.msg.nameBeforeRevoke') });
       return;
     }
-    const reason = window.prompt(`Reason for revoking ${authId}?`, 'Revoked from the controlled-simulation page');
+    const reason = window.prompt(t('simulation.msg.revokePrompt', { id: authId }), t('simulation.msg.revokeDefault'));
     if (reason === null) return;
-    const ok = await revokeProductionAuthorization(authId, revokedBy, reason || 'Revoked from the controlled-simulation page');
+    const ok = await revokeProductionAuthorization(authId, revokedBy, reason || t('simulation.msg.revokeDefault'));
     if (ok) {
       setIssuedLocally(prev => prev.map(a => (a.authorization_id === authId ? { ...a, status: 'REVOKED', is_revoked: true } : a)));
       if (selectedAuthId === authId) setSelectedAuthId('');
     }
-    setAuthMessage({ ok, text: ok ? `Authorization ${authId} revoked.` : `Revocation of ${authId} was rejected by the backend.` });
+    setAuthMessage({ ok, text: ok ? t('simulation.msg.revoked', { id: authId }) : t('simulation.msg.revokeRejected', { id: authId }) });
   };
 
   const fillAuthorizationFromIntent = () => {
@@ -371,7 +373,7 @@ export const ControlledSimulationView: React.FC = () => {
       if (res.ok) setEligibilityVerdict(data?.verdict ?? null);
       else setEligibilityError(String(data?.detail ?? `HTTP ${res.status}`));
     } catch (err: any) {
-      setEligibilityError(err?.message || 'Eligibility evaluation failed');
+      setEligibilityError(err?.message || t('simulation.msg.eligibilityFailed'));
     }
 
     const result = await runControlledSimulation({
@@ -423,7 +425,7 @@ export const ControlledSimulationView: React.FC = () => {
         setWalError(String(typeof detail === 'string' ? detail : JSON.stringify(detail)));
       }
     } catch (err: any) {
-      setWalError(err?.message || 'Ledger unavailable');
+      setWalError(err?.message || t('simulation.msg.ledgerUnavailable'));
     } finally {
       setWalLoading(false);
     }
@@ -466,31 +468,31 @@ export const ControlledSimulationView: React.FC = () => {
           <div>
             <div className="flex items-center space-x-2">
               <Sliders className="w-5 h-5 text-cyan-400" />
-              <h2 className="text-lg font-black text-slate-100">Controlled Simulation & Intent Truth</h2>
+              <h2 className="text-lg font-black text-slate-100">{t('simulation.title')}</h2>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-amber-950 text-amber-300 border border-amber-800">
-                SANDBOX ONLY
+                {t('simulation.sandboxOnly')}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Check a trade intent, attach a human authorization, run it in the sandbox and inspect the fill and ledger.
+              {t('simulation.subtitle')}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
             <button
               onClick={syncFromActiveSymbol}
               className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700"
-              title="Copy the active symbol, its live mark price and the latest analysis direction/leverage"
+              title={t('simulation.syncTitle')}
             >
               <Crosshair className="w-3.5 h-3.5" />
-              <span>Sync from active symbol</span>
+              <span>{t('simulation.sync')}</span>
             </button>
             <button
               onClick={resetSafeDefaults}
               className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
-              title="Clear inputs, leverage 1x, no authorization selected, human confirmation off"
+              title={t('simulation.resetTitle')}
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset safe defaults</span>
+              <span>{t('simulation.reset')}</span>
             </button>
             <button
               onClick={() => {
@@ -498,18 +500,17 @@ export const ControlledSimulationView: React.FC = () => {
                 refreshBackendData();
               }}
               className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
-              title="Reload the WAL ledger and authorization list"
+              title={t('simulation.refreshTitle')}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${walLoading ? 'animate-spin' : ''}`} />
-              <span>Refresh WAL</span>
+              <span>{t('simulation.refresh')}</span>
             </button>
           </div>
         </div>
         <div className="mt-4 p-3 rounded-lg bg-amber-950/30 border border-amber-800/60 text-[11px] text-amber-200 flex items-start space-x-2">
           <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400" />
           <span>
-            Results on this page are sandbox evidence only. The backend fills against a fake exchange; nothing here sends an
-            order to a venue, and a successful run never grants trading authority.
+            {t('simulation.banner')}
           </span>
         </div>
       </div>
@@ -517,10 +518,10 @@ export const ControlledSimulationView: React.FC = () => {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* STEP 1 */}
         <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <StepHeader n={1} title="Verify the trade intent" done={intentVerified} subtitle="Parameters, exchange limits and a digest you can cross-check." />
+          <StepHeader n={1} title={t('simulation.s1.title')} done={intentVerified} subtitle={t('simulation.s1.subtitle')} />
           <div className="grid grid-cols-2 gap-3 text-xs font-mono">
             <label className="space-y-1">
-              <span className="text-slate-400">Symbol</span>
+              <span className="text-slate-400">{t('simulation.s1.symbol')}</span>
               <input
                 value={symbol}
                 onChange={e => setSymbol(e.target.value.toUpperCase())}
@@ -528,7 +529,7 @@ export const ControlledSimulationView: React.FC = () => {
               />
             </label>
             <div className="space-y-1">
-              <span className="text-slate-400">Direction</span>
+              <span className="text-slate-400">{t('simulation.s1.direction')}</span>
               <div className="flex bg-slate-950 border border-slate-800 rounded-lg p-0.5">
                 {(['BUY', 'SELL'] as Side[]).map(s => (
                   <button
@@ -538,33 +539,33 @@ export const ControlledSimulationView: React.FC = () => {
                       side === s ? (s === 'BUY' ? 'bg-emerald-600 text-slate-950' : 'bg-rose-600 text-white') : 'text-slate-400'
                     }`}
                   >
-                    {s === 'BUY' ? 'BUY / Long' : 'SELL / Short'}
+                    {s === 'BUY' ? t('simulation.s1.buy') : t('simulation.s1.sell')}
                   </button>
                 ))}
               </div>
             </div>
             <label className="space-y-1">
-              <span className="text-slate-400">Quantity (contracts)</span>
+              <span className="text-slate-400">{t('simulation.s1.qty')}</span>
               <input
                 inputMode="decimal"
                 value={qtyInput}
                 onChange={e => setQtyInput(e.target.value)}
-                placeholder="e.g. 0.01"
+                placeholder={t('simulation.s1.qtyPlaceholder')}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-slate-400">Reference price (USDT)</span>
+              <span className="text-slate-400">{t('simulation.s1.price')}</span>
               <input
                 inputMode="decimal"
                 value={priceInput}
                 onChange={e => setPriceInput(e.target.value)}
-                placeholder={currentSnapshot ? `live mark ${currentSnapshot.markPrice}` : 'waiting for market data'}
+                placeholder={currentSnapshot ? t('simulation.s1.liveMark', { price: currentSnapshot.markPrice }) : t('simulation.s1.waiting')}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-slate-400">Leverage (max {maxLev}x)</span>
+              <span className="text-slate-400">{t('simulation.s1.leverage', { n: maxLev })}</span>
               <input
                 type="number"
                 min={1}
@@ -578,7 +579,7 @@ export const ControlledSimulationView: React.FC = () => {
               />
             </label>
             <div className="space-y-1">
-              <span className="text-slate-400">Notional</span>
+              <span className="text-slate-400">{t('simulation.s1.notional')}</span>
               <div className="px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-lg text-cyan-300 font-bold">
                 {notional !== null ? formatUsdt(notional) : '--'}
               </div>
@@ -594,10 +595,10 @@ export const ControlledSimulationView: React.FC = () => {
           <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono space-y-1">
             <div className="flex items-center space-x-1.5 text-slate-300 font-bold">
               <Fingerprint className="w-3.5 h-3.5 text-indigo-400" />
-              <span>Intent digest (SHA-256 of the parameters above)</span>
+              <span>{t('simulation.s1.digest')}</span>
             </div>
-            <div className="text-indigo-300 break-all">{digest ?? 'unavailable (the browser needs a secure context: https or localhost)'}</div>
-            <div className="text-slate-500">Computed in your browser for cross-checking; the backend assigns its own intent ID.</div>
+            <div className="text-indigo-300 break-all">{digest ?? t('simulation.s1.digestUnavailable')}</div>
+            <div className="text-slate-500">{t('simulation.s1.digestNote')}</div>
           </div>
 
           <button
@@ -605,7 +606,7 @@ export const ControlledSimulationView: React.FC = () => {
             disabled={!allChecksPass}
             className="w-full py-2 rounded-lg text-xs font-black bg-cyan-600 hover:bg-cyan-500 text-slate-950 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
           >
-            {intentVerified ? 'Intent verified (changing a parameter resets this)' : 'I have checked these parameters'}
+            {intentVerified ? t('simulation.s1.verified') : t('simulation.s1.confirm')}
           </button>
         </div>
 
@@ -613,15 +614,15 @@ export const ControlledSimulationView: React.FC = () => {
         <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <StepHeader
             n={2}
-            title="生产执行授权（人工批准）"
+            title={t('simulation.s2.title')}
             done={!!selectedAuth && !selectedAuth.revoked && hitlConfirmed}
-            subtitle="Select or issue a human-approved authorization; a person must be named as approver."
+            subtitle={t('simulation.s2.subtitle')}
           />
 
           <div className="space-y-2 max-h-48 overflow-y-auto">
             {allAuths.length === 0 ? (
               <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 text-[11px] text-slate-500 font-mono">
-                No authorizations on record.
+                {t('simulation.s2.none')}
               </div>
             ) : (
               allAuths.map(a => (
@@ -643,11 +644,11 @@ export const ControlledSimulationView: React.FC = () => {
                     <div className="min-w-0">
                       <div className="text-slate-200 font-bold truncate">{a.id}</div>
                       <div className="text-slate-400">
-                        {a.symbol || '--'} · max {a.maxNotional !== null ? formatUsdt(a.maxNotional) : '--'} · approved by {a.approvedBy || '--'}
+                        {t('simulation.s2.line', { symbol: a.symbol || '--', max: a.maxNotional !== null ? formatUsdt(a.maxNotional) : '--', by: a.approvedBy || '--' })}
                       </div>
                       <div className="text-slate-500">
-                        until {a.validUntil ?? '--'} ·{' '}
-                        {a.revoked ? <span className="text-rose-400">revoked</span> : a.inWindow ? <span className="text-emerald-400">active</span> : <span className="text-amber-400">outside validity window</span>}
+                        {t('simulation.s2.until', { until: a.validUntil ?? '--' })}
+                        {a.revoked ? <span className="text-rose-400">{t('simulation.s2.revoked')}</span> : a.inWindow ? <span className="text-emerald-400">{t('simulation.s2.active')}</span> : <span className="text-amber-400">{t('simulation.s2.outside')}</span>}
                       </div>
                     </div>
                   </label>
@@ -656,7 +657,7 @@ export const ControlledSimulationView: React.FC = () => {
                       onClick={() => handleRevoke(a.id)}
                       className="px-2 py-1 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 text-[10px] font-bold shrink-0"
                     >
-                      Revoke
+                      {t('simulation.s2.revoke')}
                     </button>
                   )}
                 </div>
@@ -667,27 +668,27 @@ export const ControlledSimulationView: React.FC = () => {
           <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <Key className="w-3.5 h-3.5 text-amber-400" /> Issue a new authorization
+                <Key className="w-3.5 h-3.5 text-amber-400" /> {t('simulation.s2.issueTitle')}
               </span>
               <button onClick={fillAuthorizationFromIntent} className="text-[10px] text-cyan-400 hover:underline font-mono">
-                fill limits from step 1
+                {t('simulation.s2.fill')}
               </button>
             </div>
             <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
               {([
-                ['strategy_decision_id', 'Strategy decision ID (must exist)'],
-                ['approved_by', 'Approved by (human)'],
-                ['approval_provenance', 'Approval reference (ticket / minutes)'],
-                ['account_scope', 'Account scope'],
-                ['maximum_notional', 'Max notional (USDT)'],
-                ['maximum_capital', 'Max capital (USDT)'],
-                ['maximum_position', 'Risk: max position (qty)'],
-                ['maximum_leverage', 'Risk: max leverage (x)'],
-                ['maximum_loss_usdt', 'Risk: max loss (USDT)'],
-                ['valid_minutes', 'Valid for (minutes)'],
-              ] as const).map(([key, label]) => (
+                'strategy_decision_id',
+                'approved_by',
+                'approval_provenance',
+                'account_scope',
+                'maximum_notional',
+                'maximum_capital',
+                'maximum_position',
+                'maximum_leverage',
+                'maximum_loss_usdt',
+                'valid_minutes',
+              ] as const).map(key => (
                 <label key={key} className="space-y-0.5">
-                  <span className="text-slate-400">{label}</span>
+                  <span className="text-slate-400">{t(`simulation.s2.f.${key}`)}</span>
                   <input
                     value={authForm[key]}
                     onChange={e => setAuthForm(f => ({ ...f, [key]: e.target.value }))}
@@ -701,7 +702,7 @@ export const ControlledSimulationView: React.FC = () => {
               disabled={authBusy}
               className="w-full py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-slate-950 disabled:opacity-60"
             >
-              {authBusy ? 'Submitting…' : `Issue authorization for ${cleanSymbol(symbol)}`}
+              {authBusy ? t('simulation.s2.submitting') : t('simulation.s2.issue', { symbol: cleanSymbol(symbol) })}
             </button>
             {authMessage && (
               <div className={`text-[11px] font-mono ${authMessage.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{authMessage.text}</div>
@@ -711,7 +712,7 @@ export const ControlledSimulationView: React.FC = () => {
           <label className="flex items-start space-x-2 p-3 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer text-xs">
             <input type="checkbox" checked={hitlConfirmed} onChange={e => setHitlConfirmed(e.target.checked)} className="mt-0.5" />
             <span className="text-slate-300">
-              I am a human operator and I confirm this sandbox run for <strong>{cleanSymbol(symbol)}</strong>.
+              {t('simulation.s2.hitl1')}<strong>{cleanSymbol(symbol)}</strong>{t('simulation.s2.hitl2')}
             </span>
           </label>
         </div>
@@ -720,25 +721,25 @@ export const ControlledSimulationView: React.FC = () => {
         <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <StepHeader
             n={3}
-            title="Run the sandbox"
+            title={t('simulation.s3.title')}
             done={simResult?.success === true}
-            subtitle="Eligibility lights come from the backend's production-execution eligibility check; the sandbox itself never trades."
+            subtitle={t('simulation.s3.subtitle')}
           />
           <button
             onClick={handleRun}
             disabled={isRunning || !intentVerified}
             className="w-full py-2.5 rounded-lg text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
-            title={!intentVerified ? 'Verify the intent in step 1 first' : 'POST /api/simulation/run'}
+            title={!intentVerified ? t('simulation.s3.verifyFirst') : 'POST /api/simulation/run'}
           >
             {isRunning ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-            <span>{isRunning ? 'Running sandbox…' : 'Run sandbox simulation'}</span>
+            <span>{isRunning ? t('simulation.s3.running') : t('simulation.s3.run')}</span>
           </button>
 
           <div>
             <div className="flex items-center justify-between text-[11px] font-mono mb-2">
-              <span className="text-slate-300 font-bold">生产执行资格指示灯</span>
+              <span className="text-slate-300 font-bold">{t('simulation.s3.lights')}</span>
               <span className="text-slate-500">
-                {eligibilityVerdict ? (eligibilityVerdict.real_trading_eligible ? 'eligible' : 'not eligible (expected for a sandbox)') : 'not evaluated yet'}
+                {eligibilityVerdict ? (eligibilityVerdict.real_trading_eligible ? t('simulation.s3.eligible') : t('simulation.s3.notEligible')) : t('simulation.s3.notEvaluated')}
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -746,12 +747,12 @@ export const ControlledSimulationView: React.FC = () => {
                 <Light
                   key={c.key}
                   state={eligibilityConditions ? eligibilityConditions[c.key] === true : null}
-                  label={c.label}
-                  hint={c.source === 'backend' ? 'checked by the backend' : 'reported by this page'}
+                  label={t(c.label)}
+                  hint={c.source === 'backend' ? t('simulation.cond.byBackend') : t('simulation.cond.byPage')}
                 />
               ))}
             </div>
-            {eligibilityError && <div className="mt-2 text-[11px] font-mono text-rose-400">Eligibility check failed: {eligibilityError}</div>}
+            {eligibilityError && <div className="mt-2 text-[11px] font-mono text-rose-400">{t('simulation.s3.eligibilityFailed', { error: eligibilityError })}</div>}
           </div>
 
           {simResult && (
@@ -759,14 +760,16 @@ export const ControlledSimulationView: React.FC = () => {
               <div className="flex items-center space-x-1.5 font-bold">
                 {simResult.success ? <ShieldCheck className="w-4 h-4 text-emerald-400" /> : <AlertCircle className="w-4 h-4 text-rose-400" />}
                 <span className={simResult.success ? 'text-emerald-300' : 'text-rose-300'}>
-                  {simResult.success ? 'Sandbox run completed' : 'Sandbox run stopped'} · stage: {simResult.stage_reached ?? '--'}
+                  {simResult.success ? t('simulation.s3.completed') : t('simulation.s3.stopped')}{t('simulation.s3.stage', { stage: simResult.stage_reached ?? '--' })}
                 </span>
               </div>
               <div className="text-slate-400">
-                意图闸门: {gateLabel(simResult.intent_gate_passed)} · 执行准入:{' '}
-                {gateLabel(simResult.execution_authority_passed)}
+                {t('simulation.s3.gates', {
+                  intent: gateLabel(t, simResult.intent_gate_passed),
+                  authority: gateLabel(t, simResult.execution_authority_passed),
+                })}
               </div>
-              {simResult.intent?.intent_id && <div className="text-slate-400">Backend intent ID: {simResult.intent.intent_id}</div>}
+              {simResult.intent?.intent_id && <div className="text-slate-400">{t('simulation.s3.intentId', { id: simResult.intent.intent_id })}</div>}
               {Array.isArray(simResult.rejection_reasons) && simResult.rejection_reasons.length > 0 && (
                 <ul className="list-disc list-inside text-rose-300">
                   {simResult.rejection_reasons.map((r: string, i: number) => (
@@ -780,19 +783,19 @@ export const ControlledSimulationView: React.FC = () => {
 
         {/* STEP 4 */}
         <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <StepHeader n={4} title="Fill, slippage and ledger" done={!!exec} subtitle="What the sandbox filled and what was appended to the write-ahead ledger." />
+          <StepHeader n={4} title={t('simulation.s4.title')} done={!!exec} subtitle={t('simulation.s4.subtitle')} />
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
             {[
-              ['Requested price', formatUsdt(requestedPrice)],
-              ['Sandbox fill price', formatUsdt(fillPrice)],
-              ['Fill vs request', formatBps(priceDiffBps)],
-              ['Filled qty', isNum(exec?.filled_qty) ? String(exec.filled_qty) : '--'],
-              ['Slippage', formatBps(exec?.realized_slippage_bps)],
-              ['Slippage cost', formatUsdt(exec?.total_slippage_usdt, 4)],
-              ['Fees', formatUsdt(exec?.total_fee_usdt, 4)],
-              ['Net PnL (sandbox)', formatUsdt(econ?.net_pnl_usdt, 4)],
-              ['Net edge (sandbox)', formatBps(econ?.net_edge_bps)],
+              [t('simulation.s4.requested'), formatUsdt(requestedPrice)],
+              [t('simulation.s4.fillPrice'), formatUsdt(fillPrice)],
+              [t('simulation.s4.fillVsReq'), formatBps(priceDiffBps)],
+              [t('simulation.s4.filledQty'), isNum(exec?.filled_qty) ? String(exec.filled_qty) : '--'],
+              [t('simulation.s4.slippage'), formatBps(exec?.realized_slippage_bps)],
+              [t('simulation.s4.slippageCost'), formatUsdt(exec?.total_slippage_usdt, 4)],
+              [t('simulation.s4.fees'), formatUsdt(exec?.total_fee_usdt, 4)],
+              [t('simulation.s4.netPnl'), formatUsdt(econ?.net_pnl_usdt, 4)],
+              [t('simulation.s4.netEdge'), formatBps(econ?.net_edge_bps)],
             ].map(([label, value]) => (
               <div key={label} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800">
                 <div className="text-[10px] text-slate-400">{label}</div>
@@ -802,27 +805,27 @@ export const ControlledSimulationView: React.FC = () => {
           </div>
           {exec?.execution_environment && (
             <div className="text-[10px] font-mono text-slate-500 flex items-center gap-1">
-              <FlaskConical className="w-3 h-3" /> environment: {exec.execution_environment}
+              <FlaskConical className="w-3 h-3" /> {t('simulation.s4.environment', { env: exec.execution_environment })}
             </div>
           )}
 
           <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono space-y-1">
             <div className="flex items-center space-x-1.5 text-slate-200 font-bold">
               <Database className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Write-ahead ledger (WAL)</span>
+              <span>{t('simulation.s4.wal')}</span>
             </div>
-            {walError && <div className="text-rose-400">Ledger unavailable: {walError}</div>}
+            {walError && <div className="text-rose-400">{t('simulation.s4.ledgerUnavailable', { error: walError })}</div>}
             <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-slate-400">
-              <span>Records: <strong className="text-slate-200">{ledgerState?.total_records_count ?? '--'}</strong></span>
-              <span>Last sequence: <strong className="text-slate-200">{ledgerState?.last_sequence_num ?? '--'}</strong></span>
+              <span>{t('simulation.s4.records')}<strong className="text-slate-200">{ledgerState?.total_records_count ?? '--'}</strong></span>
+              <span>{t('simulation.s4.lastSeq')}<strong className="text-slate-200">{ledgerState?.last_sequence_num ?? '--'}</strong></span>
               <span>
-                Balanced:{' '}
+                {t('simulation.s4.balanced')}
                 <strong className={ledgerState?.reconciliation_balanced === true ? 'text-emerald-400' : ledgerState?.reconciliation_balanced === false ? 'text-rose-400' : 'text-slate-200'}>
-                  {ledgerState?.reconciliation_balanced === true ? 'yes' : ledgerState?.reconciliation_balanced === false ? 'no' : '--'}
+                  {ledgerState?.reconciliation_balanced === true ? t('simulation.s4.yes') : ledgerState?.reconciliation_balanced === false ? t('simulation.s4.no') : '--'}
                 </strong>
               </span>
-              <span>Open discrepancies: <strong className="text-slate-200">{ledgerState?.unresolved_discrepancies_count ?? '--'}</strong></span>
-              <span className="col-span-2 truncate">Checksum: <strong className="text-slate-300">{ledgerState?.last_wal_checksum ?? '--'}</strong></span>
+              <span>{t('simulation.s4.discrepancies')}<strong className="text-slate-200">{ledgerState?.unresolved_discrepancies_count ?? '--'}</strong></span>
+              <span className="col-span-2 truncate">{t('simulation.s4.checksum')}<strong className="text-slate-300">{ledgerState?.last_wal_checksum ?? '--'}</strong></span>
             </div>
           </div>
 
@@ -831,19 +834,19 @@ export const ControlledSimulationView: React.FC = () => {
               <thead>
                 <tr className="text-slate-400 border-b border-slate-800">
                   <th className="py-1.5 pr-2">#</th>
-                  <th className="py-1.5 pr-2">Symbol</th>
-                  <th className="py-1.5 pr-2">Side</th>
-                  <th className="py-1.5 pr-2 text-right">Fill</th>
-                  <th className="py-1.5 pr-2 text-right">Slippage</th>
-                  <th className="py-1.5 pr-2 text-right">Fee</th>
-                  <th className="py-1.5 text-right">Net</th>
+                  <th className="py-1.5 pr-2">{t('simulation.s4.col.symbol')}</th>
+                  <th className="py-1.5 pr-2">{t('simulation.s4.col.side')}</th>
+                  <th className="py-1.5 pr-2 text-right">{t('simulation.s4.col.fill')}</th>
+                  <th className="py-1.5 pr-2 text-right">{t('simulation.s4.col.slippage')}</th>
+                  <th className="py-1.5 pr-2 text-right">{t('simulation.s4.col.fee')}</th>
+                  <th className="py-1.5 text-right">{t('simulation.s4.col.net')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
                 {walRecords.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-4 text-center text-slate-500">
-                      {walLoading ? 'Loading…' : 'No ledger records yet.'}
+                      {walLoading ? t('simulation.s4.loading') : t('simulation.s4.empty')}
                     </td>
                   </tr>
                 ) : (

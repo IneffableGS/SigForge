@@ -19,6 +19,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { useI18n } from '../i18n';
 
 interface NotificationConfigState {
   smtp: {
@@ -50,6 +51,7 @@ interface NotificationConfigState {
 
 export const SettingsChannelCenter: React.FC = () => {
   const { backendConnected, safetyState, binanceAccount } = useSigForge();
+  const { t, formatTime } = useI18n();
 
   const [config, setConfig] = useState<NotificationConfigState>({
     smtp: {
@@ -88,7 +90,7 @@ export const SettingsChannelCenter: React.FC = () => {
   const [diagnosticPing, setDiagnosticPing] = useState<{ pingMs: number; status: string; timestamp: string }>({
     pingMs: 42,
     status: 'ONLINE',
-    timestamp: new Date().toLocaleTimeString(),
+    timestamp: formatTime(new Date()),
   });
   const [pingLoading, setPingLoading] = useState(false);
 
@@ -158,15 +160,15 @@ export const SettingsChannelCenter: React.FC = () => {
         success: data.success,
         message: data.success
           ? data.message_sent === false
-            ? 'SMTP 连接与登录成功（仅校验，未发送邮件；告警邮件由数据源健康事件触发）'
-            : `Dispatched successfully to ${data.target || channel}. Message ID: ${data.message_id || 'OK'}`
-          : `Delivery failed: ${data.error || 'Check network configuration'}`,
+            ? t('settings.test.smtpVerified')
+            : t('settings.test.dispatched', { target: data.target || channel, id: data.message_id || 'OK' })
+          : t('settings.test.failed', { error: data.error || t('settings.test.checkNetwork') }),
       });
     } catch (err: unknown) {
       setTestResult({
         channel,
         success: false,
-        message: err instanceof Error ? err.message : 'Test dispatch network error',
+        message: err instanceof Error ? err.message : t('settings.test.networkError'),
       });
     } finally {
       setTestingChannel(null);
@@ -183,14 +185,14 @@ export const SettingsChannelCenter: React.FC = () => {
         setDiagnosticPing({
           pingMs: Math.round(end - start),
           status: 'OPTIMAL (REST)',
-          timestamp: new Date().toLocaleTimeString(),
+          timestamp: formatTime(new Date()),
         });
       }
     } catch {
       setDiagnosticPing({
         pingMs: 999,
         status: 'DEGRADED',
-        timestamp: new Date().toLocaleTimeString(),
+        timestamp: formatTime(new Date()),
       });
     } finally {
       setPingLoading(false);
@@ -208,10 +210,10 @@ export const SettingsChannelCenter: React.FC = () => {
             </div>
             <div>
               <h1 className="text-xl font-extrabold text-slate-100 flex items-center gap-2">
-                Settings & Multi-Channel Alert Center
+                {t('settings.title')}
               </h1>
               <p className="text-xs text-slate-400 mt-0.5">
-                Unified SMTP Email & Lark/Feishu Robot notification pipelines with 5-minute intelligent aggregation
+                {t('settings.subtitle')}
               </p>
             </div>
           </div>
@@ -222,11 +224,11 @@ export const SettingsChannelCenter: React.FC = () => {
               className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center gap-2 transition-all shadow-md shadow-cyan-600/30"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>Save Rules & Channels</span>
+              <span>{t('settings.save')}</span>
             </button>
             {saveSuccess && (
               <span className="text-xs font-mono text-emerald-400 bg-emerald-950/80 border border-emerald-800 px-2.5 py-1 rounded">
-                Saved & Encrypted!
+                {t('settings.saved')}
               </span>
             )}
           </div>
@@ -242,11 +244,11 @@ export const SettingsChannelCenter: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Send className="w-4 h-4 text-cyan-400" />
-                <h3 className="font-extrabold text-sm text-slate-100">Feishu / Lark Robot (飞书群机器人)</h3>
+                <h3 className="font-extrabold text-sm text-slate-100">{t('settings.feishu.title')}</h3>
               </div>
               <label className="flex items-center cursor-pointer space-x-2">
                 <span className="text-xs font-mono text-slate-400">
-                  {config.feishu.enabled ? 'ACTIVE' : 'DISABLED'}
+                  {config.feishu.enabled ? t('settings.active') : t('settings.disabled')}
                 </span>
                 <input
                   type="checkbox"
@@ -264,7 +266,7 @@ export const SettingsChannelCenter: React.FC = () => {
 
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block text-slate-400 mb-1 font-mono">Custom Webhook URL:</label>
+                <label className="block text-slate-400 mb-1 font-mono">{t('settings.feishu.webhook')}</label>
                 <input
                   type="text"
                   value={config.feishu.webhook_url}
@@ -280,7 +282,7 @@ export const SettingsChannelCenter: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-mono">HMAC Sign Secret (Optional):</label>
+                <label className="block text-slate-400 mb-1 font-mono">{t('settings.feishu.secret')}</label>
                 <input
                   type="password"
                   value={config.feishu.sign_secret || ''}
@@ -290,14 +292,14 @@ export const SettingsChannelCenter: React.FC = () => {
                       feishu: { ...config.feishu, sign_secret: e.target.value },
                     })
                   }
-                  placeholder="Secret key for signature verification"
+                  placeholder={t('settings.feishu.secretPlaceholder')}
                   className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-200 font-mono text-xs focus:border-cyan-500 outline-none"
                 />
               </div>
 
               <div className="pt-2 flex items-center justify-between">
                 <span className="text-[11px] text-slate-400">
-                  Transmits interactive cards with color-coded severity & telemetry.
+                  {t('settings.feishu.desc')}
                 </span>
                 <button
                   onClick={() => handleTestChannel('FEISHU')}
@@ -305,7 +307,7 @@ export const SettingsChannelCenter: React.FC = () => {
                   className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700 transition-all flex items-center gap-1.5"
                 >
                   <Send className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>{testingChannel === 'FEISHU' ? 'Dispatching...' : 'Test Feishu Card'}</span>
+                  <span>{testingChannel === 'FEISHU' ? t('settings.feishu.testing') : t('settings.feishu.test')}</span>
                 </button>
               </div>
             </div>
@@ -316,11 +318,11 @@ export const SettingsChannelCenter: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Mail className="w-4 h-4 text-indigo-400" />
-                <h3 className="font-extrabold text-sm text-slate-100">Email SMTP Sentinel Pipeline</h3>
+                <h3 className="font-extrabold text-sm text-slate-100">{t('settings.smtp.title')}</h3>
               </div>
               <label className="flex items-center cursor-pointer space-x-2">
                 <span className="text-xs font-mono text-slate-400">
-                  {config.smtp.enabled ? 'ACTIVE' : 'DISABLED'}
+                  {config.smtp.enabled ? t('settings.active') : t('settings.disabled')}
                 </span>
                 <input
                   type="checkbox"
@@ -338,7 +340,7 @@ export const SettingsChannelCenter: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block text-slate-400 mb-1 font-mono">SMTP Host:</label>
+                <label className="block text-slate-400 mb-1 font-mono">{t('settings.smtp.host')}</label>
                 <input
                   type="text"
                   value={config.smtp.host}
@@ -353,7 +355,7 @@ export const SettingsChannelCenter: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-mono">Port & Security:</label>
+                <label className="block text-slate-400 mb-1 font-mono">{t('settings.smtp.port')}</label>
                 <div className="flex items-center space-x-2">
                   <input
                     type="number"
@@ -394,7 +396,7 @@ export const SettingsChannelCenter: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-mono">Auth Username:</label>
+                <label className="block text-slate-400 mb-1 font-mono">{t('settings.smtp.user')}</label>
                 <input
                   type="text"
                   value={config.smtp.auth_user}
@@ -409,7 +411,7 @@ export const SettingsChannelCenter: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-slate-400 mb-1 font-mono">Auth Password / App Key:</label>
+                <label className="block text-slate-400 mb-1 font-mono">{t('settings.smtp.pass')}</label>
                 <div className="relative">
                   <input
                     type={showPassword ? 'text' : 'password'}
@@ -425,6 +427,8 @@ export const SettingsChannelCenter: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    title={t('settings.smtp.togglePassword')}
+                    aria-label={t('settings.smtp.togglePassword')}
                     className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-200"
                   >
                     {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
@@ -434,7 +438,7 @@ export const SettingsChannelCenter: React.FC = () => {
 
               <div className="col-span-2">
                 <label className="block text-slate-400 mb-1 font-mono">
-                  Recipient Notification Emails (Comma-separated):
+                  {t('settings.smtp.recipients')}
                 </label>
                 <input
                   type="text"
@@ -448,7 +452,7 @@ export const SettingsChannelCenter: React.FC = () => {
 
             <div className="pt-2 flex items-center justify-between">
               <span className="text-[11px] text-slate-400">
-                Dispatches high-fidelity HTML quant reports with cryptographic headers.
+                {t('settings.smtp.desc')}
               </span>
               <button
                 onClick={() => handleTestChannel('EMAIL')}
@@ -456,7 +460,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700 transition-all flex items-center gap-1.5 text-xs"
               >
                 <Mail className="w-3.5 h-3.5 text-indigo-400" />
-                <span>{testingChannel === 'EMAIL' ? 'Sending...' : 'Test Send Email'}</span>
+                <span>{testingChannel === 'EMAIL' ? t('settings.smtp.sending') : t('settings.smtp.test')}</span>
               </button>
             </div>
           </div>
@@ -477,7 +481,7 @@ export const SettingsChannelCenter: React.FC = () => {
               )}
               <div>
                 <div className="font-bold uppercase tracking-wider">
-                  [{testResult.channel}] Diagnostic Dispatch Result
+                  {t('settings.test.result', { channel: testResult.channel })}
                 </div>
                 <div className="mt-1 leading-relaxed">{testResult.message}</div>
               </div>
@@ -491,7 +495,7 @@ export const SettingsChannelCenter: React.FC = () => {
           <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
             <div className="flex items-center space-x-2 pb-3 border-b border-slate-800">
               <ShieldAlert className="w-4 h-4 text-amber-400" />
-              <h3 className="font-extrabold text-sm text-slate-100">Alert Triggers & Anti-Storm Policies</h3>
+              <h3 className="font-extrabold text-sm text-slate-100">{t('settings.rules.title')}</h3>
             </div>
 
             <div className="space-y-3 text-xs">
@@ -501,10 +505,10 @@ export const SettingsChannelCenter: React.FC = () => {
                   <div>
                     <div className="font-bold text-cyan-300 flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5" />
-                      <span>Alert 告警检测与推送频率 (单位: 分钟)</span>
+                      <span>{t('settings.rules.frequency')}</span>
                     </div>
                     <div className="text-[11px] text-slate-400 mt-0.5">
-                      自定义 Alert 检测触发与去重聚合窗口。同类告警在此时间间隔内只保留一条聚合摘要，避免告警风暴。
+                      {t('settings.rules.frequencyDesc')}
                     </div>
                   </div>
                   <div className="flex items-center space-x-2">
@@ -521,7 +525,7 @@ export const SettingsChannelCenter: React.FC = () => {
                       className="rounded bg-slate-950 border-slate-700 text-cyan-500 focus:ring-0 cursor-pointer"
                     />
                     <label htmlFor="anti-storm-toggle" className="text-[11px] text-slate-300 cursor-pointer select-none">
-                      启用去重抑制
+                      {t('settings.rules.dedup')}
                     </label>
                   </div>
                 </div>
@@ -529,7 +533,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 <div className="pt-2.5 border-t border-cyan-900/40 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center space-x-2">
                     <span className="text-xs font-mono font-bold text-slate-200">
-                      告警频率 (Alert Interval):
+                      {t('settings.rules.interval')}
                     </span>
                     <div className="flex items-center bg-slate-950 border border-cyan-700/80 rounded-lg px-2 py-0.5 focus-within:border-cyan-400">
                       <input
@@ -561,15 +565,15 @@ export const SettingsChannelCenter: React.FC = () => {
                           });
                         }}
                         className="w-16 bg-transparent text-cyan-300 text-right font-mono font-black focus:outline-none text-xs"
-                        title="输入大于0的正整数 (分钟)"
+                        title={t('settings.rules.intervalTitle')}
                       />
-                      <span className="text-xs font-mono text-slate-400 ml-1">分钟/次</span>
+                      <span className="text-xs font-mono text-slate-400 ml-1">{t('settings.rules.perMinutes')}</span>
                     </div>
                   </div>
 
                   {/* Quick Preset Buttons */}
                   <div className="flex items-center space-x-1 font-mono text-[11px]">
-                    <span className="text-slate-400 mr-1 text-[10px]">快捷预设:</span>
+                    <span className="text-slate-400 mr-1 text-[10px]">{t('settings.rules.presets')}</span>
                     {[1, 3, 5, 15, 30, 60].map(mins => (
                       <button
                         key={mins}
@@ -598,29 +602,29 @@ export const SettingsChannelCenter: React.FC = () => {
               {[
                 {
                   id: 'notify_on_kill_switch',
-                  title: 'Emergency Kill Switch / Flatten Trigger',
-                  desc: 'Instant broadcast when safety state drops to DEGRADED or HALTED (Bypasses window).',
+                  title: t('settings.rules.killTitle'),
+                  desc: t('settings.rules.killDesc'),
                   checked: config.rules.notify_on_kill_switch,
                   color: 'text-rose-400',
                 },
                 {
                   id: 'notify_on_gate_violation',
-                  title: '生产执行资格 / 执行准入拒绝',
-                  desc: 'Alert when an execution attempt without valid HITL approval or production execution authorization is rejected.',
+                  title: t('settings.rules.gateTitle'),
+                  desc: t('settings.rules.gateDesc'),
                   checked: config.rules.notify_on_gate_violation,
                   color: 'text-amber-400',
                 },
                 {
                   id: 'notify_on_execution',
-                  title: 'Order Execution Truth & Fill Settlement',
-                  desc: 'Send receipt with fill price, slippage, and economic fee breakdown.',
+                  title: t('settings.rules.execTitle'),
+                  desc: t('settings.rules.execDesc'),
                   checked: config.rules.notify_on_execution,
                   color: 'text-emerald-400',
                 },
                 {
                   id: 'notify_on_model_falsification',
-                  title: 'Alpha Hypothesis Falsification',
-                  desc: 'Notify research team when a factor or model fails the 22.0 bps net edge threshold.',
+                  title: t('settings.rules.falsTitle'),
+                  desc: t('settings.rules.falsDesc'),
                   checked: config.rules.notify_on_model_falsification,
                   color: 'text-indigo-400',
                 },
@@ -657,7 +661,7 @@ export const SettingsChannelCenter: React.FC = () => {
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
                 <Server className="w-4 h-4 text-emerald-400" />
-                <h3 className="font-extrabold text-sm text-slate-100">Live Infrastructure Diagnostics</h3>
+                <h3 className="font-extrabold text-sm text-slate-100">{t('settings.diag.title')}</h3>
               </div>
               <button
                 onClick={runLatencyTest}
@@ -665,13 +669,13 @@ export const SettingsChannelCenter: React.FC = () => {
                 className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-mono border border-slate-700 flex items-center gap-1.5 transition-all"
               >
                 <RefreshCw className={`w-3 h-3 ${pingLoading ? 'animate-spin' : ''}`} />
-                <span>Ping Node</span>
+                <span>{t('settings.diag.ping')}</span>
               </button>
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs font-mono">
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
-                <div className="text-slate-400">Node REST Latency</div>
+                <div className="text-slate-400">{t('settings.diag.latency')}</div>
                 <div className="text-base font-bold text-emerald-400 mt-1">
                   {diagnosticPing.pingMs} ms
                 </div>
@@ -679,17 +683,17 @@ export const SettingsChannelCenter: React.FC = () => {
               </div>
 
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
-                <div className="text-slate-400">Binance Perpetual State</div>
+                <div className="text-slate-400">{t('settings.diag.binance')}</div>
                 <div className="text-base font-bold text-cyan-400 mt-1">
-                  {binanceAccount?.connected ? 'CONNECTED' : 'STANDBY'}
+                  {binanceAccount?.connected ? t('settings.diag.connected') : t('settings.diag.standby')}
                 </div>
                 <div className="text-[10px] text-slate-400 mt-0.5">
-                  Auth: {binanceAccount?.authenticated ? 'LIVE KEY' : 'READONLY'}
+                  {t('settings.diag.auth', { state: binanceAccount?.authenticated ? t('settings.diag.liveKey') : t('settings.diag.readonly') })}
                 </div>
               </div>
 
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
-                <div className="text-slate-400">Policy Sentinel State</div>
+                <div className="text-slate-400">{t('settings.diag.policy')}</div>
                 <div
                   className={`text-base font-bold mt-1 ${
                     safetyState === 'NORMAL' ? 'text-emerald-400' : 'text-rose-400'
@@ -697,24 +701,24 @@ export const SettingsChannelCenter: React.FC = () => {
                 >
                   {safetyState}
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Fail-Closed Invariant</div>
+                <div className="text-[10px] text-slate-400 mt-0.5">{t('settings.diag.failClosed')}</div>
               </div>
 
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
-                <div className="text-slate-400">Backend Heartbeat</div>
+                <div className="text-slate-400">{t('settings.diag.heartbeat')}</div>
                 <div className="text-base font-bold text-slate-200 mt-1">
-                  {backendConnected ? 'NOMINAL' : 'OFFLINE'}
+                  {backendConnected ? t('settings.diag.nominal') : t('settings.diag.offline')}
                 </div>
-                <div className="text-[10px] text-slate-400 mt-0.5">Port 3000 /api</div>
+                <div className="text-[10px] text-slate-400 mt-0.5">{t('settings.diag.port')}</div>
               </div>
             </div>
 
             <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-lg text-xs font-mono flex items-center justify-between text-slate-400">
               <div className="flex items-center space-x-2">
                 <Lock className="w-4 h-4 text-cyan-400" />
-                <span>Credential Protection:</span>
+                <span>{t('settings.diag.credential')}</span>
               </div>
-              <span className="text-emerald-400 font-bold">Encrypted in Memory & Masked</span>
+              <span className="text-emerald-400 font-bold">{t('settings.diag.encrypted')}</span>
             </div>
           </div>
         </div>

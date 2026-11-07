@@ -1,3 +1,4 @@
+import { translate } from '../i18n';
 /**
  * Binance Futures Official Leverage Rules & Brackets
  * Matches Binance official exchange tiers and maximum leverage per contract.
@@ -66,7 +67,7 @@ export function evaluateStrategyLeverage(params: {
   if (params.convictionPct >= 75 && params.regime !== 'event_risk') {
     return {
       recommendedLeverage: targetHigh,
-      rationale: `决策委员会达成高置信度共识 (${params.convictionPct}%)，当前非极端事件风险期，推荐使用激进动量杠杆 ${targetHigh}x（建议配合 ≤ 2% 严格单笔保证金，强平缓冲距离约 ${(100 / targetHigh).toFixed(1)}%）。`,
+      rationale: translate('runtime.lev.high', { conviction: params.convictionPct, lev: targetHigh, buffer: (100 / targetHigh).toFixed(1) }),
       canSupportHighLeverage: true,
       liquidationDistancePct: Number((100 / targetHigh).toFixed(1)),
     };
@@ -75,7 +76,7 @@ export function evaluateStrategyLeverage(params: {
   if (params.regime === 'high_volatility' || params.regime === 'event_risk') {
     return {
       recommendedLeverage: 3,
-      rationale: `市场处于高波动/突发风险状态 (${params.regime})，防御性降级推荐机构级稳健杠杆 3x（防范瞬时插针穿仓）。`,
+      rationale: translate('runtime.lev.defensive', { regime: params.regime }),
       canSupportHighLeverage: false,
       liquidationDistancePct: 33.3,
     };
@@ -86,7 +87,7 @@ export function evaluateStrategyLeverage(params: {
     const balanced = Math.min(20, targetHigh);
     return {
       recommendedLeverage: balanced,
-      rationale: `中等置信度 (${params.convictionPct}%)，推荐平衡型杠杆 ${balanced}x。如需追求高收益可一键切换为专属 ${targetHigh}x。`,
+      rationale: translate('runtime.lev.balanced', { conviction: params.convictionPct, lev: balanced, high: targetHigh }),
       canSupportHighLeverage: true,
       liquidationDistancePct: Number((100 / balanced).toFixed(1)),
     };
@@ -94,7 +95,7 @@ export function evaluateStrategyLeverage(params: {
 
   return {
     recommendedLeverage: 3,
-    rationale: `置信度较低 (${params.convictionPct}%)，建议保持 2x-3x 谨慎观察。`,
+    rationale: translate('runtime.lev.low', { conviction: params.convictionPct }),
     canSupportHighLeverage: false,
     liquidationDistancePct: 33.3,
   };

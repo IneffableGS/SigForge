@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { MarketSymbol, TimeFrame } from '../types';
 import { ExternalLink, RefreshCw, Layers, ShieldCheck, PenTool, Sparkles, BarChart2 } from 'lucide-react';
+import { useI18n } from '../i18n';
 
 interface TradingViewChartWidgetProps {
   symbol: MarketSymbol;
@@ -53,6 +54,9 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
   timeframe,
   height = 580,
 }) => {
+  const { t, locale } = useI18n();
+  // The third-party chart follows the UI language.
+  const tvLocale = locale === 'en' ? 'en' : 'zh_CN';
   const containerId = useMemo(() => `tradingview_widget_${Math.random().toString(36).substring(2, 9)}`, []);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -89,7 +93,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
             timezone: 'Etc/UTC',
             theme: 'dark',
             style: '1',
-            locale: 'zh_CN',
+            locale: tvLocale,
             enable_publishing: false,
             allow_symbol_change: false,
             container_id: containerId,
@@ -161,13 +165,13 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
       isMounted = false;
       clearTimeout(fallbackTimer);
     };
-  }, [tvSymbol, tvInterval, containerId]);
+  }, [tvSymbol, tvInterval, containerId, tvLocale]);
 
   // Construct iframe embed URL for direct zero-failure fallback
   const iframeSrc = useMemo(() => {
     const tvTicker = mapSymbolToTradingViewTicker(symbol);
-    return `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_embed&symbol=BINANCE%3A${encodeURIComponent(tvTicker)}&interval=${tvInterval}&hidesidetoolbar=0&symboledit=0&saveimage=1&toolbarbg=f1f3f6&studies=%5B%5D&theme=dark&style=1&timezone=Etc%2FUTC&studies_overrides=%7B%7D&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=zh_CN&utm_source=localhost`;
-  }, [symbol, tvInterval]);
+    return `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_embed&symbol=BINANCE%3A${encodeURIComponent(tvTicker)}&interval=${tvInterval}&hidesidetoolbar=0&symboledit=0&saveimage=1&toolbarbg=f1f3f6&studies=%5B%5D&theme=dark&style=1&timezone=Etc%2FUTC&studies_overrides=%7B%7D&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=${tvLocale}&utm_source=localhost`;
+  }, [symbol, tvInterval, tvLocale]);
 
   return (
     <div className="relative w-full rounded-xl overflow-hidden bg-[#0b101d] border border-slate-800">
@@ -176,23 +180,23 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
         <div className="flex items-center space-x-2">
           <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px] font-bold flex items-center gap-1">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            TradingView Advanced Engine Active
+            {t('tradingView.engineActive')}
           </span>
           <span className="text-slate-400">
-            Symbol: <strong className="text-slate-200">{tvSymbol}</strong>
+            {t('tradingView.symbol')}<strong className="text-slate-200">{tvSymbol}</strong>
           </span>
           <span className="text-slate-600">|</span>
           <span className="text-slate-400">
-            Interval: <strong className="text-cyan-400">{timeframe}</strong>
+            {t('tradingView.interval')}<strong className="text-cyan-400">{timeframe}</strong>
           </span>
         </div>
 
         <div className="flex items-center space-x-3 text-[11px] text-slate-400">
           <span className="flex items-center gap-1 text-slate-300">
-            <PenTool className="w-3 h-3 text-cyan-400" /> 80+ 画线工具
+            <PenTool className="w-3 h-3 text-cyan-400" /> {t('tradingView.drawingTools')}
           </span>
           <span className="flex items-center gap-1 text-slate-300">
-            <BarChart2 className="w-3 h-3 text-indigo-400" /> 100+ 指标库
+            <BarChart2 className="w-3 h-3 text-indigo-400" /> {t('tradingView.indicators')}
           </span>
           <span className="flex items-center gap-1 text-slate-300">
             <Sparkles className="w-3 h-3 text-amber-400" /> Pine Script
@@ -202,9 +206,9 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
             target="_blank"
             rel="noopener noreferrer"
             className="text-cyan-400 hover:text-cyan-300 flex items-center gap-1 hover:underline ml-2"
-            title="在 TradingView 新标签页中打开独立大图"
+            title={t('tradingView.openTitle')}
           >
-            <span>网页版直达</span>
+            <span>{t('tradingView.openWeb')}</span>
             <ExternalLink className="w-3 h-3" />
           </a>
         </div>
@@ -215,7 +219,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
         <div className="absolute inset-0 bg-[#0b101d]/80 z-20 flex flex-col items-center justify-center space-y-2">
           <RefreshCw className="w-6 h-6 text-cyan-400 animate-spin" />
           <div className="text-xs font-mono text-slate-300">
-            正在初始化 TradingView 完整版专业画线引擎 ({tvSymbol})...
+            {t('tradingView.initializing', { symbol: tvSymbol })}
           </div>
         </div>
       )}
@@ -224,7 +228,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
       <div style={{ height: `${height}px` }} className="w-full relative">
         {useIframeFallback ? (
           <iframe
-            title="TradingView Real-Time Advanced Chart"
+            title={t('tradingView.iframeTitle')}
             src={iframeSrc}
             className="w-full h-full border-0"
             allow="clipboard-write"
@@ -242,10 +246,10 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
       <div className="px-4 py-1.5 bg-slate-950 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400">
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-3 h-3 text-emerald-400" />
-          <span>行情源：TradingView 提供的 Binance USDⓈ-M 永续合约行情（第三方图表，独立于 SigForge 后端数据与分析管线）</span>
+          <span>{t('tradingView.source')}</span>
         </div>
         <div className="text-slate-500 text-[10px]">
-          点击顶部工具栏可自由绘制趋势线、斐波那契回撤与谐波形态
+          {t('tradingView.hint')}
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { filterAlerts, priorityTone, type AlertEvent } from '../alerts';
 import {
@@ -12,6 +12,10 @@ import {
   type ScreenResult,
 } from '../screening';
 import { parseRoute } from '../routes';
+import { setLocale } from '../../i18n';
+
+// Labels are rendered in the active UI language; these assertions pin the Simplified Chinese copy.
+beforeEach(() => setLocale('zh-CN'));
 
 const alert = (over: Partial<AlertEvent> = {}): AlertEvent => ({
   recorded_at: '2026-11-09T00:45:00+00:00',
