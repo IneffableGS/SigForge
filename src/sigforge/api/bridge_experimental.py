@@ -7,6 +7,7 @@
 * ``GET /api/experimental/{env}/orders`` -- ``ledger.jsonl``, newest first, with the outcome of each
   order (``FILLED`` / ``ERROR`` / ``SKIPPED`` / the venue status).
 * ``GET /api/experimental/{env}/runs`` -- ``unattended_runs.jsonl``, newest first.
+* ``GET /api/experimental/{env}/plans/{plan_id}`` -- one saved plan: target book, planned orders, notes, expiry.
 * ``GET /api/experimental/{env}/fills`` -- the account event journal's fills, newest first, and the
   markout summary when ``markouts.json`` exists.
 * ``GET /api/experimental/{env}/strategies`` -- (CHG-2026-11-050) each strategy the signed scope declares for
@@ -21,6 +22,7 @@ Reads only: no order path, no venue call, and a read never creates a file or a s
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -133,6 +135,23 @@ async def experimental_orders(request: Request, env: str, limit: int = Query(200
 async def experimental_runs(request: Request, env: str, limit: int = Query(100, ge=1, le=2000)) -> dict[str, Any]:
     rows = _jsonl(_data_dir(request) / "experimental_live" / _env(env) / "unattended_runs.jsonl")
     return _base(env=env, runs=list(reversed(rows))[:limit], total=len(rows))
+
+
+_PLAN_ID = re.compile(r"[0-9A-Za-z_-]{1,40}")
+_PLAN_FIELDS = ("plan_id", "env", "created_at", "expires_at", "hedge", "opens", "targets_usdt", "orders", "notes",
+                "unattended", "sleeve_targets", "sleeves_halted")
+
+
+@router.get("/experimental/{env}/plans/{plan_id}")
+async def experimental_plan(request: Request, env: str, plan_id: str) -> dict[str, Any]:
+    """One saved rebalance plan (``plans/<id>.json``): the target book in USDT, the orders it planned, the notes
+    on targets it did not order and its expiry. 404 when the plan was never saved."""
+    if not _PLAN_ID.fullmatch(plan_id):
+        raise HTTPException(status_code=422, detail=f"INVALID_PLAN_ID: {plan_id}")
+    body = _json(_data_dir(request) / "experimental_live" / _env(env) / "plans" / f"{plan_id}.json")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=404, detail=f"PLAN_NOT_FOUND: {plan_id}")
+    return _base(env=env, plan={k: body.get(k) for k in _PLAN_FIELDS})
 
 
 @router.get("/experimental/{env}/fills")

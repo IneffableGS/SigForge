@@ -7,6 +7,7 @@ import {
   exitState,
   levelMovePct,
   outcomeTone,
+  planBook,
   planOrders,
   routeHealth,
   runError,
@@ -154,5 +155,31 @@ describe('unattended run details', () => {
       message: 'no book targets',
     });
     expect(runError('boom')).toEqual({ code: null, message: 'boom' });
+  });
+});
+
+describe('planBook', () => {
+  it('lists every contract of the plan with its target, its orders and why nothing was sent', () => {
+    const rows = planBook({
+      plan_id: '202611090211',
+      created_at: null,
+      expires_at: null,
+      opens: [],
+      targets_usdt: { BNBUSDT: 16.2, TRXUSDT: 14.1, ZECUSDT: -7.0, SOLUSDT: 14.8 },
+      orders: [
+        { symbol: 'BNBUSDT', side: 'SELL', quantity: '0.01', notional_usdt: 6.9, purpose: 'reduce' },
+        { symbol: 'ETHUSDT', side: 'SELL', quantity: '0.014', notional_usdt: 30.0, purpose: 'reduce' },
+      ],
+      notes: ['ZECUSDT: 4.94 USDT below the 5 USDT minimum order, skipped'],
+    });
+    expect(rows.map((r) => [r.symbol, r.status])).toEqual([
+      ['BNBUSDT', 'ordered'],
+      ['SOLUSDT', 'unchanged'],
+      ['TRXUSDT', 'unchanged'],
+      ['ZECUSDT', 'skipped'],
+      ['ETHUSDT', 'closed'],
+    ]);
+    expect(rows.find((r) => r.symbol === 'ETHUSDT')?.target).toBe(0);
+    expect(rows.find((r) => r.symbol === 'ZECUSDT')?.note).toBe('调整金额 4.94 USDT 低于最小下单额 5 USDT，跳过');
   });
 });

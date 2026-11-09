@@ -25,6 +25,7 @@
  "GET /api/experimental/overview",
  "GET /api/experimental/{env}/fills",
  "GET /api/experimental/{env}/orders",
+ "GET /api/experimental/{env}/plans/{plan_id}",
  "GET /api/experimental/{env}/runs",
  "GET /api/experimental/{env}/strategies",
  "GET /api/governance/kill-switch/status",

@@ -115,6 +115,31 @@ def test_runs_come_newest_first(tmp_path):
     assert [r["result"] for r in runs] == ["FAILED", "OK"]
 
 
+def test_a_saved_plan_shows_its_target_book_orders_and_notes(tmp_path):
+    client, data_dir = _client(tmp_path)
+    plan = {"plan_id": "202611090211", "env": "mainnet", "created_at": "2026-11-09T02:11:29+00:00",
+            "expires_at": "2026-11-09T04:11:29+00:00", "hedge": False, "opens": ["TRXUSDT"],
+            "targets_usdt": {"BNBUSDT": 16.2, "ZECUSDT": -7.0},
+            "orders": [{"symbol": "ETHUSDT", "side": "SELL", "quantity": "0.014", "reduce_only": True,
+                        "notional_usdt": 30.0, "purpose": "reduce"}],
+            "notes": ["ZECUSDT: 4.94 USDT below the 5 USDT minimum order, skipped"], "unattended": True}
+    _write(data_dir / "experimental_live" / "mainnet" / "plans" / "202611090211.json", plan)
+    anon = TestClient(client.app)
+    assert anon.get("/api/experimental/mainnet/plans/202611090211").status_code == 401
+    body = client.get("/api/experimental/mainnet/plans/202611090211").json()
+    assert body["trading_authority"] is False
+    assert body["plan"]["targets_usdt"] == {"BNBUSDT": 16.2, "ZECUSDT": -7.0}
+    assert body["plan"]["orders"][0]["symbol"] == "ETHUSDT" and body["plan"]["notes"] == plan["notes"]
+    assert body["plan"]["sleeve_targets"] is None  # absent in the file: null, never a default
+
+
+def test_a_missing_or_malformed_plan_id_is_refused(tmp_path):
+    client, _ = _client(tmp_path)
+    assert client.get("/api/experimental/demo/plans/202611090000").status_code == 404
+    assert client.get("/api/experimental/demo/plans/..%2Fstate").status_code in (404, 422)
+    assert client.get("/api/experimental/demo/plans/a.b").status_code == 422
+
+
 @pytest.mark.parametrize("limit", ["0", "abc"])
 def test_a_bad_limit_is_rejected(tmp_path, limit):
     client, _ = _client(tmp_path)

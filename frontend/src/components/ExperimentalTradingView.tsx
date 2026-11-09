@@ -10,10 +10,10 @@ import {
   fmt,
   levelMovePct,
   outcomeTone,
+  planBook,
   planOrders,
   routeHealth,
   runError,
-  runNote,
   stopDistanceUsdt,
   streamHealth,
   TONE_CLASS,
@@ -21,6 +21,7 @@ import {
   type ExperimentalAccount,
   type FillRow,
   type OrderRow,
+  type RebalancePlan,
   type StrategiesView,
   type UnattendedRun,
 } from '../utils/experimental';
@@ -44,10 +45,77 @@ const Card: React.FC<{ title: string; children: React.ReactNode }> = ({ title, c
 
 const time = (iso: string | null | undefined) => (iso ? iso.replace('T', ' ').slice(0, 19) : '--');
 
-/** One unattended run opened up: its totals, the orders it sent and the targets it did not order. */
-const RunDetail: React.FC<{ run: UnattendedRun; orders: OrderRow[] }> = ({ run, orders }) => {
+const signedUsdt = (v: number) => (v > 0 ? 'long' : v < 0 ? 'short' : 'flat') as 'long' | 'short' | 'flat';
+
+/** The plan's target book: every contract's target, what this run sent for it, and why not. */
+const PlanBook: React.FC<{ env: string; planId: string }> = ({ env, planId }) => {
   const { t } = useI18n();
-  const notes = (run.notes ?? []).map(runNote);
+  const [plan, setPlan] = useState<RebalancePlan | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setPlan(null);
+    setFailure(null);
+    apiFetch(`/api/experimental/${env}/plans/${encodeURIComponent(planId)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = await res.json();
+        if (live) setPlan(body?.plan ?? null);
+      })
+      .catch((exc) => live && setFailure(String(exc)));
+    return () => {
+      live = false;
+    };
+  }, [env, planId]);
+
+  if (failure) return <div className="text-slate-500">{t('experimental.runs.detail.bookMissing', { reason: failure })}</div>;
+  if (!plan) return <div className="text-slate-500">{t('experimental.runs.detail.bookLoading')}</div>;
+  const rows = planBook(plan);
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+        <span className="text-slate-500">{t('experimental.runs.detail.book', { n: rows.length })}</span>
+        <span className="text-[11px] text-slate-500">
+          {t('experimental.runs.detail.planTimes', { created: time(plan.created_at), expires: time(plan.expires_at) })}
+        </span>
+      </div>
+      <table className="w-full">
+        <thead className="text-slate-500"><tr><th className="text-left">{t('experimental.runs.detail.bookCol.symbol')}</th><th className="text-right">{t('experimental.runs.detail.bookCol.target')}</th><th className="text-left pl-4">{t('experimental.runs.detail.bookCol.action')}</th><th className="text-left pl-4">{t('experimental.runs.detail.bookCol.status')}</th></tr></thead>
+        <tbody>
+          {rows.map((r) => {
+            const dir = signedUsdt(r.target);
+            return (
+              <tr key={r.symbol} className="border-t border-slate-800">
+                <td>{r.symbol}</td>
+                <td className={`text-right ${dir === 'long' ? 'text-emerald-400' : dir === 'short' ? 'text-rose-400' : 'text-slate-500'}`}>
+                  {t(`experimental.runs.detail.${dir}`, { v: Math.abs(r.target).toFixed(2) })}
+                </td>
+                <td className="pl-4">
+                  {r.orders.length
+                    ? r.orders.map((o, i) => (
+                        <span key={i} className="mr-3">
+                          <span className={o.side === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}>{o.side}</span>{' '}
+                          {o.quantity} · {fmt(o.notional_usdt)} USDT · {o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}
+                        </span>
+                      ))
+                    : '--'}
+                </td>
+                <td className={`pl-4 ${r.status === 'skipped' ? 'text-amber-300' : 'text-slate-400'}`}>
+                  {r.status === 'skipped' ? r.note : t(`experimental.runs.detail.status.${r.status}`)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+};
+
+/** One unattended run opened up: its totals, the target book, the orders as the venue filled them. */
+const RunDetail: React.FC<{ env: string; run: UnattendedRun; orders: OrderRow[] }> = ({ env, run, orders }) => {
+  const { t } = useI18n();
   const err = run.error ? runError(run.error) : null;
   return (
     <div className="space-y-3 text-xs text-slate-300">
@@ -75,6 +143,7 @@ const RunDetail: React.FC<{ run: UnattendedRun; orders: OrderRow[] }> = ({ run, 
           </div>
         </div>
       )}
+      {run.plan_id && <PlanBook env={env} planId={run.plan_id} />}
       {run.plan_id && (
         <div>
           <div className="text-slate-500 mb-1">{t('experimental.runs.detail.planOrders')}</div>
@@ -97,23 +166,6 @@ const RunDetail: React.FC<{ run: UnattendedRun; orders: OrderRow[] }> = ({ run, 
             </table>
           ) : (
             <div className="text-slate-500">{t('experimental.runs.detail.noPlanOrders')}</div>
-          )}
-        </div>
-      )}
-      {run.plan_id && (
-        <div>
-          <div className="text-slate-500 mb-1">{t('experimental.runs.detail.skipped', { n: notes.length })}</div>
-          {notes.length ? (
-            <ul className="space-y-0.5">
-              {notes.map((n, i) => (
-                <li key={i} className="flex gap-3">
-                  <span className="w-28 shrink-0 text-slate-400">{n.symbol ?? '--'}</span>
-                  <span className="text-slate-400">{n.text}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <div className="text-slate-500">{t('experimental.runs.detail.noSkipped')}</div>
           )}
         </div>
       )}
@@ -389,7 +441,7 @@ export const ExperimentalTradingView: React.FC = () => {
                     <tr className="bg-inset">
                       <td />
                       <td colSpan={6} className="py-3 pr-2">
-                        <RunDetail run={r} orders={planOrders(orders, r.plan_id)} />
+                        <RunDetail env={env} run={r} orders={planOrders(orders, r.plan_id)} />
                       </td>
                     </tr>
                   )}

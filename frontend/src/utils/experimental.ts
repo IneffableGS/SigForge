@@ -75,6 +75,62 @@ export function runNote(note: string): RunNote {
   return { symbol, text: reason };
 }
 
+export interface PlanOrder {
+  symbol: string;
+  side: string;
+  quantity: string;
+  notional_usdt: number | null;
+  purpose: string;
+  reduce_only?: boolean;
+}
+
+/** A saved rebalance plan (GET /api/experimental/{env}/plans/{id}); absent fields are null. */
+export interface RebalancePlan {
+  plan_id: string;
+  created_at: string | null;
+  expires_at: string | null;
+  targets_usdt: Record<string, number> | null;
+  orders: PlanOrder[] | null;
+  notes: string[] | null;
+  opens: string[] | null;
+}
+
+export type BookStatus = 'ordered' | 'skipped' | 'unchanged' | 'closed';
+
+export interface BookRow {
+  symbol: string;
+  /** Signed target notional in USDT (> 0 long); 0 when the plan closes a position it holds. */
+  target: number;
+  orders: PlanOrder[];
+  status: BookStatus;
+  note: string | null;
+}
+
+/**
+ * The plan's target book, one row per contract: its target, the orders sent for it and why nothing was
+ * sent. A contract with orders but no target is closed (target 0). Longs first, then shorts, by size.
+ */
+export function planBook(plan: RebalancePlan): BookRow[] {
+  const targets = plan.targets_usdt ?? {};
+  const orders = plan.orders ?? [];
+  const notes = new Map<string, string>();
+  for (const raw of plan.notes ?? []) {
+    const n = runNote(raw);
+    if (n.symbol) notes.set(n.symbol, n.text);
+  }
+  const symbols = new Set([...Object.keys(targets), ...orders.map((o) => o.symbol), ...notes.keys()]);
+  const rows: BookRow[] = [...symbols].map((symbol) => {
+    const mine = orders.filter((o) => o.symbol === symbol);
+    const target = targets[symbol] ?? 0;
+    const note = notes.get(symbol) ?? null;
+    const status: BookStatus = mine.length
+      ? symbol in targets ? 'ordered' : 'closed'
+      : note ? 'skipped' : 'unchanged';
+    return { symbol, target, orders: mine, status, note };
+  });
+  return rows.sort((a, b) => Number(b.target > 0) - Number(a.target > 0) || Math.abs(b.target) - Math.abs(a.target));
+}
+
 /** `ExperimentalLiveError: BOOK_EMPTY: no book targets` -> code and message (code null when there is none). */
 export function runError(error: string): { code: string | null; message: string } {
   const m = /^(?:\w+Error:\s*)?([A-Z][A-Z0-9_]+):\s*(.*)$/s.exec(error);
