@@ -53,19 +53,40 @@ def _empty_list() -> list[dict[str, Any]]:
 
 @router.get("/health")
 async def bridge_health(request: Request) -> dict[str, Any]:
+    """Liveness plus governance facts read from their sources (never hard-coded):
+
+    - ``certified_candidate``: the candidate of a CERTIFIED canonical decision in the workspace
+      (the same store as ``/api/research/certification``); null when none exists or the store
+      cannot be read (``certified_candidate_source`` then ends in ``:error``).
+    - ``real_trading_eligible``: always false here. Eligibility is evaluated per intent by
+      ``POST /api/governance/production-execution-eligibility/evaluate``; a status view fails closed.
+    - ``production_min_edge_bps``: ``PRODUCTION_MIN_EDGE_BPS``, the per-trade gross fallback
+      (conservative cost + buffer) when no measured cost exists; certification is cert-v2.
+    """
+    from sigforge.api.bridge_research import certification_decisions, certification_record
+    from sigforge.api.workspace import workspace_data_dir
+    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
+    def _certified() -> str | None:
+        data_dir = workspace_data_dir(request)
+        record = certification_record(certification_decisions(data_dir)) if data_dir is not None else None
+        return record["candidate_id"] if record and record["status"] == "CERTIFIED" else None
+
+    source = "certification-decision-store"
     try:
-        sf = request.app.state.sf
-        sf.mode
-    except Exception:
-        pass
+        certified = await run_in_threadpool(_certified)
+    except Exception:  # noqa: BLE001 - an unreadable store reports no candidate, never a pass
+        certified, source = None, "certification-decision-store:error"
     return {
         "status": "OK",
         "timestamp_utc": _utc_now(),
         "version": "1.0.0",
         "governance": {
-            "certified_candidate": "NONE",
+            "certified_candidate": certified,
+            "certified_candidate_source": source,
             "real_trading_eligible": False,
-            "production_min_edge_bps": 22.0,
+            "real_trading_eligibility": "evaluated per intent (POST /api/governance/production-execution-eligibility/evaluate)",
+            "production_min_edge_bps": float(PRODUCTION_MIN_EDGE_BPS),
         },
     }
 

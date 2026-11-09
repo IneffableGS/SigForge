@@ -246,3 +246,26 @@ def test_data_usage_lists_the_registry(client):
     assert body["source"] == "docs/registries/data_usage.json"
     assert [e["id"] for e in body["entries"]] == [e["id"] for e in load_data_usage()]
     assert {"id", "family", "symbols", "start", "end", "used_by", "evidence_ref"} <= set(body["entries"][0])
+
+
+# /api/health governance block: read from its sources, never a hard-coded "NONE".
+
+
+def test_health_reports_no_certified_candidate_when_none_exists(client):
+    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
+    governance = client.get("/api/health").json()["governance"]
+    assert governance["certified_candidate"] is None
+    assert governance["certified_candidate_source"] == "certification-decision-store"
+    assert governance["real_trading_eligible"] is False  # status view: eligibility is decided per intent
+    assert governance["production_min_edge_bps"] == PRODUCTION_MIN_EDGE_BPS
+
+
+def test_health_reports_the_certified_candidate_from_the_decision_store(client, sf, tmp_path):
+    chain = _chain(tmp_path / "chain", now=datetime.now(timezone.utc).replace(microsecond=0))
+    root = sf.data_dir / "canonical" / "certification_decisions"
+    DecisionStore.from_root(root).write(chain.certification, root / "c1" / "certification_decision.json")
+
+    governance = client.get("/api/health").json()["governance"]
+    assert governance["certified_candidate"] == chain.certification.candidate_id
+    assert governance["real_trading_eligible"] is False
