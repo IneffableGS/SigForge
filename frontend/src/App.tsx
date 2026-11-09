@@ -21,6 +21,7 @@ import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { UniverseScannerView } from './components/UniverseScannerView';
 import { DataLayersView } from './components/DataLayersView';
 import { ExperimentalTradingView } from './components/ExperimentalTradingView';
+import { WorkflowOverview } from './components/WorkflowOverview';
 import { AlertsView } from './components/AlertsView';
 import { ResearchScreeningView } from './components/ResearchScreeningView';
 import { formatUsdt, formatBps } from './utils/math';
@@ -132,6 +133,9 @@ const MainAppContent: React.FC = () => {
       />
 
       <main className="flex-1 max-w-[1480px] w-full mx-auto px-4 sm:px-6 pt-5 pb-10 space-y-6">
+        {/* Workflow overview: the read-only page of the main line (DESIGN.md "Workflow Overview") */}
+        {activeTab === 'workflow' && <WorkflowOverview />}
+
         {/* ========================================================================= */}
         {/* WORKBENCH 1: TRADING & OMS COCKPIT                                        */}
         {/* ========================================================================= */}

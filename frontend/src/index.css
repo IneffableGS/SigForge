@@ -279,6 +279,134 @@
   --horizon-mid: #fbe9ed;
 }
 
+/* ---- Workflow overview (#/workflow; DESIGN.md "Workflow Overview") ----
+   The bento follows its own width, not the viewport; each card switches to panel-beside-copy
+   once it is wide enough; illustrations scale as one piece through --c (reference width 520). */
+.sf-ov-bento {
+  container: ov-bento / inline-size;
+}
+.sf-ov-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+@container ov-bento (min-width: 1164px) {
+  .sf-ov-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sf-ov-card[data-span="row"] {
+    grid-column: 1 / -1;
+  }
+}
+.sf-ov-card {
+  container: ov-card / inline-size;
+}
+.sf-ov-card-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+@container ov-card (min-width: 760px) {
+  .sf-ov-card-in {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: center;
+  }
+  .sf-ov-card[data-mirror] .sf-ov-panel {
+    order: 2;
+  }
+}
+.sf-ov-panel {
+  container: ov-panel / inline-size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 13 / 8;
+  background: var(--color-inset);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+}
+/* A faint light drifting across the panel (>= 24 s; still under reduced motion). */
+.sf-ov-panel::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  z-index: -1;
+  background: radial-gradient(38% 42% at 34% 30%, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0) 100%);
+  animation: sf-ov-drift 28s var(--ease-calm) infinite alternate;
+  pointer-events: none;
+}
+@keyframes sf-ov-drift {
+  from { transform: translate3d(-5%, -4%, 0); }
+  to { transform: translate3d(7%, 6%, 0); }
+}
+.sf-ov-art {
+  --c: calc(100cqw / 520);
+  position: absolute;
+  inset: 0;
+}
+.sf-ov-flow {
+  --c: calc(100cqw / 520);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(6px, calc(var(--c) * 14), 20px);
+  padding: clamp(12px, calc(var(--c) * 30), 40px);
+}
+/* Rows inside a flow illustration breathe with the panel. */
+.sf-ov-row {
+  padding-block: clamp(6px, calc(var(--c) * 10), 14px);
+}
+.sf-ov-stack {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, calc(var(--c) * 10), 14px);
+}
+/* Text inside illustrations scales with the panel but never below the 11px floor. */
+.sf-ov-xs {
+  font-size: clamp(11px, calc(var(--c) * 11), 12px);
+  line-height: 1.45;
+}
+.sf-ov-sm {
+  font-size: clamp(11px, calc(var(--c) * 12.5), 13.5px);
+  line-height: 1.45;
+}
+@container ov-panel (max-width: 459px) {
+  .sf-ov-wide {
+    display: none !important;
+  }
+}
+/* Strokes draw once when their card is revealed; visible by default (no script, reduced motion). */
+.sf-ov-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.sf-ov-card[data-reveal="pending"] .sf-ov-draw {
+  stroke-dashoffset: 1;
+}
+.sf-ov-card[data-reveal="run"] .sf-ov-draw {
+  animation: sf-ov-draw 1200ms var(--ease-calm) both;
+}
+.sf-ov-grow {
+  transform-origin: top;
+}
+.sf-ov-card[data-reveal="pending"] .sf-ov-grow {
+  transform: scaleY(0);
+}
+.sf-ov-card[data-reveal="run"] .sf-ov-grow {
+  animation: sf-ov-grow 1200ms var(--ease-calm) both;
+}
+@keyframes sf-ov-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes sf-ov-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
 /* Scrollbars: thin, mist-coloured */
 * {
   scrollbar-width: thin;

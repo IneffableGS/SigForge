@@ -46,7 +46,7 @@ export default defineMessages(
       openDesk: '打开执行台（OMS）',
     },
     footer: {
-      workbenches: '五个工作台：交易驾驶舱 | 研究实验室 | 模型与算力 | 治理 | 设置',
+      workbenches: '工作台：总览 | 交易驾驶舱 | 研究实验室 | 模型与算力 | 治理 | 市场数据 | 设置',
       tagline: '确定性策略与执行真相',
     },
   },
@@ -95,7 +95,7 @@ export default defineMessages(
       openDesk: 'Open Execution Desk (OMS)',
     },
     footer: {
-      workbenches: 'Five Workbenches: Trading Cockpit | Research Lab | Models & Compute | Governance | Settings',
+      workbenches: 'Workbenches: Overview | Trading Cockpit | Research Lab | Models & Compute | Governance | Market Data | Settings',
       tagline: 'Deterministic Policy & Execution Truth',
     },
   },

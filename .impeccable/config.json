@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/components/Header.tsx"
+        ],
+        "createdAt": "2026-11-09T03:25:24.368Z",
+        "reason": "Claude triage 2026-11-09: role ramps remap text-slate-100 to the darkest ink #13243f; on bg-cyan-950 (#edf4fd) contrast is ~14:1 (DESIGN.md Colour roles)"
+      }
+    ]
+  }
+}

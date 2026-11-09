@@ -40,6 +40,7 @@ export default defineMessages(
     positions: '持仓：',
     unrealizedPnl: '未实现盈亏：',
     nav: {
+      workflow: '总览',
       trading: '交易与 OMS 驾驶舱',
       research: '研究与假设实验室',
       models: '模型与算力引擎',
@@ -127,6 +128,7 @@ export default defineMessages(
     positions: 'Positions:',
     unrealizedPnl: 'Unrealized PnL:',
     nav: {
+      workflow: 'Overview',
       trading: 'Trading & OMS',
       research: 'Research Lab',
       models: 'Models & Compute',

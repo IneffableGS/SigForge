@@ -34,6 +34,7 @@ import execDesk from './execDesk';
 import execBook from './execBook';
 import execApi from './execApi';
 import runtime from './runtime';
+import overview from './overview';
 
 const namespaces = {
   common,
@@ -70,6 +71,7 @@ const namespaces = {
   execBook,
   execApi,
   runtime,
+  overview,
 };
 
 type Namespaces = typeof namespaces;

@@ -26,6 +26,7 @@ import {
   Bell,
   ArrowRight,
   ChevronDown,
+  Workflow,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -95,6 +96,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
     { id: 'mainnet', label: t('header.envMainnet'), active: 'bg-rose-600 text-white shadow-sm', idle: 'text-rose-400 hover:text-rose-300' },
   ];
   const navItems = [
+    { id: 'workflow', label: t('header.nav.workflow'), icon: Workflow },
     { id: 'trading', label: t('header.nav.trading'), icon: BarChart3 },
     { id: 'research', label: t('header.nav.research'), icon: BookOpen },
     { id: 'models', label: t('header.nav.models'), icon: Cpu },
