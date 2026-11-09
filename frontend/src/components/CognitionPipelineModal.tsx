@@ -144,7 +144,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                       ) : isCurrent ? (
                         <RotateCcw className="w-3.5 h-3.5 text-tide motion-safe:animate-spin" aria-hidden="true" />
                       ) : (
-                        <span className="w-3.5 h-3.5 rounded-full border border-line-strong text-[11px] inline-flex items-center justify-center text-ink-3 tabular-nums">
+                        <span className="w-3.5 h-3.5 rounded-full border border-line-strong text-[12px] inline-flex items-center justify-center text-ink-3 tabular-nums">
                           {step.num}
                         </span>
                       )}
@@ -153,7 +153,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                       <span className={`block text-xs truncate ${isCurrent ? 'font-semibold text-tide' : isDone ? 'font-medium text-ink' : 'font-medium text-ink-4'}`}>
                         {step.id}
                       </span>
-                      <span className="block text-[11px] text-ink-4 truncate">{step.desc}</span>
+                      <span className="block text-[12px] text-ink-4 truncate">{step.desc}</span>
                     </span>
                   </li>
                 );
@@ -221,7 +221,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
           <section className="border-t border-line pt-5 space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h4 className="sf-subhead">{t('pipeline.hypothesis.title')}</h4>
-              <span className="text-[11px] text-ink-3">{t('pipeline.hypothesis.weighting')}</span>
+              <span className="text-[12px] text-ink-3">{t('pipeline.hypothesis.weighting')}</span>
             </div>
 
             {seats.length === 0 && <p className="sf-empty">{t('pipeline.hypothesis.empty')}</p>}
@@ -232,7 +232,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                       <span className="font-semibold text-ink text-xs">{s.name}</span>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span className="text-[11px] text-ink-3">
+                        <span className="text-[12px] text-ink-3">
                           {t('pipeline.hypothesis.weight', { w: isNum(s.weight) ? `${(s.weight * 100).toFixed(0)}%` : '--' })}
                         </span>
                         <Tag tone={s.direction === 'LONG' ? 'up' : s.direction === 'SHORT' ? 'down' : 'neutral'}>
@@ -240,7 +240,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                         </Tag>
                       </div>
                     </div>
-                    <p className="text-[11px] text-ink-3 italic line-clamp-2">"{s.rationale}"</p>
+                    <p className="text-[12px] text-ink-3 italic line-clamp-2">"{s.rationale}"</p>
                   </li>
                 ))}
               </ul>
@@ -304,9 +304,9 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span className="text-ink font-semibold">{t('pipeline.council.intentGenerated')}</span>
                   <span className="text-up font-semibold">{intent.side} {intent.quantityStr} {intent.symbol}</span>
-                  <span className="text-ink-3 text-[11px]">(${intent.notionalUsdt} USDT)</span>
+                  <span className="text-ink-3 text-[12px]">(${intent.notionalUsdt} USDT)</span>
                 </div>
-                <div className="text-[11px] text-ink-3">
+                <div className="text-[12px] text-ink-3">
                   {t('pipeline.council.sl')}<span className="text-down">${intent.stopLossPriceStr ?? '--'}</span> | {t('pipeline.council.tp')}<span className="text-up">${intent.takeProfitPriceStr ?? '--'}</span>{' '}
                   {intent.venueFiltersApplied === true && intent.tickSize && intent.stepSize
                     ? t('pipeline.council.filters', { tick: intent.tickSize, step: intent.stepSize })
@@ -335,7 +335,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {stageFailed && <span className="text-[11px] text-warn">{t('pipeline.footer.stageFailed')}</span>}
+            {stageFailed && <span className="text-[12px] text-warn">{t('pipeline.footer.stageFailed')}</span>}
             {onNavigateToScanner && (
               <button
                 onClick={() => {

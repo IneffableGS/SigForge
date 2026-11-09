@@ -27,4 +27,6 @@ export const CHART = {
   oversold: '#0f8a5f',
   midline: '#d4d4d4',
   label: '#6b6b6b',
+  /** Axis and legend text in the text serif (DESIGN.md "Typography"); canvas engines need the family by name. */
+  font: '"Source Serif 4 Variable", "Noto Serif SC Variable", Georgia, serif',
 } as const;

@@ -227,7 +227,7 @@ const MainAppContent: React.FC = () => {
                                   {pos.side} {isNum(pos.leverage) ? `${pos.leverage}x` : '--'}
                                 </Tag>
                               </div>
-                              <div className="mt-1 text-[12px] text-ink-4 tabular-nums">
+                              <div className="mt-1 text-[13px] text-ink-4 tabular-nums">
                                 {t('app.positions.size', { size: formatUsdt(pos.sizeUsdt), price: formatUsdt(pos.entryPrice) })}
                               </div>
                             </div>
@@ -243,7 +243,7 @@ const MainAppContent: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => closePosition(pos.id)}
-                                className="mt-1 text-[12px] text-ink-3 underline hover:text-down transition-colors"
+                                className="mt-1 text-[13px] text-ink-3 underline hover:text-down transition-colors"
                               >
                                 {t('app.positions.close')}
                               </button>

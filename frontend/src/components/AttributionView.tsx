@@ -81,7 +81,7 @@ const AttributionTable: React.FC<{
               </tbody>
             </table>
           </div>
-          <p className="text-[12px] text-ink-4">
+          <p className="text-[13px] text-ink-4">
             {t('attribution.footer', {
               records: formatCell(data.total_records, 'int'),
               skipped: formatCell(data.skipped, 'int'),
@@ -151,7 +151,7 @@ export const AttributionView: React.FC = () => {
           </section>
         </div>
       </Panel>
-      <p className="text-[12px] text-ink-4">{t('attribution.readOnly')}</p>
+      <p className="text-[13px] text-ink-4">{t('attribution.readOnly')}</p>
     </div>
   );
 };

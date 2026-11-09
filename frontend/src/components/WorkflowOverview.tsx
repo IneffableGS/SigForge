@@ -300,7 +300,7 @@ export const WorkflowOverview: React.FC = () => {
                     <ol className="mt-5 space-y-2.5">
                       {(['p1', 'p2', 'p3'] as const).map((p, i) => (
                         <li key={p} className="flex gap-3 text-xs leading-6 text-ink-2">
-                          <span className="w-8 shrink-0 font-code text-[11px] text-ink-4 pt-px">{`${c.stage}.${i + 1}`}</span>
+                          <span className="w-8 shrink-0 font-code text-[12px] text-ink-4 pt-px">{`${c.stage}.${i + 1}`}</span>
                           <span className="min-w-0">{t(`overview.${c.id}.${p}` as MessageKey)}</span>
                         </li>
                       ))}

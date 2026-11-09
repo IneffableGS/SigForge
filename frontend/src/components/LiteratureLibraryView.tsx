@@ -119,7 +119,7 @@ export const LiteratureLibraryView: React.FC = () => {
                 }`}
               >
                 <div className="text-sm font-semibold text-ink">{p.title}</div>
-                <div className="mt-0.5 text-[12px] text-ink-3">{formatCitation(p)}</div>
+                <div className="mt-0.5 text-[13px] text-ink-3">{formatCitation(p)}</div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {p.topics.map((tp) => <Tag key={tp}>{tp}</Tag>)}
                   <Tag>
@@ -155,7 +155,7 @@ export const LiteratureLibraryView: React.FC = () => {
               <div>
                 <div className="text-ink-4">{t('literature.refs')}</div>
                 {selected.sigforge_refs.length === 0 ? '--' : (
-                  <ul className="mt-1 space-y-0.5 font-code text-[11px]">
+                  <ul className="mt-1 space-y-0.5 font-code text-[12px]">
                     {selected.sigforge_refs.map((r) => {
                       const ref = parseRef(r);
                       return <li key={r} className="break-all"><span className="text-ink-4">{ref.kind}</span> {ref.target}</li>;
@@ -167,7 +167,7 @@ export const LiteratureLibraryView: React.FC = () => {
               <div>
                 <div className="text-ink-4">{t('literature.notes')}</div>
                 {selected.note_text ? (
-                  <pre className="sf-well mt-1 max-h-96 overflow-auto whitespace-pre-wrap font-sans text-[12px] text-ink-2">{selected.note_text}</pre>
+                  <pre className="sf-well mt-1 max-h-96 overflow-auto whitespace-pre-wrap font-sans text-[13px] text-ink-2">{selected.note_text}</pre>
                 ) : '--'}
               </div>
             </Panel>

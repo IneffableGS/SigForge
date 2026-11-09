@@ -214,15 +214,15 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                 })}
           </p>
           {universeScanReport.failure !== null && (
-            <code className="block font-code text-[11px] text-ink-2 break-all">{universeScanReport.failure}</code>
+            <code className="block font-code text-[12px] text-ink-2 break-all">{universeScanReport.failure}</code>
           )}
           {failureGroups.map(([reason, symbols]) => (
             <div key={reason} className="space-y-0.5">
-              <code className="block font-code text-[11px] text-ink break-all">{reason}</code>
-              <span className="block text-[11px] text-ink-3 break-words">{t('scanner.report.symbols', { list: symbols.join(', ') })}</span>
+              <code className="block font-code text-[12px] text-ink break-all">{reason}</code>
+              <span className="block text-[12px] text-ink-3 break-words">{t('scanner.report.symbols', { list: symbols.join(', ') })}</span>
             </div>
           ))}
-          {universeScanReport.timedOut && <p className="text-[11px] text-ink-3">{t('scanner.report.timedOut')}</p>}
+          {universeScanReport.timedOut && <p className="text-[12px] text-ink-3">{t('scanner.report.timedOut')}</p>}
         </div>
       )}
 
@@ -314,7 +314,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                             <span className="font-semibold text-ink">{slashSym}</span>
                             {isCurrent && <Tag tone="tide">{t('scanner.active')}</Tag>}
                           </div>
-                          <div className="text-[11px] text-ink-3 tabular-nums">
+                          <div className="text-[12px] text-ink-3 tabular-nums">
                             {isNum(item.indicators?.currentPrice) ? `$${item.indicators.currentPrice.toLocaleString('en-US')}` : '--'}
                           </div>
                         </td>
@@ -324,7 +324,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                           <div className={`font-semibold tabular-nums ${signTone(item.grossEdgeBps)}`}>
                             {fmtSigned(item.grossEdgeBps, -1, ' bps')}
                           </div>
-                          <div className="text-[11px] text-ink-3 tabular-nums">
+                          <div className="text-[12px] text-ink-3 tabular-nums">
                             {isNum(item.grossEdgePct) ? `(${fmtSigned(item.grossEdgePct, -1, '%')})` : ''}
                           </div>
                         </td>
@@ -334,7 +334,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                           <div className="font-semibold text-ink tabular-nums">
                             {isNum(item.estimatedProfitUsdt) ? `$${item.estimatedProfitUsdt} USDT` : '--'}
                           </div>
-                          <div className="text-[11px] text-ink-4">{t('scanner.perSize')}</div>
+                          <div className="text-[12px] text-ink-4">{t('scanner.perSize')}</div>
                         </td>
 
                         {/* Consensus Direction */}
@@ -357,7 +357,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                           <span className="text-xs text-ink-2 font-medium block max-w-[160px] truncate">
                             {typeof item.regime === 'string' ? item.regime.replace(/_/g, ' ') : '--'}
                           </span>
-                          <div className="text-[11px] text-ink-4 truncate max-w-[180px]">{item.regimeExplanation}</div>
+                          <div className="text-[12px] text-ink-4 truncate max-w-[180px]">{item.regimeExplanation}</div>
                         </td>
 
                         {/* Score / Conviction */}
@@ -365,7 +365,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                           <div className="font-semibold text-ink tabular-nums">
                             {isNum(item.consensusScore) ? (item.consensusScore > 0 ? `+${item.consensusScore}` : item.consensusScore) : '--'}
                           </div>
-                          <div className="text-[11px] text-ink-3">
+                          <div className="text-[12px] text-ink-3">
                             {t('scanner.conviction', { pct: isNum(item.confidence) ? `${(item.confidence * 100).toFixed(0)}%` : '--' })}
                           </div>
                         </td>

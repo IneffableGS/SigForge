@@ -1,5 +1,5 @@
 /* Hallmark · shape: app screen · genre: modern-minimal (inferred) · theme: brand (DESIGN.md, locked) · redesign: full
- * paper: oklch(100% 0 0) · accent: oklch(46% 0.14 259) · display: Newsreader · body: Inter
+ * paper: oklch(100% 0 0) · accent: oklch(46% 0.14 259) · display: Newsreader · body: Source Serif 4 (CJK Noto Serif SC) · code: JetBrains Mono
  * nav: kept (status line, workbench nav, sub-nav tabs) · signature: the readout rail, each screen's real figures on one ruled line with its one next action · states: loading, empty, error where a screen has the logic
  * axes: light/roman-serif/cool · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, DESIGN.md locks one system for every screen, so screens differ in what leads; each leads with its own figure, not a stat-card row */
@@ -33,16 +33,20 @@
  */
 
 @theme {
-  /* ---- Type: Newsreader reads, Inter informs, JetBrains Mono identifies (DESIGN.md "Typography") ---- */
-  --font-sans: "Inter Variable", "Inter", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, "Segoe UI", sans-serif;
-  /* The app uses font-mono for labels and figures; it renders in the UI face with tabular numerals. */
-  --font-mono: "Inter Variable", "Inter", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
-  --font-code: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, "Noto Sans SC Variable", monospace;
-  --font-display: "Newsreader Variable", "Newsreader", "Noto Serif SC Variable", "Noto Serif SC", Georgia, serif;
+  /* ---- Type (DESIGN.md "Typography", 2026-11-10): an all-serif face set.
+     Newsreader titles; Source Serif 4 carries the text, the tables and the figures (lining, tabular);
+     JetBrains Mono identifies (code, ids, paths, the status line). Chinese falls back to Noto Serif SC
+     (宋体) in every stack, so a line never drops into a sans mid-sentence. font-sans and font-mono are
+     kept as names the views already use; both resolve to the text serif. ---- */
+  --font-text: "Source Serif 4 Variable", "Source Serif 4", "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --font-sans: var(--font-text);
+  --font-mono: var(--font-text);
+  --font-code: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, "Noto Serif SC Variable", monospace;
+  --font-display: "Newsreader Variable", "Newsreader", "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", Georgia, serif;
 
   /* Body text is 13px (DESIGN.md "Typography Hierarchy"); 11px stays the floor for readable text. */
-  --text-xs: 0.8125rem;
-  --text-xs--line-height: 1.55;
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.6;
 
   /* ---- Semantic colours ---- */
   --color-canvas: #ffffff;
@@ -282,8 +286,7 @@
     font-family: var(--font-sans);
     background: var(--color-canvas);
     color: var(--color-ink-2);
-    font-variant-numeric: tabular-nums;
-    font-feature-settings: "cv11", "ss01";
+    font-variant-numeric: lining-nums tabular-nums;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -326,7 +329,7 @@
 
 /* ---- Global type and surfaces (DESIGN.md "Typography", "Elevation & Depth") ----
    Unlayered on purpose: these win over the utility classes the views carry, so every view takes the
-   same heads from one place: h2 is a screen title, h3 a panel title (Newsreader); h4 and below are Inter. */
+   same heads from one place: h2 is a screen title, h3 a panel title (Newsreader); h4 and below are Source Serif 4 (the text serif). */
 h1, h2, h3 {
   font-family: var(--font-display);
   font-weight: 500;
@@ -345,10 +348,10 @@ h3 {
   font-size: 1.25rem;
   line-height: 1.4;
 }
-/* Table heads are Inter, a step smaller, sentence case (DESIGN.md "Inter: 表格"). */
+/* Table heads are the text serif, a step smaller, sentence case (DESIGN.md "Typography"). */
 th {
   font-family: var(--font-sans);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -464,8 +467,9 @@ th {
   }
   .sf-screen-lede {
     margin-top: var(--space-2xs);
-    max-width: 72ch;
-    font-size: 13px;
+    /* em, not ch: a Chinese line is measured in full-width characters, which ch undercounts */
+    max-width: 48em;
+    font-size: 14px;
     line-height: 1.55;
     color: var(--color-ink-3);
   }
@@ -489,7 +493,7 @@ th {
   }
   .sf-panel-meta {
     margin-top: var(--space-3xs);
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.5;
     color: var(--color-ink-4);
   }
@@ -499,10 +503,10 @@ th {
     align-items: center;
     gap: var(--space-xs);
   }
-  /* A sub-head inside a panel: Inter, never a second serif title. */
+  /* A sub-head inside a panel: the text serif at 600, never a second display title. */
   .sf-subhead {
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.4;
     font-weight: 600;
     letter-spacing: 0;
@@ -561,27 +565,28 @@ th {
     }
   }
   .sf-readout-label {
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.4;
     color: var(--color-ink-4);
   }
   .sf-readout-value {
     margin: var(--space-2xs) 0 0;
-    font-size: 1.25rem;
-    line-height: 1.25;
-    font-weight: 600;
+    font-family: var(--font-display);
+    font-size: 1.375rem;
+    line-height: 1.2;
+    font-weight: 500;
     color: var(--color-ink);
-    font-variant-numeric: tabular-nums;
+    font-variant-numeric: lining-nums tabular-nums;
     overflow-wrap: anywhere;
   }
   .sf-readout-item[data-lead] .sf-readout-value {
-    font-size: 1.75rem;
-    line-height: 1.15;
-    letter-spacing: -0.01em;
+    font-size: 2rem;
+    line-height: 1.1;
+    letter-spacing: -0.015em;
   }
   .sf-readout-note {
     margin: var(--space-2xs) 0 0;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.45;
     color: var(--color-ink-4);
   }
@@ -619,7 +624,7 @@ th {
   .sf-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
   }
   .sf-table th {
@@ -680,7 +685,7 @@ th {
     border: 1px solid transparent;
     border-radius: var(--radius-md);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1;
     font-weight: 500;
     white-space: nowrap;
@@ -707,7 +712,7 @@ th {
   .sf-btn-sm {
     min-height: 32px;
     padding: 0 var(--space-sm);
-    font-size: 12px;
+    font-size: 13px;
   }
   .sf-btn-sm::after {
     inset: calc(var(--space-2xs) * -1.5) 0;
@@ -773,7 +778,7 @@ th {
     min-height: 32px;
     padding: 0 var(--space-sm);
     border-radius: var(--radius-sm);
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
     color: var(--color-ink-3);
@@ -798,7 +803,7 @@ th {
   .sf-label {
     display: block;
     margin-bottom: var(--space-2xs);
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.4;
     color: var(--color-ink-3);
   }
@@ -809,7 +814,7 @@ th {
     background: var(--color-inset);
     border: 1px solid var(--color-field-edge);
     border-radius: var(--radius-md);
-    font-size: 13px;
+    font-size: 14px;
     color: var(--color-ink);
   }
   textarea.sf-field {
@@ -835,14 +840,14 @@ th {
     align-items: center;
     gap: var(--space-2xs);
     padding: 0 var(--space-xs);
-    min-height: 20px;
+    min-height: 22px;
     border: 1px solid var(--color-line);
     border-radius: var(--radius-sm);
     background: var(--color-inset);
     color: var(--color-ink-3);
     max-width: 100%;
-    font-size: 12px;
-    line-height: 18px;
+    font-size: 13px;
+    line-height: 20px;
     font-weight: 500;
     overflow-wrap: anywhere;
   }
@@ -881,7 +886,7 @@ th {
     border-radius: var(--radius-lg);
     background: var(--color-inset);
     color: var(--color-ink-2);
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.55;
   }
   .sf-notice[data-tone="warn"] {
@@ -905,7 +910,7 @@ th {
   .sf-empty {
     padding: var(--space-lg) 0;
     text-align: center;
-    font-size: 13px;
+    font-size: 14px;
     color: var(--color-ink-3);
   }
 }
@@ -1021,11 +1026,11 @@ th {
 }
 /* Text inside illustrations scales with the panel but never below the 11px floor. */
 .sf-ov-xs {
-  font-size: clamp(11px, calc(var(--c) * 11), 12px);
+  font-size: clamp(12px, calc(var(--c) * 12), 13px);
   line-height: 1.45;
 }
 .sf-ov-sm {
-  font-size: clamp(11px, calc(var(--c) * 12.5), 13.5px);
+  font-size: clamp(12px, calc(var(--c) * 13.5), 14.5px);
   line-height: 1.45;
 }
 @container ov-panel (max-width: 459px) {

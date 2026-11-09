@@ -211,18 +211,18 @@ export const ComputeInfraView: React.FC = () => {
                     </button>
                   </div>
 
-                  <div className="text-[12px] text-ink-2 [overflow-wrap:anywhere]">
+                  <div className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">
                     <span className="text-ink-4">{t('compute.vault.storage')}</span>
                     <span className="font-code">{art.storage_path}</span>
                     <span className="text-ink-4 ml-2">{t('compute.vault.bytes', { n: art.weights_size_bytes })}</span>
                   </div>
 
-                  <div className="sf-well p-3 text-[12px] break-all">
+                  <div className="sf-well p-3 text-[13px] break-all">
                     <span className="text-ink-3 font-semibold">{t('compute.vault.digest')}</span>
                     <span className="font-code text-ink-2">{art.weights_sha256}</span>
                   </div>
 
-                  <div className="text-[12px] text-ink-3 [overflow-wrap:anywhere]">
+                  <div className="text-[13px] text-ink-3 [overflow-wrap:anywhere]">
                     {t('compute.vault.features', { n: art.feature_schema.length, list: art.feature_schema.join(', ') })}
                   </div>
                 </div>
@@ -300,11 +300,11 @@ export const ComputeInfraView: React.FC = () => {
             <div className="sf-well p-4 mt-6 text-xs space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-ink">{t('compute.engine.result', { type: lastResult.type })}</span>
-                <span className="text-[12px] text-up">{t('compute.engine.completed')}</span>
+                <span className="text-[13px] text-up">{t('compute.engine.completed')}</span>
               </div>
 
               {lastResult.type === 'INFER' && (
-                <div className="space-y-1.5 text-[12px]">
+                <div className="space-y-1.5 text-[13px]">
                   <div>
                     <span className="text-ink-3">{t('compute.engine.latency')}</span>
                     <span className="text-ink font-semibold tabular-nums">{lastResult.data.latency_microseconds} μs</span>
@@ -321,7 +321,7 @@ export const ComputeInfraView: React.FC = () => {
               )}
 
               {lastResult.type === 'EVALUATE' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[12px]">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[13px]">
                   <div>
                     <span className="text-ink-3">IC: </span>
                     <span className="text-ink font-semibold tabular-nums">{lastResult.data.metrics.information_coefficient}</span>
@@ -344,7 +344,7 @@ export const ComputeInfraView: React.FC = () => {
               )}
 
               {lastResult.type === 'QUEUED_TASK' && (
-                <div className="text-[12px] text-ink-2">
+                <div className="text-[13px] text-ink-2">
                   {t('compute.engine.taskAccepted', { id: lastResult.data.task_id, status: lastResult.data.status })}
                 </div>
               )}
@@ -354,7 +354,7 @@ export const ComputeInfraView: React.FC = () => {
           {/* Recent Worker Tasks */}
           <div className="mt-6 space-y-2">
             <h4 className="sf-subhead">{t('compute.engine.recent', { n: tasks.length })}</h4>
-            <div className="max-h-48 overflow-y-auto text-[12px]">
+            <div className="max-h-48 overflow-y-auto text-[13px]">
               {tasks.length === 0 ? (
                 <div className="sf-empty">{t('compute.engine.noTasks')}</div>
               ) : (
@@ -363,10 +363,10 @@ export const ComputeInfraView: React.FC = () => {
                     <div key={tk.task_id} className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <span className="font-semibold text-ink">{tk.task_type}</span>
-                        <span className="text-[12px] text-ink-4 ml-1.5">[{tk.priority}]</span>
+                        <span className="text-[13px] text-ink-4 ml-1.5">[{tk.priority}]</span>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="text-[12px] text-ink-3 tabular-nums">{tk.allocated_memory_mb} MB</span>
+                        <span className="text-[13px] text-ink-3 tabular-nums">{tk.allocated_memory_mb} MB</span>
                         <Tag tone={taskTone(tk.status)}>{tk.status}</Tag>
                       </div>
                     </div>

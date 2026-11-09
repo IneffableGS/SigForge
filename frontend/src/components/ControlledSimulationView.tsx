@@ -99,7 +99,7 @@ async function sha256Hex(text: string): Promise<string | null> {
 }
 
 const Light: React.FC<{ state: boolean | null; label: string; hint?: string }> = ({ state, label, hint }) => (
-  <div className="flex items-start gap-2 py-2 border-t border-line text-[12px]">
+  <div className="flex items-start gap-2 py-2 border-t border-line text-[13px]">
     {state === true ? (
       <CheckCircle2 className="w-4 h-4 text-up shrink-0 mt-0.5" />
     ) : state === false ? (
@@ -109,7 +109,7 @@ const Light: React.FC<{ state: boolean | null; label: string; hint?: string }> =
     )}
     <div className="min-w-0">
       <div className={state === true ? 'text-up' : state === false ? 'text-down' : 'text-ink-3'}>{label}</div>
-      {hint && <div className="text-[12px] text-ink-4">{hint}</div>}
+      {hint && <div className="text-[13px] text-ink-4">{hint}</div>}
     </div>
   </div>
 );
@@ -566,12 +566,12 @@ export const ControlledSimulationView: React.FC = () => {
             ))}
           </div>
 
-          <div className="sf-well space-y-1 text-[12px]">
+          <div className="sf-well space-y-1 text-[13px]">
             <div className="flex items-center gap-1.5 text-ink-2 font-semibold">
               <Fingerprint className="w-4 h-4 text-sim" />
               <span>{t('simulation.s1.digest')}</span>
             </div>
-            <div className="text-sim font-code text-[12px] break-all">{digest ?? t('simulation.s1.digestUnavailable')}</div>
+            <div className="text-sim font-code text-[13px] break-all">{digest ?? t('simulation.s1.digestUnavailable')}</div>
             <div className="text-ink-4">{t('simulation.s1.digestNote')}</div>
           </div>
 
@@ -600,7 +600,7 @@ export const ControlledSimulationView: React.FC = () => {
               allAuths.map(a => (
                 <div
                   key={a.id}
-                  className={`py-2.5 px-2 text-[12px] flex flex-wrap items-center justify-between gap-2 ${
+                  className={`py-2.5 px-2 text-[13px] flex flex-wrap items-center justify-between gap-2 ${
                     selectedAuthId === a.id ? 'bg-tide-soft' : ''
                   }`}
                 >
@@ -680,7 +680,7 @@ export const ControlledSimulationView: React.FC = () => {
               {authBusy ? t('simulation.s2.submitting') : t('simulation.s2.issue', { symbol: cleanSymbol(symbol) })}
             </button>
             {authMessage && (
-              <div className={`text-[12px] ${authMessage.ok ? 'text-up' : 'text-down'}`}>{authMessage.text}</div>
+              <div className={`text-[13px] ${authMessage.ok ? 'text-up' : 'text-down'}`}>{authMessage.text}</div>
             )}
           </div>
 
@@ -710,7 +710,7 @@ export const ControlledSimulationView: React.FC = () => {
           </button>
 
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-x-3 text-[12px] mb-1">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-[13px] mb-1">
               <h4 className="sf-subhead">{t('simulation.s3.lights')}</h4>
               <span className="text-ink-3">
                 {eligibilityVerdict ? (eligibilityVerdict.real_trading_eligible ? t('simulation.s3.eligible') : t('simulation.s3.notEligible')) : t('simulation.s3.notEvaluated')}
@@ -726,7 +726,7 @@ export const ControlledSimulationView: React.FC = () => {
                 />
               ))}
             </div>
-            {eligibilityError && <div className="mt-2 text-[12px] text-down break-words">{t('simulation.s3.eligibilityFailed', { error: eligibilityError })}</div>}
+            {eligibilityError && <div className="mt-2 text-[13px] text-down break-words">{t('simulation.s3.eligibilityFailed', { error: eligibilityError })}</div>}
           </div>
 
           {simResult && (
@@ -757,7 +757,7 @@ export const ControlledSimulationView: React.FC = () => {
 
         {/* STEP 4 */}
         <StepPanel n={4} title={t('simulation.s4.title')} done={!!exec} subtitle={t('simulation.s4.subtitle')}>
-          <dl className="sf-kv text-[13px]">
+          <dl className="sf-kv text-[14px]">
             {[
               [t('simulation.s4.requested'), formatUsdt(requestedPrice)],
               [t('simulation.s4.fillPrice'), formatUsdt(fillPrice)],
@@ -776,7 +776,7 @@ export const ControlledSimulationView: React.FC = () => {
             ))}
           </dl>
           {exec?.execution_environment && (
-            <div className="text-[12px] text-sim flex items-center gap-1">
+            <div className="text-[13px] text-sim flex items-center gap-1">
               <FlaskConical className="w-3.5 h-3.5" /> {t('simulation.s4.environment', { env: exec.execution_environment })}
             </div>
           )}
@@ -786,8 +786,8 @@ export const ControlledSimulationView: React.FC = () => {
               <Database className="w-4 h-4 text-ink-3" />
               <span>{t('simulation.s4.wal')}</span>
             </h4>
-            {walError && <div className="text-[12px] text-down break-words">{t('simulation.s4.ledgerUnavailable', { error: walError })}</div>}
-            <dl className="sf-kv text-[13px]">
+            {walError && <div className="text-[13px] text-down break-words">{t('simulation.s4.ledgerUnavailable', { error: walError })}</div>}
+            <dl className="sf-kv text-[14px]">
               <dt>{t('simulation.s4.records')}</dt>
               <dd>{ledgerState?.total_records_count ?? '--'}</dd>
               <dt>{t('simulation.s4.lastSeq')}</dt>
@@ -799,7 +799,7 @@ export const ControlledSimulationView: React.FC = () => {
               <dt>{t('simulation.s4.discrepancies')}</dt>
               <dd>{ledgerState?.unresolved_discrepancies_count ?? '--'}</dd>
               <dt>{t('simulation.s4.checksum')}</dt>
-              <dd className="font-code text-[12px] break-all min-w-0">{ledgerState?.last_wal_checksum ?? '--'}</dd>
+              <dd className="font-code text-[13px] break-all min-w-0">{ledgerState?.last_wal_checksum ?? '--'}</dd>
             </dl>
           </div>
 

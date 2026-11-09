@@ -74,7 +74,7 @@ const PlanBook: React.FC<{ env: string; planId: string }> = ({ env, planId }) =>
     <div>
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
         <h4 className="sf-subhead">{t('experimental.runs.detail.book', { n: rows.length })}</h4>
-        <span className="text-[12px] text-ink-4">
+        <span className="text-[13px] text-ink-4">
           {t('experimental.runs.detail.planTimes', { created: time(plan.created_at), expires: time(plan.expires_at) })}
         </span>
       </div>
@@ -137,7 +137,7 @@ const RunDetail: React.FC<{ env: string; run: UnattendedRun; orders: OrderRow[] 
           <div className="space-y-1 min-w-0">
             <div className="font-semibold text-down">
               {t('experimental.runs.detail.error')}
-              {err.code && <span className="ml-2 font-code text-[11px] text-ink-3">{t('experimental.runs.detail.code')} {err.code}</span>}
+              {err.code && <span className="ml-2 font-code text-[12px] text-ink-3">{t('experimental.runs.detail.code')} {err.code}</span>}
             </div>
             <div className="max-w-[90ch] text-ink-3 [overflow-wrap:anywhere]">{err.message}</div>
           </div>
@@ -301,7 +301,7 @@ export const ExperimentalTradingView: React.FC = () => {
             <dt>{t('experimental.scope.approval')}</dt>
             <dd>{scope ? (scope.mainnet_requires_owner_approval_per_rebalance ? t('experimental.scope.approvalYes') : t('experimental.scope.approvalNo')) : '--'}</dd>
           </dl>
-          <p className="text-[12px] text-ink-4 pt-4">{t('experimental.scope.readOnly')}</p>
+          <p className="text-[13px] text-ink-4 pt-4">{t('experimental.scope.readOnly')}</p>
         </Panel>
       </div>
 
@@ -325,7 +325,7 @@ export const ExperimentalTradingView: React.FC = () => {
             </tbody>
           </table>
         </div>
-        <div className="text-[12px] text-ink-4 pt-3">{t('experimental.strategies.note')}</div>
+        <div className="text-[13px] text-ink-4 pt-3">{t('experimental.strategies.note')}</div>
       </Panel>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -354,7 +354,7 @@ export const ExperimentalTradingView: React.FC = () => {
               </table>
             </div>
             {Object.keys(view?.exits?.orders_failed ?? {}).length > 0 && (
-              <div className="text-[12px] text-warn pt-3">{t('experimental.exits.ordersFailed', { symbols: Object.keys(view?.exits?.orders_failed ?? {}).join(', ') })}</div>
+              <div className="text-[13px] text-warn pt-3">{t('experimental.exits.ordersFailed', { symbols: Object.keys(view?.exits?.orders_failed ?? {}).join(', ') })}</div>
             )}
           </Panel>
         </div>
@@ -364,7 +364,7 @@ export const ExperimentalTradingView: React.FC = () => {
             <dt>{t('experimental.routes.direct')}</dt><dd>{view ? `${view.routes.direct_ok} / ${view.routes.direct_fail}` : '--'}</dd>
             <dt>{t('experimental.routes.proxy')}</dt><dd>{view ? `${view.routes.fallback_ok} / ${view.routes.fallback_fail}` : '--'}</dd>
           </dl>
-          <p className="text-[12px] text-ink-4 pt-4">{t('experimental.routes.note')}</p>
+          <p className="text-[13px] text-ink-4 pt-4">{t('experimental.routes.note')}</p>
         </Panel>
       </div>
 
@@ -387,7 +387,7 @@ export const ExperimentalTradingView: React.FC = () => {
             </tbody>
           </table>
         </div>
-        <div className="text-[12px] text-ink-4 pt-3">
+        <div className="text-[13px] text-ink-4 pt-3">
           {t('experimental.s4.lastRun', {
             run: view?.s4?.last_run
               ? `${time(view.s4.last_run.at)} ${view.s4.last_run.result}${view.s4.last_run.blockers?.length ? t('experimental.s4.blockers', { list: view.s4.last_run.blockers.map((b) => b.split(':')[0]).join(', ') }) : ''}`
@@ -509,7 +509,7 @@ export const ExperimentalTradingView: React.FC = () => {
             </tbody>
           </table>
         </div>
-        <p className="text-[12px] text-ink-4 pt-3">{t('experimental.fills.note')}</p>
+        <p className="text-[13px] text-ink-4 pt-3">{t('experimental.fills.note')}</p>
       </Panel>
     </div>
   );

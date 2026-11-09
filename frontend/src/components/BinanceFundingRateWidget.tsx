@@ -164,7 +164,7 @@ export const BinanceFundingRateWidget: React.FC = () => {
             <dd>{formatUsdt(activeRate.indexPrice)}</dd>
           </dl>
 
-          <p className="mt-auto pt-3 border-t border-line text-[12px] text-ink-4 flex flex-wrap justify-between gap-x-3 gap-y-1">
+          <p className="mt-auto pt-3 border-t border-line text-[13px] text-ink-4 flex flex-wrap justify-between gap-x-3 gap-y-1">
             <span>{t('funding.frequency')}</span>
             <span>{t('funding.realData')}</span>
           </p>
@@ -199,18 +199,18 @@ export const BinanceFundingRateWidget: React.FC = () => {
                 >
                   <span className="min-w-0">
                     <span className="block font-semibold text-ink">{item.sym}</span>
-                    <span className="block text-[12px] text-ink-4">{item.name}</span>
-                    <span className="block sm:hidden text-[12px] text-ink-3 tabular-nums">{markText}</span>
+                    <span className="block text-[13px] text-ink-4">{item.name}</span>
+                    <span className="block sm:hidden text-[13px] text-ink-3 tabular-nums">{markText}</span>
                   </span>
                   <span className="text-right">
-                    <span className={`block text-[13px] font-semibold tabular-nums ${tone}`}>
+                    <span className={`block text-[14px] font-semibold tabular-nums ${tone}`}>
                       {rate8h !== null ? `${(rate8h * 100).toFixed(4)}%` : '--'}
                     </span>
-                    <span className={`block sm:hidden text-[12px] tabular-nums ${tone}`}>{aprText}</span>
+                    <span className={`block sm:hidden text-[13px] tabular-nums ${tone}`}>{aprText}</span>
                   </span>
-                  <span className={`hidden sm:block text-right text-[12px] tabular-nums ${tone}`}>{aprText}</span>
-                  <span className="hidden sm:block text-right text-[12px] text-ink-3 tabular-nums">{markText}</span>
-                  <span className={`text-[12px] ${isSelected ? 'text-tide font-semibold' : 'text-ink-3'}`}>{t('funding.switch')}</span>
+                  <span className={`hidden sm:block text-right text-[13px] tabular-nums ${tone}`}>{aprText}</span>
+                  <span className="hidden sm:block text-right text-[13px] text-ink-3 tabular-nums">{markText}</span>
+                  <span className={`text-[13px] ${isSelected ? 'text-tide font-semibold' : 'text-ink-3'}`}>{t('funding.switch')}</span>
                 </button>
               </li>
             );

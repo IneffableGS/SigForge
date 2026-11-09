@@ -133,7 +133,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               third of the page grid and the status items spread across the other two. */}
           <div className="sf-status-line max-w-[1480px] mx-auto px-[var(--page-gutter)] py-2 flex flex-wrap items-center">
             <div className="flex items-center min-w-0 xl:basis-1/3">
-              <span className="sf-chrome-item font-sans text-[15px] font-semibold tracking-[-0.02em]">SigForge</span>
+              <span className="sf-chrome-item font-display text-[19px] leading-4 font-semibold tracking-[-0.01em] normal-case">SigForge</span>
               <span className="sf-chrome-item text-ink-4">Alpha OS</span>
               <span className="sf-chrome-item">
                 <Bracketed label="API" tone={backendConnected ? 'text-up' : 'text-warn'}>
@@ -246,7 +246,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     type="button"
                     aria-current={isTabActive ? 'page' : undefined}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1.5 min-h-8 px-3 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    className={`flex items-center gap-1.5 min-h-8 px-3 rounded-md text-[14px] font-medium whitespace-nowrap transition-colors ${
                       isTabActive
                         ? 'bg-hover text-ink ring-1 ring-line-strong'
                         : 'text-ink-3 hover:text-ink hover:bg-hover'

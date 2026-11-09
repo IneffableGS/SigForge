@@ -163,7 +163,7 @@ export const AlphaScorecardView: React.FC = () => {
             className="lg:col-span-2"
             actions={
               <div className="flex items-center gap-2">
-                <label htmlFor="scorecard-stage-filter" className="text-[12px] text-ink-3">{t('scorecard.stageFilter')}</label>
+                <label htmlFor="scorecard-stage-filter" className="text-[13px] text-ink-3">{t('scorecard.stageFilter')}</label>
                 <select
                   id="scorecard-stage-filter"
                   value={filterStage}
@@ -200,7 +200,7 @@ export const AlphaScorecardView: React.FC = () => {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-x-2 min-w-0">
-                        <span className="font-code text-[12px] text-tide break-all">{hypo.id}</span>
+                        <span className="font-code text-[13px] text-tide break-all">{hypo.id}</span>
                         <span className="font-medium text-ink">{hypo.name}</span>
                       </div>
                       <Tag tone={stageMeta.tone}>{t(stageMeta.label)}</Tag>
@@ -208,7 +208,7 @@ export const AlphaScorecardView: React.FC = () => {
 
                     <p className="text-xs text-ink-3 mt-1 line-clamp-1">{hypo.description}</p>
 
-                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-2 tabular-nums">
+                    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-2 tabular-nums">
                       <span>{t('scorecard.target')}<strong className="font-medium text-ink">{hypo.targetSymbol ?? '--'}</strong> ({hypo.timeframe ?? '--'})</span>
                       <span>
                         {t('scorecard.netEdge')}

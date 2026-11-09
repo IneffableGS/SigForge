@@ -214,7 +214,7 @@ export const SettingsChannelCenter: React.FC = () => {
             title={t('settings.feishu.title')}
             actions={
               <label className="flex items-center cursor-pointer gap-2">
-                <span className="text-[12px] text-ink-3">
+                <span className="text-[13px] text-ink-3">
                   {config.feishu.enabled ? t('settings.active') : t('settings.disabled')}
                 </span>
                 <input
@@ -244,7 +244,7 @@ export const SettingsChannelCenter: React.FC = () => {
                     })
                   }
                   placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
-                  className="sf-field font-code text-[12px]"
+                  className="sf-field font-code text-[13px]"
                 />
               </div>
 
@@ -260,12 +260,12 @@ export const SettingsChannelCenter: React.FC = () => {
                     })
                   }
                   placeholder={t('settings.feishu.secretPlaceholder')}
-                  className="sf-field font-code text-[12px]"
+                  className="sf-field font-code text-[13px]"
                 />
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[12px] text-ink-3 min-w-0">
+                <span className="text-[13px] text-ink-3 min-w-0">
                   {t('settings.feishu.desc')}
                 </span>
                 <button
@@ -285,7 +285,7 @@ export const SettingsChannelCenter: React.FC = () => {
             title={t('settings.smtp.title')}
             actions={
               <label className="flex items-center cursor-pointer gap-2">
-                <span className="text-[12px] text-ink-3">
+                <span className="text-[13px] text-ink-3">
                   {config.smtp.enabled ? t('settings.active') : t('settings.disabled')}
                 </span>
                 <input
@@ -315,7 +315,7 @@ export const SettingsChannelCenter: React.FC = () => {
                         smtp: { ...config.smtp, host: e.target.value },
                       })
                     }
-                    className="sf-field font-code text-[12px]"
+                    className="sf-field font-code text-[13px]"
                   />
                 </div>
 
@@ -343,7 +343,7 @@ export const SettingsChannelCenter: React.FC = () => {
                       min={1}
                       className="sf-field w-24 tabular-nums"
                     />
-                    <label className="flex items-center gap-1.5 text-[12px] text-ink-3 cursor-pointer">
+                    <label className="flex items-center gap-1.5 text-[13px] text-ink-3 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={config.smtp.secure}
@@ -415,7 +415,7 @@ export const SettingsChannelCenter: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[12px] text-ink-3 min-w-0">
+                <span className="text-[13px] text-ink-3 min-w-0">
                   {t('settings.smtp.desc')}
                 </span>
                 <button
@@ -458,7 +458,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h4 className="sf-subhead">{t('settings.rules.frequency')}</h4>
-                    <div className="text-[12px] text-ink-3 mt-0.5">
+                    <div className="text-[13px] text-ink-3 mt-0.5">
                       {t('settings.rules.frequencyDesc')}
                     </div>
                   </div>
@@ -475,7 +475,7 @@ export const SettingsChannelCenter: React.FC = () => {
                       }
                       className="cursor-pointer"
                     />
-                    <label htmlFor="anti-storm-toggle" className="text-[12px] text-ink-2 cursor-pointer select-none">
+                    <label htmlFor="anti-storm-toggle" className="text-[13px] text-ink-2 cursor-pointer select-none">
                       {t('settings.rules.dedup')}
                     </label>
                   </div>
@@ -483,7 +483,7 @@ export const SettingsChannelCenter: React.FC = () => {
 
                 <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-[12px] font-semibold text-ink-2">
+                    <span className="text-[13px] font-semibold text-ink-2">
                       {t('settings.rules.interval')}
                     </span>
                     <input
@@ -517,12 +517,12 @@ export const SettingsChannelCenter: React.FC = () => {
                       className="sf-field w-20 text-right tabular-nums"
                       title={t('settings.rules.intervalTitle')}
                     />
-                    <span className="text-[12px] text-ink-3">{t('settings.rules.perMinutes')}</span>
+                    <span className="text-[13px] text-ink-3">{t('settings.rules.perMinutes')}</span>
                   </div>
 
                   {/* Quick Preset Buttons */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[12px] text-ink-3">{t('settings.rules.presets')}</span>
+                    <span className="text-[13px] text-ink-3">{t('settings.rules.presets')}</span>
                     <div className="sf-seg">
                       {[1, 3, 5, 15, 30, 60].map(mins => (
                         <button
@@ -584,7 +584,7 @@ export const SettingsChannelCenter: React.FC = () => {
                   >
                     <div className="min-w-0">
                       <div className={`font-semibold ${rule.color}`}>{rule.title}</div>
-                      <div className="text-[12px] text-ink-3 mt-0.5">{rule.desc}</div>
+                      <div className="text-[13px] text-ink-3 mt-0.5">{rule.desc}</div>
                     </div>
                     <input
                       type="checkbox"

@@ -391,7 +391,7 @@ export const ExecutionPanel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setIsEditingEquity(!isEditingEquity)}
-                    className="text-[12px] text-tide hover:underline"
+                    className="text-[13px] text-tide hover:underline"
                   >
                     {isEditingEquity ? t('execAccount.stat.cancel') : t('execAccount.stat.setCapital')}
                   </button>
@@ -497,13 +497,13 @@ export const ExecutionPanel: React.FC = () => {
                 </div>
               </div>
 
-              <p className="text-[12px] leading-relaxed">
+              <p className="text-[13px] leading-relaxed">
                 <strong className="text-ink">{t('execAccount.diag.tipTitle')}</strong>
                 {binanceAccount?.authError?.diagnosticHelp ||
                   t('execAccount.diag.tip')}
               </p>
 
-              <ul className="text-[12px] text-ink-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-warn-border pt-3">
+              <ul className="text-[13px] text-ink-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-warn-border pt-3">
                 <li className="flex items-center gap-1">
                   <Check className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" /> {t('execAccount.diag.step1', { ip: binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || '--' })}
                 </li>
@@ -522,10 +522,10 @@ export const ExecutionPanel: React.FC = () => {
         <section className="space-y-3" aria-label={t('execDesk.sizing.title')}>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h4 className="sf-subhead">{t('execDesk.sizing.title')}</h4>
-            <span className="font-code text-[12px] text-ink-4 break-all">{riskLimits.configFile ?? '--'}</span>
+            <span className="font-code text-[13px] text-ink-4 break-all">{riskLimits.configFile ?? '--'}</span>
           </div>
           {limits ? (
-            <p className="text-[12px] text-ink-3">{t('execDesk.sizing.desc')}</p>
+            <p className="text-[13px] text-ink-3">{t('execDesk.sizing.desc')}</p>
           ) : (
             <p className="sf-notice" data-tone="warn">
               {t('execDesk.sizing.unavailable', { error: riskLimits.error ?? '--' })}
@@ -533,23 +533,23 @@ export const ExecutionPanel: React.FC = () => {
           )}
           <dl className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-3 m-0">
             <div className="min-w-0">
-              <dt className="text-[12px] text-ink-4">{t('execDesk.sizing.maxPos')}</dt>
+              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.maxPos')}</dt>
               <dd className="m-0 font-semibold text-ink tabular-nums break-words">
                 {limits ? t('execDesk.sizing.maxPosValue', { pct: (limits.maxPositionPct * 100).toFixed(1) }) : '--'}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[12px] text-ink-4">{t('execDesk.sizing.notionalCap')}</dt>
+              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.notionalCap')}</dt>
               <dd className="m-0 font-semibold text-ink tabular-nums break-words">
                 {limits?.maxNotionalHardCapUsdt != null ? `${formatUsdt(limits.maxNotionalHardCapUsdt, 0)} USDT` : '--'}
               </dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[12px] text-ink-4">{t('execDesk.sizing.maxLev')}</dt>
+              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.maxLev')}</dt>
               <dd className="m-0 font-semibold text-ink tabular-nums">{limits ? `${limits.maxLeverage}x` : '--'}</dd>
             </div>
             <div className="min-w-0">
-              <dt className="text-[12px] text-ink-4">{t('execDesk.sizing.active')}</dt>
+              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.active')}</dt>
               <dd className="m-0 font-semibold text-ink tabular-nums">
                 {limits ? t('execDesk.sizing.activeValue', { n: positions.length, max: limits.maxOpenPositions }) : positions.length}
               </dd>
@@ -680,7 +680,7 @@ export const ExecutionPanel: React.FC = () => {
                     <AlertOctagon className="w-4 h-4 shrink-0" aria-hidden="true" />
                     <span>{t('execDesk.hitl.rejected')}</span>
                   </div>
-                  <div className="font-code text-[12px] leading-relaxed break-all text-ink">
+                  <div className="font-code text-[13px] leading-relaxed break-all text-ink">
                     {pendingIntent.executionError}
                   </div>
                 </div>
@@ -844,7 +844,7 @@ export const ExecutionPanel: React.FC = () => {
                   }}
                   className="w-full cursor-pointer accent-tide"
                 />
-                <div className="flex justify-between text-[12px] text-ink-4 tabular-nums">
+                <div className="flex justify-between text-[13px] text-ink-4 tabular-nums">
                   <span>1x</span>
                   <span className="font-semibold text-ink-3">{t('execDesk.form.max', { n: maxLeverage })}</span>
                 </div>
@@ -880,7 +880,7 @@ export const ExecutionPanel: React.FC = () => {
                     <Sparkles className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                     <div className="min-w-0">
                       <span>{t('execBook.recLev')}<strong>{councilConsensus.recommendedLeverage}x</strong></span>
-                      <span className="text-[12px] text-ink-3 block break-words">{councilConsensus.recommendedLeverageRationale}</span>
+                      <span className="text-[13px] text-ink-3 block break-words">{councilConsensus.recommendedLeverageRationale}</span>
                     </div>
                   </div>
                   <button
@@ -901,9 +901,9 @@ export const ExecutionPanel: React.FC = () => {
               {/* Above the live chain's leverage limit: the paper account still fills, the live chain would refuse */}
               {limits && selectedLeverage > limits.maxLeverage && (
                 <div className="sf-notice items-center justify-between flex-wrap" data-tone="warn">
-                  <span className="text-[12px]">{t('execBook.riskNote', { max: limits.maxLeverage })}</span>
+                  <span className="text-[13px]">{t('execBook.riskNote', { max: limits.maxLeverage })}</span>
                   {selectedLeverage >= 20 && (
-                    <span className="text-down font-semibold text-[12px]">
+                    <span className="text-down font-semibold text-[13px]">
                       {t('execBook.liqBuffer', { pct: (100 / selectedLeverage).toFixed(1) })}
                     </span>
                   )}
@@ -945,7 +945,7 @@ export const ExecutionPanel: React.FC = () => {
                       }`}
                     >
                       <div className="font-semibold text-xs">{label}</div>
-                      <div className="text-[11px] text-ink-4 tabular-nums truncate">{formatUsdt(margin)}</div>
+                      <div className="text-[12px] text-ink-4 tabular-nums truncate">{formatUsdt(margin)}</div>
                     </button>
                   );
                 })}
@@ -960,7 +960,7 @@ export const ExecutionPanel: React.FC = () => {
                 onChange={e => setAllocationPct(parseFloat(e.target.value))}
                 className="w-full cursor-pointer accent-tide"
               />
-              <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[12px] text-ink-4 tabular-nums">
+              <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[13px] text-ink-4 tabular-nums">
                 <span>1% ({formatUsdt(marginAt(0.01))})</span>
                 <span>25% ({formatUsdt(marginAt(0.25))})</span>
                 <span>50% ({formatUsdt(marginAt(0.5))})</span>
@@ -972,32 +972,32 @@ export const ExecutionPanel: React.FC = () => {
             <div className="border-t border-line pt-4 space-y-3">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h4 className="sf-subhead">{t('execBook.sizing.tierTitle')}</h4>
-                <span className="text-[12px] text-ink-3">{t('execBook.sizing.symbol', { symbol: selectedSymbol })}</span>
+                <span className="text-[13px] text-ink-3">{t('execBook.sizing.symbol', { symbol: selectedSymbol })}</span>
               </div>
               <div className="grid grid-cols-3 divide-x divide-line">
                 <div className="min-w-0 pr-2 sm:pr-3">
-                  <div className="text-[12px] text-ink-4">{t('execBook.sizing.margin')}</div>
+                  <div className="text-[13px] text-ink-4">{t('execBook.sizing.margin')}</div>
                   <div className="font-semibold text-ink text-sm mt-0.5 tabular-nums break-words">
                     {formatUsdt(marginRequired)}
                   </div>
-                  <div className="text-[12px] text-ink-3">{(allocationPct * 100).toFixed(0)}% USDT</div>
+                  <div className="text-[13px] text-ink-3">{(allocationPct * 100).toFixed(0)}% USDT</div>
                 </div>
                 <div className="min-w-0 px-2 sm:px-3">
-                  <div className="text-[12px] text-ink-4">{t('execBook.sizing.notional')}</div>
+                  <div className="text-[13px] text-ink-4">{t('execBook.sizing.notional')}</div>
                   <div className="font-semibold text-ink text-sm mt-0.5 tabular-nums break-words">
                     {formatUsdt(previewNotional)}
                   </div>
-                  <div className="text-[12px] text-ink-3">{t('execBook.sizing.levMult', { n: selectedLeverage })}</div>
+                  <div className="text-[13px] text-ink-3">{t('execBook.sizing.levMult', { n: selectedLeverage })}</div>
                 </div>
                 <div className="min-w-0 pl-2 sm:pl-3">
-                  <div className="text-[12px] text-ink-4">{t('execBook.sizing.qty')}</div>
+                  <div className="text-[13px] text-ink-4">{t('execBook.sizing.qty')}</div>
                   <div className="font-semibold text-ink text-sm mt-0.5 tabular-nums break-words">
                     {coinQty !== null ? coinQty : '--'}
                   </div>
-                  <div className="text-[12px] text-ink-3">{selectedSymbol.split('/')[0]}</div>
+                  <div className="text-[13px] text-ink-3">{selectedSymbol.split('/')[0]}</div>
                 </div>
               </div>
-              <div className="text-[12px] text-ink-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <div className="text-[13px] text-ink-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <span>{t('execBook.sizing.base')}<strong className="text-ink">{formatUsdt(effectiveEquity)} USDT</strong></span>
                 <span>{t('execBook.sizing.mark')}<strong className="text-ink">{formatUsdt(markPrice)}</strong></span>
               </div>
@@ -1044,7 +1044,7 @@ export const ExecutionPanel: React.FC = () => {
             title={`${environment === 'mainnet' ? t('execBook.pos.titleMainnet') : t('execBook.pos.titleSim')} (${positions.length})`}
             badge={environment !== 'mainnet' ? <SimBadge /> : undefined}
             actions={
-              <div className="flex flex-wrap items-center gap-x-3 text-[12px]">
+              <div className="flex flex-wrap items-center gap-x-3 text-[13px]">
                 <span className="text-ink-3">{t('execBook.pos.env')}<strong className="text-ink font-semibold">{environment}</strong></span>
                 {environment !== 'mainnet' && positions.length > 0 && (
                   <button
@@ -1066,7 +1066,7 @@ export const ExecutionPanel: React.FC = () => {
                       : t('execBook.pos.unauthed')
                     : t('execBook.pos.emptySim')}
                 </div>
-                <div className="text-[12px] text-ink-3">
+                <div className="text-[13px] text-ink-3">
                   {environment === 'mainnet'
                     ? binanceAccount?.authenticated
                       ? t('execBook.pos.verified')
@@ -1108,7 +1108,7 @@ export const ExecutionPanel: React.FC = () => {
                               {formatUsdt(pos.unrealizedPnlUsdt)} ({formatPercent(pos.unrealizedPnlPct)})
                             </div>
                           </td>
-                          <td className="text-[12px] text-ink-3 whitespace-nowrap">
+                          <td className="text-[13px] text-ink-3 whitespace-nowrap">
                             <div>{t('execBook.pos.sl', { price: formatUsdt(pos.stopLoss) })}</div>
                             <div>{t('execBook.pos.tp', { price: formatUsdt(pos.takeProfit) })}</div>
                           </td>
@@ -1252,7 +1252,7 @@ export const ExecutionPanel: React.FC = () => {
                     <span className="w-5 flex-shrink-0 font-semibold text-tide tabular-nums">1</span>
                     <div className="min-w-0">
                       <div className="font-semibold text-ink">{t('execApi.s1Title')}</div>
-                      <div className="text-ink-3 text-[12px] mt-0.5">
+                      <div className="text-ink-3 text-[13px] mt-0.5">
                         {t('execApi.s1a')}<strong>Binance API Management</strong>{t('execApi.s1b')}
                       </div>
                     </div>
@@ -1262,7 +1262,7 @@ export const ExecutionPanel: React.FC = () => {
                     <span className="w-5 flex-shrink-0 font-semibold text-tide tabular-nums">2</span>
                     <div className="min-w-0">
                       <div className="font-semibold text-ink">{t('execApi.s2Title')}</div>
-                      <div className="text-ink-3 text-[12px] mt-0.5 break-words">
+                      <div className="text-ink-3 text-[13px] mt-0.5 break-words">
                         {t('execApi.s2a')}<strong>{binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || '--'}</strong>{t('execApi.s2b')}
                       </div>
                     </div>
@@ -1272,7 +1272,7 @@ export const ExecutionPanel: React.FC = () => {
                     <span className="w-5 flex-shrink-0 font-semibold text-tide tabular-nums">3</span>
                     <div className="min-w-0">
                       <div className="font-semibold text-ink">{t('execApi.s3Title')}</div>
-                      <div className="text-ink-3 text-[12px] mt-0.5">
+                      <div className="text-ink-3 text-[13px] mt-0.5">
                         {t('execApi.s3')}
                       </div>
                     </div>
@@ -1282,7 +1282,7 @@ export const ExecutionPanel: React.FC = () => {
                     <span className="w-5 flex-shrink-0 font-semibold text-tide tabular-nums">4</span>
                     <div className="min-w-0">
                       <div className="font-semibold text-ink">{t('execApi.s4Title')}</div>
-                      <div className="text-ink-3 text-[12px] mt-0.5">
+                      <div className="text-ink-3 text-[13px] mt-0.5">
                         {t('execApi.s4')}
                       </div>
                     </div>
@@ -1321,13 +1321,13 @@ export const ExecutionPanel: React.FC = () => {
                   <div className="space-y-3 text-xs">
                     <div className="grid grid-cols-3 divide-x divide-line">
                       <div className="min-w-0 pr-2 sm:pr-3">
-                        <div className="text-[12px] text-ink-4">{t('execApi.ping')}</div>
+                        <div className="text-[13px] text-ink-4">{t('execApi.ping')}</div>
                         <div className="font-semibold text-up mt-0.5 break-words">
                           {testResult.ping ? t('execApi.pingOk', { ms: testResult.pingLatencyMs ?? '--' }) : testResult.ping === false ? t('execApi.timeout') : '--'}
                         </div>
                       </div>
                       <div className="min-w-0 px-2 sm:px-3">
-                        <div className="text-[12px] text-ink-4">{t('execApi.spot')}</div>
+                        <div className="text-[13px] text-ink-4">{t('execApi.spot')}</div>
                         <div className={`font-semibold mt-0.5 break-words ${testResult.spotStatus?.ok ? 'text-up' : testResult.spotStatus?.probed === false ? 'text-ink-3' : 'text-warn'}`}>
                           {testResult.spotStatus?.ok
                             ? 'OK'
@@ -1340,7 +1340,7 @@ export const ExecutionPanel: React.FC = () => {
                         </div>
                       </div>
                       <div className="min-w-0 pl-2 sm:pl-3">
-                        <div className="text-[12px] text-ink-4">{t('execApi.futures')}</div>
+                        <div className="text-[13px] text-ink-4">{t('execApi.futures')}</div>
                         <div className={`font-semibold mt-0.5 break-words ${testResult.futuresStatus?.ok ? 'text-up' : testResult.futuresStatus?.probed === false ? 'text-ink-3' : 'text-down'}`}>
                           {testResult.futuresStatus?.ok
                             ? t('execApi.futuresOk')
@@ -1354,7 +1354,7 @@ export const ExecutionPanel: React.FC = () => {
                       </div>
                     </div>
 
-                    <div className="border-t border-line pt-3 text-[12px] text-ink-2 break-words">
+                    <div className="border-t border-line pt-3 text-[13px] text-ink-2 break-words">
                       <span className="font-semibold text-ink">{t('execApi.diagnosis')}</span>
                       <span>{testResult.diagnosis || testResult.detail || '--'}</span>
                     </div>
@@ -1377,7 +1377,7 @@ export const ExecutionPanel: React.FC = () => {
                   <dt>{t('execApi.masked')}</dt>
                   <dd className="font-code break-all">{binanceAccount?.apiKeyMasked || '--'}</dd>
                 </dl>
-                <p className="text-[12px] text-ink-3">
+                <p className="text-[13px] text-ink-3">
                   {t('execApi.credNote')}
                 </p>
               </div>

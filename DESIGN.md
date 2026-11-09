@@ -33,47 +33,47 @@ colors:
   scrim: "rgb(20 20 20 / 0.36)"
 typography:
   overview-title:
-    fontFamily: "Newsreader Variable, Noto Serif SC, Georgia, serif"
+    fontFamily: "Newsreader Variable, Noto Serif SC Variable, Georgia, serif"
     fontSize: "3.5rem"
     fontWeight: 450
     lineHeight: 1.12
     letterSpacing: "-0.035em"
   display:
-    fontFamily: "Newsreader Variable, Inter Variable, Noto Sans SC Variable, sans-serif"
-    fontSize: "1.75rem"
-    fontWeight: 550
-    lineHeight: 1.25
-    letterSpacing: "-0.025em"
-    fontFeature: "\"tnum\", \"cv11\", \"ss01\""
+    fontFamily: "Newsreader Variable, Noto Serif SC Variable, Georgia, serif"
+    fontSize: "2rem"
+    fontWeight: 500
+    lineHeight: 1.1
+    letterSpacing: "-0.015em"
+    fontFeature: "\"lnum\", \"tnum\""
   headline:
-    fontFamily: "Newsreader Variable, Noto Serif SC, Georgia, serif"
+    fontFamily: "Newsreader Variable, Noto Serif SC Variable, Georgia, serif"
     fontSize: "1.5rem"
     fontWeight: 500
     lineHeight: 1.3
   title:
-    fontFamily: "Newsreader Variable, Inter Variable, Noto Sans SC Variable, sans-serif"
+    fontFamily: "Newsreader Variable, Noto Serif SC Variable, Georgia, serif"
     fontSize: "1.25rem"
-    fontWeight: 550
+    fontWeight: 500
     lineHeight: 1.4
   nav:
-    fontFamily: "Inter Variable, Noto Sans SC Variable, sans-serif"
-    fontSize: "13px"
-    fontWeight: 450
+    fontFamily: "Source Serif 4 Variable, Noto Serif SC Variable, Georgia, serif"
+    fontSize: "14px"
+    fontWeight: 500
     lineHeight: 1.5
   body:
-    fontFamily: "Inter Variable, Noto Sans SC Variable, sans-serif"
-    fontSize: "0.8125rem"
+    fontFamily: "Source Serif 4 Variable, Noto Serif SC Variable, Georgia, serif"
+    fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.6
-    fontFeature: "\"tnum\", \"cv11\", \"ss01\""
+    fontFeature: "\"lnum\", \"tnum\""
   label:
-    fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
-    fontSize: "10px"
-    fontWeight: 450
+    fontFamily: "Source Serif 4 Variable, Noto Serif SC Variable, Georgia, serif"
+    fontSize: "13px"
+    fontWeight: 400
     lineHeight: 1.5
   code:
     fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
-    fontSize: "11px"
+    fontSize: "12px"
     fontWeight: 400
     lineHeight: 1.6
   status:
@@ -186,8 +186,8 @@ SigForge 是一个面向长期使用的量化研究与交易终端。它的使�
 
 - 白色画布与网格：页面底色 #FFFFFF，背后一层固定的细线网格（见 4.5 Background Grid），内容与网格对齐。
 - 白色工作面：卡片为白底、发丝边线和柔和阴影，网格只在卡片之间露出。
-- 衬线标题：Newsreader 为页面标题和重要卡片标题提供研究机构般的阅读气质。
-- 技术字体：JetBrains Mono 用于状态、指标标签、代码和真实系统标识。
+- 全站衬线（2026-11-10 起）：Newsreader 用于标题和展示数字，Source Serif 4 用于正文、表格和数据，中文统一 Noto Serif SC（思源宋体）。
+- 技术字体：JetBrains Mono 只用于状态行、代码、路径和真实系统标识，是唯一的非衬线字体。
 - 技术线稿：使用内联 SVG 和 CSS 表现数据流、研究流程、策略层级和执行链路。
 - 克制动效：通过缓慢的入场、线条描绘和环境光漂移营造空间感，而不是用闪烁和发光制造活跃感。
 
@@ -338,74 +338,60 @@ UNKNOWN、INSUFFICIENT、NOT_RUN 不允许渲染成绿色。
 
 ## 3. Typography
 
-采用三字体体系：
+**所有者 2026-11-10 决定：前端全部改为衬线体，美观是原则；只在确有必要的地方用非衬线。** 现在的体系是三种衬线加一种等宽：
 
-### 3.1 Newsreader
+### 3.1 Newsreader：标题与展示数字
 
-主要用于：
+- 屏幕标题（h2，24px）、面板标题（h3，20px）、工作流总览主标题（56px）、页头品牌字 SigForge（19px，半粗，正常大小写）。
+- 读数条的数值（22px，领头数字 32px）和其他大号展示数字：衬线数字比无衬线更有分量，也更像一份研究报告。
+- 加载带光学尺寸轴（opsz）的可变字体：大字号自动用展示切割，小字号自动用正文切割。字重 450–500。
+- 一个标题只用一种字形：不在正体标题里单独把一个词设成斜体（2026-11-10 起，总览标题的 "SigForge." 也是正体）。
 
-- 页面主标题。
-- 工作流总览标题。
-- 重要模块标题。
-- 需要强调阅读层次的展示文字。
+### 3.2 Source Serif 4：正文、表格与数据
 
-使用可变字重，整体偏向 450–550。
+- 正文、表格、表单、导航、按钮、标签、提示、Tag，以及所有需要快速扫描的信息。
+- 为屏幕阅读设计，同样带光学尺寸轴：小字号的笔画和字距会自动放宽，13–14px 依然清楚。
+- 数字一律用等高、等宽的衬线数字：全站默认 `font-variant-numeric: lining-nums tabular-nums`，表格里同一列的数字上下对齐。
+- 字重只用 400、500、600。
 
-标题整行用同一种字形：不在正体标题里单独把一个词设成斜体（2026-11-10 起，总览标题的 "SigForge." 也改为正体）。
+### 3.3 Noto Serif SC：中文
 
-中文回退使用 Noto Serif SC、Georgia 等可用字体。
+- 所有衬线字体栈的中文回退都是 Noto Serif SC（思源宋体），同一行里的中英文都是衬线，不会在句子中间跳到黑体。
+- 宋体在小字号偏细，所以正文 14px、标签 13px，最小 12px（见 3.6）。
 
-不允许为了营造研究氛围而让所有文字都使用衬线体。
+### 3.4 JetBrains Mono：技术标识（唯一的非衬线）
 
-### 3.2 Inter
+用于后端状态码、CLI 命令、文件名与路径、策略 ID 与假设编号、哈希、原始错误信息、时间戳和页头状态行。
 
-用于：
+保留等宽的理由：这些内容要逐字符对齐、能复制核对；等宽也让"系统标识"与"阅读文字"在视觉上分开。页头状态行保持全大写、字距 0.04em（所有者决定，见 4.2）。
 
-- 正文。
-- 表格。
-- 表单。
-- 导航。
-- 按钮说明。
-- 价格和账户数据。
-- 所有需要快速扫描的信息。
+### 3.5 图表
 
-使用表格数字特性：
+- 坐标轴、图例和十字线读数用 Source Serif 4（`frontend/src/theme/chartPalette.ts` 的 `CHART.font`，lightweight-charts 和自研 SVG 引擎共用）。
+- 图例里的序列名用墨色文字加序列色短线，不用序列色文字（赭色在白底上对比不足 4.5:1）。
+- TradingView 嵌入组件是第三方 iframe，字体不受本系统控制。
 
-`tnum`、`cv11`、`ss01`。
+### 3.6 Typography Hierarchy
 
-### 3.3 JetBrains Mono
+| 层级 | 字体 | 字号 | 字重 | 用途 |
+|---|---|---:|---:|---|
+| Overview Title | Newsreader | 56px | 450 | 工作流总览主标题 |
+| Lead Figure | Newsreader | 32px | 500 | 读数条领头数字（现价、钱包权益、认证状态等） |
+| Figure | Newsreader | 22px | 500 | 读数条其他数字 |
+| Headline | Newsreader | 24px | 500 | 屏幕标题（h2） |
+| Title | Newsreader | 20px | 500 | 面板标题（h3） |
+| Subhead | Source Serif 4 | 14px | 600 | 面板内小标题（h4） |
+| Body | Source Serif 4 | 14px | 400 | 正文、表格、表单、按钮 |
+| Nav | Source Serif 4 | 14px | 500 | 主导航、子导航 |
+| Label | Source Serif 4 | 13px | 400 | 标签、表头、说明、Tag |
+| Code | JetBrains Mono | 12–13px | 400 | 命令、路径、ID、哈希 |
+| Status | JetBrains Mono | 12px | 400 | 页头状态行（全大写，字距 0.04em） |
 
-用于：
+**The Serif Rule**
 
-- 后端状态。
-- CLI 命令。
-- 文件名和路径。
-- 策略 ID。
-- 研究假设编号。
-- 原始错误信息。
-- 时间戳。
-- 小型技术标签。
-- 需要严格对齐的技术标识。
+Newsreader 负责标题与展示数字，Source Serif 4 负责信息，Noto Serif SC 负责中文，JetBrains Mono 负责技术标识。不再使用 Inter 或其他无衬线 UI 字体；代码里沿用的 `font-sans`、`font-mono` 两个类名都指向 Source Serif 4。
 
-### 3.4 Typography Hierarchy
-
-| 层级 | 字体 | 字号 | 用途 |
-|---|---|---:|---|
-| Overview Title | Newsreader | 56px | 总览页面主标题 |
-| Display | Newsreader / Inter | 28px | 当前价格等主要读数 |
-| Headline | Newsreader | 24px | 大型卡片标题 |
-| Title | Newsreader / Inter | 20px | 普通卡片标题 |
-| Nav | Inter | 13px | 导航 |
-| Body | Inter | 13px | 正文和数据 |
-| Label | JetBrains Mono | 10–11px | 标签和状态 |
-| Code | JetBrains Mono | 11px | 命令、路径和错误 |
-| Status | JetBrains Mono | 12px | 页头状态行（全大写，字距 0.04em） |
-
-**The Three-Font Rule**
-
-Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责技术标识。
-
-三者不能随意混用。
+实现：`frontend/src/index.css` 的 `@theme` 定义 `--font-display`（Newsreader）、`--font-text`（Source Serif 4）、`--font-code`（JetBrains Mono），`--font-sans`、`--font-mono` 是 `--font-text` 的别名；字体由 `frontend/src/main.tsx` 通过 `@fontsource-variable` 加载（newsreader 与 source-serif-4 的 opsz 文件、noto-serif-sc、jetbrains-mono）。
 
 **The Real-Command Rule**
 
@@ -413,9 +399,9 @@ Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责
 
 不使用 `$`、`>`、`//` 等伪代码前缀制造技术感。
 
-**The 11px Floor Rule**
+**The 12px Floor Rule**
 
-界面可读信息不得低于 11px。10px 仅允许用于不承载关键业务含义的辅助性装饰标签；关键状态、风险和数据必须至少 11px。
+界面可读文字不得低于 12px；正文 14px、标签 13px。衬线体和宋体在小字号偏细，需要比无衬线大一级（2026-11-10 起，原 11px 下限上调）。
 
 ---
 
@@ -447,7 +433,7 @@ Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责
 
 **状态行**仿照所有者指定的参考站点 gaki-portfolio.vercel.app 的页头（WORK / CONTACT / THEME[A] / SOUND[/]），实现见 `frontend/src/index.css` 的 `.sf-status-line` / `.sf-chrome-*` 与 `components/ui/Bracketed.tsx`：
 
-- 全部为纯文字：JetBrains Mono 12px、全大写、字距 0.04em、墨色；不用底色、胶囊、圆点或图标。品牌字 SigForge 用 Inter 粗体收紧字距。
+- 全部为纯文字：JetBrains Mono 12px、全大写、字距 0.04em、墨色；不用底色、胶囊、圆点或图标。品牌字 SigForge 用 Newsreader 半粗、正常大小写（2026-11-10 起）。
 - 状态写成 `标签[值]`，例如 `API[在线]`、`环境[BINANCE DEMO]`、`安全[NORMAL]`；括号只是视觉标点，读屏只读标签和值。值带语义色：通过/已认证/在线为上涨绿，HALTED 为下跌红，警示、Demo、未认证、候选为琥珀，未连接为 ink-4。
 - 每一项保留 8px 内边距，让项的边框（而不是文字）落在网格线上：≥1280px 时品牌占网格第一栏，其余各项在后两栏内两端分布，首项贴 1/3 竖线、末项贴右侧竖线；更窄时自动换行、左对齐，390px 宽下不出现横向滚动。
 - 可交互的项（环境、Binance 账户、语言、Kill Switch、紧急平仓）悬停和键盘聚焦时画一个 2px 点线框，颜色取自身文字色；禁用项不画。
@@ -530,7 +516,7 @@ Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责
 - **先表格后卡片**：同类条目（交易对、席位、持仓、假设、模型、运行、告警）用表格或分隔行，不用小卡片网格。表格只有横线、没有外框，表头 Inter 12px、句子大小写；手机上横向滚动并固定首列。
 - **一个主按钮**：每屏只有一个近黑实底主按钮；其余为描边、文字按钮，表单内的动作用潮汐蓝 card action，最终危险操作用危险红并保留确认。
 - **标签不是装饰**：只命名分类的胶囊（"策略治理""知识积累"等）不再显示；表达真实状态的用 Tag（浅底、浅边、语义墨色、文字说明状态）。
-- **字号**：h2 屏幕标题、h3 面板标题（Newsreader）；面板内小标题 h4 用 Inter 13px/600；标签 12px；任何可读文字不低于 11px。字重只用 400、500、600。
+- **字号**：h2 屏幕标题、h3 面板标题（Newsreader）；面板内小标题 h4 用 Source Serif 4 14px/600；正文 14px、标签 13px；任何可读文字不低于 12px。字重只用 400、500、600。读数条的数字用 Newsreader（见 3.1）。
 - **背景网格**只在面板之间露出：屏幕标题和读数条都放在首屏面板里，不直接压在网格上。
 - 页头状态行保持 4.2 的写法（全大写 JetBrains Mono，字距 0.04em）：这是所有者 2026-11-10 的明确选择，Hallmark 的 67 号规则在这里保持未通过并记录在案。
 
@@ -645,7 +631,7 @@ Primary：
 - 近黑实底 #141414。
 - 近白文字 #F6F6F5。
 - 8px 圆角。
-- Inter 13px、字重 500 的按钮文字（与 3.2 "按钮说明用 Inter" 一致；2026-11-10 起不再用 JetBrains Mono）。
+- Source Serif 4 14px、字重 500 的按钮文字（2026-11-10 起；见 3.2）。
 - 低调的悬停颜色变化。
 
 Secondary：
@@ -690,9 +676,9 @@ Danger：
 - 24px 内边距。
 - 柔和中性阴影。
 
-卡片标题采用 Newsreader 或 Inter。
+卡片标题采用 Newsreader。
 
-卡片内部的数据、说明和操作采用 Inter。
+卡片内部的数据、说明和操作采用 Source Serif 4。
 
 代码、路径和技术标识采用 JetBrains Mono。
 
@@ -760,7 +746,7 @@ Toast 只在真实动作返回结果后出现。
 
 标题使用 Newsreader，两行都用正体（一个标题只用一种字形）。
 
-下面使用 Inter 显示一句说明：
+下面使用 Source Serif 4 显示一句说明：
 
 研究结论不会直接获得交易授权，每一次执行都必须经过独立的资格、风险与权限验证。
 
@@ -1033,7 +1019,7 @@ Toast 只在真实动作返回结果后出现。
 ### Do
 
 - 使用白色画布、背景网格与低对比度边线。
-- 使用 Newsreader、Inter、JetBrains Mono 三字体体系。
+- 使用 Newsreader、Source Serif 4、Noto Serif SC 的全衬线体系，JetBrains Mono 只做技术标识。
 - 使用白色卡片、发丝边线和柔和中性阴影。
 - 使用 SVG 和 CSS 构建技术插图。
 - 使用 Bento 布局组织工作流总览。
@@ -1053,7 +1039,8 @@ Toast 只在真实动作返回结果后出现。
 - 不引入霓虹青、荧光色和发光边框。
 - 不使用过度玻璃拟态。
 - 不使用照片、emoji 或位图作为技术插图。
-- 不把 Newsreader 用于所有正文。
+- 不把 Newsreader 用于所有正文（正文是 Source Serif 4）。
+- 不再引入 Inter 或其他无衬线 UI 字体。
 - 不把 JetBrains Mono 当成普通 UI 字体。
 - 不使用伪造的收益曲线和 Reward 曲线。
 - 不虚构实时在线状态、运行状态和遥测指标。

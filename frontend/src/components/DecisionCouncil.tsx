@@ -125,7 +125,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     <div className="space-y-6">
       <ScreenHead
         title={t('council.title')}
-        badge={<span className="text-[13px] text-ink-3">({selectedSymbol})</span>}
+        badge={<span className="text-[14px] text-ink-3">({selectedSymbol})</span>}
         lede={t('council.subtitle')}
         actions={
           <>
@@ -217,7 +217,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         {hasConsensus ? councilConsensus.summaryRationale : t('council.noAnalysis', { symbol: selectedSymbol })}
         {/* A leverage rationale only exists alongside a backend recommendation. */}
         {councilConsensus.recommendedLeverage && (
-          <span className="block text-[11px] text-ink-3 mt-1">
+          <span className="block text-[12px] text-ink-3 mt-1">
             <span className="font-semibold text-sim">{t('council.levReason', { lev: recLevLabel })}</span>
             {councilConsensus.recommendedLeverageRationale || t('council.levReasonDefault')}
           </span>
@@ -254,14 +254,14 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             const isDone = analysisProgressStep >= step.num;
             return (
               <li key={step.num} aria-current={isCurrent ? 'step' : undefined} className="min-w-0">
-                <div className="flex items-center gap-1.5 text-[11px] text-ink-3">
+                <div className="flex items-center gap-1.5 text-[12px] text-ink-3">
                   <span>{t('council.step.label', { n: step.num })}</span>
                   {isDone && !isCurrent && <CheckCircle2 className="w-3 h-3 text-up" aria-hidden="true" />}
                 </div>
                 <div className={`text-xs truncate ${isCurrent ? 'font-semibold text-tide' : isDone ? 'font-medium text-ink' : 'font-medium text-ink-4'}`}>
                   {step.label}
                 </div>
-                <div className="text-[11px] text-ink-4 truncate">{step.desc}</div>
+                <div className="text-[12px] text-ink-4 truncate">{step.desc}</div>
               </li>
             );
           })}
@@ -365,7 +365,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               <dd className="font-semibold text-ink">
                 {latestAnalysis.executionIntent.quantityStr ?? '--'}
                 {latestAnalysis.executionIntent.stepSize && (
-                  <span className="text-[11px] text-ink-3 font-normal"> {t('council.step2', { step: latestAnalysis.executionIntent.stepSize })}</span>
+                  <span className="text-[12px] text-ink-3 font-normal"> {t('council.step2', { step: latestAnalysis.executionIntent.stepSize })}</span>
                 )}
               </dd>
               <dt>{t('council.notional')}</dt>
@@ -400,11 +400,11 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="font-semibold text-sm text-ink">{seat.name}</span>
-                        <span className="text-[11px] text-ink-3">
+                        <span className="text-[12px] text-ink-3">
                           {t('council.weight', { w: Number.isFinite(seat.weight) ? `${(seat.weight * 100).toFixed(0)}%` : '--' })}
                         </span>
                       </div>
-                      <div className="text-[11px] text-ink-3">{seat.role}</div>
+                      <div className="text-[12px] text-ink-3">{seat.role}</div>
                     </div>
                     <Tag tone={stanceTagTone(seat.stance)}>{t(`council.stance.${seat.stance}`)}</Tag>
                   </div>
@@ -412,11 +412,11 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                   {/* Score & confidence */}
                   <dl className="flex flex-wrap gap-x-8 gap-y-1 text-xs">
                     <div>
-                      <dt className="text-[11px] text-ink-3">{t('council.agentScore')}</dt>
+                      <dt className="text-[12px] text-ink-3">{t('council.agentScore')}</dt>
                       <dd className="font-semibold text-ink tabular-nums">{seat.score > 0 ? `+${seat.score}` : seat.score}</dd>
                     </div>
                     <div>
-                      <dt className="text-[11px] text-ink-3">{t('council.confidence')}</dt>
+                      <dt className="text-[12px] text-ink-3">{t('council.confidence')}</dt>
                       <dd className="font-semibold text-ink tabular-nums">{Number.isFinite(seat.confidence) ? `${(seat.confidence * 100).toFixed(0)}%` : '--'}</dd>
                     </div>
                   </dl>
@@ -454,9 +454,9 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                           <li key={tIdx} className="py-2 first:pt-0">
                             <div className="flex items-center justify-between gap-3">
                               <span className="font-code text-ink-2 break-all">{trace.tool}</span>
-                              <span className="text-ink-3 text-[11px] tabular-nums shrink-0">{trace.latencyMs}ms</span>
+                              <span className="text-ink-3 text-[12px] tabular-nums shrink-0">{trace.latencyMs}ms</span>
                             </div>
-                            <div className="text-[11px] text-ink-3 mt-0.5 break-words">{trace.result}</div>
+                            <div className="text-[12px] text-ink-3 mt-0.5 break-words">{trace.result}</div>
                           </li>
                         ))}
                       </ul>

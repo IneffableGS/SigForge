@@ -74,7 +74,7 @@ const TurnView: React.FC<{ turn: Turn }> = ({ turn }) => {
           <span className="font-semibold text-ink">{t('copilot.tool', { name: turn.tool ?? '?' })}</span>
           <Tag tone={statusTone}>{turn.status ?? t('copilot.unknownStatus')}</Tag>
         </div>
-        <pre className="whitespace-pre-wrap font-code text-[12px] text-ink-3 [overflow-wrap:anywhere]">{turn.content}</pre>
+        <pre className="whitespace-pre-wrap font-code text-[13px] text-ink-3 [overflow-wrap:anywhere]">{turn.content}</pre>
       </div>
     );
   }
@@ -265,7 +265,7 @@ export const CopilotPanel: React.FC = () => {
           </div>
         )}
 
-        <p className="text-[12px] text-ink-3 border-t border-line pt-4">{t('copilot.footer')}</p>
+        <p className="text-[13px] text-ink-3 border-t border-line pt-4">{t('copilot.footer')}</p>
       </div>
     </Panel>
   );

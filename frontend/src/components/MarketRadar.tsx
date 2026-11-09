@@ -143,7 +143,7 @@ export const MarketRadar: React.FC = () => {
               className="py-3 first:pt-0 flex flex-wrap items-center justify-between gap-3"
             >
               <div className="space-y-1 max-w-2xl min-w-0">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-ink-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ink-3">
                   <span className="font-medium text-tide">{item.source}</span>
                   <span>{item.timeAgo}</span>
                   <span>{item.category.replace('_', ' ')}</span>

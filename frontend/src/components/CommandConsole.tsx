@@ -101,7 +101,7 @@ export const CommandConsole: React.FC = () => {
               className="sf-btn sf-btn-secondary sf-btn-sm font-normal"
             >
               <Play className="w-2.5 h-2.5 text-tide fill-current shrink-0" aria-hidden="true" />
-              <span className="font-code text-[11px]">{preset}</span>
+              <span className="font-code text-[12px]">{preset}</span>
             </button>
           </li>
         ))}
@@ -122,7 +122,7 @@ export const CommandConsole: React.FC = () => {
             placeholder={t('console.placeholder')}
             value={command}
             onChange={e => setCommand(e.target.value)}
-            className="sf-field pl-8 font-code text-[12px]"
+            className="sf-field pl-8 font-code text-[13px]"
           />
         </label>
         <button
@@ -137,15 +137,15 @@ export const CommandConsole: React.FC = () => {
 
       {/* What ran here, newest first; nothing until a command runs */}
       <div className="mt-4 sf-well max-h-56 overflow-y-auto" aria-live="polite">
-        {!outputHistory.length && <p className="text-[12px] text-ink-4">{t('console.empty')}</p>}
+        {!outputHistory.length && <p className="text-[13px] text-ink-4">{t('console.empty')}</p>}
         <div className="sf-rows">
           {outputHistory.map((item, idx) => (
             <div key={idx} className="py-2 first:pt-0 last:pb-0">
-              <div className="flex items-baseline justify-between gap-3 text-[11px] text-ink-4">
+              <div className="flex items-baseline justify-between gap-3 text-[12px] text-ink-4">
                 <span className="text-ink font-semibold font-code break-all">{item.cmd}</span>
                 <span className="shrink-0 tabular-nums">{item.time}</span>
               </div>
-              <pre className="mt-1 text-ink-2 text-[11px] whitespace-pre-wrap leading-relaxed font-code">{item.result}</pre>
+              <pre className="mt-1 text-ink-2 text-[12px] whitespace-pre-wrap leading-relaxed font-code">{item.result}</pre>
             </div>
           ))}
         </div>

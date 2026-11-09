@@ -226,11 +226,11 @@ export const ResearchEvidenceView: React.FC = () => {
                     </Tag>
                   )}
                 </div>
-                <div className="text-ink-3 flex flex-wrap items-center gap-x-3 text-[12px] tabular-nums">
+                <div className="text-ink-3 flex flex-wrap items-center gap-x-3 text-[13px] tabular-nums">
                   <span>{isoDay(ds.start_time_utc)} → {isoDay(ds.end_time_utc)}</span>
                   <span>{t('evidence.datasets.rows', { n: isNum(ds.row_count) ? ds.row_count.toLocaleString('en-US') : NO_DATA })}</span>
                 </div>
-                <div className="font-code text-[12px] text-ink-3 break-all">SHA256: {ds.fingerprint}</div>
+                <div className="font-code text-[13px] text-ink-3 break-all">SHA256: {ds.fingerprint}</div>
               </div>
             ))}
           </div>
@@ -241,10 +241,10 @@ export const ResearchEvidenceView: React.FC = () => {
               <h4 className="sf-subhead">
                 {t('evidence.datasets.recordsTitle', { n: datasetGroups.length })}
               </h4>
-              <span className="text-[12px] text-ink-3">{t('evidence.datasets.recordsNote')}</span>
+              <span className="text-[13px] text-ink-3">{t('evidence.datasets.recordsNote')}</span>
             </div>
             {datasetGroups.length === 0 && (
-              <p className="text-[12px] text-ink-3">
+              <p className="text-[13px] text-ink-3">
                 {t('evidence.programme.unavailable', { detail: registries.datasets.detail ?? registries.datasets.source })}
               </p>
             )}
@@ -253,15 +253,15 @@ export const ResearchEvidenceView: React.FC = () => {
                 <li key={dataset} className="py-3 first:pt-0 text-xs space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-code font-semibold text-ink break-all">{dataset}</span>
-                    <span className="text-[12px] text-ink-3 break-all">
+                    <span className="text-[13px] text-ink-3 break-all">
                       {records[0].databases.map(db => `${db.file} (${sizeText(db.bytes)})`).join(', ') || NO_DATA}
                     </span>
                   </div>
                   {records.map(record => (
                     <div key={record.record} className="space-y-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <code className="font-code text-[12px] text-ink-3 break-all">{record.record}</code>
-                        <span className="font-code text-[12px] text-ink-3 break-all">
+                        <code className="font-code text-[13px] text-ink-3 break-all">{record.record}</code>
+                        <span className="font-code text-[13px] text-ink-3 break-all">
                           {record.error ? record.error : t('evidence.datasets.finished', { time: utcMinute(record.finished_utc) })}
                         </span>
                       </div>
@@ -270,7 +270,7 @@ export const ResearchEvidenceView: React.FC = () => {
                           {(record.steps ?? []).map(step => (
                             <span
                               key={step.step}
-                              className="font-code text-[12px] text-ink-2 break-all"
+                              className="font-code text-[13px] text-ink-2 break-all"
                               title={Object.entries(step).map(([k, v]) => `${k}: ${v}`).join('\n')}
                             >
                               {step.step}
@@ -284,7 +284,7 @@ export const ResearchEvidenceView: React.FC = () => {
                         </div>
                       )}
                       {record.summary && Object.keys(record.summary).length > 0 && (
-                        <div className="font-code text-[12px] text-ink-3 break-all">
+                        <div className="font-code text-[13px] text-ink-3 break-all">
                           {Object.entries(record.summary).map(([k, v]) => (
                             <span key={k} className="mr-3" title={`${k}: ${v}`}>{`${k} ${recordValue(v)}`}</span>
                           ))}
@@ -306,11 +306,11 @@ export const ResearchEvidenceView: React.FC = () => {
                   {t('evidence.programme.usageTitle', { n: registries.usage.items.length })}
                 </h4>
               </div>
-              <span className="text-[12px] text-ink-3">{t('evidence.programme.usageNote')}</span>
+              <span className="text-[13px] text-ink-3">{t('evidence.programme.usageNote')}</span>
             </summary>
             <div className="mt-3 space-y-3">
               {registries.usage.items.length === 0 && (
-                <p className="text-[12px] text-ink-3">
+                <p className="text-[13px] text-ink-3">
                   {t('evidence.programme.unavailable', { detail: registries.usage.detail ?? registries.usage.source })}
                 </p>
               )}
@@ -321,7 +321,7 @@ export const ResearchEvidenceView: React.FC = () => {
                       <span className="font-code font-semibold text-ink break-all">{entry.id}</span>
                       <Tag className="font-code">{entry.family}</Tag>
                     </div>
-                    <div className="flex flex-wrap gap-x-3 text-[12px] text-ink-3">
+                    <div className="flex flex-wrap gap-x-3 text-[13px] text-ink-3">
                       <span>
                         {entry.start ?? t('evidence.programme.unknownStart')} → {entry.end ?? t('evidence.programme.ongoing')}
                       </span>
@@ -333,8 +333,8 @@ export const ResearchEvidenceView: React.FC = () => {
                           : entry.symbols.join(', ')}
                       </span>
                     </div>
-                    {entry.used_by && <p className="text-[12px] text-ink-2 leading-relaxed">{entry.used_by}</p>}
-                    {entry.evidence_ref && <code className="block font-code text-[12px] text-ink-4 break-all">{entry.evidence_ref}</code>}
+                    {entry.used_by && <p className="text-[13px] text-ink-2 leading-relaxed">{entry.used_by}</p>}
+                    {entry.evidence_ref && <code className="block font-code text-[13px] text-ink-4 break-all">{entry.evidence_ref}</code>}
                   </li>
                 ))}
               </ul>
@@ -358,22 +358,22 @@ export const ResearchEvidenceView: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-ink">
                     {run.run_kind && RUN_KIND_LABEL[run.run_kind] ? t(RUN_KIND_LABEL[run.run_kind]) : (run.run_kind ?? NO_DATA)}
-                    {run.run_kind && <span className="ml-1.5 font-code font-normal text-[11px] text-ink-3">{run.run_kind}</span>}
+                    {run.run_kind && <span className="ml-1.5 font-code font-normal text-[12px] text-ink-3">{run.run_kind}</span>}
                   </span>
-                  <span className="text-[12px] text-ink-3 font-code">{utcMinute(run.timestamp_utc)}</span>
+                  <span className="text-[13px] text-ink-3 font-code">{utcMinute(run.timestamp_utc)}</span>
                 </div>
-                <div className="font-code text-[12px] text-ink-2 break-all">{run.research_unit_ref ?? NO_DATA}</div>
-                <div className="text-[12px] text-ink-3">{t('evidence.runs.producer', { who: run.producer_identity })}</div>
+                <div className="font-code text-[13px] text-ink-2 break-all">{run.research_unit_ref ?? NO_DATA}</div>
+                <div className="text-[13px] text-ink-3">{t('evidence.runs.producer', { who: run.producer_identity })}</div>
                 {linked.length > 0 && (
-                  <div className="text-[12px] text-ink-2">
+                  <div className="text-[13px] text-ink-2">
                     {net !== null
                       ? t('evidence.runs.evidence', { n: linked.length, samples, net })
                       : t('evidence.runs.evidenceNoNet', { n: linked.length, samples })}
                   </div>
                 )}
-                {!hasWindows && <p className="text-[12px] text-ink-3">{t('evidence.runs.noWindows')}</p>}
+                {!hasWindows && <p className="text-[13px] text-ink-3">{t('evidence.runs.noWindows')}</p>}
                 {hasWindows && (
-                <dl className="grid grid-cols-3 gap-x-4 text-[12px] pt-1 tabular-nums">
+                <dl className="grid grid-cols-3 gap-x-4 text-[13px] pt-1 tabular-nums">
                   <div>
                     <dt className="text-ink-3">{t('evidence.runs.train')}</dt>
                     <dd className="text-ink-2">{windowText(run.train_window)}</dd>
@@ -390,7 +390,7 @@ export const ResearchEvidenceView: React.FC = () => {
                   </div>
                 </dl>
                 )}
-                <div className="font-code text-[12px] text-ink-4 break-all" title={run.run_id}>
+                <div className="font-code text-[13px] text-ink-4 break-all" title={run.run_id}>
                   {t('evidence.runs.id', { id: run.run_id })}
                 </div>
               </div>
@@ -404,10 +404,10 @@ export const ResearchEvidenceView: React.FC = () => {
               <h4 className="sf-subhead">
                 {t('evidence.programme.testsTitle', { n: registries.tests.items.length })}
               </h4>
-              <span className="text-[12px] text-ink-3">{t('evidence.programme.testsNote')}</span>
+              <span className="text-[13px] text-ink-3">{t('evidence.programme.testsNote')}</span>
             </div>
             {registries.tests.items.length === 0 && (
-              <p className="text-[12px] text-ink-3">
+              <p className="text-[13px] text-ink-3">
                 {t('evidence.programme.unavailable', { detail: registries.tests.detail ?? registries.tests.source })}
               </p>
             )}
@@ -416,12 +416,12 @@ export const ResearchEvidenceView: React.FC = () => {
                 <li key={test.unit_id} className="py-3 first:pt-0 text-xs space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-code font-semibold text-ink break-all">{test.unit_id}</span>
-                    <span className="text-[12px] text-ink-3">{test.evaluated ?? NO_DATA}</span>
+                    <span className="text-[13px] text-ink-3">{test.evaluated ?? NO_DATA}</span>
                   </div>
-                  <p className="text-[12px] text-ink-2 leading-relaxed">{test.verdict ?? NO_DATA}</p>
+                  <p className="text-[13px] text-ink-2 leading-relaxed">{test.verdict ?? NO_DATA}</p>
                   {test.holdout && (
                     <div className="space-y-1.5 pt-1">
-                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[12px]">
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">
                         <div className="sm:col-span-2">
                           <dt className="text-ink-3">{t('evidence.programme.oosWindow')}</dt>
                           <dd className="font-code text-ink">{segmentsText(test.holdout.segments)}</dd>
@@ -456,15 +456,15 @@ export const ResearchEvidenceView: React.FC = () => {
                           ))}
                         </div>
                       )}
-                      <code className="block font-code text-[12px] text-ink-4 break-all">{test.holdout.result_ref}</code>
+                      <code className="block font-code text-[13px] text-ink-4 break-all">{test.holdout.result_ref}</code>
                     </div>
                   )}
-                  {test.evidence_ref && <code className="block font-code text-[12px] text-ink-4 break-all">{test.evidence_ref}</code>}
+                  {test.evidence_ref && <code className="block font-code text-[13px] text-ink-4 break-all">{test.evidence_ref}</code>}
                 </li>
               ))}
             </ul>
             {registries.tests.notCounted.length > 0 && (
-              <p className="text-[12px] text-ink-3">{t('evidence.programme.notCounted', { n: registries.tests.notCounted.length })}</p>
+              <p className="text-[13px] text-ink-3">{t('evidence.programme.notCounted', { n: registries.tests.notCounted.length })}</p>
             )}
           </div>
         </Panel>
@@ -510,9 +510,9 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
         }
       >
-        <div className="space-y-1.5 text-[12px] text-ink-3 leading-relaxed">
+        <div className="space-y-1.5 text-[13px] text-ink-3 leading-relaxed">
           <p>{t('evidence.claim.notWired')}</p>
-          <code className="block font-code text-[12px] text-ink-2 break-all">
+          <code className="block font-code text-[13px] text-ink-2 break-all">
             {`sf alpha claim assess --hypothesis ${selectedHypothesis || '<id>'} --help`}
           </code>
         </div>
@@ -593,7 +593,7 @@ export const ResearchEvidenceView: React.FC = () => {
           <div className="space-y-2.5 min-w-0 md:pr-6">
             <h4 className="sf-subhead">{t('evidence.credibility.chainTitle')}</h4>
             {credibilityEvidenceChain ? (
-              <dl className="sf-kv text-[12px]">
+              <dl className="sf-kv text-[13px]">
                 <dt>{t('evidence.credibility.chainStatus')}</dt>
                 <dd className="font-code">{credibilityEvidenceChain.current_status ?? NO_DATA}</dd>
                 <dt>{t('evidence.credibility.chainEvents')}</dt>
@@ -604,7 +604,7 @@ export const ResearchEvidenceView: React.FC = () => {
                 <dd>{credibilityEvidenceChain.certification_decisions?.length ?? NO_DATA}</dd>
               </dl>
             ) : (
-              <p className="text-[12px] text-ink-3 leading-relaxed">
+              <p className="text-[13px] text-ink-3 leading-relaxed">
                 {credibilityChainDetail === 'HYPOTHESIS_NOT_IN_LEDGER'
                   ? t('evidence.credibility.notInLedger', { id: credibilityFor ?? NO_DATA })
                   : t('evidence.credibility.noChain', { detail: credibilityChainDetail })}
@@ -618,19 +618,19 @@ export const ResearchEvidenceView: React.FC = () => {
               <h4 className="sf-subhead">{t('evidence.credibility.folds')}</h4>
               <Tag tone="warn">NOT_WIRED</Tag>
             </div>
-            <p className="text-[12px] text-ink-3 leading-relaxed">{t('evidence.credibility.foldsNotWired')}</p>
+            <p className="text-[13px] text-ink-3 leading-relaxed">{t('evidence.credibility.foldsNotWired')}</p>
           </div>
 
           {/* Deflated Sharpe: computed at certification from the candidate's stored out-of-sample returns */}
           <div className="space-y-2.5 min-w-0 md:pl-6">
             <div className="flex items-baseline justify-between gap-2">
               <h4 className="sf-subhead">{t('evidence.credibility.dsrTitle')}</h4>
-              <span className="font-code text-[12px] text-warn">
+              <span className="font-code text-[13px] text-warn">
                 {credibilityEvidenceChain?.deflated_sharpe ?? 'NOT_RUN'}
               </span>
             </div>
-            <p className="text-[12px] text-ink-3 leading-relaxed">{t('evidence.credibility.dsrDesc')}</p>
-            <dl className="sf-kv text-[12px]">
+            <p className="text-[13px] text-ink-3 leading-relaxed">{t('evidence.credibility.dsrDesc')}</p>
+            <dl className="sf-kv text-[13px]">
               <dt>{t('evidence.credibility.dsrGate')}</dt>
               <dd>{num(standard?.dsr_min) ?? NO_DATA}</dd>
               <dt>{t('evidence.credibility.dsrTrialsLabel')}</dt>
@@ -657,14 +657,14 @@ export const ResearchEvidenceView: React.FC = () => {
           {certificationLayers.map(layer => (
             <div key={layer.title} className="min-w-0 border-t border-line pt-3">
               <h4 className="sf-subhead mb-2.5">{layer.title}</h4>
-              <ul className="space-y-2.5 text-[12px] text-ink-2 leading-relaxed">
+              <ul className="space-y-2.5 text-[13px] text-ink-2 leading-relaxed">
                 {layer.rows.map(row => (
                   <li key={row.text} className="space-y-0.5">
                     <div>{row.text}</div>
-                    {row.note && <div className="text-[12px] text-ink-3">{row.note}</div>}
-                    {row.status && <code className="block font-code text-[12px] text-warn">{row.status}</code>}
+                    {row.note && <div className="text-[13px] text-ink-3">{row.note}</div>}
+                    {row.status && <code className="block font-code text-[13px] text-warn">{row.status}</code>}
                     {row.key && standard?.criteria.includes(row.key) && (
-                      <code className="block font-code text-[12px] text-ink-4 break-all">{row.key}</code>
+                      <code className="block font-code text-[13px] text-ink-4 break-all">{row.key}</code>
                     )}
                   </li>
                 ))}
@@ -673,7 +673,7 @@ export const ResearchEvidenceView: React.FC = () => {
           ))}
         </div>
 
-        <div className="mt-4 space-y-1 text-[12px] text-ink-3 leading-relaxed">
+        <div className="mt-4 space-y-1 text-[13px] text-ink-3 leading-relaxed">
           <p className="font-code text-ink-4 break-all">
             {standard ? `${t('evidence.gate.source')} ${costModel?.source}` : t('evidence.gate.unavailable')}
           </p>

@@ -208,14 +208,14 @@ export const AIModelRegistryView: React.FC = () => {
                 {baselineReport ? t('models.baseline.verified') : baselineError ? t('models.baseline.notWired') : t('models.baseline.notRun')}
               </Tag>
             </div>
-            <p className="text-[12px] text-ink-3">
+            <p className="text-[13px] text-ink-3">
               {t('models.baseline.desc')}
             </p>
             {baselineError && !baselineReport && (
-              <div className="pt-1 text-[12px] text-warn font-code [overflow-wrap:anywhere]">{baselineError}</div>
+              <div className="pt-1 text-[13px] text-warn font-code [overflow-wrap:anywhere]">{baselineError}</div>
             )}
             {baselineReport && (
-              <div className="pt-1 text-[12px] text-up flex items-center gap-1">
+              <div className="pt-1 text-[13px] text-up flex items-center gap-1">
                 <Check className="w-3.5 h-3.5" aria-hidden="true" /> {baselineReport.evidence_summary} ({baselineReport.verified_at_utc.split('T')[1].split('.')[0]} UTC)
               </div>
             )}
@@ -288,7 +288,7 @@ export const AIModelRegistryView: React.FC = () => {
                     <td>
                       <Tag tone={passed ? 'up' : 'down'}>{b.adr0514_verdict}</Tag>
                     </td>
-                    <td className="font-code text-[12px] text-ink-3">
+                    <td className="font-code text-[13px] text-ink-3">
                       <code>{b.onnx_artifact_sha256.substring(0, 10)}…</code>
                     </td>
                   </tr>
@@ -298,7 +298,7 @@ export const AIModelRegistryView: React.FC = () => {
           </table>
         </div>
 
-        <p className="mt-4 text-[12px] text-ink-3 [overflow-wrap:anywhere]">
+        <p className="mt-4 text-[13px] text-ink-3 [overflow-wrap:anywhere]">
           {t('models.bench.gate1')}<code className="font-code">docs/research/timeseries_benchmark_report.md</code>
         </p>
       </Panel>
@@ -331,11 +331,11 @@ export const AIModelRegistryView: React.FC = () => {
                       <span className="font-semibold text-ink">{m.name}</span>
                       <Tag tone={modelStatusTone(m.status)}>{m.status.replace('_', ' ')}</Tag>
                     </div>
-                    <div className="text-[12px] text-ink-3 mt-1 break-all">
+                    <div className="text-[13px] text-ink-3 mt-1 break-all">
                       <span className="font-code">{m.model_id}</span> v{m.version}
                     </div>
-                    <p className="text-[12px] text-ink-3 mt-1">{m.description}</p>
-                    <p className="text-[12px] text-ink-4 mt-1 [overflow-wrap:anywhere]">
+                    <p className="text-[13px] text-ink-3 mt-1">{m.description}</p>
+                    <p className="text-[13px] text-ink-4 mt-1 [overflow-wrap:anywhere]">
                       {t('models.catalog.features', { list: m.features_used.join(', ') })}
                     </p>
                   </td>
@@ -449,7 +449,7 @@ export const AIModelRegistryView: React.FC = () => {
                 </table>
               </div>
 
-              <ul className="space-y-1 text-[12px] text-ink-3 list-disc pl-4">
+              <ul className="space-y-1 text-[13px] text-ink-3 list-disc pl-4">
                 {comparisonResult.notes.map((note: string, idx: number) => (
                   <li key={idx}>{note}</li>
                 ))}
@@ -480,7 +480,7 @@ export const AIModelRegistryView: React.FC = () => {
                   <dd className="break-all">{exp.dataset_manifest_ref}</dd>
                 </dl>
 
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px]">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px]">
                   <span className="text-ink-3">
                     {t('models.exp.oosWindow', { from: exp.oos_window.start_utc.split('T')[0], to: exp.oos_window.end_utc.split('T')[0] })}
                   </span>
@@ -489,7 +489,7 @@ export const AIModelRegistryView: React.FC = () => {
                   </span>
                 </div>
 
-                <p className="text-[12px] text-ink-3">
+                <p className="text-[13px] text-ink-3">
                   "{exp.notes}"
                 </p>
               </div>
@@ -509,7 +509,7 @@ export const AIModelRegistryView: React.FC = () => {
           <section className="py-5 border-b border-line md:pr-6">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h4 className="sf-subhead">{t('models.lc.decayTitle')}</h4>
-              <span className="text-[12px] text-ink-3">{t('models.lc.threshold', { value: isNum(lifecycleDecay[0]?.halt_threshold) ? String(lifecycleDecay[0].halt_threshold) : NO_DATA })}</span>
+              <span className="text-[13px] text-ink-3">{t('models.lc.threshold', { value: isNum(lifecycleDecay[0]?.halt_threshold) ? String(lifecycleDecay[0].halt_threshold) : NO_DATA })}</span>
             </div>
 
             <div className="sf-rows mt-3">
@@ -523,7 +523,7 @@ export const AIModelRegistryView: React.FC = () => {
                     </Tag>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-[12px] text-ink-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-[13px] text-ink-3">
                     <div>{t('models.lc.baseline')}<span className="text-ink tabular-nums">{formatBps(d.baseline_net_edge_bps)}</span></div>
                     <div>{t('models.lc.realized')}<span className={!isNum(d.current_realized_edge_bps) ? 'text-ink-3 font-semibold tabular-nums' : 'text-ink font-semibold tabular-nums'}>{formatBps(d.current_realized_edge_bps)}</span></div>
                     <div>{t('models.lc.breaches')}<span className="text-warn font-semibold tabular-nums">{d.consecutive_sub_threshold_observations ?? NO_DATA}/{d.max_tolerated_sub_threshold ?? NO_DATA}</span></div>
@@ -544,7 +544,7 @@ export const AIModelRegistryView: React.FC = () => {
           <section className="py-5 border-b border-line md:pl-6 md:border-l">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h4 className="sf-subhead">{t('models.lc.driftTitle')}</h4>
-              <span className="text-[12px] text-ink-3">{t('models.lc.psiAlert')}</span>
+              <span className="text-[13px] text-ink-3">{t('models.lc.psiAlert')}</span>
             </div>
 
             <div className="sf-rows mt-3">
@@ -558,7 +558,7 @@ export const AIModelRegistryView: React.FC = () => {
                     </Tag>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-[12px] text-ink-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-[13px] text-ink-3">
                     <div>{t('models.lc.ks')}<span className="text-ink tabular-nums">{dr.ks_statistic}</span></div>
                     <div>{t('models.lc.psi')}<span className="text-ink font-semibold tabular-nums">{dr.psi_index}</span></div>
                     <div>{t('models.lc.baselineMean')}<span className="text-ink-2 tabular-nums">{dr.baseline_mean}</span></div>
@@ -572,19 +572,19 @@ export const AIModelRegistryView: React.FC = () => {
           <section className="py-5 border-b border-line max-md:last:border-b-0 md:pr-6 md:[&:nth-last-child(-n+2)]:border-b-0">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h4 className="sf-subhead">{t('models.lc.kbTitle')}</h4>
-              <span className="text-[12px] text-ink-3">{t('models.lc.lessons', { n: lifecycleKnowledge.length })}</span>
+              <span className="text-[13px] text-ink-3">{t('models.lc.lessons', { n: lifecycleKnowledge.length })}</span>
             </div>
 
             <div className="sf-rows mt-3 max-h-64 overflow-y-auto">
               {!lifecycleKnowledge.length && <div className="sf-empty">{t('lifecycle.empty.kb')}</div>}
               {lifecycleKnowledge.map(k => (
                 <div key={k.failure_id} className="space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
                     <span className="font-semibold text-ink">{k.factor_name}</span>
                     <span className="text-down font-semibold">{k.failure_category}</span>
                   </div>
-                  <p className="text-[12px] text-ink-3">{k.rejection_root_cause}</p>
-                  <p className="text-[12px] text-ink-2 pt-1">
+                  <p className="text-[13px] text-ink-3">{k.rejection_root_cause}</p>
+                  <p className="text-[13px] text-ink-2 pt-1">
                     {t('models.lc.rule', { rule: k.lessons_learned })}
                   </p>
                 </div>
@@ -596,25 +596,25 @@ export const AIModelRegistryView: React.FC = () => {
           <section className="py-5 md:pl-6 md:border-l md:[&:nth-last-child(-n+2)]:border-b-0">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <h4 className="sf-subhead">{t('models.lc.propTitle')}</h4>
-              <span className="text-[12px] text-ink-3">{t('models.lc.governed')}</span>
+              <span className="text-[13px] text-ink-3">{t('models.lc.governed')}</span>
             </div>
 
             <div className="sf-rows mt-3 max-h-64 overflow-y-auto">
               {!lifecycleRecs.length && <div className="sf-empty">{t('lifecycle.empty.recs')}</div>}
               {lifecycleRecs.map(rec => (
                 <div key={rec.recommendation_id} className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
                     <span className="font-semibold text-ink break-all">{rec.recommendation_id}</span>
                     <Tag tone={rec.approval_status === 'APPROVED' ? 'up' : 'warn'}>
                       {rec.approval_status}
                     </Tag>
                   </div>
 
-                  <p className="text-[12px] text-ink-2">{rec.proposed_variation}</p>
-                  <p className="text-[12px] text-ink-3">{t('models.lc.impact', { impact: rec.expected_improvement })}</p>
+                  <p className="text-[13px] text-ink-2">{rec.proposed_variation}</p>
+                  <p className="text-[13px] text-ink-3">{t('models.lc.impact', { impact: rec.expected_improvement })}</p>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[12px] text-ink-4">
+                    <span className="text-[13px] text-ink-4">
                       {rec.approved_by ? t('models.lc.approvedBy', { by: rec.approved_by }) : t('models.lc.pending')}
                     </span>
                     {rec.approval_status !== 'APPROVED' && (

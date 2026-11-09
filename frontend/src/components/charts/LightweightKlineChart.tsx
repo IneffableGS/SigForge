@@ -90,8 +90,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
       layout: {
         background: { type: ColorType.Solid, color: CHART.background },
         textColor: CHART.text,
-        fontFamily: 'Inter, "Microsoft YaHei UI", system-ui, sans-serif',
-        fontSize: 11,
+        fontFamily: CHART.font,
+        fontSize: 12,
         panes: { separatorColor: CHART.separator, separatorHoverColor: CHART.separatorHover },
       },
       grid: {

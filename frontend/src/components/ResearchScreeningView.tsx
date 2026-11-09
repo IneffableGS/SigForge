@@ -198,14 +198,14 @@ export const ResearchScreeningView: React.FC = () => {
           />
           <ReadoutItem
             label={t('screening.weeklyCard.title')}
-            value={<span className="text-[13px] font-normal leading-snug">{weeklyOutcomeText(data.weekly_discovery)}</span>}
+            value={<span className="text-[14px] font-normal leading-snug">{weeklyOutcomeText(data.weekly_discovery)}</span>}
             note={t('screening.weeklyCard.note')}
           />
         </Readout>
       </section>
 
       <Panel title={t('screening.indexMembers')}>
-        <ol className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[13px] tabular-nums">
+        <ol className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] tabular-nums">
           {data.index.members.map((s, i) => (
             <li key={s} className={i < data.index.core.length ? 'font-semibold text-ink' : 'text-ink-3'}>
               {i + 1}. {s}
@@ -217,7 +217,7 @@ export const ResearchScreeningView: React.FC = () => {
 
       {showResearchMembers && data.research_universe.status === 'OK' && (
         <Panel title={t('screening.researchPool.membersTitle', { month: data.research_universe.month, core: data.research_universe.core?.length ?? 0 })}>
-          <ol className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[13px] tabular-nums">
+          <ol className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[14px] tabular-nums">
             {(data.research_universe.members ?? []).map((s, i) => (
               <li key={s} className={i < (data.research_universe.core?.length ?? 0) ? 'font-semibold text-ink' : 'text-ink-3'}>
                 {i + 1}. {s}
@@ -248,7 +248,7 @@ export const ResearchScreeningView: React.FC = () => {
                   <tr>
                     <td>
                       <span className="text-ink">{c.candidate_id}</span>
-                      <div className="text-[12px] text-ink-4">{t('screening.candidates.meta', { factor: c.factor ?? '--', panel: c.panel ?? '--', first: c.first_batch ?? '--', screens: c.screens })}</div>
+                      <div className="text-[13px] text-ink-4">{t('screening.candidates.meta', { factor: c.factor ?? '--', panel: c.panel ?? '--', first: c.first_batch ?? '--', screens: c.screens })}</div>
                     </td>
                     <td>
                       <Tag tone={LEVEL_TAG[candidateTone(c.status)]}>{candidateStatusLabel(c.status)}</Tag>
@@ -301,7 +301,7 @@ export const ResearchScreeningView: React.FC = () => {
           </table>
         </div>
         {!!(data.preregistrations ?? []).length && (
-          <div className="break-words pt-3 text-[12px] text-ink-3">
+          <div className="break-words pt-3 text-[13px] text-ink-3">
             {t('screening.candidates.preregistered', {
               list: (data.preregistrations ?? [])
                 .map((u) => t('screening.candidates.preregisteredItem', { unit: u.unit_id, start: u.forward_start?.slice(0, 10) ?? '--', by: u.approved_by ?? '--' }))

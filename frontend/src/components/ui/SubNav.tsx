@@ -33,7 +33,7 @@ export function SubNav<T extends string>({
             type="button"
             aria-current={isActive ? 'page' : undefined}
             onClick={() => onSelect(item.id)}
-            className={`relative flex items-center gap-1.5 min-h-10 px-3 text-[13px] whitespace-nowrap transition-colors ${
+            className={`relative flex items-center gap-1.5 min-h-10 px-3 text-[14px] whitespace-nowrap transition-colors ${
               isActive ? 'text-ink font-semibold' : 'text-ink-3 font-medium hover:text-ink'
             }`}
           >

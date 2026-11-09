@@ -92,7 +92,7 @@ export const RegimeBoardPanel: React.FC = () => {
             <div className="font-medium">{t('regime.unavailable')}</div>
             <div className="max-w-[72ch] text-ink-3">
               <span>{t('regime.reasonLabel')}</span>
-              <span className="font-code text-[11px] [overflow-wrap:anywhere]">{error ?? board?.reason ?? '--'}</span>
+              <span className="font-code text-[12px] [overflow-wrap:anywhere]">{error ?? board?.reason ?? '--'}</span>
             </div>
           </div>
         </div>

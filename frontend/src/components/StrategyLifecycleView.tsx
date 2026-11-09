@@ -287,13 +287,13 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedd
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                       <span className="font-medium text-ink">{trk.strategy_identity ?? trk.tracker_id}</span>
-                      <span className="font-code text-[11px] text-ink-4 break-all">({trk.hypothesis_id ?? NO_DATA})</span>
+                      <span className="font-code text-[12px] text-ink-4 break-all">({trk.hypothesis_id ?? NO_DATA})</span>
                       <Tag>{trk.symbol}</Tag>
                     </div>
                     <Tag tone={decayTone(trk.decay_status)}>{trk.decay_status}</Tag>
                   </div>
 
-                  <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2 mt-3 text-[12px]">
+                  <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2 mt-3 text-[13px]">
                     <div>
                       <dt className="text-ink-3">{t('lifecycle.decay.baseline')}</dt>
                       <dd className="font-medium text-ink tabular-nums">{formatBps(trk.baseline_net_edge_bps)}</dd>
@@ -326,7 +326,7 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedd
           <form onSubmit={handleRecordObservation} className="sf-well space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h4 className="sf-subhead flex items-center gap-2">{t('lifecycle.decay.simTitle')}<SimBadge /></h4>
-              <span className="text-[12px] text-ink-3">{t('lifecycle.decay.simBadge')}</span>
+              <span className="text-[13px] text-ink-3">{t('lifecycle.decay.simBadge')}</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -382,12 +382,12 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedd
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
                         <span className="font-medium text-ink">{m.feature_name}</span>
-                        <span className="text-[12px] text-ink-3 ml-2">[{m.symbol}]</span>
+                        <span className="text-[13px] text-ink-3 ml-2">[{m.symbol}]</span>
                       </div>
                       <Tag tone={driftTone(m.drift_status)}>{m.drift_status}</Tag>
                     </div>
 
-                    <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 mt-3 text-[12px]">
+                    <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 mt-3 text-[13px]">
                       <div>
                         <dt className="text-ink-3">{t('lifecycle.drift.ks')}</dt>
                         <dd className="font-medium text-ink tabular-nums">{m.ks_statistic}</dd>
@@ -427,11 +427,11 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedd
           ) : (
             <ul className="sf-rows max-h-72 overflow-y-auto pr-1">
               {knowledgeBase.map(k => (
-                <li key={k.failure_id} className="py-4 first:pt-0 space-y-2 text-[12px]">
+                <li key={k.failure_id} className="py-4 first:pt-0 space-y-2 text-[13px]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="font-medium text-ink text-[13px]">{k.factor_name}</span>
-                      <span className="font-code text-[11px] text-ink-4 ml-2 break-all">({k.failure_id})</span>
+                      <span className="font-medium text-ink text-[14px]">{k.factor_name}</span>
+                      <span className="font-code text-[12px] text-ink-4 ml-2 break-all">({k.failure_id})</span>
                     </div>
                     <Tag tone="down">{k.failure_category}</Tag>
                   </div>
@@ -443,7 +443,7 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedd
 
                   <div className="text-ink-2 break-words">
                     <span className="text-ink-3 font-medium">{t('lifecycle.kb.forbidden')}</span>
-                    <span className="font-code text-[11px]">{JSON.stringify(k.forbidden_parameter_space)}</span>
+                    <span className="font-code text-[12px]">{JSON.stringify(k.forbidden_parameter_space)}</span>
                   </div>
 
                   <div className="text-ink-3 italic">{t('lifecycle.kb.lesson', { lesson: k.lessons_learned })}</div>
@@ -509,10 +509,10 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedd
                 const isApproved = rec.approval_status === 'APPROVED';
 
                 return (
-                  <li key={rec.recommendation_id} className="py-4 first:pt-0 space-y-3 text-[12px]">
+                  <li key={rec.recommendation_id} className="py-4 first:pt-0 space-y-3 text-[13px]">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0">
-                        <span className="font-code text-[13px] font-medium text-sim break-all">{rec.recommendation_id}</span>
+                        <span className="font-code text-[14px] font-medium text-sim break-all">{rec.recommendation_id}</span>
                         <span className="text-ink-3 ml-2">
                           {t('lifecycle.recs.parent', { id: rec.parent_hypothesis_id })}
                         </span>

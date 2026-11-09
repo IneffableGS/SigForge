@@ -196,7 +196,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
           <span className="flex items-center gap-1">
             <PenTool className="w-3 h-3 text-ink-4" aria-hidden="true" /> {t('tradingView.drawingTools')}
           </span>
@@ -248,7 +248,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
       </div>
 
       {/* Bottom Hint */}
-      <div className="px-6 py-2 border-t border-line flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px] text-ink-4">
+      <div className="px-6 py-2 border-t border-line flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] text-ink-4">
         <span>{t('tradingView.source')}</span>
         <span>{t('tradingView.hint')}</span>
       </div>

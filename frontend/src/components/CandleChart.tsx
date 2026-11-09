@@ -309,7 +309,7 @@ export const CandleChart: React.FC = () => {
               <>
                 {formatUsdt(currentSnapshot?.lastPrice, decimals)}
                 <span
-                  className={`ml-2 text-[13px] font-semibold ${
+                  className={`ml-2 text-[14px] font-semibold ${
                     !currentSnapshot || !isNum(currentSnapshot.change24hPct)
                       ? 'text-ink-4'
                       : currentSnapshot.change24hPct >= 0
@@ -462,14 +462,14 @@ export const CandleChart: React.FC = () => {
           <Activity className={`w-5 h-5 ${klineError ? 'text-warn' : 'text-ink-4'}`} aria-hidden="true" />
           {klineError ? (
             <>
-              <span className="text-[13px] font-semibold text-warn">{t('chart.noCandles', { symbol: chartSymbol, tf: selectedTimeframe })}</span>
+              <span className="text-[14px] font-semibold text-warn">{t('chart.noCandles', { symbol: chartSymbol, tf: selectedTimeframe })}</span>
               <span>{t('chart.pickAnother')}</span>
-              <span className="mt-1 max-w-[72ch] font-code text-[11px] text-ink-4 break-all">{klineError}</span>
+              <span className="mt-1 max-w-[72ch] font-code text-[12px] text-ink-4 break-all">{klineError}</span>
             </>
           ) : (
             <>
               <span>{t('chart.loading', { symbol: chartSymbol, tf: selectedTimeframe })}</span>
-              <span className="text-[12px] text-ink-4">{t('chart.noChartYet')}</span>
+              <span className="text-[13px] text-ink-4">{t('chart.noChartYet')}</span>
             </>
           )}
         </div>
@@ -519,7 +519,7 @@ export const CandleChart: React.FC = () => {
 
         {/* Interactive Mouse Zoom & Pan Controls (quant engine; lightweight-charts has its own) */}
         {chartEngine === 'quant' && (
-        <div className="flex items-center gap-2 text-[12px]">
+        <div className="flex items-center gap-2 text-[13px]">
           <span className="text-ink-4 hidden md:inline">
             {t('chart.zoom.label')}<strong className="text-ink font-semibold">{visibleKlines.length}</strong> / {klines.length}{t('chart.zoom.bars')}
             <span className="ml-1.5">{t('chart.zoom.hint')}</span>
@@ -625,8 +625,8 @@ export const CandleChart: React.FC = () => {
                   x={chartWidth - 8}
                   y={y - 4}
                   fill={CHART.label}
-                  fontSize="10"
-                  fontFamily="monospace"
+                  fontSize="11"
+                  fontFamily={CHART.font}
                   textAnchor="end"
                 >
                   {formatUsdt(price, decimals)}
@@ -708,7 +708,7 @@ export const CandleChart: React.FC = () => {
         </svg>
 
         {/* Indicator legend bottom */}
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px] px-2 text-ink-4 border-t border-line pt-1 tabular-nums">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] px-2 text-ink-4 border-t border-line pt-1 tabular-nums">
           <div className="flex flex-wrap items-center gap-x-4">
             {/* Swatches in the series' own chart colours (theme/chartPalette.ts) */}
             <span className="flex items-center gap-1.5">
@@ -732,7 +732,7 @@ export const CandleChart: React.FC = () => {
       {/* Sub-Panel Indicator Header & Switcher */}
       <div className="bg-surface border-t border-line px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-ink-4 text-[12px]">
+          <span className="text-ink-4 text-[13px]">
             {t('chart.sub.label')}
           </span>
           <div className="sf-seg">
@@ -789,7 +789,7 @@ export const CandleChart: React.FC = () => {
                   setRsiOverbought(70);
                   setRsiOversold(30);
                 }}
-                className="text-[12px] text-ink-3 hover:text-ink underline"
+                className="text-[13px] text-ink-3 hover:text-ink underline"
               >
                 {t('chart.sub.resetDefaults')}
               </button>
@@ -844,7 +844,7 @@ export const CandleChart: React.FC = () => {
                   setMacdSlow(26);
                   setMacdSignal(9);
                 }}
-                className="text-[12px] text-ink-3 hover:text-ink underline"
+                className="text-[13px] text-ink-3 hover:text-ink underline"
               >
                 {t('chart.sub.resetDefaults')}
               </button>
@@ -895,7 +895,7 @@ export const CandleChart: React.FC = () => {
             <span className="text-ink font-semibold">
               MACD ({macdFast}, {macdSlow}, {macdSignal})
             </span>
-            <div className="flex flex-wrap items-baseline gap-x-3 text-[12px]">
+            <div className="flex flex-wrap items-baseline gap-x-3 text-[13px]">
               <span>
                 {t('chart.sub.dif')}
                 <span className="inline-flex items-center gap-1 font-semibold text-ink-2">
@@ -981,7 +981,7 @@ export const CandleChart: React.FC = () => {
             <span className="text-ink font-semibold">
               {t('chart.sub.rsiPanel', { n: rsiPeriod })}
             </span>
-            <span className="text-[12px]">
+            <span className="text-[13px]">
               {t('chart.sub.current')}
               <span className="font-semibold" style={{ color: CHART.rsi }}>
                 {lastDefined(visibleRsi)?.toFixed(1) ?? '--'}
