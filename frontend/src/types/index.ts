@@ -37,6 +37,8 @@ export interface BinanceAccountInfo {
   canTrade: boolean;
   /** Why the account could not be read (e.g. credentials missing). */
   reason?: string;
+  /** Set while Binance limits this IP: the backend sends nothing before this time (ISO UTC). */
+  rateLimitedUntil?: string;
   positions: Array<{
     symbol: string;
     positionAmt: number;

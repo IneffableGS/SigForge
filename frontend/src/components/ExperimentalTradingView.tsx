@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Activity, AlertTriangle, ChevronDown, ChevronRight, RefreshCw, ShieldCheck } from 'lucide-react';
 
 import { apiFetch } from '../utils/api';
 import {
@@ -10,7 +10,10 @@ import {
   fmt,
   levelMovePct,
   outcomeTone,
+  planOrders,
   routeHealth,
+  runError,
+  runNote,
   stopDistanceUsdt,
   streamHealth,
   TONE_CLASS,
@@ -41,6 +44,83 @@ const Card: React.FC<{ title: string; children: React.ReactNode }> = ({ title, c
 
 const time = (iso: string | null | undefined) => (iso ? iso.replace('T', ' ').slice(0, 19) : '--');
 
+/** One unattended run opened up: its totals, the orders it sent and the targets it did not order. */
+const RunDetail: React.FC<{ run: UnattendedRun; orders: OrderRow[] }> = ({ run, orders }) => {
+  const { t } = useI18n();
+  const notes = (run.notes ?? []).map(runNote);
+  const err = run.error ? runError(run.error) : null;
+  return (
+    <div className="space-y-3 text-xs text-slate-300">
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-400">
+        <span>{t('experimental.runs.detail.plan')}：<span className="font-code text-slate-300">{run.plan_id ?? '--'}</span></span>
+        {run.plan_id && (
+          <span>
+            {t('experimental.runs.detail.orders', {
+              orders: run.orders ?? '--',
+              executed: run.executed ?? '--',
+              notional: fmt(run.notional_usdt ?? null),
+            })}
+          </span>
+        )}
+      </div>
+      {err && (
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 mt-px shrink-0 text-rose-400" />
+          <div className="space-y-1 min-w-0">
+            <div className="font-semibold text-rose-400">
+              {t('experimental.runs.detail.error')}
+              {err.code && <span className="ml-2 font-code text-[11px] text-slate-400">{t('experimental.runs.detail.code')} {err.code}</span>}
+            </div>
+            <div className="max-w-[90ch] text-slate-400 [overflow-wrap:anywhere]">{err.message}</div>
+          </div>
+        </div>
+      )}
+      {run.plan_id && (
+        <div>
+          <div className="text-slate-500 mb-1">{t('experimental.runs.detail.planOrders')}</div>
+          {orders.length ? (
+            <table className="w-full">
+              <thead className="text-slate-500"><tr><th className="text-left">{t('experimental.orders.col.symbol')}</th><th>{t('experimental.orders.col.side')}</th><th className="text-right">{t('experimental.orders.col.qty')}</th><th className="text-right">{t('experimental.orders.col.notional')}</th><th>{t('experimental.orders.col.purpose')}</th><th>{t('experimental.orders.col.result')}</th><th className="text-right">{t('experimental.orders.col.avgPrice')}</th></tr></thead>
+              <tbody>
+                {orders.map((o) => (
+                  <tr key={o.client_order_id} className="border-t border-slate-800" title={o.detail ?? ''}>
+                    <td>{o.symbol}</td>
+                    <td className={`text-center ${o.side === 'BUY' ? 'text-emerald-400' : 'text-rose-400'}`}>{o.side}</td>
+                    <td className="text-right">{o.quantity}</td>
+                    <td className="text-right">{fmt(o.notional_usdt)}</td>
+                    <td className="text-center">{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}</td>
+                    <td className="text-center"><Badge level={outcomeTone(o.outcome)}>{o.outcome}</Badge></td>
+                    <td className="text-right">{o.avg_price ?? '--'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="text-slate-500">{t('experimental.runs.detail.noPlanOrders')}</div>
+          )}
+        </div>
+      )}
+      {run.plan_id && (
+        <div>
+          <div className="text-slate-500 mb-1">{t('experimental.runs.detail.skipped', { n: notes.length })}</div>
+          {notes.length ? (
+            <ul className="space-y-0.5">
+              {notes.map((n, i) => (
+                <li key={i} className="flex gap-3">
+                  <span className="w-28 shrink-0 text-slate-400">{n.symbol ?? '--'}</span>
+                  <span className="text-slate-400">{n.text}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="text-slate-500">{t('experimental.runs.detail.noSkipped')}</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const ExperimentalTradingView: React.FC = () => {
   const { t } = useI18n();
   const resultLabel = (r: string) => (RESULT_CODES.includes(r) ? t(`experimental.result.${r}` as MessageKey) : r);
@@ -53,6 +133,7 @@ export const ExperimentalTradingView: React.FC = () => {
   const [view, setView] = useState<StrategiesView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<number>(Date.now());
+  const [openRuns, setOpenRuns] = useState<Record<string, boolean>>({});
 
   const load = useCallback(() => {
     const json = (res: Response) => {
@@ -275,19 +356,47 @@ export const ExperimentalTradingView: React.FC = () => {
 
       <Card title={t('experimental.runs.title')}>
         <table className="w-full text-xs text-slate-300">
-          <thead className="text-slate-500"><tr><th className="text-left">{t('experimental.runs.col.time')}</th><th>{t('experimental.runs.col.result')}</th><th className="text-right">{t('experimental.runs.col.executed')}</th><th className="text-left pl-3">{t('experimental.runs.col.plan')}</th></tr></thead>
+          <thead className="text-slate-500"><tr><th className="w-6" /><th className="text-left">{t('experimental.runs.col.time')}</th><th>{t('experimental.runs.col.result')}</th><th className="text-right">{t('experimental.runs.col.orders')}</th><th className="text-right">{t('experimental.runs.col.executed')}</th><th className="text-right">{t('experimental.runs.col.notional')}</th><th className="text-left pl-3">{t('experimental.runs.col.plan')}</th></tr></thead>
           <tbody>
-            {runs.map((r) => (
-              <tr key={`${r.at}-${r.plan_id ?? ''}`} className="border-t border-slate-800">
-                <td>{time(r.at)}</td>
-                <td className="text-center">
-                  <Badge level={r.result === 'OK' ? 'ok' : r.result === 'STOPPED' ? 'warn' : 'bad'}>{resultLabel(r.result)}</Badge>
-                </td>
-                <td className="text-right">{r.executed ?? '--'}</td>
-                <td className="pl-3 truncate max-w-md">{r.error ?? r.plan_id ?? '--'}</td>
-              </tr>
-            ))}
-            {!runs.length && <tr><td colSpan={4} className="text-slate-500 py-2">{t('experimental.runs.empty')}</td></tr>}
+            {runs.map((r, i) => {
+              const key = `${r.at}-${r.plan_id ?? ''}`;
+              const isOpen = openRuns[key] ?? i === 0; // the newest run is open until it is collapsed
+              const toggle = () => setOpenRuns((prev) => ({ ...prev, [key]: !isOpen }));
+              return (
+                <React.Fragment key={key}>
+                  <tr className="border-t border-slate-800 cursor-pointer hover:bg-slate-900/40" onClick={toggle}>
+                    <td>
+                      <button
+                        type="button"
+                        aria-expanded={isOpen}
+                        aria-label={isOpen ? t('experimental.runs.collapse') : t('experimental.runs.expand')}
+                        onClick={(e) => { e.stopPropagation(); toggle(); }}
+                        className="p-0.5 rounded text-slate-500 hover:text-slate-200"
+                      >
+                        {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      </button>
+                    </td>
+                    <td>{time(r.at)}</td>
+                    <td className="text-center">
+                      <Badge level={r.result === 'OK' ? 'ok' : r.result === 'STOPPED' ? 'warn' : 'bad'}>{resultLabel(r.result)}</Badge>
+                    </td>
+                    <td className="text-right">{r.orders ?? '--'}</td>
+                    <td className="text-right">{r.executed ?? '--'}</td>
+                    <td className="text-right">{fmt(r.notional_usdt ?? null)}</td>
+                    <td className="pl-3 truncate max-w-md">{r.error ? runError(r.error).code ?? r.error : r.plan_id ?? '--'}</td>
+                  </tr>
+                  {isOpen && (
+                    <tr className="bg-inset">
+                      <td />
+                      <td colSpan={6} className="py-3 pr-2">
+                        <RunDetail run={r} orders={planOrders(orders, r.plan_id)} />
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+            {!runs.length && <tr><td colSpan={7} className="text-slate-500 py-2">{t('experimental.runs.empty')}</td></tr>}
           </tbody>
         </table>
       </Card>

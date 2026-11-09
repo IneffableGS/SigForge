@@ -163,6 +163,26 @@ def not_configured_account() -> dict[str, Any]:
     )
 
 
+def rate_limited_account(credentials: BinanceCredentials | None, until_s: float, reason: str | None) -> dict[str, Any]:
+    """The account view while Binance limits this IP: nothing was requested (it would extend the ban)."""
+    from datetime import datetime, timezone
+
+    until = datetime.fromtimestamp(until_s, timezone.utc)
+    payload = _unauthenticated(
+        credentials=credentials,
+        connected=True,
+        reason="RATE_LIMIT:local_hold",
+        code=-1003,
+        message=f"Binance limited this IP until {until.isoformat(timespec='seconds')}; not requested meanwhile. {reason or ''}".strip(),
+        diagnostic_help=(
+            f"币安对本机出口 IP 限频或封禁，至 {until.astimezone().strftime('%H:%M:%S')}（本地时间）解除；"
+            "期间后端不再请求币安，以免封禁被延长。"
+        ),
+    )
+    payload["rateLimitedUntil"] = until.isoformat(timespec="seconds")
+    return payload
+
+
 def _failure(
     exc: Exception, credentials: BinanceCredentials, transport: RecordingTransport
 ) -> dict[str, Any]:

@@ -35,9 +35,50 @@ export interface UnattendedRun {
   plan_id?: string | null;
   executed?: number;
   orders?: number;
+  /** One-sided notional of the plan's orders (USDT). */
+  notional_usdt?: number;
   result: 'OK' | 'FAILED' | 'STOPPED' | string;
   error?: string;
   notes?: string[];
+}
+
+/** The orders a rebalance plan sent: client order ids are `<prefix>-<plan id>-<i>` (the trader's ledger). */
+export function planOrders<T extends { client_order_id: string }>(orders: T[], planId: string | null | undefined): T[] {
+  if (!planId) return [];
+  const suffix = new RegExp(`-${planId.replace(/[^0-9A-Za-z]/g, '')}-\\d+$`);
+  return orders.filter((o) => suffix.test(o.client_order_id ?? '')).reverse();
+}
+
+export interface RunNote {
+  symbol: string | null;
+  text: string;
+}
+
+/**
+ * A plan note (`SYMBOL: reason`, written by the trader in English) in the UI language. Unknown
+ * reasons are shown as written.
+ */
+export function runNote(note: string): RunNote {
+  const m = /^([A-Z0-9]+):\s*(.*)$/.exec(note);
+  const symbol = m ? m[1] : null;
+  const reason = m ? m[2] : note;
+  let r: RegExpExecArray | null;
+  if ((r = /^([\d.]+) USDT below the ([\d.]+) USDT minimum order, skipped$/.exec(reason))) {
+    return { symbol, text: translate('experimental.runs.note.belowMinimum', { amount: r[1], min: r[2] }) };
+  }
+  if ((r = /^([+-]?[\d.]+) rounds below the venue step, skipped$/.exec(reason))) {
+    return { symbol, text: translate('experimental.runs.note.belowStep', { qty: r[1] }) };
+  }
+  if ((r = /^venue status (\w+), no new risk$/.exec(reason))) {
+    return { symbol, text: translate('experimental.runs.note.venueStatus', { status: r[1] }) };
+  }
+  return { symbol, text: reason };
+}
+
+/** `ExperimentalLiveError: BOOK_EMPTY: no book targets` -> code and message (code null when there is none). */
+export function runError(error: string): { code: string | null; message: string } {
+  const m = /^(?:\w+Error:\s*)?([A-Z][A-Z0-9_]+):\s*(.*)$/s.exec(error);
+  return m ? { code: m[1], message: m[2] } : { code: null, message: error };
 }
 
 export interface StreamStatus {

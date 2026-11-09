@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,8 @@ from starlette.concurrency import run_in_threadpool
 
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.application.execution_admin import KillConfirmError, KillSwitch
+from sigforge.api.binance_rate_guard import GUARD as RATE_GUARD
+from sigforge.api.binance_rate_guard import TtlCache
 
 
 FAPI_BASE = "https://fapi.binance.com"
@@ -80,11 +83,29 @@ _FUNDING_INFO_CACHE: dict[str, Any] = {"payload": None, "at": 0.0}
 _FUNDING_INFO_TTL_SEC = 300.0
 
 
+# Public endpoints every open tab polls every few seconds: one upstream request per TTL for all
+# tabs (sigforge.api.binance_rate_guard; the 2026-11-09 IP ban). Weights: 24hr ticker 40,
+# premiumIndex 10, klines 1-10.
+_FAPI_TTL_SEC = {"/fapi/v1/ticker/24hr": 5.0, "/fapi/v1/premiumIndex": 5.0, "/fapi/v1/klines": 5.0}
+_FAPI_CACHE = TtlCache()
+
+
 async def _fapi_get(path: str, params: dict | None = None) -> Any:
+    ttl = _FAPI_TTL_SEC.get(path)
+    if ttl is None:
+        return await _fapi_fetch(path, params)
+    key = (path, tuple(sorted((params or {}).items())))
+    return await _FAPI_CACHE.get(key, ttl, lambda: _fapi_fetch(path, params))
+
+
+async def _fapi_fetch(path: str, params: dict | None = None) -> Any:
+    """One public fapi GET; refused without a request while Binance limits this IP."""
     from sigforge.layer1_data.http_client import market_data_http_client
 
+    RATE_GUARD.check()
     async with market_data_http_client(timeout=15.0) as client:
         resp = await client.get(f"{FAPI_BASE}{path}", params=params)
+        RATE_GUARD.note(resp.status_code, resp.text, resp.headers.get("Retry-After"))
         resp.raise_for_status()
         return resp.json()
 
@@ -228,11 +249,32 @@ async def bridge_binance_account() -> dict[str, Any]:
     Only FuturesReadOnlyAccountClient GET endpoints are used; missing
     credentials or any failure -> ``authenticated: false`` + ``reason``.
     """
-    from sigforge.api.binance_account_readonly import read_account
+    from sigforge.api.binance_account_readonly import rate_limited_account, read_account
 
     credentials = _resolve_account_credentials()
-    account = await run_in_threadpool(read_account, credentials, client_factory=_account_client)
-    return {"account": account}
+    if credentials is not None and RATE_GUARD.blocked():
+        return {"account": rate_limited_account(credentials, RATE_GUARD.blocked_until, RATE_GUARD.reason)}
+
+    async def fetch() -> dict[str, Any]:
+        account = await run_in_threadpool(read_account, credentials, client_factory=_account_client)
+        _note_account_limit(account)
+        return account
+
+    # every tab polls every 4 s and one read weighs ~40: one read per TTL for all of them
+    key = getattr(credentials, "fingerprint", None)
+    return {"account": await _ACCOUNT_CACHE.get(key, _ACCOUNT_TTL_SEC, fetch)}
+
+
+_ACCOUNT_TTL_SEC = 10.0
+_ACCOUNT_CACHE = TtlCache()
+_HTTP_STATUS_RE = re.compile(r"http_(\d{3})")
+
+
+def _note_account_limit(account: dict[str, Any]) -> None:
+    """A signed read Binance answered with 418/429 holds every bridge request (the same IP)."""
+    match = _HTTP_STATUS_RE.search(str(account.get("reason") or ""))
+    if match:
+        RATE_GUARD.note(int(match.group(1)), str((account.get("authError") or {}).get("message") or ""))
 
 
 def _resolve_account_credentials() -> Any:
@@ -437,11 +479,21 @@ async def bridge_binance_test_connection(detectIp: bool = True) -> dict[str, Any
         ping, latency, ping_detail = False, None, str(exc)
     detected_ip = await _detect_outbound_ip() if detectIp else None
     credentials = _resolve_account_credentials()
-    futures_status, rejected_ip = await run_in_threadpool(
-        probe_futures_account, credentials, client_factory=_account_client
-    )
+    if credentials is not None and RATE_GUARD.blocked():  # a probe now would only extend the ban
+        futures_status, rejected_ip = {"ok": False, "code": -1003, "message": str(ping_detail or RATE_GUARD.reason),
+                                       "kind": "RATE_LIMIT", "probed": False}, None
+    else:
+        futures_status, rejected_ip = await run_in_threadpool(
+            probe_futures_account, credentials, client_factory=_account_client
+        )
+        if futures_status.get("kind") == "RATE_LIMIT" or futures_status.get("code") in (418, 429, -1003):
+            RATE_GUARD.note(418 if "banned" in str(futures_status.get("message")) else 429,
+                            str(futures_status.get("message") or ""))
     if credentials is None:
         diagnosis = "未配置 API Key 与 Secret"
+    elif RATE_GUARD.blocked():
+        until = datetime.fromtimestamp(RATE_GUARD.blocked_until).strftime("%H:%M:%S")
+        diagnosis = f"币安对本机出口 IP 限频或封禁，至 {until}（本地时间）解除；期间后端不再请求币安。"
     elif futures_status.get("ok"):
         diagnosis = "币安合约只读连接正常（签名账户查询成功）。"
     elif futures_status.get("code") == -2015:

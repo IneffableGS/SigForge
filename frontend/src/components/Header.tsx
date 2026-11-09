@@ -181,6 +181,12 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                   : binanceAccount?.connected
                   ? binanceAccount.authError?.code === -2015
                     ? t('header.binanceNeedWhitelist')
+                    : binanceAccount.reason?.startsWith('RATE_LIMIT')
+                    ? binanceAccount.rateLimitedUntil
+                      ? t('header.binanceRateLimitedUntil', {
+                          time: new Date(binanceAccount.rateLimitedUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                        })
+                      : t('header.binanceRateLimited')
                     : t('header.binanceUnauthed')
                   : t('header.binanceDisconnected')}
               </span>
