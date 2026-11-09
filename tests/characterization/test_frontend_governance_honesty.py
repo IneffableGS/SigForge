@@ -99,9 +99,14 @@ def test_no_fabricated_status_text() -> None:
 
 
 def test_mainnet_empty_positions_do_not_claim_ledger_check_unauthenticated() -> None:
-    panel = (FRONTEND_SRC / "components" / "ExecutionPanel.tsx").read_text(encoding="utf-8")
-    assert "账户未认证：无法读取 Binance 持仓" in panel
-    idx = panel.index("真实账本核对")
+    # The copy lives in the message catalogue since the UI language switch (8a0f0996); the panel refers to it
+    # by key, and the ledger-check claim must still be guarded by the account being authenticated.
+    messages = _read("i18n/messages/execBook.ts")
+    assert "unauthed: '账户未认证：无法读取 Binance 持仓" in messages
+    assert re.search(r"verified: '[^']*真实账本核对", messages)
+    panel = _read("components/ExecutionPanel.tsx")
+    assert "t('execBook.pos.unauthed')" in panel
+    idx = panel.index("t('execBook.pos.verified')")
     assert "binanceAccount?.authenticated" in panel[max(0, idx - 300) : idx]
 
 
@@ -110,5 +115,6 @@ def test_kill_switch_response_body_is_interpreted() -> None:
 
 
 def test_refusal_copy_present() -> None:
-    safety = (FRONTEND_SRC / "utils" / "safety.ts").read_text(encoding="utf-8")
-    assert MAINNET_EXTERNAL_ONLY in safety
+    # The refusal copy is in the message catalogue (8a0f0996) and utils/safety.ts exports it from there.
+    assert MAINNET_EXTERNAL_ONLY in _read("i18n/messages/safety.ts")
+    assert "MAINNET_EXTERNAL_ONLY = safetyMessages.zh.mainnetExternalOnly" in _read("utils/safety.ts")
