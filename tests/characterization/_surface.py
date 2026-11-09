@@ -46,6 +46,7 @@ OFFLINE_GET_PATHS = (
     "/api/observability/metrics",
     "/api/observability/logs",
     "/api/binance/leverage-brackets",
+    "/api/execution/risk-limits",
     "/api/notifications/config",
     "/api/baseline/manifest",
     "/api/baseline/verify",

@@ -773,6 +773,49 @@ async def bridge_binance_leverage_brackets(symbol: str = "SOLUSDT") -> dict[str,
     }
 
 
+@router.get("/execution/risk-limits")
+async def bridge_execution_risk_limits(request: Request) -> dict[str, Any]:
+    """Risk limits of the live order chain, read from ``<config_dir>/sigforge_risk.yaml``.
+
+    The values are the ones the execution risk rules enforce on ``POST /trade``
+    (``RiskRuleConfig.from_mapping``, its defaults included) plus the approval timeout.
+    The paper account applies none of them (``paperAccountEnforced: false``), so the UI
+    can show what the live chain would refuse without claiming a gate ran. Read-only.
+    """
+    from sigforge.core.config.center import ConfigCenter
+    from sigforge.layer5_execution.risk.risk_rules import RiskRuleConfig
+
+    config_dir = Path(getattr(request.app.state.sf, "config_dir", "config"))
+    base: dict[str, Any] = {
+        "appliesTo": "live_order_chain",
+        "paperAccountEnforced": False,
+        "configFile": f"{config_dir.name}/sigforge_risk.yaml",
+    }
+    try:
+        raw = await run_in_threadpool(lambda: ConfigCenter(str(config_dir)).load("sigforge_risk") or {})
+        rules = RiskRuleConfig.from_mapping(raw)
+    except Exception as exc:  # noqa: BLE001 - an unreadable config is reported, never defaulted
+        return {**base, "limits": None, "error": f"{type(exc).__name__}: {exc}", "source": "sigforge_risk:error"}
+
+    def _num(value: Any) -> float | None:
+        return None if value is None else float(value)
+
+    timeout = raw.get("approval_timeout_sec")
+    return {
+        **base,
+        "limits": {
+            "maxOpenPositions": rules.max_open_positions,
+            "maxPositionPct": float(rules.max_position_pct),
+            "maxLeverage": float(rules.max_leverage),
+            "maxNotionalHardCapUsdt": _num(rules.max_notional_hard_cap_usdt),
+            "maxDailyLossPct": float(rules.max_daily_loss_pct),
+            "maxDrawdownPct": float(rules.max_drawdown_pct),
+            "approvalTimeoutSec": int(timeout) if timeout is not None else None,
+        },
+        "source": "sigforge_risk",
+    }
+
+
 @router.get("/baseline/manifest")
 @router.get("/baseline/verify")
 async def bridge_baseline_not_wired() -> dict[str, Any]:

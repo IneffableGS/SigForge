@@ -86,8 +86,8 @@ describe('translate', () => {
   it('interpolates named params and renders nullish params as --', () => {
     expect(interpolate('{a} / {b}', { a: 1, b: null })).toBe('1 / --');
     expect(interpolate('{a} {missing}', { a: 'x' })).toBe('x {missing}');
-    expect(translateIn('en', 'app.positions.openCount', { n: 2 })).toBe('2 / 3 Open');
-    expect(translateIn('zh-CN', 'app.positions.openCount', { n: 2 })).toBe('2 / 3 持仓中');
+    expect(translateIn('en', 'app.positions.openCount', { n: 2 })).toBe('2 open');
+    expect(translateIn('zh-CN', 'app.positions.openCount', { n: 2 })).toBe('2 笔持仓');
   });
 
   it('falls back to the key for an unknown key instead of throwing', () => {

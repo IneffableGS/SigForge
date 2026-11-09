@@ -25,12 +25,6 @@ export default defineMessages(
       onchain_flow: '订单簿偏斜、主动成交与资金流',
       risk_sentinel: '均值回归与风险边界保护',
     },
-    lev: {
-      high: '决策委员会达成高置信度共识（{conviction}%），当前非极端事件风险期，推荐使用激进动量杠杆 {lev}x（建议配合 ≤ 2% 严格单笔保证金，强平缓冲距离约 {buffer}%）。',
-      defensive: '市场处于高波动/突发风险状态（{regime}），防御性降级推荐机构级稳健杠杆 3x（防范瞬时插针穿仓）。',
-      balanced: '中等置信度（{conviction}%），推荐平衡型杠杆 {lev}x。如需追求高收益可一键切换为专属 {high}x。',
-      low: '置信度较低（{conviction}%），建议保持 2x-3x 谨慎观察。',
-    },
     audit: {
       analyzing: '正在通过服务端分析管线分析 {symbol}。',
       analysisDone: '{symbol} 的分析管线已完成。市场状态：{regime}，共识：{direction}（评分：{score}，信心：{conviction}%）。',
@@ -42,9 +36,13 @@ export default defineMessages(
       flattenFailed: '模拟平仓失败 {symbol}：{error}',
       flattenSubmitted: '已提交 {n} 笔模拟平仓（按记录的盘口成交，非 OMS truth）。',
       intentRejected: '意图生成被拒：新开仓被阻止：safety state = {state}',
-      intentMaxPositions: '意图生成被阻止：已达 3 个活跃持仓上限，请先平掉已有仓位。',
-      intentNoMark: '意图生成被阻止：{symbol} 尚无实时标记价格（行情数据未加载）。',
-      intentRationale: '{stance} 共识。投入保证金：${margin} USDT（占总资产 {pct}%），名义头寸：${notional} USDT（{lev}x 杠杆），折合约 {qty} {base}。',
+      intentNoMark: '意图生成被阻止：{symbol} 没有实时标记价（后端未返回 premiumIndex 标记价，或该交易对不在行情订阅列表中）。',
+      intentStaleMark: '意图生成被阻止：{symbol} 的行情已过期，不能用来计算仓位（行情接口：{error}）。',
+      intentNoEquity: '意图生成被阻止：账户权益未知。主网只读账户未认证时，请先在执行台“设置基础资金”。',
+      intentBelowStep: '意图生成被阻止：{symbol} 按交易所数量步长取整后数量为 {qty}。',
+      intentSideMismatch: '意图生成被阻止：{side} 与后端执行意图的方向不一致。',
+      intentRationaleBackend: '按后端执行意图（建议预览，未发布）起草：{side}，保证金 ${margin} USDT（占权益 {pct}%），名义头寸 ${notional} USDT（{lev}x 杠杆），约 {qty} {base}。',
+      intentRationaleManual: '手动草稿：{side}，保证金 ${margin} USDT（占权益 {pct}%），名义头寸 ${notional} USDT（{lev}x 杠杆），约 {qty} {base}；没有止损 / 止盈。',
       intentGenerated: 'TradeIntent 已生成：[{id}] {side} {symbol} 保证金：${margin} USDT（{pct}%），名义头寸：${notional} USDT（{lev}x，约 {qty} {base}）。待人工确认（{route}）',
       routeMainnet: '主网：仅后端 /trade',
       routeSim: '后端模拟账户（非 OMS truth）',
@@ -74,6 +72,9 @@ export default defineMessages(
       unsupported: '周期 {tf} 不受支持：{detail}',
       noBars: '未返回 K 线',
     },
+    ticker: {
+      empty: '行情接口没有返回任何交易对',
+    },
   },
   {
     status: {
@@ -97,12 +98,6 @@ export default defineMessages(
       onchain_flow: 'Orderbook skew, taker aggression & flow',
       risk_sentinel: 'Mean reversion & risk boundary protection',
     },
-    lev: {
-      high: 'The Decision Council reached a high-conviction consensus ({conviction}%) outside an extreme event-risk period; aggressive momentum leverage {lev}x is recommended (pair it with a strict ≤ 2% margin per trade; liquidation buffer ~{buffer}%).',
-      defensive: 'The market is in a high-volatility / sudden-risk state ({regime}); defensively downgraded to an institutional 3x leverage (guards against flash wicks).',
-      balanced: 'Moderate conviction ({conviction}%); balanced leverage {lev}x is recommended. Switch to the exclusive {high}x in one click for higher return.',
-      low: 'Low conviction ({conviction}%); stay at 2x-3x and observe cautiously.',
-    },
     audit: {
       analyzing: 'Analyzing {symbol} through the server-side analysis pipeline.',
       analysisDone: 'Analysis pipeline completed for {symbol}. Regime: {regime}, Consensus: {direction} (Score: {score}, Conviction: {conviction}%).',
@@ -114,9 +109,13 @@ export default defineMessages(
       flattenFailed: 'Simulated close failed {symbol}: {error}',
       flattenSubmitted: 'Submitted {n} simulated close(s) (filled on the recorded order book, not OMS truth).',
       intentRejected: 'Intent generation rejected: new openings blocked: safety state = {state}',
-      intentMaxPositions: 'Intent generation blocked: Maximum 3 active positions reached. Close an existing position first.',
-      intentNoMark: 'Intent generation blocked: no live mark price for {symbol} yet (market data not loaded).',
-      intentRationale: '{stance} consensus. Margin committed: ${margin} USDT ({pct}% of equity), notional: ${notional} USDT ({lev}x leverage), ≈ {qty} {base}.',
+      intentNoMark: 'Intent generation blocked: {symbol} has no live mark price (the backend returned no premiumIndex mark, or the symbol is not in the ticker subscription).',
+      intentStaleMark: 'Intent generation blocked: the market data for {symbol} is stale and cannot size a position (ticker feed: {error}).',
+      intentNoEquity: 'Intent generation blocked: account equity is unknown. While the mainnet read-only account is not authenticated, set the base capital in the execution desk first.',
+      intentBelowStep: 'Intent generation blocked: {symbol} quantity is {qty} after snapping to the exchange step size.',
+      intentSideMismatch: 'Intent generation blocked: {side} does not match the backend execution intent.',
+      intentRationaleBackend: 'Drafted from the backend execution intent (advisory preview, unpublished): {side}, margin ${margin} USDT ({pct}% of equity), notional ${notional} USDT ({lev}x leverage), ≈ {qty} {base}.',
+      intentRationaleManual: 'Manual draft: {side}, margin ${margin} USDT ({pct}% of equity), notional ${notional} USDT ({lev}x leverage), ≈ {qty} {base}; no stop loss / take profit.',
       intentGenerated: 'TradeIntent generated: [{id}] {side} {symbol} margin: ${margin} USDT ({pct}%), notional: ${notional} USDT ({lev}x, ≈ {qty} {base}). Awaiting human confirmation ({route})',
       routeMainnet: 'mainnet: backend /trade only',
       routeSim: 'backend simulated account, not OMS truth',
@@ -145,6 +144,9 @@ export default defineMessages(
     kline: {
       unsupported: 'Interval {tf} unsupported: {detail}',
       noBars: 'No bars returned',
+    },
+    ticker: {
+      empty: 'The ticker endpoint returned no symbols',
     },
   },
 );

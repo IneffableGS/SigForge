@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BinanceAccountInfo, KlineBar, MarketSnapshot, MarketSymbol, TimeFrame } from '../types';
+import type { TickerFeedStatus } from '../utils/tickerFeed';
 import { apiFetch } from '../utils/api';
 import { enrichKlinesWithIndicators, isNum } from '../utils/math';
 import { usePolling } from './usePolling';
@@ -16,7 +17,7 @@ function numOrNull(v: unknown): number | null {
 }
 
 /** An empty snapshot shell for a symbol; every unknown field is null (rendered "--"). */
-function emptySnapshot(symbol: MarketSymbol, lastPrice: number, markPrice: number): MarketSnapshot {
+function emptySnapshot(symbol: MarketSymbol, lastPrice: number, markPrice: number | null): MarketSnapshot {
   return {
     symbol,
     lastPrice,
@@ -33,6 +34,7 @@ function emptySnapshot(symbol: MarketSymbol, lastPrice: number, markPrice: numbe
     longShortRatio: null,
     liquidation24h: null,
     basisBps: null,
+    quotedAt: null,
     klines: [],
   };
 }
@@ -44,7 +46,9 @@ function emptySnapshot(symbol: MarketSymbol, lastPrice: number, markPrice: numbe
 export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: TimeFrame) {
   const [marketSnapshots, setMarketSnapshots] = useState<Record<string, MarketSnapshot>>({});
   const [binanceAccount, setBinanceAccount] = useState<BinanceAccountInfo | null>(null);
-  const [userAccountEquity, setUserAccountEquity] = useState<number>(25000);
+  // Unknown until the authenticated account reports it or the operator sets it; never a preset.
+  const [userAccountEquity, setUserAccountEquity] = useState<number | null>(null);
+  const [tickerFeed, setTickerFeed] = useState<TickerFeedStatus>({ updatedAt: null, error: null });
 
   // Fetch real Binance Account state
   const syncBinanceAccount = useCallback(async () => {
@@ -70,46 +74,56 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
   const fetchBinanceTickers = useCallback(async () => {
     try {
       const res = await apiFetch('/api/binance/tickers');
-      if (res.ok) {
-        const data = await res.json();
-        const tickers = data?.tickers;
-        if (tickers && typeof tickers === 'object' && !Array.isArray(tickers)) {
-          setMarketSnapshots(prev => {
-            const next = { ...prev };
-            Object.keys(tickers).forEach(cleanSym => {
-              const info = tickers[cleanSym];
-              const lastPrice = numOrNull(info?.lastPrice);
-              if (lastPrice === null) return;
-              const symKey = toUiSymbol(cleanSym);
-              const markPrice = numOrNull(info.markPrice) ?? lastPrice;
-              const indexPrice = numOrNull(info.indexPrice);
-              const changePct = numOrNull(info.change24hPct);
-              const base = next[symKey] ?? emptySnapshot(symKey, lastPrice, markPrice);
-              next[symKey] = {
-                ...base,
-                lastPrice,
-                markPrice,
-                indexPrice,
-                high24h: numOrNull(info.high24h),
-                low24h: numOrNull(info.low24h),
-                volume24h: numOrNull(info.volume24h),
-                // Binance priceChangePercent is in percent (2.4 = +2.4%); snapshots hold a fraction.
-                change24hPct: changePct === null ? null : changePct / 100,
-                fundingRate8h: numOrNull(info.fundingRate8h),
-                nextFundingTime: numOrNull(info.nextFundingTime),
-                // Perp premium vs index (real mark/index from premiumIndex); null when unknown.
-                basisBps:
-                  indexPrice !== null && indexPrice > 0 && numOrNull(info.markPrice) !== null
-                    ? Number((((markPrice - indexPrice) / indexPrice) * 10000).toFixed(2))
-                    : null,
-              };
-            });
-            return next;
-          });
-        }
+      if (!res.ok) {
+        setTickerFeed(prev => ({ ...prev, error: `HTTP ${res.status}` }));
+        return;
       }
-    } catch {
-      // ignore: snapshots stay as they are (or absent) and the UI shows "--"
+      const data = await res.json();
+      const tickers = data?.tickers;
+      const count = tickers && typeof tickers === 'object' && !Array.isArray(tickers) ? Object.keys(tickers).length : 0;
+      // An empty payload with an error (e.g. rate limited) leaves the old prices stale, not live.
+      if (count === 0) {
+        setTickerFeed(prev => ({ ...prev, error: data?.error ? String(data.error) : translate('runtime.ticker.empty') }));
+        return;
+      }
+      const now = Date.now();
+      setTickerFeed({ updatedAt: now, error: null });
+      setMarketSnapshots(prev => {
+        const next = { ...prev };
+        Object.keys(tickers).forEach(cleanSym => {
+          const info = tickers[cleanSym];
+          const lastPrice = numOrNull(info?.lastPrice);
+          if (lastPrice === null) return;
+          const symKey = toUiSymbol(cleanSym);
+          // Mark price only from premiumIndex; never the last trade standing in for it.
+          const markPrice = numOrNull(info.markPrice);
+          const indexPrice = numOrNull(info.indexPrice);
+          const changePct = numOrNull(info.change24hPct);
+          const base = next[symKey] ?? emptySnapshot(symKey, lastPrice, markPrice);
+          next[symKey] = {
+            ...base,
+            lastPrice,
+            markPrice,
+            indexPrice,
+            quotedAt: now,
+            high24h: numOrNull(info.high24h),
+            low24h: numOrNull(info.low24h),
+            volume24h: numOrNull(info.volume24h),
+            // Binance priceChangePercent is in percent (2.4 = +2.4%); snapshots hold a fraction.
+            change24hPct: changePct === null ? null : changePct / 100,
+            fundingRate8h: numOrNull(info.fundingRate8h),
+            nextFundingTime: numOrNull(info.nextFundingTime),
+            // Perp premium vs index (real mark/index from premiumIndex); null when unknown.
+            basisBps:
+              indexPrice !== null && indexPrice > 0 && markPrice !== null
+                ? Number((((markPrice - indexPrice) / indexPrice) * 10000).toFixed(2))
+                : null,
+          };
+        });
+        return next;
+      });
+    } catch (e) {
+      setTickerFeed(prev => ({ ...prev, error: e instanceof Error ? e.message : String(e) }));
     }
   }, []);
 
@@ -165,7 +179,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
           const enriched = bars.some(b => b.ma20 !== undefined) ? bars : enrichKlinesWithIndicators(bars);
           const latest = enriched[enriched.length - 1];
           setMarketSnapshots(prev => {
-            const current = prev[sym] ?? emptySnapshot(sym, latest.close, latest.close);
+            const current = prev[sym] ?? emptySnapshot(sym, latest.close, null);
             return {
               ...prev,
               [sym]: {
@@ -207,6 +221,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
     syncBinanceAccount,
     fetchBinanceKlines,
     klineError,
+    tickerFeed,
     userAccountEquity,
     setUserAccountEquity,
   };

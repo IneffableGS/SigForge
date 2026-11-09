@@ -22,6 +22,7 @@ import {
   DollarSign,
 } from 'lucide-react';
 import { isNum } from '../utils/math';
+import { backendIntentFor } from '../utils/draftIntent';
 import { useI18n } from '../i18n';
 
 interface UniverseScannerViewProps {
@@ -48,6 +49,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
     setLatestAnalysis,
     setShowPipelineModal,
     generateTradeIntent,
+    lastDraftBlock,
   } = useSigForge();
 
   const { t, formatTime } = useI18n();
@@ -57,6 +59,8 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   const [pageSize, setPageSize] = useState<number>(10);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageInput, setPageInput] = useState<string>('1');
+  // Set when a row's draft was refused; the reason comes from the execution desk.
+  const [draftRefusedFor, setDraftRefusedFor] = useState<string | null>(null);
 
   // Auto-run scan on initial mount if no results yet
   useEffect(() => {
@@ -241,6 +245,14 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
         </div>
 
         {/* What the last scan did: the backend's own failure reasons, so an empty table is never silent */}
+        {draftRefusedFor && lastDraftBlock && (
+          <div className="mb-3 p-3 rounded-lg border border-amber-800 bg-amber-950/40 text-xs font-mono text-amber-200 flex items-center justify-between gap-3">
+            <span>{t('scanner.draftRefused', { symbol: draftRefusedFor, reason: lastDraftBlock })}</span>
+            <button type="button" onClick={() => setDraftRefusedFor(null)} className="text-[11px] text-amber-300 underline">
+              {t('scanner.dismiss')}
+            </button>
+          </div>
+        )}
         {!isScanningUniverse && universeScanReport && scanFailed && (
           <div role="status" className="mt-4 p-3 rounded-lg border border-amber-800 bg-surface text-xs space-y-2">
             <div className="flex items-center gap-1.5 font-bold text-warn">
@@ -482,20 +494,22 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                         {/* Trade in OMS */}
                         <button
                           onClick={() => {
-                            // Direction strictly follows the consensus; HOLD never drafts a directional intent.
-                            const dir = item.consensusDirection?.includes('SELL')
-                              ? 'SELL'
-                              : item.consensusDirection?.includes('BUY')
-                              ? 'BUY'
-                              : null;
-                            if (!dir) return;
+                            // Only the row's backend execution intent gives a direction; HOLD drafts nothing.
+                            const backend = backendIntentFor(item, slashSym);
+                            if (!backend) return;
                             setSelectedSymbol(slashSym);
-                            generateTradeIntent(dir, 0.05, item.executionIntent?.recommendedLeverage || undefined);
+                            // The row's symbol is passed explicitly: the symbol switch above lands after this call.
+                            const drafted = generateTradeIntent(backend.side, { symbol: slashSym, backend });
+                            if (!drafted) {
+                              setDraftRefusedFor(slashSym);
+                              return;
+                            }
+                            setDraftRefusedFor(null);
                             if (onNavigateToExecution) {
                               onNavigateToExecution();
                             }
                           }}
-                          disabled={!(item.consensusDirection?.includes('SELL') || item.consensusDirection?.includes('BUY'))}
+                          disabled={!backendIntentFor(item, slashSym)}
                           className="px-2.5 py-1 rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 text-xs font-bold transition-all shadow-sm"
                           title={t('scanner.tradeTitle')}
                         >

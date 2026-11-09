@@ -22,6 +22,7 @@
  "GET /api/data-sources/health",
  "GET /api/decision/pipeline/analyze",
  "GET /api/decision/pipeline/analyze-all",
+ "GET /api/execution/risk-limits",
  "GET /api/experimental/overview",
  "GET /api/experimental/{env}/fills",
  "GET /api/experimental/{env}/orders",

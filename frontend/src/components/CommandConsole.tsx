@@ -3,9 +3,10 @@ import { useSigForge } from '../context/SigForgeContext';
 import { Terminal, Send, Play, Sparkles, HelpCircle } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { isNum } from '../utils/math';
+import { backendIntentFor } from '../utils/draftIntent';
 
 export const CommandConsole: React.FC = () => {
-  const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState } = useSigForge();
+  const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState, latestAnalysis } = useSigForge();
   // No backend analysis for the selected symbol: stance, conviction and forecasts read "--".
   const hasConsensus = councilConsensus.source === 'backend';
   const bpsOrNull = (bps: number) => (isNum(bps) ? bps : null);
@@ -69,11 +70,16 @@ export const CommandConsole: React.FC = () => {
       // No analysis means no direction: nothing is drafted from an empty council.
       result = t('console.tradeNoConsensus', { symbol: selectedSymbol });
     } else if (raw.includes('trade')) {
-      const dir = (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) ? 'SELL' : 'BUY';
-      const intent = generateTradeIntent(dir, 0.05, councilConsensus.recommendedLeverage);
-      result = intent
-        ? t('console.tradeDrafted', { side: dir, lev: intent.leverage })
-        : t('console.tradeBlocked');
+      // Only the backend's execution intent gives a direction; HOLD drafts nothing.
+      const backendIntent = backendIntentFor(latestAnalysis, selectedSymbol);
+      if (!backendIntent) {
+        result = t('console.tradeHold', { symbol: selectedSymbol });
+      } else {
+        const intent = generateTradeIntent(backendIntent.side, { backend: backendIntent });
+        result = intent
+          ? t('console.tradeDrafted', { side: intent.direction, lev: intent.leverage })
+          : t('console.tradeBlocked');
+      }
     } else {
       result = t('console.unknown', { cmd: raw });
     }

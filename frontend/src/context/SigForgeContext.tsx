@@ -31,7 +31,9 @@ import {
   BinanceAccountInfo,
   UniverseScanReport,
 } from '../types';
-import { USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
+import { DEFAULT_DRAFT_LEVERAGE } from '../utils/leverageBrackets';
+import type { TickerFeedStatus } from '../utils/tickerFeed';
+import type { DraftOptions } from '../hooks/useExecutionDesk';
 import { apiFetch } from '../utils/api';
 import { submitJob, pollJob } from '../utils/jobs';
 import type { IssueProductionAuthorizationBody, RevokeProductionAuthorizationBody } from '../generated/bodies';
@@ -113,8 +115,11 @@ interface SigForgeContextType {
   fetchBinanceKlines: (symbol: MarketSymbol, interval: TimeFrame) => Promise<void>;
   /** Why the last kline request for the selected symbol/timeframe returned no bars (e.g. 1s unsupported). */
   klineError: string | null;
+  /** Ticker poll health: last successful update and the last error since (stale prices never size drafts). */
+  tickerFeed: TickerFeedStatus;
   clearSimulatedPositions: () => void;
-  userAccountEquity: number;
+  /** Operator-set equity; null until set or reported by the authenticated account (never a preset). */
+  userAccountEquity: number | null;
   setUserAccountEquity: (equity: number) => void;
   selectedLeverage: number;
   setSelectedLeverage: (lev: number) => void;
@@ -136,7 +141,9 @@ interface SigForgeContextType {
   runAnalysis: (symbol?: MarketSymbol, openModal?: boolean) => Promise<void>;
   runUniverseScan: (timeframe?: string) => Promise<any[]>;
   applyRecommendedLeverage: (lev?: number) => void;
-  generateTradeIntent: (direction: 'BUY' | 'SELL', customPct?: number, customLeverage?: number) => TradeIntent | null;
+  generateTradeIntent: (direction: 'BUY' | 'SELL', options?: DraftOptions) => TradeIntent | null;
+  /** Why the last draft attempt was refused (no live mark, unknown equity, ...); null after a draft. */
+  lastDraftBlock: string | null;
   approveIntent: (intentId: string) => Promise<{ success: boolean; error?: string; orderId?: string }>;
   rejectIntent: (intentId: string, reason?: string) => void;
   closePosition: (positionId: string) => void;
@@ -182,7 +189,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const analysisStatusText = t(analysisStatus.key, analysisStatus.params);
   const [showPipelineModal, setShowPipelineModal] = useState<boolean>(false);
 
-  const [selectedLeverage, setSelectedLeverage] = useState<number>(USER_FAVORITE_LEVERAGE);
+  const [selectedLeverage, setSelectedLeverage] = useState<number>(DEFAULT_DRAFT_LEVERAGE);
   const [latestAnalysis, setLatestAnalysis] = useState<any>(null);
   const [universeScanResults, setUniverseScanResults] = useState<any[] | null>(null);
   const [isScanningUniverse, setIsScanningUniverse] = useState<boolean>(false);
@@ -203,7 +210,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Market data + read-only account (tickers 3 s, account 4 s, klines); polling pauses while hidden.
   const market = useMarketFeed(selectedSymbol, selectedTimeframe);
-  const { marketSnapshots, binanceAccount, userAccountEquity } = market;
+  const { marketSnapshots, binanceAccount, userAccountEquity, tickerFeed } = market;
 
   // Backend snapshot every 5 s plus an independent 5 s kill-switch status poll (the only source of safetyState).
   const backend = useBackendSnapshot();
@@ -222,17 +229,16 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     selectedSymbol,
     selectedLeverage,
     userAccountEquity,
-    latestAnalysis,
+    tickerFeed,
     availableSymbols,
-    hypotheses,
-    councilConsensus,
     addAuditLog,
     refreshSafetyStatus,
   });
 
   // A new symbol has no analysis yet: clear the previous symbol's analysis, seats and consensus.
   useEffect(() => {
-    setLatestAnalysis(null);
+    const clean = selectedSymbol.replace('/', '').toUpperCase();
+    setLatestAnalysis((prev: any) => (prev && String(prev.symbol ?? '').replace('/', '').toUpperCase() === clean ? prev : null));
     setAgentSeats([]);
     setCouncilConsensus(noConsensus());
   }, [selectedSymbol]);
@@ -281,7 +287,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setAnalysisStatus({ key: 'runtime.status.step2' });
 
       // Trigger the backend analysis pipeline
-      const res = await apiFetch(`/api/decision/pipeline/analyze?symbol=${cleanSym}&timeframe=1h&targetAccountBalance=${userAccountEquity}`);
+      // Equity is sent only when known; the backend then sizes its advisory intent from it.
+      const balanceParam = userAccountEquity !== null ? `&targetAccountBalance=${userAccountEquity}` : '';
+      const res = await apiFetch(`/api/decision/pipeline/analyze?symbol=${cleanSym}&timeframe=1h${balanceParam}`);
 
       await new Promise(r => setTimeout(r, 320));
       setAnalysisProgressStep(3);
@@ -424,7 +432,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     try {
       setUniverseScanProgress(null);
-      const submitted = await submitJob('universe-scan', { timeframe, targetAccountBalance: userAccountEquity });
+      const submitted = await submitJob('universe-scan', {
+        timeframe,
+        ...(userAccountEquity !== null ? { targetAccountBalance: userAccountEquity } : {}),
+      });
       if (!submitted.ok) throw new Error(`Universe scan submit failed (${submitted.status}): ${submitted.detail}`);
       const polled = await pollJob(submitted.job.job_id, {
         onEvents: events => {
@@ -481,9 +492,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [userAccountEquity, addAuditLog]);
 
-  // Apply recommended leverage from the decision council (supports high-leverage 37x)
+  // Apply the leverage the backend recommended (decision council); nothing when it gave none.
   const applyRecommendedLeverage = useCallback((lev?: number) => {
-    const targetLev = lev || councilConsensus.recommendedLeverage || USER_FAVORITE_LEVERAGE;
+    const targetLev = lev || councilConsensus.recommendedLeverage;
+    if (!targetLev) return;
     setSelectedLeverage(targetLev);
     addAuditLog({
       level: 'INFO',

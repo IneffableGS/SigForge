@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import { formatUsdt, formatPercent } from '../utils/math';
+import { formatUsdt, formatPercent, isNum } from '../utils/math';
 import { getMaxBinanceLeverage } from '../utils/leverageBrackets';
+import { backendIntentFor, sizeDraft } from '../utils/draftIntent';
+import { quoteProblem } from '../utils/tickerFeed';
+import { useRiskLimits } from '../hooks/useRiskLimits';
 import {
   ShieldCheck,
   ShieldAlert,
@@ -26,7 +29,6 @@ import {
   HelpCircle,
   Sparkles,
   FlaskConical,
-  Star,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { opensBlocked } from '../utils/safety';
@@ -55,7 +57,13 @@ export const ExecutionPanel: React.FC = () => {
     setSelectedLeverage,
     councilConsensus,
     applyRecommendedLeverage,
+    latestAnalysis,
+    tickerFeed,
+    lastDraftBlock,
+    availableSymbols,
   } = useSigForge();
+  const riskLimits = useRiskLimits();
+  const limits = riskLimits.limits;
   const { t, formatTime } = useI18n();
   const mainnetExternalOnly = t('safety.mainnetExternalOnly');
 
@@ -66,8 +74,10 @@ export const ExecutionPanel: React.FC = () => {
   const [countdownSeconds, setCountdownSeconds] = useState<number>(600);
   const [isSyncingBinance, setIsSyncingBinance] = useState<boolean>(false);
   const [blockMessage, setBlockMessage] = useState<string | null>(null);
+  // The last manual draft was refused by the desk; its reason is lastDraftBlock.
+  const [draftRefused, setDraftRefused] = useState<boolean>(false);
   const [isEditingEquity, setIsEditingEquity] = useState<boolean>(false);
-  const [equityInput, setEquityInput] = useState<string>(userAccountEquity.toString());
+  const [equityInput, setEquityInput] = useState<string>(userAccountEquity !== null ? userAccountEquity.toString() : '');
 
   // Keep leverage input string synchronized with selectedLeverage
   useEffect(() => {
@@ -90,8 +100,10 @@ export const ExecutionPanel: React.FC = () => {
   const [isSavingKey, setIsSavingKey] = useState<boolean>(false);
   const [copiedIp, setCopiedIp] = useState<boolean>(false);
 
-  // Dynamic official Binance leverage limit for the currently selected symbol
-  const maxLeverage = getMaxBinanceLeverage(selectedSymbol);
+  // Venue maximum from the static table (null when the symbol is not listed there). The slider
+  // is bounded by it, else by the live risk limit, else 1x: an unknown maximum is never assumed.
+  const venueMaxLeverage = getMaxBinanceLeverage(selectedSymbol);
+  const maxLeverage = Math.max(1, Math.floor(venueMaxLeverage ?? limits?.maxLeverage ?? 1));
 
   // Clamp leverage if selectedLeverage exceeds symbol max (e.g. BTC 125x -> SOL 100x -> BNB 75x)
   useEffect(() => {
@@ -100,16 +112,11 @@ export const ExecutionPanel: React.FC = () => {
     }
   }, [selectedSymbol, maxLeverage, selectedLeverage, setSelectedLeverage]);
 
-  // Synchronize default manual intent direction with Council Consensus when no pending intent
+  // Default the manual direction to the backend execution intent's side, when there is one.
+  const backendSide = backendIntentFor(latestAnalysis, selectedSymbol)?.side ?? null;
   useEffect(() => {
-    if (!pendingIntent) {
-      if (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) {
-        setDirection('SELL');
-      } else if (councilConsensus.overallStance === 'LONG' || councilConsensus.compositeScore > 0.05) {
-        setDirection('BUY');
-      }
-    }
-  }, [councilConsensus.overallStance, councilConsensus.compositeScore, pendingIntent]);
+    if (!pendingIntent && backendSide) setDirection(backendSide);
+  }, [backendSide, pendingIntent]);
 
   const hitlRef = useRef<HTMLDivElement>(null);
 
@@ -191,32 +198,30 @@ export const ExecutionPanel: React.FC = () => {
     }
   };
 
-  // Capital Sizing calculations
-  // Effective equity: real Binance balance if authenticated & > 0, otherwise configured equity
-  const effectiveEquity =
+  // Capital sizing: the authenticated wallet balance, else the operator-set capital, else unknown.
+  const effectiveEquity: number | null =
     binanceAccount && binanceAccount.authenticated && (binanceAccount.totalWalletBalance ?? 0) > 0
       ? (binanceAccount.totalWalletBalance as number)
       : userAccountEquity;
 
-  const marginRequired = effectiveEquity * allocationPct;
-  const calculatedNotional = marginRequired * selectedLeverage;
+  const marginRequired = effectiveEquity !== null ? effectiveEquity * allocationPct : null;
+  const calculatedNotional = marginRequired !== null ? marginRequired * selectedLeverage : null;
+  const marginAt = (pct: number) => (effectiveEquity !== null ? effectiveEquity * pct : null);
 
   const handleCreateIntent = () => {
     setBlockMessage(null);
+    setDraftRefused(false);
     if (opensBlocked(safetyState)) {
       setBlockMessage(t('execAccount.block.opens', { state: safetyState }));
       return;
     }
-    if (positions.length >= 3) {
-      if (environment !== 'mainnet') {
-        setBlockMessage(t('execAccount.block.maxSim'));
-      } else {
-        setBlockMessage(t('execAccount.block.maxLive'));
-      }
+    if (effectiveEquity === null) {
+      setBlockMessage(t('execAccount.block.noEquity'));
       return;
     }
 
-    const intent = generateTradeIntent(direction, allocationPct, selectedLeverage);
+    const intent = generateTradeIntent(direction, { marginPct: allocationPct, leverage: selectedLeverage });
+    if (!intent) setDraftRefused(true);
     if (intent) {
       // Scroll directly to HITL card
       setTimeout(() => {
@@ -257,24 +262,46 @@ export const ExecutionPanel: React.FC = () => {
     }
   };
 
-  // Live mark price of the selected symbol; null until real market data arrived ("--").
-  const markPrice: number | null =
-    currentSnapshot && Number.isFinite(currentSnapshot.markPrice) && currentSnapshot.markPrice > 0
-      ? currentSnapshot.markPrice
+  // Live premiumIndex mark of the selected symbol; null without one or while the feed is stale ("--").
+  const markProblem = quoteProblem(currentSnapshot, tickerFeed, Date.now());
+  const markPrice: number | null = markProblem === null && currentSnapshot ? currentSnapshot.markPrice : null;
+  // The same sizing the draft uses (quantity floored to the exchange step), so preview and draft agree.
+  const stepSize = availableSymbols.find((s: any) => s?.symbol === selectedSymbol.replace('/', ''))?.stepSize;
+  const preview =
+    effectiveEquity !== null && markPrice !== null
+      ? sizeDraft({
+          direction,
+          equity: effectiveEquity,
+          marginPct: allocationPct,
+          leverage: selectedLeverage,
+          markPrice,
+          stepSize: typeof stepSize === 'string' ? stepSize : undefined,
+        })
       : null;
-  const priceDecimals = selectedSymbol === 'DOGE/USDT' ? 4 : 2;
-  const estStopLoss =
-    markPrice === null
-      ? null
-      : direction === 'BUY'
-      ? Number((markPrice * 0.975).toFixed(priceDecimals))
-      : Number((markPrice * 1.025).toFixed(priceDecimals));
-  const estTakeProfit =
-    markPrice === null
-      ? null
-      : direction === 'BUY'
-      ? Number((markPrice * 1.055).toFixed(priceDecimals))
-      : Number((markPrice * 0.945).toFixed(priceDecimals));
+  const coinQty = preview ? preview.coinQuantity : null;
+  const previewNotional = preview ? preview.notionalUsdt : calculatedNotional;
+  const draftDisabledReason = opensBlocked(safetyState)
+    ? t('execBook.submit.blocked', { state: safetyState })
+    : effectiveEquity === null
+    ? t('execBook.submit.noEquity')
+    : markPrice === null
+    ? t('execBook.submit.noMark')
+    : null;
+  // Local comparison with the live chain's limits (the paper account enforces none of them).
+  const limitRows = (intent: { leverage: number; positionSizeUsdt: number }) =>
+    limits
+      ? [
+          { ok: intent.leverage <= limits.maxLeverage, text: t('execDesk.hitl.levVsLimit', { lev: intent.leverage, max: limits.maxLeverage }) },
+          {
+            ok: limits.maxNotionalHardCapUsdt === null || intent.positionSizeUsdt <= limits.maxNotionalHardCapUsdt,
+            text: t('execDesk.hitl.notionalVsCap', {
+              notional: formatUsdt(intent.positionSizeUsdt),
+              cap: limits.maxNotionalHardCapUsdt === null ? '--' : formatUsdt(limits.maxNotionalHardCapUsdt, 0),
+            }),
+          },
+          { ok: positions.length < limits.maxOpenPositions, text: t('execDesk.hitl.positionsVsLimit', { n: positions.length, max: limits.maxOpenPositions }) },
+        ]
+      : [];
 
   return (
     <div className="space-y-6">
@@ -416,7 +443,7 @@ export const ExecutionPanel: React.FC = () => {
                   type="button"
                   onClick={() => {
                     const val = parseFloat(equityInput);
-                    if (val > 0) setUserAccountEquity(val);
+                    if (Number.isFinite(val) && val > 0) setUserAccountEquity(val);
                     setIsEditingEquity(false);
                   }}
                   className="px-2 py-0.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 rounded text-[11px] font-bold"
@@ -432,7 +459,13 @@ export const ExecutionPanel: React.FC = () => {
               </span>
             )}
             <span className="text-[11px] text-slate-400">
-              {binanceAccount?.authenticated ? t('execAccount.stat.liveFromBinance') : <span className="text-indigo-300">{t('execAccount.stat.simulatedCapital')}</span>}
+              {binanceAccount?.authenticated ? (
+                t('execAccount.stat.liveFromBinance')
+              ) : (
+                <span className="text-indigo-300">
+                  {userAccountEquity === null ? t('execAccount.stat.capitalUnset') : t('execAccount.stat.simulatedCapital')}
+                </span>
+              )}
             </span>
           </div>
 
@@ -550,11 +583,11 @@ export const ExecutionPanel: React.FC = () => {
                 {t('execDesk.sizing.title')}
               </h3>
               <span className="px-1.5 py-0.5 rounded text-[11px] font-mono bg-slate-800 text-slate-400 border border-slate-700">
-                {t('execDesk.sizing.static')}
+                {riskLimits.configFile ?? '--'}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-0.5">
-              {t('execDesk.sizing.desc')}
+              {limits ? t('execDesk.sizing.desc') : t('execDesk.sizing.unavailable', { error: riskLimits.error ?? '--' })}
             </p>
           </div>
         </div>
@@ -563,25 +596,35 @@ export const ExecutionPanel: React.FC = () => {
         <div className="flex flex-wrap items-center gap-3 text-xs font-mono">
           <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
             <span className="text-slate-400 text-[11px] block">{t('execDesk.sizing.maxPos')}</span>
-            <span className="text-cyan-400 font-bold">{t('execDesk.sizing.maxPosValue')}</span>
+            <span className="text-cyan-400 font-bold">
+              {limits ? t('execDesk.sizing.maxPosValue', { pct: (limits.maxPositionPct * 100).toFixed(1) }) : '--'}
+            </span>
           </div>
           <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
             <span className="text-slate-400 text-[11px] block">{t('execDesk.sizing.notionalCap')}</span>
-            <span className="text-cyan-400 font-bold">$5,000 USDT</span>
+            <span className="text-cyan-400 font-bold">
+              {limits?.maxNotionalHardCapUsdt != null ? `${formatUsdt(limits.maxNotionalHardCapUsdt, 0)} USDT` : '--'}
+            </span>
+          </div>
+          <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
+            <span className="text-slate-400 text-[11px] block">{t('execDesk.sizing.maxLev')}</span>
+            <span className="text-cyan-400 font-bold">{limits ? `${limits.maxLeverage}x` : '--'}</span>
           </div>
           <div className="bg-slate-950 px-3 py-1.5 rounded-lg border border-slate-800">
             <span className="text-slate-400 text-[11px] block">{t('execDesk.sizing.active')}</span>
-            <span className="text-slate-200 font-bold">{t('execDesk.sizing.activeValue', { n: positions.length })}</span>
+            <span className="text-slate-200 font-bold">
+              {limits ? t('execDesk.sizing.activeValue', { n: positions.length, max: limits.maxOpenPositions }) : positions.length}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Block Alert Banner (if user hit 3 positions or halted) */}
-      {blockMessage && (
+      {/* Block Alert Banner: halted, no equity, or the desk's reason for refusing the last draft */}
+      {(blockMessage || (draftRefused && lastDraftBlock)) && (
         <div className="p-4 bg-rose-950/70 border border-rose-800 rounded-xl flex items-center justify-between text-xs font-mono text-rose-200">
           <div className="flex items-center space-x-2">
             <AlertOctagon className="w-4 h-4 text-rose-400 flex-shrink-0" />
-            <span>{blockMessage}</span>
+            <span>{blockMessage ?? lastDraftBlock}</span>
           </div>
           {positions.length > 0 && environment !== 'mainnet' && (
             <button
@@ -651,7 +694,7 @@ export const ExecutionPanel: React.FC = () => {
                     pct: (pendingIntent.positionSizePct * 100).toFixed(1),
                   })}
                 </div>
-                {pendingIntent.coinQuantity !== undefined && (
+                {isNum(pendingIntent.coinQuantity) && (
                   <div className="text-[11px] text-emerald-400 font-mono mt-0.5 font-bold">
                     ≈ {pendingIntent.coinQuantity} {pendingIntent.symbol.split('/')[0]}
                   </div>
@@ -685,22 +728,24 @@ export const ExecutionPanel: React.FC = () => {
               <div className="text-[11px] text-slate-400 font-bold mb-1">
                 {t('execDesk.hitl.precheck')}
               </div>
-              <div className="flex items-center space-x-2 text-slate-300">
-                <Check className="w-3.5 h-3.5" />
-                <span>
-                  {t('execDesk.hitl.marginPct', { pct: (pendingIntent.positionSizePct * 100).toFixed(1) })}
-                </span>
+              <div className="text-slate-300">
+                {t(pendingIntent.origin === 'backend_intent' ? 'execDesk.hitl.originBackend' : 'execDesk.hitl.originManual')}
+                {' · '}
+                {t(pendingIntent.venueFiltersApplied ? 'execDesk.hitl.filtersApplied' : 'execDesk.hitl.filtersMissing')}
               </div>
-              <div className="flex items-center space-x-2 text-slate-300">
-                <Check className="w-3.5 h-3.5" />
-                <span>
-                  {t('execDesk.hitl.notionalCheck', { notional: pendingIntent.positionSizeUsdt.toLocaleString('en-US'), lev: pendingIntent.leverage })}
-                </span>
+              <div className="text-slate-300">
+                {t('execDesk.hitl.marginPct', { pct: (pendingIntent.positionSizePct * 100).toFixed(1) })}
               </div>
-              <div className="flex items-center space-x-2 text-slate-300">
-                <Check className="w-3.5 h-3.5" />
-                <span>{t('execDesk.hitl.positions', { n: positions.length })}</span>
-              </div>
+              {limitRows(pendingIntent).map(row => (
+                <div key={row.text} className={`flex items-center space-x-2 ${row.ok ? 'text-slate-300' : 'text-amber-300'}`}>
+                  {row.ok ? <Check className="w-3.5 h-3.5" /> : <AlertOctagon className="w-3.5 h-3.5" />}
+                  <span>
+                    {row.text}
+                    {!row.ok && t('execDesk.hitl.liveWouldRefuse')}
+                  </span>
+                </div>
+              ))}
+              {!limits && <div className="text-slate-400">{t('execDesk.hitl.limitsUnavailable')}</div>}
               <div className="flex items-center space-x-2 text-slate-300">
                 <Check className="w-3.5 h-3.5" />
                 <span>
@@ -805,7 +850,9 @@ export const ExecutionPanel: React.FC = () => {
                   {t('execDesk.form.leverage')}
                 </span>
                 <span className="text-[11px] text-cyan-400 bg-cyan-950/80 px-2 py-0.5 rounded border border-cyan-800 font-bold">
-                  {t('execDesk.form.maxLev', { n: maxLeverage, symbol: selectedSymbol })}
+                  {venueMaxLeverage !== null
+                    ? t('execDesk.form.maxLev', { n: venueMaxLeverage, symbol: selectedSymbol })
+                    : t('execDesk.form.maxLevUnknown', { symbol: selectedSymbol, n: maxLeverage })}
                 </span>
               </div>
 
@@ -884,16 +931,13 @@ export const ExecutionPanel: React.FC = () => {
               />
               <div className="flex justify-between text-[11px] font-mono text-slate-400 px-0.5">
                 <span>1x</span>
-                {maxLeverage >= 37 && <span className="text-amber-400 font-bold">{t('execDesk.form.exclusive')}</span>}
-                {maxLeverage >= 75 && <span>50x</span>}
-                {maxLeverage >= 100 && <span>75x</span>}
                 <span className="font-bold text-cyan-400">{t('execDesk.form.max', { n: maxLeverage })}</span>
               </div>
             </div>
 
-            {/* Quick Presets including 37x */}
+            {/* Quick presets up to the slider maximum */}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-              {[2, 5, 10, 20, 37, 50, maxLeverage]
+              {[1, 2, 3, 5, 10, 20, maxLeverage]
                 .filter((v, i, a) => v <= maxLeverage && a.indexOf(v) === i)
                 .map(lev => (
                   <button
@@ -906,16 +950,10 @@ export const ExecutionPanel: React.FC = () => {
                     className={`px-2.5 py-1 rounded text-xs font-mono font-bold border transition-all ${
                       selectedLeverage === lev
                         ? 'bg-cyan-500 text-slate-950 border-cyan-400 shadow-sm'
-                        : lev === 37
-                        ? 'bg-amber-950/60 text-amber-300 border-amber-600/70 hover:bg-amber-900/80 hover:text-amber-200'
                         : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200 hover:border-slate-700'
                     }`}
                   >
-                    {lev === 37 ? (
-                      <span className="inline-flex items-center gap-1">
-                        37x <Star className="w-3 h-3 fill-current" aria-hidden="true" />
-                      </span>
-                    ) : lev === maxLeverage ? (
+                    {lev === maxLeverage ? (
                       t('execDesk.form.max', { n: lev })
                     ) : (
                       `${lev}x`
@@ -949,10 +987,10 @@ export const ExecutionPanel: React.FC = () => {
               </div>
             )}
 
-            {/* Risk Warnings */}
-            {selectedLeverage > 3 && (
+            {/* Above the live chain's leverage limit: the paper account still fills, the live chain would refuse */}
+            {limits && selectedLeverage > limits.maxLeverage && (
               <div className="text-[11px] text-amber-400 font-mono flex items-center justify-between pt-1 border-t border-slate-900">
-                <span>{t('execBook.riskNote')}</span>
+                <span>{t('execBook.riskNote', { max: limits.maxLeverage })}</span>
                 {selectedLeverage >= 20 && (
                   <span className="text-rose-400 font-bold">
                     {t('execBook.liqBuffer', { pct: (100 / selectedLeverage).toFixed(1) })}
@@ -983,7 +1021,7 @@ export const ExecutionPanel: React.FC = () => {
                 { pct: 0.50, label: '50%' },
                 { pct: 1.00, label: '100%' },
               ].map(({ pct, label }) => {
-                const margin = effectiveEquity * pct;
+                const margin = marginAt(pct);
                 const isSelected = Math.abs(allocationPct - pct) < 0.005;
                 return (
                   <button
@@ -1013,9 +1051,9 @@ export const ExecutionPanel: React.FC = () => {
               className="w-full h-2 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-500"
             />
             <div className="flex justify-between text-[11px] text-slate-400 font-mono mt-1">
-              <span>1% ({formatUsdt(effectiveEquity * 0.01)})</span>
-              <span>25% ({formatUsdt(effectiveEquity * 0.25)})</span>
-              <span>50% ({formatUsdt(effectiveEquity * 0.50)})</span>
+              <span>1% ({formatUsdt(marginAt(0.01))})</span>
+              <span>25% ({formatUsdt(marginAt(0.25))})</span>
+              <span>50% ({formatUsdt(marginAt(0.5))})</span>
               <span className="text-cyan-400 font-bold">{t('execBook.sizing.all', { amount: formatUsdt(effectiveEquity) })}</span>
             </div>
 
@@ -1036,14 +1074,14 @@ export const ExecutionPanel: React.FC = () => {
                 <div className="bg-slate-950 p-2 rounded-lg">
                   <div className="text-[11px] text-slate-400">{t('execBook.sizing.notional')}</div>
                   <div className="font-black text-cyan-300 text-sm mt-0.5">
-                    {formatUsdt(calculatedNotional)}
+                    {formatUsdt(previewNotional)}
                   </div>
                   <div className="text-[11px] text-slate-400">{t('execBook.sizing.levMult', { n: selectedLeverage })}</div>
                 </div>
                 <div className="bg-slate-950 p-2 rounded-lg">
                   <div className="text-[11px] text-slate-400">{t('execBook.sizing.qty')}</div>
                   <div className="font-black text-emerald-400 text-sm mt-0.5">
-                    {markPrice !== null ? (calculatedNotional / markPrice >= 1000 ? (calculatedNotional / markPrice).toFixed(1) : (calculatedNotional / markPrice).toFixed(3)) : '--'}
+                    {coinQty !== null ? coinQty : '--'}
                   </div>
                   <div className="text-[11px] text-slate-400">{selectedSymbol.split('/')[0]}</div>
                 </div>
@@ -1059,11 +1097,16 @@ export const ExecutionPanel: React.FC = () => {
           <div className="pt-4 border-t border-slate-800 space-y-2 text-xs font-mono">
             <div className="flex justify-between">
               <span className="text-slate-400">{t('execBook.summary.mark')}</span>
-              <span className="text-slate-200 font-bold">{formatUsdt(markPrice)}</span>
+              <span className="text-slate-200 font-bold">
+                {formatUsdt(markPrice)}
+                {(markProblem === 'STALE' || markProblem === 'FEED_ERROR') && (
+                  <span className="ml-1.5 text-amber-400">{t('execBook.summary.stale')}</span>
+                )}
+              </span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">{t('execBook.summary.notional')}</span>
-              <span className="text-cyan-400 font-bold">{formatUsdt(calculatedNotional)} USDT</span>
+              <span className="text-cyan-400 font-bold">{formatUsdt(previewNotional)} USDT</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-400">{t('execBook.summary.margin')}</span>
@@ -1072,36 +1115,26 @@ export const ExecutionPanel: React.FC = () => {
             <div className="flex justify-between">
               <span className="text-slate-400">{t('execBook.summary.qty')}</span>
               <span className="text-emerald-400 font-bold">
-                {markPrice !== null ? (calculatedNotional / markPrice).toFixed(3) : '--'} {selectedSymbol.split('/')[0]}
+                {coinQty !== null ? coinQty : '--'} {selectedSymbol.split('/')[0]}
               </span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-400">{t('execBook.summary.sl')}</span>
-              <span className="text-rose-400 font-bold">{formatUsdt(estStopLoss)} (-2.5%)</span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-slate-400">{t('execBook.summary.tp')}</span>
-              <span className="text-emerald-400 font-bold">{formatUsdt(estTakeProfit)} (+5.5%)</span>
+              <span className="text-slate-400">{t('execBook.summary.sltp')}</span>
+              <span className="text-slate-400">{t('execBook.summary.sltpNone')}</span>
             </div>
           </div>
 
           {/* Submit Button */}
           <button
             onClick={handleCreateIntent}
-            disabled={opensBlocked(safetyState) || positions.length >= 3}
+            disabled={draftDisabledReason !== null}
             className={`w-full py-3 rounded-xl text-xs font-black font-mono transition-all flex items-center justify-center space-x-2 ${
-              opensBlocked(safetyState) || positions.length >= 3
+              draftDisabledReason !== null
                 ? 'bg-slate-800 text-slate-400 cursor-not-allowed border border-slate-700'
                 : 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-lg active:scale-95'
             }`}
           >
-            <span>
-              {opensBlocked(safetyState)
-                ? t('execBook.submit.blocked', { state: safetyState })
-                : positions.length >= 3
-                ? t('execBook.submit.max')
-                : t('execBook.submit.draft', { side: direction })}
-            </span>
+            <span>{draftDisabledReason ?? t('execBook.submit.draft', { side: direction })}</span>
             <ArrowUpRight className="w-4 h-4" />
           </button>
         </div>
@@ -1174,7 +1207,7 @@ export const ExecutionPanel: React.FC = () => {
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
                     {positions.map(pos => {
-                      const isProfit = pos.unrealizedPnlUsdt >= 0;
+                      const pnlTone = !isNum(pos.unrealizedPnlUsdt) ? 'text-slate-400' : pos.unrealizedPnlUsdt >= 0 ? 'text-emerald-400' : 'text-rose-400';
                       return (
                         <tr key={pos.id} className="hover:bg-slate-900/40">
                           <td className="py-3 font-bold text-slate-100">{pos.symbol}</td>
@@ -1186,14 +1219,14 @@ export const ExecutionPanel: React.FC = () => {
                                   : 'bg-rose-950 text-rose-400 border border-rose-800'
                               }`}
                             >
-                              {pos.side} {pos.leverage}x
+                              {pos.side} {isNum(pos.leverage) ? `${pos.leverage}x` : '--'}
                             </span>
                           </td>
                           <td className="py-3 text-slate-300">{formatUsdt(pos.entryPrice)}</td>
                           <td className="py-3 text-slate-200">{formatUsdt(pos.currentPrice)}</td>
                           <td className="py-3 text-slate-300">{formatUsdt(pos.sizeUsdt)}</td>
                           <td className="py-3">
-                            <div className={`font-bold ${isProfit ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            <div className={`font-bold ${pnlTone}`}>
                               {formatUsdt(pos.unrealizedPnlUsdt)} ({formatPercent(pos.unrealizedPnlPct)})
                             </div>
                           </td>

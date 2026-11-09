@@ -59,7 +59,9 @@ export default defineMessages(
     select: '选择交易对',
     inspectTitle: '在诊断面板查看已扫描结果的分析推演',
     inspect: '查看推演',
-    tradeTitle: '按共识方向生成 TradeIntent 并跳转到 OMS 执行台；HOLD 时禁用',
+    tradeTitle: '按这一行的后端执行意图起草 TradeIntent（建议预览）并跳转到执行台；HOLD 时禁用',
+    draftRefused: '没有为 {symbol} 生成草稿：{reason}',
+    dismiss: '关闭',
     trade: '在 OMS 交易',
     page: {
       perPage: '每页显示：',
@@ -132,7 +134,9 @@ export default defineMessages(
     select: 'Select Symbol',
     inspectTitle: 'Inspect the scanned result’s analysis breakdown in the diagnostics panel',
     inspect: 'Inspect',
-    tradeTitle: 'Generate TradeIntent (consensus direction) and jump to OMS Execution; disabled on HOLD',
+    tradeTitle: 'Draft a TradeIntent from this row\'s backend execution intent (advisory preview) and open the execution desk; disabled on HOLD',
+    draftRefused: 'No draft for {symbol}: {reason}',
+    dismiss: 'Dismiss',
     trade: 'Trade in OMS',
     page: {
       perPage: 'Per page:',

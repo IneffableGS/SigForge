@@ -94,7 +94,8 @@ export interface KlineBar {
 export interface MarketSnapshot {
   symbol: MarketSymbol;
   lastPrice: number;
-  markPrice: number;
+  /** premiumIndex mark; null when the backend returned none (never the last trade). */
+  markPrice: number | null;
   indexPrice: number | null;
   high24h: number | null;
   low24h: number | null;
@@ -111,6 +112,8 @@ export interface MarketSnapshot {
     totalUsd: number;
   } | null;
   basisBps: number | null; // (mark - index) / index premium, in bps
+  /** Epoch ms of the last ticker update for this symbol; null before the first one. */
+  quotedAt: number | null;
   klines: KlineBar[];
 }
 
@@ -182,23 +185,22 @@ export interface TradeIntent {
   positionSizeUsdt: number;
   marginUsdt?: number;
   coinQuantity?: number;
-  positionSizePct: number; // Allocation percentage of USDT equity (e.g. 0.05 for 5%)
-  leverage: number; // Selected isolated leverage (e.g. 2x, 37x, 100x)
-  stopLossPrice: number;
-  takeProfitPrice: number;
-  estimatedRiskUsdt: number;
+  positionSizePct: number; // Margin share of USDT equity (e.g. 0.05 for 5%)
+  leverage: number; // Isolated leverage of the draft
+  /** Only from a backend execution intent; null for a manual draft (never derived from the mark). */
+  stopLossPrice: number | null;
+  takeProfitPrice: number | null;
+  /** |mark - stop| x quantity when a backend stop exists, else null. */
+  estimatedRiskUsdt: number | null;
+  /** Sized from a backend (advisory) execution intent, or by hand in the execution desk. */
+  origin: 'backend_intent' | 'manual';
+  /** Quantity snapped to the exchange stepSize from exchangeInfo; false when no filter was known. */
+  venueFiltersApplied: boolean;
   status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXECUTING' | 'FILLED' | 'CANCELLED' | 'EXPIRED';
   environment: ExecutionEnvironment;
   createdAt: number;
   strategySource: string;
   rationale: string;
-  policyVerdict: {
-    portfolioEnginePassed: boolean;
-    hardSizingCap: number; // 8% cap
-    notionalHardCapUsdt: number; // 5000 max
-    maxOpenPositionsCheck: boolean;
-    priceDriftTolerated: boolean;
-  };
   executionError?: string;
 }
 

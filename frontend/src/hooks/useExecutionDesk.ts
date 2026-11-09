@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
-  AlphaHypothesis,
   AuditLogEntry,
   BinanceAccountInfo,
-  CouncilConsensus,
   ExecutionEnvironment,
   MarketSnapshot,
   MarketSymbol,
@@ -12,7 +10,9 @@ import type {
   SafetyState,
   TradeIntent,
 } from '../types';
-import { USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
+import { DEFAULT_DRAFT_LEVERAGE } from '../utils/leverageBrackets';
+import { sizeDraft, type BackendExecutionIntent } from '../utils/draftIntent';
+import { quoteProblem, type TickerFeedStatus } from '../utils/tickerFeed';
 import { apiFetch } from '../utils/api';
 import type { KillSwitchBody } from '../generated/bodies';
 import {
@@ -20,7 +20,7 @@ import {
   opensBlocked,
 } from '../utils/safety';
 import { isNum } from '../utils/math';
-import { translate } from '../i18n';
+import { translate, type MessageKey } from '../i18n';
 
 // Fail-closed guard text in the active UI language (canonical zh copy lives in utils/safety).
 const mainnetExternalOnly = () => translate('safety.mainnetExternalOnly');
@@ -174,6 +174,16 @@ function paperFillView(f: PaperFill, environment: ExecutionEnvironment): OrderFi
   };
 }
 
+export interface DraftOptions {
+  /** Defaults to the selected symbol; a scan row passes its own. */
+  symbol?: MarketSymbol;
+  /** Margin share of equity for a manual draft (default 5%). */
+  marginPct?: number;
+  leverage?: number;
+  /** Backend execution intent to size from; its side must equal the draft direction. */
+  backend?: BackendExecutionIntent | null;
+}
+
 export interface ExecutionDeskDeps {
   environment: ExecutionEnvironment;
   /** Derived from the backend kill-switch status; never set locally. */
@@ -182,11 +192,10 @@ export interface ExecutionDeskDeps {
   binanceAccount: BinanceAccountInfo | null;
   selectedSymbol: MarketSymbol;
   selectedLeverage: number;
-  userAccountEquity: number;
-  latestAnalysis: any;
+  /** Operator-set equity; null until set (the authenticated wallet balance wins when present). */
+  userAccountEquity: number | null;
+  tickerFeed: TickerFeedStatus;
   availableSymbols: any[];
-  hypotheses: AlphaHypothesis[];
-  councilConsensus: CouncilConsensus;
   addAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
   /** Re-reads only the kill-switch status (bounded by a timeout), not the whole snapshot. */
   refreshSafetyStatus: () => Promise<void>;
@@ -205,15 +214,15 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     selectedSymbol,
     selectedLeverage,
     userAccountEquity,
-    latestAnalysis,
+    tickerFeed,
     availableSymbols,
-    hypotheses,
-    councilConsensus,
     addAuditLog,
     refreshSafetyStatus,
   } = deps;
 
   const [pendingIntent, setPendingIntent] = useState<TradeIntent | null>(null);
+  // Why the last draft attempt was refused (shown by the view that asked); null after a draft.
+  const [lastDraftBlock, setLastDraftBlock] = useState<string | null>(null);
   const [executionHistory, setExecutionHistory] = useState<TradeIntent[]>([]);
   // Demo / paper ledger lives in the backend quote-based paper account.
   const [paperState, setPaperState] = useState<PaperState | null>(null);
@@ -255,26 +264,33 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
   const positions: Position[] = useMemo(() => {
     if (environment === 'mainnet') {
       if (binanceAccount && binanceAccount.authenticated && Array.isArray(binanceAccount.positions)) {
-        return binanceAccount.positions.map((p, idx) => ({
-          id: `binance-pos-${p.symbol}-${idx}`,
-          symbol: (p.symbol.includes('USDT') ? `${p.symbol.replace('USDT', '')}/USDT` : p.symbol) as MarketSymbol,
-          side: p.positionAmt > 0 ? 'LONG' : 'SHORT',
-          entryPrice: p.entryPrice,
-          currentPrice: p.markPrice,
-          sizeUsdt: Math.abs(p.positionAmt * p.markPrice),
-          leverage: p.leverage,
-          unrealizedPnlUsdt: p.unrealizedProfit,
-          unrealizedPnlPct: p.entryPrice > 0 ? p.unrealizedProfit / (Math.abs(p.positionAmt * p.entryPrice) / p.leverage) : 0,
-          // The account endpoint carries no SL/TP orders; never derive them from the entry.
-          stopLoss: null,
-          takeProfit: null,
-          liquidationPrice: p.liquidationPrice,
-          environment: 'mainnet',
-          openTime: Date.now(),
-          strategySource: 'Binance Live Account',
-        }));
+        return binanceAccount.positions.map((p, idx): Position => {
+          // /fapi/v2/account rows carry no mark or liquidation price (null): show "--", never $0.
+          const mark = isNum(p.markPrice) && p.markPrice > 0 ? p.markPrice : NaN;
+          const lev = isNum(p.leverage) && p.leverage > 0 ? p.leverage : NaN;
+          const entryMargin = isNum(p.entryPrice) && p.entryPrice > 0 ? Math.abs(p.positionAmt * p.entryPrice) / lev : NaN;
+          return {
+            id: `binance-pos-${p.symbol}-${idx}`,
+            symbol: (p.symbol.includes('USDT') ? `${p.symbol.replace('USDT', '')}/USDT` : p.symbol) as MarketSymbol,
+            side: p.positionAmt > 0 ? 'LONG' : 'SHORT',
+            entryPrice: isNum(p.entryPrice) ? p.entryPrice : NaN,
+            currentPrice: mark,
+            sizeUsdt: Math.abs(p.positionAmt) * mark,
+            leverage: lev,
+            unrealizedPnlUsdt: isNum(p.unrealizedProfit) ? p.unrealizedProfit : NaN,
+            unrealizedPnlPct: isNum(p.unrealizedProfit) && entryMargin > 0 ? p.unrealizedProfit / entryMargin : NaN,
+            // The account endpoint carries no SL/TP orders; never derive them from the entry.
+            stopLoss: null,
+            takeProfit: null,
+            liquidationPrice: isNum(p.liquidationPrice) && p.liquidationPrice > 0 ? p.liquidationPrice : null,
+            environment: 'mainnet',
+            // The account endpoint has no open time.
+            openTime: NaN,
+            strategySource: 'Binance Live Account',
+          };
+        });
       }
-      return []; // Truthful zero positions if Binance has no active positions
+      return []; // Unauthenticated: nothing is readable (the views say so instead of "flat").
     }
     return simulatedPositions;
   }, [environment, binanceAccount, simulatedPositions]);
@@ -307,126 +323,95 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     setPendingIntent(null);
   }, [environment]);
 
-  // Generate Trade Intent with True USDT Capital Sizing & Dynamic Leverage
+  /**
+   * Draft a TradeIntent for the HITL card. Fails closed without a live mark or a known equity.
+   * ``backend`` (the decision pipeline's or a scan row's execution intent) fixes size and
+   * stop / target; without it the draft is manual (margin share x leverage, no stop / target).
+   */
   const generateTradeIntent = useCallback(
-    (direction: 'BUY' | 'SELL', customPct: number = 0.05, customLeverage?: number): TradeIntent | null => {
+    (direction: 'BUY' | 'SELL', options: DraftOptions = {}): TradeIntent | null => {
+      const symbol = options.symbol ?? selectedSymbol;
+      const block = (key: MessageKey, params: Record<string, string | number> = {}) => {
+        const message = translate(key, { symbol, ...params });
+        setLastDraftBlock(message);
+        addAuditLog({ level: 'WARN', plane: 'Policy', message });
+        return null;
+      };
       if (opensBlocked(safetyState)) {
-        addAuditLog({
-          level: 'ERROR',
-          plane: 'Policy',
-          message: translate('runtime.audit.intentRejected', { state: safetyState }),
-        });
+        const message = translate('runtime.audit.intentRejected', { state: safetyState });
+        setLastDraftBlock(message);
+        addAuditLog({ level: 'ERROR', plane: 'Policy', message });
         return null;
       }
+      if (options.backend && options.backend.side !== direction) return block('runtime.audit.intentSideMismatch', { side: direction });
 
-      if (positions.length >= 3) {
-        addAuditLog({
-          level: 'WARN',
-          plane: 'Policy',
-          message: translate('runtime.audit.intentMaxPositions'),
+      const snap = marketSnapshots[symbol];
+      const problem = quoteProblem(snap, tickerFeed, Date.now());
+      if (problem !== null || !snap || snap.markPrice === null) {
+        return block(problem === 'FEED_ERROR' || problem === 'STALE' ? 'runtime.audit.intentStaleMark' : 'runtime.audit.intentNoMark', {
+          error: tickerFeed.error ?? '--',
         });
-        return null;
-      }
-
-      const snap = marketSnapshots[selectedSymbol];
-      if (!snap || !isNum(snap.markPrice) || snap.markPrice <= 0) {
-        addAuditLog({
-          level: 'WARN',
-          plane: 'Policy',
-          message: translate('runtime.audit.intentNoMark', { symbol: selectedSymbol }),
-        });
-        return null;
       }
       const markPrice = snap.markPrice;
-      const lev = customLeverage ?? selectedLeverage ?? USER_FAVORITE_LEVERAGE;
 
-      // Effective Capital Consideration: actual Binance wallet balance (USDT) or configured capital
-      const effectiveCapital =
+      const equity =
         binanceAccount && binanceAccount.authenticated && isNum(binanceAccount.totalWalletBalance) && binanceAccount.totalWalletBalance > 0
           ? binanceAccount.totalWalletBalance
           : userAccountEquity;
+      if (equity === null || !isNum(equity) || equity <= 0) return block('runtime.audit.intentNoEquity');
 
-      // Allocation percentage of USDT equity: valid range 0.1% to 100%
-      const validPct = Math.min(1.0, Math.max(0.001, customPct));
-      // Margin capital required in USDT
-      const marginRequired = Number((effectiveCapital * validPct).toFixed(2));
-      // Position Notional in USDT = Margin * Leverage
-      let notional = Number((marginRequired * lev).toFixed(2));
-
-      // Dynamic Position Sizing using candidate pool specs or latestAnalysis execution intent
-      let coinQty: number;
-      let stopLossPrice: number;
-      let takeProfitPrice: number;
-
-      if (
-        latestAnalysis?.executionIntent &&
-        latestAnalysis.symbol === snap.symbol.replace('/', '') &&
-        latestAnalysis.executionIntent.side === direction
-      ) {
-        coinQty = latestAnalysis.executionIntent.quantity;
-        stopLossPrice = latestAnalysis.executionIntent.stopLossPrice;
-        takeProfitPrice = latestAnalysis.executionIntent.takeProfitPrice;
-        notional = latestAnalysis.executionIntent.notionalUsdt;
-      } else {
-        const symbolSpec = availableSymbols.find((s: any) => s.symbol === snap.symbol.replace('/', ''));
-        const stepSize = symbolSpec?.stepSize || (snap.symbol.includes('DOGE') ? '1' : snap.symbol.includes('SOL') ? '0.01' : '0.001');
-        const tickSize = symbolSpec?.tickSize || (snap.symbol.includes('DOGE') ? '0.00001' : '0.01');
-
-        const rawQty = notional / markPrice;
-        const stepDecimals = Math.max(0, (stepSize.split('.')[1] || '').length);
-        const stepNum = Number(stepSize);
-        coinQty = stepNum > 0 ? Number((Math.floor(rawQty / stepNum) * stepNum).toFixed(stepDecimals)) : Number(rawQty.toFixed(stepDecimals));
-
-        const priceDecimals = Math.max(0, (tickSize.split('.')[1] || '').length);
-        const tickNum = Number(tickSize);
-        const atrApprox = markPrice * 0.025;
-        const rawSl = direction === 'BUY' ? markPrice - atrApprox : markPrice + atrApprox;
-        const rawTp = direction === 'BUY' ? markPrice + atrApprox * 2.2 : markPrice - atrApprox * 2.2;
-        stopLossPrice = tickNum > 0 ? Number((Math.round(rawSl / tickNum) * tickNum).toFixed(priceDecimals)) : Number(rawSl.toFixed(priceDecimals));
-        takeProfitPrice = tickNum > 0 ? Number((Math.round(rawTp / tickNum) * tickNum).toFixed(priceDecimals)) : Number(rawTp.toFixed(priceDecimals));
-      }
-
-      const estimatedRiskUsdt = Number((marginRequired * 0.025 * lev).toFixed(2));
+      const clean = symbol.replace('/', '');
+      const spec = availableSymbols.find((s: any) => s?.symbol === clean);
+      const sizing = sizeDraft({
+        direction,
+        equity,
+        marginPct: options.marginPct ?? 0.05,
+        leverage: options.leverage ?? options.backend?.recommendedLeverage ?? selectedLeverage ?? DEFAULT_DRAFT_LEVERAGE,
+        markPrice,
+        stepSize: typeof spec?.stepSize === 'string' ? spec.stepSize : undefined,
+        backend: options.backend ?? null,
+      });
+      if (!(sizing.coinQuantity > 0)) return block('runtime.audit.intentBelowStep', { qty: sizing.coinQuantity });
 
       const intentId = `intent-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+      const base = symbol.split('/')[0];
+      const sizeParams = {
+        margin: sizing.marginUsdt.toFixed(2),
+        pct: (sizing.marginPct * 100).toFixed(1),
+        notional: sizing.notionalUsdt.toFixed(2),
+        lev: sizing.leverage,
+        qty: sizing.coinQuantity,
+        base,
+      };
 
       const newIntent: TradeIntent = {
         intentId,
-        symbol: selectedSymbol,
+        symbol,
         direction,
         orderType: 'MARKET',
         markPrice,
-        positionSizeUsdt: notional,
-        marginUsdt: marginRequired,
-        coinQuantity: coinQty,
-        positionSizePct: validPct,
-        leverage: lev,
-        stopLossPrice,
-        takeProfitPrice,
-        estimatedRiskUsdt,
+        positionSizeUsdt: sizing.notionalUsdt,
+        marginUsdt: sizing.marginUsdt,
+        coinQuantity: sizing.coinQuantity,
+        positionSizePct: sizing.marginPct,
+        leverage: sizing.leverage,
+        stopLossPrice: sizing.stopLossPrice,
+        takeProfitPrice: sizing.takeProfitPrice,
+        estimatedRiskUsdt: sizing.estimatedRiskUsdt,
+        origin: sizing.origin,
+        venueFiltersApplied: sizing.venueFiltersApplied,
         status: 'PENDING_APPROVAL',
         environment,
         createdAt: Date.now(),
-        strategySource: hypotheses.find(h => h.status === 'production' || h.status === 'passed')?.id || 'manual',
-        rationale: translate('runtime.audit.intentRationale', {
-          stance: councilConsensus.overallStance,
-          margin: marginRequired.toFixed(2),
-          pct: (validPct * 100).toFixed(1),
-          notional: notional.toFixed(2),
-          lev,
-          qty: coinQty,
-          base: snap.symbol.split('/')[0],
-        }),
-        policyVerdict: {
-          portfolioEnginePassed: true,
-          hardSizingCap: validPct,
-          notionalHardCapUsdt: notional,
-          maxOpenPositionsCheck: positions.length < 3,
-          priceDriftTolerated: true,
-        },
+        strategySource: sizing.origin === 'backend_intent' ? 'decision pipeline (advisory intent)' : 'manual',
+        rationale: translate(
+          sizing.origin === 'backend_intent' ? 'runtime.audit.intentRationaleBackend' : 'runtime.audit.intentRationaleManual',
+          { side: direction, ...sizeParams },
+        ),
       };
 
       setPendingIntent(newIntent);
+      setLastDraftBlock(null);
 
       addAuditLog({
         level: 'GATE',
@@ -434,21 +419,23 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
         message: translate('runtime.audit.intentGenerated', {
           id: intentId,
           side: direction,
-          symbol: selectedSymbol,
-          margin: marginRequired.toFixed(2),
-          pct: (validPct * 100).toFixed(1),
-          notional: notional.toFixed(2),
-          lev,
-          qty: coinQty,
-          base: snap.symbol.split('/')[0],
+          symbol,
+          ...sizeParams,
           route: translate(environment === 'mainnet' ? 'runtime.audit.routeMainnet' : 'runtime.audit.routeSim'),
         }),
-        metadata: { intentId, notional, marginRequired, leverage: lev, coinQuantity: coinQty },
+        metadata: {
+          intentId,
+          origin: sizing.origin,
+          notional: sizing.notionalUsdt,
+          marginRequired: sizing.marginUsdt,
+          leverage: sizing.leverage,
+          coinQuantity: sizing.coinQuantity,
+        },
       });
 
       return newIntent;
     },
-    [safetyState, positions.length, marketSnapshots, selectedSymbol, selectedLeverage, binanceAccount, userAccountEquity, environment, hypotheses, councilConsensus, addAuditLog]
+    [safetyState, marketSnapshots, tickerFeed, selectedSymbol, selectedLeverage, binanceAccount, userAccountEquity, availableSymbols, environment, addAuditLog]
   );
 
   // Approval: demo/paper goes to the backend paper account; mainnet is refused.
@@ -673,6 +660,7 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     positions,
     recentFills,
     pendingIntent,
+    lastDraftBlock,
     executionHistory,
     clearSimulatedPositions,
     generateTradeIntent,

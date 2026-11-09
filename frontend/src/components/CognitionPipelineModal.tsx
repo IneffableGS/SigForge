@@ -18,6 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { formatUsdt, formatPercent, formatNum, isNum } from '../utils/math';
+import { backendIntentFor } from '../utils/draftIntent';
 import { useI18n } from '../i18n';
 
 interface CognitionPipelineModalProps {
@@ -47,6 +48,8 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
     currentSnapshot,
   } = useSigForge();
   const { t } = useI18n();
+  // Hooks stay above the early return (rules of hooks).
+  const [stageFailed, setStageFailed] = React.useState(false);
 
   if (!isOpen) return null;
 
@@ -57,21 +60,18 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
   // Before a backend analysis exists the council has no verdict: fallbacks read "--".
   const hasConsensus = councilConsensus.source === 'backend';
-  const isHold = latestAnalysis?.consensusDirection === 'HOLD' || (!latestAnalysis?.consensusDirection && (councilConsensus.overallStance === 'OBSERVE_ONLY' || Math.abs(councilConsensus.compositeScore) < 0.15));
-  const hasDirection = latestAnalysis?.consensusDirection === 'STRONG_BUY' || latestAnalysis?.consensusDirection === 'BUY' || latestAnalysis?.consensusDirection === 'STRONG_SELL' || latestAnalysis?.consensusDirection === 'SELL';
-  const targetDirection = (latestAnalysis?.consensusDirection === 'STRONG_BUY' || latestAnalysis?.consensusDirection === 'BUY')
-    ? 'BUY'
-    : (latestAnalysis?.consensusDirection === 'STRONG_SELL' || latestAnalysis?.consensusDirection === 'SELL')
-    ? 'SELL'
-    : councilConsensus.compositeScore >= 0.15 ? 'BUY' : councilConsensus.compositeScore <= -0.15 ? 'SELL' : null;
+  // Only the backend's execution intent gives a direction; HOLD (no intent) stages nothing.
+  const backendIntent = backendIntentFor(latestAnalysis, selectedSymbol);
+  const targetDirection = backendIntent?.side ?? null;
 
   const handleStageIntent = () => {
-    if (!targetDirection) {
-      alert(t('pipeline.holdAlert', { score: latestAnalysis?.consensusScore ?? councilConsensus.compositeScore }));
+    setStageFailed(false);
+    if (!backendIntent) return;
+    const drafted = generateTradeIntent(backendIntent.side, { backend: backendIntent });
+    if (!drafted) {
+      setStageFailed(true);
       return;
     }
-
-    generateTradeIntent(targetDirection, 0.05, councilConsensus.recommendedLeverage);
     onClose();
     if (onNavigateToExecution) {
       onNavigateToExecution();
@@ -395,7 +395,10 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                   <span className="text-slate-400 text-[11px]">(${intent.notionalUsdt} USDT)</span>
                 </div>
                 <div className="text-[11px] text-slate-400">
-                  {t('pipeline.council.sl')}<span className="text-rose-400">${intent.stopLossPriceStr}</span> | {t('pipeline.council.tp')}<span className="text-emerald-400">${intent.takeProfitPriceStr}</span> {t('pipeline.council.filters', { tick: intent.tickSize, step: intent.stepSize })}
+                  {t('pipeline.council.sl')}<span className="text-rose-400">${intent.stopLossPriceStr ?? '--'}</span> | {t('pipeline.council.tp')}<span className="text-emerald-400">${intent.takeProfitPriceStr ?? '--'}</span>{' '}
+                  {intent.venueFiltersApplied === true && intent.tickSize && intent.stepSize
+                    ? t('pipeline.council.filters', { tick: intent.tickSize, step: intent.stepSize })
+                    : t('pipeline.council.noFilters')}
                 </div>
               </div>
             ) : (
@@ -422,6 +425,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
           </div>
 
           <div className="flex items-center space-x-3">
+            {stageFailed && <span className="text-[11px] font-mono text-amber-300">{t('pipeline.footer.stageFailed')}</span>}
             {onNavigateToScanner && (
               <button
                 onClick={() => {
@@ -445,22 +449,22 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
             <button
               onClick={handleStageIntent}
-              disabled={isHold || !targetDirection}
+              disabled={!targetDirection}
               className={`px-4 py-2 rounded-lg text-xs font-black transition-all flex items-center space-x-1.5 ${
-                isHold || !targetDirection
+                !targetDirection
                   ? 'bg-slate-800 text-slate-400 border border-slate-700 cursor-not-allowed opacity-80'
                   : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950 shadow-md'
               }`}
               title={
-                isHold || !targetDirection
-                  ? t('pipeline.footer.holdTitle')
+                !targetDirection
+                  ? t(latestAnalysis ? 'pipeline.footer.holdTitle' : 'pipeline.council.noAnalysis')
                   : t('pipeline.footer.stageTitle', { side: targetDirection })
               }
             >
               <Zap className="w-3.5 h-3.5 fill-current" />
               <span>
-                {isHold || !targetDirection
-                  ? t('pipeline.footer.hold')
+                {!targetDirection
+                  ? t(latestAnalysis ? 'pipeline.footer.hold' : 'pipeline.council.noAnalysis')
                   : t('pipeline.footer.stage', { side: targetDirection })}
               </span>
             </button>

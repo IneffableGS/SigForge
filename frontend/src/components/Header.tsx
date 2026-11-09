@@ -5,6 +5,24 @@ import { formatUsdt } from '../utils/math';
 import { useI18n } from '../i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Bracketed } from './ui/Bracketed';
+import { useRiskLimits } from '../hooks/useRiskLimits';
+
+/** The live chain's limits, read when the mainnet confirmation opens ("--" when unavailable). */
+const LiveRiskRules: React.FC = () => {
+  const { t } = useI18n();
+  const { limits } = useRiskLimits();
+  return (
+    <>
+      <div>{t('header.live.rule1', { pct: limits ? (limits.maxPositionPct * 100).toFixed(1) : '--' })}</div>
+      <div>
+        {t('header.live.rule2', {
+          cap: limits?.maxNotionalHardCapUsdt != null ? formatUsdt(limits.maxNotionalHardCapUsdt, 0) : '--',
+          lev: limits ? limits.maxLeverage : '--',
+        })}
+      </div>
+    </>
+  );
+};
 import {
   ShieldAlert,
   ShieldCheck,
@@ -311,8 +329,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             </p>
 
             <div className="p-3 bg-rose-950/30 border border-rose-900/60 rounded-lg text-xs text-rose-200 mb-6 font-mono space-y-1">
-              <div>{t('header.live.rule1')}</div>
-              <div>{t('header.live.rule2')}</div>
+              <LiveRiskRules />
               <div>{t('header.live.rule3')}</div>
             </div>
 

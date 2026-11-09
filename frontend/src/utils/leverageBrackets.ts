@@ -1,7 +1,7 @@
-import { translate } from '../i18n';
 /**
- * Binance Futures Official Leverage Rules & Brackets
- * Matches Binance official exchange tiers and maximum leverage per contract.
+ * Static copy of Binance USDT-M maximum leverage for a few listed perpetuals
+ * (mirrors the backend's BINANCE_OFFICIAL_MAX_LEVERAGE; no signed leverageBracket call).
+ * A symbol outside this table has an unknown maximum (null), never an assumed default.
  */
 
 export const BINANCE_OFFICIAL_LEVERAGE: Record<string, { maxLeverage: number; minLeverage: number; defaultLeverage: number; name: string }> = {
@@ -29,74 +29,11 @@ export const BINANCE_OFFICIAL_LEVERAGE: Record<string, { maxLeverage: number; mi
   'PEPEUSDT': { maxLeverage: 50, minLeverage: 1, defaultLeverage: 2, name: 'Pepe 1000 Perp' },
 };
 
-export const DEFAULT_LEVERAGE_CONFIG = { maxLeverage: 50, minLeverage: 1, defaultLeverage: 37, name: 'Perpetual Contract' };
+/** Leverage a draft starts with: 1x, below the live risk limit (config sigforge_risk.yaml max_leverage). */
+export const DEFAULT_DRAFT_LEVERAGE = 1;
 
-export const USER_FAVORITE_LEVERAGE = 37;
-export const COMMON_LEVERAGE_PRESETS = [2, 5, 10, 20, 37, 50, 75, 100];
-
-export function getMaxBinanceLeverage(symbol: string): number {
+/** Venue maximum leverage for the symbol, or null when it is not in the static table. */
+export function getMaxBinanceLeverage(symbol: string): number | null {
   const clean = symbol.replace('/', '').toUpperCase();
-  return BINANCE_OFFICIAL_LEVERAGE[clean]?.maxLeverage || BINANCE_OFFICIAL_LEVERAGE[symbol]?.maxLeverage || DEFAULT_LEVERAGE_CONFIG.maxLeverage;
-}
-
-export function getLeverageConfig(symbol: string) {
-  const clean = symbol.replace('/', '').toUpperCase();
-  return BINANCE_OFFICIAL_LEVERAGE[clean] || BINANCE_OFFICIAL_LEVERAGE[symbol] || DEFAULT_LEVERAGE_CONFIG;
-}
-
-/**
- * Evaluates whether high leverage (e.g. 37x) can be recommended based on
- * Council Conviction, market regime, and ATR volatility.
- */
-export function evaluateStrategyLeverage(params: {
-  convictionPct: number;
-  regime: string;
-  symbol: string;
-  userPreferredLeverage?: number;
-}): {
-  recommendedLeverage: number;
-  rationale: string;
-  canSupportHighLeverage: boolean;
-  liquidationDistancePct: number;
-} {
-  const preferred = params.userPreferredLeverage || USER_FAVORITE_LEVERAGE;
-  const maxAllowed = getMaxBinanceLeverage(params.symbol);
-  const targetHigh = Math.min(preferred, maxAllowed);
-
-  // If high conviction (>= 75%) and regime is not extreme risk
-  if (params.convictionPct >= 75 && params.regime !== 'event_risk') {
-    return {
-      recommendedLeverage: targetHigh,
-      rationale: translate('runtime.lev.high', { conviction: params.convictionPct, lev: targetHigh, buffer: (100 / targetHigh).toFixed(1) }),
-      canSupportHighLeverage: true,
-      liquidationDistancePct: Number((100 / targetHigh).toFixed(1)),
-    };
-  }
-
-  if (params.regime === 'high_volatility' || params.regime === 'event_risk') {
-    return {
-      recommendedLeverage: 3,
-      rationale: translate('runtime.lev.defensive', { regime: params.regime }),
-      canSupportHighLeverage: false,
-      liquidationDistancePct: 33.3,
-    };
-  }
-
-  // Moderate conviction: balanced 10x-20x or user preferred
-  if (params.convictionPct >= 50) {
-    const balanced = Math.min(20, targetHigh);
-    return {
-      recommendedLeverage: balanced,
-      rationale: translate('runtime.lev.balanced', { conviction: params.convictionPct, lev: balanced, high: targetHigh }),
-      canSupportHighLeverage: true,
-      liquidationDistancePct: Number((100 / balanced).toFixed(1)),
-    };
-  }
-
-  return {
-    recommendedLeverage: 3,
-    rationale: translate('runtime.lev.low', { conviction: params.convictionPct }),
-    canSupportHighLeverage: false,
-    liquidationDistancePct: 33.3,
-  };
+  return BINANCE_OFFICIAL_LEVERAGE[clean]?.maxLeverage ?? BINANCE_OFFICIAL_LEVERAGE[symbol]?.maxLeverage ?? null;
 }

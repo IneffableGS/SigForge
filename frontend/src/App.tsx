@@ -26,6 +26,7 @@ import { PageGrid } from './components/ui/PageGrid';
 import { AlertsView } from './components/AlertsView';
 import { ResearchScreeningView } from './components/ResearchScreeningView';
 import { formatUsdt, formatBps, isNum } from './utils/math';
+import { backendIntentFor } from './utils/draftIntent';
 import { useI18n } from './i18n';
 import { SubNav } from './components/ui/SubNav';
 import { useHashRoute } from './hooks/useHashRoute';
@@ -71,41 +72,29 @@ const MainAppContent: React.FC = () => {
     councilConsensus,
     positions,
     generateTradeIntent,
-    hypotheses,
     closePosition,
     showPipelineModal,
     setShowPipelineModal,
     runAnalysis,
     isAnalyzing,
     latestAnalysis,
-    agentSeats,
-    selectedLeverage,
+    selectedSymbol,
+    environment,
+    binanceAccount,
   } = useSigForge();
 
-  // Determine directional stance adhering strictly to consensus & seat conviction (preventing strategy divergence)
-  const targetDirection: 'BUY' | 'SELL' = useMemo(() => {
-    if (latestAnalysis?.executionIntent?.side) {
-      return latestAnalysis.executionIntent.side;
-    }
-    if (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) {
-      return 'SELL';
-    }
-    if (councilConsensus.overallStance === 'LONG' || councilConsensus.compositeScore > 0.05) {
-      return 'BUY';
-    }
-    const shortWeight = (agentSeats || [])
-      .filter(s => s.stance === 'STRONG_SHORT' || s.stance === 'LEAN_SHORT' || s.score < 0)
-      .reduce((sum, s) => sum + s.weight, 0);
-    const longWeight = (agentSeats || [])
-      .filter(s => s.stance === 'STRONG_LONG' || s.stance === 'LEAN_LONG' || s.score > 0)
-      .reduce((sum, s) => sum + s.weight, 0);
-    return shortWeight > longWeight ? 'SELL' : 'BUY';
-  }, [latestAnalysis, councilConsensus, agentSeats]);
+  // Only the backend's execution intent gives a direction to draft; HOLD (no intent) drafts nothing.
+  const backendIntent = useMemo(() => backendIntentFor(latestAnalysis, selectedSymbol), [latestAnalysis, selectedSymbol]);
+  const draftBlockedTitle =
+    councilConsensus.source !== 'backend'
+      ? t('council.noAnalysis', { symbol: currentSnapshot?.symbol ?? null })
+      : t('app.council.noIntent');
+  const mainnetUnreadable = environment === 'mainnet' && !binanceAccount?.authenticated;
 
   const handleDraftIntent = () => {
-    const lev = councilConsensus.recommendedLeverage || selectedLeverage || 2;
-    generateTradeIntent(targetDirection, 0.05, lev);
-    setTradingSubTab('execution');
+    if (!backendIntent) return;
+    const intent = generateTradeIntent(backendIntent.side, { backend: backendIntent });
+    if (intent) setTradingSubTab('execution');
   };
 
   return (
@@ -233,26 +222,18 @@ const MainAppContent: React.FC = () => {
                           <span>{t('app.council.viewAllSeats')}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
-                        {/* No analysis means no direction: the BUY fallback is never offered as a draft. */}
+                        {/* Without a backend execution intent (no analysis, or HOLD) nothing can be drafted. */}
                         <button
                           onClick={handleDraftIntent}
-                          disabled={councilConsensus.source !== 'backend'}
+                          disabled={!backendIntent}
                           className={`flex-1 py-2 rounded-lg font-extrabold text-xs transition-all shadow-md flex items-center justify-center space-x-1 disabled:opacity-40 disabled:cursor-not-allowed ${
-                            targetDirection === 'SELL'
+                            backendIntent?.side === 'SELL'
                               ? 'bg-rose-600 hover:bg-rose-500 text-white'
                               : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950'
                           }`}
-                          title={
-                            councilConsensus.source === 'backend'
-                              ? t('app.council.draftIntentTitle', { side: targetDirection })
-                              : t('council.noAnalysis', { symbol: currentSnapshot?.symbol ?? null })
-                          }
+                          title={backendIntent ? t('app.council.draftIntentTitle', { side: backendIntent.side }) : draftBlockedTitle}
                         >
-                          <span>
-                            {councilConsensus.source === 'backend'
-                              ? t('app.council.draftIntent', { side: targetDirection })
-                              : t('app.council.draftIntent', { side: null })}
-                          </span>
+                          <span>{t('app.council.draftIntent', { side: backendIntent?.side ?? null })}</span>
                         </button>
                       </div>
                     </div>
@@ -264,17 +245,19 @@ const MainAppContent: React.FC = () => {
                       <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                         <div className="flex items-center space-x-2">
                           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                          <h3 className="font-extrabold text-sm text-slate-100">{t('app.positions.title')}</h3>
+                          <h3 className="font-extrabold text-sm text-slate-100">
+                            {t(environment === 'mainnet' ? 'app.positions.titleMainnet' : 'app.positions.titleSim')}
+                          </h3>
                         </div>
                         <span className="text-xs font-mono text-cyan-400 font-bold">
-                          {t('app.positions.openCount', { n: positions.length })}
+                          {mainnetUnreadable ? '--' : t('app.positions.openCount', { n: positions.length })}
                         </span>
                       </div>
 
                       <div className="my-3 space-y-2">
                         {positions.length === 0 ? (
                           <div className="py-8 text-center text-xs font-mono text-slate-400">
-                            {t('app.positions.empty')}
+                            {mainnetUnreadable ? t('app.positions.unreadable') : t('app.positions.empty')}
                           </div>
                         ) : (
                           positions.map(pos => (
@@ -292,7 +275,7 @@ const MainAppContent: React.FC = () => {
                                         : 'bg-rose-950 text-rose-400 border border-rose-800'
                                     }`}
                                   >
-                                    {pos.side} {pos.leverage}x
+                                    {pos.side} {isNum(pos.leverage) ? `${pos.leverage}x` : '--'}
                                   </span>
                                 </div>
                                 <div className="text-[11px] text-slate-400 mt-0.5">
@@ -303,7 +286,7 @@ const MainAppContent: React.FC = () => {
                               <div className="text-right">
                                 <div
                                   className={`font-bold ${
-                                    pos.unrealizedPnlUsdt >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                    !isNum(pos.unrealizedPnlUsdt) ? 'text-slate-400' : pos.unrealizedPnlUsdt >= 0 ? 'text-emerald-400' : 'text-rose-400'
                                   }`}
                                 >
                                   {formatUsdt(pos.unrealizedPnlUsdt)}

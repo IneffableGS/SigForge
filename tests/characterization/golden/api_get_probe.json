@@ -79,6 +79,17 @@
   "status": 200,
   "status_without_key": 200
  },
+ "/api/execution/risk-limits": {
+  "shape": {
+   "appliesTo": "str",
+   "configFile": "str",
+   "limits": "dict",
+   "paperAccountEnforced": "bool",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
  "/api/governance/kill-switch/status": {
   "shape": {
    "kill_armed": "bool",

@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { formatUsdt, formatBps, isNum } from '../utils/math';
 import { getMaxBinanceLeverage } from '../utils/leverageBrackets';
+import { backendIntentFor } from '../utils/draftIntent';
+import { authView } from '../utils/authorizationView';
 import {
   Sliders,
   ShieldCheck,
@@ -97,30 +99,6 @@ async function sha256Hex(text: string): Promise<string | null> {
   }
 }
 
-/** Authorization records may come in the bridge's or the master's field names. */
-function authView(a: any) {
-  const id: string = a?.authorization_id ?? '';
-  const revoked: boolean = a?.is_revoked === true || a?.status === 'REVOKED';
-  const validUntil: string | null = a?.valid_until_utc ?? a?.valid_until ?? null;
-  const validFrom: string | null = a?.valid_from_utc ?? a?.valid_from ?? null;
-  const maxNotional = Number(a?.maximum_notional_usdt ?? a?.maximum_notional);
-  const maxLeverage = Number(a?.maximum_leverage ?? a?.risk_scope?.maximum_leverage);
-  const now = Date.now();
-  const inWindow =
-    (!validFrom || new Date(validFrom).getTime() <= now) && (!!validUntil && new Date(validUntil).getTime() >= now);
-  return {
-    id,
-    symbol: String(a?.symbol ?? ''),
-    approvedBy: String(a?.approved_by ?? ''),
-    revoked,
-    validUntil,
-    inWindow,
-    maxNotional: Number.isFinite(maxNotional) ? maxNotional : null,
-    maxLeverage: Number.isFinite(maxLeverage) ? maxLeverage : null,
-    attemptCap: a?.attempt_cap ?? null,
-  };
-}
-
 const Light: React.FC<{ state: boolean | null; label: string; hint?: string }> = ({ state, label, hint }) => (
   <div className="flex items-start space-x-2 p-2 rounded-lg bg-slate-950/70 border border-slate-800 text-[11px] font-mono">
     {state === true ? (
@@ -161,7 +139,6 @@ export const ControlledSimulationView: React.FC = () => {
     selectedTimeframe,
     currentSnapshot,
     latestAnalysis,
-    councilConsensus,
     selectedLeverage,
     authorizations,
     issueProductionAuthorization,
@@ -183,7 +160,9 @@ export const ControlledSimulationView: React.FC = () => {
   const qty = parsePositive(qtyInput);
   const price = parsePositive(priceInput);
   const notional = qty !== null && price !== null ? qty * price : null;
-  const maxLev = getMaxBinanceLeverage(symbol);
+  // Venue maximum from the static table; unknown (null) allows only 1x, never an assumed default.
+  const venueMaxLev = getMaxBinanceLeverage(symbol);
+  const maxLev = venueMaxLev ?? 1;
 
   const intentPayload = useMemo(
     () => ({ symbol: cleanSymbol(symbol), side, qty: qty ?? null, price: price ?? null, leverage }),
@@ -206,7 +185,10 @@ export const ControlledSimulationView: React.FC = () => {
     { ok: qty !== null, label: t('simulation.s1.checkQty') },
     { ok: price !== null, label: t('simulation.s1.checkPrice') },
     { ok: notional !== null && notional >= MIN_NOTIONAL_USDT, label: t('simulation.s1.checkNotional', { n: MIN_NOTIONAL_USDT }) },
-    { ok: leverage >= 1 && leverage <= maxLev, label: t('simulation.s1.checkLev', { n: maxLev }) },
+    {
+      ok: leverage >= 1 && leverage <= maxLev,
+      label: venueMaxLev !== null ? t('simulation.s1.checkLev', { n: venueMaxLev }) : t('simulation.s1.checkLevUnknown'),
+    },
   ];
   const allChecksPass = checks.every(c => c.ok);
   const intentVerified = verifiedDigest !== null && verifiedDigest === intentJson;
@@ -216,14 +198,14 @@ export const ControlledSimulationView: React.FC = () => {
     if (currentSnapshot && isNum(currentSnapshot.markPrice) && currentSnapshot.markPrice > 0) {
       setPriceInput(String(currentSnapshot.markPrice));
     }
-    const dir: string | undefined = latestAnalysis?.consensusDirection;
-    if (dir?.includes('SELL')) setSide('SELL');
-    else if (dir?.includes('BUY')) setSide('BUY');
-    else if (councilConsensus.overallStance === 'SHORT') setSide('SELL');
-    else if (councilConsensus.overallStance === 'LONG') setSide('BUY');
-    const lev = latestAnalysis?.executionIntent?.recommendedLeverage ?? councilConsensus.recommendedLeverage ?? selectedLeverage;
-    if (isNum(lev)) setLeverage(Math.max(1, Math.min(getMaxBinanceLeverage(selectedSymbol), Math.round(lev))));
-    if (isNum(latestAnalysis?.executionIntent?.quantity)) setQtyInput(String(latestAnalysis.executionIntent.quantity));
+    // Side, leverage and quantity only from the backend execution intent (HOLD leaves them as they are).
+    const backend = backendIntentFor(latestAnalysis, selectedSymbol);
+    if (backend) {
+      setSide(backend.side);
+      setQtyInput(String(backend.quantity));
+    }
+    const lev = backend?.recommendedLeverage ?? selectedLeverage;
+    if (isNum(lev)) setLeverage(Math.max(1, Math.min(getMaxBinanceLeverage(selectedSymbol) ?? 1, Math.round(lev))));
   };
 
   // ---------------- Step 2: production execution authorization ----------------
@@ -348,7 +330,7 @@ export const ControlledSimulationView: React.FC = () => {
   const [simResult, setSimResult] = useState<any>(null);
 
   const operatorConditions = {
-    authorization_valid: !!selectedAuth && !selectedAuth.revoked && selectedAuth.inWindow && canonicalSymbol(selectedAuth.symbol) === canonicalSymbol(symbol),
+    authorization_valid: !!selectedAuth && selectedAuth.usable && canonicalSymbol(selectedAuth.symbol) === canonicalSymbol(symbol),
     canonical_production_provenance_valid: false, // cannot be verified from the browser
     trade_intent_valid: intentVerified,
     risk_valid:
@@ -562,12 +544,12 @@ export const ControlledSimulationView: React.FC = () => {
                 inputMode="decimal"
                 value={priceInput}
                 onChange={e => setPriceInput(e.target.value)}
-                placeholder={currentSnapshot ? t('simulation.s1.liveMark', { price: currentSnapshot.markPrice }) : t('simulation.s1.waiting')}
+                placeholder={isNum(currentSnapshot?.markPrice) ? t('simulation.s1.liveMark', { price: currentSnapshot.markPrice }) : t('simulation.s1.waiting')}
                 className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
               />
             </label>
             <label className="space-y-1">
-              <span className="text-slate-400">{t('simulation.s1.leverage', { n: maxLev })}</span>
+              <span className="text-slate-400">{t('simulation.s1.leverage', { n: venueMaxLev ?? '--' })}</span>
               <input
                 type="number"
                 min={1}
@@ -650,7 +632,10 @@ export const ControlledSimulationView: React.FC = () => {
                       </div>
                       <div className="text-slate-500">
                         {t('simulation.s2.until', { until: a.validUntil ?? '--' })}
-                        {a.revoked ? <span className="text-rose-400">{t('simulation.s2.revoked')}</span> : a.inWindow ? <span className="text-emerald-400">{t('simulation.s2.active')}</span> : <span className="text-amber-400">{t('simulation.s2.outside')}</span>}
+                        <span className={a.status === 'VALID' ? 'text-emerald-400' : a.status === 'REVOKED' || a.status === 'INVALID' ? 'text-rose-400' : 'text-amber-400'}>
+                          {t(`simulation.s2.status.${a.status}`, { detail: a.stateDetail ?? '--' })}
+                        </span>
+                        {t('simulation.s2.attempts', { used: a.attemptsConsumed ?? '--', cap: a.attemptCap ?? '--' })}
                       </div>
                     </div>
                   </label>

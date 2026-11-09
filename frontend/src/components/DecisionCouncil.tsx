@@ -3,6 +3,7 @@ import { useSigForge } from '../context/SigForgeContext';
 import { AgentSeat, RegimeType, StanceType } from '../types';
 import { formatBps, isNum } from '../utils/math';
 import { opensBlocked } from '../utils/safety';
+import { backendIntentFor } from '../utils/draftIntent';
 import { useI18n } from '../i18n';
 import {
   Cpu,
@@ -35,11 +36,9 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     analysisStatusText,
     runAnalysis,
     generateTradeIntent,
-    selectedLeverage,
     applyRecommendedLeverage,
     latestAnalysis,
     safetyState,
-    positions,
   } = useSigForge();
 
   const { t } = useI18n();
@@ -89,6 +88,16 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     });
   };
 
+  // Only the backend's execution intent gives a direction; HOLD (no intent) drafts nothing.
+  const backendIntent = backendIntentFor(latestAnalysis, selectedSymbol);
+  const draftBlockedReason = !hasConsensus
+    ? t('council.noAnalysis', { symbol: selectedSymbol })
+    : t('council.feedback.hold', {
+        score: isNum(councilConsensus.compositeScore)
+          ? `${councilConsensus.compositeScore > 0 ? '+' : ''}${councilConsensus.compositeScore}`
+          : '--',
+      });
+
   const handleGenerateIntent = () => {
     if (opensBlocked(safetyState)) {
       setIntentFeedback({
@@ -99,51 +108,17 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
       });
       return;
     }
-
-    if (positions.length >= 3) {
-      setIntentFeedback({
-        type: 'WARN',
-        message: t('council.feedback.maxPositions'),
-      });
+    if (!backendIntent) {
+      setIntentFeedback({ type: 'WARN', message: draftBlockedReason });
       return;
     }
 
-    const isHold = councilConsensus.overallStance === 'OBSERVE_ONLY' || 
-      (councilConsensus.overallStance === 'NEUTRAL' && Math.abs(councilConsensus.compositeScore) < 0.15 && !latestAnalysis?.executionIntent?.side);
-
-    if (isHold) {
-      setIntentFeedback({
-        type: 'WARN',
-        message: t('council.feedback.hold', { score: `${councilConsensus.compositeScore > 0 ? '+' : ''}${councilConsensus.compositeScore}` }),
-      });
-      return;
-    }
-
-    // Determine target direction adhering strictly to Consensus & Seat Conviction
-    let direction: 'BUY' | 'SELL';
-    if (latestAnalysis?.executionIntent?.side) {
-      direction = latestAnalysis.executionIntent.side;
-    } else if (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) {
-      direction = 'SELL';
-    } else if (councilConsensus.overallStance === 'LONG' || councilConsensus.compositeScore > 0.05) {
-      direction = 'BUY';
-    } else {
-      const shortWeight = agentSeats
-        .filter(s => s.stance === 'STRONG_SHORT' || s.stance === 'LEAN_SHORT' || s.score < 0)
-        .reduce((sum, s) => sum + s.weight, 0);
-      const longWeight = agentSeats
-        .filter(s => s.stance === 'STRONG_LONG' || s.stance === 'LEAN_LONG' || s.score > 0)
-        .reduce((sum, s) => sum + s.weight, 0);
-      direction = shortWeight > longWeight ? 'SELL' : 'BUY';
-    }
-
-    const lev = councilConsensus.recommendedLeverage || selectedLeverage || 2;
-    const intent = generateTradeIntent(direction, 0.05, lev);
+    const intent = generateTradeIntent(backendIntent.side, { backend: backendIntent });
 
     if (intent) {
       setIntentFeedback({
         type: 'SUCCESS',
-        message: t('council.feedback.success', { side: direction, lev, size: intent.positionSizeUsdt }),
+        message: t('council.feedback.success', { side: intent.direction, lev: intent.leverage, size: intent.positionSizeUsdt }),
       });
       setTimeout(() => {
         if (onNavigateToExecution) {
@@ -377,8 +352,9 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               </button>
               <button
                 onClick={handleGenerateIntent}
-                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md transition-all"
-                title={t('council.formulateTitle')}
+                disabled={!backendIntent}
+                className="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs flex items-center space-x-1.5 shadow-md transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                title={backendIntent ? t('council.formulateTitle') : draftBlockedReason}
               >
                 <span>{t('council.formulate')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -483,8 +459,13 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               {t('council.intentReady')}
             </span>
-            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800">
-              {t('council.minNotional')}
+            {/* The backend sends minNotionalPassed:null and venueFiltersApplied:false: nothing was checked. */}
+            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-700">
+              {latestAnalysis.executionIntent.minNotionalPassed === true
+                ? t('council.minNotionalPassed')
+                : latestAnalysis.executionIntent.minNotionalPassed === false
+                  ? t('council.minNotionalFailed')
+                  : t('council.minNotionalUnchecked')}
             </span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 text-xs">
@@ -497,7 +478,10 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             <div>
               <span className="text-[11px] text-slate-400">{t('council.qty')}</span>
               <div className="font-bold text-slate-100 text-sm">
-                {latestAnalysis.executionIntent.quantityStr} <span className="text-[11px] text-slate-400 font-normal">{t('council.step2', { step: latestAnalysis.executionIntent.stepSize })}</span>
+                {latestAnalysis.executionIntent.quantityStr ?? '--'}
+                {latestAnalysis.executionIntent.stepSize && (
+                  <span className="text-[11px] text-slate-400 font-normal"> {t('council.step2', { step: latestAnalysis.executionIntent.stepSize })}</span>
+                )}
               </div>
             </div>
             <div>
@@ -509,7 +493,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             <div>
               <span className="text-[11px] text-slate-400">{t('council.dynLev')}</span>
               <div className="font-bold text-indigo-300 text-sm">
-                {latestAnalysis.executionIntent.recommendedLeverage}x
+                {latestAnalysis.executionIntent.recommendedLeverage ? `${latestAnalysis.executionIntent.recommendedLeverage}x` : '--'}
               </div>
             </div>
             <div>

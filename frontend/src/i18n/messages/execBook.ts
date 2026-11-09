@@ -5,7 +5,7 @@ export default defineMessages(
   {
     recLev: '决策委员会推荐杠杆：',
     applyRec: '应用推荐',
-    riskNote: '* 机构保守准则推荐 ≤ 3x；当前为自主高杠杆模式',
+    riskNote: '* 超过实盘风控杠杆上限 {max}x：实盘链路会拒绝，模拟账户照常撮合',
     liqBuffer: '强平缓冲距离：仅约 {pct}%',
     sizing: {
       title: '资金规模（USDT 保证金投入比例）：',
@@ -24,12 +24,14 @@ export default defineMessages(
       notional: '名义头寸：',
       margin: '占用保证金：',
       qty: '预估代币数量：',
-      sl: '预估止损：',
-      tp: '预估止盈：',
+      stale: '（行情已过期）',
+      sltp: '止损 / 止盈：',
+      sltpNone: '手动草稿不设（模拟账户不下止损 / 止盈单）',
     },
     submit: {
       blocked: '禁止开仓（安全状态：{state}）',
-      max: '已达 3 笔持仓上限',
+      noEquity: '账户权益未知：先设置基础资金',
+      noMark: '没有实时标记价，无法计算仓位',
       draft: '起草 {side} 意图',
     },
     pos: {
@@ -74,7 +76,7 @@ export default defineMessages(
   {
     recLev: 'Decision Council recommended leverage: ',
     applyRec: 'Apply',
-    riskNote: '* Institutional conservative guideline recommends ≤ 3x; currently in self-directed high-leverage mode',
+    riskNote: '* Above the live chain\'s leverage cap of {max}x: the live chain would refuse it; the paper account still fills',
     liqBuffer: 'Liquidation buffer: only ~{pct}%',
     sizing: {
       title: 'Capital Sizing (USDT margin allocation):',
@@ -93,12 +95,14 @@ export default defineMessages(
       notional: 'Position Notional:',
       margin: 'Margin Required:',
       qty: 'Est. Quantity:',
-      sl: 'Est. Stop Loss:',
-      tp: 'Est. Take Profit:',
+      stale: ' (stale quote)',
+      sltp: 'Stop Loss / Take Profit:',
+      sltpNone: 'none for a manual draft (the paper account places no stop / target orders)',
     },
     submit: {
       blocked: 'OPENS BLOCKED (SAFETY: {state})',
-      max: 'MAX 3 POSITIONS REACHED',
+      noEquity: 'EQUITY UNKNOWN: SET BASE CAPITAL FIRST',
+      noMark: 'NO LIVE MARK PRICE TO SIZE FROM',
       draft: 'DRAFT {side} INTENT',
     },
     pos: {
