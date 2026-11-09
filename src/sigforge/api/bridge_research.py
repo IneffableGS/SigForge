@@ -3,15 +3,17 @@
 Routes: ``GET /api/research/{datasets,runs,evidence,certification}`` and
 ``GET /api/research/{pre-registered,evidence-chain/{hypothesis_id}}``.
 
-Backing stores (all under the app ``data_dir``, the same canonical layout the
-production provenance assembly reads):
+Backing stores (all under the workspace data dir, ``api.workspace.workspace_data_dir``: the app
+``data_dir`` under ``serve``, ``--workspace-data-dir`` under ``serve-trading``; the same canonical
+layout the production provenance assembly reads):
 
 * runs     -- ``ResearchRunStore`` over ``canonical/research_runs`` and
   ``research_runs`` (canonical, binding-verified runs only);
 * datasets -- the byte-level ``DatasetIdentity`` manifests those runs carry
   (dedup by identity fingerprint), plus the latest data-layer ``DatasetStateStore``
   record (``canonical/l1_dataset_state.jsonl``, persisted file name) when one exists;
-* evidence -- ``ResearchEvidenceStore`` over ``canonical/research_evidence``;
+* evidence -- ``ResearchEvidenceStore`` over ``canonical/research_evidence`` and
+  ``research_evidence``;
 * certification -- canonical ``CertificationDecision`` artifacts in
   ``canonical/certification_decisions`` (``DecisionStore``; integrity checked);
 * pre-registered / evidence-chain -- the Alpha Lifecycle Ledger (``alpha_lifecycle.db``, the ``sf alpha``
@@ -50,8 +52,13 @@ router = APIRouter(prefix="/api", tags=["frontend-bridge-research"])
 
 
 def _data_dir(request: Request) -> Path | None:
-    data_dir = getattr(request.app.state.sf, "data_dir", None)
-    return Path(data_dir) if data_dir is not None else None
+    """Where the research artifacts live: the workspace (``data/``), where the research jobs write.
+
+    Under ``serve`` that is the app data dir; ``serve-trading`` keeps its runtime stores in its own
+    ``--data-dir`` (the service runs ``data/soak_demo``), so reading ``sf.data_dir`` there showed empty
+    research pages while ``/research/screening`` (already on the workspace) had data.
+    """
+    return workspace_data_dir(request)
 
 
 def _canonical(data_dir: Path) -> Path:
@@ -70,7 +77,8 @@ def run_store(data_dir: Path) -> Any:
 def evidence_store(data_dir: Path) -> Any:
     from sigforge.application.research_evidence_store import ResearchEvidenceStore
 
-    return ResearchEvidenceStore.from_root(_canonical(data_dir) / "research_evidence")
+    # Same two roots as the run store: canonical/ and the conventional workspace root.
+    return ResearchEvidenceStore([_canonical(data_dir) / "research_evidence", data_dir / "research_evidence"])
 
 
 def decision_store(data_dir: Path) -> Any:
@@ -335,7 +343,7 @@ async def bridge_research_pre_registered(request: Request) -> dict[str, Any]:
     """Registered hypotheses restored from the Alpha Lifecycle Ledger."""
 
     def _load() -> dict[str, Any]:
-        view = hypothesis_registry_view(request.app.state.sf)
+        view = hypothesis_registry_view(request.app.state.sf, data_dir=_data_dir(request))
         if view is None:
             return {"hypotheses": [], "count": 0, "source": "alpha-lifecycle-ledger:absent"}
         items = [hypothesis_item(h, view.ledger.events(h.hypothesis_id)) for h in view.hypotheses()]
@@ -353,7 +361,8 @@ async def bridge_research_evidence_chain(request: Request, hypothesis_id: str) -
 
     def _load() -> dict[str, Any]:
         sf = request.app.state.sf
-        view = hypothesis_registry_view(sf)
+        data_dir = _data_dir(request)
+        view = hypothesis_registry_view(sf, data_dir=data_dir)
         if view is None:
             return {"hypothesis_id": hypothesis_id, "evidence_chain": None, "events": [], "count": 0,
                     "source": "alpha-lifecycle-ledger:absent"}
@@ -362,7 +371,6 @@ async def bridge_research_evidence_chain(request: Request, hypothesis_id: str) -
             return {"hypothesis_id": hypothesis_id, "evidence_chain": None, "events": [], "count": 0,
                     "source": view.source, "detail": "HYPOTHESIS_NOT_IN_LEDGER"}
         events = [event_item(e) for e in view.ledger.events(hypothesis_id)]
-        data_dir = Path(sf.data_dir) if getattr(sf, "data_dir", None) is not None else None
         evidence = (
             [evidence_item(e) for e in evidence_store(data_dir).records() if e.hypothesis_ref == hypothesis_id]
             if data_dir is not None else []

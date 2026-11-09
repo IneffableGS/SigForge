@@ -169,3 +169,32 @@ def test_literature_detail_and_unknown_id(client):
     detail = client.get("/api/research/literature/corsi-2009").json()
     assert detail["paper"]["paper_id"] == "corsi-2009" and detail["paper"]["note_text"] is None
     assert client.get("/api/research/literature/no-such-paper").json()["paper"] is None
+
+
+def test_research_reads_the_workspace_not_the_trading_runtime_dir(sf, tmp_path):
+    """``serve-trading`` keeps its runtime stores in ``--data-dir`` (the service: ``data/soak_demo``) and
+    records the workspace (``--workspace-data-dir``, default ``data``) where the research jobs write; the
+    research pages read the workspace, like ``/api/research/screening`` already does."""
+    workspace = tmp_path / "workspace"
+    app = create_app(sf, api_key=API_KEY)
+    app.state.workspace_data_dir = workspace
+    client = TestClient(app)
+
+    sequence = _sequence()
+    run = _run(sequence=sequence, produced_at="2026-01-02T00:00:00.000000Z")
+    ResearchRunStore.from_root(workspace / "research_runs").save_run(run, sequence)
+    result_store, result_id = _save_result(tmp_path)
+    evidence = build_research_evidence(
+        result_id, result_store=result_store, producer_identity="evidence-producer", produced_at_utc=TS
+    )
+    ResearchEvidenceStore.from_root(workspace / "research_evidence").save(evidence)
+    _ledger_with_h01_validating(workspace / "alpha_lifecycle.db")
+
+    assert [r["run_id"] for r in client.get("/api/research/runs").json()["runs"]] == [run.research_run_id]
+    assert len(client.get("/api/research/datasets").json()["datasets"]) == 1
+    rows = client.get("/api/research/evidence").json()["evidence"]
+    assert [r["evidence_id"] for r in rows] == [evidence.research_evidence_id]
+    hypotheses = client.get("/api/research/pre-registered").json()["hypotheses"]
+    assert "H01" in {h["hypothesis_id"] for h in hypotheses}
+    assert client.get("/api/research/evidence-chain/H01").json()["evidence_chain"]["current_status"] == "validating"
+    assert not (sf.data_dir / "alpha_lifecycle.db").exists()  # the runtime dir is neither read nor written

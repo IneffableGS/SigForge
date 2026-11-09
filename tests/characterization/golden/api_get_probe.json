@@ -227,8 +227,12 @@
  },
  "/api/research/cost-model": {
   "shape": {
+   "certification_standard": "dict",
+   "conservative_cost_bps": "float",
+   "edge_buffer_bps": "float",
    "production_min_edge_bps": "float",
-   "source": "str"
+   "source": "str",
+   "validated_order_notional_usdt": "float"
   },
   "status": 200,
   "status_without_key": 200

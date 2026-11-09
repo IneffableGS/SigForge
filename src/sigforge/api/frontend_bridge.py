@@ -642,12 +642,47 @@ async def bridge_observability_logs(request: Request, limit: int = 50) -> dict[s
 
 @router.get("/research/cost-model")
 async def bridge_research_cost_model() -> dict[str, Any]:
-    """Production economic constants (single source of truth in Python)."""
-    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+    """Production economic constants and the layered certification standard (single source of
+    truth in Python; CHG-2026-11-012). The frontend renders these values, never its own copy.
 
+    ``production_min_edge_bps`` is the per-trade gross fallback (conservative cost + buffer) used
+    when no measured cost exists; certification itself is the layered ``cert-v2`` judgement.
+    ``dsr_trials`` is null when the confirmatory registry cannot be trusted (fail-closed: the
+    certification standard then reports the DSR criterion as UNKNOWN).
+    """
+    from sigforge.application import certification_standard as standard
+    from sigforge.contracts.production_costs import (
+        PRODUCTION_CONSERVATIVE_TCA_BPS,
+        PRODUCTION_CONSERVATIVE_TCA_VALIDATED_ORDER_NOTIONAL_USDT,
+    )
+    from sigforge.layer7_evolution.alpha.production_contract import (
+        PRODUCTION_EDGE_BUFFER_BPS,
+        PRODUCTION_MIN_EDGE_BPS,
+    )
+    from sigforge.layer7_evolution.research.confirmatory_registry import (
+        ConfirmatoryRegistryError,
+        confirmatory_test_count,
+    )
+
+    try:
+        dsr_trials: int | None = confirmatory_test_count()
+    except ConfirmatoryRegistryError:
+        dsr_trials = None
     return {
         "production_min_edge_bps": float(PRODUCTION_MIN_EDGE_BPS),
-        "source": "layer7_evolution.alpha.production_contract",
+        "conservative_cost_bps": float(PRODUCTION_CONSERVATIVE_TCA_BPS),
+        "edge_buffer_bps": float(PRODUCTION_EDGE_BUFFER_BPS),
+        "validated_order_notional_usdt": float(PRODUCTION_CONSERVATIVE_TCA_VALIDATED_ORDER_NOTIONAL_USDT),
+        "certification_standard": {
+            "rules_version": standard.RULES_VERSION,
+            "criteria": list(standard.CRITERIA),
+            "min_samples": standard.MIN_SAMPLES,
+            "dsr_min": standard.DSR_MIN,
+            "dsr_trials": dsr_trials,
+            "sharpe_annualized_min": float(standard.SHARPE_ANNUALIZED_MIN),
+            "cost_stress_multiplier": standard.COST_STRESS_MULTIPLIER,
+        },
+        "source": "layer7_evolution.alpha.production_contract+application.certification_standard",
     }
 
 
