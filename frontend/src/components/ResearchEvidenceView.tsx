@@ -4,9 +4,6 @@ import { ClaimVerdict } from '../types';
 import {
   BookOpen,
   Database,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
   Play,
   RotateCcw,
   Layers,
@@ -18,12 +15,11 @@ import {
   ShieldCheck,
   Scale,
   Lock,
-  Check,
-  X,
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { formatNum, isNum, NO_DATA } from '../utils/math';
 import { useI18n } from '../i18n';
+import { useCostModel } from '../hooks/useCostModel';
 
 const isoDay = (v: unknown): string => {
   if (typeof v !== 'string' || !v) return NO_DATA;
@@ -32,6 +28,9 @@ const isoDay = (v: unknown): string => {
 };
 const windowText = (w: { start?: string; end?: string } | null | undefined): string =>
   w && w.start && w.end ? `${w.start.slice(5, 10)} - ${w.end.slice(5, 10)}` : NO_DATA;
+
+// Absent values interpolate as "--" (translate renders nullish params as the no-data mark).
+const num = (v: unknown): string | null => (isNum(v) ? String(v) : null);
 
 export const ResearchEvidenceView: React.FC = () => {
   const {
@@ -49,13 +48,52 @@ export const ResearchEvidenceView: React.FC = () => {
   const [claimVerdict, setClaimVerdict] = useState<ClaimVerdict | null>(null);
   const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
 
-  // Research credibility states
-  const [credibilityFolds, setCredibilityFolds] = useState<any[]>([]);
-  const [credibilityZeroLeakage, setCredibilityZeroLeakage] = useState<boolean | null>(null);  // unknown until the walk-forward answers: never a default pass
+  // Research credibility: only what the backend holds for the selected hypothesis (its ledger chain).
+  // Walk-forward is not wired (POST /api/research/walk-forward is an explicit 501) and DSR is computed
+  // only at certification from a candidate's stored returns, so neither is requested with made-up inputs.
   const [credibilityEvidenceChain, setCredibilityEvidenceChain] = useState<any>(null);
-  const [credibilityDsr, setCredibilityDsr] = useState<any>(null);
-  const [credibilityTrials, setCredibilityTrials] = useState<number>(10);
+  const [credibilityChainDetail, setCredibilityChainDetail] = useState<string | null>(null);
   const [credibilityLoading, setCredibilityLoading] = useState<boolean>(false);
+
+  // Certification standard: rendered from the backend constants, never from a copy in this file.
+  const costModel = useCostModel();
+  const standard = costModel?.certification_standard ?? null;
+  const certificationLayers: { title: string; rows: { text: string; note?: string; key?: string }[] }[] = [
+    {
+      title: t('evidence.gate.layerA'),
+      rows: [
+        { text: t('evidence.gate.samples', { n: num(standard?.min_samples) }), key: 'n_ge_50' },
+        {
+          text: t('evidence.gate.dsr', { dsr: num(standard?.dsr_min) }),
+          note: t('evidence.gate.dsrTrials', { n: num(standard?.dsr_trials) }),
+          key: 'dsr_ge_0_95',
+        },
+      ],
+    },
+    {
+      title: t('evidence.gate.layerB'),
+      rows: [
+        { text: t('evidence.gate.sharpe', { sharpe: num(standard?.sharpe_annualized_min) }), key: 'sharpe_annualized_gt_1_5' },
+        { text: t('evidence.gate.capacity', { usdt: num(costModel?.validated_order_notional_usdt) }), key: 'capacity_within_validated_notional' },
+      ],
+    },
+    {
+      title: t('evidence.gate.layerC'),
+      rows: [
+        { text: t('evidence.gate.stress', { k: num(standard?.cost_stress_multiplier) }), key: 'net_mean_gt_0_at_2x_cost' },
+        { text: t('evidence.gate.costSource'), key: 'cost_source_single' },
+      ],
+    },
+    {
+      title: t('evidence.gate.layerE'),
+      rows: [
+        {
+          text: t('evidence.gate.perTrade', { edge: num(costModel?.production_min_edge_bps) }),
+          note: t('evidence.gate.perTradeDetail', { cost: num(costModel?.conservative_cost_bps), buffer: num(costModel?.edge_buffer_bps) }),
+        },
+      ],
+    },
+  ];
 
   // The hypothesis whose evidence is on screen: shown in the panel header so it never reads as another one's.
   const [credibilityFor, setCredibilityFor] = useState<string | null>(null);
@@ -63,41 +101,21 @@ export const ResearchEvidenceView: React.FC = () => {
     setCredibilityFor(hypId);
     setCredibilityLoading(true);
     try {
-      const [wfRes, chainRes, dsrRes] = await Promise.all([
-        apiFetch('/api/research/walk-forward', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ symbol: 'SOLUSDT', hypothesis_id: hypId }),
-        }),
-        apiFetch(`/api/research/evidence-chain/${hypId}`),
-        apiFetch('/api/research/deflated-sharpe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ observed_sharpe: 1.15, number_of_trials: credibilityTrials }),
-        }),
-      ]);
-
-      if (wfRes.ok) {
-        const data = await wfRes.json();
-        setCredibilityFolds(data.folds || []);
-        setCredibilityZeroLeakage(typeof data.zero_leakage_verified === 'boolean' ? data.zero_leakage_verified : null);
-      }
-      if (chainRes.ok) {
-        const data = await chainRes.json();
-        setCredibilityEvidenceChain(data.evidence_chain || null);
-      }
-      if (dsrRes.ok) {
-        const data = await dsrRes.json();
-        setCredibilityDsr(data.analysis || null);
-      }
+      const res = await apiFetch(`/api/research/evidence-chain/${encodeURIComponent(hypId)}`);
+      const data = res.ok ? await res.json() : null;
+      setCredibilityEvidenceChain(data?.evidence_chain ?? null);
+      setCredibilityChainDetail(data ? data.detail ?? data.source ?? null : `HTTP ${res.status}`);
+    } catch {
+      setCredibilityEvidenceChain(null);
+      setCredibilityChainDetail(null);
     } finally {
       setCredibilityLoading(false);
     }
   };
 
   React.useEffect(() => {
-    fetchCredibilityEvidence(selectedHypothesis === 'HYP-FACTOR-RET4H' ? 'HR-C1' : selectedHypothesis);
-  }, [credibilityTrials]);
+    fetchCredibilityEvidence(selectedHypothesis);
+  }, []);
 
   const handleEvaluate = async (hypoId: string) => {
     setIsEvaluating(true);
@@ -133,8 +151,8 @@ export const ResearchEvidenceView: React.FC = () => {
               </span>
             </div>
             <div className="flex items-center space-x-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-xs">
-              <span className="text-slate-400">{t('evidence.minEdge')}</span>
-              <span className="text-cyan-400 font-bold">22.0 bps</span>
+              <span className="text-slate-400">{t('evidence.standard')}</span>
+              <span className="text-cyan-400 font-bold">{standard?.rules_version ?? NO_DATA}</span>
             </div>
             <button
               onClick={() => refreshBackendData()}
@@ -152,7 +170,7 @@ export const ResearchEvidenceView: React.FC = () => {
           <div className="space-y-1">
             <span className="font-bold">{t('evidence.invariantTitle')}</span>
             <p className="text-slate-300">
-              {t('evidence.invariantBody1')}<strong>NONE</strong>{t('evidence.invariantBody2')}
+              {t('evidence.invariantBody1')}<strong>{certificationRecord?.status ?? 'NONE'}</strong>{t('evidence.invariantBody2')}
             </p>
           </div>
         </div>
@@ -418,7 +436,7 @@ export const ResearchEvidenceView: React.FC = () => {
             </p>
           </div>
 
-          {credibilityEvidenceChain && (
+          {credibilityEvidenceChain?.chain_integrity_signature && (
             <div className="flex items-center space-x-2 font-mono text-xs px-3 py-1.5 rounded bg-slate-900 border border-slate-800">
               <Lock className="w-3.5 h-3.5 text-emerald-400" />
               <span className="text-slate-400">{t('evidence.credibility.signature')}</span>
@@ -427,176 +445,79 @@ export const ResearchEvidenceView: React.FC = () => {
           )}
         </div>
 
-        {/* 2-Column: Purged Walk-Forward Visualizer & Deflated Sharpe Calculator */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 font-mono text-xs">
-          {/* Left: Purged Walk-Forward Cross-Validation Folds */}
-          <div className="space-y-3 lg:pr-6 lg:border-r border-slate-800">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 text-xs">
+          {/* Ledger chain of the selected hypothesis: the only credibility evidence the backend holds today */}
+          <div className="space-y-2.5">
+            <div className="flex items-center space-x-1.5 pb-2 border-b border-slate-800 font-bold text-slate-200">
+              <Fingerprint className="w-4 h-4 text-cyan-400" />
+              <span>{t('evidence.credibility.chainTitle')}</span>
+            </div>
+            {credibilityEvidenceChain ? (
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12px]">
+                <dt className="text-slate-400">{t('evidence.credibility.chainStatus')}</dt>
+                <dd className="font-code text-slate-200">{credibilityEvidenceChain.current_status ?? NO_DATA}</dd>
+                <dt className="text-slate-400">{t('evidence.credibility.chainEvents')}</dt>
+                <dd className="text-slate-200">{credibilityEvidenceChain.lifecycle_events?.length ?? NO_DATA}</dd>
+                <dt className="text-slate-400">{t('evidence.credibility.chainEvidence')}</dt>
+                <dd className="text-slate-200">{credibilityEvidenceChain.research_evidence?.length ?? NO_DATA}</dd>
+                <dt className="text-slate-400">{t('evidence.credibility.chainDecisions')}</dt>
+                <dd className="text-slate-200">{credibilityEvidenceChain.certification_decisions?.length ?? NO_DATA}</dd>
+              </dl>
+            ) : (
+              <p className="text-[12px] text-slate-400 leading-relaxed">
+                {credibilityChainDetail === 'HYPOTHESIS_NOT_IN_LEDGER'
+                  ? t('evidence.credibility.notInLedger', { id: credibilityFor ?? NO_DATA })
+                  : t('evidence.credibility.noChain', { detail: credibilityChainDetail })}
+              </p>
+            )}
+          </div>
+
+          {/* Purged / embargoed walk-forward: the backend route is an explicit 501, so no folds are shown */}
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <span className="font-bold text-slate-200 flex items-center space-x-1.5">
                 <GitBranch className="w-4 h-4 text-cyan-400" />
                 <span>{t('evidence.credibility.folds')}</span>
               </span>
-              <span
-                className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                  credibilityZeroLeakage === null ? 'text-slate-500' : credibilityZeroLeakage ? 'text-emerald-400' : 'text-amber-400'
-                }`}
-              >
-                {credibilityZeroLeakage === false ? <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" /> : <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />}
-                {credibilityZeroLeakage === null
-                  ? t('evidence.credibility.leakNotRun')
-                  : credibilityZeroLeakage
-                  ? t('evidence.credibility.zeroLeak')
-                  : t('evidence.credibility.leak')}
-              </span>
+              <span className="font-code text-[11px] text-slate-500">NOT_WIRED</span>
             </div>
-
-            <div className="space-y-2.5">
-              {credibilityFolds.length === 0 && <p className="py-6 text-center text-xs text-slate-500">{t('evidence.empty.folds')}</p>}
-              {credibilityFolds.map(fold => (
-                <div key={fold.fold_index} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800/80 space-y-1.5">
-                  <div className="flex items-center justify-between text-[11px]">
-                    <span className="font-bold text-slate-200">{t('evidence.credibility.fold', { n: fold.fold_index })}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
-                        fold.passed_hurdle
-                          ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                          : 'bg-rose-950 text-rose-300 border border-rose-800'
-                      }`}
-                    >
-                      {t('evidence.credibility.oosNet', { bps: fold.oos_net_edge_bps })}
-                    </span>
-                  </div>
-
-                  {/* Visual timeline bar */}
-                  <div className="grid grid-cols-12 h-5 rounded-md overflow-hidden text-[11px] font-semibold">
-                    <div className="col-span-6 bg-cyan-600 text-slate-950 flex items-center justify-center" title={t('evidence.credibility.trainWin')}>
-                      {t('evidence.credibility.barTrain')}
-                    </div>
-                    <div className="col-span-1 bg-slate-700 text-slate-200 flex items-center justify-center" title={t('evidence.credibility.purge')}>
-                      P
-                    </div>
-                    <div className="col-span-1 bg-slate-800 text-slate-300 flex items-center justify-center" title={t('evidence.credibility.embargo')}>
-                      E
-                    </div>
-                    <div className="col-span-4 bg-cyan-900 text-cyan-300 flex items-center justify-center" title={t('evidence.credibility.oosWin')}>
-                      {t('evidence.credibility.barOos')}
-                    </div>
-                  </div>
-
-                  <div className="flex justify-between text-[11px] text-slate-400 pt-1">
-                    <span>{t('evidence.credibility.trainRange', { from: fold.train_window.start_utc.split('T')[0], to: fold.train_window.end_utc.split('T')[0] })}</span>
-                    <span>{t('evidence.credibility.oosRange', { from: fold.oos_window.start_utc.split('T')[0], to: fold.oos_window.end_utc.split('T')[0] })}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
+            <p className="text-[12px] text-slate-400 leading-relaxed">{t('evidence.credibility.foldsNotWired')}</p>
           </div>
 
-          {/* Right: Deflated Sharpe Ratio (DSR) & Overfitting Tool */}
-          <div className="space-y-3">
+          {/* Deflated Sharpe: computed at certification from the candidate's stored out-of-sample returns */}
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <span className="font-bold text-slate-200 flex items-center space-x-1.5">
                 <Scale className="w-4 h-4 text-amber-400" />
                 <span>{t('evidence.credibility.dsrTitle')}</span>
               </span>
-              <span className="text-[11px] text-slate-400">{t('evidence.credibility.penalty')}</span>
+              <span className="font-code text-[11px] text-slate-500">
+                {credibilityEvidenceChain?.deflated_sharpe ?? 'NOT_RUN'}
+              </span>
             </div>
-
-            <p className="text-[11px] text-slate-400 font-sans">
-              {t('evidence.credibility.dsrDesc')}
-            </p>
-
-            <div className="flex items-center space-x-3 pt-1">
-              <label className="text-[11px] text-slate-300">{t('evidence.credibility.trials')}</label>
-              <input
-                type="number"
-                min={1}
-                max={500}
-                value={credibilityTrials}
-                onChange={e => setCredibilityTrials(Math.max(1, parseInt(e.target.value) || 1))}
-                className="w-20 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-cyan-400 font-bold"
-              />
-              <span className="text-[11px] text-slate-500">{t('evidence.credibility.trialsHint')}</span>
-            </div>
-
-            {credibilityDsr && (
-              <div className="p-3 rounded-lg bg-slate-950 space-y-2">
-                <div className="grid grid-cols-2 gap-2 text-[11px]">
-                  <div>
-                    <span className="text-slate-500">{t('evidence.credibility.observed')}</span>{' '}
-                    <span className="text-slate-200 font-bold">{credibilityDsr.observed_sharpe}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">{t('evidence.credibility.expectedMax')}</span>{' '}
-                    <span className="text-amber-400 font-bold">{credibilityDsr.expected_maximum_sharpe}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">{t('evidence.credibility.dsr')}</span>{' '}
-                    <span className="text-cyan-400 font-bold">{credibilityDsr.deflated_sharpe_ratio}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">{t('evidence.credibility.pValue')}</span>{' '}
-                    <span className={credibilityDsr.is_statistically_significant ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>
-                      {credibilityDsr.p_value} {credibilityDsr.is_statistically_significant ? t('evidence.credibility.pass') : t('evidence.credibility.overfit')}
-                    </span>
-                  </div>
-                </div>
-
-                <div
-                  className={`p-2 rounded-lg text-[11px] flex items-start gap-1.5 ${
-                    credibilityDsr.is_statistically_significant
-                      ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800'
-                      : 'bg-rose-950/60 text-rose-300 border border-rose-800'
-                  }`}
-                >
-                  {credibilityDsr.is_statistically_significant ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />
-                  ) : (
-                    <XCircle className="w-3.5 h-3.5 shrink-0 mt-px" aria-hidden="true" />
-                  )}
-                  <span>
-                    {credibilityDsr.is_statistically_significant
-                      ? t('evidence.credibility.verified')
-                      : t('evidence.credibility.overfitDetected')}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Regime Stratification Breakdown */}
-            {credibilityEvidenceChain?.regime_stratification && (
-              <div className="space-y-1.5 pt-2 border-t border-slate-800 text-[11px]">
-                <span className="font-bold text-slate-300">{t('evidence.credibility.regimeSlicing')}</span>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {credibilityEvidenceChain.regime_stratification.map((r: any) => (
-                    <div key={r.regime} className="p-1.5 rounded bg-slate-950/60 border border-slate-800/80 flex justify-between">
-                      <span className="text-slate-400 capitalize">{r.regime}:</span>
-                      <span className={`inline-flex items-center gap-1 ${r.passed_regime_hurdle ? 'text-emerald-400 font-bold' : 'text-amber-400 font-bold'}`}>
-                        {r.net_edge_bps} bps
-                        {r.passed_regime_hurdle ? <Check className="w-3 h-3" aria-hidden="true" /> : <X className="w-3 h-3" aria-hidden="true" />}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <p className="text-[12px] text-slate-400 leading-relaxed">{t('evidence.credibility.dsrDesc')}</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12px]">
+              <dt className="text-slate-400">{t('evidence.credibility.dsrGate')}</dt>
+              <dd className="text-slate-200">{num(standard?.dsr_min) ?? NO_DATA}</dd>
+              <dt className="text-slate-400">{t('evidence.credibility.dsrTrialsLabel')}</dt>
+              <dd className="text-slate-200">{num(standard?.dsr_trials) ?? NO_DATA}</dd>
+            </dl>
           </div>
         </div>
       </div>
 
-      {/* 22.0 bps Production Certification Gate & Cost Model Section */}
+      {/* Production certification standard: layered cert-v2 (CHG-2026-11-012). Every value comes from
+          GET /api/research/cost-model; when the backend does not return it the values read "--". */}
       <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800">
+          <div className="max-w-3xl">
             <div className="flex items-center space-x-2">
-              <ShieldAlert className="w-5 h-5 text-amber-400" />
+              <ShieldCheck className="w-5 h-5 text-cyan-400" />
               <h3 className="font-bold text-base text-slate-100">
-                {t('evidence.gate.title')}
+                {t('evidence.gate.title', { version: standard?.rules_version })}
               </h3>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {t('evidence.gate.desc1')}<strong>DEC-CERTAUTH-2026-09-16</strong>{t('evidence.gate.desc2')}<strong>HG-MQ-THRESHOLD-2026-09-26</strong>{t('evidence.gate.desc3')}
-            </p>
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed">{t('evidence.gate.desc')}</p>
           </div>
 
           <div className="flex items-center space-x-3 text-xs font-mono">
@@ -607,74 +528,29 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
         </div>
 
-        {/* 3-Column Cost and Threshold Mechanism Explanation */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
-          {/* Column 1: Transaction Cost Model (18.1 bps Floor) */}
-          <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-300 font-bold">
-              <span>{t('evidence.gate.costTitle')}</span>
-              <span className="text-rose-400 font-extrabold">{t('evidence.gate.costBase')}</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 text-xs">
+          {certificationLayers.map(layer => (
+            <div key={layer.title} className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
+              <div className="pb-2 border-b border-slate-800 text-slate-200 font-bold">{layer.title}</div>
+              <ul className="space-y-2.5 text-[12px] text-slate-300 leading-relaxed">
+                {layer.rows.map(row => (
+                  <li key={row.text} className="space-y-0.5">
+                    <div>{row.text}</div>
+                    {row.note && <div className="text-[11px] text-slate-400">{row.note}</div>}
+                    {row.key && standard?.criteria.includes(row.key) && (
+                      <code className="block font-code text-[11px] text-slate-500">{row.key}</code>
+                    )}
+                  </li>
+                ))}
+              </ul>
             </div>
-            <div className="space-y-1.5 text-slate-400 text-[11px]">
-              <div className="flex justify-between">
-                <span>{t('evidence.gate.taker')}</span>
-                <span className="text-slate-200 font-bold">10.0 bps</span>
-              </div>
-              <div className="flex justify-between">
-                <span>{t('evidence.gate.spread')}</span>
-                <span className="text-slate-200 font-bold">4.0 bps</span>
-              </div>
-              <div className="flex justify-between">
-                <span>{t('evidence.gate.slippage')}</span>
-                <span className="text-slate-200 font-bold">4.0 bps</span>
-              </div>
-              <div className="flex justify-between">
-                <span>{t('evidence.gate.buffer')}</span>
-                <span className="text-slate-200 font-bold">0.1 bps</span>
-              </div>
-              <div className="pt-2 border-t border-slate-800/80 text-slate-300">
-                <span>{t('evidence.gate.total')}</span>
-                <span className="text-rose-400 font-bold">18.1 bps</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Column 2: Where 22.0 bps Acts (The Certification Gate) */}
-          <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-300 font-bold">
-              <span>{t('evidence.gate.whereTitle')}</span>
-              <span className="text-cyan-400 font-extrabold">{t('evidence.gate.whereBadge')}</span>
-            </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              {t('evidence.gate.whereDesc1')}<strong>{t('evidence.gate.whereNot')}</strong>{t('evidence.gate.whereDesc2')}<strong>{t('evidence.gate.whereStrong')}</strong>{t('evidence.gate.whereDesc3')}
-            </p>
-            <div className="p-2 bg-slate-900 rounded text-[11px] text-cyan-300 space-y-1">
-              <div>{t('evidence.gate.formula1')}</div>
-              <div>{t('evidence.gate.formula2')}</div>
-              <div>{t('evidence.gate.formula3')}</div>
-            </div>
-          </div>
-
-          {/* Column 3: Why 22.0 bps is Critical (Capital Protection) */}
-          <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-300 font-bold">
-              <span>{t('evidence.gate.safetyTitle')}</span>
-              <span className="text-slate-300 font-extrabold">{t('evidence.gate.safetyBadge')}</span>
-            </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              {t('evidence.gate.safetyDesc')}
-            </p>
-          </div>
+          ))}
         </div>
 
-        {/* Current Empirical Verdict Callout */}
-        <div className="p-3.5 bg-slate-900/90 border border-slate-800 rounded-lg text-xs font-mono space-y-1">
-          <div className="text-slate-300 font-bold flex items-center justify-between">
-            <span>{t('evidence.gate.baseline')}</span>
-            <span className="text-amber-400 font-extrabold">CERTIFIED_CANDIDATE = NONE</span>
-          </div>
-          <p className="text-slate-400 text-[11px] pt-1">
-            {t('evidence.gate.baselineBody1')}<strong>NONE</strong>{t('evidence.gate.baselineBody2')}
+        <div className="space-y-1 text-[11px] text-slate-400 leading-relaxed">
+          <p>{t('evidence.gate.layerD')}</p>
+          <p className="font-code text-slate-500">
+            {standard ? `${t('evidence.gate.source')} ${costModel?.source}` : t('evidence.gate.unavailable')}
           </p>
         </div>
       </div>
