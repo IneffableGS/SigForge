@@ -4,7 +4,7 @@ export default defineMessages(
   {
     trading: {
       cockpit: '交易驾驶舱与微观结构',
-      scanner: '标的池毛 Edge 扫描',
+      scanner: '标的池预期毛收益扫描',
       council: '决策合议（4 席位）',
       execution: 'OMS 与执行真相',
       experimental: '实验交易',

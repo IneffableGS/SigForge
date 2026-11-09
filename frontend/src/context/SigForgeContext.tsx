@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   MarketSymbol,
   TimeFrame,
@@ -29,6 +29,7 @@ import {
   ExperimentRun,
   ObservabilityMetrics,
   BinanceAccountInfo,
+  UniverseScanReport,
 } from '../types';
 import { USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
@@ -125,6 +126,8 @@ interface SigForgeContextType {
   isScanningUniverse: boolean;
   universeScanTimestamp: string | null;
   universeScanProgress: { done: number; total: number } | null;
+  /** The last scan's outcome (requested / analysed / per-symbol failures), null before the first scan. */
+  universeScanReport: UniverseScanReport | null;
 
   // Actions
   setSelectedSymbol: (symbol: MarketSymbol) => void;
@@ -185,6 +188,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isScanningUniverse, setIsScanningUniverse] = useState<boolean>(false);
   const [universeScanTimestamp, setUniverseScanTimestamp] = useState<string | null>(null);
   const [universeScanProgress, setUniverseScanProgress] = useState<{ done: number; total: number } | null>(null);
+  // What the last scan actually did (per-symbol failures included); the view shows it instead of an empty table.
+  const [universeScanReport, setUniverseScanReport] = useState<UniverseScanReport | null>(null);
+  const scanInFlightRef = useRef(false);
 
   const addAuditLog = useCallback((entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
     const newEntry: AuditLogEntry = {
@@ -403,6 +409,12 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // Run the analysis pipeline across all Binance universe symbols
   const runUniverseScan = useCallback(async (timeframe: string = '1h') => {
+    // One scan at a time from this page. The backend is single-flight too (a second job fails with
+    // SCAN_IN_PROGRESS), and React StrictMode runs the scanner's mount effect twice in development:
+    // without this guard the second call's failure overwrote the report and re-enabled the button
+    // while the first scan was still running.
+    if (scanInFlightRef.current) return [];
+    scanInFlightRef.current = true;
     setIsScanningUniverse(true);
     addAuditLog({
       level: 'INFO',
@@ -430,6 +442,16 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       // Results are strictly sorted descending by grossEdgeBps
       const sorted = data.results || [];
+      setUniverseScanReport({
+        requested: isNum(data.requestedSymbols) ? data.requestedSymbols : null,
+        scanned: isNum(data.totalScanned) ? data.totalScanned : sorted.length,
+        errors: Array.isArray(data.errors)
+          ? data.errors.filter((e: any) => e && typeof e.error === 'string').map((e: any) => ({ symbol: String(e.symbol ?? '--'), error: e.error }))
+          : [],
+        timedOut: data.timedOut === true,
+        timeframe: typeof data.timeframe === 'string' ? data.timeframe : timeframe,
+        failure: null,
+      });
       setUniverseScanResults(sorted);
       setUniverseScanTimestamp(data.timestampUtc || new Date().toISOString());
 
@@ -445,6 +467,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       return sorted;
     } catch (err: any) {
+      setUniverseScanReport({ requested: null, scanned: null, errors: [], timedOut: false, timeframe, failure: String(err?.message ?? err) });
       addAuditLog({
         level: 'WARN',
         plane: 'Cognition',
@@ -452,6 +475,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       });
       return [];
     } finally {
+      scanInFlightRef.current = false;
       setIsScanningUniverse(false);
       setUniverseScanProgress(null);
     }
@@ -602,6 +626,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isScanningUniverse,
         universeScanTimestamp,
         universeScanProgress,
+        universeScanReport,
         setSelectedSymbol,
         setSelectedTimeframe,
         setEnvironment,

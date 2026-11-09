@@ -132,6 +132,20 @@ export interface AgentSeat {
   reasoning: string;
 }
 
+/**
+ * Outcome of the last universe scan job (POST /api/jobs/universe-scan), as the backend reported it:
+ * how many symbols were requested and analysed, and why each failed one failed (verbatim).
+ */
+export interface UniverseScanReport {
+  requested: number | null;
+  scanned: number | null;
+  errors: { symbol: string; error: string }[];
+  timedOut: boolean;
+  timeframe: string | null;
+  /** The whole scan could not run or finish (submit / poll / backend error), verbatim; null when it ran. */
+  failure: string | null;
+}
+
 export interface CouncilConsensus {
   /** 'backend' = from a decision pipeline analysis; 'none' = no analysis for this symbol yet (show "--"). */
   source: 'backend' | 'none';

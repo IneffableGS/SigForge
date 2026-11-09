@@ -40,6 +40,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
     isScanningUniverse,
     universeScanProgress,
     universeScanTimestamp,
+    universeScanReport,
     runUniverseScan,
     selectedSymbol,
     setSelectedSymbol,
@@ -103,6 +104,14 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   const fmtSigned = (v: unknown, digits: number, suffix: string) =>
     isNum(v) ? `${v >= 0 ? '+' : ''}${digits >= 0 ? v.toFixed(digits) : v}${suffix}` : '--';
   const directionalCount = results.filter(r => r.consensusDirection !== 'HOLD').length;
+  // Per-symbol failures of the last scan, grouped by the backend's own reason (verbatim).
+  const failureGroups = Object.entries(
+    (universeScanReport?.errors ?? []).reduce<Record<string, string[]>>((acc, e) => {
+      (acc[e.error] ??= []).push(e.symbol);
+      return acc;
+    }, {}),
+  );
+  const scanFailed = !!universeScanReport && (universeScanReport.failure !== null || failureGroups.length > 0);
 
   // Pagination calculations
   const totalPages = Math.max(1, Math.ceil(filteredResults.length / pageSize));
@@ -128,9 +137,6 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                 <h2 className="text-lg font-black text-slate-100">
                   {t('scanner.title')}
                 </h2>
-                <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
-                  {t('scanner.badge')}
-                </span>
               </div>
               <p className="text-xs text-slate-400 mt-0.5">
                 {t('scanner.subtitle')}
@@ -152,7 +158,8 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                 <button
                   key={tf.id}
                   onClick={() => handleTimeframeChange(tf.id as any)}
-                  className={`px-2 py-1 rounded font-bold transition-all ${
+                  disabled={isScanningUniverse}
+                  className={`px-2 py-1 rounded font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
                     selectedTimeframe === tf.id
                       ? 'bg-cyan-600 text-slate-950 shadow'
                       : 'text-slate-400 hover:text-slate-200'
@@ -223,13 +230,43 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400 font-mono">{t('scanner.kpi.universe')}</div>
             <div className="text-lg font-black font-mono text-slate-200 mt-0.5">
-              {t('scanner.kpi.symbols', { n: results.length })}
+              {universeScanReport && isNum(universeScanReport.requested)
+                ? t('scanner.kpi.symbolsOf', { n: results.length, total: universeScanReport.requested })
+                : t('scanner.kpi.symbols', { n: results.length })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1 truncate font-mono">
               {universeScanTimestamp ? formatTime(universeScanTimestamp) : t('scanner.kpi.ready')}
             </div>
           </div>
         </div>
+
+        {/* What the last scan did: the backend's own failure reasons, so an empty table is never silent */}
+        {!isScanningUniverse && universeScanReport && scanFailed && (
+          <div role="status" className="mt-4 p-3 rounded-lg border border-amber-800 bg-surface text-xs space-y-2">
+            <div className="flex items-center gap-1.5 font-bold text-warn">
+              <Flame className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>
+                {universeScanReport.failure !== null
+                  ? t('scanner.report.failed')
+                  : t('scanner.report.partial', {
+                      failed: universeScanReport.errors.length,
+                      requested: universeScanReport.requested,
+                      tf: universeScanReport.timeframe,
+                    })}
+              </span>
+            </div>
+            {universeScanReport.failure !== null && (
+              <code className="block font-code text-[11px] text-slate-300 break-all">{universeScanReport.failure}</code>
+            )}
+            {failureGroups.map(([reason, symbols]) => (
+              <div key={reason} className="space-y-0.5">
+                <code className="block font-code text-[11px] text-slate-200 break-all">{reason}</code>
+                <span className="block text-[11px] text-slate-400">{t('scanner.report.symbols', { list: symbols.join(', ') })}</span>
+              </div>
+            ))}
+            {universeScanReport.timedOut && <p className="text-[11px] text-slate-400">{t('scanner.report.timedOut')}</p>}
+          </div>
+        )}
       </div>
 
       {/* Filter and Search Bar */}
@@ -295,7 +332,11 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               {filteredResults.length === 0 ? (
                 <tr>
                   <td colSpan={9} className="py-12 text-center text-slate-500 font-mono">
-                    {isScanningUniverse ? t('scanner.scanningAll') : t('scanner.noMatch')}
+                    {isScanningUniverse
+                      ? t('scanner.scanningAll')
+                      : results.length === 0 && scanFailed
+                      ? t('scanner.noResults')
+                      : t('scanner.noMatch')}
                   </td>
                 </tr>
               ) : (
