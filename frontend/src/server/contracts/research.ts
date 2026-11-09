@@ -20,19 +20,30 @@ export interface DatasetManifest {
   end_time_utc: string;
   row_count: number;
   data_version: string;
-  pit_compliant: boolean; // Point-In-Time compliant
+  /** Point-in-time compliant; null = the dataset identity does not record it (bridge: never derived). */
+  pit_compliant: boolean | null;
+  /** Bridge extras (GET /api/research/datasets): the declared dataset name and its file count. */
+  dataset_ref?: string | null;
+  file_count?: number | null;
 }
 
+/** RUN_KINDS of contracts/research_run.py. */
+export type ResearchRunKind = 'RESEARCH_DECLARATION' | 'HISTORICAL_REMEASUREMENT' | 'PAPER_SIMULATION_RUN';
+
+/** GET /api/research/runs item: a canonical, binding-verified research run. Null = not recorded in the run. */
 export interface ResearchRun {
   run_id: string;
   dataset_id: string;
   timestamp_utc: string;
-  config_fingerprint: string;
-  train_window: { start: string; end: string };
-  val_window: { start: string; end: string };
-  oos_window: { start: string; end: string };
-  is_oos_disjoint: boolean;
-  code_version: string;
+  config_fingerprint: string | null;
+  train_window: { start: string; end: string } | null;
+  val_window: { start: string; end: string } | null;
+  oos_window: { start: string; end: string } | null;
+  is_oos_disjoint: boolean | null;
+  code_version: string | null;
+  run_kind?: ResearchRunKind | string;
+  research_unit_ref?: string | null;
+  producer_identity?: string | null;
 }
 
 export interface ValidationEvidence {
@@ -54,6 +65,8 @@ export interface ValidationEvidence {
   cycle_index: number;
   trace_id: string;
   created_at_utc: string;
+  /** Bridge extra: economic edge metrics of a measured economic sample (decimal strings), e.g. net_bps. */
+  edge_metrics?: Record<string, string | null> | null;
 }
 
 /**

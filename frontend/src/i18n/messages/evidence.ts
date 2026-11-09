@@ -6,10 +6,12 @@ export default defineMessages(
     subtitle: '统计意义上的 walk-forward 样本外评估，配合分层认证标准。',
     certification: '认证状态：',
     standard: '认证标准：',
+    standardTitle:
+      '分层认证标准 {version}（所有者 2026-11-04 批准，CHG-2026-11-012），各层全部通过才算认证：\nA 统计真实性：样本外 n ≥ {n}；缩减夏普 DSR ≥ {dsr}（试验次数 N = {trials}）\nB 经济意义：年化净 Sharpe > {sharpe}；单笔名义金额 ≤ {usdt} USDT\nC 成本真实性：成本 × {k} 后净收益均值仍 > 0；样本成本来源单一\n逐笔门槛：预期毛收益 ≥ {edge} bps（= 保守成本 {cost} + 缓冲 {buffer}，仅在没有实测成本时使用）',
     refresh: '从后端刷新',
     invariantTitle: '领域不变量（禁止虚假认证）：',
     invariantBody1: '认证结论只来自后端的认证决定存储，当前认证状态为 ',
-    invariantBody2: '。禁止合成认证和篡改阈值。',
+    invariantBody2: '。',
     empty: {
       datasets: '规范存储中还没有数据集。',
       runs: '规范存储中还没有研究运行。',
@@ -36,7 +38,9 @@ export default defineMessages(
       title: '标准化数据集与来源',
       count: '{n} 个已验证数据集',
       pitOk: 'PIT 合规',
-      pitUnverified: 'PIT 未验证',
+      pitFailed: 'PIT 不合规',
+      pitUnrecorded: 'PIT 未记录',
+      pitUnrecordedTitle: '时点一致性（point-in-time：每个数据点只用当时已能拿到的信息）没有记录在这个数据集身份里；这表示没有记录，不表示检查未通过。',
       rows: '（{n} 行）',
     },
     runs: {
@@ -47,6 +51,16 @@ export default defineMessages(
       oos: 'OOS 不相交',
       verified: '已验证',
       failed: '失败',
+      kind: {
+        RESEARCH_DECLARATION: '研究声明',
+        HISTORICAL_REMEASUREMENT: '历史复测',
+        PAPER_SIMULATION_RUN: '模拟盘运行',
+      },
+      producer: '生成方：{who}',
+      evidence: '关联证据 {n} 条 · 样本 {samples} 个 · 净收益 {net} bps',
+      evidenceNoNet: '关联证据 {n} 条 · 样本 {samples} 个',
+      noWindows: '这条运行记录里没有训练、验证、样本外窗口（它不是"训练 → 验证 → 样本外"式的研究）。',
+      id: '运行 ID：{id}',
     },
     claim: {
       title: 'Alpha 有效性声明闸门评估',
@@ -128,10 +142,12 @@ export default defineMessages(
     subtitle: 'Statistical walk-forward out-of-sample evaluation under the layered certification standard.',
     certification: 'Certification:',
     standard: 'Certification standard:',
+    standardTitle:
+      'Layered certification standard {version} (approved by the owner 2026-11-04, CHG-2026-11-012); every layer must pass:\nA Statistical reality: out-of-sample n ≥ {n}; deflated Sharpe DSR ≥ {dsr} (trials N = {trials})\nB Economic significance: annualized net Sharpe > {sharpe}; order notional ≤ {usdt} USDT\nC Cost reality: mean net return still > 0 at cost × {k}; one cost source per sample\nPer-trade gate: expected gross edge ≥ {edge} bps (= conservative cost {cost} + buffer {buffer}, only when no measured cost exists)',
     refresh: 'Refresh from Backend',
     invariantTitle: 'Domain Invariant (No False Certifications):',
     invariantBody1: 'Certification outcomes come only from the backend certification decision store; the current status is ',
-    invariantBody2: '. Synthetic certifications and threshold tampering are prohibited.',
+    invariantBody2: '.',
     empty: {
       datasets: 'No datasets in the canonical store yet.',
       runs: 'No research runs in the canonical store yet.',
@@ -158,7 +174,9 @@ export default defineMessages(
       title: 'Standardized Datasets & Provenance',
       count: '{n} Verified Datasets',
       pitOk: 'PIT COMPLIANT',
-      pitUnverified: 'PIT UNVERIFIED',
+      pitFailed: 'PIT NOT COMPLIANT',
+      pitUnrecorded: 'PIT NOT RECORDED',
+      pitUnrecordedTitle: 'Point-in-time compliance (each data point uses only what was known at that time) is not recorded in this dataset identity; this means not recorded, not a failed check.',
       rows: '({n} rows)',
     },
     runs: {
@@ -169,6 +187,16 @@ export default defineMessages(
       oos: 'OOS Disjoint',
       verified: 'VERIFIED',
       failed: 'FAILED',
+      kind: {
+        RESEARCH_DECLARATION: 'Research declaration',
+        HISTORICAL_REMEASUREMENT: 'Historical remeasurement',
+        PAPER_SIMULATION_RUN: 'Paper simulation run',
+      },
+      producer: 'Produced by: {who}',
+      evidence: '{n} linked evidence · {samples} samples · net {net} bps',
+      evidenceNoNet: '{n} linked evidence · {samples} samples',
+      noWindows: 'This run records no train, validation or out-of-sample windows (it is not a train → validate → out-of-sample study).',
+      id: 'Run ID: {id}',
     },
     claim: {
       title: 'Alpha Validity Claim Gate Evaluation',

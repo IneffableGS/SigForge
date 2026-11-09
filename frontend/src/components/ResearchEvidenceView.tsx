@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { formatNum, isNum, NO_DATA } from '../utils/math';
-import { useI18n } from '../i18n';
+import { useI18n, type MessageKey } from '../i18n';
 import { useCostModel } from '../hooks/useCostModel';
 import { useResearchRegistries, type ConfirmatoryTest, type DataUsageEntry } from '../hooks/useResearchRegistries';
 
@@ -30,6 +30,18 @@ const isoDay = (v: unknown): string => {
 const windowText = (w: { start?: string; end?: string } | null | undefined): string =>
   w && w.start && w.end ? `${w.start.slice(5, 10)} - ${w.end.slice(5, 10)}` : NO_DATA;
 
+/** "2026-09-26 07:20 UTC" from an ISO timestamp; "--" when missing or unparseable. */
+const utcMinute = (v: unknown): string => {
+  if (typeof v !== 'string' || !v) return NO_DATA;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? NO_DATA : `${d.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+};
+/** Readable names of RUN_KINDS (contracts/research_run.py); an unknown kind shows its code. */
+const RUN_KIND_LABEL: Record<string, MessageKey> = {
+  RESEARCH_DECLARATION: 'evidence.runs.kind.RESEARCH_DECLARATION',
+  HISTORICAL_REMEASUREMENT: 'evidence.runs.kind.HISTORICAL_REMEASUREMENT',
+  PAPER_SIMULATION_RUN: 'evidence.runs.kind.PAPER_SIMULATION_RUN',
+};
 /** "2020-01-02 → 2023-05-31, 2023-08-03 → 2025-09-30" from recorded holdout segments. */
 const segmentsText = (segments: [string, string][] | null | undefined): string =>
   Array.isArray(segments) && segments.length ? segments.map(([a, b]) => `${a} → ${b}`).join(', ') : NO_DATA;
@@ -159,7 +171,26 @@ export const ResearchEvidenceView: React.FC = () => {
                 {certificationRecord?.status ?? 'NONE'}
               </span>
             </div>
-            <div className="flex items-center space-x-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-xs">
+            {/* Hover: what the standard requires, from the backend constants (never a copy here) */}
+            <div
+              className="flex items-center space-x-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-xs cursor-help"
+              title={
+                standard
+                  ? t('evidence.standardTitle', {
+                      version: standard.rules_version,
+                      n: num(standard.min_samples),
+                      dsr: num(standard.dsr_min),
+                      trials: num(standard.dsr_trials),
+                      sharpe: num(standard.sharpe_annualized_min),
+                      usdt: num(costModel?.validated_order_notional_usdt),
+                      k: num(standard.cost_stress_multiplier),
+                      edge: num(costModel?.production_min_edge_bps),
+                      cost: num(costModel?.conservative_cost_bps),
+                      buffer: num(costModel?.edge_buffer_bps),
+                    })
+                  : t('evidence.gate.unavailable')
+              }
+            >
               <span className="text-slate-400">{t('evidence.standard')}</span>
               <span className="text-cyan-400 font-bold">{standard?.rules_version ?? NO_DATA}</span>
             </div>
@@ -204,14 +235,25 @@ export const ResearchEvidenceView: React.FC = () => {
             {datasets.map(ds => (
               <div key={ds.dataset_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-cyan-400">{ds.symbol ?? (ds as any).dataset_ref ?? NO_DATA} ({ds.timeframe ?? NO_DATA})</span>
+                  <span className="font-bold text-cyan-400 break-all">
+                    {ds.symbol ?? ds.dataset_ref ?? NO_DATA}
+                    {ds.timeframe ? ` (${ds.timeframe})` : ''}
+                  </span>
+                  {/* PIT: true = compliant, false = checked and not compliant, null = the identity records no check */}
                   {ds.pit_compliant === true ? (
-                    <span className="px-1.5 py-0.5 rounded text-[11px] bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
+                    <span className="shrink-0 px-1.5 py-0.5 rounded text-[11px] bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
                       {t('evidence.datasets.pitOk')}
                     </span>
+                  ) : ds.pit_compliant === false ? (
+                    <span className="shrink-0 px-1.5 py-0.5 rounded text-[11px] bg-rose-950 text-rose-400 border border-rose-800 font-bold">
+                      {t('evidence.datasets.pitFailed')}
+                    </span>
                   ) : (
-                    <span className="px-1.5 py-0.5 rounded text-[11px] bg-slate-900 text-slate-400 border border-slate-700 font-bold">
-                      {t('evidence.datasets.pitUnverified')}
+                    <span
+                      className="shrink-0 px-1.5 py-0.5 rounded text-[11px] bg-slate-900 text-slate-400 border border-slate-700 font-bold cursor-help"
+                      title={t('evidence.datasets.pitUnrecordedTitle')}
+                    >
+                      {t('evidence.datasets.pitUnrecorded')}
                     </span>
                   )}
                 </div>
@@ -282,13 +324,34 @@ export const ResearchEvidenceView: React.FC = () => {
 
           <div className="mt-4 space-y-3">
             {researchRuns.length === 0 && <p className="py-6 text-center text-xs text-slate-500">{t('evidence.empty.runs')}</p>}
-            {researchRuns.map(run => (
-              <div key={run.run_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-200">{run.run_id}</span>
-                  <span className="text-[11px] text-cyan-400 font-mono">{run.code_version ?? NO_DATA}</span>
+            {researchRuns.map(run => {
+              // Evidence produced from this run (same run id), e.g. a measured economic sample's net edge.
+              const linked = validationEvidence.filter(e => e.run_id === run.run_id);
+              const samples = linked.reduce((acc, e) => acc + (isNum(e.sample_n) ? e.sample_n : 0), 0);
+              const netRaw = linked.map(e => e.edge_metrics?.net_bps).find(v => v !== null && v !== undefined);
+              const net = netRaw !== undefined && netRaw !== null && Number.isFinite(Number(netRaw)) ? Number(netRaw).toFixed(2) : null;
+              const hasWindows = !!(run.train_window || run.val_window || run.oos_window) || typeof run.is_oos_disjoint === 'boolean';
+              return (
+              <div key={run.run_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-slate-100">
+                    {run.run_kind && RUN_KIND_LABEL[run.run_kind] ? t(RUN_KIND_LABEL[run.run_kind]) : (run.run_kind ?? NO_DATA)}
+                    {run.run_kind && <span className="ml-1.5 font-code font-normal text-[11px] text-slate-400">{run.run_kind}</span>}
+                  </span>
+                  <span className="text-[11px] text-slate-400 font-code">{utcMinute(run.timestamp_utc)}</span>
                 </div>
-                <div className="grid grid-cols-3 gap-2 text-[11px] pt-1">
+                <div className="font-code text-[11px] text-slate-200 break-all">{run.research_unit_ref ?? NO_DATA}</div>
+                <div className="text-[11px] text-slate-400">{t('evidence.runs.producer', { who: run.producer_identity })}</div>
+                {linked.length > 0 && (
+                  <div className="text-[12px] text-slate-300">
+                    {net !== null
+                      ? t('evidence.runs.evidence', { n: linked.length, samples, net })
+                      : t('evidence.runs.evidenceNoNet', { n: linked.length, samples })}
+                  </div>
+                )}
+                {!hasWindows && <p className="text-[11px] text-slate-400">{t('evidence.runs.noWindows')}</p>}
+                {hasWindows && (
+                <div className="grid grid-cols-3 gap-2 text-[11px] pt-1 font-mono">
                   <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
                     <span className="text-slate-400 block">{t('evidence.runs.train')}</span>
                     <span className="text-slate-300">{windowText(run.train_window)}</span>
@@ -304,8 +367,13 @@ export const ResearchEvidenceView: React.FC = () => {
                     </span>
                   </div>
                 </div>
+                )}
+                <div className="font-code text-[11px] text-slate-500 truncate" title={run.run_id}>
+                  {t('evidence.runs.id', { id: run.run_id })}
+                </div>
               </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Confirmatory tests: each pre-registered unit's single evaluation (the DSR trial count) */}
