@@ -108,20 +108,6 @@ const MainAppContent: React.FC = () => {
     setTradingSubTab('execution');
   };
 
-  const navigateToActivePositions = () => {
-    setTradingSubTab('execution');
-    setTimeout(() => {
-      const el = document.getElementById('oms-truth-active-positions');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        el.classList.add('ring-2', 'ring-cyan-700');
-        setTimeout(() => {
-          el.classList.remove('ring-2', 'ring-cyan-700');
-        }, 2200);
-      }
-    }, 150);
-  };
-
   return (
     <div className="relative isolate min-h-screen bg-canvas text-slate-300 flex flex-col">
       {/* The page grid behind every view (DESIGN.md "Background Grid") */}
@@ -132,7 +118,6 @@ const MainAppContent: React.FC = () => {
         onNavigateToScanner={() => {
           setTradingSubTab('scanner');
         }}
-        onNavigateToExecution={navigateToActivePositions}
       />
 
       <main className="flex-1 max-w-[1480px] w-full mx-auto px-[var(--page-gutter)] pt-5 pb-10 space-y-6">

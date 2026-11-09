@@ -161,26 +161,15 @@ export const AIModelRegistryView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Platform Title & Invariant Banner */}
-      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center space-x-2">
-            <Brain className="w-5 h-5 text-cyan-400" />
-            <h2 className="text-lg font-bold text-slate-100">{t('models.title')}</h2>
-            <span className="text-[11px] px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 border border-slate-800">
-              {t('models.badge')}
-            </span>
-          </div>
-          <p className="text-xs text-slate-400 mt-1">
-            {t('models.subtitle')}
-          </p>
+      {/* Platform title */}
+      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
+        <div className="flex items-center space-x-2">
+          <Brain className="w-5 h-5 text-cyan-400" />
+          <h2 className="text-lg font-bold text-slate-100">{t('models.title')}</h2>
         </div>
-
-        {/* Strict Invariant Callout */}
-        <div className="flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-amber-950/40 border border-amber-800/60 text-amber-300 text-xs font-mono">
-          <Lock className="w-4 h-4 text-amber-400 flex-shrink-0" />
-          <span>{t('models.invariant')}</span>
-        </div>
+        <p className="text-xs text-slate-400 mt-1">
+          {t('models.subtitle')}
+        </p>
       </div>
 
       {/* Observability & Telemetry HUD */}

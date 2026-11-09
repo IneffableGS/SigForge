@@ -317,6 +317,61 @@ th {
   backdrop-filter: blur(8px);
 }
 
+/* Header status line (DESIGN.md "Header"), after the owner's reference header
+   (gaki-portfolio.vercel.app): uppercase JetBrains Mono, values in brackets, no fills or pills.
+   Every item keeps 8px of padding so its box edge, not its text, sits on a page-grid line;
+   interactive items draw a 2px dotted box in their own colour on hover and keyboard focus.
+   In the components layer so Tailwind utilities (hidden, text-down, ...) still win. */
+@layer components {
+  .sf-status-line {
+    font-family: var(--font-code);
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-ink);
+  }
+  .sf-chrome-item {
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+    padding: 8px;
+    white-space: nowrap;
+    /* Preflight resets buttons to text-transform: none; the status line is uppercase throughout. */
+    text-transform: inherit;
+  }
+  .sf-chrome-link::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px dotted transparent;
+    pointer-events: none;
+    transition: border-color 120ms ease-out;
+  }
+  .sf-chrome-link:not(:disabled):hover::before,
+  .sf-chrome-link:focus-visible::before,
+  .sf-chrome-link:has(:focus-visible)::before {
+    border-color: currentColor;
+  }
+  .sf-chrome-link:focus-visible,
+  .sf-chrome-link :focus-visible {
+    outline: none;
+  }
+  .sf-chrome-select {
+    appearance: none;
+    field-sizing: content;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+}
+
 /* ---- Workflow overview (#/workflow; DESIGN.md "Workflow Overview") ----
    The bento follows its own width, not the viewport; each card switches to panel-beside-copy
    once it is wide enough; illustrations scale as one piece through --c (reference width 520). */

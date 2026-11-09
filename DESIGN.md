@@ -75,6 +75,12 @@ typography:
     fontSize: "11px"
     fontWeight: 400
     lineHeight: 1.6
+  status:
+    fontFamily: "JetBrains Mono Variable, ui-monospace, monospace"
+    fontSize: "12px"
+    fontWeight: 400
+    lineHeight: 1.333
+    letterSpacing: "0.04em"
 rounded:
   sm: "6px"
   md: "8px"
@@ -129,11 +135,11 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
     padding: "7px 12px"
-  env-segment-mainnet-active:
-    backgroundColor: "{colors.danger-solid}"
-    textColor: "#ffffff"
-    rounded: "{rounded.md}"
-    padding: "5px 12px"
+  status-line-item:
+    textColor: "{colors.ink}"
+    typography: "{typography.status}"
+    rounded: "0px"
+    padding: "8px"
   sim-badge:
     backgroundColor: "{colors.sim-soft}"
     textColor: "{colors.sim}"
@@ -391,6 +397,7 @@ UNKNOWN、INSUFFICIENT、NOT_RUN 不允许渲染成绿色。
 | Body | Inter | 13px | 正文和数据 |
 | Label | JetBrains Mono | 10–11px | 标签和状态 |
 | Code | JetBrains Mono | 11px | 命令、路径和错误 |
+| Status | JetBrains Mono | 12px | 页头状态行（全大写，字距 0.04em） |
 
 **The Three-Font Rule**
 
@@ -428,13 +435,22 @@ Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责
 
 ### 4.2 Header
 
-页头继续保留三层结构：
+页头为两层结构（2026-11-09 起，所有者要求删除原第三层的交易对条和品牌图标方块）：
 
-第一层：品牌、环境切换、安全状态和账户连接状态。
+第一层：状态行——品牌、API 连接、执行环境、Binance 账户、候选认证、界面语言、安全状态、Kill Switch（有持仓时加紧急平仓）。
 
-第二层：主导航与分析、扫描等全局操作。
+第二层：主导航。运行分析管线、全币种扫描和诊断面板三个按钮作用于驾驶舱当前的交易对，只在交易与 OMS 驾驶舱（含其子页）显示，其他工作台不显示。
 
-第三层：交易对选择、当前持仓和未实现盈亏。
+交易对的切换留在驾驶舱内部（资金费率表、标的池扫描、市场雷达）；页头不再放交易对、持仓数和未实现盈亏。
+
+**状态行**仿照所有者指定的参考站点 gaki-portfolio.vercel.app 的页头（WORK / CONTACT / THEME[A] / SOUND[/]），实现见 `frontend/src/index.css` 的 `.sf-status-line` / `.sf-chrome-*` 与 `components/ui/Bracketed.tsx`：
+
+- 全部为纯文字：JetBrains Mono 12px、全大写、字距 0.04em、墨色；不用底色、胶囊、圆点或图标。品牌字 SigForge 用 Inter 粗体收紧字距。
+- 状态写成 `标签[值]`，例如 `API[在线]`、`环境[BINANCE DEMO]`、`安全[NORMAL]`；括号只是视觉标点，读屏只读标签和值。值带语义色：通过/已认证/在线为上涨绿，HALTED 为下跌红，警示、Demo、未认证、候选为琥珀，未连接为 ink-4。
+- 每一项保留 8px 内边距，让项的边框（而不是文字）落在网格线上：≥1280px 时品牌占网格第一栏，其余各项在后两栏内两端分布，首项贴 1/3 竖线、末项贴右侧竖线；更窄时自动换行、左对齐，390px 宽下不出现横向滚动。
+- 可交互的项（环境、Binance 账户、语言、Kill Switch、紧急平仓）悬停和键盘聚焦时画一个 2px 点线框，颜色取自身文字色；禁用项不画。
+- 环境用原生下拉框嵌在括号里，选主网仍先弹确认框；处于主网时整项（标签、括号、值）变危险红。
+- Kill Switch 为危险红文字，HALTED 时变为绿色"恢复交易"，安全状态 UNKNOWN 时禁用为 ink-4。
 
 整体使用白色半透明工作面，网格在其下若隐若现。
 
@@ -577,11 +593,10 @@ Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责
 
 药丸形只用于：
 
-- 全局环境切换。
-- 安全状态。
-- 全局连接状态。
 - SimBadge。
-- 少量需要明确区分的全局状态。
+- 少量需要明确区分的状态标签（页头之外）。
+
+页头状态行里的环境、安全状态和连接状态是纯文字 `标签[值]`，不用药丸（见 4.2）。
 
 普通卡片按钮、标签和插图元素优先使用矩形或小圆角矩形。
 

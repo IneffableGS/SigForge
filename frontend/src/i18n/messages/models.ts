@@ -3,14 +3,12 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: 'AI 模型注册与统一可观测性',
-    badge: '仅作辅助',
     empty: {
       bench: '还没有基准测试结果。',
       catalog: '还没有登记的预测模型。',
       exp: '还没有可复现的实验运行。',
     },
     subtitle: '多周期量化预测模型的权威登记册、可复现的实验谱系与 AI 研究能力。',
-    invariant: '不变量：模型输出仅作辅助（ASSISTIVE_ONLY）。交易权限需要明确的、经人工批准的生产执行授权。',
     hud: {
       uptime: '运行时长',
       api: 'API 调用次数',
@@ -120,14 +118,12 @@ export default defineMessages(
   },
   {
     title: 'AI Model Registry & Unified Observability',
-    badge: 'Assistive only',
     empty: {
       bench: 'No benchmark results yet.',
       catalog: 'No forecast models registered yet.',
       exp: 'No reproducible experiment runs yet.',
     },
     subtitle: 'Authoritative registry of multi-horizon quantitative forecasters, reproducible experiment lineage, and AI research capabilities.',
-    invariant: 'INVARIANT: Model outputs are ASSISTIVE_ONLY. Trade authority requires an explicit human-approved production execution authorization.',
     hud: {
       uptime: 'Uptime',
       api: 'API Invocations',
