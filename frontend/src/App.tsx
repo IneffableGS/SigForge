@@ -22,6 +22,7 @@ import { UniverseScannerView } from './components/UniverseScannerView';
 import { DataLayersView } from './components/DataLayersView';
 import { ExperimentalTradingView } from './components/ExperimentalTradingView';
 import { WorkflowOverview } from './components/WorkflowOverview';
+import { PageGrid } from './components/ui/PageGrid';
 import { AlertsView } from './components/AlertsView';
 import { ResearchScreeningView } from './components/ResearchScreeningView';
 import { formatUsdt, formatBps } from './utils/math';
@@ -122,7 +123,9 @@ const MainAppContent: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-canvas text-slate-300 flex flex-col">
+    <div className="relative isolate min-h-screen bg-canvas text-slate-300 flex flex-col">
+      {/* The page grid behind every view (DESIGN.md "Background Grid") */}
+      <PageGrid />
       <Header
         activeTab={activeTab}
         setActiveTab={(tab: string) => setRoute(parseRoute('#/' + tab))}
@@ -132,7 +135,7 @@ const MainAppContent: React.FC = () => {
         onNavigateToExecution={navigateToActivePositions}
       />
 
-      <main className="flex-1 max-w-[1480px] w-full mx-auto px-4 sm:px-6 pt-5 pb-10 space-y-6">
+      <main className="flex-1 max-w-[1480px] w-full mx-auto px-[var(--page-gutter)] pt-5 pb-10 space-y-6">
         {/* Workflow overview: the read-only page of the main line (DESIGN.md "Workflow Overview") */}
         {activeTab === 'workflow' && <WorkflowOverview />}
 
@@ -419,8 +422,8 @@ const MainAppContent: React.FC = () => {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800 px-4 sm:px-6 py-5 text-xs text-slate-400">
-        <div className="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <footer className="border-t border-slate-800 bg-surface/90 py-5 text-xs text-slate-400">
+        <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="font-semibold text-slate-200">SigForge Alpha OS</span>
             <span aria-hidden="true" className="w-1 h-1 rounded-full bg-slate-600" />

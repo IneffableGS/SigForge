@@ -110,7 +110,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
       <header className="sticky top-0 z-40 shadow-[0_1px_0_var(--color-line)]">
         {/* Horizon band: identity, environment, risk weather and the controls that act on the whole system */}
         <div className="sf-horizon" data-weather={weather}>
-          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
+          <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] min-h-14 py-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs">
             <div className="flex items-center gap-2.5 shrink-0">
               <div className="w-9 h-9 rounded-xl bg-slate-100 flex items-center justify-center shadow-sm">
                 <Cpu className="w-[18px] h-[18px] text-slate-950" strokeWidth={1.8} />
@@ -131,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             <div
               role="group"
               aria-label={t('header.env')}
-              className="hidden md:flex items-center gap-0.5 p-1 rounded-full bg-white/5 ring-1 ring-white/10 backdrop-blur-sm ml-2"
+              className="hidden md:flex items-center gap-0.5 p-1 rounded-full bg-slate-900 ring-1 ring-slate-800 backdrop-blur-sm ml-2"
             >
               <span className="flex items-center gap-1 pl-2 pr-1 text-[11px] font-medium text-slate-400">
                 <Radio className="w-3 h-3" /> {t('header.env')}
@@ -157,10 +157,10 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               onClick={() => setActiveTab('execution')}
               className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium ring-1 transition-colors ${
                 binanceAccount?.authenticated
-                  ? 'bg-white/[0.07] text-emerald-300 ring-emerald-800 hover:bg-surface'
+                  ? 'bg-surface text-emerald-300 ring-emerald-800 hover:bg-surface'
                   : binanceAccount?.connected
-                  ? 'bg-white/[0.07] text-amber-300 ring-amber-800 hover:bg-surface'
-                  : 'bg-white/5 text-slate-400 ring-white/10 hover:bg-surface'
+                  ? 'bg-surface text-amber-300 ring-amber-800 hover:bg-surface'
+                  : 'bg-slate-900 text-slate-400 ring-slate-800 hover:bg-surface'
               }`}
               title={
                 binanceAccount?.authenticated
@@ -194,16 +194,10 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               </span>
             </button>
             <span
-              className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-full bg-white/5 ring-1 ring-amber-800 text-[11px] font-semibold text-amber-300"
+              className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-full bg-slate-900 ring-1 ring-amber-800 text-[11px] font-semibold text-amber-300"
               title={t('header.candidateTitle')}
             >
               {t('header.candidate', { status: certificationRecord?.status ?? 'NONE' })}
-            </span>
-            <span
-              className="hidden 2xl:inline-flex items-center px-2.5 py-1 rounded-full bg-white/5 ring-1 ring-rose-800 text-[11px] font-semibold text-rose-300"
-              title={t('header.realTradingTitle')}
-            >
-              {t('header.realTrading')}
             </span>
 
             <LanguageSwitcher />
@@ -256,7 +250,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 disabled={safetyState === 'UNKNOWN'}
                 className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-[11px] font-semibold ring-1 transition-colors ${
                   safetyState === 'UNKNOWN'
-                    ? 'bg-white/5 text-slate-500 ring-slate-800 cursor-not-allowed'
+                    ? 'bg-slate-900 text-slate-500 ring-slate-800 cursor-not-allowed'
                     : safetyState === 'HALTED'
                     ? 'bg-emerald-600 text-white ring-emerald-600 hover:bg-emerald-500'
                     : 'bg-surface text-rose-400 ring-rose-800 hover:bg-rose-950'
@@ -281,7 +275,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
           </div>
 
           {/* Workbench navigation and analysis actions, still on the horizon */}
-          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 h-12 flex items-center gap-3">
+          <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] h-12 flex items-center gap-3">
             <nav aria-label="SigForge" className="flex items-center gap-1 overflow-x-auto -mx-1 px-1 min-w-0">
               {navItems.map(tab => {
                 const Icon = tab.icon;
@@ -299,7 +293,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
                       isTabActive
                         ? 'bg-slate-900 text-slate-100 ring-1 ring-slate-700'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-white/5'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900'
                     }`}
                   >
                     <Icon className={`w-4 h-4 ${isTabActive ? 'text-cyan-400' : ''}`} strokeWidth={1.8} />
@@ -360,7 +354,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
         {/* Market strip: symbols, catalog, open positions */}
         <div className="bg-surface/95 backdrop-blur-sm border-t border-slate-800">
-          <div className="max-w-[1480px] mx-auto px-4 sm:px-6 h-11 flex items-center gap-3">
+          <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] h-11 flex items-center gap-3">
             <span className="text-[11px] font-medium text-slate-400 shrink-0">{t('header.pairs')}</span>
             <div className="flex items-center gap-1 overflow-x-auto min-w-0 flex-1 [mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)] pr-8">
               {/* Symbols: the backend default ticker list = core 10 of the crypto 20 index (CHG-2026-11-013). */}

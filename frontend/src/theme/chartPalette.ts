@@ -2,29 +2,29 @@
 // TradingView widget). One source so a candle means the same thing everywhere.
 // Values mirror the tokens in src/index.css; see DESIGN.md "Charts".
 // Series colours are categorical and stay inside the plot and its legend: tide = primary
-// series (MA50, DIF, RSI), ochre #c49a65 = second series (MA20, DEA). Ochre is not the caution amber.
-// Dark lab palette (DESIGN.md "Charts", 2026-11-09).
+// series (MA50, DIF, RSI), ochre #c27c12 = second series (MA20, DEA). Ochre is not the caution amber.
+// Light grid palette (DESIGN.md "Charts", 2026-11-09).
 
 export const CHART = {
-  background: '#141718',
-  text: '#929a99',
-  grid: 'rgba(255, 255, 255, 0.055)',
-  gridStrong: 'rgba(255, 255, 255, 0.08)',
-  axis: 'rgba(255, 255, 255, 0.10)',
-  crosshair: '#737d7c',
-  separator: 'rgba(255, 255, 255, 0.10)',
-  separatorHover: 'rgba(255, 255, 255, 0.16)',
-  up: '#55b88c',
-  down: '#e47c86',
-  upVolume: 'rgba(85, 184, 140, 0.30)',
-  downVolume: 'rgba(228, 124, 134, 0.28)',
-  ma20: '#c49a65',
-  ma50: '#8cafd8',
-  rsi: '#8cafd8',
-  dif: '#8cafd8',
-  dea: '#c49a65',
-  overbought: '#e47c86',
-  oversold: '#55b88c',
-  midline: 'rgba(255, 255, 255, 0.14)',
-  label: '#707978',
+  background: '#ffffff',
+  text: '#5c5c5c',
+  grid: '#f0f0ef',
+  gridStrong: '#e6e6e6',
+  axis: '#e6e6e6',
+  crosshair: '#a3a3a3',
+  separator: '#e6e6e6',
+  separatorHover: '#d4d4d4',
+  up: '#0f8a5f',
+  down: '#d03a52',
+  upVolume: 'rgba(15, 138, 95, 0.28)',
+  downVolume: 'rgba(208, 58, 82, 0.26)',
+  ma20: '#c27c12',
+  ma50: '#1b58aa',
+  rsi: '#1b58aa',
+  dif: '#1b58aa',
+  dea: '#c27c12',
+  overbought: '#d03a52',
+  oversold: '#0f8a5f',
+  midline: '#d4d4d4',
+  label: '#6b6b6b',
 } as const;

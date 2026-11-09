@@ -1,33 +1,35 @@
 ---
 name: SigForge Alpha OS
-description: 一个可以整天坐在它面前的交易终端：深色静谧的研究实验室，精密、克制、清晰，让每一项市场数据、研究证据与交易决策都经得起核对。
+description: 一个可以整天坐在它面前的交易终端：白底网格上的精密仪器，精密、克制、清晰，让每一项市场数据、研究证据与交易决策都经得起核对。
 colors:
-  canvas: "#0F1112"
-  surface: "#191C1E"
-  surface-raised: "#1E2224"
-  inset: "#141718"
-  line: "rgb(255 255 255 / 0.07)"
-  line-strong: "rgb(255 255 255 / 0.14)"
-  ink: "#F2F3F2"
-  ink-2: "#C6CAC9"
-  ink-3: "#929A99"
-  ink-4: "#707978"
-  ink-on-solid: "#101213"
-  mute-solid: "#737D7C"
-  tide: "#8CAFD8"
-  tide-soft: "rgb(140 175 216 / 0.12)"
-  tide-border: "rgb(140 175 216 / 0.28)"
-  up: "#55B88C"
-  up-soft: "rgb(85 184 140 / 0.12)"
-  down: "#E47C86"
-  down-soft: "rgb(228 124 134 / 0.12)"
-  danger-solid: "#B94D5A"
-  warn: "#D6AA65"
-  warn-soft: "rgb(214 170 101 / 0.12)"
-  sim: "#A99BEA"
-  sim-soft: "rgb(169 155 234 / 0.12)"
-  sim-border: "rgb(169 155 234 / 0.28)"
-  scrim: "rgb(0 0 0 / 0.68)"
+  canvas: "#FFFFFF"
+  surface: "#FFFFFF"
+  surface-raised: "#FFFFFF"
+  inset: "#F6F6F5"
+  line: "#E6E6E6"
+  line-strong: "#D4D4D4"
+  grid-line: "rgb(0 0 0 / 0.09)"
+  grid-cross: "rgb(0 0 0 / 0.40)"
+  ink: "#141414"
+  ink-2: "#3A3A3A"
+  ink-3: "#5C5C5C"
+  ink-4: "#6B6B6B"
+  ink-on-solid: "#F6F6F5"
+  mute-solid: "#A3A3A3"
+  tide: "#1B58AA"
+  tide-soft: "#EDF4FD"
+  tide-border: "#C7DBF5"
+  up: "#0D7A50"
+  up-soft: "#EBF8F1"
+  down: "#C22C44"
+  down-soft: "#FDEFF1"
+  danger-solid: "#BD2B43"
+  warn: "#9A5C0A"
+  warn-soft: "#FDF6E7"
+  sim: "#4E41BB"
+  sim-soft: "#F2F0FD"
+  sim-border: "#D3CEF8"
+  scrim: "rgb(20 20 20 / 0.36)"
 typography:
   overview-title:
     fontFamily: "Newsreader Variable, Noto Serif SC, Georgia, serif"
@@ -90,13 +92,13 @@ spacing:
   page-bottom: "48px"
 components:
   button-primary:
-    backgroundColor: "#F2F3F2"
-    textColor: "#101213"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ink-on-solid}"
     typography: "{typography.label}"
     rounded: "{rounded.md}"
     padding: "9px 16px"
   button-primary-hover:
-    backgroundColor: "#D9DCDA"
+    backgroundColor: "#262626"
   button-secondary:
     backgroundColor: "transparent"
     textColor: "{colors.ink-2}"
@@ -104,7 +106,7 @@ components:
     padding: "9px 16px"
   button-card-action:
     backgroundColor: "{colors.tide}"
-    textColor: "#101213"
+    textColor: "{colors.ink-on-solid}"
     rounded: "{rounded.md}"
     padding: "9px 16px"
   button-card-neutral:
@@ -165,19 +167,20 @@ components:
 
 ## 1. Overview
 
-**Creative North Star:「深色静谧研究实验室中的精密仪器」（Precision Instruments in a Quiet Dark Lab）**
+**Creative North Star:「白底网格上的精密仪器」（Precision Instruments on a White Grid）**
 
 SigForge 是一个面向长期使用的量化研究与交易终端。它的使用者需要长时间观察市场、账户、研究证据、策略状态与执行结果，并在必要时作出经过充分核对的决策。
 
 视觉设计不追求传统交易终端的高刺激感，也不采用常见 AI 产品的霓虹光效、近黑玻璃、荧光青色和过度装饰。
 
-新的设计语言借鉴 Atlas Cognition Lab 的视觉表达：
+**前端重构进行中（所有者 2026-11-09）。** 第一步把整个系统改为浅色系：白色画布，背景采用参考站点 gaki-portfolio.vercel.app 的网格（细线分栏 + 交点十字），但底色是白色而不是天空图。版式、组件、交互将在后续步骤逐项重做；本文件随每一步同步更新，未改动的章节沿用此前的规定。
 
-- 深色画布：使用接近黑色但保留细微色彩层次的背景。
-- 石墨工作面：通过不同深度的石墨色卡片建立层级。
+当前的设计语言：
+
+- 白色画布与网格：页面底色 #FFFFFF，背后一层固定的细线网格（见 4.5 Background Grid），内容与网格对齐。
+- 白色工作面：卡片为白底、发丝边线和柔和阴影，网格只在卡片之间露出。
 - 衬线标题：Newsreader 为页面标题和重要卡片标题提供研究机构般的阅读气质。
 - 技术字体：JetBrains Mono 用于状态、指标标签、代码和真实系统标识。
-- 柔和环境光：卡片内部使用极淡的径向渐变，形成安静的空间感。
 - 技术线稿：使用内联 SVG 和 CSS 表现数据流、研究流程、策略层级和执行链路。
 - 克制动效：通过缓慢的入场、线条描绘和环境光漂移营造空间感，而不是用闪烁和发光制造活跃感。
 
@@ -196,12 +199,16 @@ SigForge 是一个面向长期使用的量化研究与交易终端。它的使�
 
 ### 设计参考的取舍
 
-借鉴 Atlas Cognition Lab：
+借鉴 gaki-portfolio.vercel.app（2026-11-09 起）：
 
-- 深色研究实验室的整体氛围。
+- 白底上的细线网格：外侧边距 + 三等分竖线、两条横线、交点十字。
+- 内容贴合网格对齐。
+
+继续沿用 Atlas Cognition Lab 的：
+
 - Newsreader 衬线展示字体。
-- 石墨渐变卡片和低对比度边框。
-- 卡片内部的径向环境光。
+- 低对比度边框。
+- 插图面板内部的径向环境光。
 - Bento Grid 内容布局。
 - 内联 SVG 技术插图。
 - 小型等宽标签。
@@ -224,20 +231,18 @@ SigForge 必须使用自己的数据、研究、组合、执行与治理概念�
 
 ### 2.1 Primary Canvas
 
-页面背景采用近黑色，而不是绝对纯黑。
+页面背景为纯白，背后叠一层固定的细线网格（见 4.5）。
 
-- Canvas：#0F1112
-- Surface：#191C1E
-- Surface Raised：#1E2224
-- Inset：#141718
+- Canvas：#FFFFFF
+- Surface：#FFFFFF（卡片，与画布同色，靠发丝边线和柔和阴影区分）
+- Surface Raised：#FFFFFF（弹窗、浮层，靠更深的阴影区分）
+- Inset：#F6F6F5（卡片内部区域、输入框、插图面板）
 
-整体通过细微的冷暖色差形成空间层级，不使用大面积彩色渐变。
-
-页面背景允许存在极淡的环境光，但不能影响数据阅读和卡片之间的边界。
+中性色是不带色相的纯灰，与参考站点的黑白基调一致；不使用大面积彩色渐变。
 
 ### 2.2 Primary Accent
 
-**潮汐蓝（Tide Blue）：#8CAFD8**
+**潮汐蓝（Tide Blue）：#1B58AA**
 
 这是全站唯一的主要交互强调色。
 
@@ -258,47 +263,48 @@ SigForge 必须使用自己的数据、研究、组合、执行与治理概念�
 - 认证结果。
 - 未经确认的系统成功状态。
 
-潮汐蓝使用低饱和、低亮度的形式，避免在深色背景中产生荧光效果。
-
 ### 2.3 Semantic Colors
 
-**上涨 / 通过绿（Up Green）：#55B88C**
+**上涨 / 通过绿（Up Green）：#0D7A50**
 
 只表示上涨、多头、正向盈亏及明确通过的状态。
 
-**下跌 / 危险红（Down Rose）：#E47C86**
+**下跌 / 危险红（Down Rose）：#C22C44**
 
 只表示下跌、空头、负向盈亏、失败、HALTED 和危险操作。
 
-**危险实底（Danger Solid）：#B94D5A**
+**危险实底（Danger Solid）：#BD2B43**
 
 用于主网确认、紧急平仓、熔断等高风险最终操作。
 
-**警示琥珀（Caution Amber）：#D6AA65**
+**警示琥珀（Caution Amber）：#9A5C0A**
 
 只表示警示、降级、待定、未认证及状态不确定。
 
-**鸢尾紫（Iris）：#A99BEA**
+**鸢尾紫（Iris）：#4E41BB**
 
 只表示模拟、沙盒、纸面、fixture 和模型建议。
 
-模拟相关内容必须始终与真实执行事实保持视觉隔离。
+模拟相关内容必须始终与真实执行事实保持视觉隔离。语义色都有对应的浅底（*-soft）与浅边线，用于标签和提示块。
 
 ### 2.4 Neutral Colors
 
 | Token | Value | 用途 |
 |---|---|---|
-| canvas | #0F1112 | 页面背景 |
-| surface | #191C1E | 标准卡片 |
-| surface-raised | #1E2224 | 浮层和高层级卡片 |
-| inset | #141718 | 卡片内部区域 |
-| line | rgba(255,255,255,.07) | 普通边框 |
-| line-strong | rgba(255,255,255,.14) | 强调边框 |
-| ink | #F2F3F2 | 标题和重要数据 |
-| ink-2 | #C6CAC9 | 正文 |
-| ink-3 | #929A99 | 次级信息 |
-| ink-4 | #707978 | 辅助标签 |
-| mute-solid | #737D7C | 中性状态 |
+| canvas | #FFFFFF | 页面背景 |
+| surface | #FFFFFF | 标准卡片 |
+| surface-raised | #FFFFFF | 浮层和弹窗（阴影更深） |
+| inset | #F6F6F5 | 卡片内部区域、输入框 |
+| line | #E6E6E6 | 普通边框 |
+| line-strong | #D4D4D4 | 强调边框、悬停边线 |
+| grid-line | rgba(0,0,0,.09) | 背景网格线 |
+| grid-cross | rgba(0,0,0,.40) | 背景网格交点十字 |
+| ink | #141414 | 标题和重要数据 |
+| ink-2 | #3A3A3A | 正文 |
+| ink-3 | #5C5C5C | 次级信息 |
+| ink-4 | #6B6B6B | 辅助标签（白底与 inset 上都满足 4.5:1） |
+| ink-on-solid | #F6F6F5 | 深色实底上的文字 |
+| mute-solid | #A3A3A3 | 中性状态、图表十字线 |
 
 ### 2.5 Named Rules
 
@@ -408,12 +414,12 @@ Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责
 
 ### 4.1 Global Layout
 
-页面背景使用 #0F1112。
+页面背景使用 #FFFFFF，背后是固定的背景网格（4.5）。
 
 主要内容容器：
 
-- 最大宽度：1480px。
-- 左右边距：24px。
+- 最大宽度：1480px，居中。
+- 左右边距（页面 gutter）：`clamp(16px, 3.9vw, 56px)`，1440 宽时为 56px。页头、主区、页脚和背景网格共用同一个变量 `--page-gutter`，保证内容边缘落在网格外侧竖线上。
 - 模块间距：28px。
 - 卡片内部间距：12–16px。
 - 卡片默认内边距：24px。
@@ -430,15 +436,16 @@ Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责
 
 第三层：交易对选择、当前持仓和未实现盈亏。
 
-整体使用深色半透明工作面。
+整体使用白色半透明工作面，网格在其下若隐若现。
 
-- 背景：rgba(15,17,18,.94)。
-- 边线：1px solid rgba(255,255,255,.07)。
-- 允许轻微 backdrop blur。
+- 背景：rgba(255,255,255,.86)。
+- 边线：1px solid #E6E6E6。
+- 允许轻微 backdrop blur（8px）。
 - 不使用发光边框。
 - 不使用大面积玻璃拟态。
+- 页头只放有真实状态来源的标签；不放写死的状态文案（例如原来的"实盘交易：不具备资格"，已于 2026-11-09 移除，生产资格由绑定认证状态的"候选"标签表达）。
 
-主导航使用低对比度文本，选中项使用稍亮的石墨底色。
+主导航使用低对比度文本，选中项使用浅灰底和发丝边线。
 
 主网环境始终使用危险红。
 
@@ -492,34 +499,41 @@ Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责
 
 390px 屏幕宽度下不得出现横向滚动。
 
+### 4.5 Background Grid
+
+背景网格取自参考站点 gaki-portfolio.vercel.app（1440 × 900 实测），画在白底上：
+
+- 竖线 4 条：内容容器（最大 1480px，扣除页面 gutter）的左右边缘和三等分处。参考站点的外侧边距为视口宽度的 3.9%（1440 宽时 56px），三列等宽；本系统让竖线跟随内容容器，宽屏下也与卡片边缘对齐。
+- 横线 2 条：横跨整个视口，位于视口高度的 33.3% 和 68%。
+- 线宽 1px，颜色 `rgba(0,0,0,.09)`（参考站点的线条约为背景亮度的 90%）。
+- 交点十字 8 个：每个 13px（中心向四个方向各 6px），线宽 1px，颜色 `rgba(0,0,0,.40)`。
+- 固定在视口上（`position: fixed`），不随页面滚动；位于所有内容之下（`z-index: -10`，根容器 `isolation: isolate`）；不响应指针；对读屏隐藏。
+- 用 SVG 绘制，`shape-rendering: crispEdges` 保证 1px 线条清晰；实现见 `frontend/src/components/ui/PageGrid.tsx`。
+
+网格只是背景，不承载数据，也不随数据变化；卡片为不透明白底，网格只在卡片之间、页面留白处露出。
+
 ---
 
 ## 5. Elevation & Depth
 
-采用石墨渐变卡片。
+采用白色卡片加发丝边线，阴影只作为柔和的环境光。
 
-标准卡片背景：
+标准卡片：
 
-`linear-gradient(145deg, #1B1D1E 0%, #141617 100%)`
-
-卡片边框：
-
-`1px solid rgba(255,255,255,.06)`
-
-卡片左上角增加极淡的径向环境光：
-
-`radial-gradient(ellipse at 18% 0%, rgba(255,255,255,.055), transparent 55%)`
-
-环境光只用于卡片和技术插图面板，不得影响图表读数、状态文字和重要操作。
+- 背景：#FFFFFF（平涂，不用渐变）。
+- 边框：`1px solid #E6E6E6`，悬停时升到 #D4D4D4。
+- 圆角 14px。
 
 ### Shadow Vocabulary
 
-- xs：`0 1px 2px rgba(0,0,0,.16)`
-- sm：`0 2px 6px rgba(0,0,0,.18)`
-- md：`0 8px 20px rgba(0,0,0,.22)`
-- lg：`0 14px 32px rgba(0,0,0,.26)`
-- xl：`0 20px 48px rgba(0,0,0,.30)`
-- 2xl：`0 28px 72px rgba(0,0,0,.42)`
+阴影统一为中性黑、低透明度、向下偏移、带负扩散：
+
+- xs：`0 1px 2px rgba(0,0,0,.04)`
+- sm：`0 1px 2px rgba(0,0,0,.05), 0 1px 1px rgba(0,0,0,.03)`
+- md：`0 1px 2px rgba(0,0,0,.04), 0 6px 14px -8px rgba(0,0,0,.12)`
+- lg：`0 1px 2px rgba(0,0,0,.04), 0 10px 24px -14px rgba(0,0,0,.14)`
+- xl：`0 1px 2px rgba(0,0,0,.04), 0 14px 32px -22px rgba(0,0,0,.16)`
+- 2xl：`0 2px 6px rgba(0,0,0,.06), 0 28px 64px -28px rgba(0,0,0,.24)`
 
 禁止使用：
 
@@ -530,7 +544,7 @@ Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责
 
 ### Panel Ambient Light
 
-插图面板可以有非常缓慢的环境光漂移。
+插图面板（inset 底）可以有非常缓慢的环境光漂移：一层白色径向渐变 `radial-gradient(38% 42% at 34% 30%, rgba(255,255,255,.85), transparent)`。
 
 使用 CSS radial-gradient，两个独立周期分别控制 X、Y 方向。
 
@@ -590,26 +604,26 @@ SVG 描边建议 1.5–1.8px。
 
 ### 7.1 Buttons
 
-全局按钮与卡片内部按钮采用统一的深色实验室语言。
+全局按钮与卡片内部按钮采用统一的语言。
 
 Primary：
 
-- 浅色实底 #F2F3F2。
-- 深色文字 #101213。
+- 近黑实底 #141414。
+- 近白文字 #F6F6F5。
 - 8px 圆角。
 - JetBrains Mono 小型标签字体。
 - 低调的悬停颜色变化。
 
 Secondary：
 
-- 透明或石墨色背景。
-- 低对比度白色边线。
-- 次级墨色文字。
+- 白色或透明背景。
+- 1px 强边线 #D4D4D4。
+- 次级墨色文字，悬停时底色变为浅灰 #F7F7F6。
 
 Card Action：
 
-- 使用潮汐蓝。
-- 白色或深色文字根据实际对比度选择。
+- 使用潮汐蓝实底 #1B58AA。
+- 近白文字 #F6F6F5。
 - 8px 圆角。
 
 Danger：
@@ -622,7 +636,7 @@ Danger：
 
 ### 7.2 Chips
 
-状态标签采用深色语义底色：
+状态标签采用浅色语义底色（语义色的 *-soft 浅底 + 浅边线 + 语义墨色）：
 
 - NORMAL：绿色浅透明底。
 - HALTED：红色浅透明底。
@@ -636,12 +650,11 @@ Danger：
 
 标准卡片：
 
-- 石墨渐变背景。
-- 1px 低对比度边框。
+- 白色平涂背景。
+- 1px 发丝边框 #E6E6E6。
 - 14px 圆角。
 - 24px 内边距。
-- 左上角极淡环境光。
-- 柔和阴影。
+- 柔和中性阴影。
 
 卡片标题采用 Newsreader 或 Inter。
 
@@ -683,13 +696,13 @@ Toast 只在真实动作返回结果后出现。
 
 ### 7.6 Inputs
 
-输入区域采用深色内嵌底：
+输入区域采用浅灰内嵌底：
 
-- 背景：#141718。
-- 边线：rgba(255,255,255,.10)。
+- 背景：#F6F6F5。
+- 边线：#E6E6E6（强调时 #D4D4D4）。
 - 焦点边线：潮汐蓝。
-- 文字：#F2F3F2。
-- 占位符：#707978。
+- 文字：#141414。
+- 占位符：#6B6B6B。
 
 表单不得预填虚构的业务编号、数值或策略 ID。
 
@@ -722,7 +735,7 @@ Toast 只在真实动作返回结果后出现。
 - 进入工作台 →
 - 治理与审计
 
-按钮采用简洁的深色实验室风格。
+按钮与全局一致：主入口为近黑实底，次入口为描边按钮，8px 圆角，等宽标签字。
 
 ### 8.2 Data
 
@@ -872,26 +885,25 @@ Toast 只在真实动作返回结果后出现。
 
 ## 9. Charts
 
-图表继续使用统一的图表调色板。
+图表继续使用统一的图表调色板（浅色）：
 
-建议背景：
+- 图表背景：#FFFFFF。
+- 网格：#F0F0EF。
+- 坐标轴：#E6E6E6。
+- 十字线：#A3A3A3。
+- 文字：#5C5C5C。
 
-- 图表背景：#141718。
-- 网格：rgba(255,255,255,.055)。
-- 坐标轴：rgba(255,255,255,.10)。
-- 十字线：#737D7C。
+涨跌（图表专用，比界面 token 略亮，便于细蜡烛辨认）：
 
-涨跌：
-
-- 上涨：#55B88C。
-- 下跌：#E47C86。
+- 上涨：#0F8A5F。
+- 下跌：#D03A52。
 
 指标线：
 
-- 主序列：#8CAFD8。
-- 第二序列：#C49A65。
+- 主序列：#1B58AA。
+- 第二序列（赭色）：#C27C12。
 
-图表分类色不允许直接用于界面语义状态。
+图表分类色不允许直接用于界面语义状态。TradingView 组件使用 light 主题。
 
 所有图表引擎继续共用：
 
@@ -986,9 +998,9 @@ Toast 只在真实动作返回结果后出现。
 
 ### Do
 
-- 使用深色石墨背景与低对比度边线。
+- 使用白色画布、背景网格与低对比度边线。
 - 使用 Newsreader、Inter、JetBrains Mono 三字体体系。
-- 使用石墨渐变卡片和柔和环境光。
+- 使用白色卡片、发丝边线和柔和中性阴影。
 - 使用 SVG 和 CSS 构建技术插图。
 - 使用 Bento 布局组织工作流总览。
 - 使用潮汐蓝表达选中和主要交互。
@@ -1026,7 +1038,7 @@ Toast 只在真实动作返回结果后出现。
 
 1. 先检查现有前端架构、路由、组件、主题 token 和图表实现。
 2. 识别哪些部分属于纯视觉层，哪些部分绑定真实后端数据。
-3. 优先建立统一的深色 Design Token。
+3. 优先建立统一的 Design Token（当前为浅色）。
 4. 更新字体体系、卡片、按钮、导航、表格、图表和状态组件。
 5. 重构工作流总览为四卡 Bento 布局。
 6. 使用真实业务内容和真实文件标识符构建插图。
@@ -1037,10 +1049,10 @@ Toast 只在真实动作返回结果后出现。
 
 **最终验收目标：**
 
-在 1440×1080 屏幕上，SigForge 应呈现一个完整、安静、具有研究机构气质的深色量化交易终端。
+在 1440×1080 屏幕上，SigForge 应呈现一个完整、安静、具有研究机构气质的浅色量化交易终端：白底、细线网格，内容贴合网格。
 
-第一眼看到的是清晰的品牌、精致的字体和有层次的石墨卡片；深入使用时，能够快速读取行情、研究证据、风险状态与真实执行事实。
+第一眼看到的是清晰的品牌、精致的字体和贴合网格的白色卡片；深入使用时，能够快速读取行情、研究证据、风险状态与真实执行事实。
 
-它应当看起来像一套成熟的专业研究与交易操作系统，而不是一个套用了深色主题的普通管理后台。
+它应当看起来像一套成熟的专业研究与交易操作系统，而不是一个套用了主题色的普通管理后台。
 
 **视觉服务于信息，信息服务于判断，判断必须建立在真实证据之上。**

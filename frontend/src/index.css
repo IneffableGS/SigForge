@@ -1,18 +1,18 @@
 @import "tailwindcss";
 
 /*
- * SigForge design tokens ("Quiet Dark Lab"). See /DESIGN.md for the rules.
+ * SigForge design tokens ("Light Grid"). See /DESIGN.md for the rules.
  *
  * Two layers:
  *  1. Semantic tokens (canvas, surface, surface-raised, inset, line, ink, tide, up, down, warn, sim):
  *     use these in new code, e.g. bg-surface, border-line, text-ink-3.
  *  2. Role ramps: the Tailwind palette names already used across the app are defined by ROLE
- *     rather than by lightness, so existing classes render the dark theme:
- *       950-900  tinted grounds          (bg-cyan-950 = soft tide tint on graphite)
- *       800-700  hairlines and borders   (border-slate-800 = 7% white hairline)
- *       600-500  solid fills             (bg-cyan-600 = tide solid, dark text)
- *       400-100  inks                    (text-slate-100 = brightest heading ink)
- *     text-slate-950 is the dark ink used on light solid fills (and the inset ground).
+ *     rather than by lightness, so existing classes render the light theme:
+ *       950-900  tinted grounds          (bg-cyan-950 = soft tide tint)
+ *       800-700  hairlines and borders   (border-slate-800 = hairline)
+ *       600-500  solid fills             (bg-cyan-600 = primary button, light text)
+ *       400-100  inks                    (text-slate-100 = heading ink, near black)
+ *     text-slate-950 is the near-white ink used on dark solid fills (and the inset ground).
  */
 
 @theme {
@@ -35,141 +35,144 @@
   --font-weight-black: 680;
 
   /* ---- Semantic colours ---- */
-  --color-canvas: #0f1112;
-  --color-surface: #191c1e;
-  --color-surface-raised: #1e2224;
-  --color-inset: #141718;
-  --color-line: rgb(255 255 255 / 0.07);
-  --color-line-strong: rgb(255 255 255 / 0.14);
-  --color-ink: #f2f3f2;
-  --color-ink-2: #c6cac9;
-  --color-ink-3: #929a99;
-  --color-ink-4: #707978;
-  --color-tide: #8cafd8;
-  --color-tide-soft: rgb(140 175 216 / 0.12);
-  --color-up: #55b88c;
-  --color-down: #e47c86;
-  --color-warn: #d6aa65;
-  --color-sim: #a99bea;
-  --color-scrim: rgb(0 0 0 / 0.68);
+  --color-canvas: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-inset: #f6f6f5;
+  --color-line: #e6e6e6;
+  --color-line-strong: #d4d4d4;
+  --color-ink: #141414;
+  --color-ink-2: #3a3a3a;
+  --color-ink-3: #5c5c5c;
+  --color-ink-4: #6b6b6b;
+  --color-tide: #1b58aa;
+  --color-tide-soft: #edf4fd;
+  --color-up: #0d7a50;
+  --color-down: #c22c44;
+  --color-warn: #9a5c0a;
+  --color-sim: #4e41bb;
+  --color-scrim: rgb(20 20 20 / 0.36);
+  /* the page grid (DESIGN.md "Background Grid") */
+  --color-grid-line: rgb(0 0 0 / 0.09);
+  --color-grid-cross: rgb(0 0 0 / 0.4);
 
   /* ---- Role ramps (see header comment) ---- */
-  --color-white: #f2f3f2;
-  --color-slate-50: #ffffff;
-  --color-slate-100: #f2f3f2;
-  --color-slate-200: #dcdfde;
-  --color-slate-300: #c6cac9;
-  --color-slate-400: #929a99;
-  --color-slate-500: #707978;
-  --color-slate-600: #737d7c;
-  --color-slate-700: rgb(255 255 255 / 0.14);
-  --color-slate-800: rgb(255 255 255 / 0.07);
-  --color-slate-850: rgb(255 255 255 / 0.05);
-  --color-slate-900: #1e2224;
-  --color-slate-950: #121516;
+  --color-white: #ffffff;
+  --color-slate-50: #0a0a0a;
+  --color-slate-100: #141414;
+  --color-slate-200: #262626;
+  --color-slate-300: #3a3a3a;
+  --color-slate-400: #5c5c5c;
+  --color-slate-500: #6b6b6b;
+  --color-slate-600: #a3a3a3;
+  --color-slate-700: #d4d4d4;
+  --color-slate-800: #e6e6e6;
+  --color-slate-850: #eeeeee;
+  --color-slate-900: #f7f7f6;
+  --color-slate-950: #f6f6f5;
 
   /* tide: primary accent, selection, focus */
-  --color-cyan-50: #eaf1f9;
-  --color-cyan-100: #d6e3f2;
-  --color-cyan-200: #bcd1ea;
-  --color-cyan-300: #a5c1e2;
-  --color-cyan-400: #8cafd8;
-  --color-cyan-500: #9dbbdf;
-  --color-cyan-600: #8cafd8;
-  --color-cyan-700: rgb(140 175 216 / 0.45);
-  --color-cyan-800: rgb(140 175 216 / 0.28);
-  --color-cyan-900: rgb(140 175 216 / 0.18);
-  --color-cyan-950: rgb(140 175 216 / 0.12);
+  --color-cyan-50: #0b2547;
+  --color-cyan-100: #0f2f5c;
+  --color-cyan-200: #143f78;
+  --color-cyan-300: #17509a;
+  --color-cyan-400: #1b5fb3;
+  --color-cyan-500: #2266c4;
+  --color-cyan-600: #1b58aa;
+  --color-cyan-700: #9cc0ec;
+  --color-cyan-800: #c7dbf5;
+  --color-cyan-900: #e1ecfb;
+  --color-cyan-950: #edf4fd;
 
   /* up / long / pass */
-  --color-emerald-50: #d5efe2;
-  --color-emerald-100: #b6e3cd;
-  --color-emerald-200: #95d6b7;
-  --color-emerald-300: #74c8a1;
-  --color-emerald-400: #55b88c;
-  --color-emerald-500: #3f9a72;
-  --color-emerald-600: #2f8461;
-  --color-emerald-700: rgb(85 184 140 / 0.45);
-  --color-emerald-800: rgb(85 184 140 / 0.28);
-  --color-emerald-900: rgb(85 184 140 / 0.18);
-  --color-emerald-950: rgb(85 184 140 / 0.12);
+  --color-emerald-50: #064630;
+  --color-emerald-100: #074f36;
+  --color-emerald-200: #0a5a3b;
+  --color-emerald-300: #0b6a45;
+  --color-emerald-400: #0d7a50;
+  --color-emerald-500: #0f7f55;
+  --color-emerald-600: #0e7a51;
+  --color-emerald-700: #8fd1b0;
+  --color-emerald-800: #bfe5d1;
+  --color-emerald-900: #dcf2e7;
+  --color-emerald-950: #ebf8f1;
 
   /* down / short / fail / danger */
-  --color-rose-50: #fae0e3;
-  --color-rose-100: #f5c6cb;
-  --color-rose-200: #efaab1;
-  --color-rose-300: #ea929b;
-  --color-rose-400: #e47c86;
-  --color-rose-500: #c65a67;
-  --color-rose-600: #b94d5a;
-  --color-rose-700: rgb(228 124 134 / 0.45);
-  --color-rose-800: rgb(228 124 134 / 0.28);
-  --color-rose-900: rgb(228 124 134 / 0.18);
-  --color-rose-950: rgb(228 124 134 / 0.12);
+  --color-rose-50: #6e1527;
+  --color-rose-100: #7d192d;
+  --color-rose-200: #8f1d33;
+  --color-rose-300: #a8233c;
+  --color-rose-400: #c22c44;
+  --color-rose-500: #c93249;
+  --color-rose-600: #bd2b43;
+  --color-rose-700: #ec9aa8;
+  --color-rose-800: #f6c6ce;
+  --color-rose-900: #fbe0e5;
+  --color-rose-950: #fdeff1;
 
-  --color-red-50: #fae0e3;
-  --color-red-100: #f5c6cb;
-  --color-red-200: #efaab1;
-  --color-red-300: #ea929b;
-  --color-red-400: #e47c86;
-  --color-red-500: #c65a67;
-  --color-red-600: #b94d5a;
-  --color-red-700: rgb(228 124 134 / 0.45);
-  --color-red-800: rgb(228 124 134 / 0.28);
-  --color-red-900: rgb(228 124 134 / 0.18);
-  --color-red-950: rgb(228 124 134 / 0.12);
+  --color-red-50: #6e1527;
+  --color-red-100: #7d192d;
+  --color-red-200: #8f1d33;
+  --color-red-300: #a8233c;
+  --color-red-400: #c22c44;
+  --color-red-500: #c93249;
+  --color-red-600: #bd2b43;
+  --color-red-700: #ec9aa8;
+  --color-red-800: #f6c6ce;
+  --color-red-900: #fbe0e5;
+  --color-red-950: #fdeff1;
 
   /* caution / degraded / unknown */
-  --color-amber-50: #f6ead6;
-  --color-amber-100: #efdcba;
-  --color-amber-200: #e7cc9d;
-  --color-amber-300: #dfbb80;
-  --color-amber-400: #d6aa65;
-  --color-amber-500: #b88d4a;
-  --color-amber-600: #956d2f;
-  --color-amber-700: rgb(214 170 101 / 0.45);
-  --color-amber-800: rgb(214 170 101 / 0.28);
-  --color-amber-900: rgb(214 170 101 / 0.18);
-  --color-amber-950: rgb(214 170 101 / 0.12);
+  --color-amber-50: #4f2f05;
+  --color-amber-100: #5c3706;
+  --color-amber-200: #6a3f07;
+  --color-amber-300: #7f4c08;
+  --color-amber-400: #9a5c0a;
+  --color-amber-500: #9c600b;
+  --color-amber-600: #94590a;
+  --color-amber-700: #e8c27a;
+  --color-amber-800: #f3dcaa;
+  --color-amber-900: #fbecd0;
+  --color-amber-950: #fdf6e7;
 
   /* iris: simulated / sandbox / model output, never execution truth */
-  --color-indigo-50: #ede9fc;
-  --color-indigo-100: #dcd6f8;
-  --color-indigo-200: #cac1f4;
-  --color-indigo-300: #b9adef;
-  --color-indigo-400: #a99bea;
-  --color-indigo-500: #7f71d2;
-  --color-indigo-600: #6b5dc4;
-  --color-indigo-700: rgb(169 155 234 / 0.45);
-  --color-indigo-800: rgb(169 155 234 / 0.28);
-  --color-indigo-900: rgb(169 155 234 / 0.18);
-  --color-indigo-950: rgb(169 155 234 / 0.12);
+  --color-indigo-50: #251c5c;
+  --color-indigo-100: #2b2169;
+  --color-indigo-200: #33297a;
+  --color-indigo-300: #3f3399;
+  --color-indigo-400: #4e41bb;
+  --color-indigo-500: #5b4ed0;
+  --color-indigo-600: #4c3fbd;
+  --color-indigo-700: #b2aaf0;
+  --color-indigo-800: #d3cef8;
+  --color-indigo-900: #e6e3fb;
+  --color-indigo-950: #f2f0fd;
 
-  --color-blue-50: #e6eef8;
-  --color-blue-100: #d2e0f1;
-  --color-blue-200: #b9cfe8;
-  --color-blue-300: #a1bfe0;
-  --color-blue-400: #8cafd8;
-  --color-blue-500: #6f95c4;
-  --color-blue-600: #5b83b6;
-  --color-blue-700: rgb(140 175 216 / 0.45);
-  --color-blue-800: rgb(140 175 216 / 0.28);
-  --color-blue-900: rgb(140 175 216 / 0.18);
-  --color-blue-950: rgb(140 175 216 / 0.12);
+  --color-blue-50: #12304f;
+  --color-blue-100: #173a60;
+  --color-blue-200: #1b4470;
+  --color-blue-300: #215489;
+  --color-blue-400: #2a64a1;
+  --color-blue-500: #2f72b6;
+  --color-blue-600: #2864a3;
+  --color-blue-700: #a3c4e6;
+  --color-blue-800: #cddff2;
+  --color-blue-900: #e2edf8;
+  --color-blue-950: #eef5fb;
 
-  --color-violet-200: #cac1f4;
-  --color-violet-300: #b9adef;
-  --color-violet-400: #a99bea;
-  --color-violet-500: #7f71d2;
-  --color-violet-600: #6b5dc4;
-  --color-violet-800: rgb(169 155 234 / 0.28);
-  --color-violet-950: rgb(169 155 234 / 0.12);
-  --color-purple-300: #b9adef;
-  --color-purple-400: #a99bea;
-  --color-purple-500: #7f71d2;
-  --color-purple-600: #6b5dc4;
-  --color-purple-800: rgb(169 155 234 / 0.28);
-  --color-purple-950: rgb(169 155 234 / 0.12);
+  --color-violet-200: #4d2380;
+  --color-violet-300: #5d2c99;
+  --color-violet-400: #6c37b0;
+  --color-violet-500: #7a45c4;
+  --color-violet-600: #6a38ad;
+  --color-violet-800: #e0d1f7;
+  --color-violet-950: #f6f0fd;
+  --color-purple-300: #5d2c99;
+  --color-purple-400: #6c37b0;
+  --color-purple-500: #7a45c4;
+  --color-purple-600: #6a38ad;
+  --color-purple-800: #e0d1f7;
+  --color-purple-950: #f6f0fd;
 
   /* ---- Shape ---- */
   --radius: 6px;
@@ -179,15 +182,15 @@
   --radius-xl: 14px;
   --radius-2xl: 18px;
 
-  /* ---- Depth: black, soft, always offset (DESIGN.md "Shadow Vocabulary") ---- */
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.16);
-  --shadow-sm: 0 2px 6px rgb(0 0 0 / 0.18);
-  --shadow: 0 2px 6px rgb(0 0 0 / 0.18);
-  --shadow-md: 0 8px 20px rgb(0 0 0 / 0.22);
-  --shadow-lg: 0 14px 32px rgb(0 0 0 / 0.26);
-  --shadow-xl: 0 20px 48px rgb(0 0 0 / 0.3);
-  --shadow-2xl: 0 28px 72px rgb(0 0 0 / 0.42);
-  --shadow-inner: inset 0 1px 2px rgb(0 0 0 / 0.3);
+  /* ---- Depth: neutral, soft, always offset (DESIGN.md "Shadow Vocabulary") ---- */
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05), 0 1px 1px rgb(0 0 0 / 0.03);
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 14px -8px rgb(0 0 0 / 0.12);
+  --shadow-lg: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 24px -14px rgb(0 0 0 / 0.14);
+  --shadow-xl: 0 1px 2px rgb(0 0 0 / 0.04), 0 14px 32px -22px rgb(0 0 0 / 0.16);
+  --shadow-2xl: 0 2px 6px rgb(0 0 0 / 0.06), 0 28px 64px -28px rgb(0 0 0 / 0.24);
+  --shadow-inner: inset 0 1px 2px rgb(0 0 0 / 0.05);
 
   /* ---- Motion: slow, ease-out, breathing instead of blinking ---- */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -215,8 +218,12 @@
 }
 
 @layer base {
+  :root {
+    /* Page gutter shared by the header, main, footer and the background grid (DESIGN.md "Layout"). */
+    --page-gutter: clamp(16px, 3.9vw, 56px);
+  }
   html {
-    color-scheme: dark;
+    color-scheme: light;
     background: var(--color-canvas);
   }
   body {
@@ -232,12 +239,12 @@
     font-family: var(--font-code);
   }
   ::selection {
-    background: rgb(140 175 216 / 0.32);
+    background: #c7dbf5;
     color: var(--color-ink);
   }
   input, textarea, select {
     caret-color: var(--color-tide);
-    color-scheme: dark;
+    color-scheme: light;
   }
   input::placeholder, textarea::placeholder {
     color: var(--color-ink-4);
@@ -286,22 +293,13 @@ th {
   letter-spacing: 0.02em;
 }
 
-/* Graphite cards: a 145deg graphite gradient under a faint top-left light; 6% hairline. */
-.bg-surface.rounded-xl,
-.bg-surface.rounded-2xl {
-  background-image:
-    radial-gradient(ellipse at 18% 0%, rgb(255 255 255 / 0.055), transparent 55%),
-    linear-gradient(145deg, #1b1d1e 0%, #141617 100%);
-}
-.bg-surface.rounded-2xl {
-  background-color: var(--color-surface-raised);
-}
+/* Cards: flat white with a hairline and a soft shadow; the page grid shows between them. */
 @media (hover: hover) {
   .bg-surface.rounded-xl.border {
     transition: border-color 240ms var(--ease-calm);
   }
   .bg-surface.rounded-xl.border:hover {
-    border-color: rgb(255 255 255 / 0.12);
+    border-color: var(--color-line-strong);
   }
 }
 
@@ -313,10 +311,10 @@ th {
   letter-spacing: -0.035em;
 }
 
-/* Header: a dark translucent work surface (DESIGN.md "Header"); no sky, no glow. */
+/* Header: a white translucent work surface over the grid (DESIGN.md "Header"). */
 .sf-horizon {
-  background: rgb(15 17 18 / 0.94);
-  backdrop-filter: blur(6px);
+  background: rgb(255 255 255 / 0.86);
+  backdrop-filter: blur(8px);
 }
 
 /* ---- Workflow overview (#/workflow; DESIGN.md "Workflow Overview") ----
@@ -384,7 +382,7 @@ th {
   position: absolute;
   inset: -30%;
   z-index: -1;
-  background: radial-gradient(38% 42% at 34% 30%, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 100%);
+  background: radial-gradient(38% 42% at 34% 30%, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 100%);
   transform: translate3d(var(--ov-x), var(--ov-y), 0);
   animation:
     sf-ov-roam-x 15.5s ease-in-out infinite alternate,
@@ -471,10 +469,10 @@ th {
   to { transform: scaleY(1); }
 }
 
-/* Scrollbars: thin, graphite */
+/* Scrollbars: thin, neutral grey */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+  scrollbar-color: #d4d4d4 transparent;
 }
 ::-webkit-scrollbar {
   width: 8px;
@@ -484,13 +482,13 @@ th {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgb(255 255 255 / 0.14);
+  background: #d9d9d9;
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgb(255 255 255 / 0.24);
+  background: #b5b5b5;
   background-clip: content-box;
 }
 

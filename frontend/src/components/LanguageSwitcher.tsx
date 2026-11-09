@@ -10,7 +10,7 @@ export const LanguageSwitcher: React.FC = () => {
       role="group"
       aria-label={t('common.language.label')}
       title={t('common.language.switchTo')}
-      className="flex items-center gap-0.5 p-0.5 rounded-md bg-white/5 ring-1 ring-white/10 text-[11px] font-semibold"
+      className="flex items-center gap-0.5 p-0.5 rounded-md bg-slate-900 ring-1 ring-slate-800 text-[11px] font-semibold"
     >
       <Languages className="w-3.5 h-3.5 text-slate-400 mx-1.5" aria-hidden="true" />
       {LOCALES.map(code => (

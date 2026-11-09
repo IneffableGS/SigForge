@@ -25,10 +25,10 @@ const RISE: Keyframe[] = [
   { opacity: 1, transform: 'none' },
 ];
 
-// Illustration strokes on the inset panel: white at low alpha, never a status colour.
-const STROKE = 'rgb(255 255 255 / 0.22)';
-const STROKE_STRONG = 'rgb(255 255 255 / 0.42)';
-const NODE_FILL = '#1e2224';
+// Illustration strokes on the inset panel: black at low alpha, never a status colour.
+const STROKE = 'rgb(0 0 0 / 0.22)';
+const STROKE_STRONG = 'rgb(0 0 0 / 0.45)';
+const NODE_FILL = '#ffffff';
 
 const chip = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-md ring-1 font-semibold whitespace-nowrap';
 
@@ -273,7 +273,7 @@ export const WorkflowOverview: React.FC = () => {
           </a>
           <a
             href={OVERVIEW_LINKS.secondary}
-            className="inline-flex items-center px-4 py-2 rounded-md text-slate-300 font-code text-[12px] font-medium ring-1 ring-slate-700 hover:bg-white/5 hover:text-slate-100 transition-colors"
+            className="inline-flex items-center px-4 py-2 rounded-md text-slate-300 font-code text-[12px] font-medium ring-1 ring-slate-700 hover:bg-slate-900 hover:text-slate-100 transition-colors"
           >
             {t('overview.secondary')}
           </a>
@@ -310,7 +310,7 @@ export const WorkflowOverview: React.FC = () => {
                     </ol>
                     <a
                       href={OVERVIEW_LINKS[c.id]}
-                      className="mt-6 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-slate-900 ring-1 ring-slate-800 text-ink font-code text-[12px] font-medium hover:bg-white/10 transition-colors"
+                      className="mt-6 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-slate-900 ring-1 ring-slate-800 text-ink font-code text-[12px] font-medium hover:bg-slate-850 transition-colors"
                     >
                       {t(`overview.${c.id}.link` as MessageKey)}
                       <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.8} />

@@ -1,32 +1,32 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-09T05:55:22+00:00",
+  "generatedAt": "2026-11-09T07:01:30+00:00",
   "title": "Design System: SigForge Alpha OS",
   "extensions": {
     "colorMeta": {
       "canvas": {
         "role": "neutral",
-        "displayName": "近黑画布 Canvas"
+        "displayName": "白色画布 Canvas"
       },
       "surface": {
         "role": "neutral",
-        "displayName": "石墨工作面 Surface"
+        "displayName": "白色工作面 Surface"
       },
       "surface-raised": {
         "role": "neutral",
-        "displayName": "抬升石墨 Surface Raised"
+        "displayName": "浮层 Surface Raised"
       },
       "inset": {
         "role": "neutral",
-        "displayName": "内嵌深底 Inset"
+        "displayName": "内嵌浅灰 Inset"
       },
       "line": {
         "role": "neutral",
-        "displayName": "发丝边线 Line (7% white)"
+        "displayName": "发丝边线 Line"
       },
       "line-strong": {
         "role": "neutral",
-        "displayName": "强边线 Line Strong (14% white)"
+        "displayName": "强边线 Line Strong"
       },
       "ink": {
         "role": "neutral",
@@ -46,7 +46,7 @@
       },
       "ink-on-solid": {
         "role": "neutral",
-        "displayName": "浅色实底上的深墨 Ink on Solid"
+        "displayName": "深色实底上的近白墨 Ink on Solid"
       },
       "mute-solid": {
         "role": "neutral",
@@ -107,6 +107,14 @@
       "scrim": {
         "role": "neutral",
         "displayName": "遮罩 Scrim"
+      },
+      "grid-line": {
+        "role": "neutral",
+        "displayName": "网格线 Grid Line (9% black)"
+      },
+      "grid-cross": {
+        "role": "neutral",
+        "displayName": "网格交点 Grid Cross (40% black)"
       }
     },
     "typographyMeta": {
@@ -146,32 +154,32 @@
     "shadows": [
       {
         "name": "shadow-xs",
-        "value": "0 1px 2px rgba(0,0,0,.16)",
+        "value": "0 1px 2px rgba(0,0,0,.04)",
         "purpose": "最轻的贴合阴影。"
       },
       {
         "name": "shadow-sm",
-        "value": "0 2px 6px rgba(0,0,0,.18)",
-        "purpose": "小控件与插图节点。"
+        "value": "0 1px 2px rgba(0,0,0,.05), 0 1px 1px rgba(0,0,0,.03)",
+        "purpose": "小控件。"
       },
       {
         "name": "shadow-md",
-        "value": "0 8px 20px rgba(0,0,0,.22)",
+        "value": "0 1px 2px rgba(0,0,0,.04), 0 6px 14px -8px rgba(0,0,0,.12)",
         "purpose": "实底动作按钮。"
       },
       {
         "name": "shadow-lg",
-        "value": "0 14px 32px rgba(0,0,0,.26)",
+        "value": "0 1px 2px rgba(0,0,0,.04), 0 10px 24px -14px rgba(0,0,0,.14)",
         "purpose": "浮层与总览卡片。"
       },
       {
         "name": "shadow-xl",
-        "value": "0 20px 48px rgba(0,0,0,.30)",
+        "value": "0 1px 2px rgba(0,0,0,.04), 0 14px 32px -22px rgba(0,0,0,.16)",
         "purpose": "标准内容卡片。"
       },
       {
         "name": "shadow-2xl",
-        "value": "0 28px 72px rgba(0,0,0,.42)",
+        "value": "0 2px 6px rgba(0,0,0,.06), 0 28px 64px -28px rgba(0,0,0,.24)",
         "purpose": "弹窗。"
       }
     ],
@@ -240,33 +248,37 @@
       {
         "name": "container-max",
         "value": "1480px"
+      },
+      {
+        "name": "page-gutter",
+        "value": "clamp(16px, 3.9vw, 56px)"
       }
     ]
   },
   "components": [
     {
-      "name": "主按钮（浅色实底）",
+      "name": "主按钮（近黑实底）",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "浅色实底、深色文字、8px 圆角、等宽标签字。",
+      "description": "近黑实底、近白文字、8px 圆角、等宽标签字。",
       "html": "<button class=\"ds-btn-primary\">运行分析管线</button>",
-      "css": ".ds-btn-primary{padding:9px 16px;border:none;border-radius:8px;background:#f2f3f2;color:#101213;font:500 12px/1.4 \"JetBrains Mono Variable\",\"JetBrains Mono\",ui-monospace,monospace;cursor:pointer;transition:background 240ms cubic-bezier(0.22,1,0.36,1)}.ds-btn-primary:hover{background:#d9dcda}.ds-btn-primary:focus-visible{outline:2px solid #8cafd8;outline-offset:2px}"
+      "css": ".ds-btn-primary{padding:9px 16px;border:none;border-radius:8px;background:#141414;color:#f6f6f5;font:500 12px/1.4 \"JetBrains Mono Variable\",\"JetBrains Mono\",ui-monospace,monospace;cursor:pointer}.ds-btn-primary:hover{background:#262626}.ds-btn-primary:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
     },
     {
       "name": "卡片主操作（潮汐蓝）",
       "kind": "button",
       "refersTo": "button-card-action",
-      "description": "主要的非危险操作，深色文字。",
+      "description": "主要的非危险操作。",
       "html": "<button class=\"ds-btn-card\">起草 BUY 意图</button>",
-      "css": ".ds-btn-card{padding:9px 16px;border:none;border-radius:8px;background:#8cafd8;color:#101213;font:600 13px/1.4 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;cursor:pointer;transition:background 240ms cubic-bezier(0.22,1,0.36,1)}.ds-btn-card:hover{background:#9dbbdf}.ds-btn-card:focus-visible{outline:2px solid #8cafd8;outline-offset:2px}"
+      "css": ".ds-btn-card{padding:9px 16px;border:none;border-radius:8px;background:#1b58aa;color:#f6f6f5;font:600 13px/1.4 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;cursor:pointer}.ds-btn-card:hover{background:#2266c4}.ds-btn-card:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
     },
     {
       "name": "次级按钮",
       "kind": "button",
       "refersTo": "button-secondary",
-      "description": "透明底、低对比白边线、次级墨文字。",
+      "description": "白底、强边线、次级墨文字。",
       "html": "<button class=\"ds-btn-secondary\">治理与审计</button>",
-      "css": ".ds-btn-secondary{padding:9px 16px;border:none;border-radius:8px;background:transparent;color:#c6cac9;box-shadow:0 0 0 1px rgba(255,255,255,.14);font:500 12px/1.4 \"JetBrains Mono Variable\",\"JetBrains Mono\",ui-monospace,monospace;cursor:pointer;transition:all 240ms cubic-bezier(0.22,1,0.36,1)}.ds-btn-secondary:hover{background:rgba(255,255,255,.05);color:#f2f3f2}.ds-btn-secondary:focus-visible{outline:2px solid #8cafd8;outline-offset:2px}"
+      "css": ".ds-btn-secondary{padding:9px 16px;border:none;border-radius:8px;background:#fff;color:#3a3a3a;box-shadow:0 0 0 1px #d4d4d4;font:500 12px/1.4 \"JetBrains Mono Variable\",\"JetBrains Mono\",ui-monospace,monospace;cursor:pointer}.ds-btn-secondary:hover{background:#f7f7f6;color:#141414}.ds-btn-secondary:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
     },
     {
       "name": "危险确认按钮",
@@ -274,15 +286,15 @@
       "refersTo": "button-danger",
       "description": "确认弹窗中的最终危险动作。",
       "html": "<button class=\"ds-btn-danger\">确认熔断</button>",
-      "css": ".ds-btn-danger{padding:9px 16px;border:none;border-radius:8px;background:#b94d5a;color:#fff;font:600 13px/1.4 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;cursor:pointer}.ds-btn-danger:focus-visible{outline:2px solid #8cafd8;outline-offset:2px}"
+      "css": ".ds-btn-danger{padding:9px 16px;border:none;border-radius:8px;background:#bd2b43;color:#fff;font:600 13px/1.4 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;cursor:pointer}.ds-btn-danger:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
     },
     {
       "name": "页头导航",
       "kind": "nav",
       "refersTo": "nav-pill-active",
-      "description": "深色半透明页头上的一级导航，选中项为抬升石墨底。",
+      "description": "白色半透明页头上的一级导航，选中项为浅灰底加发丝边线。",
       "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item is-active\" href=\"#\">交易与 OMS 驾驶舱</a><a class=\"ds-nav-item\" href=\"#\">研究与假设实验室</a><a class=\"ds-nav-item\" href=\"#\">治理与审计中心</a></nav>",
-      "css": ".ds-nav{display:flex;gap:4px;padding:8px;background:rgba(15,17,18,.94);border-bottom:1px solid rgba(255,255,255,.07)}.ds-nav-item{padding:7px 12px;border-radius:8px;color:#929a99;text-decoration:none;font:450 13px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;transition:all 240ms cubic-bezier(0.22,1,0.36,1)}.ds-nav-item:hover{color:#f2f3f2;background:rgba(255,255,255,.05)}.ds-nav-item.is-active{background:#1e2224;color:#f2f3f2;box-shadow:0 0 0 1px rgba(255,255,255,.14)}.ds-nav-item:focus-visible{outline:2px solid #8cafd8;outline-offset:2px}"
+      "css": ".ds-nav{display:flex;gap:4px;padding:8px;background:rgba(255,255,255,.86);border-bottom:1px solid #e6e6e6}.ds-nav-item{padding:7px 12px;border-radius:8px;color:#5c5c5c;text-decoration:none;font:450 13px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}.ds-nav-item:hover{color:#141414;background:#f7f7f6}.ds-nav-item.is-active{background:#f7f7f6;color:#141414;box-shadow:0 0 0 1px #d4d4d4}.ds-nav-item:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
     },
     {
       "name": "SimBadge",
@@ -290,7 +302,7 @@
       "refersTo": "sim-badge",
       "description": "模拟、沙盒、模型建议内容的鸢尾标记。",
       "html": "<span class=\"ds-sim\">模拟</span>",
-      "css": ".ds-sim{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:9999px;background:rgba(169,155,234,.12);color:#a99bea;box-shadow:0 0 0 1px rgba(169,155,234,.28);font:600 11px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}"
+      "css": ".ds-sim{display:inline-flex;padding:3px 8px;border-radius:9999px;background:#f2f0fd;color:#4e41bb;box-shadow:0 0 0 1px #d3cef8;font:600 11px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}"
     },
     {
       "name": "安全状态胶囊",
@@ -298,28 +310,36 @@
       "refersTo": "sim-badge",
       "description": "NORMAL / HALTED / DEGRADED 的语义胶囊。",
       "html": "<span class=\"ds-safety is-normal\">NORMAL</span> <span class=\"ds-safety is-halted\">HALTED</span> <span class=\"ds-safety is-warn\">DEGRADED</span>",
-      "css": ".ds-safety{display:inline-flex;padding:5px 10px;border-radius:9999px;font:600 11px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}.ds-safety.is-normal{background:rgba(85,184,140,.12);color:#55b88c;box-shadow:0 0 0 1px rgba(85,184,140,.28)}.ds-safety.is-halted{background:rgba(228,124,134,.12);color:#e47c86;box-shadow:0 0 0 1px rgba(228,124,134,.28)}.ds-safety.is-warn{background:rgba(214,170,101,.12);color:#d6aa65;box-shadow:0 0 0 1px rgba(214,170,101,.28)}"
+      "css": ".ds-safety{display:inline-flex;padding:5px 10px;border-radius:9999px;font:600 11px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}.ds-safety.is-normal{background:#ebf8f1;color:#0b6a45;box-shadow:0 0 0 1px #bfe5d1}.ds-safety.is-halted{background:#fdeff1;color:#a8233c;box-shadow:0 0 0 1px #f6c6ce}.ds-safety.is-warn{background:#fdf6e7;color:#7f4c08;box-shadow:0 0 0 1px #f3dcaa}"
     },
     {
-      "name": "石墨卡片",
+      "name": "白色卡片",
       "kind": "card",
       "refersTo": "card",
-      "description": "石墨渐变、左上角环境光、6% 边线、14px 圆角、衬线标题。",
+      "description": "白底、发丝边线、14px 圆角、柔和中性阴影、衬线标题。",
       "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">OMS 活跃持仓</div><div class=\"ds-card-row\"><span>未实现盈亏</span><span>--</span></div></div>",
-      "css": ".ds-card{width:320px;background:radial-gradient(ellipse at 18% 0%,rgba(255,255,255,.055),transparent 55%),linear-gradient(145deg,#1b1d1e 0%,#141617 100%);border:1px solid rgba(255,255,255,.06);border-radius:14px;padding:24px;box-shadow:0 20px 48px rgba(0,0,0,.30);font-family:\"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;font-variant-numeric:tabular-nums}.ds-card-title{font:520 20px/1.4 \"Newsreader Variable\",Newsreader,\"Noto Serif SC Variable\",Georgia,serif;color:#f2f3f2}.ds-card-row{display:flex;justify-content:space-between;margin-top:14px;font-size:13px;color:#929a99}"
+      "css": ".ds-card{width:320px;background:#fff;border:1px solid #e6e6e6;border-radius:14px;padding:24px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 14px 32px -22px rgba(0,0,0,.16);font-family:\"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}.ds-card-title{font:520 20px/1.4 \"Newsreader Variable\",Newsreader,\"Noto Serif SC Variable\",Georgia,serif;color:#141414}.ds-card-row{display:flex;justify-content:space-between;margin-top:14px;font-size:13px;color:#5c5c5c}"
     },
     {
       "name": "输入框",
       "kind": "input",
       "refersTo": "input",
-      "description": "深色内嵌底、10% 白边线、潮汐蓝焦点。",
+      "description": "浅灰内嵌底、发丝边线、潮汐蓝焦点。",
       "html": "<input class=\"ds-input\" placeholder=\"搜索交易对，例如 BTC\" />",
-      "css": ".ds-input{width:280px;padding:10px 16px;background:#141718;border:1px solid rgba(255,255,255,.10);border-radius:8px;color:#f2f3f2;caret-color:#8cafd8;font:400 13px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;outline:none}.ds-input::placeholder{color:#707978}.ds-input:focus{border-color:#8cafd8}"
+      "css": ".ds-input{width:280px;padding:10px 16px;background:#f6f6f5;border:1px solid #e6e6e6;border-radius:8px;color:#141414;caret-color:#1b58aa;font:400 13px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;outline:none}.ds-input::placeholder{color:#6b6b6b}.ds-input:focus{border-color:#1b58aa}"
+    },
+    {
+      "name": "背景网格",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "白底上的固定细线网格：三等分竖线与 33%/68% 横线，交点 13px 十字（示意）。",
+      "html": "<div class=\"ds-grid\"></div>",
+      "css": ".ds-grid{width:360px;height:220px;border:1px solid #e6e6e6;background-color:#fff;background-image:linear-gradient(rgba(0,0,0,.09),rgba(0,0,0,.09)),linear-gradient(90deg,rgba(0,0,0,.09),rgba(0,0,0,.09));background-size:100% 1px,1px 100%;background-repeat:no-repeat;background-position:0 33.333%,33.333% 0}"
     }
   ],
   "narrative": {
-    "northStar": "「深色静谧研究实验室中的精密仪器」（Precision Instruments in a Quiet Dark Lab）",
-    "overview": "SigForge 是一个面向长期使用的量化研究与交易终端。它的使用者需要长时间观察市场、账户、研究证据、策略状态与执行结果，并在必要时作出经过充分核对的决策。\n\n视觉设计不追求传统交易终端的高刺激感，也不采用常见 AI 产品的霓虹光效、近黑玻璃、荧光青色和过度装饰。\n\n新的设计语言借鉴 Atlas Cognition Lab 的视觉表达：\n\n核心设计理念：\n\n**安静的视觉，不代表模糊的真相。**\n\n原有 PRODUCT.md 的四项原则继续具有最高优先级：\n\n视觉设计不能改变任何业务语义、风险约束、权限边界或后端状态定义。\n\n借鉴 Atlas Cognition Lab：\n\n不直接复制：\n\nSigForge 必须使用自己的数据、研究、组合、执行与治理概念。\n\n---",
+    "northStar": "「白底网格上的精密仪器」（Precision Instruments on a White Grid）",
+    "overview": "SigForge 是一个面向长期使用的量化研究与交易终端。它的使用者需要长时间观察市场、账户、研究证据、策略状态与执行结果，并在必要时作出经过充分核对的决策。\n\n视觉设计不追求传统交易终端的高刺激感，也不采用常见 AI 产品的霓虹光效、近黑玻璃、荧光青色和过度装饰。\n\n**前端重构进行中（所有者 2026-11-09）。** 第一步把整个系统改为浅色系：白色画布，背景采用参考站点 gaki-portfolio.vercel.app 的网格（细线分栏 + 交点十字），但底色是白色而不是天空图。版式、组件、交互将在后续步骤逐项重做；本文件随每一步同步更新，未改动的章节沿用此前的规定。\n\n当前的设计语言：\n\n核心设计理念：\n\n**安静的视觉，不代表模糊的真相。**\n\n原有 PRODUCT.md 的四项原则继续具有最高优先级：\n\n视觉设计不能改变任何业务语义、风险约束、权限边界或后端状态定义。\n\n借鉴 gaki-portfolio.vercel.app（2026-11-09 起）：\n\n继续沿用 Atlas Cognition Lab 的：\n\n不直接复制：\n\nSigForge 必须使用自己的数据、研究、组合、执行与治理概念。\n\n---",
     "keyCharacteristics": [],
     "rules": [
       {
@@ -364,9 +384,9 @@
       }
     ],
     "dos": [
-      "使用深色石墨背景与低对比度边线。",
+      "使用白色画布、背景网格与低对比度边线。",
       "使用 Newsreader、Inter、JetBrains Mono 三字体体系。",
-      "使用石墨渐变卡片和柔和环境光。",
+      "使用白色卡片、发丝边线和柔和中性阴影。",
       "使用 SVG 和 CSS 构建技术插图。",
       "使用 Bento 布局组织工作流总览。",
       "使用潮汐蓝表达选中和主要交互。",

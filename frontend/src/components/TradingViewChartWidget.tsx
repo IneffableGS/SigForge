@@ -92,7 +92,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
             symbol: tvSymbol,
             interval: tvInterval,
             timezone: 'Etc/UTC',
-            theme: 'dark',
+            theme: 'light',
             style: '1',
             locale: tvLocale,
             enable_publishing: false,
@@ -171,7 +171,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
   // Construct iframe embed URL for direct zero-failure fallback
   const iframeSrc = useMemo(() => {
     const tvTicker = mapSymbolToTradingViewTicker(symbol);
-    return `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_embed&symbol=BINANCE%3A${encodeURIComponent(tvTicker)}&interval=${tvInterval}&hidesidetoolbar=0&symboledit=0&saveimage=1&toolbarbg=141718&studies=%5B%5D&theme=dark&style=1&timezone=Etc%2FUTC&studies_overrides=%7B%7D&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=${tvLocale}&utm_source=localhost`;
+    return `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_embed&symbol=BINANCE%3A${encodeURIComponent(tvTicker)}&interval=${tvInterval}&hidesidetoolbar=0&symboledit=0&saveimage=1&toolbarbg=f6f6f5&studies=%5B%5D&theme=light&style=1&timezone=Etc%2FUTC&studies_overrides=%7B%7D&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=${tvLocale}&utm_source=localhost`;
   }, [symbol, tvInterval, tvLocale]);
 
   return (
