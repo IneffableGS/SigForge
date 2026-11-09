@@ -3,7 +3,12 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: 'AI 模型注册与统一可观测性',
-    badge: '目标 3 架构',
+    badge: '仅作辅助',
+    empty: {
+      bench: '还没有基准测试结果。',
+      catalog: '还没有登记的预测模型。',
+      exp: '还没有可复现的实验运行。',
+    },
     subtitle: '多周期量化预测模型的权威登记册、可复现的实验谱系与 AI 研究能力。',
     invariant: '不变量：模型输出仅作辅助（ASSISTIVE_ONLY）。交易权限需要明确的、经人工批准的生产执行授权。',
     hud: {
@@ -19,13 +24,15 @@ export default defineMessages(
     baseline: {
       title: '基线封存：冻结架构与证据账本',
       verified: '已验证',
+      notRun: '未校验',
+      notWired: '未接入（需命令行运行）',
       desc: '通过核心治理合同、package.json、bun.lock 以及不可协商的 22.0 bps 净 Edge 声明闸门的 SHA-256 哈希进行封存。',
       verifying: '正在校验哈希...',
       verify: '校验基线完整性',
     },
     bench: {
       title: '基础模型基准测试套件（Kronos vs Chronos-Bolt）',
-      badge: 'Alpha 已验证',
+      badge: 'Purged Walk-Forward',
       desc: '在 180 天 Binance K 线上进行 Purged Walk-Forward（100 天训练 → 30 天验证 → 50 天 OOS），计入强制的 18.1 bps 摩擦下限。',
       running: '重新评估中...',
       run: '重新运行基准测试',
@@ -46,7 +53,7 @@ export default defineMessages(
     },
     catalog: {
       title: '已登记的预测模型（{n}）',
-      lineage: '谱系已验证',
+      lineage: '模型谱系',
       arch: '架构：',
       horizon: '周期 / 交易对：',
       directional: '方向准确率：',
@@ -59,6 +66,7 @@ export default defineMessages(
       badge: '统计差异检验',
       benchmark: '基准模型',
       challenger: '挑战者模型',
+      choose: '选择已登记的模型',
       evaluating: '评估中...',
       run: '运行量化正面对比',
       outcome: '评估结果：',
@@ -85,7 +93,7 @@ export default defineMessages(
     },
     lc: {
       title: '策略生命周期',
-      badge: '熔断已启用',
+      badge: '衰减熔断规则',
       desc: '监控 Alpha 衰减、数据/特征漂移（PSI/KS），记录证伪的根本原因以避免重复失败，并为新实验推荐排队。',
       boundary: '人工治理边界已强制执行',
       decayTitle: 'Alpha 衰减与自动撤销监控',
@@ -112,7 +120,12 @@ export default defineMessages(
   },
   {
     title: 'AI Model Registry & Unified Observability',
-    badge: 'Goal 3 Architecture',
+    badge: 'Assistive only',
+    empty: {
+      bench: 'No benchmark results yet.',
+      catalog: 'No forecast models registered yet.',
+      exp: 'No reproducible experiment runs yet.',
+    },
     subtitle: 'Authoritative registry of multi-horizon quantitative forecasters, reproducible experiment lineage, and AI research capabilities.',
     invariant: 'INVARIANT: Model outputs are ASSISTIVE_ONLY. Trade authority requires an explicit human-approved production execution authorization.',
     hud: {
@@ -127,14 +140,16 @@ export default defineMessages(
     },
     baseline: {
       title: 'Baseline Seal: Frozen Architecture & Evidence Ledger',
-      verified: 'VERIFIED',
+      verified: 'Verified',
+      notRun: 'Not run',
+      notWired: 'Not wired (run from the command line)',
       desc: 'Sealed via SHA-256 hashes of core governance contracts, package.json, bun.lock, and the non-negotiable 22.0 bps net-edge claim gate.',
       verifying: 'Verifying Hashes...',
       verify: 'Verify Baseline Integrity',
     },
     bench: {
       title: 'Foundation Model Benchmark Suite (Kronos vs Chronos-Bolt)',
-      badge: 'Alpha Validated',
+      badge: 'Purged Walk-Forward',
       desc: 'Purged Walk-Forward (100d Train → 30d Val → 50d OOS) over 180-day Binance K-lines accounting for mandatory 18.1 bps friction floor.',
       running: 'Re-Evaluating...',
       run: 'Re-Run Benchmark Suite',
@@ -155,7 +170,7 @@ export default defineMessages(
     },
     catalog: {
       title: 'Registered Predictive Models ({n})',
-      lineage: 'Lineage Verified',
+      lineage: 'Model lineage',
       arch: 'Architecture:',
       horizon: 'Horizon / Symbol:',
       directional: 'Directional Acc:',
@@ -168,6 +183,7 @@ export default defineMessages(
       badge: 'Statistical Delta Test',
       benchmark: 'Benchmark Model',
       challenger: 'Challenger Model',
+      choose: 'Choose a registered model',
       evaluating: 'Evaluating...',
       run: 'Run Quantitative Head-to-Head',
       outcome: 'Evaluation Outcome:',
@@ -194,7 +210,7 @@ export default defineMessages(
     },
     lc: {
       title: 'Strategy Lifecycle',
-      badge: 'CIRCUIT BREAKER ACTIVE',
+      badge: 'Decay circuit-breaker rules',
       desc: 'Monitors Alpha decay, data/feature drift (PSI/KS), records falsification root causes to avoid repeat failures, and queues new experiment recommendations.',
       boundary: 'Human Governance Boundary Enforced',
       decayTitle: 'Alpha Decay & Auto-Revocation Monitor',

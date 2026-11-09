@@ -103,7 +103,7 @@ export const RegimeBoardPanel: React.FC = () => {
               {rows.map(r => (
                 <tr key={r.symbol} className="border-t border-slate-800/60">
                   <td className="py-1 text-slate-300">{r.symbol}</td>
-                  <td><span className={`text-[11px] px-1.5 py-0.5 rounded-full ${stateClass(r)}`}>{stateLabel(r)}</span></td>
+                  <td><span className={`text-[11px] px-1.5 py-0.5 rounded-md ${stateClass(r)}`}>{stateLabel(r)}</span></td>
                   <td className="font-mono text-slate-400">{r.confidence === undefined ? '--' : `${Math.round(r.confidence * 100)}%`}</td>
                   <td className="font-mono text-slate-400">{r.indicators?.trend_gap == null ? '--' : `${(r.indicators.trend_gap * 100).toFixed(2)}%`}</td>
                   <td className="font-mono text-slate-400">{r.indicators?.volatility == null ? '--' : `${(r.indicators.volatility * 100).toFixed(2)}%`}</td>

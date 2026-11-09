@@ -26,6 +26,9 @@ import { apiFetch } from '../utils/api';
 import { formatBps, isNum, NO_DATA } from '../utils/math';
 import { useI18n } from '../i18n';
 
+/** A HUD value's colour: neutral when missing (DESIGN.md: The Neutral Absence Rule). */
+const tone = (v: unknown, present: string) => (v === null || v === undefined ? 'text-slate-500' : present);
+
 export const AIModelRegistryView: React.FC = () => {
   const {
     models,
@@ -36,13 +39,15 @@ export const AIModelRegistryView: React.FC = () => {
   const { t } = useI18n();
 
   // Model comparison state
-  const [benchmarkId, setBenchmarkId] = useState<string>('MOD-BASIS-SSM-1H-V1');
-  const [challengerId, setChallengerId] = useState<string>('MOD-CHRONOS2-1H-V2');
+  const [benchmarkId, setBenchmarkId] = useState<string>('');  // picked from the registered models, never a preset id
+  const [challengerId, setChallengerId] = useState<string>('');
   const [comparisonResult, setComparisonResult] = useState<any>(null);
   const [comparing, setComparing] = useState(false);
 
   // Baseline seal state
   const [baselineReport, setBaselineReport] = useState<any>(null);
+  // The verify endpoint answers 501 NOT_WIRED until a REST runner exists: show that, never a constant "verified".
+  const [baselineError, setBaselineError] = useState<string | null>(null);
   const [verifyingBaseline, setVerifyingBaseline] = useState(false);
 
   const handleVerifyBaseline = async () => {
@@ -51,8 +56,22 @@ export const AIModelRegistryView: React.FC = () => {
       const res = await apiFetch('/api/baseline/verify');
       if (res.ok) {
         const data = await res.json();
-        setBaselineReport(data.verification);
+        setBaselineReport(data.verification ?? null);
+        setBaselineError(data.verification ? null : `HTTP ${res.status}`);
+      } else {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const body = await res.json();
+          if (body?.detail) detail = `HTTP ${res.status}: ${body.detail}`;
+        } catch {
+          // keep the status
+        }
+        setBaselineReport(null);
+        setBaselineError(detail);
       }
+    } catch (exc) {
+      setBaselineReport(null);
+      setBaselineError(String(exc));
     } finally {
       setVerifyingBaseline(false);
     }
@@ -148,7 +167,7 @@ export const AIModelRegistryView: React.FC = () => {
           <div className="flex items-center space-x-2">
             <Brain className="w-5 h-5 text-cyan-400" />
             <h2 className="text-lg font-bold text-slate-100">{t('models.title')}</h2>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
+            <span className="text-[11px] px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 border border-slate-800">
               {t('models.badge')}
             </span>
           </div>
@@ -170,44 +189,59 @@ export const AIModelRegistryView: React.FC = () => {
           <div className="text-[11px] text-slate-400">{t('models.hud.uptime')}</div>
           <div className="text-base font-bold text-slate-200 mt-1 flex items-center space-x-1">
             <Clock className="w-3.5 h-3.5 text-cyan-400" />
-            <span>{observabilityMetrics?.server_uptime_seconds ?? 0}s</span>
+            <span>{observabilityMetrics?.server_uptime_seconds != null ? `${observabilityMetrics.server_uptime_seconds}s` : '--'}</span>
           </div>
         </div>
 
         <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
           <div className="text-[11px] text-slate-400">{t('models.hud.api')}</div>
-          <div className="text-base font-bold text-cyan-400 mt-1 flex items-center space-x-1">
+          <div className={`text-base font-bold mt-1 flex items-center space-x-1 ${tone(observabilityMetrics?.total_api_requests, 'text-slate-200')}`}>
             <Activity className="w-3.5 h-3.5" />
-            <span>{observabilityMetrics?.total_api_requests ?? 0}</span>
+            <span>{observabilityMetrics?.total_api_requests ?? '--'}</span>
           </div>
         </div>
 
         <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
           <div className="text-[11px] text-slate-400">{t('models.hud.auths')}</div>
-          <div className="text-base font-bold text-emerald-400 mt-1">
-            {observabilityMetrics?.active_authorizations ?? 0}
+          <div className={`text-base font-bold mt-1 ${tone(observabilityMetrics?.active_authorizations, 'text-slate-200')}`}>
+            {observabilityMetrics?.active_authorizations ?? '--'}
           </div>
         </div>
 
         <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
           <div className="text-[11px] text-slate-400">{t('models.hud.attempts')}</div>
-          <div className="text-base font-bold text-amber-400 mt-1">
-            {observabilityMetrics?.consumed_attempts ?? 0}
+          <div className={`text-base font-bold mt-1 ${tone(observabilityMetrics?.consumed_attempts, 'text-slate-200')}`}>
+            {observabilityMetrics?.consumed_attempts ?? '--'}
           </div>
         </div>
 
         <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
           <div className="text-[11px] text-slate-400">{t('models.hud.reconciled')}</div>
-          <div className="text-base font-bold text-emerald-400 mt-1 flex items-center space-x-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>{observabilityMetrics?.reconciliation_balanced ? t('models.hud.balanced') : t('models.hud.desync')}</span>
+          {/* missing -> neutral "--"; desync is a failure, never pass-green */}
+          <div
+            className={`text-base font-bold mt-1 flex items-center space-x-1 ${
+              observabilityMetrics?.reconciliation_balanced == null
+                ? 'text-slate-500'
+                : observabilityMetrics.reconciliation_balanced
+                ? 'text-emerald-400'
+                : 'text-rose-400'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>
+              {observabilityMetrics?.reconciliation_balanced == null
+                ? '--'
+                : observabilityMetrics.reconciliation_balanced
+                ? t('models.hud.balanced')
+                : t('models.hud.desync')}
+            </span>
           </div>
         </div>
 
         <div className="bg-surface border border-slate-800/80 rounded-lg p-3">
           <div className="text-[11px] text-slate-400">{t('models.hud.gate')}</div>
-          <div className="text-base font-bold text-rose-300 mt-1">
-            {observabilityMetrics?.production_min_edge_bps ?? 22.0} bps
+          <div className={`text-base font-bold mt-1 ${tone(observabilityMetrics?.production_min_edge_bps, 'text-slate-200')}`}>
+            {observabilityMetrics?.production_min_edge_bps != null ? `${observabilityMetrics.production_min_edge_bps} bps` : '--'}
           </div>
         </div>
       </div>
@@ -216,15 +250,26 @@ export const AIModelRegistryView: React.FC = () => {
       <div className="bg-surface border border-slate-800 rounded-xl p-4 shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4 font-mono text-xs">
         <div className="space-y-1">
           <div className="flex items-center space-x-2">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <ShieldCheck className="w-4 h-4 text-slate-400" />
             <span className="font-bold text-slate-200">{t('models.baseline.title')}</span>
-            <span className="px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[11px]">
-              {t('models.baseline.verified')}
+            <span
+              className={`px-1.5 py-0.5 rounded-md border text-[11px] ${
+                baselineReport
+                  ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
+                  : baselineError
+                  ? 'bg-amber-950 text-amber-400 border-amber-800'
+                  : 'bg-slate-900 text-slate-400 border-slate-800'
+              }`}
+            >
+              {baselineReport ? t('models.baseline.verified') : baselineError ? t('models.baseline.notWired') : t('models.baseline.notRun')}
             </span>
           </div>
           <p className="text-[11px] text-slate-400 font-sans">
             {t('models.baseline.desc')}
           </p>
+          {baselineError && !baselineReport && (
+            <div className="pt-1.5 text-[11px] text-amber-400 font-code [overflow-wrap:anywhere]">{baselineError}</div>
+          )}
           {baselineReport && (
             <div className="pt-1.5 text-[11px] text-emerald-400 flex items-center gap-1">
               <Check className="w-3.5 h-3.5" aria-hidden="true" /> {baselineReport.evidence_summary} ({baselineReport.verified_at_utc.split('T')[1].split('.')[0]} UTC)
@@ -294,6 +339,11 @@ export const AIModelRegistryView: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
+              {!benchmarks.length && (
+                <tr>
+                  <td colSpan={10} className="py-6 text-center text-xs text-slate-400 font-sans">{t('models.empty.bench')}</td>
+                </tr>
+              )}
               {benchmarks.map(b => {
                 const passed = b.gate_passed_22bps;
                 return (
@@ -351,6 +401,7 @@ export const AIModelRegistryView: React.FC = () => {
           <span className="text-xs text-slate-400 font-mono">{t('models.catalog.lineage')}</span>
         </div>
 
+        {!models.length && <div className="py-6 text-center text-xs text-slate-400">{t('models.empty.catalog')}</div>}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {models.map(m => (
             <div
@@ -448,6 +499,7 @@ export const AIModelRegistryView: React.FC = () => {
                 onChange={e => setBenchmarkId(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs font-mono text-slate-200"
               >
+                <option value="">{models.length ? t('models.compare.choose') : t('models.empty.catalog')}</option>
                 {models.map(m => (
                   <option key={m.model_id} value={m.model_id}>
                     {m.name.substring(0, 28)}...
@@ -463,6 +515,7 @@ export const AIModelRegistryView: React.FC = () => {
                 onChange={e => setChallengerId(e.target.value)}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-xs font-mono text-slate-200"
               >
+                <option value="">{models.length ? t('models.compare.choose') : t('models.empty.catalog')}</option>
                 {models.map(m => (
                   <option key={m.model_id} value={m.model_id}>
                     {m.name.substring(0, 28)}...
@@ -474,7 +527,7 @@ export const AIModelRegistryView: React.FC = () => {
 
           <button
             onClick={handleRunComparison}
-            disabled={comparing || benchmarkId === challengerId}
+            disabled={comparing || models.length < 2 || !benchmarkId || !challengerId || benchmarkId === challengerId}
             className="w-full py-2 bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-bold rounded-lg text-xs font-mono transition-all flex items-center justify-center space-x-1.5"
           >
             {comparing ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
@@ -559,6 +612,7 @@ export const AIModelRegistryView: React.FC = () => {
           </div>
 
           <div className="space-y-3">
+            {!experiments.length && <div className="py-6 text-center text-xs text-slate-400">{t('models.empty.exp')}</div>}
             {experiments.map(exp => (
               <div
                 key={exp.experiment_id}
@@ -618,7 +672,7 @@ export const AIModelRegistryView: React.FC = () => {
               <h3 className="font-extrabold text-base text-slate-100">
                 {t('models.lc.title')}
               </h3>
-              <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-800">
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800">
                 {t('models.lc.badge')}
               </span>
             </div>
@@ -645,6 +699,7 @@ export const AIModelRegistryView: React.FC = () => {
             </div>
 
             <div className="space-y-2.5">
+              {!lifecycleDecay.length && <div className="py-4 text-center text-xs text-slate-400">{t('lifecycle.empty.decay')}</div>}
               {lifecycleDecay.map(d => (
                 <div key={d.hypothesis_id ?? d.tracker_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -692,6 +747,7 @@ export const AIModelRegistryView: React.FC = () => {
             </div>
 
             <div className="space-y-2.5">
+              {!lifecycleDrift.length && <div className="py-4 text-center text-xs text-slate-400">{t('lifecycle.empty.drift')}</div>}
               {lifecycleDrift.map(dr => (
                 <div key={dr.feature_name} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1.5">
                   <div className="flex items-center justify-between">
@@ -733,6 +789,7 @@ export const AIModelRegistryView: React.FC = () => {
             </div>
 
             <div className="space-y-2.5 max-h-64 overflow-y-auto">
+              {!lifecycleKnowledge.length && <div className="py-4 text-center text-xs text-slate-400">{t('lifecycle.empty.kb')}</div>}
               {lifecycleKnowledge.map(k => (
                 <div key={k.failure_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-1">
                   <div className="flex items-center justify-between text-[11px]">
@@ -759,6 +816,7 @@ export const AIModelRegistryView: React.FC = () => {
             </div>
 
             <div className="space-y-2.5 max-h-64 overflow-y-auto">
+              {!lifecycleRecs.length && <div className="py-4 text-center text-xs text-slate-400">{t('lifecycle.empty.recs')}</div>}
               {lifecycleRecs.map(rec => (
                 <div key={rec.recommendation_id} className="p-3 rounded-lg bg-slate-950/80 border border-slate-800 space-y-2">
                   <div className="flex items-center justify-between text-[11px]">

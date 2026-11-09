@@ -22,6 +22,7 @@ export default defineMessages(
       completed: '{n} 已完成',
     },
     vault: {
+      empty: '还没有登记的模型制品。',
       title: '模型权重与制品存储库',
       badge: 'SHA-256 不可变',
       desc: '模型权重与超参数清单经密码学封存。任何字节级改动都会使制品失效，推理按 fail-closed 中止。',
@@ -82,6 +83,7 @@ export default defineMessages(
       completed: '{n} completed',
     },
     vault: {
+      empty: 'No model artifacts registered yet.',
       title: 'Model Weights & Artifact Storage Vault',
       badge: 'SHA-256 Immutability',
       desc: 'Cryptographically sealed model weights and hyperparameter manifests. Byte-level alterations invalidate the artifact and abort inference fail-closed.',

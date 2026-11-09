@@ -318,7 +318,7 @@ export const SettingsChannelCenter: React.FC = () => {
           <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800">
               <div className="flex items-center space-x-2">
-                <Mail className="w-4 h-4 text-indigo-400" />
+                <Mail className="w-4 h-4 text-slate-400" />
                 <h3 className="font-extrabold text-sm text-slate-100">{t('settings.smtp.title')}</h3>
               </div>
               <label className="flex items-center cursor-pointer space-x-2">
@@ -334,7 +334,7 @@ export const SettingsChannelCenter: React.FC = () => {
                       smtp: { ...config.smtp, enabled: e.target.checked },
                     })
                   }
-                  className="rounded bg-slate-950 border-slate-700 text-indigo-500 focus:ring-0 cursor-pointer"
+                  className="rounded bg-slate-950 border-slate-700 text-cyan-600 focus:ring-0 cursor-pointer"
                 />
               </label>
             </div>
@@ -389,7 +389,7 @@ export const SettingsChannelCenter: React.FC = () => {
                           smtp: { ...config.smtp, secure: e.target.checked },
                         })
                       }
-                      className="rounded bg-slate-950 border-slate-700 text-indigo-500"
+                      className="rounded bg-slate-950 border-slate-700 text-cyan-600"
                     />
                     <span>SSL/TLS</span>
                   </label>
@@ -460,7 +460,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 disabled={testingChannel === 'EMAIL'}
                 className="px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold border border-slate-700 transition-all flex items-center gap-1.5 text-xs"
               >
-                <Mail className="w-3.5 h-3.5 text-indigo-400" />
+                <Mail className="w-3.5 h-3.5 text-slate-400" />
                 <span>{testingChannel === 'EMAIL' ? t('settings.smtp.sending') : t('settings.smtp.test')}</span>
               </button>
             </div>
@@ -627,7 +627,7 @@ export const SettingsChannelCenter: React.FC = () => {
                   title: t('settings.rules.falsTitle'),
                   desc: t('settings.rules.falsDesc'),
                   checked: config.rules.notify_on_model_falsification,
-                  color: 'text-indigo-400',
+                  color: 'text-slate-400',
                 },
               ].map(rule => (
                 <label
@@ -677,7 +677,7 @@ export const SettingsChannelCenter: React.FC = () => {
             <div className="grid grid-cols-2 gap-3 text-xs font-mono">
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
                 <div className="text-slate-400">{t('settings.diag.latency')}</div>
-                <div className="text-base font-bold text-emerald-400 mt-1">
+                <div className={`text-base font-bold mt-1 ${diagnosticPing.pingMs === null ? 'text-slate-500' : 'text-slate-200'}`}>
                   {diagnosticPing.pingMs === null ? '--' : `${diagnosticPing.pingMs} ms`}
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">{diagnosticPing.status}</div>
@@ -685,7 +685,7 @@ export const SettingsChannelCenter: React.FC = () => {
 
               <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg">
                 <div className="text-slate-400">{t('settings.diag.binance')}</div>
-                <div className="text-base font-bold text-cyan-400 mt-1">
+                <div className={`text-base font-bold mt-1 ${binanceAccount?.connected ? 'text-slate-200' : 'text-slate-500'}`}>
                   {binanceAccount?.connected ? t('settings.diag.connected') : t('settings.diag.standby')}
                 </div>
                 <div className="text-[11px] text-slate-400 mt-0.5">
@@ -697,7 +697,7 @@ export const SettingsChannelCenter: React.FC = () => {
                 <div className="text-slate-400">{t('settings.diag.policy')}</div>
                 <div
                   className={`text-base font-bold mt-1 ${
-                    safetyState === 'NORMAL' ? 'text-emerald-400' : 'text-rose-400'
+                    safetyState === 'NORMAL' ? 'text-emerald-400' : safetyState === 'HALTED' ? 'text-rose-400' : 'text-amber-400'
                   }`}
                 >
                   {safetyState}
@@ -710,16 +710,15 @@ export const SettingsChannelCenter: React.FC = () => {
                 <div className="text-base font-bold text-slate-200 mt-1">
                   {backendConnected ? t('settings.diag.nominal') : t('settings.diag.offline')}
                 </div>
-                <div className="text-[11px] text-slate-400 mt-0.5">{t('settings.diag.port')}</div>
+                <div className="text-[11px] text-slate-400 mt-0.5">{t('settings.diag.port', { host: window.location.host })}</div>
               </div>
             </div>
 
-            <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-lg text-xs font-mono flex items-center justify-between text-slate-400">
-              <div className="flex items-center space-x-2">
-                <Lock className="w-4 h-4 text-cyan-400" />
-                <span>{t('settings.diag.credential')}</span>
-              </div>
-              <span className="text-emerald-400 font-bold">{t('settings.diag.encrypted')}</span>
+            {/* A description of where secrets live, not a status: no pass colour (DESIGN.md: The Bound-Indicator Rule). */}
+            <div className="p-3 bg-slate-950/80 border border-slate-800 rounded-lg text-xs flex items-center gap-2 text-slate-400">
+              <Lock className="w-4 h-4 text-slate-400 shrink-0" />
+              <span>{t('settings.diag.credential')}</span>
+              <span className="text-slate-300">{t('settings.diag.encrypted')}</span>
             </div>
           </div>
         </div>

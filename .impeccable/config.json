@@ -11,6 +11,51 @@
         ],
         "createdAt": "2026-11-09T03:25:24.368Z",
         "reason": "Claude triage 2026-11-09: role ramps remap text-slate-100 to the darkest ink #13243f; on bg-cyan-950 (#edf4fd) contrast is ~14:1 (DESIGN.md Colour roles)"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/components/AIModelRegistryView.tsx"
+        ],
+        "createdAt": "2026-11-09T04:43:04.315Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800 (#e3e9f0); the detector pairs it with the enabled solid background"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/components/ControlledSimulationView.tsx"
+        ],
+        "createdAt": "2026-11-09T04:43:05.136Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800 (#e3e9f0); the detector pairs it with the enabled solid background"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/components/UniverseScannerView.tsx"
+        ],
+        "createdAt": "2026-11-09T04:43:05.955Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800 (#e3e9f0); the detector pairs it with the enabled solid background"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/components/ComputeInfraView.tsx"
+        ],
+        "createdAt": "2026-11-09T04:54:11.833Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800 (#e3e9f0); the detector pairs it with the enabled solid background"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "frontend/src/components/StrategyLifecycleView.tsx"
+        ],
+        "createdAt": "2026-11-09T04:54:12.578Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800 (#e3e9f0); the detector pairs it with the enabled solid background"
       }
     ]
   }

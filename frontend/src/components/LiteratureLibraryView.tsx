@@ -128,7 +128,7 @@ export const LiteratureLibraryView: React.FC = () => {
               <div className="mt-0.5 text-[11px] text-slate-400">{formatCitation(p)}</div>
               <div className="mt-2 flex flex-wrap gap-1 text-[11px]">
                 {p.topics.map((tp) => <span key={tp} className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-400">{tp}</span>)}
-                <span className="rounded border border-indigo-800 px-1.5 py-0.5 text-indigo-300">
+                <span className="rounded border border-slate-700 px-1.5 py-0.5 text-slate-300">
                   {(() => { const k = applicabilityKey(p.crypto_applicability.level); return k ? t(k) : '--'; })()}
                 </span>
                 {!p.claims_verified && <span className="rounded border border-amber-800 px-1.5 py-0.5 text-amber-300">{t('literature.claimsUnverified')}</span>}
@@ -136,7 +136,9 @@ export const LiteratureLibraryView: React.FC = () => {
               </div>
             </button>
           ))}
-          {shown.length === 0 && <div className="text-xs text-slate-500">--</div>}
+          {shown.length === 0 && (
+            <div className="py-6 text-center text-xs text-slate-400">{papers.length ? t('literature.noMatch') : t('literature.empty')}</div>
+          )}
         </div>
 
         <div className="lg:col-span-2">

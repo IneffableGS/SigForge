@@ -28,6 +28,10 @@ interface UniverseScannerViewProps {
   onNavigateToExecution?: () => void;
 }
 
+/** Direction colour for a signed value; missing stays neutral (DESIGN.md: The Neutral Absence Rule). */
+const signTone = (v: number | null | undefined) =>
+  typeof v !== 'number' || !Number.isFinite(v) ? 'text-slate-500' : v > 0 ? 'text-emerald-400' : v < 0 ? 'text-rose-400' : 'text-slate-200';
+
 export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   onNavigateToExecution,
 }) => {
@@ -183,7 +187,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
               <span>{t('scanner.kpi.top')}</span>
               <Award className="w-3.5 h-3.5 text-amber-400" />
             </div>
-            <div className="text-lg font-black font-mono text-cyan-400 mt-0.5">
+            <div className={`text-lg font-black font-mono mt-0.5 ${signTone(topResult?.grossEdgeBps)}`}>
               {topResult ? fmtSigned(topResult.grossEdgeBps, -1, ' bps') : '--'}
             </div>
             <div className="text-[11px] text-slate-400 mt-1 truncate">
@@ -198,7 +202,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
 
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400 font-mono">{t('scanner.kpi.avg')}</div>
-            <div className="text-lg font-black font-mono text-emerald-400 mt-0.5">
+            <div className={`text-lg font-black font-mono mt-0.5 ${signTone(avgEdge)}`}>
               {fmtSigned(avgEdge, 1, ' bps')}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
@@ -208,7 +212,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
 
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400 font-mono">{t('scanner.kpi.directional')}</div>
-            <div className="text-lg font-black font-mono text-indigo-400 mt-0.5">
+            <div className="text-lg font-black font-mono text-slate-100 mt-0.5">
               {t('scanner.kpi.pairs', { n: directionalCount })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
@@ -451,7 +455,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                             }
                           }}
                           disabled={!(item.consensusDirection?.includes('SELL') || item.consensusDirection?.includes('BUY'))}
-                          className="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-sm"
+                          className="px-2.5 py-1 rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 text-xs font-bold transition-all shadow-sm"
                           title={t('scanner.tradeTitle')}
                         >
                           {t('scanner.trade')}

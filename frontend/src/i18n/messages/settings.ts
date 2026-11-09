@@ -70,9 +70,9 @@ export default defineMessages(
       heartbeat: '后端心跳',
       nominal: '正常',
       offline: '离线',
-      port: '端口 3000 /api',
+      port: '{host} /api',
       credential: '凭据保护：',
-      encrypted: '内存加密并脱敏',
+      encrypted: '密钥由后端读取（core/secrets），账户接口只返回指纹',
     },
   },
   {
@@ -144,9 +144,9 @@ export default defineMessages(
       heartbeat: 'Backend Heartbeat',
       nominal: 'NOMINAL',
       offline: 'OFFLINE',
-      port: 'Port 3000 /api',
+      port: '{host} /api',
       credential: 'Credential Protection:',
-      encrypted: 'Encrypted in Memory & Masked',
+      encrypted: 'keys are read by the backend (core/secrets); the account API returns only a fingerprint',
     },
   },
 );

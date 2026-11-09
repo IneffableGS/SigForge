@@ -86,7 +86,7 @@ export default defineMessages(
       colTier: '层级',
       colAction: '操作',
       select: '选择交易对',
-      footer: 'Binance USDⓈ-M 合约官方过滤规则生效中',
+      footer: '过滤规则来自 Binance USDⓈ-M exchangeInfo',
     },
   },
   {
@@ -174,7 +174,7 @@ export default defineMessages(
       colTier: 'Tier',
       colAction: 'Action',
       select: 'Select Symbol',
-      footer: 'Binance USDⓈ-M Futures Official Filter Rules Active',
+      footer: 'Filter rules from Binance USDⓈ-M exchangeInfo',
     },
   },
 );

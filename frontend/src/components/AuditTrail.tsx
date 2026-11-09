@@ -36,7 +36,7 @@ export const AuditTrail: React.FC = () => {
       case 'ERROR':
         return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-rose-950 text-rose-300 border border-rose-800 font-mono">ERROR</span>;
       case 'GATE':
-        return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-700 font-mono">GATE</span>;
+        return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-700 font-mono">GATE</span>;
       case 'EXECUTION':
         return <span className="px-1.5 py-0.5 rounded text-[11px] font-bold bg-emerald-950 text-emerald-300 border border-emerald-800 font-mono">EXEC</span>;
     }
@@ -51,7 +51,7 @@ export const AuditTrail: React.FC = () => {
       case 'Execution':
         return 'text-emerald-400';
       case 'Evolution':
-        return 'text-indigo-400';
+        return 'text-slate-300';
       case 'Control':
         return 'text-slate-400';
     }
@@ -150,8 +150,9 @@ export const AuditTrail: React.FC = () => {
 
               <div className="flex-shrink-0 mt-0.5">{getLevelBadge(log.level)}</div>
 
-              <span className={`text-[11px] font-bold whitespace-nowrap mt-0.5 ${getPlaneColor(log.plane)}`}>
-                [{log.plane}]
+              {/* the plane as a plain tag, not a bracketed pseudo-code label (DESIGN.md: The Real-Command Rule) */}
+              <span className={`px-1.5 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[11px] font-semibold whitespace-nowrap ${getPlaneColor(log.plane)}`}>
+                {log.plane}
               </span>
 
               <span className="text-slate-200 flex-1 leading-relaxed">{log.message}</span>

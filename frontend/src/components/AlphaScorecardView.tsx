@@ -100,7 +100,7 @@ export const AlphaScorecardView: React.FC = () => {
       <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-lg bg-indigo-950/80 border border-indigo-800 text-indigo-400">
+            <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400">
               <Award className="w-5 h-5" />
             </div>
             <div>
@@ -158,7 +158,7 @@ export const AlphaScorecardView: React.FC = () => {
           onClick={() => setSubTab('lifecycle')}
           className={`flex items-center space-x-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${
             subTab === 'lifecycle'
-              ? 'bg-indigo-600 text-white shadow-md'
+              ? 'bg-cyan-600 text-slate-950 shadow-md'
               : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
           }`}
         >

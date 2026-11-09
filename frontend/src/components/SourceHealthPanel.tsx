@@ -14,7 +14,7 @@ import {
 
 const StatusBadge: React.FC<{ status: SourceHealthRow['status'] }> = ({ status }) => {
   const s = normaliseStatus(status);
-  return <span className={`text-[11px] px-1.5 py-0.5 rounded-full ${statusClass(s)}`}>{s}</span>;
+  return <span className={`text-[11px] px-1.5 py-0.5 rounded-md ${statusClass(s)}`}>{s}</span>;
 };
 
 export const SourceHealthPanel: React.FC = () => {

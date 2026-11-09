@@ -36,6 +36,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useI18n } from '../i18n';
+import { SimBadge } from './ui/SimBadge';
 
 export const StrategyLifecycleView: React.FC = () => {
   const { t } = useI18n();
@@ -47,13 +48,13 @@ export const StrategyLifecycleView: React.FC = () => {
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   // Decay test form state
-  const [selectedHypothesisForDecay, setSelectedHypothesisForDecay] = useState<string>('HR-C1');
-  const [simulatedEdgeBps, setSimulatedEdgeBps] = useState<number>(10.5);
+  const [selectedHypothesisForDecay, setSelectedHypothesisForDecay] = useState<string>('');  // chosen by the owner, never a preset id
+  const [simulatedEdgeBps, setSimulatedEdgeBps] = useState<string>('');  // empty until typed: the POST is a real record
   const [recordingDecay, setRecordingDecay] = useState<boolean>(false);
 
   // Anti-repetition test form state
-  const [testFactorName, setTestFactorName] = useState<string>('4h_Momentum_Breakout');
-  const [testHoldingHours, setTestHoldingHours] = useState<number>(3);
+  const [testFactorName, setTestFactorName] = useState<string>('');
+  const [testHoldingHours, setTestHoldingHours] = useState<string>('');
   const [repetitionCheckResult, setRepetitionCheckResult] = useState<{
     checked: boolean;
     forbidden: boolean;
@@ -151,7 +152,7 @@ export const StrategyLifecycleView: React.FC = () => {
 
     for (const entry of knowledgeBase) {
       if (entry.factor_name.toLowerCase() === testFactorName.toLowerCase()) {
-        if (entry.failure_category === 'COST_FLOOR_EROSION' && testHoldingHours <= 4) {
+        if (entry.failure_category === 'COST_FLOOR_EROSION' && Number(testHoldingHours) <= 4) {
           isForbidden = true;
           forbidReason = t('lifecycle.fb.rejectedBy', { id: entry.failure_id, cause: entry.rejection_root_cause });
           break;
@@ -202,7 +203,7 @@ export const StrategyLifecycleView: React.FC = () => {
       <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
         <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
           <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-lg bg-indigo-950/80 border border-indigo-800 text-indigo-400">
+            <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400">
               <Layers className="w-5 h-5" />
             </div>
             <div>
@@ -210,7 +211,7 @@ export const StrategyLifecycleView: React.FC = () => {
                 <h2 className="text-base font-extrabold text-slate-100">
                   {t('lifecycle.title')}
                 </h2>
-                <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-indigo-950 text-indigo-400 border border-indigo-800">
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800">
                   {t('lifecycle.badge')}
                 </span>
               </div>
@@ -234,7 +235,7 @@ export const StrategyLifecycleView: React.FC = () => {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 text-xs">
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.monitored')}</div>
-            <div className="text-lg font-black font-mono text-cyan-400 mt-0.5">
+            <div className="text-lg font-black font-mono text-slate-100 mt-0.5">
               {t('lifecycle.hud.active', { n: decayTrackers.length })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
@@ -247,7 +248,7 @@ export const StrategyLifecycleView: React.FC = () => {
 
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.drift')}</div>
-            <div className="text-lg font-black font-mono text-amber-400 mt-0.5">
+            <div className="text-lg font-black font-mono text-slate-100 mt-0.5">
               {t('lifecycle.hud.features', { n: driftMetrics.length })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
@@ -257,7 +258,7 @@ export const StrategyLifecycleView: React.FC = () => {
 
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.memory')}</div>
-            <div className="text-lg font-black font-mono text-rose-400 mt-0.5">
+            <div className="text-lg font-black font-mono text-slate-100 mt-0.5">
               {t('lifecycle.hud.entries', { n: knowledgeBase.length })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
@@ -328,6 +329,7 @@ export const StrategyLifecycleView: React.FC = () => {
             </p>
 
             <div className="space-y-3 mt-4">
+              {!decayTrackers.length && <div className="py-6 text-center text-xs text-slate-400">{t('lifecycle.empty.decay')}</div>}
               {decayTrackers.map(trk => {
                 const isKilled = trk.decay_status === 'KILLED' || trk.decay_status === 'REVOCATION_TRIGGERED';
                 const isDecaying = trk.decay_status === 'DECAYING';
@@ -406,8 +408,8 @@ export const StrategyLifecycleView: React.FC = () => {
           {/* Interactive Observation Simulator */}
           <form onSubmit={handleRecordObservation} className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-3">
             <div className="font-bold text-slate-200 flex items-center justify-between">
-              <span>{t('lifecycle.decay.simTitle')}</span>
-              <span className="text-[11px] text-cyan-400 font-mono">{t('lifecycle.decay.simBadge')}</span>
+              <span className="flex items-center gap-2">{t('lifecycle.decay.simTitle')}<SimBadge /></span>
+              <span className="text-[11px] text-slate-400">{t('lifecycle.decay.simBadge')}</span>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -418,6 +420,7 @@ export const StrategyLifecycleView: React.FC = () => {
                   onChange={e => setSelectedHypothesisForDecay(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
                 >
+                  <option value="">{decayTrackers.length ? t('lifecycle.decay.choose') : t('lifecycle.decay.noTrackers')}</option>
                   {decayTrackers.map(trk => (
                     <option key={trk.hypothesis_id ?? trk.tracker_id} value={trk.hypothesis_id ?? trk.tracker_id ?? ''}>
                       {trk.strategy_identity ?? trk.tracker_id} ({trk.hypothesis_id ?? NO_DATA})
@@ -432,7 +435,8 @@ export const StrategyLifecycleView: React.FC = () => {
                   type="number"
                   step="0.1"
                   value={simulatedEdgeBps}
-                  onChange={e => setSimulatedEdgeBps(Number(e.target.value))}
+                  placeholder={t('lifecycle.decay.observedPh')}
+                  onChange={e => setSimulatedEdgeBps(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
                 />
               </div>
@@ -440,8 +444,8 @@ export const StrategyLifecycleView: React.FC = () => {
 
             <button
               type="submit"
-              disabled={recordingDecay}
-              className="w-full py-1.5 rounded bg-rose-600/80 hover:bg-rose-500 text-white font-bold text-xs transition-all flex items-center justify-center space-x-1"
+              disabled={recordingDecay || !selectedHypothesisForDecay || simulatedEdgeBps.trim() === '' || !Number.isFinite(Number(simulatedEdgeBps))}
+              className="w-full py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-bold text-xs transition-all flex items-center justify-center space-x-1"
             >
               <span>{recordingDecay ? t('lifecycle.decay.evaluating') : t('lifecycle.decay.record')}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -468,6 +472,7 @@ export const StrategyLifecycleView: React.FC = () => {
           </p>
 
           <div className="space-y-3">
+            {!driftMetrics.length && <div className="py-6 text-center text-xs text-slate-400">{t('lifecycle.empty.drift')}</div>}
             {driftMetrics.map(m => {
               const isSevere = m.drift_status === 'SEVERE_DRIFT';
               const isModerate = m.drift_status === 'MODERATE_DRIFT';
@@ -556,6 +561,7 @@ export const StrategyLifecycleView: React.FC = () => {
           </p>
 
           <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+            {!knowledgeBase.length && <div className="py-6 text-center text-xs text-slate-400">{t('lifecycle.empty.kb')}</div>}
             {knowledgeBase.map(k => (
               <div
                 key={k.failure_id}
@@ -598,6 +604,7 @@ export const StrategyLifecycleView: React.FC = () => {
                 <input
                   type="text"
                   value={testFactorName}
+                  placeholder={t('lifecycle.kb.factorPh')}
                   onChange={e => setTestFactorName(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
                 />
@@ -607,7 +614,8 @@ export const StrategyLifecycleView: React.FC = () => {
                 <input
                   type="number"
                   value={testHoldingHours}
-                  onChange={e => setTestHoldingHours(Number(e.target.value))}
+                  placeholder={t('lifecycle.kb.holdingPh')}
+                  onChange={e => setTestHoldingHours(e.target.value)}
                   className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
                 />
               </div>
@@ -615,7 +623,8 @@ export const StrategyLifecycleView: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full py-1.5 rounded bg-cyan-600/80 hover:bg-cyan-500 text-slate-950 font-bold text-xs transition-all flex items-center justify-center space-x-1"
+              disabled={!testFactorName.trim() || testHoldingHours.trim() === ''}
+              className="w-full py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-bold text-xs transition-all flex items-center justify-center space-x-1"
             >
               <span>{t('lifecycle.kb.test')}</span>
             </button>
@@ -663,6 +672,7 @@ export const StrategyLifecycleView: React.FC = () => {
           </p>
 
           <div className="space-y-3">
+            {!recommendations.length && <div className="py-6 text-center text-xs text-slate-400">{t('lifecycle.empty.recs')}</div>}
             {recommendations.map(rec => {
               const isApproved = rec.approval_status === 'APPROVED';
 
@@ -728,7 +738,7 @@ export const StrategyLifecycleView: React.FC = () => {
                     <button
                       onClick={() => handleApproveRecommendation(rec.recommendation_id)}
                       disabled={approvingId === rec.recommendation_id}
-                      className="w-full py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md"
+                      className="w-full py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md"
                     >
                       <UserCheck className="w-3.5 h-3.5" />
                       <span>

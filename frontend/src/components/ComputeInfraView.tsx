@@ -41,7 +41,7 @@ export const ComputeInfraView: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(true);
 
   // Unified execution form state
-  const [selectedArtifactId, setSelectedArtifactId] = useState<string>('ART-ONNX-FUNDING-V1');
+  const [selectedArtifactId, setSelectedArtifactId] = useState<string>('');  // the first real artifact is chosen once loaded; never a preset id
   const [taskType, setTaskType] = useState<'INFER' | 'EVALUATE' | 'TRAIN'>('INFER');
   const [taskPriority, setTaskPriority] = useState<'CRITICAL_INFERENCE' | 'HIGH_EVALUATION' | 'BACKGROUND_TRAINING'>('CRITICAL_INFERENCE');
   const [executing, setExecuting] = useState<boolean>(false);
@@ -179,7 +179,7 @@ export const ComputeInfraView: React.FC = () => {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 pt-4 text-xs font-mono">
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400">{t('compute.pool.title')}</div>
-            <div className="text-base font-black text-cyan-400 mt-0.5">
+            <div className={`text-base font-black mt-0.5 ${poolStatus ? 'text-slate-200' : 'text-slate-500'}`}>
               {t('compute.pool.busy', { active: poolStatus?.active_workers ?? '--', total: poolStatus?.total_workers ?? '--' })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
@@ -189,7 +189,7 @@ export const ComputeInfraView: React.FC = () => {
 
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400">{t('compute.pool.isolation')}</div>
-            <div className="text-base font-black text-emerald-400 mt-0.5">
+            <div className={`text-base font-black mt-0.5 ${poolStatus ? 'text-slate-200' : 'text-slate-500'}`}>
               {t('compute.pool.maxTrain', { active: poolStatus?.active_training_jobs ?? '--', max: poolStatus?.max_training_concurrency ?? '--' })}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
@@ -199,9 +199,9 @@ export const ComputeInfraView: React.FC = () => {
 
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400">{t('compute.pool.latency')}</div>
-            <div className="text-base font-black text-indigo-400 mt-0.5 flex items-center space-x-1">
+            <div className={`text-base font-black mt-0.5 flex items-center space-x-1 ${poolStatus?.average_inference_latency_us != null ? 'text-slate-200' : 'text-slate-500'}`}>
               <Zap className="w-3.5 h-3.5" />
-              <span>{poolStatus?.average_inference_latency_us ?? '--'} μs</span>
+              <span>{poolStatus?.average_inference_latency_us != null ? `${poolStatus.average_inference_latency_us} μs` : '--'}</span>
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
               {t('compute.pool.subMs')}
@@ -210,8 +210,8 @@ export const ComputeInfraView: React.FC = () => {
 
           <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
             <div className="text-[11px] text-slate-400">{t('compute.pool.memory')}</div>
-            <div className="text-base font-black text-amber-400 mt-0.5">
-              {poolStatus?.memory_allocated_mb ?? '--'} MB
+            <div className={`text-base font-black mt-0.5 ${poolStatus?.memory_allocated_mb != null ? 'text-slate-200' : 'text-slate-500'}`}>
+              {poolStatus?.memory_allocated_mb != null ? `${poolStatus.memory_allocated_mb} MB` : '--'}
             </div>
             <div className="text-[11px] text-slate-400 mt-1">
               {t('compute.pool.quota')}
@@ -251,6 +251,7 @@ export const ComputeInfraView: React.FC = () => {
           </p>
 
           <div className="space-y-3">
+            {!artifacts.length && <div className="py-6 text-center text-xs text-slate-400">{t('compute.vault.empty')}</div>}
             {artifacts.map(art => {
               return (
                 <div
@@ -263,7 +264,7 @@ export const ComputeInfraView: React.FC = () => {
                       <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-400">
                         {art.version}
                       </span>
-                      <span className="text-[11px] px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-300 border border-indigo-800 font-bold">
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-slate-900 text-slate-300 border border-slate-800 font-bold">
                         {art.framework}
                       </span>
                     </div>
@@ -302,12 +303,12 @@ export const ComputeInfraView: React.FC = () => {
         <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-slate-800">
             <div className="flex items-center space-x-2">
-              <Cpu className="w-4 h-4 text-indigo-400" />
+              <Cpu className="w-4 h-4 text-slate-400" />
               <h3 className="font-extrabold text-sm text-slate-100">
                 {t('compute.engine.title')}
               </h3>
             </div>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800">
+            <span className="text-[11px] px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 border border-slate-800">
               {t('compute.engine.badge')}
             </span>
           </div>
@@ -368,8 +369,8 @@ export const ComputeInfraView: React.FC = () => {
 
             <button
               type="submit"
-              disabled={executing}
-              className="w-full py-2 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md"
+              disabled={executing || !selectedArtifactId}
+              className="w-full py-2 rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-bold text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md"
             >
               <Play className="w-3.5 h-3.5" />
               <span>{executing ? t('compute.engine.executing') : t('compute.engine.dispatch', { type: taskType })}</span>

@@ -207,10 +207,10 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
 
         <div className="flex items-center space-x-3 text-[11px] text-slate-400">
           <span className="flex items-center gap-1 text-slate-300">
-            <PenTool className="w-3 h-3 text-cyan-400" /> {t('tradingView.drawingTools')}
+            <PenTool className="w-3 h-3 text-slate-400" /> {t('tradingView.drawingTools')}
           </span>
           <span className="flex items-center gap-1 text-slate-300">
-            <BarChart2 className="w-3 h-3 text-indigo-400" /> {t('tradingView.indicators')}
+            <BarChart2 className="w-3 h-3 text-slate-400" /> {t('tradingView.indicators')}
           </span>
           <span className="flex items-center gap-1 text-slate-300">
             <Sparkles className="w-3 h-3 text-amber-400" /> Pine Script

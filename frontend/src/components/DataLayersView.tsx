@@ -33,7 +33,7 @@ const Card: React.FC<{ title: string; icon: React.ElementType; children: React.R
         <Icon className="w-4 h-4 text-cyan-400" />
         <h3 className="text-sm font-semibold text-slate-200">{title}</h3>
       </div>
-      {badge && <span className="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">{badge}</span>}
+      {badge && <span className="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-400">{badge}</span>}
     </div>
     {children}
   </div>
@@ -148,7 +148,7 @@ export const DataLayersView: React.FC = () => {
                   <li key={i} className="flex items-start justify-between space-x-2">
                     <span className="text-slate-300 truncate">{n.title}</span>
                     {n.impact_hint ? (
-                      <span className={`text-[11px] px-1.5 py-0.5 rounded-full shrink-0 ${n.impact_hint === 'high' ? 'bg-red-900/60 text-red-300' : 'bg-slate-800 text-slate-400'}`}>
+                      <span className={`text-[11px] px-1.5 py-0.5 rounded-md shrink-0 ${n.impact_hint === 'high' ? 'bg-red-900/60 text-red-300' : 'bg-slate-800 text-slate-400'}`}>
                         {n.impact_hint}
                       </span>
                     ) : null}

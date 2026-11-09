@@ -51,13 +51,16 @@ export const ResearchEvidenceView: React.FC = () => {
 
   // Research credibility states
   const [credibilityFolds, setCredibilityFolds] = useState<any[]>([]);
-  const [credibilityZeroLeakage, setCredibilityZeroLeakage] = useState<boolean>(true);
+  const [credibilityZeroLeakage, setCredibilityZeroLeakage] = useState<boolean | null>(null);  // unknown until the walk-forward answers: never a default pass
   const [credibilityEvidenceChain, setCredibilityEvidenceChain] = useState<any>(null);
   const [credibilityDsr, setCredibilityDsr] = useState<any>(null);
   const [credibilityTrials, setCredibilityTrials] = useState<number>(10);
   const [credibilityLoading, setCredibilityLoading] = useState<boolean>(false);
 
+  // The hypothesis whose evidence is on screen: shown in the panel header so it never reads as another one's.
+  const [credibilityFor, setCredibilityFor] = useState<string | null>(null);
   const fetchCredibilityEvidence = async (hypId: string) => {
+    setCredibilityFor(hypId);
     setCredibilityLoading(true);
     try {
       const [wfRes, chainRes, dsrRes] = await Promise.all([
@@ -77,7 +80,7 @@ export const ResearchEvidenceView: React.FC = () => {
       if (wfRes.ok) {
         const data = await wfRes.json();
         setCredibilityFolds(data.folds || []);
-        setCredibilityZeroLeakage(data.zero_leakage_verified ?? true);
+        setCredibilityZeroLeakage(typeof data.zero_leakage_verified === 'boolean' ? data.zero_leakage_verified : null);
       }
       if (chainRes.ok) {
         const data = await chainRes.json();
@@ -406,8 +409,8 @@ export const ResearchEvidenceView: React.FC = () => {
               <h3 className="font-extrabold text-base text-slate-100">
                 {t('evidence.credibility.title')}
               </h3>
-              <span className="px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
-                {t('evidence.credibility.badge')}
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800">
+                {t('evidence.credibility.badge', { id: credibilityFor ?? '--' })}
               </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
@@ -433,9 +436,17 @@ export const ResearchEvidenceView: React.FC = () => {
                 <GitBranch className="w-4 h-4 text-cyan-400" />
                 <span>{t('evidence.credibility.folds')}</span>
               </span>
-              <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${credibilityZeroLeakage ? 'text-emerald-400' : 'text-amber-400'}`}>
-                {credibilityZeroLeakage ? <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" /> : <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />}
-                {credibilityZeroLeakage ? t('evidence.credibility.zeroLeak') : t('evidence.credibility.leak')}
+              <span
+                className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                  credibilityZeroLeakage === null ? 'text-slate-500' : credibilityZeroLeakage ? 'text-emerald-400' : 'text-amber-400'
+                }`}
+              >
+                {credibilityZeroLeakage === false ? <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" /> : <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />}
+                {credibilityZeroLeakage === null
+                  ? t('evidence.credibility.leakNotRun')
+                  : credibilityZeroLeakage
+                  ? t('evidence.credibility.zeroLeak')
+                  : t('evidence.credibility.leak')}
               </span>
             </div>
 
@@ -457,17 +468,17 @@ export const ResearchEvidenceView: React.FC = () => {
                   </div>
 
                   {/* Visual timeline bar */}
-                  <div className="grid grid-cols-12 h-3 rounded overflow-hidden text-[9px] font-bold text-slate-950">
-                    <div className="col-span-6 bg-blue-500/80 flex items-center justify-center" title={t('evidence.credibility.trainWin')}>
+                  <div className="grid grid-cols-12 h-5 rounded-md overflow-hidden text-[11px] font-semibold">
+                    <div className="col-span-6 bg-cyan-600 text-slate-950 flex items-center justify-center" title={t('evidence.credibility.trainWin')}>
                       {t('evidence.credibility.barTrain')}
                     </div>
-                    <div className="col-span-1 bg-amber-500 flex items-center justify-center" title={t('evidence.credibility.purge')}>
+                    <div className="col-span-1 bg-slate-700 text-slate-200 flex items-center justify-center" title={t('evidence.credibility.purge')}>
                       P
                     </div>
-                    <div className="col-span-1 bg-purple-500 flex items-center justify-center" title={t('evidence.credibility.embargo')}>
+                    <div className="col-span-1 bg-slate-800 text-slate-300 flex items-center justify-center" title={t('evidence.credibility.embargo')}>
                       E
                     </div>
-                    <div className="col-span-4 bg-emerald-500 flex items-center justify-center" title={t('evidence.credibility.oosWin')}>
+                    <div className="col-span-4 bg-cyan-900 text-cyan-300 flex items-center justify-center" title={t('evidence.credibility.oosWin')}>
                       {t('evidence.credibility.barOos')}
                     </div>
                   </div>
@@ -648,7 +659,7 @@ export const ResearchEvidenceView: React.FC = () => {
           <div className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
             <div className="flex items-center justify-between pb-2 border-b border-slate-800 text-slate-300 font-bold">
               <span>{t('evidence.gate.safetyTitle')}</span>
-              <span className="text-emerald-400 font-extrabold">{t('evidence.gate.safetyBadge')}</span>
+              <span className="text-slate-300 font-extrabold">{t('evidence.gate.safetyBadge')}</span>
             </div>
             <p className="text-[11px] text-slate-400 leading-relaxed">
               {t('evidence.gate.safetyDesc')}
