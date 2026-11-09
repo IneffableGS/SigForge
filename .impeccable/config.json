@@ -56,6 +56,60 @@
         ],
         "createdAt": "2026-11-09T04:54:12.578Z",
         "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800 (#e3e9f0); the detector pairs it with the enabled solid background"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "**/components/Header.tsx"
+        ],
+        "createdAt": "2026-11-09T07:03:48.082Z",
+        "reason": "Claude triage 2026-11-09 (light grid theme): selected pair chip text-slate-100 = #141414 on bg-cyan-950 = #edf4fd, ~17:1; the role ramps make slate-100 the darkest ink"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "**/components/AIModelRegistryView.tsx"
+        ],
+        "createdAt": "2026-11-09T07:03:49.006Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800; the detector pairs it with the enabled solid background"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "**/components/ControlledSimulationView.tsx"
+        ],
+        "createdAt": "2026-11-09T07:03:49.852Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800; the detector pairs it with the enabled solid background"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "**/components/UniverseScannerView.tsx"
+        ],
+        "createdAt": "2026-11-09T07:03:50.767Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800; the detector pairs it with the enabled solid background"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "**/components/ComputeInfraView.tsx"
+        ],
+        "createdAt": "2026-11-09T07:03:51.733Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800; the detector pairs it with the enabled solid background"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "**/components/StrategyLifecycleView.tsx"
+        ],
+        "createdAt": "2026-11-09T07:03:52.691Z",
+        "reason": "Claude triage 2026-11-09: only disabled:text-slate-500 with disabled:bg-slate-800; the detector pairs it with the enabled solid background"
       }
     ]
   }
