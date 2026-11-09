@@ -1,7 +1,8 @@
 """Research-plane bridge reads for the React frontend (master contract, read-only).
 
-Routes: ``GET /api/research/{datasets,runs,evidence,certification}`` and
-``GET /api/research/{pre-registered,evidence-chain/{hypothesis_id}}``.
+Routes: ``GET /api/research/{datasets,runs,evidence,certification}``,
+``GET /api/research/{pre-registered,evidence-chain/{hypothesis_id}}`` and the tracked research-programme
+registries ``GET /api/research/{confirmatory-tests,data-usage}`` (read from ``docs/registries``).
 
 Backing stores (all under the workspace data dir, ``api.workspace.workspace_data_dir``: the app
 ``data_dir`` under ``serve``, ``--workspace-data-dir`` under ``serve-trading``; the same canonical
@@ -464,6 +465,87 @@ def _read_json(path: Path) -> Any | None:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+# --- the current research programme: confirmatory tests and data usage (tracked registries) -------
+
+# Two-stage holdout results (CHG-2026-11-015), mirrored under docs/research by the evaluation runs.
+_HOLDOUT_RESULTS = "docs/research/*-holdout-result.json"
+_HOLDOUT_FIELDS = ("stage", "verdict", "n_periods", "period_hours", "net_mean_bps", "net_ci_low_bps",
+                   "net_ci_high_bps", "stressed_net_mean_bps", "sharpe_annualized", "p_value", "criteria")
+
+
+def holdout_results(root: Path = _REPO_ROOT) -> dict[str, dict[str, Any]]:
+    """Two-stage holdout results by unit id, as recorded (batch 1 keeps segments in the unit spec)."""
+    out: dict[str, dict[str, Any]] = {}
+    for path in sorted(root.glob(_HOLDOUT_RESULTS)):
+        document = _read_json(path)
+        if not isinstance(document, dict) or not isinstance(document.get("units"), dict):
+            continue
+        for unit_id, unit in document["units"].items():
+            if not isinstance(unit, dict):
+                continue
+            spec = unit.get("unit") if isinstance(unit.get("unit"), dict) else {}
+            item = {key: unit.get(key) for key in _HOLDOUT_FIELDS}
+            item.update({
+                "family_id": document.get("family_id"),
+                "evaluated_at": document.get("evaluated_at"),
+                "lock": document.get("lock"),
+                "segments": unit.get("segments") or spec.get("segments"),
+                "result_ref": path.relative_to(root).as_posix(),
+            })
+            out[unit_id] = item
+    return out
+
+
+@router.get("/research/confirmatory-tests")
+async def bridge_research_confirmatory_tests() -> dict[str, Any]:
+    """Every confirmatory test the project has run (``docs/registries/confirmatory_tests.json``, the DSR
+    number of trials of cert-v2), each with its two-stage holdout result when one exists. Verdicts are the
+    registry's own text; nothing here certifies anything."""
+
+    def _load() -> dict[str, Any]:
+        from sigforge.layer7_evolution.research import confirmatory_registry
+
+        registry = confirmatory_registry.load_confirmatory_tests()
+        holdouts = holdout_results()
+        tests = [
+            {
+                "unit_id": entry["unit_id"],
+                "evaluated": entry.get("evaluated"),
+                "cells": entry.get("cells"),
+                "verdict": entry.get("verdict"),
+                "evidence_ref": entry.get("evidence_ref"),
+                "count_basis": entry.get("count_basis"),
+                "holdout": holdouts.get(entry["unit_id"]),
+            }
+            for entry in registry["entries"]
+        ]
+        return {"tests": tests, "count": len(tests), "not_counted": registry["not_counted"],
+                "source": "docs/registries/confirmatory_tests.json"}
+
+    try:
+        return await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001 - fail closed to an empty list with the reason
+        return {"tests": [], "count": 0, "not_counted": [], "source": "confirmatory-registry:error", "detail": str(exc)}
+
+
+@router.get("/research/data-usage")
+async def bridge_research_data_usage() -> dict[str, Any]:
+    """Every recorded use of a data window by research (``docs/registries/data_usage.json``,
+    CHG-2026-11-015): the basis for calling a holdout window unused."""
+
+    def _load() -> dict[str, Any]:
+        from sigforge.layer7_evolution.research.data_usage import load_data_usage
+
+        fields = ("id", "family", "symbols", "start", "end", "used_by", "evidence_ref")
+        entries = [{key: entry.get(key) for key in fields} for entry in load_data_usage()]
+        return {"entries": entries, "count": len(entries), "source": "docs/registries/data_usage.json"}
+
+    try:
+        return await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001 - fail closed to an empty list with the reason
+        return {"entries": [], "count": 0, "source": "data-usage-registry:error", "detail": str(exc)}
 
 
 def _screening(data_dir: Path | None) -> dict[str, Any]:

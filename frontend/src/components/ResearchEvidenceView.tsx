@@ -20,6 +20,7 @@ import { apiFetch } from '../utils/api';
 import { formatNum, isNum, NO_DATA } from '../utils/math';
 import { useI18n } from '../i18n';
 import { useCostModel } from '../hooks/useCostModel';
+import { useResearchRegistries, type ConfirmatoryTest, type DataUsageEntry } from '../hooks/useResearchRegistries';
 
 const isoDay = (v: unknown): string => {
   if (typeof v !== 'string' || !v) return NO_DATA;
@@ -29,6 +30,12 @@ const isoDay = (v: unknown): string => {
 const windowText = (w: { start?: string; end?: string } | null | undefined): string =>
   w && w.start && w.end ? `${w.start.slice(5, 10)} - ${w.end.slice(5, 10)}` : NO_DATA;
 
+/** "2020-01-02 → 2023-05-31, 2023-08-03 → 2025-09-30" from recorded holdout segments. */
+const segmentsText = (segments: [string, string][] | null | undefined): string =>
+  Array.isArray(segments) && segments.length ? segments.map(([a, b]) => `${a} → ${b}`).join(', ') : NO_DATA;
+const bps1 = (v: unknown): string | null => (isNum(v) ? v.toFixed(1) : null);
+const criterionTone = (status: string): string =>
+  status === 'PASS' ? 'text-emerald-400 border-emerald-800' : status === 'FAIL' ? 'text-rose-400 border-rose-800' : 'text-slate-400 border-slate-800';
 // Absent values interpolate as "--" (translate renders nullish params as the no-data mark).
 const num = (v: unknown): string | null => (isNum(v) ? String(v) : null);
 
@@ -55,6 +62,8 @@ export const ResearchEvidenceView: React.FC = () => {
   const [credibilityChainDetail, setCredibilityChainDetail] = useState<string | null>(null);
   const [credibilityLoading, setCredibilityLoading] = useState<boolean>(false);
 
+  // The current research programme: confirmatory tests (with holdout results) and data usage.
+  const registries = useResearchRegistries();
   // Certification standard: rendered from the backend constants, never from a copy in this file.
   const costModel = useCostModel();
   const standard = costModel?.certification_standard ?? null;
@@ -218,6 +227,45 @@ export const ResearchEvidenceView: React.FC = () => {
               </div>
             ))}
           </div>
+
+          {/* Data usage registry: every data window research has used (no longer usable as a holdout) */}
+          <div className="mt-5 pt-4 border-t border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h4 className="font-bold text-xs text-slate-200">
+                {t('evidence.programme.usageTitle', { n: registries.usage.items.length })}
+              </h4>
+              <span className="text-[11px] text-slate-400">{t('evidence.programme.usageNote')}</span>
+            </div>
+            {registries.usage.items.length === 0 && (
+              <p className="text-[12px] text-slate-400">
+                {t('evidence.programme.unavailable', { detail: registries.usage.detail ?? registries.usage.source })}
+              </p>
+            )}
+            <ul className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+              {registries.usage.items.map((entry: DataUsageEntry) => (
+                <li key={entry.id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-code font-bold text-slate-200 break-all">{entry.id}</span>
+                    <span className="px-1.5 py-0.5 rounded border border-slate-800 text-[11px] font-code text-slate-300">{entry.family}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 text-[11px] text-slate-400">
+                    <span>
+                      {entry.start ?? t('evidence.programme.unknownStart')} → {entry.end ?? t('evidence.programme.ongoing')}
+                    </span>
+                    <span>
+                      {entry.symbols === 'all'
+                        ? t('evidence.programme.allSymbols')
+                        : entry.symbols.length > 4
+                        ? `${entry.symbols.slice(0, 4).join(', ')} +${entry.symbols.length - 4}`
+                        : entry.symbols.join(', ')}
+                    </span>
+                  </div>
+                  {entry.used_by && <p className="text-[12px] text-slate-300 leading-relaxed">{entry.used_by}</p>}
+                  {entry.evidence_ref && <code className="block font-code text-[11px] text-slate-500 break-all">{entry.evidence_ref}</code>}
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
 
         {/* Reproducible Research Runs */}
@@ -258,6 +306,76 @@ export const ResearchEvidenceView: React.FC = () => {
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* Confirmatory tests: each pre-registered unit's single evaluation (the DSR trial count) */}
+          <div className="mt-5 pt-4 border-t border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h4 className="font-bold text-xs text-slate-200">
+                {t('evidence.programme.testsTitle', { n: registries.tests.items.length })}
+              </h4>
+              <span className="text-[11px] text-slate-400">{t('evidence.programme.testsNote')}</span>
+            </div>
+            {registries.tests.items.length === 0 && (
+              <p className="text-[12px] text-slate-400">
+                {t('evidence.programme.unavailable', { detail: registries.tests.detail ?? registries.tests.source })}
+              </p>
+            )}
+            <ul className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+              {registries.tests.items.map((test: ConfirmatoryTest) => (
+                <li key={test.unit_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-code font-bold text-slate-200">{test.unit_id}</span>
+                    <span className="text-[11px] text-slate-400">{test.evaluated ?? NO_DATA}</span>
+                  </div>
+                  <p className="text-[12px] text-slate-300 leading-relaxed">{test.verdict ?? NO_DATA}</p>
+                  {test.holdout && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+                        <div className="bg-slate-900 p-1.5 rounded border border-slate-800 sm:col-span-2">
+                          <span className="text-slate-400 block">{t('evidence.programme.oosWindow')}</span>
+                          <span className="font-code text-slate-200">{segmentsText(test.holdout.segments)}</span>
+                        </div>
+                        <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
+                          <span className="text-slate-400 block">{t('evidence.programme.periods')}</span>
+                          <span className="font-code text-slate-200">
+                            {t('evidence.programme.periodsValue', { n: test.holdout.n_periods, h: test.holdout.period_hours })}
+                          </span>
+                        </div>
+                        <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
+                          <span className="text-slate-400 block">{t('evidence.programme.sharpe')}</span>
+                          <span className="font-code text-slate-200">{bps1(test.holdout.sharpe_annualized) ?? NO_DATA}</span>
+                        </div>
+                        <div className="bg-slate-900 p-1.5 rounded border border-slate-800 sm:col-span-2">
+                          <span className="text-slate-400 block">{t('evidence.programme.netMean')}</span>
+                          <span className="font-code text-slate-200">
+                            {t('evidence.programme.netValue', {
+                              mean: bps1(test.holdout.net_mean_bps),
+                              lo: bps1(test.holdout.net_ci_low_bps),
+                              hi: bps1(test.holdout.net_ci_high_bps),
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                      {test.holdout.criteria && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {Object.entries(test.holdout.criteria).map(([key, status]) => (
+                            <span key={key} className={`px-1.5 py-0.5 rounded border font-code text-[11px] ${criterionTone(status)}`}>
+                              {key} {status}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <code className="block font-code text-[11px] text-slate-500 break-all">{test.holdout.result_ref}</code>
+                    </div>
+                  )}
+                  {test.evidence_ref && <code className="block font-code text-[11px] text-slate-500 break-all">{test.evidence_ref}</code>}
+                </li>
+              ))}
+            </ul>
+            {registries.tests.notCounted.length > 0 && (
+              <p className="text-[11px] text-slate-400">{t('evidence.programme.notCounted', { n: registries.tests.notCounted.length })}</p>
+            )}
           </div>
         </div>
       </div>

@@ -198,3 +198,51 @@ def test_research_reads_the_workspace_not_the_trading_runtime_dir(sf, tmp_path):
     assert "H01" in {h["hypothesis_id"] for h in hypotheses}
     assert client.get("/api/research/evidence-chain/H01").json()["evidence_chain"]["current_status"] == "validating"
     assert not (sf.data_dir / "alpha_lifecycle.db").exists()  # the runtime dir is neither read nor written
+
+
+# The current research programme: confirmatory tests (the DSR trial count) and the data usage registry,
+# read from the tracked registries under docs/ (they are the same for every data dir).
+
+
+def test_confirmatory_tests_list_the_registry_with_holdout_results(client):
+    import json
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.research.confirmatory_registry import confirmatory_test_count
+
+    body = client.get("/api/research/confirmatory-tests").json()
+    assert body["source"] == "docs/registries/confirmatory_tests.json"
+    assert body["count"] == len(body["tests"]) == confirmatory_test_count()
+    assert body["not_counted"] and {"unit_id", "reason"} <= set(body["not_counted"][0])
+    by_id = {t["unit_id"]: t for t in body["tests"]}
+    assert by_id["H-XSEC-4H"]["holdout"] is None  # no two-stage holdout for that unit
+    taker = by_id["HO-TAKER-4H"]["holdout"]
+    stored = json.loads(
+        (Path(__file__).resolve().parents[1] / "docs/research/2026-11-04-holdout-batch-2-holdout-result.json")
+        .read_text(encoding="utf-8")
+    )["units"]["HO-TAKER-4H"]
+    assert taker["segments"] == stored["segments"] and taker["n_periods"] == stored["n_periods"]
+    assert taker["net_ci_low_bps"] == stored["net_ci_low_bps"] and taker["verdict"] == stored["verdict"]
+    assert taker["result_ref"] == "docs/research/2026-11-04-holdout-batch-2-holdout-result.json"
+    # batch 1 keeps its segments inside the unit spec
+    assert by_id["HO-FUNDING-7D"]["holdout"]["segments"] == [["2020-09-01", "2025-09-30"]]
+
+
+def test_confirmatory_tests_fail_closed_to_an_empty_list(client, monkeypatch):
+    from sigforge.layer7_evolution.research import confirmatory_registry
+
+    def _untrusted(*_args, **_kwargs):
+        raise confirmatory_registry.ConfirmatoryRegistryError("registry unreadable")
+
+    monkeypatch.setattr(confirmatory_registry, "load_confirmatory_tests", _untrusted)
+    body = client.get("/api/research/confirmatory-tests").json()
+    assert body["tests"] == [] and body["source"] == "confirmatory-registry:error"
+
+
+def test_data_usage_lists_the_registry(client):
+    from sigforge.layer7_evolution.research.data_usage import load_data_usage
+
+    body = client.get("/api/research/data-usage").json()
+    assert body["source"] == "docs/registries/data_usage.json"
+    assert [e["id"] for e in body["entries"]] == [e["id"] for e in load_data_usage()]
+    assert {"id", "family", "symbols", "start", "end", "used_by", "evidence_ref"} <= set(body["entries"][0])
