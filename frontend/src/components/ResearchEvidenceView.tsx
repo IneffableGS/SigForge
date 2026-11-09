@@ -1,10 +1,8 @@
 import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import { ClaimVerdict } from '../types';
 import {
   BookOpen,
   Database,
-  Play,
   RotateCcw,
   Layers,
   Fingerprint,
@@ -20,7 +18,7 @@ import { apiFetch } from '../utils/api';
 import { formatNum, isNum, NO_DATA } from '../utils/math';
 import { useI18n, type MessageKey } from '../i18n';
 import { useCostModel } from '../hooks/useCostModel';
-import { useResearchRegistries, type ConfirmatoryTest, type DataUsageEntry } from '../hooks/useResearchRegistries';
+import { useResearchRegistries, type ConfirmatoryTest, type DataUsageEntry, type DatasetRecord } from '../hooks/useResearchRegistries';
 
 const isoDay = (v: unknown): string => {
   if (typeof v !== 'string' || !v) return NO_DATA;
@@ -30,6 +28,14 @@ const isoDay = (v: unknown): string => {
 const windowText = (w: { start?: string; end?: string } | null | undefined): string =>
   w && w.start && w.end ? `${w.start.slice(5, 10)} - ${w.end.slice(5, 10)}` : NO_DATA;
 
+/** "12.3 MB" for a byte count. */
+const sizeText = (bytes: number): string =>
+  bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(2)} GB` : bytes >= 1024 ** 2 ? `${(bytes / 1024 ** 2).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+/** A recorded value as text; long hashes are shortened (the full value is in the title). */
+const recordValue = (v: unknown): string => {
+  const text = v === null || v === undefined ? NO_DATA : String(v);
+  return text.length > 20 ? `${text.slice(0, 12)}…` : text;
+};
 /** "2026-09-26 07:20 UTC" from an ISO timestamp; "--" when missing or unparseable. */
 const utcMinute = (v: unknown): string => {
   if (typeof v !== 'string' || !v) return NO_DATA;
@@ -57,15 +63,14 @@ export const ResearchEvidenceView: React.FC = () => {
     researchRuns,
     validationEvidence,
     certificationRecord,
-    evaluateClaimGate,
+    hypotheses,
     backendConnected,
     refreshBackendData,
   } = useSigForge();
 
   const { t } = useI18n();
-  const [selectedHypothesis, setSelectedHypothesis] = useState<string>('HYP-FACTOR-RET4H');
-  const [claimVerdict, setClaimVerdict] = useState<ClaimVerdict | null>(null);
-  const [isEvaluating, setIsEvaluating] = useState<boolean>(false);
+  // The hypothesis on screen: one the Alpha Lifecycle Ledger holds (never a hard-coded id).
+  const [selectedHypothesis, setSelectedHypothesis] = useState<string>('');
 
   // Research credibility: only what the backend holds for the selected hypothesis (its ledger chain).
   // Walk-forward is not wired (POST /api/research/walk-forward is an explicit 501) and DSR is computed
@@ -79,7 +84,7 @@ export const ResearchEvidenceView: React.FC = () => {
   // Certification standard: rendered from the backend constants, never from a copy in this file.
   const costModel = useCostModel();
   const standard = costModel?.certification_standard ?? null;
-  const certificationLayers: { title: string; rows: { text: string; note?: string; key?: string }[] }[] = [
+  const certificationLayers: { title: string; rows: { text: string; note?: string; key?: string; status?: string }[] }[] = [
     {
       title: t('evidence.gate.layerA'),
       rows: [
@@ -103,6 +108,14 @@ export const ResearchEvidenceView: React.FC = () => {
       rows: [
         { text: t('evidence.gate.stress', { k: num(standard?.cost_stress_multiplier) }), key: 'net_mean_gt_0_at_2x_cost' },
         { text: t('evidence.gate.costSource'), key: 'cost_source_single' },
+      ],
+    },
+    {
+      // Approved (proposal 2026-11-04 §5 D) but not built yet: built when the first candidate appears.
+      title: t('evidence.gate.layerD'),
+      rows: [
+        { text: t('evidence.gate.layerDRule'), note: t('evidence.gate.layerDStops') },
+        { text: t('evidence.gate.layerDStatus'), status: 'NOT_IMPLEMENTED' },
       ],
     },
     {
@@ -134,18 +147,22 @@ export const ResearchEvidenceView: React.FC = () => {
     }
   };
 
-  React.useEffect(() => {
-    fetchCredibilityEvidence(selectedHypothesis);
-  }, []);
-
-  const handleEvaluate = async (hypoId: string) => {
-    setIsEvaluating(true);
+  const selectHypothesis = (hypoId: string) => {
     setSelectedHypothesis(hypoId);
-    const verdict = await evaluateClaimGate(hypoId);
-    setClaimVerdict(verdict);
-    await fetchCredibilityEvidence(hypoId);
-    setIsEvaluating(false);
+    fetchCredibilityEvidence(hypoId);
   };
+  // The ledger answers after mount: start on its first hypothesis, keep a selection that is still there.
+  React.useEffect(() => {
+    if (hypotheses.length > 0 && !hypotheses.some(h => h.id === selectedHypothesis)) selectHypothesis(hypotheses[0].id);
+  }, [hypotheses]);
+  const claimPolicy = costModel?.claim_policy ?? null;
+  // Research datasets: integrity records grouped by their dataset directory.
+  const datasetGroups = Object.entries(
+    registries.datasets.items.reduce<Record<string, DatasetRecord[]>>((acc, r) => {
+      (acc[r.dataset] ??= []).push(r);
+      return acc;
+    }, {}),
+  );
 
   return (
     <div className="space-y-6">
@@ -268,6 +285,68 @@ export const ResearchEvidenceView: React.FC = () => {
                 </div>
               </div>
             ))}
+          </div>
+
+          {/* Research datasets: the data integrity records the research data jobs write in the workspace */}
+          <div className="mt-5 pt-4 border-t border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h4 className="font-bold text-xs text-slate-200">
+                {t('evidence.datasets.recordsTitle', { n: datasetGroups.length })}
+              </h4>
+              <span className="text-[11px] text-slate-400">{t('evidence.datasets.recordsNote')}</span>
+            </div>
+            {datasetGroups.length === 0 && (
+              <p className="text-[12px] text-slate-400">
+                {t('evidence.programme.unavailable', { detail: registries.datasets.detail ?? registries.datasets.source })}
+              </p>
+            )}
+            <ul className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+              {datasetGroups.map(([dataset, records]) => (
+                <li key={dataset} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-code font-bold text-slate-200">{dataset}</span>
+                    <span className="text-[11px] text-slate-400">
+                      {records[0].databases.map(db => `${db.file} (${sizeText(db.bytes)})`).join(' · ') || NO_DATA}
+                    </span>
+                  </div>
+                  {records.map(record => (
+                    <div key={record.record} className="space-y-1">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <code className="font-code text-[11px] text-slate-400 break-all">{record.record}</code>
+                        <span className="font-code text-[11px] text-slate-400">
+                          {record.error ? record.error : t('evidence.datasets.finished', { time: utcMinute(record.finished_utc) })}
+                        </span>
+                      </div>
+                      {(record.steps ?? []).length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {(record.steps ?? []).map(step => (
+                            <span
+                              key={step.step}
+                              className="px-1.5 py-0.5 rounded border border-slate-800 font-code text-[11px] text-slate-300"
+                              title={Object.entries(step).map(([k, v]) => `${k}: ${v}`).join('\n')}
+                            >
+                              {step.step}
+                              {Object.entries(step)
+                                .filter(([k]) => k !== 'step')
+                                .slice(0, 3)
+                                .map(([k, v]) => ` · ${k} ${recordValue(v)}`)
+                                .join('')}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      {record.summary && Object.keys(record.summary).length > 0 && (
+                        <div className="font-code text-[11px] text-slate-400 break-all">
+                          {Object.entries(record.summary).map(([k, v]) => (
+                            <span key={k} className="mr-3" title={`${k}: ${v}`}>{`${k} ${recordValue(v)}`}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </li>
+              ))}
+            </ul>
           </div>
 
           {/* Data usage registry: every data window research has used (no longer usable as a holdout) */}
@@ -448,100 +527,59 @@ export const ResearchEvidenceView: React.FC = () => {
         </div>
       </div>
 
-      {/* Validation evidence & Alpha validity claim gate evaluator (decision record: ADR-0514) */}
+      {/* Alpha validity claim gate (decision record: ADR-0514). The web route is not wired
+          (POST /api/research/claim-evaluate is an explicit 501): an evaluation needs a full claim
+          submission, so the page names the hypothesis and the read-only CLI audit instead. */}
       <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
-          <div>
+        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800">
+          <div className="max-w-3xl">
             <div className="flex items-center space-x-2">
               <BarChart className="w-5 h-5 text-cyan-400" />
               <h3 className="font-bold text-base text-slate-100">
                 {t('evidence.claim.title')}
               </h3>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {t('evidence.claim.desc')}
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+              {claimPolicy
+                ? t('evidence.claim.desc', {
+                    version: claimPolicy.version,
+                    n: num(claimPolicy.sample_n_min),
+                    icir: num(claimPolicy.ic_ir_min),
+                    hit: num(claimPolicy.hit_rate_min),
+                    stab: num(claimPolicy.stability_min),
+                    ci: isNum(claimPolicy.ci_level) ? String(Math.round(claimPolicy.ci_level * 100)) : null,
+                    boot: num(claimPolicy.bootstrap_r),
+                    lo: num(claimPolicy.ci_lower_bound_min),
+                    cycles: num(claimPolicy.min_oos_cycles),
+                  })
+                : t('evidence.claim.descUnavailable')}
             </p>
           </div>
 
-          <div className="flex items-center space-x-2">
-            <span className="text-xs font-mono text-slate-400">{t('evidence.claim.select')}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="text-xs font-mono text-slate-400" htmlFor="claim-hypothesis">{t('evidence.claim.select')}</label>
             <select
+              id="claim-hypothesis"
               value={selectedHypothesis}
-              onChange={e => handleEvaluate(e.target.value)}
-              className="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 font-mono"
+              onChange={e => selectHypothesis(e.target.value)}
+              disabled={hypotheses.length === 0}
+              className="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 font-mono max-w-[18rem]"
             >
-              <option value="HYP-FACTOR-RET4H">{`HYP-FACTOR-RET4H (ret_4h · ${t('evidence.claim.panel')})`}</option>
-              <option value="HYP-FACTOR-RET24H">{`HYP-FACTOR-RET24H (ret_24h · ${t('evidence.claim.panel')})`}</option>
-              <option value="HYP-FACTOR-VOL24H">{`HYP-FACTOR-VOL24H (vol_24h · ${t('evidence.claim.panel')})`}</option>
+              {hypotheses.length === 0 && <option value="">{t('evidence.claim.noHypotheses')}</option>}
+              {hypotheses.map(h => (
+                <option key={h.id} value={h.id}>{`${h.id} · ${h.name}`}</option>
+              ))}
             </select>
-            <button
-              onClick={() => handleEvaluate(selectedHypothesis)}
-              disabled={isEvaluating}
-              className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs flex items-center space-x-1.5"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>{isEvaluating ? t('evidence.claim.evaluating') : t('evidence.claim.run')}</span>
-            </button>
+            <span className="font-code text-[11px] text-slate-500">NOT_WIRED</span>
           </div>
         </div>
 
-        {/* Claim Verdict Output */}
-        {claimVerdict && (
-          <div className="mt-5 p-4 bg-slate-950/80 border border-slate-800 rounded-xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center space-x-2">
-                <span className="text-xs font-mono text-slate-400">{t('evidence.claim.verdictFor', { id: claimVerdict.hypothesis_id })}</span>
-                <span
-                  className={`px-2.5 py-1 rounded text-xs font-mono font-black border ${
-                    claimVerdict.verdict === 'CLAIMED'
-                      ? 'bg-emerald-950 text-emerald-400 border-emerald-800'
-                      : claimVerdict.verdict === 'FALSIFIED'
-                      ? 'bg-rose-950 text-rose-300 border-rose-800'
-                      : 'bg-amber-950 text-amber-400 border-amber-800'
-                  }`}
-                >
-                  {claimVerdict.verdict}
-                </span>
-              </div>
-              <span className="text-[11px] font-mono text-slate-400">
-                {t('evidence.claim.zeroWrite', { state: claimVerdict.is_zero_write ? t('evidence.claim.zeroWritePass') : t('evidence.claim.zeroWriteFail') })}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-              <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
-                <span className="text-slate-400 block text-[11px]">{t('evidence.claim.icMean')}</span>
-                <span className="font-bold text-slate-100">{claimVerdict.aggregate_ic_mean.toFixed(4)}</span>
-              </div>
-              <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
-                <span className="text-slate-400 block text-[11px]">{t('evidence.claim.ciLower')}</span>
-                <span className={`font-bold ${claimVerdict.ci_95_lower > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {claimVerdict.ci_95_lower.toFixed(4)}
-                </span>
-              </div>
-              <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
-                <span className="text-slate-400 block text-[11px]">{t('evidence.claim.cycles')}</span>
-                <span className="font-bold text-slate-100">{t('evidence.claim.cyclesValue', { n: claimVerdict.cycles_covered })}</span>
-              </div>
-              <div className="p-2.5 bg-slate-900 rounded-lg border border-slate-800">
-                <span className="text-slate-400 block text-[11px]">{t('evidence.claim.evidence')}</span>
-                <span className="font-bold text-cyan-400">{t('evidence.claim.evidenceValue', { n: claimVerdict.evaluated_evidence_count })}</span>
-              </div>
-            </div>
-
-            <div className="space-y-1.5 pt-2">
-              <span className="text-xs font-mono font-bold text-slate-300">{t('evidence.claim.reasons')}</span>
-              <ul className="space-y-1 text-xs font-mono">
-                {claimVerdict.reasons.map((reason, idx) => (
-                  <li key={idx} className="flex items-start space-x-2 text-slate-400">
-                    <span className="text-cyan-400">•</span>
-                    <span>{reason}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-        )}
+        <div className="mt-4 space-y-1.5 text-[12px] text-slate-400 leading-relaxed">
+          <p>{t('evidence.claim.notWired')}</p>
+          <code className="block font-code text-[11px] text-slate-300 break-all">
+            {`sf alpha claim assess --hypothesis ${selectedHypothesis || '<id>'} --help`}
+          </code>
+        </div>
 
         {/* Real-market factor panel evidence table */}
         <div className="mt-6">
@@ -561,7 +599,7 @@ export const ResearchEvidenceView: React.FC = () => {
                   <th className="py-2.5 px-3">{t('evidence.history.col.icir')}</th>
                   <th className="py-2.5 px-3">{t('evidence.history.col.hitRate')}</th>
                   <th className="py-2.5 px-3">{t('evidence.history.col.stability')}</th>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.action')}</th>
+                  <th className="py-2.5 px-3">{t('evidence.history.col.net')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800 bg-slate-950/40">
@@ -588,13 +626,12 @@ export const ResearchEvidenceView: React.FC = () => {
                     <td className="py-2.5 px-3 text-slate-300">{formatNum(ev.ic_ir, 2)}</td>
                     <td className="py-2.5 px-3 text-slate-300">{isNum(ev.hit_rate) ? `${(ev.hit_rate * 100).toFixed(1)}%` : NO_DATA}</td>
                     <td className="py-2.5 px-3 text-slate-300">{formatNum(ev.rolling_ic_stability, 2)}</td>
-                    <td className="py-2.5 px-3">
-                      <button
-                        onClick={() => handleEvaluate(ev.hypothesis_id)}
-                        className="text-cyan-400 hover:text-cyan-300 underline text-[11px]"
-                      >
-                        {t('evidence.history.audit')}
-                      </button>
+                    <td className="py-2.5 px-3 text-slate-300">
+                      {(() => {
+                        const raw = ev.edge_metrics?.net_bps;
+                        const v = raw === null || raw === undefined ? NaN : Number(raw);
+                        return Number.isFinite(v) ? v.toFixed(2) : NO_DATA;
+                      })()}
                     </td>
                   </tr>
                 ))}
@@ -631,7 +668,7 @@ export const ResearchEvidenceView: React.FC = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
           {/* Ledger chain of the selected hypothesis: the only credibility evidence the backend holds today */}
           <div className="space-y-2.5">
             <div className="flex items-center space-x-1.5 pb-2 border-b border-slate-800 font-bold text-slate-200">
@@ -714,7 +751,7 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 text-xs">
           {certificationLayers.map(layer => (
             <div key={layer.title} className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
               <div className="pb-2 border-b border-slate-800 text-slate-200 font-bold">{layer.title}</div>
@@ -723,6 +760,7 @@ export const ResearchEvidenceView: React.FC = () => {
                   <li key={row.text} className="space-y-0.5">
                     <div>{row.text}</div>
                     {row.note && <div className="text-[11px] text-slate-400">{row.note}</div>}
+                    {row.status && <code className="block font-code text-[11px] text-slate-500">{row.status}</code>}
                     {row.key && standard?.criteria.includes(row.key) && (
                       <code className="block font-code text-[11px] text-slate-500">{row.key}</code>
                     )}
@@ -734,7 +772,6 @@ export const ResearchEvidenceView: React.FC = () => {
         </div>
 
         <div className="space-y-1 text-[11px] text-slate-400 leading-relaxed">
-          <p>{t('evidence.gate.layerD')}</p>
           <p className="font-code text-slate-500">
             {standard ? `${t('evidence.gate.source')} ${costModel?.source}` : t('evidence.gate.unavailable')}
           </p>

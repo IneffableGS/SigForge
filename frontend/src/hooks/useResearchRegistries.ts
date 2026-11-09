@@ -43,6 +43,18 @@ export interface DataUsageEntry {
   evidence_ref: string | null;
 }
 
+/** One data integrity record from GET /api/research/dataset-records, summarized as recorded. */
+export interface DatasetRecord {
+  dataset: string;
+  record: string;
+  started_utc?: string | null;
+  finished_utc?: string | null;
+  steps?: ({ step: string } & Record<string, string | number | boolean | null>)[];
+  summary?: Record<string, string | number | boolean | null>;
+  databases: { file: string; bytes: number }[];
+  error?: string;
+}
+
 export interface Registry<T> {
   items: T[];
   source: string | null;
@@ -52,6 +64,7 @@ export interface Registry<T> {
 export interface ResearchRegistries {
   tests: Registry<ConfirmatoryTest> & { notCounted: { unit_id: string; reason: string }[] };
   usage: Registry<DataUsageEntry>;
+  datasets: Registry<DatasetRecord>;
 }
 
 const empty = <T,>(): Registry<T> => ({ items: [], source: null, detail: null });
@@ -67,20 +80,22 @@ async function readJson(request: Promise<Response>): Promise<any | null> {
 }
 
 /**
- * The current research programme's tracked registries: confirmatory tests (with two-stage holdout
- * results) and data usage. Read once per mount; never seeded, empty until the backend answers.
+ * The current research programme's records: confirmatory tests (with two-stage holdout results), data
+ * usage and the research datasets' data integrity records. Read once per mount; never seeded, empty until the backend answers.
  */
 export function useResearchRegistries(): ResearchRegistries {
   const [registries, setRegistries] = useState<ResearchRegistries>({
     tests: { ...empty<ConfirmatoryTest>(), notCounted: [] },
     usage: empty<DataUsageEntry>(),
+    datasets: empty<DatasetRecord>(),
   });
   useEffect(() => {
     let alive = true;
     Promise.all([
       readJson(apiFetch('/api/research/confirmatory-tests')),
       readJson(apiFetch('/api/research/data-usage')),
-    ]).then(([tests, usage]) => {
+      readJson(apiFetch('/api/research/dataset-records')),
+    ]).then(([tests, usage, datasets]) => {
       if (!alive) return;
       setRegistries({
         tests: {
@@ -93,6 +108,11 @@ export function useResearchRegistries(): ResearchRegistries {
           items: Array.isArray(usage?.entries) ? usage.entries : [],
           source: usage?.source ?? null,
           detail: usage?.detail ?? null,
+        },
+        datasets: {
+          items: Array.isArray(datasets?.records) ? datasets.records : [],
+          source: datasets?.source ?? null,
+          detail: datasets?.detail ?? null,
         },
       });
     });

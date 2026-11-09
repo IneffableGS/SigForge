@@ -13,6 +13,19 @@ export interface CertificationStandard {
   cost_stress_multiplier: number;
 }
 
+/** Alpha validity claim gate thresholds (ADR-0514, claim_policy_v1) as the backend's ClaimPolicy. */
+export interface ClaimPolicy {
+  sample_n_min: number;
+  ic_ir_min: number;
+  hit_rate_min: number;
+  stability_min: number;
+  ci_level: number;
+  ci_lower_bound_min: number;
+  min_oos_cycles: number;
+  bootstrap_r: number;
+  version: string;
+}
+
 /** GET /api/research/cost-model: production constants plus the certification standard. */
 export interface CostModel {
   production_min_edge_bps: number;
@@ -20,6 +33,7 @@ export interface CostModel {
   edge_buffer_bps?: number;
   validated_order_notional_usdt?: number;
   certification_standard?: CertificationStandard;
+  claim_policy?: ClaimPolicy;
   source: string;
 }
 
