@@ -133,7 +133,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               third of the page grid and the status items spread across the other two. */}
           <div className="sf-status-line max-w-[1480px] mx-auto px-[var(--page-gutter)] py-2 flex flex-wrap items-center">
             <div className="flex items-center min-w-0 xl:basis-1/3">
-              <span className="sf-chrome-item font-sans text-[15px] font-black tracking-[-0.02em]">SigForge</span>
+              <span className="sf-chrome-item font-sans text-[15px] font-semibold tracking-[-0.02em]">SigForge</span>
               <span className="sf-chrome-item text-ink-4">Alpha OS</span>
               <span className="sf-chrome-item">
                 <Bracketed label="API" tone={backendConnected ? 'text-up' : 'text-warn'}>
@@ -232,7 +232,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
           {/* Workbench navigation and analysis actions, still on the horizon */}
           <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] h-12 flex items-center gap-3">
-            <nav aria-label="SigForge" className="flex items-center gap-1 overflow-x-auto -mx-1 px-1 min-w-0">
+            <nav aria-label="SigForge" className="sf-scroll-fade flex items-center gap-1 overflow-x-auto -mx-1 px-1 min-w-0">
               {navItems.map(tab => {
                 const Icon = tab.icon;
                 const isTabActive =
@@ -246,13 +246,13 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     type="button"
                     aria-current={isTabActive ? 'page' : undefined}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    className={`flex items-center gap-1.5 min-h-8 px-3 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
                       isTabActive
-                        ? 'bg-slate-900 text-slate-100 ring-1 ring-slate-700'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900'
+                        ? 'bg-hover text-ink ring-1 ring-line-strong'
+                        : 'text-ink-3 hover:text-ink hover:bg-hover'
                     }`}
                   >
-                    <Icon className={`w-4 h-4 ${isTabActive ? 'text-cyan-400' : ''}`} strokeWidth={1.8} />
+                    <Icon className={`w-4 h-4 shrink-0 ${isTabActive ? 'text-tide' : ''}`} strokeWidth={1.8} aria-hidden="true" />
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -261,18 +261,16 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             <div className="flex-1" />
             {/* Analysis actions act on the cockpit's symbol, so they live only on the trading cockpit. */}
             {onTradingCockpit && (
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => runAnalysis(undefined, true)}
                 disabled={isAnalyzing}
-                className={`flex items-center gap-1.5 px-3 min-[1440px]:px-4 py-1.5 rounded-md text-xs font-code font-medium transition-colors ${
-                  isAnalyzing ? 'bg-slate-800 text-slate-400 cursor-not-allowed' : 'bg-slate-100 text-slate-950 hover:bg-slate-200'
-                }`}
+                className="sf-btn sf-btn-primary sf-btn-sm"
                 title={t('header.runTitle', { symbol: selectedSymbol })}
                 aria-label={t('header.run')}
               >
-                {isAnalyzing ? <RotateCcw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-current" />}
+                {isAnalyzing ? <RotateCcw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />}
                 <span className="hidden min-[1440px]:inline">{isAnalyzing ? t('header.analyzing') : t('header.run')}</span>
               </button>
               <button
@@ -286,25 +284,25 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                   runUniverseScan();
                 }}
                 disabled={isScanningUniverse}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold ring-1 transition-colors ${
-                  isScanningUniverse
-                    ? 'bg-slate-800 text-slate-400 ring-slate-800 cursor-not-allowed'
-                    : 'bg-surface text-slate-200 ring-slate-800 hover:ring-slate-700 hover:bg-slate-900'
-                }`}
+                className="sf-btn sf-btn-secondary sf-btn-sm"
                 title={t('header.scanTitle')}
                 aria-label={t('header.scan')}
               >
-                <TrendingUp className={`w-3.5 h-3.5 text-cyan-400 ${isScanningUniverse ? 'animate-spin' : ''}`} />
+                {isScanningUniverse ? (
+                  <RotateCcw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <TrendingUp className="w-3.5 h-3.5 text-tide" aria-hidden="true" />
+                )}
                 <span className="hidden min-[1440px]:inline">{isScanningUniverse ? t('header.scanning') : t('header.scan')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setShowPipelineModal(true)}
-                className="w-8 h-8 rounded-md bg-surface ring-1 ring-slate-800 text-slate-400 hover:text-cyan-400 hover:ring-slate-700 flex items-center justify-center transition-colors"
+                className="sf-btn sf-btn-secondary sf-btn-sm w-8 px-0"
                 title={t('header.hudTitle')}
                 aria-label={t('header.hudTitle')}
               >
-                <Layers className="w-4 h-4" />
+                <Layers className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
             )}
@@ -315,34 +313,36 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
       {/* Confirmation modal for mainnet live (decision records: ADR-0002, ADR-0205) */}
       {showLiveConfirmModal && (
         <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-surface ring-1 ring-rose-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <div className="flex items-center space-x-3 mb-4 text-rose-400">
-              <ShieldAlert className="w-8 h-8 flex-shrink-0" />
-              <div>
-                <h3 className="font-extrabold text-lg text-slate-100">{t('header.live.title')}</h3>
-                <p className="text-xs text-rose-300">{t('header.live.subtitle')}</p>
+          <div role="dialog" aria-modal="true" aria-labelledby="sf-live-title" className="bg-surface-raised ring-1 ring-down-border rounded-2xl max-w-md w-full p-7 shadow-2xl">
+            <div className="flex items-start gap-3 mb-4">
+              <ShieldAlert className="w-6 h-6 mt-1 shrink-0 text-down" aria-hidden="true" />
+              <div className="min-w-0">
+                <h3 id="sf-live-title">{t('header.live.title')}</h3>
+                <p className="text-xs text-down">{t('header.live.subtitle')}</p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 mb-4 leading-relaxed">
+            <p className="text-xs text-ink-2 mb-4 leading-relaxed">
               {t('header.live.bodyBefore')}<strong>{t('header.live.bodyStrong')}</strong>{t('header.live.bodyAfter')}
             </p>
 
-            <div className="p-3 bg-rose-950/30 border border-rose-900/60 rounded-lg text-xs text-rose-200 mb-6 font-mono space-y-1">
+            <div className="sf-notice flex-col gap-1 mb-6" data-tone="down">
               <LiveRiskRules />
               <div>{t('header.live.rule3')}</div>
             </div>
 
-            <div className="flex items-center justify-end space-x-3">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setShowLiveConfirmModal(false)}
-                className="px-4 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800"
+                className="sf-btn sf-btn-quiet"
               >
                 {t('header.live.cancel')}
               </button>
               <button
+                type="button"
                 onClick={confirmLiveTrading}
-                className="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-500 shadow-md"
+                className="sf-btn sf-btn-danger"
               >
                 {t('header.live.confirm')}
               </button>
@@ -354,16 +354,16 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
       {/* Kill switch / resume modal (backend SafetyStateMachine) */}
       {showKillSwitchModal && (
         <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-surface ring-1 ring-rose-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <h3 className="font-extrabold text-lg text-slate-100 mb-1">
+          <div role="dialog" aria-modal="true" aria-labelledby="sf-kill-title" className="bg-surface-raised ring-1 ring-down-border rounded-2xl max-w-md w-full p-7 shadow-2xl">
+            <h3 id="sf-kill-title" className="mb-1">
               {safetyState === 'HALTED' ? t('header.kill.resumeTitle') : t('header.kill.engageTitle')}
             </h3>
-            <p className="text-xs text-slate-400 mb-3">
+            <p className="text-xs text-ink-3 mb-4">
               {safetyState === 'HALTED'
                 ? t('header.kill.resumeHint')
                 : t('header.kill.engageHint')}
             </p>
-            <label className="block text-xs text-slate-300 mb-1" htmlFor="kill-reason">
+            <label className="sf-label" htmlFor="kill-reason">
               {t('header.kill.reason')}
             </label>
             <textarea
@@ -371,21 +371,23 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               value={killReason}
               onChange={(e) => setKillReason(e.target.value)}
               rows={3}
-              className="w-full bg-slate-950 border border-slate-700 rounded-md p-2 text-xs text-slate-200 mb-3"
+              className="sf-field mb-3"
             />
             {killError && (
-              <p className="text-xs text-rose-400 mb-3 break-words" role="alert">
+              <p className="text-xs text-down mb-3 break-words" role="alert">
                 {killError}
               </p>
             )}
-            <div className="flex items-center justify-end space-x-3">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setShowKillSwitchModal(false)}
-                className="px-4 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800"
+                className="sf-btn sf-btn-quiet"
               >
                 {t('common.actions.cancel')}
               </button>
               <button
+                type="button"
                 disabled={killBusy || killReason.trim() === ''}
                 onClick={async () => {
                   setKillBusy(true);
@@ -407,7 +409,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     setKillBusy(false);
                   }
                 }}
-                className="px-4 py-2 rounded-lg text-xs font-bold bg-rose-600 text-white hover:bg-rose-500 disabled:opacity-40 disabled:cursor-not-allowed"
+                className={`sf-btn ${safetyState === 'HALTED' ? 'sf-btn-primary' : 'sf-btn-danger'}`}
               >
                 {safetyState === 'HALTED' ? t('header.kill.confirmResume') : t('header.kill.confirmKill')}
               </button>
@@ -419,18 +421,18 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
       {/* Confirmation Modal for Emergency Flatten */}
       {showFlattenConfirmModal && (
         <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-surface ring-1 ring-amber-800 rounded-2xl max-w-md w-full p-6 shadow-2xl">
-            <div className="flex items-center space-x-3 mb-4 text-amber-400">
-              <Flame className="w-8 h-8 flex-shrink-0" />
-              <div>
-                <h3 className="font-extrabold text-lg text-slate-100">{t('header.flatten.title')}</h3>
-                <p className="text-xs text-amber-300">
+          <div role="dialog" aria-modal="true" aria-labelledby="sf-flatten-title" className="bg-surface-raised ring-1 ring-warn-border rounded-2xl max-w-md w-full p-7 shadow-2xl">
+            <div className="flex items-start gap-3 mb-4">
+              <Flame className="w-6 h-6 mt-1 shrink-0 text-warn" aria-hidden="true" />
+              <div className="min-w-0">
+                <h3 id="sf-flatten-title">{t('header.flatten.title')}</h3>
+                <p className="text-xs text-warn">
                   {environment === 'mainnet' ? t('header.flatten.mainnetNote') : t('header.flatten.simNote')}
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-slate-300 mb-4 leading-relaxed">
+            <p className="text-xs text-ink-2 mb-6 leading-relaxed">
               {environment === 'mainnet' ? (
                 mainnetExternalOnly
               ) : (
@@ -440,20 +442,22 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               )}
             </p>
 
-            <div className="flex items-center justify-end space-x-3">
+            <div className="flex flex-wrap items-center justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setShowFlattenConfirmModal(false)}
-                className="px-4 py-2 rounded-lg text-xs font-bold text-slate-300 hover:bg-slate-800"
+                className="sf-btn sf-btn-quiet"
               >
                 {environment === 'mainnet' ? t('common.actions.close') : t('common.actions.cancel')}
               </button>
               {environment !== 'mainnet' && (
                 <button
+                  type="button"
                   onClick={() => {
                     triggerEmergencyFlatten();
                     setShowFlattenConfirmModal(false);
                   }}
-                  className="px-4 py-2 rounded-lg text-xs font-bold bg-amber-600 text-slate-950 hover:bg-amber-500 font-extrabold shadow-md"
+                  className="sf-btn sf-btn-danger"
                 >
                   {t('header.flatten.execute')}
                 </button>

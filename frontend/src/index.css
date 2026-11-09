@@ -1,3 +1,17 @@
+/* Hallmark · shape: app screen · genre: modern-minimal (inferred) · theme: brand (DESIGN.md, locked) · redesign: full
+ * paper: oklch(100% 0 0) · accent: oklch(46% 0.14 259) · display: Newsreader · body: Inter
+ * nav: kept (status line, workbench nav, sub-nav tabs) · signature: the readout rail, each screen's real figures on one ruled line with its one next action · states: loading, empty, error where a screen has the logic
+ * axes: light/roman-serif/cool · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, DESIGN.md locks one system for every screen, so screens differ in what leads; each leads with its own figure, not a stat-card row */
+/* Hallmark · finish-review: subagent · fix · 8 findings · 3 resolved (cockpit next action, screening rail, scanner table in a panel), 4 partial (evidence rail and folded data-use register; models disabled actions; 375 nav edge fade; scanner loading has no skeleton logic), 1 unresolved (workflow composition, locked by DESIGN.md 4.4 and 8) · gap: workflow */
+/* Hallmark · waive 47c · the fixed page grid drawn by PageGrid.tsx sits behind every view · DESIGN.md locks this grid as the SigForge canvas */
+/* Hallmark · answered F25 · wide ledgers (scanner, evidence, radar, experimental, models, screening, alerts) scroll sideways under 640px with the naming column pinned */
+/* Hallmark · waive 39b · literature paper rows are whole-row buttons as tall as the citation and tags they show · a paper row opens that paper's detail panel */
+/* Hallmark · dismissed F4 · DESIGN.md names three filled roles (ink primary, tide card action, danger) and each screen carries one ink primary */
+/* Hallmark · owner decision 2026-11-10 · the status line keeps DESIGN.md's uppercase JetBrains Mono at 0.04em (gate 67 stays open there, reported in the handoff) */
+/* Hallmark · answered F24 · DESIGN.md locks the SigForge card as a hairline edge plus one soft offset shadow */
+/* Hallmark · dismissed 29 · the header's 8px blur is the DESIGN.md header surface over the page grid, one band, not a glass card */
+
 @import "tailwindcss";
 
 /*
@@ -13,6 +27,9 @@
  *       600-500  solid fills             (bg-cyan-600 = primary button, light text)
  *       400-100  inks                    (text-slate-100 = heading ink, near black)
  *     text-slate-950 is the near-white ink used on dark solid fills (and the inset ground).
+ *
+ * Shared parts (one container recipe, the readout rail, tables, buttons, fields, tags) live in the
+ * components layer below; the React wrappers are components/ui/Panel.tsx, Readout.tsx and Tag.tsx.
  */
 
 @theme {
@@ -27,31 +44,47 @@
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.55;
 
-  /* Weights: calm, not shouty. Existing font-bold/extrabold/black classes render lighter. */
-  --font-weight-medium: 500;
-  --font-weight-semibold: 580;
-  --font-weight-bold: 600;
-  --font-weight-extrabold: 640;
-  --font-weight-black: 680;
-
   /* ---- Semantic colours ---- */
   --color-canvas: #ffffff;
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
   --color-inset: #f6f6f5;
+  --color-hover: #f7f7f6;
   --color-line: #e6e6e6;
   --color-line-strong: #d4d4d4;
+  /* field edges at rest: 3.5:1 on white, 3.2:1 on inset (owner decision 2026-11-10, Floor gate 40) */
+  --color-field-edge: #8a8a8a;
   --color-ink: #141414;
+  --color-ink-hover: #262626;
   --color-ink-2: #3a3a3a;
   --color-ink-3: #5c5c5c;
   --color-ink-4: #6b6b6b;
+  --color-ink-on-solid: #f6f6f5;
+  --color-mute-solid: #a3a3a3;
   --color-tide: #1b58aa;
+  --color-tide-hover: #17509a;
   --color-tide-soft: #edf4fd;
+  --color-tide-border: #c7dbf5;
+  --color-focus: #1b58aa;
   --color-up: #0d7a50;
+  --color-up-soft: #ebf8f1;
+  --color-up-border: #bfe5d1;
   --color-down: #c22c44;
+  --color-down-soft: #fdeff1;
+  --color-down-border: #f6c6ce;
+  --color-danger-solid: #bd2b43;
+  --color-danger-hover: #a8233c;
   --color-warn: #9a5c0a;
+  --color-warn-soft: #fdf6e7;
+  --color-warn-border: #f3dcaa;
   --color-sim: #4e41bb;
+  --color-sim-soft: #f2f0fd;
+  --color-sim-border: #d3cef8;
   --color-scrim: rgb(20 20 20 / 0.36);
+  /* the header's translucent work surface and the overview panel light (DESIGN.md "Header", "Panel Ambient Light") */
+  --color-horizon: rgb(255 255 255 / 0.86);
+  --color-ambient: rgb(255 255 255 / 0.85);
+  --color-ambient-clear: rgb(255 255 255 / 0);
   /* the page grid (DESIGN.md "Background Grid") */
   --color-grid-line: rgb(0 0 0 / 0.09);
   --color-grid-cross: rgb(0 0 0 / 0.4);
@@ -195,7 +228,7 @@
   /* ---- Motion: slow, ease-out, breathing instead of blinking ---- */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
-  --default-transition-duration: 240ms;
+  --default-transition-duration: 220ms;
   --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   --animate-pulse: sf-breathe 4s ease-in-out infinite;
   --animate-ping: sf-breathe 4s ease-in-out infinite;
@@ -221,10 +254,29 @@
   :root {
     /* Page gutter shared by the header, main, footer and the background grid (DESIGN.md "Layout"). */
     --page-gutter: clamp(16px, 3.9vw, 56px);
+    /* Spacing scale (4px base) for the rules below; Tailwind's p-2 / p-4 / p-6 are the same steps. */
+    --space-3xs: 2px;
+    --space-2xs: 4px;
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 40px;
+    --space-2xl: 64px;
+    /* Motion is state, never decoration: micro for press and colour, short for hover and menus. */
+    --dur-micro: 120ms;
+    --dur-short: 220ms;
+    --dur-long: 420ms;
+    /* Stacking */
+    --z-sticky-nav: 300;
+    --z-modal: 400;
   }
   html {
     color-scheme: light;
     background: var(--color-canvas);
+  }
+  html, body {
+    overflow-x: clip;
   }
   body {
     font-family: var(--font-sans);
@@ -238,8 +290,11 @@
   pre, code, kbd {
     font-family: var(--font-code);
   }
+  p {
+    text-wrap: pretty;
+  }
   ::selection {
-    background: #c7dbf5;
+    background: var(--color-tide-border);
     color: var(--color-ink);
   }
   input, textarea, select {
@@ -253,10 +308,10 @@
     background: var(--color-surface-raised);
     color: var(--color-ink);
   }
+  /* Focus is instant and always drawn (Floor 15, 26a). */
   :focus-visible {
-    outline: 2px solid var(--color-tide);
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
-    border-radius: 6px;
   }
   a {
     text-underline-offset: 3px;
@@ -264,18 +319,23 @@
   button:not(:disabled), [role="button"]:not([aria-disabled="true"]), select {
     cursor: pointer;
   }
+  [hidden] {
+    display: none !important;
+  }
 }
 
 /* ---- Global type and surfaces (DESIGN.md "Typography", "Elevation & Depth") ----
-   Unlayered on purpose: these win over the utility classes the views already carry, so every
-   view takes the lab look from one place instead of a class edit in each component. */
-
-/* Newsreader reads: page and card titles. Inter keeps everything that is scanned (h4 and below). */
+   Unlayered on purpose: these win over the utility classes the views carry, so every view takes the
+   same heads from one place: h2 is a screen title, h3 a panel title (Newsreader); h4 and below are Inter. */
 h1, h2, h3 {
   font-family: var(--font-display);
-  font-weight: 520;
+  font-weight: 500;
+  font-synthesis: none;
   letter-spacing: -0.012em;
   color: var(--color-ink);
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
 }
 h2 {
   font-size: 1.5rem;
@@ -285,20 +345,27 @@ h3 {
   font-size: 1.25rem;
   line-height: 1.4;
 }
-/* JetBrains Mono identifies: table headers read as small technical labels. */
+/* Table heads are Inter, a step smaller, sentence case (DESIGN.md "Inter: 表格"). */
 th {
-  font-family: var(--font-code);
-  font-size: 11px;
-  font-weight: 450;
-  letter-spacing: 0.02em;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* Every field's resting edge reads at 3:1 (Floor 40); focus draws the tide ring instead. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea):not(.sf-chrome-select) {
+  border-color: var(--color-field-edge);
 }
 
 /* Cards: flat white with a hairline and a soft shadow; the page grid shows between them. */
 @media (hover: hover) {
-  .bg-surface.rounded-xl.border {
-    transition: border-color 240ms var(--ease-calm);
+  .bg-surface.rounded-xl.border,
+  .sf-panel {
+    transition: border-color var(--dur-short) var(--ease-calm);
   }
-  .bg-surface.rounded-xl.border:hover {
+  .bg-surface.rounded-xl.border:hover,
+  .sf-panel:hover {
     border-color: var(--color-line-strong);
   }
 }
@@ -313,7 +380,7 @@ th {
 
 /* Header: a white translucent work surface over the grid (DESIGN.md "Header"). */
 .sf-horizon {
-  background: rgb(255 255 255 / 0.86);
+  background: var(--color-horizon);
   backdrop-filter: blur(8px);
 }
 
@@ -321,6 +388,7 @@ th {
    (gaki-portfolio.vercel.app): uppercase JetBrains Mono, values in brackets, no fills or pills.
    Every item keeps 8px of padding so its box edge, not its text, sits on a page-grid line;
    interactive items draw a 2px dotted box in their own colour on hover and keyboard focus.
+   Hover eases in; keyboard focus draws at once (Floor 15).
    In the components layer so Tailwind utilities (hidden, text-down, ...) still win. */
 @layer components {
   .sf-status-line {
@@ -335,7 +403,7 @@ th {
     position: relative;
     display: inline-flex;
     align-items: baseline;
-    padding: 8px;
+    padding: var(--space-xs);
     white-space: nowrap;
     /* Preflight resets buttons to text-transform: none; the status line is uppercase throughout. */
     text-transform: inherit;
@@ -346,12 +414,18 @@ th {
     inset: 0;
     border: 2px dotted transparent;
     pointer-events: none;
-    transition: border-color 120ms ease-out;
+    /* No implicit "all" transition (the reduced-motion block shortens every transition, it cannot remove one). */
+    transition-property: none;
   }
-  .sf-chrome-link:not(:disabled):hover::before,
+  /* Only the hover eases; the keyboard ring appears and leaves at once. */
+  .sf-chrome-link:not(:disabled):hover::before {
+    border-color: currentColor;
+    transition: border-color var(--dur-micro) var(--ease-out);
+  }
   .sf-chrome-link:focus-visible::before,
   .sf-chrome-link:has(:focus-visible)::before {
     border-color: currentColor;
+    transition: none;
   }
   .sf-chrome-link:focus-visible,
   .sf-chrome-link :focus-visible {
@@ -369,6 +443,470 @@ th {
     text-transform: inherit;
     color: inherit;
     cursor: pointer;
+    /* The one field in the status line: a 1px field-edge underline marks it as a choice (Floor 40). */
+    box-shadow: 0 1px 0 0 var(--color-field-edge);
+  }
+
+  /* A tab or nav strip that scrolls sideways on a narrow screen shows that more lies past its edge. */
+  @media (max-width: 64rem) {
+    .sf-scroll-fade {
+      mask-image: linear-gradient(to right, var(--color-ink) calc(100% - 32px), transparent);
+    }
+  }
+
+  /* ---- Screen head: the title, one line of what the screen is, the screen's actions ---- */
+  .sf-screen-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-sm) var(--space-lg);
+  }
+  .sf-screen-lede {
+    margin-top: var(--space-2xs);
+    max-width: 72ch;
+    font-size: 13px;
+    line-height: 1.55;
+    color: var(--color-ink-3);
+  }
+
+  /* ---- Panel: the one container recipe (DESIGN.md "Cards") ---- */
+  .sf-panel {
+    min-width: 0;
+    padding: var(--space-lg);
+    background: var(--color-surface);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-sm);
+  }
+  .sf-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-xs) var(--space-md);
+    margin-bottom: var(--space-md);
+  }
+  .sf-panel-meta {
+    margin-top: var(--space-3xs);
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--color-ink-4);
+  }
+  .sf-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  /* A sub-head inside a panel: Inter, never a second serif title. */
+  .sf-subhead {
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--color-ink);
+  }
+  /* A borderless inset well inside a panel (the surface ladder's step under a card). */
+  .sf-well {
+    padding: var(--space-md);
+    background: var(--color-inset);
+    border-radius: var(--radius-lg);
+  }
+  /* Siblings ruled by hairlines instead of boxed. */
+  .sf-rows > * + * {
+    border-top: 1px solid var(--color-line);
+  }
+
+  /* ---- The readout rail: a screen's real figures on one ruled line, the lead one first and largest ---- */
+  .sf-readout-bar {
+    container: readout / inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-md) var(--space-lg);
+  }
+  .sf-readout {
+    flex: 1 1 30rem;
+    min-width: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-md) 0;
+  }
+  .sf-readout-item {
+    min-width: 0;
+    padding-left: var(--space-md);
+    border-left: 1px solid var(--color-line);
+  }
+  .sf-readout-item:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  @container readout (min-width: 46rem) {
+    .sf-readout {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
+    .sf-readout-item,
+    .sf-readout-item:nth-child(odd) {
+      padding-left: var(--space-lg);
+      border-left: 1px solid var(--color-line);
+    }
+    .sf-readout-item:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
+  .sf-readout-label {
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--color-ink-4);
+  }
+  .sf-readout-value {
+    margin: var(--space-2xs) 0 0;
+    font-size: 1.25rem;
+    line-height: 1.25;
+    font-weight: 600;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .sf-readout-item[data-lead] .sf-readout-value {
+    font-size: 1.75rem;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  .sf-readout-note {
+    margin: var(--space-2xs) 0 0;
+    font-size: 12px;
+    line-height: 1.45;
+    color: var(--color-ink-4);
+  }
+  .sf-readout-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
+  /* ---- Key-value list (features and metadata are a <dl>) ---- */
+  .sf-kv {
+    margin: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-xs) var(--space-md);
+    align-items: baseline;
+  }
+  .sf-kv dt {
+    color: var(--color-ink-3);
+  }
+  .sf-kv dd {
+    margin: 0;
+    text-align: right;
+    font-weight: 500;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- Tables: horizontal rules only, no outer box, full width ---- */
+  .sf-table-scroll {
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .sf-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sf-table th {
+    padding: var(--space-xs) var(--space-sm);
+    text-align: left;
+    white-space: nowrap;
+    color: var(--color-ink-4);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .sf-table td {
+    padding: var(--space-xs) var(--space-sm);
+    color: var(--color-ink-2);
+    border-bottom: 1px solid var(--color-line);
+    vertical-align: baseline;
+  }
+  .sf-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .sf-table th:first-child,
+  .sf-table td:first-child {
+    padding-left: 0;
+  }
+  .sf-table th:last-child,
+  .sf-table td:last-child {
+    padding-right: 0;
+  }
+  .sf-table .num {
+    text-align: right;
+  }
+  .sf-table tbody tr[data-current] td {
+    background: var(--color-tide-soft);
+  }
+  /* On a phone a wide ledger scrolls sideways; the column that names the row stays in view. */
+  @media (max-width: 40rem) {
+    .sf-table-scroll .sf-table th:first-child,
+    .sf-table-scroll .sf-table td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      padding-right: var(--space-sm);
+      background: var(--color-surface);
+    }
+    .sf-table-scroll .sf-table tbody tr[data-current] td:first-child {
+      background: var(--color-tide-soft);
+    }
+  }
+
+  /* ---- Buttons: one ink primary a screen; secondaries outlined (DESIGN.md "Buttons") ----
+     36px tall, a 44px hit target; colour and a 1px press, nothing else moves. */
+  .sf-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    min-height: 36px;
+    padding: 0 var(--space-md);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1;
+    font-weight: 500;
+    white-space: nowrap;
+    text-decoration: none;
+    transition:
+      background-color var(--dur-short) var(--ease-out),
+      border-color var(--dur-short) var(--ease-out),
+      color var(--dur-short) var(--ease-out),
+      transform var(--dur-micro) var(--ease-out);
+  }
+  .sf-btn::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-2xs) * -1) 0;
+  }
+  .sf-btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .sf-btn:disabled,
+  .sf-btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .sf-btn-sm {
+    min-height: 32px;
+    padding: 0 var(--space-sm);
+    font-size: 12px;
+  }
+  .sf-btn-sm::after {
+    inset: calc(var(--space-2xs) * -1.5) 0;
+  }
+  .sf-btn-primary {
+    background: var(--color-ink);
+    color: var(--color-ink-on-solid);
+  }
+  .sf-btn-primary:hover:not(:disabled) {
+    background: var(--color-ink-hover);
+  }
+  .sf-btn-secondary {
+    background: var(--color-surface);
+    border-color: var(--color-line-strong);
+    color: var(--color-ink-2);
+  }
+  .sf-btn-secondary:hover:not(:disabled) {
+    background: var(--color-hover);
+    color: var(--color-ink);
+  }
+  .sf-btn-action {
+    background: var(--color-tide);
+    color: var(--color-ink-on-solid);
+  }
+  .sf-btn-action:hover:not(:disabled) {
+    background: var(--color-tide-hover);
+  }
+  .sf-btn-danger {
+    background: var(--color-danger-solid);
+    color: var(--color-ink-on-solid);
+  }
+  .sf-btn-danger:hover:not(:disabled) {
+    background: var(--color-danger-hover);
+  }
+  /* A filled action that cannot run yet reads as unavailable, never as a faded primary. */
+  .sf-btn-action:disabled,
+  .sf-btn-danger:disabled,
+  .sf-btn-primary:disabled {
+    background: var(--color-inset);
+    border-color: var(--color-line);
+    color: var(--color-ink-4);
+    opacity: 1;
+    cursor: not-allowed;
+  }
+  .sf-btn-quiet {
+    background: transparent;
+    color: var(--color-ink-3);
+  }
+  .sf-btn-quiet:hover:not(:disabled) {
+    background: var(--color-hover);
+    color: var(--color-ink);
+  }
+  /* A segmented choice (timeframes, filters): the selected one carries the tide. */
+  .sf-seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-3xs);
+    padding: var(--space-3xs);
+    background: var(--color-inset);
+    border-radius: var(--radius-md);
+  }
+  .sf-seg > button {
+    min-height: 32px;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-sm);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--color-ink-3);
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+  .sf-seg > button:hover:not(:disabled) {
+    color: var(--color-ink);
+  }
+  .sf-seg > button[aria-pressed="true"],
+  .sf-seg > button[aria-selected="true"],
+  .sf-seg > button[data-active] {
+    background: var(--color-surface);
+    color: var(--color-tide);
+    box-shadow: var(--shadow-xs);
+  }
+  .sf-seg > button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* ---- Fields (DESIGN.md "Inputs", edge per Floor 40) ---- */
+  .sf-label {
+    display: block;
+    margin-bottom: var(--space-2xs);
+    font-size: 12px;
+    line-height: 1.4;
+    color: var(--color-ink-3);
+  }
+  .sf-field {
+    width: 100%;
+    min-height: 36px;
+    padding: 0 var(--space-sm);
+    background: var(--color-inset);
+    border: 1px solid var(--color-field-edge);
+    border-radius: var(--radius-md);
+    font-size: 13px;
+    color: var(--color-ink);
+  }
+  textarea.sf-field {
+    min-height: 72px;
+    padding-block: var(--space-xs);
+    line-height: 1.5;
+  }
+  .sf-field:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -1px;
+  }
+  .sf-field:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .sf-field[aria-invalid="true"] {
+    border-color: var(--color-down);
+  }
+
+  /* ---- Tags: state in words on a soft ground (DESIGN.md "Chips"); colour never carries it alone ---- */
+  .sf-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding: 0 var(--space-xs);
+    min-height: 20px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    background: var(--color-inset);
+    color: var(--color-ink-3);
+    max-width: 100%;
+    font-size: 12px;
+    line-height: 18px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .sf-tag[data-tone="up"] {
+    background: var(--color-up-soft);
+    border-color: var(--color-up-border);
+    color: var(--color-up);
+  }
+  .sf-tag[data-tone="down"] {
+    background: var(--color-down-soft);
+    border-color: var(--color-down-border);
+    color: var(--color-down);
+  }
+  .sf-tag[data-tone="warn"] {
+    background: var(--color-warn-soft);
+    border-color: var(--color-warn-border);
+    color: var(--color-warn);
+  }
+  .sf-tag[data-tone="sim"] {
+    background: var(--color-sim-soft);
+    border-color: var(--color-sim-border);
+    color: var(--color-sim);
+  }
+  .sf-tag[data-tone="tide"] {
+    background: var(--color-tide-soft);
+    border-color: var(--color-tide-border);
+    color: var(--color-tide);
+  }
+
+  /* ---- Notices: a soft ground, no box edge (they sit inside panels) ---- */
+  .sf-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: var(--radius-lg);
+    background: var(--color-inset);
+    color: var(--color-ink-2);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .sf-notice[data-tone="warn"] {
+    background: var(--color-warn-soft);
+    color: var(--color-warn);
+  }
+  .sf-notice[data-tone="down"] {
+    background: var(--color-down-soft);
+    color: var(--color-down);
+  }
+  .sf-notice[data-tone="sim"] {
+    background: var(--color-sim-soft);
+    color: var(--color-sim);
+  }
+  .sf-notice[data-tone="up"] {
+    background: var(--color-up-soft);
+    color: var(--color-up);
+  }
+
+  /* ---- Empty state: what is empty, in one line ---- */
+  .sf-empty {
+    padding: var(--space-lg) 0;
+    text-align: center;
+    font-size: 13px;
+    color: var(--color-ink-3);
   }
 }
 
@@ -381,7 +919,7 @@ th {
 .sf-ov-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  gap: var(--space-lg);
 }
 @container ov-bento (min-width: 1164px) {
   .sf-ov-grid {
@@ -397,18 +935,19 @@ th {
 .sf-ov-card-in {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
+  gap: var(--space-lg);
 }
 @container ov-card (min-width: 760px) {
   .sf-ov-card-in {
     grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
-    gap: 28px;
+    gap: var(--space-lg);
     align-items: center;
   }
   .sf-ov-card[data-mirror] .sf-ov-panel {
     order: 2;
   }
 }
+/* The illustration panel is a borderless inset well inside its card (one containment layer). */
 .sf-ov-panel {
   container: ov-panel / inline-size;
   position: relative;
@@ -416,8 +955,7 @@ th {
   overflow: hidden;
   aspect-ratio: 13 / 8;
   background: var(--color-inset);
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 /* Panel ambient light (DESIGN.md "Panel Ambient Light"): a faint white light roaming on a
    Lissajous path, x = 6% sin(2πt/31s), y = 5% sin(2πt/23s). Two registered properties animate
@@ -437,7 +975,7 @@ th {
   position: absolute;
   inset: -30%;
   z-index: -1;
-  background: radial-gradient(38% 42% at 34% 30%, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0) 100%);
+  background: radial-gradient(38% 42% at 34% 30%, var(--color-ambient), var(--color-ambient-clear) 100%);
   transform: translate3d(var(--ov-x), var(--ov-y), 0);
   animation:
     sf-ov-roam-x 15.5s ease-in-out infinite alternate,
@@ -469,17 +1007,17 @@ th {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: clamp(6px, calc(var(--c) * 14), 20px);
-  padding: clamp(12px, calc(var(--c) * 30), 40px);
+  gap: clamp(var(--space-xs), calc(var(--c) * 14), var(--space-lg));
+  padding: clamp(var(--space-sm), calc(var(--c) * 30), var(--space-xl));
 }
 /* Rows inside a flow illustration breathe with the panel. */
 .sf-ov-row {
-  padding-block: clamp(6px, calc(var(--c) * 10), 14px);
+  padding-block: clamp(var(--space-2xs), calc(var(--c) * 10), var(--space-sm));
 }
 .sf-ov-stack {
   display: flex;
   flex-direction: column;
-  gap: clamp(6px, calc(var(--c) * 10), 14px);
+  gap: clamp(var(--space-xs), calc(var(--c) * 10), var(--space-md));
 }
 /* Text inside illustrations scales with the panel but never below the 11px floor. */
 .sf-ov-xs {
@@ -527,7 +1065,7 @@ th {
 /* Scrollbars: thin, neutral grey */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #d4d4d4 transparent;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 ::-webkit-scrollbar {
   width: 8px;
@@ -537,13 +1075,13 @@ th {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d9d9d9;
-  border-radius: 8px;
+  background: var(--color-line-strong);
+  border-radius: var(--radius-md);
   border: 2px solid transparent;
   background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #b5b5b5;
+  background: var(--color-mute-solid);
   background-clip: content-box;
 }
 

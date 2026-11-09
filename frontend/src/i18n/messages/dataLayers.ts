@@ -3,13 +3,13 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: '市场数据总览',
-    subtitle: '行情 · 指标/因子 · 新闻/事件 · 资金流 · 大额资金行为 — {symbol}',
+    subtitle: '{symbol}：行情、指标/因子、新闻/事件、资金流、大额资金行为',
     refresh: '刷新',
     backendUnreachable: '后端 API 不可达（`sf serve` 是否在 8000 端口运行？）',
     unavailable: '快照不可用',
     unavailableDetail: '快照不可用：{detail}',
     ohlcv: '原始行情（OHLCV）',
-    barsLine: 'K 线数：{n} · 最新收盘：',
+    barsLine: 'K 线数：{n}，最新收盘：',
     col: {
       time: '时间',
       close: '收盘',
@@ -37,13 +37,13 @@ export default defineMessages(
   },
   {
     title: 'Market Data Overview',
-    subtitle: 'Market data · indicators/factors · news/events · fund flow · large-order activity — {symbol}',
+    subtitle: '{symbol}: market data, indicators/factors, news/events, fund flow, large-order activity',
     refresh: 'Refresh',
     backendUnreachable: 'backend API not reachable (is `sf serve` running on port 8000?)',
     unavailable: 'Snapshot unavailable',
     unavailableDetail: 'Snapshot unavailable: {detail}',
     ohlcv: 'Raw Market Data (OHLCV)',
-    barsLine: 'bars: {n} · last close: ',
+    barsLine: 'bars: {n}, last close: ',
     col: {
       time: 'Time',
       close: 'Close',

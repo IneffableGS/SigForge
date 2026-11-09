@@ -1,11 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, Compass, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useI18n } from '../i18n';
 import { formatAge } from '../utils/sourceHealth';
-import { sortByDistance, stateClass, stateLabel, type RegimeBoard, type RegimeTimeframe } from '../utils/regimeBoard';
+import { sortByDistance, stateLabel, type RegimeBoard, type RegimeRow, type RegimeTimeframe } from '../utils/regimeBoard';
+import { Panel } from './ui/Panel';
+import { Tag, type TagTone } from './ui/Tag';
 
 const TIMEFRAMES: RegimeTimeframe[] = ['1h', '4h', '1d'];
+
+const stateTone = (row: RegimeRow): TagTone => {
+  if (row.state === 'trending') return row.direction === 'down' ? 'down' : row.direction === 'up' ? 'up' : 'neutral';
+  if (row.state === 'high_volatility') return 'warn';
+  return 'neutral';
+};
 
 export const RegimeBoardPanel: React.FC = () => {
   const { t } = useI18n();
@@ -42,44 +50,47 @@ export const RegimeBoardPanel: React.FC = () => {
   const rows = board?.rows ? sortByDistance(board.rows) : [];
 
   return (
-    <div className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5 mb-6">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center space-x-2">
-          <Compass className="w-4 h-4 text-cyan-400" />
-          <h3 className="text-sm font-semibold text-slate-200">{t('regime.title')}</h3>
-          <span className="text-[11px] text-slate-500">
-            {t('regime.subtitle')}
-            {board?.newest_bar_ts ? t('regime.newestBar', { age: formatAge(board.newest_bar_ts) }) : ''}
-            {board?.stale ? t('regime.stale') : ''}
-          </span>
-        </div>
-        <div className="flex items-center space-x-1">
-          {TIMEFRAMES.map(tf => (
-            <button
-              key={tf}
-              onClick={() => setTimeframe(tf)}
-              className={`text-xs px-2 py-1 rounded-lg ${tf === timeframe ? 'bg-cyan-900 text-cyan-200' : 'bg-slate-800 text-slate-400 hover:bg-slate-700'}`}
-            >
-              {tf}
-            </button>
-          ))}
+    <Panel
+      title={t('regime.title')}
+      meta={
+        <>
+          {t('regime.subtitle')}
+          {board?.newest_bar_ts ? t('regime.newestBar', { age: formatAge(board.newest_bar_ts) }) : ''}
+          {board?.stale ? t('regime.stale') : ''}
+        </>
+      }
+      className="mb-6"
+      actions={
+        <>
+          <div className="sf-seg">
+            {TIMEFRAMES.map(tf => (
+              <button
+                key={tf}
+                onClick={() => setTimeframe(tf)}
+                aria-pressed={tf === timeframe}
+              >
+                {tf}
+              </button>
+            ))}
+          </div>
           <button
             onClick={() => load(timeframe)}
             disabled={loading}
             title={t('regime.refresh')}
             aria-label={t('regime.refresh')}
-            className="text-xs px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50"
+            className="sf-btn sf-btn-secondary sf-btn-sm"
           >
-            <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
           </button>
-        </div>
-      </div>
+        </>
+      }
+    >
       {(error || (board && !board.available)) && (
-        <div className="py-3 text-xs flex items-start gap-2.5">
-          <AlertTriangle className={`w-4 h-4 mt-px shrink-0 ${error ? 'text-rose-400' : 'text-amber-400'}`} />
-          <div className="space-y-1 min-w-0">
-            <div className={`font-semibold ${error ? 'text-rose-400' : 'text-amber-300'}`}>{t('regime.unavailable')}</div>
-            <div className="max-w-[72ch] text-slate-500">
+        <div className="sf-notice" data-tone={error ? 'down' : 'warn'} role="status">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <div className="font-medium">{t('regime.unavailable')}</div>
+            <div className="max-w-[72ch] text-ink-3">
               <span>{t('regime.reasonLabel')}</span>
               <span className="font-code text-[11px] [overflow-wrap:anywhere]">{error ?? board?.reason ?? '--'}</span>
             </div>
@@ -87,33 +98,33 @@ export const RegimeBoardPanel: React.FC = () => {
         </div>
       )}
       {board?.available && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+        <div className="sf-table-scroll">
+          <table className="sf-table">
             <thead>
-              <tr className="text-slate-500 text-left">
-                <th className="pb-1">{t('regime.col.symbol')}</th>
+              <tr>
+                <th>{t('regime.col.symbol')}</th>
                 <th>{t('regime.col.state')}</th>
-                <th>{t('regime.col.confidence')}</th>
-                <th>{t('regime.col.trendGap')}</th>
-                <th>{t('regime.col.range')}</th>
+                <th className="num">{t('regime.col.confidence')}</th>
+                <th className="num">{t('regime.col.trendGap')}</th>
+                <th className="num">{t('regime.col.range')}</th>
                 <th>{t('regime.col.invalidation')}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map(r => (
-                <tr key={r.symbol} className="border-t border-slate-800/60">
-                  <td className="py-1 text-slate-300">{r.symbol}</td>
-                  <td><span className={`text-[11px] px-1.5 py-0.5 rounded-md ${stateClass(r)}`}>{stateLabel(r)}</span></td>
-                  <td className="font-mono text-slate-400">{r.confidence === undefined ? '--' : `${Math.round(r.confidence * 100)}%`}</td>
-                  <td className="font-mono text-slate-400">{r.indicators?.trend_gap == null ? '--' : `${(r.indicators.trend_gap * 100).toFixed(2)}%`}</td>
-                  <td className="font-mono text-slate-400">{r.indicators?.volatility == null ? '--' : `${(r.indicators.volatility * 100).toFixed(2)}%`}</td>
-                  <td className="text-slate-500 truncate max-w-[22rem]">{r.invalidation?.condition ?? r.reason ?? ''}</td>
+                <tr key={r.symbol}>
+                  <td className="text-ink">{r.symbol}</td>
+                  <td><Tag tone={stateTone(r)}>{stateLabel(r)}</Tag></td>
+                  <td className="num">{r.confidence === undefined ? '--' : `${Math.round(r.confidence * 100)}%`}</td>
+                  <td className="num">{r.indicators?.trend_gap == null ? '--' : `${(r.indicators.trend_gap * 100).toFixed(2)}%`}</td>
+                  <td className="num">{r.indicators?.volatility == null ? '--' : `${(r.indicators.volatility * 100).toFixed(2)}%`}</td>
+                  <td className="text-ink-3 max-w-[22rem] break-words">{r.invalidation?.condition ?? r.reason ?? ''}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
-    </div>
+    </Panel>
   );
 };

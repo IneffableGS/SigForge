@@ -11,7 +11,7 @@ export default defineMessages(
     scan: '扫描标的池',
     kpi: {
       top: '最高预期毛收益',
-      topDetail: '{symbol} • 预估：{profit}',
+      topDetail: '{symbol}，预估：{profit}',
       noData: '暂无扫描数据',
       avg: '平均预期毛收益',
       avgDetail: '{n}/{total} 行有预期毛收益（扣费前）',
@@ -86,7 +86,7 @@ export default defineMessages(
     scan: 'Scan Universe',
     kpi: {
       top: 'Top Expected Gross Edge',
-      topDetail: '{symbol} • Est: {profit}',
+      topDetail: '{symbol}, est: {profit}',
       noData: 'No scan data',
       avg: 'Average Expected Gross Edge',
       avgDetail: '{n}/{total} rows with a gross edge (before fees)',

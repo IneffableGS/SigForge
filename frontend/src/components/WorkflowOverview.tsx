@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Activity, ArrowRight, ChevronDown, Database, Layers, ScanSearch, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Activity, ChevronDown, Database, Layers, ScanSearch, ShieldCheck, type LucideIcon } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
 import { SimBadge } from './ui/SimBadge';
@@ -61,7 +61,7 @@ const DataPanel: React.FC = () => {
         {DATA_LOOP.map((n) => (
           <div
             key={n.key}
-            className="absolute -translate-x-1/2 -translate-y-1/2 rounded-lg bg-slate-900 ring-1 ring-slate-800 shadow-sm px-2.5 py-1.5 text-center"
+            className="absolute -translate-x-1/2 -translate-y-1/2 rounded-lg bg-surface ring-1 ring-line shadow-sm px-2.5 py-1.5 text-center"
             style={{ left: pctX(n.x), top: pctY(n.y) }}
           >
             <div className="sf-ov-sm font-semibold text-ink whitespace-nowrap">{t(`overview.data.panel.${n.key}` as MessageKey)}</div>
@@ -77,27 +77,26 @@ const ResearchPanel: React.FC = () => {
   const { t } = useI18n();
   const rows = ['sample', 'net', 'oos'] as const;
   const states = [
-    { code: 'PASS', cls: 'bg-emerald-950 text-emerald-400 ring-emerald-800' },
-    { code: 'INSUFFICIENT', cls: 'bg-amber-950 text-amber-400 ring-amber-800' },
-    { code: 'NOT_RUN', cls: 'bg-slate-900 text-slate-400 ring-slate-800' },
+    { code: 'PASS', cls: 'bg-up-soft text-up ring-up-border' },
+    { code: 'INSUFFICIENT', cls: 'bg-warn-soft text-warn ring-warn-border' },
+    { code: 'NOT_RUN', cls: 'bg-inset text-ink-3 ring-line' },
   ];
   return (
     <div className="sf-ov-panel" role="img" aria-label={t('overview.research.panel.label')}>
       <div className="sf-ov-flow" aria-hidden="true">
-        <div className="flex items-center gap-3 rounded-md bg-slate-900 ring-1 ring-slate-700 px-3 py-2 min-w-0">
+        <div className="flex items-center gap-3 rounded-md bg-surface ring-1 ring-line-strong px-3 py-2 min-w-0">
           <span className="sf-ov-xs text-ink-4 shrink-0">{t('overview.research.panel.hypothesis')}</span>
           <span className="sf-ov-sm font-code text-ink flex-1 min-w-0 truncate">H-LOWVOL-1W</span>
           <ChevronDown className="w-3.5 h-3.5 text-ink-4 shrink-0" strokeWidth={1.8} />
         </div>
-        <div className="flex items-center justify-between gap-2 rounded-md bg-slate-100 px-3 py-2 text-slate-950 sf-ov-sm font-code font-medium">
+        <div className="flex items-center justify-between gap-2 rounded-md bg-ink px-3 py-2 text-surface sf-ov-sm font-medium">
           <span className="truncate">{t('overview.research.panel.run')}</span>
-          <ArrowRight className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} />
         </div>
-        <div className="rounded-md bg-slate-900/60 ring-1 ring-slate-800 divide-y divide-slate-800">
+        <div className="rounded-md bg-surface ring-1 ring-line divide-y divide-line">
           {rows.map((r) => (
             <div key={r} className="sf-ov-row flex items-center justify-between gap-3 px-3 sf-ov-xs">
               <span className="text-ink-3 truncate">{t(`overview.research.panel.${r}`)}</span>
-              <span className="text-ink-4 font-code shrink-0">--</span>
+              <span className="text-ink-4 shrink-0">--</span>
             </div>
           ))}
         </div>
@@ -145,8 +144,8 @@ const PortfolioPanel: React.FC = () => {
             className="absolute -translate-x-1/2 -translate-y-full pb-1.5 text-center"
             style={{ left: pctX(s.x), top: pctY(s.y) }}
           >
-            <div className={`sf-ov-sm font-semibold whitespace-nowrap ${s.mainnet ? 'text-rose-400' : 'text-ink'}`}>{s.place}</div>
-            <div className="flex items-center justify-center gap-1.5 sf-ov-xs font-code text-ink-4 whitespace-nowrap">
+            <div className={`sf-ov-sm font-semibold whitespace-nowrap ${s.mainnet ? 'text-down' : 'text-ink'}`}>{s.place}</div>
+            <div className="flex items-center justify-center gap-1.5 sf-ov-xs text-ink-4 whitespace-nowrap">
               <span>{t('overview.portfolio.panel.tier', { n: s.tier })}</span>
               {!s.mainnet && <SimBadge />}
             </div>
@@ -160,26 +159,25 @@ const PortfolioPanel: React.FC = () => {
 const ExecutionPanel: React.FC = () => {
   const { t } = useI18n();
   const runs = [
-    { env: t('overview.execution.panel.envDemo'), envCls: 'bg-amber-950 text-amber-400 ring-amber-800', what: t('overview.execution.panel.rebalance'), when: t('overview.execution.panel.weekly') },
-    { env: t('overview.execution.panel.envMainnet'), envCls: 'bg-rose-950 text-rose-400 ring-rose-800', what: t('overview.execution.panel.rebalance'), when: t('overview.execution.panel.weekly') },
+    { env: t('overview.execution.panel.envDemo'), envCls: 'bg-warn-soft text-warn ring-warn-border', what: t('overview.execution.panel.rebalance'), when: t('overview.execution.panel.weekly') },
+    { env: t('overview.execution.panel.envMainnet'), envCls: 'bg-down-soft text-down ring-down-border', what: t('overview.execution.panel.rebalance'), when: t('overview.execution.panel.weekly') },
     { env: null, envCls: '', what: t('overview.execution.panel.monitor'), when: null },
   ];
   return (
     <div className="sf-ov-panel" role="img" aria-label={t('overview.execution.panel.label')}>
       <div className="sf-ov-flow" aria-hidden="true">
         <div className="relative">
-          <span className="sf-ov-grow absolute left-[14px] top-3 bottom-3 w-px bg-slate-700" />
+          <span className="sf-ov-grow absolute left-[14px] top-3 bottom-3 w-px bg-line-strong" />
           <ul className="relative sf-ov-stack">
             {runs.map((r, i) => (
-              <li key={i} className="sf-ov-row flex items-center gap-2.5 rounded-md bg-slate-900 ring-1 ring-slate-800 pl-2.5 pr-3 min-w-0">
-                <span className="w-2 h-2 shrink-0 rounded-full bg-slate-600 ring-2 ring-slate-900" />
+              <li key={i} className="sf-ov-row flex items-center gap-2.5 rounded-md bg-surface ring-1 ring-line pl-2.5 pr-3 min-w-0">
                 {r.env ? (
                   <span className={`${chip} sf-ov-xs font-code font-medium ${r.envCls}`}>{r.env}</span>
                 ) : (
                   <Activity className="w-3.5 h-3.5 shrink-0 text-ink-3" strokeWidth={1.8} />
                 )}
                 <span className="sf-ov-sm text-ink-2 flex-1 min-w-0 truncate">{r.what}</span>
-                {r.when && <span className="sf-ov-xs font-code text-ink-4 shrink-0">{r.when}</span>}
+                {r.when && <span className="sf-ov-xs text-ink-4 shrink-0">{r.when}</span>}
               </li>
             ))}
           </ul>
@@ -259,21 +257,20 @@ export const WorkflowOverview: React.FC = () => {
       <header className="text-center px-2">
         {/* Phrases rise one after another (Chinese is not split into words). */}
         <h1 id="sf-ov-title" className="sf-ov-title [text-wrap:balance]">
-          <span data-ov-rise className="block italic text-ink">{t('overview.title.brand')}</span>
+          <span data-ov-rise className="block text-ink">{t('overview.title.brand')}</span>
           <span data-ov-rise className="block text-ink-2">{t('overview.title.line')}</span>
         </h1>
         <p data-ov-rise className="mt-5 mx-auto max-w-[62ch] text-xs text-ink-3">{t('overview.note')}</p>
         <div data-ov-rise className="mt-7 flex flex-wrap justify-center gap-2.5">
           <a
             href={OVERVIEW_LINKS.primary}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-slate-100 text-slate-950 font-code text-[12px] font-medium shadow-sm hover:bg-slate-200 transition-colors"
+            className="sf-btn sf-btn-primary"
           >
             {t('overview.primary')}
-            <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.8} />
           </a>
           <a
             href={OVERVIEW_LINKS.secondary}
-            className="inline-flex items-center px-4 py-2 rounded-md text-slate-300 font-code text-[12px] font-medium ring-1 ring-slate-700 hover:bg-slate-900 hover:text-slate-100 transition-colors"
+            className="sf-btn sf-btn-secondary"
           >
             {t('overview.secondary')}
           </a>
@@ -290,7 +287,7 @@ export const WorkflowOverview: React.FC = () => {
                 aria-labelledby={`sf-ov-${c.id}`}
                 data-span={c.span}
                 data-mirror={c.mirror ? '' : undefined}
-                className="sf-ov-card bg-surface border border-slate-800 rounded-xl shadow-lg p-6"
+                className="sf-ov-card bg-surface border border-line rounded-xl shadow-lg p-6"
               >
                 <div className="sf-ov-card-in">
                   <c.Panel />
@@ -310,10 +307,9 @@ export const WorkflowOverview: React.FC = () => {
                     </ol>
                     <a
                       href={OVERVIEW_LINKS[c.id]}
-                      className="mt-6 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-slate-900 ring-1 ring-slate-800 text-ink font-code text-[12px] font-medium hover:bg-slate-850 transition-colors"
+                      className="mt-6 sf-btn sf-btn-secondary sf-btn-sm"
                     >
                       {t(`overview.${c.id}.link` as MessageKey)}
-                      <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.8} />
                     </a>
                   </div>
                 </div>

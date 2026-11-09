@@ -23,7 +23,7 @@ export function SubNav<T extends string>({
   label?: string;
 }) {
   return (
-    <nav aria-label={label} className="flex items-end gap-1 overflow-x-auto border-b border-slate-800 -mb-px">
+    <nav aria-label={label} className="sf-scroll-fade flex items-end gap-1 overflow-x-auto border-b border-line">
       {items.map(item => {
         const Icon = item.icon;
         const isActive = item.id === active;
@@ -33,16 +33,16 @@ export function SubNav<T extends string>({
             type="button"
             aria-current={isActive ? 'page' : undefined}
             onClick={() => onSelect(item.id)}
-            className={`relative flex items-center gap-1.5 px-3 pt-2 pb-2.5 text-[13px] whitespace-nowrap transition-colors ${
-              isActive ? 'text-slate-100 font-semibold' : 'text-slate-400 font-medium hover:text-slate-100'
+            className={`relative flex items-center gap-1.5 min-h-10 px-3 text-[13px] whitespace-nowrap transition-colors ${
+              isActive ? 'text-ink font-semibold' : 'text-ink-3 font-medium hover:text-ink'
             }`}
           >
-            <Icon className={`w-4 h-4 ${isActive ? 'text-cyan-400' : ''}`} strokeWidth={1.8} />
+            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-tide' : ''}`} strokeWidth={1.8} aria-hidden="true" />
             <span>{item.label}</span>
             <span
               aria-hidden="true"
               className={`absolute left-2 right-2 -bottom-px h-[2px] rounded-full transition-colors ${
-                isActive ? 'bg-cyan-600' : 'bg-transparent'
+                isActive ? 'bg-tide' : 'bg-transparent'
               }`}
             />
           </button>

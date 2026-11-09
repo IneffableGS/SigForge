@@ -9,6 +9,7 @@ import {
   type CellKind,
 } from '../utils/attribution';
 import { useI18n, type MessageKey } from '../i18n';
+import { Panel } from './ui/Panel';
 
 const KINDS: AttributionKind[] = ['live_alpha', 'paper_alpha'];
 
@@ -47,31 +48,31 @@ const AttributionTable: React.FC<{
   // by-alpha has no usdt field: drop the column rather than show a fake value.
   const cols = dim === 'by-alpha' ? COLS.filter(c => c.field !== 'total_pnl_usdt') : COLS;
   return (
-    <section className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5 space-y-2">
-      <h3 className="text-sm font-bold text-slate-200">{t(title)}</h3>
-      {state.loading && <p className="text-xs text-slate-500">{t('attribution.loading')}</p>}
-      {state.error && <p className="text-xs text-rose-400">{t('attribution.requestFailed', { error: state.error })}</p>}
-      {data && !data.available && <p className="text-xs text-amber-400">{t('attribution.unavailable', { reason: data.reason ?? '--' })}</p>}
+    <section className="py-4 first:pt-0 last:pb-0 space-y-2">
+      <h4 className="sf-subhead">{t(title)}</h4>
+      {state.loading && <p className="text-xs text-ink-4">{t('attribution.loading')}</p>}
+      {state.error && <p className="sf-notice" data-tone="down">{t('attribution.requestFailed', { error: state.error })}</p>}
+      {data && !data.available && <p className="sf-notice" data-tone="warn">{t('attribution.unavailable', { reason: data.reason ?? '--' })}</p>}
       {data?.available && data.rows && (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left">
+          <div className="sf-table-scroll">
+            <table className="sf-table">
               <thead>
-                <tr className="text-slate-400">
-                  <th className="pr-3 py-1">{t(keyLabel)}</th>
+                <tr>
+                  <th>{t(keyLabel)}</th>
                   {cols.map(c => (
-                    <th key={c.field} className="pr-3 py-1">
+                    <th key={c.field} className="num">
                       {t(c.label)}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="text-slate-200">
+              <tbody>
                 {data.rows.map(r => (
-                  <tr key={rowKey(r)} className="border-t border-slate-800">
-                    <td className="pr-3 py-1">{rowKey(r)}</td>
+                  <tr key={rowKey(r)}>
+                    <td>{rowKey(r)}</td>
                     {cols.map(c => (
-                      <td key={c.field} className="pr-3 py-1">
+                      <td key={c.field} className="num">
                         {cell(r, c.field, c.kind)}
                       </td>
                     ))}
@@ -80,7 +81,7 @@ const AttributionTable: React.FC<{
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[12px] text-ink-4">
             {t('attribution.footer', {
               records: formatCell(data.total_records, 'int'),
               skipped: formatCell(data.skipped, 'int'),
@@ -121,37 +122,36 @@ export const AttributionView: React.FC = () => {
   }, [kind]);
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
+    <div className="space-y-6">
+      <div className="sf-seg">
         {KINDS.map(k => (
           <button
             key={k}
             onClick={() => setKind(k)}
             aria-pressed={kind === k}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-              kind === k
-                ? 'bg-cyan-950 text-cyan-300 border-cyan-800'
-                : 'bg-slate-900/60 text-slate-400 border-slate-800/80'
-            }`}
           >
             {t(`attribution.kind.${k}`)}
           </button>
         ))}
       </div>
-      {TABLES.map(tb => (
-        <AttributionTable
-          key={tb.dim}
-          title={tb.title}
-          keyLabel={tb.keyLabel}
-          dim={tb.dim}
-          state={states[tb.dim] ?? { loading: true }}
-        />
-      ))}
-      <section className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5">
-        <h3 className="text-sm font-bold text-slate-200">{t('attribution.byFactor')}</h3>
-        <p className="text-xs text-amber-400">{t('attribution.factorUnwired')}</p>
-      </section>
-      <p className="text-[11px] text-slate-500">{t('attribution.readOnly')}</p>
+      <Panel>
+        <div className="sf-rows">
+          {TABLES.map(tb => (
+            <AttributionTable
+              key={tb.dim}
+              title={tb.title}
+              keyLabel={tb.keyLabel}
+              dim={tb.dim}
+              state={states[tb.dim] ?? { loading: true }}
+            />
+          ))}
+          <section className="py-4 last:pb-0 space-y-2">
+            <h4 className="sf-subhead">{t('attribution.byFactor')}</h4>
+            <p className="sf-notice" data-tone="warn">{t('attribution.factorUnwired')}</p>
+          </section>
+        </div>
+      </Panel>
+      <p className="text-[12px] text-ink-4">{t('attribution.readOnly')}</p>
     </div>
   );
 };

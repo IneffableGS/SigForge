@@ -5,9 +5,7 @@ import { getMaxBinanceLeverage } from '../utils/leverageBrackets';
 import { backendIntentFor } from '../utils/draftIntent';
 import { authView } from '../utils/authorizationView';
 import {
-  Sliders,
   ShieldCheck,
-  ShieldAlert,
   Play,
   CheckCircle2,
   XCircle,
@@ -25,6 +23,7 @@ import { apiFetch } from '../utils/api';
 import type { EvaluateProductionEligibilityBody } from '../generated/bodies';
 import { useI18n, type MessageKey, type TFunction } from '../i18n';
 import { SimBadge } from './ui/SimBadge';
+import { Panel, ScreenHead } from './ui/Panel';
 
 /**
  * Controlled Simulation & Intent Truth — 4-step flow.
@@ -100,37 +99,36 @@ async function sha256Hex(text: string): Promise<string | null> {
 }
 
 const Light: React.FC<{ state: boolean | null; label: string; hint?: string }> = ({ state, label, hint }) => (
-  <div className="flex items-start space-x-2 p-2 rounded-lg bg-slate-950/70 border border-slate-800 text-[11px] font-mono">
+  <div className="flex items-start gap-2 py-2 border-t border-line text-[12px]">
     {state === true ? (
-      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+      <CheckCircle2 className="w-4 h-4 text-up shrink-0 mt-0.5" />
     ) : state === false ? (
-      <XCircle className="w-3.5 h-3.5 text-rose-400 shrink-0 mt-0.5" />
+      <XCircle className="w-4 h-4 text-down shrink-0 mt-0.5" />
     ) : (
-      <CircleDashed className="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5" />
+      <CircleDashed className="w-4 h-4 text-ink-4 shrink-0 mt-0.5" />
     )}
-    <div>
-      <div className={state === true ? 'text-emerald-300' : state === false ? 'text-rose-300' : 'text-slate-400'}>{label}</div>
-      {hint && <div className="text-[11px] text-slate-500">{hint}</div>}
+    <div className="min-w-0">
+      <div className={state === true ? 'text-up' : state === false ? 'text-down' : 'text-ink-3'}>{label}</div>
+      {hint && <div className="text-[12px] text-ink-4">{hint}</div>}
     </div>
   </div>
 );
 
-const StepHeader: React.FC<{ n: number; title: string; done: boolean; subtitle: string }> = ({ n, title, done, subtitle }) => (
-  <div className="flex items-start justify-between pb-3 border-b border-slate-800">
-    <div className="flex items-start space-x-3">
-      <span
-        className={`w-7 h-7 rounded-lg flex items-center justify-center text-xs font-black font-mono border ${
-          done ? 'bg-emerald-950 text-emerald-300 border-emerald-700' : 'bg-slate-900 text-cyan-300 border-slate-700'
-        }`}
-      >
-        {done ? <CheckCircle2 className="w-4 h-4" /> : n}
-      </span>
-      <div>
-        <h3 className="font-extrabold text-sm text-slate-100">{title}</h3>
-        <p className="text-[11px] text-slate-400 mt-0.5">{subtitle}</p>
-      </div>
-    </div>
-  </div>
+const StepPanel: React.FC<{ n: number; title: string; done: boolean; subtitle: string; children: React.ReactNode }> = ({
+  n,
+  title,
+  done,
+  subtitle,
+  children,
+}) => (
+  <Panel
+    step={n}
+    title={title}
+    meta={subtitle}
+    badge={done ? <CheckCircle2 className="w-4 h-4 text-up" aria-hidden="true" /> : undefined}
+  >
+    <div className="space-y-4">{children}</div>
+  </Panel>
 );
 
 export const ControlledSimulationView: React.FC = () => {
@@ -446,36 +444,29 @@ export const ControlledSimulationView: React.FC = () => {
       : null;
   const eligibilityConditions: Record<string, boolean> | null = eligibilityVerdict?.conditions ?? null;
 
+
   return (
     <div className="space-y-6">
-      {/* Header + quick actions */}
-      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center space-x-2">
-              <Sliders className="w-5 h-5 text-cyan-400" />
-              <h2 className="text-lg font-black text-slate-100">{t('simulation.title')}</h2>
-              <SimBadge label={t('simulation.sandboxOnly')} />
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {t('simulation.subtitle')}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+      <ScreenHead
+        title={t('simulation.title')}
+        lede={t('simulation.subtitle')}
+        badge={<SimBadge label={t('simulation.sandboxOnly')} />}
+        actions={
+          <>
             <button
               onClick={syncFromActiveSymbol}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700"
+              className="sf-btn sf-btn-secondary"
               title={t('simulation.syncTitle')}
             >
-              <Crosshair className="w-3.5 h-3.5" />
+              <Crosshair className="w-4 h-4" />
               <span>{t('simulation.sync')}</span>
             </button>
             <button
               onClick={resetSafeDefaults}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+              className="sf-btn sf-btn-secondary"
               title={t('simulation.resetTitle')}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
+              <RotateCcw className="w-4 h-4" />
               <span>{t('simulation.reset')}</span>
             </button>
             <button
@@ -483,73 +474,72 @@ export const ControlledSimulationView: React.FC = () => {
                 fetchWal();
                 refreshBackendData();
               }}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+              className="sf-btn sf-btn-secondary"
               title={t('simulation.refreshTitle')}
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${walLoading ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${walLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
               <span>{t('simulation.refresh')}</span>
             </button>
-          </div>
-        </div>
-        <div className="mt-4 p-3 rounded-lg bg-indigo-950 ring-1 ring-indigo-800 text-xs text-indigo-300 flex items-start gap-2">
-          <FlaskConical className="w-4 h-4 shrink-0 text-indigo-400" />
+          </>
+        }
+      >
+        <div className="sf-notice" data-tone="sim">
+          <FlaskConical className="w-4 h-4 shrink-0 mt-0.5" />
           <span>
             {t('simulation.banner')}
           </span>
         </div>
-      </div>
+      </ScreenHead>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* STEP 1 */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <StepHeader n={1} title={t('simulation.s1.title')} done={intentVerified} subtitle={t('simulation.s1.subtitle')} />
-          <div className="grid grid-cols-2 gap-3 text-xs font-mono">
-            <label className="space-y-1">
-              <span className="text-slate-400">{t('simulation.s1.symbol')}</span>
+        <StepPanel n={1} title={t('simulation.s1.title')} done={intentVerified} subtitle={t('simulation.s1.subtitle')}>
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-4 gap-y-3">
+            <label className="block min-w-0">
+              <span className="sf-label">{t('simulation.s1.symbol')}</span>
               <input
                 value={symbol}
                 onChange={e => setSymbol(e.target.value.toUpperCase())}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
+                className="sf-field"
               />
             </label>
-            <div className="space-y-1">
-              <span className="text-slate-400">{t('simulation.s1.direction')}</span>
-              <div className="flex bg-slate-950 border border-slate-800 rounded-lg p-0.5">
+            <div className="min-w-0">
+              <span className="sf-label">{t('simulation.s1.direction')}</span>
+              <div className="sf-seg flex w-full">
                 {(['BUY', 'SELL'] as Side[]).map(s => (
                   <button
                     key={s}
                     onClick={() => setSide(s)}
-                    className={`flex-1 py-1.5 rounded font-bold ${
-                      side === s ? (s === 'BUY' ? 'bg-emerald-600 text-slate-950' : 'bg-rose-600 text-white') : 'text-slate-400'
-                    }`}
+                    aria-pressed={side === s}
+                    className={`flex-1 min-h-[34px] ${side === s ? (s === 'BUY' ? 'text-up' : 'text-down') : ''}`}
                   >
                     {s === 'BUY' ? t('simulation.s1.buy') : t('simulation.s1.sell')}
                   </button>
                 ))}
               </div>
             </div>
-            <label className="space-y-1">
-              <span className="text-slate-400">{t('simulation.s1.qty')}</span>
+            <label className="block min-w-0">
+              <span className="sf-label">{t('simulation.s1.qty')}</span>
               <input
                 inputMode="decimal"
                 value={qtyInput}
                 onChange={e => setQtyInput(e.target.value)}
                 placeholder={t('simulation.s1.qtyPlaceholder')}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
+                className="sf-field"
               />
             </label>
-            <label className="space-y-1">
-              <span className="text-slate-400">{t('simulation.s1.price')}</span>
+            <label className="block min-w-0">
+              <span className="sf-label">{t('simulation.s1.price')}</span>
               <input
                 inputMode="decimal"
                 value={priceInput}
                 onChange={e => setPriceInput(e.target.value)}
                 placeholder={isNum(currentSnapshot?.markPrice) ? t('simulation.s1.liveMark', { price: currentSnapshot.markPrice }) : t('simulation.s1.waiting')}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
+                className="sf-field"
               />
             </label>
-            <label className="space-y-1">
-              <span className="text-slate-400">{t('simulation.s1.leverage', { n: venueMaxLev ?? '--' })}</span>
+            <label className="block min-w-0">
+              <span className="sf-label">{t('simulation.s1.leverage', { n: venueMaxLev ?? '--' })}</span>
               <input
                 type="number"
                 min={1}
@@ -559,64 +549,62 @@ export const ControlledSimulationView: React.FC = () => {
                   const v = parseInt(e.target.value, 10);
                   setLeverage(Number.isFinite(v) ? Math.max(1, Math.min(maxLev, v)) : 1);
                 }}
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 focus:border-cyan-500 outline-none"
+                className="sf-field"
               />
             </label>
-            <div className="space-y-1">
-              <span className="text-slate-400">{t('simulation.s1.notional')}</span>
-              <div className="px-3 py-2 bg-slate-950/60 border border-slate-800 rounded-lg text-cyan-300 font-bold">
+            <div className="min-w-0">
+              <span className="sf-label">{t('simulation.s1.notional')}</span>
+              <div className="sf-field flex items-center font-semibold tabular-nums text-ink">
                 {notional !== null ? formatUsdt(notional) : '--'}
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
             {checks.map(c => (
               <Light key={c.label} state={c.ok} label={c.label} />
             ))}
           </div>
 
-          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono space-y-1">
-            <div className="flex items-center space-x-1.5 text-slate-300 font-bold">
-              <Fingerprint className="w-3.5 h-3.5 text-indigo-400" />
+          <div className="sf-well space-y-1 text-[12px]">
+            <div className="flex items-center gap-1.5 text-ink-2 font-semibold">
+              <Fingerprint className="w-4 h-4 text-sim" />
               <span>{t('simulation.s1.digest')}</span>
             </div>
-            <div className="text-indigo-300 break-all">{digest ?? t('simulation.s1.digestUnavailable')}</div>
-            <div className="text-slate-500">{t('simulation.s1.digestNote')}</div>
+            <div className="text-sim font-code text-[12px] break-all">{digest ?? t('simulation.s1.digestUnavailable')}</div>
+            <div className="text-ink-4">{t('simulation.s1.digestNote')}</div>
           </div>
 
           <button
             onClick={() => setVerifiedDigest(intentJson)}
             disabled={!allChecksPass}
-            className="w-full py-2 rounded-lg text-xs font-black bg-cyan-600 hover:bg-cyan-500 text-slate-950 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed"
+            className="sf-btn sf-btn-action w-full"
           >
             {intentVerified ? t('simulation.s1.verified') : t('simulation.s1.confirm')}
           </button>
-        </div>
+        </StepPanel>
 
         {/* STEP 2 */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <StepHeader
-            n={2}
-            title={t('simulation.s2.title')}
-            done={!!selectedAuth && !selectedAuth.revoked && hitlConfirmed}
-            subtitle={t('simulation.s2.subtitle')}
-          />
-
-          <div className="space-y-2 max-h-48 overflow-y-auto">
+        <StepPanel
+          n={2}
+          title={t('simulation.s2.title')}
+          done={!!selectedAuth && !selectedAuth.revoked && hitlConfirmed}
+          subtitle={t('simulation.s2.subtitle')}
+        >
+          <div className="sf-rows max-h-56 overflow-y-auto">
             {allAuths.length === 0 ? (
-              <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800 text-[11px] text-slate-500 font-mono">
+              <div className="sf-empty">
                 {t('simulation.s2.none')}
               </div>
             ) : (
               allAuths.map(a => (
                 <div
                   key={a.id}
-                  className={`p-2.5 rounded-lg border text-[11px] font-mono flex items-center justify-between gap-2 ${
-                    selectedAuthId === a.id ? 'bg-cyan-950/40 border-cyan-700' : 'bg-slate-950/70 border-slate-800'
+                  className={`py-2.5 px-2 text-[12px] flex flex-wrap items-center justify-between gap-2 ${
+                    selectedAuthId === a.id ? 'bg-tide-soft' : ''
                   }`}
                 >
-                  <label className="flex items-start space-x-2 cursor-pointer min-w-0">
+                  <label className="flex items-start gap-2 cursor-pointer min-w-0">
                     <input
                       type="radio"
                       name="production-auth"
@@ -626,13 +614,13 @@ export const ControlledSimulationView: React.FC = () => {
                       className="mt-0.5"
                     />
                     <div className="min-w-0">
-                      <div className="text-slate-200 font-bold truncate">{a.id}</div>
-                      <div className="text-slate-400">
+                      <div className="text-ink font-semibold font-code break-all">{a.id}</div>
+                      <div className="text-ink-3">
                         {t('simulation.s2.line', { symbol: a.symbol || '--', max: a.maxNotional !== null ? formatUsdt(a.maxNotional) : '--', by: a.approvedBy || '--' })}
                       </div>
-                      <div className="text-slate-500">
+                      <div className="text-ink-4">
                         {t('simulation.s2.until', { until: a.validUntil ?? '--' })}
-                        <span className={a.status === 'VALID' ? 'text-emerald-400' : a.status === 'REVOKED' || a.status === 'INVALID' ? 'text-rose-400' : 'text-amber-400'}>
+                        <span className={a.status === 'VALID' ? 'text-up' : a.status === 'REVOKED' || a.status === 'INVALID' ? 'text-down' : 'text-warn'}>
                           {t(`simulation.s2.status.${a.status}`, { detail: a.stateDetail ?? '--' })}
                         </span>
                         {t('simulation.s2.attempts', { used: a.attemptsConsumed ?? '--', cap: a.attemptCap ?? '--' })}
@@ -642,7 +630,7 @@ export const ControlledSimulationView: React.FC = () => {
                   {!a.revoked && (
                     <button
                       onClick={() => handleRevoke(a.id)}
-                      className="px-2 py-1 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 text-[11px] font-bold shrink-0"
+                      className="sf-btn sf-btn-danger sf-btn-sm shrink-0"
                     >
                       {t('simulation.s2.revoke')}
                     </button>
@@ -652,16 +640,16 @@ export const ControlledSimulationView: React.FC = () => {
             )}
           </div>
 
-          <div className="pt-4 border-t border-slate-800 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
-                <Key className="w-3.5 h-3.5 text-amber-400" /> {t('simulation.s2.issueTitle')}
-              </span>
-              <button onClick={fillAuthorizationFromIntent} className="text-[11px] text-cyan-400 hover:underline font-mono">
+          <div className="pt-4 border-t border-line space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="sf-subhead flex items-center gap-1.5">
+                <Key className="w-4 h-4 text-warn" /> {t('simulation.s2.issueTitle')}
+              </h4>
+              <button onClick={fillAuthorizationFromIntent} className="sf-btn sf-btn-quiet sf-btn-sm">
                 {t('simulation.s2.fill')}
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-[11px] font-mono">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-4 gap-y-3">
               {([
                 'strategy_decision_id',
                 'approved_by',
@@ -674,12 +662,12 @@ export const ControlledSimulationView: React.FC = () => {
                 'maximum_loss_usdt',
                 'valid_minutes',
               ] as const).map(key => (
-                <label key={key} className="space-y-0.5">
-                  <span className="text-slate-400">{t(`simulation.s2.f.${key}`)}</span>
+                <label key={key} className="block min-w-0">
+                  <span className="sf-label">{t(`simulation.s2.f.${key}`)}</span>
                   <input
                     value={authForm[key]}
                     onChange={e => setAuthForm(f => ({ ...f, [key]: e.target.value }))}
-                    className="w-full px-2 py-1.5 bg-slate-950 border border-slate-800 rounded text-slate-100 focus:border-cyan-500 outline-none"
+                    className="sf-field"
                   />
                 </label>
               ))}
@@ -687,49 +675,48 @@ export const ControlledSimulationView: React.FC = () => {
             <button
               onClick={handleIssueAuthorization}
               disabled={authBusy}
-              className="w-full py-1.5 rounded-lg text-xs font-bold bg-amber-600 hover:bg-amber-500 text-slate-950 disabled:opacity-60"
+              className="sf-btn bg-warn text-ink-on-solid hover:opacity-90 w-full"
             >
               {authBusy ? t('simulation.s2.submitting') : t('simulation.s2.issue', { symbol: cleanSymbol(symbol) })}
             </button>
             {authMessage && (
-              <div className={`text-[11px] font-mono ${authMessage.ok ? 'text-emerald-400' : 'text-rose-400'}`}>{authMessage.text}</div>
+              <div className={`text-[12px] ${authMessage.ok ? 'text-up' : 'text-down'}`}>{authMessage.text}</div>
             )}
           </div>
 
-          <label className="flex items-start space-x-2 p-3 rounded-lg bg-slate-950 border border-slate-800 cursor-pointer text-xs">
+          <label className="sf-well flex items-start gap-2 cursor-pointer text-xs">
             <input type="checkbox" checked={hitlConfirmed} onChange={e => setHitlConfirmed(e.target.checked)} className="mt-0.5" />
-            <span className="text-slate-300">
+            <span className="text-ink-2">
               {t('simulation.s2.hitl1')}<strong>{cleanSymbol(symbol)}</strong>{t('simulation.s2.hitl2')}
             </span>
           </label>
-        </div>
+        </StepPanel>
 
         {/* STEP 3 */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <StepHeader
-            n={3}
-            title={t('simulation.s3.title')}
-            done={simResult?.success === true}
-            subtitle={t('simulation.s3.subtitle')}
-          />
+        <StepPanel
+          n={3}
+          title={t('simulation.s3.title')}
+          done={simResult?.success === true}
+          subtitle={t('simulation.s3.subtitle')}
+        >
           <button
             onClick={handleRun}
             disabled={isRunning || !intentVerified}
-            className="w-full py-2.5 rounded-lg text-xs font-black bg-indigo-600 hover:bg-indigo-500 text-white disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+            className="sf-btn sf-btn-primary w-full"
             title={!intentVerified ? t('simulation.s3.verifyFirst') : 'POST /api/simulation/run'}
           >
-            {isRunning ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+            {isRunning ? <RefreshCw className="w-4 h-4 animate-spin motion-reduce:animate-none" /> : <Play className="w-4 h-4" />}
             <span>{isRunning ? t('simulation.s3.running') : t('simulation.s3.run')}</span>
           </button>
 
           <div>
-            <div className="flex items-center justify-between text-[11px] font-mono mb-2">
-              <span className="text-slate-300 font-bold">{t('simulation.s3.lights')}</span>
-              <span className="text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-x-3 text-[12px] mb-1">
+              <h4 className="sf-subhead">{t('simulation.s3.lights')}</h4>
+              <span className="text-ink-3">
                 {eligibilityVerdict ? (eligibilityVerdict.real_trading_eligible ? t('simulation.s3.eligible') : t('simulation.s3.notEligible')) : t('simulation.s3.notEvaluated')}
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6">
               {ELIGIBILITY_CONDITIONS.map(c => (
                 <Light
                   key={c.key}
@@ -739,26 +726,26 @@ export const ControlledSimulationView: React.FC = () => {
                 />
               ))}
             </div>
-            {eligibilityError && <div className="mt-2 text-[11px] font-mono text-rose-400">{t('simulation.s3.eligibilityFailed', { error: eligibilityError })}</div>}
+            {eligibilityError && <div className="mt-2 text-[12px] text-down break-words">{t('simulation.s3.eligibilityFailed', { error: eligibilityError })}</div>}
           </div>
 
           {simResult && (
-            <div className={`p-3 rounded-lg border text-[11px] font-mono space-y-1 ${simResult.success ? 'bg-emerald-950/30 border-emerald-800' : 'bg-rose-950/30 border-rose-800'}`}>
-              <div className="flex items-center space-x-1.5 font-bold">
-                {simResult.success ? <ShieldCheck className="w-4 h-4 text-emerald-400" /> : <AlertCircle className="w-4 h-4 text-rose-400" />}
-                <span className={simResult.success ? 'text-emerald-300' : 'text-rose-300'}>
+            <div className="sf-notice flex-col" data-tone={simResult.success ? 'up' : 'down'}>
+              <div className="flex items-center gap-1.5 font-semibold">
+                {simResult.success ? <ShieldCheck className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                <span>
                   {simResult.success ? t('simulation.s3.completed') : t('simulation.s3.stopped')}{t('simulation.s3.stage', { stage: simResult.stage_reached ?? '--' })}
                 </span>
               </div>
-              <div className="text-slate-400">
+              <div className="text-ink-3">
                 {t('simulation.s3.gates', {
                   intent: gateLabel(t, simResult.intent_gate_passed),
                   authority: gateLabel(t, simResult.execution_authority_passed),
                 })}
               </div>
-              {simResult.intent?.intent_id && <div className="text-slate-400">{t('simulation.s3.intentId', { id: simResult.intent.intent_id })}</div>}
+              {simResult.intent?.intent_id && <div className="text-ink-3 break-all">{t('simulation.s3.intentId', { id: simResult.intent.intent_id })}</div>}
               {Array.isArray(simResult.rejection_reasons) && simResult.rejection_reasons.length > 0 && (
-                <ul className="list-disc list-inside text-rose-300">
+                <ul className="list-disc list-inside text-down">
                   {simResult.rejection_reasons.map((r: string, i: number) => (
                     <li key={i}>{r}</li>
                   ))}
@@ -766,13 +753,11 @@ export const ControlledSimulationView: React.FC = () => {
               )}
             </div>
           )}
-        </div>
+        </StepPanel>
 
         {/* STEP 4 */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <StepHeader n={4} title={t('simulation.s4.title')} done={!!exec} subtitle={t('simulation.s4.subtitle')} />
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
+        <StepPanel n={4} title={t('simulation.s4.title')} done={!!exec} subtitle={t('simulation.s4.subtitle')}>
+          <dl className="sf-kv text-[13px]">
             {[
               [t('simulation.s4.requested'), formatUsdt(requestedPrice)],
               [t('simulation.s4.fillPrice'), formatUsdt(fillPrice)],
@@ -784,55 +769,57 @@ export const ControlledSimulationView: React.FC = () => {
               [t('simulation.s4.netPnl'), formatUsdt(econ?.net_pnl_usdt, 4)],
               [t('simulation.s4.netEdge'), formatBps(econ?.net_edge_bps)],
             ].map(([label, value]) => (
-              <div key={label} className="p-2 rounded-lg bg-slate-950/70 border border-slate-800">
-                <div className="text-[11px] text-slate-400">{label}</div>
-                <div className="text-slate-100 font-bold mt-0.5">{value}</div>
-              </div>
+              <React.Fragment key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </React.Fragment>
             ))}
-          </div>
+          </dl>
           {exec?.execution_environment && (
-            <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1">
-              <FlaskConical className="w-3 h-3" /> {t('simulation.s4.environment', { env: exec.execution_environment })}
+            <div className="text-[12px] text-sim flex items-center gap-1">
+              <FlaskConical className="w-3.5 h-3.5" /> {t('simulation.s4.environment', { env: exec.execution_environment })}
             </div>
           )}
 
-          <div className="p-3 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono space-y-1">
-            <div className="flex items-center space-x-1.5 text-slate-200 font-bold">
-              <Database className="w-3.5 h-3.5 text-cyan-400" />
+          <div className="sf-well space-y-2">
+            <h4 className="sf-subhead flex items-center gap-1.5">
+              <Database className="w-4 h-4 text-ink-3" />
               <span>{t('simulation.s4.wal')}</span>
-            </div>
-            {walError && <div className="text-rose-400">{t('simulation.s4.ledgerUnavailable', { error: walError })}</div>}
-            <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-slate-400">
-              <span>{t('simulation.s4.records')}<strong className="text-slate-200">{ledgerState?.total_records_count ?? '--'}</strong></span>
-              <span>{t('simulation.s4.lastSeq')}<strong className="text-slate-200">{ledgerState?.last_sequence_num ?? '--'}</strong></span>
-              <span>
-                {t('simulation.s4.balanced')}
-                <strong className={ledgerState?.reconciliation_balanced === true ? 'text-emerald-400' : ledgerState?.reconciliation_balanced === false ? 'text-rose-400' : 'text-slate-200'}>
-                  {ledgerState?.reconciliation_balanced === true ? t('simulation.s4.yes') : ledgerState?.reconciliation_balanced === false ? t('simulation.s4.no') : '--'}
-                </strong>
-              </span>
-              <span>{t('simulation.s4.discrepancies')}<strong className="text-slate-200">{ledgerState?.unresolved_discrepancies_count ?? '--'}</strong></span>
-              <span className="col-span-2 truncate">{t('simulation.s4.checksum')}<strong className="text-slate-300">{ledgerState?.last_wal_checksum ?? '--'}</strong></span>
-            </div>
+            </h4>
+            {walError && <div className="text-[12px] text-down break-words">{t('simulation.s4.ledgerUnavailable', { error: walError })}</div>}
+            <dl className="sf-kv text-[13px]">
+              <dt>{t('simulation.s4.records')}</dt>
+              <dd>{ledgerState?.total_records_count ?? '--'}</dd>
+              <dt>{t('simulation.s4.lastSeq')}</dt>
+              <dd>{ledgerState?.last_sequence_num ?? '--'}</dd>
+              <dt>{t('simulation.s4.balanced')}</dt>
+              <dd className={ledgerState?.reconciliation_balanced === true ? 'text-up' : ledgerState?.reconciliation_balanced === false ? 'text-down' : ''}>
+                {ledgerState?.reconciliation_balanced === true ? t('simulation.s4.yes') : ledgerState?.reconciliation_balanced === false ? t('simulation.s4.no') : '--'}
+              </dd>
+              <dt>{t('simulation.s4.discrepancies')}</dt>
+              <dd>{ledgerState?.unresolved_discrepancies_count ?? '--'}</dd>
+              <dt>{t('simulation.s4.checksum')}</dt>
+              <dd className="font-code text-[12px] break-all min-w-0">{ledgerState?.last_wal_checksum ?? '--'}</dd>
+            </dl>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[11px] font-mono">
+          <div className="sf-table-scroll">
+            <table className="sf-table">
               <thead>
-                <tr className="text-slate-400 border-b border-slate-800">
-                  <th className="py-1.5 pr-2">#</th>
-                  <th className="py-1.5 pr-2">{t('simulation.s4.col.symbol')}</th>
-                  <th className="py-1.5 pr-2">{t('simulation.s4.col.side')}</th>
-                  <th className="py-1.5 pr-2 text-right">{t('simulation.s4.col.fill')}</th>
-                  <th className="py-1.5 pr-2 text-right">{t('simulation.s4.col.slippage')}</th>
-                  <th className="py-1.5 pr-2 text-right">{t('simulation.s4.col.fee')}</th>
-                  <th className="py-1.5 text-right">{t('simulation.s4.col.net')}</th>
+                <tr>
+                  <th>#</th>
+                  <th>{t('simulation.s4.col.symbol')}</th>
+                  <th>{t('simulation.s4.col.side')}</th>
+                  <th className="num">{t('simulation.s4.col.fill')}</th>
+                  <th className="num">{t('simulation.s4.col.slippage')}</th>
+                  <th className="num">{t('simulation.s4.col.fee')}</th>
+                  <th className="num">{t('simulation.s4.col.net')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody>
                 {walRecords.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-4 text-center text-slate-500">
+                    <td colSpan={7} className="sf-empty">
                       {walLoading ? t('simulation.s4.loading') : t('simulation.s4.empty')}
                     </td>
                   </tr>
@@ -842,21 +829,21 @@ export const ControlledSimulationView: React.FC = () => {
                     .reverse()
                     .slice(0, 20)
                     .map((r: any, i: number) => (
-                      <tr key={r.record_id ?? i} className="text-slate-300">
-                        <td className="py-1.5 pr-2 text-slate-500">{r.wal_sequence_num ?? '--'}</td>
-                        <td className="py-1.5 pr-2">{r.symbol ?? '--'}</td>
-                        <td className={`py-1.5 pr-2 ${r.side === 'SELL' ? 'text-rose-400' : 'text-emerald-400'}`}>{r.side ?? '--'}</td>
-                        <td className="py-1.5 pr-2 text-right">{formatUsdt(r.executed_price, 4)}</td>
-                        <td className="py-1.5 pr-2 text-right">{formatBps(r.slippage_bps)}</td>
-                        <td className="py-1.5 pr-2 text-right">{formatUsdt(r.fee_usdt, 4)}</td>
-                        <td className="py-1.5 text-right">{formatUsdt(r.net_pnl_usdt, 4)}</td>
+                      <tr key={r.record_id ?? i}>
+                        <td className="text-ink-4">{r.wal_sequence_num ?? '--'}</td>
+                        <td>{r.symbol ?? '--'}</td>
+                        <td className={r.side === 'SELL' ? 'text-down' : 'text-up'}>{r.side ?? '--'}</td>
+                        <td className="num">{formatUsdt(r.executed_price, 4)}</td>
+                        <td className="num">{formatBps(r.slippage_bps)}</td>
+                        <td className="num">{formatUsdt(r.fee_usdt, 4)}</td>
+                        <td className="num">{formatUsdt(r.net_pnl_usdt, 4)}</td>
                       </tr>
                     ))
                 )}
               </tbody>
             </table>
           </div>
-        </div>
+        </StepPanel>
       </div>
     </div>
   );

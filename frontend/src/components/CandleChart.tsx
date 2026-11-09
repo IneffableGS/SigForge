@@ -7,6 +7,8 @@ import { TradingViewChartWidget } from './TradingViewChartWidget';
 import { LightweightKlineChart } from './charts/LightweightKlineChart';
 import { useI18n } from '../i18n';
 import { CHART } from '../theme/chartPalette';
+import { Readout, ReadoutItem } from './ui/Readout';
+import { Tag } from './ui/Tag';
 import { klineFreshness } from '../utils/klineFreshness';
 
 // Indicators use the shared industry-standard implementations in utils/math:
@@ -296,114 +298,94 @@ export const CandleChart: React.FC = () => {
     klines[klines.length - 1];
 
   return (
-    <div className="bg-surface/90 border border-slate-800/80 rounded-xl overflow-hidden shadow-xl">
-      {/* Chart Top Metrics Header */}
-      <div className="p-4 border-b border-slate-800/60 bg-slate-900/60 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center space-x-4">
-          <div>
-            <div className="flex items-baseline space-x-2">
-              <span className="text-2xl font-black font-mono tracking-tight text-slate-100">
+    <section className="sf-panel p-0 overflow-hidden" aria-label={chartSymbol}>
+      {/* The price is what this panel is about: one readout rail, then the controls on one line */}
+      <div className="px-6 pt-5 pb-4 space-y-4">
+        <Readout label={chartSymbol}>
+          <ReadoutItem
+            lead
+            label={chartSymbol}
+            value={
+              <>
                 {formatUsdt(currentSnapshot?.lastPrice, decimals)}
+                <span
+                  className={`ml-2 text-[13px] font-semibold ${
+                    !currentSnapshot || !isNum(currentSnapshot.change24hPct)
+                      ? 'text-ink-4'
+                      : currentSnapshot.change24hPct >= 0
+                      ? 'text-up'
+                      : 'text-down'
+                  }`}
+                >
+                  {formatPercent(currentSnapshot?.change24hPct)}
+                </span>
+              </>
+            }
+            note={
+              <span className="flex flex-wrap gap-x-4 gap-y-0.5 tabular-nums">
+                <span>{t('chart.mark', { price: formatUsdt(currentSnapshot?.markPrice, decimals) })}</span>
+                <span>{t('chart.index', { price: formatUsdt(currentSnapshot?.indexPrice, decimals) })}</span>
+                <span>
+                  {t('chart.high24h')}<span className="text-ink-2">{formatUsdt(currentSnapshot?.high24h, decimals)}</span>
+                </span>
+                <span>
+                  {t('chart.low24h')}<span className="text-ink-2">{formatUsdt(currentSnapshot?.low24h, decimals)}</span>
+                </span>
               </span>
+            }
+          />
+          <ReadoutItem
+            label={t('chart.funding')}
+            value={currentSnapshot && isNum(currentSnapshot.fundingRate8h) ? `${(currentSnapshot.fundingRate8h * 100).toFixed(4)}%` : '--'}
+            note={
+              <span className="flex flex-wrap items-center gap-x-2">
+                {currentSnapshot && isNum(currentSnapshot.fundingRate8h) && (
+                  <span>({currentSnapshot.fundingRate8h >= 0 ? t('chart.longPays') : t('chart.shortPays')})</span>
+                )}
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  <Clock className="w-3 h-3" aria-hidden="true" />
+                  {formatCountdown(currentSnapshot?.nextFundingTime)}
+                </span>
+              </span>
+            }
+          />
+          <ReadoutItem
+            label={t('chart.oi')}
+            value={formatCompactUsd(currentSnapshot?.openInterestUsd)}
+            note={
               <span
-                className={`text-sm font-bold font-mono ${
-                  !currentSnapshot || !isNum(currentSnapshot.change24hPct)
-                    ? 'text-slate-400'
-                    : currentSnapshot.change24hPct >= 0
-                    ? 'text-emerald-400'
-                    : 'text-rose-400'
-                }`}
-              >
-                {formatPercent(currentSnapshot?.change24hPct)}
-              </span>
-            </div>
-            <div className="flex items-center space-x-3 text-[11px] text-slate-400 font-mono mt-0.5">
-              <span>{t('chart.mark', { price: formatUsdt(currentSnapshot?.markPrice, decimals) })}</span>
-              <span className="text-slate-600">|</span>
-              <span>{t('chart.index', { price: formatUsdt(currentSnapshot?.indexPrice, decimals) })}</span>
-              <span className="text-slate-600">|</span>
-              <span>
-                {t('chart.high24h')}<span className="text-slate-300">{formatUsdt(currentSnapshot?.high24h, decimals)}</span>
-              </span>
-              <span>
-                {t('chart.low24h')}<span className="text-slate-300">{formatUsdt(currentSnapshot?.low24h, decimals)}</span>
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Derivatives Hub Indicators */}
-        <div className="flex flex-wrap items-center gap-3 text-xs min-w-0 max-w-full">
-          {/* Funding Rate */}
-          <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
-            <div className="text-[11px] text-slate-400 flex items-center justify-between gap-2">
-              <span>{t('chart.funding')}</span>
-              <span className="text-cyan-400 flex items-center gap-1">
-                <Clock className="w-2.5 h-2.5" />
-                {formatCountdown(currentSnapshot?.nextFundingTime)}
-              </span>
-            </div>
-            <div className="font-bold text-slate-100 mt-0.5">
-              {currentSnapshot && isNum(currentSnapshot.fundingRate8h) ? (
-                <>
-                  {(currentSnapshot.fundingRate8h * 100).toFixed(4)}%
-                  <span className="text-[11px] text-slate-400 font-normal ml-1.5">
-                    ({currentSnapshot.fundingRate8h >= 0 ? t('chart.longPays') : t('chart.shortPays')})
-                  </span>
-                </>
-              ) : (
-                '--'
-              )}
-            </div>
-          </div>
-
-          {/* Open Interest */}
-          <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
-            <div className="text-[11px] text-slate-400">{t('chart.oi')}</div>
-            <div className="font-bold text-slate-100 mt-0.5 flex items-center gap-1.5">
-              <span>{formatCompactUsd(currentSnapshot?.openInterestUsd)}</span>
-              <span
-                className={`text-[11px] ${
+                className={
                   !currentSnapshot || !isNum(currentSnapshot.openInterestDelta24h)
-                    ? 'text-slate-500'
+                    ? 'text-ink-4'
                     : currentSnapshot.openInterestDelta24h >= 0
-                    ? 'text-emerald-400'
-                    : 'text-rose-400'
-                }`}
+                    ? 'text-up'
+                    : 'text-down'
+                }
               >
                 {formatPercent(currentSnapshot?.openInterestDelta24h)}
               </span>
-            </div>
-          </div>
+            }
+          />
+          <ReadoutItem label={t('chart.basis')} value={formatBps(currentSnapshot?.basisBps)} />
+        </Readout>
 
-          {/* Basis Spread */}
-          <div className="bg-slate-950/80 px-3 py-1.5 rounded-lg border border-slate-800/80 font-mono">
-            <div className="text-[11px] text-slate-400">{t('chart.basis')}</div>
-            <div className="font-bold text-cyan-300 mt-0.5">{formatBps(currentSnapshot?.basisBps)}</div>
-          </div>
-
-          {/* Binance feed badge: "live" only while the newest bar is fresh (DESIGN.md: The Bound-Indicator Rule) */}
-          {klines.length > 0 && feedFreshness === 'fresh' ? (
-            <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-emerald-400 text-xs font-mono">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-breathe" />
-              <span className="font-bold">{t('chart.liveFeed', { tf: selectedTimeframe })}</span>
-            </div>
-          ) : klines.length > 0 ? (
-            <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-amber-950 border border-amber-800 text-amber-400 text-xs font-mono">
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              <span className="font-bold">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Binance feed state: "live" only while the newest bar is fresh (DESIGN.md: The Bound-Indicator Rule) */}
+          <span role="status">
+            {klines.length > 0 && feedFreshness === 'fresh' ? (
+              <Tag tone="up">{t('chart.liveFeed', { tf: selectedTimeframe })}</Tag>
+            ) : klines.length > 0 ? (
+              <Tag tone="warn">
                 {feedFreshness === 'stale' ? t('chart.staleFeed', { tf: selectedTimeframe }) : t('chart.unknownFeed', { tf: selectedTimeframe })}
-              </span>
-            </div>
-          ) : (
-            <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 text-xs font-mono">
-              <span className="w-2 h-2 rounded-full bg-slate-500" />
-              <span className="font-bold">{t('chart.waiting', { tf: selectedTimeframe })}</span>
-            </div>
-          )}
+              </Tag>
+            ) : (
+              <Tag>{t('chart.waiting', { tf: selectedTimeframe })}</Tag>
+            )}
+          </span>
 
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
           {/* Timeframe selector (1s, 1m, 5m, 15m, 1h, 4h, 1d, 1w, 1M, 6M, 12M) */}
-          <div className="flex flex-wrap items-center bg-slate-950 p-1 rounded-lg border border-slate-800 gap-0.5">
+          <div className="sf-seg">
             {[
               { tf: '1s' as TimeFrame, label: '1s' },
               { tf: '1m' as TimeFrame, label: '1m' },
@@ -418,13 +400,11 @@ export const CandleChart: React.FC = () => {
               { tf: '12M' as TimeFrame, label: t('chart.tf.12M') },
             ].map(({ tf, label }) => (
               <button
+                type="button"
                 key={tf}
                 onClick={() => setSelectedTimeframe(tf)}
-                className={`px-2 py-0.5 text-[11px] font-mono font-bold rounded transition-all whitespace-nowrap ${
-                  selectedTimeframe === tf
-                    ? 'bg-cyan-500 text-slate-950 shadow-sm'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-                }`}
+                aria-pressed={selectedTimeframe === tf}
+                className="tabular-nums"
                 title={t('chart.tf.switch', { tf: label })}
               >
                 {label}
@@ -432,50 +412,45 @@ export const CandleChart: React.FC = () => {
             ))}
           </div>
 
-          {/* Dual-Engine Architecture Switcher */}
-          <div className="flex items-center bg-slate-950 p-1 rounded-lg border border-slate-800 gap-1 max-w-full overflow-x-auto">
+          {/* Chart engine: lightweight-charts (default), the in-house SVG engine, the TradingView widget */}
+          <div className="sf-seg">
             <button
+              type="button"
               onClick={() => handleSwitchEngine('lw')}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all whitespace-nowrap ${
-                chartEngine === 'lw'
-                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
+              aria-pressed={chartEngine === 'lw'}
+              className="inline-flex items-center gap-1.5"
               title={t('chart.engine.lwTitle')}
             >
-              <Sparkles className="w-3 h-3" />
+              <Sparkles className="w-3 h-3" aria-hidden="true" />
               <span>{t('chart.engine.lw')}</span>
             </button>
             <button
+              type="button"
               onClick={() => handleSwitchEngine('quant')}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all whitespace-nowrap ${
-                chartEngine === 'quant'
-                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
+              aria-pressed={chartEngine === 'quant'}
+              className="inline-flex items-center gap-1.5"
               title={t('chart.engine.quantTitle')}
             >
-              <Zap className="w-3 h-3" />
+              <Zap className="w-3 h-3" aria-hidden="true" />
               <span>{t('chart.engine.quant')}</span>
             </button>
             <button
+              type="button"
               onClick={() => handleSwitchEngine('tradingview')}
-              className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all whitespace-nowrap ${
-                chartEngine === 'tradingview'
-                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
-              }`}
+              aria-pressed={chartEngine === 'tradingview'}
+              className="inline-flex items-center gap-1.5"
               title={t('chart.engine.tvTitle')}
             >
-              <PenTool className="w-3 h-3" />
+              <PenTool className="w-3 h-3" aria-hidden="true" />
               <span>{t('chart.engine.tv')}</span>
             </button>
+          </div>
           </div>
         </div>
       </div>
 
       {chartEngine === 'tradingview' ? (
-        <div className="p-3">
+        <div className="border-t border-line">
           <TradingViewChartWidget
             symbol={chartSymbol}
             timeframe={selectedTimeframe}
@@ -483,54 +458,58 @@ export const CandleChart: React.FC = () => {
           />
         </div>
       ) : klines.length === 0 ? (
-        <div className="h-72 px-6 flex flex-col items-center justify-center text-center text-xs text-slate-400 bg-inset gap-1.5">
-          <Activity className={`w-5 h-5 ${klineError ? 'text-amber-500' : 'text-slate-500 animate-pulse'}`} />
+        <div className="h-72 px-6 flex flex-col items-center justify-center text-center text-xs text-ink-3 bg-inset border-t border-line gap-1.5">
+          <Activity className={`w-5 h-5 ${klineError ? 'text-warn' : 'text-ink-4'}`} aria-hidden="true" />
           {klineError ? (
             <>
-              <span className="text-sm font-semibold text-amber-300">{t('chart.noCandles', { symbol: chartSymbol, tf: selectedTimeframe })}</span>
-              <span className="text-slate-400">{t('chart.pickAnother')}</span>
-              <span className="mt-1 max-w-[72ch] font-code text-[11px] text-slate-500 break-all">{klineError}</span>
+              <span className="text-[13px] font-semibold text-warn">{t('chart.noCandles', { symbol: chartSymbol, tf: selectedTimeframe })}</span>
+              <span>{t('chart.pickAnother')}</span>
+              <span className="mt-1 max-w-[72ch] font-code text-[11px] text-ink-4 break-all">{klineError}</span>
             </>
           ) : (
             <>
               <span>{t('chart.loading', { symbol: chartSymbol, tf: selectedTimeframe })}</span>
-              <span className="text-[11px] text-slate-500">{t('chart.noChartYet')}</span>
+              <span className="text-[12px] text-ink-4">{t('chart.noChartYet')}</span>
             </>
           )}
         </div>
       ) : (
         <>
           {/* Floating Crosshair Indicator Bar & Zoom Controls Toolbar */}
-          <div className="px-4 py-2 bg-slate-950/70 border-b border-slate-800/50 flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-300">
-        <div className="flex items-center space-x-3 overflow-x-auto">
+          <div className="px-6 py-2 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3 tabular-nums">
+        <div className="flex items-center gap-x-4 overflow-x-auto min-w-0">
           {activeBar && (
             <>
-              <span className="text-slate-400 font-bold">
+              <span className="text-ink-2 font-semibold whitespace-nowrap">
                 {['1s', '1m', '5m', '15m'].includes(selectedTimeframe)
                   ? formatTime(activeBar.timestamp)
                   : ['1h', '4h'].includes(selectedTimeframe)
                   ? `${new Date(activeBar.timestamp).getMonth() + 1}/${new Date(activeBar.timestamp).getDate()} ${formatTime(activeBar.timestamp, false)}`
                   : new Date(activeBar.timestamp).toISOString().split('T')[0]}
               </span>
-              <span>{t('chart.readout.o')}<span className="text-slate-100">{formatUsdt(activeBar.open, decimals)}</span></span>
-              <span>{t('chart.readout.h')}<span className="text-slate-100">{formatUsdt(activeBar.high, decimals)}</span></span>
-              <span>{t('chart.readout.l')}<span className="text-slate-100">{formatUsdt(activeBar.low, decimals)}</span></span>
-              <span>{t('chart.readout.c')}<span className={activeBar.close >= activeBar.open ? 'text-emerald-400' : 'text-rose-400'}>
+              <span className="whitespace-nowrap">{t('chart.readout.o')}<span className="text-ink">{formatUsdt(activeBar.open, decimals)}</span></span>
+              <span className="whitespace-nowrap">{t('chart.readout.h')}<span className="text-ink">{formatUsdt(activeBar.high, decimals)}</span></span>
+              <span className="whitespace-nowrap">{t('chart.readout.l')}<span className="text-ink">{formatUsdt(activeBar.low, decimals)}</span></span>
+              <span className="whitespace-nowrap">{t('chart.readout.c')}<span className={activeBar.close >= activeBar.open ? 'text-up' : 'text-down'}>
                 {formatUsdt(activeBar.close, decimals)}
               </span></span>
-              <span>{t('chart.readout.vol')}<span className="text-slate-200">{formatCompactUsd(activeBar.volume)}</span></span>
+              <span className="whitespace-nowrap">{t('chart.readout.vol')}<span className="text-ink">{formatCompactUsd(activeBar.volume)}</span></span>
+              {/* Series legend in the series' own chart colours (theme/chartPalette.ts) */}
               {activeBar.ma20 && (
-                <span className="text-amber-400 font-semibold">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-ink-2 whitespace-nowrap">
+                  <span className="w-2.5 h-0.5 rounded" style={{ background: CHART.ma20 }} aria-hidden="true" />
                   MA20: {formatUsdt(activeBar.ma20, decimals)}
                 </span>
               )}
               {activeBar.ma50 && (
-                <span className="text-cyan-400 font-semibold">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-ink-2 whitespace-nowrap">
+                  <span className="w-2.5 h-0.5 rounded" style={{ background: CHART.ma50 }} aria-hidden="true" />
                   MA50: {formatUsdt(activeBar.ma50, decimals)}
                 </span>
               )}
               {activeBar.rsi !== undefined && (
-                <span className="text-cyan-400 font-semibold">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-ink-2 whitespace-nowrap">
+                  <span className="w-2.5 h-0.5 rounded" style={{ background: CHART.rsi }} aria-hidden="true" />
                   RSI(14): {activeBar.rsi.toFixed(1)}
                 </span>
               )}
@@ -540,42 +519,49 @@ export const CandleChart: React.FC = () => {
 
         {/* Interactive Mouse Zoom & Pan Controls (quant engine; lightweight-charts has its own) */}
         {chartEngine === 'quant' && (
-        <div className="flex items-center space-x-2 text-[11px]">
-          <span className="text-slate-400 hidden md:inline">
-            {t('chart.zoom.label')}<strong className="text-cyan-400">{visibleKlines.length}</strong> / {klines.length}{t('chart.zoom.bars')}
-            <span className="text-slate-400 ml-1.5">{t('chart.zoom.hint')}</span>
+        <div className="flex items-center gap-2 text-[12px]">
+          <span className="text-ink-4 hidden md:inline">
+            {t('chart.zoom.label')}<strong className="text-ink font-semibold">{visibleKlines.length}</strong> / {klines.length}{t('chart.zoom.bars')}
+            <span className="ml-1.5">{t('chart.zoom.hint')}</span>
           </span>
 
-          <div className="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-0.5 space-x-0.5">
+          <div className="sf-seg">
             <button
+              type="button"
               onClick={handleZoomIn}
-              className="p-1 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 rounded transition-colors"
+              className="inline-flex items-center"
               title={t('chart.zoom.in')}
+              aria-label={t('chart.zoom.in')}
             >
-              <ZoomIn className="w-3.5 h-3.5" />
+              <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <button
+              type="button"
               onClick={handleZoomOut}
-              className="p-1 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 rounded transition-colors"
+              className="inline-flex items-center"
               title={t('chart.zoom.out')}
+              aria-label={t('chart.zoom.out')}
             >
-              <ZoomOut className="w-3.5 h-3.5" />
+              <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
             <button
+              type="button"
               onClick={handleResetZoom}
-              className="px-1.5 py-0.5 hover:bg-slate-800 text-slate-300 hover:text-cyan-400 rounded text-[11px] font-bold transition-colors flex items-center gap-1"
+              className="inline-flex items-center gap-1"
               title={t('chart.zoom.resetTitle')}
             >
-              <RotateCcw className="w-2.5 h-2.5" />
+              <RotateCcw className="w-3 h-3" aria-hidden="true" />
               <span>{t('chart.zoom.reset')}</span>
             </button>
             {panOffset > 0 && (
               <button
+                type="button"
                 onClick={() => setPanOffset(0)}
-                className="px-1.5 py-0.5 bg-cyan-950/80 border border-cyan-800 hover:bg-cyan-900 text-cyan-300 rounded text-[11px] font-bold transition-colors flex items-center gap-0.5"
+                data-active=""
+                className="inline-flex items-center gap-1"
                 title={t('chart.zoom.latestTitle')}
               >
-                <ArrowRightToLine className="w-2.5 h-2.5" />
+                <ArrowRightToLine className="w-3 h-3" aria-hidden="true" />
                 <span>{t('chart.zoom.latest')}</span>
               </button>
             )}
@@ -615,6 +601,8 @@ export const CandleChart: React.FC = () => {
         }`}
       >
         <svg
+          role="img"
+          aria-label={`${chartSymbol} ${selectedTimeframe}`}
           viewBox={`0 0 ${chartWidth} ${chartHeight}`}
           className="w-full h-72 block overflow-visible"
         >
@@ -720,192 +708,181 @@ export const CandleChart: React.FC = () => {
         </svg>
 
         {/* Indicator legend bottom */}
-        <div className="mt-1 flex items-center justify-between text-[11px] px-2 font-mono text-slate-400 border-t border-slate-900 pt-1">
-          <div className="flex items-center space-x-4">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px] px-2 text-ink-4 border-t border-line pt-1 tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-4">
+            {/* Swatches in the series' own chart colours (theme/chartPalette.ts) */}
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-0.5 bg-amber-500 rounded"></span> {t('chart.legend.ma20')}
+              <span className="w-2.5 h-0.5 rounded" style={{ background: CHART.ma20 }} aria-hidden="true"></span> {t('chart.legend.ma20')}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-0.5 bg-cyan-500 rounded"></span> {t('chart.legend.ma50')}
+              <span className="w-2.5 h-0.5 rounded" style={{ background: CHART.ma50 }} aria-hidden="true"></span> {t('chart.legend.ma50')}
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2 h-2 bg-emerald-500/40 rounded-sm"></span> {t('chart.legend.volume')}
+              <span className="w-2 h-2 rounded-sm" style={{ background: CHART.upVolume }} aria-hidden="true"></span> {t('chart.legend.volume')}
             </span>
           </div>
-          <div className="flex items-center space-x-2 text-[11px]">
+          <div className="flex items-center gap-x-3">
             <span>{t('chart.legend.visible', { n: visibleKlines.length })}</span>
-            <span>•</span>
-            <span className="text-cyan-400">{t('chart.legend.total', { n: klines.length })}</span>
+            <span className="text-ink-2">{t('chart.legend.total', { n: klines.length })}</span>
           </div>
         </div>
       </div>
       )}
 
       {/* Sub-Panel Indicator Header & Switcher */}
-      <div className="bg-surface border-t border-slate-800/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-mono">
-        <div className="flex items-center space-x-2">
-          <span className="text-slate-400 font-bold text-[11px]">
+      <div className="bg-surface border-t border-line px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-ink-4 text-[12px]">
             {t('chart.sub.label')}
           </span>
-          <div className="flex items-center bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+          <div className="sf-seg">
             <button
+              type="button"
               onClick={() => setSubIndicatorMode('both')}
-              className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
-                subIndicatorMode === 'both'
-                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              aria-pressed={subIndicatorMode === 'both'}
             >
               {t('chart.sub.both')}
             </button>
             <button
+              type="button"
               onClick={() => setSubIndicatorMode('macd')}
-              className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
-                subIndicatorMode === 'macd'
-                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              aria-pressed={subIndicatorMode === 'macd'}
             >
               {t('chart.sub.macd')}
             </button>
             <button
+              type="button"
               onClick={() => setSubIndicatorMode('rsi')}
-              className={`px-2.5 py-1 rounded text-xs font-bold transition-all ${
-                subIndicatorMode === 'rsi'
-                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-slate-200'
-              }`}
+              aria-pressed={subIndicatorMode === 'rsi'}
             >
               {t('chart.sub.rsi')}
             </button>
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={() => setShowIndicatorSettings(!showIndicatorSettings)}
-            className={`flex items-center space-x-1.5 px-2.5 py-1 rounded-md border text-xs font-bold transition-all ${
-              showIndicatorSettings
-                ? 'bg-cyan-950/80 border-cyan-700 text-cyan-300'
-                : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700'
-            }`}
-            title={t('chart.sub.tuneTitle')}
-          >
-            <Sliders className="w-3.5 h-3.5 text-cyan-400" />
-            <span>{t('chart.sub.tune')}</span>
-            {showIndicatorSettings ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowIndicatorSettings(!showIndicatorSettings)}
+          aria-expanded={showIndicatorSettings}
+          className="sf-btn sf-btn-secondary sf-btn-sm"
+          title={t('chart.sub.tuneTitle')}
+        >
+          <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
+          <span>{t('chart.sub.tune')}</span>
+          {showIndicatorSettings ? <ChevronUp className="w-3 h-3" aria-hidden="true" /> : <ChevronDown className="w-3 h-3" aria-hidden="true" />}
+        </button>
       </div>
 
-      {/* Indicator Settings Drawer */}
+      {/* Indicator settings: two groups side by side, ruled apart, no inner boxes */}
       {showIndicatorSettings && (
-        <div className="p-3 bg-slate-950/90 border-t border-slate-800/80 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono animate-fadeIn">
+        <div className="px-6 py-4 bg-inset border-t border-line grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5 text-xs">
           {/* RSI Settings */}
-          <div className="p-2.5 bg-slate-900/60 rounded-lg border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between text-slate-200 font-bold pb-1 border-b border-slate-800/60">
-              <span className="flex items-center gap-1.5">
-                <Activity className="w-3.5 h-3.5" /> {t('chart.sub.rsiTitle')}
-              </span>
+          <div role="group" aria-label={t('chart.sub.rsiTitle')} className="min-w-0 space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h4 className="sf-subhead">
+                {t('chart.sub.rsiTitle')}
+              </h4>
               <button
+                type="button"
                 onClick={() => {
                   setRsiPeriod(14);
                   setRsiOverbought(70);
                   setRsiOversold(30);
                 }}
-                className="text-[11px] text-slate-400 hover:text-slate-200 underline"
+                className="text-[12px] text-ink-3 hover:text-ink underline"
               >
                 {t('chart.sub.resetDefaults')}
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="text-[11px] text-slate-400 block">{t('chart.sub.period')}</label>
+            <div className="grid grid-cols-3 gap-3">
+              <label className="min-w-0">
+                <span className="sf-label">{t('chart.sub.period')}</span>
                 <input
                   type="number"
                   min="2"
                   max="50"
                   value={rsiPeriod}
                   onChange={e => setRsiPeriod(Math.max(2, Math.min(50, parseInt(e.target.value) || 14)))}
-                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 font-bold"
+                  className="sf-field tabular-nums font-semibold"
                 />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400 block">{t('chart.sub.overbought')}</label>
+              </label>
+              <label className="min-w-0">
+                <span className="sf-label">{t('chart.sub.overbought')}</span>
                 <input
                   type="number"
                   min="50"
                   max="95"
                   value={rsiOverbought}
                   onChange={e => setRsiOverbought(Math.max(50, Math.min(95, parseInt(e.target.value) || 70)))}
-                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-rose-300 font-bold"
+                  className="sf-field tabular-nums font-semibold"
                 />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400 block">{t('chart.sub.oversold')}</label>
+              </label>
+              <label className="min-w-0">
+                <span className="sf-label">{t('chart.sub.oversold')}</span>
                 <input
                   type="number"
                   min="5"
                   max="50"
                   value={rsiOversold}
                   onChange={e => setRsiOversold(Math.max(5, Math.min(50, parseInt(e.target.value) || 30)))}
-                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-emerald-300 font-bold"
+                  className="sf-field tabular-nums font-semibold"
                 />
-              </div>
+              </label>
             </div>
           </div>
 
           {/* MACD Settings */}
-          <div className="p-2.5 bg-slate-900/60 rounded-lg border border-slate-800 space-y-2">
-            <div className="flex items-center justify-between text-cyan-400 font-bold pb-1 border-b border-slate-800/60">
-              <span className="flex items-center gap-1.5">
-                <BarChart2 className="w-3.5 h-3.5" /> {t('chart.sub.macdTitle')}
-              </span>
+          <div role="group" aria-label={t('chart.sub.macdTitle')} className="min-w-0 space-y-3 md:pl-8 md:border-l border-line">
+            <div className="flex items-baseline justify-between gap-3">
+              <h4 className="sf-subhead">
+                {t('chart.sub.macdTitle')}
+              </h4>
               <button
+                type="button"
                 onClick={() => {
                   setMacdFast(12);
                   setMacdSlow(26);
                   setMacdSignal(9);
                 }}
-                className="text-[11px] text-slate-400 hover:text-slate-200 underline"
+                className="text-[12px] text-ink-3 hover:text-ink underline"
               >
                 {t('chart.sub.resetDefaults')}
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="text-[11px] text-slate-400 block">{t('chart.sub.fast')}</label>
+            <div className="grid grid-cols-3 gap-3">
+              <label className="min-w-0">
+                <span className="sf-label">{t('chart.sub.fast')}</span>
                 <input
                   type="number"
                   min="3"
                   max="50"
                   value={macdFast}
                   onChange={e => setMacdFast(Math.max(3, Math.min(50, parseInt(e.target.value) || 12)))}
-                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-cyan-300 font-bold"
+                  className="sf-field tabular-nums font-semibold"
                 />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400 block">{t('chart.sub.slow')}</label>
+              </label>
+              <label className="min-w-0">
+                <span className="sf-label">{t('chart.sub.slow')}</span>
                 <input
                   type="number"
                   min="5"
                   max="100"
                   value={macdSlow}
                   onChange={e => setMacdSlow(Math.max(5, Math.min(100, parseInt(e.target.value) || 26)))}
-                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-slate-100 font-bold"
+                  className="sf-field tabular-nums font-semibold"
                 />
-              </div>
-              <div>
-                <label className="text-[11px] text-slate-400 block">{t('chart.sub.signal')}</label>
+              </label>
+              <label className="min-w-0">
+                <span className="sf-label">{t('chart.sub.signal')}</span>
                 <input
                   type="number"
                   min="2"
                   max="30"
                   value={macdSignal}
                   onChange={e => setMacdSignal(Math.max(2, Math.min(30, parseInt(e.target.value) || 9)))}
-                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-amber-300 font-bold"
+                  className="sf-field tabular-nums font-semibold"
                 />
-              </div>
+              </label>
             </div>
           </div>
         </div>
@@ -913,33 +890,35 @@ export const CandleChart: React.FC = () => {
 
       {/* MACD Sub-Panel */}
       {chartEngine === 'quant' && (subIndicatorMode === 'macd' || subIndicatorMode === 'both') && (
-        <div className="p-3 bg-surface border-t border-slate-800/80">
-          <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
-            <span className="flex items-center gap-1.5 text-cyan-300 font-semibold">
-              <BarChart2 className="w-3 h-3 text-cyan-400" /> MACD ({macdFast}, {macdSlow}, {macdSignal})
+        <div className="px-6 py-3 bg-surface border-t border-line">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-xs mb-1 text-ink-3 tabular-nums">
+            <span className="text-ink font-semibold">
+              MACD ({macdFast}, {macdSlow}, {macdSignal})
             </span>
-            <div className="flex items-center space-x-3 text-[11px]">
+            <div className="flex flex-wrap items-baseline gap-x-3 text-[12px]">
               <span>
                 {t('chart.sub.dif')}
-                <span className="font-bold text-cyan-400">
+                <span className="inline-flex items-center gap-1 font-semibold text-ink-2">
+                  <span className="w-2.5 h-0.5 rounded" style={{ background: CHART.dif }} aria-hidden="true" />
                   {lastDefined(visibleMacd.macd)?.toFixed(2) ?? '--'}
                 </span>
               </span>
               <span>
                 {t('chart.sub.dea')}
-                <span className="font-bold text-amber-400">
+                <span className="inline-flex items-center gap-1 font-semibold text-ink-2">
+                  <span className="w-2.5 h-0.5 rounded" style={{ background: CHART.dea }} aria-hidden="true" />
                   {lastDefined(visibleMacd.signal)?.toFixed(2) ?? '--'}
                 </span>
               </span>
               <span>
                 {t('chart.sub.hist')}
                 <span
-                  className={`font-bold ${
+                  className={`font-semibold ${
                     lastDefined(visibleMacd.histogram) === undefined
-                      ? 'text-slate-400'
+                      ? 'text-ink-4'
                       : (lastDefined(visibleMacd.histogram) as number) >= 0
-                      ? 'text-emerald-400'
-                      : 'text-rose-400'
+                      ? 'text-up'
+                      : 'text-down'
                   }`}
                 >
                   {lastDefined(visibleMacd.histogram)?.toFixed(2) ?? '--'}
@@ -948,7 +927,7 @@ export const CandleChart: React.FC = () => {
             </div>
           </div>
 
-          <svg viewBox={`0 0 ${chartWidth} ${macdHeight}`} className="w-full h-18 block overflow-visible">
+          <svg role="img" aria-label={`MACD (${macdFast}, ${macdSlow}, ${macdSignal})`} viewBox={`0 0 ${chartWidth} ${macdHeight}`} className="w-full h-18 block overflow-visible">
             {/* Zero Baseline */}
             <line
               x1="0"
@@ -997,20 +976,20 @@ export const CandleChart: React.FC = () => {
 
       {/* RSI Sub-Panel */}
       {chartEngine === 'quant' && (subIndicatorMode === 'rsi' || subIndicatorMode === 'both') && (
-        <div className="p-3 bg-surface border-t border-slate-800/80">
-          <div className="flex items-center justify-between text-xs font-mono mb-1 text-slate-400">
-            <span className="flex items-center gap-1.5 text-slate-200 font-semibold">
-              <Activity className="w-3 h-3 text-cyan-400" /> {t('chart.sub.rsiPanel', { n: rsiPeriod })}
+        <div className="px-6 py-3 bg-surface border-t border-line">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 text-xs mb-1 text-ink-3 tabular-nums">
+            <span className="text-ink font-semibold">
+              {t('chart.sub.rsiPanel', { n: rsiPeriod })}
             </span>
-            <span className="text-slate-400 text-[11px]">
+            <span className="text-[12px]">
               {t('chart.sub.current')}
-              <span className="font-bold text-cyan-400">
+              <span className="font-semibold" style={{ color: CHART.rsi }}>
                 {lastDefined(visibleRsi)?.toFixed(1) ?? '--'}
               </span>{' '}
-              ({t('chart.sub.obLabel')}<span className="text-rose-400 font-bold">{rsiOverbought}</span> / {t('chart.sub.osLabel')}<span className="text-emerald-400 font-bold">{rsiOversold}</span>)
+              ({t('chart.sub.obLabel')}<span className="text-down font-semibold">{rsiOverbought}</span> / {t('chart.sub.osLabel')}<span className="text-up font-semibold">{rsiOversold}</span>)
             </span>
           </div>
-          <svg viewBox={`0 0 ${chartWidth} ${rsiHeight}`} className="w-full h-16 block overflow-visible">
+          <svg role="img" aria-label={t('chart.sub.rsiPanel', { n: rsiPeriod })} viewBox={`0 0 ${chartWidth} ${rsiHeight}`} className="w-full h-16 block overflow-visible">
             {/* Overbought line */}
             <line
               x1="0"
@@ -1049,6 +1028,6 @@ export const CandleChart: React.FC = () => {
       )}
         </>
       )}
-    </div>
+    </section>
   );
 };

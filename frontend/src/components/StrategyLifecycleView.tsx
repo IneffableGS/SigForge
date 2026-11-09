@@ -15,30 +15,28 @@ import {
   ExperimentRecommendation,
 } from '../server/contracts/strategyLifecycle';
 import { formatBps, isNum, NO_DATA } from '../utils/math';
-import {
-  Activity,
-  AlertOctagon,
-  AlertTriangle,
-  ArrowRight,
-  Award,
-  BookOpen,
-  CheckCircle2,
-  Cpu,
-  Layers,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  UserCheck,
-  XCircle,
-  X,
-  Lightbulb,
-} from 'lucide-react';
+import { CheckCircle2, RefreshCw, UserCheck, XCircle, X } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useI18n } from '../i18n';
 import { SimBadge } from './ui/SimBadge';
+import { Panel, ScreenHead } from './ui/Panel';
+import { Readout, ReadoutItem } from './ui/Readout';
+import { Tag, type TagTone } from './ui/Tag';
 
-export const StrategyLifecycleView: React.FC = () => {
+const decayTone = (status: AlphaDecayTracker['decay_status']): TagTone =>
+  status === 'KILLED' || status === 'REVOCATION_TRIGGERED'
+    ? 'down'
+    : status === 'DECAYING'
+    ? 'warn'
+    : status === 'INSUFFICIENT'
+    ? 'neutral'
+    : 'up';
+
+const driftTone = (status: DriftMonitorMetrics['drift_status']): TagTone =>
+  status === 'SEVERE_DRIFT' ? 'down' : status === 'MODERATE_DRIFT' ? 'warn' : 'up';
+
+/** `embedded`: rendered inside another screen (the scorecard), which owns the h2; refresh moves into the readout. */
+export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { t } = useI18n();
   const [decayTrackers, setDecayTrackers] = useState<AlphaDecayTracker[]>([]);
   const [driftMetrics, setDriftMetrics] = useState<DriftMonitorMetrics[]>([]);
@@ -197,228 +195,147 @@ export const StrategyLifecycleView: React.FC = () => {
     }
   };
 
+  const refreshButton = (
+    <button
+      type="button"
+      onClick={fetchLifecycleData}
+      disabled={loading}
+      className="sf-btn sf-btn-secondary"
+    >
+      <RefreshCw className={`w-4 h-4 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+      <span>{t('lifecycle.refresh')}</span>
+    </button>
+  );
+
+  // The four lifecycle figures; on the lifecycle screen they sit in its lead panel, inside the scorecard in a panel of their own.
+  const hud = (
+    <Readout label={t('lifecycle.title')} action={embedded ? refreshButton : undefined}>
+      <ReadoutItem
+        lead
+        label={t('lifecycle.hud.monitored')}
+        value={t('lifecycle.hud.active', { n: decayTrackers.length })}
+        note={t('lifecycle.hud.healthyKilled', {
+          healthy: decayTrackers.filter(trk => trk.decay_status === 'HEALTHY').length,
+          killed: decayTrackers.filter(trk => trk.decay_status === 'KILLED' || trk.decay_status === 'REVOCATION_TRIGGERED').length,
+        })}
+      />
+      <ReadoutItem
+        label={t('lifecycle.hud.drift')}
+        value={t('lifecycle.hud.features', { n: driftMetrics.length })}
+        note={t('lifecycle.hud.severe', { n: driftMetrics.filter(m => m.drift_status === 'SEVERE_DRIFT').length })}
+      />
+      <ReadoutItem
+        label={t('lifecycle.hud.memory')}
+        value={t('lifecycle.hud.entries', { n: knowledgeBase.length })}
+        note={t('lifecycle.hud.shields')}
+      />
+      <ReadoutItem
+        label={t('lifecycle.hud.recs')}
+        value={t('lifecycle.hud.inQueue', { n: recommendations.length })}
+        note={t('lifecycle.hud.pending', { n: recommendations.filter(r => r.approval_status === 'PENDING_HUMAN_APPROVAL').length })}
+        tone="sim"
+      />
+    </Readout>
+  );
+
   return (
     <div className="space-y-6">
-      {/* Top banner: lifecycle overview */}
-      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400">
-              <Layers className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h2 className="text-base font-extrabold text-slate-100">
-                  {t('lifecycle.title')}
-                </h2>
-                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800">
-                  {t('lifecycle.badge')}
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                {t('lifecycle.subtitle')}
-              </p>
-            </div>
-          </div>
+      {!embedded ? (
+        <ScreenHead
+          title={t('lifecycle.title')}
+          lede={t('lifecycle.subtitle')}
+          actions={refreshButton}
+        >
+          {hud}
+        </ScreenHead>
+      ) : (
+        <Panel title={t('lifecycle.title')} meta={t('lifecycle.subtitle')}>
+          {hud}
+        </Panel>
+      )}
 
+      {feedbackMsg && (
+        <div
+          className="sf-notice justify-between"
+          data-tone={feedbackMsg.type === 'error' ? 'down' : feedbackMsg.type === 'success' ? 'up' : undefined}
+          role={feedbackMsg.type === 'error' ? 'alert' : 'status'}
+        >
+          <span className="flex items-start gap-1.5 min-w-0">
+            {feedbackMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" /> : null}
+            <span className="break-words min-w-0">{feedbackMsg.text}</span>
+          </span>
           <button
-            onClick={fetchLifecycleData}
-            disabled={loading}
-            className="flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300 border border-slate-700 transition-all"
+            onClick={() => setFeedbackMsg(null)}
+            title={t('lifecycle.fb.dismiss')}
+            aria-label={t('lifecycle.fb.dismiss')}
+            className="sf-btn sf-btn-quiet sf-btn-sm shrink-0"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
-            <span>{t('lifecycle.refresh')}</span>
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
+      )}
 
-        {/* 4 Key Pillars HUD */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 text-xs">
-          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
-            <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.monitored')}</div>
-            <div className="text-lg font-black font-mono text-slate-100 mt-0.5">
-              {t('lifecycle.hud.active', { n: decayTrackers.length })}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">
-              {t('lifecycle.hud.healthyKilled', {
-                healthy: decayTrackers.filter(trk => trk.decay_status === 'HEALTHY').length,
-                killed: decayTrackers.filter(trk => trk.decay_status === 'KILLED' || trk.decay_status === 'REVOCATION_TRIGGERED').length,
-              })}
-            </div>
-          </div>
-
-          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
-            <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.drift')}</div>
-            <div className="text-lg font-black font-mono text-slate-100 mt-0.5">
-              {t('lifecycle.hud.features', { n: driftMetrics.length })}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">
-              {t('lifecycle.hud.severe', { n: driftMetrics.filter(m => m.drift_status === 'SEVERE_DRIFT').length })}
-            </div>
-          </div>
-
-          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
-            <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.memory')}</div>
-            <div className="text-lg font-black font-mono text-slate-100 mt-0.5">
-              {t('lifecycle.hud.entries', { n: knowledgeBase.length })}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">
-              {t('lifecycle.hud.shields')}
-            </div>
-          </div>
-
-          <div className="p-3 bg-inset border border-slate-800/80 rounded-lg">
-            <div className="text-[11px] text-slate-400 font-mono">{t('lifecycle.hud.recs')}</div>
-            <div className="text-lg font-black font-mono text-indigo-400 mt-0.5">
-              {t('lifecycle.hud.inQueue', { n: recommendations.length })}
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">
-              {t('lifecycle.hud.pending', { n: recommendations.filter(r => r.approval_status === 'PENDING_HUMAN_APPROVAL').length })}
-            </div>
-          </div>
-        </div>
-
-        {feedbackMsg && (
-          <div
-            className={`mt-4 p-3 rounded-lg text-xs font-mono border flex items-center justify-between ${
-              feedbackMsg.type === 'error'
-                ? 'bg-rose-950/40 border-rose-800 text-rose-300'
-                : feedbackMsg.type === 'success'
-                ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-                : 'bg-cyan-950/40 border-cyan-800 text-cyan-300'
-            }`}
-          >
-            <span className="flex items-start gap-1.5">
-              {feedbackMsg.type === 'error' ? (
-                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-              ) : feedbackMsg.type === 'success' ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
-              ) : null}
-              <span>{feedbackMsg.text}</span>
-            </span>
-            <button
-              onClick={() => setFeedbackMsg(null)}
-              title={t('lifecycle.fb.dismiss')}
-              aria-label={t('lifecycle.fb.dismiss')}
-              className="text-slate-400 hover:text-slate-200 ml-3"
-            >
-              <X className="w-4 h-4" aria-hidden="true" />
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Grid: 2 Columns */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Column 1: Alpha Decay Radar & Automated Circuit-Breaker Revocation */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between space-y-4">
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center space-x-2">
-                <AlertOctagon className="w-4 h-4 text-rose-400" />
-                <h3 className="font-extrabold text-sm text-slate-100">
-                  {t('lifecycle.decay.title')}
-                </h3>
-              </div>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800">
-                {t('lifecycle.decay.gate')}
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-400 mt-2">
-              {t('lifecycle.decay.desc')}
-            </p>
-
-            <div className="space-y-3 mt-4">
-              {!decayTrackers.length && <div className="py-6 text-center text-xs text-slate-400">{t('lifecycle.empty.decay')}</div>}
-              {decayTrackers.map(trk => {
-                const isKilled = trk.decay_status === 'KILLED' || trk.decay_status === 'REVOCATION_TRIGGERED';
-                const isDecaying = trk.decay_status === 'DECAYING';
-
-                return (
-                  <div
-                    key={trk.hypothesis_id ?? trk.tracker_id}
-                    className={`p-3.5 rounded-lg border text-xs font-mono transition-all ${
-                      isKilled
-                        ? 'bg-rose-950/20 border-rose-800/80 text-rose-200'
-                        : isDecaying
-                        ? 'bg-amber-950/20 border-amber-800/80 text-amber-200'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
-                      <div className="flex items-center space-x-2">
-                        <span className="font-bold text-slate-100 text-sm">
-                          {trk.strategy_identity ?? trk.tracker_id}
-                        </span>
-                        <span className="text-[11px] text-slate-400">({trk.hypothesis_id ?? NO_DATA})</span>
-                        <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-400">
-                          {trk.symbol}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
-                          isKilled
-                            ? 'bg-rose-950 text-rose-400 border-rose-700 animate-pulse'
-                            : isDecaying
-                            ? 'bg-amber-950 text-amber-400 border-amber-700'
-                            : trk.decay_status === 'INSUFFICIENT'
-                            ? 'bg-slate-900 text-slate-400 border-slate-700'
-                            : 'bg-emerald-950 text-emerald-400 border-emerald-700'
-                        }`}
-                      >
-                        {trk.decay_status}
-                      </span>
+        {/* Alpha decay and circuit-breaker revocation */}
+        <Panel title={t('lifecycle.decay.title')} meta={t('lifecycle.decay.desc')} className="space-y-4">
+          {!decayTrackers.length ? (
+            <div className="sf-empty">{t('lifecycle.empty.decay')}</div>
+          ) : (
+            <ul className="sf-rows">
+              {decayTrackers.map(trk => (
+                <li key={trk.hypothesis_id ?? trk.tracker_id} className="py-4 first:pt-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <span className="font-medium text-ink">{trk.strategy_identity ?? trk.tracker_id}</span>
+                      <span className="font-code text-[11px] text-ink-4 break-all">({trk.hypothesis_id ?? NO_DATA})</span>
+                      <Tag>{trk.symbol}</Tag>
                     </div>
-
-                    <div className="grid grid-cols-3 gap-2 pt-2.5 text-[11px]">
-                      <div>
-                        <div className="text-slate-400">{t('lifecycle.decay.baseline')}</div>
-                        <div className="font-bold text-slate-200">{formatBps(trk.baseline_net_edge_bps)}</div>
-                      </div>
-                      <div>
-                        <div className="text-slate-400">{t('lifecycle.decay.realized')}</div>
-                        <div
-                          className={`font-bold ${
-                            !isNum(trk.current_realized_edge_bps) ? 'text-slate-400' : 'text-slate-200'
-                          }`}
-                        >
-                          {formatBps(trk.current_realized_edge_bps)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-slate-400">{t('lifecycle.decay.breaches')}</div>
-                        <div className="font-bold text-slate-200">
-                          {trk.consecutive_sub_threshold_observations ?? NO_DATA} / {trk.max_tolerated_sub_threshold ?? NO_DATA}
-                        </div>
-                      </div>
-                    </div>
-
-                    {trk.revocation_reference && (
-                      <div className="mt-2 text-[11px] text-rose-300 bg-rose-950/60 px-2 py-1 rounded border border-rose-900 flex items-center space-x-1">
-                        <ShieldAlert className="w-3 h-3 flex-shrink-0" />
-                        <span className="truncate">{t('lifecycle.decay.revocation', { ref: trk.revocation_reference })}</span>
-                      </div>
-                    )}
+                    <Tag tone={decayTone(trk.decay_status)}>{trk.decay_status}</Tag>
                   </div>
-                );
-              })}
-            </div>
-          </div>
 
-          {/* Interactive Observation Simulator */}
-          <form onSubmit={handleRecordObservation} className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-3">
-            <div className="font-bold text-slate-200 flex items-center justify-between">
-              <span className="flex items-center gap-2">{t('lifecycle.decay.simTitle')}<SimBadge /></span>
-              <span className="text-[11px] text-slate-400">{t('lifecycle.decay.simBadge')}</span>
+                  <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2 mt-3 text-[12px]">
+                    <div>
+                      <dt className="text-ink-3">{t('lifecycle.decay.baseline')}</dt>
+                      <dd className="font-medium text-ink tabular-nums">{formatBps(trk.baseline_net_edge_bps)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-3">{t('lifecycle.decay.realized')}</dt>
+                      <dd className={`font-medium tabular-nums ${!isNum(trk.current_realized_edge_bps) ? 'text-ink-3' : 'text-ink'}`}>
+                        {formatBps(trk.current_realized_edge_bps)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-3">{t('lifecycle.decay.breaches')}</dt>
+                      <dd className="font-medium text-ink tabular-nums">
+                        {trk.consecutive_sub_threshold_observations ?? NO_DATA} / {trk.max_tolerated_sub_threshold ?? NO_DATA}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {trk.revocation_reference && (
+                    <div className="sf-notice mt-3" data-tone="down">
+                      <span className="break-all">{t('lifecycle.decay.revocation', { ref: trk.revocation_reference })}</span>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Interactive observation simulator */}
+          <form onSubmit={handleRecordObservation} className="sf-well space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="sf-subhead flex items-center gap-2">{t('lifecycle.decay.simTitle')}<SimBadge /></h4>
+              <span className="text-[12px] text-ink-3">{t('lifecycle.decay.simBadge')}</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">{t('lifecycle.decay.target')}</label>
+                <label className="sf-label">{t('lifecycle.decay.target')}</label>
                 <select
                   value={selectedHypothesisForDecay}
                   onChange={e => setSelectedHypothesisForDecay(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
+                  className="sf-field"
                 >
                   <option value="">{decayTrackers.length ? t('lifecycle.decay.choose') : t('lifecycle.decay.noTrackers')}</option>
                   {decayTrackers.map(trk => (
@@ -430,14 +347,14 @@ export const StrategyLifecycleView: React.FC = () => {
               </div>
 
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">{t('lifecycle.decay.observed')}</label>
+                <label className="sf-label">{t('lifecycle.decay.observed')}</label>
                 <input
                   type="number"
                   step="0.1"
                   value={simulatedEdgeBps}
                   placeholder={t('lifecycle.decay.observedPh')}
                   onChange={e => setSimulatedEdgeBps(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
+                  className="sf-field"
                 />
               </div>
             </div>
@@ -445,178 +362,118 @@ export const StrategyLifecycleView: React.FC = () => {
             <button
               type="submit"
               disabled={recordingDecay || !selectedHypothesisForDecay || simulatedEdgeBps.trim() === '' || !Number.isFinite(Number(simulatedEdgeBps))}
-              className="w-full py-1.5 rounded-md bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-white font-bold text-xs transition-all flex items-center justify-center space-x-1"
+              className="sf-btn sf-btn-action"
             >
               <span>{recordingDecay ? t('lifecycle.decay.evaluating') : t('lifecycle.decay.record')}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </form>
-        </div>
+        </Panel>
 
-        {/* Column 2: Data Drift & Feature Drift Monitoring (KS-Statistic & PSI) */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <Activity className="w-4 h-4 text-amber-400" />
-              <h3 className="font-extrabold text-sm text-slate-100">
-                {t('lifecycle.drift.title')}
-              </h3>
-            </div>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800">
-              {t('lifecycle.drift.badge')}
-            </span>
-          </div>
-
-          <p className="text-xs text-slate-400">
-            {t('lifecycle.drift.desc')}
-          </p>
-
-          <div className="space-y-3">
-            {!driftMetrics.length && <div className="py-6 text-center text-xs text-slate-400">{t('lifecycle.empty.drift')}</div>}
-            {driftMetrics.map(m => {
-              const isSevere = m.drift_status === 'SEVERE_DRIFT';
-              const isModerate = m.drift_status === 'MODERATE_DRIFT';
-
-              return (
-                <div
-                  key={`${m.symbol}-${m.feature_name}`}
-                  className={`p-3.5 rounded-lg border text-xs font-mono ${
-                    isSevere
-                      ? 'bg-rose-950/20 border-rose-800/80'
-                      : isModerate
-                      ? 'bg-amber-950/20 border-amber-800/80'
-                      : 'bg-slate-950/60 border-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
-                    <div>
-                      <span className="font-bold text-slate-100 text-sm">{m.feature_name}</span>
-                      <span className="text-[11px] text-slate-400 ml-2">[{m.symbol}]</span>
-                    </div>
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
-                        isSevere
-                          ? 'bg-rose-950 text-rose-400 border-rose-700'
-                          : isModerate
-                          ? 'bg-amber-950 text-amber-400 border-amber-700'
-                          : 'bg-emerald-950 text-emerald-400 border-emerald-700'
-                      }`}
-                    >
-                      {m.drift_status}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-2 pt-2.5 text-[11px]">
-                    <div>
-                      <div className="text-slate-400">{t('lifecycle.drift.ks')}</div>
-                      <div className="font-bold text-slate-200">{m.ks_statistic}</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">{t('lifecycle.drift.psi')}</div>
-                      <div className={`font-bold ${m.psi_index > 0.25 ? 'text-rose-400' : 'text-slate-200'}`}>
-                        {m.psi_index}
+        {/* Data and feature drift (KS statistic, PSI) */}
+        <Panel title={t('lifecycle.drift.title')} meta={t('lifecycle.drift.desc')}>
+          {!driftMetrics.length ? (
+            <div className="sf-empty">{t('lifecycle.empty.drift')}</div>
+          ) : (
+            <ul className="sf-rows">
+              {driftMetrics.map(m => {
+                const isSevere = m.drift_status === 'SEVERE_DRIFT';
+                return (
+                  <li key={`${m.symbol}-${m.feature_name}`} className="py-4 first:pt-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-medium text-ink">{m.feature_name}</span>
+                        <span className="text-[12px] text-ink-3 ml-2">[{m.symbol}]</span>
                       </div>
+                      <Tag tone={driftTone(m.drift_status)}>{m.drift_status}</Tag>
                     </div>
-                    <div>
-                      <div className="text-slate-400">{t('lifecycle.drift.baselineMean')}</div>
-                      <div className="font-bold text-slate-200">{m.baseline_mean}</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">{t('lifecycle.drift.currentMean')}</div>
-                      <div className="font-bold text-slate-200">{m.current_mean}</div>
-                    </div>
-                  </div>
 
-                  {isSevere && (
-                    <div className="mt-2 text-[11px] text-rose-300 bg-rose-950/50 p-1.5 rounded border border-rose-900/60 flex items-center space-x-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
-                      <span>{t('lifecycle.drift.warning')}</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                    <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 mt-3 text-[12px]">
+                      <div>
+                        <dt className="text-ink-3">{t('lifecycle.drift.ks')}</dt>
+                        <dd className="font-medium text-ink tabular-nums">{m.ks_statistic}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-ink-3">{t('lifecycle.drift.psi')}</dt>
+                        <dd className={`font-medium tabular-nums ${m.psi_index > 0.25 ? 'text-down' : 'text-ink'}`}>{m.psi_index}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-ink-3">{t('lifecycle.drift.baselineMean')}</dt>
+                        <dd className="font-medium text-ink tabular-nums">{m.baseline_mean}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-ink-3">{t('lifecycle.drift.currentMean')}</dt>
+                        <dd className="font-medium text-ink tabular-nums">{m.current_mean}</dd>
+                      </div>
+                    </dl>
+
+                    {isSevere && (
+                      <div className="sf-notice mt-3" data-tone="down">
+                        <span>{t('lifecycle.drift.warning')}</span>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
       </div>
 
-      {/* Grid Row 2: Anti-Repetition Falsification Knowledge Base & AI Recommendation HITL Queue */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Anti-Repetition Falsification Knowledge Base */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <BookOpen className="w-4 h-4 text-cyan-400" />
-              <h3 className="font-extrabold text-sm text-slate-100">
-                {t('lifecycle.kb.title')}
-              </h3>
-            </div>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-              {t('lifecycle.kb.badge')}
-            </span>
-          </div>
-
-          <p className="text-xs text-slate-400">
-            {t('lifecycle.kb.desc')}
-          </p>
-
-          <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-            {!knowledgeBase.length && <div className="py-6 text-center text-xs text-slate-400">{t('lifecycle.empty.kb')}</div>}
-            {knowledgeBase.map(k => (
-              <div
-                key={k.failure_id}
-                className="p-3 bg-slate-950/60 border border-slate-800 rounded-lg text-xs font-mono space-y-2"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold text-slate-100">{k.factor_name}</span>
-                    <span className="text-[11px] text-slate-400">({k.failure_id})</span>
+        {/* Anti-repetition falsification memory */}
+        <Panel title={t('lifecycle.kb.title')} meta={t('lifecycle.kb.desc')} className="space-y-4">
+          {!knowledgeBase.length ? (
+            <div className="sf-empty">{t('lifecycle.empty.kb')}</div>
+          ) : (
+            <ul className="sf-rows max-h-72 overflow-y-auto pr-1">
+              {knowledgeBase.map(k => (
+                <li key={k.failure_id} className="py-4 first:pt-0 space-y-2 text-[12px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-medium text-ink text-[13px]">{k.factor_name}</span>
+                      <span className="font-code text-[11px] text-ink-4 ml-2 break-all">({k.failure_id})</span>
+                    </div>
+                    <Tag tone="down">{k.failure_category}</Tag>
                   </div>
-                  <span className="text-[11px] px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800">
-                    {k.failure_category}
-                  </span>
-                </div>
 
-                <div className="text-[11px] text-slate-300">
-                  <span className="text-slate-400 font-semibold">{t('lifecycle.kb.rootCause')}</span>
-                  {k.rejection_root_cause}
-                </div>
+                  <div className="text-ink-2">
+                    <span className="text-ink-3 font-medium">{t('lifecycle.kb.rootCause')}</span>
+                    {k.rejection_root_cause}
+                  </div>
 
-                <div className="p-2 bg-slate-900 border border-slate-800 rounded text-[11px] text-amber-300/90">
-                  <span className="font-bold text-slate-400">{t('lifecycle.kb.forbidden')}</span>
-                  {JSON.stringify(k.forbidden_parameter_space)}
-                </div>
+                  <div className="text-ink-2 break-words">
+                    <span className="text-ink-3 font-medium">{t('lifecycle.kb.forbidden')}</span>
+                    <span className="font-code text-[11px]">{JSON.stringify(k.forbidden_parameter_space)}</span>
+                  </div>
 
-                <div className="text-[11px] text-cyan-300 italic flex items-start gap-1.5">
-                  <Lightbulb className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t('lifecycle.kb.lesson', { lesson: k.lessons_learned })}</span>
-                </div>
-              </div>
-            ))}
-          </div>
+                  <div className="text-ink-3 italic">{t('lifecycle.kb.lesson', { lesson: k.lessons_learned })}</div>
+                </li>
+              ))}
+            </ul>
+          )}
 
-          {/* Interactive Anti-Repetition Check */}
-          <form onSubmit={handleTestAntiRepetition} className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-3">
-            <div className="font-bold text-slate-200">{t('lifecycle.kb.testTitle')}</div>
-            <div className="grid grid-cols-2 gap-3">
+          {/* Interactive anti-repetition check */}
+          <form onSubmit={handleTestAntiRepetition} className="sf-well space-y-4">
+            <h4 className="sf-subhead">{t('lifecycle.kb.testTitle')}</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">{t('lifecycle.kb.factor')}</label>
+                <label className="sf-label">{t('lifecycle.kb.factor')}</label>
                 <input
                   type="text"
                   value={testFactorName}
                   placeholder={t('lifecycle.kb.factorPh')}
                   onChange={e => setTestFactorName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
+                  className="sf-field"
                 />
               </div>
               <div>
-                <label className="text-[11px] text-slate-400 block mb-1">{t('lifecycle.kb.holding')}</label>
+                <label className="sf-label">{t('lifecycle.kb.holding')}</label>
                 <input
                   type="number"
                   value={testHoldingHours}
                   placeholder={t('lifecycle.kb.holdingPh')}
                   onChange={e => setTestHoldingHours(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
+                  className="sf-field"
                 />
               </div>
             </div>
@@ -624,135 +481,94 @@ export const StrategyLifecycleView: React.FC = () => {
             <button
               type="submit"
               disabled={!testFactorName.trim() || testHoldingHours.trim() === ''}
-              className="w-full py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 disabled:text-slate-500 disabled:cursor-not-allowed text-slate-950 font-bold text-xs transition-all flex items-center justify-center space-x-1"
+              className="sf-btn sf-btn-action"
             >
               <span>{t('lifecycle.kb.test')}</span>
             </button>
 
             {repetitionCheckResult && (
-              <div
-                className={`p-2 rounded text-[11px] font-mono border ${
-                  repetitionCheckResult.forbidden
-                    ? 'bg-rose-950/40 border-rose-800 text-rose-300'
-                    : 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-                }`}
-              >
+              <div className="sf-notice" data-tone={repetitionCheckResult.forbidden ? 'down' : 'up'} role="status">
                 {repetitionCheckResult.forbidden ? (
-                  <div className="flex items-start space-x-1.5">
-                    <XCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
-                    <span>{repetitionCheckResult.reason}</span>
-                  </div>
+                  <XCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 ) : (
-                  <div className="flex items-start space-x-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-                    <span>{repetitionCheckResult.reason}</span>
-                  </div>
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 )}
+                <span className="break-words min-w-0">{repetitionCheckResult.reason}</span>
               </div>
             )}
           </form>
-        </div>
+        </Panel>
 
-        {/* AI Experiment Recommendations & Strict Human-in-the-Loop Governance Boundary */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <Sparkles className="w-4 h-4 text-indigo-400" />
-              <h3 className="font-extrabold text-sm text-slate-100">
-                {t('lifecycle.recs.title')}
-              </h3>
-            </div>
-            <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800">
-              {t('lifecycle.recs.badge')}
-            </span>
-          </div>
+        {/* AI experiment recommendations behind the human approval boundary (model output) */}
+        <Panel title={t('lifecycle.recs.title')} meta={t('lifecycle.recs.desc')}>
+          {!recommendations.length ? (
+            <div className="sf-empty">{t('lifecycle.empty.recs')}</div>
+          ) : (
+            <ul className="sf-rows">
+              {recommendations.map(rec => {
+                const isApproved = rec.approval_status === 'APPROVED';
 
-          <p className="text-xs text-slate-400">
-            {t('lifecycle.recs.desc')}
-          </p>
-
-          <div className="space-y-3">
-            {!recommendations.length && <div className="py-6 text-center text-xs text-slate-400">{t('lifecycle.empty.recs')}</div>}
-            {recommendations.map(rec => {
-              const isApproved = rec.approval_status === 'APPROVED';
-
-              return (
-                <div
-                  key={rec.recommendation_id}
-                  className={`p-3.5 rounded-lg border text-xs font-mono space-y-2.5 ${
-                    isApproved
-                      ? 'bg-emerald-950/20 border-emerald-800/80'
-                      : 'bg-slate-950/60 border-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <span className="font-bold text-slate-100 text-sm">
-                        {rec.recommendation_id}
-                      </span>
-                      <span className="text-[11px] text-slate-400">
-                        {t('lifecycle.recs.parent', { id: rec.parent_hypothesis_id })}
-                      </span>
-                    </div>
-                    <span
-                      className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
-                        isApproved
-                          ? 'bg-emerald-950 text-emerald-400 border-emerald-700'
-                          : 'bg-amber-950 text-amber-400 border-amber-700'
-                      }`}
-                    >
-                      {rec.approval_status}
-                    </span>
-                  </div>
-
-                  <div className="text-slate-200">
-                    <span className="text-slate-400 font-semibold">{t('lifecycle.recs.variation')}</span>
-                    {rec.proposed_variation}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <div>
-                      <span className="text-slate-400">{t('lifecycle.recs.regime')}</span>
-                      <span className="text-cyan-400 font-bold uppercase">{rec.target_regime}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">{t('lifecycle.recs.gain')}</span>
-                      <span className="text-emerald-400 font-bold">{rec.expected_improvement}</span>
-                    </div>
-                  </div>
-
-                  <div className="p-2 bg-slate-900 border border-slate-800 rounded text-[11px] text-slate-400">
-                    <span className="text-slate-300 font-semibold">{t('lifecycle.recs.rationale')}</span>
-                    {rec.rationale}
-                  </div>
-
-                  {isApproved ? (
-                    <div className="flex items-center justify-between pt-1 text-[11px] text-emerald-400">
-                      <div className="flex items-center space-x-1">
-                        <UserCheck className="w-3.5 h-3.5" />
-                        <span>{t('lifecycle.recs.approvedBy', { by: rec.approved_by })}</span>
+                return (
+                  <li key={rec.recommendation_id} className="py-4 first:pt-0 space-y-3 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-code text-[13px] font-medium text-sim break-all">{rec.recommendation_id}</span>
+                        <span className="text-ink-3 ml-2">
+                          {t('lifecycle.recs.parent', { id: rec.parent_hypothesis_id })}
+                        </span>
                       </div>
-                      <span className="text-slate-400">{rec.approved_at_utc}</span>
+                      <Tag tone={isApproved ? 'up' : 'warn'}>{rec.approval_status}</Tag>
                     </div>
-                  ) : (
-                    <button
-                      onClick={() => handleApproveRecommendation(rec.recommendation_id)}
-                      disabled={approvingId === rec.recommendation_id}
-                      className="w-full py-1.5 rounded-md bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md"
-                    >
-                      <UserCheck className="w-3.5 h-3.5" />
-                      <span>
-                        {approvingId === rec.recommendation_id
-                          ? t('lifecycle.recs.recording')
-                          : t('lifecycle.recs.approve')}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+
+                    <div className="text-ink">
+                      <span className="text-ink-3 font-medium">{t('lifecycle.recs.variation')}</span>
+                      {rec.proposed_variation}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <span className="text-ink-3">{t('lifecycle.recs.regime')}</span>
+                        <span className="text-ink font-medium">{rec.target_regime}</span>
+                      </div>
+                      <div>
+                        <span className="text-ink-3">{t('lifecycle.recs.gain')}</span>
+                        <span className="text-ink font-medium">{rec.expected_improvement}</span>
+                      </div>
+                    </div>
+
+                    <div className="sf-well text-ink-3">
+                      <span className="text-ink-2 font-medium">{t('lifecycle.recs.rationale')}</span>
+                      {rec.rationale}
+                    </div>
+
+                    {isApproved ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-up">
+                        <div className="flex items-center gap-1">
+                          <UserCheck className="w-4 h-4" aria-hidden="true" />
+                          <span>{t('lifecycle.recs.approvedBy', { by: rec.approved_by })}</span>
+                        </div>
+                        <span className="text-ink-3 tabular-nums">{rec.approved_at_utc}</span>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => handleApproveRecommendation(rec.recommendation_id)}
+                        disabled={approvingId === rec.recommendation_id}
+                        className="sf-btn sf-btn-action"
+                      >
+                        <UserCheck className="w-4 h-4" aria-hidden="true" />
+                        <span>
+                          {approvingId === rec.recommendation_id
+                            ? t('lifecycle.recs.recording')
+                            : t('lifecycle.recs.approve')}
+                        </span>
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
       </div>
     </div>
   );

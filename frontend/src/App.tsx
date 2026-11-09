@@ -39,22 +39,19 @@ import {
 } from './utils/routes';
 import {
   Brain,
-  ShieldCheck,
   TrendingUp,
   Activity,
-  ArrowRight,
   Sliders,
   Award,
   BookOpen,
-  Cpu,
   Layers,
   Terminal,
-  FileText,
   BarChart3,
   Bell,
-  Sparkles,
   Zap,
 } from 'lucide-react';
+import { Panel } from './components/ui/Panel';
+import { Tag } from './components/ui/Tag';
 
 const MainAppContent: React.FC = () => {
   const [route, setRoute] = useHashRoute();
@@ -98,7 +95,7 @@ const MainAppContent: React.FC = () => {
   };
 
   return (
-    <div className="relative isolate min-h-screen bg-canvas text-slate-300 flex flex-col">
+    <div className="relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col">
       {/* The page grid behind every view (DESIGN.md "Background Grid") */}
       <PageGrid />
       <Header
@@ -139,181 +136,133 @@ const MainAppContent: React.FC = () => {
                 <BinanceFundingRateWidget />
 
                 {/* Middle Cockpit: 3 columns */}
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  {/* Left Column: Decision Council Quick Stance */}
-                  <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between">
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+                  {/* Council: the stance is the figure; drafting the backend's intent is the next step */}
+                  <Panel title={t('app.council.title')} className="flex flex-col">
                     <div>
-                      <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-                        <div className="flex items-center space-x-2">
-                          <Brain className="w-4 h-4 text-cyan-400" />
-                          <h3 className="font-extrabold text-sm text-slate-100">{t('app.council.title')}</h3>
-                        </div>
-                        <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-                          {t('app.council.badge')}
-                        </span>
-                      </div>
-
-                      <div className="my-3.5 space-y-2.5">
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">{t('app.council.consensusStance')}</span>
-                          <span
-                            className={`text-base font-black font-mono px-2 py-0.5 rounded ${
-                              councilConsensus.overallStance === 'LONG'
-                                ? 'text-emerald-400 bg-emerald-950/80 border border-emerald-800'
-                                : councilConsensus.overallStance === 'SHORT'
-                                ? 'text-rose-400 bg-rose-950/80 border border-rose-800'
-                                : 'text-slate-300 bg-slate-900 border border-slate-800'
-                            }`}
-                          >
-                            {councilConsensus.source === 'backend' ? councilConsensus.overallStance : '--'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">{t('app.council.conviction')}</span>
-                          <span className="text-sm font-bold font-mono text-cyan-400">
-                            {councilConsensus.source === 'backend' ? `${councilConsensus.convictionPct}%` : '--'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">{t('app.council.regime')}</span>
-                          <span className="text-xs font-mono uppercase font-bold text-slate-200">
-                            {councilConsensus.source === 'backend' ? councilConsensus.regime.replace('_', ' ') : '--'}
-                          </span>
-                        </div>
-
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">{t('app.council.forecast12h')}</span>
-                          <span className={`text-xs font-mono font-bold ${isNum(councilConsensus.horizonBpsExpected.h12) ? 'text-emerald-400' : 'text-slate-400'}`}>
-                            {formatBps(councilConsensus.horizonBpsExpected.h12)}
-                          </span>
-                        </div>
-
-                        <div className="flex items-baseline justify-between">
-                          <span className="text-xs font-mono text-slate-400">{t('app.council.recommendedLev')}</span>
-                          <span className="text-xs font-mono font-black text-indigo-400 bg-indigo-950/80 px-1.5 py-0.5 rounded border border-indigo-800/60">
-                            {councilConsensus.recommendedLeverage ? `${councilConsensus.recommendedLeverage}x` : '--'}
-                          </span>
-                        </div>
-
-                        <p className="text-xs text-slate-400 italic pt-2 border-t border-slate-800/80 line-clamp-3">
-                          {councilConsensus.source === 'backend'
-                            ? `"${councilConsensus.summaryRationale}"`
-                            : t('council.noAnalysis', { symbol: currentSnapshot?.symbol ?? null })}
-                        </p>
-                      </div>
+                      <p className="sf-readout-label">{t('app.council.consensusStance')}</p>
+                      <p
+                        className={`mt-1 text-[28px] leading-none font-semibold tabular-nums ${
+                          councilConsensus.source !== 'backend'
+                            ? 'text-ink-4'
+                            : councilConsensus.overallStance === 'LONG'
+                            ? 'text-up'
+                            : councilConsensus.overallStance === 'SHORT'
+                            ? 'text-down'
+                            : 'text-ink'
+                        }`}
+                      >
+                        {councilConsensus.source === 'backend' ? councilConsensus.overallStance : '--'}
+                      </p>
                     </div>
 
-                    <div className="pt-3 space-y-2">
+                    <dl className="sf-kv mt-4 pt-4 border-t border-line text-xs">
+                      <dt>{t('app.council.conviction')}</dt>
+                      <dd>{councilConsensus.source === 'backend' ? `${councilConsensus.convictionPct}%` : '--'}</dd>
+                      <dt>{t('app.council.regime')}</dt>
+                      <dd>{councilConsensus.source === 'backend' ? councilConsensus.regime.replace('_', ' ') : '--'}</dd>
+                      <dt>{t('app.council.forecast12h')}</dt>
+                      <dd className={isNum(councilConsensus.horizonBpsExpected.h12) ? 'text-up' : 'text-ink-4'}>
+                        {formatBps(councilConsensus.horizonBpsExpected.h12)}
+                      </dd>
+                      <dt>{t('app.council.recommendedLev')}</dt>
+                      <dd className="text-sim">
+                        {councilConsensus.recommendedLeverage ? `${councilConsensus.recommendedLeverage}x` : '--'}
+                      </dd>
+                    </dl>
+
+                    <p className="mt-4 text-xs text-ink-3 italic line-clamp-3">
+                      {councilConsensus.source === 'backend'
+                        ? `"${councilConsensus.summaryRationale}"`
+                        : t('council.noAnalysis', { symbol: currentSnapshot?.symbol ?? null })}
+                    </p>
+
+                    <div className="mt-auto pt-5 flex flex-wrap gap-2">
+                      {/* Without a backend execution intent (no analysis, or HOLD) nothing can be drafted. */}
                       <button
-                        onClick={() => runAnalysis(undefined, true)}
-                        className="w-full py-2 rounded-lg bg-cyan-950 hover:border-cyan-500 text-xs font-bold text-cyan-300 border border-cyan-800/80 transition-all flex items-center justify-center space-x-1.5 shadow-sm"
+                        type="button"
+                        onClick={handleDraftIntent}
+                        disabled={!backendIntent}
+                        className={`sf-btn flex-1 ${!backendIntent ? 'sf-btn-secondary' : backendIntent.side === 'SELL' ? 'sf-btn-danger' : 'sf-btn-action'}`}
+                        title={backendIntent ? t('app.council.draftIntentTitle', { side: backendIntent.side }) : draftBlockedTitle}
                       >
-                        <Zap className={`w-3.5 h-3.5 text-cyan-400 ${isAnalyzing ? '' : ''}`} />
+                        <span>{t('app.council.draftIntent', { side: backendIntent?.side ?? null })}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => runAnalysis(undefined, true)}
+                        className={`sf-btn flex-1 ${backendIntent ? 'sf-btn-secondary' : 'sf-btn-action'}`}
+                      >
+                        <Zap className={`w-3.5 h-3.5 ${backendIntent ? 'text-tide' : ''}`} aria-hidden="true" />
                         <span>{isAnalyzing ? t('app.council.running') : t('app.council.run')}</span>
                       </button>
-
-                      <div className="flex items-center space-x-2">
-                        <button
-                          onClick={() => setTradingSubTab('council')}
-                          className="flex-1 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-all flex items-center justify-center space-x-1"
-                        >
-                          <span>{t('app.council.viewAllSeats')}</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
-                        </button>
-                        {/* Without a backend execution intent (no analysis, or HOLD) nothing can be drafted. */}
-                        <button
-                          onClick={handleDraftIntent}
-                          disabled={!backendIntent}
-                          className={`flex-1 py-2 rounded-lg font-extrabold text-xs transition-all shadow-md flex items-center justify-center space-x-1 disabled:opacity-40 disabled:cursor-not-allowed ${
-                            backendIntent?.side === 'SELL'
-                              ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                              : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950'
-                          }`}
-                          title={backendIntent ? t('app.council.draftIntentTitle', { side: backendIntent.side }) : draftBlockedTitle}
-                        >
-                          <span>{t('app.council.draftIntent', { side: backendIntent?.side ?? null })}</span>
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Middle Column: Active Positions (OMS Truth) */}
-                  <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between">
-                    <div>
-                      <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-                        <div className="flex items-center space-x-2">
-                          <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                          <h3 className="font-extrabold text-sm text-slate-100">
-                            {t(environment === 'mainnet' ? 'app.positions.titleMainnet' : 'app.positions.titleSim')}
-                          </h3>
-                        </div>
-                        <span className="text-xs font-mono text-cyan-400 font-bold">
-                          {mainnetUnreadable ? '--' : t('app.positions.openCount', { n: positions.length })}
-                        </span>
-                      </div>
-
-                      <div className="my-3 space-y-2">
-                        {positions.length === 0 ? (
-                          <div className="py-8 text-center text-xs font-mono text-slate-400">
-                            {mainnetUnreadable ? t('app.positions.unreadable') : t('app.positions.empty')}
-                          </div>
-                        ) : (
-                          positions.map(pos => (
-                            <div
-                              key={pos.id}
-                              className="p-2.5 bg-slate-950/70 border border-slate-800 rounded-lg text-xs font-mono flex items-center justify-between"
-                            >
-                              <div>
-                                <div className="flex items-center space-x-2">
-                                  <span className="font-bold text-slate-100">{pos.symbol}</span>
-                                  <span
-                                    className={`px-1 py-0.2 rounded text-[11px] font-bold ${
-                                      pos.side === 'LONG'
-                                        ? 'bg-emerald-950 text-emerald-400 border border-emerald-800'
-                                        : 'bg-rose-950 text-rose-400 border border-rose-800'
-                                    }`}
-                                  >
-                                    {pos.side} {isNum(pos.leverage) ? `${pos.leverage}x` : '--'}
-                                  </span>
-                                </div>
-                                <div className="text-[11px] text-slate-400 mt-0.5">
-                                  {t('app.positions.size', { size: formatUsdt(pos.sizeUsdt), price: formatUsdt(pos.entryPrice) })}
-                                </div>
-                              </div>
-
-                              <div className="text-right">
-                                <div
-                                  className={`font-bold ${
-                                    !isNum(pos.unrealizedPnlUsdt) ? 'text-slate-400' : pos.unrealizedPnlUsdt >= 0 ? 'text-emerald-400' : 'text-rose-400'
-                                  }`}
-                                >
-                                  {formatUsdt(pos.unrealizedPnlUsdt)}
-                                </div>
-                                <button
-                                  onClick={() => closePosition(pos.id)}
-                                  className="text-[11px] text-slate-400 hover:text-rose-400 mt-0.5 underline block ml-auto"
-                                >
-                                  {t('app.positions.close')}
-                                </button>
-                              </div>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="pt-2">
                       <button
-                        onClick={() => setTradingSubTab('execution')}
-                        className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-all flex items-center justify-center space-x-1"
+                        type="button"
+                        onClick={() => setTradingSubTab('council')}
+                        className="sf-btn sf-btn-quiet w-full"
                       >
-                        <span>{t('app.positions.openDesk')}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <span>{t('app.council.viewAllSeats')}</span>
                       </button>
                     </div>
-                  </div>
+                  </Panel>
+
+                  {/* Positions (OMS truth on mainnet, the simulated account otherwise): one ruled row each */}
+                  <Panel
+                    title={t(environment === 'mainnet' ? 'app.positions.titleMainnet' : 'app.positions.titleSim')}
+                    badge={<Tag>{mainnetUnreadable ? '--' : t('app.positions.openCount', { n: positions.length })}</Tag>}
+                    className="flex flex-col"
+                  >
+                    {positions.length === 0 ? (
+                      <p className="sf-empty">
+                        {mainnetUnreadable ? t('app.positions.unreadable') : t('app.positions.empty')}
+                      </p>
+                    ) : (
+                      <ul className="sf-rows text-xs">
+                        {positions.map(pos => (
+                          <li key={pos.id} className="py-2.5 first:pt-0 flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-ink">{pos.symbol}</span>
+                                <Tag tone={pos.side === 'LONG' ? 'up' : 'down'}>
+                                  {pos.side} {isNum(pos.leverage) ? `${pos.leverage}x` : '--'}
+                                </Tag>
+                              </div>
+                              <div className="mt-1 text-[12px] text-ink-4 tabular-nums">
+                                {t('app.positions.size', { size: formatUsdt(pos.sizeUsdt), price: formatUsdt(pos.entryPrice) })}
+                              </div>
+                            </div>
+
+                            <div className="text-right shrink-0">
+                              <div
+                                className={`font-semibold tabular-nums ${
+                                  !isNum(pos.unrealizedPnlUsdt) ? 'text-ink-4' : pos.unrealizedPnlUsdt >= 0 ? 'text-up' : 'text-down'
+                                }`}
+                              >
+                                {formatUsdt(pos.unrealizedPnlUsdt)}
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => closePosition(pos.id)}
+                                className="mt-1 text-[12px] text-ink-3 underline hover:text-down transition-colors"
+                              >
+                                {t('app.positions.close')}
+                              </button>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div className="mt-auto pt-5">
+                      <button
+                        type="button"
+                        onClick={() => setTradingSubTab('execution')}
+                        className="sf-btn sf-btn-secondary w-full"
+                      >
+                        <span>{t('app.positions.openDesk')}</span>
+                      </button>
+                    </div>
+                  </Panel>
 
                   {/* Right Column: Interactive CLI Console */}
                   <CommandConsole />
@@ -402,15 +351,11 @@ const MainAppContent: React.FC = () => {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800 bg-surface/90 py-5 text-xs text-slate-400">
-        <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="font-semibold text-slate-200">SigForge Alpha OS</span>
-            <span aria-hidden="true" className="w-1 h-1 rounded-full bg-slate-600" />
-            <span>{t('app.footer.workbenches')}</span>
-            <span aria-hidden="true" className="w-1 h-1 rounded-full bg-slate-600" />
-            <span className="text-cyan-400">{t('app.footer.tagline')}</span>
-          </div>
+      <footer className="border-t border-line bg-surface py-5 text-xs text-ink-4">
+        <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] flex flex-wrap items-baseline gap-x-8 gap-y-1">
+          <span className="font-semibold text-ink-2">SigForge Alpha OS</span>
+          <span>{t('app.footer.workbenches')}</span>
+          <span className="text-ink-3">{t('app.footer.tagline')}</span>
         </div>
       </footer>
 

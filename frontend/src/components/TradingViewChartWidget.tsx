@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { MarketSymbol, TimeFrame } from '../types';
 import { ExternalLink, RefreshCw, Layers, ShieldCheck, PenTool, Sparkles, BarChart2 } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { Tag } from './ui/Tag';
 import { CHART } from '../theme/chartPalette';
 
 interface TradingViewChartWidgetProps {
@@ -175,64 +176,54 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
   }, [symbol, tvInterval, tvLocale]);
 
   return (
-    <div className="relative w-full rounded-xl overflow-hidden bg-surface border border-slate-800">
-      {/* Top Engine Features Capability Bar */}
-      <div className="px-4 py-2 bg-slate-900/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-        <div className="flex items-center space-x-2">
+    <div className="relative w-full overflow-hidden bg-surface">
+      {/* What the embedded engine is doing, the symbol and interval it shows, and the way out to tradingview.com */}
+      <div className="px-6 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-ink-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           {/* Bound to the widget's own load state (DESIGN.md: The Bound-Indicator Rule): no breathing, no green. */}
-          <span
-            className={`px-2 py-0.5 rounded-md border text-[11px] font-bold flex items-center gap-1 ${
-              isLoading
-                ? 'bg-slate-900 text-slate-400 border-slate-800'
-                : useIframeFallback
-                ? 'bg-amber-950 text-amber-400 border-amber-800'
-                : 'bg-surface text-slate-300 border-slate-800'
-            }`}
-          >
-            <span className={`w-1.5 h-1.5 rounded-full ${useIframeFallback && !isLoading ? 'bg-amber-500' : 'bg-slate-600'}`} />
+          <Tag tone={!isLoading && useIframeFallback ? 'warn' : 'neutral'}>
             {isLoading
               ? t('tradingView.engineLoading')
               : useIframeFallback
               ? t('tradingView.engineFallback')
               : t('tradingView.engineActive')}
+          </Tag>
+          <span>
+            {t('tradingView.symbol')}<strong className="font-semibold text-ink">{tvSymbol}</strong>
           </span>
-          <span className="text-slate-400">
-            {t('tradingView.symbol')}<strong className="text-slate-200">{tvSymbol}</strong>
-          </span>
-          <span className="text-slate-600">|</span>
-          <span className="text-slate-400">
-            {t('tradingView.interval')}<strong className="text-cyan-400">{timeframe}</strong>
+          <span>
+            {t('tradingView.interval')}<strong className="font-semibold text-ink">{timeframe}</strong>
           </span>
         </div>
 
-        <div className="flex items-center space-x-3 text-[11px] text-slate-400">
-          <span className="flex items-center gap-1 text-slate-300">
-            <PenTool className="w-3 h-3 text-slate-400" /> {t('tradingView.drawingTools')}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
+          <span className="flex items-center gap-1">
+            <PenTool className="w-3 h-3 text-ink-4" aria-hidden="true" /> {t('tradingView.drawingTools')}
           </span>
-          <span className="flex items-center gap-1 text-slate-300">
-            <BarChart2 className="w-3 h-3 text-slate-400" /> {t('tradingView.indicators')}
+          <span className="flex items-center gap-1">
+            <BarChart2 className="w-3 h-3 text-ink-4" aria-hidden="true" /> {t('tradingView.indicators')}
           </span>
-          <span className="flex items-center gap-1 text-slate-300">
-            <Sparkles className="w-3 h-3 text-amber-400" /> Pine Script
+          <span className="flex items-center gap-1">
+            <Sparkles className="w-3 h-3 text-ink-4" aria-hidden="true" /> Pine Script
           </span>
           <a
             href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-cyan-400 hover:text-cyan-300 flex items-center gap-1 hover:underline ml-2"
+            className="text-tide underline-offset-2 hover:underline flex items-center gap-1"
             title={t('tradingView.openTitle')}
           >
             <span>{t('tradingView.openWeb')}</span>
-            <ExternalLink className="w-3 h-3" />
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
           </a>
         </div>
       </div>
 
       {/* Loading state indicator */}
       {isLoading && (
-        <div className="absolute inset-0 bg-surface/80 z-20 flex flex-col items-center justify-center space-y-2">
-          <RefreshCw className="w-6 h-6 text-cyan-400 animate-spin" />
-          <div className="text-xs font-mono text-slate-300">
+        <div className="absolute inset-0 bg-surface/80 z-20 flex flex-col items-center justify-center gap-2" role="status">
+          <RefreshCw className="w-6 h-6 text-tide animate-spin" aria-hidden="true" />
+          <div className="text-xs text-ink-2">
             {t('tradingView.initializing', { symbol: tvSymbol })}
           </div>
         </div>
@@ -257,14 +248,9 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
       </div>
 
       {/* Bottom Hint */}
-      <div className="px-4 py-1.5 bg-slate-950 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-3 h-3 text-emerald-400" />
-          <span>{t('tradingView.source')}</span>
-        </div>
-        <div className="text-slate-500 text-[11px]">
-          {t('tradingView.hint')}
-        </div>
+      <div className="px-6 py-2 border-t border-line flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px] text-ink-4">
+        <span>{t('tradingView.source')}</span>
+        <span>{t('tradingView.hint')}</span>
       </div>
     </div>
   );

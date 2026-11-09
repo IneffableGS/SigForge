@@ -1,20 +1,24 @@
 import React, { useEffect, useState } from 'react';
-import { HeartPulse, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useI18n } from '../i18n';
+import { Panel } from './ui/Panel';
+import { Tag, type TagTone } from './ui/Tag';
 import {
   formatAge,
   formatMs,
   normaliseStatus,
   sortRows,
-  statusClass,
   type SourceHealthReport,
   type SourceHealthRow,
 } from '../utils/sourceHealth';
 
+// Unknown and not-probed are neutral, never green.
+const STATUS_TONE: Record<string, TagTone> = { OK: 'up', DEGRADED: 'warn', DOWN: 'down' };
+
 const StatusBadge: React.FC<{ status: SourceHealthRow['status'] }> = ({ status }) => {
   const s = normaliseStatus(status);
-  return <span className={`text-[11px] px-1.5 py-0.5 rounded-md ${statusClass(s)}`}>{s}</span>;
+  return <Tag tone={STATUS_TONE[s] ?? 'neutral'}>{s}</Tag>;
 };
 
 export const SourceHealthPanel: React.FC = () => {
@@ -53,30 +57,24 @@ export const SourceHealthPanel: React.FC = () => {
   const gaps = report?.stream_gaps ?? null;
 
   return (
-    <div className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5">
-      <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center space-x-2">
-          <HeartPulse className="w-4 h-4 text-cyan-400" />
-          <h3 className="text-sm font-semibold text-slate-200">{t('sourceHealth.title')}</h3>
-          {report && (
-            <span className="text-[11px] text-slate-500">
-              {t('sourceHealth.window', { hours: report.window_hours, age: formatAge(report.newest_probe_at) })}
-            </span>
-          )}
-        </div>
+    <Panel
+      title={t('sourceHealth.title')}
+      meta={report ? t('sourceHealth.window', { hours: report.window_hours, age: formatAge(report.newest_probe_at) }) : undefined}
+      actions={
         <button
           onClick={load}
           disabled={loading}
           title={t('sourceHealth.refresh')}
           aria-label={t('sourceHealth.refresh')}
-          className="flex items-center space-x-1 text-xs px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50"
+          className="sf-btn sf-btn-secondary sf-btn-sm"
         >
-          <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
         </button>
-      </div>
-      {error && <div className="text-xs text-red-300">{t('sourceHealth.unavailable', { error })}</div>}
+      }
+    >
+      {error && <div className="sf-notice" data-tone="down">{t('sourceHealth.unavailable', { error })}</div>}
       {gaps && (
-        <div className="text-[11px] text-slate-400 mb-2">
+        <p className="text-xs text-ink-3 mb-3">
           {t('sourceHealth.gaps', {
             symbols: gaps.symbols,
             gaps: gaps.gaps,
@@ -86,61 +84,65 @@ export const SourceHealthPanel: React.FC = () => {
             filled: gaps.trade_gaps_filled,
             age: formatAge(gaps.generated_at),
           })}
-        </div>
+        </p>
       )}
       {report && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="text-slate-500 text-left">
-                <th className="pb-1">{t('sourceHealth.col.source')}</th>
-                <th>{t('sourceHealth.col.type')}</th>
-                <th>{t('sourceHealth.col.status')}</th>
-                <th>{t('sourceHealth.col.availability')}</th>
-                <th>P50</th>
-                <th>P95</th>
-                <th>{t('sourceHealth.col.lastOk')}</th>
-                <th>{t('sourceHealth.col.note')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(r => (
-                <tr key={r.source_id} className="border-t border-slate-800/60">
-                  <td className="py-1 text-slate-300">{r.name}</td>
-                  <td className="text-slate-500">{r.category}</td>
-                  <td><StatusBadge status={r.status} /></td>
-                  <td className="font-mono text-slate-400">
-                    {r.availability_pct === null || r.availability_pct === undefined ? '--' : `${r.availability_pct}%`}
-                  </td>
-                  <td className="font-mono text-slate-400">{formatMs(r.p50_ms)}</td>
-                  <td className="font-mono text-slate-400">{formatMs(r.p95_ms)}</td>
-                  <td className="text-slate-500">{formatAge(r.last_ok_at ?? r.updated_at)}</td>
-                  <td className="text-slate-500 truncate max-w-[16rem]">{r.last_error ?? r.reason ?? r.detail ?? ''}</td>
+        <div className="space-y-6">
+          <div className="sf-table-scroll">
+            <table className="sf-table">
+              <thead>
+                <tr>
+                  <th>{t('sourceHealth.col.source')}</th>
+                  <th>{t('sourceHealth.col.type')}</th>
+                  <th>{t('sourceHealth.col.status')}</th>
+                  <th className="num">{t('sourceHealth.col.availability')}</th>
+                  <th className="num">P50</th>
+                  <th className="num">P95</th>
+                  <th>{t('sourceHealth.col.lastOk')}</th>
+                  <th>{t('sourceHealth.col.note')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map(r => (
+                  <tr key={r.source_id}>
+                    <td className="text-ink-2">{r.name}</td>
+                    <td className="text-ink-3">{r.category}</td>
+                    <td><StatusBadge status={r.status} /></td>
+                    <td className="num text-ink-3 tabular-nums">
+                      {r.availability_pct === null || r.availability_pct === undefined ? '--' : `${r.availability_pct}%`}
+                    </td>
+                    <td className="num text-ink-3 tabular-nums">{formatMs(r.p50_ms)}</td>
+                    <td className="num text-ink-3 tabular-nums">{formatMs(r.p95_ms)}</td>
+                    <td className="text-ink-3">{formatAge(r.last_ok_at ?? r.updated_at)}</td>
+                    <td className="text-ink-3 truncate max-w-[16rem]">{r.last_error ?? r.reason ?? r.detail ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           {observed.length > 0 && (
-            <>
-              <div className="text-[11px] text-slate-500 mt-3 mb-1">{t('sourceHealth.observed')}</div>
-              <table className="w-full text-xs">
-                <tbody>
-                  {observed.map(r => (
-                    <tr key={`obs-${r.source_id}`} className="border-t border-slate-800/60">
-                      <td className="py-1 text-slate-300">{r.name}</td>
-                      <td><StatusBadge status={r.status} /></td>
-                      <td className="font-mono text-slate-400">{r.availability_pct ?? '--'}%</td>
-                      <td className="font-mono text-slate-400">{formatMs(r.p50_ms)}</td>
-                      <td className="text-slate-500">{formatAge(r.last_ok_at)}</td>
-                      <td className="text-slate-500 truncate max-w-[16rem]">{r.last_error ?? ''}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
+            <div>
+              <h4 className="sf-subhead mb-2">{t('sourceHealth.observed')}</h4>
+              <div className="sf-table-scroll">
+                <table className="sf-table">
+                  <tbody>
+                    {observed.map(r => (
+                      <tr key={`obs-${r.source_id}`}>
+                        <td className="text-ink-2">{r.name}</td>
+                        <td><StatusBadge status={r.status} /></td>
+                        <td className="num text-ink-3 tabular-nums">{r.availability_pct ?? '--'}%</td>
+                        <td className="num text-ink-3 tabular-nums">{formatMs(r.p50_ms)}</td>
+                        <td className="text-ink-3">{formatAge(r.last_ok_at)}</td>
+                        <td className="text-ink-3 truncate max-w-[16rem]">{r.last_error ?? ''}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           )}
         </div>
       )}
-    </div>
+    </Panel>
   );
 };

@@ -3,9 +3,9 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: '市场状态看板',
-    subtitle: 'RegimeEngineV3 · universe v2 · 仅作研究参考，不构成交易意图',
-    newestBar: ' · 最新 K 线 {age}',
-    stale: ' · 数据已过期',
+    subtitle: 'RegimeEngineV3，universe v2，仅作研究参考，不构成交易意图',
+    newestBar: '，最新 K 线 {age}',
+    stale: '，数据已过期',
     unavailable: '暂无市场状态数据',
     reasonLabel: '原因：',
     refresh: '刷新',
@@ -28,9 +28,9 @@ export default defineMessages(
   },
   {
     title: 'Market Regime Board',
-    subtitle: 'RegimeEngineV3 · universe v2 · research reference only, never a trade intent',
-    newestBar: ' · newest bar {age}',
-    stale: ' · data stale',
+    subtitle: 'RegimeEngineV3, universe v2, research reference only, never a trade intent',
+    newestBar: ', newest bar {age}',
+    stale: ', data stale',
     unavailable: 'Regime data not available',
     reasonLabel: 'Reason: ',
     refresh: 'Refresh',

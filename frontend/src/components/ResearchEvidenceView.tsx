@@ -1,23 +1,13 @@
 import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import {
-  BookOpen,
-  Database,
-  RotateCcw,
-  Layers,
-  Fingerprint,
-  Calendar,
-  BarChart,
-  ShieldAlert,
-  GitBranch,
-  ShieldCheck,
-  Scale,
-  Lock,
-} from 'lucide-react';
+import { ChevronDown, RotateCcw } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { formatNum, isNum, NO_DATA } from '../utils/math';
 import { useI18n, type MessageKey } from '../i18n';
 import { useCostModel } from '../hooks/useCostModel';
+import { Panel, ScreenHead } from './ui/Panel';
+import { Readout, ReadoutItem } from './ui/Readout';
+import { Tag, type TagTone } from './ui/Tag';
 import { useResearchRegistries, type ConfirmatoryTest, type DataUsageEntry, type DatasetRecord } from '../hooks/useResearchRegistries';
 
 const isoDay = (v: unknown): string => {
@@ -52,8 +42,7 @@ const RUN_KIND_LABEL: Record<string, MessageKey> = {
 const segmentsText = (segments: [string, string][] | null | undefined): string =>
   Array.isArray(segments) && segments.length ? segments.map(([a, b]) => `${a} → ${b}`).join(', ') : NO_DATA;
 const bps1 = (v: unknown): string | null => (isNum(v) ? v.toFixed(1) : null);
-const criterionTone = (status: string): string =>
-  status === 'PASS' ? 'text-emerald-400 border-emerald-800' : status === 'FAIL' ? 'text-rose-400 border-rose-800' : 'text-slate-400 border-slate-800';
+const criterionTone = (status: string): TagTone => (status === 'PASS' ? 'up' : status === 'FAIL' ? 'down' : 'neutral');
 // Absent values interpolate as "--" (translate renders nullish params as the no-data mark).
 const num = (v: unknown): string | null => (isNum(v) ? String(v) : null);
 
@@ -166,177 +155,136 @@ export const ResearchEvidenceView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Top Banner: Goal 1 Reproducible Research Mandate & Certification Truth */}
-      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
-          <div>
-            <div className="flex items-center space-x-2">
-              <BookOpen className="w-5 h-5 text-cyan-400" />
-              <h2 className="text-lg font-black text-slate-100">
-                {t('evidence.title')}
-              </h2>
-            </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {t('evidence.subtitle')}
-            </p>
-          </div>
-
-          <div className="flex items-center space-x-3">
-            <div className="flex items-center space-x-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-xs">
-              <span className="text-slate-400">{t('evidence.certification')}</span>
-              <span className="px-2 py-0.5 rounded font-bold bg-amber-950/80 text-amber-400 border border-amber-800">
-                {certificationRecord?.status ?? 'NONE'}
-              </span>
-            </div>
-            {/* Hover: what the standard requires, from the backend constants (never a copy here) */}
-            <div
-              className="flex items-center space-x-2 bg-slate-900 px-3 py-1.5 rounded-lg border border-slate-800 font-mono text-xs cursor-help"
-              title={
-                standard
-                  ? t('evidence.standardTitle', {
-                      version: standard.rules_version,
-                      n: num(standard.min_samples),
-                      dsr: num(standard.dsr_min),
-                      trials: num(standard.dsr_trials),
-                      sharpe: num(standard.sharpe_annualized_min),
-                      usdt: num(costModel?.validated_order_notional_usdt),
-                      k: num(standard.cost_stress_multiplier),
-                      edge: num(costModel?.production_min_edge_bps),
-                      cost: num(costModel?.conservative_cost_bps),
-                      buffer: num(costModel?.edge_buffer_bps),
-                    })
-                  : t('evidence.gate.unavailable')
-              }
-            >
-              <span className="text-slate-400">{t('evidence.standard')}</span>
-              <span className="text-cyan-400 font-bold">{standard?.rules_version ?? NO_DATA}</span>
-            </div>
+      <ScreenHead title={t('evidence.title')} lede={t('evidence.subtitle')}>
+        <Readout label={t('evidence.title')}
+          action={
             <button
               onClick={() => refreshBackendData()}
-              className="p-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300"
+              className="sf-btn sf-btn-secondary"
               title={t('evidence.refresh')}
+              aria-label={t('evidence.refresh')}
             >
               <RotateCcw className="w-4 h-4" />
             </button>
-          </div>
-        </div>
+          }
+        >
+          <ReadoutItem lead tone="warn" label={t('evidence.certification')} value={certificationRecord?.status ?? 'NONE'} />
+          {/* Hover: what the standard requires, from the backend constants (never a copy here) */}
+          <ReadoutItem
+            label={t('evidence.standard')}
+            value={standard?.rules_version ?? NO_DATA}
+            title={
+              standard
+                ? t('evidence.standardTitle', {
+                    version: standard.rules_version,
+                    n: num(standard.min_samples),
+                    dsr: num(standard.dsr_min),
+                    trials: num(standard.dsr_trials),
+                    sharpe: num(standard.sharpe_annualized_min),
+                    usdt: num(costModel?.validated_order_notional_usdt),
+                    k: num(standard.cost_stress_multiplier),
+                    edge: num(costModel?.production_min_edge_bps),
+                    cost: num(costModel?.conservative_cost_bps),
+                    buffer: num(costModel?.edge_buffer_bps),
+                  })
+                : t('evidence.gate.unavailable')
+            }
+          />
+          <ReadoutItem label={t('evidence.datasets.title')} value={datasets.length} />
+          <ReadoutItem label={t('evidence.runs.title')} value={researchRuns.length} />
+        </Readout>
 
-        {/* Status Callout */}
-        <div className="mt-4 p-3 bg-amber-950/20 border border-amber-900/40 rounded-lg text-xs text-amber-300/90 flex items-start space-x-3">
-          <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-          <div className="space-y-1">
-            <span className="font-bold">{t('evidence.invariantTitle')}</span>
-            <p className="text-slate-300">
-              {t('evidence.invariantBody1')}<strong>{certificationRecord?.status ?? 'NONE'}</strong>{t('evidence.invariantBody2')}
-            </p>
-          </div>
+        <div className="sf-notice flex-col gap-1" data-tone="warn">
+          <span className="font-semibold">{t('evidence.invariantTitle')}</span>
+          <p>
+            {t('evidence.invariantBody1')}<strong>{certificationRecord?.status ?? 'NONE'}</strong>{t('evidence.invariantBody2')}
+          </p>
         </div>
-      </div>
+      </ScreenHead>
 
       {/* Grid: Datasets & Research Runs */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         {/* Datasets with PIT Fingerprints */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <Database className="w-4 h-4 text-cyan-400" />
-              <h3 className="font-bold text-sm text-slate-100">{t('evidence.datasets.title')}</h3>
-            </div>
-            <span className="text-[11px] font-mono text-slate-400">
-              {t('evidence.datasets.count', { n: datasets.length })}
-            </span>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {datasets.length === 0 && <p className="py-6 text-center text-xs text-slate-500">{t('evidence.empty.datasets')}</p>}
+        <Panel className="min-w-0" title={t('evidence.datasets.title')} meta={t('evidence.datasets.count', { n: datasets.length })}>
+          <div className="sf-rows">
+            {datasets.length === 0 && <p className="sf-empty">{t('evidence.empty.datasets')}</p>}
             {datasets.map(ds => (
-              <div key={ds.dataset_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs font-mono space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-cyan-400 break-all">
+              <div key={ds.dataset_id} className="py-3 first:pt-0 text-xs space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-ink break-all">
                     {ds.symbol ?? ds.dataset_ref ?? NO_DATA}
                     {ds.timeframe ? ` (${ds.timeframe})` : ''}
                   </span>
                   {/* PIT: true = compliant, false = checked and not compliant, null = the identity records no check */}
                   {ds.pit_compliant === true ? (
-                    <span className="shrink-0 px-1.5 py-0.5 rounded text-[11px] bg-emerald-950 text-emerald-400 border border-emerald-800 font-bold">
-                      {t('evidence.datasets.pitOk')}
-                    </span>
+                    <Tag tone="up">{t('evidence.datasets.pitOk')}</Tag>
                   ) : ds.pit_compliant === false ? (
-                    <span className="shrink-0 px-1.5 py-0.5 rounded text-[11px] bg-rose-950 text-rose-400 border border-rose-800 font-bold">
-                      {t('evidence.datasets.pitFailed')}
-                    </span>
+                    <Tag tone="down">{t('evidence.datasets.pitFailed')}</Tag>
                   ) : (
-                    <span
-                      className="shrink-0 px-1.5 py-0.5 rounded text-[11px] bg-slate-900 text-slate-400 border border-slate-700 font-bold cursor-help"
-                      title={t('evidence.datasets.pitUnrecordedTitle')}
-                    >
+                    <Tag tone="warn" title={t('evidence.datasets.pitUnrecordedTitle')}>
                       {t('evidence.datasets.pitUnrecorded')}
-                    </span>
+                    </Tag>
                   )}
                 </div>
-                <div className="text-slate-400 flex items-center gap-2 text-[11px]">
-                  <Calendar className="w-3 h-3 text-slate-400" />
+                <div className="text-ink-3 flex flex-wrap items-center gap-x-3 text-[12px] tabular-nums">
                   <span>{isoDay(ds.start_time_utc)} → {isoDay(ds.end_time_utc)}</span>
                   <span>{t('evidence.datasets.rows', { n: isNum(ds.row_count) ? ds.row_count.toLocaleString('en-US') : NO_DATA })}</span>
                 </div>
-                <div className="text-slate-400 flex items-center gap-1.5 text-[11px] break-all">
-                  <Fingerprint className="w-3 h-3 text-slate-400 shrink-0" />
-                  <span className="text-slate-400">SHA256: {ds.fingerprint}</span>
-                </div>
+                <div className="font-code text-[12px] text-ink-3 break-all">SHA256: {ds.fingerprint}</div>
               </div>
             ))}
           </div>
 
           {/* Research datasets: the data integrity records the research data jobs write in the workspace */}
-          <div className="mt-5 pt-4 border-t border-slate-800 space-y-3">
+          <div className="mt-6 pt-4 border-t border-line space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h4 className="font-bold text-xs text-slate-200">
+              <h4 className="sf-subhead">
                 {t('evidence.datasets.recordsTitle', { n: datasetGroups.length })}
               </h4>
-              <span className="text-[11px] text-slate-400">{t('evidence.datasets.recordsNote')}</span>
+              <span className="text-[12px] text-ink-3">{t('evidence.datasets.recordsNote')}</span>
             </div>
             {datasetGroups.length === 0 && (
-              <p className="text-[12px] text-slate-400">
+              <p className="text-[12px] text-ink-3">
                 {t('evidence.programme.unavailable', { detail: registries.datasets.detail ?? registries.datasets.source })}
               </p>
             )}
-            <ul className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+            <ul className="sf-rows">
               {datasetGroups.map(([dataset, records]) => (
-                <li key={dataset} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs space-y-2">
+                <li key={dataset} className="py-3 first:pt-0 text-xs space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-code font-bold text-slate-200">{dataset}</span>
-                    <span className="text-[11px] text-slate-400">
-                      {records[0].databases.map(db => `${db.file} (${sizeText(db.bytes)})`).join(' · ') || NO_DATA}
+                    <span className="font-code font-semibold text-ink break-all">{dataset}</span>
+                    <span className="text-[12px] text-ink-3 break-all">
+                      {records[0].databases.map(db => `${db.file} (${sizeText(db.bytes)})`).join(', ') || NO_DATA}
                     </span>
                   </div>
                   {records.map(record => (
                     <div key={record.record} className="space-y-1">
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
-                        <code className="font-code text-[11px] text-slate-400 break-all">{record.record}</code>
-                        <span className="font-code text-[11px] text-slate-400">
+                        <code className="font-code text-[12px] text-ink-3 break-all">{record.record}</code>
+                        <span className="font-code text-[12px] text-ink-3 break-all">
                           {record.error ? record.error : t('evidence.datasets.finished', { time: utcMinute(record.finished_utc) })}
                         </span>
                       </div>
                       {(record.steps ?? []).length > 0 && (
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap gap-x-4 gap-y-1">
                           {(record.steps ?? []).map(step => (
                             <span
                               key={step.step}
-                              className="px-1.5 py-0.5 rounded border border-slate-800 font-code text-[11px] text-slate-300"
+                              className="font-code text-[12px] text-ink-2 break-all"
                               title={Object.entries(step).map(([k, v]) => `${k}: ${v}`).join('\n')}
                             >
                               {step.step}
                               {Object.entries(step)
                                 .filter(([k]) => k !== 'step')
                                 .slice(0, 3)
-                                .map(([k, v]) => ` · ${k} ${recordValue(v)}`)
+                                .map(([k, v]) => `, ${k} ${recordValue(v)}`)
                                 .join('')}
                             </span>
                           ))}
                         </div>
                       )}
                       {record.summary && Object.keys(record.summary).length > 0 && (
-                        <div className="font-code text-[11px] text-slate-400 break-all">
+                        <div className="font-code text-[12px] text-ink-3 break-all">
                           {Object.entries(record.summary).map(([k, v]) => (
                             <span key={k} className="mr-3" title={`${k}: ${v}`}>{`${k} ${recordValue(v)}`}</span>
                           ))}
@@ -350,59 +298,54 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
 
           {/* Data usage registry: every data window research has used (no longer usable as a holdout) */}
-          <div className="mt-5 pt-4 border-t border-slate-800 space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h4 className="font-bold text-xs text-slate-200">
-                {t('evidence.programme.usageTitle', { n: registries.usage.items.length })}
-              </h4>
-              <span className="text-[11px] text-slate-400">{t('evidence.programme.usageNote')}</span>
+          <details className="group mt-6 pt-4 border-t border-line">
+            <summary className="flex flex-wrap items-baseline justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <div className="flex items-baseline gap-1.5">
+                <ChevronDown className="w-3.5 h-3.5 self-center text-ink-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+                <h4 className="sf-subhead">
+                  {t('evidence.programme.usageTitle', { n: registries.usage.items.length })}
+                </h4>
+              </div>
+              <span className="text-[12px] text-ink-3">{t('evidence.programme.usageNote')}</span>
+            </summary>
+            <div className="mt-3 space-y-3">
+              {registries.usage.items.length === 0 && (
+                <p className="text-[12px] text-ink-3">
+                  {t('evidence.programme.unavailable', { detail: registries.usage.detail ?? registries.usage.source })}
+                </p>
+              )}
+              <ul className="sf-rows">
+                {registries.usage.items.map((entry: DataUsageEntry) => (
+                  <li key={entry.id} className="py-3 first:pt-0 text-xs space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-code font-semibold text-ink break-all">{entry.id}</span>
+                      <Tag className="font-code">{entry.family}</Tag>
+                    </div>
+                    <div className="flex flex-wrap gap-x-3 text-[12px] text-ink-3">
+                      <span>
+                        {entry.start ?? t('evidence.programme.unknownStart')} → {entry.end ?? t('evidence.programme.ongoing')}
+                      </span>
+                      <span>
+                        {entry.symbols === 'all'
+                          ? t('evidence.programme.allSymbols')
+                          : entry.symbols.length > 4
+                          ? `${entry.symbols.slice(0, 4).join(', ')} +${entry.symbols.length - 4}`
+                          : entry.symbols.join(', ')}
+                      </span>
+                    </div>
+                    {entry.used_by && <p className="text-[12px] text-ink-2 leading-relaxed">{entry.used_by}</p>}
+                    {entry.evidence_ref && <code className="block font-code text-[12px] text-ink-4 break-all">{entry.evidence_ref}</code>}
+                  </li>
+                ))}
+              </ul>
             </div>
-            {registries.usage.items.length === 0 && (
-              <p className="text-[12px] text-slate-400">
-                {t('evidence.programme.unavailable', { detail: registries.usage.detail ?? registries.usage.source })}
-              </p>
-            )}
-            <ul className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
-              {registries.usage.items.map((entry: DataUsageEntry) => (
-                <li key={entry.id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-code font-bold text-slate-200 break-all">{entry.id}</span>
-                    <span className="px-1.5 py-0.5 rounded border border-slate-800 text-[11px] font-code text-slate-300">{entry.family}</span>
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 text-[11px] text-slate-400">
-                    <span>
-                      {entry.start ?? t('evidence.programme.unknownStart')} → {entry.end ?? t('evidence.programme.ongoing')}
-                    </span>
-                    <span>
-                      {entry.symbols === 'all'
-                        ? t('evidence.programme.allSymbols')
-                        : entry.symbols.length > 4
-                        ? `${entry.symbols.slice(0, 4).join(', ')} +${entry.symbols.length - 4}`
-                        : entry.symbols.join(', ')}
-                    </span>
-                  </div>
-                  {entry.used_by && <p className="text-[12px] text-slate-300 leading-relaxed">{entry.used_by}</p>}
-                  {entry.evidence_ref && <code className="block font-code text-[11px] text-slate-500 break-all">{entry.evidence_ref}</code>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
+          </details>
+        </Panel>
 
         {/* Reproducible Research Runs */}
-        <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <Layers className="w-4 h-4 text-cyan-400" />
-              <h3 className="font-bold text-sm text-slate-100">{t('evidence.runs.title')}</h3>
-            </div>
-            <span className="text-[11px] font-mono text-slate-400">
-              {t('evidence.runs.count', { n: researchRuns.length })}
-            </span>
-          </div>
-
-          <div className="mt-4 space-y-3">
-            {researchRuns.length === 0 && <p className="py-6 text-center text-xs text-slate-500">{t('evidence.empty.runs')}</p>}
+        <Panel className="min-w-0" title={t('evidence.runs.title')} meta={t('evidence.runs.count', { n: researchRuns.length })}>
+          <div className="sf-rows">
+            {researchRuns.length === 0 && <p className="sf-empty">{t('evidence.empty.runs')}</p>}
             {researchRuns.map(run => {
               // Evidence produced from this run (same run id), e.g. a measured economic sample's net edge.
               const linked = validationEvidence.filter(e => e.run_id === run.run_id);
@@ -411,43 +354,43 @@ export const ResearchEvidenceView: React.FC = () => {
               const net = netRaw !== undefined && netRaw !== null && Number.isFinite(Number(netRaw)) ? Number(netRaw).toFixed(2) : null;
               const hasWindows = !!(run.train_window || run.val_window || run.oos_window) || typeof run.is_oos_disjoint === 'boolean';
               return (
-              <div key={run.run_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs space-y-1.5">
+              <div key={run.run_id} className="py-3 first:pt-0 text-xs space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold text-slate-100">
+                  <span className="font-semibold text-ink">
                     {run.run_kind && RUN_KIND_LABEL[run.run_kind] ? t(RUN_KIND_LABEL[run.run_kind]) : (run.run_kind ?? NO_DATA)}
-                    {run.run_kind && <span className="ml-1.5 font-code font-normal text-[11px] text-slate-400">{run.run_kind}</span>}
+                    {run.run_kind && <span className="ml-1.5 font-code font-normal text-[11px] text-ink-3">{run.run_kind}</span>}
                   </span>
-                  <span className="text-[11px] text-slate-400 font-code">{utcMinute(run.timestamp_utc)}</span>
+                  <span className="text-[12px] text-ink-3 font-code">{utcMinute(run.timestamp_utc)}</span>
                 </div>
-                <div className="font-code text-[11px] text-slate-200 break-all">{run.research_unit_ref ?? NO_DATA}</div>
-                <div className="text-[11px] text-slate-400">{t('evidence.runs.producer', { who: run.producer_identity })}</div>
+                <div className="font-code text-[12px] text-ink-2 break-all">{run.research_unit_ref ?? NO_DATA}</div>
+                <div className="text-[12px] text-ink-3">{t('evidence.runs.producer', { who: run.producer_identity })}</div>
                 {linked.length > 0 && (
-                  <div className="text-[12px] text-slate-300">
+                  <div className="text-[12px] text-ink-2">
                     {net !== null
                       ? t('evidence.runs.evidence', { n: linked.length, samples, net })
                       : t('evidence.runs.evidenceNoNet', { n: linked.length, samples })}
                   </div>
                 )}
-                {!hasWindows && <p className="text-[11px] text-slate-400">{t('evidence.runs.noWindows')}</p>}
+                {!hasWindows && <p className="text-[12px] text-ink-3">{t('evidence.runs.noWindows')}</p>}
                 {hasWindows && (
-                <div className="grid grid-cols-3 gap-2 text-[11px] pt-1 font-mono">
-                  <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
-                    <span className="text-slate-400 block">{t('evidence.runs.train')}</span>
-                    <span className="text-slate-300">{windowText(run.train_window)}</span>
+                <dl className="grid grid-cols-3 gap-x-4 text-[12px] pt-1 tabular-nums">
+                  <div>
+                    <dt className="text-ink-3">{t('evidence.runs.train')}</dt>
+                    <dd className="text-ink-2">{windowText(run.train_window)}</dd>
                   </div>
-                  <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
-                    <span className="text-slate-400 block">{t('evidence.runs.val')}</span>
-                    <span className="text-slate-300">{windowText(run.val_window)}</span>
+                  <div>
+                    <dt className="text-ink-3">{t('evidence.runs.val')}</dt>
+                    <dd className="text-ink-2">{windowText(run.val_window)}</dd>
                   </div>
-                  <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
-                    <span className="text-slate-400 block">{t('evidence.runs.oos')}</span>
-                    <span className={run.is_oos_disjoint === true ? 'text-emerald-400 font-bold' : run.is_oos_disjoint === false ? 'text-rose-400 font-bold' : 'text-slate-400 font-bold'}>
+                  <div>
+                    <dt className="text-ink-3">{t('evidence.runs.oos')}</dt>
+                    <dd className={run.is_oos_disjoint === true ? 'text-up font-semibold' : run.is_oos_disjoint === false ? 'text-down font-semibold' : 'text-ink-3 font-semibold'}>
                       {run.is_oos_disjoint === true ? t('evidence.runs.verified') : run.is_oos_disjoint === false ? t('evidence.runs.failed') : NO_DATA}
-                    </span>
+                    </dd>
                   </div>
-                </div>
+                </dl>
                 )}
-                <div className="font-code text-[11px] text-slate-500 truncate" title={run.run_id}>
+                <div className="font-code text-[12px] text-ink-4 break-all" title={run.run_id}>
                   {t('evidence.runs.id', { id: run.run_id })}
                 </div>
               </div>
@@ -456,177 +399,166 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
 
           {/* Confirmatory tests: each pre-registered unit's single evaluation (the DSR trial count) */}
-          <div className="mt-5 pt-4 border-t border-slate-800 space-y-3">
+          <div className="mt-6 pt-4 border-t border-line space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h4 className="font-bold text-xs text-slate-200">
+              <h4 className="sf-subhead">
                 {t('evidence.programme.testsTitle', { n: registries.tests.items.length })}
               </h4>
-              <span className="text-[11px] text-slate-400">{t('evidence.programme.testsNote')}</span>
+              <span className="text-[12px] text-ink-3">{t('evidence.programme.testsNote')}</span>
             </div>
             {registries.tests.items.length === 0 && (
-              <p className="text-[12px] text-slate-400">
+              <p className="text-[12px] text-ink-3">
                 {t('evidence.programme.unavailable', { detail: registries.tests.detail ?? registries.tests.source })}
               </p>
             )}
-            <ul className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
+            <ul className="sf-rows">
               {registries.tests.items.map((test: ConfirmatoryTest) => (
-                <li key={test.unit_id} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-lg text-xs space-y-1.5">
+                <li key={test.unit_id} className="py-3 first:pt-0 text-xs space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-code font-bold text-slate-200">{test.unit_id}</span>
-                    <span className="text-[11px] text-slate-400">{test.evaluated ?? NO_DATA}</span>
+                    <span className="font-code font-semibold text-ink break-all">{test.unit_id}</span>
+                    <span className="text-[12px] text-ink-3">{test.evaluated ?? NO_DATA}</span>
                   </div>
-                  <p className="text-[12px] text-slate-300 leading-relaxed">{test.verdict ?? NO_DATA}</p>
+                  <p className="text-[12px] text-ink-2 leading-relaxed">{test.verdict ?? NO_DATA}</p>
                   {test.holdout && (
                     <div className="space-y-1.5 pt-1">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-                        <div className="bg-slate-900 p-1.5 rounded border border-slate-800 sm:col-span-2">
-                          <span className="text-slate-400 block">{t('evidence.programme.oosWindow')}</span>
-                          <span className="font-code text-slate-200">{segmentsText(test.holdout.segments)}</span>
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[12px]">
+                        <div className="sm:col-span-2">
+                          <dt className="text-ink-3">{t('evidence.programme.oosWindow')}</dt>
+                          <dd className="font-code text-ink">{segmentsText(test.holdout.segments)}</dd>
                         </div>
-                        <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
-                          <span className="text-slate-400 block">{t('evidence.programme.periods')}</span>
-                          <span className="font-code text-slate-200">
+                        <div>
+                          <dt className="text-ink-3">{t('evidence.programme.periods')}</dt>
+                          <dd className="font-code text-ink">
                             {t('evidence.programme.periodsValue', { n: test.holdout.n_periods, h: test.holdout.period_hours })}
-                          </span>
+                          </dd>
                         </div>
-                        <div className="bg-slate-900 p-1.5 rounded border border-slate-800">
-                          <span className="text-slate-400 block">{t('evidence.programme.sharpe')}</span>
-                          <span className="font-code text-slate-200">{bps1(test.holdout.sharpe_annualized) ?? NO_DATA}</span>
+                        <div>
+                          <dt className="text-ink-3">{t('evidence.programme.sharpe')}</dt>
+                          <dd className="font-code text-ink">{bps1(test.holdout.sharpe_annualized) ?? NO_DATA}</dd>
                         </div>
-                        <div className="bg-slate-900 p-1.5 rounded border border-slate-800 sm:col-span-2">
-                          <span className="text-slate-400 block">{t('evidence.programme.netMean')}</span>
-                          <span className="font-code text-slate-200">
+                        <div className="sm:col-span-2">
+                          <dt className="text-ink-3">{t('evidence.programme.netMean')}</dt>
+                          <dd className="font-code text-ink">
                             {t('evidence.programme.netValue', {
                               mean: bps1(test.holdout.net_mean_bps),
                               lo: bps1(test.holdout.net_ci_low_bps),
                               hi: bps1(test.holdout.net_ci_high_bps),
                             })}
-                          </span>
+                          </dd>
                         </div>
-                      </div>
+                      </dl>
                       {test.holdout.criteria && (
                         <div className="flex flex-wrap gap-1.5">
                           {Object.entries(test.holdout.criteria).map(([key, status]) => (
-                            <span key={key} className={`px-1.5 py-0.5 rounded border font-code text-[11px] ${criterionTone(status)}`}>
+                            <Tag key={key} tone={criterionTone(status)} className="font-code">
                               {key} {status}
-                            </span>
+                            </Tag>
                           ))}
                         </div>
                       )}
-                      <code className="block font-code text-[11px] text-slate-500 break-all">{test.holdout.result_ref}</code>
+                      <code className="block font-code text-[12px] text-ink-4 break-all">{test.holdout.result_ref}</code>
                     </div>
                   )}
-                  {test.evidence_ref && <code className="block font-code text-[11px] text-slate-500 break-all">{test.evidence_ref}</code>}
+                  {test.evidence_ref && <code className="block font-code text-[12px] text-ink-4 break-all">{test.evidence_ref}</code>}
                 </li>
               ))}
             </ul>
             {registries.tests.notCounted.length > 0 && (
-              <p className="text-[11px] text-slate-400">{t('evidence.programme.notCounted', { n: registries.tests.notCounted.length })}</p>
+              <p className="text-[12px] text-ink-3">{t('evidence.programme.notCounted', { n: registries.tests.notCounted.length })}</p>
             )}
           </div>
-        </div>
+        </Panel>
       </div>
 
       {/* Alpha validity claim gate (decision record: ADR-0514). The web route is not wired
           (POST /api/research/claim-evaluate is an explicit 501): an evaluation needs a full claim
           submission, so the page names the hypothesis and the read-only CLI audit instead. */}
-      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800">
-          <div className="max-w-3xl">
-            <div className="flex items-center space-x-2">
-              <BarChart className="w-5 h-5 text-cyan-400" />
-              <h3 className="font-bold text-base text-slate-100">
-                {t('evidence.claim.title')}
-              </h3>
-            </div>
-            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-              {claimPolicy
-                ? t('evidence.claim.desc', {
-                    version: claimPolicy.version,
-                    n: num(claimPolicy.sample_n_min),
-                    icir: num(claimPolicy.ic_ir_min),
-                    hit: num(claimPolicy.hit_rate_min),
-                    stab: num(claimPolicy.stability_min),
-                    ci: isNum(claimPolicy.ci_level) ? String(Math.round(claimPolicy.ci_level * 100)) : null,
-                    boot: num(claimPolicy.bootstrap_r),
-                    lo: num(claimPolicy.ci_lower_bound_min),
-                    cycles: num(claimPolicy.min_oos_cycles),
-                  })
-                : t('evidence.claim.descUnavailable')}
-            </p>
-          </div>
-
+      <Panel
+        className="min-w-0"
+        title={t('evidence.claim.title')}
+        meta={
+          claimPolicy
+            ? t('evidence.claim.desc', {
+                version: claimPolicy.version,
+                n: num(claimPolicy.sample_n_min),
+                icir: num(claimPolicy.ic_ir_min),
+                hit: num(claimPolicy.hit_rate_min),
+                stab: num(claimPolicy.stability_min),
+                ci: isNum(claimPolicy.ci_level) ? String(Math.round(claimPolicy.ci_level * 100)) : null,
+                boot: num(claimPolicy.bootstrap_r),
+                lo: num(claimPolicy.ci_lower_bound_min),
+                cycles: num(claimPolicy.min_oos_cycles),
+              })
+            : t('evidence.claim.descUnavailable')
+        }
+        actions={
           <div className="flex flex-wrap items-center gap-2">
-            <label className="text-xs font-mono text-slate-400" htmlFor="claim-hypothesis">{t('evidence.claim.select')}</label>
+            <label className="sf-label" htmlFor="claim-hypothesis">{t('evidence.claim.select')}</label>
             <select
               id="claim-hypothesis"
               value={selectedHypothesis}
               onChange={e => selectHypothesis(e.target.value)}
               disabled={hypotheses.length === 0}
-              className="bg-slate-900 border border-slate-700 text-slate-100 text-xs rounded-lg px-2.5 py-1.5 font-mono max-w-[18rem]"
+              className="sf-field max-w-[18rem]"
             >
               {hypotheses.length === 0 && <option value="">{t('evidence.claim.noHypotheses')}</option>}
               {hypotheses.map(h => (
-                <option key={h.id} value={h.id}>{`${h.id} · ${h.name}`}</option>
+                <option key={h.id} value={h.id}>{`${h.id}, ${h.name}`}</option>
               ))}
             </select>
-            <span className="font-code text-[11px] text-slate-500">NOT_WIRED</span>
+            <Tag tone="warn" className="font-code">NOT_WIRED</Tag>
           </div>
-        </div>
-
-        <div className="mt-4 space-y-1.5 text-[12px] text-slate-400 leading-relaxed">
+        }
+      >
+        <div className="space-y-1.5 text-[12px] text-ink-3 leading-relaxed">
           <p>{t('evidence.claim.notWired')}</p>
-          <code className="block font-code text-[11px] text-slate-300 break-all">
+          <code className="block font-code text-[12px] text-ink-2 break-all">
             {`sf alpha claim assess --hypothesis ${selectedHypothesis || '<id>'} --help`}
           </code>
         </div>
 
         {/* Real-market factor panel evidence table */}
         <div className="mt-6">
-          <h4 className="text-xs font-mono font-bold text-slate-300 mb-3 flex items-center space-x-2">
-            <span>{t('evidence.history.title')}</span>
-          </h4>
+          <h4 className="sf-subhead mb-3">{t('evidence.history.title')}</h4>
 
-          <div className="overflow-x-auto border border-slate-800 rounded-lg">
-            <table className="w-full text-xs font-mono text-left">
-              <thead className="bg-slate-900 text-slate-400 border-b border-slate-800">
+          <div className="sf-table-scroll">
+            <table className="sf-table">
+              <thead>
                 <tr>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.id')}</th>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.factor')}</th>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.source')}</th>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.sampleN')}</th>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.icMean')}</th>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.icir')}</th>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.hitRate')}</th>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.stability')}</th>
-                  <th className="py-2.5 px-3">{t('evidence.history.col.net')}</th>
+                  <th>{t('evidence.history.col.id')}</th>
+                  <th>{t('evidence.history.col.factor')}</th>
+                  <th>{t('evidence.history.col.source')}</th>
+                  <th className="num">{t('evidence.history.col.sampleN')}</th>
+                  <th className="num">{t('evidence.history.col.icMean')}</th>
+                  <th className="num">{t('evidence.history.col.icir')}</th>
+                  <th className="num">{t('evidence.history.col.hitRate')}</th>
+                  <th className="num">{t('evidence.history.col.stability')}</th>
+                  <th className="num">{t('evidence.history.col.net')}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800 bg-slate-950/40">
+              <tbody>
                 {validationEvidence.length === 0 && (
                   <tr>
-                    <td colSpan={9} className="py-6 text-center text-slate-500">
+                    <td colSpan={9} className="text-ink-3">
                       {t('evidence.empty.evidence')}
                     </td>
                   </tr>
                 )}
                 {validationEvidence.map(ev => (
-                  <tr key={ev.evidence_id} className="hover:bg-slate-900/50">
-                    <td className="py-2.5 px-3 font-bold text-slate-200">{ev.evidence_id}</td>
-                    <td className="py-2.5 px-3 text-cyan-400">{ev.factor_name ?? (ev as any).research_unit_ref ?? NO_DATA}</td>
-                    <td className="py-2.5 px-3">
-                      <span className="px-1.5 py-0.5 rounded text-[11px] bg-cyan-950 text-cyan-300 border border-cyan-800">
-                        {ev.measurement_source ?? (ev as any).measurement_status ?? NO_DATA}
-                      </span>
+                  <tr key={ev.evidence_id}>
+                    <td className="font-semibold text-ink">{ev.evidence_id}</td>
+                    <td>{ev.factor_name ?? (ev as any).research_unit_ref ?? NO_DATA}</td>
+                    <td>
+                      <Tag>{ev.measurement_source ?? (ev as any).measurement_status ?? NO_DATA}</Tag>
                     </td>
-                    <td className="py-2.5 px-3 text-slate-300">{isNum(ev.sample_n) ? ev.sample_n : NO_DATA}</td>
-                    <td className={`py-2.5 px-3 font-bold ${!isNum(ev.ic_mean) ? 'text-slate-400' : ev.ic_mean >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <td className="num">{isNum(ev.sample_n) ? ev.sample_n : NO_DATA}</td>
+                    <td className={`num font-semibold ${!isNum(ev.ic_mean) ? 'text-ink-3' : ev.ic_mean >= 0 ? 'text-up' : 'text-down'}`}>
                       {formatNum(ev.ic_mean, 3)}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-300">{formatNum(ev.ic_ir, 2)}</td>
-                    <td className="py-2.5 px-3 text-slate-300">{isNum(ev.hit_rate) ? `${(ev.hit_rate * 100).toFixed(1)}%` : NO_DATA}</td>
-                    <td className="py-2.5 px-3 text-slate-300">{formatNum(ev.rolling_ic_stability, 2)}</td>
-                    <td className="py-2.5 px-3 text-slate-300">
+                    <td className="num">{formatNum(ev.ic_ir, 2)}</td>
+                    <td className="num">{isNum(ev.hit_rate) ? `${(ev.hit_rate * 100).toFixed(1)}%` : NO_DATA}</td>
+                    <td className="num">{formatNum(ev.rolling_ic_stability, 2)}</td>
+                    <td className="num">
                       {(() => {
                         const raw = ev.edge_metrics?.net_bps;
                         const v = raw === null || raw === undefined ? NaN : Number(raw);
@@ -639,55 +571,40 @@ export const ResearchEvidenceView: React.FC = () => {
             </table>
           </div>
         </div>
-      </div>
+      </Panel>
 
       {/* Research credibility & overfitting protection suite */}
-      <div className="bg-surface border border-cyan-900/50 rounded-xl p-5 shadow-2xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
-          <div>
-            <div className="flex items-center space-x-2">
-              <Scale className="w-5 h-5 text-cyan-400" />
-              <h3 className="font-extrabold text-base text-slate-100">
-                {t('evidence.credibility.title')}
-              </h3>
-              <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800">
-                {t('evidence.credibility.badge', { id: credibilityFor ?? '--' })}
-              </span>
+      <Panel
+        className="min-w-0"
+        title={t('evidence.credibility.title')}
+        badge={<Tag>{t('evidence.credibility.badge', { id: credibilityFor ?? '--' })}</Tag>}
+        meta={t('evidence.credibility.desc')}
+        actions={
+          credibilityEvidenceChain?.chain_integrity_signature ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+              <span className="text-ink-3">{t('evidence.credibility.signature')}</span>
+              <span className="font-code text-ink font-semibold break-all">{credibilityEvidenceChain.chain_integrity_signature}</span>
             </div>
-            <p className="text-xs text-slate-400 mt-1">
-              {t('evidence.credibility.desc')}
-            </p>
-          </div>
-
-          {credibilityEvidenceChain?.chain_integrity_signature && (
-            <div className="flex items-center space-x-2 font-mono text-xs px-3 py-1.5 rounded bg-slate-900 border border-slate-800">
-              <Lock className="w-3.5 h-3.5 text-emerald-400" />
-              <span className="text-slate-400">{t('evidence.credibility.signature')}</span>
-              <span className="text-emerald-400 font-bold">{credibilityEvidenceChain.chain_integrity_signature}</span>
-            </div>
-          )}
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-xs">
+          ) : undefined
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-0 md:divide-x divide-line text-xs">
           {/* Ledger chain of the selected hypothesis: the only credibility evidence the backend holds today */}
-          <div className="space-y-2.5">
-            <div className="flex items-center space-x-1.5 pb-2 border-b border-slate-800 font-bold text-slate-200">
-              <Fingerprint className="w-4 h-4 text-cyan-400" />
-              <span>{t('evidence.credibility.chainTitle')}</span>
-            </div>
+          <div className="space-y-2.5 min-w-0 md:pr-6">
+            <h4 className="sf-subhead">{t('evidence.credibility.chainTitle')}</h4>
             {credibilityEvidenceChain ? (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12px]">
-                <dt className="text-slate-400">{t('evidence.credibility.chainStatus')}</dt>
-                <dd className="font-code text-slate-200">{credibilityEvidenceChain.current_status ?? NO_DATA}</dd>
-                <dt className="text-slate-400">{t('evidence.credibility.chainEvents')}</dt>
-                <dd className="text-slate-200">{credibilityEvidenceChain.lifecycle_events?.length ?? NO_DATA}</dd>
-                <dt className="text-slate-400">{t('evidence.credibility.chainEvidence')}</dt>
-                <dd className="text-slate-200">{credibilityEvidenceChain.research_evidence?.length ?? NO_DATA}</dd>
-                <dt className="text-slate-400">{t('evidence.credibility.chainDecisions')}</dt>
-                <dd className="text-slate-200">{credibilityEvidenceChain.certification_decisions?.length ?? NO_DATA}</dd>
+              <dl className="sf-kv text-[12px]">
+                <dt>{t('evidence.credibility.chainStatus')}</dt>
+                <dd className="font-code">{credibilityEvidenceChain.current_status ?? NO_DATA}</dd>
+                <dt>{t('evidence.credibility.chainEvents')}</dt>
+                <dd>{credibilityEvidenceChain.lifecycle_events?.length ?? NO_DATA}</dd>
+                <dt>{t('evidence.credibility.chainEvidence')}</dt>
+                <dd>{credibilityEvidenceChain.research_evidence?.length ?? NO_DATA}</dd>
+                <dt>{t('evidence.credibility.chainDecisions')}</dt>
+                <dd>{credibilityEvidenceChain.certification_decisions?.length ?? NO_DATA}</dd>
               </dl>
             ) : (
-              <p className="text-[12px] text-slate-400 leading-relaxed">
+              <p className="text-[12px] text-ink-3 leading-relaxed">
                 {credibilityChainDetail === 'HYPOTHESIS_NOT_IN_LEDGER'
                   ? t('evidence.credibility.notInLedger', { id: credibilityFor ?? NO_DATA })
                   : t('evidence.credibility.noChain', { detail: credibilityChainDetail })}
@@ -696,73 +613,58 @@ export const ResearchEvidenceView: React.FC = () => {
           </div>
 
           {/* Purged / embargoed walk-forward: the backend route is an explicit 501, so no folds are shown */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-              <span className="font-bold text-slate-200 flex items-center space-x-1.5">
-                <GitBranch className="w-4 h-4 text-cyan-400" />
-                <span>{t('evidence.credibility.folds')}</span>
-              </span>
-              <span className="font-code text-[11px] text-slate-500">NOT_WIRED</span>
+          <div className="space-y-2.5 min-w-0 md:px-6">
+            <div className="flex items-baseline justify-between gap-2">
+              <h4 className="sf-subhead">{t('evidence.credibility.folds')}</h4>
+              <Tag tone="warn">NOT_WIRED</Tag>
             </div>
-            <p className="text-[12px] text-slate-400 leading-relaxed">{t('evidence.credibility.foldsNotWired')}</p>
+            <p className="text-[12px] text-ink-3 leading-relaxed">{t('evidence.credibility.foldsNotWired')}</p>
           </div>
 
           {/* Deflated Sharpe: computed at certification from the candidate's stored out-of-sample returns */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-800">
-              <span className="font-bold text-slate-200 flex items-center space-x-1.5">
-                <Scale className="w-4 h-4 text-amber-400" />
-                <span>{t('evidence.credibility.dsrTitle')}</span>
-              </span>
-              <span className="font-code text-[11px] text-slate-500">
+          <div className="space-y-2.5 min-w-0 md:pl-6">
+            <div className="flex items-baseline justify-between gap-2">
+              <h4 className="sf-subhead">{t('evidence.credibility.dsrTitle')}</h4>
+              <span className="font-code text-[12px] text-warn">
                 {credibilityEvidenceChain?.deflated_sharpe ?? 'NOT_RUN'}
               </span>
             </div>
-            <p className="text-[12px] text-slate-400 leading-relaxed">{t('evidence.credibility.dsrDesc')}</p>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-[12px]">
-              <dt className="text-slate-400">{t('evidence.credibility.dsrGate')}</dt>
-              <dd className="text-slate-200">{num(standard?.dsr_min) ?? NO_DATA}</dd>
-              <dt className="text-slate-400">{t('evidence.credibility.dsrTrialsLabel')}</dt>
-              <dd className="text-slate-200">{num(standard?.dsr_trials) ?? NO_DATA}</dd>
+            <p className="text-[12px] text-ink-3 leading-relaxed">{t('evidence.credibility.dsrDesc')}</p>
+            <dl className="sf-kv text-[12px]">
+              <dt>{t('evidence.credibility.dsrGate')}</dt>
+              <dd>{num(standard?.dsr_min) ?? NO_DATA}</dd>
+              <dt>{t('evidence.credibility.dsrTrialsLabel')}</dt>
+              <dd>{num(standard?.dsr_trials) ?? NO_DATA}</dd>
             </dl>
           </div>
         </div>
-      </div>
+      </Panel>
 
       {/* Production certification standard: layered cert-v2 (CHG-2026-11-012). Every value comes from
           GET /api/research/cost-model; when the backend does not return it the values read "--". */}
-      <div className="bg-surface border border-slate-800 rounded-xl p-5 shadow-xl space-y-5">
-        <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-800">
-          <div className="max-w-3xl">
-            <div className="flex items-center space-x-2">
-              <ShieldCheck className="w-5 h-5 text-cyan-400" />
-              <h3 className="font-bold text-base text-slate-100">
-                {t('evidence.gate.title', { version: standard?.rules_version })}
-              </h3>
-            </div>
-            <p className="text-xs text-slate-400 mt-1 leading-relaxed">{t('evidence.gate.desc')}</p>
+      <Panel
+        className="min-w-0"
+        title={t('evidence.gate.title', { version: standard?.rules_version })}
+        meta={t('evidence.gate.desc')}
+        actions={
+          <div className="flex items-center gap-3 text-xs">
+            <span className="text-ink-3">{t('evidence.gate.current')}</span>
+            <Tag tone="warn">{certificationRecord?.status ?? 'NONE'}</Tag>
           </div>
-
-          <div className="flex items-center space-x-3 text-xs font-mono">
-            <span className="text-slate-400">{t('evidence.gate.current')}</span>
-            <span className="px-2.5 py-1 rounded font-bold bg-amber-950 text-amber-400 border border-amber-800">
-              {certificationRecord?.status ?? 'NONE'}
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 text-xs">
+        }
+      >
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-x-6 gap-y-6 text-xs">
           {certificationLayers.map(layer => (
-            <div key={layer.title} className="p-4 bg-slate-950/70 border border-slate-800 rounded-lg space-y-2.5">
-              <div className="pb-2 border-b border-slate-800 text-slate-200 font-bold">{layer.title}</div>
-              <ul className="space-y-2.5 text-[12px] text-slate-300 leading-relaxed">
+            <div key={layer.title} className="min-w-0 border-t border-line pt-3">
+              <h4 className="sf-subhead mb-2.5">{layer.title}</h4>
+              <ul className="space-y-2.5 text-[12px] text-ink-2 leading-relaxed">
                 {layer.rows.map(row => (
                   <li key={row.text} className="space-y-0.5">
                     <div>{row.text}</div>
-                    {row.note && <div className="text-[11px] text-slate-400">{row.note}</div>}
-                    {row.status && <code className="block font-code text-[11px] text-slate-500">{row.status}</code>}
+                    {row.note && <div className="text-[12px] text-ink-3">{row.note}</div>}
+                    {row.status && <code className="block font-code text-[12px] text-warn">{row.status}</code>}
                     {row.key && standard?.criteria.includes(row.key) && (
-                      <code className="block font-code text-[11px] text-slate-500">{row.key}</code>
+                      <code className="block font-code text-[12px] text-ink-4 break-all">{row.key}</code>
                     )}
                   </li>
                 ))}
@@ -771,12 +673,12 @@ export const ResearchEvidenceView: React.FC = () => {
           ))}
         </div>
 
-        <div className="space-y-1 text-[11px] text-slate-400 leading-relaxed">
-          <p className="font-code text-slate-500">
+        <div className="mt-4 space-y-1 text-[12px] text-ink-3 leading-relaxed">
+          <p className="font-code text-ink-4 break-all">
             {standard ? `${t('evidence.gate.source')} ${costModel?.source}` : t('evidence.gate.unavailable')}
           </p>
         </div>
-      </div>
+      </Panel>
     </div>
   );
 };

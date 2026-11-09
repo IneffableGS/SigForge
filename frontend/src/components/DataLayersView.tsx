@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Database, Newspaper, Waves, Activity, Crosshair, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useSigForge } from '../context/SigForgeContext';
 import { enrichKlinesWithIndicators } from '../utils/math';
 import { formatCompactUsd, formatPercent } from '../utils/math';
 import { apiFetch } from '../utils/api';
 import { SourceHealthPanel } from './SourceHealthPanel';
 import { useI18n } from '../i18n';
+import { Panel, ScreenHead } from './ui/Panel';
+import { Tag } from './ui/Tag';
 
 interface DataLayersPayload {
   available: boolean;
@@ -25,19 +27,6 @@ interface DataLayersPayload {
   source?: string;
   detail?: string;
 }
-
-const Card: React.FC<{ title: string; icon: React.ElementType; children: React.ReactNode; badge?: string }> = ({ title, icon: Icon, children, badge }) => (
-  <div className="bg-surface border border-slate-800 rounded-xl shadow-xl p-5">
-    <div className="flex items-center justify-between mb-3">
-      <div className="flex items-center space-x-2">
-        <Icon className="w-4 h-4 text-cyan-400" />
-        <h3 className="text-sm font-semibold text-slate-200">{title}</h3>
-      </div>
-      {badge && <span className="text-[11px] px-2 py-0.5 rounded-md bg-slate-800 text-slate-400">{badge}</span>}
-    </div>
-    {children}
-  </div>
-);
 
 const fmt = (v: number | null | undefined, digits = 2): string =>
   // Fixed en-US grouping: numeric display never depends on the UI or browser language.
@@ -78,115 +67,117 @@ export const DataLayersView: React.FC = () => {
   const fundingPct = data?.funding_rate !== null && data?.funding_rate !== undefined ? data.funding_rate * 100 : null;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-bold text-slate-100">{t('dataLayers.title')}</h2>
-          <p className="text-xs text-slate-500">
-            {t('dataLayers.subtitle', { symbol: selectedSymbol })}
-          </p>
-        </div>
-        <button
-          onClick={load}
-          disabled={loading}
-          className="flex items-center space-x-1 text-xs px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50"
-        >
-          <RefreshCw className={`w-3 h-3 ${loading ? 'animate-spin' : ''}`} />
-          <span>{t('dataLayers.refresh')}</span>
-        </button>
-      </div>
+    <div className="space-y-6">
+      <ScreenHead
+        title={t('dataLayers.title')}
+        lede={t('dataLayers.subtitle', { symbol: selectedSymbol })}
+        actions={
+          <button
+            onClick={load}
+            disabled={loading}
+            className="sf-btn sf-btn-secondary"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>{t('dataLayers.refresh')}</span>
+          </button>
+        }
+      />
 
       <SourceHealthPanel />
 
       {data && !data.available && (
-        <div className="bg-red-950/40 border border-red-900 rounded-xl p-4 text-sm text-red-300">
+        <div className="sf-notice" data-tone="down">
           {data.detail ? t('dataLayers.unavailableDetail', { detail: data.detail }) : t('dataLayers.unavailable')}
         </div>
       )}
 
       {data?.available && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <Card title={t('dataLayers.ohlcv')} icon={Database} badge={data.analysis_venue ?? data.timeframe}>
-            <div className="text-xs text-slate-400 mb-2">
-              {t('dataLayers.barsLine', { n: data.bar_count ?? 0 })}<span className="text-slate-200 font-mono">{fmt(last?.close)}</span>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Panel title={t('dataLayers.ohlcv')} badge={(data.analysis_venue ?? data.timeframe) ? <Tag>{data.analysis_venue ?? data.timeframe}</Tag> : undefined}>
+            <p className="text-xs text-ink-3 mb-2">
+              {t('dataLayers.barsLine', { n: data.bar_count ?? 0 })}<span className="text-ink tabular-nums">{fmt(last?.close)}</span>
+            </p>
+            <div className="sf-table-scroll">
+              <table className="sf-table">
+                <thead><tr><th>{t('dataLayers.col.time')}</th><th className="num">{t('dataLayers.col.close')}</th><th className="num">{t('dataLayers.col.volume')}</th></tr></thead>
+                <tbody>
+                  {(data.ohlcv_tail ?? []).slice(-5).map(b => (
+                    <tr key={b.timestamp}>
+                      <td className="text-ink-3 tabular-nums">{formatTime(b.timestamp)}</td>
+                      <td className="num text-ink tabular-nums">{fmt(b.close)}</td>
+                      <td className="num text-ink-3 tabular-nums">{formatCompactUsd(b.volume)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <table className="w-full text-xs">
-              <thead><tr className="text-slate-500 text-left"><th className="pb-1">{t('dataLayers.col.time')}</th><th>{t('dataLayers.col.close')}</th><th>{t('dataLayers.col.volume')}</th></tr></thead>
-              <tbody>
-                {(data.ohlcv_tail ?? []).slice(-5).map(b => (
-                  <tr key={b.timestamp} className="border-t border-slate-800/60">
-                    <td className="py-1 font-mono text-slate-400">{formatTime(b.timestamp)}</td>
-                    <td className="font-mono text-slate-200">{fmt(b.close)}</td>
-                    <td className="font-mono text-slate-400">{formatCompactUsd(b.volume)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
+          </Panel>
 
-          <Card title={t('dataLayers.indicators')} icon={Activity} badge={t('dataLayers.derived')}>
+          <Panel title={t('dataLayers.indicators')}>
             {last ? (
-              <div className="grid grid-cols-3 gap-2 text-xs">
-                <div><div className="text-slate-500">MA20</div><div className="font-mono text-slate-200">{fmt(last.ma20)}</div></div>
-                <div><div className="text-slate-500">MA50</div><div className="font-mono text-slate-200">{fmt(last.ma50)}</div></div>
-                <div><div className="text-slate-500">RSI14</div><div className="font-mono text-slate-200">{fmt(last.rsi, 1)}</div></div>
-              </div>
+              <dl className="sf-kv">
+                <dt>MA20</dt><dd>{fmt(last.ma20)}</dd>
+                <dt>MA50</dt><dd>{fmt(last.ma50)}</dd>
+                <dt>RSI14</dt><dd>{fmt(last.rsi, 1)}</dd>
+              </dl>
             ) : (
-              <div className="text-xs text-slate-500">{t('dataLayers.insufficientBars')}</div>
+              <div className="sf-empty">{t('dataLayers.insufficientBars')}</div>
             )}
-            <div className="text-xs text-slate-500 mt-3">
-              {t('dataLayers.fearGreed')}<span className="text-slate-300 font-mono">{data.fear_greed_index ?? '--'}</span>
-            </div>
-          </Card>
+            <p className="text-xs text-ink-3 mt-4">
+              {t('dataLayers.fearGreed')}<span className="text-ink-2 tabular-nums">{data.fear_greed_index ?? '--'}</span>
+            </p>
+          </Panel>
 
-          <Card title={t('dataLayers.news')} icon={Newspaper} badge={t('dataLayers.newsItems', { n: data.news_count ?? 0 })}>
+          <Panel title={t('dataLayers.news')} badge={<Tag>{t('dataLayers.newsItems', { n: data.news_count ?? 0 })}</Tag>}>
             {(data.news ?? []).length === 0 ? (
-              <div className="text-xs text-slate-500">{t('dataLayers.noNews')}</div>
+              <div className="sf-empty">{t('dataLayers.noNews')}</div>
             ) : (
-              <ul className="space-y-1.5 text-xs">
+              <ul className="sf-rows text-xs">
                 {(data.news ?? []).slice(-5).reverse().map((n, i) => (
-                  <li key={i} className="flex items-start justify-between space-x-2">
-                    <span className="text-slate-300 truncate">{n.title}</span>
+                  <li key={i} className="flex items-start justify-between gap-3 py-2">
+                    <span className="text-ink-2 min-w-0 break-words">{n.title}</span>
                     {n.impact_hint ? (
-                      <span className={`text-[11px] px-1.5 py-0.5 rounded-md shrink-0 ${n.impact_hint === 'high' ? 'bg-red-900/60 text-red-300' : 'bg-slate-800 text-slate-400'}`}>
-                        {n.impact_hint}
-                      </span>
+                      <Tag tone={n.impact_hint === 'high' ? 'down' : 'neutral'} className="shrink-0">{n.impact_hint}</Tag>
                     ) : null}
                   </li>
                 ))}
               </ul>
             )}
-          </Card>
+          </Panel>
 
-          <Card title={t('dataLayers.flow')} icon={Waves} badge={flow ? String(flow.source ?? '') : t('dataLayers.noFlow')}>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div><div className="text-slate-500">{t('dataLayers.funding8h')}</div><div className={`font-mono ${fundingPct === null ? 'text-slate-500' : fundingPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{fundingPct === null ? '--' : formatPercent(fundingPct)}</div></div>
-              <div><div className="text-slate-500">{t('dataLayers.openInterest')}</div><div className="font-mono text-slate-200">{fmt(data.open_interest)}</div></div>
-              <div><div className="text-slate-500">{t('dataLayers.takerBuy')}</div><div className="font-mono text-emerald-400">{formatCompactUsd(Number(flow?.taker_buy_notional ?? 0))}</div></div>
-              <div><div className="text-slate-500">{t('dataLayers.takerSell')}</div><div className="font-mono text-red-400">{formatCompactUsd(Number(flow?.taker_sell_notional ?? 0))}</div></div>
-            </div>
-          </Card>
+          <Panel title={t('dataLayers.flow')} badge={<Tag>{flow ? String(flow.source ?? '') : t('dataLayers.noFlow')}</Tag>}>
+            <dl className="sf-kv">
+              <dt>{t('dataLayers.funding8h')}</dt>
+              <dd className={fundingPct === null ? 'text-ink-4' : fundingPct >= 0 ? 'text-up' : 'text-down'}>{fundingPct === null ? '--' : formatPercent(fundingPct)}</dd>
+              <dt>{t('dataLayers.openInterest')}</dt>
+              <dd>{fmt(data.open_interest)}</dd>
+              <dt>{t('dataLayers.takerBuy')}</dt>
+              <dd className="text-up">{formatCompactUsd(Number(flow?.taker_buy_notional ?? 0))}</dd>
+              <dt>{t('dataLayers.takerSell')}</dt>
+              <dd className="text-down">{formatCompactUsd(Number(flow?.taker_sell_notional ?? 0))}</dd>
+            </dl>
+          </Panel>
 
-          <Card title={t('dataLayers.whale')} icon={Crosshair} badge={flow ? `≥ ${formatCompactUsd(Number(flow.whale_threshold_usdt ?? 0))}` : t('dataLayers.noFlow')}>
+          <Panel title={t('dataLayers.whale')} badge={<Tag>{flow ? `≥ ${formatCompactUsd(Number(flow.whale_threshold_usdt ?? 0))}` : t('dataLayers.noFlow')}</Tag>}>
             {flow && Number(flow.whale_trade_count ?? 0) >= 0 ? (
               <>
-                <div className="grid grid-cols-3 gap-2 text-xs mb-3">
-                  <div><div className="text-slate-500">{t('dataLayers.whaleTrades')}</div><div className="font-mono text-slate-200">{fmt(Number(flow.whale_trade_count ?? 0), 0)}</div></div>
-                  <div><div className="text-slate-500">{t('dataLayers.whaleBuy')}</div><div className="font-mono text-emerald-400">{formatCompactUsd(Number(flow.whale_buy_notional ?? 0))}</div></div>
-                  <div><div className="text-slate-500">{t('dataLayers.whaleSell')}</div><div className="font-mono text-red-400">{formatCompactUsd(Number(flow.whale_sell_notional ?? 0))}</div></div>
-                </div>
-                <div className="text-xs text-slate-500 mb-1">{t('dataLayers.imbalance')}</div>
-                <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                <dl className="sf-kv">
+                  <dt>{t('dataLayers.whaleTrades')}</dt><dd>{fmt(Number(flow.whale_trade_count ?? 0), 0)}</dd>
+                  <dt>{t('dataLayers.whaleBuy')}</dt><dd className="text-up">{formatCompactUsd(Number(flow.whale_buy_notional ?? 0))}</dd>
+                  <dt>{t('dataLayers.whaleSell')}</dt><dd className="text-down">{formatCompactUsd(Number(flow.whale_sell_notional ?? 0))}</dd>
+                </dl>
+                <div className="text-xs text-ink-3 mt-4 mb-1.5">{t('dataLayers.imbalance')}</div>
+                <div className="h-2 rounded-full bg-inset overflow-hidden">
                   <div
-                    className={`h-full ${whaleImb >= 0 ? 'bg-emerald-500' : 'bg-red-500'}`}
-                    style={{ width: `${Math.min(Math.abs(whaleImb), 1) * 100}%` }}
+                    className={`h-full w-full origin-left ${whaleImb >= 0 ? 'bg-up' : 'bg-down'}`}
+                    style={{ transform: `scaleX(${Math.min(Math.abs(whaleImb), 1)})` }}
                   />
                 </div>
               </>
             ) : (
-              <div className="text-xs text-slate-500">{t('dataLayers.noWhale')}</div>
+              <div className="sf-empty">{t('dataLayers.noWhale')}</div>
             )}
-          </Card>
+          </Panel>
         </div>
       )}
     </div>

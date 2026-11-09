@@ -4,6 +4,7 @@ import { Terminal, Send, Play, Sparkles, HelpCircle } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { isNum } from '../utils/math';
 import { backendIntentFor } from '../utils/draftIntent';
+import { Panel } from './ui/Panel';
 
 export const CommandConsole: React.FC = () => {
   const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState, latestAnalysis } = useSigForge();
@@ -89,72 +90,66 @@ export const CommandConsole: React.FC = () => {
   };
 
   return (
-    <div className="bg-surface border border-slate-800 rounded-xl p-4 shadow-xl text-xs">
-      <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-800/80">
-        <div className="flex items-center space-x-2 text-cyan-400">
-          <Terminal className="w-4 h-4" />
-          <span className="font-semibold text-sm text-slate-100">{t('console.title')}</span>
-        </div>
-        <span className="text-[11px] text-slate-400">{t('console.gateway')}</span>
-      </div>
-
-      {/* Preset shortcut buttons */}
-      <div className="flex flex-wrap gap-1.5 mb-3">
+    <Panel title={t('console.title')} meta={t('console.gateway')} className="flex flex-col text-xs">
+      {/* The real sf commands, one click each; the command itself is the label */}
+      <ul className="flex flex-wrap gap-1.5" aria-label={t('console.title')}>
         {presetCommands.map((preset, idx) => (
-          <button
-            key={idx}
-            onClick={() => handleRunCommand(preset)}
-            className="px-2 py-1 bg-slate-900 hover:bg-slate-800 text-slate-300 rounded border border-slate-800 text-[11px] transition-all hover:border-cyan-500/50 flex items-center gap-1"
-          >
-            <Play className="w-2.5 h-2.5 text-cyan-400 fill-current" />
-            <span className="font-code">{preset}</span>
-          </button>
+          <li key={idx}>
+            <button
+              type="button"
+              onClick={() => handleRunCommand(preset)}
+              className="sf-btn sf-btn-secondary sf-btn-sm font-normal"
+            >
+              <Play className="w-2.5 h-2.5 text-tide fill-current shrink-0" aria-hidden="true" />
+              <span className="font-code text-[11px]">{preset}</span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
 
-      {/* Input box */}
       <form
         onSubmit={e => {
           e.preventDefault();
           handleRunCommand(command);
         }}
-        className="flex items-center space-x-2 mb-3"
+        className="mt-4 flex items-center gap-2"
       >
-        <div className="flex-1 relative">
-          <Terminal className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+        <label className="flex-1 relative min-w-0">
+          <span className="sr-only">{t('console.placeholder')}</span>
+          <Terminal className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-ink-4 pointer-events-none" aria-hidden="true" />
           <input
             type="text"
             placeholder={t('console.placeholder')}
             value={command}
             onChange={e => setCommand(e.target.value)}
-            className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-7 pr-3 py-1.5 text-slate-100 font-code placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+            className="sf-field pl-8 font-code text-[12px]"
           />
-        </div>
+        </label>
         <button
           type="submit"
           title={t('console.send')}
           aria-label={t('console.send')}
-          className="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-bold rounded-lg transition-all"
+          className="sf-btn sf-btn-action w-9 px-0 shrink-0"
         >
-          <Send className="w-3.5 h-3.5" />
+          <Send className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </form>
 
-      {/* Console output display */}
-      <div className="space-y-2 max-h-48 overflow-y-auto bg-slate-950/80 p-3 rounded-lg border border-slate-800">
-        {!outputHistory.length && <div className="text-[11px] text-slate-500">{t('console.empty')}</div>}
-        {outputHistory.map((item, idx) => (
-          <div key={idx} className="border-b border-slate-900 pb-2 last:border-0 last:pb-0">
-            <div className="flex items-center justify-between text-slate-400 text-[11px]">
-              <span className="text-slate-200 font-semibold font-code">{item.cmd}</span>
-              <span>{item.time}</span>
+      {/* What ran here, newest first; nothing until a command runs */}
+      <div className="mt-4 sf-well max-h-56 overflow-y-auto" aria-live="polite">
+        {!outputHistory.length && <p className="text-[12px] text-ink-4">{t('console.empty')}</p>}
+        <div className="sf-rows">
+          {outputHistory.map((item, idx) => (
+            <div key={idx} className="py-2 first:pt-0 last:pb-0">
+              <div className="flex items-baseline justify-between gap-3 text-[11px] text-ink-4">
+                <span className="text-ink font-semibold font-code break-all">{item.cmd}</span>
+                <span className="shrink-0 tabular-nums">{item.time}</span>
+              </div>
+              <pre className="mt-1 text-ink-2 text-[11px] whitespace-pre-wrap leading-relaxed font-code">{item.result}</pre>
             </div>
-            <pre className="text-slate-300 text-[11px] whitespace-pre-wrap mt-1 leading-relaxed font-code">
-              {item.result}
-            </pre>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
-    </div>
+    </Panel>
   );
 };

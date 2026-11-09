@@ -4,7 +4,7 @@ export default defineMessages(
   {
     title: 'AI 与算力基础设施',
     badge: '资源隔离与制品库',
-    subtitle: '版本化权重 • SHA-256 存储 • 统一引擎（训练/推理/评估）• Worker 优先级队列',
+    subtitle: '版本化权重、SHA-256 存储、统一引擎（训练/推理/评估）、Worker 优先级队列',
     refresh: '刷新基础设施',
     pool: {
       title: 'Worker 池',
@@ -34,7 +34,7 @@ export default defineMessages(
     },
     engine: {
       title: '统一生命周期引擎与 Worker 调度',
-      badge: '训练 • 推理 • 评估',
+      badge: '训练、推理、评估',
       desc: '执行高频推理、样本外基准评估，或按优先级调度后台训练任务。',
       artifact: '目标制品',
       operation: '操作类型',
@@ -65,7 +65,7 @@ export default defineMessages(
   {
     title: 'AI & Compute Infrastructure',
     badge: 'RESOURCE ISOLATION & ARTIFACT VAULT',
-    subtitle: 'Versioned Weights • SHA-256 Storage • Unified Engine (Train/Infer/Eval) • Worker Priority Queue',
+    subtitle: 'Versioned weights, SHA-256 storage, unified engine (Train/Infer/Eval), worker priority queue',
     refresh: 'Refresh Infra',
     pool: {
       title: 'Worker Pool',
@@ -95,7 +95,7 @@ export default defineMessages(
     },
     engine: {
       title: 'Unified Lifecycle Engine & Worker Dispatcher',
-      badge: 'Train • Infer • Eval',
+      badge: 'Train, Infer, Eval',
       desc: 'Execute high-frequency inference, out-of-sample benchmark evaluation, or dispatch background training tasks with priority scheduling.',
       artifact: 'Target Artifact',
       operation: 'Operation Type',
