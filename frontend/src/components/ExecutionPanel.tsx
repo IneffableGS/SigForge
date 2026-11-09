@@ -76,7 +76,13 @@ export const ExecutionPanel: React.FC = () => {
   
   // Binance Connection & IP Diagnostic Modal State
   const [showApiConfigModal, setShowApiConfigModal] = useState<boolean>(false);
-  const [syncToast, setSyncToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
+  const [syncToast, setSyncToast] = useState<{ type: 'success' | 'error' | 'info'; message: string; sim?: boolean } | null>(null);
+  // DESIGN.md: The Real-Result Toast Rule: a success clears itself after 4 s, an error stays until dismissed.
+  useEffect(() => {
+    if (syncToast?.type !== 'success') return;
+    const timer = window.setTimeout(() => setSyncToast(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [syncToast]);
   const [testResult, setTestResult] = useState<any>(null);
   const [isTestingConn, setIsTestingConn] = useState<boolean>(false);
   const [inputApiKey, setInputApiKey] = useState<string>('');
@@ -238,6 +244,7 @@ export const ExecutionPanel: React.FC = () => {
         setSyncToast({
           type: 'success',
           message: t('execAccount.toast.simFilled', { order: res.orderId ? `: ${res.orderId}` : '' }),
+          sim: true,
         });
       }
     } catch (err: any) {
@@ -346,6 +353,7 @@ export const ExecutionPanel: React.FC = () => {
         {/* Sync Toast Feedback Banner */}
         {syncToast && (
           <div
+            role={syncToast.type === 'error' ? 'alert' : 'status'}
             className={`mt-3 p-3 rounded-lg border text-xs font-mono flex items-center justify-between ${
               syncToast.type === 'success'
                 ? 'bg-emerald-950/70 border-emerald-700 text-emerald-200'
@@ -363,6 +371,7 @@ export const ExecutionPanel: React.FC = () => {
                 <Clock className="w-4 h-4 text-cyan-400 flex-shrink-0" />
               )}
               <span className="leading-snug">{syncToast.message}</span>
+              {syncToast.sim && <SimBadge />}
             </div>
             <button
               onClick={() => setSyncToast(null)}

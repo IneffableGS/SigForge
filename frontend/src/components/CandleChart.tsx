@@ -7,6 +7,7 @@ import { TradingViewChartWidget } from './TradingViewChartWidget';
 import { LightweightKlineChart } from './charts/LightweightKlineChart';
 import { useI18n } from '../i18n';
 import { CHART } from '../theme/chartPalette';
+import { klineFreshness } from '../utils/klineFreshness';
 
 // Indicators use the shared industry-standard implementations in utils/math:
 // RSI = Wilder smoothing; MACD: DIF = EMA(fast) - EMA(slow), DEA = EMA(signal) of DIF,
@@ -48,6 +49,7 @@ export const CandleChart: React.FC = () => {
 
   // No snapshot yet means no real market data: render a loading state, never seeded bars.
   const klines = currentSnapshot?.klines || [];
+  const feedFreshness = klineFreshness(klines[klines.length - 1]?.timestamp, selectedTimeframe, Date.now());
   const chartSymbol = currentSnapshot?.symbol ?? selectedSymbol;
   const isDoge = chartSymbol === 'DOGE/USDT';
   const isXrp = chartSymbol === 'XRP/USDT';
@@ -380,11 +382,18 @@ export const CandleChart: React.FC = () => {
             <div className="font-bold text-cyan-300 mt-0.5">{formatBps(currentSnapshot?.basisBps)}</div>
           </div>
 
-          {/* Binance Live Feed Badge (only claims "live" once real bars arrived) */}
-          {klines.length > 0 ? (
+          {/* Binance feed badge: "live" only while the newest bar is fresh (DESIGN.md: The Bound-Indicator Rule) */}
+          {klines.length > 0 && feedFreshness === 'fresh' ? (
             <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-950/60 border border-emerald-800/60 text-emerald-400 text-xs font-mono">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-breathe" />
               <span className="font-bold">{t('chart.liveFeed', { tf: selectedTimeframe })}</span>
+            </div>
+          ) : klines.length > 0 ? (
+            <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-amber-950 border border-amber-800 text-amber-400 text-xs font-mono">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              <span className="font-bold">
+                {feedFreshness === 'stale' ? t('chart.staleFeed', { tf: selectedTimeframe }) : t('chart.unknownFeed', { tf: selectedTimeframe })}
+              </span>
             </div>
           ) : (
             <div className="hidden xl:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 text-xs font-mono">

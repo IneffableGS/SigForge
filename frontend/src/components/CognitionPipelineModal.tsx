@@ -90,7 +90,8 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
         <div className="p-5 border-b border-slate-800 bg-slate-900/60 flex items-center justify-between">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 rounded-xl bg-slate-100 flex items-center justify-center text-slate-950 shadow-md">
-              <Brain className="w-5 h-5 text-slate-950 animate-pulse" />
+              {/* breathes only while an analysis is actually running (DESIGN.md: The Bound-Indicator Rule) */}
+              <Brain className={`w-5 h-5 text-slate-950 ${isAnalyzing ? 'animate-breathe' : ''}`} />
             </div>
             <div>
               <div className="flex items-center space-x-2">

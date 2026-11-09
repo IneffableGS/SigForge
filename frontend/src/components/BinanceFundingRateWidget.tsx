@@ -223,9 +223,8 @@ export const BinanceFundingRateWidget: React.FC = () => {
               >
                 <div className="flex items-center justify-between">
                   <span className="font-extrabold text-xs text-slate-200">{item.sym}</span>
-                  {isSelected && (
-                    <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                  )}
+                  {/* a selection marker, not a status: still (DESIGN.md: The Bound-Indicator Rule) */}
+                  {isSelected && <span className="w-2 h-2 rounded-full bg-cyan-600" aria-hidden="true" />}
                 </div>
                 <div className="text-[11px] text-slate-400 mb-1">{item.name}</div>
 

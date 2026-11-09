@@ -326,19 +326,43 @@
   border: 1px solid var(--color-line);
   border-radius: 10px;
 }
-/* A faint light drifting across the panel (>= 24 s; still under reduced motion). */
+/* Panel ambient light (DESIGN.md "Panel Ambient Light"): a faint white light roaming on a
+   Lissajous path, x = 6% sin(2πt/31s), y = 5% sin(2πt/23s). Two registered properties animate
+   independently with ease-in-out half-periods; still at the start under reduced motion. */
+@property --ov-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --ov-y {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
 .sf-ov-panel::before {
   content: "";
   position: absolute;
   inset: -30%;
   z-index: -1;
   background: radial-gradient(38% 42% at 34% 30%, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0) 100%);
-  animation: sf-ov-drift 28s var(--ease-calm) infinite alternate;
+  transform: translate3d(var(--ov-x), var(--ov-y), 0);
+  animation:
+    sf-ov-roam-x 15.5s ease-in-out infinite alternate,
+    sf-ov-roam-y 11.5s ease-in-out infinite alternate;
   pointer-events: none;
 }
-@keyframes sf-ov-drift {
-  from { transform: translate3d(-5%, -4%, 0); }
-  to { transform: translate3d(7%, 6%, 0); }
+@keyframes sf-ov-roam-x {
+  from { --ov-x: -6%; }
+  to { --ov-x: 6%; }
+}
+@keyframes sf-ov-roam-y {
+  from { --ov-y: -5%; }
+  to { --ov-y: 5%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-ov-panel::before {
+    animation: none;
+  }
 }
 .sf-ov-art {
   --c: calc(100cqw / 520);

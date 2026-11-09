@@ -268,11 +268,12 @@ export const WorkflowOverview: React.FC = () => {
     <section ref={root} aria-labelledby="sf-ov-title" className="pt-4 pb-2 space-y-8">
       <header className="text-center px-2">
         <h1 id="sf-ov-title" className="text-[28px] leading-[1.25] font-black tracking-[-0.025em] [text-wrap:balance]">
-          <span data-ov-rise className="block">
-            <span className="text-ink">{t('overview.title.brand')}</span>{' '}
-            <span className="text-ink-3">{t('overview.title.lead')}</span>
+          {/* Phrases rise one after another (Chinese is not split into words). */}
+          <span className="block">
+            <span data-ov-rise className="inline-block text-ink">{t('overview.title.brand')}</span>{' '}
+            <span data-ov-rise className="inline-block text-ink-3">{t('overview.title.lead')}</span>
           </span>
-          <span data-ov-rise className="block text-ink-3">{t('overview.title.tail')}</span>
+          <span data-ov-rise className="inline-block text-ink-3">{t('overview.title.tail')}</span>
         </h1>
         <p data-ov-rise className="mt-3 text-xs text-ink-3">{t('overview.note')}</p>
         <div data-ov-rise className="mt-5 flex flex-wrap justify-center gap-2">

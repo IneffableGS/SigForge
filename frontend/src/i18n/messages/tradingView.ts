@@ -3,6 +3,8 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     engineActive: 'TradingView 高级图表引擎已启用',
+    engineLoading: 'TradingView 图表加载中',
+    engineFallback: 'TradingView 嵌入模式（脚本未加载）',
     symbol: '交易对：',
     interval: '周期：',
     drawingTools: '80+ 画线工具',
@@ -16,6 +18,8 @@ export default defineMessages(
   },
   {
     engineActive: 'TradingView Advanced Engine Active',
+    engineLoading: 'Loading the TradingView chart',
+    engineFallback: 'TradingView embed mode (script not loaded)',
     symbol: 'Symbol: ',
     interval: 'Interval: ',
     drawingTools: '80+ drawing tools',

@@ -12,6 +12,8 @@ export default defineMessages(
     oi: '持仓量（OI）',
     basis: '永续-现货基差',
     liveFeed: 'Binance 实时行情（{tf}）',
+    staleFeed: 'Binance 行情已延迟（{tf}）',
+    unknownFeed: 'Binance 行情时间未知（{tf}）',
     waiting: '等待行情数据（{tf}）',
     tf: {
       '1M': '1 个月',
@@ -92,6 +94,8 @@ export default defineMessages(
     oi: 'Open Interest (OI)',
     basis: 'Perp-Spot Basis',
     liveFeed: 'Binance Live Feed ({tf})',
+    staleFeed: 'Binance feed delayed ({tf})',
+    unknownFeed: 'Binance feed time unknown ({tf})',
     waiting: 'Waiting for market data ({tf})',
     tf: {
       '1M': '1 month',
