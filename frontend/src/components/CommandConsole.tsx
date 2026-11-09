@@ -7,22 +7,16 @@ export const CommandConsole: React.FC = () => {
   const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState } = useSigForge();
   const { t, formatTime } = useI18n();
   const [command, setCommand] = useState<string>('');
-  const [outputHistory, setOutputHistory] = useState<Array<{ cmd: string; result: string; time: string; boot?: boolean }>>([
-    {
-      cmd: 'sig-forge serve --no-watch',
-      // Rendered at display time so it follows a language switch.
-      result: '',
-      boot: true,
-      time: '06:30:12',
-    },
-  ]);
+  // Starts empty: only commands actually run here are logged (DESIGN.md: The Bound-Indicator Rule).
+  const [outputHistory, setOutputHistory] = useState<Array<{ cmd: string; result: string; time: string }>>([]);
 
+  // The real CLI name (`sf`, pyproject [project.scripts]); each is an existing sf / sf admin subcommand.
   const presetCommands = [
-    `sig-forge analyze ${selectedSymbol}`,
-    `sig-forge ask "Funding carry outlook"`,
-    `sig-forge forecast-walkforward ${selectedSymbol}`,
-    `sig-forge admin alpha-report`,
-    `sig-forge admin ops-gate`,
+    `sf analyze ${selectedSymbol}`,
+    `sf ask "Funding carry outlook"`,
+    `sf forecast-walkforward ${selectedSymbol}`,
+    `sf admin alpha-report`,
+    `sf admin ops-gate`,
   ];
 
   const handleRunCommand = async (cmdToRun: string) => {
@@ -114,7 +108,7 @@ export const CommandConsole: React.FC = () => {
         className="flex items-center space-x-2 mb-3"
       >
         <div className="flex-1 relative">
-          <span className="absolute left-2.5 top-2 text-cyan-400 font-bold font-code">$</span>
+          <Terminal className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
           <input
             type="text"
             placeholder={t('console.placeholder')}
@@ -134,15 +128,16 @@ export const CommandConsole: React.FC = () => {
       </form>
 
       {/* Console output display */}
-      <div className="space-y-2 max-h-48 overflow-y-auto bg-slate-950/80 p-3 rounded-lg border border-slate-900">
+      <div className="space-y-2 max-h-48 overflow-y-auto bg-slate-950/80 p-3 rounded-lg border border-slate-800">
+        {!outputHistory.length && <div className="text-[11px] text-slate-500">{t('console.empty')}</div>}
         {outputHistory.map((item, idx) => (
           <div key={idx} className="border-b border-slate-900 pb-2 last:border-0 last:pb-0">
             <div className="flex items-center justify-between text-slate-400 text-[11px]">
-              <span className="text-cyan-400 font-semibold font-code">$ {item.cmd}</span>
+              <span className="text-slate-200 font-semibold font-code">{item.cmd}</span>
               <span>{item.time}</span>
             </div>
             <pre className="text-slate-300 text-[11px] whitespace-pre-wrap mt-1 leading-relaxed font-code">
-              {item.boot ? t('console.bootResult') : item.result}
+              {item.result}
             </pre>
           </div>
         ))}

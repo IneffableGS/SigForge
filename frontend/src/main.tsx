@@ -4,6 +4,9 @@ import App from './App';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import '@fontsource-variable/noto-sans-sc';
+import '@fontsource-variable/newsreader';
+import '@fontsource-variable/newsreader/wght-italic.css';
+import '@fontsource-variable/noto-serif-sc';
 import './index.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

@@ -131,7 +131,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             <div
               role="group"
               aria-label={t('header.env')}
-              className="hidden md:flex items-center gap-0.5 p-1 rounded-full bg-white/55 ring-1 ring-white/70 backdrop-blur-sm ml-2"
+              className="hidden md:flex items-center gap-0.5 p-1 rounded-full bg-white/5 ring-1 ring-white/10 backdrop-blur-sm ml-2"
             >
               <span className="flex items-center gap-1 pl-2 pr-1 text-[11px] font-medium text-slate-400">
                 <Radio className="w-3 h-3" /> {t('header.env')}
@@ -157,10 +157,10 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               onClick={() => setActiveTab('execution')}
               className={`hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium ring-1 transition-colors ${
                 binanceAccount?.authenticated
-                  ? 'bg-white/70 text-emerald-300 ring-emerald-800 hover:bg-surface'
+                  ? 'bg-white/[0.07] text-emerald-300 ring-emerald-800 hover:bg-surface'
                   : binanceAccount?.connected
-                  ? 'bg-white/70 text-amber-300 ring-amber-800 hover:bg-surface'
-                  : 'bg-white/55 text-slate-400 ring-white/70 hover:bg-surface'
+                  ? 'bg-white/[0.07] text-amber-300 ring-amber-800 hover:bg-surface'
+                  : 'bg-white/5 text-slate-400 ring-white/10 hover:bg-surface'
               }`}
               title={
                 binanceAccount?.authenticated
@@ -194,13 +194,13 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               </span>
             </button>
             <span
-              className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-full bg-white/55 ring-1 ring-amber-800 text-[11px] font-semibold text-amber-300"
+              className="hidden xl:inline-flex items-center px-2.5 py-1 rounded-full bg-white/5 ring-1 ring-amber-800 text-[11px] font-semibold text-amber-300"
               title={t('header.candidateTitle')}
             >
               {t('header.candidate', { status: certificationRecord?.status ?? 'NONE' })}
             </span>
             <span
-              className="hidden 2xl:inline-flex items-center px-2.5 py-1 rounded-full bg-white/55 ring-1 ring-rose-800 text-[11px] font-semibold text-rose-300"
+              className="hidden 2xl:inline-flex items-center px-2.5 py-1 rounded-full bg-white/5 ring-1 ring-rose-800 text-[11px] font-semibold text-rose-300"
               title={t('header.realTradingTitle')}
             >
               {t('header.realTrading')}
@@ -254,9 +254,9 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                   setShowKillSwitchModal(true);
                 }}
                 disabled={safetyState === 'UNKNOWN'}
-                className={`flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold ring-1 transition-colors ${
+                className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-[11px] font-semibold ring-1 transition-colors ${
                   safetyState === 'UNKNOWN'
-                    ? 'bg-white/50 text-slate-500 ring-slate-800 cursor-not-allowed'
+                    ? 'bg-white/5 text-slate-500 ring-slate-800 cursor-not-allowed'
                     : safetyState === 'HALTED'
                     ? 'bg-emerald-600 text-white ring-emerald-600 hover:bg-emerald-500'
                     : 'bg-surface text-rose-400 ring-rose-800 hover:bg-rose-950'
@@ -270,7 +270,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 <button
                   type="button"
                   onClick={() => setShowFlattenConfirmModal(true)}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-semibold bg-surface text-amber-400 ring-1 ring-amber-800 hover:bg-amber-950 transition-colors"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-md text-[11px] font-semibold bg-surface text-amber-400 ring-1 ring-amber-800 hover:bg-amber-950 transition-colors"
                   title={environment === 'mainnet' ? mainnetExternalOnly : t('header.flattenSimTitle')}
                 >
                   <Flame className="w-3.5 h-3.5" />
@@ -296,10 +296,10 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     type="button"
                     aria-current={isTabActive ? 'page' : undefined}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors ${
+                    className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
                       isTabActive
-                        ? 'bg-surface text-slate-100 shadow-sm ring-1 ring-slate-800'
-                        : 'text-slate-400 hover:text-slate-100 hover:bg-white/55'
+                        ? 'bg-slate-900 text-slate-100 ring-1 ring-slate-700'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-white/5'
                     }`}
                   >
                     <Icon className={`w-4 h-4 ${isTabActive ? 'text-cyan-400' : ''}`} strokeWidth={1.8} />
@@ -314,8 +314,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 type="button"
                 onClick={() => runAnalysis(undefined, true)}
                 disabled={isAnalyzing}
-                className={`flex items-center gap-1.5 px-3 min-[1440px]:px-4 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                  isAnalyzing ? 'bg-slate-800 text-slate-400 cursor-not-allowed' : 'bg-slate-100 text-slate-950 hover:bg-slate-300'
+                className={`flex items-center gap-1.5 px-3 min-[1440px]:px-4 py-1.5 rounded-md text-xs font-code font-medium transition-colors ${
+                  isAnalyzing ? 'bg-slate-800 text-slate-400 cursor-not-allowed' : 'bg-slate-100 text-slate-950 hover:bg-slate-200'
                 }`}
                 title={t('header.runTitle', { symbol: selectedSymbol })}
                 aria-label={t('header.run')}
@@ -334,7 +334,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                   runUniverseScan();
                 }}
                 disabled={isScanningUniverse}
-                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold ring-1 transition-colors ${
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold ring-1 transition-colors ${
                   isScanningUniverse
                     ? 'bg-slate-800 text-slate-400 ring-slate-800 cursor-not-allowed'
                     : 'bg-surface text-slate-200 ring-slate-800 hover:ring-slate-700 hover:bg-slate-900'
@@ -348,7 +348,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               <button
                 type="button"
                 onClick={() => setShowPipelineModal(true)}
-                className="w-8 h-8 rounded-full bg-surface ring-1 ring-slate-800 text-slate-400 hover:text-cyan-400 hover:ring-slate-700 flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-md bg-surface ring-1 ring-slate-800 text-slate-400 hover:text-cyan-400 hover:ring-slate-700 flex items-center justify-center transition-colors"
                 title={t('header.hudTitle')}
                 aria-label={t('header.hudTitle')}
               >
@@ -380,7 +380,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     onClick={() => {
                       setSelectedSymbol(sym);
                     }}
-                    className={`px-2.5 py-1 rounded-full flex items-center gap-1.5 text-xs transition-colors shrink-0 ring-1 ${
+                    className={`px-2.5 py-1 rounded-md flex items-center gap-1.5 text-xs transition-colors shrink-0 ring-1 ${
                       isSelected
                         ? 'bg-cyan-950 ring-cyan-800 text-slate-100'
                         : 'ring-transparent text-slate-400 hover:bg-slate-900 hover:text-slate-100'
@@ -405,7 +405,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               <button
                 type="button"
                 onClick={() => setShowSymbolSearchModal(true)}
-                className="px-2.5 py-1 rounded-full flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:bg-cyan-950 transition-colors shrink-0"
+                className="px-2.5 py-1 rounded-md flex items-center gap-1.5 text-xs font-medium text-cyan-400 hover:bg-cyan-950 transition-colors shrink-0"
                 title={t('header.catalogTitle')}
               >
                 <Search className="w-3.5 h-3.5" />
@@ -424,7 +424,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                   setActiveTab('execution');
                 }
               }}
-              className="hidden md:flex items-center gap-2 text-xs px-3 py-1 rounded-full ring-1 ring-slate-800 hover:ring-cyan-800 hover:bg-cyan-950 transition-colors text-slate-300 group shrink-0"
+              className="hidden md:flex items-center gap-2 text-xs px-3 py-1 rounded-md ring-1 ring-slate-800 hover:ring-cyan-800 hover:bg-cyan-950 transition-colors text-slate-300 group shrink-0"
               title={t('header.positionsTitle')}
             >
               <span className="text-slate-400">{t('header.positions')}</span>

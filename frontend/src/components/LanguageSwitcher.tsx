@@ -10,7 +10,7 @@ export const LanguageSwitcher: React.FC = () => {
       role="group"
       aria-label={t('common.language.label')}
       title={t('common.language.switchTo')}
-      className="flex items-center gap-0.5 p-0.5 rounded-full bg-white/55 ring-1 ring-white/70 text-[11px] font-semibold"
+      className="flex items-center gap-0.5 p-0.5 rounded-md bg-white/5 ring-1 ring-white/10 text-[11px] font-semibold"
     >
       <Languages className="w-3.5 h-3.5 text-slate-400 mx-1.5" aria-hidden="true" />
       {LOCALES.map(code => (
@@ -20,7 +20,7 @@ export const LanguageSwitcher: React.FC = () => {
           lang={code}
           aria-pressed={locale === code}
           onClick={() => setLocale(code)}
-          className={`px-2.5 py-1 rounded-full transition-colors whitespace-nowrap ${
+          className={`px-2.5 py-1 rounded transition-colors whitespace-nowrap ${
             locale === code ? 'bg-surface text-slate-100 shadow-sm ring-1 ring-slate-800' : 'text-slate-400 hover:text-slate-100'
           }`}
         >

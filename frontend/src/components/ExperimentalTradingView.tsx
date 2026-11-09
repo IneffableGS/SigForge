@@ -38,7 +38,7 @@ const Badge: React.FC<{ level: keyof typeof TONE_CLASS; children: React.ReactNod
 
 const Card: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div className="bg-surface border border-slate-800 rounded-xl p-4 shadow-xl">
-    <div className="text-xs font-bold text-slate-300 mb-3">{title}</div>
+    <h3 className="mb-3">{title}</h3>
     {children}
   </div>
 );

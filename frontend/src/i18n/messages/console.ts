@@ -2,10 +2,10 @@ import { defineMessages } from '../define';
 
 export default defineMessages(
   {
-    bootResult: 'API 与观测运行时监听于 0.0.0.0:8000。心跳正常。Lightweight Charts 仪表盘就绪。',
+    empty: '尚未运行命令。命令在页面内解释，不会启动系统进程。',
     title: 'SigForge 交互式 CLI',
     gateway: 'FastAPI 与 CLI 网关',
-    placeholder: '输入命令（例如 sig-forge analyze BTC/USDT）...',
+    placeholder: '输入命令（例如 sf analyze BTC/USDT）',
     send: '执行命令',
     analyze:
       '已请求后端决策管线分析 {symbol}（结果见 Pipeline 面板；无模型时后端 fail-closed）。\n[决策委员会] 当前共识：{stance}（Conviction：{conviction}%）。',
@@ -21,10 +21,10 @@ export default defineMessages(
     unknown: '未识别的命令："{cmd}"。本控制台只是前端快捷面板，未向后端发送任何命令。',
   },
   {
-    bootResult: 'API & observation runtime listening on 0.0.0.0:8000. Heartbeat active. Lightweight Charts dashboard ready.',
+    empty: 'No command run yet. Commands are interpreted in the page; no system process is started.',
     title: 'SigForge Interactive CLI',
     gateway: 'FastAPI & CLI Gateway',
-    placeholder: 'Enter command (e.g. sig-forge analyze BTC/USDT)...',
+    placeholder: 'Enter a command (e.g. sf analyze BTC/USDT)',
     send: 'Run command',
     analyze:
       'Requested a backend decision-pipeline analysis of {symbol} (see the Pipeline panel; the backend fails closed without a model).\n[Decision Council] Current consensus: {stance} (Conviction: {conviction}%).',

@@ -438,7 +438,7 @@ export const CandleChart: React.FC = () => {
               onClick={() => handleSwitchEngine('lw')}
               className={`flex items-center space-x-1.5 px-2.5 py-1 text-[11px] font-mono font-bold rounded transition-all whitespace-nowrap ${
                 chartEngine === 'lw'
-                  ? 'bg-emerald-600 text-slate-950 shadow-sm'
+                  ? 'bg-cyan-600 text-slate-950 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'
               }`}
               title={t('chart.engine.lwTitle')}
