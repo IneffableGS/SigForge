@@ -685,11 +685,17 @@ async def bridge_research_cost_model() -> dict[str, Any]:
         confirmatory_test_count,
     )
 
+    from dataclasses import asdict
+
+    from sigforge.layer7_evolution.alpha.claim_policy import ClaimPolicy
+
     try:
         dsr_trials: int | None = confirmatory_test_count()
     except ConfirmatoryRegistryError:
         dsr_trials = None
     return {
+        # Alpha validity claim gate thresholds (ADR-0514, claim_policy_v1), rendered by the research page.
+        "claim_policy": asdict(ClaimPolicy()),
         "production_min_edge_bps": float(PRODUCTION_MIN_EDGE_BPS),
         "conservative_cost_bps": float(PRODUCTION_CONSERVATIVE_TCA_BPS),
         "edge_buffer_bps": float(PRODUCTION_EDGE_BUFFER_BPS),

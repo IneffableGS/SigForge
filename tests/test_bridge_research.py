@@ -269,3 +269,58 @@ def test_health_reports_the_certified_candidate_from_the_decision_store(client, 
     governance = client.get("/api/health").json()["governance"]
     assert governance["certified_candidate"] == chain.certification.candidate_id
     assert governance["real_trading_eligible"] is False
+
+
+# Research dataset records: the data integrity records the research jobs write under the workspace
+# (data/research/*/integrity.json, data/binance_vision/status.json), summarized as recorded.
+
+
+def test_dataset_records_summarize_the_workspace_integrity_records(sf, tmp_path):
+    import json
+
+    workspace = tmp_path / "workspace"
+    holdout = workspace / "research" / "holdout"
+    holdout.mkdir(parents=True)
+    (holdout / "integrity.json").write_text(json.dumps({
+        "started_utc": "2026-11-04T12:22:38+00:00",
+        "steps": {
+            "klines": {"symbols": 913, "missing": [], "errors": []},
+            "index": {"months": 61, "fingerprint": "2b52", "underfilled": []},
+            "funding": {"files": 1166, "missing": [["X", "2022-01-01"]], "errors": []},
+        },
+        "coverage": {"needed_days": 0},
+        "member_bar_gaps": [{"symbol": "LUNAUSDT"}],
+        "finished_utc": "2026-11-04T12:24:33+00:00",
+    }), encoding="utf-8")
+    (holdout / "vision.db").write_bytes(b"x" * 10)
+    vision = workspace / "binance_vision"
+    vision.mkdir(parents=True)
+    (vision / "status.json").write_text(json.dumps({"saved": 70, "errors": [], "finished_utc": "2026-11-09T03:14:01+00:00"}), encoding="utf-8")
+    (workspace / "research" / "broken").mkdir(parents=True)
+    (workspace / "research" / "broken" / "integrity.json").write_text("{not json", encoding="utf-8")
+
+    app = create_app(sf, api_key=API_KEY)
+    app.state.workspace_data_dir = workspace
+    body = TestClient(app).get("/api/research/dataset-records").json()
+
+    by_record = {r["record"]: r for r in body["records"]}
+    assert set(by_record) == {"research/holdout/integrity.json", "binance_vision/status.json", "research/broken/integrity.json"}
+    holdout_record = by_record["research/holdout/integrity.json"]
+    assert holdout_record["dataset"] == "holdout"
+    assert holdout_record["finished_utc"] == "2026-11-04T12:24:33+00:00"
+    steps = {s["step"]: s for s in holdout_record["steps"]}
+    assert steps["klines"] == {"step": "klines", "symbols": 913, "missing_count": 0, "errors_count": 0}
+    assert steps["index"]["fingerprint"] == "2b52" and steps["index"]["underfilled_count"] == 0
+    assert steps["funding"]["missing_count"] == 1
+    assert holdout_record["summary"] == {"coverage.needed_days": 0, "member_bar_gaps_count": 1}
+    assert holdout_record["databases"] == [{"file": "vision.db", "bytes": 10}]
+    assert by_record["binance_vision/status.json"]["summary"] == {"saved": 70, "errors_count": 0}
+    assert by_record["research/broken/integrity.json"]["error"] == "unreadable"
+    assert body["source"] == "workspace-dataset-records"
+
+
+def test_dataset_records_without_a_workspace_are_empty(sf, tmp_path):
+    app = create_app(sf, api_key=API_KEY)
+    app.state.workspace_data_dir = tmp_path / "missing"
+    body = TestClient(app).get("/api/research/dataset-records").json()
+    assert body["records"] == [] and body["count"] == 0

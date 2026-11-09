@@ -228,6 +228,7 @@
  "/api/research/cost-model": {
   "shape": {
    "certification_standard": "dict",
+   "claim_policy": "dict",
    "conservative_cost_bps": "float",
    "edge_buffer_bps": "float",
    "production_min_edge_bps": "float",

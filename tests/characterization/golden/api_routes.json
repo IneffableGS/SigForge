@@ -51,6 +51,7 @@
  "GET /api/research/confirmatory-tests",
  "GET /api/research/cost-model",
  "GET /api/research/data-usage",
+ "GET /api/research/dataset-records",
  "GET /api/research/datasets",
  "GET /api/research/evidence",
  "GET /api/research/evidence-chain/{hypothesis_id}",

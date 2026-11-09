@@ -467,6 +467,78 @@ def _read_json(path: Path) -> Any | None:
         return None
 
 
+# --- research dataset records (workspace data integrity records) ---------------------------------
+
+# Data integrity records the research data jobs write in the workspace: one per research dataset
+# directory, plus the Binance Data Vision archive status. Summarized as recorded, never interpreted.
+_DATASET_RECORD_GLOBS = (
+    "research/*/integrity.json",
+    "research/*/*_integrity.json",
+    "research/*/panels_status.json",
+    "binance_vision/status.json",
+)
+_RECORD_TIMES = ("started_utc", "finished_utc")
+
+
+def _scalar(value: Any) -> bool:
+    return value is None or isinstance(value, (bool, int, float, str))
+
+
+def _summarize(mapping: dict[str, Any], *, skip: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Scalars as-is; lists and dicts as ``<key>_count``; a dict of scalars flattened one level."""
+    out: dict[str, Any] = {}
+    for key, value in mapping.items():
+        if key in skip:
+            continue
+        if _scalar(value):
+            out[key] = value
+        elif isinstance(value, dict) and value and all(_scalar(v) for v in value.values()):
+            out.update({f"{key}.{inner}": v for inner, v in value.items()})
+        elif isinstance(value, (list, dict)):
+            out[f"{key}_count"] = len(value)
+    return out
+
+
+def dataset_record_item(path: Path, data_dir: Path) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "dataset": path.parent.name,
+        "record": path.relative_to(data_dir).as_posix(),
+        "databases": [
+            {"file": db.name, "bytes": db.stat().st_size} for db in sorted(path.parent.glob("*.db")) if db.is_file()
+        ],
+    }
+    document = _read_json(path)
+    if not isinstance(document, dict):
+        item["error"] = "unreadable"
+        return item
+    sections = document.get("steps") if isinstance(document.get("steps"), dict) else document.get("panels")
+    item.update({key: document.get(key) for key in _RECORD_TIMES})
+    item["steps"] = [
+        {"step": name, **_summarize(step)} for name, step in (sections or {}).items() if isinstance(step, dict)
+    ]
+    item["summary"] = _summarize(document, skip=(*_RECORD_TIMES, "steps", "panels"))
+    return item
+
+
+@router.get("/research/dataset-records")
+async def bridge_research_dataset_records(request: Request) -> dict[str, Any]:
+    """The research datasets' data integrity records in the workspace (symbols, files, gaps, missing
+    and errored items, fingerprints, coverage windows, database files), summarized as recorded."""
+    data_dir = _data_dir(request)
+    if data_dir is None or not data_dir.is_dir():
+        return {"records": [], "count": 0, "source": "workspace-dataset-records:no-data-dir"}
+
+    def _load() -> list[dict[str, Any]]:
+        paths = sorted({p for pattern in _DATASET_RECORD_GLOBS for p in data_dir.glob(pattern) if p.is_file()})
+        return [dataset_record_item(p, data_dir) for p in paths]
+
+    try:
+        records = await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001 - fail closed to an empty list with the reason
+        return {"records": [], "count": 0, "source": "workspace-dataset-records:error", "detail": str(exc)}
+    return {"records": records, "count": len(records), "source": "workspace-dataset-records"}
+
+
 # --- the current research programme: confirmatory tests and data usage (tracked registries) -------
 
 # Two-stage holdout results (CHG-2026-11-015), mirrored under docs/research by the evaluation runs.

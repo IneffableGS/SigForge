@@ -138,6 +138,15 @@ def test_cost_model_exposes_the_layered_certification_standard(client):
     assert cert["dsr_trials"] == confirmatory_test_count()
 
 
+def test_cost_model_exposes_the_claim_policy(client):
+    """The claim gate description on the research page renders ClaimPolicy, not a copy."""
+    from dataclasses import asdict
+
+    from sigforge.layer7_evolution.alpha.claim_policy import ClaimPolicy
+
+    assert client.get("/api/research/cost-model").json()["claim_policy"] == asdict(ClaimPolicy())
+
+
 def test_cost_model_reports_unknown_trials_when_registry_is_untrusted(client, monkeypatch):
     from sigforge.layer7_evolution.research import confirmatory_registry
 
