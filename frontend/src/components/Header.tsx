@@ -125,6 +125,16 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             </div>
 
             <div className="flex flex-wrap items-center xl:basis-2/3 xl:justify-between">
+              {/* Research UI (`npm run dev:research`): this page talks to the analysis backend, not the
+                  trading runtime; iris marks model suggestions (DESIGN.md "The Iris Quarantine Rule"). */}
+              {import.meta.env.MODE === 'research' && (
+                <span className="sf-chrome-item" title={t('header.backendResearchTitle')}>
+                  <Bracketed label={t('header.backend')} tone="text-sim">
+                    {t('header.backendResearch')}
+                  </Bracketed>
+                </span>
+              )}
+
               {/* Execution environment: choosing mainnet still goes through the confirmation modal */}
               <label className={`sf-chrome-item sf-chrome-link cursor-pointer ${environment === 'mainnet' ? 'text-down' : ''}`}>
                 <Bracketed label={t('header.env')} tone={envTone}>

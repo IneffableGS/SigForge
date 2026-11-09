@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:research": "vite --mode research --port 3001",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 3000",
     "check": "tsc --noEmit",
