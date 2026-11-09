@@ -82,7 +82,7 @@ export interface EconomicSample {
   net_pnl_usdt: number;
   notional_usdt: number;
   net_edge_bps: number; // (net_pnl_usdt / notional_usdt) * 10,000
-  meets_production_threshold: boolean; // net_edge_bps >= PRODUCTION_MIN_EDGE_BPS (22.0)
+  meets_production_threshold: boolean; // net_edge_bps >= PRODUCTION_MIN_EDGE_BPS (per-trade gross fallback)
   timestamp_utc: string;
 }
 
@@ -92,7 +92,7 @@ export interface ResearchIntent {
   strategy_identity: string;
   symbol: string;
   observed_net_edge_bps: number;
-  target_net_edge_bps: number; // 22.0
+  target_net_edge_bps: number; // per-trade gross fallback (PRODUCTION_MIN_EDGE_BPS)
   recommended_research_focus: string;
   created_at_utc: string;
 }

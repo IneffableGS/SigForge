@@ -372,10 +372,7 @@ export const AIModelRegistryView: React.FC = () => {
 
         <div className="p-3 bg-slate-950/60 border border-slate-800/80 rounded-lg text-xs font-mono flex items-center justify-between text-slate-400">
           <div>
-            {t('models.bench.friction1')}<strong>18.1 bps</strong>{t('models.bench.friction2')}
-          </div>
-          <div>
-            {t('models.bench.gate1')}<strong>{t('models.bench.gate2')}</strong>{t('models.bench.gate3')}<code>docs/research/timeseries_benchmark_report.md</code>
+            {t('models.bench.gate1')}<code>docs/research/timeseries_benchmark_report.md</code>
           </div>
         </div>
       </div>
@@ -447,10 +444,10 @@ export const AIModelRegistryView: React.FC = () => {
                     <span>{t('models.catalog.netEdge')}</span>
                     <span
                       className={`font-bold ${
-                        m.metrics.simulated_net_edge_bps >= 22.0 ? 'text-emerald-400' : 'text-amber-400'
+                        'text-slate-200'
                       }`}
                     >
-                      {m.metrics.simulated_net_edge_bps.toFixed(1)} / 22.0
+                      {m.metrics.simulated_net_edge_bps.toFixed(1)}
                     </span>
                   </div>
                   <div className="flex justify-between text-slate-400">
@@ -684,7 +681,7 @@ export const AIModelRegistryView: React.FC = () => {
                 <AlertOctagon className="w-4 h-4 text-amber-400" />
                 <span>{t('models.lc.decayTitle')}</span>
               </span>
-              <span className="text-[11px] text-slate-400">{t('models.lc.threshold')}</span>
+              <span className="text-[11px] text-slate-400">{t('models.lc.threshold', { value: isNum(lifecycleDecay[0]?.halt_threshold) ? String(lifecycleDecay[0].halt_threshold) : NO_DATA })}</span>
             </div>
 
             <div className="space-y-2.5">
@@ -710,7 +707,7 @@ export const AIModelRegistryView: React.FC = () => {
 
                   <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-400 pt-1">
                     <div>{t('models.lc.baseline')}<span className="text-slate-200">{formatBps(d.baseline_net_edge_bps)}</span></div>
-                    <div>{t('models.lc.realized')}<span className={!isNum(d.current_realized_edge_bps) ? 'text-slate-400 font-bold' : d.current_realized_edge_bps >= 22 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold'}>{formatBps(d.current_realized_edge_bps)}</span></div>
+                    <div>{t('models.lc.realized')}<span className={!isNum(d.current_realized_edge_bps) ? 'text-slate-400 font-bold' : 'text-slate-200 font-bold'}>{formatBps(d.current_realized_edge_bps)}</span></div>
                     <div>{t('models.lc.breaches')}<span className="text-amber-400 font-bold">{d.consecutive_sub_threshold_observations ?? NO_DATA}/{d.max_tolerated_sub_threshold ?? NO_DATA}</span></div>
                   </div>
 

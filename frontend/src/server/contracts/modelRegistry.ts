@@ -108,9 +108,9 @@ export interface FoundationModelBenchmarkResult {
   mae_bps: number;
   directional_accuracy_pct: number;
   gross_edge_bps: number;
-  friction_floor_bps: number; // 18.1 bps
+  friction_floor_bps: number; // legacy; backend conservative round-trip cost is 17 bps
   net_edge_bps: number; // gross_edge - friction_floor
-  gate_passed_22bps: boolean; // Alpha validity claim gate (net_edge >= 22.0; decision record ADR-0514)
+  gate_passed_22bps: boolean; // legacy per-period gate flag (retired as the certification rule; not served by the backend)
   adr0514_verdict: 'CERTIFIED_CANDIDATE' | 'FALSIFIED' | 'INSUFFICIENT';
   onnx_artifact_sha256: string;
   inference_latency_ms: number;

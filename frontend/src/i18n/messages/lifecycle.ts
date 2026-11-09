@@ -3,7 +3,7 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     fb: {
-      breaker: '熔断已触发：策略 {id} 连续跌破 22.0 bps 门槛！所有实盘授权已自动撤销。',
+      breaker: '熔断已触发：策略 {id} 触及衰减熔断阈值。',
       recorded: '已记录 {id} 的观测：实现净 Edge = {edge} bps（状态：{status}，连续低于门槛 = {n}/{max}）',
       recordFailed: '记录衰减观测失败',
       network: '网络错误',
@@ -40,8 +40,8 @@ export default defineMessages(
     },
     decay: {
       title: 'Alpha 衰减与熔断撤销',
-      gate: '门槛：≥ 22.0 bps',
-      desc: '持续监控样本外与生产净利润率。若净 Edge 连续 ≥ 3 次评估低于 22.0 bps 门槛，自动 kill-switch 会立即撤销所有有效执行授权。',
+      gate: '衰减熔断规则',
+      desc: '按交易对与行情状态持续监控 Alpha 衰减指标（IC 或命中率）。衰减值低于衰减熔断阈值时标记为 DECAYING，运行门禁的衰减检查随之报告停机；样本不足时为 INSUFFICIENT，不会判为健康。',
       baseline: '基准 Edge：',
       realized: '实现 Edge：',
       breaches: '低于门槛次数：',
@@ -96,7 +96,7 @@ export default defineMessages(
   },
   {
     fb: {
-      breaker: 'Circuit breaker activated: Strategy {id} consecutively breached 22.0 bps gate! All live authorizations automatically REVOKED.',
+      breaker: 'Circuit breaker triggered: strategy {id} reached the decay halt threshold.',
       recorded: 'Observation recorded for {id}: Realized Net Edge = {edge} bps (Status: {status}, Consecutive Sub-Threshold = {n}/{max})',
       recordFailed: 'Failed to record decay observation',
       network: 'Network error',
@@ -133,8 +133,8 @@ export default defineMessages(
     },
     decay: {
       title: 'Alpha Decay & Circuit-Breaker Revocation',
-      gate: 'Gate: ≥ 22.0 bps',
-      desc: 'Continuous monitoring of out-of-sample and production net margin. If net edge remains consecutively below the 22.0 bps hurdle for ≥ 3 evaluations, an automated kill-switch immediately revokes all active execution authorizations.',
+      gate: 'Decay halt rule',
+      desc: 'Continuously monitors the alpha decay metric (IC or hit rate) per symbol and regime. A decay value below the decay halt threshold is marked DECAYING and the ops-gate decay check then reports a halt; with too few samples the status is INSUFFICIENT and never counts as healthy.',
       baseline: 'Baseline Edge:',
       realized: 'Realized Edge:',
       breaches: 'Sub-Threshold Breaches:',

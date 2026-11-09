@@ -60,7 +60,7 @@ export interface RegimeStratificationResult {
   net_edge_bps: number;
   sharpe_ratio: number;
   max_drawdown_pct: number;
-  passed_regime_hurdle: boolean; // net_edge_bps >= 22.0
+  passed_regime_hurdle: boolean; // legacy regime hurdle flag, not a certification rule
 }
 
 export interface EndToEndEvidenceChain {

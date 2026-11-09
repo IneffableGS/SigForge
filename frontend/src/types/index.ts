@@ -244,7 +244,7 @@ export interface AlphaHypothesis {
     decayHalfLifeHours: number | null;
   };
   gates: {
-    edgeGatePassed: boolean; // >= 22 bps net
+    edgeGatePassed: boolean; // legacy per-period net-return gate; certification is now the layered cert-v2 standard
     sampleGatePassed: boolean; // >= 50 samples
     confidenceGatePassed: boolean;
     regimeSlicedPassed: boolean;

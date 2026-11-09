@@ -53,7 +53,7 @@ export default defineMessages(
       execTitle: '订单执行真相与成交结算',
       execDesc: '发送包含成交价、滑点和经济费用明细的回执。',
       falsTitle: 'Alpha 假设证伪',
-      falsDesc: '当因子或模型未达到 22.0 bps 净 Edge 门槛时通知研究团队。',
+      falsDesc: '当因子或模型被证伪时通知研究团队。',
     },
     diag: {
       title: '实时基础设施诊断',
@@ -127,7 +127,7 @@ export default defineMessages(
       execTitle: 'Order Execution Truth & Fill Settlement',
       execDesc: 'Send receipt with fill price, slippage, and economic fee breakdown.',
       falsTitle: 'Alpha Hypothesis Falsification',
-      falsDesc: 'Notify research team when a factor or model fails the 22.0 bps net edge threshold.',
+      falsDesc: 'Notify research team when a factor or model is falsified.',
     },
     diag: {
       title: 'Live Infrastructure Diagnostics',

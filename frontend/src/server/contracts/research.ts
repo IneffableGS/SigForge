@@ -102,7 +102,7 @@ export interface CostModelParameters {
   assumed_spread_bps: number; // 2.0 bps per leg (4.0 bps roundtrip)
   assumed_slippage_bps: number; // 2.0 bps per leg (4.0 bps roundtrip)
   precision_buffer_bps: number; // 0.1 bps
-  base_round_trip_cost_bps: number; // 18.1 bps canonical cost floor (10 + 4 + 4 + 0.1)
+  base_round_trip_cost_bps: number; // legacy seed (18.1), unused; backend cost is GET /api/research/cost-model conservative_cost_bps
 }
 
 export const CANONICAL_COST_MODEL: CostModelParameters = {
@@ -120,7 +120,7 @@ export interface EconomicEdgeAssessment {
   net_edge_bps: number;
   ci_lower_bound_bps: number;
   sample_count: number;
-  meets_certification_threshold: boolean; // net_ci_lower >= 22.0 && sample_count >= 50 && net_edge > 0
+  meets_certification_threshold: boolean; // legacy flag; certification is the layered cert-v2 standard (GET /api/research/cost-model)
   failure_reasons: string[];
 }
 
@@ -137,7 +137,7 @@ export interface CertificationRecord {
   certification_id: string;
   candidate_id: string | null;
   status: 'NONE' | 'CERTIFIED' | 'REVOKED';
-  min_production_edge_bps: 22.0; // PRODUCTION_MIN_EDGE_BPS (22.0 bps net CI lower bound)
+  min_production_edge_bps: 22.0; // per-trade gross fallback (PRODUCTION_MIN_EDGE_BPS), not a certification rule
   min_sample_count: 50; // Minimum OOS sample count
   certified_by: string;
   certified_at_utc: string | null;

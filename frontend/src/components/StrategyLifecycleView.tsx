@@ -379,7 +379,7 @@ export const StrategyLifecycleView: React.FC = () => {
                         <div className="text-slate-400">{t('lifecycle.decay.realized')}</div>
                         <div
                           className={`font-bold ${
-                            !isNum(trk.current_realized_edge_bps) ? 'text-slate-400' : trk.current_realized_edge_bps >= 22.0 ? 'text-emerald-400' : 'text-rose-400'
+                            !isNum(trk.current_realized_edge_bps) ? 'text-slate-400' : 'text-slate-200'
                           }`}
                         >
                           {formatBps(trk.current_realized_edge_bps)}
