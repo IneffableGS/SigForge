@@ -2,9 +2,13 @@ import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { Terminal, Send, Play, Sparkles, HelpCircle } from 'lucide-react';
 import { useI18n } from '../i18n';
+import { isNum } from '../utils/math';
 
 export const CommandConsole: React.FC = () => {
   const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState } = useSigForge();
+  // No backend analysis for the selected symbol: stance, conviction and forecasts read "--".
+  const hasConsensus = councilConsensus.source === 'backend';
+  const bpsOrNull = (bps: number) => (isNum(bps) ? bps : null);
   const { t, formatTime } = useI18n();
   const [command, setCommand] = useState<string>('');
   // Starts empty: only commands actually run here are logged (DESIGN.md: The Bound-Indicator Rule).
@@ -29,12 +33,12 @@ export const CommandConsole: React.FC = () => {
     if (raw.startsWith('sig-forge analyze') || raw.startsWith('sf analyze')) {
       result = t('console.analyze', {
         symbol: selectedSymbol,
-        stance: councilConsensus.overallStance,
-        conviction: councilConsensus.convictionPct,
+        stance: hasConsensus ? councilConsensus.overallStance : null,
+        conviction: hasConsensus ? councilConsensus.convictionPct : null,
       });
       await runAnalysis();
     } else if (raw.includes('ask')) {
-      result = t('console.askSummary', { symbol: selectedSymbol, stance: councilConsensus.overallStance });
+      result = t('console.askSummary', { symbol: selectedSymbol, stance: hasConsensus ? councilConsensus.overallStance : null });
       addAuditLog({
         level: 'INFO',
         plane: 'Cognition',
@@ -43,10 +47,10 @@ export const CommandConsole: React.FC = () => {
     } else if (raw.includes('forecast')) {
       result = t('console.forecast', {
         symbol: selectedSymbol,
-        h1: councilConsensus.horizonBpsExpected.h1,
-        h4: councilConsensus.horizonBpsExpected.h4,
-        h12: councilConsensus.horizonBpsExpected.h12,
-        h24: councilConsensus.horizonBpsExpected.h24,
+        h1: bpsOrNull(councilConsensus.horizonBpsExpected.h1),
+        h4: bpsOrNull(councilConsensus.horizonBpsExpected.h4),
+        h12: bpsOrNull(councilConsensus.horizonBpsExpected.h12),
+        h24: bpsOrNull(councilConsensus.horizonBpsExpected.h24),
       });
     } else if (raw.includes('alpha-report')) {
       const countBy = (status: string) => hypotheses.filter(h => h.status === status).length;
@@ -61,6 +65,9 @@ export const CommandConsole: React.FC = () => {
       });
     } else if (raw.includes('ops-gate')) {
       result = t('console.opsGate', { state: safetyState });
+    } else if (raw.includes('trade') && !hasConsensus) {
+      // No analysis means no direction: nothing is drafted from an empty council.
+      result = t('console.tradeNoConsensus', { symbol: selectedSymbol });
     } else if (raw.includes('trade')) {
       const dir = (councilConsensus.overallStance === 'SHORT' || councilConsensus.compositeScore < -0.05) ? 'SELL' : 'BUY';
       const intent = generateTradeIntent(dir, 0.05, councilConsensus.recommendedLeverage);

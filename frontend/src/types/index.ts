@@ -133,6 +133,8 @@ export interface AgentSeat {
 }
 
 export interface CouncilConsensus {
+  /** 'backend' = from a decision pipeline analysis; 'none' = no analysis for this symbol yet (show "--"). */
+  source: 'backend' | 'none';
   regime: RegimeType;
   regimeConfidence: number;
   overallStance: 'LONG' | 'SHORT' | 'NEUTRAL' | 'OBSERVE_ONLY';
@@ -140,6 +142,7 @@ export interface CouncilConsensus {
   convictionPct: number; // 0 to 100
   passedRiskGate: boolean;
   summaryRationale: string;
+  // NaN = no forecast (the analysis returns none; the UI shows "--", never a number derived from the score).
   horizonBpsExpected: {
     h1: number;
     h4: number;
@@ -217,15 +220,17 @@ export interface OrderFill {
   timestamp: number;
 }
 
+/** A hypothesis from the Alpha Lifecycle Ledger (GET /api/research/pre-registered); null = not recorded there. */
 export interface AlphaHypothesis {
   id: string;
   name: string;
-  author: string;
-  targetSymbol: MarketSymbol;
-  timeframe: string;
+  author: string | null;
+  targetSymbol: MarketSymbol | null;
+  timeframe: string | null;
   description: string;
   status: 'backlog' | 'validating' | 'passed' | 'shadow' | 'small_capital' | 'production' | 'killed';
-  regimeTarget: RegimeType[];
+  /** Ledger regime labels, e.g. "all" (the global baseline). */
+  regimeTarget: string[];
   // null = not measured yet (never a placeholder number).
   scorecard: {
     ic: number | null;

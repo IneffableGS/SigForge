@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { AgentSeat, RegimeType, StanceType } from '../types';
-import { formatBps } from '../utils/math';
+import { formatBps, isNum } from '../utils/math';
 import { opensBlocked } from '../utils/safety';
 import { useI18n } from '../i18n';
 import {
@@ -74,6 +74,9 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     }
   };
 
+  // No backend analysis for this symbol yet: every consensus number reads "--" (never a seeded value).
+  const hasConsensus = councilConsensus.source === 'backend';
+  const horizonTone = (bps: number) => (!isNum(bps) ? 'text-slate-400' : bps >= 0 ? 'text-emerald-400' : 'text-rose-400');
   const recLevLabel = councilConsensus.recommendedLeverage ? `${councilConsensus.recommendedLeverage}x` : '--';
 
   const handleApplyLeverage = () => {
@@ -245,7 +248,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
 
             {/* Regime Badge */}
             <div className={`px-3 py-1.5 rounded-lg border font-mono text-xs font-bold uppercase ${getRegimeColor(councilConsensus.regime)}`}>
-              {t('council.regime', { regime: councilConsensus.regime.replace('_', ' ') })}
+              {t('council.regime', { regime: hasConsensus ? councilConsensus.regime.replace('_', ' ') : null })}
             </div>
 
             {/* Overall Stance */}
@@ -258,7 +261,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
                   : 'bg-slate-900 border-slate-700 text-slate-300'
               }`}
             >
-              {t('council.stanceLabel', { stance: councilConsensus.overallStance })}
+              {t('council.stanceLabel', { stance: hasConsensus ? councilConsensus.overallStance : null })}
             </div>
           </div>
         </div>
@@ -269,7 +272,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 font-mono">
             <div className="text-[11px] text-slate-400">{t('council.composite')}</div>
             <div className="text-2xl font-black mt-1 text-slate-100 flex items-center justify-between">
-              <span>{councilConsensus.compositeScore > 0 ? `+${councilConsensus.compositeScore}` : councilConsensus.compositeScore}</span>
+              <span>{!hasConsensus ? '--' : councilConsensus.compositeScore > 0 ? `+${councilConsensus.compositeScore}` : councilConsensus.compositeScore}</span>
               <span className="text-xs text-slate-400 font-normal font-sans">{t('council.range')}</span>
             </div>
             <div className="w-full bg-slate-800 h-1.5 rounded-full mt-2.5 overflow-hidden">
@@ -287,9 +290,9 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800/80 font-mono">
             <div className="text-[11px] text-slate-400">{t('council.conviction')}</div>
             <div className="text-2xl font-black mt-1 text-cyan-400 flex items-center justify-between">
-              <span>{councilConsensus.convictionPct}%</span>
+              <span>{hasConsensus ? `${councilConsensus.convictionPct}%` : '--'}</span>
               <span className="text-xs font-normal text-slate-400 font-sans">
-                {councilConsensus.convictionPct >= 70 ? t('council.high') : t('council.moderate')}
+                {!hasConsensus ? '' : councilConsensus.convictionPct >= 70 ? t('council.high') : t('council.moderate')}
               </span>
             </div>
             <div className="text-[11px] text-slate-400 mt-2 flex items-center gap-1 font-sans">
@@ -311,25 +314,25 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
             <div className="grid grid-cols-4 gap-2 mt-2">
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
                 <div className="text-[11px] text-slate-400">{t('council.h1')}</div>
-                <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h1 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                <div className={`font-bold text-sm ${horizonTone(councilConsensus.horizonBpsExpected.h1)}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h1)}
                 </div>
               </div>
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
                 <div className="text-[11px] text-slate-400">{t('council.h4')}</div>
-                <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h4 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                <div className={`font-bold text-sm ${horizonTone(councilConsensus.horizonBpsExpected.h4)}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h4)}
                 </div>
               </div>
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
                 <div className="text-[11px] text-slate-400">{t('council.h12')}</div>
-                <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h12 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                <div className={`font-bold text-sm ${horizonTone(councilConsensus.horizonBpsExpected.h12)}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h12)}
                 </div>
               </div>
               <div className="bg-slate-900/90 p-2 rounded-lg border border-slate-800 text-center">
                 <div className="text-[11px] text-slate-400">{t('council.h24')}</div>
-                <div className={`font-bold text-sm ${councilConsensus.horizonBpsExpected.h24 >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                <div className={`font-bold text-sm ${horizonTone(councilConsensus.horizonBpsExpected.h24)}`}>
                   {formatBps(councilConsensus.horizonBpsExpected.h24)}
                 </div>
               </div>
@@ -344,11 +347,14 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold text-slate-100">{t('council.rationale')}</span>
-                {councilConsensus.summaryRationale}
-                <div className="text-[11px] text-indigo-300 mt-1 font-mono">
-                  <span className="font-bold text-indigo-200">{t('council.levReason', { lev: recLevLabel })}</span>
-                  {councilConsensus.recommendedLeverageRationale || t('council.levReasonDefault')}
-                </div>
+                {hasConsensus ? councilConsensus.summaryRationale : t('council.noAnalysis', { symbol: selectedSymbol })}
+                {/* A leverage rationale only exists alongside a backend recommendation. */}
+                {councilConsensus.recommendedLeverage && (
+                  <div className="text-[11px] text-indigo-300 mt-1 font-mono">
+                    <span className="font-bold text-indigo-200">{t('council.levReason', { lev: recLevLabel })}</span>
+                    {councilConsensus.recommendedLeverageRationale || t('council.levReasonDefault')}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -522,7 +528,12 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
         </div>
       )}
 
-      {/* Individual Agent Seat Cards (4 seats) */}
+      {/* Individual Agent Seat Cards: only seats a backend analysis returned, never seeded */}
+      {agentSeats.length === 0 && (
+        <p className="bg-surface border border-slate-800 rounded-xl p-4 text-xs text-slate-400">
+          {t('council.noSeats', { symbol: selectedSymbol })}
+        </p>
+      )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {agentSeats.map(seat => {
           const isExpanded = expandedTraceSeatId === seat.id;

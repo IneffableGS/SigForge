@@ -30,155 +30,36 @@ import {
   ObservabilityMetrics,
   BinanceAccountInfo,
 } from '../types';
-import { evaluateStrategyLeverage, USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
+import { USER_FAVORITE_LEVERAGE } from '../utils/leverageBrackets';
 import { apiFetch } from '../utils/api';
 import { submitJob, pollJob } from '../utils/jobs';
 import type { IssueProductionAuthorizationBody, RevokeProductionAuthorizationBody } from '../generated/bodies';
 import type { KillSwitchStatus } from '../utils/safety';
 import { isNum } from '../utils/math';
+import { hypothesisFromLedger } from '../utils/hypotheses';
 import { useMarketFeed } from '../hooks/useMarketFeed';
 import { useBackendSnapshot } from '../hooks/useBackendSnapshot';
 import { useExecutionDesk } from '../hooks/useExecutionDesk';
 import { translate, useI18n, type MessageKey, type TParams } from '../i18n';
 
-const DEFAULT_AGENT_SEATS: AgentSeat[] = [
-  {
-    id: 'trend_follower',
-    name: 'Alpha Momentum Seat',
-    role: 'Multi-horizon breakout & trend directionality',
-    engine: 'hybrid',
-    weight: 0.35,
-    stance: 'LEAN_LONG',
-    score: 0.42,
-    confidence: 0.82,
-    signals: ['EMA-20 > EMA-50', 'Volume Weighted Breakout', 'RSI 56.4 Neutral-Bullish'],
-    toolTrace: [{ tool: 'TrendFilter', result: 'UPWARD_REGIME', latencyMs: 12 }],
-    reasoning: 'Price holding above 1h VWAP and 20 EMA with ascending volume consolidation.',
-  },
-  {
-    id: 'funding_carry',
-    name: 'Funding & Carry Seat',
-    role: 'Basis exploitation & perp funding rate arb',
-    engine: 'rule',
-    weight: 0.25,
-    stance: 'NEUTRAL',
-    score: 0.08,
-    confidence: 0.78,
-    signals: ['Funding 8h: +0.010%', 'Basis Spread: 2.5 bps', 'Annualized Carry: 10.95%'],
-    toolTrace: [{ tool: 'PerpBasisCalc', result: 'NEUTRAL_CARRY', latencyMs: 8 }],
-    reasoning: 'Funding rate in moderate positive tier; not elevated enough for aggressive mean-reversion.',
-  },
-  {
-    id: 'onchain_flow',
-    name: 'Microstructure Seat',
-    role: 'Orderbook skew, taker aggression & liquidations',
-    engine: 'ml',
-    weight: 0.25,
-    stance: 'LEAN_LONG',
-    score: 0.31,
-    confidence: 0.74,
-    signals: ['CVD 1h Delta: +$14.2M', 'BBO Depth Skew: 1.22', 'Taker Buy Ratio: 54.1%'],
-    toolTrace: [{ tool: 'OrderBookImbalance', result: 'BBO_SKEW_BUY', latencyMs: 15 }],
-    reasoning: 'Spot and perp taker aggression absorbing limit asks on lower timeframe pullbacks.',
-  },
-  {
-    id: 'macro_sentiment',
-    name: 'Risk Officer Seat',
-    role: 'Claim-gate guardian, volatility & macro limits',
-    engine: 'rule',
-    weight: 0.15,
-    stance: 'NEUTRAL',
-    score: 0.0,
-    confidence: 0.95,
-    signals: ['Net Edge Gate: 22 bps strictly enforced', 'Leverage Ceiling: 3.0x', 'Candidate Status: NONE'],
-    toolTrace: [{ tool: 'GovernanceCheck', result: 'FAIL_CLOSED_NO_PRODUCTION_CANDIDATE', latencyMs: 4 }],
-    reasoning: 'Zero strategies have passed the 22.0 bps net edge threshold. Real trading remains disabled.',
-  },
-];
-
-const DEFAULT_ALPHA_HYPOTHESES: AlphaHypothesis[] = [
-  {
-    id: 'HR-C1',
-    name: 'Funding Carry Rate-Inversion Factor',
-    author: 'Alpha Research Desk',
-    targetSymbol: 'SOL/USDT',
-    timeframe: '1h',
-    description: 'Systematic carry capture when 8h predicted funding exceeds 90th percentile historical band.',
-    status: 'killed',
-    regimeTarget: ['trending', 'ranging'],
-    scorecard: {
-      ic: 0.042,
-      ic_ir: 0.65,
-      netEdgeBps: 8.5,
-      oosSamples: 140,
-      sharpeRatio: 1.12,
-      maxDrawdownPct: 18.2,
-      calmarRatio: 0.72,
-      stability: 0.68,
-      decayHalfLifeHours: 12,
-    },
-    gates: {
-      edgeGatePassed: false,
-      sampleGatePassed: true,
-      confidenceGatePassed: false,
-      regimeSlicedPassed: false,
-    },
-  },
-  {
-    id: 'HR-C2',
-    name: 'Dual-Momentum Microstructure Burst',
-    author: 'Alpha Research Desk',
-    targetSymbol: 'BTC/USDT',
-    timeframe: '15m',
-    description: 'Taker flow imbalance acceleration combined with multi-timeframe volume breakout.',
-    status: 'killed',
-    regimeTarget: ['trending', 'high_volatility'],
-    scorecard: {
-      ic: 0.038,
-      ic_ir: 0.58,
-      netEdgeBps: 11.2,
-      oosSamples: 220,
-      sharpeRatio: 1.34,
-      maxDrawdownPct: 14.5,
-      calmarRatio: 0.92,
-      stability: 0.71,
-      decayHalfLifeHours: 4,
-    },
-    gates: {
-      edgeGatePassed: false,
-      sampleGatePassed: true,
-      confidenceGatePassed: false,
-      regimeSlicedPassed: true,
-    },
-  },
-  {
-    id: 'HR-C3',
-    name: 'Cross-Venue Basis Mean Reversion',
-    author: 'Alpha Research Desk',
-    targetSymbol: 'ETH/USDT',
-    timeframe: '1h',
-    description: 'Discrepancy exploit between spot index mark price and perpetual contract funding curve.',
-    status: 'validating',
-    regimeTarget: ['ranging'],
-    scorecard: {
-      ic: 0.048,
-      ic_ir: 0.72,
-      netEdgeBps: 14.8,
-      oosSamples: 85,
-      sharpeRatio: 1.41,
-      maxDrawdownPct: 12.0,
-      calmarRatio: 1.15,
-      stability: 0.79,
-      decayHalfLifeHours: 18,
-    },
-    gates: {
-      edgeGatePassed: false,
-      sampleGatePassed: true,
-      confidenceGatePassed: false,
-      regimeSlicedPassed: false,
-    },
-  },
-];
+/**
+ * No analysis for the selected symbol yet: no seats, no stance, no forecast. Logic reads it as
+ * "observe only"; every view shows "--" for its numbers (source 'none'), never a seeded value.
+ */
+function noConsensus(): CouncilConsensus {
+  return {
+    source: 'none',
+    regime: 'ranging',
+    regimeConfidence: NaN,
+    overallStance: 'OBSERVE_ONLY',
+    compositeScore: 0,
+    convictionPct: 0,
+    passedRiskGate: false,
+    summaryRationale: '',
+    horizonBpsExpected: { h1: NaN, h4: NaN, h12: NaN, h24: NaN },
+    councilVoteBreakdown: { longs: 0, neutrals: 0, shorts: 0 },
+  };
+}
 
 interface SigForgeContextType {
   selectedSymbol: MarketSymbol;
@@ -189,7 +70,11 @@ interface SigForgeContextType {
   currentSnapshot: MarketSnapshot | null;
   agentSeats: AgentSeat[];
   councilConsensus: CouncilConsensus;
+  /** Registered hypotheses from the Alpha Lifecycle Ledger (GET /api/research/pre-registered). */
   hypotheses: AlphaHypothesis[];
+  /** The ledger route's `source` (e.g. alpha-lifecycle-ledger:absent), or null before it answers. */
+  hypothesesSource: string | null;
+  refreshHypotheses: () => Promise<void>;
   positions: Position[];
   recentFills: OrderFill[];
   pendingIntent: TradeIntent | null;
@@ -274,87 +159,14 @@ interface SigForgeContextType {
 
 const SigForgeContext = createContext<SigForgeContextType | null>(null);
 
-function computeConsensus(seats: AgentSeat[], snapshot: MarketSnapshot | null, symbol: MarketSymbol): CouncilConsensus {
-  let weightedScoreSum = 0;
-  let totalWeight = 0;
-  let longs = 0;
-  let neutrals = 0;
-  let shorts = 0;
-
-  seats.forEach(seat => {
-    weightedScoreSum += seat.score * seat.weight;
-    totalWeight += seat.weight;
-    if (seat.score > 0.2) longs++;
-    else if (seat.score < -0.2) shorts++;
-    else neutrals++;
-  });
-
-  const compositeScore = totalWeight > 0 ? weightedScoreSum / totalWeight : 0;
-  const convictionPct = Math.min(100, Math.round(Math.abs(compositeScore) * 115));
-
-  // Determine regime
-  let regime: RegimeType = 'trending';
-  // 24h range / funding are only used when the backend actually supplied them.
-  const volatility =
-    snapshot && isNum(snapshot.high24h) && isNum(snapshot.low24h) && snapshot.lastPrice > 0
-      ? (snapshot.high24h - snapshot.low24h) / snapshot.lastPrice
-      : null;
-  if (volatility !== null && volatility > 0.05) {
-    regime = 'high_volatility';
-  } else if (Math.abs(compositeScore) < 0.25) {
-    regime = 'ranging';
-  } else if (snapshot && isNum(snapshot.fundingRate8h) && Math.abs(snapshot.fundingRate8h) > 0.0003) {
-    regime = 'event_risk';
-  } else {
-    regime = 'trending';
-  }
-
-  let overallStance: 'LONG' | 'SHORT' | 'NEUTRAL' | 'OBSERVE_ONLY' = 'NEUTRAL';
-  if (compositeScore >= 0.3) overallStance = 'LONG';
-  else if (compositeScore <= -0.3) overallStance = 'SHORT';
-  else if (regime === 'high_volatility' || regime === 'event_risk') overallStance = 'OBSERVE_ONLY';
-  else overallStance = 'NEUTRAL';
-
-  const bpsSign = compositeScore >= 0 ? 1 : -1;
-  const horizonBps = {
-    h1: Math.round(bpsSign * (8 + Math.abs(compositeScore) * 14)),
-    h4: Math.round(bpsSign * (22 + Math.abs(compositeScore) * 28)),
-    h12: Math.round(bpsSign * (45 + Math.abs(compositeScore) * 42)),
-    h24: Math.round(bpsSign * (68 + Math.abs(compositeScore) * 60)),
-  };
-
-  const levEval = evaluateStrategyLeverage({
-    convictionPct,
-    regime,
-    symbol: snapshot?.symbol ?? symbol,
-    userPreferredLeverage: USER_FAVORITE_LEVERAGE,
-  });
-
-  return {
-    regime,
-    regimeConfidence: 0.88,
-    overallStance,
-    compositeScore: Number(compositeScore.toFixed(2)),
-    convictionPct,
-    passedRiskGate: Math.abs(compositeScore) >= 0.25 && regime !== 'event_risk',
-    summaryRationale:
-      compositeScore >= 0.3
-        ? translate('runtime.consensus.bullish', { n: longs })
-        : compositeScore <= -0.3
-        ? translate('runtime.consensus.bearish')
-        : translate('runtime.consensus.mixed', { regime }),
-    horizonBpsExpected: horizonBps,
-    councilVoteBreakdown: { longs, neutrals, shorts },
-    recommendedLeverage: levEval.recommendedLeverage,
-    recommendedLeverageRationale: levEval.rationale,
-  };
-}
-
 export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [selectedSymbol, setSelectedSymbol] = useState<MarketSymbol>('BTC/USDT');
   const [selectedTimeframe, setSelectedTimeframe] = useState<TimeFrame>('1h');
-  const [agentSeats, setAgentSeats] = useState<AgentSeat[]>(DEFAULT_AGENT_SEATS);
-  const [hypotheses] = useState<AlphaHypothesis[]>(DEFAULT_ALPHA_HYPOTHESES);
+  // Seats exist only after a backend analysis of the selected symbol; never seeded.
+  const [agentSeats, setAgentSeats] = useState<AgentSeat[]>([]);
+  // Hypotheses come from the Alpha Lifecycle Ledger; never seeded.
+  const [hypotheses, setHypotheses] = useState<AlphaHypothesis[]>([]);
+  const [hypothesesSource, setHypothesesSource] = useState<string | null>(null);
   const [environment, setEnvironment] = useState<ExecutionEnvironment>('demo');
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [news] = useState<NewsItem[]>([]);
@@ -393,9 +205,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   // No fallback snapshot: until real data for the selected symbol arrives this is null.
   const currentSnapshot: MarketSnapshot | null = marketSnapshots[selectedSymbol] ?? null;
-  const [councilConsensus, setCouncilConsensus] = useState<CouncilConsensus>(() =>
-    computeConsensus(DEFAULT_AGENT_SEATS, null, 'BTC/USDT')
-  );
+  const [councilConsensus, setCouncilConsensus] = useState<CouncilConsensus>(noConsensus);
 
   // Intents, local demo ledger and kill-switch commands.
   const desk = useExecutionDesk({
@@ -414,18 +224,32 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     refreshSafetyStatus,
   });
 
-  // Recalculate consensus when symbol or seats change ONLY if no authoritative backend analysis exists
-  useEffect(() => {
-    if (currentSnapshot && !latestAnalysis) {
-      setCouncilConsensus(computeConsensus(agentSeats, currentSnapshot, selectedSymbol));
-    }
-    // locale: the derived rationale text is re-rendered in the active UI language.
-  }, [selectedSymbol, agentSeats, currentSnapshot, latestAnalysis, locale]);
-
-  // When symbol changes, clear stale analysis
+  // A new symbol has no analysis yet: clear the previous symbol's analysis, seats and consensus.
   useEffect(() => {
     setLatestAnalysis(null);
+    setAgentSeats([]);
+    setCouncilConsensus(noConsensus());
   }, [selectedSymbol]);
+
+  // Registered hypotheses from the Alpha Lifecycle Ledger (read-only; refreshed on demand).
+  const refreshHypotheses = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/research/pre-registered');
+      if (!res.ok) {
+        setHypothesesSource(`HTTP ${res.status}`);
+        return;
+      }
+      const data = await res.json();
+      const items = Array.isArray(data?.hypotheses) ? data.hypotheses : [];
+      setHypotheses(items.map(hypothesisFromLedger).filter((h: AlphaHypothesis | null): h is AlphaHypothesis => h !== null));
+      setHypothesesSource(typeof data?.source === 'string' ? data.source : null);
+    } catch {
+      setHypothesesSource(null);
+    }
+  }, []);
+  useEffect(() => {
+    refreshHypotheses();
+  }, [refreshHypotheses]);
 
   // Run the backend analysis pipeline (market data -> forecast -> hypothesis -> decision council)
   const runAnalysis = useCallback(async (symbolOverride?: MarketSymbol, openModal: boolean = true) => {
@@ -524,8 +348,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       else if (analysis.consensusDirection === 'STRONG_SELL' || analysis.consensusDirection === 'SELL') overallStance = 'SHORT';
       else overallStance = 'NEUTRAL';
 
-      const bpsSign = analysis.consensusScore >= 0 ? 1 : -1;
       const newConsensus: CouncilConsensus = {
+        source: 'backend',
         regime: mappedRegime,
         regimeConfidence: isNum(analysis.confidence) ? analysis.confidence : 0,
         overallStance,
@@ -533,12 +357,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         convictionPct: isNum(analysis.confidence) ? Math.round(analysis.confidence * 100) : 0,
         passedRiskGate: isNum(analysis.consensusScore) && Math.abs(analysis.consensusScore) >= 0.15 && mappedRegime !== 'event_risk',
         summaryRationale: `${analysis.regime}: ${analysis.regimeExplanation}`,
-        horizonBpsExpected: {
-          h1: Math.round(bpsSign * (8 + Math.abs(analysis.consensusScore) * 16)),
-          h4: Math.round(bpsSign * (22 + Math.abs(analysis.consensusScore) * 32)),
-          h12: Math.round(bpsSign * (45 + Math.abs(analysis.consensusScore) * 50)),
-          h24: Math.round(bpsSign * (70 + Math.abs(analysis.consensusScore) * 75)),
-        },
+        // The analysis returns no per-horizon forecast; none is derived from the score.
+        horizonBpsExpected: { h1: NaN, h4: NaN, h12: NaN, h24: NaN },
         councilVoteBreakdown: {
           longs: (analysis.seats || []).filter((s: any) => s.direction === 'LONG').length,
           neutrals: (analysis.seats || []).filter((s: any) => s.direction === 'NEUTRAL').length,
@@ -764,6 +584,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         agentSeats,
         councilConsensus,
         hypotheses,
+        hypothesesSource,
+        refreshHypotheses,
         environment,
         auditLogs,
         news,

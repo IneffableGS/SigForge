@@ -25,7 +25,7 @@ import { WorkflowOverview } from './components/WorkflowOverview';
 import { PageGrid } from './components/ui/PageGrid';
 import { AlertsView } from './components/AlertsView';
 import { ResearchScreeningView } from './components/ResearchScreeningView';
-import { formatUsdt, formatBps } from './utils/math';
+import { formatUsdt, formatBps, isNum } from './utils/math';
 import { useI18n } from './i18n';
 import { SubNav } from './components/ui/SubNav';
 import { useHashRoute } from './hooks/useHashRoute';
@@ -176,27 +176,27 @@ const MainAppContent: React.FC = () => {
                                 : 'text-slate-300 bg-slate-900 border border-slate-800'
                             }`}
                           >
-                            {councilConsensus.overallStance}
+                            {councilConsensus.source === 'backend' ? councilConsensus.overallStance : '--'}
                           </span>
                         </div>
 
                         <div className="flex items-baseline justify-between">
                           <span className="text-xs font-mono text-slate-400">{t('app.council.conviction')}</span>
                           <span className="text-sm font-bold font-mono text-cyan-400">
-                            {councilConsensus.convictionPct}%
+                            {councilConsensus.source === 'backend' ? `${councilConsensus.convictionPct}%` : '--'}
                           </span>
                         </div>
 
                         <div className="flex items-baseline justify-between">
                           <span className="text-xs font-mono text-slate-400">{t('app.council.regime')}</span>
                           <span className="text-xs font-mono uppercase font-bold text-slate-200">
-                            {councilConsensus.regime.replace('_', ' ')}
+                            {councilConsensus.source === 'backend' ? councilConsensus.regime.replace('_', ' ') : '--'}
                           </span>
                         </div>
 
                         <div className="flex items-baseline justify-between">
                           <span className="text-xs font-mono text-slate-400">{t('app.council.forecast12h')}</span>
-                          <span className="text-xs font-mono font-bold text-emerald-400">
+                          <span className={`text-xs font-mono font-bold ${isNum(councilConsensus.horizonBpsExpected.h12) ? 'text-emerald-400' : 'text-slate-400'}`}>
                             {formatBps(councilConsensus.horizonBpsExpected.h12)}
                           </span>
                         </div>
@@ -209,7 +209,9 @@ const MainAppContent: React.FC = () => {
                         </div>
 
                         <p className="text-xs text-slate-400 italic pt-2 border-t border-slate-800/80 line-clamp-3">
-                          "{councilConsensus.summaryRationale}"
+                          {councilConsensus.source === 'backend'
+                            ? `"${councilConsensus.summaryRationale}"`
+                            : t('council.noAnalysis', { symbol: currentSnapshot?.symbol ?? null })}
                         </p>
                       </div>
                     </div>
@@ -231,16 +233,26 @@ const MainAppContent: React.FC = () => {
                           <span>{t('app.council.viewAllSeats')}</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </button>
+                        {/* No analysis means no direction: the BUY fallback is never offered as a draft. */}
                         <button
                           onClick={handleDraftIntent}
-                          className={`flex-1 py-2 rounded-lg font-extrabold text-xs transition-all shadow-md flex items-center justify-center space-x-1 ${
+                          disabled={councilConsensus.source !== 'backend'}
+                          className={`flex-1 py-2 rounded-lg font-extrabold text-xs transition-all shadow-md flex items-center justify-center space-x-1 disabled:opacity-40 disabled:cursor-not-allowed ${
                             targetDirection === 'SELL'
                               ? 'bg-rose-600 hover:bg-rose-500 text-white'
                               : 'bg-cyan-600 hover:bg-cyan-500 text-slate-950'
                           }`}
-                          title={t('app.council.draftIntentTitle', { side: targetDirection })}
+                          title={
+                            councilConsensus.source === 'backend'
+                              ? t('app.council.draftIntentTitle', { side: targetDirection })
+                              : t('council.noAnalysis', { symbol: currentSnapshot?.symbol ?? null })
+                          }
                         >
-                          <span>{t('app.council.draftIntent', { side: targetDirection })}</span>
+                          <span>
+                            {councilConsensus.source === 'backend'
+                              ? t('app.council.draftIntent', { side: targetDirection })
+                              : t('app.council.draftIntent', { side: null })}
+                          </span>
                         </button>
                       </div>
                     </div>

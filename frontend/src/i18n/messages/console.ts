@@ -14,10 +14,11 @@ export default defineMessages(
     forecast:
       '预测 Walk-forward（{symbol}）：\n* 1h 周期：预期 {h1} bps\n* 4h 周期：预期 {h4} bps\n* 12h 周期：预期 {h12} bps\n* 24h 周期：预期 {h24} bps',
     alphaReport:
-      'Alpha 假设计数（仅前端列表，不代表门禁结论）：\n总数：{total}\nbacklog：{backlog} / validating：{validating} / passed：{passed}\nshadow：{shadow} / small_capital：{smallCapital} / production：{production}',
+      'Alpha 生命周期台账中的假设计数（不代表门禁结论）：\n总数：{total}\nbacklog：{backlog} / validating：{validating} / passed：{passed}\nshadow：{shadow} / small_capital：{smallCapital} / production：{production}',
     opsGate: 'Safety State（后端 kill switch 状态）：{state}\n运行 python -m sigforge.governance check 获取门禁结论',
     tradeDrafted: '已起草 TradeIntent（未审批）：{side} {lev}x，见 Execution 面板。',
     tradeBlocked: 'TradeIntent 未生成（被前端预检阻止，原因见审计日志）。',
+    tradeNoConsensus: '{symbol} 还没有分析结果，没有方向可依据，未生成 TradeIntent。先运行 sf analyze。',
     unknown: '未识别的命令："{cmd}"。本控制台只是前端快捷面板，未向后端发送任何命令。',
   },
   {
@@ -33,10 +34,11 @@ export default defineMessages(
     forecast:
       'Forecast walk-forward ({symbol}):\n* 1h Horizon: {h1} bps expected\n* 4h Horizon: {h4} bps expected\n* 12h Horizon: {h12} bps expected\n* 24h Horizon: {h24} bps expected',
     alphaReport:
-      'Alpha hypothesis counts (frontend list only, not a gate verdict):\nTotal: {total}\nbacklog: {backlog} / validating: {validating} / passed: {passed}\nshadow: {shadow} / small_capital: {smallCapital} / production: {production}',
+      'Alpha hypothesis counts in the lifecycle ledger (not a gate verdict):\nTotal: {total}\nbacklog: {backlog} / validating: {validating} / passed: {passed}\nshadow: {shadow} / small_capital: {smallCapital} / production: {production}',
     opsGate: 'Safety State (backend kill switch status): {state}\nRun python -m sigforge.governance check for the gate verdict',
     tradeDrafted: 'TradeIntent drafted (not approved): {side} {lev}x, see the Execution panel.',
     tradeBlocked: 'TradeIntent not generated (blocked by the frontend pre-check, see the audit log for the reason).',
+    tradeNoConsensus: 'TradeIntent not generated: {symbol} has no analysis yet, so there is no direction to act on. Run sf analyze first.',
     unknown: 'Unrecognized command: "{cmd}". This console is only a frontend shortcut panel; nothing was sent to the backend.',
   },
 );

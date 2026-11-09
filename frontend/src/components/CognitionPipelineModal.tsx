@@ -55,6 +55,8 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
   const seats = latestAnalysis?.seats || [];
   const intent = latestAnalysis?.executionIntent;
 
+  // Before a backend analysis exists the council has no verdict: fallbacks read "--".
+  const hasConsensus = councilConsensus.source === 'backend';
   const isHold = latestAnalysis?.consensusDirection === 'HOLD' || (!latestAnalysis?.consensusDirection && (councilConsensus.overallStance === 'OBSERVE_ONLY' || Math.abs(councilConsensus.compositeScore) < 0.15));
   const hasDirection = latestAnalysis?.consensusDirection === 'STRONG_BUY' || latestAnalysis?.consensusDirection === 'BUY' || latestAnalysis?.consensusDirection === 'STRONG_SELL' || latestAnalysis?.consensusDirection === 'SELL';
   const targetDirection = (latestAnalysis?.consensusDirection === 'STRONG_BUY' || latestAnalysis?.consensusDirection === 'BUY')
@@ -329,7 +331,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                 <span className="font-bold text-slate-100 text-sm">{t('pipeline.council.title')}</span>
               </div>
               <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-cyan-950 text-cyan-300 border border-cyan-800 uppercase">
-                {latestAnalysis?.regime || councilConsensus.regime}
+                {latestAnalysis?.regime || (hasConsensus ? councilConsensus.regime : '--')}
               </span>
             </div>
 
@@ -345,7 +347,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                       : 'text-amber-400'
                   }`}
                 >
-                  {latestAnalysis?.consensusDirection || councilConsensus.overallStance}
+                  {latestAnalysis?.consensusDirection || (hasConsensus ? councilConsensus.overallStance : '--')}
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
@@ -359,19 +361,26 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
                 <span className="text-[11px] text-slate-400">{t('pipeline.council.composite')}</span>
                 <div className="text-base font-bold text-cyan-400 mt-0.5">
-                  {latestAnalysis?.consensusScore ?? councilConsensus.compositeScore}
+                  {latestAnalysis?.consensusScore ?? (hasConsensus ? councilConsensus.compositeScore : '--')}
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
                 <span className="text-[11px] text-slate-400">{t('pipeline.council.conviction')}</span>
                 <div className="text-base font-bold text-slate-200 mt-0.5">
-                  {isNum(latestAnalysis?.confidence) ? Math.round(latestAnalysis.confidence * 100) : councilConsensus.convictionPct}%
+                  {isNum(latestAnalysis?.confidence)
+                    ? `${Math.round(latestAnalysis.confidence * 100)}%`
+                    : hasConsensus
+                    ? `${councilConsensus.convictionPct}%`
+                    : '--'}
                 </div>
               </div>
               <div className="p-2.5 bg-slate-950/80 rounded-lg border border-slate-800">
                 <span className="text-[11px] text-slate-400">{t('pipeline.council.lev')}</span>
                 <div className="text-base font-black text-indigo-400 mt-0.5">
-                  {intent?.recommendedLeverage ?? councilConsensus.recommendedLeverage ?? '--'}x
+                  {(() => {
+                    const lev = intent?.recommendedLeverage ?? councilConsensus.recommendedLeverage;
+                    return lev ? `${lev}x` : '--';
+                  })()}
                 </div>
               </div>
             </div>

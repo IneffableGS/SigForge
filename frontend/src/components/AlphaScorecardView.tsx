@@ -1,14 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { AlphaHypothesis, MarketSymbol, RegimeType } from '../types';
 import { formatBps, formatNum, formatPercent, isNum } from '../utils/math';
 import { useI18n, type MessageKey } from '../i18n';
+import { useCostModel } from '../hooks/useCostModel';
 import {
   BookOpen,
-  CheckCircle2,
   XCircle,
   ArrowRight,
-  ShieldAlert,
   Award,
   Layers,
   Sparkles,
@@ -26,13 +25,21 @@ const stages: { key: AlphaHypothesis['status']; label: MessageKey; color: string
   { key: 'shadow', label: 'scorecard.stage.shadow', color: 'border-indigo-700 bg-indigo-950/40 text-indigo-400' },
   { key: 'small_capital', label: 'scorecard.stage.small_capital', color: 'border-amber-700 bg-amber-950/40 text-amber-400' },
   { key: 'production', label: 'scorecard.stage.production', color: 'border-emerald-500 bg-emerald-900/60 text-emerald-300' },
+  { key: 'killed', label: 'scorecard.stage.killed', color: 'border-rose-800 bg-rose-950/40 text-rose-400' },
 ];
 
 export const AlphaScorecardView: React.FC = () => {
-  const { hypotheses, promoteHypothesis, addAuditLog } = useSigForge();
+  // Hypotheses come from the Alpha Lifecycle Ledger; the certification constants from the backend.
+  const { hypotheses, hypothesesSource, promoteHypothesis, addAuditLog } = useSigForge();
   const { t } = useI18n();
+  const standard = useCostModel()?.certification_standard ?? null;
+  const num = (v: unknown): string | null => (isNum(v) ? String(v) : null);
   const [subTab, setSubTab] = useState<'lifecycle' | 'matrix'>('lifecycle');
-  const [selectedHypo, setSelectedHypo] = useState<AlphaHypothesis | null>(hypotheses[0]);
+  const [selectedHypo, setSelectedHypo] = useState<AlphaHypothesis | null>(hypotheses[0] ?? null);
+  // The ledger answers after mount: select the first hypothesis once it arrives, drop a selection that left.
+  useEffect(() => {
+    if (!selectedHypo || !hypotheses.some(h => h.id === selectedHypo.id)) setSelectedHypo(hypotheses[0] ?? null);
+  }, [hypotheses]);
   const [filterStage, setFilterStage] = useState<string>('all');
   const [showNewHypoModal, setShowNewHypoModal] = useState<boolean>(false);
 
@@ -131,18 +138,18 @@ export const AlphaScorecardView: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mt-4 text-xs font-mono">
           <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800">
             <div className="text-[11px] text-slate-400">{t('scorecard.inv.edgeTitle')}</div>
-            <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.edgeValue')}</div>
+            <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.edgeValue', { version: standard?.rules_version })}</div>
             <div className="text-[11px] text-slate-400 mt-1">{t('scorecard.inv.edgeNote')}</div>
           </div>
           <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800">
             <div className="text-[11px] text-slate-400">{t('scorecard.inv.oosTitle')}</div>
-            <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.oosValue')}</div>
+            <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.oosValue', { n: num(standard?.min_samples) })}</div>
             <div className="text-[11px] text-slate-400 mt-1">{t('scorecard.inv.oosNote')}</div>
           </div>
           <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800">
             <div className="text-[11px] text-slate-400">{t('scorecard.inv.ciTitle')}</div>
-            <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.ciValue')}</div>
-            <div className="text-[11px] text-slate-400 mt-1">{t('scorecard.inv.ciNote')}</div>
+            <div className="font-bold text-slate-100 text-sm mt-0.5">{t('scorecard.inv.ciValue', { dsr: num(standard?.dsr_min) })}</div>
+            <div className="text-[11px] text-slate-400 mt-1">{t('scorecard.inv.ciNote', { trials: num(standard?.dsr_trials) })}</div>
           </div>
           <div className="bg-slate-950/80 p-3 rounded-lg border border-slate-800">
             <div className="text-[11px] text-slate-400">{t('scorecard.inv.truthTitle')}</div>
@@ -213,11 +220,12 @@ export const AlphaScorecardView: React.FC = () => {
           </div>
 
           <div className="space-y-2.5">
+            {hypotheses.length === 0 && (
+              <p className="py-6 text-center text-xs text-slate-400">{t('scorecard.empty', { source: hypothesesSource })}</p>
+            )}
             {filteredHypotheses.map(hypo => {
               const isSelected = selectedHypo?.id === hypo.id;
               const stageMeta = stages.find(s => s.key === hypo.status) || stages[0];
-              const meetsGates = isNum(hypo.scorecard.netEdgeBps) && hypo.scorecard.netEdgeBps >= 22
-                && isNum(hypo.scorecard.oosSamples) && hypo.scorecard.oosSamples >= 50;
 
               return (
                 <div
@@ -243,31 +251,20 @@ export const AlphaScorecardView: React.FC = () => {
 
                   <div className="mt-3 flex flex-wrap items-center justify-between text-xs font-mono text-slate-300 pt-2 border-t border-slate-900">
                     <div className="flex items-center space-x-3">
-                      <span>{t('scorecard.target')}<strong className="text-slate-200">{hypo.targetSymbol}</strong> ({hypo.timeframe})</span>
+                      <span>{t('scorecard.target')}<strong className="text-slate-200">{hypo.targetSymbol ?? '--'}</strong> ({hypo.timeframe ?? '--'})</span>
                       <span className="text-slate-600">|</span>
                       <span>
                         {t('scorecard.netEdge')}
-                        <strong className={isNum(hypo.scorecard.netEdgeBps) && hypo.scorecard.netEdgeBps >= 22 ? 'text-emerald-400' : 'text-amber-400'}>
+                        <strong className="text-slate-200">
                           {formatBps(hypo.scorecard.netEdgeBps)}
                         </strong>
                       </span>
                       <span className="text-slate-600">|</span>
                       <span>
-                        {t('scorecard.oos')}<strong className={isNum(hypo.scorecard.oosSamples) && hypo.scorecard.oosSamples >= 50 ? 'text-emerald-400' : 'text-slate-400'}>{formatNum(hypo.scorecard.oosSamples, 0)}</strong>
+                        {t('scorecard.oos')}<strong className="text-slate-200">{formatNum(hypo.scorecard.oosSamples, 0)}</strong>
                       </span>
                     </div>
 
-                    <div className="flex items-center space-x-1.5 text-[11px]">
-                      {meetsGates ? (
-                        <span className="flex items-center gap-1 text-emerald-400 font-bold">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> {t('scorecard.gateOk')}
-                        </span>
-                      ) : (
-                        <span className="flex items-center gap-1 text-amber-400">
-                          <ShieldAlert className="w-3.5 h-3.5" /> {t('scorecard.gateBlocked')}
-                        </span>
-                      )}
-                    </div>
                   </div>
                 </div>
               );
@@ -304,8 +301,8 @@ export const AlphaScorecardView: React.FC = () => {
                 </div>
                 <div className="flex justify-between items-center py-0.5">
                   <span className="text-slate-400">{t('scorecard.netExpected')}</span>
-                  <span className={`font-bold ${isNum(selectedHypo.scorecard.netEdgeBps) && selectedHypo.scorecard.netEdgeBps >= 22 ? 'text-emerald-400' : 'text-amber-400'}`}>
-                    {formatBps(selectedHypo.scorecard.netEdgeBps)}{t('scorecard.min22')}
+                  <span className="font-bold text-slate-100">
+                    {formatBps(selectedHypo.scorecard.netEdgeBps)}
                   </span>
                 </div>
                 <div className="flex justify-between items-center py-0.5">
