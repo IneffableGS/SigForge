@@ -6,7 +6,7 @@ export default defineMessages(
       cockpit: '交易驾驶舱与微观结构',
       scanner: '标的池预期 Gross Edge 扫描',
       council: '决策合议',
-      execution: 'OMS 与执行真相',
+      execution: 'OMS',
       experimental: '实验交易',
     },
     research: {
@@ -46,7 +46,7 @@ export default defineMessages(
       empty: '当前无持仓。',
       unreadable: '主网账户不可读（只读密钥未认证），无法显示持仓。',
       size: '规模：{size} @ {price}',
-      close: '平仓',
+      close: '到 OMS 平仓',
       openDesk: '打开执行台（OMS）',
     },
     footer: {
@@ -59,7 +59,7 @@ export default defineMessages(
       cockpit: 'Trading Cockpit & Microstructure',
       scanner: 'Universe Gross Edge Scanner',
       council: 'Decision Council',
-      execution: 'OMS & Execution Truth',
+      execution: 'OMS',
       experimental: 'Experimental Trading',
     },
     research: {
@@ -99,7 +99,7 @@ export default defineMessages(
       empty: 'No open positions.',
       unreadable: 'The mainnet account is not readable (read-only key not authenticated); positions cannot be shown.',
       size: 'Size: {size} @ {price}',
-      close: 'Close',
+      close: 'Close in OMS',
       openDesk: 'Open Execution Desk (OMS)',
     },
     footer: {

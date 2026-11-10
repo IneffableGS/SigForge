@@ -38,7 +38,7 @@ export default defineMessages(
     emergencyFlatten: '紧急平仓',
     nav: {
       workflow: '总览',
-      trading: '交易与 OMS 驾驶舱',
+      trading: '交易台',
       research: '研究与假设实验室',
       models: '模型与算力引擎',
       governance: '治理与审计中心',
@@ -113,7 +113,7 @@ export default defineMessages(
     emergencyFlatten: 'Emergency Flatten',
     nav: {
       workflow: 'Overview',
-      trading: 'Trading & OMS',
+      trading: 'Trading Desk',
       research: 'Research Lab',
       models: 'Models & Compute',
       governance: 'Governance & Audit',
