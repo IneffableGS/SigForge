@@ -18,7 +18,7 @@ import { LiteratureLibraryView } from './components/LiteratureLibraryView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { UniverseScannerView } from './components/UniverseScannerView';
-import { DataLayersView } from './components/DataLayersView';
+import { MarketOverviewView } from './components/MarketOverviewView';
 import { ExperimentalTradingView } from './components/ExperimentalTradingView';
 import { WorkflowOverview } from './components/WorkflowOverview';
 import { PageGrid, Ruler } from './components/ui/PageGrid';
@@ -336,7 +336,7 @@ const MainAppContent: React.FC = () => {
         {/* WORKBENCH 3: MODELS & COMPUTE ENGINE                                      */}
         {/* ========================================================================= */}
         {activeTab === 'models' && <AIModelRegistryView />}
-        {activeTab === 'data-layers' && <DataLayersView />}
+        {activeTab === 'data-layers' && <MarketOverviewView />}
 
         {/* ========================================================================= */}
         {/* WORKBENCH 4: GOVERNANCE & AUDIT CENTER                                    */}

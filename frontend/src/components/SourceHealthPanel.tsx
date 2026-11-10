@@ -21,8 +21,10 @@ const StatusBadge: React.FC<{ status: SourceHealthRow['status'] }> = ({ status }
   return <Tag tone={STATUS_TONE[s] ?? 'neutral'}>{s}</Tag>;
 };
 
+/** Status counts and one chip per source; the full table (latency, last success, errors) on demand. */
 export const SourceHealthPanel: React.FC = () => {
   const { t } = useI18n();
+  const [open, setOpen] = useState(false);
   const [report, setReport] = useState<SourceHealthReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -55,12 +57,19 @@ export const SourceHealthPanel: React.FC = () => {
   const rows = report ? sortRows([...report.local, ...report.sources]) : [];
   const observed = report?.observed ? sortRows(report.observed) : [];
   const gaps = report?.stream_gaps ?? null;
+  const count = (status: string) => rows.filter(r => normaliseStatus(r.status) === status).length;
 
   return (
     <Panel
       title={t('sourceHealth.title')}
       meta={report ? t('sourceHealth.window', { hours: report.window_hours, age: formatAge(report.newest_probe_at) }) : undefined}
       actions={
+        <>
+        {report && (
+          <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open} className="sf-btn sf-btn-quiet sf-btn-sm">
+            {open ? t('market.health.hide') : t('market.health.details')}
+          </button>
+        )}
         <button
           onClick={load}
           disabled={loading}
@@ -70,10 +79,30 @@ export const SourceHealthPanel: React.FC = () => {
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
         </button>
+        </>
       }
     >
       {error && <div className="sf-notice" data-tone="down">{t('sourceHealth.unavailable', { error })}</div>}
-      {gaps && (
+      {report && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px] text-ink-3">
+            <span><Tag tone="up">{t('market.health.ok')}</Tag> <span className="tabular-nums text-ink">{count('OK')}</span></span>
+            <span><Tag tone="warn">{t('market.health.degraded')}</Tag> <span className="tabular-nums text-ink">{count('DEGRADED')}</span></span>
+            <span><Tag tone="down">{t('market.health.down')}</Tag> <span className="tabular-nums text-ink">{count('DOWN')}</span></span>
+            <span><Tag>{t('market.health.unknown')}</Tag> <span className="tabular-nums text-ink">{count('UNKNOWN') + count('NOT_PROBED')}</span></span>
+          </div>
+          <ul className="flex flex-wrap gap-1.5">
+            {rows.map(r => (
+              <li key={r.source_id}>
+                <Tag tone={STATUS_TONE[normaliseStatus(r.status)] ?? 'neutral'} title={r.last_error ?? r.reason ?? r.detail ?? undefined}>
+                  {r.name}
+                </Tag>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {open && gaps && (
         <p className="text-xs text-ink-3 mb-3">
           {t('sourceHealth.gaps', {
             symbols: gaps.symbols,
@@ -86,8 +115,8 @@ export const SourceHealthPanel: React.FC = () => {
           })}
         </p>
       )}
-      {report && (
-        <div className="space-y-7">
+      {open && report && (
+        <div className="space-y-7 mt-5">
           <div className="sf-table-scroll">
             <table className="sf-table">
               <thead>

@@ -11,7 +11,6 @@ import console from './console';
 import attribution from './attribution';
 import audit from './audit';
 import literature from './literature';
-import dataLayers from './dataLayers';
 import radar from './radar';
 import funding from './funding';
 import experimental from './experimental';
@@ -36,6 +35,7 @@ import execSections from './execSections';
 import runtime from './runtime';
 import overview from './overview';
 import pager from './pager';
+import market from './market';
 
 const namespaces = {
   common,
@@ -49,7 +49,6 @@ const namespaces = {
   attribution,
   audit,
   literature,
-  dataLayers,
   radar,
   funding,
   experimental,
@@ -74,6 +73,7 @@ const namespaces = {
   runtime,
   overview,
   pager,
+  market,
 };
 
 type Namespaces = typeof namespaces;

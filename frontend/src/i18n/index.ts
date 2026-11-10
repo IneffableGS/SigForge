@@ -3,8 +3,8 @@
 // - Two UI languages: Simplified Chinese (`zh-CN`, project default) and English (`en`).
 // - The active language lives in a tiny external store, so switching re-renders every
 //   component that calls `useI18n()` without a reload and without remounting state.
-// - The choice is persisted in localStorage; the first visit follows the browser
-//   language (zh* -> zh-CN, en* -> en, anything else -> zh-CN).
+// - The choice is persisted in localStorage; without a stored choice the UI starts in zh-CN
+//   whatever the browser language is (owner, 2026-11-10: "默认语言为简体中文").
 // - Only presentation changes. API payloads, enum values, machine-readable codes and
 //   numeric precision are never translated or re-formatted here: numbers keep the
 //   fixed `en-US` formatting in `utils/math.ts` in both languages.
@@ -37,15 +37,9 @@ export function isLocale(value: unknown): value is Locale {
   return typeof value === 'string' && (LOCALES as readonly string[]).includes(value);
 }
 
-/** Pick the starting language: a stored choice wins, then the browser languages, then zh-CN. */
-export function resolveInitialLocale(stored: unknown, browserLanguages: readonly string[] = []): Locale {
-  if (isLocale(stored)) return stored;
-  for (const raw of browserLanguages) {
-    const lang = String(raw || '').toLowerCase();
-    if (lang.startsWith('zh')) return 'zh-CN';
-    if (lang.startsWith('en')) return 'en';
-  }
-  return DEFAULT_LOCALE;
+/** Pick the starting language: a stored choice (the switcher) wins, else zh-CN; the browser language is not consulted. */
+export function resolveInitialLocale(stored: unknown): Locale {
+  return isLocale(stored) ? stored : DEFAULT_LOCALE;
 }
 
 function readStoredLocale(): unknown {
@@ -62,13 +56,6 @@ function writeStoredLocale(locale: Locale): void {
   } catch {
     // Private mode / blocked storage: the choice simply is not remembered.
   }
-}
-
-function browserLanguages(): string[] {
-  if (typeof navigator === 'undefined') return [];
-  const list = Array.isArray(navigator.languages) ? [...navigator.languages] : [];
-  if (navigator.language) list.push(navigator.language);
-  return list;
 }
 
 function lookup(catalog: Catalog, key: string): string | undefined {
@@ -104,7 +91,7 @@ export function translateIn(locale: Locale, key: MessageKey | string, params?: T
 // Active-locale store
 // ---------------------------------------------------------------------------
 
-let currentLocale: Locale = resolveInitialLocale(readStoredLocale(), browserLanguages());
+let currentLocale: Locale = resolveInitialLocale(readStoredLocale());
 const listeners = new Set<() => void>();
 
 function syncDocument(locale: Locale): void {
