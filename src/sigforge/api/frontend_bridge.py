@@ -671,11 +671,6 @@ async def bridge_simulation_research_intents() -> dict[str, Any]:
     return {"research_intents": _empty_list(), "source": "frontend-bridge:not-wired"}
 
 
-@router.get("/models")
-async def bridge_models() -> dict[str, Any]:
-    return {"models": _empty_list(), "experiments": _empty_list(), "source": "frontend-bridge:not-wired"}
-
-
 @router.get("/observability/metrics")
 async def bridge_observability_metrics() -> dict[str, Any]:
     return {
@@ -989,6 +984,7 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_governance import router as governance_router
     from sigforge.api.bridge_jobs import router as jobs_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
+    from sigforge.api.bridge_models import router as models_router
     from sigforge.api.bridge_notifications import router as notifications_router
     from sigforge.api.bridge_paper import router as paper_router
     from sigforge.api.bridge_pipeline import router as pipeline_router
@@ -1002,6 +998,7 @@ def mount_frontend(app: Any) -> None:
     app.include_router(experimental_router)
     app.include_router(governance_router)
     app.include_router(lifecycle_router)
+    app.include_router(models_router)
     app.include_router(research_router)
     app.include_router(attribution_router)
     app.include_router(notifications_router)

@@ -43,6 +43,7 @@
  "GET /api/lifecycle/recommendations",
  "GET /api/models",
  "GET /api/models/benchmark/results",
+ "GET /api/models/evaluations",
  "GET /api/notifications/config",
  "GET /api/notifications/history",
  "GET /api/observability/logs",

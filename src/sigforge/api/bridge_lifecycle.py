@@ -226,13 +226,16 @@ def knowledge_entry(memory: Any) -> dict[str, Any]:
 @router.get("/lifecycle/knowledge-base")
 async def bridge_lifecycle_knowledge_base(request: Request) -> dict[str, Any]:
     from sigforge.api.bridge_research import hypothesis_registry_view
+    from sigforge.api.workspace import workspace_data_dir
 
     sf = request.app.state.sf
+    # The ledger is a research artifact: the workspace's, not the trading runtime's own store.
+    workspace = workspace_data_dir(request)
 
     def _load() -> dict[str, Any]:
         from sigforge.layer7_evolution.alpha.knowledge_graph import build_graph, deaths, sources_exhausted
 
-        view = hypothesis_registry_view(sf)
+        view = hypothesis_registry_view(sf, data_dir=workspace)
         if view is None:
             return {"knowledge": [], "deaths_by_reason": {}, "sources_exhausted": [],
                     "source": "alpha-lifecycle-ledger:absent"}
@@ -290,7 +293,10 @@ def recommendation_item(draft: Any) -> dict[str, Any]:
 async def bridge_lifecycle_recommendations(request: Request) -> dict[str, Any]:
     from sigforge.layer7_evolution.alpha.research_directive import ALL_LINEAGE_BASES
 
-    data_dir = getattr(request.app.state.sf, "data_dir", None)
+    from sigforge.api.workspace import workspace_data_dir
+
+    # Drafts are research proposals (`sf alpha` writes them to the workspace), not runtime state.
+    data_dir = workspace_data_dir(request)
     bases = [b.value for b in ALL_LINEAGE_BASES]
     if data_dir is None:
         return {"recommendations": [], "allowed_lineage_bases": bases, "source": "alpha-draft-store:no-data-dir"}

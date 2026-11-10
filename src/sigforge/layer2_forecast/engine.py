@@ -49,6 +49,17 @@ class ForecastEngine:
     def register(self, model: ForecastModel) -> None:
         self._models[model.model_id] = model
 
+    def describe(self) -> dict[str, object]:
+        """Read-only view of the ensemble: registered ids, roles and weights (nothing is changed)."""
+        return {
+            "registered": sorted(self._models),
+            "research_only": sorted(self._research_only),
+            # None: no direction gating (every model with a probability contributes).
+            "direction_qualified": None if self._direction_qualified is None else sorted(self._direction_qualified),
+            "weights": dict(self._model_weights),
+            "min_models": self._min_models,
+        }
+
     async def forecast(
         self,
         symbol: str,

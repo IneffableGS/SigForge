@@ -169,8 +169,12 @@
  },
  "/api/models": {
   "shape": {
-   "experiments": "list",
+   "configured": "list",
+   "ensemble": "dict",
+   "freeze": "dict",
+   "ml_direction": "dict",
    "models": "list",
+   "registered": "list",
    "source": "str"
   },
   "status": 200,
