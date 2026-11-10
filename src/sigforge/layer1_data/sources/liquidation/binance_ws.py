@@ -3,18 +3,31 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sigforge.layer1_data.sources.liquidation.rollup_store import LiquidationRollupStore
 
 if TYPE_CHECKING:
-    from collections.abc import Awaitable, Callable
+    from collections.abc import Awaitable, Callable, Mapping
 
 logger = logging.getLogger(__name__)
 
 # forceOrder is served only under /market; the legacy /ws path connects but never delivers.
+# It carries COIN-M (dapi) contracts as well as USDⓈ-M ones.
 BINANCE_FORCE_ORDER_WS = "wss://fstream.binance.com/market/ws/!forceOrder@arr"
+
+# COIN-M quantities are contracts, each worth ``contractSize`` USD (100 for BTC, 10 for the
+# others in the 2026-11-10 listing), so their notional is qty × contractSize, not qty × price.
+COIN_M_EXCHANGE_INFO_URL = "https://dapi.binance.com/dapi/v1/exchangeInfo"
+# dapi names every contract <BASE>USD_PERP or <BASE>USD_<yymmdd>; no USDⓈ-M symbol has this
+# shape (fapi 942 / dapi 30 symbols, 2026-11-10). USD1-, U- and BTC-quoted USDⓈ-M contracts
+# (BTCUSD1, BTCU, ETHBTC) are linear: qty is the base asset, as for USDT.
+_COIN_M_SYMBOL = re.compile(r"[A-Z0-9]+USD_(?:PERP|\d{6})")
+# An unknown COIN-M symbol (a new delivery contract) or a failed fetch refreshes at most this often.
+CONTRACT_SIZE_RETRY_S = 300.0
 
 # Through the local proxy the TLS handshake can exceed the 10 s default (same as
 # the stream collector, 2026-10-25), and one 20 s ping timeout under load started
@@ -28,7 +41,20 @@ _listener_task: asyncio.Task | None = None
 _listener_store_path: str | None = None
 
 
-def _parse_force_order_message(raw: str) -> tuple[str, str, float, int] | None:
+def is_coin_m_symbol(symbol: str) -> bool:
+    return bool(_COIN_M_SYMBOL.fullmatch(str(symbol).upper()))
+
+
+@dataclass(frozen=True)
+class ForceOrder:
+    symbol: str
+    side: str
+    qty: float  # base asset for USDⓈ-M, contracts for COIN-M
+    price: float
+    event_ts_ms: int
+
+
+def _parse_force_order(raw: str) -> ForceOrder | None:
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError:
@@ -49,13 +75,124 @@ def _parse_force_order_message(raw: str) -> tuple[str, str, float, int] | None:
     try:
         qty = float(order.get("z") or order.get("l") or order.get("q") or 0)
         price = float(order.get("ap") or order.get("p") or 0)
+        event_ts = int(order.get("T") or payload.get("E") or 0)
     except (TypeError, ValueError):
         return None
-    notional = qty * price
-    if notional <= 0:
+    return ForceOrder(symbol, side, qty, price, event_ts)
+
+
+def force_order_notional_usd(order: ForceOrder, contract_size_usd: float | None = None) -> float | None:
+    """USD notional of one forceOrder, or None when it cannot be stated.
+
+    USDⓈ-M: qty × price (unchanged). COIN-M: contracts × ``contract_size_usd`` from dapi
+    exchangeInfo; without it the event has no USD value and is skipped, never estimated.
+    """
+    if is_coin_m_symbol(order.symbol):
+        if contract_size_usd is None or contract_size_usd <= 0:
+            return None
+        notional = order.qty * contract_size_usd
+    else:
+        notional = order.qty * order.price
+    return notional if notional > 0 else None
+
+
+def _valued(order: ForceOrder, contract_size_usd: float | None) -> tuple[str, str, float, int] | None:
+    notional = force_order_notional_usd(order, contract_size_usd)
+    if notional is None:
+        if contract_size_usd is None and order.qty > 0 and is_coin_m_symbol(order.symbol):
+            logger.warning("binance liquidation skipped: no dapi contractSize for %s (%s %s contracts at %s, T=%d)",
+                           order.symbol, order.side, order.qty, order.price, order.event_ts_ms)
         return None
-    event_ts = int(order.get("T") or payload.get("E") or 0)
-    return symbol, side, notional, event_ts
+    return order.symbol, order.side, notional, order.event_ts_ms
+
+
+def _parse_force_order_message(
+    raw: str, contract_sizes: "Mapping[str, float] | None" = None,
+) -> tuple[str, str, float, int] | None:
+    """(symbol, side, notional_usd, event_ts_ms); COIN-M needs its contract size in ``contract_sizes``."""
+    order = _parse_force_order(raw)
+    if order is None:
+        return None
+    return _valued(order, (contract_sizes or {}).get(order.symbol))
+
+
+def coin_m_contract_sizes(exchange_info: object) -> dict[str, float]:
+    """dapi exchangeInfo -> {symbol: contractSize in USD}; entries without a positive size are left out."""
+    out: dict[str, float] = {}
+    symbols = exchange_info.get("symbols") if isinstance(exchange_info, dict) else None
+    for row in symbols or []:
+        try:
+            symbol = str(row["symbol"]).upper()
+            size = float(row["contractSize"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if symbol and size > 0:
+            out[symbol] = size
+    odd = sorted(s for s in out if not is_coin_m_symbol(s))
+    if odd:
+        # such a contract would be valued as linear (qty × price): the symbol pattern needs updating
+        logger.warning("dapi contracts outside the COIN-M symbol pattern: %s", ", ".join(odd))
+    return out
+
+
+async def fetch_coin_m_contract_sizes(url: str = COIN_M_EXCHANGE_INFO_URL) -> dict[str, float]:
+    from sigforge.layer1_data.http_client import market_data_http_client
+
+    async with market_data_http_client(timeout=15.0) as client:
+        resp = await client.get(url)
+        resp.raise_for_status()
+        return coin_m_contract_sizes(resp.json())
+
+
+class CoinMContractSizes:
+    """Per-process cache of dapi contract sizes, loaded on the first COIN-M event.
+
+    Listed sizes do not change, so a symbol once known stays known. An unknown symbol
+    refreshes the listing, at most every ``retry_s`` (also after a failed fetch).
+    """
+
+    def __init__(
+        self,
+        fetch: "Callable[[], Awaitable[Mapping[str, float]]]" = fetch_coin_m_contract_sizes,
+        *,
+        retry_s: float = CONTRACT_SIZE_RETRY_S,
+        clock: "Callable[[], float]" = time.monotonic,
+    ) -> None:
+        self._fetch = fetch
+        self._retry_s = retry_s
+        self._clock = clock
+        self._sizes: dict[str, float] = {}
+        self._attempted_at: float | None = None
+
+    async def lookup(self, symbol: str) -> float | None:
+        symbol = symbol.upper()
+        if symbol in self._sizes:
+            return self._sizes[symbol]
+        now = self._clock()
+        if self._attempted_at is not None and now - self._attempted_at < self._retry_s:
+            return None
+        self._attempted_at = now
+        try:
+            fresh = await self._fetch()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - COIN-M events are skipped until a fetch succeeds
+            logger.warning("dapi exchangeInfo unavailable: %s: %s; COIN-M liquidations skipped, retry in %.0fs",
+                           type(exc).__name__, exc, self._retry_s)
+            return None
+        self._sizes.update(fresh)
+        return self._sizes.get(symbol)
+
+
+async def _record_force_order(store: LiquidationRollupStore, raw: str, sizes: CoinMContractSizes) -> None:
+    order = _parse_force_order(raw)
+    if order is None:
+        return
+    size = await sizes.lookup(order.symbol) if is_coin_m_symbol(order.symbol) else None
+    valued = _valued(order, size)
+    if valued is not None:
+        symbol, side, notional, event_ts_ms = valued
+        store.record_event(symbol=symbol, side=side, notional_usd=notional, event_ts_ms=event_ts_ms)
 
 
 async def _consume_binance_force_orders(
@@ -64,7 +201,9 @@ async def _consume_binance_force_orders(
     ws_url: str = BINANCE_FORCE_ORDER_WS,
     connect: "Callable[[str], Awaitable[object]] | None" = None,
     sleep: "Callable[[float], Awaitable[object]]" = asyncio.sleep,
+    contract_sizes: CoinMContractSizes | None = None,
 ) -> None:
+    sizes = contract_sizes or CoinMContractSizes()
     backoff = 1.0
     down_since: float | None = None
 
@@ -85,16 +224,7 @@ async def _consume_binance_force_orders(
                                               ping_timeout=PING_TIMEOUT_S) as ws:
                     _connected()
                     async for message in ws:
-                        parsed = _parse_force_order_message(message)
-                        if parsed is None:
-                            continue
-                        symbol, side, notional, event_ts = parsed
-                        store.record_event(
-                            symbol=symbol,
-                            side=side,
-                            notional_usd=notional,
-                            event_ts_ms=event_ts,
-                        )
+                        await _record_force_order(store, message, sizes)
             else:
                 ws = await connect(ws_url)
                 _connected()
@@ -102,17 +232,7 @@ async def _consume_binance_force_orders(
                 if recv is None:
                     raise RuntimeError("connect() must return an object with async recv()")
                 while True:
-                    message = await recv()
-                    parsed = _parse_force_order_message(message)
-                    if parsed is None:
-                        continue
-                    symbol, side, notional, event_ts = parsed
-                    store.record_event(
-                        symbol=symbol,
-                        side=side,
-                        notional_usd=notional,
-                        event_ts_ms=event_ts,
-                    )
+                    await _record_force_order(store, await recv(), sizes)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001
