@@ -7,7 +7,6 @@ import {
   CouncilConsensus,
   AlphaHypothesis,
   Position,
-  OrderFill,
   TradeIntent,
   ExecutionEnvironment,
   SafetyState,
@@ -31,7 +30,7 @@ import {
 } from '../types';
 import { DEFAULT_DRAFT_LEVERAGE } from '../utils/leverageBrackets';
 import type { TickerFeedStatus } from '../utils/tickerFeed';
-import type { DraftOptions } from '../hooks/useExecutionDesk';
+import type { CloseResult, DraftOptions, PaperStream } from '../hooks/useExecutionDesk';
 import { apiFetch } from '../utils/api';
 import { submitJob, pollJob } from '../utils/jobs';
 import type { IssueProductionAuthorizationBody, RevokeProductionAuthorizationBody } from '../generated/bodies';
@@ -79,7 +78,8 @@ interface SigForgeContextType {
   hypothesesSource: string | null;
   refreshHypotheses: () => Promise<void>;
   positions: Position[];
-  recentFills: OrderFill[];
+  /** The backend paper account's fills and order outcomes (demo / paper drafts fill there). */
+  paperStream: PaperStream;
   pendingIntent: TradeIntent | null;
   executionHistory: TradeIntent[];
   environment: ExecutionEnvironment;
@@ -152,7 +152,7 @@ interface SigForgeContextType {
   lastDraftBlock: string | null;
   approveIntent: (intentId: string) => Promise<{ success: boolean; error?: string; orderId?: string }>;
   rejectIntent: (intentId: string, reason?: string) => void;
-  closePosition: (positionId: string) => void;
+  closePosition: (positionId: string) => Promise<CloseResult>;
   killSwitchStatus: KillSwitchStatus | null;
   engageKillSwitch: (reason: string) => Promise<{ ok: boolean; error?: string }>;
   resumeTrading: (reason: string) => Promise<{ ok: boolean; error?: string }>;

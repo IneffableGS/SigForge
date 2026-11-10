@@ -33,6 +33,7 @@ import execAccount from './execAccount';
 import execDesk from './execDesk';
 import execBook from './execBook';
 import execApi from './execApi';
+import execSections from './execSections';
 import runtime from './runtime';
 import overview from './overview';
 
@@ -70,6 +71,7 @@ const namespaces = {
   execDesk,
   execBook,
   execApi,
+  execSections,
   runtime,
   overview,
 };

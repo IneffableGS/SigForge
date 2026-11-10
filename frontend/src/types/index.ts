@@ -227,6 +227,10 @@ export interface Position {
   environment: ExecutionEnvironment;
   openTime: number;
   strategySource: string;
+  /** Contracts (base units), absolute; null when the source does not carry it. */
+  quantity?: number | null;
+  /** ISOLATED / CROSS from Binance; null for the unleveraged paper account. */
+  marginType?: string | null;
 }
 
 export interface OrderFill {

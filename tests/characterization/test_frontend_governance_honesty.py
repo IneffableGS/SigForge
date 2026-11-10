@@ -99,15 +99,16 @@ def test_no_fabricated_status_text() -> None:
 
 
 def test_mainnet_empty_positions_do_not_claim_ledger_check_unauthenticated() -> None:
-    # The copy lives in the message catalogue since the UI language switch (8a0f0996); the panel refers to it
-    # by key, and the ledger-check claim must still be guarded by the account being authenticated.
-    messages = _read("i18n/messages/execBook.ts")
-    assert "unauthed: '账户未认证：无法读取 Binance 持仓" in messages
-    assert re.search(r"verified: '[^']*真实账本核对", messages)
-    panel = _read("components/ExecutionPanel.tsx")
-    assert "t('execBook.pos.unauthed')" in panel
-    idx = panel.index("t('execBook.pos.verified')")
-    assert "binanceAccount?.authenticated" in panel[max(0, idx - 300) : idx]
+    # The copy lives in the message catalogue since the UI language switch (8a0f0996); since the desk's
+    # positions became their own section (2026-11-10) it is components/execution/PositionsSection.tsx with the
+    # execSections namespace. Unauthenticated, the section must say the positions cannot be read (not "none"),
+    # and the "no positions" claim must stay guarded by the account being authenticated.
+    messages = _read("i18n/messages/execSections.ts")
+    assert "unauthed: '主网只读账户未认证，读不到持仓（不代表没有持仓）。'" in messages
+    section = _read("components/execution/PositionsSection.tsx")
+    assert "t('execSections.pos.unauthed')" in section
+    idx = section.index("t('execSections.pos.emptyMainnet')")
+    assert "binanceAccount?.authenticated" in section[max(0, idx - 300) : idx]
 
 
 def test_kill_switch_response_body_is_interpreted() -> None:

@@ -5,7 +5,6 @@ import type {
   ExecutionEnvironment,
   MarketSnapshot,
   MarketSymbol,
-  OrderFill,
   Position,
   SafetyState,
   TradeIntent,
@@ -20,6 +19,7 @@ import {
   opensBlocked,
 } from '../utils/safety';
 import { isNum } from '../utils/math';
+import { paperFillsToStream, paperOrdersToStream, type StreamFill, type StreamOrder } from '../utils/executionStream';
 import { translate, type MessageKey } from '../i18n';
 
 // Fail-closed guard text in the active UI language (canonical zh copy lives in utils/safety).
@@ -156,22 +156,24 @@ function paperPositionView(p: PaperPosition, environment: ExecutionEnvironment):
     environment,
     openTime: NaN,
     strategySource: 'paper account (recorded quotes)',
+    quantity: size,
+    marginType: null,
   };
 }
 
-function paperFillView(f: PaperFill, environment: ExecutionEnvironment): OrderFill {
-  return {
-    fillId: f.fill_id,
-    intentId: f.order_id,
-    symbol: toMarketSymbol(f.symbol),
-    side: f.side === 'buy' ? 'BUY' : 'SELL',
-    fillPrice: f.price,
-    quantity: f.qty,
-    filledNotional: f.qty * f.price,
-    feeUsdt: f.fee,
-    environment,
-    timestamp: f.ts_s * 1000,
-  };
+/** The paper account's fills and order outcomes, newest first; `loaded` false until the first read. */
+export interface PaperStream {
+  loaded: boolean;
+  fills: StreamFill[];
+  orders: StreamOrder[];
+  quotesAvailable: boolean | null;
+}
+
+/** What a close did: the paper order's final status, or why nothing was sent. */
+export interface CloseResult {
+  ok: boolean;
+  status?: string;
+  error?: string;
 }
 
 export interface DraftOptions {
@@ -254,9 +256,14 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     () => (paperState?.positions ?? []).filter(p => p.qty !== 0).map(p => paperPositionView(p, environment)),
     [paperState, environment]
   );
-  const recentFills: OrderFill[] = useMemo(
-    () => (paperState?.fills ?? []).slice().reverse().map(f => paperFillView(f, environment)),
-    [paperState, environment]
+  const paperStream: PaperStream = useMemo(
+    () => ({
+      loaded: paperState !== null,
+      fills: paperFillsToStream(paperState?.fills),
+      orders: paperOrdersToStream(paperState?.orders),
+      quotesAvailable: paperState ? paperState.quotes_available : null,
+    }),
+    [paperState]
   );
 
   // Positions Truth: In Mainnet, bound to actual Binance Futures positions!
@@ -287,6 +294,8 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
             // The account endpoint has no open time.
             openTime: NaN,
             strategySource: 'Binance Live Account',
+            quantity: isNum(p.positionAmt) ? Math.abs(p.positionAmt) : null,
+            marginType: typeof p.marginType === 'string' ? p.marginType.toUpperCase() : null,
           };
         });
       }
@@ -529,10 +538,10 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     });
   }, [pendingIntent, addAuditLog]);
 
-  // Close Position
-  const closePosition = useCallback(async (positionId: string) => {
+  // Close Position (the desk asks for confirmation first); returns what happened.
+  const closePosition = useCallback(async (positionId: string): Promise<CloseResult> => {
     const target = positions.find(p => p.id === positionId);
-    if (!target) return;
+    if (!target) return { ok: false, error: translate('runtime.audit.closeGone') };
 
     // Mainnet: the browser never sends orders (close included).
     if (environment === 'mainnet') {
@@ -541,15 +550,15 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
         plane: 'Execution',
         message: mainnetExternalOnly(),
       });
-      return;
+      return { ok: false, error: mainnetExternalOnly() };
     }
 
     const raw = paperState?.positions.find(p => paperPositionId(p.symbol) === positionId);
-    if (!raw || raw.qty === 0) return;
+    if (!raw || raw.qty === 0) return { ok: false, error: translate('runtime.audit.closeGone') };
     const res = await submitPaperOrder(raw.symbol, raw.qty > 0 ? 'sell' : 'buy', Math.abs(raw.qty));
     if (!res.ok) {
       addAuditLog({ level: 'ERROR', plane: 'Execution', message: translate('runtime.audit.closeRejected', { symbol: target.symbol, error: res.error }) });
-      return;
+      return { ok: false, error: res.error };
     }
     const state = await settleUntilDone(refreshPaper, res.orderId);
     const order = state?.orders.find(o => o.order_id === res.orderId);
@@ -563,6 +572,10 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
         reason: order?.reason ? ` (${order.reason})` : '',
       }),
     });
+    const status = order?.status ?? 'UNKNOWN';
+    return status === 'FILLED' || status === 'PARTIALLY_FILLED'
+      ? { ok: true, status }
+      : { ok: false, status, error: order?.reason ?? undefined };
   }, [positions, environment, addAuditLog, paperState, refreshPaper]);
 
   // Kill switch: backed by the durable backend SafetyStateMachine.
@@ -658,7 +671,7 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
 
   return {
     positions,
-    recentFills,
+    paperStream,
     pendingIntent,
     lastDraftBlock,
     executionHistory,

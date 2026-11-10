@@ -102,11 +102,20 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
     }
   }, []);
 
+  // The backend's default ticker list (from the first unparameterised answer); the selected symbol is
+  // requested on top of it, so a symbol chosen outside the defaults still gets a live mark.
+  const defaultTickerSymbolsRef = useRef<string[] | null>(null);
+  const selectedCleanRef = useRef<string>(selectedSymbol.replace('/', '').toUpperCase());
+  selectedCleanRef.current = selectedSymbol.replace('/', '').toUpperCase();
+
   // Fetch real Binance Tickers ({tickers: {BTCUSDT: {...}}}). A snapshot is created
   // from the first real ticker for a symbol; nothing is seeded beforehand.
   const fetchBinanceTickers = useCallback(async () => {
     try {
-      const res = await apiFetch('/api/binance/tickers');
+      const defaults = defaultTickerSymbolsRef.current;
+      const selected = selectedCleanRef.current;
+      const query = defaults && !defaults.includes(selected) ? `symbols=${[...defaults, selected].join(',')}` : '';
+      const res = await apiFetch(`/api/binance/tickers?${query}`);
       if (!res.ok) {
         setTickerFeed(prev => ({ ...prev, error: `HTTP ${res.status}` }));
         return;
@@ -118,6 +127,9 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
       if (count === 0) {
         setTickerFeed(prev => ({ ...prev, error: data?.error ? String(data.error) : translate('runtime.ticker.empty') }));
         return;
+      }
+      if (query === '' && defaultTickerSymbolsRef.current === null) {
+        defaultTickerSymbolsRef.current = Object.keys(tickers);
       }
       const now = Date.now();
       setTickerFeed({ updatedAt: now, error: null });

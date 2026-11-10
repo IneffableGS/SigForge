@@ -1,80 +1,42 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import { formatUsdt, formatPercent, isNum } from '../utils/math';
-import { getMaxBinanceLeverage } from '../utils/leverageBrackets';
-import { backendIntentFor, sizeDraft } from '../utils/draftIntent';
-import { quoteProblem } from '../utils/tickerFeed';
+import { formatUsdt, isNum } from '../utils/math';
 import { useRiskLimits } from '../hooks/useRiskLimits';
-import {
-  Check,
-  X,
-  AlertOctagon,
-  Clock,
-  TrendingUp,
-  TrendingDown,
-  RefreshCw,
-  Trash2,
-  Copy,
-  Settings,
-  Sparkles,
-} from 'lucide-react';
+import { Check, X, AlertOctagon, Clock, RefreshCw, Trash2, Copy, Settings } from 'lucide-react';
 import { apiFetch } from '../utils/api';
-import { opensBlocked } from '../utils/safety';
 import { useI18n } from '../i18n';
 import { SimBadge } from './ui/SimBadge';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
+import { PositionsSection } from './execution/PositionsSection';
+import { IntentComposer } from './execution/IntentComposer';
+import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
 
 export const ExecutionPanel: React.FC = () => {
   const {
-    selectedSymbol,
-    currentSnapshot,
     environment,
-    safetyState,
     pendingIntent,
     positions,
-    recentFills,
-    generateTradeIntent,
     approveIntent,
     rejectIntent,
-    closePosition,
     binanceAccount,
     syncBinanceAccount,
     clearSimulatedPositions,
     userAccountEquity,
     setUserAccountEquity,
-    selectedLeverage,
-    setSelectedLeverage,
-    councilConsensus,
-    applyRecommendedLeverage,
-    latestAnalysis,
-    tickerFeed,
-    lastDraftBlock,
-    availableSymbols,
   } = useSigForge();
   const riskLimits = useRiskLimits();
   const limits = riskLimits.limits;
   const { t, formatTime } = useI18n();
   const mainnetExternalOnly = t('safety.mainnetExternalOnly');
 
-  const [direction, setDirection] = useState<'BUY' | 'SELL'>('BUY');
-  const [allocationPct, setAllocationPct] = useState<number>(0.05); // 5% default USDT equity
-  const [leverageInputStr, setLeverageInputStr] = useState<string>(selectedLeverage.toString());
   const [isApproving, setIsApproving] = useState<boolean>(false);
   const [countdownSeconds, setCountdownSeconds] = useState<number>(600);
   const [isSyncingBinance, setIsSyncingBinance] = useState<boolean>(false);
-  const [blockMessage, setBlockMessage] = useState<string | null>(null);
-  // The last manual draft was refused by the desk; its reason is lastDraftBlock.
-  const [draftRefused, setDraftRefused] = useState<boolean>(false);
   const [isEditingEquity, setIsEditingEquity] = useState<boolean>(false);
   const [equityInput, setEquityInput] = useState<string>(userAccountEquity !== null ? userAccountEquity.toString() : '');
 
-  // Keep leverage input string synchronized with selectedLeverage
-  useEffect(() => {
-    setLeverageInputStr(selectedLeverage.toString());
-  }, [selectedLeverage]);
-  
   // Binance Connection & IP Diagnostic Modal State
   const [showApiConfigModal, setShowApiConfigModal] = useState<boolean>(false);
   const [syncToast, setSyncToast] = useState<{ type: 'success' | 'error' | 'info'; message: string; sim?: boolean } | null>(null);
@@ -90,24 +52,6 @@ export const ExecutionPanel: React.FC = () => {
   const [inputApiSecret, setInputApiSecret] = useState<string>('');
   const [isSavingKey, setIsSavingKey] = useState<boolean>(false);
   const [copiedIp, setCopiedIp] = useState<boolean>(false);
-
-  // Venue maximum from the static table (null when the symbol is not listed there). The slider
-  // is bounded by it, else by the live risk limit, else 1x: an unknown maximum is never assumed.
-  const venueMaxLeverage = getMaxBinanceLeverage(selectedSymbol);
-  const maxLeverage = Math.max(1, Math.floor(venueMaxLeverage ?? limits?.maxLeverage ?? 1));
-
-  // Clamp leverage if selectedLeverage exceeds symbol max (e.g. BTC 125x -> SOL 100x -> BNB 75x)
-  useEffect(() => {
-    if (selectedLeverage > maxLeverage) {
-      setSelectedLeverage(maxLeverage);
-    }
-  }, [selectedSymbol, maxLeverage, selectedLeverage, setSelectedLeverage]);
-
-  // Default the manual direction to the backend execution intent's side, when there is one.
-  const backendSide = backendIntentFor(latestAnalysis, selectedSymbol)?.side ?? null;
-  useEffect(() => {
-    if (!pendingIntent && backendSide) setDirection(backendSide);
-  }, [backendSide, pendingIntent]);
 
   const hitlRef = useRef<HTMLDivElement>(null);
 
@@ -189,41 +133,11 @@ export const ExecutionPanel: React.FC = () => {
     }
   };
 
-  // Capital sizing: the authenticated wallet balance, else the operator-set capital, else unknown.
-  const effectiveEquity: number | null =
-    binanceAccount && binanceAccount.authenticated && (binanceAccount.totalWalletBalance ?? 0) > 0
-      ? (binanceAccount.totalWalletBalance as number)
-      : userAccountEquity;
-
-  const marginRequired = effectiveEquity !== null ? effectiveEquity * allocationPct : null;
-  const calculatedNotional = marginRequired !== null ? marginRequired * selectedLeverage : null;
-  const marginAt = (pct: number) => (effectiveEquity !== null ? effectiveEquity * pct : null);
-
-  const handleCreateIntent = () => {
-    setBlockMessage(null);
-    setDraftRefused(false);
-    if (opensBlocked(safetyState)) {
-      setBlockMessage(t('execAccount.block.opens', { state: safetyState }));
-      return;
-    }
-    if (effectiveEquity === null) {
-      setBlockMessage(t('execAccount.block.noEquity'));
-      return;
-    }
-
-    const intent = generateTradeIntent(direction, { marginPct: allocationPct, leverage: selectedLeverage });
-    if (!intent) setDraftRefused(true);
-    if (intent) {
-      // Scroll directly to HITL card
-      setTimeout(() => {
-        const el = document.getElementById('hitl-approval-section');
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else if (hitlRef.current) {
-          hitlRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 50);
-    }
+  const scrollToHitl = () => {
+    window.setTimeout(() => {
+      const el = document.getElementById('hitl-approval-section') ?? hitlRef.current;
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 50);
   };
 
   const handleApprove = async () => {
@@ -253,31 +167,6 @@ export const ExecutionPanel: React.FC = () => {
     }
   };
 
-  // Live premiumIndex mark of the selected symbol; null without one or while the feed is stale ("--").
-  const markProblem = quoteProblem(currentSnapshot, tickerFeed, Date.now());
-  const markPrice: number | null = markProblem === null && currentSnapshot ? currentSnapshot.markPrice : null;
-  // The same sizing the draft uses (quantity floored to the exchange step), so preview and draft agree.
-  const stepSize = availableSymbols.find((s: any) => s?.symbol === selectedSymbol.replace('/', ''))?.stepSize;
-  const preview =
-    effectiveEquity !== null && markPrice !== null
-      ? sizeDraft({
-          direction,
-          equity: effectiveEquity,
-          marginPct: allocationPct,
-          leverage: selectedLeverage,
-          markPrice,
-          stepSize: typeof stepSize === 'string' ? stepSize : undefined,
-        })
-      : null;
-  const coinQty = preview ? preview.coinQuantity : null;
-  const previewNotional = preview ? preview.notionalUsdt : calculatedNotional;
-  const draftDisabledReason = opensBlocked(safetyState)
-    ? t('execBook.submit.blocked', { state: safetyState })
-    : effectiveEquity === null
-    ? t('execBook.submit.noEquity')
-    : markPrice === null
-    ? t('execBook.submit.noMark')
-    : null;
   // Local comparison with the live chain's limits (the paper account enforces none of them).
   const limitRows = (intent: { leverage: number; positionSizeUsdt: number }) =>
     limits
@@ -298,8 +187,8 @@ export const ExecutionPanel: React.FC = () => {
     <div className="space-y-7 min-w-0">
       {/* Binance live account and execution truth */}
       <ScreenHead
-        title={t('execAccount.title')}
-        lede={t('execAccount.subtitle')}
+        title={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : environment === 'demo' ? 'execAccount.titleDemo' : 'execAccount.titlePaper')}
+        lede={t(environment === 'mainnet' ? 'execAccount.subtitleMainnet' : environment === 'demo' ? 'execAccount.subtitleDemo' : 'execAccount.subtitlePaper')}
         badge={
           <>
             <Tag tone={binanceAccount?.authenticated ? 'up' : binanceAccount?.connected ? 'warn' : 'neutral'}>
@@ -379,7 +268,7 @@ export const ExecutionPanel: React.FC = () => {
         )}
 
         {/* Real account figures */}
-        <Readout label={t('execAccount.title')}>
+        <Readout label={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : environment === 'demo' ? 'execAccount.titleDemo' : 'execAccount.titlePaper')}>
           <ReadoutItem
             lead
             tone={binanceAccount?.authenticated ? undefined : 'sim'}
@@ -427,7 +316,7 @@ export const ExecutionPanel: React.FC = () => {
             }
             note={
               binanceAccount?.authenticated ? (
-                t('execAccount.stat.liveFromBinance')
+                environment === 'mainnet' ? t('execAccount.stat.liveFromBinance') : t('execAccount.stat.sizingBase')
               ) : (
                 <span className="text-sim">
                   {userAccountEquity === null ? t('execAccount.stat.capitalUnset') : t('execAccount.stat.simulatedCapital')}
@@ -526,9 +415,13 @@ export const ExecutionPanel: React.FC = () => {
           </div>
           {limits ? (
             <p className="text-[13px] text-ink-3">{t('execDesk.sizing.desc')}</p>
+          ) : riskLimits.error === null ? (
+            <p className="text-[13px] text-ink-3">{t('execDesk.sizing.loading')}</p>
           ) : (
             <p className="sf-notice" data-tone="warn">
-              {t('execDesk.sizing.unavailable', { error: riskLimits.error ?? '--' })}
+              {riskLimits.error === 'HTTP 404'
+                ? t('execDesk.sizing.unavailableOld')
+                : t('execDesk.sizing.unavailable', { error: riskLimits.error ?? '--' })}
             </p>
           )}
           <dl className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-3 m-0">
@@ -557,24 +450,13 @@ export const ExecutionPanel: React.FC = () => {
           </dl>
         </section>
 
-        {/* Block alert: halted, no equity, or the desk's reason for refusing the last draft */}
-        {(blockMessage || (draftRefused && lastDraftBlock)) && (
-          <div className="sf-notice items-center justify-between" data-tone="down">
-            <div className="flex items-center gap-2 min-w-0">
-              <AlertOctagon className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-              <span className="min-w-0 break-words">{blockMessage ?? lastDraftBlock}</span>
-            </div>
-            {positions.length > 0 && environment !== 'mainnet' && (
-              <button
-                onClick={clearSimulatedPositions}
-                className="sf-btn sf-btn-secondary sf-btn-sm flex-shrink-0"
-              >
-                {t('execDesk.clearNow')}
-              </button>
-            )}
-          </div>
-        )}
       </ScreenHead>
+
+      {/* Positions of the account this environment trades on */}
+      <PositionsSection />
+
+      {/* Compose a draft: symbol first, then side, leverage (Binance tiers) and size */}
+      <IntentComposer limits={limits} onDrafted={scrollToHitl} />
 
       {/* Pending human approval (anchor ref) */}
       <div ref={hitlRef}>
@@ -717,466 +599,8 @@ export const ExecutionPanel: React.FC = () => {
         )}
       </div>
 
-      {/* Main execution two-column: order formulation and OMS tables */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-7">
-        {/* Left column: trade intent formulator */}
-        <Panel
-          className="min-w-0"
-          title={t('execDesk.form.title')}
-          badge={<Tag>{selectedSymbol}</Tag>}
-        >
-          <div className="space-y-4">
-            {/* Direction toggle */}
-            <div>
-              <span className="sf-label">{t('execDesk.form.direction')}</span>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  onClick={() => setDirection('BUY')}
-                  aria-pressed={direction === 'BUY'}
-                  className={`sf-btn ${
-                    direction === 'BUY'
-                      ? 'bg-up-soft text-up border-up-border font-semibold'
-                      : 'sf-btn-secondary'
-                  }`}
-                >
-                  <TrendingUp className="w-4 h-4" aria-hidden="true" />
-                  <span>{t('execDesk.form.buy')}</span>
-                </button>
-                <button
-                  onClick={() => setDirection('SELL')}
-                  aria-pressed={direction === 'SELL'}
-                  className={`sf-btn ${
-                    direction === 'SELL'
-                      ? 'bg-down-soft text-down border-down-border font-semibold'
-                      : 'sf-btn-secondary'
-                  }`}
-                >
-                  <TrendingDown className="w-4 h-4" aria-hidden="true" />
-                  <span>{t('execDesk.form.sell')}</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Isolated leverage: slider, number input and the venue limits */}
-            <div className="border-t border-line pt-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="sf-label !mb-0">{t('execDesk.form.leverage')}</span>
-                  <Tag>
-                    {venueMaxLeverage !== null
-                      ? t('execDesk.form.maxLev', { n: venueMaxLeverage, symbol: selectedSymbol })
-                      : t('execDesk.form.maxLevUnknown', { symbol: selectedSymbol, n: maxLeverage })}
-                  </Tag>
-                </div>
-
-                {/* Numeric input with stepper */}
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedLeverage(Math.max(1, selectedLeverage - 1))}
-                    className="sf-btn sf-btn-secondary sf-btn-sm w-8 !px-0"
-                    title={t('execDesk.form.dec')}
-                    aria-label={t('execDesk.form.dec')}
-                  >
-                    -
-                  </button>
-                  <div className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={leverageInputStr}
-                      onChange={e => {
-                        const text = e.target.value.trim();
-                        if (text === '') {
-                          setLeverageInputStr('');
-                          return;
-                        }
-                        if (!/^\d+$/.test(text)) return;
-                        setLeverageInputStr(text);
-                        const val = parseInt(text, 10);
-                        if (!isNaN(val) && val > 0) {
-                          setSelectedLeverage(Math.min(maxLeverage, val));
-                        }
-                      }}
-                      onBlur={() => {
-                        const val = parseInt(leverageInputStr, 10);
-                        if (isNaN(val) || val <= 0) {
-                          setLeverageInputStr(selectedLeverage.toString());
-                        } else {
-                          const clamped = Math.min(maxLeverage, Math.max(1, val));
-                          setSelectedLeverage(clamped);
-                          setLeverageInputStr(clamped.toString());
-                        }
-                      }}
-                      className="sf-field w-16 text-center font-semibold tabular-nums"
-                      placeholder={t('execDesk.form.levPlaceholder')}
-                    />
-                    <span className="text-xs font-semibold text-ink-3">x</span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = Math.min(maxLeverage, selectedLeverage + 1);
-                      setSelectedLeverage(next);
-                      setLeverageInputStr(next.toString());
-                    }}
-                    className="sf-btn sf-btn-secondary sf-btn-sm w-8 !px-0"
-                    title={t('execDesk.form.inc')}
-                    aria-label={t('execDesk.form.inc')}
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-
-              {/* Slider from 1x to maxLeverage */}
-              <div className="space-y-1">
-                <input
-                  type="range"
-                  min="1"
-                  max={maxLeverage}
-                  step="1"
-                  value={selectedLeverage}
-                  onChange={e => {
-                    const val = parseInt(e.target.value, 10);
-                    setSelectedLeverage(val);
-                    setLeverageInputStr(val.toString());
-                  }}
-                  className="w-full cursor-pointer accent-tide"
-                />
-                <div className="flex justify-between text-[13px] text-ink-4 tabular-nums">
-                  <span>1x</span>
-                  <span className="font-semibold text-ink-3">{t('execDesk.form.max', { n: maxLeverage })}</span>
-                </div>
-              </div>
-
-              {/* Quick presets up to the slider maximum */}
-              <div className="sf-seg">
-                {[1, 2, 3, 5, 10, 20, maxLeverage]
-                  .filter((v, i, a) => v <= maxLeverage && a.indexOf(v) === i)
-                  .map(lev => (
-                    <button
-                      key={lev}
-                      type="button"
-                      aria-pressed={selectedLeverage === lev}
-                      onClick={() => {
-                        setSelectedLeverage(lev);
-                        setLeverageInputStr(lev.toString());
-                      }}
-                    >
-                      {lev === maxLeverage ? (
-                        t('execDesk.form.max', { n: lev })
-                      ) : (
-                        `${lev}x`
-                      )}
-                    </button>
-                  ))}
-              </div>
-
-              {/* Decision council recommended leverage (a model suggestion) */}
-              {councilConsensus?.recommendedLeverage && (
-                <div className="sf-notice items-center justify-between" data-tone="sim">
-                  <div className="flex items-start gap-2 min-w-0">
-                    <Sparkles className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <span>{t('execBook.recLev')}<strong>{councilConsensus.recommendedLeverage}x</strong></span>
-                      <span className="text-[13px] text-ink-3 block break-words">{councilConsensus.recommendedLeverageRationale}</span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const rec = councilConsensus.recommendedLeverage;
-                      if (!rec) return;
-                      setSelectedLeverage(rec);
-                      setLeverageInputStr(rec.toString());
-                    }}
-                    className="sf-btn sf-btn-secondary sf-btn-sm flex-shrink-0"
-                  >
-                    {t('execBook.applyRec')}
-                  </button>
-                </div>
-              )}
-
-              {/* Above the live chain's leverage limit: the paper account still fills, the live chain would refuse */}
-              {limits && selectedLeverage > limits.maxLeverage && (
-                <div className="sf-notice items-center justify-between flex-wrap" data-tone="warn">
-                  <span className="text-[13px]">{t('execBook.riskNote', { max: limits.maxLeverage })}</span>
-                  {selectedLeverage >= 20 && (
-                    <span className="text-down font-semibold text-[13px]">
-                      {t('execBook.liqBuffer', { pct: (100 / selectedLeverage).toFixed(1) })}
-                    </span>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Allocation slider with true USDT capital sizing */}
-            <div className="border-t border-line pt-4 space-y-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <span className="sf-label !mb-0">{t('execBook.sizing.title')}</span>
-                <span className="text-ink font-semibold tabular-nums">
-                  {(allocationPct * 100).toFixed(1)}% ({formatUsdt(marginRequired)})
-                </span>
-              </div>
-
-              {/* Quick sizing presets: 1%, 5%, 10%, 25%, 50%, 100% */}
-              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
-                {[
-                  { pct: 0.01, label: '1%' },
-                  { pct: 0.05, label: '5%' },
-                  { pct: 0.10, label: '10%' },
-                  { pct: 0.25, label: '25%' },
-                  { pct: 0.50, label: '50%' },
-                  { pct: 1.00, label: '100%' },
-                ].map(({ pct, label }) => {
-                  const margin = marginAt(pct);
-                  const isSelected = Math.abs(allocationPct - pct) < 0.005;
-                  return (
-                    <button
-                      key={pct}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => setAllocationPct(pct)}
-                      className={`min-w-0 px-1.5 py-1.5 rounded-md text-center border transition-colors ${
-                        isSelected
-                          ? 'bg-tide-soft border-tide-border text-tide'
-                          : 'bg-surface border-line text-ink-2 hover:bg-hover'
-                      }`}
-                    >
-                      <div className="font-semibold text-xs">{label}</div>
-                      <div className="text-[12px] text-ink-4 tabular-nums truncate">{formatUsdt(margin)}</div>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <input
-                type="range"
-                min="0.01"
-                max="1.00"
-                step="0.01"
-                value={allocationPct}
-                onChange={e => setAllocationPct(parseFloat(e.target.value))}
-                className="w-full cursor-pointer accent-tide"
-              />
-              <div className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 text-[13px] text-ink-4 tabular-nums">
-                <span>1% ({formatUsdt(marginAt(0.01))})</span>
-                <span>25% ({formatUsdt(marginAt(0.25))})</span>
-                <span>50% ({formatUsdt(marginAt(0.5))})</span>
-                <span className="font-semibold text-ink-3">{t('execBook.sizing.all', { amount: formatUsdt(effectiveEquity) })}</span>
-              </div>
-            </div>
-
-            {/* Three-step capital calculation */}
-            <div className="border-t border-line pt-4 space-y-3">
-              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <h4 className="sf-subhead">{t('execBook.sizing.tierTitle')}</h4>
-                <span className="text-[13px] text-ink-3">{t('execBook.sizing.symbol', { symbol: selectedSymbol })}</span>
-              </div>
-              <div className="grid grid-cols-3 divide-x divide-line">
-                <div className="min-w-0 pr-2 sm:pr-3">
-                  <div className="text-[13px] text-ink-4">{t('execBook.sizing.margin')}</div>
-                  <div className="font-semibold text-ink text-sm mt-0.5 tabular-nums break-words">
-                    {formatUsdt(marginRequired)}
-                  </div>
-                  <div className="text-[13px] text-ink-3">{(allocationPct * 100).toFixed(0)}% USDT</div>
-                </div>
-                <div className="min-w-0 px-2 sm:px-3">
-                  <div className="text-[13px] text-ink-4">{t('execBook.sizing.notional')}</div>
-                  <div className="font-semibold text-ink text-sm mt-0.5 tabular-nums break-words">
-                    {formatUsdt(previewNotional)}
-                  </div>
-                  <div className="text-[13px] text-ink-3">{t('execBook.sizing.levMult', { n: selectedLeverage })}</div>
-                </div>
-                <div className="min-w-0 pl-2 sm:pl-3">
-                  <div className="text-[13px] text-ink-4">{t('execBook.sizing.qty')}</div>
-                  <div className="font-semibold text-ink text-sm mt-0.5 tabular-nums break-words">
-                    {coinQty !== null ? coinQty : '--'}
-                  </div>
-                  <div className="text-[13px] text-ink-3">{selectedSymbol.split('/')[0]}</div>
-                </div>
-              </div>
-              <div className="text-[13px] text-ink-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <span>{t('execBook.sizing.base')}<strong className="text-ink">{formatUsdt(effectiveEquity)} USDT</strong></span>
-                <span>{t('execBook.sizing.mark')}<strong className="text-ink">{formatUsdt(markPrice)}</strong></span>
-              </div>
-            </div>
-
-            {/* Calculated sizing and risk summary */}
-            <dl className="sf-kv border-t border-line pt-4 text-xs">
-              <dt>{t('execBook.summary.mark')}</dt>
-              <dd>
-                {formatUsdt(markPrice)}
-                {(markProblem === 'STALE' || markProblem === 'FEED_ERROR') && (
-                  <span className="ml-1.5 text-warn">{t('execBook.summary.stale')}</span>
-                )}
-              </dd>
-              <dt>{t('execBook.summary.notional')}</dt>
-              <dd className="font-semibold">{formatUsdt(previewNotional)} USDT</dd>
-              <dt>{t('execBook.summary.margin')}</dt>
-              <dd>{formatUsdt(marginRequired)} USDT</dd>
-              <dt>{t('execBook.summary.qty')}</dt>
-              <dd>
-                {coinQty !== null ? coinQty : '--'} {selectedSymbol.split('/')[0]}
-              </dd>
-              <dt>{t('execBook.summary.sltp')}</dt>
-              <dd className="text-ink-3 !font-normal">{t('execBook.summary.sltpNone')}</dd>
-            </dl>
-
-            {/* Submit button: the screen's one primary action */}
-            <button
-              onClick={handleCreateIntent}
-              disabled={draftDisabledReason !== null}
-              className="sf-btn sf-btn-primary w-full !whitespace-normal py-2.5 text-center"
-            >
-              <span>{draftDisabledReason ?? t('execBook.submit.draft', { side: direction })}</span>
-            </button>
-          </div>
-        </Panel>
-
-        {/* Right column: positions and fills (Binance read-only on mainnet; backend paper account otherwise) */}
-        <div className="min-w-0 space-y-7">
-          {/* Active positions table */}
-          <Panel
-            id="oms-truth-active-positions"
-            className={`scroll-mt-24 ${environment === 'mainnet' ? '' : 'border-sim-border'}`}
-            title={`${environment === 'mainnet' ? t('execBook.pos.titleMainnet') : t('execBook.pos.titleSim')} (${positions.length})`}
-            badge={environment !== 'mainnet' ? <SimBadge /> : undefined}
-            actions={
-              <div className="flex flex-wrap items-center gap-x-3 text-[13px]">
-                <span className="text-ink-3">{t('execBook.pos.env')}<strong className="text-ink font-semibold">{environment}</strong></span>
-                {environment !== 'mainnet' && positions.length > 0 && (
-                  <button
-                    onClick={clearSimulatedPositions}
-                    className="sf-btn sf-btn-quiet sf-btn-sm text-down"
-                  >
-                    {t('execBook.pos.clear')}
-                  </button>
-                )}
-              </div>
-            }
-          >
-            {positions.length === 0 ? (
-              <div className="sf-empty space-y-1">
-                <div className="font-semibold text-ink-2">
-                  {environment === 'mainnet'
-                    ? binanceAccount?.authenticated
-                      ? t('execBook.pos.emptyMainnet')
-                      : t('execBook.pos.unauthed')
-                    : t('execBook.pos.emptySim')}
-                </div>
-                <div className="text-[13px] text-ink-3">
-                  {environment === 'mainnet'
-                    ? binanceAccount?.authenticated
-                      ? t('execBook.pos.verified')
-                      : '--'
-                    : t('execBook.pos.hint')}
-                </div>
-              </div>
-            ) : (
-              <div className="sf-table-scroll">
-                <table className="sf-table">
-                  <thead>
-                    <tr>
-                      <th>{t('execBook.pos.col.symbol')}</th>
-                      <th>{t('execBook.pos.col.side')}</th>
-                      <th className="num">{t('execBook.pos.col.entry')}</th>
-                      <th className="num">{t('execBook.pos.col.mark')}</th>
-                      <th className="num">{t('execBook.pos.col.size')}</th>
-                      <th className="num">{t('execBook.pos.col.pnl')}</th>
-                      <th>{t('execBook.pos.col.sltp')}</th>
-                      <th className="num">{t('execBook.pos.col.action')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {positions.map(pos => {
-                      const pnlTone = !isNum(pos.unrealizedPnlUsdt) ? 'text-ink-3' : pos.unrealizedPnlUsdt >= 0 ? 'text-up' : 'text-down';
-                      return (
-                        <tr key={pos.id}>
-                          <td className="font-semibold text-ink">{pos.symbol}</td>
-                          <td>
-                            <Tag tone={pos.side === 'LONG' ? 'up' : 'down'}>
-                              {pos.side} {isNum(pos.leverage) ? `${pos.leverage}x` : '--'}
-                            </Tag>
-                          </td>
-                          <td className="num">{formatUsdt(pos.entryPrice)}</td>
-                          <td className="num text-ink">{formatUsdt(pos.currentPrice)}</td>
-                          <td className="num">{formatUsdt(pos.sizeUsdt)}</td>
-                          <td className="num">
-                            <div className={`font-semibold ${pnlTone}`}>
-                              {formatUsdt(pos.unrealizedPnlUsdt)} ({formatPercent(pos.unrealizedPnlPct)})
-                            </div>
-                          </td>
-                          <td className="text-[13px] text-ink-3 whitespace-nowrap">
-                            <div>{t('execBook.pos.sl', { price: formatUsdt(pos.stopLoss) })}</div>
-                            <div>{t('execBook.pos.tp', { price: formatUsdt(pos.takeProfit) })}</div>
-                          </td>
-                          <td className="num">
-                            <button
-                              onClick={() => closePosition(pos.id)}
-                              title={environment === 'mainnet' ? mainnetExternalOnly : t('execBook.pos.closeSimTitle')}
-                              className="sf-btn sf-btn-secondary sf-btn-sm"
-                            >
-                              {t('execBook.pos.close')}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
-
-          {/* Order fills history */}
-          <Panel
-            title={t('execBook.fills.title', { n: recentFills.length })}
-            badge={<SimBadge />}
-            meta={t('execBook.fills.ledger')}
-          >
-            {recentFills.length === 0 ? (
-              <div className="sf-empty">{t('execBook.fills.empty')}</div>
-            ) : (
-              <div className="sf-table-scroll">
-                <table className="sf-table">
-                  <thead>
-                    <tr>
-                      <th>{t('execBook.fills.col.time')}</th>
-                      <th>{t('execBook.fills.col.sideSymbol')}</th>
-                      <th className="num">{t('execBook.fills.col.price')}</th>
-                      <th className="num">{t('execBook.fills.col.notional')}</th>
-                      <th className="num">{t('execBook.fills.col.fee')}</th>
-                      <th>{t('execBook.fills.col.env')}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentFills.map(f => (
-                      <tr key={f.fillId}>
-                        <td className="text-ink-3 whitespace-nowrap">
-                          {formatTime(f.timestamp)}
-                        </td>
-                        <td>
-                          <span
-                            className={f.side === 'BUY' ? 'text-up font-semibold' : 'text-down font-semibold'}
-                          >
-                            {f.side} {f.symbol}
-                          </span>
-                        </td>
-                        <td className="num text-ink">{formatUsdt(f.fillPrice)}</td>
-                        <td className="num">{formatUsdt(f.filledNotional)}</td>
-                        <td className="num text-ink-3">{formatUsdt(f.feeUsdt, 3)}</td>
-                        <td className="text-ink-3">{f.environment}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Panel>
-        </div>
-      </div>
+      {/* What execution produced: order outcomes and fills from the real records */}
+      <ExecutionStreamSection />
 
       {/* Binance connection and IP diagnostic modal */}
       {showApiConfigModal && (

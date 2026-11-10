@@ -69,7 +69,6 @@ const MainAppContent: React.FC = () => {
     councilConsensus,
     positions,
     generateTradeIntent,
-    closePosition,
     showPipelineModal,
     setShowPipelineModal,
     runAnalysis,
@@ -274,7 +273,8 @@ const MainAppContent: React.FC = () => {
                           </div>
                           <button
                             type="button"
-                            onClick={() => closePosition(pos.id)}
+                            // Closing needs the OMS page's confirmation step; the cockpit only links there.
+                            onClick={() => setTradingSubTab('execution')}
                             className="justify-self-start md:justify-self-end text-[13px] text-ink-3 underline hover:text-down transition-colors"
                           >
                             {t('app.positions.close')}
