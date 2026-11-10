@@ -123,6 +123,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Audit Log */
+        get: operations["bridge_audit_log_api_audit_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/baseline/manifest": {
         parameters: {
             query?: never;
@@ -235,6 +252,8 @@ export interface paths {
          *     from real ``1M`` bars. ``1s`` exists only on Binance *spot*, so it is
          *     refused (422) rather than silently served from another venue or interval.
          *     ``ma20``/``ma50``/``rsi`` are computed from the returned bars only.
+         *     ``endTime`` (ms) pages back through the history: the ``limit`` bars opened at or before it, so a
+         *     chart reaches the listing day page by page (fewer bars than asked: nothing older exists).
          */
         get: operations["bridge_binance_klines_api_binance_klines_get"];
         put?: never;
@@ -254,8 +273,14 @@ export interface paths {
         };
         /**
          * Bridge Binance Leverage Brackets
-         * @description master GET /binance/leverage-brackets ``{symbol, maxLeverage}`` from the static
-         *     official table (master BINANCE_OFFICIAL_MAX_LEVERAGE); no signed leverageBracket call.
+         * @description master GET /binance/leverage-brackets ``{symbol, maxLeverage}``, synced from Binance when possible.
+         *
+         *     With the mainnet read-only pair configured, ``brackets`` are the account's own notional
+         *     tiers from the signed READ-ONLY ``GET /fapi/v1/leverageBracket`` (cached an hour; a failed
+         *     read is not cached) and ``maxLeverage`` is the first tier's ``initialLeverage``
+         *     (``synced: true``). Without credentials, while the rate guard holds, or when the read
+         *     fails, ``brackets`` is null, ``synced`` false with ``syncError``, and ``maxLeverage``
+         *     falls back to the static official table (``source: static-official-table``).
          */
         get: operations["bridge_binance_leverage_brackets_api_binance_leverage_brackets_get"];
         put?: never;
@@ -494,8 +519,10 @@ export interface paths {
          * Bridge Data Sources Health
          * @description External source health matrix from stored probes (read-only, no probing).
          *
-         *     Samples come from ``scripts/ops/probe_source_health.py``; a source without a
-         *     recent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.
+         *     Samples come from ``scripts/ops/probe_source_health.py``, which writes the workspace
+         *     (``data/source_health/probes.db``); under ``serve-trading`` the runtime's own ``--data-dir``
+         *     (``data/soak_demo``) holds no probes, so the matrix reads the workspace like the research pages.
+         *     A source without a recent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.
          */
         get: operations["bridge_data_sources_health_api_data_sources_health_get"];
         put?: never;
@@ -530,7 +557,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/decision/pipeline/analyze-all": {
+    "/api/execution/risk-limits": {
         parameters: {
             query?: never;
             header?: never;
@@ -538,10 +565,15 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Bridge Decision Pipeline Analyze All
-         * @description Universe analysis scan: bounded concurrency, per-symbol errors, time budget.
+         * Bridge Execution Risk Limits
+         * @description Risk limits of the live order chain, read from ``<config_dir>/sigforge_risk.yaml``.
+         *
+         *     The values are the ones the execution risk rules enforce on ``POST /trade``
+         *     (``RiskRuleConfig.from_mapping``, its defaults included) plus the approval timeout.
+         *     The paper account applies none of them (``paperAccountEnforced: false``), so the UI
+         *     can show what the live chain would refuse without claiming a gate ran. Read-only.
          */
-        get: operations["bridge_decision_pipeline_analyze_all_api_decision_pipeline_analyze_all_get"];
+        get: operations["bridge_execution_risk_limits_api_execution_risk_limits_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -567,6 +599,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/experimental/{env}/attribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Experimental Attribution */
+        get: operations["experimental_attribution_api_experimental__env__attribution_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/experimental/{env}/fills": {
         parameters: {
             query?: never;
@@ -584,6 +633,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/experimental/{env}/flatten": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Experimental Flatten */
+        post: operations["experimental_flatten_api_experimental__env__flatten_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/experimental/{env}/orders": {
         parameters: {
             query?: never;
@@ -595,6 +661,44 @@ export interface paths {
         get: operations["experimental_orders_api_experimental__env__orders_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/experimental/{env}/plans/{plan_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Experimental Plan
+         * @description One saved rebalance plan (``plans/<id>.json``): the target book in USDT, the orders it planned, the notes
+         *     on targets it did not order and its expiry. 404 when the plan was never saved.
+         */
+        get: operations["experimental_plan_api_experimental__env__plans__plan_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/experimental/{env}/positions/{symbol}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Experimental Close Position */
+        post: operations["experimental_close_position_api_experimental__env__positions__symbol__close_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -782,7 +886,18 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Bridge Health */
+        /**
+         * Bridge Health
+         * @description Liveness plus governance facts read from their sources (never hard-coded):
+         *
+         *     - ``certified_candidate``: the candidate of a CERTIFIED canonical decision in the workspace
+         *       (the same store as ``/api/research/certification``); null when none exists or the store
+         *       cannot be read (``certified_candidate_source`` then ends in ``:error``).
+         *     - ``real_trading_eligible``: always false here. Eligibility is evaluated per intent by
+         *       ``POST /api/governance/production-execution-eligibility/evaluate``; a status view fails closed.
+         *     - ``production_min_edge_bps``: ``PRODUCTION_MIN_EDGE_BPS``, the per-trade gross fallback
+         *       (conservative cost + buffer) when no measured cost exists; certification is cert-v2.
+         */
         get: operations["bridge_health_api_health_get"];
         put?: never;
         post?: never;
@@ -911,57 +1026,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/jobs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Jobs List */
-        get: operations["jobs_list_api_jobs_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/universe-scan": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Jobs Submit Universe Scan */
-        post: operations["jobs_submit_universe_scan_api_jobs_universe_scan_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/jobs/{job_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Jobs Get */
-        get: operations["jobs_get_api_jobs__job_id__get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/lifecycle/decay": {
         parameters: {
             query?: never;
@@ -990,6 +1054,23 @@ export interface paths {
         put?: never;
         /** Bridge Lifecycle Decay Record Not Wired */
         post: operations["bridge_lifecycle_decay_record_not_wired_api_lifecycle_decay_record_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/lifecycle/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bridge Lifecycle Draft Submit */
+        post: operations["bridge_lifecycle_draft_submit_api_lifecycle_drafts_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1058,6 +1139,116 @@ export interface paths {
         put?: never;
         /** Bridge Lifecycle Recommendation Approve Not Wired */
         post: operations["bridge_lifecycle_recommendation_approve_not_wired_api_lifecycle_recommendations_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/market/fear-greed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Market Fear Greed */
+        get: operations["bridge_market_fear_greed_api_market_fear_greed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/market/funding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Market Funding */
+        get: operations["bridge_market_funding_api_market_funding_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/market/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Market Heatmap */
+        get: operations["bridge_market_heatmap_api_market_heatmap_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/market/liquidations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Market Liquidations
+         * @description Coinalyze hourly liquidations (USD) of the Crypto 20 members' USDT perpetuals on Binance and Bybit.
+         *
+         *     Each venue's last 25 hours are fetched in one request and cached for 15 minutes on their own: the
+         *     key's symbol budget (~40 a minute) is shared with the analysis stack, so a venue Coinalyze refuses
+         *     (429) is simply fetched on a later refresh, after Retry-After, without refetching the others.
+         *     ``hours`` slices the cached hours.
+         */
+        get: operations["bridge_market_liquidations_api_market_liquidations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/market/long-short": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Market Long Short */
+        get: operations["bridge_market_long_short_api_market_long_short_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/market/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Market Options */
+        get: operations["bridge_market_options_api_market_options_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1143,6 +1334,23 @@ export interface paths {
         put?: never;
         /** Bridge Model Compare Not Wired */
         post: operations["bridge_model_compare_not_wired_api_models_compare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Bridge Model Evaluations */
+        get: operations["bridge_model_evaluations_api_models_evaluations_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1277,26 +1485,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/regime/board": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Bridge Regime Board
-         * @description Regime state board over the universe v2 bars (research context, read-only).
-         */
-        get: operations["bridge_regime_board_api_regime_board_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/research/assess-economic-edge": {
         parameters: {
             query?: never;
@@ -1408,6 +1596,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/research/confirmatory-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Research Confirmatory Tests
+         * @description Every confirmatory test the project has run (``docs/registries/confirmatory_tests.json``, the DSR
+         *     number of trials of cert-v2), each with its two-stage holdout result when one exists. Verdicts are the
+         *     registry's own text; nothing here certifies anything.
+         */
+        get: operations["bridge_research_confirmatory_tests_api_research_confirmatory_tests_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/research/cost-model": {
         parameters: {
             query?: never;
@@ -1417,9 +1627,57 @@ export interface paths {
         };
         /**
          * Bridge Research Cost Model
-         * @description Production economic constants (single source of truth in Python).
+         * @description Production economic constants and the layered certification standard (single source of
+         *     truth in Python; CHG-2026-11-012). The frontend renders these values, never its own copy.
+         *
+         *     ``production_min_edge_bps`` is the per-trade gross fallback (conservative cost + buffer) used
+         *     when no measured cost exists; certification itself is the layered ``cert-v2`` judgement.
+         *     ``dsr_trials`` is null when the confirmatory registry cannot be trusted (fail-closed: the
+         *     certification standard then reports the DSR criterion as UNKNOWN).
          */
         get: operations["bridge_research_cost_model_api_research_cost_model_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/data-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Research Data Usage
+         * @description Every recorded use of a data window by research (``docs/registries/data_usage.json``,
+         *     CHG-2026-11-015): the basis for calling a holdout window unused.
+         */
+        get: operations["bridge_research_data_usage_api_research_data_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/dataset-records": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Research Dataset Records
+         * @description The research datasets' data integrity records in the workspace (symbols, files, gaps, missing
+         *     and errored items, fingerprints, coverage windows, database files), summarized as recorded.
+         */
+        get: operations["bridge_research_dataset_records_api_research_dataset_records_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2708,6 +2966,15 @@ export interface components {
              */
             note: string;
         };
+        /** CloseBody */
+        CloseBody: {
+            /** Confirm */
+            confirm: string;
+            /** Operator */
+            operator: string;
+            /** Reason */
+            reason?: string | null;
+        };
         /** ConfirmBody */
         ConfirmBody: {
             /** Approve */
@@ -2716,6 +2983,68 @@ export interface components {
             confirmation_id: string;
             /** Operator */
             operator: string;
+        };
+        /**
+         * DraftBody
+         * @description The five pre-registration elements plus authorship (``sf alpha draft`` arguments).
+         */
+        DraftBody: {
+            /**
+             * Author Of Record
+             * @default
+             */
+            author_of_record: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * Effective Regime
+             * @default
+             */
+            effective_regime: string;
+            /**
+             * Expected Direction
+             * @default
+             */
+            expected_direction: string;
+            /** Extends Prior */
+            extends_prior?: string | null;
+            /** Falsifiable Ic Range */
+            falsifiable_ic_range?: number[] | null;
+            /** Human Override */
+            human_override?: string | null;
+            /**
+             * Invalidation Condition
+             * @default
+             */
+            invalidation_condition: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Rationale
+             * @default
+             */
+            rationale: string;
+            /**
+             * Source
+             * @default
+             */
+            source: string;
+            /**
+             * Symbol
+             * @default
+             */
+            symbol: string;
         };
         /** EvaluateProductionEligibilityBody */
         EvaluateProductionEligibilityBody: {
@@ -2759,6 +3088,15 @@ export interface components {
             add: boolean;
             /** Symbol */
             symbol: string;
+        };
+        /** FlattenBody */
+        FlattenBody: {
+            /** Confirm */
+            confirm: string;
+            /** Operator */
+            operator: string;
+            /** Reason */
+            reason?: string | null;
         };
         /** ForecastTrainRequest */
         ForecastTrainRequest: {
@@ -2962,19 +3300,6 @@ export interface components {
              * @default BTC/USDT
              */
             symbol: string;
-        };
-        /** UniverseScanBody */
-        UniverseScanBody: {
-            /** Idempotency Key */
-            idempotency_key?: string | null;
-            /** Limit */
-            limit?: number | null;
-            /** Targetaccountbalance */
-            targetAccountBalance?: number | null;
-            /** Timebudgetsec */
-            timeBudgetSec?: number | null;
-            /** Timeframe */
-            timeframe?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -3231,6 +3556,43 @@ export interface operations {
             };
         };
     };
+    bridge_audit_log_api_audit_log_get: {
+        parameters: {
+            query?: {
+                stream?: "events" | "decisions";
+                scope?: "runtime" | "workspace";
+                limit?: number;
+                offset?: number;
+                kind?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bridge_baseline_not_wired_api_baseline_manifest_get: {
         parameters: {
             query?: never;
@@ -3359,6 +3721,7 @@ export interface operations {
                 symbol?: string;
                 interval?: string;
                 limit?: number;
+                endTime?: number | null;
             };
             header?: never;
             path?: never;
@@ -3822,7 +4185,7 @@ export interface operations {
             };
         };
     };
-    bridge_decision_pipeline_analyze_all_api_decision_pipeline_analyze_all_get: {
+    bridge_execution_risk_limits_api_execution_risk_limits_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3837,7 +4200,9 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -3860,6 +4225,39 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    experimental_attribution_api_experimental__env__attribution_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                env: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3899,6 +4297,41 @@ export interface operations {
             };
         };
     };
+    experimental_flatten_api_experimental__env__flatten_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                env: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlattenBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     experimental_orders_api_experimental__env__orders_get: {
         parameters: {
             query?: {
@@ -3921,6 +4354,76 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    experimental_plan_api_experimental__env__plans__plan_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                env: string;
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    experimental_close_position_api_experimental__env__positions__symbol__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                env: string;
+                symbol: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -4397,109 +4900,6 @@ export interface operations {
             };
         };
     };
-    jobs_list_api_jobs_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    jobs_submit_universe_scan_api_jobs_universe_scan_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UniverseScanBody"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    jobs_get_api_jobs__job_id__get: {
-        parameters: {
-            query?: {
-                offset?: number;
-            };
-            header?: never;
-            path: {
-                job_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     bridge_lifecycle_decay_api_lifecycle_decay_get: {
         parameters: {
             query?: {
@@ -4552,6 +4952,41 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    bridge_lifecycle_draft_submit_api_lifecycle_drafts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4640,6 +5075,194 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+        };
+    };
+    bridge_market_fear_greed_api_market_fear_greed_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_market_funding_api_market_funding_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_market_heatmap_api_market_heatmap_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_market_liquidations_api_market_liquidations_get: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_market_long_short_api_market_long_short_get: {
+        parameters: {
+            query?: {
+                period?: "5m" | "15m" | "30m" | "1h" | "4h" | "1d";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_market_options_api_market_options_get: {
+        parameters: {
+            query?: {
+                currency?: "BTC" | "ETH";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4733,6 +5356,28 @@ export interface operations {
         };
     };
     bridge_model_compare_not_wired_api_models_compare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_model_evaluations_api_models_evaluations_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -4990,37 +5635,6 @@ export interface operations {
             };
         };
     };
-    bridge_regime_board_api_regime_board_get: {
-        parameters: {
-            query?: {
-                timeframe?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     bridge_economic_writes_not_wired_api_research_assess_economic_edge_post: {
         parameters: {
             query?: never;
@@ -5183,7 +5797,73 @@ export interface operations {
             };
         };
     };
+    bridge_research_confirmatory_tests_api_research_confirmatory_tests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     bridge_research_cost_model_api_research_cost_model_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_research_data_usage_api_research_data_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_research_dataset_records_api_research_dataset_records_get: {
         parameters: {
             query?: never;
             header?: never;

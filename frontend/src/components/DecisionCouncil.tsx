@@ -28,7 +28,6 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     safetyState,
     setSelectedSymbol,
     availableSymbols,
-    universeScanResults,
   } = useSigForge();
 
   const { t } = useI18n();
@@ -41,10 +40,10 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
   const [pickedSymbol, setPickedSymbol] = useState<MarketSymbol | null>(() =>
     councilConsensus.source === 'backend' || isAnalyzing ? selectedSymbol : null,
   );
-  // A symbol switch elsewhere (scanner, radar) voids the pick: the vote would not be on what was chosen here.
+  // A symbol switch elsewhere (cockpit, OMS) voids the pick: the vote would not be on what was chosen here.
   const councilSymbol = pickedSymbol !== null && pickedSymbol === selectedSymbol ? pickedSymbol : null;
-  const symbolOptions = councilSymbolOptions(universeScanResults, availableSymbols);
-  const hasSymbolOptions = symbolOptions.scanned.length + symbolOptions.listed.length > 0;
+  const symbolOptions = councilSymbolOptions(null, availableSymbols);
+  const hasSymbolOptions = symbolOptions.listed.length > 0;
   const voteBlockedReason = !councilSymbol ? t('council.pick.required') : undefined;
 
   const handlePickSymbol = (raw: string) => {
@@ -180,13 +179,6 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
               <option value="" disabled>
                 {hasSymbolOptions ? t('council.pick.placeholder') : t('council.pick.noOptions')}
               </option>
-              {symbolOptions.scanned.length > 0 && (
-                <optgroup label={t('council.pick.scanned')}>
-                  {symbolOptions.scanned.map(sym => (
-                    <option key={sym} value={sym}>{sym}</option>
-                  ))}
-                </optgroup>
-              )}
               {symbolOptions.listed.length > 0 && (
                 <optgroup label={t('council.pick.listed')}>
                   {symbolOptions.listed.map(sym => (

@@ -4,29 +4,27 @@ export default defineMessages(
   {
     trading: {
       cockpit: '交易驾驶舱与微观结构',
-      scanner: '标的池预期 Gross Edge 扫描',
       council: '决策合议',
       execution: 'OMS',
-      experimental: '实验交易',
     },
     research: {
       pipeline: '研究流水线',
       evidence: 'Alpha 验证与证据',
-      lifecycle: '策略生命周期',
-      radar: '市场状态雷达',
-      attribution: '交易归因',
+      scorecard: '假设登记簿',
+      lifecycle: '假设生命周期',
       literature: '量化核心论文库',
       screening: '研究筛选',
     },
     models: {
       strategies: '策略运行台',
+      runs: '运行明细',
+      attribution: '交易归因',
       evaluation: '模型评估',
       channels: '执行通道与风控',
     },
     governance: {
       simulation: '受控模拟与意图真相',
       audit: '审计记录',
-      scorecard: 'Alpha 记分卡与经济账本',
       alerts: '告警记录',
     },
     council: {
@@ -63,29 +61,27 @@ export default defineMessages(
   {
     trading: {
       cockpit: 'Trading Cockpit & Microstructure',
-      scanner: 'Universe Gross Edge Scanner',
       council: 'Decision Council',
       execution: 'OMS',
-      experimental: 'Experimental Trading',
     },
     research: {
       pipeline: 'Research Pipeline',
       evidence: 'Alpha Validation & Evidence',
-      lifecycle: 'Strategy Lifecycle',
-      radar: 'Market Regime Radar',
-      attribution: 'Trade Attribution',
+      scorecard: 'Hypothesis Registry',
+      lifecycle: 'Hypothesis Lifecycle',
       literature: 'Quant Literature Library',
       screening: 'Research Screening',
     },
     models: {
       strategies: 'Strategy Desk',
+      runs: 'Run Detail',
+      attribution: 'Trade Attribution',
       evaluation: 'Model Evaluation',
       channels: 'Execution Channels & Risk',
     },
     governance: {
       simulation: 'Controlled Simulation & Intent Truth',
       audit: 'Audit Log',
-      scorecard: 'Alpha Scorecard & Economic Ledger',
       alerts: 'Alert Log',
     },
     council: {

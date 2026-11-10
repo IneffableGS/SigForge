@@ -15,12 +15,15 @@ export const DEFAULT_SUB: Record<Workbench, string | null> = {
   settings: null,
 };
 
+// 2026-11-10 (owner: "对这两部分功能进行重新分析，必要时可以进行增加、删除、调位子模块"; CHG-2026-11-063):
+// the scanner and the market radar are gone; the experimental trader's detail moved from trading to models (runs),
+// trade attribution from research to models, and the hypothesis scorecard from governance to research.
 export const SUBS: Record<Workbench, readonly string[]> = {
   workflow: [],
-  trading: ['cockpit', 'scanner', 'council', 'execution', 'experimental'],
-  research: ['pipeline', 'screening', 'evidence', 'lifecycle', 'attribution', 'literature', 'radar'],
-  governance: ['simulation', 'audit', 'scorecard', 'alerts'],
-  models: ['strategies', 'evaluation', 'channels'],
+  trading: ['cockpit', 'council', 'execution'],
+  research: ['pipeline', 'screening', 'scorecard', 'evidence', 'lifecycle', 'literature'],
+  governance: ['simulation', 'audit', 'alerts'],
+  models: ['strategies', 'runs', 'attribution', 'evaluation', 'channels'],
   'data-layers': [],
   settings: [],
 };
@@ -31,8 +34,17 @@ const LEGACY: Record<string, AppRoute> = {
   execution: { tab: 'trading', sub: 'execution' },
   simulation: { tab: 'governance', sub: 'simulation' },
   audit: { tab: 'governance', sub: 'audit' },
-  scorecard: { tab: 'governance', sub: 'scorecard' },
-  radar: { tab: 'research', sub: 'radar' },
+  scorecard: { tab: 'research', sub: 'scorecard' },
+  radar: { tab: 'research', sub: 'pipeline' },
+};
+
+/** Pages that moved to another workbench: the old `#/<tab>/<sub>` lands on the new place. */
+const MOVED: Record<string, AppRoute> = {
+  'trading/experimental': { tab: 'models', sub: 'runs' },
+  'trading/scanner': { tab: 'trading', sub: 'cockpit' },
+  'research/attribution': { tab: 'models', sub: 'attribution' },
+  'research/radar': { tab: 'research', sub: 'pipeline' },
+  'governance/scorecard': { tab: 'research', sub: 'scorecard' },
 };
 
 const isWorkbench = (s: string): s is Workbench => Object.prototype.hasOwnProperty.call(SUBS, s);
@@ -40,6 +52,8 @@ const isWorkbench = (s: string): s is Workbench => Object.prototype.hasOwnProper
 export function parseRoute(hash: string): AppRoute {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const head = parts[0] ?? '';
+  const moved = MOVED[`${head}/${parts[1] ?? ''}`];
+  if (moved) return { ...moved };
   if (isWorkbench(head)) {
     const subs = SUBS[head];
     const sub = parts[1] ?? '';
@@ -60,7 +74,7 @@ export function normalizeRoute(r: AppRoute): AppRoute {
   return parseRoute(formatRoute(r));
 }
 
-export type TradingSub = 'cockpit' | 'scanner' | 'council' | 'execution' | 'experimental';
-export type ResearchSub = 'pipeline' | 'screening' | 'evidence' | 'lifecycle' | 'attribution' | 'literature' | 'radar';
-export type ModelsSub = 'strategies' | 'evaluation' | 'channels';
-export type GovernanceSub = 'simulation' | 'audit' | 'scorecard' | 'alerts';
+export type TradingSub = 'cockpit' | 'council' | 'execution';
+export type ResearchSub = 'pipeline' | 'screening' | 'scorecard' | 'evidence' | 'lifecycle' | 'literature';
+export type ModelsSub = 'strategies' | 'runs' | 'attribution' | 'evaluation' | 'channels';
+export type GovernanceSub = 'simulation' | 'audit' | 'alerts';

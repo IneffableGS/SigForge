@@ -641,19 +641,6 @@ async def bridge_data_sources_health(request: Request) -> dict[str, Any]:
     return {**report, "source": "source-health-probes"}
 
 
-@router.get("/regime/board")
-async def bridge_regime_board(request: Request, timeframe: str = "4h") -> Any:
-    """Regime state board over the universe v2 bars (research context, read-only)."""
-    from sigforge.application.regime_board import regime_board
-
-    sf = request.app.state.sf
-    try:
-        board = await run_in_threadpool(regime_board, Path(getattr(sf, "data_dir", "data")), timeframe)
-    except ValueError as exc:
-        return JSONResponse({"available": False, "error": str(exc)}, status_code=422)
-    return {**board, "source": "regime-board:v2-bars"}
-
-
 # /governance/status lives in sigforge.api.bridge_governance; research
 # datasets/runs/evidence/certification and pre-registration / evidence-chain reads in bridge_research.
 
@@ -986,7 +973,6 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_experimental import router as experimental_router
     from sigforge.api.bridge_experimental_actions import router as experimental_actions_router
     from sigforge.api.bridge_governance import router as governance_router
-    from sigforge.api.bridge_jobs import router as jobs_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
     from sigforge.api.bridge_market import router as market_router
     from sigforge.api.bridge_models import router as models_router
@@ -1012,8 +998,6 @@ def mount_frontend(app: Any) -> None:
     app.include_router(notifications_router)
     # Includes the copilot router's startup recovery (merged lifespan).
     app.include_router(copilot_router)
-    # Includes the jobs router's startup recovery of interrupted jobs (merged lifespan).
-    app.include_router(jobs_router)
     if _DIST.is_dir():
         app.mount("/ui/react", StaticFiles(directory=str(_DIST), html=True), name="frontend")
 

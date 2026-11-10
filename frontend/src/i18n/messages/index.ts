@@ -5,13 +5,11 @@ import safety from './safety';
 import app from './app';
 import header from './header';
 import sourceHealth from './sourceHealth';
-import regime from './regime';
 import alerts from './alerts';
 import console from './console';
 import attribution from './attribution';
 import audit from './audit';
 import literature from './literature';
-import radar from './radar';
 import funding from './funding';
 import experimental from './experimental';
 import tradingView from './tradingView';
@@ -19,7 +17,6 @@ import copilot from './copilot';
 import screening from './screening';
 import pipeline from './pipeline';
 import scorecard from './scorecard';
-import scanner from './scanner';
 import council from './council';
 import evidence from './evidence';
 import settings from './settings';
@@ -46,13 +43,11 @@ const namespaces = {
   app,
   header,
   sourceHealth,
-  regime,
   alerts,
   console,
   attribution,
   audit,
   literature,
-  radar,
   funding,
   experimental,
   tradingView,
@@ -60,7 +55,6 @@ const namespaces = {
   screening,
   pipeline,
   scorecard,
-  scanner,
   council,
   evidence,
   settings,

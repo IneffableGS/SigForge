@@ -18,7 +18,7 @@ SigForge 是 Crypto Alpha OS（Python 包 `sigforge`，`src/` 布局 + React 前
 
 - **方向 A"组合孵化"**（依据 `docs/research/2026-11-05-system-review.md`）：
   - 主线收窄为：数据（Data Vision 为主要历史来源）→ 因子研究（含机器学习因子，每个模型配置计入探索记账）→ 组合 → 签字风险包络下的执行 → 监控。
-  - "验证"改为分阶段资金的持续验证。资金阶梯提案待所有者签字；签字前沿用现有范围文件。
+  - "验证"改为分阶段资金的持续验证。资金阶梯已由所有者批准（2026-11-05，CHG-2026-11-028；`docs/governance/2026-11-05-staged-capital-proposal.md`）：各策略的级别、权益、敞口上限和停止线写在生效的范围文件 `docs/governance/2026-11-05-experimental-live-unattended-scope.json` 里；进级由系统出报告、所有者转入资金并确认，AI 不能放开额度。有效期至 2027-01-31（CHG-2026-11-048），到期前复核续签。
 - **证据冻结**（`docs/governance/2026-11-05-evidence-freeze-decision.md`）：以下模块不再开发、不接入主线，到期没有正向证据就移除（冻结区除外）：
   - AI 分析与决策管线：`layer3_*`、`layer4_decision`、`layer6_memory`、`intelligence`、`research_advisory`、`plugins`、`layer2_graph`、`application/{decision_pipeline,profile_router,factory_cognitive}.py`、`application/strategy_engine/`。
   - `layer2_forecast/models/` 中的 `kronos`、`chronos2`、`timesfm_runtime`、`timegpt`、`ml_direction`、`event_market`、`macro`，以及 `regime_router`、`regime_engine_v3`。
@@ -47,7 +47,7 @@ SigForge 是 Crypto Alpha OS（Python 包 `sigforge`，`src/` 布局 + React 前
 
 - 依赖方向：接口 → application → 领域 → 基础。现有代码里有不少低层引用高层的反向边（历史债务，`docs/refactor/REFACTOR-2026-10.md` 有清单）；**不要新增**。`contracts` 不得 import 任何 `layer*`/`application`（governance `architecture_boundary` 为 BLOCK）。
 - `api/app.py` 中的根路径路由需要 API key。`/api` bridge 由 `api/frontend_bridge.py` 的 `mount_frontend` 挂载，按领域拆成多个路由模块：`bridge_pipeline`（决策管线）、`bridge_simulation`（受控模拟，只用 FakeExchange）、`bridge_governance`、`bridge_lifecycle`、`bridge_research`、`bridge_notifications`；行情与只读账户在 `frontend_bridge.py` + `binance_market_contracts.py` / `binance_account_readonly.py`。
-- 鉴权（`api/auth.py`）：`/api` 的 GET 默认公开，写操作都需要 key；`/api/binance/account`、`/api/binance/test-connection`、`/api/decision/pipeline`、`/api/notifications`、`/api/copilot`、`/api/jobs`、`/api/attribution` 即使是 GET 也需要 key。`POST /api/binance/order` 永远 403，真实下单只走 `POST /trade`（Frozen Zone + HITL）。唯一的限时例外：`application/experimental_live.py`（实验交易器，所有者签字的范围文件有效期内；代码使用 `docs/governance/2026-11-05-experimental-live-unattended-scope.json`，它取代了 2026-11-04 的 `.json` / `.md`），不得扩展到其他文件或用途。OMS 页的平仓按钮经它执行（`POST /api/experimental/{env}/positions/{symbol}/close` 与 `/flatten`，只减仓、只平交易器自己的持仓、需重新输入确认，见 `docs/governance/2026-11-10-oms-close-positions-decision.md`）；浏览器仍不能开仓或加仓。
+- 鉴权（`api/auth.py`）：`/api` 的 GET 默认公开，写操作都需要 key；`/api/binance/account`、`/api/binance/test-connection`、`/api/decision/pipeline`、`/api/notifications`、`/api/copilot`、`/api/attribution`、`/api/experimental`、`/api/audit` 即使是 GET 也需要 key。`POST /api/binance/order` 永远 403，真实下单只走 `POST /trade`（Frozen Zone + HITL）。唯一的限时例外：`application/experimental_live.py`（实验交易器，所有者签字的范围文件有效期内；代码使用 `docs/governance/2026-11-05-experimental-live-unattended-scope.json`，它取代了 2026-11-04 的 `.json` / `.md`），不得扩展到其他文件或用途。OMS 页的平仓按钮经它执行（`POST /api/experimental/{env}/positions/{symbol}/close` 与 `/flatten`，只减仓、只平交易器自己的持仓、需重新输入确认，见 `docs/governance/2026-11-10-oms-close-positions-decision.md`）；浏览器仍不能开仓或加仓。
 - bridge 的响应契约以本仓库 `frontend/` 读取的字段为准（字段名沿用最初 master 前端的命名；`origin/master` 已是 `integrated` 的旧祖先，不再有独立调用方）；种子数据或启发式算出的值，这里一律返回 null 并带 `source`，前端显示 "--"。新增或修改 bridge 字段时同步更新前端读取处和 golden。
 - 前端通过 `frontend/src/utils/api.ts` 的 `apiFetch()` 调用后端，key 取自 `frontend/.env.local` 的 `VITE_SIGFORGE_API_KEY`（Vite 会把它编进包里，只适合本机单用户）。生产构建以 `/ui/react/` 为 base，由后端托管；旧的原生 JS UI 在 `src/sigforge/ui/static`，挂在 `/ui`。
 - 决策管线分析依赖已训练的模型（先跑 `sf forecast-train`）；没有模型时按 fail-closed 返回错误，不会编造结果。

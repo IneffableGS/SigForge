@@ -12,7 +12,6 @@ interface CognitionPipelineModalProps {
   onClose: () => void;
   onNavigateToCouncil?: () => void;
   onNavigateToExecution?: () => void;
-  onNavigateToScanner?: () => void;
 }
 
 export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
@@ -20,7 +19,6 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
   onClose,
   onNavigateToCouncil,
   onNavigateToExecution,
-  onNavigateToScanner,
 }) => {
   const {
     selectedSymbol,
@@ -353,19 +351,6 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {stageFailed && <span className="text-[12px] text-warn">{t('pipeline.footer.stageFailed')}</span>}
-            {onNavigateToScanner && (
-              <button
-                onClick={() => {
-                  onClose();
-                  onNavigateToScanner();
-                }}
-                type="button"
-                className="sf-btn sf-btn-secondary"
-              >
-                {t('pipeline.footer.ranking')}
-              </button>
-            )}
-
             <button
               onClick={handleGoCouncil}
               type="button"

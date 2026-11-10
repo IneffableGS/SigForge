@@ -34,7 +34,6 @@ import {
   Cpu,
   Layers,
   Flame,
-  TrendingUp,
   Bell,
   Workflow,
 } from 'lucide-react';
@@ -42,10 +41,9 @@ import {
 interface HeaderProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  onNavigateToScanner?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavigateToScanner }) => {
+export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
   const {
     selectedSymbol,
     environment,
@@ -56,8 +54,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
     triggerEmergencyFlatten,
     runAnalysis,
     isAnalyzing,
-    runUniverseScan,
-    isScanningUniverse,
     setShowPipelineModal,
     positions,
     backendConnected,
@@ -239,7 +235,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 const isTabActive =
                   activeTab === tab.id ||
                   (tab.id === 'trading' && (activeTab === 'overview' || activeTab === 'council' || activeTab === 'execution')) ||
-                  (tab.id === 'research' && (activeTab === 'scorecard' || activeTab === 'radar')) ||
+                  (tab.id === 'research' && activeTab === 'scorecard') ||
                   (tab.id === 'governance' && (activeTab === 'simulation' || activeTab === 'audit'));
                 return (
                   <button
@@ -273,28 +269,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               >
                 {isAnalyzing ? <RotateCcw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />}
                 <span className="hidden min-[1440px]:inline">{isAnalyzing ? t('header.analyzing') : t('header.run')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (onNavigateToScanner) {
-                    onNavigateToScanner();
-                  } else {
-                    setActiveTab('trading');
-                  }
-                  runUniverseScan();
-                }}
-                disabled={isScanningUniverse}
-                className="sf-btn sf-btn-secondary sf-btn-sm"
-                title={t('header.scanTitle')}
-                aria-label={t('header.scan')}
-              >
-                {isScanningUniverse ? (
-                  <RotateCcw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <TrendingUp className="w-3.5 h-3.5 text-tide" aria-hidden="true" />
-                )}
-                <span className="hidden min-[1440px]:inline">{isScanningUniverse ? t('header.scanning') : t('header.scan')}</span>
               </button>
               <button
                 type="button"

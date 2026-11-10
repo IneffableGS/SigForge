@@ -84,8 +84,9 @@ describe('outcomeTone', () => {
 });
 
 describe('route', () => {
-  it('has an experimental trading sub-workbench', () => {
-    expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'trading', sub: 'experimental' });
+  it('lives on the models workbench as the run detail (moved from trading 2026-11-10)', () => {
+    expect(parseRoute('#/models/runs')).toEqual({ tab: 'models', sub: 'runs' });
+    expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'models', sub: 'runs' });
   });
 });
 

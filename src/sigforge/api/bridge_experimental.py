@@ -187,6 +187,93 @@ async def experimental_fills(request: Request, env: str, limit: int = Query(200,
                  markout_reference=(markouts or {}).get("reference"))
 
 
+_ATTRIBUTION_COLUMNS = ("symbol", "order_id", "client_order_id", "side", "qty", "price", "commission",
+                        "commission_asset", "realized_pnl", "trade_ms")
+
+
+def _num(value: Any) -> float:
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return out if out == out else 0.0  # NaN -> 0
+
+
+def _attribution(sd: Path, ae: Path, prefix: str) -> dict[str, Any]:
+    """The account's real fills, attributed to the book that placed them (CHG-2026-11-063).
+
+    ``weekly_book``: the trader's weekly rebalances and their exits (S1 and S2 trade one net order per contract, so a
+    fill cannot be split between them; their split is the trader's virtual attribution); ``event``: contracts the event
+    strategy's orders touched (client order ids ``<prefix>-s4``); ``other``: fills of orders the trader did not place.
+    A fill without a client order id (REST backfill) is tied to the ledger by its exchange order id. Realized PnL is
+    Binance's per fill (closing fills); fees count in USDT only; funding and open positions are not included."""
+    db = ae / "account_events.db"
+    if not db.exists():
+        return {"totals": None, "by_book": [], "by_symbol": [], "since_ms": None, "until_ms": None}
+    ledger = [r for r in _jsonl(sd / "ledger.jsonl") if r.get("ack")]
+    by_order = {str((r.get("ack") or {}).get("orderId")): str(r.get("client_order_id") or "") for r in ledger}
+    event_symbols = {str((r.get("order") or {}).get("symbol")) for r in ledger
+                     if str(r.get("client_order_id") or "").startswith(f"{prefix}-s4")}
+    with closing(sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)) as conn:
+        fills = [dict(zip(_ATTRIBUTION_COLUMNS, row))
+                 for row in conn.execute(f"SELECT {', '.join(_ATTRIBUTION_COLUMNS)} FROM fills ORDER BY trade_ms")]
+    symbols: dict[str, dict[str, Any]] = {}
+    other_fee_fills = 0
+    for f in fills:
+        cid = str(f["client_order_id"] or "") or by_order.get(str(f["order_id"]), "")
+        sym = str(f["symbol"])
+        book = ("event" if sym in event_symbols else "weekly_book") if cid.startswith(f"{prefix}-") else "other"
+        row = symbols.setdefault(sym, {"symbol": sym, "book": book, "fills": 0, "buy_qty": 0.0, "sell_qty": 0.0,
+                                       "notional_usdt": 0.0, "realized_pnl_usdt": 0.0, "fees_usdt": 0.0,
+                                       "last_ms": None})
+        if book != "other":
+            row["book"] = book  # a contract the trader traded belongs to its book
+        qty, price = _num(f["qty"]), _num(f["price"])
+        row["fills"] += 1
+        row["buy_qty" if str(f["side"]).upper() == "BUY" else "sell_qty"] += qty
+        row["notional_usdt"] += qty * price
+        row["realized_pnl_usdt"] += _num(f["realized_pnl"])
+        if str(f["commission_asset"] or "").upper() == "USDT":
+            row["fees_usdt"] += _num(f["commission"])
+        else:
+            other_fee_fills += 1
+        row["last_ms"] = f["trade_ms"]
+    rows = []
+    for row in symbols.values():
+        for key in ("buy_qty", "sell_qty", "notional_usdt", "realized_pnl_usdt", "fees_usdt"):
+            row[key] = round(row[key], 6)
+        row["net_usdt"] = round(row["realized_pnl_usdt"] - row["fees_usdt"], 6)
+        rows.append(row)
+    rows.sort(key=lambda r: (-abs(r["net_usdt"]), r["symbol"]))
+
+    def _sum(items: list[dict[str, Any]], key: str) -> float:
+        return round(sum(r[key] for r in items), 6)
+
+    books = []
+    for book in ("weekly_book", "event", "other"):
+        mine = [r for r in rows if r["book"] == book]
+        if mine:
+            books.append({"book": book, "symbols": sorted(r["symbol"] for r in mine),
+                          "fills": sum(r["fills"] for r in mine), "notional_usdt": _sum(mine, "notional_usdt"),
+                          "realized_pnl_usdt": _sum(mine, "realized_pnl_usdt"), "fees_usdt": _sum(mine, "fees_usdt"),
+                          "net_usdt": _sum(mine, "net_usdt")})
+    totals = None if not fills else {
+        "fills": len(fills), "notional_usdt": _sum(rows, "notional_usdt"),
+        "realized_pnl_usdt": _sum(rows, "realized_pnl_usdt"), "fees_usdt": _sum(rows, "fees_usdt"),
+        "net_usdt": _sum(rows, "net_usdt"), "other_fee_fills": other_fee_fills}
+    return {"totals": totals, "by_book": books, "by_symbol": rows,
+            "since_ms": fills[0]["trade_ms"] if fills else None, "until_ms": fills[-1]["trade_ms"] if fills else None}
+
+
+@router.get("/experimental/{env}/attribution")
+async def experimental_attribution(request: Request, env: str) -> dict[str, Any]:
+    data = _data_dir(request)
+    prefix = str((_json(_ROOT / SCOPE_PATH) or {}).get("client_order_prefix") or "sfx")
+    view = _attribution(data / "experimental_live" / _env(env), data / "account_events" / env, prefix)
+    return _base(env=env, **view,
+                 notes="realized PnL per Binance fill; fees in USDT only; funding and open positions not included")
+
+
 ROUTE_RUNS = 288  # the last 24 hours of 5-minute monitor runs
 
 

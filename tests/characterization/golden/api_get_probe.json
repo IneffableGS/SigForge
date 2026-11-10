@@ -139,13 +139,6 @@
   "status": 501,
   "status_without_key": 501
  },
- "/api/jobs": {
-  "shape": {
-   "jobs": "list"
-  },
-  "status": 200,
-  "status_without_key": 401
- },
  "/api/lifecycle/decay": {
   "shape": {
    "decay_trackers": "list",
@@ -215,21 +208,6 @@
   "shape": {
    "metrics": "dict",
    "source": "str"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
- "/api/regime/board": {
-  "shape": {
-   "authority": "str",
-   "available": "bool",
-   "engine": "str",
-   "generated_at": "str",
-   "reason": "str",
-   "rows": "list",
-   "source": "str",
-   "thresholds": "dict",
-   "timeframe": "str"
   },
   "status": 200,
   "status_without_key": 200

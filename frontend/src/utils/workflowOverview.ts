@@ -8,7 +8,7 @@ export const OVERVIEW_LINKS = {
   data: '#/data-layers',
   research: '#/research/pipeline',
   portfolio: '#/models/strategies',
-  execution: '#/trading/experimental',
+  execution: '#/models/runs',
 } as const;
 
 /** The daily data loop, clockwise from the top; each node names the script that does the step. */

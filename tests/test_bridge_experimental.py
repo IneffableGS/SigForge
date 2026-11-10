@@ -224,3 +224,50 @@ def test_the_overview_carries_the_unattended_envelope_and_the_stop_markers(tmp_p
     assert demo["stop_unattended_file"] is True and demo["stop_s4_file"] is False
     assert demo["monitor_health"]["consecutive_failures"] == 1
     assert mainnet["stop_unattended_file"] is False and mainnet["monitor_health"] is None
+
+
+def _fills_db(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE fills (symbol TEXT, trade_id TEXT, order_id TEXT, client_order_id TEXT, side TEXT, "
+                     "position_side TEXT, qty TEXT, price TEXT, commission TEXT, commission_asset TEXT, maker INTEGER, "
+                     "realized_pnl TEXT, trade_ms INTEGER, source TEXT, received_at TEXT, "
+                     "PRIMARY KEY (symbol, trade_id))")
+        conn.executemany("INSERT INTO fills VALUES (?, ?, ?, ?, ?, 'BOTH', ?, ?, ?, ?, 0, ?, ?, 'stream', 'x')", rows)
+
+
+def test_attribution_splits_the_real_fills_by_book_and_contract(tmp_path):
+    # Owner 2026-11-10: "「交易归因」这一页为什么都没有数据？" -- it read the production chain's ledger, which has no
+    # fills; the trader's real fills are attributed here (CHG-2026-11-063).
+    client, data_dir = _client(tmp_path)
+    sd = data_dir / "experimental_live" / "mainnet"
+    _lines(sd / "ledger.jsonl", [
+        {"at": "2026-11-09T02:11:00+00:00", "client_order_id": "sfx-202611090211-0",
+         "order": {"symbol": "SOLUSDT", "side": "BUY", "quantity": "0.2"}, "ack": {"status": "FILLED", "orderId": 11}},
+        {"at": "2026-11-09T02:11:01+00:00", "client_order_id": "sfx-s4202611090915-0",
+         "order": {"symbol": "NEWUSDT", "side": "SELL", "quantity": "10"}, "ack": {"status": "FILLED", "orderId": 12}},
+        {"at": "2026-11-09T02:11:02+00:00", "client_order_id": "sfx-202611090211-1",
+         "order": {"symbol": "UNIUSDT", "side": "SELL", "quantity": "1"}, "ack": {"status": "FILLED", "orderId": 13}}])
+    _fills_db(data_dir / "account_events" / "mainnet" / "account_events.db", [
+        # symbol, trade_id, order_id, client_order_id, side, qty, price, commission, asset, realized_pnl, trade_ms
+        ("SOLUSDT", "1", "11", "sfx-202611090211-0", "BUY", "0.2", "100", "0.01", "USDT", "0", 1_794_000_000_000),
+        ("SOLUSDT", "2", "21", "sfx-x202611100101-0", "SELL", "0.2", "110", "0.011", "USDT", "2.0", 1_794_100_000_000),
+        ("NEWUSDT", "3", "12", "sfx-s4202611090915-0", "SELL", "10", "1", "0.004", "USDT", "0", 1_794_000_100_000),
+        ("UNIUSDT", "4", "13", "", "SELL", "1", "7", "0.003", "USDT", "-0.5", 1_794_000_200_000),  # REST backfill
+        ("BTCUSDT", "5", "99", "web_abc", "BUY", "0.001", "70000", "0.00001", "BNB", "0", 1_794_000_300_000),
+    ])
+    body = client.get("/api/experimental/mainnet/attribution").json()
+    assert body["trading_authority"] is False and body["env"] == "mainnet"
+    totals = body["totals"]
+    assert totals["fills"] == 5 and totals["realized_pnl_usdt"] == 1.5
+    assert totals["fees_usdt"] == 0.028 and totals["other_fee_fills"] == 1 and totals["net_usdt"] == 1.472
+    books = {b["book"]: b for b in body["by_book"]}
+    assert books["weekly_book"]["fills"] == 3 and books["weekly_book"]["realized_pnl_usdt"] == 1.5
+    assert books["event"]["symbols"] == ["NEWUSDT"] and books["other"]["symbols"] == ["BTCUSDT"]
+    rows = {r["symbol"]: r for r in body["by_symbol"]}
+    assert rows["UNIUSDT"]["book"] == "weekly_book"  # no client id: tied to the ledger by the exchange order id
+    assert rows["SOLUSDT"]["net_usdt"] == round(2.0 - 0.021, 6) and rows["SOLUSDT"]["notional_usdt"] == 42.0
+    assert body["by_symbol"][0]["symbol"] == "SOLUSDT"  # largest absolute net first
+    assert body["since_ms"] == 1_794_000_000_000 and body["until_ms"] == 1_794_100_000_000
+    empty = client.get("/api/experimental/demo/attribution").json()  # no journal: missing, never invented
+    assert empty["totals"] is None and empty["by_symbol"] == [] and empty["by_book"] == []

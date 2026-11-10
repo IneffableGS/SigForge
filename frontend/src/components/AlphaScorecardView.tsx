@@ -8,7 +8,6 @@ import { useCostModel } from '../hooks/useCostModel';
 import { Plus } from 'lucide-react';
 
 import { AlphaDraftDialog } from './AlphaDraftDialog';
-import { StrategyLifecycleView } from './StrategyLifecycleView';
 import { CliCommand } from './ui/CliCommand';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
@@ -34,7 +33,6 @@ export const AlphaScorecardView: React.FC = () => {
   const { t } = useI18n();
   const standard = useCostModel()?.certification_standard ?? null;
   const num = (v: unknown): string | null => (isNum(v) ? String(v) : null);
-  const [subTab, setSubTab] = useState<'lifecycle' | 'matrix'>('lifecycle');
   const [selectedId, setSelectedId] = useState<string | null>(hypotheses[0]?.id ?? null);
   // The ledger answers after mount: select the first hypothesis once it arrives, drop a selection that left.
   useEffect(() => {
@@ -43,8 +41,6 @@ export const AlphaScorecardView: React.FC = () => {
   const selected = hypotheses.find(h => h.id === selectedId) ?? null;
   const [filterStage, setFilterStage] = useState<string>('all');
   const [showDraft, setShowDraft] = useState<boolean>(false);
-  // Bumped after a draft is filed so the lifecycle tab re-reads the draft queue.
-  const [draftsVersion, setDraftsVersion] = useState(0);
 
   const filtered = filterStage === 'all' ? hypotheses : hypotheses.filter(h => h.status === filterStage);
   const stageOf = (h: AlphaHypothesis) => stages.find(s => s.key === h.status) || stages[0];
@@ -89,20 +85,8 @@ export const AlphaScorecardView: React.FC = () => {
         </Readout>
       </ScreenHead>
 
-      {/* Subtab navigation: strategy lifecycle vs hypothesis scorecard */}
-      <div className="sf-seg">
-        <button onClick={() => setSubTab('lifecycle')} aria-pressed={subTab === 'lifecycle'}>
-          {t('scorecard.tabLifecycle')}
-        </button>
-        <button onClick={() => setSubTab('matrix')} aria-pressed={subTab === 'matrix'}>
-          {t('scorecard.tabMatrix')}
-        </button>
-      </div>
-
-      {subTab === 'lifecycle' ? (
-        <StrategyLifecycleView embedded reloadToken={draftsVersion} />
-      ) : (
-        /* Main split: the registry and the inspector of the selected hypothesis */
+      {/* The registry and the inspector of the selected hypothesis (the lifecycle and draft queue are on
+          the research lab's hypothesis lifecycle page, not repeated here) */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
           <Panel
             title={t('scorecard.registry', { n: filtered.length })}
@@ -161,14 +145,12 @@ export const AlphaScorecardView: React.FC = () => {
 
           {selected && <HypothesisInspector h={selected} dirLabel={dirLabel} regimeLabel={regimeLabel} />}
         </div>
-      )}
 
       {showDraft && (
         <AlphaDraftDialog
           hypotheses={hypotheses}
           onClose={() => setShowDraft(false)}
           onSaved={() => {
-            setDraftsVersion(n => n + 1);
             void refreshHypotheses();
           }}
         />

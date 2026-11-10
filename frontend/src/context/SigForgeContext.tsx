@@ -22,13 +22,11 @@ import {
   ResearchIntent,
   BinanceAccountInfo,
   EquityOrigin,
-  UniverseScanReport,
 } from '../types';
 import { DEFAULT_DRAFT_LEVERAGE } from '../utils/leverageBrackets';
 import type { TickerFeedStatus } from '../utils/tickerFeed';
 import type { CloseResult, DraftOptions, PaperStream } from '../hooks/useExecutionDesk';
 import { apiFetch } from '../utils/api';
-import { submitJob, pollJob } from '../utils/jobs';
 import type { IssueProductionAuthorizationBody, RevokeProductionAuthorizationBody } from '../generated/bodies';
 import type { KillSwitchStatus } from '../utils/safety';
 import { formatBps, isNum } from '../utils/math';
@@ -125,19 +123,12 @@ interface SigForgeContextType {
   poolStats: any;
   latestAnalysis: any;
   setLatestAnalysis: (analysis: any) => void;
-  universeScanResults: any[] | null;
-  isScanningUniverse: boolean;
-  universeScanTimestamp: string | null;
-  universeScanProgress: { done: number; total: number } | null;
-  /** The last scan's outcome (requested / analysed / per-symbol failures), null before the first scan. */
-  universeScanReport: UniverseScanReport | null;
 
   // Actions
   setSelectedSymbol: (symbol: MarketSymbol) => void;
   setSelectedTimeframe: (tf: TimeFrame) => void;
   setEnvironment: (env: ExecutionEnvironment) => void;
   runAnalysis: (symbol?: MarketSymbol, openModal?: boolean) => Promise<void>;
-  runUniverseScan: (timeframe?: string) => Promise<any[]>;
   applyRecommendedLeverage: (lev?: number) => void;
   generateTradeIntent: (direction: 'BUY' | 'SELL', options?: DraftOptions) => TradeIntent | null;
   /** Why the last draft attempt was refused (no live mark, unknown equity, ...); null after a draft. */
@@ -184,13 +175,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const [selectedLeverage, setSelectedLeverage] = useState<number>(DEFAULT_DRAFT_LEVERAGE);
   const [latestAnalysis, setLatestAnalysis] = useState<any>(null);
-  const [universeScanResults, setUniverseScanResults] = useState<any[] | null>(null);
-  const [isScanningUniverse, setIsScanningUniverse] = useState<boolean>(false);
-  const [universeScanTimestamp, setUniverseScanTimestamp] = useState<string | null>(null);
-  const [universeScanProgress, setUniverseScanProgress] = useState<{ done: number; total: number } | null>(null);
-  // What the last scan actually did (per-symbol failures included); the view shows it instead of an empty table.
-  const [universeScanReport, setUniverseScanReport] = useState<UniverseScanReport | null>(null);
-  const scanInFlightRef = useRef(false);
 
   const addAuditLog = useCallback((entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => {
     const newEntry: AuditLogEntry = {
@@ -383,82 +367,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [selectedSymbol, userAccountEquity, addAuditLog]);
 
-  // Run the analysis pipeline across all Binance universe symbols
-  const runUniverseScan = useCallback(async (timeframe: string = '1h') => {
-    // One scan at a time from this page. The backend is single-flight too (a second job fails with
-    // SCAN_IN_PROGRESS), and React StrictMode runs the scanner's mount effect twice in development:
-    // without this guard the second call's failure overwrote the report and re-enabled the button
-    // while the first scan was still running.
-    if (scanInFlightRef.current) return [];
-    scanInFlightRef.current = true;
-    setIsScanningUniverse(true);
-    addAuditLog({
-      level: 'INFO',
-      plane: 'Cognition',
-      message: translate('runtime.audit.scanStart'),
-    });
-
-    try {
-      setUniverseScanProgress(null);
-      const submitted = await submitJob('universe-scan', {
-        timeframe,
-        ...(userAccountEquity !== null ? { targetAccountBalance: userAccountEquity } : {}),
-      });
-      if (!submitted.ok) throw new Error(`Universe scan submit failed (${submitted.status}): ${submitted.detail}`);
-      const polled = await pollJob(submitted.job.job_id, {
-        onEvents: events => {
-          const last = events[events.length - 1]?.data;
-          if (last && isNum(last.done) && isNum(last.total)) {
-            setUniverseScanProgress({ done: last.done, total: last.total });
-          }
-        },
-      });
-      if (polled.status !== 'completed' || !polled.job) {
-        throw new Error(`Universe scan ${polled.status}: ${polled.error ?? 'unknown error'}`);
-      }
-      const data = (polled.job.result ?? {}) as any;
-      if (!data.success) throw new Error(data.error || 'Failed to scan universe');
-
-      // Results are strictly sorted descending by grossEdgeBps
-      const sorted = data.results || [];
-      setUniverseScanReport({
-        requested: isNum(data.requestedSymbols) ? data.requestedSymbols : null,
-        scanned: isNum(data.totalScanned) ? data.totalScanned : sorted.length,
-        errors: Array.isArray(data.errors)
-          ? data.errors.filter((e: any) => e && typeof e.error === 'string').map((e: any) => ({ symbol: String(e.symbol ?? '--'), error: e.error }))
-          : [],
-        timedOut: data.timedOut === true,
-        timeframe: typeof data.timeframe === 'string' ? data.timeframe : timeframe,
-        failure: null,
-      });
-      setUniverseScanResults(sorted);
-      setUniverseScanTimestamp(data.timestampUtc || new Date().toISOString());
-
-      addAuditLog({
-        level: 'INFO',
-        plane: 'Cognition',
-        message: translate('runtime.audit.scanDone', {
-          n: sorted.length,
-          symbol: sorted[0]?.symbol ?? '--',
-          edge: formatBps(sorted[0]?.grossEdgeBps),
-        }),
-      });
-
-      return sorted;
-    } catch (err: any) {
-      setUniverseScanReport({ requested: null, scanned: null, errors: [], timedOut: false, timeframe, failure: String(err?.message ?? err) });
-      addAuditLog({
-        level: 'WARN',
-        plane: 'Cognition',
-        message: translate('runtime.audit.scanError', { error: err.message }),
-      });
-      return [];
-    } finally {
-      scanInFlightRef.current = false;
-      setIsScanningUniverse(false);
-      setUniverseScanProgress(null);
-    }
-  }, [userAccountEquity, addAuditLog]);
 
   // Apply the leverage the backend recommended (decision council); nothing when it gave none.
   const applyRecommendedLeverage = useCallback((lev?: number) => {
@@ -568,16 +476,10 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setSelectedLeverage,
         latestAnalysis,
         setLatestAnalysis,
-        universeScanResults,
-        isScanningUniverse,
-        universeScanTimestamp,
-        universeScanProgress,
-        universeScanReport,
         setSelectedSymbol,
         setSelectedTimeframe,
         setEnvironment,
         runAnalysis,
-        runUniverseScan,
         applyRecommendedLeverage,
         addAuditLog,
         issueProductionAuthorization,

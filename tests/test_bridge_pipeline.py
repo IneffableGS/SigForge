@@ -1,7 +1,7 @@
 """/api/decision/pipeline/* bridge: master contract on the real AnalyzeService.
 
-Offline: static market data only; analyze-all stubs AnalyzeService.analyze and
-the universe listing.
+Offline: static market data only. The universe scan (analyze-all) was removed 2026-11-10
+(CHG-2026-11-063); the single-symbol analysis stays.
 """
 
 from __future__ import annotations
@@ -22,8 +22,6 @@ from sigforge.application.production_simulation.evidence import snapshot_product
 from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
 from sigforge.contracts.provenance import DecisionProvenance
 from sigforge.core.events.catalog import EventType
-from sigforge.layer0_universe.schema import UniverseListResult
-from sigforge.layer0_universe.service import UniverseService
 from sigforge.layer1_data.models import MarketSnapshot, OHLCVBar
 from sigforge.layer2_forecast.schema import Forecast
 from sigforge.layer4_decision.schema import AnalystReport, RiskAssessment, TradeDecision
@@ -316,7 +314,7 @@ def test_analyze_requires_key_for_get_and_post(stub_client, monkeypatch):
     keyless = TestClient(stub_client.app)
     assert keyless.post("/api/decision/pipeline/analyze", json=payload).status_code == 401
     assert keyless.get("/api/decision/pipeline/analyze", params=payload).status_code == 401
-    assert keyless.get("/api/decision/pipeline/analyze-all").status_code == 401
+    assert keyless.get("/api/decision/pipeline/analyze-all").status_code in (401, 404)  # removed route
     resp = stub_client.post("/api/decision/pipeline/analyze", json=payload)
     assert resp.status_code == 200
     assert resp.json()["success"] is True
@@ -343,70 +341,10 @@ def test_analyze_failure_is_reported_not_fabricated(stub_client, monkeypatch):
     }
 
 
-def _stub_universe(monkeypatch, symbols):
-    calls = []
-
-    def fake_list(self, *, search="", limit=50, offset=0, mode=None):
-        calls.append(limit)
-        return UniverseListResult(symbols=symbols[:limit], total=len(symbols), limit=limit)
-
-    monkeypatch.setattr(UniverseService, "list_symbols", fake_list)
-    return calls
-
-
-def test_analyze_all_limit_errors_and_sorting(stub_client, monkeypatch):
-    calls = _stub_universe(
-        monkeypatch, ["BTC/USDT:USDT", "ETH/USDT", "SOL/USDT", "XRP/USDT", "DOGE/USDT"]
-    )
-    seen: list[str] = []
-
-    async def fake_analyze(self, symbol, **kwargs):
-        seen.append(symbol)
-        assert kwargs["publish_trade_intent"] is False
-        if symbol == "ETH/USDT":
-            raise RuntimeError("no klines")
-        return _stub_result(symbol, action="open_long", edge_bps=40.0 if symbol == "SOL/USDT" else None)
-
-    monkeypatch.setattr(AnalyzeService, "analyze", fake_analyze)
-    resp = stub_client.get("/api/decision/pipeline/analyze-all?timeframe=1h&limit=3")
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-    assert body["success"] is True
-    assert calls == [3]
-    assert sorted(seen) == ["BTC/USDT", "ETH/USDT", "SOL/USDT"]
-    assert body["requestedSymbols"] == 3
-    assert body["totalScanned"] == 2
-    assert [r["symbol"] for r in body["results"]] == ["SOLUSDT", "BTCUSDT"]
-    assert body["results"][0]["grossEdgeBps"] == 40.0
-    assert body["results"][1]["grossEdgeBps"] is None
-    assert body["errors"] == [{"symbol": "ETHUSDT", "error": "RuntimeError: no klines"}]
-    assert body["timedOut"] is False
-    assert "timestampUtc" in body
-
-
-def test_analyze_all_clamps_limit_and_enforces_time_budget(stub_client, monkeypatch):
-    calls = _stub_universe(monkeypatch, ["BTC/USDT", "ETH/USDT"])
-
-    async def slow_analyze(self, symbol, **kwargs):
-        if symbol == "ETH/USDT":
-            await asyncio.sleep(5)
-        return _stub_result(symbol, action="hold")
-
-    monkeypatch.setattr(AnalyzeService, "analyze", slow_analyze)
-    body = stub_client.get(
-        "/api/decision/pipeline/analyze-all?limit=500&timeBudgetSec=0.5"
-    ).json()
-    assert calls == [bridge_pipeline.SCAN_MAX_LIMIT]
-    assert body["limit"] == bridge_pipeline.SCAN_MAX_LIMIT
-    assert body["timedOut"] is True
-    assert [r["symbol"] for r in body["results"]] == ["BTCUSDT"]
-    assert body["errors"][0]["symbol"] == "ETHUSDT"
-    assert body["errors"][0]["error"].startswith("TIME_BUDGET_EXCEEDED")
-    assert bridge_pipeline._SCAN_STATE["running"] is False
-
-
-def test_analyze_all_rejects_bad_limit(stub_client):
-    assert stub_client.get("/api/decision/pipeline/analyze-all?limit=0").status_code == 422
+def test_the_universe_scan_is_gone(stub_client):
+    # Owner 2026-11-10: the universe Gross Edge scan ranked unqualified forecasts of a frozen pipeline; removed.
+    assert stub_client.get("/api/decision/pipeline/analyze-all").status_code == 404
+    assert not hasattr(bridge_pipeline, "run_universe_scan")
 
 
 # ------------------------------------------------------------------- indicators

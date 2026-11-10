@@ -11,7 +11,7 @@ export default defineMessages(
       production: '生产实盘',
       killed: '已证伪',
     },
-    title: 'Alpha 生命周期与治理门禁',
+    title: '假设登记簿',
     subtitle: '假设先在生命周期台账预注册，再由人工运行 sf alpha validate 在样本外测 IC、按门禁判定。界面只读台账、提交草稿，不批准、不晋级。',
     register: '登记新假设草稿',
     inv: {
@@ -156,7 +156,7 @@ export default defineMessages(
       production: 'Production Live',
       killed: 'Killed',
     },
-    title: 'Alpha Lifecycle & Governance Gates',
+    title: 'Hypothesis Registry',
     subtitle: 'Hypotheses are pre-registered in the lifecycle ledger; a human then runs sf alpha validate to measure out-of-sample IC against the gate. The page reads the ledger and files drafts; it never approves or promotes.',
     register: 'Register a hypothesis draft',
     inv: {

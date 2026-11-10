@@ -1,157 +1,196 @@
-import React, { useEffect, useState } from 'react';
-import {
-  fetchAttribution,
-  formatCell,
-  type AttributionDimension,
-  type AttributionKind,
-  type AttributionResponse,
-  type AttributionRow,
-  type CellKind,
-} from '../utils/attribution';
+import React, { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
+
+import { apiFetch } from '../utils/api';
+import { fetchAttribution } from '../utils/attribution';
+import { parseFillAttribution, type FillAttribution } from '../utils/fillAttribution';
+import { formatUsdt } from '../utils/math';
 import { useI18n, type MessageKey } from '../i18n';
-import { Panel } from './ui/Panel';
+import { Panel, ScreenHead } from './ui/Panel';
+import { Readout, ReadoutItem, type ReadoutTone } from './ui/Readout';
 
-const KINDS: AttributionKind[] = ['live_alpha', 'paper_alpha'];
+// 交易归因（#/models/attribution）：实验交易器的真实成交，按交易簿与合约归因（GET /api/experimental/{env}/attribution，
+// CHG-2026-11-063）。原页面读生产链路的评估账本（live_alpha / paper_alpha），生产链路从未成交，所以一直为空。
 
-const TABLES: { dim: AttributionDimension; title: MessageKey; keyLabel: MessageKey }[] = [
-  { dim: 'by-symbol', title: 'attribution.table.bySymbol', keyLabel: 'attribution.key.symbol' },
-  { dim: 'by-regime', title: 'attribution.table.byRegime', keyLabel: 'attribution.key.regime' },
-  { dim: 'by-alpha', title: 'attribution.table.byAlpha', keyLabel: 'attribution.key.alpha' },
-];
-
-const COLS: { field: string; label: MessageKey; kind: CellKind }[] = [
-  { field: 'trades', label: 'attribution.col.trades', kind: 'int' },
-  { field: 'wins', label: 'attribution.col.wins', kind: 'int' },
-  { field: 'win_rate', label: 'attribution.col.winRate', kind: 'pct' },
-  { field: 'total_pnl_pct', label: 'attribution.col.totalPnlPct', kind: 'pct' },
-  { field: 'avg_pnl_pct', label: 'attribution.col.avgPnlPct', kind: 'pct' },
-  { field: 'total_pnl_usdt', label: 'attribution.col.totalPnlUsdt', kind: 'usdt' },
-];
-
-const rowKey = (r: AttributionRow): string => ('key' in r ? r.key : r.alpha_ref);
-
-const cell = (r: AttributionRow, field: string, kind: CellKind): string => {
-  const v = (r as unknown as Record<string, unknown>)[field];
-  return formatCell(typeof v === 'number' ? v : null, kind);
-};
-
-type State = { loading: boolean; data?: AttributionResponse; error?: string };
-
-const AttributionTable: React.FC<{
-  title: MessageKey;
-  keyLabel: MessageKey;
-  state: State;
-  dim: AttributionDimension;
-}> = ({ title, keyLabel, state, dim }) => {
-  const { t } = useI18n();
-  const { data } = state;
-  // by-alpha has no usdt field: drop the column rather than show a fake value.
-  const cols = dim === 'by-alpha' ? COLS.filter(c => c.field !== 'total_pnl_usdt') : COLS;
-  return (
-    <section className="py-4 first:pt-0 last:pb-0 space-y-2">
-      <h4 className="sf-subhead">{t(title)}</h4>
-      {state.loading && <p className="text-xs text-ink-4">{t('attribution.loading')}</p>}
-      {state.error && <p className="sf-notice" data-tone="down">{t('attribution.requestFailed', { error: state.error })}</p>}
-      {data && !data.available && <p className="sf-notice" data-tone="warn">{t('attribution.unavailable', { reason: data.reason ?? '--' })}</p>}
-      {data?.available && data.rows && (
-        <>
-          <div className="sf-table-scroll">
-            <table className="sf-table">
-              <thead>
-                <tr>
-                  <th>{t(keyLabel)}</th>
-                  {cols.map(c => (
-                    <th key={c.field} className="num">
-                      {t(c.label)}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.rows.map(r => (
-                  <tr key={rowKey(r)}>
-                    <td>{rowKey(r)}</td>
-                    {cols.map(c => (
-                      <td key={c.field} className="num">
-                        {cell(r, c.field, c.kind)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-[13px] text-ink-4">
-            {t('attribution.footer', {
-              records: formatCell(data.total_records, 'int'),
-              skipped: formatCell(data.skipped, 'int'),
-              source: data.source,
-            })}
-          </p>
-        </>
-      )}
-    </section>
-  );
-};
+const signed = (v: number | null | undefined, d = 2) =>
+  typeof v === 'number' && Number.isFinite(v) ? `${v > 0 ? '+' : ''}${formatUsdt(v, d)}` : '--';
+const tone = (v: number | null | undefined): ReadoutTone | undefined =>
+  typeof v !== 'number' || !Number.isFinite(v) ? 'muted' : v > 0 ? 'up' : v < 0 ? 'down' : undefined;
+const cellTone = (v: number) => (v > 0 ? 'text-up' : v < 0 ? 'text-down' : 'text-ink-3');
+const qty = (v: number) => (v === 0 ? '--' : v.toLocaleString('en-US', { maximumFractionDigits: 6 }));
 
 export const AttributionView: React.FC = () => {
-  const { t } = useI18n();
-  const [kind, setKind] = useState<AttributionKind>('live_alpha');
-  const [states, setStates] = useState<Record<string, State>>({});
+  const { t, formatDateTime } = useI18n();
+  const [env, setEnv] = useState<'mainnet' | 'demo'>('mainnet');
+  const [data, setData] = useState<FillAttribution | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [productionRecords, setProductionRecords] = useState<number | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await apiFetch(`/api/experimental/${env}/attribution`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setData(parseFillAttribution(await res.json()));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [env]);
 
   useEffect(() => {
-    let cancelled = false;
-    setStates({});
-    TABLES.forEach(({ dim }) => {
-      setStates(s => ({ ...s, [dim]: { loading: true } }));
-      fetchAttribution(dim, kind)
-        .then(data => {
-          if (!cancelled) setStates(s => ({ ...s, [dim]: { loading: false, data } }));
-        })
-        .catch(e => {
-          if (!cancelled)
-            setStates(s => ({
-              ...s,
-              [dim]: { loading: false, error: e instanceof Error ? e.message : String(e) },
-            }));
-        });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [kind]);
+    void load();
+  }, [load]);
+
+  // The production chain's own attribution, only to say how many records it holds (it has never traded).
+  useEffect(() => {
+    fetchAttribution('by-symbol', 'live_alpha')
+      .then(r => setProductionRecords(typeof r.total_records === 'number' ? r.total_records : null))
+      .catch(() => setProductionRecords(null));
+  }, []);
+
+  const totals = data?.totals ?? null;
+  const day = (ms: number | null | undefined) => (typeof ms === 'number' ? formatDateTime(ms, false) : '--');
 
   return (
     <div className="space-y-7">
-      <div className="sf-seg">
-        {KINDS.map(k => (
-          <button
-            key={k}
-            onClick={() => setKind(k)}
-            aria-pressed={kind === k}
-          >
-            {t(`attribution.kind.${k}`)}
-          </button>
-        ))}
-      </div>
-      <Panel>
-        <div className="sf-rows">
-          {TABLES.map(tb => (
-            <AttributionTable
-              key={tb.dim}
-              title={tb.title}
-              keyLabel={tb.keyLabel}
-              dim={tb.dim}
-              state={states[tb.dim] ?? { loading: true }}
-            />
-          ))}
-          <section className="py-4 last:pb-0 space-y-2">
-            <h4 className="sf-subhead">{t('attribution.byFactor')}</h4>
-            <p className="sf-notice" data-tone="warn">{t('attribution.factorUnwired')}</p>
-          </section>
-        </div>
+      <ScreenHead
+        title={t('attribution.title')}
+        lede={t('attribution.lede')}
+        actions={
+          <>
+            <div className="sf-seg" role="group" aria-label={t('attribution.title')}>
+              {(['mainnet', 'demo'] as const).map(e => (
+                <button key={e} type="button" aria-pressed={env === e} onClick={() => setEnv(e)}>
+                  {t(`attribution.env.${e}`)}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => void load()} disabled={loading} className="sf-btn sf-btn-secondary">
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+              <span>{loading ? t('attribution.loading') : t('attribution.refresh')}</span>
+            </button>
+          </>
+        }
+      >
+        {error && (
+          <div className="sf-notice" data-tone="down" role="alert">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span className="break-all min-w-0">{t('attribution.requestFailed', { error })}</span>
+          </div>
+        )}
+        <Readout label={t('attribution.title')}>
+          <ReadoutItem lead label={t('attribution.rail.realized')} value={signed(totals?.realized_pnl_usdt)} tone={tone(totals?.realized_pnl_usdt)} />
+          <ReadoutItem
+            label={t('attribution.rail.fees')}
+            value={totals ? formatUsdt(totals.fees_usdt, 4) : '--'}
+            note={totals && totals.other_fee_fills > 0 ? t('attribution.rail.feesOther', { n: totals.other_fee_fills }) : undefined}
+          />
+          <ReadoutItem label={t('attribution.rail.net')} value={signed(totals?.net_usdt)} tone={tone(totals?.net_usdt)} />
+          <ReadoutItem
+            label={t('attribution.rail.fills')}
+            value={totals ? totals.fills : '--'}
+            note={data?.sinceMs ? t('attribution.rail.period', { from: day(data.sinceMs), to: day(data.untilMs) }) : undefined}
+          />
+          <ReadoutItem label={t('attribution.rail.notional')} value={totals ? formatUsdt(totals.notional_usdt) : '--'} />
+        </Readout>
+      </ScreenHead>
+
+      {data && !totals && !error ? (
+        <p className="sf-empty text-left">{t('attribution.empty')}</p>
+      ) : (
+        <>
+          <Panel title={t('attribution.book.title')} meta={t('attribution.book.meta')}>
+            <div className="sf-table-scroll">
+              <table className="sf-table">
+                <thead>
+                  <tr>
+                    <th>{t('attribution.book.col.book')}</th>
+                    <th>{t('attribution.book.col.symbols')}</th>
+                    <th className="num">{t('attribution.book.col.fills')}</th>
+                    <th className="num">{t('attribution.book.col.notional')}</th>
+                    <th className="num">{t('attribution.book.col.realized')}</th>
+                    <th className="num">{t('attribution.book.col.fees')}</th>
+                    <th className="num">{t('attribution.book.col.net')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.byBook ?? []).map(b => (
+                    <tr key={b.book}>
+                      <td className="font-semibold text-ink whitespace-nowrap">{t(`attribution.book.name.${b.book}` as MessageKey)}</td>
+                      <td className="text-[13px] text-ink-3 min-w-[14rem] max-w-[32rem] whitespace-normal">{b.symbols.join(', ')}</td>
+                      <td className="num">{b.fills}</td>
+                      <td className="num">{formatUsdt(b.notional_usdt)}</td>
+                      <td className={`num ${cellTone(b.realized_pnl_usdt)}`}>{signed(b.realized_pnl_usdt, 4)}</td>
+                      <td className="num text-ink-3">{formatUsdt(b.fees_usdt, 4)}</td>
+                      <td className={`num font-semibold ${cellTone(b.net_usdt)}`}>{signed(b.net_usdt, 4)}</td>
+                    </tr>
+                  ))}
+                  {!data?.byBook.length && (
+                    <tr>
+                      <td colSpan={7} className="text-ink-4">--</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+
+          <Panel title={t('attribution.symbol.title')} meta={t('attribution.symbol.meta')}>
+            <div className="sf-table-scroll">
+              <table className="sf-table">
+                <thead>
+                  <tr>
+                    <th>{t('attribution.symbol.col.symbol')}</th>
+                    <th>{t('attribution.symbol.col.book')}</th>
+                    <th className="num">{t('attribution.symbol.col.fills')}</th>
+                    <th className="num">{t('attribution.symbol.col.buy')}</th>
+                    <th className="num">{t('attribution.symbol.col.sell')}</th>
+                    <th className="num">{t('attribution.symbol.col.notional')}</th>
+                    <th className="num">{t('attribution.symbol.col.realized')}</th>
+                    <th className="num">{t('attribution.symbol.col.fees')}</th>
+                    <th className="num">{t('attribution.symbol.col.net')}</th>
+                    <th>{t('attribution.symbol.col.last')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(data?.bySymbol ?? []).map(r => (
+                    <tr key={r.symbol}>
+                      <td className="font-semibold text-ink">{r.symbol}</td>
+                      <td className="text-[13px] text-ink-3 whitespace-nowrap">{t(`attribution.book.name.${r.book}` as MessageKey)}</td>
+                      <td className="num">{r.fills}</td>
+                      <td className="num">{qty(r.buy_qty)}</td>
+                      <td className="num">{qty(r.sell_qty)}</td>
+                      <td className="num">{formatUsdt(r.notional_usdt)}</td>
+                      <td className={`num ${cellTone(r.realized_pnl_usdt)}`}>{signed(r.realized_pnl_usdt, 4)}</td>
+                      <td className="num text-ink-3">{formatUsdt(r.fees_usdt, 4)}</td>
+                      <td className={`num font-semibold ${cellTone(r.net_usdt)}`}>{signed(r.net_usdt, 4)}</td>
+                      <td className="text-[13px] text-ink-3 whitespace-nowrap">{r.last_ms ? formatDateTime(r.last_ms) : '--'}</td>
+                    </tr>
+                  ))}
+                  {!data?.bySymbol.length && (
+                    <tr>
+                      <td colSpan={10} className="text-ink-4">--</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </>
+      )}
+
+      <Panel title={t('attribution.notes.title')}>
+        <ul className="sf-rows text-[13px] text-ink-2 leading-relaxed">
+          <li className="py-2.5 first:pt-0">{t('attribution.notes.realized')}</li>
+          <li className="py-2.5">{t('attribution.notes.sleeves')}</li>
+          <li className="py-2.5">{t('attribution.notes.source')}</li>
+          <li className="py-2.5 text-ink-3">{t('attribution.notes.production', { n: productionRecords })}</li>
+        </ul>
       </Panel>
-      <p className="text-[13px] text-ink-4">{t('attribution.readOnly')}</p>
     </div>
   );
 };

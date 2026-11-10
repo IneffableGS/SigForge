@@ -6,8 +6,6 @@ import { CandleChart } from './components/CandleChart';
 import { DecisionCouncil } from './components/DecisionCouncil';
 import { ExecutionPanel } from './components/ExecutionPanel';
 import { AlphaScorecardView } from './components/AlphaScorecardView';
-import { MarketRadar } from './components/MarketRadar';
-import { RegimeBoardPanel } from './components/RegimeBoardPanel';
 import { AuditTrail } from './components/AuditTrail';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { AttributionView } from './components/AttributionView';
@@ -17,7 +15,6 @@ import { StrategyLifecycleView } from './components/StrategyLifecycleView';
 import { LiteratureLibraryView } from './components/LiteratureLibraryView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
-import { UniverseScannerView } from './components/UniverseScannerView';
 import { MarketOverviewView } from './components/MarketOverviewView';
 import { ExperimentalTradingView } from './components/ExperimentalTradingView';
 import { WorkflowOverview } from './components/WorkflowOverview';
@@ -43,7 +40,6 @@ import {
 } from './utils/routes';
 import {
   Brain,
-  TrendingUp,
   Activity,
   Sliders,
   Award,
@@ -111,13 +107,7 @@ const MainAppContent: React.FC = () => {
     <div className="relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col">
       {/* The page grid behind every view (DESIGN.md "Background Grid") */}
       <PageGrid />
-      <Header
-        activeTab={activeTab}
-        setActiveTab={(tab: string) => setRoute(parseRoute('#/' + tab))}
-        onNavigateToScanner={() => {
-          setTradingSubTab('scanner');
-        }}
-      />
+      <Header activeTab={activeTab} setActiveTab={(tab: string) => setRoute(parseRoute('#/' + tab))} />
 
       <main className="flex-1 max-w-[1480px] w-full mx-auto px-[var(--page-gutter)] pt-8 pb-16 space-y-7">
         {/* Workflow overview: the read-only page of the main line (DESIGN.md "Workflow Overview") */}
@@ -131,10 +121,8 @@ const MainAppContent: React.FC = () => {
             <SubNav<TradingSub>
               items={[
                   { id: 'cockpit', label: t('app.trading.cockpit'), icon: BarChart3 },
-                  { id: 'scanner', label: t('app.trading.scanner'), icon: TrendingUp },
                   { id: 'council', label: t('app.trading.council'), icon: Brain },
                   { id: 'execution', label: t('app.trading.execution'), icon: Sliders },
-                  { id: 'experimental', label: t('app.trading.experimental'), icon: Activity },
               ]}
               active={tradingSubTab}
               onSelect={setTradingSubTab}
@@ -299,16 +287,11 @@ const MainAppContent: React.FC = () => {
               </div>
             )}
 
-            {tradingSubTab === 'scanner' && (
-              <UniverseScannerView onNavigateToExecution={() => setTradingSubTab('execution')} />
-            )}
-
             {tradingSubTab === 'council' && (
               <DecisionCouncil onNavigateToExecution={() => setTradingSubTab('execution')} />
             )}
 
             {tradingSubTab === 'execution' && <ExecutionPanel />}
-            {tradingSubTab === 'experimental' && <ExperimentalTradingView />}
           </div>
         )}
 
@@ -317,22 +300,22 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {activeTab === 'research' && (
           <div className="space-y-7">
-            {/* Ordered along the workflow: discover, decide candidates, validate, lifecycle, feedback, priors, market */}
+            {/* Ordered along the workflow: discover, decide candidates, register, validate, falsify, priors */}
             <SubNav<ResearchSub>
               items={[
                   { id: 'pipeline', label: t('app.research.pipeline'), icon: Workflow },
                   { id: 'screening', label: t('app.research.screening'), icon: ScanSearch },
+                  { id: 'scorecard', label: t('app.research.scorecard'), icon: Award },
                   { id: 'evidence', label: t('app.research.evidence'), icon: BookOpen },
                   { id: 'lifecycle', label: t('app.research.lifecycle'), icon: Layers },
-                  { id: 'attribution', label: t('app.research.attribution'), icon: BarChart3 },
                   { id: 'literature', label: t('app.research.literature'), icon: BookOpen },
-                  { id: 'radar', label: t('app.research.radar'), icon: Activity },
               ]}
               active={researchSubTab}
               onSelect={setResearchSubTab}
             />
 
             {researchSubTab === 'pipeline' && <ResearchPipelineView />}
+            {researchSubTab === 'scorecard' && <AlphaScorecardView />}
             {researchSubTab === 'evidence' && <ResearchEvidenceView />}
             {researchSubTab === 'lifecycle' && (
               <>
@@ -341,13 +324,6 @@ const MainAppContent: React.FC = () => {
                 <CopilotPanel />
               </>
             )}
-            {researchSubTab === 'radar' && (
-              <>
-                <RegimeBoardPanel />
-                <MarketRadar />
-              </>
-            )}
-            {researchSubTab === 'attribution' && <AttributionView />}
             {researchSubTab === 'literature' && <LiteratureLibraryView />}
             {researchSubTab === 'screening' && <ResearchScreeningView />}
           </div>
@@ -362,13 +338,17 @@ const MainAppContent: React.FC = () => {
             <SubNav<ModelsSub>
               items={[
                   { id: 'strategies', label: t('app.models.strategies'), icon: Bot },
+                  { id: 'runs', label: t('app.models.runs'), icon: Activity },
+                  { id: 'attribution', label: t('app.models.attribution'), icon: BarChart3 },
                   { id: 'evaluation', label: t('app.models.evaluation'), icon: Cpu },
                   { id: 'channels', label: t('app.models.channels'), icon: ShieldCheck },
               ]}
               active={modelsSubTab}
               onSelect={setModelsSubTab}
             />
-            {modelsSubTab === 'strategies' && <StrategyDeskView onOpenDetail={() => setTradingSubTab('experimental')} />}
+            {modelsSubTab === 'strategies' && <StrategyDeskView onOpenDetail={() => setModelsSubTab('runs')} />}
+            {modelsSubTab === 'runs' && <ExperimentalTradingView />}
+            {modelsSubTab === 'attribution' && <AttributionView />}
             {modelsSubTab === 'evaluation' && <AIModelRegistryView />}
             {modelsSubTab === 'channels' && <ExecutionChannelsView />}
           </div>
@@ -384,7 +364,6 @@ const MainAppContent: React.FC = () => {
               items={[
                   { id: 'simulation', label: t('app.governance.simulation'), icon: Sliders },
                   { id: 'audit', label: t('app.governance.audit'), icon: Terminal },
-                  { id: 'scorecard', label: t('app.governance.scorecard'), icon: Award },
                   { id: 'alerts', label: t('app.governance.alerts'), icon: Bell },
               ]}
               active={governanceSubTab}
@@ -393,7 +372,6 @@ const MainAppContent: React.FC = () => {
 
             {governanceSubTab === 'simulation' && <ControlledSimulationView />}
             {governanceSubTab === 'audit' && <AuditTrail />}
-            {governanceSubTab === 'scorecard' && <AlphaScorecardView />}
             {governanceSubTab === 'alerts' && <AlertsView />}
           </div>
         )}
@@ -420,7 +398,6 @@ const MainAppContent: React.FC = () => {
         onClose={() => setShowPipelineModal(false)}
         onNavigateToCouncil={() => setTradingSubTab('council')}
         onNavigateToExecution={() => setTradingSubTab('execution')}
-        onNavigateToScanner={() => setTradingSubTab('scanner')}
       />
     </div>
   );
