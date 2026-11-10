@@ -463,6 +463,8 @@ def test_leverage_brackets_static_table_no_network(client, monkeypatch):
         raise AssertionError("leverage brackets must not call Binance")
 
     monkeypatch.setattr(bridge, "_fapi_get", forbidden)
+    # No read-only pair: the static table, never a signed call (the real environment is not read).
+    monkeypatch.setattr(bridge, "_resolve_account_credentials", lambda: None)
     btc = client.get("/api/binance/leverage-brackets?symbol=BTC/USDT").json()
     assert btc["symbol"] == "BTCUSDT" and btc["maxLeverage"] == 125 and btc["listed"] is True
     default = client.get("/api/binance/leverage-brackets").json()
@@ -471,3 +473,4 @@ def test_leverage_brackets_static_table_no_network(client, monkeypatch):
     assert unknown["maxLeverage"] == 50 and unknown["listed"] is False
     assert btc["table"] == mc.BINANCE_OFFICIAL_MAX_LEVERAGE
     assert btc["source"] == "static-official-table"
+    assert btc["synced"] is False and btc["brackets"] is None and btc["syncError"].startswith("NO_CREDENTIALS")

@@ -794,19 +794,70 @@ async def bridge_evaluate_production_eligibility(request: Request, body: Evaluat
 
 @router.get("/binance/leverage-brackets")
 async def bridge_binance_leverage_brackets(symbol: str = "SOLUSDT") -> dict[str, Any]:
-    """master GET /binance/leverage-brackets ``{symbol, maxLeverage}`` from the static
-    official table (master BINANCE_OFFICIAL_MAX_LEVERAGE); no signed leverageBracket call."""
+    """master GET /binance/leverage-brackets ``{symbol, maxLeverage}``, synced from Binance when possible.
+
+    With the mainnet read-only pair configured, ``brackets`` are the account's own notional
+    tiers from the signed READ-ONLY ``GET /fapi/v1/leverageBracket`` (cached an hour; a failed
+    read is not cached) and ``maxLeverage`` is the first tier's ``initialLeverage``
+    (``synced: true``). Without credentials, while the rate guard holds, or when the read
+    fails, ``brackets`` is null, ``synced`` false with ``syncError``, and ``maxLeverage``
+    falls back to the static official table (``source: static-official-table``).
+    """
     from sigforge.api.binance_market_contracts import BINANCE_OFFICIAL_MAX_LEVERAGE, clean_symbol, max_leverage
 
     clean = clean_symbol(symbol)
     value, listed = max_leverage(clean)
-    return {
+    payload: dict[str, Any] = {
         "symbol": clean,
         "maxLeverage": value,
         "listed": listed,
         "table": dict(BINANCE_OFFICIAL_MAX_LEVERAGE),
         "source": "static-official-table",
+        "synced": False,
+        "brackets": None,
+        "syncError": None,
+        "fetchedAt": None,
     }
+    credentials = _resolve_account_credentials()
+    if credentials is None:
+        payload["syncError"] = "NO_CREDENTIALS: BINANCE_API_KEY / BINANCE_API_SECRET not configured"
+        return payload
+    if RATE_GUARD.blocked():
+        payload["syncError"] = f"RATE_GUARDED: {RATE_GUARD.reason or 'Binance rate limit'}"
+        return payload
+
+    from sigforge.api.binance_account_readonly import LEVERAGE_BRACKET_SOURCE, LeverageBracketError
+
+    async def fetch() -> dict[str, Any]:
+        tiers = await run_in_threadpool(_read_brackets, credentials, clean)
+        return {"brackets": tiers, "fetchedAt": datetime.now(timezone.utc).isoformat()}
+
+    try:
+        synced = await _BRACKET_CACHE.get(
+            (getattr(credentials, "fingerprint", None), clean), _BRACKET_TTL_SEC, fetch
+        )
+    except LeverageBracketError as exc:
+        payload["syncError"] = str(exc)
+        return payload
+    payload.update(
+        maxLeverage=max(t["initialLeverage"] for t in synced["brackets"]),
+        listed=True,
+        source=LEVERAGE_BRACKET_SOURCE,
+        synced=True,
+        brackets=synced["brackets"],
+        fetchedAt=synced["fetchedAt"],
+    )
+    return payload
+
+
+_BRACKET_TTL_SEC = 3600.0
+_BRACKET_CACHE = TtlCache()
+
+
+def _read_brackets(credentials: Any, symbol: str) -> list[dict[str, Any]]:
+    from sigforge.api.binance_account_readonly import read_leverage_brackets
+
+    return read_leverage_brackets(credentials, symbol)
 
 
 @router.get("/execution/risk-limits")

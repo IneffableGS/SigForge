@@ -45,10 +45,14 @@
  },
  "/api/binance/leverage-brackets": {
   "shape": {
+   "brackets": "NoneType",
+   "fetchedAt": "NoneType",
    "listed": "bool",
    "maxLeverage": "int",
    "source": "str",
    "symbol": "str",
+   "syncError": "str",
+   "synced": "bool",
    "table": "dict"
   },
   "status": 200,
