@@ -93,7 +93,8 @@ export const ExecutionStreamSection: React.FC = () => {
         <p className="sf-notice" data-tone="warn" role="status">{t('execSections.stream.noQuotes')}</p>
       )}
 
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-x-8 gap-y-7">
+      {/* Order outcomes above the fills: one full-width table each */}
+      <div className="space-y-7">
         {/* Order outcomes */}
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -113,7 +114,6 @@ export const ExecutionStreamSection: React.FC = () => {
                     <th>{t('execSections.stream.col.symbol')}</th>
                     <th className="num">{t('execSections.stream.col.qty')}</th>
                     <th>{t('execSections.stream.col.status')}</th>
-                    <th>{isPaper ? t('execSections.stream.col.detail') : t('execSections.stream.col.purpose')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -133,9 +133,8 @@ export const ExecutionStreamSection: React.FC = () => {
                       </td>
                       <td>
                         <Tag tone={statusTone(o.status)}>{o.status}</Tag>
-                      </td>
-                      <td className="text-[13px] text-ink-3 break-words max-w-[16rem]">
-                        {isPaper ? o.detail ?? '--' : [o.purpose, o.detail].filter(Boolean).join(' · ') || '--'}
+                        {/* Why an order failed or was skipped stays visible under its status */}
+                        {o.detail && <span className="block mt-1 text-[12px] text-ink-3 break-words max-w-[36rem]">{o.detail}</span>}
                       </td>
                     </tr>
                   ))}
@@ -146,7 +145,7 @@ export const ExecutionStreamSection: React.FC = () => {
         </div>
 
         {/* Fills */}
-        <div className="min-w-0 space-y-2 xl:border-l xl:border-line xl:pl-8">
+        <div className="min-w-0 space-y-2 border-t border-line pt-6">
           <h4 className="sf-subhead">{t('execSections.stream.fillsTitle', { n: fills.length })}</h4>
           {fills.length === 0 ? (
             <p className="sf-empty text-left">{loaded ? t('execSections.stream.noFills') : t('execSections.stream.loading')}</p>

@@ -1698,3 +1698,71 @@ def test_the_s1_stop_flattens_s1_only_while_the_event_strategy_holds(tmp_path, m
                         lambda c, start_ms, own_symbols: -1.0 if "NEWUSDT" in own_symbols else -31.0)
     assert cli.main(["monitor", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 3
     assert {q["symbol"] for q in _orders(venue)} == {"ETHUSDT"} and (sd / "STOP").exists()
+
+
+# --- owner close from the OMS page (owner 2026-11-10: "OMS 这页实现前端点击平仓功能"; CHG-2026-11-062) ---
+
+
+def _close(cli, tmp_path, symbol, *extra):
+    return cli.main(["close", "--symbol", symbol, "--operator", "IneffableGS", "--env", "demo",
+                     "--data-dir", str(tmp_path), "--lock-wait-seconds", "0", *extra])
+
+
+def test_close_takes_one_position_off_reduce_only_and_keeps_it_out_of_later_rebalances(tmp_path, monkeypatch, capsys):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    assert _close(cli, tmp_path, "SOLUSDT") == 0
+    sent = [(q["symbol"], q["side"], q.get("reduceOnly")) for p, q in venue.posts if p == "/fapi/v1/order"]
+    assert sent == [("SOLUSDT", "SELL", "true")]  # UNIUSDT untouched
+    assert venue.pos["SOLUSDT"][0] == 0 and venue.pos["UNIUSDT"][0] == -2.0
+    excluded = json.loads((sd / "event_exclusions.json").read_text(encoding="utf-8"))
+    assert excluded["SOLUSDT"]["kind"] == "MANUAL_CLOSE" and excluded["SOLUSDT"]["operator"] == "IneffableGS"
+    assert "UNIUSDT" not in excluded and not (sd / "STOP").exists()  # one contract, not the whole book
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["symbol"] == "SOLUSDT" and out["orders"] == 1 and out["acknowledged"] == 1 and out["excluded"] is True
+    rows = [json.loads(line) for line in (sd / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["order"]["symbol"] == "SOLUSDT" and "-close" in rows[-1]["client_order_id"]
+    # the next rebalance keeps it out: the exclusion list is the one the event-risk guard reads
+    assert cli.without_event_risk(tmp_path, sd, NOW, {"SOLUSDT": 40.0, "UNIUSDT": -20.0}) == {"UNIUSDT": -20.0}
+    # the page reads the positions from status.json: rewritten at once, the closed contract gone
+    status = json.loads((sd / "status.json").read_text(encoding="utf-8"))
+    assert {p["symbol"] for p in status["positions"] if p["amount"]} == {"UNIUSDT"}
+
+
+def test_close_refuses_a_contract_the_trader_never_opened(tmp_path, monkeypatch, capsys):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    venue.pos["TRXUSDT"] = (10.0, "BOTH")
+    assert _close(cli, tmp_path, "TRXUSDT") == 2
+    assert [p for p, _ in venue.posts] == [] and not (sd / "event_exclusions.json").exists()
+    assert "NOT_OWNED" in capsys.readouterr().out
+
+
+def test_close_needs_an_operator_and_mainnet_needs_confirm_live(tmp_path, monkeypatch, capsys):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    assert cli.main(["close", "--symbol", "SOLUSDT", "--env", "demo", "--data-dir", str(tmp_path)]) == 2
+    assert cli.main(["close", "--symbol", "SOLUSDT", "--operator", "x", "--env", "mainnet",
+                     "--data-dir", str(tmp_path)]) == 2
+    assert [p for p, _ in venue.posts] == [] and not (sd / "event_exclusions.json").exists()
+    out = capsys.readouterr().out
+    assert "OPERATOR_REQUIRED" in out and "CONFIRM_LIVE_REQUIRED" in out
+
+
+def test_close_with_a_busy_trade_lock_leaves_the_contract_to_the_monitor(tmp_path, monkeypatch, capsys):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    monkeypatch.setattr(cli, "trade_lock", lambda sd, wait_seconds: None)
+    assert _close(cli, tmp_path, "SOLUSDT") == 4
+    assert [p for p, _ in venue.posts] == []
+    assert "SOLUSDT" in json.loads((sd / "event_exclusions.json").read_text(encoding="utf-8"))
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["error"].startswith("TRADE_LOCK_BUSY") and out["excluded"] is True and out["orders"] == 0
+    # the monitor closes what the exclusion list holds (reduce only), as it does for an exit event
+    assert cli.event_guard(tmp_path, sd, "demo", NOW, _client(venue), ["SOLUSDT", "UNIUSDT"]) == ["SOLUSDT"]
+    assert venue.pos["SOLUSDT"][0] == 0
+
+
+def test_flatten_records_who_asked_in_the_stop_file(tmp_path, monkeypatch):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    assert cli.main(["flatten", "--env", "demo", "--data-dir", str(tmp_path), "--operator", "IneffableGS",
+                     "--reason", "OMS 全部平仓"]) == 0
+    assert {q["symbol"] for p, q in venue.posts if p == "/fapi/v1/order"} == {"SOLUSDT", "UNIUSDT"}
+    stop = (sd / "STOP").read_text(encoding="utf-8")
+    assert "IneffableGS" in stop and "OMS 全部平仓" in stop

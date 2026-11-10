@@ -113,6 +113,8 @@
  "POST /api/copilot/sessions",
  "POST /api/copilot/sessions/{session_id}/confirm",
  "POST /api/decision/pipeline/analyze",
+ "POST /api/experimental/{env}/flatten",
+ "POST /api/experimental/{env}/positions/{symbol}/close",
  "POST /api/governance/kill-switch",
  "POST /api/governance/kill-switch/reset",
  "POST /api/governance/production-execution-authorization/issue",

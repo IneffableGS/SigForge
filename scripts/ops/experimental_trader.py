@@ -14,7 +14,12 @@ Subcommands (``--env demo`` or ``--env mainnet --confirm-live``):
                the trader owns and write ``STOP`` (scheduled). After the signed scope expires it closes every
                position the trader owns (reduce only), writes ``STOP`` and alerts once; 14, 7 and 1 days before
                the expiry it reminds the owner once each (CHG-2026-11-040);
-- ``flatten``  close every position the trader owns and write ``STOP``;
+- ``flatten``  close every position the trader owns and write ``STOP`` (``--operator`` / ``--reason`` go into it);
+- ``close``    one contract the trader owns, from the OMS page (CHG-2026-11-062): ``--symbol`` joins the exclusion list
+               (``event_exclusions.json``, kind ``MANUAL_CLOSE``, so no later rebalance reopens it until the owner
+               removes the entry), then, under the trade lock, its whole position is closed reduce only at market and
+               its exchange-side exits are cancelled. A contract the trader never opened is refused; mainnet needs
+               ``--confirm-live``. With the lock busy the contract stays excluded and the next monitor run closes it;
 - ``event-sleeve``  the daily run of the event strategy S4 (事件型策略, CHG-2026-11-038): new-perpetual events from
                the announcements, entries after the entry-day close, exits after day 21, the market-index hedge;
                only S4's own contracts, each at its own isolated leverage; ``--dry-run`` prints the plan and changes
@@ -752,6 +757,67 @@ def flatten(client, sd: Path, own: set[str], reason: str) -> int:
     return len(acks)
 
 
+CLOSE_LOCK_WAIT_SECONDS = 60.0  # an owner close waits this long for a running rebalance or event run
+
+
+def _refresh_status(args, data: Path, now: datetime, client) -> None:
+    """Rewrite ``status.json`` after an owner close (the OMS page reads the demo positions from it); signed reads
+    only. A failure leaves it to the next monitor run."""
+    try:
+        cmd_status(args, data, now, client=client)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _close_result(symbol: str, *, excluded: bool, orders: int = 0, acknowledged: int = 0,
+                  error: str | None = None, plan_id: str | None = None) -> dict[str, Any]:
+    return {"symbol": symbol, "excluded": excluded, "orders": orders, "acknowledged": acknowledged,
+            "plan_id": plan_id, "error": error}
+
+
+def cmd_close(args, data: Path, now: datetime) -> int:
+    """One contract the trader owns, closed reduce only and kept out of later rebalances (CHG-2026-11-062).
+
+    Exit codes: 0 closed (or nothing left to close), 2 refused before anything was written, 3 an order failed
+    (the contract stays excluded: the monitor retries), 4 the trade lock stayed busy (excluded; the monitor closes)."""
+    symbol = str(args.symbol or "").strip().upper()
+    operator = str(args.operator or "").strip()
+
+    def out(code: int, **result: Any) -> int:
+        print(json.dumps(_close_result(symbol, **result), ensure_ascii=False))
+        return code
+
+    if not symbol or not symbol.endswith("USDT"):
+        return out(2, excluded=False, error="SYMBOL_REQUIRED: --symbol <CONTRACT>USDT")
+    if not operator:
+        return out(2, excluded=False, error="OPERATOR_REQUIRED: --operator <name>")
+    if args.env == "mainnet" and not args.confirm_live:
+        return out(2, excluded=False, error="CONFIRM_LIVE_REQUIRED: mainnet needs --confirm-live")
+    sd = state_dir(data, args.env)
+    if symbol not in ledger_ownership(sd)[0]:
+        return out(2, excluded=False, error=f"NOT_OWNED: the trader never opened {symbol} in {args.env}")
+    reason = str(args.reason or "").strip() or "OMS 手动平仓"
+    er.record_exclusions(sd, {symbol: {"kind": "MANUAL_CLOSE", "title": f"{reason}（{operator}）",
+                                       "operator": operator, "reason": reason}}, now=now)
+    lock = trade_lock(sd, wait_seconds=args.lock_wait_seconds)
+    if lock is None:
+        return out(4, excluded=True, error="TRADE_LOCK_BUSY: another trading run holds the lock; "
+                                           "the contract is excluded and the next monitor run closes it")
+    plan_id = f"close-{now:%Y%m%d%H%M%S}"
+    try:
+        client = make_client(args.env, confirm_live=args.confirm_live)
+        scope = xl.load_scope(now=now, environment=args.env, allow_expired=True)  # closing never waits
+        plan = xl.flatten_plan(client, own_symbols={symbol})
+        acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=plan_id)
+        _cancel_after_close(client, scope, args.env, {symbol})
+        _refresh_status(args, data, now, client)
+    except Exception as exc:  # noqa: BLE001 - reported to the caller; the exclusion stays, the monitor retries
+        return out(3, excluded=True, plan_id=plan_id, error=f"{type(exc).__name__}: {exc}")
+    finally:
+        lock.release()
+    return out(0, excluded=True, orders=len(plan.orders), acknowledged=len(acks), plan_id=plan_id)
+
+
 def _cancel_after_close(client, scope: xl.ExperimentalScope, env: str, symbols) -> None:
     """Closed positions keep no exchange-side exit orders (a failure is printed: the next rebalance clears them)."""
     if not symbols or not exchange_exits_active(scope, env):
@@ -840,7 +906,8 @@ def event_guard(data: Path, sd: Path, env: str, now: datetime, client, held: lis
     _cancel_after_close(client, scope, env, set(to_close))
     lines = "\n".join(f"· {s}（{excluded[s].get('kind')}）：{excluded[s].get('title')}" for s in to_close)
     send_alert(data, env, "event_exit", "事件风险：已平仓 " + "、".join(to_close),
-               f"币安公告涉及以下持仓：\n{lines}\n已只减仓平掉 {len(acks)} 笔；这些合约已列入排除名单"
+               f"以下持仓在排除名单上（币安公告的事件风险，或所有者在 OMS 页手动平仓）：\n{lines}\n"
+               f"已只减仓平掉 {len(acks)} 笔；这些合约已列入排除名单"
                f"（{sd.name}/{er.EXCLUSIONS_FILE}），交易簿不会再开。其他仓位未动。")
     return to_close
 
@@ -1402,12 +1469,17 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=["plan", "approve", "status", "monitor", "flatten",
-                                            "unattended-rebalance", "event-sleeve", "set-exits"])
+                                            "unattended-rebalance", "event-sleeve", "set-exits", "close"])
     parser.add_argument("plan_id", nargs="?")
     parser.add_argument("--env", required=True, choices=["demo", "mainnet"])
     parser.add_argument("--confirm-live", action="store_true")
     parser.add_argument("--data-dir", default="data")
     parser.add_argument("--dry-run", action="store_true", help="event-sleeve: print the plan, change nothing")
+    parser.add_argument("--symbol", help="close: the contract to close (e.g. SOLUSDT)")
+    parser.add_argument("--operator", help="close / flatten: who asked (recorded with the exclusion or in STOP)")
+    parser.add_argument("--reason", help="close / flatten: why (recorded with the exclusion or in STOP)")
+    parser.add_argument("--lock-wait-seconds", type=float, default=CLOSE_LOCK_WAIT_SECONDS,
+                        help="close: how long to wait for a running rebalance or event run")
     parser.add_argument("--wait-for-data-minutes", type=float, default=0.0,
                         help="unattended-rebalance: wait up to this long for the daily bars of every member "
                              "(placing nothing) before the run starts; the scheduled task passes it")
@@ -1434,9 +1506,14 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_event_sleeve(args, data, now)
     if args.command == "set-exits":
         return cmd_set_exits(args, data, now)
+    if args.command == "close":
+        return cmd_close(args, data, now)
     client = make_client(args.env, confirm_live=args.confirm_live)
     sd = state_dir(data, args.env)
-    print(json.dumps({"closed": flatten(client, sd, ledger_ownership(sd)[0], "manual flatten")}))
+    who = " ".join(x for x in (str(args.operator or "").strip(), str(args.reason or "").strip()) if x)
+    closed = flatten(client, sd, ledger_ownership(sd)[0], f"manual flatten: {who}" if who else "manual flatten")
+    _refresh_status(args, data, now, client)
+    print(json.dumps({"closed": closed}))
     return 0
 
 

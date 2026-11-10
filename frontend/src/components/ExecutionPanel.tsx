@@ -382,7 +382,6 @@ export const ExecutionPanel: React.FC = () => {
                 ? t('execAccount.stat.readFailed')
                 : t('execAccount.stat.setupRequired')
             }
-            note={t('execAccount.stat.frontendReadOnly')}
           />
         </Readout>
 
@@ -451,13 +450,7 @@ export const ExecutionPanel: React.FC = () => {
 
         {/* Live-chain risk limits: one ruled line under the account readout */}
         <section className="space-y-3" aria-label={t('execDesk.sizing.title')}>
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h4 className="sf-subhead">{t('execDesk.sizing.title')}</h4>
-            <span className="font-code text-[13px] text-ink-4 break-all">{riskLimits.configFile ?? '--'}</span>
-          </div>
-          {limits ? (
-            <p className="text-[13px] text-ink-3">{t('execDesk.sizing.desc')}</p>
-          ) : riskLimits.error === null ? (
+          {limits ? null : riskLimits.error === null ? (
             <p className="text-[13px] text-ink-3">{t('execDesk.sizing.loading')}</p>
           ) : (
             <p className="sf-notice" data-tone="warn">

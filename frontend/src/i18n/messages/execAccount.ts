@@ -65,7 +65,6 @@ export default defineMessages(
       readOnly: '只读已连接',
       setupRequired: '需要配置认证',
       readFailed: '读取失败',
-      frontendReadOnly: '前端只读；主网下单仅后端 POST /trade',
     },
     diag: {
       title: 'Binance 账户诊断：{code}（{message}）',
@@ -145,7 +144,6 @@ export default defineMessages(
       readOnly: 'READ-ONLY CONNECTED',
       setupRequired: 'AUTH SETUP REQUIRED',
       readFailed: 'READ FAILED',
-      frontendReadOnly: 'Frontend is read-only; mainnet orders only via backend POST /trade',
     },
     diag: {
       title: 'Binance account diagnostics: {code} ({message})',

@@ -984,6 +984,7 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_audit import router as audit_router
     from sigforge.api.bridge_copilot import router as copilot_router
     from sigforge.api.bridge_experimental import router as experimental_router
+    from sigforge.api.bridge_experimental_actions import router as experimental_actions_router
     from sigforge.api.bridge_governance import router as governance_router
     from sigforge.api.bridge_jobs import router as jobs_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
@@ -1000,6 +1001,7 @@ def mount_frontend(app: Any) -> None:
     app.include_router(simulation_router)
     app.include_router(paper_router)
     app.include_router(experimental_router)
+    app.include_router(experimental_actions_router)
     app.include_router(governance_router)
     app.include_router(audit_router)
     app.include_router(lifecycle_router)
