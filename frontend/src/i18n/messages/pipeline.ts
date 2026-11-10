@@ -46,7 +46,7 @@ export default defineMessages(
     council: {
       title: '决策委员会：共识与建议仓位',
       stance: '共识立场',
-      grossEdge: 'Gross Edge（毛优势）',
+      grossEdge: 'Gross Edge',
       composite: '综合评分',
       conviction: '信心水平',
       lev: '建议杠杆',

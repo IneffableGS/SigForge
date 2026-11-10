@@ -2,19 +2,19 @@ import { defineMessages } from '../define';
 
 export default defineMessages(
   {
-    title: 'Binance 永续合约标的池扫描：预期毛收益排名',
-    subtitle: '对标的池中的 Binance USDⓈ-M 永续合约逐一运行分析管线，按扣除交易成本前的预期毛收益（bps）降序排列',
+    title: 'Binance 永续合约标的池扫描：预期 Gross Edge 排名',
+    subtitle: '对标的池中的 Binance USDⓈ-M 永续合约逐一运行分析管线，按扣除交易成本前的预期 Gross Edge（bps）降序排列',
     month: '1 个月',
     tfTitle: '在 {tf} 周期运行分析管线',
     progress: '扫描进度 {done}/{total}',
     scanning: '标的池扫描中...',
     scan: '扫描标的池',
     kpi: {
-      top: '最高预期毛收益',
+      top: '最高预期 Gross Edge',
       topDetail: '{symbol}，预估：{profit}',
       noData: '暂无扫描数据',
-      avg: '平均预期毛收益',
-      avgDetail: '{n}/{total} 行有预期毛收益（扣费前）',
+      avg: '平均预期 Gross Edge',
+      avgDetail: '{n}/{total} 行有预期 Gross Edge（扣费前）',
       directional: '方向性机会',
       pairs: '{n} 个交易对',
       nonHold: '委员会共识非 HOLD',
@@ -34,7 +34,7 @@ export default defineMessages(
     col: {
       rank: '排名',
       symbol: '交易对',
-      grossEdge: '预期毛收益（bps）',
+      grossEdge: '预期 Gross Edge（bps）',
       profit: '预估利润',
       direction: '共识方向',
       regime: '市场状态',

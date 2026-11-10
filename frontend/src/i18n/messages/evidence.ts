@@ -7,7 +7,7 @@ export default defineMessages(
     certification: '认证状态：',
     standard: '认证标准：',
     standardTitle:
-      '分层认证标准 {version}（所有者 2026-11-04 批准，CHG-2026-11-012），各层全部通过才算认证：\nA 统计真实性：样本外 n ≥ {n}；缩减夏普 DSR ≥ {dsr}（试验次数 N = {trials}）\nB 经济意义：年化净 Sharpe > {sharpe}；单笔名义金额 ≤ {usdt} USDT\nC 成本真实性：成本 × {k} 后净收益均值仍 > 0；样本成本来源单一\n逐笔门槛：预期毛收益 ≥ {edge} bps（= 保守成本 {cost} + 缓冲 {buffer}，仅在没有实测成本时使用）',
+      '分层认证标准 {version}（所有者 2026-11-04 批准，CHG-2026-11-012），各层全部通过才算认证：\nA 统计真实性：样本外 n ≥ {n}；缩减夏普 DSR ≥ {dsr}（试验次数 N = {trials}）\nB 经济意义：年化净 Sharpe > {sharpe}；单笔名义金额 ≤ {usdt} USDT\nC 成本真实性：成本 × {k} 后净收益均值仍 > 0；样本成本来源单一\n逐笔门槛：预期 Gross Edge ≥ {edge} bps（= 保守成本 {cost} + 缓冲 {buffer}，仅在没有实测成本时使用）',
     refresh: '从后端刷新',
     invariantTitle: '领域不变量（禁止虚假认证）：',
     invariantBody1: '认证结论只来自后端的认证决定存储，当前认证状态为 ',
@@ -121,7 +121,7 @@ export default defineMessages(
       capacity: '单笔名义金额在成本实测有效范围内（≤ {usdt} USDT）',
       stress: '成本 × {k} 后净收益均值仍 > 0',
       costSource: '样本的成本来源单一（真实成交、模拟成交、历史重建不混用）',
-      perTrade: '单笔预期毛收益 ≥ {edge} bps',
+      perTrade: '单笔预期 Gross Edge ≥ {edge} bps',
       perTradeDetail: '= 保守成本 {cost} + 缓冲 {buffer} bps。只在没有实测成本时作为回退值；有实测成本时按实测成本加缓冲。',
       layerD: 'D 实盘分级',
       layerDRule: '资金跟着实盘证据走：模拟影子 → demo 连续运行 → 小额实盘第 1 级 → 第 2 级及以上，每级扩容都需要新的人工批准',

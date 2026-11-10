@@ -26,7 +26,7 @@ export default defineMessages(
     runTitle: '为 {symbol} 运行分析管线',
     analyzing: '分析中...',
     run: '运行分析管线',
-    scanTitle: '对标的池运行分析管线，按预期毛收益降序排列',
+    scanTitle: '对标的池运行分析管线，按预期 Gross Edge 降序排列',
     scanning: '标的池扫描中...',
     scan: '扫描标的池',
     hudTitle: '查看分析管线诊断面板',
