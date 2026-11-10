@@ -19,6 +19,9 @@ sys.path.insert(0, str(ROOT / "src"))
 os.chdir(ROOT)
 
 from tests.characterization._surface import api_routes, cli_commands, probe_get_endpoints  # noqa: E402
+# The probe must see what the tests see: no developer secrets (a configured Binance key would make
+# routes such as /api/binance/leverage-brackets answer from a real signed read).
+from tests.conftest import scrubbed_dotenv_secrets  # noqa: E402
 
 GOLDEN = ROOT / "tests" / "characterization" / "golden"
 
@@ -36,7 +39,7 @@ def main() -> int:
     _write("cli_commands.json", cli_commands())
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
         _write("api_routes.json", api_routes(Path(td)))
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td, scrubbed_dotenv_secrets():
         _write("api_get_probe.json", probe_get_endpoints(Path(td)))
     return 0
 
