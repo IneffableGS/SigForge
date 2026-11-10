@@ -1,5 +1,6 @@
 // Data-source health matrix (GET /api/data-sources/health). Observation only:
 // a status never gates anything; UNKNOWN / NOT_PROBED are shown as such.
+import { formatAgeSeconds } from '../i18n';
 
 export type SourceStatus = 'OK' | 'DEGRADED' | 'DOWN' | 'UNKNOWN' | 'NOT_PROBED';
 
@@ -74,11 +75,8 @@ export function formatAge(iso: string | null | undefined, now: Date = new Date()
   if (!iso) return '--';
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return '--';
-  const sec = Math.max(0, Math.round((now.getTime() - ts) / 1000));
-  if (sec < 60) return `${sec}s ago`;
-  if (sec < 3600) return `${Math.round(sec / 60)}m ago`;
-  if (sec < 86400) return `${Math.round(sec / 3600)}h ago`;
-  return `${Math.round(sec / 86400)}d ago`;
+  // Relative age in the active UI language ("30s ago" / "30 秒前").
+  return formatAgeSeconds((now.getTime() - ts) / 1000);
 }
 
 // Worst first, so failing sources are at the top of the table.

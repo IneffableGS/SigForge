@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, AlertTriangle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 
 import { apiFetch } from '../utils/api';
 import {
@@ -10,38 +10,174 @@ import {
   fmt,
   levelMovePct,
   outcomeTone,
+  planBook,
+  planOrders,
   routeHealth,
+  runError,
   stopDistanceUsdt,
   streamHealth,
-  TONE_CLASS,
   verdictLabel,
   type ExperimentalAccount,
   type FillRow,
   type OrderRow,
+  type RebalancePlan,
   type StrategiesView,
+  type Level,
   type UnattendedRun,
 } from '../utils/experimental';
+import { useI18n, type MessageKey } from '../i18n';
+import { Panel } from './ui/Panel';
+import { Readout, ReadoutItem } from './ui/Readout';
+import { Tag, type TagTone } from './ui/Tag';
 
 // 实验交易（EXPERIMENTAL-LIVE-2026-11-04；HG-EXEC-INFRA-1105）。只读：GET /api/experimental/*。
 // 这个页面不下单、不批准调仓；主网调仓仍按签字范围在终端确认。缺失的数据显示 "--"。
 
-const ENV_LABEL: Record<string, string> = { demo: '模拟环境', mainnet: '主网' };
-const RESULT_LABEL: Record<string, string> = { OK: '成功', FAILED: '失败或被阻断', STOPPED: '已停止', DISABLED: '已熔断停用' };
+const RESULT_CODES = ['OK', 'FAILED', 'STOPPED', 'DISABLED'];
 
-const Badge: React.FC<{ level: keyof typeof TONE_CLASS; children: React.ReactNode }> = ({ level, children }) => (
-  <span className={`px-2 py-0.5 rounded border text-[11px] font-bold ${TONE_CLASS[level]}`}>{children}</span>
-);
+const LEVEL_TONE: Record<Level, TagTone> = { ok: 'up', warn: 'warn', bad: 'down', missing: 'neutral' };
 
-const Card: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 shadow-xl">
-    <div className="text-xs font-bold text-slate-300 mb-3">{title}</div>
-    {children}
-  </div>
+const Badge: React.FC<{ level: Level; children: React.ReactNode }> = ({ level, children }) => (
+  <Tag tone={LEVEL_TONE[level]}>{children}</Tag>
 );
 
 const time = (iso: string | null | undefined) => (iso ? iso.replace('T', ' ').slice(0, 19) : '--');
 
+const signedUsdt = (v: number) => (v > 0 ? 'long' : v < 0 ? 'short' : 'flat') as 'long' | 'short' | 'flat';
+
+/** The plan's target book: every contract's target, what this run sent for it, and why not. */
+const PlanBook: React.FC<{ env: string; planId: string }> = ({ env, planId }) => {
+  const { t } = useI18n();
+  const [plan, setPlan] = useState<RebalancePlan | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    setPlan(null);
+    setFailure(null);
+    apiFetch(`/api/experimental/${env}/plans/${encodeURIComponent(planId)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const body = await res.json();
+        if (live) setPlan(body?.plan ?? null);
+      })
+      .catch((exc) => live && setFailure(String(exc)));
+    return () => {
+      live = false;
+    };
+  }, [env, planId]);
+
+  if (failure) return <div className="text-ink-4">{t('experimental.runs.detail.bookMissing', { reason: failure })}</div>;
+  if (!plan) return <div className="text-ink-4">{t('experimental.runs.detail.bookLoading')}</div>;
+  const rows = planBook(plan);
+  return (
+    <div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
+        <h4 className="sf-subhead">{t('experimental.runs.detail.book', { n: rows.length })}</h4>
+        <span className="text-[13px] text-ink-4">
+          {t('experimental.runs.detail.planTimes', { created: time(plan.created_at), expires: time(plan.expires_at) })}
+        </span>
+      </div>
+      <div className="sf-table-scroll">
+        <table className="sf-table">
+          <thead><tr><th>{t('experimental.runs.detail.bookCol.symbol')}</th><th className="num">{t('experimental.runs.detail.bookCol.target')}</th><th>{t('experimental.runs.detail.bookCol.action')}</th><th>{t('experimental.runs.detail.bookCol.status')}</th></tr></thead>
+          <tbody>
+            {rows.map((r) => {
+              const dir = signedUsdt(r.target);
+              return (
+                <tr key={r.symbol}>
+                  <td>{r.symbol}</td>
+                  <td className={`num ${dir === 'long' ? 'text-up' : dir === 'short' ? 'text-down' : 'text-ink-4'}`}>
+                    {t(`experimental.runs.detail.${dir}`, { v: Math.abs(r.target).toFixed(2) })}
+                  </td>
+                  <td>
+                    {r.orders.length
+                      ? r.orders.map((o, i) => (
+                          <span key={i} className="mr-3">
+                            <span className={o.side === 'BUY' ? 'text-up' : 'text-down'}>{o.side}</span>{' '}
+                            {o.quantity}，{fmt(o.notional_usdt)} USDT，{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}
+                          </span>
+                        ))
+                      : '--'}
+                  </td>
+                  <td className={r.status === 'skipped' ? 'text-warn' : 'text-ink-3'}>
+                    {r.status === 'skipped' ? r.note : t(`experimental.runs.detail.status.${r.status}`)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+/** One unattended run opened up: its totals, the target book, the orders as the venue filled them. */
+const RunDetail: React.FC<{ env: string; run: UnattendedRun; orders: OrderRow[] }> = ({ env, run, orders }) => {
+  const { t } = useI18n();
+  const err = run.error ? runError(run.error) : null;
+  return (
+    <div className="space-y-4 text-xs text-ink-2">
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-ink-3">
+        <span>{t('experimental.runs.detail.plan')}：<span className="font-code text-ink-2 break-all">{run.plan_id ?? '--'}</span></span>
+        {run.plan_id && (
+          <span>
+            {t('experimental.runs.detail.orders', {
+              orders: run.orders ?? '--',
+              executed: run.executed ?? '--',
+              notional: fmt(run.notional_usdt ?? null),
+            })}
+          </span>
+        )}
+      </div>
+      {err && (
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 mt-px shrink-0 text-down" />
+          <div className="space-y-1 min-w-0">
+            <div className="font-semibold text-down">
+              {t('experimental.runs.detail.error')}
+              {err.code && <span className="ml-2 font-code text-[12px] text-ink-3">{t('experimental.runs.detail.code')} {err.code}</span>}
+            </div>
+            <div className="max-w-[90ch] text-ink-3 [overflow-wrap:anywhere]">{err.message}</div>
+          </div>
+        </div>
+      )}
+      {run.plan_id && <PlanBook env={env} planId={run.plan_id} />}
+      {run.plan_id && (
+        <div className="border-t border-line pt-4">
+          <h4 className="sf-subhead mb-1">{t('experimental.runs.detail.planOrders')}</h4>
+          {orders.length ? (
+            <div className="sf-table-scroll">
+              <table className="sf-table">
+                <thead><tr><th>{t('experimental.orders.col.symbol')}</th><th>{t('experimental.orders.col.side')}</th><th className="num">{t('experimental.orders.col.qty')}</th><th className="num">{t('experimental.orders.col.notional')}</th><th>{t('experimental.orders.col.purpose')}</th><th>{t('experimental.orders.col.result')}</th><th className="num">{t('experimental.orders.col.avgPrice')}</th></tr></thead>
+                <tbody>
+                  {orders.map((o) => (
+                    <tr key={o.client_order_id} title={o.detail ?? ''}>
+                      <td>{o.symbol}</td>
+                      <td className={o.side === 'BUY' ? 'text-up' : 'text-down'}>{o.side}</td>
+                      <td className="num">{o.quantity}</td>
+                      <td className="num">{fmt(o.notional_usdt)}</td>
+                      <td>{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}</td>
+                      <td><Badge level={outcomeTone(o.outcome)}>{o.outcome}</Badge></td>
+                      <td className="num">{o.avg_price ?? '--'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="text-ink-4">{t('experimental.runs.detail.noPlanOrders')}</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const ExperimentalTradingView: React.FC = () => {
+  const { t } = useI18n();
+  const resultLabel = (r: string) => (RESULT_CODES.includes(r) ? t(`experimental.result.${r}` as MessageKey) : r);
   const [env, setEnv] = useState<'demo' | 'mainnet'>('demo');
   const [accounts, setAccounts] = useState<ExperimentalAccount[]>([]);
   const [scope, setScope] = useState<Record<string, unknown> | null>(null);
@@ -51,6 +187,7 @@ export const ExperimentalTradingView: React.FC = () => {
   const [view, setView] = useState<StrategiesView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<number>(Date.now());
+  const [openRuns, setOpenRuns] = useState<Record<string, boolean>>({});
 
   const load = useCallback(() => {
     const json = (res: Response) => {
@@ -85,7 +222,7 @@ export const ExperimentalTradingView: React.FC = () => {
   }, [load]);
 
   const account = accounts.find((a) => a.env === env) ?? null;
-  const health = account ? accountHealth(account, loadedAt) : { level: 'missing' as const, label: '无数据' };
+  const health = account ? accountHealth(account, loadedAt) : { level: 'missing' as const, label: t('experimental.health.noData') };
   const stream = streamHealth(account?.account_events ?? null, loadedAt);
   const status = account?.status ?? null;
   const routes = routeHealth(view?.routes);
@@ -94,243 +231,286 @@ export const ExperimentalTradingView: React.FC = () => {
   const shorts = (status?.positions ?? []).filter((p) => p.amount < 0).length;
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center space-x-2">
-          {(['demo', 'mainnet'] as const).map((e) => (
-            <button
-              key={e}
-              onClick={() => setEnv(e)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-                env === e ? 'bg-cyan-950 text-cyan-300 border-cyan-800' : 'bg-slate-900/60 text-slate-400 border-slate-800'
-              }`}
-            >
-              {ENV_LABEL[e]}
-            </button>
-          ))}
-        </div>
-        <button onClick={load} className="flex items-center space-x-1 text-xs text-slate-400 hover:text-slate-200">
-          <RefreshCw className="w-3.5 h-3.5" />
-          <span>刷新（每分钟自动刷新）</span>
-        </button>
-      </div>
-
-      {error && (
-        <div className="flex items-center space-x-2 text-xs text-rose-300 border border-rose-800 bg-rose-950/40 rounded-lg p-3">
-          <AlertTriangle className="w-4 h-4" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card title={`账户（${ENV_LABEL[env]}）`}>
-          <div className="space-y-2 text-xs text-slate-300">
-            <div className="flex justify-between"><span>状态</span><Badge level={health.level}>{health.label}</Badge></div>
-            <div className="flex justify-between"><span>累计盈亏</span><span>{fmt(status?.pnl_usdt)} USDT</span></div>
-            <div className="flex justify-between"><span>止损线</span><span>{fmt(status?.stop_at_usdt, 0)} USDT</span></div>
-            <div className="flex justify-between"><span>距止损</span><span>{fmt(stopDistanceUsdt(status))} USDT</span></div>
-            <div className="flex justify-between"><span>持仓</span><span>{status ? `多 ${longs} / 空 ${shorts}` : '--'}</span></div>
-            <div className="flex justify-between"><span>状态时间（UTC）</span><span>{time(status?.at)}</span></div>
-          </div>
-        </Card>
-        <Card title="成交事件流">
-          <div className="space-y-2 text-xs text-slate-300">
-            <div className="flex justify-between"><span>状态</span><Badge level={stream.level}>{stream.label}</Badge></div>
-            <div className="flex justify-between">
-              <span>成交（实时 / 补齐）</span>
-              <span>
-                {account?.account_events
-                  ? `${account.account_events.fills_by_source?.stream ?? 0} / ${account.account_events.fills_by_source?.rest_backfill ?? 0}`
-                  : '--'}
-              </span>
-            </div>
-            <div className="flex justify-between"><span>重连次数</span><span>{account?.account_events?.reconnects ?? '--'}</span></div>
-            <div className="flex justify-between"><span>最近错误</span><span className="truncate max-w-[60%]">{account?.account_events?.last_error ?? '--'}</span></div>
-            <div className="flex justify-between"><span>更新时间（UTC）</span><span>{time(account?.account_events?.updated_at)}</span></div>
-          </div>
-        </Card>
-        <Card title="授权范围">
-          <div className="space-y-2 text-xs text-slate-300">
-            <div className="flex justify-between"><span>例外</span><span>{String(scope?.exception_id ?? '--')}</span></div>
-            <div className="flex justify-between"><span>有效期至</span><span>{String(scope?.expires_at ?? '--').slice(0, 10)}</span></div>
-            <div className="flex justify-between">
-              <span>总名义 / 单币上限</span>
-              <span>{scope ? `${scope.gross_cap_usdt} / ${scope.per_symbol_cap_usdt} USDT` : '--'}</span>
-            </div>
-            <div className="flex justify-between"><span>保证金 / 杠杆</span><span>{scope ? `${scope.margin_type} / ${scope.symbol_leverage}x` : '--'}</span></div>
-            <div className="flex justify-between">
-              <span>主网每次调仓需确认</span>
-              <span>{scope ? (scope.mainnet_requires_owner_approval_per_rebalance ? '是（终端）' : '否') : '--'}</span>
-            </div>
-            <div className="flex items-center space-x-1 text-[11px] text-slate-500 pt-1">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>本页只读，不下单、不批准调仓</span>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <Card title="策略与资金阶梯">
-        <table className="w-full text-xs text-slate-300">
-          <thead className="text-slate-500"><tr><th className="text-left">策略</th><th className="text-left">规则</th><th>级别</th><th>生效</th><th className="text-right">虚拟盈亏（USDT）</th><th className="text-right">停止线</th><th>进级判定</th></tr></thead>
-          <tbody>
-            {(view?.strategies ?? []).map((s) => (
-              <tr key={s.id} className="border-t border-slate-800">
-                <td>{s.id}</td>
-                <td className="truncate max-w-[12rem]">{s.rule}</td>
-                <td className="text-center">第 {s.tier} 级</td>
-                <td className="text-center">{s.active ? <Badge level="ok">生效中</Badge> : <Badge level="missing">{`${s.active_from} 起`}</Badge>}</td>
-                <td className="text-right">{s.virtual?.stopped ? <Badge level="bad">已停止</Badge> : fmt(s.virtual?.cum_pnl_usdt ?? null)}</td>
-                <td className="text-right">-{fmt(s.stop_usdt, 0)}</td>
-                <td className="text-center">{verdictLabel(s.ladder?.verdict)}</td>
-              </tr>
+    <div className="space-y-7">
+      <section className="sf-panel space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="sf-seg">
+            {(['demo', 'mainnet'] as const).map((e) => (
+              <button
+                key={e}
+                onClick={() => setEnv(e)}
+                aria-pressed={env === e}
+              >
+                {t(`experimental.env.${e}`)}
+              </button>
             ))}
-            {!view?.strategies?.length && <tr><td colSpan={7} className="text-slate-500 py-2">无数据</td></tr>}
-          </tbody>
-        </table>
-        <div className="text-[11px] text-slate-500 pt-2">S4 的盈亏按它自己合约在交易所的实际盈亏计算；其他策略为虚拟归因</div>
-      </Card>
+          </div>
+          <button onClick={load} className="sf-btn sf-btn-secondary">
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>{t('experimental.refresh')}</span>
+          </button>
+        </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2">
-          <Card title={`S1 空头止损 / 止盈（设定于 ${time(view?.exits?.set_at)}）`}>
-            <table className="w-full text-xs text-slate-300">
-              <thead className="text-slate-500"><tr><th className="text-left">合约</th><th className="text-right">入场价</th><th className="text-right">止损价</th><th className="text-right">止盈价</th><th className="text-right">名义（USDT）</th><th>执行方式</th><th>状态</th></tr></thead>
-              <tbody>
-                {(view?.exits?.levels ?? []).map((lv) => {
-                  const st = exitState(lv.state);
-                  return (
-                    <tr key={lv.symbol} className="border-t border-slate-800">
-                      <td>{lv.symbol}</td>
-                      <td className="text-right">{lv.entry ?? '--'}</td>
-                      <td className="text-right">{lv.stop ? `${lv.stop.toPrecision(6)}（${pct(levelMovePct(lv.entry, lv.stop))}）` : '--'}</td>
-                      <td className="text-right">{lv.take ? `${lv.take.toPrecision(6)}（${pct(levelMovePct(lv.entry, lv.take))}）` : '--'}</td>
-                      <td className="text-right">{fmt(lv.notional_usdt)}</td>
-                      <td className="text-center">{exitModeLabel(lv.mode)}</td>
-                      <td className="text-center"><Badge level={st.level}>{st.label}</Badge></td>
-                    </tr>
-                  );
-                })}
-                {!view?.exits?.levels?.length && <tr><td colSpan={7} className="text-slate-500 py-2">本周没有设定止损止盈</td></tr>}
-              </tbody>
-            </table>
+        {error && (
+          <div className="sf-notice flex items-center gap-2" data-tone="down">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span className="break-all">{error}</span>
+          </div>
+        )}
+
+        <div>
+          <h4 className="sf-subhead mb-2">{t('experimental.account.title', { env: t(`experimental.env.${env}`) })}</h4>
+          <Readout label={t('experimental.account.title', { env: t(`experimental.env.${env}`) })}>
+            <ReadoutItem
+              lead
+              label={t('experimental.account.pnl')}
+              value={`${fmt(status?.pnl_usdt)} USDT`}
+              tone={status?.pnl_usdt == null ? undefined : status.pnl_usdt > 0 ? 'up' : status.pnl_usdt < 0 ? 'down' : undefined}
+            />
+            <ReadoutItem label={t('experimental.account.stopLine')} value={`${fmt(status?.stop_at_usdt, 0)} USDT`} />
+            <ReadoutItem label={t('experimental.account.toStop')} value={`${fmt(stopDistanceUsdt(status))} USDT`} />
+            <ReadoutItem label={t('experimental.account.positions')} value={status ? t('experimental.account.longShort', { longs, shorts }) : '--'} />
+            <ReadoutItem label={t('experimental.account.status')} value={<Badge level={health.level}>{health.label}</Badge>} />
+            <ReadoutItem label={t('experimental.account.statusAt')} value={time(status?.at)} />
+          </Readout>
+        </div>
+      </section>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
+        <Panel title={t('experimental.stream.title')}>
+          <dl className="sf-kv text-xs">
+            <dt>{t('experimental.stream.status')}</dt><dd><Badge level={stream.level}>{stream.label}</Badge></dd>
+            <dt>{t('experimental.stream.fills')}</dt>
+            <dd>
+              {account?.account_events
+                ? `${account.account_events.fills_by_source?.stream ?? 0} / ${account.account_events.fills_by_source?.rest_backfill ?? 0}`
+                : '--'}
+            </dd>
+            <dt>{t('experimental.stream.reconnects')}</dt><dd>{account?.account_events?.reconnects ?? '--'}</dd>
+            <dt>{t('experimental.stream.lastError')}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{account?.account_events?.last_error ?? '--'}</dd>
+            <dt>{t('experimental.stream.updatedAt')}</dt><dd>{time(account?.account_events?.updated_at)}</dd>
+          </dl>
+        </Panel>
+        <Panel title={t('experimental.scope.title')}>
+          <dl className="sf-kv text-xs">
+            <dt>{t('experimental.scope.exception')}</dt><dd className="[overflow-wrap:anywhere]">{String(scope?.exception_id ?? '--')}</dd>
+            <dt>{t('experimental.scope.expires')}</dt><dd>{String(scope?.expires_at ?? '--').slice(0, 10)}</dd>
+            <dt>{t('experimental.scope.caps')}</dt>
+            <dd>{scope ? `${scope.gross_cap_usdt} / ${scope.per_symbol_cap_usdt} USDT` : '--'}</dd>
+            <dt>{t('experimental.scope.marginLev')}</dt><dd>{scope ? `${scope.margin_type} / ${scope.symbol_leverage}x` : '--'}</dd>
+            <dt>{t('experimental.scope.approval')}</dt>
+            <dd>{scope ? (scope.mainnet_requires_owner_approval_per_rebalance ? t('experimental.scope.approvalYes') : t('experimental.scope.approvalNo')) : '--'}</dd>
+          </dl>
+          <p className="text-[13px] text-ink-4 pt-4">{t('experimental.scope.readOnly')}</p>
+        </Panel>
+      </div>
+
+      <Panel title={t('experimental.strategies.title')}>
+        <div className="sf-table-scroll">
+          <table className="sf-table">
+            <thead><tr><th>{t('experimental.strategies.col.strategy')}</th><th>{t('experimental.strategies.col.rule')}</th><th>{t('experimental.strategies.col.tier')}</th><th>{t('experimental.strategies.col.active')}</th><th className="num">{t('experimental.strategies.col.virtualPnl')}</th><th className="num">{t('experimental.strategies.col.stopLine')}</th><th>{t('experimental.strategies.col.verdict')}</th></tr></thead>
+            <tbody>
+              {(view?.strategies ?? []).map((s) => (
+                <tr key={s.id}>
+                  <td>{s.id}</td>
+                  <td className="truncate max-w-[12rem]">{s.rule}</td>
+                  <td>{t('experimental.strategies.tier', { n: s.tier })}</td>
+                  <td>{s.active ? <Badge level="ok">{t('experimental.strategies.active')}</Badge> : <Badge level="missing">{t('experimental.strategies.from', { date: s.active_from })}</Badge>}</td>
+                  <td className="num">{s.virtual?.stopped ? <Badge level="bad">{t('experimental.strategies.stopped')}</Badge> : fmt(s.virtual?.cum_pnl_usdt ?? null)}</td>
+                  <td className="num">-{fmt(s.stop_usdt, 0)}</td>
+                  <td>{verdictLabel(s.ladder?.verdict)}</td>
+                </tr>
+              ))}
+              {!view?.strategies?.length && <tr><td colSpan={7} className="sf-empty">{t('experimental.strategies.noData')}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="text-[13px] text-ink-4 pt-3">{t('experimental.strategies.note')}</div>
+      </Panel>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
+        <div className="lg:col-span-2 min-w-0">
+          <Panel title={t('experimental.exits.title', { at: time(view?.exits?.set_at) })}>
+            <div className="sf-table-scroll">
+              <table className="sf-table">
+                <thead><tr><th>{t('experimental.exits.col.symbol')}</th><th className="num">{t('experimental.exits.col.entry')}</th><th className="num">{t('experimental.exits.col.stop')}</th><th className="num">{t('experimental.exits.col.take')}</th><th className="num">{t('experimental.exits.col.notional')}</th><th>{t('experimental.exits.col.mode')}</th><th>{t('experimental.exits.col.state')}</th></tr></thead>
+                <tbody>
+                  {(view?.exits?.levels ?? []).map((lv) => {
+                    const st = exitState(lv.state);
+                    return (
+                      <tr key={lv.symbol}>
+                        <td>{lv.symbol}</td>
+                        <td className="num">{lv.entry ?? '--'}</td>
+                        <td className="num">{lv.stop ? `${lv.stop.toPrecision(6)} (${pct(levelMovePct(lv.entry, lv.stop))})` : '--'}</td>
+                        <td className="num">{lv.take ? `${lv.take.toPrecision(6)} (${pct(levelMovePct(lv.entry, lv.take))})` : '--'}</td>
+                        <td className="num">{fmt(lv.notional_usdt)}</td>
+                        <td>{exitModeLabel(lv.mode)}</td>
+                        <td><Badge level={st.level}>{st.label}</Badge></td>
+                      </tr>
+                    );
+                  })}
+                  {!view?.exits?.levels?.length && <tr><td colSpan={7} className="sf-empty">{t('experimental.exits.empty')}</td></tr>}
+                </tbody>
+              </table>
+            </div>
             {Object.keys(view?.exits?.orders_failed ?? {}).length > 0 && (
-              <div className="text-[11px] text-amber-300 pt-2">交易所条件单没挂上、改由监控执行：{Object.keys(view?.exits?.orders_failed ?? {}).join('、')}</div>
+              <div className="text-[13px] text-warn pt-3">{t('experimental.exits.ordersFailed', { symbols: Object.keys(view?.exits?.orders_failed ?? {}).join(', ') })}</div>
             )}
-          </Card>
+          </Panel>
         </div>
-        <Card title="到交易所的网络线路">
-          <div className="space-y-2 text-xs text-slate-300">
-            <div className="flex justify-between"><span>状态</span><Badge level={routes.level}>{routes.label}</Badge></div>
-            <div className="flex justify-between"><span>直连 成功 / 失败</span><span>{view ? `${view.routes.direct_ok} / ${view.routes.direct_fail}` : '--'}</span></div>
-            <div className="flex justify-between"><span>代理 成功 / 失败</span><span>{view ? `${view.routes.fallback_ok} / ${view.routes.fallback_fail}` : '--'}</span></div>
-            <div className="text-[11px] text-slate-500 pt-1">交易所条件单在币安服务器上触发，不受这里的网络影响</div>
-          </div>
-        </Card>
+        <Panel title={t('experimental.routes.title')}>
+          <dl className="sf-kv text-xs">
+            <dt>{t('experimental.routes.status')}</dt><dd><Badge level={routes.level}>{routes.label}</Badge></dd>
+            <dt>{t('experimental.routes.direct')}</dt><dd>{view ? `${view.routes.direct_ok} / ${view.routes.direct_fail}` : '--'}</dd>
+            <dt>{t('experimental.routes.proxy')}</dt><dd>{view ? `${view.routes.fallback_ok} / ${view.routes.fallback_fail}` : '--'}</dd>
+          </dl>
+          <p className="text-[13px] text-ink-4 pt-4">{t('experimental.routes.note')}</p>
+        </Panel>
       </div>
 
-      <Card title={`S4 新合约事件${view?.s4?.stopped ? '（已停止）' : ''}`}>
-        <table className="w-full text-xs text-slate-300">
-          <thead className="text-slate-500"><tr><th className="text-left">合约</th><th>类型</th><th>入场日</th><th>到期日</th><th>状态</th><th className="text-left pl-3">说明</th></tr></thead>
-          <tbody>
-            {(view?.s4?.events ?? []).map((e) => (
-              <tr key={e.symbol} className="border-t border-slate-800">
-                <td>{e.symbol}</td>
-                <td className="text-center">{e.kind === 'spot_listing' ? '现货上新' : '合约上线'}</td>
-                <td className="text-center">{e.entry_day ?? '--'}</td>
-                <td className="text-center">{e.exit_day ?? '--'}</td>
-                <td className="text-center">{eventStatusLabel(e.status)}</td>
-                <td className="pl-3 truncate max-w-md">{e.note ?? ''}</td>
-              </tr>
-            ))}
-            {!view?.s4?.events?.length && <tr><td colSpan={6} className="text-slate-500 py-2">还没有事件（每天 09:15 检查一次）</td></tr>}
-          </tbody>
-        </table>
-        <div className="text-[11px] text-slate-500 pt-2">
-          最近一次运行：{view?.s4?.last_run ? `${time(view.s4.last_run.at)} ${view.s4.last_run.result}${view.s4.last_run.blockers?.length ? `（不开新仓：${view.s4.last_run.blockers.map((b) => b.split(':')[0]).join('、')}）` : ''}` : '--'}
+      <Panel title={`${t('experimental.s4.title')}${view?.s4?.stopped ? t('experimental.s4.stopped') : ''}`}>
+        <div className="sf-table-scroll">
+          <table className="sf-table">
+            <thead><tr><th>{t('experimental.s4.col.symbol')}</th><th>{t('experimental.s4.col.kind')}</th><th>{t('experimental.s4.col.entry')}</th><th>{t('experimental.s4.col.exit')}</th><th>{t('experimental.s4.col.status')}</th><th>{t('experimental.s4.col.note')}</th></tr></thead>
+            <tbody>
+              {(view?.s4?.events ?? []).map((e) => (
+                <tr key={e.symbol}>
+                  <td>{e.symbol}</td>
+                  <td>{e.kind === 'spot_listing' ? t('experimental.s4.spotListing') : t('experimental.s4.futuresListing')}</td>
+                  <td>{e.entry_day ?? '--'}</td>
+                  <td>{e.exit_day ?? '--'}</td>
+                  <td>{eventStatusLabel(e.status)}</td>
+                  <td className="truncate max-w-md">{e.note ?? ''}</td>
+                </tr>
+              ))}
+              {!view?.s4?.events?.length && <tr><td colSpan={6} className="sf-empty">{t('experimental.s4.empty')}</td></tr>}
+            </tbody>
+          </table>
         </div>
-      </Card>
-
-      <Card title="持仓">
-        <table className="w-full text-xs text-slate-300">
-          <thead className="text-slate-500"><tr><th className="text-left">合约</th><th className="text-right">数量</th><th className="text-right">未实现盈亏（USDT）</th></tr></thead>
-          <tbody>
-            {(status?.positions ?? []).map((p) => (
-              <tr key={`${p.symbol}-${p.position_side ?? ''}`} className="border-t border-slate-800">
-                <td>{p.symbol}</td>
-                <td className={`text-right ${p.amount > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{p.amount}</td>
-                <td className="text-right">{fmt(p.unrealized_usdt ?? null, 4)}</td>
-              </tr>
-            ))}
-            {!status?.positions?.length && <tr><td colSpan={3} className="text-slate-500 py-2">无持仓或无数据</td></tr>}
-          </tbody>
-        </table>
-      </Card>
-
-      <Card title="无人值守调仓记录">
-        <table className="w-full text-xs text-slate-300">
-          <thead className="text-slate-500"><tr><th className="text-left">时间（UTC）</th><th>结果</th><th className="text-right">成交笔数</th><th className="text-left pl-3">计划 / 原因</th></tr></thead>
-          <tbody>
-            {runs.map((r) => (
-              <tr key={`${r.at}-${r.plan_id ?? ''}`} className="border-t border-slate-800">
-                <td>{time(r.at)}</td>
-                <td className="text-center">
-                  <Badge level={r.result === 'OK' ? 'ok' : r.result === 'STOPPED' ? 'warn' : 'bad'}>{RESULT_LABEL[r.result] ?? r.result}</Badge>
-                </td>
-                <td className="text-right">{r.executed ?? '--'}</td>
-                <td className="pl-3 truncate max-w-md">{r.error ?? r.plan_id ?? '--'}</td>
-              </tr>
-            ))}
-            {!runs.length && <tr><td colSpan={4} className="text-slate-500 py-2">还没有无人值守运行</td></tr>}
-          </tbody>
-        </table>
-      </Card>
-
-      <Card title="订单流水（最新在前）">
-        <table className="w-full text-xs text-slate-300">
-          <thead className="text-slate-500"><tr><th className="text-left">时间（UTC）</th><th className="text-left">合约</th><th>方向</th><th className="text-right">数量</th><th className="text-right">名义（USDT）</th><th>用途</th><th>结果</th><th className="text-right">成交均价</th></tr></thead>
-          <tbody>
-            {orders.map((o) => (
-              <tr key={o.client_order_id} className="border-t border-slate-800" title={o.detail ?? ''}>
-                <td>{time(o.at)}</td>
-                <td>{o.symbol}</td>
-                <td className="text-center">{o.side}</td>
-                <td className="text-right">{o.quantity}</td>
-                <td className="text-right">{fmt(o.notional_usdt)}</td>
-                <td className="text-center">{o.purpose === 'reduce' ? '减仓' : '加仓'}</td>
-                <td className="text-center"><Badge level={outcomeTone(o.outcome)}>{o.outcome}</Badge></td>
-                <td className="text-right">{o.avg_price ?? '--'}</td>
-              </tr>
-            ))}
-            {!orders.length && <tr><td colSpan={8} className="text-slate-500 py-2">还没有订单</td></tr>}
-          </tbody>
-        </table>
-      </Card>
-
-      <Card title="逐笔成交（成交事件流）">
-        <table className="w-full text-xs text-slate-300">
-          <thead className="text-slate-500"><tr><th className="text-left">时间（UTC）</th><th className="text-left">合约</th><th>方向</th><th className="text-right">数量</th><th className="text-right">价格</th><th className="text-right">手续费</th><th>maker</th><th>来源</th></tr></thead>
-          <tbody>
-            {fills.map((f) => (
-              <tr key={`${f.symbol}-${f.trade_id}`} className="border-t border-slate-800">
-                <td>{time(new Date(f.trade_ms).toISOString())}</td>
-                <td>{f.symbol}</td>
-                <td className="text-center">{f.side}</td>
-                <td className="text-right">{f.qty}</td>
-                <td className="text-right">{f.price}</td>
-                <td className="text-right">{`${f.commission} ${f.commission_asset}`}</td>
-                <td className="text-center">{f.maker ? '是' : '否'}</td>
-                <td className="text-center">{f.source === 'stream' ? '实时' : '补齐'}</td>
-              </tr>
-            ))}
-            {!fills.length && <tr><td colSpan={8} className="text-slate-500 py-2">还没有成交记录</td></tr>}
-          </tbody>
-        </table>
-        <div className="flex items-center space-x-1 text-[11px] text-slate-500 pt-2">
-          <Activity className="w-3.5 h-3.5" />
-          <span>模拟环境有自己的订单簿，模拟成交不与主网报价比较（markout 只对主网成交计算）</span>
+        <div className="text-[13px] text-ink-4 pt-3">
+          {t('experimental.s4.lastRun', {
+            run: view?.s4?.last_run
+              ? `${time(view.s4.last_run.at)} ${view.s4.last_run.result}${view.s4.last_run.blockers?.length ? t('experimental.s4.blockers', { list: view.s4.last_run.blockers.map((b) => b.split(':')[0]).join(', ') }) : ''}`
+              : '--',
+          })}
         </div>
-      </Card>
+      </Panel>
+
+      <Panel title={t('experimental.positions.title')}>
+        <div className="sf-table-scroll">
+          <table className="sf-table">
+            <thead><tr><th>{t('experimental.positions.col.symbol')}</th><th className="num">{t('experimental.positions.col.amount')}</th><th className="num">{t('experimental.positions.col.unrealized')}</th></tr></thead>
+            <tbody>
+              {(status?.positions ?? []).map((p) => (
+                <tr key={`${p.symbol}-${p.position_side ?? ''}`}>
+                  <td>{p.symbol}</td>
+                  <td className={`num ${p.amount > 0 ? 'text-up' : 'text-down'}`}>{p.amount}</td>
+                  <td className="num">{fmt(p.unrealized_usdt ?? null, 4)}</td>
+                </tr>
+              ))}
+              {!status?.positions?.length && <tr><td colSpan={3} className="sf-empty">{t('experimental.positions.empty')}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <Panel title={t('experimental.runs.title')}>
+        <div className="sf-table-scroll">
+          <table className="sf-table">
+            <thead><tr><th className="w-6" /><th>{t('experimental.runs.col.time')}</th><th>{t('experimental.runs.col.result')}</th><th className="num">{t('experimental.runs.col.orders')}</th><th className="num">{t('experimental.runs.col.executed')}</th><th className="num">{t('experimental.runs.col.notional')}</th><th>{t('experimental.runs.col.plan')}</th></tr></thead>
+            <tbody>
+              {runs.map((r, i) => {
+                const key = `${r.at}-${r.plan_id ?? ''}`;
+                const isOpen = openRuns[key] ?? i === 0; // the newest run is open until it is collapsed
+                const toggle = () => setOpenRuns((prev) => ({ ...prev, [key]: !isOpen }));
+                return (
+                  <React.Fragment key={key}>
+                    <tr className="cursor-pointer hover:bg-hover" onClick={toggle}>
+                      <td>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          aria-label={isOpen ? t('experimental.runs.collapse') : t('experimental.runs.expand')}
+                          onClick={(e) => { e.stopPropagation(); toggle(); }}
+                          className="p-0.5 rounded text-ink-4 hover:text-ink"
+                        >
+                          {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                        </button>
+                      </td>
+                      <td>{time(r.at)}</td>
+                      <td>
+                        <Badge level={r.result === 'OK' ? 'ok' : r.result === 'STOPPED' ? 'warn' : 'bad'}>{resultLabel(r.result)}</Badge>
+                      </td>
+                      <td className="num">{r.orders ?? '--'}</td>
+                      <td className="num">{r.executed ?? '--'}</td>
+                      <td className="num">{fmt(r.notional_usdt ?? null)}</td>
+                      <td className="truncate max-w-md">{r.error ? runError(r.error).code ?? r.error : r.plan_id ?? '--'}</td>
+                    </tr>
+                    {isOpen && (
+                      <tr>
+                        <td />
+                        <td colSpan={6} className="py-3 pr-2">
+                          <div className="sf-well">
+                            <RunDetail env={env} run={r} orders={planOrders(orders, r.plan_id)} />
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+              {!runs.length && <tr><td colSpan={7} className="sf-empty">{t('experimental.runs.empty')}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <Panel title={t('experimental.orders.title')}>
+        <div className="sf-table-scroll">
+          <table className="sf-table">
+            <thead><tr><th>{t('experimental.orders.col.time')}</th><th>{t('experimental.orders.col.symbol')}</th><th>{t('experimental.orders.col.side')}</th><th className="num">{t('experimental.orders.col.qty')}</th><th className="num">{t('experimental.orders.col.notional')}</th><th>{t('experimental.orders.col.purpose')}</th><th>{t('experimental.orders.col.result')}</th><th className="num">{t('experimental.orders.col.avgPrice')}</th></tr></thead>
+            <tbody>
+              {orders.map((o) => (
+                <tr key={o.client_order_id} title={o.detail ?? ''}>
+                  <td>{time(o.at)}</td>
+                  <td>{o.symbol}</td>
+                  <td>{o.side}</td>
+                  <td className="num">{o.quantity}</td>
+                  <td className="num">{fmt(o.notional_usdt)}</td>
+                  <td>{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}</td>
+                  <td><Badge level={outcomeTone(o.outcome)}>{o.outcome}</Badge></td>
+                  <td className="num">{o.avg_price ?? '--'}</td>
+                </tr>
+              ))}
+              {!orders.length && <tr><td colSpan={8} className="sf-empty">{t('experimental.orders.empty')}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <Panel title={t('experimental.fills.title')}>
+        <div className="sf-table-scroll">
+          <table className="sf-table">
+            <thead><tr><th>{t('experimental.fills.col.time')}</th><th>{t('experimental.fills.col.symbol')}</th><th>{t('experimental.fills.col.side')}</th><th className="num">{t('experimental.fills.col.qty')}</th><th className="num">{t('experimental.fills.col.price')}</th><th className="num">{t('experimental.fills.col.fee')}</th><th>{t('experimental.fills.col.maker')}</th><th>{t('experimental.fills.col.source')}</th></tr></thead>
+            <tbody>
+              {fills.map((f) => (
+                <tr key={`${f.symbol}-${f.trade_id}`}>
+                  <td>{time(new Date(f.trade_ms).toISOString())}</td>
+                  <td>{f.symbol}</td>
+                  <td>{f.side}</td>
+                  <td className="num">{f.qty}</td>
+                  <td className="num">{f.price}</td>
+                  <td className="num">{`${f.commission} ${f.commission_asset}`}</td>
+                  <td>{f.maker ? t('experimental.fills.yes') : t('experimental.fills.no')}</td>
+                  <td>{f.source === 'stream' ? t('experimental.fills.live') : t('experimental.fills.backfill')}</td>
+                </tr>
+              ))}
+              {!fills.length && <tr><td colSpan={8} className="sf-empty">{t('experimental.fills.empty')}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-[13px] text-ink-4 pt-3">{t('experimental.fills.note')}</p>
+      </Panel>
     </div>
   );
 };

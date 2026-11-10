@@ -169,3 +169,158 @@ def test_literature_detail_and_unknown_id(client):
     detail = client.get("/api/research/literature/corsi-2009").json()
     assert detail["paper"]["paper_id"] == "corsi-2009" and detail["paper"]["note_text"] is None
     assert client.get("/api/research/literature/no-such-paper").json()["paper"] is None
+
+
+def test_research_reads_the_workspace_not_the_trading_runtime_dir(sf, tmp_path):
+    """``serve-trading`` keeps its runtime stores in ``--data-dir`` (the service: ``data/soak_demo``) and
+    records the workspace (``--workspace-data-dir``, default ``data``) where the research jobs write; the
+    research pages read the workspace, like ``/api/research/screening`` already does."""
+    workspace = tmp_path / "workspace"
+    app = create_app(sf, api_key=API_KEY)
+    app.state.workspace_data_dir = workspace
+    client = TestClient(app)
+
+    sequence = _sequence()
+    run = _run(sequence=sequence, produced_at="2026-01-02T00:00:00.000000Z")
+    ResearchRunStore.from_root(workspace / "research_runs").save_run(run, sequence)
+    result_store, result_id = _save_result(tmp_path)
+    evidence = build_research_evidence(
+        result_id, result_store=result_store, producer_identity="evidence-producer", produced_at_utc=TS
+    )
+    ResearchEvidenceStore.from_root(workspace / "research_evidence").save(evidence)
+    _ledger_with_h01_validating(workspace / "alpha_lifecycle.db")
+
+    assert [r["run_id"] for r in client.get("/api/research/runs").json()["runs"]] == [run.research_run_id]
+    assert len(client.get("/api/research/datasets").json()["datasets"]) == 1
+    rows = client.get("/api/research/evidence").json()["evidence"]
+    assert [r["evidence_id"] for r in rows] == [evidence.research_evidence_id]
+    hypotheses = client.get("/api/research/pre-registered").json()["hypotheses"]
+    assert "H01" in {h["hypothesis_id"] for h in hypotheses}
+    assert client.get("/api/research/evidence-chain/H01").json()["evidence_chain"]["current_status"] == "validating"
+    assert not (sf.data_dir / "alpha_lifecycle.db").exists()  # the runtime dir is neither read nor written
+
+
+# The current research programme: confirmatory tests (the DSR trial count) and the data usage registry,
+# read from the tracked registries under docs/ (they are the same for every data dir).
+
+
+def test_confirmatory_tests_list_the_registry_with_holdout_results(client):
+    import json
+    from pathlib import Path
+
+    from sigforge.layer7_evolution.research.confirmatory_registry import confirmatory_test_count
+
+    body = client.get("/api/research/confirmatory-tests").json()
+    assert body["source"] == "docs/registries/confirmatory_tests.json"
+    assert body["count"] == len(body["tests"]) == confirmatory_test_count()
+    assert body["not_counted"] and {"unit_id", "reason"} <= set(body["not_counted"][0])
+    by_id = {t["unit_id"]: t for t in body["tests"]}
+    assert by_id["H-XSEC-4H"]["holdout"] is None  # no two-stage holdout for that unit
+    taker = by_id["HO-TAKER-4H"]["holdout"]
+    stored = json.loads(
+        (Path(__file__).resolve().parents[1] / "docs/research/2026-11-04-holdout-batch-2-holdout-result.json")
+        .read_text(encoding="utf-8")
+    )["units"]["HO-TAKER-4H"]
+    assert taker["segments"] == stored["segments"] and taker["n_periods"] == stored["n_periods"]
+    assert taker["net_ci_low_bps"] == stored["net_ci_low_bps"] and taker["verdict"] == stored["verdict"]
+    assert taker["result_ref"] == "docs/research/2026-11-04-holdout-batch-2-holdout-result.json"
+    # batch 1 keeps its segments inside the unit spec
+    assert by_id["HO-FUNDING-7D"]["holdout"]["segments"] == [["2020-09-01", "2025-09-30"]]
+
+
+def test_confirmatory_tests_fail_closed_to_an_empty_list(client, monkeypatch):
+    from sigforge.layer7_evolution.research import confirmatory_registry
+
+    def _untrusted(*_args, **_kwargs):
+        raise confirmatory_registry.ConfirmatoryRegistryError("registry unreadable")
+
+    monkeypatch.setattr(confirmatory_registry, "load_confirmatory_tests", _untrusted)
+    body = client.get("/api/research/confirmatory-tests").json()
+    assert body["tests"] == [] and body["source"] == "confirmatory-registry:error"
+
+
+def test_data_usage_lists_the_registry(client):
+    from sigforge.layer7_evolution.research.data_usage import load_data_usage
+
+    body = client.get("/api/research/data-usage").json()
+    assert body["source"] == "docs/registries/data_usage.json"
+    assert [e["id"] for e in body["entries"]] == [e["id"] for e in load_data_usage()]
+    assert {"id", "family", "symbols", "start", "end", "used_by", "evidence_ref"} <= set(body["entries"][0])
+
+
+# /api/health governance block: read from its sources, never a hard-coded "NONE".
+
+
+def test_health_reports_no_certified_candidate_when_none_exists(client):
+    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
+    governance = client.get("/api/health").json()["governance"]
+    assert governance["certified_candidate"] is None
+    assert governance["certified_candidate_source"] == "certification-decision-store"
+    assert governance["real_trading_eligible"] is False  # status view: eligibility is decided per intent
+    assert governance["production_min_edge_bps"] == PRODUCTION_MIN_EDGE_BPS
+
+
+def test_health_reports_the_certified_candidate_from_the_decision_store(client, sf, tmp_path):
+    chain = _chain(tmp_path / "chain", now=datetime.now(timezone.utc).replace(microsecond=0))
+    root = sf.data_dir / "canonical" / "certification_decisions"
+    DecisionStore.from_root(root).write(chain.certification, root / "c1" / "certification_decision.json")
+
+    governance = client.get("/api/health").json()["governance"]
+    assert governance["certified_candidate"] == chain.certification.candidate_id
+    assert governance["real_trading_eligible"] is False
+
+
+# Research dataset records: the data integrity records the research jobs write under the workspace
+# (data/research/*/integrity.json, data/binance_vision/status.json), summarized as recorded.
+
+
+def test_dataset_records_summarize_the_workspace_integrity_records(sf, tmp_path):
+    import json
+
+    workspace = tmp_path / "workspace"
+    holdout = workspace / "research" / "holdout"
+    holdout.mkdir(parents=True)
+    (holdout / "integrity.json").write_text(json.dumps({
+        "started_utc": "2026-11-04T12:22:38+00:00",
+        "steps": {
+            "klines": {"symbols": 913, "missing": [], "errors": []},
+            "index": {"months": 61, "fingerprint": "2b52", "underfilled": []},
+            "funding": {"files": 1166, "missing": [["X", "2022-01-01"]], "errors": []},
+        },
+        "coverage": {"needed_days": 0},
+        "member_bar_gaps": [{"symbol": "LUNAUSDT"}],
+        "finished_utc": "2026-11-04T12:24:33+00:00",
+    }), encoding="utf-8")
+    (holdout / "vision.db").write_bytes(b"x" * 10)
+    vision = workspace / "binance_vision"
+    vision.mkdir(parents=True)
+    (vision / "status.json").write_text(json.dumps({"saved": 70, "errors": [], "finished_utc": "2026-11-09T03:14:01+00:00"}), encoding="utf-8")
+    (workspace / "research" / "broken").mkdir(parents=True)
+    (workspace / "research" / "broken" / "integrity.json").write_text("{not json", encoding="utf-8")
+
+    app = create_app(sf, api_key=API_KEY)
+    app.state.workspace_data_dir = workspace
+    body = TestClient(app).get("/api/research/dataset-records").json()
+
+    by_record = {r["record"]: r for r in body["records"]}
+    assert set(by_record) == {"research/holdout/integrity.json", "binance_vision/status.json", "research/broken/integrity.json"}
+    holdout_record = by_record["research/holdout/integrity.json"]
+    assert holdout_record["dataset"] == "holdout"
+    assert holdout_record["finished_utc"] == "2026-11-04T12:24:33+00:00"
+    steps = {s["step"]: s for s in holdout_record["steps"]}
+    assert steps["klines"] == {"step": "klines", "symbols": 913, "missing_count": 0, "errors_count": 0}
+    assert steps["index"]["fingerprint"] == "2b52" and steps["index"]["underfilled_count"] == 0
+    assert steps["funding"]["missing_count"] == 1
+    assert holdout_record["summary"] == {"coverage.needed_days": 0, "member_bar_gaps_count": 1}
+    assert holdout_record["databases"] == [{"file": "vision.db", "bytes": 10}]
+    assert by_record["binance_vision/status.json"]["summary"] == {"saved": 70, "errors_count": 0}
+    assert by_record["research/broken/integrity.json"]["error"] == "unreadable"
+    assert body["source"] == "workspace-dataset-records"
+
+
+def test_dataset_records_without_a_workspace_are_empty(sf, tmp_path):
+    app = create_app(sf, api_key=API_KEY)
+    app.state.workspace_data_dir = tmp_path / "missing"
+    body = TestClient(app).get("/api/research/dataset-records").json()
+    assert body["records"] == [] and body["count"] == 0

@@ -2,6 +2,7 @@
 // (GET /api/notifications/history). Read-only; nothing here re-decides a priority.
 
 import type { Level } from './experimental';
+import { translate, type MessageKey } from '../i18n';
 
 export interface AlertEvent {
   recorded_at: string;
@@ -24,12 +25,14 @@ export interface AlertFilter {
   query: string;
 }
 
-export const PRIORITY_LABEL: Record<string, string> = {
-  P0: '紧急',
-  P1: '重要',
-  P2: '通知',
-  P3: '仅记录',
-};
+const PRIORITIES = ['P0', 'P1', 'P2', 'P3'] as const;
+
+/** Human label of a backend priority code in the active UI language ('' for an unknown code). */
+export function priorityLabel(priority: string): string {
+  return (PRIORITIES as readonly string[]).includes(priority)
+    ? translate(`alerts.priority.${priority}` as MessageKey)
+    : '';
+}
 
 export function priorityTone(event: AlertEvent): Level {
   if (!event.delivered && event.human_priority === 'P3') return 'missing';

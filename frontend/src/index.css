@@ -1,40 +1,1151 @@
+/* Hallmark · shape: app screen · genre: modern-minimal (inferred) · theme: brand (DESIGN.md, locked) · redesign: full
+ * paper: oklch(100% 0 0) · accent: #0462d3 oklch(52% 0.19 256) · display: Newsreader · body: Source Serif 4 (CJK Noto Serif SC) · code: JetBrains Mono
+ * nav: kept (status line, workbench nav, sub-nav tabs) · signature: the readout rail, each screen's real figures on one ruled line with its one next action · states: loading, empty, error where a screen has the logic
+ * axes: light/roman-serif/cool · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, DESIGN.md locks one system for every screen, so screens differ in what leads; each leads with its own figure, not a stat-card row */
+/* Hallmark · finish-review: subagent · fix · 8 findings · 3 resolved (cockpit next action, screening rail, scanner table in a panel), 4 partial (evidence rail and folded data-use register; models disabled actions; 375 nav edge fade; scanner loading has no skeleton logic), 1 unresolved (workflow composition, locked by DESIGN.md 4.4 and 8) · gap: workflow */
+/* Hallmark · waive 47c · the page background drawn by PageGrid.tsx (column hairlines and ruler ticks) runs behind every view · the owner set this SigForge background after warp.dev */
+/* Hallmark · answered F25 · wide ledgers (scanner, evidence, radar, experimental, models, screening, alerts) scroll sideways under 640px with the naming column pinned */
+/* Hallmark · waive 39b · literature paper rows are whole-row buttons as tall as the citation and tags they show · a paper row opens that paper's detail panel */
+/* Hallmark · dismissed F4 · DESIGN.md names three filled roles (ink primary, tide card action, danger) and each screen carries one ink primary */
+/* Hallmark · owner decision 2026-11-10 · the status line keeps DESIGN.md's uppercase JetBrains Mono at 0.04em (gate 67 stays open there, reported in the handoff) */
+/* Hallmark · dismissed 29 · the header's 8px blur is the DESIGN.md header surface over the page grid, one band, not a glass card */
+
 @import "tailwindcss";
 
-@layer base {
-  body {
-    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+/*
+ * SigForge design tokens ("Light Grid"). See /DESIGN.md for the rules.
+ *
+ * Two layers:
+ *  1. Semantic tokens (canvas, surface, surface-raised, inset, line, ink, tide, up, down, warn, sim):
+ *     use these in new code, e.g. bg-surface, border-line, text-ink-3.
+ *  2. Role ramps: the Tailwind palette names already used across the app are defined by ROLE
+ *     rather than by lightness, so existing classes render the light theme:
+ *       950-900  tinted grounds          (bg-cyan-950 = soft tide tint)
+ *       800-700  hairlines and borders   (border-slate-800 = hairline)
+ *       600-500  solid fills             (bg-cyan-600 = primary button, light text)
+ *       400-100  inks                    (text-slate-100 = heading ink, near black)
+ *     text-slate-950 is the near-white ink used on dark solid fills (and the inset ground).
+ *
+ * Shared parts (one container recipe, the readout rail, tables, buttons, fields, tags) live in the
+ * components layer below; the React wrappers are components/ui/Panel.tsx, Readout.tsx and Tag.tsx.
+ */
+
+@theme {
+  /* ---- Type (DESIGN.md "Typography", 2026-11-10): an all-serif face set.
+     Newsreader titles; Source Serif 4 carries the text, the tables and the figures (lining, tabular);
+     JetBrains Mono identifies (code, ids, paths, the status line). Chinese falls back to Noto Serif SC
+     (宋体) in every stack, so a line never drops into a sans mid-sentence. font-sans and font-mono are
+     kept as names the views already use; both resolve to the text serif. ---- */
+  --font-text: "Source Serif 4 Variable", "Source Serif 4", "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --font-sans: var(--font-text);
+  --font-mono: var(--font-text);
+  --font-code: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, "Noto Serif SC Variable", monospace;
+  --font-display: "Newsreader Variable", "Newsreader", "Noto Serif SC Variable", "Noto Serif SC", "Songti SC", Georgia, serif;
+
+  /* Body text is 13px (DESIGN.md "Typography Hierarchy"); 11px stays the floor for readable text. */
+  --text-xs: 0.875rem;
+  --text-xs--line-height: 1.6;
+
+  /* ---- Semantic colours ---- */
+  --color-canvas: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  /* Grounds inside panels are translucent so the page grid shows through them (owner, 2026-11-10);
+     over white they read as the old #f6f6f5 / #f7f7f6. */
+  --color-inset: rgb(20 20 20 / 0.04);
+  --color-hover: rgb(20 20 20 / 0.035);
+  --color-line: #e6e6e6;
+  --color-line-strong: #d4d4d4;
+  /* field edges at rest: 3.5:1 on white, 3.2:1 on inset (owner decision 2026-11-10, Floor gate 40) */
+  --color-field-edge: #8a8a8a;
+  --color-ink: #141414;
+  --color-ink-hover: #262626;
+  --color-ink-2: #3a3a3a;
+  --color-ink-3: #5c5c5c;
+  --color-ink-4: #6b6b6b;
+  --color-ink-on-solid: #f6f6f5;
+  --color-mute-solid: #a3a3a3;
+  /* The system's primary colours are white and #0462d3 (owner, 2026-11-10): 5.7:1 on white. */
+  --color-tide: #0462d3;
+  --color-tide-hover: #0352b1;
+  --color-tide-soft: rgb(4 98 211 / 0.07);
+  --color-tide-soft-strong: rgb(4 98 211 / 0.12);
+  --color-tide-border: #c0d8f4;
+  --color-on-accent: #ffffff;
+  --color-focus: #0462d3;
+  --color-up: #0d7a50;
+  --color-up-soft: rgb(15 138 95 / 0.08);
+  --color-up-border: #bfe5d1;
+  --color-down: #c22c44;
+  --color-down-soft: rgb(208 58 82 / 0.08);
+  --color-down-border: #f6c6ce;
+  --color-danger-solid: #bd2b43;
+  --color-danger-hover: #a8233c;
+  --color-warn: #9a5c0a;
+  --color-warn-soft: rgb(194 124 18 / 0.09);
+  --color-warn-border: #f3dcaa;
+  --color-sim: #4e41bb;
+  --color-sim-soft: rgb(78 65 187 / 0.07);
+  --color-sim-border: #d3cef8;
+  --color-scrim: rgb(20 20 20 / 0.36);
+  /* the header's translucent work surface and the overview panel light (DESIGN.md "Header", "Panel Ambient Light") */
+  --color-horizon: rgb(255 255 255 / 0.86);
+  --color-ambient: rgb(255 255 255 / 0.85);
+  --color-ambient-clear: rgb(255 255 255 / 0);
+  /* the page background after warp.dev (DESIGN.md "Background Grid"): column hairlines and
+     rulers with ticks under the header and over the footer */
+  --color-grid-line: rgb(20 20 20 / 0.08);
+  --color-grid-rule: rgb(20 20 20 / 0.12);
+  --color-grid-tick: rgb(20 20 20 / 0.45);
+
+  /* ---- Role ramps (see header comment) ---- */
+  --color-white: #ffffff;
+  --color-slate-50: #0a0a0a;
+  --color-slate-100: #141414;
+  --color-slate-200: #262626;
+  --color-slate-300: #3a3a3a;
+  --color-slate-400: #5c5c5c;
+  --color-slate-500: #6b6b6b;
+  --color-slate-600: #a3a3a3;
+  --color-slate-700: #d4d4d4;
+  --color-slate-800: #e6e6e6;
+  --color-slate-850: #eeeeee;
+  --color-slate-900: #f7f7f6;
+  --color-slate-950: #f6f6f5;
+
+  /* tide: primary accent (#0462d3), selection, focus */
+  --color-cyan-50: #021f44;
+  --color-cyan-100: #03295a;
+  --color-cyan-200: #033a7f;
+  --color-cyan-300: #0352b1;
+  --color-cyan-400: #0462d3;
+  --color-cyan-500: #1a72dc;
+  --color-cyan-600: #0462d3;
+  --color-cyan-700: #8fbaee;
+  --color-cyan-800: #c0d8f4;
+  --color-cyan-900: #deeafa;
+  --color-cyan-950: #eef4fc;
+
+  /* up / long / pass */
+  --color-emerald-50: #064630;
+  --color-emerald-100: #074f36;
+  --color-emerald-200: #0a5a3b;
+  --color-emerald-300: #0b6a45;
+  --color-emerald-400: #0d7a50;
+  --color-emerald-500: #0f7f55;
+  --color-emerald-600: #0e7a51;
+  --color-emerald-700: #8fd1b0;
+  --color-emerald-800: #bfe5d1;
+  --color-emerald-900: #dcf2e7;
+  --color-emerald-950: #ebf8f1;
+
+  /* down / short / fail / danger */
+  --color-rose-50: #6e1527;
+  --color-rose-100: #7d192d;
+  --color-rose-200: #8f1d33;
+  --color-rose-300: #a8233c;
+  --color-rose-400: #c22c44;
+  --color-rose-500: #c93249;
+  --color-rose-600: #bd2b43;
+  --color-rose-700: #ec9aa8;
+  --color-rose-800: #f6c6ce;
+  --color-rose-900: #fbe0e5;
+  --color-rose-950: #fdeff1;
+
+  --color-red-50: #6e1527;
+  --color-red-100: #7d192d;
+  --color-red-200: #8f1d33;
+  --color-red-300: #a8233c;
+  --color-red-400: #c22c44;
+  --color-red-500: #c93249;
+  --color-red-600: #bd2b43;
+  --color-red-700: #ec9aa8;
+  --color-red-800: #f6c6ce;
+  --color-red-900: #fbe0e5;
+  --color-red-950: #fdeff1;
+
+  /* caution / degraded / unknown */
+  --color-amber-50: #4f2f05;
+  --color-amber-100: #5c3706;
+  --color-amber-200: #6a3f07;
+  --color-amber-300: #7f4c08;
+  --color-amber-400: #9a5c0a;
+  --color-amber-500: #9c600b;
+  --color-amber-600: #94590a;
+  --color-amber-700: #e8c27a;
+  --color-amber-800: #f3dcaa;
+  --color-amber-900: #fbecd0;
+  --color-amber-950: #fdf6e7;
+
+  /* iris: simulated / sandbox / model output, never execution truth */
+  --color-indigo-50: #251c5c;
+  --color-indigo-100: #2b2169;
+  --color-indigo-200: #33297a;
+  --color-indigo-300: #3f3399;
+  --color-indigo-400: #4e41bb;
+  --color-indigo-500: #5b4ed0;
+  --color-indigo-600: #4c3fbd;
+  --color-indigo-700: #b2aaf0;
+  --color-indigo-800: #d3cef8;
+  --color-indigo-900: #e6e3fb;
+  --color-indigo-950: #f2f0fd;
+
+  --color-blue-50: #12304f;
+  --color-blue-100: #173a60;
+  --color-blue-200: #1b4470;
+  --color-blue-300: #215489;
+  --color-blue-400: #2a64a1;
+  --color-blue-500: #2f72b6;
+  --color-blue-600: #2864a3;
+  --color-blue-700: #a3c4e6;
+  --color-blue-800: #cddff2;
+  --color-blue-900: #e2edf8;
+  --color-blue-950: #eef5fb;
+
+  --color-violet-200: #4d2380;
+  --color-violet-300: #5d2c99;
+  --color-violet-400: #6c37b0;
+  --color-violet-500: #7a45c4;
+  --color-violet-600: #6a38ad;
+  --color-violet-800: #e0d1f7;
+  --color-violet-950: #f6f0fd;
+  --color-purple-300: #5d2c99;
+  --color-purple-400: #6c37b0;
+  --color-purple-500: #7a45c4;
+  --color-purple-600: #6a38ad;
+  --color-purple-800: #e0d1f7;
+  --color-purple-950: #f6f0fd;
+
+  /* ---- Shape (after warp.dev, owner 2026-11-10): large containers are square; controls keep a
+     small 3-4px corner so they still read as things to press ---- */
+  --radius: 3px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
+
+  /* ---- Depth: neutral, soft, always offset (DESIGN.md "Shadow Vocabulary") ---- */
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.05), 0 1px 1px rgb(0 0 0 / 0.03);
+  --shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 1px 2px rgb(0 0 0 / 0.04);
+  --shadow-md: 0 1px 2px rgb(0 0 0 / 0.04), 0 6px 14px -8px rgb(0 0 0 / 0.12);
+  --shadow-lg: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 24px -14px rgb(0 0 0 / 0.14);
+  --shadow-xl: 0 1px 2px rgb(0 0 0 / 0.04), 0 14px 32px -22px rgb(0 0 0 / 0.16);
+  --shadow-2xl: 0 2px 6px rgb(0 0 0 / 0.06), 0 28px 64px -28px rgb(0 0 0 / 0.24);
+  --shadow-inner: inset 0 1px 2px rgb(0 0 0 / 0.05);
+
+  /* ---- Motion: slow, ease-out, breathing instead of blinking ---- */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-calm: cubic-bezier(0.22, 1, 0.36, 1);
+  --default-transition-duration: 220ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-pulse: sf-breathe 4s ease-in-out infinite;
+  --animate-ping: sf-breathe 4s ease-in-out infinite;
+  --animate-breathe: sf-breathe 4s ease-in-out infinite;
+  --animate-rise: sf-rise 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes sf-breathe {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.55; transform: scale(0.86); }
   }
-  code, pre, .font-mono {
-    font-family: 'JetBrains Mono', monospace;
+  @keyframes sf-rise {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
   }
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
+@utility font-code {
+  font-family: var(--font-code);
+  font-variant-numeric: normal;
+}
+
+@layer base {
+  :root {
+    /* Page gutter for the header, main and footer content (DESIGN.md "Layout"): about 108px at 1440. */
+    --page-gutter: clamp(24px, 7.5vw, 112px);
+    /* The background grid keeps its own gutter (about 80px at 1440): containers need not sit on its
+       lines (owner, 2026-11-10). */
+    --grid-gutter: clamp(20px, 5.6vw, 96px);
+    /* Spacing scale (4px base) for the rules below; Tailwind's p-2 / p-4 / p-6 are the same steps. */
+    --space-3xs: 2px;
+    --space-2xs: 4px;
+    --space-xs: 8px;
+    --space-sm: 12px;
+    --space-md: 16px;
+    --space-lg: 24px;
+    --space-xl: 40px;
+    --space-2xl: 64px;
+    /* DESIGN.md spacing "section": panel padding and the gap between panels */
+    --space-section: 28px;
+    /* Motion is state, never decoration: micro for press and colour, short for hover and menus. */
+    --dur-micro: 120ms;
+    --dur-short: 220ms;
+    --dur-long: 420ms;
+    /* Stacking */
+    --z-sticky-nav: 300;
+    --z-modal: 400;
+  }
+  html {
+    color-scheme: light;
+    background: var(--color-canvas);
+  }
+  html, body {
+    overflow-x: clip;
+  }
+  body {
+    font-family: var(--font-sans);
+    background: var(--color-canvas);
+    color: var(--color-ink-2);
+    font-variant-numeric: lining-nums tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  pre, code, kbd {
+    font-family: var(--font-code);
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--color-tide-border);
+    color: var(--color-ink);
+  }
+  input, textarea, select {
+    caret-color: var(--color-tide);
+    color-scheme: light;
+  }
+  input::placeholder, textarea::placeholder {
+    color: var(--color-ink-4);
+  }
+  option {
+    background: var(--color-surface-raised);
+    color: var(--color-ink);
+  }
+  /* Focus is instant and always drawn (Floor 15, 26a). */
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  button:not(:disabled), [role="button"]:not([aria-disabled="true"]), select {
+    cursor: pointer;
+  }
+  [hidden] {
+    display: none !important;
+  }
+}
+
+/* ---- Global type and surfaces (DESIGN.md "Typography", "Elevation & Depth") ----
+   Unlayered on purpose: these win over the utility classes the views carry, so every view takes the
+   same heads from one place: h2 is a screen title, h3 a panel title (Newsreader); h4 and below are Source Serif 4 (the text serif). */
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-synthesis: none;
+  letter-spacing: -0.012em;
+  color: var(--color-ink);
+  overflow-wrap: break-word;
+  min-width: 0;
+  text-wrap: balance;
+}
+h2 {
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+h3 {
+  font-size: 1.25rem;
+  line-height: 1.4;
+}
+/* Table heads are the text serif, a step smaller, sentence case (DESIGN.md "Typography"). */
+th {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* Every field's resting edge reads at 3:1 (Floor 40); focus draws the tide ring instead. */
+:where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea):not(.sf-chrome-select) {
+  border-color: var(--color-field-edge);
+}
+
+/* Cards: flat white with a hairline and a soft shadow; the page grid shows between them. */
+@media (hover: hover) {
+  .bg-surface.rounded-xl.border,
+  .sf-panel {
+    transition: border-color var(--dur-short) var(--ease-calm);
+  }
+  .bg-surface.rounded-xl.border:hover,
+  .sf-panel:hover {
+    border-color: var(--color-line-strong);
+  }
+}
+
+/* Overview title (DESIGN.md "Overview Title": Newsreader 56px / 450). */
+.sf-ov-title {
+  font-size: clamp(2.25rem, 4.4vw, 3.5rem);
+  font-weight: 450;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+}
+
+/* Header: a white translucent work surface over the grid (DESIGN.md "Header"). */
+.sf-horizon {
+  background: var(--color-horizon);
+  backdrop-filter: blur(8px);
+}
+
+/* Header status line (DESIGN.md "Header"), after the owner's reference header
+   (gaki-portfolio.vercel.app): uppercase JetBrains Mono, values in brackets, no fills or pills.
+   Every item keeps 8px of padding so its box edge, not its text, sits on a page-grid line;
+   interactive items draw a 2px dotted box in their own colour on hover and keyboard focus.
+   Hover eases in; keyboard focus draws at once (Floor 15).
+   In the components layer so Tailwind utilities (hidden, text-down, ...) still win. */
+@layer components {
+  .sf-status-line {
+    font-family: var(--font-code);
+    font-size: 12px;
+    line-height: 16px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--color-ink);
+  }
+  .sf-chrome-item {
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+    padding: var(--space-xs);
+    white-space: nowrap;
+    /* Preflight resets buttons to text-transform: none; the status line is uppercase throughout. */
+    text-transform: inherit;
+  }
+  .sf-chrome-link::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px dotted transparent;
+    pointer-events: none;
+    /* No implicit "all" transition (the reduced-motion block shortens every transition, it cannot remove one). */
+    transition-property: none;
+  }
+  /* Only the hover eases; the keyboard ring appears and leaves at once. */
+  .sf-chrome-link:not(:disabled):hover::before {
+    border-color: currentColor;
+    transition: border-color var(--dur-micro) var(--ease-out);
+  }
+  .sf-chrome-link:focus-visible::before,
+  .sf-chrome-link:has(:focus-visible)::before {
+    border-color: currentColor;
+    transition: none;
+  }
+  .sf-chrome-link:focus-visible,
+  .sf-chrome-link :focus-visible {
+    outline: none;
+  }
+  .sf-chrome-select {
+    appearance: none;
+    field-sizing: content;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    color: inherit;
+    cursor: pointer;
+    /* The one field in the status line: a 1px field-edge underline marks it as a choice (Floor 40). */
+    box-shadow: 0 1px 0 0 var(--color-field-edge);
+  }
+
+  /* A tab or nav strip that scrolls sideways on a narrow screen shows that more lies past its edge. */
+  @media (max-width: 64rem) {
+    .sf-scroll-fade {
+      mask-image: linear-gradient(to right, var(--color-ink) calc(100% - 32px), transparent);
+    }
+  }
+
+  /* ---- Screen head: the title, one line of what the screen is, the screen's actions ---- */
+  .sf-screen-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--space-sm) var(--space-lg);
+  }
+  .sf-screen-lede {
+    margin-top: var(--space-2xs);
+    /* em, not ch: a Chinese line is measured in full-width characters, which ch undercounts */
+    max-width: 48em;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--color-ink-3);
+  }
+
+  /* ---- Panel: the one container recipe (DESIGN.md "Cards") ---- */
+  /* A hairline frame with no fill: the page grid runs through every panel (owner, 2026-11-10).
+     Only the K-line plot (sf-chart-ground), dialogs, menus and controls keep an opaque ground. */
+  .sf-panel {
+    min-width: 0;
+    padding: var(--space-section);
+    background: transparent;
+    border: 1px solid var(--color-line);
+    border-radius: 0;
+  }
+  /* The K-line plot and its indicator panes: opaque white, the one place the grid stops. */
+  .sf-chart-ground {
+    background: var(--color-surface);
+  }
+  .sf-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-xs) var(--space-md);
+    margin-bottom: var(--space-md);
+  }
+  .sf-panel-meta {
+    margin-top: var(--space-3xs);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--color-ink-4);
+  }
+  .sf-panel-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+  /* A sub-head inside a panel: the text serif at 600, never a second display title. */
+  .sf-subhead {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--color-ink);
+  }
+  /* A borderless inset well inside a panel (the surface ladder's step under a card). */
+  .sf-well {
+    padding: var(--space-md);
+    background: var(--color-inset);
+    border-radius: 0;
+  }
+  /* Siblings ruled by hairlines instead of boxed. */
+  .sf-rows > * + * {
+    border-top: 1px solid var(--color-line);
+  }
+
+  /* ---- The readout rail: a screen's real figures on one ruled line, the lead one first and largest ---- */
+  .sf-readout-bar {
+    container: readout / inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--space-md) var(--space-lg);
+  }
+  .sf-readout {
+    flex: 1 1 30rem;
+    min-width: 0;
+    margin: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-md) 0;
+  }
+  .sf-readout-item {
+    min-width: 0;
+    padding-left: var(--space-md);
+    border-left: 1px solid var(--color-line);
+  }
+  .sf-readout-item:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+  @container readout (min-width: 46rem) {
+    .sf-readout {
+      grid-template-columns: none;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
+    .sf-readout-item,
+    .sf-readout-item:nth-child(odd) {
+      padding-left: var(--space-lg);
+      border-left: 1px solid var(--color-line);
+    }
+    .sf-readout-item:first-child {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
+  .sf-readout-label {
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--color-ink-4);
+  }
+  .sf-readout-value {
+    margin: var(--space-2xs) 0 0;
+    font-family: var(--font-display);
+    font-size: 1.375rem;
+    line-height: 1.2;
+    font-weight: 500;
+    color: var(--color-ink);
+    font-variant-numeric: lining-nums tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  .sf-readout-item[data-lead] .sf-readout-value {
+    font-size: 2rem;
+    line-height: 1.1;
+    letter-spacing: -0.015em;
+  }
+  .sf-readout-note {
+    margin: var(--space-2xs) 0 0;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--color-ink-4);
+  }
+  .sf-readout-action {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-xs);
+  }
+
+  /* ---- Key-value list (features and metadata are a <dl>) ---- */
+  .sf-kv {
+    margin: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-xs) var(--space-md);
+    align-items: baseline;
+  }
+  .sf-kv dt {
+    color: var(--color-ink-3);
+  }
+  .sf-kv dd {
+    margin: 0;
+    text-align: right;
+    font-weight: 500;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---- Tables: horizontal rules only, no outer box, full width ---- */
+  .sf-table-scroll {
+    overflow-x: auto;
+    min-width: 0;
+  }
+  .sf-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .sf-table th {
+    padding: var(--space-xs) var(--space-sm);
+    text-align: left;
+    white-space: nowrap;
+    color: var(--color-ink-4);
+    border-bottom: 1px solid var(--color-line);
+  }
+  .sf-table td {
+    padding: var(--space-xs) var(--space-sm);
+    color: var(--color-ink-2);
+    border-bottom: 1px solid var(--color-line);
+    vertical-align: baseline;
+  }
+  .sf-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .sf-table th:first-child,
+  .sf-table td:first-child {
+    padding-left: 0;
+  }
+  .sf-table th:last-child,
+  .sf-table td:last-child {
+    padding-right: 0;
+  }
+  .sf-table .num {
+    text-align: right;
+  }
+  .sf-table tbody tr[data-current] td {
+    background: var(--color-tide-soft);
+  }
+  /* On a phone a wide ledger scrolls sideways; the column that names the row stays in view. */
+  @media (max-width: 40rem) {
+    .sf-table-scroll .sf-table th:first-child,
+    .sf-table-scroll .sf-table td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      padding-right: var(--space-sm);
+      background: var(--color-surface);
+    }
+    .sf-table-scroll .sf-table tbody tr[data-current] td:first-child {
+      background: var(--color-tide-soft);
+    }
+  }
+
+  /* ---- Buttons: one ink primary a screen; secondaries outlined (DESIGN.md "Buttons") ----
+     36px tall, a 44px hit target; colour and a 1px press, nothing else moves. */
+  .sf-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    min-height: 36px;
+    padding: 0 var(--space-md);
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1;
+    font-weight: 500;
+    white-space: nowrap;
+    text-decoration: none;
+    transition:
+      background-color var(--dur-short) var(--ease-out),
+      border-color var(--dur-short) var(--ease-out),
+      color var(--dur-short) var(--ease-out),
+      transform var(--dur-micro) var(--ease-out);
+  }
+  .sf-btn::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--space-2xs) * -1) 0;
+  }
+  .sf-btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  .sf-btn:disabled,
+  .sf-btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .sf-btn-sm {
+    min-height: 32px;
+    padding: 0 var(--space-sm);
+    font-size: 13px;
+  }
+  .sf-btn-sm::after {
+    inset: calc(var(--space-2xs) * -1.5) 0;
+  }
+  /* The one primary a screen: the system blue on white (owner, 2026-11-10). */
+  .sf-btn-primary {
+    background: var(--color-tide);
+    color: var(--color-on-accent);
+  }
+  .sf-btn-primary:hover:not(:disabled) {
+    background: var(--color-tide-hover);
+  }
+  .sf-btn-secondary {
+    background: var(--color-surface);
+    border-color: var(--color-line-strong);
+    color: var(--color-ink-2);
+  }
+  .sf-btn-secondary:hover:not(:disabled) {
+    background: var(--color-hover);
+    color: var(--color-ink);
+  }
+  /* An action inside a form or card: the soft blue, so a screen never shows two solid blues. */
+  .sf-btn-action {
+    background: var(--color-tide-soft);
+    border-color: var(--color-tide-border);
+    color: var(--color-tide);
+  }
+  .sf-btn-action:hover:not(:disabled) {
+    background: var(--color-tide-soft-strong);
+  }
+  .sf-btn-danger {
+    background: var(--color-danger-solid);
+    color: var(--color-ink-on-solid);
+  }
+  .sf-btn-danger:hover:not(:disabled) {
+    background: var(--color-danger-hover);
+  }
+  /* A filled action that cannot run yet reads as unavailable, never as a faded primary. */
+  .sf-btn-action:disabled,
+  .sf-btn-danger:disabled,
+  .sf-btn-primary:disabled {
+    background: var(--color-inset);
+    border-color: var(--color-line);
+    color: var(--color-ink-4);
+    opacity: 1;
+    cursor: not-allowed;
+  }
+  .sf-btn-quiet {
+    background: transparent;
+    color: var(--color-ink-3);
+  }
+  .sf-btn-quiet:hover:not(:disabled) {
+    background: var(--color-hover);
+    color: var(--color-ink);
+  }
+  /* A segmented choice (timeframes, filters): the selected one carries the tide. */
+  .sf-seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-3xs);
+    padding: var(--space-3xs);
+    background: var(--color-inset);
+    border-radius: var(--radius-md);
+  }
+  .sf-seg > button {
+    min-height: 32px;
+    padding: 0 var(--space-sm);
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--color-ink-3);
+    transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+  }
+  .sf-seg > button:hover:not(:disabled) {
+    color: var(--color-ink);
+  }
+  .sf-seg > button[aria-pressed="true"],
+  .sf-seg > button[aria-selected="true"],
+  .sf-seg > button[data-active] {
+    background: var(--color-surface);
+    color: var(--color-tide);
+    box-shadow: var(--shadow-xs);
+  }
+  .sf-seg > button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  /* ---- Fields (DESIGN.md "Inputs", edge per Floor 40) ---- */
+  .sf-label {
+    display: block;
+    margin-bottom: var(--space-2xs);
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--color-ink-3);
+  }
+  .sf-field {
+    width: 100%;
+    min-height: 36px;
+    padding: 0 var(--space-sm);
+    background: var(--color-inset);
+    border: 1px solid var(--color-field-edge);
+    border-radius: var(--radius-md);
+    font-size: 14px;
+    color: var(--color-ink);
+  }
+  textarea.sf-field {
+    min-height: 72px;
+    padding-block: var(--space-xs);
+    line-height: 1.5;
+  }
+  .sf-field:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: -1px;
+  }
+  .sf-field:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  .sf-field[aria-invalid="true"] {
+    border-color: var(--color-down);
+  }
+
+  /* ---- Tags: state in words on a soft ground (DESIGN.md "Chips"); colour never carries it alone ---- */
+  .sf-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    padding: 0 var(--space-xs);
+    min-height: 22px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-sm);
+    background: var(--color-inset);
+    color: var(--color-ink-3);
+    max-width: 100%;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .sf-tag[data-tone="up"] {
+    background: var(--color-up-soft);
+    border-color: var(--color-up-border);
+    color: var(--color-up);
+  }
+  .sf-tag[data-tone="down"] {
+    background: var(--color-down-soft);
+    border-color: var(--color-down-border);
+    color: var(--color-down);
+  }
+  .sf-tag[data-tone="warn"] {
+    background: var(--color-warn-soft);
+    border-color: var(--color-warn-border);
+    color: var(--color-warn);
+  }
+  .sf-tag[data-tone="sim"] {
+    background: var(--color-sim-soft);
+    border-color: var(--color-sim-border);
+    color: var(--color-sim);
+  }
+  .sf-tag[data-tone="tide"] {
+    background: var(--color-tide-soft);
+    border-color: var(--color-tide-border);
+    color: var(--color-tide);
+  }
+
+  /* ---- Notices: a soft ground, no box edge (they sit inside panels) ---- */
+  .sf-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-xs);
+    padding: var(--space-sm) var(--space-md);
+    border-radius: 0;
+    background: var(--color-inset);
+    color: var(--color-ink-2);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .sf-notice[data-tone="warn"] {
+    background: var(--color-warn-soft);
+    color: var(--color-warn);
+  }
+  .sf-notice[data-tone="down"] {
+    background: var(--color-down-soft);
+    color: var(--color-down);
+  }
+  .sf-notice[data-tone="sim"] {
+    background: var(--color-sim-soft);
+    color: var(--color-sim);
+  }
+  .sf-notice[data-tone="up"] {
+    background: var(--color-up-soft);
+    color: var(--color-up);
+  }
+
+  /* ---- Empty state: what is empty, in one line ---- */
+  .sf-empty {
+    padding: var(--space-lg) 0;
+    text-align: center;
+    font-size: 14px;
+    color: var(--color-ink-3);
+  }
+}
+
+/* ---- The page background (DESIGN.md "Background Grid"), after warp.dev (owner, 2026-11-10) ----
+   A white ground; six equal columns of 1px hairlines across the grid's own container (--grid-gutter),
+   scrolling with the page; a ruler with ticks under the header and over the footer. No dot field
+   (removed by the owner, 2026-11-10). Panels have no fill, so all of it shows through them; the
+   K-line plot (sf-chart-ground), dialogs and controls are the only opaque grounds. */
+.sf-page-grid {
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sf-ruler {
+  position: absolute;
+  left: 0;
+  right: 0;
   height: 6px;
+  border-top: 1px solid var(--color-grid-rule);
+  pointer-events: none;
+}
+.sf-ruler-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--color-grid-tick);
+}
+
+/* ---- Workflow overview (#/workflow; DESIGN.md "Workflow Overview") ----
+   The bento follows its own width, not the viewport; each card switches to panel-beside-copy
+   once it is wide enough; illustrations scale as one piece through --c (reference width 520). */
+.sf-ov-bento {
+  container: ov-bento / inline-size;
+}
+.sf-ov-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+}
+@container ov-bento (min-width: 1164px) {
+  .sf-ov-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sf-ov-card[data-span="row"] {
+    grid-column: 1 / -1;
+  }
+}
+.sf-ov-card {
+  container: ov-card / inline-size;
+}
+.sf-ov-card-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-lg);
+}
+@container ov-card (min-width: 760px) {
+  .sf-ov-card-in {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: var(--space-lg);
+    align-items: center;
+  }
+  .sf-ov-card[data-mirror] .sf-ov-panel {
+    order: 2;
+  }
+}
+/* The illustration panel is a borderless inset well inside its card (one containment layer). */
+.sf-ov-panel {
+  container: ov-panel / inline-size;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  aspect-ratio: 13 / 8;
+  background: var(--color-inset);
+  border-radius: 0;
+}
+/* Panel ambient light (DESIGN.md "Panel Ambient Light"): a faint white light roaming on a
+   Lissajous path, x = 6% sin(2πt/31s), y = 5% sin(2πt/23s). Two registered properties animate
+   independently with ease-in-out half-periods; still at the start under reduced motion. */
+@property --ov-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --ov-y {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+.sf-ov-panel::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  z-index: -1;
+  background: radial-gradient(38% 42% at 34% 30%, var(--color-ambient), var(--color-ambient-clear) 100%);
+  transform: translate3d(var(--ov-x), var(--ov-y), 0);
+  animation:
+    sf-ov-roam-x 15.5s ease-in-out infinite alternate,
+    sf-ov-roam-y 11.5s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+@keyframes sf-ov-roam-x {
+  from { --ov-x: -6%; }
+  to { --ov-x: 6%; }
+}
+@keyframes sf-ov-roam-y {
+  from { --ov-y: -5%; }
+  to { --ov-y: 5%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sf-ov-panel::before {
+    animation: none;
+  }
+}
+.sf-ov-art {
+  --c: calc(100cqw / 520);
+  position: absolute;
+  inset: 0;
+}
+.sf-ov-flow {
+  --c: calc(100cqw / 520);
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(var(--space-xs), calc(var(--c) * 14), var(--space-lg));
+  padding: clamp(var(--space-sm), calc(var(--c) * 30), var(--space-xl));
+}
+/* Rows inside a flow illustration breathe with the panel. */
+.sf-ov-row {
+  padding-block: clamp(var(--space-2xs), calc(var(--c) * 10), var(--space-sm));
+}
+.sf-ov-stack {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(var(--space-xs), calc(var(--c) * 10), var(--space-md));
+}
+/* Text inside illustrations scales with the panel but never below the 11px floor. */
+.sf-ov-xs {
+  font-size: clamp(12px, calc(var(--c) * 12), 13px);
+  line-height: 1.45;
+}
+.sf-ov-sm {
+  font-size: clamp(12px, calc(var(--c) * 13.5), 14.5px);
+  line-height: 1.45;
+}
+@container ov-panel (max-width: 459px) {
+  .sf-ov-wide {
+    display: none !important;
+  }
+}
+/* Strokes draw once when their card is revealed; visible by default (no script, reduced motion). */
+.sf-ov-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.sf-ov-card[data-reveal="pending"] .sf-ov-draw {
+  stroke-dashoffset: 1;
+}
+.sf-ov-card[data-reveal="run"] .sf-ov-draw {
+  animation: sf-ov-draw 1200ms var(--ease-calm) both;
+}
+.sf-ov-grow {
+  transform-origin: top;
+}
+.sf-ov-card[data-reveal="pending"] .sf-ov-grow {
+  transform: scaleY(0);
+}
+.sf-ov-card[data-reveal="run"] .sf-ov-grow {
+  animation: sf-ov-grow 1200ms var(--ease-calm) both;
+}
+@keyframes sf-ov-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes sf-ov-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+
+/* Scrollbars: thin, neutral grey */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.6);
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(51, 65, 85, 0.7);
-  border-radius: 3px;
+  background: var(--color-line-strong);
+  border-radius: var(--radius-md);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(71, 85, 105, 0.9);
+  background: var(--color-mute-solid);
+  background-clip: content-box;
 }
 
-/* Glow effects */
-.glow-cyan {
-  box-shadow: 0 0 20px -5px rgba(6, 182, 212, 0.3);
-}
-.glow-emerald {
-  box-shadow: 0 0 20px -5px rgba(16, 185, 129, 0.3);
-}
-.glow-rose {
-  box-shadow: 0 0 20px -5px rgba(244, 63, 94, 0.3);
-}
-.glow-amber {
-  box-shadow: 0 0 20px -5px rgba(245, 158, 11, 0.3);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
 }

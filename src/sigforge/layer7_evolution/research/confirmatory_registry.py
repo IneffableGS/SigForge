@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 DEFAULT_PATH = Path("docs/registries/confirmatory_tests.json")
 _ROOT = Path(__file__).resolve().parents[4]
@@ -19,12 +20,13 @@ class ConfirmatoryRegistryError(ValueError):
     """The registry cannot be trusted as a trial count."""
 
 
-def confirmatory_test_count(path: Path | str = DEFAULT_PATH, *, root: Path | str = _ROOT) -> int:
-    """Number of confirmatory tests; every entry needs a unique id and an existing evidence path."""
+def load_confirmatory_tests(path: Path | str = DEFAULT_PATH, *, root: Path | str = _ROOT) -> dict[str, list[dict[str, Any]]]:
+    """The registry's ``entries`` (validated: unique ids, existing evidence paths) and ``not_counted`` units."""
     root = Path(root)
     full = Path(path) if Path(path).is_absolute() else root / path
     try:
-        entries = json.loads(full.read_text(encoding="utf-8"))["entries"]
+        document = json.loads(full.read_text(encoding="utf-8"))
+        entries = document["entries"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise ConfirmatoryRegistryError(f"registry unreadable: {full}: {exc}") from exc
     if not isinstance(entries, list) or not entries:
@@ -35,4 +37,10 @@ def confirmatory_test_count(path: Path | str = DEFAULT_PATH, *, root: Path | str
     missing = [e["evidence_ref"] for e in entries if not e.get("evidence_ref") or not (root / e["evidence_ref"]).exists()]
     if missing:
         raise ConfirmatoryRegistryError(f"evidence missing: {missing}")
-    return len(entries)
+    not_counted = document.get("not_counted") or []
+    return {"entries": entries, "not_counted": [u for u in not_counted if isinstance(u, dict)]}
+
+
+def confirmatory_test_count(path: Path | str = DEFAULT_PATH, *, root: Path | str = _ROOT) -> int:
+    """Number of confirmatory tests; every entry needs a unique id and an existing evidence path."""
+    return len(load_confirmatory_tests(path, root=root)["entries"])

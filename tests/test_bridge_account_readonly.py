@@ -96,6 +96,18 @@ class FakeVenue:
         return status, json.dumps(body)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_bridge_guard():
+    """The account read is cached for every tab and held during a Binance ban: none of it crosses tests."""
+    bridge.RATE_GUARD.reset()
+    bridge._ACCOUNT_CACHE.clear()
+    bridge._FAPI_CACHE.clear()
+    yield
+    bridge.RATE_GUARD.reset()
+    bridge._ACCOUNT_CACHE.clear()
+    bridge._FAPI_CACHE.clear()
+
+
 @pytest.fixture
 def venue(monkeypatch):
     fake = FakeVenue(dict(OK_ROUTES))

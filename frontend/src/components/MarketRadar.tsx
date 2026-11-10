@@ -2,21 +2,13 @@ import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { NewsItem, MarketSymbol } from '../types';
 import { formatUsdt, formatCompactUsd, formatPercent, formatBps } from '../utils/math';
-import {
-  Activity,
-  Globe,
-  Radio,
-  TrendingUp,
-  TrendingDown,
-  Layers,
-  Flame,
-  Clock,
-  ExternalLink,
-  Filter,
-} from 'lucide-react';
+import { useI18n } from '../i18n';
+import { Panel } from './ui/Panel';
+import { Tag } from './ui/Tag';
 
 export const MarketRadar: React.FC = () => {
   const { marketSnapshots, news, selectedSymbol, setSelectedSymbol } = useSigForge();
+  const { t } = useI18n();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
   // The backend default ticker list = core 10 of the crypto 20 index (CHG-2026-11-013).
@@ -30,54 +22,44 @@ export const MarketRadar: React.FC = () => {
     switch (sentiment) {
       case 'BULLISH':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-emerald-950 text-emerald-400 border border-emerald-800">
-            +{score.toFixed(2)} BULLISH
-          </span>
+          <Tag tone="up">
+            +{score.toFixed(2)} {t('radar.news.sentiment.BULLISH')}
+          </Tag>
         );
       case 'BEARISH':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-950 text-rose-400 border border-rose-800">
-            {score.toFixed(2)} BEARISH
-          </span>
+          <Tag tone="down">
+            {score.toFixed(2)} {t('radar.news.sentiment.BEARISH')}
+          </Tag>
         );
       case 'NEUTRAL':
         return (
-          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
-            {score > 0 ? `+${score.toFixed(2)}` : score.toFixed(2)} NEUTRAL
-          </span>
+          <Tag>
+            {score > 0 ? `+${score.toFixed(2)}` : score.toFixed(2)} {t('radar.news.sentiment.NEUTRAL')}
+          </Tag>
         );
     }
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Cross-Market Derivatives Comparison Grid */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-          <div className="flex items-center space-x-2">
-            <Layers className="w-4 h-4 text-cyan-400" />
-            <h3 className="font-extrabold text-sm text-slate-100">
-              Cross-Market Derivatives Radar
-            </h3>
-          </div>
-          <span className="text-xs font-mono text-slate-400">Mainnet Data Feed</span>
-        </div>
-
-        <div className="overflow-x-auto mt-3">
-          <table className="w-full text-left text-xs font-mono">
+    <div className="space-y-7">
+      {/* Cross-market derivatives comparison */}
+      <Panel title={t('radar.derivatives.title')} meta={t('radar.derivatives.feed')}>
+        <div className="sf-table-scroll">
+          <table className="sf-table">
             <thead>
-              <tr className="border-b border-slate-800 text-slate-400 text-[11px]">
-                <th className="pb-2">Asset</th>
-                <th className="pb-2">Last Price</th>
-                <th className="pb-2">24h Chg</th>
-                <th className="pb-2">8h Funding</th>
-                <th className="pb-2">Open Interest</th>
-                <th className="pb-2">OI 24h Delta</th>
-                <th className="pb-2">Perp Basis</th>
-                <th className="pb-2">24h Liquidations</th>
+              <tr>
+                <th>{t('radar.derivatives.col.asset')}</th>
+                <th className="num">{t('radar.derivatives.col.lastPrice')}</th>
+                <th className="num">{t('radar.derivatives.col.change24h')}</th>
+                <th className="num">{t('radar.derivatives.col.funding8h')}</th>
+                <th className="num">{t('radar.derivatives.col.openInterest')}</th>
+                <th className="num">{t('radar.derivatives.col.oiDelta')}</th>
+                <th className="num">{t('radar.derivatives.col.basis')}</th>
+                <th className="num">{t('radar.derivatives.col.liquidations')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60">
+            <tbody>
               {symbols.map(sym => {
                 // Rows render "--" until real data for the symbol arrived.
                 const snap = marketSnapshots[sym];
@@ -93,39 +75,31 @@ export const MarketRadar: React.FC = () => {
                   <tr
                     key={sym}
                     onClick={() => setSelectedSymbol(sym)}
-                    className={`cursor-pointer transition-colors ${
-                      isSelected ? 'bg-cyan-950/20 text-cyan-300' : 'hover:bg-slate-900/50'
-                    }`}
+                    data-current={isSelected ? '' : undefined}
+                    className="cursor-pointer"
                   >
-                    <td className="py-3 font-bold text-slate-100 flex items-center space-x-2">
-                      <span>{sym}</span>
-                      {isSelected && (
-                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-400"></span>
-                      )}
-                    </td>
-                    <td className="py-3 text-slate-200">{formatUsdt(snap?.lastPrice, decimals)}</td>
-                    <td className={`py-3 font-bold ${change === null ? 'text-slate-500' : isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <td className="font-medium text-ink">{sym}</td>
+                    <td className="num">{formatUsdt(snap?.lastPrice, decimals)}</td>
+                    <td className={`num font-medium ${change === null ? 'text-ink-4' : isPositive ? 'text-up' : 'text-down'}`}>
                       {formatPercent(change)}
                     </td>
-                    <td className="py-3">
-                      <span className={funding !== null && funding > 0.00012 ? 'text-amber-400 font-bold' : 'text-slate-300'}>
-                        {funding !== null ? `${(funding * 100).toFixed(4)}%` : '--'}
-                      </span>
+                    <td className={`num ${funding !== null && funding > 0.00012 ? 'text-warn font-medium' : ''}`}>
+                      {funding !== null ? `${(funding * 100).toFixed(4)}%` : '--'}
                     </td>
-                    <td className="py-3 text-slate-300">{formatCompactUsd(snap?.openInterestUsd)}</td>
-                    <td className={`py-3 font-bold ${oiDelta === null ? 'text-slate-500' : oiDelta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    <td className="num">{formatCompactUsd(snap?.openInterestUsd)}</td>
+                    <td className={`num font-medium ${oiDelta === null ? 'text-ink-4' : oiDelta >= 0 ? 'text-up' : 'text-down'}`}>
                       {formatPercent(oiDelta)}
                     </td>
-                    <td className="py-3 text-cyan-400 font-bold">{formatBps(snap?.basisBps)}</td>
-                    <td className="py-3 text-slate-300">
+                    <td className="num">{formatBps(snap?.basisBps)}</td>
+                    <td className="num">
                       {liq ? (
-                        <div className="flex items-center space-x-1.5">
-                          <span className="text-emerald-400">${(liq.longsUsd / 1_000_000).toFixed(1)}M L</span>
-                          <span className="text-slate-600">/</span>
-                          <span className="text-rose-400">${(liq.shortsUsd / 1_000_000).toFixed(1)}M S</span>
-                        </div>
+                        <>
+                          <span className="text-up">${(liq.longsUsd / 1_000_000).toFixed(1)}M {t('radar.derivatives.long')}</span>
+                          <span className="text-ink-4"> / </span>
+                          <span className="text-down">${(liq.shortsUsd / 1_000_000).toFixed(1)}M {t('radar.derivatives.short')}</span>
+                        </>
                       ) : (
-                        <span className="text-slate-500">--</span>
+                        <span className="text-ink-4">--</span>
                       )}
                     </td>
                   </tr>
@@ -134,67 +108,56 @@ export const MarketRadar: React.FC = () => {
             </tbody>
           </table>
         </div>
-      </div>
+      </Panel>
 
-      {/* Real-time Narrative & News Intelligence */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-800">
-          <div className="flex items-center space-x-2">
-            <Globe className="w-4 h-4 text-cyan-400" />
-            <h3 className="font-extrabold text-sm text-slate-100">
-              叙事雷达：精选快讯与宏观触发
-            </h3>
-          </div>
-
-          {/* Category filter */}
-          <div className="flex items-center space-x-1.5 text-xs font-mono">
+      {/* Real-time narrative and news intelligence */}
+      <Panel
+        title={t('radar.news.title')}
+        actions={
+          <div className="sf-seg">
             {[
-              { id: 'all', label: 'All Feeds' },
-              { id: 'etf', label: 'ETF Flows' },
-              { id: 'crypto_fast', label: 'Crypto Fast' },
-              { id: 'macro_fed', label: 'Fed Macro' },
-              { id: 'regulatory', label: 'Regulatory' },
+              { id: 'all', label: t('radar.news.cat.all') },
+              { id: 'etf', label: t('radar.news.cat.etf') },
+              { id: 'crypto_fast', label: t('radar.news.cat.crypto_fast') },
+              { id: 'macro_fed', label: t('radar.news.cat.macro_fed') },
+              { id: 'regulatory', label: t('radar.news.cat.regulatory') },
             ].map(cat => (
               <button
                 key={cat.id}
                 onClick={() => setSelectedCategory(cat.id)}
-                className={`px-2.5 py-1 rounded text-xs transition-all ${
-                  selectedCategory === cat.id
-                    ? 'bg-cyan-600 text-slate-950 font-bold'
-                    : 'bg-slate-900 text-slate-400 hover:text-slate-200'
-                }`}
+                aria-pressed={selectedCategory === cat.id}
               >
                 {cat.label}
               </button>
             ))}
           </div>
-        </div>
-
-        {/* News Items List */}
-        <div className="space-y-3">
+        }
+      >
+        {filteredNews.length === 0 && (
+          <div className="sf-empty">{t('radar.news.empty')}</div>
+        )}
+        <ul className="sf-rows">
           {filteredNews.map(item => (
-            <div
+            <li
               key={item.id}
-              className="p-3.5 bg-slate-950/70 border border-slate-800/80 rounded-xl hover:border-slate-700 transition-all flex flex-wrap items-center justify-between gap-3"
+              className="py-3 first:pt-0 flex flex-wrap items-center justify-between gap-3"
             >
-              <div className="space-y-1 max-w-2xl">
-                <div className="flex items-center space-x-2 text-[11px] font-mono text-slate-400">
-                  <span className="font-bold text-cyan-400">{item.source}</span>
-                  <span>•</span>
+              <div className="space-y-1 max-w-2xl min-w-0">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ink-3">
+                  <span className="font-medium text-tide">{item.source}</span>
                   <span>{item.timeAgo}</span>
-                  <span>•</span>
-                  <span className="uppercase text-slate-400">{item.category.replace('_', ' ')}</span>
+                  <span>{item.category.replace('_', ' ')}</span>
                 </div>
-                <h4 className="font-bold text-sm text-slate-100">{item.title}</h4>
+                <h4 className="sf-subhead">{item.title}</h4>
               </div>
 
-              <div className="flex items-center space-x-3">
+              <div className="flex items-center gap-3">
                 {getSentimentBadge(item.sentiment, item.score)}
               </div>
-            </div>
+            </li>
           ))}
-        </div>
-      </div>
+        </ul>
+      </Panel>
     </div>
   );
 };

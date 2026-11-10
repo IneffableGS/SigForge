@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   accountHealth,
@@ -7,13 +7,21 @@ import {
   exitState,
   levelMovePct,
   outcomeTone,
+  planBook,
+  planOrders,
   routeHealth,
+  runError,
+  runNote,
   stopDistanceUsdt,
   streamHealth,
   verdictLabel,
   type ExperimentalAccount,
 } from '../experimental';
 import { parseRoute } from '../routes';
+import { setLocale } from '../../i18n';
+
+// Labels are rendered in the active UI language; these assertions pin the Simplified Chinese copy.
+beforeEach(() => setLocale('zh-CN'));
 
 const NOW = Date.parse('2026-11-05T07:00:00Z');
 
@@ -112,5 +120,66 @@ describe('strategy and exit views (CHG-2026-11-050)', () => {
     expect(eventStatusLabel('WHATEVER')).toBe('WHATEVER');
     expect(verdictLabel('PROMOTABLE')).toBe('可进级');
     expect(verdictLabel(undefined)).toBe('--');
+  });
+});
+
+describe('unattended run details', () => {
+  it('finds the orders of one plan in the ledger rows, oldest first', () => {
+    const rows = [
+      { client_order_id: 'sfx-202611090211-1' },
+      { client_order_id: 'sfx-202611051701-0' },
+      { client_order_id: 'sfx-202611090211-0' },
+    ];
+    expect(planOrders(rows, '202611090211').map((o) => o.client_order_id)).toEqual([
+      'sfx-202611090211-0',
+      'sfx-202611090211-1',
+    ]);
+    expect(planOrders(rows, null)).toEqual([]);
+  });
+
+  it('puts the trader notes in the UI language and keeps unknown ones as written', () => {
+    expect(runNote('ENAUSDT: 4.57 USDT below the 5 USDT minimum order, skipped')).toEqual({
+      symbol: 'ENAUSDT',
+      text: '调整金额 4.57 USDT 低于最小下单额 5 USDT，跳过',
+    });
+    expect(runNote('NEARUSDT: +0.297470 rounds below the venue step, skipped').text).toBe(
+      '调整数量 +0.297470 低于交易所最小步长，跳过',
+    );
+    expect(runNote('PUMPUSDT: venue status SETTLING, no new risk').text).toBe('合约状态为 SETTLING，不开新仓');
+    expect(runNote('XUSDT: something new')).toEqual({ symbol: 'XUSDT', text: 'something new' });
+  });
+
+  it('splits a run error into its refusal code and message', () => {
+    expect(runError('ExperimentalLiveError: BOOK_EMPTY: no book targets')).toEqual({
+      code: 'BOOK_EMPTY',
+      message: 'no book targets',
+    });
+    expect(runError('boom')).toEqual({ code: null, message: 'boom' });
+  });
+});
+
+describe('planBook', () => {
+  it('lists every contract of the plan with its target, its orders and why nothing was sent', () => {
+    const rows = planBook({
+      plan_id: '202611090211',
+      created_at: null,
+      expires_at: null,
+      opens: [],
+      targets_usdt: { BNBUSDT: 16.2, TRXUSDT: 14.1, ZECUSDT: -7.0, SOLUSDT: 14.8 },
+      orders: [
+        { symbol: 'BNBUSDT', side: 'SELL', quantity: '0.01', notional_usdt: 6.9, purpose: 'reduce' },
+        { symbol: 'ETHUSDT', side: 'SELL', quantity: '0.014', notional_usdt: 30.0, purpose: 'reduce' },
+      ],
+      notes: ['ZECUSDT: 4.94 USDT below the 5 USDT minimum order, skipped'],
+    });
+    expect(rows.map((r) => [r.symbol, r.status])).toEqual([
+      ['BNBUSDT', 'ordered'],
+      ['SOLUSDT', 'unchanged'],
+      ['TRXUSDT', 'unchanged'],
+      ['ZECUSDT', 'skipped'],
+      ['ETHUSDT', 'closed'],
+    ]);
+    expect(rows.find((r) => r.symbol === 'ETHUSDT')?.target).toBe(0);
+    expect(rows.find((r) => r.symbol === 'ZECUSDT')?.note).toBe('调整金额 4.94 USDT 低于最小下单额 5 USDT，跳过');
   });
 });

@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { MarketSymbol, TimeFrame } from '../types';
 import { ExternalLink, RefreshCw, Layers, ShieldCheck, PenTool, Sparkles, BarChart2 } from 'lucide-react';
+import { useI18n } from '../i18n';
+import { Tag } from './ui/Tag';
+import { CHART } from '../theme/chartPalette';
 
 interface TradingViewChartWidgetProps {
   symbol: MarketSymbol;
@@ -53,6 +56,9 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
   timeframe,
   height = 580,
 }) => {
+  const { t, locale } = useI18n();
+  // The third-party chart follows the UI language.
+  const tvLocale = locale === 'en' ? 'en' : 'zh_CN';
   const containerId = useMemo(() => `tradingview_widget_${Math.random().toString(36).substring(2, 9)}`, []);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -87,9 +93,9 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
             symbol: tvSymbol,
             interval: tvInterval,
             timezone: 'Etc/UTC',
-            theme: 'dark',
+            theme: 'light',
             style: '1',
-            locale: 'zh_CN',
+            locale: tvLocale,
             enable_publishing: false,
             allow_symbol_change: false,
             container_id: containerId,
@@ -108,16 +114,16 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
               'use_localstorage_for_settings',
             ],
             overrides: {
-              'paneProperties.background': '#0b101d',
-              'paneProperties.vertGridProperties.color': '#1e293b',
-              'paneProperties.horzGridProperties.color': '#1e293b',
-              'scalesProperties.textColor': '#94a3b8',
-              'mainSeriesProperties.candleStyle.upColor': '#10b981',
-              'mainSeriesProperties.candleStyle.downColor': '#f43f5e',
-              'mainSeriesProperties.candleStyle.borderUpColor': '#10b981',
-              'mainSeriesProperties.candleStyle.borderDownColor': '#f43f5e',
-              'mainSeriesProperties.candleStyle.wickUpColor': '#10b981',
-              'mainSeriesProperties.candleStyle.wickDownColor': '#f43f5e',
+              'paneProperties.background': CHART.background,
+              'paneProperties.vertGridProperties.color': CHART.grid,
+              'paneProperties.horzGridProperties.color': CHART.grid,
+              'scalesProperties.textColor': CHART.text,
+              'mainSeriesProperties.candleStyle.upColor': CHART.up,
+              'mainSeriesProperties.candleStyle.downColor': CHART.down,
+              'mainSeriesProperties.candleStyle.borderUpColor': CHART.up,
+              'mainSeriesProperties.candleStyle.borderDownColor': CHART.down,
+              'mainSeriesProperties.candleStyle.wickUpColor': CHART.up,
+              'mainSeriesProperties.candleStyle.wickDownColor': CHART.down,
             },
           });
           clearTimeout(fallbackTimer);
@@ -161,61 +167,64 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
       isMounted = false;
       clearTimeout(fallbackTimer);
     };
-  }, [tvSymbol, tvInterval, containerId]);
+  }, [tvSymbol, tvInterval, containerId, tvLocale]);
 
   // Construct iframe embed URL for direct zero-failure fallback
   const iframeSrc = useMemo(() => {
     const tvTicker = mapSymbolToTradingViewTicker(symbol);
-    return `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_embed&symbol=BINANCE%3A${encodeURIComponent(tvTicker)}&interval=${tvInterval}&hidesidetoolbar=0&symboledit=0&saveimage=1&toolbarbg=f1f3f6&studies=%5B%5D&theme=dark&style=1&timezone=Etc%2FUTC&studies_overrides=%7B%7D&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=zh_CN&utm_source=localhost`;
-  }, [symbol, tvInterval]);
+    return `https://s.tradingview.com/widgetembed/?frameElementId=tradingview_embed&symbol=BINANCE%3A${encodeURIComponent(tvTicker)}&interval=${tvInterval}&hidesidetoolbar=0&symboledit=0&saveimage=1&toolbarbg=f6f6f5&studies=%5B%5D&theme=light&style=1&timezone=Etc%2FUTC&studies_overrides=%7B%7D&overrides=%7B%7D&enabled_features=%5B%5D&disabled_features=%5B%5D&locale=${tvLocale}&utm_source=localhost`;
+  }, [symbol, tvInterval, tvLocale]);
 
   return (
-    <div className="relative w-full rounded-xl overflow-hidden bg-[#0b101d] border border-slate-800">
-      {/* Top Engine Features Capability Bar */}
-      <div className="px-4 py-2 bg-slate-900/80 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-        <div className="flex items-center space-x-2">
-          <span className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 text-[10px] font-bold flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            TradingView Advanced Engine Active
+    <div className="relative w-full overflow-hidden bg-surface">
+      {/* What the embedded engine is doing, the symbol and interval it shows, and the way out to tradingview.com */}
+      <div className="px-6 py-2.5 border-b border-line flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-ink-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          {/* Bound to the widget's own load state (DESIGN.md: The Bound-Indicator Rule): no breathing, no green. */}
+          <Tag tone={!isLoading && useIframeFallback ? 'warn' : 'neutral'}>
+            {isLoading
+              ? t('tradingView.engineLoading')
+              : useIframeFallback
+              ? t('tradingView.engineFallback')
+              : t('tradingView.engineActive')}
+          </Tag>
+          <span>
+            {t('tradingView.symbol')}<strong className="font-semibold text-ink">{tvSymbol}</strong>
           </span>
-          <span className="text-slate-400">
-            Symbol: <strong className="text-slate-200">{tvSymbol}</strong>
-          </span>
-          <span className="text-slate-600">|</span>
-          <span className="text-slate-400">
-            Interval: <strong className="text-cyan-400">{timeframe}</strong>
+          <span>
+            {t('tradingView.interval')}<strong className="font-semibold text-ink">{timeframe}</strong>
           </span>
         </div>
 
-        <div className="flex items-center space-x-3 text-[11px] text-slate-400">
-          <span className="flex items-center gap-1 text-slate-300">
-            <PenTool className="w-3 h-3 text-cyan-400" /> 80+ 画线工具
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+          <span className="flex items-center gap-1">
+            <PenTool className="w-3 h-3 text-ink-4" aria-hidden="true" /> {t('tradingView.drawingTools')}
           </span>
-          <span className="flex items-center gap-1 text-slate-300">
-            <BarChart2 className="w-3 h-3 text-indigo-400" /> 100+ 指标库
+          <span className="flex items-center gap-1">
+            <BarChart2 className="w-3 h-3 text-ink-4" aria-hidden="true" /> {t('tradingView.indicators')}
           </span>
-          <span className="flex items-center gap-1 text-slate-300">
-            <Sparkles className="w-3 h-3 text-amber-400" /> Pine Script
+          <span className="flex items-center gap-1">
+            <Sparkles className="w-3 h-3 text-ink-4" aria-hidden="true" /> Pine Script
           </span>
           <a
             href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tvSymbol)}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-cyan-400 hover:text-cyan-300 flex items-center gap-1 hover:underline ml-2"
-            title="在 TradingView 新标签页中打开独立大图"
+            className="text-tide underline-offset-2 hover:underline flex items-center gap-1"
+            title={t('tradingView.openTitle')}
           >
-            <span>网页版直达</span>
-            <ExternalLink className="w-3 h-3" />
+            <span>{t('tradingView.openWeb')}</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
           </a>
         </div>
       </div>
 
       {/* Loading state indicator */}
       {isLoading && (
-        <div className="absolute inset-0 bg-[#0b101d]/80 z-20 flex flex-col items-center justify-center space-y-2">
-          <RefreshCw className="w-6 h-6 text-cyan-400 animate-spin" />
-          <div className="text-xs font-mono text-slate-300">
-            正在初始化 TradingView 完整版专业画线引擎 ({tvSymbol})...
+        <div className="absolute inset-0 bg-surface/80 z-20 flex flex-col items-center justify-center gap-2" role="status">
+          <RefreshCw className="w-6 h-6 text-tide animate-spin" aria-hidden="true" />
+          <div className="text-xs text-ink-2">
+            {t('tradingView.initializing', { symbol: tvSymbol })}
           </div>
         </div>
       )}
@@ -224,7 +233,7 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
       <div style={{ height: `${height}px` }} className="w-full relative">
         {useIframeFallback ? (
           <iframe
-            title="TradingView Real-Time Advanced Chart"
+            title={t('tradingView.iframeTitle')}
             src={iframeSrc}
             className="w-full h-full border-0"
             allow="clipboard-write"
@@ -239,14 +248,9 @@ export const TradingViewChartWidget: React.FC<TradingViewChartWidgetProps> = ({
       </div>
 
       {/* Bottom Hint */}
-      <div className="px-4 py-1.5 bg-slate-950 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-400">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-3 h-3 text-emerald-400" />
-          <span>行情源：TradingView 提供的 Binance USDⓈ-M 永续合约行情（第三方图表，独立于 SigForge 后端数据与分析管线）</span>
-        </div>
-        <div className="text-slate-500 text-[10px]">
-          点击顶部工具栏可自由绘制趋势线、斐波那契回撤与谐波形态
-        </div>
+      <div className="px-6 py-2 border-t border-line flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[13px] text-ink-4">
+        <span>{t('tradingView.source')}</span>
+        <span>{t('tradingView.hint')}</span>
       </div>
     </div>
   );

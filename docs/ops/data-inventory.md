@@ -1,0 +1,166 @@
+# 数据清单：系统需要什么数据、在采什么、什么时候采
+
+> 核实于 2026-11-10 · HEAD `664b429a` · 方法：读取本机计划任务（`Get-ScheduledTask`）、各采集脚本的说明、`data/` 下各库的实际起止日期、实验交易器的输入；第三方 API 一节另有公开资料和一次只读实测。
+> 标记：**FACT** 已核实；**推断** 有依据但未验证；**UNKNOWN** 无法核实。
+> 起因：审视报告把"没有数据清单"列为根因之一（`docs/research/2026-11-05-system-review.md` §5.1、§10 R2）。
+> 维护：新增、停用或改时间的采集任务，同步改本文第 2 节；`scripts/ops/check_scheduled_tasks.ps1` 可检查任务是否健康。
+
+## 1. 系统需要哪些数据
+
+### 1.1 实盘（实验交易器，签字范围 `docs/governance/2026-11-05-experimental-live-unattended-scope.json`）
+
+范围内的策略：S1 低波动周调仓（H-LOWVOL-1W，demo + 主网，档位 1）、S2 趋势跟踪（S2-TSMOM-VT-1W，档位 0）、S4 新永续事件（S4-NEWPERP-FADE，仅主网）。2026-11-10 主网的策略归因里只有 S1 的仓位（`data/experimental_live/mainnet/sleeves.json`）。
+
+| 数据 | 用途 | 读取位置 |
+|---|---|---|
+| 加密 20 指数成分的现货日线（收盘价、成交额） | S1 的 28 日波动；S2 的 4 / 12 周收益与 28 日波动；日线不新鲜时拒绝调仓 | `data/research/crypto_index/daily_bars.db` |
+| 币安上新、下架公告 | 上新是 S4 的入场事件；下架时否决新开仓；超过 2 小时未更新视为不新鲜 | `data/announcements/binance.db` |
+| 标记价格、账户、持仓、成交 | 止损监控、交易所端止盈止损、对账 | 交易所实时接口、账户事件流 |
+
+**FACT：** 实盘决策不读持仓量、资金费率、多空比、强平和每秒盘口（`scripts/ops/experimental_trader.py` 的输入只有上表三项）。
+
+### 1.2 前向评估中的研究假设
+
+| 假设 | 数据 | 来源 | 判定时间 |
+|---|---|---|---|
+| 退出信息（H-EXITINFO-1） | 币安和 Bybit 强平、每秒主动买卖 | 自采（行情流），预注册已锁定数据来源 | 2026-11-07 起 26 周 |
+| Hyperliquid 持仓（H-HLPOS-24H） | 每小时持仓快照 | 自采 | 2026-12-23 |
+| 持仓量确认、资金费（H-OICONF-4H、H-FUND-4H） | 4 小时衍生品面板 | 自采 REST（`derivatives_history.db` → `panels_v2/factor_panel_v2_4h_deriv.db`） | 最早 2027-01-06 |
+| 低波动（H-LOWVOL-1W） | 日线 | 同 1.1 | 第一次检视 2027-02-07 |
+
+### 1.3 每周研究发现
+
+加密 100 的永续日线、资金费结算、日度衍生品指标，全部来自币安公开归档 Data Vision（`data/research/universe100/`）。
+
+### 1.4 冻结模块
+
+AI 分析管线（`analyze`）读 Coinalyze 强平（自采覆盖率不足 95% 时的回退）、Santiment、ETF 资金流、LunarCrush 等。该管线在证据冻结范围内，不授权下单（`docs/governance/2026-11-05-evidence-freeze-decision.md`）。
+
+## 2. 采集任务与时间点
+
+计划任务按本机北京时间（UTC+8）设置；括号内为 UTC。日线在 UTC 00:00（北京 08:00）收盘。
+
+### 2.1 外部采集
+
+| 任务 | 采集内容 | 写入 | 计划时间 |
+|---|---|---|---|
+| `SigForge-Market-Streams` | 加密 20 成员的每秒最优报价与逐笔成交；全市场强平；Bybit 强平 | `market_streams/stream_1s.db`、`liquidations.db`、`liquidations_bybit.db` | 常驻进程；看门狗每 5 分钟检查，登录时启动 |
+| `SigForge-Stream-Gap-Fill` | 用 REST 补成交缺口；报价补不回来，也不合成 | `market_streams/stream_1s_fill.db` | 每 6 小时：03:10、09:10、15:10、21:10 |
+| `SigForge-Derivatives-Accumulate` | 35 个合约的持仓量、主动买卖比、多空账户比（5 分钟）与资金费率；币安 REST 只保留约 30 天 | `derivatives_history.db` | 09:20、21:20（01:20、13:20） |
+| `SigForge-Binance-Vision` | Data Vision 日文件：metrics（5 分钟）与盘口深度 | `binance_vision/vision.db` | 11:10（03:10） |
+| `SigForge-Research-Universe` | 加密 100 永续日线、资金费、日度指标，再生成研究面板 | `research/universe100/` | 08:40（00:40） |
+| `SigForge-Crypto-Index` | 加密 20 成分合同与现货日线，再生成指数面板 | `universe/binance_index20_v1.json`、`research/crypto_index/daily_bars.db` | 08:10（00:10） |
+| `SigForge-Binance-Announcements` | 上新、下架公告 | 每个数据目录各一份 `announcements/binance.db` | 每 30 分钟 |
+| `SigForge-Hyperliquid-Positioning` | 鲸鱼与聪明钱持仓快照 | `hyperliquid/positioning.db` | 每小时第 39 分 |
+| `SigForge-Hyperliquid-Decision-Backup` | 当天 [00:00, 03:00) UTC 决策窗口内没有快照时补拍 | 同上 | 09:50、10:20、10:45（01:50、02:20、02:45） |
+| `SigForge-Deribit-DVOL` | BTC、ETH 期权波动率指数（小时线） | `deribit/dvol.db` | 10:50（02:50） |
+| `SigForge-ETF-Sync` | Farside ETF 资金流 | `etf_flow/` | 09:40、21:40（01:40、13:40） |
+| `SigForge-Santiment-Sync` | Santiment 链上与社交指标 | `santiment/` | 08:30（00:30） |
+| `SigForge-Research-Sources` | Coin Metrics 社区版、DefiLlama、维基关注度、Arkham、LunarCrush | `research_sources/` | 每 6 小时：00:22、06:22、12:22、18:22 |
+| `SigForge-Account-Events-Demo` / `-Mainnet` | 账户事件流 | 各环境数据目录 | 常驻；看门狗每 5 分钟检查 |
+
+### 2.2 本地加工（读已采数据，不连外部）
+
+| 任务 | 内容 | 计划时间 |
+|---|---|---|
+| `SigForge-Factor-Panels-V2` | 4h、1h、1d 因子面板；4h 衍生品面板（读 `derivatives_history.db`）；1h 订单流面板（读行情流） | 00:50、12:50（16:50、04:50） |
+| `SigForge-Exit-Info-Daily` | 强平与主动买卖的日度汇总（退出信息假设） | 09:30（01:30） |
+| `SigForge-Source-Health` | 探测外部源可用性，状态变化发邮件 | 每 30 分钟 |
+
+### 2.3 读取这些数据的决策任务（供对照先后顺序）
+
+| 任务 | 时间 | 依赖 |
+|---|---|---|
+| `SigForge-Experimental-Rebalance-Demo` / `-Mainnet` | 每周一 08:45（00:45） | 08:10 指数任务写入的昨日日线；缺日线时先等待，不下单 |
+| `SigForge-Experimental-Event-Sleeve-Mainnet` | 每天 09:15（01:15） | 公告（2 小时内） |
+| `SigForge-Experimental-Monitor-Mainnet` / `SigForge-Experimental-Monitor` | 每 5 / 15 分钟 | 标记价格、账户 |
+| `SigForge-Weekly-Discovery` | 每周日 10:00（02:00） | 加密 100 数据 |
+
+### 2.4 实际运行时间和计划不一致（FACT）
+
+主机是笔记本，休眠时任务不跑，唤醒后补跑：
+
+- 2026-11-10 计划在 08:10、08:30、08:40 的任务，实际都在 09:04 执行。
+- Hyperliquid 每小时快照的断档：11-08 05:39 至 12:27 UTC（约 7 小时）、11-08 13:39 至 11-09 01:09 UTC（约 11.5 小时）、11-09 09:39 至 11:32 UTC、11-09 23:39 至 11-10 01:04 UTC。
+- 强平和每秒盘口只能实时采，断档补不回来；成交缺口由补缺任务从 REST 补，报价不补。
+
+## 3. 本地库现状（2026-11-10 实测，FACT）
+
+| 库 | 内容 | 起止 | 合约数 |
+|---|---|---|---|
+| `market_streams/stream_1s.db`（1.45 GB） | 每秒报价与成交 | 2026-10-24 至今 | 28 |
+| `market_streams/liquidations.db` | 币安全市场强平 | 2026-10-25 至今 | 835 |
+| `market_streams/liquidations_bybit.db` | Bybit 强平 | 2026-10-26 至今 | 27 |
+| `derivatives_history.db` | 5 分钟持仓量等 / 资金费率 | 2026-09-25 / 2025-10-24 至今 | 35 / 36 |
+| `binance_vision/vision.db` | metrics 5 分钟 / 盘口深度 | 2025-10-26 / 2026-09-26 至 11-08 | 35 |
+| `research/universe100/perp_daily.db` | 永续日线 | 2020-01-01 至 11-08 | 913 |
+| `research/universe100/derivatives.db` | 资金费结算 / 日度指标 | 2020-08-01 / 2025-10-27 至今 | 385 / 208 |
+| `research/crypto_index/daily_bars.db` | 现货日线 | 2022-06-01 至 11-09 | 220 |
+| `hyperliquid/positioning.db` | 持仓快照（203 次） | 2026-10-25 至今 | — |
+| `research/exit_info/daily.db` | 强平与主动买卖日汇总 | 2026-10-24 至 11-09 | 835 |
+| `deribit/dvol.db` | DVOL 小时线 | 2025-10-26 至 11-09 | BTC、ETH |
+| `announcements/binance.db` | 公告 | 2017-07-21 至 11-09 | — |
+
+- Data Vision 与自采 REST 的持仓量逐点对比：390,477 对中 387,749 对完全一致（99.3%），不一致集中在 2026-10-15（`binance_vision/status.json`）。
+- 币安公开归档每类数据的历史起点见审视报告 §5.1。强平没有归档，只能实时采或向第三方取。
+
+## 4. 第三方 API 评估：Coinglass 与 Coinalyze（2026-11-10）
+
+### 4.1 现状（FACT）
+
+- Coinalyze 已接入：`src/sigforge/layer1_data/sources/coinalyze/`，`config/sigforge.yaml` 中 `liquidation_feed.coinalyze_enabled: true`，只作为分析管线 24 小时强平的回退来源；源健康探测可用率 85.1%（47 次，状态 DEGRADED，最后错误 ConnectError）。
+- Coinglass 客户端存在（`sources/coinglass/`，v4 接口），`coinglass_enabled: false`，没有 key。
+
+### 4.2 Coinalyze 实测（用已配置的 key 只读请求；未注明时为 `BTCUSDT_PERP.A`）
+
+| 接口 | 日度最早 | 1 小时最早 | 5 分钟最早 |
+|---|---|---|---|
+| 持仓量 | 2022-09-30（SOL 为 2020-09-14） | 2026-09-07 | 2026-11-03 |
+| 资金费率 | 2020-01-21 | 2026-08-18 | — |
+| 强平 | 2020-01-25（SOL 为 2020-09-14） | 2026-08-12 | 2026-10-17 |
+| 多空比 | 2020-05-31 | 2026-08-18 | 2026-11-03 |
+| K 线（含主动买量 `bv`） | 2019-09-12 | 2026-08-18 | 2026-11-03 |
+
+- 覆盖 28 个交易所，5,781 个合约，其中币安永续 819 个（USDT 本位 755 个）；一次请求可查多个合约（实测 4 个）。
+- 限速每分钟 40 次（官方文档）。日内数据只留约 1,500–2,000 个点，日度数据不删（官方文档）；上表与此一致。
+- 合约列表只含在市合约：LUNA、SRM、FTT、MATIC 不在列表里，但按合约代码仍能取到 MATIC 的日度强平（2020-10-22 至 2024-09-04）。做横截面时，成分要从 Data Vision 的历史清单取，否则有幸存者偏差。
+- 探测期间经本机代理多次出现连接失败。商用条款 UNKNOWN。
+
+### 4.3 Coinglass（公开资料，未实测）
+
+| 档位 | 月费 | 限速/分钟 | 用途 | 日内历史（第三方评测整理，需核实） |
+|---|---|---|---|---|
+| Hobbyist | $29 | 30 | 个人 | 没有 4 小时以下；4h 180 天；日度全部 |
+| Startup | $79 | 80 | 个人 | 30m 90 天；1h 180 天 |
+| Standard | $299 | 300 | 商用 | 1m 6 天；5m 30 天；1h 360 天 |
+| Professional | $699 | 1,200 | 商用 | 1h 720 天 |
+
+Coinalyze 没有、Coinglass 有的数据：ETF 资金流、期权、交易所链上余额、盘口与清算热力图（热力图是模型推算，不是原始数据）、WebSocket 推送。
+
+### 4.4 判断
+
+1. **不能替代自采。**
+   - 实盘需要的日线、公告、标记价、账户事件必须直接从币安取。
+   - 币安有公开归档的数据（持仓量、多空比、主动买卖比、资金费、K 线、逐笔成交、盘口深度），Data Vision 的历史更长、粒度更细、带文件哈希，第三方反而更差。
+   - 每秒最优报价两家都不提供；Hyperliquid 地址级持仓两家都不是同一口径（Coinglass 的鲸鱼接口 UNKNOWN）。
+2. **真正的增量只有强平和跨交易所聚合。**
+   - Coinalyze 的日度强平从 2020 年开始，可以补笔记本休眠造成的缺口，也可以做历史留出样本。
+   - 限制一：币安强平推送每个合约每秒最多一条，是抽样；第三方收到的是同样的抽样（推断），不会更全。新信息主要是其他交易所的数据。
+   - 限制二：数据使用登记表（`docs/registries/data_usage.json`）按数据族登记，不按来源。强平在 2026-04-25 至 08-27 已被 H-LIQX 用过，换供应商不能让这段重新可用；此前的窗口未登记。
+3. **实盘决策不会因此变化。** 实盘不读这类数据；只有新假设用它们通过评估、并经所有者签字纳入范围后才会影响下单。过去的衍生品类结果偏弱：只用持仓量的模型（OI-ONLY-BTCUSDT-8H）样本外 −58.6 bps，4 小时主动买卖假设（HO-TAKER-4H）未通过，资金费因子两段为正但未过门槛（审视报告 §4）。每多一种数据配置，探索记账就多一次检验。
+4. **只接 Coinalyze 基本够用。** 对系统用得上的日度、周度频率的跨所持仓量、资金费、强平、多空比，它和 Coinglass 等效且免费，系统已接入。Coinglass 只有在某个已预注册的假设明确需要 ETF、期权、热力图或更长日内历史时才值得付费（1 小时历史至少 Startup，商用至少 Standard）。
+
+## 5. 待所有者决定
+
+| 事项 | 前提 |
+|---|---|
+| 引入 Coinalyze 的强平历史（补缺口或做历史留出样本） | 按 CLAUDE.md，新数据源需要已预注册的假设需要它，且公开归档确实没有（强平满足后者）；退出信息假设的预注册锁定了自采来源，改用需修订预注册 |
+| 衍生品积累任务改读 Data Vision、停掉 REST 积累 | 持仓量确认、资金费两个假设判定前不动它们读的库；Data Vision 有约 1 天发布延迟 |
+| 采集迁到常开主机 | 审视报告已提出，所有者此前搁置；第 2.4 节的断档是这项的直接代价 |
+
+## 6. 资料来源
+
+- [Coinalyze API 文档](https://api.coinalyze.net/v1/doc/)
+- [CoinGlass API 价格](https://www.coinglass.com/pricing)
+- [CoinGlass API 指南](https://www.coinglass.com/learn/CoinGlass-API-Full-Guide-en)
+- [CoinGlass API 评测（dev.to，含按档位的日内历史表）](https://dev.to/great-time-flies/coinglass-api-review-2026-is-it-worth-it-for-crypto-quant-traders-2bcf)

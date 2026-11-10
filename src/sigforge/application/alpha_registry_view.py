@@ -45,12 +45,16 @@ def readonly_ledger_copy(data_dir: Path) -> Any:
     return copy
 
 
-def hypothesis_registry_view(sf: Any) -> RegistryView | None:
+def hypothesis_registry_view(sf: Any, *, data_dir: Path | str | None = None) -> RegistryView | None:
     """``sf.hypothesis_registry`` when wired, else a restore over a ledger COPY.
 
     ``HypothesisRegistry`` appends creation events for builtins missing from
     the ledger; restoring over an in-memory copy (and only for builtins the
     ledger already holds) keeps the GET free of writes to the source ledger.
+
+    ``data_dir`` names the ledger's directory when it is not the app data dir (the research
+    workspace under ``serve-trading``); the wired registry belongs to the app data dir, so it
+    is used only when no other directory is asked for.
     """
     from sigforge.layer7_evolution.alpha.hypothesis_registry import (
         HypothesisRegistry,
@@ -58,10 +62,12 @@ def hypothesis_registry_view(sf: Any) -> RegistryView | None:
     )
     from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 
+    own = getattr(sf, "data_dir", None)
+    other_dir = data_dir is not None and (own is None or Path(data_dir).resolve() != Path(own).resolve())
     wired = getattr(sf, "hypothesis_registry", None)
-    if wired is not None:
+    if wired is not None and not other_dir:
         return RegistryView(wired, wired.ledger, set(wired.ledger.replay()), "hypothesis-registry")
-    data_dir = getattr(sf, "data_dir", None)
+    data_dir = data_dir if data_dir is not None else own
     if data_dir is None:
         return None
     path = Path(data_dir) / LEDGER_DB_NAME

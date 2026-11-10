@@ -15,26 +15,29 @@ import {
   ExperimentRecommendation,
 } from '../server/contracts/strategyLifecycle';
 import { formatBps, isNum, NO_DATA } from '../utils/math';
-import {
-  Activity,
-  AlertOctagon,
-  AlertTriangle,
-  ArrowRight,
-  Award,
-  BookOpen,
-  CheckCircle2,
-  Cpu,
-  Layers,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-  Sparkles,
-  UserCheck,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, RefreshCw, UserCheck, XCircle, X } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { useI18n } from '../i18n';
+import { SimBadge } from './ui/SimBadge';
+import { Panel, ScreenHead } from './ui/Panel';
+import { Readout, ReadoutItem } from './ui/Readout';
+import { Tag, type TagTone } from './ui/Tag';
 
-export const StrategyLifecycleView: React.FC = () => {
+const decayTone = (status: AlphaDecayTracker['decay_status']): TagTone =>
+  status === 'KILLED' || status === 'REVOCATION_TRIGGERED'
+    ? 'down'
+    : status === 'DECAYING'
+    ? 'warn'
+    : status === 'INSUFFICIENT'
+    ? 'neutral'
+    : 'up';
+
+const driftTone = (status: DriftMonitorMetrics['drift_status']): TagTone =>
+  status === 'SEVERE_DRIFT' ? 'down' : status === 'MODERATE_DRIFT' ? 'warn' : 'up';
+
+/** `embedded`: rendered inside another screen (the scorecard), which owns the h2; refresh moves into the readout. */
+export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+  const { t } = useI18n();
   const [decayTrackers, setDecayTrackers] = useState<AlphaDecayTracker[]>([]);
   const [driftMetrics, setDriftMetrics] = useState<DriftMonitorMetrics[]>([]);
   const [knowledgeBase, setKnowledgeBase] = useState<FalsificationKnowledgeEntry[]>([]);
@@ -43,13 +46,13 @@ export const StrategyLifecycleView: React.FC = () => {
   const [feedbackMsg, setFeedbackMsg] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
 
   // Decay test form state
-  const [selectedHypothesisForDecay, setSelectedHypothesisForDecay] = useState<string>('HR-C1');
-  const [simulatedEdgeBps, setSimulatedEdgeBps] = useState<number>(10.5);
+  const [selectedHypothesisForDecay, setSelectedHypothesisForDecay] = useState<string>('');  // chosen by the owner, never a preset id
+  const [simulatedEdgeBps, setSimulatedEdgeBps] = useState<string>('');  // empty until typed: the POST is a real record
   const [recordingDecay, setRecordingDecay] = useState<boolean>(false);
 
   // Anti-repetition test form state
-  const [testFactorName, setTestFactorName] = useState<string>('4h_Momentum_Breakout');
-  const [testHoldingHours, setTestHoldingHours] = useState<number>(3);
+  const [testFactorName, setTestFactorName] = useState<string>('');
+  const [testHoldingHours, setTestHoldingHours] = useState<string>('');
   const [repetitionCheckResult, setRepetitionCheckResult] = useState<{
     checked: boolean;
     forbidden: boolean;
@@ -114,20 +117,26 @@ export const StrategyLifecycleView: React.FC = () => {
         if (data.circuit_breaker_triggered) {
           setFeedbackMsg({
             type: 'error',
-            text: `⚠️ CIRCUIT BREAKER ACTIVATED: Strategy ${selectedHypothesisForDecay} consecutively breached 22.0 bps gate! All live authorizations automatically REVOKED.`,
+            text: t('lifecycle.fb.breaker', { id: selectedHypothesisForDecay }),
           });
         } else {
           setFeedbackMsg({
             type: 'info',
-            text: `Observation recorded for ${selectedHypothesisForDecay}: Realized Net Edge = ${data.tracker.current_realized_edge_bps} bps (Status: ${data.tracker.decay_status}, Consecutive Sub-Threshold = ${data.tracker.consecutive_sub_threshold_observations}/${data.tracker.max_tolerated_sub_threshold})`,
+            text: t('lifecycle.fb.recorded', {
+              id: selectedHypothesisForDecay,
+              edge: data.tracker.current_realized_edge_bps,
+              status: data.tracker.decay_status,
+              n: data.tracker.consecutive_sub_threshold_observations,
+              max: data.tracker.max_tolerated_sub_threshold,
+            }),
           });
         }
         await fetchLifecycleData();
       } else {
-        setFeedbackMsg({ type: 'error', text: data.error || 'Failed to record decay observation' });
+        setFeedbackMsg({ type: 'error', text: data.error || t('lifecycle.fb.recordFailed') });
       }
     } catch (err: unknown) {
-      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : 'Network error' });
+      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : t('lifecycle.fb.network') });
     } finally {
       setRecordingDecay(false);
     }
@@ -141,9 +150,9 @@ export const StrategyLifecycleView: React.FC = () => {
 
     for (const entry of knowledgeBase) {
       if (entry.factor_name.toLowerCase() === testFactorName.toLowerCase()) {
-        if (entry.failure_category === 'COST_FLOOR_EROSION' && testHoldingHours <= 4) {
+        if (entry.failure_category === 'COST_FLOOR_EROSION' && Number(testHoldingHours) <= 4) {
           isForbidden = true;
-          forbidReason = `Rejected by Knowledge Entry [${entry.failure_id}]: ${entry.rejection_root_cause} (Forbidden parameters: holding_period <= 4h)`;
+          forbidReason = t('lifecycle.fb.rejectedBy', { id: entry.failure_id, cause: entry.rejection_root_cause });
           break;
         }
       }
@@ -154,7 +163,7 @@ export const StrategyLifecycleView: React.FC = () => {
       forbidden: isForbidden,
       reason: isForbidden
         ? forbidReason
-        : 'Permitted: Parameter space does not violate registered falsification boundaries.',
+        : t('lifecycle.fb.permitted'),
     });
   };
 
@@ -173,554 +182,393 @@ export const StrategyLifecycleView: React.FC = () => {
       if (res.ok) {
         setFeedbackMsg({
           type: 'success',
-          text: `✅ Recommendation [${recId}] signed off by Human Governor. Formal research branch authorized.`,
+          text: t('lifecycle.fb.approved', { id: recId }),
         });
         await fetchLifecycleData();
       } else {
-        setFeedbackMsg({ type: 'error', text: data.error || 'Approval failed' });
+        setFeedbackMsg({ type: 'error', text: data.error || t('lifecycle.fb.approveFailed') });
       }
     } catch (err: unknown) {
-      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : 'Approval network error' });
+      setFeedbackMsg({ type: 'error', text: err instanceof Error ? err.message : t('lifecycle.fb.approveNetwork') });
     } finally {
       setApprovingId(null);
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Top banner: lifecycle overview */}
-      <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
-          <div className="flex items-center space-x-3">
-            <div className="p-2.5 rounded-lg bg-indigo-950/80 border border-indigo-800 text-indigo-400">
-              <Layers className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h2 className="text-base font-extrabold text-slate-100 uppercase tracking-wide">
-                  策略生命周期
-                </h2>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-indigo-950 text-indigo-400 border border-indigo-800">
-                  STRATEGY GOVERNANCE
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Alpha Decay Circuit-Breaker • KS & PSI Drift Detection • Falsification Memory • HITL Recommendation Boundary
-              </p>
-            </div>
-          </div>
+  const refreshButton = (
+    <button
+      type="button"
+      onClick={fetchLifecycleData}
+      disabled={loading}
+      className="sf-btn sf-btn-secondary"
+    >
+      <RefreshCw className={`w-4 h-4 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+      <span>{t('lifecycle.refresh')}</span>
+    </button>
+  );
 
+  // The four lifecycle figures; on the lifecycle screen they sit in its lead panel, inside the scorecard in a panel of their own.
+  const hud = (
+    <Readout label={t('lifecycle.title')} action={embedded ? refreshButton : undefined}>
+      <ReadoutItem
+        lead
+        label={t('lifecycle.hud.monitored')}
+        value={t('lifecycle.hud.active', { n: decayTrackers.length })}
+        note={t('lifecycle.hud.healthyKilled', {
+          healthy: decayTrackers.filter(trk => trk.decay_status === 'HEALTHY').length,
+          killed: decayTrackers.filter(trk => trk.decay_status === 'KILLED' || trk.decay_status === 'REVOCATION_TRIGGERED').length,
+        })}
+      />
+      <ReadoutItem
+        label={t('lifecycle.hud.drift')}
+        value={t('lifecycle.hud.features', { n: driftMetrics.length })}
+        note={t('lifecycle.hud.severe', { n: driftMetrics.filter(m => m.drift_status === 'SEVERE_DRIFT').length })}
+      />
+      <ReadoutItem
+        label={t('lifecycle.hud.memory')}
+        value={t('lifecycle.hud.entries', { n: knowledgeBase.length })}
+        note={t('lifecycle.hud.shields')}
+      />
+      <ReadoutItem
+        label={t('lifecycle.hud.recs')}
+        value={t('lifecycle.hud.inQueue', { n: recommendations.length })}
+        note={t('lifecycle.hud.pending', { n: recommendations.filter(r => r.approval_status === 'PENDING_HUMAN_APPROVAL').length })}
+        tone="sim"
+      />
+    </Readout>
+  );
+
+  return (
+    <div className="space-y-7">
+      {!embedded ? (
+        <ScreenHead
+          title={t('lifecycle.title')}
+          lede={t('lifecycle.subtitle')}
+          actions={refreshButton}
+        >
+          {hud}
+        </ScreenHead>
+      ) : (
+        <Panel title={t('lifecycle.title')} meta={t('lifecycle.subtitle')}>
+          {hud}
+        </Panel>
+      )}
+
+      {feedbackMsg && (
+        <div
+          className="sf-notice justify-between"
+          data-tone={feedbackMsg.type === 'error' ? 'down' : feedbackMsg.type === 'success' ? 'up' : undefined}
+          role={feedbackMsg.type === 'error' ? 'alert' : 'status'}
+        >
+          <span className="flex items-start gap-1.5 min-w-0">
+            {feedbackMsg.type === 'success' ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" /> : null}
+            <span className="break-words min-w-0">{feedbackMsg.text}</span>
+          </span>
           <button
-            onClick={fetchLifecycleData}
-            disabled={loading}
-            className="flex items-center space-x-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300 border border-slate-700 transition-all"
+            onClick={() => setFeedbackMsg(null)}
+            title={t('lifecycle.fb.dismiss')}
+            aria-label={t('lifecycle.fb.dismiss')}
+            className="sf-btn sf-btn-quiet sf-btn-sm shrink-0"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
-            <span>Refresh State</span>
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
+      )}
 
-        {/* 4 Key Pillars HUD */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 pt-4 text-xs">
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">Monitored Strategies</div>
-            <div className="text-lg font-black font-mono text-cyan-400 mt-0.5">
-              {decayTrackers.length} Active
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">
-              {decayTrackers.filter(t => t.decay_status === 'HEALTHY').length} Healthy •{' '}
-              {decayTrackers.filter(t => t.decay_status === 'KILLED' || t.decay_status === 'REVOCATION_TRIGGERED').length} Killed
-            </div>
-          </div>
-
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">Drift Monitors</div>
-            <div className="text-lg font-black font-mono text-amber-400 mt-0.5">
-              {driftMetrics.length} Features
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">
-              {driftMetrics.filter(m => m.drift_status === 'SEVERE_DRIFT').length} Severe Drift Alerts
-            </div>
-          </div>
-
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">Falsification Memory</div>
-            <div className="text-lg font-black font-mono text-rose-400 mt-0.5">
-              {knowledgeBase.length} Entries
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">
-              Anti-repetition parameter shields active
-            </div>
-          </div>
-
-          <div className="p-3 bg-[#0a0f1d] border border-slate-800/80 rounded-lg">
-            <div className="text-[10px] text-slate-400 uppercase font-mono">AI Recommendations</div>
-            <div className="text-lg font-black font-mono text-indigo-400 mt-0.5">
-              {recommendations.length} In Queue
-            </div>
-            <div className="text-[11px] text-slate-400 mt-1">
-              {recommendations.filter(r => r.approval_status === 'PENDING_HUMAN_APPROVAL').length} Pending Human Signoff
-            </div>
-          </div>
-        </div>
-
-        {feedbackMsg && (
-          <div
-            className={`mt-4 p-3 rounded-lg text-xs font-mono border flex items-center justify-between ${
-              feedbackMsg.type === 'error'
-                ? 'bg-rose-950/40 border-rose-800 text-rose-300'
-                : feedbackMsg.type === 'success'
-                ? 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-                : 'bg-cyan-950/40 border-cyan-800 text-cyan-300'
-            }`}
-          >
-            <span>{feedbackMsg.text}</span>
-            <button
-              onClick={() => setFeedbackMsg(null)}
-              className="text-slate-400 hover:text-slate-200 ml-3"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Grid: 2 Columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Column 1: Alpha Decay Radar & Automated Circuit-Breaker Revocation */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl flex flex-col justify-between space-y-4">
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-              <div className="flex items-center space-x-2">
-                <AlertOctagon className="w-4 h-4 text-rose-400" />
-                <h3 className="font-extrabold text-sm text-slate-100">
-                  Alpha Decay & Circuit-Breaker Revocation
-                </h3>
-              </div>
-              <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-rose-950 text-rose-400 border border-rose-800">
-                Gate: &ge; 22.0 bps
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-400 mt-2">
-              Continuous monitoring of out-of-sample and production net margin. If net edge remains consecutively below the 22.0 bps hurdle for &ge; 3 evaluations, an automated kill-switch immediately revokes all active execution authorizations.
-            </p>
-
-            <div className="space-y-3 mt-4">
-              {decayTrackers.map(t => {
-                const isKilled = t.decay_status === 'KILLED' || t.decay_status === 'REVOCATION_TRIGGERED';
-                const isDecaying = t.decay_status === 'DECAYING';
-
-                return (
-                  <div
-                    key={t.hypothesis_id ?? t.tracker_id}
-                    className={`p-3.5 rounded-lg border text-xs font-mono transition-all ${
-                      isKilled
-                        ? 'bg-rose-950/20 border-rose-800/80 text-rose-200'
-                        : isDecaying
-                        ? 'bg-amber-950/20 border-amber-800/80 text-amber-200'
-                        : 'bg-slate-950/60 border-slate-800 text-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
-                      <div className="flex items-center space-x-2">
-                        <span className="font-bold text-slate-100 text-sm">
-                          {t.strategy_identity ?? t.tracker_id}
-                        </span>
-                        <span className="text-[11px] text-slate-400">({t.hypothesis_id ?? NO_DATA})</span>
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-900 border border-slate-700 text-cyan-400">
-                          {t.symbol}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase border ${
-                          isKilled
-                            ? 'bg-rose-950 text-rose-400 border-rose-700 animate-pulse'
-                            : isDecaying
-                            ? 'bg-amber-950 text-amber-400 border-amber-700'
-                            : t.decay_status === 'INSUFFICIENT'
-                            ? 'bg-slate-900 text-slate-400 border-slate-700'
-                            : 'bg-emerald-950 text-emerald-400 border-emerald-700'
-                        }`}
-                      >
-                        {t.decay_status}
-                      </span>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
+        {/* Alpha decay and circuit-breaker revocation */}
+        <Panel title={t('lifecycle.decay.title')} meta={t('lifecycle.decay.desc')} className="space-y-4">
+          {!decayTrackers.length ? (
+            <div className="sf-empty">{t('lifecycle.empty.decay')}</div>
+          ) : (
+            <ul className="sf-rows">
+              {decayTrackers.map(trk => (
+                <li key={trk.hypothesis_id ?? trk.tracker_id} className="py-4 first:pt-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                      <span className="font-medium text-ink">{trk.strategy_identity ?? trk.tracker_id}</span>
+                      <span className="font-code text-[12px] text-ink-4 break-all">({trk.hypothesis_id ?? NO_DATA})</span>
+                      <Tag>{trk.symbol}</Tag>
                     </div>
-
-                    <div className="grid grid-cols-3 gap-2 pt-2.5 text-[11px]">
-                      <div>
-                        <div className="text-slate-400">Baseline Edge:</div>
-                        <div className="font-bold text-slate-200">{formatBps(t.baseline_net_edge_bps)}</div>
-                      </div>
-                      <div>
-                        <div className="text-slate-400">Realized Edge:</div>
-                        <div
-                          className={`font-bold ${
-                            !isNum(t.current_realized_edge_bps) ? 'text-slate-400' : t.current_realized_edge_bps >= 22.0 ? 'text-emerald-400' : 'text-rose-400'
-                          }`}
-                        >
-                          {formatBps(t.current_realized_edge_bps)}
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-slate-400">Sub-Threshold Breaches:</div>
-                        <div className="font-bold text-slate-200">
-                          {t.consecutive_sub_threshold_observations ?? NO_DATA} / {t.max_tolerated_sub_threshold ?? NO_DATA}
-                        </div>
-                      </div>
-                    </div>
-
-                    {t.revocation_reference && (
-                      <div className="mt-2 text-[10px] text-rose-300 bg-rose-950/60 px-2 py-1 rounded border border-rose-900 flex items-center space-x-1">
-                        <ShieldAlert className="w-3 h-3 flex-shrink-0" />
-                        <span className="truncate">Revocation Ref: {t.revocation_reference}</span>
-                      </div>
-                    )}
+                    <Tag tone={decayTone(trk.decay_status)}>{trk.decay_status}</Tag>
                   </div>
-                );
-              })}
-            </div>
-          </div>
 
-          {/* Interactive Observation Simulator */}
-          <form onSubmit={handleRecordObservation} className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-3">
-            <div className="font-bold text-slate-200 flex items-center justify-between">
-              <span>Simulate Live Net Edge Observation (bps)</span>
-              <span className="text-[10px] text-cyan-400 font-mono">Test Auto-Revocation</span>
+                  <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2 mt-3 text-[13px]">
+                    <div>
+                      <dt className="text-ink-3">{t('lifecycle.decay.baseline')}</dt>
+                      <dd className="font-medium text-ink tabular-nums">{formatBps(trk.baseline_net_edge_bps)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-3">{t('lifecycle.decay.realized')}</dt>
+                      <dd className={`font-medium tabular-nums ${!isNum(trk.current_realized_edge_bps) ? 'text-ink-3' : 'text-ink'}`}>
+                        {formatBps(trk.current_realized_edge_bps)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-ink-3">{t('lifecycle.decay.breaches')}</dt>
+                      <dd className="font-medium text-ink tabular-nums">
+                        {trk.consecutive_sub_threshold_observations ?? NO_DATA} / {trk.max_tolerated_sub_threshold ?? NO_DATA}
+                      </dd>
+                    </div>
+                  </dl>
+
+                  {trk.revocation_reference && (
+                    <div className="sf-notice mt-3" data-tone="down">
+                      <span className="break-all">{t('lifecycle.decay.revocation', { ref: trk.revocation_reference })}</span>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {/* Interactive observation simulator */}
+          <form onSubmit={handleRecordObservation} className="sf-well space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="sf-subhead flex items-center gap-2">{t('lifecycle.decay.simTitle')}<SimBadge /></h4>
+              <span className="text-[13px] text-ink-3">{t('lifecycle.decay.simBadge')}</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Target Strategy</label>
+                <label className="sf-label">{t('lifecycle.decay.target')}</label>
                 <select
                   value={selectedHypothesisForDecay}
                   onChange={e => setSelectedHypothesisForDecay(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
+                  className="sf-field"
                 >
-                  {decayTrackers.map(t => (
-                    <option key={t.hypothesis_id ?? t.tracker_id} value={t.hypothesis_id ?? t.tracker_id ?? ''}>
-                      {t.strategy_identity ?? t.tracker_id} ({t.hypothesis_id ?? NO_DATA})
+                  <option value="">{decayTrackers.length ? t('lifecycle.decay.choose') : t('lifecycle.decay.noTrackers')}</option>
+                  {decayTrackers.map(trk => (
+                    <option key={trk.hypothesis_id ?? trk.tracker_id} value={trk.hypothesis_id ?? trk.tracker_id ?? ''}>
+                      {trk.strategy_identity ?? trk.tracker_id} ({trk.hypothesis_id ?? NO_DATA})
                     </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Observed Edge (bps)</label>
+                <label className="sf-label">{t('lifecycle.decay.observed')}</label>
                 <input
                   type="number"
                   step="0.1"
                   value={simulatedEdgeBps}
-                  onChange={e => setSimulatedEdgeBps(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
+                  placeholder={t('lifecycle.decay.observedPh')}
+                  onChange={e => setSimulatedEdgeBps(e.target.value)}
+                  className="sf-field"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              disabled={recordingDecay}
-              className="w-full py-1.5 rounded bg-rose-600/80 hover:bg-rose-500 text-white font-bold text-xs transition-all flex items-center justify-center space-x-1"
+              disabled={recordingDecay || !selectedHypothesisForDecay || simulatedEdgeBps.trim() === '' || !Number.isFinite(Number(simulatedEdgeBps))}
+              className="sf-btn sf-btn-action"
             >
-              <span>{recordingDecay ? 'Evaluating Circuit Breaker...' : 'Record Observation & Evaluate Circuit-Breaker'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <span>{recordingDecay ? t('lifecycle.decay.evaluating') : t('lifecycle.decay.record')}</span>
             </button>
           </form>
-        </div>
+        </Panel>
 
-        {/* Column 2: Data Drift & Feature Drift Monitoring (KS-Statistic & PSI) */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <Activity className="w-4 h-4 text-amber-400" />
-              <h3 className="font-extrabold text-sm text-slate-100">
-                Feature Drift & Data Drift Monitoring
-              </h3>
-            </div>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-800">
-              KS & PSI Invariant
-            </span>
-          </div>
-
-          <p className="text-xs text-slate-400">
-            Tracks distribution shifts between baseline training and current market dynamics using Kolmogorov-Smirnov distance and Population Stability Index (PSI). High drift triggers retuning holds.
-          </p>
-
-          <div className="space-y-3">
-            {driftMetrics.map(m => {
-              const isSevere = m.drift_status === 'SEVERE_DRIFT';
-              const isModerate = m.drift_status === 'MODERATE_DRIFT';
-
-              return (
-                <div
-                  key={`${m.symbol}-${m.feature_name}`}
-                  className={`p-3.5 rounded-lg border text-xs font-mono ${
-                    isSevere
-                      ? 'bg-rose-950/20 border-rose-800/80'
-                      : isModerate
-                      ? 'bg-amber-950/20 border-amber-800/80'
-                      : 'bg-slate-950/60 border-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-800/60">
-                    <div>
-                      <span className="font-bold text-slate-100 text-sm">{m.feature_name}</span>
-                      <span className="text-[10px] text-slate-400 ml-2">[{m.symbol}]</span>
-                    </div>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase border ${
-                        isSevere
-                          ? 'bg-rose-950 text-rose-400 border-rose-700'
-                          : isModerate
-                          ? 'bg-amber-950 text-amber-400 border-amber-700'
-                          : 'bg-emerald-950 text-emerald-400 border-emerald-700'
-                      }`}
-                    >
-                      {m.drift_status}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-2 pt-2.5 text-[11px]">
-                    <div>
-                      <div className="text-slate-400">KS-Distance:</div>
-                      <div className="font-bold text-slate-200">{m.ks_statistic}</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">PSI Index:</div>
-                      <div className={`font-bold ${m.psi_index > 0.25 ? 'text-rose-400' : 'text-slate-200'}`}>
-                        {m.psi_index}
+        {/* Data and feature drift (KS statistic, PSI) */}
+        <Panel title={t('lifecycle.drift.title')} meta={t('lifecycle.drift.desc')}>
+          {!driftMetrics.length ? (
+            <div className="sf-empty">{t('lifecycle.empty.drift')}</div>
+          ) : (
+            <ul className="sf-rows">
+              {driftMetrics.map(m => {
+                const isSevere = m.drift_status === 'SEVERE_DRIFT';
+                return (
+                  <li key={`${m.symbol}-${m.feature_name}`} className="py-4 first:pt-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-medium text-ink">{m.feature_name}</span>
+                        <span className="text-[13px] text-ink-3 ml-2">[{m.symbol}]</span>
                       </div>
+                      <Tag tone={driftTone(m.drift_status)}>{m.drift_status}</Tag>
                     </div>
-                    <div>
-                      <div className="text-slate-400">Baseline Mean:</div>
-                      <div className="font-bold text-slate-200">{m.baseline_mean}</div>
-                    </div>
-                    <div>
-                      <div className="text-slate-400">Current Mean:</div>
-                      <div className="font-bold text-slate-200">{m.current_mean}</div>
-                    </div>
-                  </div>
 
-                  {isSevere && (
-                    <div className="mt-2 text-[10px] text-rose-300 bg-rose-950/50 p-1.5 rounded border border-rose-900/60 flex items-center space-x-1.5">
-                      <AlertTriangle className="w-3.5 h-3.5 text-rose-400 flex-shrink-0" />
-                      <span>Warning: Feature distribution has severely diverged from training baseline. Model outputs may suffer degraded generalization.</span>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                    <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 mt-3 text-[13px]">
+                      <div>
+                        <dt className="text-ink-3">{t('lifecycle.drift.ks')}</dt>
+                        <dd className="font-medium text-ink tabular-nums">{m.ks_statistic}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-ink-3">{t('lifecycle.drift.psi')}</dt>
+                        <dd className={`font-medium tabular-nums ${m.psi_index > 0.25 ? 'text-down' : 'text-ink'}`}>{m.psi_index}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-ink-3">{t('lifecycle.drift.baselineMean')}</dt>
+                        <dd className="font-medium text-ink tabular-nums">{m.baseline_mean}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-ink-3">{t('lifecycle.drift.currentMean')}</dt>
+                        <dd className="font-medium text-ink tabular-nums">{m.current_mean}</dd>
+                      </div>
+                    </dl>
+
+                    {isSevere && (
+                      <div className="sf-notice mt-3" data-tone="down">
+                        <span>{t('lifecycle.drift.warning')}</span>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
       </div>
 
-      {/* Grid Row 2: Anti-Repetition Falsification Knowledge Base & AI Recommendation HITL Queue */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Anti-Repetition Falsification Knowledge Base */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <BookOpen className="w-4 h-4 text-cyan-400" />
-              <h3 className="font-extrabold text-sm text-slate-100">
-                Anti-Repetition Falsification Memory
-              </h3>
-            </div>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800">
-              Knowledge Accumulation
-            </span>
-          </div>
-
-          <p className="text-xs text-slate-400">
-            Explicit memory of previously falsified factors and hypotheses. Prevents recurring research waste by enforcing forbidden parameter spaces across new experimental attempts.
-          </p>
-
-          <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-            {knowledgeBase.map(k => (
-              <div
-                key={k.failure_id}
-                className="p-3 bg-slate-950/60 border border-slate-800 rounded-lg text-xs font-mono space-y-2"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-2">
-                    <span className="font-bold text-slate-100">{k.factor_name}</span>
-                    <span className="text-[10px] text-slate-400">({k.failure_id})</span>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
+        {/* Anti-repetition falsification memory */}
+        <Panel title={t('lifecycle.kb.title')} meta={t('lifecycle.kb.desc')} className="space-y-4">
+          {!knowledgeBase.length ? (
+            <div className="sf-empty">{t('lifecycle.empty.kb')}</div>
+          ) : (
+            <ul className="sf-rows max-h-72 overflow-y-auto pr-1">
+              {knowledgeBase.map(k => (
+                <li key={k.failure_id} className="py-4 first:pt-0 space-y-2 text-[13px]">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-medium text-ink text-[14px]">{k.factor_name}</span>
+                      <span className="font-code text-[12px] text-ink-4 ml-2 break-all">({k.failure_id})</span>
+                    </div>
+                    <Tag tone="down">{k.failure_category}</Tag>
                   </div>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-rose-950/80 text-rose-300 border border-rose-800">
-                    {k.failure_category}
-                  </span>
-                </div>
 
-                <div className="text-[11px] text-slate-300">
-                  <span className="text-slate-400 font-semibold">Root Cause: </span>
-                  {k.rejection_root_cause}
-                </div>
+                  <div className="text-ink-2">
+                    <span className="text-ink-3 font-medium">{t('lifecycle.kb.rootCause')}</span>
+                    {k.rejection_root_cause}
+                  </div>
 
-                <div className="p-2 bg-slate-900 border border-slate-800 rounded text-[10px] text-amber-300/90">
-                  <span className="font-bold text-slate-400">Forbidden Parameters: </span>
-                  {JSON.stringify(k.forbidden_parameter_space)}
-                </div>
+                  <div className="text-ink-2 break-words">
+                    <span className="text-ink-3 font-medium">{t('lifecycle.kb.forbidden')}</span>
+                    <span className="font-code text-[12px]">{JSON.stringify(k.forbidden_parameter_space)}</span>
+                  </div>
 
-                <div className="text-[11px] text-cyan-300/80 italic">
-                  💡 Lesson: {k.lessons_learned}
-                </div>
-              </div>
-            ))}
-          </div>
+                  <div className="text-ink-3 italic">{t('lifecycle.kb.lesson', { lesson: k.lessons_learned })}</div>
+                </li>
+              ))}
+            </ul>
+          )}
 
-          {/* Interactive Anti-Repetition Check */}
-          <form onSubmit={handleTestAntiRepetition} className="p-3 bg-slate-900/80 border border-slate-800 rounded-lg text-xs space-y-3">
-            <div className="font-bold text-slate-200">Test Candidate Factor Against Falsification Memory</div>
-            <div className="grid grid-cols-2 gap-3">
+          {/* Interactive anti-repetition check */}
+          <form onSubmit={handleTestAntiRepetition} className="sf-well space-y-4">
+            <h4 className="sf-subhead">{t('lifecycle.kb.testTitle')}</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Factor Name</label>
+                <label className="sf-label">{t('lifecycle.kb.factor')}</label>
                 <input
                   type="text"
                   value={testFactorName}
+                  placeholder={t('lifecycle.kb.factorPh')}
                   onChange={e => setTestFactorName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
+                  className="sf-field"
                 />
               </div>
               <div>
-                <label className="text-[10px] text-slate-400 block mb-1">Holding Period (hours)</label>
+                <label className="sf-label">{t('lifecycle.kb.holding')}</label>
                 <input
                   type="number"
                   value={testHoldingHours}
-                  onChange={e => setTestHoldingHours(Number(e.target.value))}
-                  className="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono text-xs"
+                  placeholder={t('lifecycle.kb.holdingPh')}
+                  onChange={e => setTestHoldingHours(e.target.value)}
+                  className="sf-field"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              className="w-full py-1.5 rounded bg-cyan-600/80 hover:bg-cyan-500 text-slate-950 font-bold text-xs transition-all flex items-center justify-center space-x-1"
+              disabled={!testFactorName.trim() || testHoldingHours.trim() === ''}
+              className="sf-btn sf-btn-action"
             >
-              <span>Test Anti-Repetition Shield</span>
+              <span>{t('lifecycle.kb.test')}</span>
             </button>
 
             {repetitionCheckResult && (
-              <div
-                className={`p-2 rounded text-[11px] font-mono border ${
-                  repetitionCheckResult.forbidden
-                    ? 'bg-rose-950/40 border-rose-800 text-rose-300'
-                    : 'bg-emerald-950/40 border-emerald-800 text-emerald-300'
-                }`}
-              >
+              <div className="sf-notice" data-tone={repetitionCheckResult.forbidden ? 'down' : 'up'} role="status">
                 {repetitionCheckResult.forbidden ? (
-                  <div className="flex items-start space-x-1.5">
-                    <XCircle className="w-4 h-4 text-rose-400 flex-shrink-0 mt-0.5" />
-                    <span>{repetitionCheckResult.reason}</span>
-                  </div>
+                  <XCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 ) : (
-                  <div className="flex items-start space-x-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0 mt-0.5" />
-                    <span>{repetitionCheckResult.reason}</span>
-                  </div>
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 )}
+                <span className="break-words min-w-0">{repetitionCheckResult.reason}</span>
               </div>
             )}
           </form>
-        </div>
+        </Panel>
 
-        {/* AI Experiment Recommendations & Strict Human-in-the-Loop Governance Boundary */}
-        <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-5 shadow-xl space-y-4">
-          <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-            <div className="flex items-center space-x-2">
-              <Sparkles className="w-4 h-4 text-indigo-400" />
-              <h3 className="font-extrabold text-sm text-slate-100">
-                AI Recommendations & HITL Boundary
-              </h3>
-            </div>
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800">
-              Safety Gate
-            </span>
-          </div>
+        {/* AI experiment recommendations behind the human approval boundary (model output) */}
+        <Panel title={t('lifecycle.recs.title')} meta={t('lifecycle.recs.desc')}>
+          {!recommendations.length ? (
+            <div className="sf-empty">{t('lifecycle.empty.recs')}</div>
+          ) : (
+            <ul className="sf-rows">
+              {recommendations.map(rec => {
+                const isApproved = rec.approval_status === 'APPROVED';
 
-          <p className="text-xs text-slate-400">
-            Autonomous experiment suggestions generated by AI models. AI models can propose variations, but cannot execute or promote strategies without explicit, recorded human governance sign-off.
-          </p>
-
-          <div className="space-y-3">
-            {recommendations.map(rec => {
-              const isApproved = rec.approval_status === 'APPROVED';
-
-              return (
-                <div
-                  key={rec.recommendation_id}
-                  className={`p-3.5 rounded-lg border text-xs font-mono space-y-2.5 ${
-                    isApproved
-                      ? 'bg-emerald-950/20 border-emerald-800/80'
-                      : 'bg-slate-950/60 border-slate-800'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center space-x-2">
-                      <span className="font-bold text-slate-100 text-sm">
-                        {rec.recommendation_id}
-                      </span>
-                      <span className="text-[10px] text-slate-400">
-                        (Parent: {rec.parent_hypothesis_id})
-                      </span>
-                    </div>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase border ${
-                        isApproved
-                          ? 'bg-emerald-950 text-emerald-400 border-emerald-700'
-                          : 'bg-amber-950 text-amber-400 border-amber-700'
-                      }`}
-                    >
-                      {rec.approval_status}
-                    </span>
-                  </div>
-
-                  <div className="text-slate-200">
-                    <span className="text-slate-400 font-semibold">Proposed Variation: </span>
-                    {rec.proposed_variation}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2 text-[11px]">
-                    <div>
-                      <span className="text-slate-400">Target Regime: </span>
-                      <span className="text-cyan-400 font-bold uppercase">{rec.target_regime}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400">Expected Gain: </span>
-                      <span className="text-emerald-400 font-bold">{rec.expected_improvement}</span>
-                    </div>
-                  </div>
-
-                  <div className="p-2 bg-slate-900 border border-slate-800 rounded text-[11px] text-slate-400">
-                    <span className="text-slate-300 font-semibold">Rationale: </span>
-                    {rec.rationale}
-                  </div>
-
-                  {isApproved ? (
-                    <div className="flex items-center justify-between pt-1 text-[10px] text-emerald-400">
-                      <div className="flex items-center space-x-1">
-                        <UserCheck className="w-3.5 h-3.5" />
-                        <span>Approved by: {rec.approved_by}</span>
+                return (
+                  <li key={rec.recommendation_id} className="py-4 first:pt-0 space-y-3 text-[13px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-code text-[14px] font-medium text-sim break-all">{rec.recommendation_id}</span>
+                        <span className="text-ink-3 ml-2">
+                          {t('lifecycle.recs.parent', { id: rec.parent_hypothesis_id })}
+                        </span>
                       </div>
-                      <span className="text-slate-400">{rec.approved_at_utc}</span>
+                      <Tag tone={isApproved ? 'up' : 'warn'}>{rec.approval_status}</Tag>
                     </div>
-                  ) : (
-                    <button
-                      onClick={() => handleApproveRecommendation(rec.recommendation_id)}
-                      disabled={approvingId === rec.recommendation_id}
-                      className="w-full py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs transition-all flex items-center justify-center space-x-1.5 shadow-md shadow-indigo-600/20"
-                    >
-                      <UserCheck className="w-3.5 h-3.5" />
-                      <span>
-                        {approvingId === rec.recommendation_id
-                          ? 'Recording Human Signoff...'
-                          : 'Human Operator: Signoff & Approve Experiment'}
-                      </span>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+
+                    <div className="text-ink">
+                      <span className="text-ink-3 font-medium">{t('lifecycle.recs.variation')}</span>
+                      {rec.proposed_variation}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div>
+                        <span className="text-ink-3">{t('lifecycle.recs.regime')}</span>
+                        <span className="text-ink font-medium">{rec.target_regime}</span>
+                      </div>
+                      <div>
+                        <span className="text-ink-3">{t('lifecycle.recs.gain')}</span>
+                        <span className="text-ink font-medium">{rec.expected_improvement}</span>
+                      </div>
+                    </div>
+
+                    <div className="sf-well text-ink-3">
+                      <span className="text-ink-2 font-medium">{t('lifecycle.recs.rationale')}</span>
+                      {rec.rationale}
+                    </div>
+
+                    {isApproved ? (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-up">
+                        <div className="flex items-center gap-1">
+                          <UserCheck className="w-4 h-4" aria-hidden="true" />
+                          <span>{t('lifecycle.recs.approvedBy', { by: rec.approved_by })}</span>
+                        </div>
+                        <span className="text-ink-3 tabular-nums">{rec.approved_at_utc}</span>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => handleApproveRecommendation(rec.recommendation_id)}
+                        disabled={approvingId === rec.recommendation_id}
+                        className="sf-btn sf-btn-action"
+                      >
+                        <UserCheck className="w-4 h-4" aria-hidden="true" />
+                        <span>
+                          {approvingId === rec.recommendation_id
+                            ? t('lifecycle.recs.recording')
+                            : t('lifecycle.recs.approve')}
+                        </span>
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
       </div>
     </div>
   );

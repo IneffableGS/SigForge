@@ -1,5 +1,6 @@
 // Regime state board (GET /api/regime/board). Research context only: a state
 // never forms an intent. WARMUP rows have no state and are shown as such.
+import { translate } from '../i18n';
 
 export type RegimeTimeframe = '1h' | '4h' | '1d';
 
@@ -37,13 +38,17 @@ export interface RegimeBoard {
 export function stateLabel(row: RegimeRow): string {
   switch (row.state) {
     case 'trending':
-      return row.direction === 'down' ? '趋势下行' : row.direction === 'up' ? '趋势上行' : '趋势';
+      return row.direction === 'down'
+        ? translate('regime.state.trendDown')
+        : row.direction === 'up'
+        ? translate('regime.state.trendUp')
+        : translate('regime.state.trend');
     case 'ranging':
-      return '震荡';
+      return translate('regime.state.ranging');
     case 'high_volatility':
-      return '高波动';
+      return translate('regime.state.highVol');
     case 'WARMUP':
-      return '预热中';
+      return translate('regime.state.warmup');
     default:
       return row.state;
   }

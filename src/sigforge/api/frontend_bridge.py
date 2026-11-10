@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -23,6 +24,8 @@ from starlette.concurrency import run_in_threadpool
 
 from sigforge.layer1_data.models import SnapshotQuery
 from sigforge.application.execution_admin import KillConfirmError, KillSwitch
+from sigforge.api.binance_rate_guard import GUARD as RATE_GUARD
+from sigforge.api.binance_rate_guard import TtlCache
 
 
 FAPI_BASE = "https://fapi.binance.com"
@@ -50,19 +53,40 @@ def _empty_list() -> list[dict[str, Any]]:
 
 @router.get("/health")
 async def bridge_health(request: Request) -> dict[str, Any]:
+    """Liveness plus governance facts read from their sources (never hard-coded):
+
+    - ``certified_candidate``: the candidate of a CERTIFIED canonical decision in the workspace
+      (the same store as ``/api/research/certification``); null when none exists or the store
+      cannot be read (``certified_candidate_source`` then ends in ``:error``).
+    - ``real_trading_eligible``: always false here. Eligibility is evaluated per intent by
+      ``POST /api/governance/production-execution-eligibility/evaluate``; a status view fails closed.
+    - ``production_min_edge_bps``: ``PRODUCTION_MIN_EDGE_BPS``, the per-trade gross fallback
+      (conservative cost + buffer) when no measured cost exists; certification is cert-v2.
+    """
+    from sigforge.api.bridge_research import certification_decisions, certification_record
+    from sigforge.api.workspace import workspace_data_dir
+    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+
+    def _certified() -> str | None:
+        data_dir = workspace_data_dir(request)
+        record = certification_record(certification_decisions(data_dir)) if data_dir is not None else None
+        return record["candidate_id"] if record and record["status"] == "CERTIFIED" else None
+
+    source = "certification-decision-store"
     try:
-        sf = request.app.state.sf
-        sf.mode
-    except Exception:
-        pass
+        certified = await run_in_threadpool(_certified)
+    except Exception:  # noqa: BLE001 - an unreadable store reports no candidate, never a pass
+        certified, source = None, "certification-decision-store:error"
     return {
         "status": "OK",
         "timestamp_utc": _utc_now(),
         "version": "1.0.0",
         "governance": {
-            "certified_candidate": "NONE",
+            "certified_candidate": certified,
+            "certified_candidate_source": source,
             "real_trading_eligible": False,
-            "production_min_edge_bps": 22.0,
+            "real_trading_eligibility": "evaluated per intent (POST /api/governance/production-execution-eligibility/evaluate)",
+            "production_min_edge_bps": float(PRODUCTION_MIN_EDGE_BPS),
         },
     }
 
@@ -80,13 +104,63 @@ _FUNDING_INFO_CACHE: dict[str, Any] = {"payload": None, "at": 0.0}
 _FUNDING_INFO_TTL_SEC = 300.0
 
 
+# Public endpoints every open tab polls every few seconds: one upstream request per TTL for all
+# tabs (sigforge.api.binance_rate_guard; the 2026-11-09 IP ban). Weights: 24hr ticker 40,
+# premiumIndex 10, klines 1-10.
+_FAPI_TTL_SEC = {"/fapi/v1/ticker/24hr": 5.0, "/fapi/v1/premiumIndex": 5.0, "/fapi/v1/klines": 5.0}
+_FAPI_CACHE = TtlCache()
+# A kline page asked with ``endTime`` whose newest possible bar has closed never changes: one upstream
+# request per hour for it, however far back the charts scroll.
+HISTORY_TTL_SEC = 3600.0
+_KLINE_INTERVAL_MS = {
+    "1m": 60_000, "3m": 180_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
+    "1h": 3_600_000, "2h": 7_200_000, "4h": 14_400_000, "6h": 21_600_000, "8h": 28_800_000,
+    "12h": 43_200_000, "1d": 86_400_000, "3d": 259_200_000, "1w": 604_800_000,
+    "1M": 31 * 86_400_000,  # the longest month
+}
+# Public data, so a dropped connection is retried once (the TLS handshake through the local proxy failed
+# about one time in eight on 2026-11-10); an HTTP status (418 / 429 included) is never retried.
+FAPI_RETRY_DELAYS_S = (0.5,)
+
+
+def _cache_ttl(path: str, params: dict | None) -> float | None:
+    ttl = _FAPI_TTL_SEC.get(path)
+    if path != "/fapi/v1/klines" or not params:
+        return ttl
+    end, span = params.get("endTime"), _KLINE_INTERVAL_MS.get(str(params.get("interval")))
+    if isinstance(end, int) and span and end + span <= time.time() * 1000:
+        return HISTORY_TTL_SEC
+    return ttl
+
+
 async def _fapi_get(path: str, params: dict | None = None) -> Any:
+    ttl = _cache_ttl(path, params)
+    if ttl is None:
+        return await _fapi_fetch(path, params)
+    key = (path, tuple(sorted((params or {}).items())))
+    return await _FAPI_CACHE.get(key, ttl, lambda: _fapi_fetch(path, params))
+
+
+async def _fapi_fetch(path: str, params: dict | None = None) -> Any:
+    """One public fapi GET; refused without a request while Binance limits this IP."""
+    import httpx
+
     from sigforge.layer1_data.http_client import market_data_http_client
 
-    async with market_data_http_client(timeout=15.0) as client:
-        resp = await client.get(f"{FAPI_BASE}{path}", params=params)
+    for delay in (*FAPI_RETRY_DELAYS_S, None):
+        RATE_GUARD.check()
+        try:
+            async with market_data_http_client(timeout=15.0) as client:
+                resp = await client.get(f"{FAPI_BASE}{path}", params=params)
+        except (httpx.NetworkError, httpx.RemoteProtocolError):
+            if delay is None:
+                raise
+            await asyncio.sleep(delay)
+            continue
+        RATE_GUARD.note(resp.status_code, resp.text, resp.headers.get("Retry-After"))
         resp.raise_for_status()
         return resp.json()
+    raise AssertionError("unreachable")
 
 
 async def _exchange_info() -> dict[str, Any]:
@@ -113,7 +187,8 @@ async def _symbol_registry() -> tuple[list[dict[str, Any]], int | None, str]:
 
 
 def _market_error(exc: Exception) -> str:
-    return f"{type(exc).__name__}: {exc}"
+    # httpx raises ConnectError("") for a failed TLS handshake: name the exception, never "ConnectError: ".
+    return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
 
 
 @router.get("/binance/symbols")
@@ -228,11 +303,32 @@ async def bridge_binance_account() -> dict[str, Any]:
     Only FuturesReadOnlyAccountClient GET endpoints are used; missing
     credentials or any failure -> ``authenticated: false`` + ``reason``.
     """
-    from sigforge.api.binance_account_readonly import read_account
+    from sigforge.api.binance_account_readonly import rate_limited_account, read_account
 
     credentials = _resolve_account_credentials()
-    account = await run_in_threadpool(read_account, credentials, client_factory=_account_client)
-    return {"account": account}
+    if credentials is not None and RATE_GUARD.blocked():
+        return {"account": rate_limited_account(credentials, RATE_GUARD.blocked_until, RATE_GUARD.reason)}
+
+    async def fetch() -> dict[str, Any]:
+        account = await run_in_threadpool(read_account, credentials, client_factory=_account_client)
+        _note_account_limit(account)
+        return account
+
+    # every tab polls every 4 s and one read weighs ~40: one read per TTL for all of them
+    key = getattr(credentials, "fingerprint", None)
+    return {"account": await _ACCOUNT_CACHE.get(key, _ACCOUNT_TTL_SEC, fetch)}
+
+
+_ACCOUNT_TTL_SEC = 10.0
+_ACCOUNT_CACHE = TtlCache()
+_HTTP_STATUS_RE = re.compile(r"http_(\d{3})")
+
+
+def _note_account_limit(account: dict[str, Any]) -> None:
+    """A signed read Binance answered with 418/429 holds every bridge request (the same IP)."""
+    match = _HTTP_STATUS_RE.search(str(account.get("reason") or ""))
+    if match:
+        RATE_GUARD.note(int(match.group(1)), str((account.get("authError") or {}).get("message") or ""))
 
 
 def _resolve_account_credentials() -> Any:
@@ -256,6 +352,7 @@ async def bridge_binance_klines(
     symbol: str = "BTCUSDT",
     interval: str = "1h",
     limit: int = 100,
+    endTime: int | None = None,
 ) -> Any:
     """master GET /binance/klines: public fapi klines with ``timestamp`` (+ legacy ``time``).
 
@@ -263,6 +360,8 @@ async def bridge_binance_klines(
     from real ``1M`` bars. ``1s`` exists only on Binance *spot*, so it is
     refused (422) rather than silently served from another venue or interval.
     ``ma20``/``ma50``/``rsi`` are computed from the returned bars only.
+    ``endTime`` (ms) pages back through the history: the ``limit`` bars opened at or before it, so a
+    chart reaches the listing day page by page (fewer bars than asked: nothing older exists).
     """
     from sigforge.api import binance_market_contracts as mc
 
@@ -283,11 +382,11 @@ async def bridge_binance_klines(
         )
     bars = min(max(limit, 1), 1500)
     fetch_interval, fetch_limit = ("1M", min(bars * months, 1500)) if months else (tf, bars)
+    params: dict[str, Any] = {"symbol": clean, "interval": fetch_interval, "limit": fetch_limit}
+    if endTime is not None:
+        params["endTime"] = endTime
     try:
-        raw = await _fapi_get(
-            "/fapi/v1/klines",
-            {"symbol": clean, "interval": fetch_interval, "limit": fetch_limit},
-        )
+        raw = await _fapi_get("/fapi/v1/klines", params)
         rows = mc.kline_rows(raw)
     except Exception as exc:
         return {
@@ -296,7 +395,7 @@ async def bridge_binance_klines(
             "klines": [],
             "error": _market_error(exc),
             "source": "binance-fapi:error",
-            "detail": str(exc),
+            "detail": str(exc) or type(exc).__name__,
         }
     if months:
         rows = mc.aggregate_months(rows, months)[-bars:]
@@ -437,11 +536,21 @@ async def bridge_binance_test_connection(detectIp: bool = True) -> dict[str, Any
         ping, latency, ping_detail = False, None, str(exc)
     detected_ip = await _detect_outbound_ip() if detectIp else None
     credentials = _resolve_account_credentials()
-    futures_status, rejected_ip = await run_in_threadpool(
-        probe_futures_account, credentials, client_factory=_account_client
-    )
+    if credentials is not None and RATE_GUARD.blocked():  # a probe now would only extend the ban
+        futures_status, rejected_ip = {"ok": False, "code": -1003, "message": str(ping_detail or RATE_GUARD.reason),
+                                       "kind": "RATE_LIMIT", "probed": False}, None
+    else:
+        futures_status, rejected_ip = await run_in_threadpool(
+            probe_futures_account, credentials, client_factory=_account_client
+        )
+        if futures_status.get("kind") == "RATE_LIMIT" or futures_status.get("code") in (418, 429, -1003):
+            RATE_GUARD.note(418 if "banned" in str(futures_status.get("message")) else 429,
+                            str(futures_status.get("message") or ""))
     if credentials is None:
         diagnosis = "未配置 API Key 与 Secret"
+    elif RATE_GUARD.blocked():
+        until = datetime.fromtimestamp(RATE_GUARD.blocked_until).strftime("%H:%M:%S")
+        diagnosis = f"币安对本机出口 IP 限频或封禁，至 {until}（本地时间）解除；期间后端不再请求币安。"
     elif futures_status.get("ok"):
         diagnosis = "币安合约只读连接正常（签名账户查询成功）。"
     elif futures_status.get("code") == -2015:
@@ -590,12 +699,53 @@ async def bridge_observability_logs(request: Request, limit: int = 50) -> dict[s
 
 @router.get("/research/cost-model")
 async def bridge_research_cost_model() -> dict[str, Any]:
-    """Production economic constants (single source of truth in Python)."""
-    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_MIN_EDGE_BPS
+    """Production economic constants and the layered certification standard (single source of
+    truth in Python; CHG-2026-11-012). The frontend renders these values, never its own copy.
 
+    ``production_min_edge_bps`` is the per-trade gross fallback (conservative cost + buffer) used
+    when no measured cost exists; certification itself is the layered ``cert-v2`` judgement.
+    ``dsr_trials`` is null when the confirmatory registry cannot be trusted (fail-closed: the
+    certification standard then reports the DSR criterion as UNKNOWN).
+    """
+    from sigforge.application import certification_standard as standard
+    from sigforge.contracts.production_costs import (
+        PRODUCTION_CONSERVATIVE_TCA_BPS,
+        PRODUCTION_CONSERVATIVE_TCA_VALIDATED_ORDER_NOTIONAL_USDT,
+    )
+    from sigforge.layer7_evolution.alpha.production_contract import (
+        PRODUCTION_EDGE_BUFFER_BPS,
+        PRODUCTION_MIN_EDGE_BPS,
+    )
+    from sigforge.layer7_evolution.research.confirmatory_registry import (
+        ConfirmatoryRegistryError,
+        confirmatory_test_count,
+    )
+
+    from dataclasses import asdict
+
+    from sigforge.layer7_evolution.alpha.claim_policy import ClaimPolicy
+
+    try:
+        dsr_trials: int | None = confirmatory_test_count()
+    except ConfirmatoryRegistryError:
+        dsr_trials = None
     return {
+        # Alpha validity claim gate thresholds (ADR-0514, claim_policy_v1), rendered by the research page.
+        "claim_policy": asdict(ClaimPolicy()),
         "production_min_edge_bps": float(PRODUCTION_MIN_EDGE_BPS),
-        "source": "layer7_evolution.alpha.production_contract",
+        "conservative_cost_bps": float(PRODUCTION_CONSERVATIVE_TCA_BPS),
+        "edge_buffer_bps": float(PRODUCTION_EDGE_BUFFER_BPS),
+        "validated_order_notional_usdt": float(PRODUCTION_CONSERVATIVE_TCA_VALIDATED_ORDER_NOTIONAL_USDT),
+        "certification_standard": {
+            "rules_version": standard.RULES_VERSION,
+            "criteria": list(standard.CRITERIA),
+            "min_samples": standard.MIN_SAMPLES,
+            "dsr_min": standard.DSR_MIN,
+            "dsr_trials": dsr_trials,
+            "sharpe_annualized_min": float(standard.SHARPE_ANNUALIZED_MIN),
+            "cost_stress_multiplier": standard.COST_STRESS_MULTIPLIER,
+        },
+        "source": "layer7_evolution.alpha.production_contract+application.certification_standard",
     }
 
 
@@ -656,6 +806,49 @@ async def bridge_binance_leverage_brackets(symbol: str = "SOLUSDT") -> dict[str,
         "listed": listed,
         "table": dict(BINANCE_OFFICIAL_MAX_LEVERAGE),
         "source": "static-official-table",
+    }
+
+
+@router.get("/execution/risk-limits")
+async def bridge_execution_risk_limits(request: Request) -> dict[str, Any]:
+    """Risk limits of the live order chain, read from ``<config_dir>/sigforge_risk.yaml``.
+
+    The values are the ones the execution risk rules enforce on ``POST /trade``
+    (``RiskRuleConfig.from_mapping``, its defaults included) plus the approval timeout.
+    The paper account applies none of them (``paperAccountEnforced: false``), so the UI
+    can show what the live chain would refuse without claiming a gate ran. Read-only.
+    """
+    from sigforge.core.config.center import ConfigCenter
+    from sigforge.layer5_execution.risk.risk_rules import RiskRuleConfig
+
+    config_dir = Path(getattr(request.app.state.sf, "config_dir", "config"))
+    base: dict[str, Any] = {
+        "appliesTo": "live_order_chain",
+        "paperAccountEnforced": False,
+        "configFile": f"{config_dir.name}/sigforge_risk.yaml",
+    }
+    try:
+        raw = await run_in_threadpool(lambda: ConfigCenter(str(config_dir)).load("sigforge_risk") or {})
+        rules = RiskRuleConfig.from_mapping(raw)
+    except Exception as exc:  # noqa: BLE001 - an unreadable config is reported, never defaulted
+        return {**base, "limits": None, "error": f"{type(exc).__name__}: {exc}", "source": "sigforge_risk:error"}
+
+    def _num(value: Any) -> float | None:
+        return None if value is None else float(value)
+
+    timeout = raw.get("approval_timeout_sec")
+    return {
+        **base,
+        "limits": {
+            "maxOpenPositions": rules.max_open_positions,
+            "maxPositionPct": float(rules.max_position_pct),
+            "maxLeverage": float(rules.max_leverage),
+            "maxNotionalHardCapUsdt": _num(rules.max_notional_hard_cap_usdt),
+            "maxDailyLossPct": float(rules.max_daily_loss_pct),
+            "maxDrawdownPct": float(rules.max_drawdown_pct),
+            "approvalTimeoutSec": int(timeout) if timeout is not None else None,
+        },
+        "source": "sigforge_risk",
     }
 
 

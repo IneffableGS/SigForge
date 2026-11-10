@@ -5,6 +5,9 @@ import { Clock, TrendingUp, TrendingDown, RefreshCw, Zap, ShieldAlert, ArrowUpRi
 import { formatUsdt, formatNum, isNum } from '../utils/math';
 import { apiFetch } from '../utils/api';
 import { usePolling } from '../hooks/usePolling';
+import { useI18n } from '../i18n';
+import { Panel } from './ui/Panel';
+import { Tag } from './ui/Tag';
 
 interface FundingRateData {
   symbol: string;
@@ -19,6 +22,7 @@ interface FundingRateData {
 
 export const BinanceFundingRateWidget: React.FC = () => {
   const { selectedSymbol, setSelectedSymbol, currentSnapshot } = useSigForge();
+  const { t } = useI18n();
   const [rates, setRates] = useState<FundingRateData[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
   const [lastUpdated, setLastUpdated] = useState<number>(Date.now());
@@ -99,102 +103,75 @@ export const BinanceFundingRateWidget: React.FC = () => {
 
   const hasRate = isNum(activeRate.fundingRate8h);
   const isPositive = hasRate && (activeRate.fundingRate8h as number) >= 0;
+  const rateTone = !hasRate ? 'text-ink-4' : isPositive ? 'text-up' : 'text-down';
 
   return (
-    <div className="bg-[#0f172a] border border-slate-800 rounded-xl p-4 sm:p-5 shadow-xl">
-      {/* Widget Header */}
-      <div className="flex flex-wrap items-center justify-between pb-3 border-b border-slate-800 gap-2">
-        <div className="flex items-center space-x-2.5">
-          <div className="w-8 h-8 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
-            <Zap className="w-4 h-4 text-amber-400" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h3 className="font-extrabold text-sm text-slate-100">Binance 实时资金费率与合约监控</h3>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
-                Binance Futures fapi
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400">
-              永续合约每8小时结算一次资金费用（00:00, 08:00, 16:00 UTC），当前倒计时与基差监控
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center space-x-3 text-xs font-mono">
-          <div className="flex items-center space-x-1.5 px-2.5 py-1 rounded bg-slate-900 border border-slate-800 text-slate-300">
-            <Clock className="w-3.5 h-3.5 text-cyan-400" />
-            <span className="text-slate-400">下次结算倒计时:</span>
-            <span className="font-bold text-cyan-400">{countdownStr}</span>
-          </div>
+    <Panel
+      title={t('funding.title')}
+      meta={t('funding.subtitle')}
+      badge={<Tag>Binance Futures fapi</Tag>}
+      actions={
+        <>
+          <span className="flex items-baseline gap-1.5 text-xs text-ink-3 whitespace-nowrap">
+            <Clock className="w-3.5 h-3.5 self-center text-ink-4" aria-hidden="true" />
+            <span>{t('funding.countdown')}</span>
+            <span className="font-semibold text-ink tabular-nums">{countdownStr}</span>
+          </span>
           <button
+            type="button"
             onClick={() => {
               setLoading(true);
               fetchRates().finally(() => setLoading(false));
             }}
-            className="p-1.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 transition-all"
-            title="刷新资金费率"
+            className="sf-btn sf-btn-secondary sf-btn-sm w-8 px-0"
+            title={t('funding.refresh')}
+            aria-label={t('funding.refresh')}
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-cyan-400' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
           </button>
-        </div>
-      </div>
-
-      {/* Main Row: Active Symbol Details + Multi-Asset Ticker Matrix */}
-      <div className="mt-4 grid grid-cols-1 lg:grid-cols-4 gap-4">
-        {/* Active Symbol Highlight Card */}
-        <div className="lg:col-span-1 bg-gradient-to-br from-slate-900/90 to-slate-950/90 p-4 rounded-xl border border-slate-800/80 flex flex-col justify-between">
+        </>
+      }
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-7">
+        {/* The selected symbol: its rate is the figure this panel is about */}
+        <div className="lg:col-span-1 lg:pr-6 lg:border-r border-line flex flex-col gap-4">
           <div>
-            <div className="flex items-center justify-between text-xs font-mono">
-              <span className="text-slate-400">当前标的:</span>
-              <span className="font-bold text-cyan-300">{selectedSymbol}</span>
+            <div className="flex items-baseline justify-between gap-2 text-xs">
+              <span className="text-ink-3">{t('funding.currentSymbol')}</span>
+              <span className="font-semibold text-tide">{selectedSymbol}</span>
             </div>
-
-            <div className="mt-2 flex items-baseline space-x-2">
-              <span
-                className={`text-2xl font-black font-mono tracking-tight ${
-                  isPositive ? 'text-emerald-400' : 'text-rose-400'
-                }`}
-              >
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className={`text-[28px] leading-none font-semibold tabular-nums tracking-tight ${rateTone}`}>
                 {hasRate ? `${((activeRate.fundingRate8h as number) * 100).toFixed(4)}%` : '--'}
               </span>
-              <span className="text-xs font-mono text-slate-400">/ 8h</span>
+              <span className="text-xs text-ink-4">/ 8h</span>
             </div>
-
-            <div className="mt-1 flex items-center space-x-2 text-xs font-mono">
-              <span className="text-slate-400">年化 APR:</span>
-              <span className={`font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
+            <div className="mt-2 flex items-baseline gap-2 text-xs">
+              <span className="text-ink-3">{t('funding.apr')}</span>
+              <span className={`font-semibold tabular-nums ${rateTone}`}>
                 {isNum(activeRate.fundingRateAnnualizedPct) && activeRate.fundingRateAnnualizedPct >= 0 ? '+' : ''}
                 {formatNum(activeRate.fundingRateAnnualizedPct, 2, '%')}
               </span>
             </div>
-
-            <div className="mt-3 p-2 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-mono">
-              <div className="flex items-center justify-between text-slate-400">
-                <span>结算方向:</span>
-                <span className={`font-bold ${isPositive ? 'text-emerald-400' : 'text-rose-400'}`}>
-                  {!hasRate ? '--' : isPositive ? '多头支付空头 (Longs pay Shorts)' : '空头支付多头 (Shorts pay Longs)'}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-slate-400 mt-1">
-                <span>标记价格:</span>
-                <span className="text-slate-200">{formatUsdt(activeRate.markPrice)}</span>
-              </div>
-              <div className="flex items-center justify-between text-slate-400 mt-1">
-                <span>指数价格:</span>
-                <span className="text-slate-200">{formatUsdt(activeRate.indexPrice)}</span>
-              </div>
-            </div>
           </div>
 
-          <div className="mt-3 pt-2 border-t border-slate-800/80 text-[10px] text-slate-400 font-mono flex items-center justify-between">
-            <span>结算频率: 8小时 / 次</span>
-            <span className="text-cyan-400">真实币安实时数据</span>
-          </div>
+          <dl className="sf-kv text-xs pt-3 border-t border-line">
+            <dt>{t('funding.direction')}</dt>
+            <dd className={rateTone}>{!hasRate ? '--' : isPositive ? t('funding.longsPay') : t('funding.shortsPay')}</dd>
+            <dt>{t('funding.markPrice')}</dt>
+            <dd>{formatUsdt(activeRate.markPrice)}</dd>
+            <dt>{t('funding.indexPrice')}</dt>
+            <dd>{formatUsdt(activeRate.indexPrice)}</dd>
+          </dl>
+
+          <p className="mt-auto pt-3 border-t border-line text-[13px] text-ink-4 flex flex-wrap justify-between gap-x-3 gap-y-1">
+            <span>{t('funding.frequency')}</span>
+            <span>{t('funding.realData')}</span>
+          </p>
         </div>
 
-        {/* Multi-Asset Ticker Matrix */}
-        <div className="lg:col-span-3 grid grid-cols-2 sm:grid-cols-3 gap-3">
+        {/* Six majors, one ruled row each; choosing a row switches the cockpit's symbol */}
+        <ul className="lg:col-span-3 sf-rows" aria-label={t('funding.title')}>
           {[
             { sym: 'BTC/USDT', clean: 'BTCUSDT', name: 'Bitcoin' },
             { sym: 'ETH/USDT', clean: 'ETHUSDT', name: 'Ethereum' },
@@ -208,49 +185,35 @@ export const BinanceFundingRateWidget: React.FC = () => {
             const apr = data && isNum(data.fundingRateAnnualizedPct) ? data.fundingRateAnnualizedPct : null;
             const isSelected = selectedSymbol === item.sym;
             const pos = rate8h !== null && rate8h >= 0;
+            const tone = rate8h === null ? 'text-ink-4' : pos ? 'text-up' : 'text-down';
+            const aprText = apr !== null ? `${apr >= 0 ? '+' : ''}${apr.toFixed(1)}% APR` : '-- APR';
+            const markText = t('funding.mark', { price: data ? formatUsdt(data.markPrice) : '--' });
 
             return (
-              <button
-                key={item.sym}
-                onClick={() => setSelectedSymbol(item.sym as MarketSymbol)}
-                className={`p-3 rounded-xl border text-left font-mono transition-all relative ${
-                  isSelected
-                    ? 'bg-slate-900 border-cyan-500 shadow-md shadow-cyan-500/10'
-                    : 'bg-slate-950/70 border-slate-800 hover:border-slate-700 hover:bg-slate-900/50'
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-extrabold text-xs text-slate-200">{item.sym}</span>
-                  {isSelected && (
-                    <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                  )}
-                </div>
-                <div className="text-[10px] text-slate-400 mb-1">{item.name}</div>
-
-                <div className="flex items-baseline justify-between mt-1">
-                  <span
-                    className={`text-sm font-black ${
-                      pos ? 'text-emerald-400' : 'text-rose-400'
-                    }`}
-                  >
+              <li key={item.sym}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedSymbol(item.sym as MarketSymbol)}
+                  aria-pressed={isSelected}
+                  title={item.sym}
+                  className="w-full grid grid-cols-2 sm:grid-cols-4 items-baseline gap-x-6 gap-y-0.5 px-3 py-2.5 text-left text-xs transition-colors hover:bg-hover aria-pressed:bg-tide-soft"
+                >
+                  {/* Every column left-aligned; the whole row switches the cockpit's symbol (no switch label). */}
+                  <span className="min-w-0">
+                    <span className={`block font-semibold ${isSelected ? 'text-tide' : 'text-ink'}`}>{item.sym}</span>
+                    <span className="block text-[13px] text-ink-4">{item.name}</span>
+                  </span>
+                  <span className={`text-[14px] font-semibold tabular-nums ${tone}`}>
                     {rate8h !== null ? `${(rate8h * 100).toFixed(4)}%` : '--'}
                   </span>
-                  <span className={`text-[10px] font-bold ${pos ? 'text-emerald-500' : 'text-rose-500'}`}>
-                    {apr !== null ? `${apr >= 0 ? '+' : ''}${apr.toFixed(1)}% APR` : '-- APR'}
-                  </span>
-                </div>
-
-                <div className="mt-2 text-[10px] text-slate-400 flex items-center justify-between border-t border-slate-800/60 pt-1">
-                  <span>Mark: {data ? formatUsdt(data.markPrice) : '--'}</span>
-                  <span className="text-cyan-400 hover:underline flex items-center gap-0.5">
-                    切换 <ArrowUpRight className="w-2.5 h-2.5" />
-                  </span>
-                </div>
-              </button>
+                  <span className={`text-[13px] tabular-nums ${tone}`}>{aprText}</span>
+                  <span className="text-[13px] text-ink-3 tabular-nums">{markText}</span>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </div>
-    </div>
+    </Panel>
   );
 };

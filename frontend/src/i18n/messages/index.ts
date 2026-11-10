@@ -1,0 +1,89 @@
+// Aggregates every namespace into one catalog per language.
+// To add a namespace: create `<name>.ts` with `defineMessages(zh, en)` and register it here.
+import common from './common';
+import safety from './safety';
+import app from './app';
+import header from './header';
+import sourceHealth from './sourceHealth';
+import regime from './regime';
+import alerts from './alerts';
+import console from './console';
+import attribution from './attribution';
+import audit from './audit';
+import literature from './literature';
+import dataLayers from './dataLayers';
+import radar from './radar';
+import funding from './funding';
+import experimental from './experimental';
+import tradingView from './tradingView';
+import copilot from './copilot';
+import screening from './screening';
+import pipeline from './pipeline';
+import scorecard from './scorecard';
+import compute from './compute';
+import scanner from './scanner';
+import council from './council';
+import evidence from './evidence';
+import settings from './settings';
+import lifecycle from './lifecycle';
+import models from './models';
+import simulation from './simulation';
+import chart from './chart';
+import execAccount from './execAccount';
+import execDesk from './execDesk';
+import execBook from './execBook';
+import execApi from './execApi';
+import runtime from './runtime';
+import overview from './overview';
+
+const namespaces = {
+  common,
+  safety,
+  app,
+  header,
+  sourceHealth,
+  regime,
+  alerts,
+  console,
+  attribution,
+  audit,
+  literature,
+  dataLayers,
+  radar,
+  funding,
+  experimental,
+  tradingView,
+  copilot,
+  screening,
+  pipeline,
+  scorecard,
+  compute,
+  scanner,
+  council,
+  evidence,
+  settings,
+  lifecycle,
+  models,
+  simulation,
+  chart,
+  execAccount,
+  execDesk,
+  execBook,
+  execApi,
+  runtime,
+  overview,
+};
+
+type Namespaces = typeof namespaces;
+export type Catalog = { [K in keyof Namespaces]: Namespaces[K]['zh'] };
+
+function pick(lang: 'zh' | 'en'): Catalog {
+  const out = {} as Record<string, unknown>;
+  for (const [name, pair] of Object.entries(namespaces)) out[name] = pair[lang];
+  return out as Catalog;
+}
+
+export const catalogs: Record<'zh-CN' | 'en', Catalog> = {
+  'zh-CN': pick('zh'),
+  en: pick('en'),
+};

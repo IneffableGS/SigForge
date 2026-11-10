@@ -11,8 +11,8 @@ export interface ComponentFingerprint {
 }
 
 export interface GovernanceBaselineRules {
-  production_min_edge_bps: number; // 22.0 mandatory
-  canonical_friction_floor_bps: number; // 18.1 baseline
+  production_min_edge_bps: number; // per-trade gross fallback, see GET /api/research/cost-model
+  canonical_friction_floor_bps: number; // legacy; backend conservative cost is conservative_cost_bps (17)
   attempt_cap_per_authorization: number; // 1 mandatory
   fail_closed_mode: boolean; // true mandatory
   real_trading_eligible: boolean; // false until certified

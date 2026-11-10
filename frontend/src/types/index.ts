@@ -37,6 +37,8 @@ export interface BinanceAccountInfo {
   canTrade: boolean;
   /** Why the account could not be read (e.g. credentials missing). */
   reason?: string;
+  /** Set while Binance limits this IP: the backend sends nothing before this time (ISO UTC). */
+  rateLimitedUntil?: string;
   positions: Array<{
     symbol: string;
     positionAmt: number;
@@ -92,7 +94,8 @@ export interface KlineBar {
 export interface MarketSnapshot {
   symbol: MarketSymbol;
   lastPrice: number;
-  markPrice: number;
+  /** premiumIndex mark; null when the backend returned none (never the last trade). */
+  markPrice: number | null;
   indexPrice: number | null;
   high24h: number | null;
   low24h: number | null;
@@ -109,41 +112,66 @@ export interface MarketSnapshot {
     totalUsd: number;
   } | null;
   basisBps: number | null; // (mark - index) / index premium, in bps
+  /** Epoch ms of the last ticker update for this symbol; null before the first one. */
+  quotedAt: number | null;
   klines: KlineBar[];
 }
 
+/** One council seat as the backend analysis returned it (`analysis.seats[]`); nothing is added locally. */
 export interface AgentSeat {
-  id: 'trend_follower' | 'funding_carry' | 'onchain_flow' | 'macro_sentiment';
+  /** Backend agent id, e.g. technical, flow, macro, sentiment, trend_follower, funding_carry, onchain_flow. */
+  id: string;
   name: string;
   role: string;
-  engine: 'rule' | 'ml' | 'hybrid';
+  /** Normalised regime weight; NaN when the backend sent none. */
   weight: number;
   stance: StanceType;
-  score: number; // -1.0 to 1.0
-  confidence: number; // 0.0 to 1.0
+  score: number; // -1.0 to 1.0 (bias x confidence)
+  confidence: number; // 0.0 to 1.0, a heuristic score, not a calibrated probability
   signals: string[];
-  toolTrace: {
-    tool: string;
-    result: string;
-    latencyMs: number;
-  }[];
+  /** The seat's own evidence lines, verbatim from the backend. */
+  evidence: string[];
   reasoning: string;
 }
 
+/** The backend forecast attached to an analysis (`analysis.forecast`): one horizon, in bars of the analysis timeframe. */
+export interface CouncilForecast {
+  trend: string | null;
+  /** Expected return over the horizon, in bps; null when the backend sent none. */
+  returnBps: number | null;
+  /** P(up) when the model reports one; null otherwise. */
+  directionProb: number | null;
+  /** Model confidence: a heuristic score, not a calibrated probability. */
+  confidence: number | null;
+  horizonBars: number | null;
+  timeframe: string | null;
+}
+
+/**
+ * Outcome of the last universe scan job (POST /api/jobs/universe-scan), as the backend reported it:
+ * how many symbols were requested and analysed, and why each failed one failed (verbatim).
+ */
+export interface UniverseScanReport {
+  requested: number | null;
+  scanned: number | null;
+  errors: { symbol: string; error: string }[];
+  timedOut: boolean;
+  timeframe: string | null;
+  /** The whole scan could not run or finish (submit / poll / backend error), verbatim; null when it ran. */
+  failure: string | null;
+}
+
 export interface CouncilConsensus {
-  regime: RegimeType;
-  regimeConfidence: number;
+  /** 'backend' = from a decision pipeline analysis; 'none' = no analysis for this symbol yet (show "--"). */
+  source: 'backend' | 'none';
+  /** The council's own regime (backend `nativeRegime`); 'unknown' when it is missing or not one of the four. */
+  regime: RegimeType | 'unknown';
   overallStance: 'LONG' | 'SHORT' | 'NEUTRAL' | 'OBSERVE_ONLY';
   compositeScore: number; // -1.0 to +1.0
   convictionPct: number; // 0 to 100
-  passedRiskGate: boolean;
   summaryRationale: string;
-  horizonBpsExpected: {
-    h1: number;
-    h4: number;
-    h12: number;
-    h24: number;
-  };
+  /** The backend forecast for this analysis; null when it sent none (the UI shows "--"). */
+  forecast: CouncilForecast | null;
   councilVoteBreakdown: {
     longs: number;
     neutrals: number;
@@ -163,23 +191,22 @@ export interface TradeIntent {
   positionSizeUsdt: number;
   marginUsdt?: number;
   coinQuantity?: number;
-  positionSizePct: number; // Allocation percentage of USDT equity (e.g. 0.05 for 5%)
-  leverage: number; // Selected isolated leverage (e.g. 2x, 37x, 100x)
-  stopLossPrice: number;
-  takeProfitPrice: number;
-  estimatedRiskUsdt: number;
+  positionSizePct: number; // Margin share of USDT equity (e.g. 0.05 for 5%)
+  leverage: number; // Isolated leverage of the draft
+  /** Only from a backend execution intent; null for a manual draft (never derived from the mark). */
+  stopLossPrice: number | null;
+  takeProfitPrice: number | null;
+  /** |mark - stop| x quantity when a backend stop exists, else null. */
+  estimatedRiskUsdt: number | null;
+  /** Sized from a backend (advisory) execution intent, or by hand in the execution desk. */
+  origin: 'backend_intent' | 'manual';
+  /** Quantity snapped to the exchange stepSize from exchangeInfo; false when no filter was known. */
+  venueFiltersApplied: boolean;
   status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXECUTING' | 'FILLED' | 'CANCELLED' | 'EXPIRED';
   environment: ExecutionEnvironment;
   createdAt: number;
   strategySource: string;
   rationale: string;
-  policyVerdict: {
-    portfolioEnginePassed: boolean;
-    hardSizingCap: number; // 8% cap
-    notionalHardCapUsdt: number; // 5000 max
-    maxOpenPositionsCheck: boolean;
-    priceDriftTolerated: boolean;
-  };
   executionError?: string;
 }
 
@@ -215,15 +242,17 @@ export interface OrderFill {
   timestamp: number;
 }
 
+/** A hypothesis from the Alpha Lifecycle Ledger (GET /api/research/pre-registered); null = not recorded there. */
 export interface AlphaHypothesis {
   id: string;
   name: string;
-  author: string;
-  targetSymbol: MarketSymbol;
-  timeframe: string;
+  author: string | null;
+  targetSymbol: MarketSymbol | null;
+  timeframe: string | null;
   description: string;
   status: 'backlog' | 'validating' | 'passed' | 'shadow' | 'small_capital' | 'production' | 'killed';
-  regimeTarget: RegimeType[];
+  /** Ledger regime labels, e.g. "all" (the global baseline). */
+  regimeTarget: string[];
   // null = not measured yet (never a placeholder number).
   scorecard: {
     ic: number | null;
@@ -237,7 +266,7 @@ export interface AlphaHypothesis {
     decayHalfLifeHours: number | null;
   };
   gates: {
-    edgeGatePassed: boolean; // >= 22 bps net
+    edgeGatePassed: boolean; // legacy per-period net-return gate; certification is now the layered cert-v2 standard
     sampleGatePassed: boolean; // >= 50 samples
     confidenceGatePassed: boolean;
     regimeSlicedPassed: boolean;

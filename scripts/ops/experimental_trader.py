@@ -32,8 +32,10 @@ Subcommands (``--env demo`` or ``--env mainnet --confirm-live``):
                next rebalance);
 - ``unattended-rebalance``  plan and execute in one run without the owner, **demo only**
                (模拟环境无人值守调仓, HG-EXEC-INFRA-1105 decision 4; scheduled weekly). Refuses, with a P0
-               alert and no retry, when the scope is expired, the daily bars are stale (newest day before
-               yesterday), the book comes out empty (it would otherwise close every position), or an order
+               alert and no retry, when the scope is expired, the daily bars are stale (a member of the month
+               without yesterday's bar; ``--wait-for-data-minutes`` first waits for them, placing nothing, since a
+               machine waking from sleep starts the rebalance together with the index refresh that writes them
+               one symbol at a time), the book comes out empty (it would otherwise close every position), or an order
                fails; stands still without an alert while ``STOP`` exists. Every run is appended to
                ``unattended_runs.jsonl``.
 
@@ -78,6 +80,7 @@ ANNOUNCEMENTS_MAX_AGE = timedelta(hours=2)  # the source-health limit of the 30-
 S4_RUNS_FILE = "s4_runs.jsonl"
 MONITOR_HEALTH_FILE = "monitor_health.json"  # consecutive failed monitor runs (CHG-2026-11-055)
 MONITOR_ALERT_AFTER = 3  # failed runs in a row before an outage is alerted (5-minute task: ~15 minutes)
+DATA_WAIT_POLL_SECONDS = 30  # unattended-rebalance --wait-for-data-minutes: how often the daily bars are checked
 MONITOR_REALERT_EVERY = 72  # further failures between reminders while the outage lasts (~6 hours)
 MONITOR_FAILED_STATE = "monitor_failed"
 MONITOR_RECOVERED_STATE = "monitor_recovered"
@@ -637,9 +640,9 @@ def _new_risk_blockers(data: Path, sd: Path, now: datetime, scope: xl.Experiment
     silence = _monitor_silence(sd, now, scope)
     if silence:
         out.append(f"MONITOR_NOT_RUNNING: {silence}")
-    newest, needed = newest_book_day(data), now.date() - timedelta(days=1)
-    if newest is None or newest < needed:
-        out.append(f"BOOK_DATA_STALE: newest daily bar {newest}, needed {needed}")
+    stale = stale_book_data(data, now)
+    if stale:
+        out.append(f"BOOK_DATA_STALE: {stale}")
     return out
 
 
@@ -1187,6 +1190,50 @@ def newest_book_day(data: Path) -> date | None:
     return date.fromisoformat(newest) if newest else None
 
 
+def lagging_members(data: Path, now: datetime, needed: date) -> list[str]:
+    """This month's crypto 20 members whose newest daily bar is before ``needed``. The index refresh writes the bars
+    one symbol at a time, so a store whose newest day is fresh can still lack most members while it runs; a book
+    formed then is empty or ranked on a subset of the month (2026-11-09)."""
+    from sigforge.layer0_universe.crypto_index import CONTRACT_RELPATH, load_index_contract, month_view
+
+    members = month_view(load_index_contract(data / CONTRACT_RELPATH), now).members
+    db = data / DAILY_BARS_RELPATH
+    with closing(sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)) as conn:
+        newest = dict(conn.execute("SELECT symbol, MAX(day) FROM daily_bars GROUP BY symbol"))
+    return [m for m in members if not newest.get(m) or date.fromisoformat(newest[m]) < needed]
+
+
+def stale_book_data(data: Path, now: datetime) -> str | None:
+    """Why the book's daily bars are not ready for a rebalance on ``now`` (``None``: every member has yesterday's)."""
+    needed = now.date() - timedelta(days=1)
+    newest = newest_book_day(data)
+    if newest is None or newest < needed:
+        return f"newest daily bar {newest}, needed {needed}"
+    lagging = lagging_members(data, now, needed)
+    if lagging:
+        return (f"{len(lagging)} of this month's members have no {needed} bar ({', '.join(lagging)}); the index "
+                "refresh may still be writing them, or a member stopped trading")
+    return None
+
+
+def wait_for_book_data(data: Path, minutes: float, *, now=None, sleep=None, monotonic=None) -> bool:
+    """Wait up to ``minutes`` for the book's daily bars (a machine waking from sleep starts every missed task at once,
+    the rebalance with the index refresh). Places nothing and holds no lock; the run checks the bars again after it.
+    True when they are ready; an unreadable store or contract (being rewritten) counts as not ready."""
+    now, sleep, monotonic = now or utcnow, sleep or time.sleep, monotonic or time.monotonic
+    deadline = monotonic() + minutes * 60
+    while True:
+        try:
+            if stale_book_data(data, now()) is None:
+                return True
+        except Exception:  # noqa: BLE001 - not ready yet; the run's own check reports what is wrong
+            pass
+        left = deadline - monotonic()
+        if left <= 0:
+            return False
+        sleep(min(DATA_WAIT_POLL_SECONDS, left))
+
+
 def _acked_orders(sd: Path, plan_id: str, scope: xl.ExperimentalScope) -> int:
     """Acknowledged orders of one plan in ``ledger.jsonl`` (client order ids ``<prefix>-<plan id>-<i>``)."""
     path = sd / "ledger.jsonl"
@@ -1287,9 +1334,9 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
         silence = _monitor_silence(sd, now, scope)
         if silence:
             raise xl.ExperimentalLiveError("MONITOR_NOT_RUNNING", silence)
-        newest, needed = newest_book_day(data), now.date() - timedelta(days=1)
-        if newest is None or newest < needed:
-            raise xl.ExperimentalLiveError("BOOK_DATA_STALE", f"newest daily bar {newest}, needed {needed}")
+        stale = stale_book_data(data, now)
+        if stale:
+            raise xl.ExperimentalLiveError("BOOK_DATA_STALE", stale)
         client = make_client(args.env, confirm_live=args.confirm_live)
         filters = client.filters()
         books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd)
@@ -1361,6 +1408,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--confirm-live", action="store_true")
     parser.add_argument("--data-dir", default="data")
     parser.add_argument("--dry-run", action="store_true", help="event-sleeve: print the plan, change nothing")
+    parser.add_argument("--wait-for-data-minutes", type=float, default=0.0,
+                        help="unattended-rebalance: wait up to this long for the daily bars of every member "
+                             "(placing nothing) before the run starts; the scheduled task passes it")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -1377,7 +1427,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "monitor":
         return cmd_monitor(args, data, now)
     if args.command == "unattended-rebalance":
-        return cmd_unattended_rebalance(args, data, now)
+        if args.wait_for_data_minutes > 0 and not wait_for_book_data(data, args.wait_for_data_minutes):
+            print(f"daily bars still not ready after {args.wait_for_data_minutes:g} minutes", file=sys.stderr)
+        return cmd_unattended_rebalance(args, data, utcnow())  # the run starts when the wait ends
     if args.command == "event-sleeve":
         return cmd_event_sleeve(args, data, now)
     if args.command == "set-exits":

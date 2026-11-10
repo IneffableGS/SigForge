@@ -20,19 +20,30 @@ export interface DatasetManifest {
   end_time_utc: string;
   row_count: number;
   data_version: string;
-  pit_compliant: boolean; // Point-In-Time compliant
+  /** Point-in-time compliant; null = the dataset identity does not record it (bridge: never derived). */
+  pit_compliant: boolean | null;
+  /** Bridge extras (GET /api/research/datasets): the declared dataset name and its file count. */
+  dataset_ref?: string | null;
+  file_count?: number | null;
 }
 
+/** RUN_KINDS of contracts/research_run.py. */
+export type ResearchRunKind = 'RESEARCH_DECLARATION' | 'HISTORICAL_REMEASUREMENT' | 'PAPER_SIMULATION_RUN';
+
+/** GET /api/research/runs item: a canonical, binding-verified research run. Null = not recorded in the run. */
 export interface ResearchRun {
   run_id: string;
   dataset_id: string;
   timestamp_utc: string;
-  config_fingerprint: string;
-  train_window: { start: string; end: string };
-  val_window: { start: string; end: string };
-  oos_window: { start: string; end: string };
-  is_oos_disjoint: boolean;
-  code_version: string;
+  config_fingerprint: string | null;
+  train_window: { start: string; end: string } | null;
+  val_window: { start: string; end: string } | null;
+  oos_window: { start: string; end: string } | null;
+  is_oos_disjoint: boolean | null;
+  code_version: string | null;
+  run_kind?: ResearchRunKind | string;
+  research_unit_ref?: string | null;
+  producer_identity?: string | null;
 }
 
 export interface ValidationEvidence {
@@ -54,6 +65,8 @@ export interface ValidationEvidence {
   cycle_index: number;
   trace_id: string;
   created_at_utc: string;
+  /** Bridge extra: economic edge metrics of a measured economic sample (decimal strings), e.g. net_bps. */
+  edge_metrics?: Record<string, string | null> | null;
 }
 
 /**
@@ -102,7 +115,7 @@ export interface CostModelParameters {
   assumed_spread_bps: number; // 2.0 bps per leg (4.0 bps roundtrip)
   assumed_slippage_bps: number; // 2.0 bps per leg (4.0 bps roundtrip)
   precision_buffer_bps: number; // 0.1 bps
-  base_round_trip_cost_bps: number; // 18.1 bps canonical cost floor (10 + 4 + 4 + 0.1)
+  base_round_trip_cost_bps: number; // legacy seed (18.1), unused; backend cost is GET /api/research/cost-model conservative_cost_bps
 }
 
 export const CANONICAL_COST_MODEL: CostModelParameters = {
@@ -120,7 +133,7 @@ export interface EconomicEdgeAssessment {
   net_edge_bps: number;
   ci_lower_bound_bps: number;
   sample_count: number;
-  meets_certification_threshold: boolean; // net_ci_lower >= 22.0 && sample_count >= 50 && net_edge > 0
+  meets_certification_threshold: boolean; // legacy flag; certification is the layered cert-v2 standard (GET /api/research/cost-model)
   failure_reasons: string[];
 }
 
@@ -137,7 +150,7 @@ export interface CertificationRecord {
   certification_id: string;
   candidate_id: string | null;
   status: 'NONE' | 'CERTIFIED' | 'REVOKED';
-  min_production_edge_bps: 22.0; // PRODUCTION_MIN_EDGE_BPS (22.0 bps net CI lower bound)
+  min_production_edge_bps: 22.0; // per-trade gross fallback (PRODUCTION_MIN_EDGE_BPS), not a certification rule
   min_sample_count: 50; // Minimum OOS sample count
   certified_by: string;
   certified_at_utc: string | null;

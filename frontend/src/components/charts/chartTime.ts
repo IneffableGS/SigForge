@@ -1,7 +1,9 @@
 // Local-time labels for the lightweight-charts time axis and crosshair, in the same
-// formatting family as the CandleChart readout (toLocaleTimeString / `M/D`).
+// formatting family as the CandleChart readout (i18n formatTime: 24-hour clock in the
+// active UI language / `M/D`).
 // lightweight-charts formats times as UTC by default; the series data stays UTC seconds.
 import { TickMarkType, type Time } from 'lightweight-charts';
+import { formatTime } from '../../i18n';
 
 function toDate(time: Time): Date {
   if (typeof time === 'number') return new Date(time * 1000);
@@ -10,8 +12,8 @@ function toDate(time: Time): Date {
 }
 
 const monthDay = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
-const hhmm = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-const hhmmss = (d: Date) => d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const hhmm = (d: Date) => formatTime(d, undefined, false);
+const hhmmss = (d: Date) => formatTime(d);
 
 /** Crosshair label (localization.timeFormatter): local `M/D HH:mm`. */
 export function formatLocalCrosshairTime(time: Time): string {

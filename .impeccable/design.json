@@ -1,0 +1,427 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-09T07:01:30+00:00",
+  "title": "Design System: SigForge Alpha OS",
+  "extensions": {
+    "colorMeta": {
+      "canvas": {
+        "role": "neutral",
+        "displayName": "白色画布 Canvas"
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "白色工作面 Surface"
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "浮层 Surface Raised"
+      },
+      "inset": {
+        "role": "neutral",
+        "displayName": "内嵌浅灰 Inset"
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "发丝边线 Line"
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "强边线 Line Strong"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "标题墨 Ink"
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "正文墨 Ink 2"
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "次级墨 Ink 3"
+      },
+      "ink-4": {
+        "role": "neutral",
+        "displayName": "辅助墨 Ink 4"
+      },
+      "ink-on-solid": {
+        "role": "neutral",
+        "displayName": "深色实底上的近白墨 Ink on Solid"
+      },
+      "mute-solid": {
+        "role": "neutral",
+        "displayName": "中性实底 Mute Solid"
+      },
+      "tide": {
+        "role": "primary",
+        "displayName": "潮汐蓝 Tide Blue"
+      },
+      "tide-soft": {
+        "role": "primary",
+        "displayName": "潮汐浅底 Tide Soft"
+      },
+      "tide-border": {
+        "role": "primary",
+        "displayName": "潮汐边线 Tide Border"
+      },
+      "up": {
+        "role": "secondary",
+        "displayName": "上涨 / 通过绿 Up Green"
+      },
+      "up-soft": {
+        "role": "secondary",
+        "displayName": "上涨浅底 Up Soft"
+      },
+      "down": {
+        "role": "secondary",
+        "displayName": "下跌 / 危险红 Down Rose"
+      },
+      "down-soft": {
+        "role": "secondary",
+        "displayName": "下跌浅底 Down Soft"
+      },
+      "danger-solid": {
+        "role": "secondary",
+        "displayName": "危险实底 Danger Solid"
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "警示琥珀 Caution Amber"
+      },
+      "warn-soft": {
+        "role": "tertiary",
+        "displayName": "警示浅底 Caution Soft"
+      },
+      "sim": {
+        "role": "tertiary",
+        "displayName": "鸢尾紫 Iris"
+      },
+      "sim-soft": {
+        "role": "tertiary",
+        "displayName": "鸢尾浅底 Iris Soft"
+      },
+      "sim-border": {
+        "role": "tertiary",
+        "displayName": "鸢尾边线 Iris Border"
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "遮罩 Scrim"
+      },
+      "grid-line": {
+        "role": "neutral",
+        "displayName": "网格线 Grid Line (9% black)"
+      },
+      "grid-cross": {
+        "role": "neutral",
+        "displayName": "网格交点 Grid Cross (40% black)"
+      }
+    },
+    "typographyMeta": {
+      "overview-title": {
+        "displayName": "Overview Title",
+        "purpose": "工作流总览主标题（Newsreader 56px）。"
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "当前价格等主要读数。"
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "大型卡片标题与页面区块标题（Newsreader 24px）。"
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "普通卡片标题（Newsreader 20px）。"
+      },
+      "nav": {
+        "displayName": "Nav",
+        "purpose": "导航（Inter 13px）。"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "正文与数据（Inter 13px）。"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "表头、状态与技术标签（JetBrains Mono 10-11px）。"
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "命令、路径与原始错误（JetBrains Mono 11px）。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-xs",
+        "value": "0 1px 2px rgba(0,0,0,.04)",
+        "purpose": "最轻的贴合阴影。"
+      },
+      {
+        "name": "shadow-sm",
+        "value": "0 1px 2px rgba(0,0,0,.05), 0 1px 1px rgba(0,0,0,.03)",
+        "purpose": "小控件。"
+      },
+      {
+        "name": "shadow-md",
+        "value": "0 1px 2px rgba(0,0,0,.04), 0 6px 14px -8px rgba(0,0,0,.12)",
+        "purpose": "实底动作按钮。"
+      },
+      {
+        "name": "shadow-lg",
+        "value": "0 1px 2px rgba(0,0,0,.04), 0 10px 24px -14px rgba(0,0,0,.14)",
+        "purpose": "浮层与总览卡片。"
+      },
+      {
+        "name": "shadow-xl",
+        "value": "0 1px 2px rgba(0,0,0,.04), 0 14px 32px -22px rgba(0,0,0,.16)",
+        "purpose": "标准内容卡片。"
+      },
+      {
+        "name": "shadow-2xl",
+        "value": "0 2px 6px rgba(0,0,0,.06), 0 28px 64px -28px rgba(0,0,0,.24)",
+        "purpose": "弹窗。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-calm",
+        "value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "全站默认缓出曲线。"
+      },
+      {
+        "name": "transition-default",
+        "value": "240ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "颜色与状态过渡。"
+      },
+      {
+        "name": "breathe",
+        "value": "sf-breathe 4s ease-in-out infinite",
+        "purpose": "只用于绑定真实状态的状态点。"
+      },
+      {
+        "name": "overview-entrance",
+        "value": "rise 8px, 320ms, 90ms stagger, once",
+        "purpose": "工作流总览卡片入场。"
+      },
+      {
+        "name": "stroke-draw",
+        "value": "stroke-dashoffset 1 -> 0, 1.2s, once",
+        "purpose": "插图线条描绘。"
+      },
+      {
+        "name": "ambient-roam",
+        "value": "x 31s / y 23s, <= 6% amplitude",
+        "purpose": "插图面板环境光 Lissajous 漫游。"
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation / transition 0.01ms; overview static",
+        "purpose": "prefers-reduced-motion 降级。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      },
+      {
+        "name": "bento",
+        "value": "1164px (container)"
+      },
+      {
+        "name": "container-max",
+        "value": "1480px"
+      },
+      {
+        "name": "page-gutter",
+        "value": "clamp(16px, 3.9vw, 56px)"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "主按钮（近黑实底）",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "近黑实底、近白文字、8px 圆角、等宽标签字。",
+      "html": "<button class=\"ds-btn-primary\">运行分析管线</button>",
+      "css": ".ds-btn-primary{padding:9px 16px;border:none;border-radius:8px;background:#141414;color:#f6f6f5;font:500 12px/1.4 \"JetBrains Mono Variable\",\"JetBrains Mono\",ui-monospace,monospace;cursor:pointer}.ds-btn-primary:hover{background:#262626}.ds-btn-primary:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
+    },
+    {
+      "name": "卡片主操作（潮汐蓝）",
+      "kind": "button",
+      "refersTo": "button-card-action",
+      "description": "主要的非危险操作。",
+      "html": "<button class=\"ds-btn-card\">起草 BUY 意图</button>",
+      "css": ".ds-btn-card{padding:9px 16px;border:none;border-radius:8px;background:#1b58aa;color:#f6f6f5;font:600 13px/1.4 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;cursor:pointer}.ds-btn-card:hover{background:#2266c4}.ds-btn-card:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
+    },
+    {
+      "name": "次级按钮",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "白底、强边线、次级墨文字。",
+      "html": "<button class=\"ds-btn-secondary\">治理与审计</button>",
+      "css": ".ds-btn-secondary{padding:9px 16px;border:none;border-radius:8px;background:#fff;color:#3a3a3a;box-shadow:0 0 0 1px #d4d4d4;font:500 12px/1.4 \"JetBrains Mono Variable\",\"JetBrains Mono\",ui-monospace,monospace;cursor:pointer}.ds-btn-secondary:hover{background:#f7f7f6;color:#141414}.ds-btn-secondary:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
+    },
+    {
+      "name": "危险确认按钮",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "确认弹窗中的最终危险动作。",
+      "html": "<button class=\"ds-btn-danger\">确认熔断</button>",
+      "css": ".ds-btn-danger{padding:9px 16px;border:none;border-radius:8px;background:#bd2b43;color:#fff;font:600 13px/1.4 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;cursor:pointer}.ds-btn-danger:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
+    },
+    {
+      "name": "页头导航",
+      "kind": "nav",
+      "refersTo": "nav-pill-active",
+      "description": "白色半透明页头上的一级导航，选中项为浅灰底加发丝边线。",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item is-active\" href=\"#\">交易与 OMS 驾驶舱</a><a class=\"ds-nav-item\" href=\"#\">研究与假设实验室</a><a class=\"ds-nav-item\" href=\"#\">治理与审计中心</a></nav>",
+      "css": ".ds-nav{display:flex;gap:4px;padding:8px;background:rgba(255,255,255,.86);border-bottom:1px solid #e6e6e6}.ds-nav-item{padding:7px 12px;border-radius:8px;color:#5c5c5c;text-decoration:none;font:450 13px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}.ds-nav-item:hover{color:#141414;background:#f7f7f6}.ds-nav-item.is-active{background:#f7f7f6;color:#141414;box-shadow:0 0 0 1px #d4d4d4}.ds-nav-item:focus-visible{outline:2px solid #1b58aa;outline-offset:2px}"
+    },
+    {
+      "name": "页头状态行",
+      "kind": "nav",
+      "refersTo": "status-line-item",
+      "description": "仿参考站点页头的纯文字状态行：大写等宽，标签[值]，值带语义色，可交互项悬停/聚焦时画 2px 点线框。",
+      "html": "<div class=\"ds-status\"><span class=\"ds-status-item\">API[<span class=\"is-up\">在线</span>]</span><button class=\"ds-status-item is-link\">环境[<span class=\"is-warn\">BINANCE DEMO</span>]</button><span class=\"ds-status-item\">安全[<span class=\"is-up\">NORMAL</span>]</span><button class=\"ds-status-item is-link is-down\">Kill Switch</button></div>",
+      "css": ".ds-status{display:flex;flex-wrap:wrap;align-items:center;font:400 12px/16px \"JetBrains Mono Variable\",\"JetBrains Mono\",ui-monospace,monospace;letter-spacing:.04em;text-transform:uppercase;color:#141414}.ds-status-item{position:relative;display:inline-flex;padding:8px;border:0;background:none;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;white-space:nowrap}.ds-status-item.is-link{cursor:pointer}.ds-status-item.is-link::before{content:\"\";position:absolute;inset:0;border:2px dotted transparent;pointer-events:none}.ds-status-item.is-link:hover::before,.ds-status-item.is-link:focus-visible::before{border-color:currentColor}.ds-status-item.is-link:focus-visible{outline:none}.is-up{color:#0d7a50}.is-warn{color:#9a5c0a}.is-down{color:#c22c44}"
+    },
+    {
+      "name": "SimBadge",
+      "kind": "chip",
+      "refersTo": "sim-badge",
+      "description": "模拟、沙盒、模型建议内容的鸢尾标记。",
+      "html": "<span class=\"ds-sim\">模拟</span>",
+      "css": ".ds-sim{display:inline-flex;padding:3px 8px;border-radius:9999px;background:#f2f0fd;color:#4e41bb;box-shadow:0 0 0 1px #d3cef8;font:600 11px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}"
+    },
+    {
+      "name": "安全状态胶囊",
+      "kind": "chip",
+      "refersTo": "sim-badge",
+      "description": "NORMAL / HALTED / DEGRADED 的语义胶囊。",
+      "html": "<span class=\"ds-safety is-normal\">NORMAL</span> <span class=\"ds-safety is-halted\">HALTED</span> <span class=\"ds-safety is-warn\">DEGRADED</span>",
+      "css": ".ds-safety{display:inline-flex;padding:5px 10px;border-radius:9999px;font:600 11px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}.ds-safety.is-normal{background:#ebf8f1;color:#0b6a45;box-shadow:0 0 0 1px #bfe5d1}.ds-safety.is-halted{background:#fdeff1;color:#a8233c;box-shadow:0 0 0 1px #f6c6ce}.ds-safety.is-warn{background:#fdf6e7;color:#7f4c08;box-shadow:0 0 0 1px #f3dcaa}"
+    },
+    {
+      "name": "白色卡片",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "白底、发丝边线、14px 圆角、柔和中性阴影、衬线标题。",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">OMS 活跃持仓</div><div class=\"ds-card-row\"><span>未实现盈亏</span><span>--</span></div></div>",
+      "css": ".ds-card{width:320px;background:#fff;border:1px solid #e6e6e6;border-radius:14px;padding:24px;box-shadow:0 1px 2px rgba(0,0,0,.04),0 14px 32px -22px rgba(0,0,0,.16);font-family:\"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif}.ds-card-title{font:520 20px/1.4 \"Newsreader Variable\",Newsreader,\"Noto Serif SC Variable\",Georgia,serif;color:#141414}.ds-card-row{display:flex;justify-content:space-between;margin-top:14px;font-size:13px;color:#5c5c5c}"
+    },
+    {
+      "name": "输入框",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "浅灰内嵌底、发丝边线、潮汐蓝焦点。",
+      "html": "<input class=\"ds-input\" placeholder=\"搜索交易对，例如 BTC\" />",
+      "css": ".ds-input{width:280px;padding:10px 16px;background:#f6f6f5;border:1px solid #e6e6e6;border-radius:8px;color:#141414;caret-color:#1b58aa;font:400 13px/1.5 \"Inter Variable\",Inter,\"Noto Sans SC Variable\",system-ui,sans-serif;outline:none}.ds-input::placeholder{color:#6b6b6b}.ds-input:focus{border-color:#1b58aa}"
+    },
+    {
+      "name": "背景网格",
+      "kind": "custom",
+      "refersTo": "card",
+      "description": "白底上的固定细线网格：三等分竖线与 33%/68% 横线，交点 13px 十字（示意）。",
+      "html": "<div class=\"ds-grid\"></div>",
+      "css": ".ds-grid{width:360px;height:220px;border:1px solid #e6e6e6;background-color:#fff;background-image:linear-gradient(rgba(0,0,0,.09),rgba(0,0,0,.09)),linear-gradient(90deg,rgba(0,0,0,.09),rgba(0,0,0,.09));background-size:100% 1px,1px 100%;background-repeat:no-repeat;background-position:0 33.333%,33.333% 0}"
+    }
+  ],
+  "narrative": {
+    "northStar": "「白底网格上的精密仪器」（Precision Instruments on a White Grid）",
+    "overview": "SigForge 是一个面向长期使用的量化研究与交易终端。它的使用者需要长时间观察市场、账户、研究证据、策略状态与执行结果，并在必要时作出经过充分核对的决策。\n\n视觉设计不追求传统交易终端的高刺激感，也不采用常见 AI 产品的霓虹光效、近黑玻璃、荧光青色和过度装饰。\n\n**前端重构进行中（所有者 2026-11-09）。** 第一步把整个系统改为浅色系：白色画布，背景采用参考站点 gaki-portfolio.vercel.app 的网格（细线分栏 + 交点十字），但底色是白色而不是天空图。版式、组件、交互将在后续步骤逐项重做；本文件随每一步同步更新，未改动的章节沿用此前的规定。\n\n当前的设计语言：\n\n核心设计理念：\n\n**安静的视觉，不代表模糊的真相。**\n\n原有 PRODUCT.md 的四项原则继续具有最高优先级：\n\n视觉设计不能改变任何业务语义、风险约束、权限边界或后端状态定义。\n\n借鉴 gaki-portfolio.vercel.app（2026-11-09 起）：\n\n继续沿用 Atlas Cognition Lab 的：\n\n不直接复制：\n\nSigForge 必须使用自己的数据、研究、组合、执行与治理概念。\n\n---",
+    "keyCharacteristics": [],
+    "rules": [
+      {
+        "name": "The One Tide Rule",
+        "body": "潮汐蓝是唯一的主要交互强调色，只表达当前选中或主要交互。",
+        "section": "colors"
+      },
+      {
+        "name": "The Iris Quarantine Rule",
+        "body": "鸢尾紫只表示模拟和模型建议，不得出现在真实成交、真实持仓和真实账户余额上。",
+        "section": "colors"
+      },
+      {
+        "name": "The Direction-Only Rule",
+        "body": "绿色表示上涨、正向和通过；红色表示下跌、负向和失败；琥珀色表示警示。",
+        "section": "colors"
+      },
+      {
+        "name": "The Neutral Absence Rule",
+        "body": "所有缺失值统一显示中性的 `--`。",
+        "section": "colors"
+      },
+      {
+        "name": "The Three-Font Rule",
+        "body": "Newsreader 负责阅读气质，Inter 负责信息传达，JetBrains Mono 负责技术标识。",
+        "section": "typography"
+      },
+      {
+        "name": "The Real-Command Rule",
+        "body": "等宽字体只能展示仓库真实存在的命令、文件名、路径和标识符。",
+        "section": "typography"
+      },
+      {
+        "name": "The 11px Floor Rule",
+        "body": "界面可读信息不得低于 11px。10px 仅允许用于不承载关键业务含义的辅助性装饰标签；关键状态、风险和数据必须至少 11px。",
+        "section": "typography"
+      },
+      {
+        "name": "The Illustration-Is-Not-Data Rule",
+        "body": "---",
+        "section": "workflow overview"
+      }
+    ],
+    "dos": [
+      "使用白色画布、背景网格与低对比度边线。",
+      "使用 Newsreader、Inter、JetBrains Mono 三字体体系。",
+      "使用白色卡片、发丝边线和柔和中性阴影。",
+      "使用 SVG 和 CSS 构建技术插图。",
+      "使用 Bento 布局组织工作流总览。",
+      "使用潮汐蓝表达选中和主要交互。",
+      "使用绿色表达上涨、正向和通过。",
+      "使用红色表达下跌、负向和危险。",
+      "使用琥珀色表达警示和不确定。",
+      "使用鸢尾紫隔离模拟和模型建议。",
+      "所有缺失值统一显示中性的 `--`。",
+      "保留真实后端状态与新鲜度约束。",
+      "保留真实交易的确认和授权边界。",
+      "使用缓慢、轻量的动效。",
+      "保证图表和交易数据准确性。"
+    ],
+    "donts": [
+      "不引入霓虹青、荧光色和发光边框。",
+      "不使用过度玻璃拟态。",
+      "不使用照片、emoji 或位图作为技术插图。",
+      "不把 Newsreader 用于所有正文。",
+      "不把 JetBrains Mono 当成普通 UI 字体。",
+      "不使用伪造的收益曲线和 Reward 曲线。",
+      "不虚构实时在线状态、运行状态和遥测指标。",
+      "不将模拟结果伪装成真实执行事实。",
+      "不将 UNKNOWN、INSUFFICIENT、NOT_RUN 渲染成成功。",
+      "不为追求视觉效果改变交易系统业务语义。",
+      "不在工作流总览中放置真实下单、批准或风险修改控件。",
+      "不使用大面积彩色光晕、快速闪烁和高频动画。",
+      "不为了视觉简洁而隐藏失败、拒绝和异常信息。"
+    ]
+  }
+}

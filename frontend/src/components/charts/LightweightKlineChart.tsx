@@ -10,6 +10,7 @@ import {
   type IChartApi,
   type ISeriesApi,
   type IPriceLine,
+  type LogicalRange,
   type MouseEventParams,
   type Time,
 } from 'lightweight-charts';
@@ -17,6 +18,7 @@ import type { KlineBar } from '../../types';
 import { calculateMACD, calculateRSI } from '../../utils/math';
 import { normalizeBars, toCandles, toLine, toVolume, type NormalizedBar } from './klineAdapter';
 import { formatLocalCrosshairTime, formatLocalTickMark } from './chartTime';
+import { CHART } from '../../theme/chartPalette';
 
 export interface LightweightKlineChartProps {
   bars: KlineBar[];
@@ -29,14 +31,22 @@ export interface LightweightKlineChartProps {
   macd: [number, number, number];
   /** Optional crosshair readout: the bar under the cursor, or null when the cursor leaves. */
   onHoverBar?: (bar: KlineBar | null) => void;
+  /** Called while the view reaches the oldest loaded bars (the caller loads the page before them). */
+  onReachStart?: () => void;
+  /** Changing it fits the whole loaded history into the view (after "since listing"). */
+  fitAllToken?: number;
 }
 
-const UP = '#10b981';
-const DOWN = '#f43f5e';
-const UP_VOL = 'rgba(16, 185, 129, 0.35)';
-const DOWN_VOL = 'rgba(244, 63, 94, 0.35)';
+const UP = CHART.up;
+const DOWN = CHART.down;
+const UP_VOL = CHART.upVolume;
+const DOWN_VOL = CHART.downVolume;
 const MAIN_HEIGHT = 380;
 const SUB_HEIGHT = 120;
+/** Bars shown when a new data set arrives; the rest of the loaded history is a scroll or zoom away. */
+const INITIAL_VISIBLE_BARS = 200;
+/** Within this many bars of the oldest loaded one, the view asks for the page before it. */
+const START_EDGE_BARS = 10;
 
 interface SeriesRefs {
   candles: ISeriesApi<'Candlestick'>;
@@ -63,13 +73,18 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   rsiBands,
   macd,
   onHoverBar,
+  onReachStart,
+  fitAllToken = 0,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const fitKeyRef = useRef<{ interval: number; last: number } | null>(null);
   const seriesRef = useRef<SeriesRefs | null>(null);
   const barsByTimeRef = useRef<Map<number, NormalizedBar>>(new Map());
   const hoverRef = useRef(onHoverBar);
   hoverRef.current = onHoverBar;
+  const reachStartRef = useRef(onReachStart);
+  reachStartRef.current = onReachStart;
 
   const showRsi = subMode === 'rsi' || subMode === 'both';
   const showMacd = subMode === 'macd' || subMode === 'both';
@@ -86,26 +101,30 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
       width: container.clientWidth || 900,
       height,
       layout: {
-        background: { type: ColorType.Solid, color: '#0a0f1d' },
-        textColor: '#94a3b8',
-        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-        fontSize: 11,
-        panes: { separatorColor: '#1e293b', separatorHoverColor: '#334155' },
+        background: { type: ColorType.Solid, color: CHART.background },
+        textColor: CHART.text,
+        fontFamily: CHART.font,
+        fontSize: 12,
+        panes: { separatorColor: CHART.separator, separatorHoverColor: CHART.separatorHover },
       },
       grid: {
-        vertLines: { color: '#111827' },
-        horzLines: { color: '#1e293b' },
+        vertLines: { color: CHART.grid },
+        horzLines: { color: CHART.grid },
       },
-      rightPriceScale: { borderColor: '#1e293b' },
+      rightPriceScale: { borderColor: CHART.axis },
       // Axis and crosshair in local time, matching the CandleChart readout (library default is UTC).
       localization: { timeFormatter: formatLocalCrosshairTime },
       timeScale: {
-        borderColor: '#1e293b',
+        borderColor: CHART.axis,
         timeVisible: true,
         secondsVisible: false,
         tickMarkFormatter: formatLocalTickMark,
       },
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { color: CHART.crosshair, labelBackgroundColor: CHART.dif },
+        horzLine: { color: CHART.crosshair, labelBackgroundColor: CHART.dif },
+      },
     });
     chartRef.current = chart;
 
@@ -129,8 +148,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     chart.priceScale('vol', 0).applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
     candles.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.22 } });
     const lineOpts = { lineWidth: 1 as const, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
-    const ma20 = chart.addSeries(LineSeries, { ...lineOpts, color: '#f59e0b' }, 0);
-    const ma50 = chart.addSeries(LineSeries, { ...lineOpts, color: '#06b6d4' }, 0);
+    const ma20 = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.ma20 }, 0);
+    const ma50 = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.ma50 }, 0);
 
     let paneIndex = 0;
     let rsi: ISeriesApi<'Line'> | null = null;
@@ -139,7 +158,7 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
       rsi = chart.addSeries(
         LineSeries,
         {
-          color: '#a855f7',
+          color: CHART.rsi,
           lineWidth: 2,
           priceLineVisible: false,
           autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
@@ -154,14 +173,15 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     if (showMacd) {
       paneIndex += 1;
       hist = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, paneIndex);
-      dif = chart.addSeries(LineSeries, { color: '#06b6d4', lineWidth: 2, priceLineVisible: false }, paneIndex);
-      dea = chart.addSeries(LineSeries, { color: '#f59e0b', lineWidth: 1, priceLineVisible: false }, paneIndex);
+      dif = chart.addSeries(LineSeries, { color: CHART.dif, lineWidth: 2, priceLineVisible: false }, paneIndex);
+      dea = chart.addSeries(LineSeries, { color: CHART.dea, lineWidth: 1, priceLineVisible: false }, paneIndex);
     }
 
     const panes = chart.panes();
     panes.forEach((pane, i) => pane.setStretchFactor(i === 0 ? MAIN_HEIGHT : SUB_HEIGHT));
 
     seriesRef.current = { candles, volume, ma20, ma50, rsi, dif, dea, hist };
+    fitKeyRef.current = null;
 
     const onCrosshair = (param: MouseEventParams<Time>) => {
       const cb = hoverRef.current;
@@ -174,6 +194,12 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     };
     chart.subscribeCrosshairMove(onCrosshair);
 
+    // Scrolled or zoomed out to the oldest loaded bars: ask for the page before them.
+    const onRange = (range: LogicalRange | null) => {
+      if (range && range.from < START_EDGE_BARS) reachStartRef.current?.();
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
+
     const ro = new ResizeObserver(entries => {
       const w = Math.floor(entries[0]?.contentRect.width ?? 0);
       if (w > 0) chart.applyOptions({ width: w });
@@ -182,6 +208,7 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
 
     return () => {
       ro.disconnect();
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       chart.unsubscribeCrosshairMove(onCrosshair);
       chart.remove();
       chartRef.current = null;
@@ -210,6 +237,7 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   useEffect(() => {
     const s = seriesRef.current;
     if (!s) return;
+    const prevSet = fitKeyRef.current;
     barsByTimeRef.current = new Map(normalized.map(b => [b.time as number, b]));
     const times = normalized.map(b => b.time);
     s.candles.setData(toCandles(normalized));
@@ -227,7 +255,29 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
         toLine(times, m.hist).map(p => ({ ...p, color: p.value >= 0 ? UP : DOWN })),
       );
     }
+    // A new data set (first load, other symbol or timeframe) shows its newest INITIAL_VISIBLE_BARS; a live
+    // update or an older page keeps the operator's own view.
+    if (normalized.length > 1) {
+      const first = normalized[0].time as number;
+      const last = normalized[normalized.length - 1].time as number;
+      const interval = (normalized[1].time as number) - first;
+      const timeScale = chartRef.current?.timeScale();
+      // A new data set: first load, another timeframe, or no overlap with what was shown.
+      const isNewSet = !prevSet || prevSet.interval !== interval || prevSet.last < first;
+      fitKeyRef.current = { interval, last };
+      // (The time scale is anchored to the newest bar, so older bars put in front leave the view where it is.)
+      if (timeScale && isNewSet) {
+        const n = normalized.length;
+        if (n > INITIAL_VISIBLE_BARS) timeScale.setVisibleLogicalRange({ from: n - INITIAL_VISIBLE_BARS, to: n + 2 });
+        else timeScale.fitContent();
+      }
+    }
   }, [normalized, rsiPeriod, macdFast, macdSlow, macdSignal, showRsi, showMacd]);
+
+  // "Since listing" finished: the whole loaded history in view.
+  useEffect(() => {
+    if (fitAllToken > 0) chartRef.current?.timeScale().fitContent();
+  }, [fitAllToken]);
 
   // RSI band price lines (oversold / overbought) plus the neutral 50 line.
   const [rsiLow, rsiHigh] = rsiBands;
@@ -235,9 +285,9 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     const rsi = seriesRef.current?.rsi;
     if (!rsi) return;
     const lines: IPriceLine[] = [
-      rsi.createPriceLine({ price: rsiHigh, color: '#ef4444', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' }),
-      rsi.createPriceLine({ price: rsiLow, color: '#10b981', lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' }),
-      rsi.createPriceLine({ price: 50, color: '#334155', lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' }),
+      rsi.createPriceLine({ price: rsiHigh, color: CHART.overbought, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' }),
+      rsi.createPriceLine({ price: rsiLow, color: CHART.oversold, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' }),
+      rsi.createPriceLine({ price: 50, color: CHART.midline, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' }),
     ];
     return () => {
       // The chart may already be disposed if the layout changed in the same commit.
@@ -245,5 +295,5 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     };
   }, [rsiLow, rsiHigh, showRsi, showMacd]);
 
-  return <div ref={containerRef} className="w-full bg-[#0a0f1d]" style={{ height }} />;
+  return <div ref={containerRef} className="w-full sf-chart-ground" style={{ height }} />;
 };

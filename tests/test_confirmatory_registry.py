@@ -14,6 +14,7 @@ from sigforge.layer7_evolution.research.confirmatory_registry import (
     DEFAULT_PATH,
     ConfirmatoryRegistryError,
     confirmatory_test_count,
+    load_confirmatory_tests,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,3 +63,16 @@ def test_edge_buffer_is_derived_not_a_new_literal():
     assert PRODUCTION_EDGE_BUFFER_BPS == PRODUCTION_MIN_EDGE_BPS - PRODUCTION_CONSERVATIVE_TCA_BPS == 5.0
     source = (ROOT / "src/sigforge/layer7_evolution/alpha/production_contract.py").read_text(encoding="utf-8")
     assert "PRODUCTION_EDGE_BUFFER_BPS = PRODUCTION_MIN_EDGE_BPS - PRODUCTION_CONSERVATIVE_TCA_BPS" in source
+
+
+def test_load_returns_the_validated_entries_and_the_uncounted_units():
+    registry = load_confirmatory_tests()
+    assert len(registry["entries"]) == confirmatory_test_count()
+    assert registry["entries"][0]["unit_id"] == "H-XSEC-4H"
+    assert {"unit_id", "reason"} <= set(registry["not_counted"][0])
+
+
+def test_load_applies_the_same_fail_closed_rules(tmp_path):
+    entry = {"unit_id": "U", "evidence_ref": str(DEFAULT_PATH)}
+    with pytest.raises(ConfirmatoryRegistryError):
+        load_confirmatory_tests(_write(tmp_path, [entry, entry]), root=ROOT)

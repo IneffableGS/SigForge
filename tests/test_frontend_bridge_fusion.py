@@ -117,6 +117,46 @@ def test_cost_model_returns_production_constant(client):
     assert res.json()["production_min_edge_bps"] == 22.0
 
 
+def test_cost_model_exposes_the_layered_certification_standard(client):
+    """The research page renders these values; they must mirror the Python constants (cert-v2)."""
+    from sigforge.application import certification_standard as standard
+    from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS
+    from sigforge.layer7_evolution.alpha.production_contract import PRODUCTION_EDGE_BUFFER_BPS
+    from sigforge.layer7_evolution.research.confirmatory_registry import confirmatory_test_count
+
+    body = client.get("/api/research/cost-model").json()
+    assert body["conservative_cost_bps"] == PRODUCTION_CONSERVATIVE_TCA_BPS
+    assert body["edge_buffer_bps"] == PRODUCTION_EDGE_BUFFER_BPS
+    assert body["conservative_cost_bps"] + body["edge_buffer_bps"] == body["production_min_edge_bps"]
+    cert = body["certification_standard"]
+    assert cert["rules_version"] == standard.RULES_VERSION
+    assert cert["criteria"] == list(standard.CRITERIA)
+    assert cert["min_samples"] == standard.MIN_SAMPLES
+    assert cert["dsr_min"] == standard.DSR_MIN
+    assert cert["sharpe_annualized_min"] == standard.SHARPE_ANNUALIZED_MIN
+    assert cert["cost_stress_multiplier"] == standard.COST_STRESS_MULTIPLIER
+    assert cert["dsr_trials"] == confirmatory_test_count()
+
+
+def test_cost_model_exposes_the_claim_policy(client):
+    """The claim gate description on the research page renders ClaimPolicy, not a copy."""
+    from dataclasses import asdict
+
+    from sigforge.layer7_evolution.alpha.claim_policy import ClaimPolicy
+
+    assert client.get("/api/research/cost-model").json()["claim_policy"] == asdict(ClaimPolicy())
+
+
+def test_cost_model_reports_unknown_trials_when_registry_is_untrusted(client, monkeypatch):
+    from sigforge.layer7_evolution.research import confirmatory_registry
+
+    def _untrusted(*_args, **_kwargs):
+        raise confirmatory_registry.ConfirmatoryRegistryError("registry unreadable")
+
+    monkeypatch.setattr(confirmatory_registry, "confirmatory_test_count", _untrusted)
+    assert client.get("/api/research/cost-model").json()["certification_standard"]["dsr_trials"] is None
+
+
 def test_not_wired_endpoints_are_explicit_501(client):
     for path in (
         "/api/simulation/four-truths",

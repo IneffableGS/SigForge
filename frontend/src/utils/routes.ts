@@ -1,4 +1,4 @@
-export type Workbench = 'trading' | 'research' | 'models' | 'governance' | 'data-layers' | 'settings';
+export type Workbench = 'workflow' | 'trading' | 'research' | 'models' | 'governance' | 'data-layers' | 'settings';
 
 export interface AppRoute {
   tab: Workbench;
@@ -6,6 +6,7 @@ export interface AppRoute {
 }
 
 export const DEFAULT_SUB: Record<Workbench, string | null> = {
+  workflow: null,
   trading: 'cockpit',
   research: 'evidence',
   governance: 'simulation',
@@ -15,6 +16,7 @@ export const DEFAULT_SUB: Record<Workbench, string | null> = {
 };
 
 export const SUBS: Record<Workbench, readonly string[]> = {
+  workflow: [],
   trading: ['cockpit', 'scanner', 'council', 'execution', 'experimental'],
   research: ['evidence', 'lifecycle', 'radar', 'attribution', 'literature', 'screening'],
   governance: ['simulation', 'audit', 'scorecard', 'alerts'],

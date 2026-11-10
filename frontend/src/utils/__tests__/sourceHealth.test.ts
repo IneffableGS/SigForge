@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { formatAge, formatMs, normaliseStatus, sortRows, statusClass, type SourceHealthRow } from '../sourceHealth';
+import { setLocale } from '../../i18n';
+
+// Relative ages follow the active UI language; these assertions pin the English copy.
+beforeEach(() => setLocale('en'));
 
 const row = (source_id: string, status: string, category = 'market'): SourceHealthRow => ({
   source_id,
@@ -29,6 +33,9 @@ describe('sourceHealth', () => {
     expect(formatAge('2026-10-25T07:59:30Z', now)).toBe('30s ago');
     expect(formatAge('2026-10-25T07:30:00Z', now)).toBe('30m ago');
     expect(formatAge('2026-10-25T02:00:00Z', now)).toBe('6h ago');
+    setLocale('zh-CN');
+    expect(formatAge('2026-10-25T07:59:30Z', now)).toBe('30 秒前');
+    expect(formatAge('2026-10-25T02:00:00Z', now)).toBe('6 小时前');
   });
 
   it('sorts failing sources first', () => {

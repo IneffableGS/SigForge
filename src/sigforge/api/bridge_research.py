@@ -1,17 +1,20 @@
 """Research-plane bridge reads for the React frontend (master contract, read-only).
 
-Routes: ``GET /api/research/{datasets,runs,evidence,certification}`` and
-``GET /api/research/{pre-registered,evidence-chain/{hypothesis_id}}``.
+Routes: ``GET /api/research/{datasets,runs,evidence,certification}``,
+``GET /api/research/{pre-registered,evidence-chain/{hypothesis_id}}`` and the tracked research-programme
+registries ``GET /api/research/{confirmatory-tests,data-usage}`` (read from ``docs/registries``).
 
-Backing stores (all under the app ``data_dir``, the same canonical layout the
-production provenance assembly reads):
+Backing stores (all under the workspace data dir, ``api.workspace.workspace_data_dir``: the app
+``data_dir`` under ``serve``, ``--workspace-data-dir`` under ``serve-trading``; the same canonical
+layout the production provenance assembly reads):
 
 * runs     -- ``ResearchRunStore`` over ``canonical/research_runs`` and
   ``research_runs`` (canonical, binding-verified runs only);
 * datasets -- the byte-level ``DatasetIdentity`` manifests those runs carry
   (dedup by identity fingerprint), plus the latest data-layer ``DatasetStateStore``
   record (``canonical/l1_dataset_state.jsonl``, persisted file name) when one exists;
-* evidence -- ``ResearchEvidenceStore`` over ``canonical/research_evidence``;
+* evidence -- ``ResearchEvidenceStore`` over ``canonical/research_evidence`` and
+  ``research_evidence``;
 * certification -- canonical ``CertificationDecision`` artifacts in
   ``canonical/certification_decisions`` (``DecisionStore``; integrity checked);
 * pre-registered / evidence-chain -- the Alpha Lifecycle Ledger (``alpha_lifecycle.db``, the ``sf alpha``
@@ -50,8 +53,13 @@ router = APIRouter(prefix="/api", tags=["frontend-bridge-research"])
 
 
 def _data_dir(request: Request) -> Path | None:
-    data_dir = getattr(request.app.state.sf, "data_dir", None)
-    return Path(data_dir) if data_dir is not None else None
+    """Where the research artifacts live: the workspace (``data/``), where the research jobs write.
+
+    Under ``serve`` that is the app data dir; ``serve-trading`` keeps its runtime stores in its own
+    ``--data-dir`` (the service runs ``data/soak_demo``), so reading ``sf.data_dir`` there showed empty
+    research pages while ``/research/screening`` (already on the workspace) had data.
+    """
+    return workspace_data_dir(request)
 
 
 def _canonical(data_dir: Path) -> Path:
@@ -70,7 +78,8 @@ def run_store(data_dir: Path) -> Any:
 def evidence_store(data_dir: Path) -> Any:
     from sigforge.application.research_evidence_store import ResearchEvidenceStore
 
-    return ResearchEvidenceStore.from_root(_canonical(data_dir) / "research_evidence")
+    # Same two roots as the run store: canonical/ and the conventional workspace root.
+    return ResearchEvidenceStore([_canonical(data_dir) / "research_evidence", data_dir / "research_evidence"])
 
 
 def decision_store(data_dir: Path) -> Any:
@@ -335,7 +344,7 @@ async def bridge_research_pre_registered(request: Request) -> dict[str, Any]:
     """Registered hypotheses restored from the Alpha Lifecycle Ledger."""
 
     def _load() -> dict[str, Any]:
-        view = hypothesis_registry_view(request.app.state.sf)
+        view = hypothesis_registry_view(request.app.state.sf, data_dir=_data_dir(request))
         if view is None:
             return {"hypotheses": [], "count": 0, "source": "alpha-lifecycle-ledger:absent"}
         items = [hypothesis_item(h, view.ledger.events(h.hypothesis_id)) for h in view.hypotheses()]
@@ -353,7 +362,8 @@ async def bridge_research_evidence_chain(request: Request, hypothesis_id: str) -
 
     def _load() -> dict[str, Any]:
         sf = request.app.state.sf
-        view = hypothesis_registry_view(sf)
+        data_dir = _data_dir(request)
+        view = hypothesis_registry_view(sf, data_dir=data_dir)
         if view is None:
             return {"hypothesis_id": hypothesis_id, "evidence_chain": None, "events": [], "count": 0,
                     "source": "alpha-lifecycle-ledger:absent"}
@@ -362,7 +372,6 @@ async def bridge_research_evidence_chain(request: Request, hypothesis_id: str) -
             return {"hypothesis_id": hypothesis_id, "evidence_chain": None, "events": [], "count": 0,
                     "source": view.source, "detail": "HYPOTHESIS_NOT_IN_LEDGER"}
         events = [event_item(e) for e in view.ledger.events(hypothesis_id)]
-        data_dir = Path(sf.data_dir) if getattr(sf, "data_dir", None) is not None else None
         evidence = (
             [evidence_item(e) for e in evidence_store(data_dir).records() if e.hypothesis_ref == hypothesis_id]
             if data_dir is not None else []
@@ -456,6 +465,159 @@ def _read_json(path: Path) -> Any | None:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
+
+
+# --- research dataset records (workspace data integrity records) ---------------------------------
+
+# Data integrity records the research data jobs write in the workspace: one per research dataset
+# directory, plus the Binance Data Vision archive status. Summarized as recorded, never interpreted.
+_DATASET_RECORD_GLOBS = (
+    "research/*/integrity.json",
+    "research/*/*_integrity.json",
+    "research/*/panels_status.json",
+    "binance_vision/status.json",
+)
+_RECORD_TIMES = ("started_utc", "finished_utc")
+
+
+def _scalar(value: Any) -> bool:
+    return value is None or isinstance(value, (bool, int, float, str))
+
+
+def _summarize(mapping: dict[str, Any], *, skip: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Scalars as-is; lists and dicts as ``<key>_count``; a dict of scalars flattened one level."""
+    out: dict[str, Any] = {}
+    for key, value in mapping.items():
+        if key in skip:
+            continue
+        if _scalar(value):
+            out[key] = value
+        elif isinstance(value, dict) and value and all(_scalar(v) for v in value.values()):
+            out.update({f"{key}.{inner}": v for inner, v in value.items()})
+        elif isinstance(value, (list, dict)):
+            out[f"{key}_count"] = len(value)
+    return out
+
+
+def dataset_record_item(path: Path, data_dir: Path) -> dict[str, Any]:
+    item: dict[str, Any] = {
+        "dataset": path.parent.name,
+        "record": path.relative_to(data_dir).as_posix(),
+        "databases": [
+            {"file": db.name, "bytes": db.stat().st_size} for db in sorted(path.parent.glob("*.db")) if db.is_file()
+        ],
+    }
+    document = _read_json(path)
+    if not isinstance(document, dict):
+        item["error"] = "unreadable"
+        return item
+    sections = document.get("steps") if isinstance(document.get("steps"), dict) else document.get("panels")
+    item.update({key: document.get(key) for key in _RECORD_TIMES})
+    item["steps"] = [
+        {"step": name, **_summarize(step)} for name, step in (sections or {}).items() if isinstance(step, dict)
+    ]
+    item["summary"] = _summarize(document, skip=(*_RECORD_TIMES, "steps", "panels"))
+    return item
+
+
+@router.get("/research/dataset-records")
+async def bridge_research_dataset_records(request: Request) -> dict[str, Any]:
+    """The research datasets' data integrity records in the workspace (symbols, files, gaps, missing
+    and errored items, fingerprints, coverage windows, database files), summarized as recorded."""
+    data_dir = _data_dir(request)
+    if data_dir is None or not data_dir.is_dir():
+        return {"records": [], "count": 0, "source": "workspace-dataset-records:no-data-dir"}
+
+    def _load() -> list[dict[str, Any]]:
+        paths = sorted({p for pattern in _DATASET_RECORD_GLOBS for p in data_dir.glob(pattern) if p.is_file()})
+        return [dataset_record_item(p, data_dir) for p in paths]
+
+    try:
+        records = await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001 - fail closed to an empty list with the reason
+        return {"records": [], "count": 0, "source": "workspace-dataset-records:error", "detail": str(exc)}
+    return {"records": records, "count": len(records), "source": "workspace-dataset-records"}
+
+
+# --- the current research programme: confirmatory tests and data usage (tracked registries) -------
+
+# Two-stage holdout results (CHG-2026-11-015), mirrored under docs/research by the evaluation runs.
+_HOLDOUT_RESULTS = "docs/research/*-holdout-result.json"
+_HOLDOUT_FIELDS = ("stage", "verdict", "n_periods", "period_hours", "net_mean_bps", "net_ci_low_bps",
+                   "net_ci_high_bps", "stressed_net_mean_bps", "sharpe_annualized", "p_value", "criteria")
+
+
+def holdout_results(root: Path = _REPO_ROOT) -> dict[str, dict[str, Any]]:
+    """Two-stage holdout results by unit id, as recorded (batch 1 keeps segments in the unit spec)."""
+    out: dict[str, dict[str, Any]] = {}
+    for path in sorted(root.glob(_HOLDOUT_RESULTS)):
+        document = _read_json(path)
+        if not isinstance(document, dict) or not isinstance(document.get("units"), dict):
+            continue
+        for unit_id, unit in document["units"].items():
+            if not isinstance(unit, dict):
+                continue
+            spec = unit.get("unit") if isinstance(unit.get("unit"), dict) else {}
+            item = {key: unit.get(key) for key in _HOLDOUT_FIELDS}
+            item.update({
+                "family_id": document.get("family_id"),
+                "evaluated_at": document.get("evaluated_at"),
+                "lock": document.get("lock"),
+                "segments": unit.get("segments") or spec.get("segments"),
+                "result_ref": path.relative_to(root).as_posix(),
+            })
+            out[unit_id] = item
+    return out
+
+
+@router.get("/research/confirmatory-tests")
+async def bridge_research_confirmatory_tests() -> dict[str, Any]:
+    """Every confirmatory test the project has run (``docs/registries/confirmatory_tests.json``, the DSR
+    number of trials of cert-v2), each with its two-stage holdout result when one exists. Verdicts are the
+    registry's own text; nothing here certifies anything."""
+
+    def _load() -> dict[str, Any]:
+        from sigforge.layer7_evolution.research import confirmatory_registry
+
+        registry = confirmatory_registry.load_confirmatory_tests()
+        holdouts = holdout_results()
+        tests = [
+            {
+                "unit_id": entry["unit_id"],
+                "evaluated": entry.get("evaluated"),
+                "cells": entry.get("cells"),
+                "verdict": entry.get("verdict"),
+                "evidence_ref": entry.get("evidence_ref"),
+                "count_basis": entry.get("count_basis"),
+                "holdout": holdouts.get(entry["unit_id"]),
+            }
+            for entry in registry["entries"]
+        ]
+        return {"tests": tests, "count": len(tests), "not_counted": registry["not_counted"],
+                "source": "docs/registries/confirmatory_tests.json"}
+
+    try:
+        return await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001 - fail closed to an empty list with the reason
+        return {"tests": [], "count": 0, "not_counted": [], "source": "confirmatory-registry:error", "detail": str(exc)}
+
+
+@router.get("/research/data-usage")
+async def bridge_research_data_usage() -> dict[str, Any]:
+    """Every recorded use of a data window by research (``docs/registries/data_usage.json``,
+    CHG-2026-11-015): the basis for calling a holdout window unused."""
+
+    def _load() -> dict[str, Any]:
+        from sigforge.layer7_evolution.research.data_usage import load_data_usage
+
+        fields = ("id", "family", "symbols", "start", "end", "used_by", "evidence_ref")
+        entries = [{key: entry.get(key) for key in fields} for entry in load_data_usage()]
+        return {"entries": entries, "count": len(entries), "source": "docs/registries/data_usage.json"}
+
+    try:
+        return await run_in_threadpool(_load)
+    except Exception as exc:  # noqa: BLE001 - fail closed to an empty list with the reason
+        return {"entries": [], "count": 0, "source": "data-usage-registry:error", "detail": str(exc)}
 
 
 def _screening(data_dir: Path | None) -> dict[str, Any]:

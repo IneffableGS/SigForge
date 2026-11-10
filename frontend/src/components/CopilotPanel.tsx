@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Sparkles, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
+import { Panel } from './ui/Panel';
+import { Tag, type TagTone } from './ui/Tag';
 import {
   confirm,
   getSession,
@@ -12,15 +14,25 @@ import {
   type CopilotSkill,
   type Turn,
 } from '../utils/copilotApi';
-import { confirmDisabled, finalAnswerText, toolStatusStyle } from '../utils/copilotView';
+import { confirmDisabled, finalAnswerText } from '../utils/copilotView';
+import copilotMessages from '../i18n/messages/copilot';
+import { translate, useI18n } from '../i18n';
 
-export const COPILOT_FOOTER = 'Copilot 只读研究数据并起草待审假设；不能审批、晋级或下单。';
+/** Canonical (zh-CN) footer; the panel renders the active-language text. */
+export const COPILOT_FOOTER = copilotMessages.zh.footer;
 
 function describeError(status: number, detail: string): string {
-  if (status === 503 && detail === 'LLM_NOT_CONFIGURED') return '未配置 LLM（LLM_NOT_CONFIGURED）';
-  if (status === 0) return `无法连接后端：${detail}`;
+  if (status === 503 && detail === 'LLM_NOT_CONFIGURED') return translate('copilot.llmNotConfigured');
+  if (status === 0) return translate('copilot.cannotConnect', { detail });
   return `${status} ${detail}`;
 }
+
+const TOOL_STATUS_TONE: Record<string, TagTone> = {
+  ok: 'up',
+  blocked: 'warn',
+  domain_error: 'warn',
+  infra_error: 'down',
+};
 
 function secondsLeft(expiresAt: string, nowMs: number): number {
   const t = Date.parse(expiresAt);
@@ -28,22 +40,26 @@ function secondsLeft(expiresAt: string, nowMs: number): number {
   return Math.max(0, Math.ceil((t - nowMs) / 1000));
 }
 
-const RawText: React.FC<{ content: string }> = ({ content }) => (
-  <details className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300">
-    <summary className="cursor-pointer text-cyan-400">assistant（原始文本，默认折叠）</summary>
-    <pre className="whitespace-pre-wrap font-sans mt-2">{content}</pre>
-  </details>
-);
+const RawText: React.FC<{ content: string }> = ({ content }) => {
+  const { t } = useI18n();
+  return (
+    <details className="text-xs text-ink-2">
+      <summary className="cursor-pointer text-tide">{t('copilot.rawText')}</summary>
+      <pre className="sf-well whitespace-pre-wrap font-sans mt-2 p-3 [overflow-wrap:anywhere]">{content}</pre>
+    </details>
+  );
+};
 
 const TurnView: React.FC<{ turn: Turn }> = ({ turn }) => {
+  const { t } = useI18n();
   if (turn.role === 'assistant') {
     // Only a final turn's parsed answer is shown; React renders it as plain text.
     const answer = turn.status === 'final' ? finalAnswerText(turn.content) : null;
     if (answer === null) return <RawText content={turn.content} />;
     return (
       <div className="space-y-1" data-testid="copilot-answer">
-        <div className="rounded border border-cyan-900 bg-slate-900/60 p-2 text-xs text-slate-100">
-          <span className="text-cyan-400 mr-2">copilot</span>
+        <div className="sf-well p-3 text-xs text-ink">
+          <span className="text-sim font-medium mr-2">copilot</span>
           <span className="whitespace-pre-wrap font-sans">{answer}</span>
         </div>
         <RawText content={turn.content} />
@@ -51,27 +67,28 @@ const TurnView: React.FC<{ turn: Turn }> = ({ turn }) => {
     );
   }
   if (turn.role === 'tool') {
-    const style = toolStatusStyle(turn.status);
+    const statusTone: TagTone = (turn.status && TOOL_STATUS_TONE[turn.status]) || 'neutral';
     return (
-      <div className="rounded border border-slate-800 bg-slate-950/60 p-2 text-xs text-slate-300 space-y-1">
-        <div className="flex items-center gap-2">
-          <span className="font-bold text-cyan-400">tool: {turn.tool ?? '?'}</span>
-          <span className={`px-1.5 py-0.5 rounded border text-[10px] ${style}`}>{turn.status ?? 'unknown'}</span>
+      <div className="py-3 text-xs text-ink-2 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold text-ink">{t('copilot.tool', { name: turn.tool ?? '?' })}</span>
+          <Tag tone={statusTone}>{turn.status ?? t('copilot.unknownStatus')}</Tag>
         </div>
-        <pre className="whitespace-pre-wrap font-mono text-[11px] text-slate-400">{turn.content}</pre>
+        <pre className="whitespace-pre-wrap font-code text-[13px] text-ink-3 [overflow-wrap:anywhere]">{turn.content}</pre>
       </div>
     );
   }
-  const label = turn.role === 'user' ? 'you' : 'note';
+  const label = turn.role === 'user' ? t('copilot.you') : t('copilot.note');
   return (
-    <div className="rounded border border-slate-800 bg-slate-900/60 p-2 text-xs text-slate-200">
-      <span className="text-slate-500 mr-2">{label}</span>
+    <div className="py-3 text-xs text-ink">
+      <span className="text-ink-4 mr-2">{label}</span>
       <span className="whitespace-pre-wrap">{turn.content}</span>
     </div>
   );
 };
 
 export const CopilotPanel: React.FC = () => {
+  const { t } = useI18n();
   const [skills, setSkills] = useState<CopilotSkill[]>([]);
   const [skill, setSkill] = useState<string>('');
   const [message, setMessage] = useState('');
@@ -144,117 +161,112 @@ export const CopilotPanel: React.FC = () => {
   };
 
   return (
-    <div className="bg-[#0f172a] border border-cyan-900/60 rounded-xl p-5 shadow-2xl space-y-4" data-testid="copilot-panel">
-      <div className="flex items-center gap-2 pb-3 border-b border-slate-800">
-        <Sparkles className="w-5 h-5 text-cyan-400" />
-        <h3 className="font-bold text-sm text-slate-100">Research Copilot</h3>
-        {session && (
-          <span className="ml-auto text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 text-slate-300 border border-slate-700">
-            {session.status}
-          </span>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-xs">
-        <div>
-          <label className="text-[11px] text-slate-400 block mb-1" htmlFor="copilot-skill">
-            Skill
-          </label>
-          <select
-            id="copilot-skill"
-            value={skill}
-            onChange={e => setSkill(e.target.value)}
-            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200"
+    <Panel
+      title={t('copilot.title')}
+      badge={session ? <Tag>{session.status}</Tag> : undefined}
+      className="space-y-4"
+    >
+      <div data-testid="copilot-panel" className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-[14rem_minmax(0,1fr)_auto] gap-4 md:items-end">
+          <div>
+            <label className="sf-label" htmlFor="copilot-skill">
+              {t('copilot.skill')}
+            </label>
+            <select
+              id="copilot-skill"
+              value={skill}
+              onChange={e => setSkill(e.target.value)}
+              className="sf-field w-full"
+            >
+              <option value="">{t('copilot.noSkill')}</option>
+              {skills.map(s => (
+                <option key={s.name} value={s.name} title={s.description}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="sf-label" htmlFor="copilot-message">
+              {t('copilot.message')}
+            </label>
+            <input
+              id="copilot-message"
+              type="text"
+              maxLength={4000}
+              value={message}
+              onChange={e => setMessage(e.target.value)}
+              onKeyDown={e => {
+                if (e.key === 'Enter') void handleStart();
+              }}
+              className="sf-field w-full"
+              placeholder={t('copilot.placeholder')}
+            />
+          </div>
+          <button
+            onClick={() => void handleStart()}
+            disabled={busy || !message.trim()}
+            className="sf-btn sf-btn-action"
           >
-            <option value="">（无 skill）</option>
-            {skills.map(s => (
-              <option key={s.name} value={s.name} title={s.description}>
-                {s.name}
-              </option>
+            {busy && <RotateCcw className="w-4 h-4 motion-safe:animate-spin" />}
+            <span>{busy ? t('copilot.busy') : t('copilot.start')}</span>
+          </button>
+        </div>
+
+        {error && (
+          <div role="alert" className="sf-notice font-code" data-tone="down">
+            {error}
+          </div>
+        )}
+
+        {session && (
+          <div className="divide-y divide-line border-t border-line">
+            {session.turns.map((turn, i) => (
+              <TurnView key={`${turn.at}-${i}`} turn={turn} />
             ))}
-          </select>
-        </div>
-        <div className="sm:col-span-2">
-          <label className="text-[11px] text-slate-400 block mb-1" htmlFor="copilot-message">
-            Message
-          </label>
-          <input
-            id="copilot-message"
-            type="text"
-            maxLength={4000}
-            value={message}
-            onChange={e => setMessage(e.target.value)}
-            onKeyDown={e => {
-              if (e.key === 'Enter') void handleStart();
-            }}
-            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200 placeholder:text-slate-600"
-            placeholder="例如：列出现有假设并建议下一步研究"
-          />
-        </div>
+            {session.failure && (
+              <div className="py-3 text-xs text-down">{t('copilot.failure', { reason: session.failure })}</div>
+            )}
+          </div>
+        )}
+
+        {pending && session?.status === 'awaiting_confirmation' && (
+          <div className="sf-notice space-y-3 text-xs" data-tone="warn" data-testid="copilot-confirm">
+            <div className="text-ink font-semibold">{t('copilot.pending', { tool: pending.tool })}</div>
+            <div className="text-ink whitespace-pre-wrap">{pending.description}</div>
+            <div className="text-ink-3">
+              {remaining > 0 ? t('copilot.remaining', { n: remaining }) : t('copilot.expired')}
+            </div>
+            <input
+              type="text"
+              maxLength={64}
+              value={operator}
+              onChange={e => setOperator(e.target.value)}
+              placeholder={t('copilot.operatorPlaceholder')}
+              aria-label={t('copilot.operatorLabel')}
+              className="sf-field w-full"
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => void handleConfirm(true)}
+                disabled={confirmLocked}
+                className="sf-btn sf-btn-action"
+              >
+                {t('copilot.approve')}
+              </button>
+              <button
+                onClick={() => void handleConfirm(false)}
+                disabled={confirmLocked}
+                className="sf-btn sf-btn-secondary"
+              >
+                {t('copilot.reject')}
+              </button>
+            </div>
+          </div>
+        )}
+
+        <p className="text-[13px] text-ink-3 border-t border-line pt-4">{t('copilot.footer')}</p>
       </div>
-
-      <button
-        onClick={() => void handleStart()}
-        disabled={busy || !message.trim()}
-        className="w-full py-2 bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 text-slate-950 font-bold rounded-lg text-xs font-mono flex items-center justify-center gap-2"
-      >
-        {busy ? <RotateCcw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-        <span>{busy ? '处理中…' : '开始新会话'}</span>
-      </button>
-
-      {error && (
-        <div role="alert" className="text-xs font-mono text-rose-300 bg-rose-950/40 border border-rose-900 rounded p-2">
-          {error}
-        </div>
-      )}
-
-      {session && (
-        <div className="space-y-2">
-          {session.turns.map((t, i) => (
-            <TurnView key={`${t.at}-${i}`} turn={t} />
-          ))}
-          {session.failure && (
-            <div className="text-xs font-mono text-rose-300">失败：{session.failure}</div>
-          )}
-        </div>
-      )}
-
-      {pending && session?.status === 'awaiting_confirmation' && (
-        <div className="rounded-lg border border-amber-800 bg-amber-950/30 p-3 space-y-2 text-xs font-mono" data-testid="copilot-confirm">
-          <div className="text-amber-300 font-bold">待确认：{pending.tool}</div>
-          <div className="text-slate-200 whitespace-pre-wrap font-sans">{pending.description}</div>
-          <div className="text-slate-400">
-            {remaining > 0 ? `剩余 ${remaining} 秒` : '已过期，请重新发起'}
-          </div>
-          <input
-            type="text"
-            maxLength={64}
-            value={operator}
-            onChange={e => setOperator(e.target.value)}
-            placeholder="操作员姓名（必填）"
-            aria-label="operator"
-            className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-slate-200"
-          />
-          <div className="flex gap-2">
-            <button
-              onClick={() => void handleConfirm(true)}
-              disabled={confirmLocked}
-              className="flex-1 py-1.5 rounded bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50 text-slate-950 font-bold"
-            >
-              Approve
-            </button>
-            <button
-              onClick={() => void handleConfirm(false)}
-              disabled={confirmLocked}
-              className="flex-1 py-1.5 rounded bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-slate-100 font-bold"
-            >
-              Reject
-            </button>
-          </div>
-        </div>
-      )}
-
-      <p className="text-[11px] text-slate-500 border-t border-slate-800 pt-3">{COPILOT_FOOTER}</p>
-    </div>
+    </Panel>
   );
 };

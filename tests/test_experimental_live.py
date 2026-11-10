@@ -592,7 +592,12 @@ def test_a_short_blip_never_alerts_and_never_sends_a_recovery(tmp_path, monkeypa
 # HG-EXEC-INFRA-1105 decision 4)
 
 
-def _daily_bars(data: Path, newest: date) -> None:
+def _daily_bars(data: Path, newest: date, *, lagging: dict[str, date] | None = None) -> None:
+    """SOLUSDT's bars up to ``newest``; ``lagging``: further members of the month whose newest bar is older (the
+    index refresh writes the bars one symbol at a time). The month's members are SOLUSDT and the lagging ones."""
+    from sigforge.layer0_universe.crypto_index import CONTRACT_RELPATH, IndexMonth, IndexRule, write_index_contract
+
+    lagging = dict(lagging or {})
     db = data / "research" / "crypto_index" / "daily_bars.db"
     db.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(db) as conn:
@@ -600,14 +605,25 @@ def _daily_bars(data: Path, newest: date) -> None:
                      "PRIMARY KEY (symbol, day))")
         conn.execute("INSERT INTO daily_bars VALUES ('SOLUSDT', ?, 100.0, 1.0)", (newest.isoformat(),))
         conn.execute("INSERT INTO daily_bars VALUES ('WAVESUSDT', '2024-06-17', 1.0, 1.0)")  # delisted long ago
+        conn.executemany("INSERT INTO daily_bars VALUES (?, ?, 1.0, 1.0)",
+                         [(s, d.isoformat()) for s, d in lagging.items()])
+    members = ("SOLUSDT", *lagging)
+    month = IndexMonth(month=NOW.strftime("%Y-%m"), members=members, core=members, watch=(),
+                       collection=tuple(sorted(members)), ranks={s: i + 1 for i, s in enumerate(members)})
+    write_index_contract(data / CONTRACT_RELPATH, [month], IndexRule(), generated_at="fixture", sources={})
+
+
+def _add_bar(data: Path, symbol: str, day: date) -> None:
+    with sqlite3.connect(data / "research" / "crypto_index" / "daily_bars.db") as conn:
+        conn.execute("INSERT OR REPLACE INTO daily_bars VALUES (?, ?, 1.0, 1.0)", (symbol, day.isoformat()))
 
 
 def _unattended(tmp_path, monkeypatch, *, venue, targets, newest, now=NOW, env="demo", monitor_age_min=5,
-                summaries=None):
+                summaries=None, lagging=None):
     cli = _cli()
     data = tmp_path / "data"
     if newest is not None:
-        _daily_bars(data, newest)
+        _daily_bars(data, newest, lagging=lagging)
     if monitor_age_min is not None:  # the stop-loss monitor's last status (a precondition of new risk)
         sd = data / "experimental_live" / env
         sd.mkdir(parents=True, exist_ok=True)
@@ -783,6 +799,62 @@ def test_unattended_rebalance_refuses_stale_or_missing_book_data(tmp_path, monke
     assert venue.posts == [] and alerts == [("demo", "rebalance_failed")]
     run = _runs(data)[-1]
     assert run["result"] == "FAILED" and "BOOK_DATA_STALE" in run["error"]
+
+
+def test_unattended_rebalance_refuses_a_store_still_being_written(tmp_path, monkeypatch):
+    """2026-11-09: the run started while the index refresh was writing the bars one symbol at a time; the store's
+    newest day was fresh, most members still lacked it, and the book came out empty (or, a minute later, would have
+    been ranked on a subset of the month's members)."""
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 11, 8), lagging={"ETHUSDT": date(2026, 11, 7)})
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 2
+    assert venue.posts == [] and alerts == [("demo", "rebalance_failed")]
+    error = _runs(data)[-1]["error"]
+    assert "BOOK_DATA_STALE" in error and "ETHUSDT" in error and "SOLUSDT" not in error
+
+
+def test_an_attended_plan_on_a_store_still_being_written_is_refused(tmp_path, monkeypatch, capsys):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 11, 8), lagging={"ETHUSDT": date(2026, 11, 7)})
+    assert cli.main(["plan", "--env", "demo", "--data-dir", str(data)]) == 2
+    assert "BOOK_DATA_STALE" in capsys.readouterr().err
+    assert not (data / "experimental_live" / "demo" / "plans").exists() and venue.posts == []
+
+
+def test_unattended_rebalance_waits_for_the_index_refresh_before_trading(tmp_path, monkeypatch):
+    """A machine waking from sleep runs every missed task at once: the rebalance waits (placing nothing) until the
+    month's members have yesterday's bar, then plans on the complete store."""
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0},
+                                    newest=date(2026, 11, 8), lagging={"ETHUSDT": date(2026, 11, 7)})
+    waits = []
+
+    def sleep(seconds):
+        assert venue.posts == []  # nothing is sent while waiting
+        waits.append(seconds)
+        _add_bar(data, "ETHUSDT", date(2026, 11, 8))  # the refresh reaches ETHUSDT
+
+    monkeypatch.setattr(cli.time, "sleep", sleep)
+    argv = ["unattended-rebalance", "--env", "demo", "--data-dir", str(data), "--wait-for-data-minutes", "30"]
+    assert cli.main(argv) == 0
+    assert len(waits) == 1 and _runs(data)[-1]["result"] == "OK" and alerts == []
+
+
+def test_the_wait_for_book_data_gives_up_at_its_limit(tmp_path):
+    cli = _cli()
+    data = tmp_path / "data"
+    _daily_bars(data, date(2026, 11, 8), lagging={"ETHUSDT": date(2026, 11, 7)})
+    clock = [0.0]
+
+    def sleep(seconds):
+        clock[0] += seconds
+
+    assert cli.wait_for_book_data(data, 2, now=lambda: NOW, sleep=sleep, monotonic=lambda: clock[0]) is False
+    assert clock[0] == pytest.approx(120.0)
+    _add_bar(data, "ETHUSDT", date(2026, 11, 8))
+    assert cli.wait_for_book_data(data, 2, now=lambda: NOW, sleep=sleep, monotonic=lambda: clock[0]) is True
 
 
 def test_unattended_rebalance_refuses_an_empty_book_instead_of_closing_it(tmp_path, monkeypatch):
