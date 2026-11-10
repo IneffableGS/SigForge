@@ -19,7 +19,7 @@ export default defineMessages(
     },
     governance: {
       simulation: '受控模拟与意图真相',
-      audit: '密码学审计链（SHA-256）',
+      audit: '审计记录',
       scorecard: 'Alpha 记分卡与经济账本',
       alerts: '告警记录',
     },
@@ -72,7 +72,7 @@ export default defineMessages(
     },
     governance: {
       simulation: 'Controlled Simulation & Intent Truth',
-      audit: 'Cryptographic Audit Trail (SHA-256)',
+      audit: 'Audit Log',
       scorecard: 'Alpha Scorecard & Economic Ledger',
       alerts: 'Alert Log',
     },

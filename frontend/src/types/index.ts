@@ -247,6 +247,38 @@ export interface OrderFill {
 }
 
 /** A hypothesis from the Alpha Lifecycle Ledger (GET /api/research/pre-registered); null = not recorded there. */
+/** One Alpha Lifecycle Ledger transition (append-only). */
+export interface HypothesisEvent {
+  from: string | null;
+  to: string;
+  reason: string | null;
+  evidence: string | null;
+  timestamp: string | null;
+}
+
+/** The latest `sf alpha validate` record (EvaluationLedger kind=alpha_validation), verbatim. */
+export interface HypothesisValidation {
+  timestamp: string | null;
+  verdictStatus: string | null;
+  judgment: string | null;
+  failedChecks: string[];
+  icMean: number | null;
+  icIr: number | null;
+  normalizedIcMean: number | null;
+  normalizedIcIr: number | null;
+  sampleN: number | null;
+  falsifiableIcRange: [number, number] | null;
+  icMethod: string | null;
+  factorId: string | null;
+  signalSpec: string | null;
+  horizon: string | null;
+  declaredRegime: string | null;
+  measuredRegime: string | null;
+  measurementSource: string | null;
+  windowReturnsSource: string | null;
+  icSeriesN: number;
+}
+
 export interface AlphaHypothesis {
   id: string;
   name: string;
@@ -257,24 +289,16 @@ export interface AlphaHypothesis {
   status: 'backlog' | 'validating' | 'passed' | 'shadow' | 'small_capital' | 'production' | 'killed';
   /** Ledger regime labels, e.g. "all" (the global baseline). */
   regimeTarget: string[];
-  // null = not measured yet (never a placeholder number).
-  scorecard: {
-    ic: number | null;
-    ic_ir: number | null;
-    netEdgeBps: number | null;
-    oosSamples: number | null;
-    sharpeRatio: number | null;
-    maxDrawdownPct: number | null;
-    calmarRatio: number | null;
-    stability: number | null;
-    decayHalfLifeHours: number | null;
-  };
-  gates: {
-    edgeGatePassed: boolean; // legacy per-period net-return gate; certification is now the layered cert-v2 standard
-    sampleGatePassed: boolean; // >= 50 samples
-    confidenceGatePassed: boolean;
-    regimeSlicedPassed: boolean;
-  };
+  /** The pre-registration elements (null where the ledger holds none). */
+  source: string | null;
+  direction: string | null;
+  falsifiableIcRange: [number, number] | null;
+  invalidation: string | null;
+  registeredAt: string | null;
+  events: HypothesisEvent[];
+  /** null = never validated (no metric is ever a placeholder number). */
+  validation: HypothesisValidation | null;
+  validationCount: number;
 }
 
 export interface NewsItem {

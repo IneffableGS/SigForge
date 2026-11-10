@@ -658,17 +658,6 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     });
   }, [environment, addAuditLog, flattenPaper]);
 
-  // Promotion is never executed in the browser: it requires the
-  // sf alpha-lifecycle gates plus human approval. This only records the refusal.
-  const promoteHypothesis = useCallback((hypoId: string) => {
-    addAuditLog({
-      level: 'WARN',
-      plane: 'Evolution',
-      message: translate('safety.promotionExternalOnly'),
-      metadata: { hypothesisId: hypoId },
-    });
-  }, [addAuditLog]);
-
   return {
     positions,
     paperStream,
@@ -683,6 +672,5 @@ export function useExecutionDesk(deps: ExecutionDeskDeps) {
     engageKillSwitch,
     resumeTrading,
     triggerEmergencyFlatten,
-    promoteHypothesis,
   };
 }

@@ -149,7 +149,6 @@ interface SigForgeContextType {
   engageKillSwitch: (reason: string) => Promise<{ ok: boolean; error?: string }>;
   resumeTrading: (reason: string) => Promise<{ ok: boolean; error?: string }>;
   triggerEmergencyFlatten: () => void;
-  promoteHypothesis: (hypothesisId: string) => void;
   addAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
 
   // Backend Authoritative Operations

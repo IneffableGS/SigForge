@@ -35,6 +35,7 @@ import execApi from './execApi';
 import execSections from './execSections';
 import runtime from './runtime';
 import overview from './overview';
+import pager from './pager';
 
 const namespaces = {
   common,
@@ -72,6 +73,7 @@ const namespaces = {
   execSections,
   runtime,
   overview,
+  pager,
 };
 
 type Namespaces = typeof namespaces;
