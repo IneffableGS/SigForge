@@ -153,18 +153,18 @@ def test_sends_one_report_a_day(tmp_path, monkeypatch):
     assert len(sent) == 1 and sent[0]["Subject"].startswith("[SigForge 日报] 11-05")
 
 
-def test_trading_section_shows_the_paper_book(tmp_path):
+def test_trading_section_no_longer_shows_the_retired_paper_book(tmp_path):
+    # CHG-2026-11-061: the quote-based paper book was retired with the stream collector; a leftover
+    # status file is neither shown nor turned into an action item.
     data = _data(tmp_path)
     _write(data / "research" / "paper_low_vol" / "status.json", {
         "at": NOW.isoformat(), "equity_usdt": 118.4, "pnl_usdt": -1.6, "last_rebalance": "2026-11-02",
-        "positions": [{"symbol": "ETHUSDT", "side": "long", "qty": 0.01, "notional_usdt": 38.0},
-                      {"symbol": "UNIUSDT", "side": "short", "qty": -2.0, "notional_usdt": 14.0}],
+        "positions": [{"symbol": "ETHUSDT", "side": "long", "qty": 0.01, "notional_usdt": 38.0}],
         "missing_quotes": ["TAOUSDT"], "authority": "PAPER_EVIDENCE_ONLY"})
     report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
     trading = next(s for s in report["sections"] if s["title"] == "交易")
-    text = " ".join(i["text"] for i in trading["items"])
-    assert "低波动模拟组合" in text and "118.40" in text and "-1.60" in text and "多头 1 个、空头 1 个" in text
-    assert any("TAOUSDT" in a for a in report["actions"])  # a position that could not be priced
+    assert not any("低波动模拟组合" in i["text"] for i in trading["items"])
+    assert not any("TAOUSDT" in a for a in report["actions"])
 
 
 def test_experimental_live_alerts_are_immediate_p0_and_need_evidence():

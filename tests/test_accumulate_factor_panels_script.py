@@ -24,9 +24,10 @@ def test_status_carries_panel_freshness(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr(script, "accumulate", lambda data_dir, timeframes: {
         "run_at": "2026-11-03T05:54:21+00:00", "timeframes": {tf: {"timeframe": tf, "ok": True} for tf in timeframes}})
     monkeypatch.setattr(script, "build_derivative_panel", lambda data_dir: {"rows": 0, "timestamps": 0})
-    monkeypatch.setattr(script, "build_flow_panel_incremental", lambda data_dir: {"rows": 0, "timestamps": 0})
 
     assert script.main(["--data-dir", str(tmp_path), "--timeframes", "4h"]) == 0
     status = json.loads((tmp_path / "panels_v2" / "status.json").read_text(encoding="utf-8"))
-    assert set(status["freshness"]) == {"4h", "1h", "1d", "4h_deriv", "1h_flow"}
+    # the 1h order-flow panel is retired with the stream collector (2026-11-10): neither built nor checked
+    assert set(status["freshness"]) == {"4h", "1h", "1d", "4h_deriv"} and "flow_1h" not in status
+    assert not hasattr(script, "build_flow_panel_incremental")
     assert status["freshness"]["4h"] == {"newest_ts": None, "age_h": None, "stale": True}

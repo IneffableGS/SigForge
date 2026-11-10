@@ -184,11 +184,3 @@ def test_shutdown_calls_on_timeout_when_a_task_ignores_cancellation():
             task.get_coro().close()
         loop.close()
     assert ok is False and called == [["stubborn"]]
-
-
-def test_stream_loop_does_not_use_wait_for():
-    from pathlib import Path
-
-    source = (Path(__file__).resolve().parents[1] / "scripts/ops/run_market_streams.py").read_text(encoding="utf-8")
-    assert "asyncio.wait_for(" not in source  # swallows cancellations on Python 3.11
-    assert "asyncio.timeout(" in source

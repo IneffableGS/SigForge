@@ -50,6 +50,12 @@ LOCAL_STALE_S = {"market_streams": 300, "derivatives_accumulation": 14 * 3600,
                  "binance_vision": 26 * 3600, "binance_announcements": 2 * 3600, "deribit_dvol": 26 * 3600,
                  "research_sources": 8 * 3600, "factor_panels_v2": 13 * 3600,
                  "single_evaluations": 26 * 3600, "crypto_index": 26 * 3600}
+# Local collectors the owner retired: reported only while their status file still exists (it is
+# archived with their data), so a retired collector is never an action item for being absent.
+RETIRED_LOCAL = {
+    # CHG-2026-11-061: per-second quotes / trades and liquidations, docs/governance/2026-11-10-market-streams-retirement.md
+    "market_streams": "2026-11-10",
+}
 
 STATUS_OK = "OK"
 STATUS_DEGRADED = "DEGRADED"
@@ -614,6 +620,8 @@ def local_collectors(data_dir: str | Path, *, now: datetime) -> list[dict[str, A
     )
     rows = []
     for source_id, name, path, field in checks:
+        if source_id in RETIRED_LOCAL and not path.exists():
+            continue
         row = {"source_id": source_id, "name": name, "category": "local", "path": path.name,
                "updated_at": None, "age_s": None, "detail": None}
         try:

@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts/ops/register_account_event_stream_task.ps1 -Environment mainnet
 #
 # Read-only: no order, position or balance call; the only non-GET calls are the listen-key session.
-# Supervision as SigForge-Market-Streams: at logon and every 5 minutes; the process holds a
+# Supervision (the pattern of the retired SigForge-Market-Streams): at logon and every 5 minutes; the process holds a
 # single-instance lock, so a start while it is alive exits at once, and after the laptop slept the
 # next trigger restarts it and the first session backfills the gap from REST.
 param([ValidateSet("demo", "mainnet")][string]$Environment = "demo")

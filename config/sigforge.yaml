@@ -55,7 +55,9 @@ data_providers:
   liquidation_feed:
     enabled: true
     coinalyze_enabled: true
-    binance_ws_enabled: true
+    # 2026-11-10（CHG-2026-11-061）：常驻行情流采集已停用、强平库已归档，analyze 不再读币安强平库，
+    # 直接用 Coinalyze（打开不存在的库会新建一个空库）。
+    binance_ws_enabled: false
     xoomar_enabled: true
     # 2026-10-26（HG-FIX-1026E，D1）：analyze 改读常驻采集库（SigForge-Market-Streams 写入），
     # 并关闭进程内监听，避免两路写同一库重复计数；24h 覆盖率不足 95% 时回退 Coinalyze

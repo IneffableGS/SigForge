@@ -134,6 +134,11 @@ def cmd_markouts(args, data: Path) -> int:
     from sigforge.layer1_data.stream_accumulation import MarketStreamStore
 
     stream_db = data / "market_streams" / "stream_1s.db"
+    if not stream_db.exists():
+        # The per-second quote collector was retired on 2026-11-10 (CHG-2026-11-061): without its store there is
+        # no arrival quote, so no markout is measured (and opening the store would create an empty one).
+        print(f"MARKOUT_QUOTES_UNAVAILABLE: no per-second quote store at {stream_db}")
+        return 3
     quotes = stream_store_quotes(MarketStreamStore(stream_db))
     since_ms = _ms(_since(args))
     fills = [f for f in journal_for(data, args.env).fills() if f.trade_ms >= since_ms]
