@@ -176,5 +176,51 @@ def test_the_strategies_view_shows_each_strategy_its_exits_its_events_and_the_ro
     assert body["s4"]["events"][0]["symbol"] == "NEWUSDT" and body["s4"]["last_run"]["result"] == "OK"
     assert body["routes"]["runs"] == 2 and body["routes"]["failed_runs"] == 1
     assert body["routes"]["direct_fail"] == 5 and body["routes"]["fallback_fail"] == 4
+    assert body["ladder_generated_at"] is None  # the seeded ladder report carries no time: missing, never invented
     empty = client.get("/api/experimental/demo/strategies").json()  # nothing written: missing, never invented
     assert empty["exits"] is None and empty["s4"]["events"] == [] and empty["routes"]["runs"] == 0
+    assert empty["ladder_generated_at"] is None
+
+
+def test_each_strategy_carries_its_kind_evidence_expectation_and_risk_parameters_from_the_scope(tmp_path):
+    # The strategy page links research to the running book: what each strategy is, where its evidence is, the
+    # expectation the ladder measures it against and its own risk parameters, all copied from the signed scope.
+    client, data_dir = _client(tmp_path)
+    _write(data_dir / "experimental_live" / "mainnet" / "ladder_report.json",
+           {"generated_at": "2026-11-09T02:11:29+00:00", "strategies": []})
+    body = client.get("/api/experimental/mainnet/strategies").json()
+    assert body["ladder_generated_at"] == "2026-11-09T02:11:29+00:00"
+    by_id = {s["id"]: s for s in body["strategies"]}
+    s1, s2, s4 = by_id["S1"], by_id["S2"], by_id["S4"]
+    assert (s1["kind"], s2["kind"], s4["kind"]) == ("weekly_book", "weekly_book", "event")
+    assert s1["evidence"] is None  # the scope gives S1 no evidence path: missing, never invented
+    assert s2["evidence"].startswith("config/research/incubation/")
+    assert s1["expectation"]["weekly_return"] == 0.00155 and "in sample" in s1["expectation"]["source"]
+    assert s1["exits"]["legs"] == "short" and s1["exits"]["stop_sigma"] == 2.0
+    assert s1["exits"]["exchange_environments"] == ["mainnet"]
+    assert s2["exits"] is None and s2["target_annual_vol"] == 0.25 and s2["max_gross_usdt"] == 240.0
+    assert s2["requires_demo_promotable"] == ["mainnet"]
+    assert s4["event"]["hold_days"] == 21 and s4["event"]["max_concurrent"] == 6
+    assert s4["expectation"]["event_return"] == 0.0307 and s4["expectation"]["weekly_return"] is None
+    assert "funded" not in s4["event"]  # the owner's funding record stays in the scope file
+    assert s1["gross_cap_usdt"] == 110.0 and s1["environments"] == ["demo", "mainnet"]
+
+
+def test_the_overview_carries_the_unattended_envelope_and_the_stop_markers(tmp_path):
+    client, data_dir = _client(tmp_path)
+    _seed(data_dir)
+    sd = data_dir / "experimental_live" / "demo"
+    (sd / "STOP_UNATTENDED").write_text("2 unattended failures in a row", encoding="utf-8")
+    _write(sd / "monitor_health.json", {"consecutive_failures": 1, "last_ok_at": "2026-11-10T12:28:53+00:00",
+                                        "last_error": "VENUE_UNREACHABLE"})
+    body = client.get("/api/experimental/overview").json()
+    scope = body["scope"]
+    assert scope["mainnet_unattended"] is True and scope["max_run_orders"] == 40
+    assert scope["max_run_notional_usdt"] == 240.0 and scope["max_price_deviation"] == 0.15
+    assert scope["consecutive_failure_limit"] == 2 and scope["monitor_max_age_minutes"] == 30
+    assert scope["warning_loss_usdt"] == 20.0 and scope["plan_ttl_minutes"] == 120
+    accounts = {a["env"]: a for a in body["accounts"]}
+    demo, mainnet = accounts["demo"], accounts["mainnet"]
+    assert demo["stop_unattended_file"] is True and demo["stop_s4_file"] is False
+    assert demo["monitor_health"]["consecutive_failures"] == 1
+    assert mainnet["stop_unattended_file"] is False and mainnet["monitor_health"] is None
