@@ -9,6 +9,7 @@ import { councilSymbolOptions } from '../../utils/councilSymbols';
 import { checkLeverageAtMargin, LEVERAGE_PRESETS } from '../../utils/leverageTiers';
 import { formatUsdt, isNum } from '../../utils/math';
 import { opensBlocked } from '../../utils/safety';
+import { paperFillBlocked } from '../../utils/approval';
 import { quoteProblem } from '../../utils/tickerFeed';
 import { useI18n } from '../../i18n';
 
@@ -39,7 +40,11 @@ export const IntentComposer: React.FC<{ limits: RiskLimits | null; onDrafted?: (
     generateTradeIntent,
     lastDraftBlock,
     pendingIntent,
+    environment,
+    paperStream,
   } = useSigForge();
+  // A demo / paper draft fills on the paper account, which has no quote source since 2026-11-10.
+  const paperBlocked = paperFillBlocked(environment, paperStream.quotesAvailable);
   const { t, formatTime } = useI18n();
   const pickerId = useId();
 
@@ -89,7 +94,11 @@ export const IntentComposer: React.FC<{ limits: RiskLimits | null; onDrafted?: (
       ? sizeDraft({ direction, equity, marginPct: allocationPct, leverage: selectedLeverage, markPrice: mark, stepSize: typeof stepSize === 'string' ? stepSize : undefined })
       : null;
   const notional = preview ? preview.notionalUsdt : margin !== null ? margin * selectedLeverage : null;
-  const tier = synced && margin !== null ? checkLeverageAtMargin(brackets!.tiers!, selectedLeverage, margin) : null;
+  // What the rounded-down quantity actually uses; the allocation above is only the budget.
+  const usedMargin = preview ? preview.marginUsdt : margin;
+  // The tier check takes margin x leverage: give it the unrounded margin of the actual notional.
+  const tierMargin = preview ? preview.notionalUsdt / preview.leverage : margin;
+  const tier = synced && tierMargin !== null ? checkLeverageAtMargin(brackets!.tiers!, selectedLeverage, tierMargin) : null;
 
   const blockedReason = !symbol
     ? t('execSections.composer.pickFirst')
@@ -384,7 +393,7 @@ export const IntentComposer: React.FC<{ limits: RiskLimits | null; onDrafted?: (
           <dl className="grid grid-cols-3 divide-x divide-line m-0">
             <div className="min-w-0 pr-2">
               <dt className="text-[13px] text-ink-4">{t('execBook.sizing.margin')}</dt>
-              <dd className="m-0 font-semibold text-ink text-sm tabular-nums break-words">{formatUsdt(margin)}</dd>
+              <dd className="m-0 font-semibold text-ink text-sm tabular-nums break-words">{formatUsdt(usedMargin)}</dd>
             </div>
             <div className="min-w-0 px-2">
               <dt className="text-[13px] text-ink-4">{t('execBook.sizing.notional')}</dt>
@@ -418,7 +427,7 @@ export const IntentComposer: React.FC<{ limits: RiskLimits | null; onDrafted?: (
             <dt>{t('execBook.summary.notional')}</dt>
             <dd className="font-semibold">{formatUsdt(notional)} USDT</dd>
             <dt>{t('execBook.summary.margin')}</dt>
-            <dd>{formatUsdt(margin)} USDT</dd>
+            <dd>{formatUsdt(usedMargin)} USDT</dd>
             <dt>{t('execSections.composer.leverage')}</dt>
             <dd>{symbol ? `${selectedLeverage}x` : '--'}</dd>
             <dt>{t('execBook.summary.sltp')}</dt>
@@ -442,6 +451,10 @@ export const IntentComposer: React.FC<{ limits: RiskLimits | null; onDrafted?: (
                   : t('execSections.composer.tierViolated', { notional: fmtNum(tier.notional), max: tier.tier.initialLeverage })}
               </span>
             </p>
+          )}
+
+          {paperBlocked && symbol && (
+            <p className="sf-notice !text-[13px]" data-tone="warn" role="status">{t('execSections.composer.paperBlocked')}</p>
           )}
 
           {refused && lastDraftBlock && (

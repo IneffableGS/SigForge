@@ -26,6 +26,13 @@ export type TimeFrame =
   | '6M'
   | '12M';
 
+/** Where the sizing capital came from: the last authenticated wallet balance read, or the operator. */
+export interface EquityOrigin {
+  kind: 'account' | 'manual';
+  /** epoch ms of the read or the entry */
+  at: number;
+}
+
 export interface BinanceAccountInfo {
   connected: boolean;
   authenticated: boolean;
@@ -56,8 +63,10 @@ export interface BinanceAccountInfo {
   allDetectedIps?: string[];
   apiKeyMasked?: string;
   hasApiKey?: boolean;
-  positionMode?: 'HEDGE' | 'ONE_WAY';
-  dualSidePosition?: boolean;
+  /** null when the backend could not read it (positionModeError says why); never assumed. */
+  positionMode?: 'HEDGE' | 'ONE_WAY' | null;
+  positionModeError?: string | null;
+  dualSidePosition?: boolean | null;
   authError?: {
     code: number;
     message: string;

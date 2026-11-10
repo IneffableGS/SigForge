@@ -21,6 +21,7 @@ import {
   EconomicSample,
   ResearchIntent,
   BinanceAccountInfo,
+  EquityOrigin,
   UniverseScanReport,
 } from '../types';
 import { DEFAULT_DRAFT_LEVERAGE } from '../utils/leverageBrackets';
@@ -115,6 +116,8 @@ interface SigForgeContextType {
   clearSimulatedPositions: () => void;
   /** Operator-set equity; null until set or reported by the authenticated account (never a preset). */
   userAccountEquity: number | null;
+  /** Where userAccountEquity came from (last authenticated read or the operator); null while unknown. */
+  userAccountEquityOrigin: EquityOrigin | null;
   setUserAccountEquity: (equity: number) => void;
   selectedLeverage: number;
   setSelectedLeverage: (lev: number) => void;

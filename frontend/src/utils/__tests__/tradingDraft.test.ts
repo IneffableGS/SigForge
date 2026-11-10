@@ -55,6 +55,18 @@ describe('sizeDraft', () => {
     expect(d.venueFiltersApplied).toBe(true);
   });
 
+  it('a manual draft reports the margin its rounded-down quantity actually uses, not the budget', () => {
+    // 127.97 x 5% = 6.40 budget at 1x; ETH step 0.001 at 2067.56 -> 0.003 ETH = 6.20 notional
+    const d = sizeDraft({ direction: 'BUY', equity: 127.97, marginPct: 0.05, leverage: 1, markPrice: 2067.56, stepSize: '0.001' });
+    expect(d.coinQuantity).toBe(0.003);
+    expect(d.notionalUsdt).toBe(6.2);
+    expect(d.marginUsdt).toBe(6.2);
+    expect(d.marginPct).toBeCloseTo(6.2 / 127.97, 10);
+    const lev3 = sizeDraft({ direction: 'SELL', equity: 127.97, marginPct: 0.05, leverage: 3, markPrice: 2067.56, stepSize: '0.001' });
+    expect(lev3.notionalUsdt).toBe(18.61); // 0.009 ETH x 2067.56
+    expect(lev3.marginUsdt).toBe(6.2);
+  });
+
   it('without exchange filters the quantity is not snapped to an invented step', () => {
     const d = sizeDraft({ direction: 'BUY', equity: 1000, marginPct: 0.1, leverage: 1, markPrice: 3 });
     expect(d.venueFiltersApplied).toBe(false);

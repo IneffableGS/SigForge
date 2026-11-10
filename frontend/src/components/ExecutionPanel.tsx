@@ -4,6 +4,7 @@ import { formatUsdt, isNum } from '../utils/math';
 import { useRiskLimits } from '../hooks/useRiskLimits';
 import { Check, X, AlertOctagon, Clock, RefreshCw, Trash2, Copy, Settings } from 'lucide-react';
 import { apiFetch } from '../utils/api';
+import { DEFAULT_APPROVAL_TIMEOUT_S, accountStatusKey, approvalRemainingSec, paperFillBlocked, positionModeLabelKey } from '../utils/approval';
 import { useI18n } from '../i18n';
 import { SimBadge } from './ui/SimBadge';
 import { Panel, ScreenHead } from './ui/Panel';
@@ -24,15 +25,33 @@ export const ExecutionPanel: React.FC = () => {
     syncBinanceAccount,
     clearSimulatedPositions,
     userAccountEquity,
+    userAccountEquityOrigin,
     setUserAccountEquity,
+    paperStream,
   } = useSigForge();
   const riskLimits = useRiskLimits();
   const limits = riskLimits.limits;
   const { t, formatTime } = useI18n();
   const mainnetExternalOnly = t('safety.mainnetExternalOnly');
+  const mainnet = environment === 'mainnet';
+  // Demo / paper approvals fill on the paper account, which has no quote source since 2026-11-10.
+  const paperBlocked = paperFillBlocked(environment, paperStream.quotesAvailable);
+  const approvalTimeoutSec = limits?.approvalTimeoutSec ?? null;
+  // The sizing capital shown when the account does not authenticate: set by the operator, or the last
+  // wallet balance read before it stopped (stale, real), never presented as the other.
+  const manualCapital = userAccountEquity !== null && userAccountEquityOrigin?.kind === 'manual';
+  const staleCapital = userAccountEquity !== null && userAccountEquityOrigin?.kind === 'account';
+  // The IP whitelist steps apply only when Binance refused the key (-2015) or named the rejected IP; a network
+  // failure (URLError, timeout) is not fixed by whitelisting anything.
+  // Mainnet positions come from the read-only account: unknown (not zero) while it does not authenticate.
+  const positionsKnown = !mainnet || !!binanceAccount?.authenticated;
+  const ipRejected =
+    binanceAccount?.authError?.code === -2015 || !!(binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp);
 
   const [isApproving, setIsApproving] = useState<boolean>(false);
-  const [countdownSeconds, setCountdownSeconds] = useState<number>(600);
+  // Each draft runs its own clock from its creation time; the timeout comes from the backend risk config.
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const countdownSeconds = pendingIntent ? approvalRemainingSec(pendingIntent.createdAt, approvalTimeoutSec, nowMs) : null;
   const [isSyncingBinance, setIsSyncingBinance] = useState<boolean>(false);
   const [isEditingEquity, setIsEditingEquity] = useState<boolean>(false);
   const [equityInput, setEquityInput] = useState<string>(userAccountEquity !== null ? userAccountEquity.toString() : '');
@@ -48,10 +67,18 @@ export const ExecutionPanel: React.FC = () => {
   }, [syncToast]);
   const [testResult, setTestResult] = useState<any>(null);
   const [isTestingConn, setIsTestingConn] = useState<boolean>(false);
-  const [inputApiKey, setInputApiKey] = useState<string>('');
-  const [inputApiSecret, setInputApiSecret] = useState<string>('');
-  const [isSavingKey, setIsSavingKey] = useState<boolean>(false);
   const [copiedIp, setCopiedIp] = useState<boolean>(false);
+  // Clipboard writes can be refused (permissions, insecure context): only a written IP reads "copied".
+  const copyIp = (ip: string | null | undefined) => {
+    if (!ip || !navigator.clipboard) return;
+    navigator.clipboard
+      .writeText(ip)
+      .then(() => {
+        setCopiedIp(true);
+        window.setTimeout(() => setCopiedIp(false), 2000);
+      })
+      .catch(() => setCopiedIp(false));
+  };
 
   const hitlRef = useRef<HTMLDivElement>(null);
 
@@ -68,26 +95,20 @@ export const ExecutionPanel: React.FC = () => {
     }
   }, [pendingIntent]);
 
-  // Countdown timer for pending intent approval timeout
+  // Tick the approval clock while a draft is pending.
+  const pendingId = pendingIntent?.intentId ?? null;
   useEffect(() => {
-    if (!pendingIntent) {
-      setCountdownSeconds(600);
-      return;
-    }
+    if (!pendingId) return;
+    setNowMs(Date.now());
+    const interval = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(interval);
+  }, [pendingId]);
 
-    const interval = setInterval(() => {
-      setCountdownSeconds(prev => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          rejectIntent(pendingIntent.intentId, t('execAccount.timeoutReason'));
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [pendingIntent, rejectIntent]);
+  // Reject the draft once its clock runs out (outside any state updater; an executing draft is left alone).
+  useEffect(() => {
+    if (!pendingIntent || countdownSeconds === null || countdownSeconds > 0 || pendingIntent.status === 'EXECUTING') return;
+    rejectIntent(pendingIntent.intentId, t('execAccount.timeoutReason', { n: approvalTimeoutSec ?? DEFAULT_APPROVAL_TIMEOUT_S }));
+  }, [countdownSeconds, pendingIntent, approvalTimeoutSec, rejectIntent, t]);
 
   const handleManualSync = async () => {
     setIsSyncingBinance(true);
@@ -95,7 +116,13 @@ export const ExecutionPanel: React.FC = () => {
     try {
       await syncBinanceAccount();
       const testRes = await apiFetch('/api/binance/test-connection');
-      if (testRes.ok) {
+      if (!testRes.ok) {
+        const body = await testRes.json().catch(() => null);
+        setSyncToast({
+          type: 'error',
+          message: t('execAccount.toast.httpError', { status: testRes.status, detail: typeof body?.detail === 'string' ? body.detail : '--' }),
+        });
+      } else {
         const data = await testRes.json();
         setTestResult(data);
         if (data.futuresStatus?.ok) {
@@ -179,7 +206,10 @@ export const ExecutionPanel: React.FC = () => {
               cap: limits.maxNotionalHardCapUsdt === null ? '--' : formatUsdt(limits.maxNotionalHardCapUsdt, 0),
             }),
           },
-          { ok: positions.length < limits.maxOpenPositions, text: t('execDesk.hitl.positionsVsLimit', { n: positions.length, max: limits.maxOpenPositions }) },
+          // An unreadable mainnet account has no position count: no row rather than a made-up 0.
+          ...(positionsKnown
+            ? [{ ok: positions.length < limits.maxOpenPositions, text: t('execDesk.hitl.positionsVsLimit', { n: positions.length, max: limits.maxOpenPositions }) }]
+            : []),
         ]
       : [];
 
@@ -191,19 +221,23 @@ export const ExecutionPanel: React.FC = () => {
         lede={t(environment === 'mainnet' ? 'execAccount.subtitleMainnet' : environment === 'demo' ? 'execAccount.subtitleDemo' : 'execAccount.subtitlePaper')}
         badge={
           <>
-            <Tag tone={binanceAccount?.authenticated ? 'up' : binanceAccount?.connected ? 'warn' : 'neutral'}>
-              {binanceAccount?.authenticated
-                ? t('execAccount.authenticated')
-                : binanceAccount?.connected
-                ? t('execAccount.authRequired')
-                : t('execAccount.unconfigured')}
+            <Tag
+              tone={binanceAccount?.authenticated ? 'up' : binanceAccount?.hasApiKey ? 'warn' : 'neutral'}
+              title={binanceAccount && !binanceAccount.authenticated ? binanceAccount.authError?.message || binanceAccount.reason || undefined : undefined}
+            >
+              {t(accountStatusKey(binanceAccount))}
             </Tag>
             <Tag tone={environment === 'mainnet' ? 'down' : 'neutral'}>
               {t('execAccount.env')}
               <strong className="font-semibold">{environment}</strong>
             </Tag>
             {binanceAccount?.authenticated && (
-              <Tag>{binanceAccount.positionMode === 'HEDGE' ? t('execAccount.hedge') : t('execAccount.oneWay')}</Tag>
+              <Tag
+                tone={binanceAccount.positionMode ? 'neutral' : 'warn'}
+                title={binanceAccount.positionMode ? undefined : t('execAccount.modeUnknownTitle', { error: binanceAccount.positionModeError ?? '--' })}
+              >
+                {t(positionModeLabelKey(binanceAccount.positionMode))}
+              </Tag>
             )}
           </>
         }
@@ -271,11 +305,11 @@ export const ExecutionPanel: React.FC = () => {
         <Readout label={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : environment === 'demo' ? 'execAccount.titleDemo' : 'execAccount.titlePaper')}>
           <ReadoutItem
             lead
-            tone={binanceAccount?.authenticated ? undefined : 'sim'}
+            tone={binanceAccount?.authenticated ? undefined : manualCapital ? 'sim' : staleCapital ? 'warn' : 'muted'}
             label={
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span>{t('execAccount.stat.equity')}</span>
-                {!binanceAccount?.authenticated && <SimBadge />}
+                {!binanceAccount?.authenticated && manualCapital && <SimBadge />}
                 {!binanceAccount?.authenticated && (
                   <button
                     type="button"
@@ -318,8 +352,12 @@ export const ExecutionPanel: React.FC = () => {
               binanceAccount?.authenticated ? (
                 environment === 'mainnet' ? t('execAccount.stat.liveFromBinance') : t('execAccount.stat.sizingBase')
               ) : (
-                <span className="text-sim">
-                  {userAccountEquity === null ? t('execAccount.stat.capitalUnset') : t('execAccount.stat.simulatedCapital')}
+                <span className={manualCapital ? 'text-sim' : staleCapital ? 'text-warn' : undefined}>
+                  {userAccountEquity === null
+                    ? t('execAccount.stat.capitalUnset')
+                    : manualCapital
+                    ? t('execAccount.stat.simulatedCapital')
+                    : t('execAccount.stat.staleAccount', { time: userAccountEquityOrigin ? formatTime(userAccountEquityOrigin.at) : '--' })}
                 </span>
               )
             }
@@ -327,17 +365,23 @@ export const ExecutionPanel: React.FC = () => {
           <ReadoutItem
             label={t('execAccount.stat.available')}
             value={binanceAccount?.authenticated ? formatUsdt(binanceAccount.availableBalance) : '--'}
-            note={binanceAccount?.authenticated ? t('execAccount.stat.ready') : t('execAccount.stat.notAuthed')}
+            note={!binanceAccount?.authenticated ? t('execAccount.stat.notAuthed') : mainnet ? t('execAccount.stat.ready') : t('execAccount.stat.mainnetRef')}
           />
           <ReadoutItem
             label={t('execAccount.stat.positions')}
-            value={t('execAccount.stat.open', { n: binanceAccount?.authenticated ? binanceAccount.positions.length : 0 })}
-            note={binanceAccount?.authenticated ? t('execAccount.stat.netCount') : t('execAccount.stat.notAuthed')}
+            value={binanceAccount?.authenticated ? t('execAccount.stat.open', { n: binanceAccount.positions.length }) : '--'}
+            note={!binanceAccount?.authenticated ? t('execAccount.stat.notAuthed') : mainnet ? t('execAccount.stat.netCount') : t('execAccount.stat.mainnetRef')}
           />
           <ReadoutItem
             label={t('execAccount.stat.permission')}
             tone={binanceAccount?.authenticated ? 'up' : 'warn'}
-            value={binanceAccount?.authenticated ? t('execAccount.stat.readOnly') : t('execAccount.stat.setupRequired')}
+            value={
+              binanceAccount?.authenticated
+                ? t('execAccount.stat.readOnly')
+                : binanceAccount?.hasApiKey
+                ? t('execAccount.stat.readFailed')
+                : t('execAccount.stat.setupRequired')
+            }
             note={t('execAccount.stat.frontendReadOnly')}
           />
         </Readout>
@@ -364,6 +408,7 @@ export const ExecutionPanel: React.FC = () => {
             </div>
 
             <div className="w-full border-t border-warn-border pt-3 space-y-3 text-ink-2">
+              {ipRejected && (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-warn font-semibold">{t('execAccount.diag.ipLabel')}</span>
                 <div className="flex flex-wrap items-center gap-2">
@@ -371,13 +416,7 @@ export const ExecutionPanel: React.FC = () => {
                     {binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp || binanceAccount?.outboundIp || '--'}
                   </span>
                   <button
-                    onClick={() => {
-                      const ipToCopy = binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp || binanceAccount?.outboundIp;
-                      if (!ipToCopy) return;
-                      navigator.clipboard.writeText(ipToCopy);
-                      setCopiedIp(true);
-                      setTimeout(() => setCopiedIp(false), 2000);
-                    }}
+                    onClick={() => copyIp(binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp || binanceAccount?.outboundIp)}
                     className="sf-btn sf-btn-secondary sf-btn-sm"
                   >
                     {copiedIp ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -385,6 +424,7 @@ export const ExecutionPanel: React.FC = () => {
                   </button>
                 </div>
               </div>
+              )}
 
               <p className="text-[13px] leading-relaxed">
                 <strong className="text-ink">{t('execAccount.diag.tipTitle')}</strong>
@@ -392,6 +432,7 @@ export const ExecutionPanel: React.FC = () => {
                   t('execAccount.diag.tip')}
               </p>
 
+              {ipRejected && (
               <ul className="text-[13px] text-ink-2 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-warn-border pt-3">
                 <li className="flex items-center gap-1">
                   <Check className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" /> {t('execAccount.diag.step1', { ip: binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || '--' })}
@@ -403,6 +444,7 @@ export const ExecutionPanel: React.FC = () => {
                   <Check className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" /> {t('execAccount.diag.step3')}
                 </li>
               </ul>
+              )}
             </div>
           </div>
         )}
@@ -444,7 +486,11 @@ export const ExecutionPanel: React.FC = () => {
             <div className="min-w-0">
               <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.active')}</dt>
               <dd className="m-0 font-semibold text-ink tabular-nums">
-                {limits ? t('execDesk.sizing.activeValue', { n: positions.length, max: limits.maxOpenPositions }) : positions.length}
+                {!positionsKnown
+                  ? '--'
+                  : limits
+                  ? t('execDesk.sizing.activeValue', { n: positions.length, max: limits.maxOpenPositions })
+                  : positions.length}
               </dd>
             </div>
           </dl>
@@ -470,8 +516,9 @@ export const ExecutionPanel: React.FC = () => {
                 <Clock className="w-4 h-4 text-warn" aria-hidden="true" />
                 <span className="text-ink-3">{t('execDesk.hitl.timeout')}</span>
                 <span className="text-warn font-semibold">
-                  {Math.floor(countdownSeconds / 60)}:
-                  {(countdownSeconds % 60).toString().padStart(2, '0')}
+                  {countdownSeconds === null
+                    ? '--'
+                    : `${Math.floor(countdownSeconds / 60)}:${(countdownSeconds % 60).toString().padStart(2, '0')}`}
                 </span>
               </div>
             }
@@ -555,6 +602,14 @@ export const ExecutionPanel: React.FC = () => {
                 </div>
               </div>
 
+              {/* The paper account cannot fill: say so before anyone presses approve */}
+              {pendingIntent.environment !== 'mainnet' && paperBlocked && (
+                <div className="sf-notice" data-tone="warn" role="status">
+                  <AlertOctagon className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span className="min-w-0 break-words">{t('execDesk.hitl.paperBlocked')}</span>
+                </div>
+              )}
+
               {/* Rejection / execution error notice */}
               {pendingIntent.executionError && (
                 <div className="sf-notice flex-col" data-tone="down" role="alert">
@@ -584,7 +639,8 @@ export const ExecutionPanel: React.FC = () => {
                 ) : (
                   <button
                     onClick={handleApprove}
-                    disabled={isApproving}
+                    disabled={isApproving || paperBlocked}
+                    title={paperBlocked ? t('execDesk.hitl.paperBlocked') : undefined}
                     className="sf-btn sf-btn-action"
                   >
                     <Check className="w-4 h-4" aria-hidden="true" />
@@ -639,13 +695,7 @@ export const ExecutionPanel: React.FC = () => {
                       {binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || testResult?.detectedIp || '--'}
                     </span>
                     <button
-                      onClick={() => {
-                        const ip = binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || testResult?.detectedIp;
-                        if (!ip) return;
-                        navigator.clipboard.writeText(ip);
-                        setCopiedIp(true);
-                        setTimeout(() => setCopiedIp(false), 2000);
-                      }}
+                      onClick={() => copyIp(binanceAccount?.exactRejectedIp || binanceAccount?.outboundIp || testResult?.rejectedIp || testResult?.detectedIp)}
                       className="sf-btn sf-btn-action sf-btn-sm"
                     >
                       {copiedIp ? <Check className="w-3.5 h-3.5" aria-hidden="true" /> : <Copy className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -746,7 +796,7 @@ export const ExecutionPanel: React.FC = () => {
                     <div className="grid grid-cols-3 divide-x divide-line">
                       <div className="min-w-0 pr-2 sm:pr-3">
                         <div className="text-[13px] text-ink-4">{t('execApi.ping')}</div>
-                        <div className="font-semibold text-up mt-0.5 break-words">
+                        <div className={`font-semibold mt-0.5 break-words ${testResult.ping ? 'text-up' : testResult.ping === false ? 'text-down' : 'text-ink-3'}`}>
                           {testResult.ping ? t('execApi.pingOk', { ms: testResult.pingLatencyMs ?? '--' }) : testResult.ping === false ? t('execApi.timeout') : '--'}
                         </div>
                       </div>

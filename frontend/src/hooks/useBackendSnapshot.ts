@@ -75,7 +75,9 @@ export function useBackendSnapshot() {
 
       if (symRes && symRes.ok) {
         const data = await symRes.json();
-        if (Array.isArray(data.symbols)) {
+        // A failed upstream read answers 200 with success:false and no rows: keep the last good list
+        // instead of emptying the symbol pickers for a transient Binance error.
+        if (data.success !== false && Array.isArray(data.symbols)) {
           setAvailableSymbols(data.symbols);
         }
       }

@@ -73,6 +73,7 @@ export default defineMessages(
       tierBeyond: '名义 {notional} USDT 超过该币种所有档位，Binance 会拒绝。',
       generate: '生成 {side} TradeIntent 草稿',
       blockedTier: '杠杆超出 Binance 档位上限',
+      paperBlocked: '注意：模拟账户现在没有报价来源，草稿生成后不能批准成交，只能审阅或拒绝。',
       blockedUnsynced: '杠杆档位未同步，只能 1x',
     },
     stream: {
@@ -116,7 +117,7 @@ export default defineMessages(
       noFills: '没有成交记录。',
       loading: '读取中...',
       error: '读取失败：{error}',
-      noQuotes: '模拟账户当前没有可用的盘口记录：新订单会一直挂着，直到行情采集写入新的盘口。',
+      noQuotes: '模拟账户没有报价库：每秒行情采集已于 2026-11-10 停用，后端拒绝新的模拟订单（PAPER_QUOTES_UNAVAILABLE），下面只有历史记录。',
     },
   },
   {
@@ -190,6 +191,7 @@ export default defineMessages(
       tierBeyond: 'Notional {notional} USDT is beyond every tier of this symbol; Binance would refuse it.',
       generate: 'Draft {side} TradeIntent',
       blockedTier: 'Leverage above the Binance tier cap',
+      paperBlocked: 'Note: the paper account has no quote source now; a draft can be reviewed or rejected, but not approved into a fill.',
       blockedUnsynced: 'Leverage tiers not synced: 1x only',
     },
     stream: {
@@ -233,7 +235,7 @@ export default defineMessages(
       noFills: 'No fills recorded.',
       loading: 'Loading...',
       error: 'Read failed: {error}',
-      noQuotes: 'The paper account has no usable recorded quotes right now: new orders stay open until the market collector records fresh ones.',
+      noQuotes: 'The paper account has no quote database: the per-second market collector was retired on 2026-11-10 and the backend refuses new paper orders (PAPER_QUOTES_UNAVAILABLE); only past records are below.',
     },
   },
 );

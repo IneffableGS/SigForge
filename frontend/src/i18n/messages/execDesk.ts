@@ -44,6 +44,7 @@ export default defineMessages(
       rejected: '执行被拒（Fail-Closed）',
       reject: '拒绝意图',
       matching: '模拟撮合中...',
+      paperBlocked: '模拟账户现在无法成交：后端没有报价库（每秒行情采集已于 2026-11-10 停用，见 docs/governance/2026-11-10-market-streams-retirement.md），订单既不能提交也不能撮合。这份草稿只能审阅或拒绝。',
       approve: '批准（模拟账户）',
     },
     form: {
@@ -102,6 +103,7 @@ export default defineMessages(
       rejected: 'Execution rejected (Fail-Closed)',
       reject: 'Reject Intent',
       matching: 'Simulated matching...',
+      paperBlocked: 'The paper account cannot fill now: the backend has no quote database (the per-second market collector was retired on 2026-11-10, see docs/governance/2026-11-10-market-streams-retirement.md), so an order can be neither submitted nor matched. This draft can only be reviewed or rejected.',
       approve: 'Approve (simulated account)',
     },
     form: {

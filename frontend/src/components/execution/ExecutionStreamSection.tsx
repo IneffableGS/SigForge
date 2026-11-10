@@ -27,7 +27,7 @@ const statusTone = (s: string): TagTone =>
  */
 export const ExecutionStreamSection: React.FC = () => {
   const { environment, paperStream } = useSigForge();
-  const { t, formatTime } = useI18n();
+  const { t, formatDateTime } = useI18n();
   const sources = SOURCES[environment];
   const [source, setSource] = useState<Source>(sources[0]);
   useEffect(() => setSource(SOURCES[environment][0]), [environment]);
@@ -40,7 +40,8 @@ export const ExecutionStreamSection: React.FC = () => {
   const loaded = isPaper ? paperStream.loaded : account.loaded;
   const summary = summarizeFills(fills);
   const signed = (v: number | null) => (v === null ? '--' : `${v > 0 ? '+' : ''}${formatUsdt(v)}`);
-  const time = (ms: number | null) => (ms === null ? '--' : formatTime(ms));
+  // Records span several days (weekly rebalances): show the date with the time, never a bare clock time.
+  const time = (ms: number | null) => (ms === null ? '--' : formatDateTime(ms));
   const num = (v: number | null) => (isNum(v) ? String(v) : '--');
 
   return (

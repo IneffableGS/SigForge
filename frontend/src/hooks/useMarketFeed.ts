@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BinanceAccountInfo, KlineBar, MarketSnapshot, MarketSymbol, TimeFrame } from '../types';
+import type { BinanceAccountInfo, EquityOrigin, KlineBar, MarketSnapshot, MarketSymbol, TimeFrame } from '../types';
 import type { TickerFeedStatus } from '../utils/tickerFeed';
 import { apiFetch } from '../utils/api';
 import { isNum } from '../utils/math';
@@ -80,7 +80,14 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
   const [marketSnapshots, setMarketSnapshots] = useState<Record<string, MarketSnapshot>>({});
   const [binanceAccount, setBinanceAccount] = useState<BinanceAccountInfo | null>(null);
   // Unknown until the authenticated account reports it or the operator sets it; never a preset.
-  const [userAccountEquity, setUserAccountEquity] = useState<number | null>(null);
+  const [userAccountEquity, setEquityValue] = useState<number | null>(null);
+  // Where that value came from, so a balance read before the account stopped authenticating never reads
+  // as capital the operator set.
+  const [userAccountEquityOrigin, setEquityOrigin] = useState<EquityOrigin | null>(null);
+  const setUserAccountEquity = useCallback((equity: number) => {
+    setEquityValue(equity);
+    setEquityOrigin({ kind: 'manual', at: Date.now() });
+  }, []);
   const [tickerFeed, setTickerFeed] = useState<TickerFeedStatus>({ updatedAt: null, error: null });
 
   // Fetch real Binance Account state
@@ -93,7 +100,8 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
           setBinanceAccount(data.account);
           // Balances are null when not authenticated; never adopt a placeholder.
           if (data.account.authenticated && isNum(data.account.totalWalletBalance) && data.account.totalWalletBalance > 0) {
-            setUserAccountEquity(data.account.totalWalletBalance);
+            setEquityValue(data.account.totalWalletBalance);
+            setEquityOrigin({ kind: 'account', at: Date.now() });
           }
         }
       }
@@ -332,6 +340,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
     loadFullKlineHistory,
     tickerFeed,
     userAccountEquity,
+    userAccountEquityOrigin,
     setUserAccountEquity,
   };
 }

@@ -98,14 +98,17 @@ export function sizeDraft(input: DraftSizingInput): DraftSizing {
       venueFiltersApplied: snapped,
     };
   }
-  const marginPct = Math.min(1, Math.max(0.001, input.marginPct));
-  const margin = Number((input.equity * marginPct).toFixed(2));
-  const { qty, snapped } = snapToStep((margin * leverage) / input.markPrice, input.stepSize);
+  const budgetPct = Math.min(1, Math.max(0.001, input.marginPct));
+  const budget = Number((input.equity * budgetPct).toFixed(2));
+  const { qty, snapped } = snapToStep((budget * leverage) / input.markPrice, input.stepSize);
+  const notional = Number((qty * input.markPrice).toFixed(2));
+  // The margin the rounded-down quantity actually uses (<= the budget), never the budget itself.
+  const margin = Number((notional / leverage).toFixed(2));
   return {
     coinQuantity: qty,
-    notionalUsdt: Number((qty * input.markPrice).toFixed(2)),
+    notionalUsdt: notional,
     marginUsdt: margin,
-    marginPct,
+    marginPct: margin / input.equity,
     leverage,
     stopLossPrice: null,
     takeProfitPrice: null,
