@@ -39,6 +39,8 @@ _SENSITIVE_READ_PREFIXES = (
     "/api/attribution",
     # Experimental trader and account event stream: real-account positions, PnL, orders and fills.
     "/api/experimental",
+    # Persisted event bus and decision ledger: forecasts, decisions, intents, order outcomes.
+    "/api/audit",
 )
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

@@ -979,6 +979,7 @@ async def bridge_models_benchmark_not_wired() -> dict[str, Any]:
 def mount_frontend(app: Any) -> None:
     """Mount the frontend bridge routes and static SPA files."""
     from sigforge.api.bridge_attribution import router as attribution_router
+    from sigforge.api.bridge_audit import router as audit_router
     from sigforge.api.bridge_copilot import router as copilot_router
     from sigforge.api.bridge_experimental import router as experimental_router
     from sigforge.api.bridge_governance import router as governance_router
@@ -997,6 +998,7 @@ def mount_frontend(app: Any) -> None:
     app.include_router(paper_router)
     app.include_router(experimental_router)
     app.include_router(governance_router)
+    app.include_router(audit_router)
     app.include_router(lifecycle_router)
     app.include_router(models_router)
     app.include_router(research_router)

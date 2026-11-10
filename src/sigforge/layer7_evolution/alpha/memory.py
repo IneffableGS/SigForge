@@ -19,6 +19,7 @@ import json
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from sigforge.layer7_evolution.alpha.canonical import canonical_ic_value
@@ -186,15 +187,38 @@ def record_validation_evidence(
     )
 
 
+_VALIDATION_ROWS_SQL = (
+    "SELECT payload, created_at FROM evaluation_entries WHERE kind = ? ORDER BY id ASC"
+)
+
+
 def load_validation_evidence(ledger: "EvaluationLedger") -> dict[str, list[ValidationEvidence]]:
     """Read kind='alpha_validation' rows, grouped by hypothesis_id, oldest first."""
     with sqlite3.connect(ledger.db_path) as conn:
-        rows = conn.execute(
-            "SELECT payload, created_at FROM evaluation_entries"
-            " WHERE kind = ? ORDER BY id ASC",
-            (VALIDATION_KIND,),
-        ).fetchall()
+        rows = conn.execute(_VALIDATION_ROWS_SQL, (VALIDATION_KIND,)).fetchall()
+    return _group_validation_rows(rows)
 
+
+def read_validation_evidence(db_path: str | Path) -> dict[str, list[ValidationEvidence]]:
+    """``load_validation_evidence`` over an EvaluationLedger file opened read-only (``?mode=ro``).
+
+    For read views (the API bridge) that must never create or migrate the ledger:
+    a missing file or a file without ``evaluation_entries`` reads as no evidence.
+    """
+    path = Path(db_path)
+    if not path.is_file():
+        return {}
+    conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+    try:
+        rows = conn.execute(_VALIDATION_ROWS_SQL, (VALIDATION_KIND,)).fetchall()
+    except sqlite3.OperationalError:
+        return {}
+    finally:
+        conn.close()
+    return _group_validation_rows(rows)
+
+
+def _group_validation_rows(rows: list[tuple[str, str]]) -> dict[str, list[ValidationEvidence]]:
     grouped: dict[str, list[ValidationEvidence]] = {}
     for payload_json, created_at in rows:
         payload = json.loads(payload_json)
