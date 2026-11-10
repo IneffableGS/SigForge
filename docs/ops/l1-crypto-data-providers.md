@@ -2,6 +2,8 @@
 
 对应规格：[L1 crypto data deepen design](../superpowers/specs/2026-07-12-l1-crypto-data-deepen-design.md)
 
+全部数据需求、采集任务与时间点、第三方 API 评估见 [数据清单](data-inventory.md)。
+
 ## 密钥与配置
 
 | Provider | 配置 / 环境变量 | 无 Key / 无 URL 时 |

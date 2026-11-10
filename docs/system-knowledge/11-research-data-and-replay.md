@@ -29,6 +29,11 @@
 - 新闻：RSS 默认 6 源（CoinDesk/Cointelegraph/crypto.news/news.bitcoin.com/
   Decrypt/CoinJournal，均免费）+ CryptoPanic/Santiment（freemium）+ Tavily（freemium）。
 - 资金流：funding/OI fallback 链（Binance/bybit/Gate/Hyperliquid，免费）+
-  aggTrades taker notional/CVD（免费）；Coinglass/Coinalyze 栈需付费 API key。
+  aggTrades taker notional/CVD（免费）；Coinalyze 免费（需 key，已接入），Coinglass 付费（未启用）。
 - 大资金：aggTrades 大单统计（`whale_trade_threshold_usdt`，默认 100k USDT）+
-  liquidation feed 栈（Coinglass/Coinalyze 部分付费）+ Santiment 链上（freemium）。
+  liquidation feed 栈（Coinalyze 免费、Coinglass 付费）+ Santiment 链上（freemium）。
+
+## 数据清单（2026-11-10）
+
+系统需要哪些数据、各采集任务的内容与时间点、本地库起止日期、Coinglass / Coinalyze 评估：
+`docs/ops/data-inventory.md`。
