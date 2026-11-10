@@ -12,7 +12,7 @@ export default defineMessages(
     askSummary: '[只读摘要 - {symbol}]\n委员会立场：{stance}。\nFunding / OI：本控制台不拉取，见行情面板。',
     askAudit: '已执行只读 Ask 摘要："{cmd}"',
     forecast:
-      '预测 Walk-forward（{symbol}）：\n* 1h 周期：预期 {h1} bps\n* 4h 周期：预期 {h4} bps\n* 12h 周期：预期 {h12} bps\n* 24h 周期：预期 {h24} bps',
+      '后端预测（{symbol}，最近一次分析）：\n* 周期：{bars} 根 {tf} K 线\n* 趋势：{trend}\n* 预期收益：{ret} bps\n* 模型置信度：{conf}（启发式分数，不是校准概率）',
     alphaReport:
       'Alpha 生命周期台账中的假设计数（不代表门禁结论）：\n总数：{total}\nbacklog：{backlog} / validating：{validating} / passed：{passed}\nshadow：{shadow} / small_capital：{smallCapital} / production：{production}',
     opsGate: 'Safety State（后端 kill switch 状态）：{state}\n运行 python -m sigforge.governance check 获取门禁结论',
@@ -33,7 +33,7 @@ export default defineMessages(
     askSummary: '[READONLY SUMMARY - {symbol}]\nCouncil stance: {stance}.\nFunding / OI: not fetched by this console, see the market panels.',
     askAudit: 'ReadOnly Ask summary executed: "{cmd}"',
     forecast:
-      'Forecast walk-forward ({symbol}):\n* 1h Horizon: {h1} bps expected\n* 4h Horizon: {h4} bps expected\n* 12h Horizon: {h12} bps expected\n* 24h Horizon: {h24} bps expected',
+      'Backend forecast ({symbol}, last analysis):\n* Horizon: {bars} × {tf} bars\n* Trend: {trend}\n* Expected return: {ret} bps\n* Model confidence: {conf} (a heuristic score, not a calibrated probability)',
     alphaReport:
       'Alpha hypothesis counts in the lifecycle ledger (not a gate verdict):\nTotal: {total}\nbacklog: {backlog} / validating: {validating} / passed: {passed}\nshadow: {shadow} / small_capital: {smallCapital} / production: {production}',
     opsGate: 'Safety State (backend kill switch status): {state}\nRun python -m sigforge.governance check for the gate verdict',

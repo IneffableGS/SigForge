@@ -10,7 +10,7 @@ export const CommandConsole: React.FC = () => {
   const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState, latestAnalysis } = useSigForge();
   // No backend analysis for the selected symbol: stance, conviction and forecasts read "--".
   const hasConsensus = councilConsensus.source === 'backend';
-  const bpsOrNull = (bps: number) => (isNum(bps) ? bps : null);
+  const bpsOrNull = (bps: number | null | undefined) => (isNum(bps) ? bps : null);
   const { t, formatTime } = useI18n();
   const [command, setCommand] = useState<string>('');
   // Starts empty: only commands actually run here are logged (DESIGN.md: The Bound-Indicator Rule).
@@ -47,12 +47,14 @@ export const CommandConsole: React.FC = () => {
         message: t('console.askAudit', { cmd: raw }),
       });
     } else if (raw.includes('forecast')) {
+      const fc = councilConsensus.forecast;
       result = t('console.forecast', {
         symbol: selectedSymbol,
-        h1: bpsOrNull(councilConsensus.horizonBpsExpected.h1),
-        h4: bpsOrNull(councilConsensus.horizonBpsExpected.h4),
-        h12: bpsOrNull(councilConsensus.horizonBpsExpected.h12),
-        h24: bpsOrNull(councilConsensus.horizonBpsExpected.h24),
+        bars: fc && isNum(fc.horizonBars) ? fc.horizonBars : null,
+        tf: fc?.timeframe ?? null,
+        trend: fc?.trend ?? null,
+        ret: bpsOrNull(fc?.returnBps),
+        conf: fc && isNum(fc.confidence) ? `${(fc.confidence * 100).toFixed(0)}%` : null,
       });
     } else if (raw.includes('alpha-report')) {
       const countBy = (status: string) => hypotheses.filter(h => h.status === status).length;

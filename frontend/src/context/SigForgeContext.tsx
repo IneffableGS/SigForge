@@ -13,8 +13,6 @@ import {
   SafetyState,
   AuditLogEntry,
   NewsItem,
-  RegimeType,
-  StanceType,
   DatasetManifest,
   ResearchRun,
   ValidationEvidence,
@@ -38,8 +36,9 @@ import { apiFetch } from '../utils/api';
 import { submitJob, pollJob } from '../utils/jobs';
 import type { IssueProductionAuthorizationBody, RevokeProductionAuthorizationBody } from '../generated/bodies';
 import type { KillSwitchStatus } from '../utils/safety';
-import { isNum } from '../utils/math';
+import { formatBps, isNum } from '../utils/math';
 import { hypothesisFromLedger } from '../utils/hypotheses';
+import { councilRegime, forecastFromAnalysis, seatEvidence, stanceFromScore } from '../utils/councilAnalysis';
 import { useMarketFeed, type KlineHistoryState } from '../hooks/useMarketFeed';
 import { useBackendSnapshot } from '../hooks/useBackendSnapshot';
 import { useExecutionDesk } from '../hooks/useExecutionDesk';
@@ -49,17 +48,18 @@ import { translate, useI18n, type MessageKey, type TParams } from '../i18n';
  * No analysis for the selected symbol yet: no seats, no stance, no forecast. Logic reads it as
  * "observe only"; every view shows "--" for its numbers (source 'none'), never a seeded value.
  */
+/** Seat ids whose role text is in `runtime.role.*` (written from what each seat's backend code scores). */
+const KNOWN_SEAT_ROLES = new Set(['technical', 'flow', 'macro', 'sentiment', 'trend_follower', 'funding_carry', 'onchain_flow']);
+
 function noConsensus(): CouncilConsensus {
   return {
     source: 'none',
-    regime: 'ranging',
-    regimeConfidence: NaN,
+    regime: 'unknown',
     overallStance: 'OBSERVE_ONLY',
     compositeScore: 0,
     convictionPct: 0,
-    passedRiskGate: false,
     summaryRationale: '',
-    horizonBpsExpected: { h1: NaN, h4: NaN, h12: NaN, h24: NaN },
+    forecast: null,
     councilVoteBreakdown: { longs: 0, neutrals: 0, shorts: 0 },
   };
 }
@@ -188,7 +188,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [news] = useState<NewsItem[]>([]);
 
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
-  const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(4);
+  // 0 = no completed analysis (or one in flight), 4 = the last analysis returned; there are no partial steps.
+  const [analysisProgressStep, setAnalysisProgressStep] = useState<number>(0);
   // Status is kept as a message key so the text follows a language switch immediately.
   const { t, locale } = useI18n();
   const [analysisStatus, setAnalysisStatus] = useState<{ key: MessageKey; params?: TParams }>({ key: 'runtime.status.ready' });
@@ -241,8 +242,12 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     refreshSafetyStatus,
   });
 
+  // The symbol an in-flight analysis must still match when it returns (see runAnalysis).
+  const selectedSymbolRef = useRef(selectedSymbol);
+
   // A new symbol has no analysis yet: clear the previous symbol's analysis, seats and consensus.
   useEffect(() => {
+    selectedSymbolRef.current = selectedSymbol;
     const clean = selectedSymbol.replace('/', '').toUpperCase();
     setLatestAnalysis((prev: any) => (prev && String(prev.symbol ?? '').replace('/', '').toUpperCase() === clean ? prev : null));
     setAgentSeats([]);
@@ -269,7 +274,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     refreshHypotheses();
   }, [refreshHypotheses]);
 
-  // Run the backend analysis pipeline (market data -> forecast -> hypothesis -> decision council)
+  // Run the backend analysis pipeline (market data -> forecast -> seat scoring -> portfolio manager vote).
+  // It is one backend request that reports no per-stage progress, so no stage is shown as "current":
+  // the stages read pending until the result arrives, then all done (analysisProgressStep 0 -> 4).
   const runAnalysis = useCallback(async (symbolOverride?: MarketSymbol, openModal: boolean = true) => {
     const sym = symbolOverride || selectedSymbol;
     const cleanSym = sym.replace('/', '').toUpperCase();
@@ -277,8 +284,8 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setShowPipelineModal(true);
     }
     setIsAnalyzing(true);
-    setAnalysisProgressStep(1);
-    setAnalysisStatus({ key: 'runtime.status.step1', params: { symbol: cleanSym } });
+    setAnalysisProgressStep(0);
+    setAnalysisStatus({ key: 'runtime.status.running', params: { symbol: cleanSym } });
 
     addAuditLog({
       level: 'INFO',
@@ -287,19 +294,9 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
 
     try {
-      // Step 1: market data ingestion
-      await new Promise(r => setTimeout(r, 320));
-      setAnalysisProgressStep(2);
-      setAnalysisStatus({ key: 'runtime.status.step2' });
-
-      // Trigger the backend analysis pipeline
       // Equity is sent only when known; the backend then sizes its advisory intent from it.
       const balanceParam = userAccountEquity !== null ? `&targetAccountBalance=${userAccountEquity}` : '';
       const res = await apiFetch(`/api/decision/pipeline/analyze?symbol=${cleanSym}&timeframe=1h${balanceParam}`);
-
-      await new Promise(r => setTimeout(r, 320));
-      setAnalysisProgressStep(3);
-      setAnalysisStatus({ key: 'runtime.status.step3' });
 
       if (!res.ok) {
         throw new Error(`Pipeline API returned status ${res.status}`);
@@ -310,58 +307,41 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         throw new Error(data.error || 'Pipeline execution failed');
       }
 
-      await new Promise(r => setTimeout(r, 320));
+      // The symbol changed while the backend worked: this verdict belongs to another symbol.
+      // Applying it would show its seats and consensus under the new symbol's name.
+      const current = selectedSymbolRef.current;
+      if (current !== sym) {
+        addAuditLog({
+          level: 'WARN',
+          plane: 'Cognition',
+          message: translate('runtime.audit.analysisStale', { symbol: sym, current }),
+        });
+        setAnalysisProgressStep(0);
+        setAnalysisStatus({ key: 'runtime.status.stale', params: { symbol: cleanSym, current } });
+        setIsAnalyzing(false);
+        return;
+      }
+
       setAnalysisProgressStep(4);
-      setAnalysisStatus({ key: 'runtime.status.step4', params: { symbol: cleanSym } });
 
       const analysis = data.analysis;
       setLatestAnalysis(analysis);
 
-      // Map backend real seats to AgentSeats
-      const updatedSeats: AgentSeat[] = (analysis.seats || []).map((seat: any) => {
-        let stance: StanceType = 'NEUTRAL';
-        if (seat.score >= 0.45) stance = 'STRONG_LONG';
-        else if (seat.score >= 0.15) stance = 'LEAN_LONG';
-        else if (seat.score <= -0.45) stance = 'STRONG_SHORT';
-        else if (seat.score <= -0.15) stance = 'LEAN_SHORT';
-
-        const roleMap: Record<string, string> = {
-          trend_follower: translate('runtime.role.trend_follower'),
-          funding_carry: translate('runtime.role.funding_carry'),
-          onchain_flow: translate('runtime.role.onchain_flow'),
-          risk_sentinel: translate('runtime.role.risk_sentinel'),
-        };
-
-        const engineMap: Record<string, 'rule' | 'ml' | 'hybrid'> = {
-          trend_follower: 'hybrid',
-          funding_carry: 'rule',
-          onchain_flow: 'ml',
-          risk_sentinel: 'rule',
-        };
-
-        return {
-          id: seat.id as any,
-          name: seat.name,
-          role: roleMap[seat.id] || seat.category,
-          engine: engineMap[seat.id] || 'hybrid',
-          weight: seat.weight,
-          stance,
-          score: seat.score,
-          confidence: seat.confidence,
-          signals: Object.entries(seat.signals || {}).map(([k, v]) => `${k}: ${v}`),
-          toolTrace: [{ tool: `${seat.id}Engine`, result: seat.direction, latencyMs: 18 }],
-          reasoning: seat.rationale,
-        };
-      });
+      // Backend seats as returned: role text describes what that seat's code scores; nothing else is added.
+      const updatedSeats: AgentSeat[] = (analysis.seats || []).map((seat: any) => ({
+        id: String(seat.id ?? ''),
+        name: String(seat.name ?? seat.id ?? '--'),
+        role: KNOWN_SEAT_ROLES.has(seat.id) ? translate(`runtime.role.${seat.id}` as MessageKey) : String(seat.category ?? ''),
+        weight: isNum(seat.weight) ? seat.weight : NaN,
+        stance: stanceFromScore(seat.score),
+        score: isNum(seat.score) ? seat.score : 0,
+        confidence: isNum(seat.confidence) ? seat.confidence : NaN,
+        signals: Object.entries(seat.signals || {}).map(([k, v]) => `${k}: ${v}`),
+        evidence: seatEvidence(seat.evidence),
+        reasoning: typeof seat.rationale === 'string' ? seat.rationale : '',
+      }));
 
       setAgentSeats(updatedSeats);
-
-      // Regime translation
-      let mappedRegime: RegimeType = 'trending';
-      if (analysis.regime === 'HIGH_VOLATILITY_EXPANSION') mappedRegime = 'high_volatility';
-      else if (analysis.regime === 'LOW_VOLATILITY_RANGE') mappedRegime = 'ranging';
-      else if (analysis.regime === 'FUNDING_ARBITRAGE') mappedRegime = 'event_risk';
-      else mappedRegime = 'trending';
 
       let overallStance: 'LONG' | 'SHORT' | 'NEUTRAL' | 'OBSERVE_ONLY' = 'NEUTRAL';
       if (analysis.consensusDirection === 'STRONG_BUY' || analysis.consensusDirection === 'BUY') overallStance = 'LONG';
@@ -370,15 +350,13 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
       const newConsensus: CouncilConsensus = {
         source: 'backend',
-        regime: mappedRegime,
-        regimeConfidence: isNum(analysis.confidence) ? analysis.confidence : 0,
+        // The council's own regime; an unknown one stays 'unknown' instead of defaulting to trending.
+        regime: councilRegime(analysis.nativeRegime),
         overallStance,
         compositeScore: isNum(analysis.consensusScore) ? analysis.consensusScore : 0,
         convictionPct: isNum(analysis.confidence) ? Math.round(analysis.confidence * 100) : 0,
-        passedRiskGate: isNum(analysis.consensusScore) && Math.abs(analysis.consensusScore) >= 0.15 && mappedRegime !== 'event_risk',
         summaryRationale: `${analysis.regime}: ${analysis.regimeExplanation}`,
-        // The analysis returns no per-horizon forecast; none is derived from the score.
-        horizonBpsExpected: { h1: NaN, h4: NaN, h12: NaN, h24: NaN },
+        forecast: forecastFromAnalysis(analysis),
         councilVoteBreakdown: {
           longs: (analysis.seats || []).filter((s: any) => s.direction === 'LONG').length,
           neutrals: (analysis.seats || []).filter((s: any) => s.direction === 'NEUTRAL').length,
@@ -387,12 +365,12 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         // No backend recommendation means no recommendation: the UI shows "--" and offers nothing to apply.
         recommendedLeverage: analysis.executionIntent?.recommendedLeverage || undefined,
         recommendedLeverageRationale: analysis.executionIntent?.recommendedLeverage
-          ? translate('runtime.consensus.dynamicLev', { vol: analysis.indicators?.volatilityPercentile ?? '--', atr: analysis.indicators?.atr14 ?? '--' })
+          ? translate('runtime.consensus.volTierLev', { vol: analysis.indicators?.volatilityPercentile ?? '--', atr: analysis.indicators?.atr14 ?? '--' })
           : undefined,
       };
 
       setCouncilConsensus(newConsensus);
-      setAnalysisStatus({ key: 'runtime.status.done', params: { regime: analysis.regime, direction: analysis.consensusDirection || overallStance } });
+      setAnalysisStatus({ key: 'runtime.status.done', params: { symbol: cleanSym, regime: analysis.regime, direction: analysis.consensusDirection || overallStance } });
 
       addAuditLog({
         level: 'INFO',
@@ -406,8 +384,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }),
       });
 
-      // Keep step 4 visible and mark analyzed
-      await new Promise(r => setTimeout(r, 400));
       setIsAnalyzing(false);
     } catch (err: any) {
       addAuditLog({
@@ -478,7 +454,7 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         message: translate('runtime.audit.scanDone', {
           n: sorted.length,
           symbol: sorted[0]?.symbol ?? '--',
-          edge: isNum(sorted[0]?.grossEdgeBps) ? `+${sorted[0].grossEdgeBps} bps` : '-- bps',
+          edge: formatBps(sorted[0]?.grossEdgeBps),
         }),
       });
 

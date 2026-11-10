@@ -13,6 +13,11 @@ interface UniverseScannerViewProps {
   onNavigateToExecution?: () => void;
 }
 
+// Only the timeframes the backend scan accepts (bridge_pipeline._TIMEFRAME_MINUTES stops at 1d);
+// 1w / 1M were offered before and always came back 422 INVALID_TIMEFRAME.
+const SCAN_TIMEFRAMES = ['15m', '1h', '4h', '1d'] as const;
+type ScanTimeframe = (typeof SCAN_TIMEFRAMES)[number];
+
 /** Direction colour for a signed value; missing stays neutral (DESIGN.md: The Neutral Absence Rule). */
 const signTone = (v: number | null | undefined) =>
   typeof v !== 'number' || !Number.isFinite(v) ? 'text-ink-4' : v > 0 ? 'text-up' : v < 0 ? 'text-down' : 'text-ink';
@@ -41,7 +46,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   const { t, formatTime } = useI18n();
   const [searchQuery, setSearchQuery] = useState('');
   const [filterDirection, setFilterDirection] = useState<'ALL' | 'DIRECTIONAL' | 'LONG' | 'SHORT' | 'HOLD'>('ALL');
-  const [selectedTimeframe, setSelectedTimeframe] = useState<'15m' | '1h' | '4h' | '1d' | '1w' | '1M'>('1h');
+  const [selectedTimeframe, setSelectedTimeframe] = useState<ScanTimeframe>('1h');
   const [pageSize, setPageSize] = useState<number>(10);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pageInput, setPageInput] = useState<string>('1');
@@ -55,7 +60,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
     }
   }, []);
 
-  const handleTimeframeChange = (tf: '15m' | '1h' | '4h' | '1d' | '1w' | '1M') => {
+  const handleTimeframeChange = (tf: ScanTimeframe) => {
     setSelectedTimeframe(tf);
     setCurrentPage(1);
     runUniverseScan(tf);
@@ -85,9 +90,12 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   });
 
   // KPI calculations
-  const topResult = results[0];
   // Average only over rows where the backend supplied a gross edge (null = unknown, not 0).
   const edgeRows = results.filter(r => isNum(r.grossEdgeBps));
+  // Top gross edge = the best row that has one; a row without an edge is never shown as "top edge".
+  const topResult = edgeRows.reduce<any>((best, r) => (!best || r.grossEdgeBps > best.grossEdgeBps ? r : best), null);
+  // No row carries a measured edge: the order then comes from the backend's fallback keys, not from edge.
+  const rankedWithoutEdge = results.length > 0 && edgeRows.length === 0;
   const avgEdge: number | null = edgeRows.length > 0
     ? edgeRows.reduce((acc, r) => acc + r.grossEdgeBps, 0) / edgeRows.length
     : null;
@@ -120,23 +128,16 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
         lede={t('scanner.subtitle')}
         actions={
           <div className="sf-seg">
-            {[
-              { id: '15m', label: '15m' },
-              { id: '1h', label: '1h' },
-              { id: '4h', label: '4h' },
-              { id: '1d', label: '1d' },
-              { id: '1w', label: '1w' },
-              { id: '1M', label: t('scanner.month') },
-            ].map(tf => (
+            {SCAN_TIMEFRAMES.map(tf => (
               <button
-                key={tf.id}
+                key={tf}
                 type="button"
-                onClick={() => handleTimeframeChange(tf.id as any)}
+                onClick={() => handleTimeframeChange(tf)}
                 disabled={isScanningUniverse}
-                aria-pressed={selectedTimeframe === tf.id}
-                title={t('scanner.tfTitle', { tf: tf.label })}
+                aria-pressed={selectedTimeframe === tf}
+                title={t('scanner.tfTitle', { tf })}
               >
-                {tf.label}
+                {tf}
               </button>
             ))}
           </div>
@@ -167,6 +168,8 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
                     symbol: topResult.symbol,
                     profit: isNum(topResult.estimatedProfitUsdt) ? `$${topResult.estimatedProfitUsdt} USDT` : '--',
                   })
+                : results.length > 0
+                ? t('scanner.kpi.noEdgeRows')
                 : t('scanner.kpi.noData')
             }
           />
@@ -192,6 +195,13 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
           />
         </Readout>
       </ScreenHead>
+
+      {/* Rows exist but none has a measured gross edge: say what the order is actually based on */}
+      {!isScanningUniverse && rankedWithoutEdge && (
+        <p role="status" className="sf-notice" data-tone="warn">
+          {t('scanner.noEdge')}
+        </p>
+      )}
 
       {/* What the last scan did: the backend's own failure reasons, so an empty table is never silent */}
       {draftRefusedFor && lastDraftBlock && (

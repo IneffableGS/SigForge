@@ -3,7 +3,7 @@ import { defineMessages } from '../define';
 // Execution desk: leverage advice, capital sizing, positions and fills.
 export default defineMessages(
   {
-    recLev: '决策委员会推荐杠杆：',
+    recLev: '建议杠杆（按波动率分档）：',
     applyRec: '应用推荐',
     riskNote: '* 超过实盘风控杠杆上限 {max}x：实盘链路会拒绝，模拟账户照常撮合',
     liqBuffer: '强平缓冲距离：仅约 {pct}%',
@@ -74,7 +74,7 @@ export default defineMessages(
     },
   },
   {
-    recLev: 'Decision Council recommended leverage: ',
+    recLev: 'Advisory leverage (volatility tier): ',
     applyRec: 'Apply',
     riskNote: '* Above the live chain\'s leverage cap of {max}x: the live chain would refuse it; the paper account still fills',
     liqBuffer: 'Liquidation buffer: only ~{pct}%',

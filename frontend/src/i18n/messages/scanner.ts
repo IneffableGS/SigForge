@@ -2,9 +2,11 @@ import { defineMessages } from '../define';
 
 export default defineMessages(
   {
-    title: 'Binance 永续合约标的池扫描：预期 Gross Edge 排名',
-    subtitle: '对标的池中的 Binance USDⓈ-M 永续合约逐一运行分析管线，按扣除交易成本前的预期 Gross Edge（bps）降序排列',
-    month: '1 个月',
+    title: '标的池扫描：按预期 Gross Edge 排名',
+    subtitle:
+      '对后端 universe 配置里的交易对（当前为 watchlist）逐一运行分析管线。排序：先按已认证的实测 Gross Edge（bps，扣费前）降序；没有实测 edge 的行排在后面，再按 |综合评分|、信心降序。',
+    noEdge:
+      '本次扫描没有任何一行带有 Gross Edge：只有已认证的实测 edge 才会显示，分析管线不会用预测置信度推算 edge。因此当前顺序按 |综合评分|、信心排列，不代表预期收益高低。',
     tfTitle: '在 {tf} 周期运行分析管线',
     progress: '扫描进度 {done}/{total}',
     scanning: '标的池扫描中...',
@@ -13,6 +15,7 @@ export default defineMessages(
       top: '最高预期 Gross Edge',
       topDetail: '{symbol}，预估：{profit}',
       noData: '暂无扫描数据',
+      noEdgeRows: '本次没有任何一行带有 Gross Edge',
       avg: '平均预期 Gross Edge',
       avgDetail: '{n}/{total} 行有预期 Gross Edge（扣费前）',
       directional: '方向性机会',
@@ -77,9 +80,11 @@ export default defineMessages(
     },
   },
   {
-    title: 'Binance Perpetuals Universe Scan: Expected Gross Edge Ranking',
-    subtitle: 'Runs the analysis pipeline on each Binance USDⓈ-M perpetual in the universe and ranks them by expected gross edge (bps, before trading costs)',
-    month: '1 month',
+    title: 'Universe Scan: Ranked by Expected Gross Edge',
+    subtitle:
+      'Runs the analysis pipeline on each pair in the backend universe config (currently the watchlist). Order: certified measured gross edge (bps, before costs) descending; rows without a measured edge come after, by |composite score| then confidence.',
+    noEdge:
+      'No row in this scan carries a gross edge: only a certified measured edge is shown, and the pipeline does not derive an edge from forecast confidence. The current order is by |composite score| and confidence, not by expected return.',
     tfTitle: 'Run the analysis pipeline on the {tf} timeframe',
     progress: 'Scan progress {done}/{total}',
     scanning: 'Scanning the universe...',
@@ -88,6 +93,7 @@ export default defineMessages(
       top: 'Top Expected Gross Edge',
       topDetail: '{symbol}, est: {profit}',
       noData: 'No scan data',
+      noEdgeRows: 'No row in this scan carries a gross edge',
       avg: 'Average Expected Gross Edge',
       avgDetail: '{n}/{total} rows with a gross edge (before fees)',
       directional: 'Directional Opportunities',

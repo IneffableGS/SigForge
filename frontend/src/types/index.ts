@@ -117,22 +117,34 @@ export interface MarketSnapshot {
   klines: KlineBar[];
 }
 
+/** One council seat as the backend analysis returned it (`analysis.seats[]`); nothing is added locally. */
 export interface AgentSeat {
-  id: 'trend_follower' | 'funding_carry' | 'onchain_flow' | 'macro_sentiment';
+  /** Backend agent id, e.g. technical, flow, macro, sentiment, trend_follower, funding_carry, onchain_flow. */
+  id: string;
   name: string;
   role: string;
-  engine: 'rule' | 'ml' | 'hybrid';
+  /** Normalised regime weight; NaN when the backend sent none. */
   weight: number;
   stance: StanceType;
-  score: number; // -1.0 to 1.0
-  confidence: number; // 0.0 to 1.0
+  score: number; // -1.0 to 1.0 (bias x confidence)
+  confidence: number; // 0.0 to 1.0, a heuristic score, not a calibrated probability
   signals: string[];
-  toolTrace: {
-    tool: string;
-    result: string;
-    latencyMs: number;
-  }[];
+  /** The seat's own evidence lines, verbatim from the backend. */
+  evidence: string[];
   reasoning: string;
+}
+
+/** The backend forecast attached to an analysis (`analysis.forecast`): one horizon, in bars of the analysis timeframe. */
+export interface CouncilForecast {
+  trend: string | null;
+  /** Expected return over the horizon, in bps; null when the backend sent none. */
+  returnBps: number | null;
+  /** P(up) when the model reports one; null otherwise. */
+  directionProb: number | null;
+  /** Model confidence: a heuristic score, not a calibrated probability. */
+  confidence: number | null;
+  horizonBars: number | null;
+  timeframe: string | null;
 }
 
 /**
@@ -152,20 +164,14 @@ export interface UniverseScanReport {
 export interface CouncilConsensus {
   /** 'backend' = from a decision pipeline analysis; 'none' = no analysis for this symbol yet (show "--"). */
   source: 'backend' | 'none';
-  regime: RegimeType;
-  regimeConfidence: number;
+  /** The council's own regime (backend `nativeRegime`); 'unknown' when it is missing or not one of the four. */
+  regime: RegimeType | 'unknown';
   overallStance: 'LONG' | 'SHORT' | 'NEUTRAL' | 'OBSERVE_ONLY';
   compositeScore: number; // -1.0 to +1.0
   convictionPct: number; // 0 to 100
-  passedRiskGate: boolean;
   summaryRationale: string;
-  // NaN = no forecast (the analysis returns none; the UI shows "--", never a number derived from the score).
-  horizonBpsExpected: {
-    h1: number;
-    h4: number;
-    h12: number;
-    h24: number;
-  };
+  /** The backend forecast for this analysis; null when it sent none (the UI shows "--"). */
+  forecast: CouncilForecast | null;
   councilVoteBreakdown: {
     longs: number;
     neutrals: number;

@@ -194,9 +194,26 @@ const MainAppContent: React.FC = () => {
                       value={councilConsensus.source === 'backend' ? councilConsensus.regime.replace('_', ' ') : '--'}
                     />
                     <ReadoutItem
-                      label={bareLabel(t('app.council.forecast12h'))}
-                      value={formatBps(councilConsensus.horizonBpsExpected.h12)}
-                      tone={isNum(councilConsensus.horizonBpsExpected.h12) ? 'up' : 'muted'}
+                      label={bareLabel(t('app.council.forecastReturn'))}
+                      value={formatBps(councilConsensus.forecast?.returnBps)}
+                      tone={
+                        !isNum(councilConsensus.forecast?.returnBps)
+                          ? 'muted'
+                          : councilConsensus.forecast.returnBps >= 0
+                          ? 'up'
+                          : 'down'
+                      }
+                      note={
+                        councilConsensus.forecast && isNum(councilConsensus.forecast.horizonBars)
+                          ? t('app.council.forecastHorizon', {
+                              bars: councilConsensus.forecast.horizonBars,
+                              tf: councilConsensus.forecast.timeframe ?? '--',
+                              conf: isNum(councilConsensus.forecast.confidence)
+                                ? `${(councilConsensus.forecast.confidence * 100).toFixed(0)}%`
+                                : '--',
+                            })
+                          : undefined
+                      }
                     />
                     <ReadoutItem
                       label={bareLabel(t('app.council.recommendedLev'))}

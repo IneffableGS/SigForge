@@ -2,8 +2,9 @@ import React from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { CheckCircle2, RotateCcw, X } from 'lucide-react';
 import { Tag } from './ui/Tag';
-import { formatUsdt, formatPercent, formatNum, isNum } from '../utils/math';
+import { formatBps, formatUsdt, formatPercent, formatNum, isNum } from '../utils/math';
 import { backendIntentFor } from '../utils/draftIntent';
+import { forecastFromAnalysis } from '../utils/councilAnalysis';
 import { useI18n } from '../i18n';
 
 interface CognitionPipelineModalProps {
@@ -39,10 +40,12 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
   if (!isOpen) return null;
 
-  const currentStep = analysisProgressStep || (isAnalyzing ? 1 : 4);
+  // One backend request with no per-stage progress: stages read pending while it runs, all done once it returned.
+  const stagesDone = !isAnalyzing && analysisProgressStep >= 4 && !!latestAnalysis;
   const ind = latestAnalysis?.indicators;
   const seats = latestAnalysis?.seats || [];
   const intent = latestAnalysis?.executionIntent;
+  const fc = forecastFromAnalysis(latestAnalysis);
 
   // Before a backend analysis exists the council has no verdict: fallbacks read "--".
   const hasConsensus = councilConsensus.source === 'backend';
@@ -131,18 +134,15 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
               {[
                 { num: 1, id: t('pipeline.step.data'), desc: t('pipeline.step.dataDesc') },
                 { num: 2, id: t('pipeline.step.forecast'), desc: t('pipeline.step.forecastDesc') },
-                { num: 3, id: t('pipeline.step.hypothesis'), desc: t('pipeline.step.hypothesisDesc') },
+                { num: 3, id: t('pipeline.step.seats'), desc: t('pipeline.step.seatsDesc') },
                 { num: 4, id: t('pipeline.step.council'), desc: t('pipeline.step.councilDesc') },
               ].map(step => {
-                const isCurrent = currentStep === step.num && isAnalyzing;
-                const isDone = currentStep >= step.num;
+                const isDone = stagesDone;
                 return (
-                  <li key={step.num} aria-current={isCurrent ? 'step' : undefined} className="min-w-0 flex items-start gap-2">
+                  <li key={step.num} className="min-w-0 flex items-start gap-2">
                     <span className="mt-0.5 shrink-0">
-                      {isDone && !isCurrent ? (
+                      {isDone ? (
                         <CheckCircle2 className="w-3.5 h-3.5 text-up" aria-hidden="true" />
-                      ) : isCurrent ? (
-                        <RotateCcw className="w-3.5 h-3.5 text-tide motion-safe:animate-spin" aria-hidden="true" />
                       ) : (
                         <span className="w-3.5 h-3.5 rounded-full border border-line-strong text-[12px] inline-flex items-center justify-center text-ink-3 tabular-nums">
                           {step.num}
@@ -150,7 +150,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                       )}
                     </span>
                     <span className="min-w-0">
-                      <span className={`block text-xs truncate ${isCurrent ? 'font-semibold text-tide' : isDone ? 'font-medium text-ink' : 'font-medium text-ink-4'}`}>
+                      <span className={`block text-xs truncate ${isDone ? 'font-medium text-ink' : 'font-medium text-ink-4'}`}>
                         {step.id}
                       </span>
                       <span className="block text-[12px] text-ink-4 truncate">{step.desc}</span>
@@ -187,12 +187,29 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
             </dl>
           </section>
 
-          {/* Forecast */}
+          {/* Forecast: the backend forecast itself (one horizon), then the bridge's display indicators */}
           <section className="border-t border-line pt-5 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h4 className="sf-subhead">{t('pipeline.forecast.title')}</h4>
-              <Tag>{t('pipeline.forecast.deterministic')}</Tag>
+              <span className="text-[12px] text-ink-3">{t('pipeline.forecast.confNote')}</span>
             </div>
+            <dl className="sf-kv">
+              <dt>{t('pipeline.forecast.trend')}</dt>
+              <dd className="font-semibold text-ink">{fc?.trend ?? '--'}</dd>
+              <dt>
+                {t('pipeline.forecast.return', {
+                  bars: isNum(fc?.horizonBars) ? fc.horizonBars : '--', tf: fc?.timeframe ?? '--',
+                })}
+              </dt>
+              <dd className={`font-semibold ${!isNum(fc?.returnBps) ? 'text-ink-4' : fc.returnBps >= 0 ? 'text-up' : 'text-down'}`}>
+                {formatBps(fc?.returnBps)}
+              </dd>
+              <dt>{t('pipeline.forecast.prob')}</dt>
+              <dd className="font-semibold text-ink">{formatNum(isNum(fc?.directionProb) ? fc.directionProb * 100 : null, 0, '%')}</dd>
+              <dt>{t('pipeline.forecast.conf')}</dt>
+              <dd className="font-semibold text-ink">{formatNum(isNum(fc?.confidence) ? fc.confidence * 100 : null, 0, '%')}</dd>
+            </dl>
+            <h5 className="text-[12px] font-semibold text-ink-3 pt-1">{t('pipeline.forecast.indicators')}</h5>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10">
               <dl className="sf-kv">
                 <dt>RSI(14)</dt>
@@ -217,14 +234,14 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
             </div>
           </section>
 
-          {/* Hypothesis evaluation: 4 multi-hypothesis factor engines */}
+          {/* Seat scoring: the council seats the backend returned (no hypothesis is evaluated in this pipeline) */}
           <section className="border-t border-line pt-5 space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h4 className="sf-subhead">{t('pipeline.hypothesis.title')}</h4>
-              <span className="text-[12px] text-ink-3">{t('pipeline.hypothesis.weighting')}</span>
+              <h4 className="sf-subhead">{t('pipeline.seats.title', { n: seats.length || '--' })}</h4>
+              <span className="text-[12px] text-ink-3">{t('pipeline.seats.weighting')}</span>
             </div>
 
-            {seats.length === 0 && <p className="sf-empty">{t('pipeline.hypothesis.empty')}</p>}
+            {seats.length === 0 && <p className="sf-empty">{t('pipeline.seats.empty')}</p>}
             {seats.length > 0 && (
               <ul className="sf-rows">
                 {seats.map((s: any) => (
@@ -233,7 +250,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
                       <span className="font-semibold text-ink text-xs">{s.name}</span>
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span className="text-[12px] text-ink-3">
-                          {t('pipeline.hypothesis.weight', { w: isNum(s.weight) ? `${(s.weight * 100).toFixed(0)}%` : '--' })}
+                          {t('pipeline.seats.weight', { w: isNum(s.weight) ? `${(s.weight * 100).toFixed(0)}%` : '--' })}
                         </span>
                         <Tag tone={s.direction === 'LONG' ? 'up' : s.direction === 'SHORT' ? 'down' : 'neutral'}>
                           {s.direction} ({s.score > 0 ? `+${s.score}` : s.score})
