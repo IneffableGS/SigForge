@@ -626,16 +626,18 @@ async def bridge_data_layers(
 async def bridge_data_sources_health(request: Request) -> dict[str, Any]:
     """External source health matrix from stored probes (read-only, no probing).
 
-    Samples come from ``scripts/ops/probe_source_health.py``; a source without a
-    recent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.
+    Samples come from ``scripts/ops/probe_source_health.py``, which writes the workspace
+    (``data/source_health/probes.db``); under ``serve-trading`` the runtime's own ``--data-dir``
+    (``data/soak_demo``) holds no probes, so the matrix reads the workspace like the research pages.
+    A source without a recent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.
     """
+    from sigforge.api.workspace import workspace_data_dir
     from sigforge.layer1_data.source_health import default_targets, health_report
 
     sf = request.app.state.sf
     feeds = list(getattr(getattr(sf, "settings", None), "news_feeds", None) or [])
-    report = await run_in_threadpool(
-        health_report, Path(getattr(sf, "data_dir", "data")), default_targets(feeds)
-    )
+    data_dir = workspace_data_dir(request) or Path(getattr(sf, "data_dir", "data"))
+    report = await run_in_threadpool(health_report, Path(data_dir), default_targets(feeds))
     return {**report, "source": "source-health-probes"}
 
 
@@ -985,6 +987,7 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_governance import router as governance_router
     from sigforge.api.bridge_jobs import router as jobs_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
+    from sigforge.api.bridge_market import router as market_router
     from sigforge.api.bridge_models import router as models_router
     from sigforge.api.bridge_notifications import router as notifications_router
     from sigforge.api.bridge_paper import router as paper_router
@@ -1001,6 +1004,7 @@ def mount_frontend(app: Any) -> None:
     app.include_router(audit_router)
     app.include_router(lifecycle_router)
     app.include_router(models_router)
+    app.include_router(market_router)
     app.include_router(research_router)
     app.include_router(attribution_router)
     app.include_router(notifications_router)
