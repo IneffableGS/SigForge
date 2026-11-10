@@ -4,6 +4,7 @@
 > 标记：**FACT** 已核实；**推断** 有依据但未验证；**UNKNOWN** 无法核实。
 > 起因：审视报告把"没有数据清单"列为根因之一（`docs/research/2026-11-05-system-review.md` §5.1、§10 R2）。
 > 维护：新增、停用或改时间的采集任务，同步改本文第 2 节；`scripts/ops/check_scheduled_tasks.ps1` 可检查任务是否健康。
+> 2026-11-10 更新（CHG-2026-11-061）：常驻行情流采集，以及依附它的补缺、退出信息日汇总、报价模拟账本都已停用；数据归档到仓库外的 `D:\SigForge-archive\2026-11-10\`；H-EXITINFO-1 已撤回。见 `docs/governance/2026-11-10-market-streams-retirement.md`。
 
 ## 1. 系统需要哪些数据
 
@@ -23,7 +24,7 @@
 
 | 假设 | 数据 | 来源 | 判定时间 |
 |---|---|---|---|
-| 退出信息（H-EXITINFO-1） | 币安和 Bybit 强平、每秒主动买卖 | 自采（行情流），预注册已锁定数据来源 | 2026-11-07 起 26 周 |
+| ~~退出信息（H-EXITINFO-1）~~ | ~~币安和 Bybit 强平、每秒主动买卖~~ | 2026-11-10 撤回，未评估；历史数据版 H-EXITINFO-2 为草案，用 Coinalyze 日度强平和 Data Vision 日线，不自采 | — |
 | Hyperliquid 持仓（H-HLPOS-24H） | 每小时持仓快照 | 自采 | 2026-12-23 |
 | 持仓量确认、资金费（H-OICONF-4H、H-FUND-4H） | 4 小时衍生品面板 | 自采 REST（`derivatives_history.db` → `panels_v2/factor_panel_v2_4h_deriv.db`） | 最早 2027-01-06 |
 | 低波动（H-LOWVOL-1W） | 日线 | 同 1.1 | 第一次检视 2027-02-07 |
@@ -44,8 +45,9 @@ AI 分析管线（`analyze`）读 Coinalyze 强平（自采覆盖率不足 95% �
 
 | 任务 | 采集内容 | 写入 | 计划时间 |
 |---|---|---|---|
-| `SigForge-Market-Streams` | 加密 20 成员的每秒最优报价与逐笔成交；全市场强平；Bybit 强平 | `market_streams/stream_1s.db`、`liquidations.db`、`liquidations_bybit.db` | 常驻进程；看门狗每 5 分钟检查，登录时启动 |
-| `SigForge-Stream-Gap-Fill` | 用 REST 补成交缺口；报价补不回来，也不合成 | `market_streams/stream_1s_fill.db` | 每 6 小时：03:10、09:10、15:10、21:10 |
+| ~~`SigForge-Market-Streams`~~ | 加密 20 成员的每秒最优报价与逐笔成交；全市场强平；Bybit 强平 | 已归档 | **2026-11-10 停用**（CHG-2026-11-061） |
+| ~~`SigForge-Stream-Gap-Fill`~~ | 用 REST 补成交缺口 | 已归档 | **2026-11-10 停用** |
+| ~~`SigForge-Paper-LowVol`~~ | 在录下的报价上模拟成交的 H-LOWVOL-1W 账本 | 已归档 | **2026-11-10 停用**；S1 在 demo 和主网账户上运行 |
 | `SigForge-Derivatives-Accumulate` | 35 个合约的持仓量、主动买卖比、多空账户比（5 分钟）与资金费率；币安 REST 只保留约 30 天 | `derivatives_history.db` | 09:20、21:20（01:20、13:20） |
 | `SigForge-Binance-Vision` | Data Vision 日文件：metrics（5 分钟）与盘口深度 | `binance_vision/vision.db` | 11:10（03:10） |
 | `SigForge-Research-Universe` | 加密 100 永续日线、资金费、日度指标，再生成研究面板 | `research/universe100/` | 08:40（00:40） |
@@ -63,8 +65,8 @@ AI 分析管线（`analyze`）读 Coinalyze 强平（自采覆盖率不足 95% �
 
 | 任务 | 内容 | 计划时间 |
 |---|---|---|
-| `SigForge-Factor-Panels-V2` | 4h、1h、1d 因子面板；4h 衍生品面板（读 `derivatives_history.db`）；1h 订单流面板（读行情流） | 00:50、12:50（16:50、04:50） |
-| `SigForge-Exit-Info-Daily` | 强平与主动买卖的日度汇总（退出信息假设） | 09:30（01:30） |
+| `SigForge-Factor-Panels-V2` | 4h、1h、1d 因子面板；4h 衍生品面板（读 `derivatives_history.db`）。1h 订单流面板 2026-11-10 起不再生成 | 00:50、12:50（16:50、04:50） |
+| ~~`SigForge-Exit-Info-Daily`~~ | 强平与主动买卖的日度汇总（H-EXITINFO-1，已撤回） | 2026-11-10 起脚本已删除。这个任务在管理员会话中注册，需要所有者在管理员 PowerShell 里停用；停用之前每天 09:30 的运行会失败 |
 | `SigForge-Source-Health` | 探测外部源可用性，状态变化发邮件 | 每 30 分钟 |
 
 ### 2.3 读取这些数据的决策任务（供对照先后顺序）
@@ -82,22 +84,22 @@ AI 分析管线（`analyze`）读 Coinalyze 强平（自采覆盖率不足 95% �
 
 - 2026-11-10 计划在 08:10、08:30、08:40 的任务，实际都在 09:04 执行。
 - Hyperliquid 每小时快照的断档：11-08 05:39 至 12:27 UTC（约 7 小时）、11-08 13:39 至 11-09 01:09 UTC（约 11.5 小时）、11-09 09:39 至 11:32 UTC、11-09 23:39 至 11-10 01:04 UTC。
-- 强平和每秒盘口只能实时采，断档补不回来；成交缺口由补缺任务从 REST 补，报价不补。
+- 强平和每秒盘口只能实时采，断档补不回来，这是 2026-11-10 停用行情流采集的原因之一。那天 19:19 系统退出 Modern Standby 后，采集器因 600 秒无数据退出一次。
 
 ## 3. 本地库现状（2026-11-10 实测，FACT）
 
 | 库 | 内容 | 起止 | 合约数 |
 |---|---|---|---|
-| `market_streams/stream_1s.db`（1.45 GB） | 每秒报价与成交 | 2026-10-24 至今 | 28 |
-| `market_streams/liquidations.db` | 币安全市场强平 | 2026-10-25 至今 | 835 |
-| `market_streams/liquidations_bybit.db` | Bybit 强平 | 2026-10-26 至今 | 27 |
+| ~~`market_streams/stream_1s.db`（1.45 GB）~~ | 每秒报价与成交 | 2026-10-24 至 11-10，已归档 | 28 |
+| ~~`market_streams/liquidations.db`~~ | 币安全市场强平（COIN-M 行 2026-11-10T09:26:14Z 起才是美元，CHG-2026-11-060） | 2026-10-25 至 11-10，已归档 | 835 |
+| ~~`market_streams/liquidations_bybit.db`~~ | Bybit 强平 | 2026-10-26 至 11-10，已归档 | 27 |
 | `derivatives_history.db` | 5 分钟持仓量等 / 资金费率 | 2026-09-25 / 2025-10-24 至今 | 35 / 36 |
 | `binance_vision/vision.db` | metrics 5 分钟 / 盘口深度 | 2025-10-26 / 2026-09-26 至 11-08 | 35 |
 | `research/universe100/perp_daily.db` | 永续日线 | 2020-01-01 至 11-08 | 913 |
 | `research/universe100/derivatives.db` | 资金费结算 / 日度指标 | 2020-08-01 / 2025-10-27 至今 | 385 / 208 |
 | `research/crypto_index/daily_bars.db` | 现货日线 | 2022-06-01 至 11-09 | 220 |
 | `hyperliquid/positioning.db` | 持仓快照（203 次） | 2026-10-25 至今 | — |
-| `research/exit_info/daily.db` | 强平与主动买卖日汇总 | 2026-10-24 至 11-09 | 835 |
+| ~~`research/exit_info/daily.db`~~ | 强平与主动买卖日汇总 | 2026-10-24 至 11-09，已归档 | 835 |
 | `deribit/dvol.db` | DVOL 小时线 | 2025-10-26 至 11-09 | BTC、ETH |
 | `announcements/binance.db` | 公告 | 2017-07-21 至 11-09 | — |
 
@@ -156,7 +158,7 @@ Coinalyze 没有、Coinglass 有的数据：ETF 资金流、期权、交易所�
 |---|---|
 | 引入 Coinalyze 的强平历史（补缺口或做历史留出样本） | 按 CLAUDE.md，新数据源需要已预注册的假设需要它，且公开归档确实没有（强平满足后者）；退出信息假设的预注册锁定了自采来源，改用需修订预注册 |
 | 衍生品积累任务改读 Data Vision、停掉 REST 积累 | 持仓量确认、资金费两个假设判定前不动它们读的库；Data Vision 有约 1 天发布延迟 |
-| 采集迁到常开主机 | 审视报告已提出，所有者此前搁置；第 2.4 节的断档是这项的直接代价 |
+| 采集迁到常开主机 | 审视报告已提出，所有者此前搁置；第 2.4 节的断档是这项的直接代价。2026-11-10 行情流停用后，仍依赖实时采集的只剩 Hyperliquid 持仓（H-HLPOS-24H，12-23 判定）与账户事件流 |
 
 ## 6. 资料来源
 

@@ -12,10 +12,10 @@
 
 | 计划任务 | 采集或加工的内容 | 处理 |
 |---|---|---|
-| `SigForge-Market-Streams` | 加密 20 成员的每秒最优报价与逐笔成交、币安全市场强平、Bybit 强平 | 进程停止，任务停用（Disabled） |
-| `SigForge-Stream-Gap-Fill` | 用 REST 补每秒成交的缺口 | 任务停用 |
-| `SigForge-Exit-Info-Daily` | H-EXITINFO-1 的每日汇总 | 任务停用 |
-| `SigForge-Paper-LowVol` | 在录下的报价上模拟成交的 H-LOWVOL-1W 账本（120 USDT） | 任务停用 |
+| `SigForge-Market-Streams` | 加密 20 成员的每秒最优报价与逐笔成交、币安全市场强平、Bybit 强平 | 进程（PID 48464）于 2026-11-10T11:45:15Z 停止，任务已停用（Disabled） |
+| `SigForge-Stream-Gap-Fill` | 用 REST 补每秒成交的缺口 | 已停用 |
+| `SigForge-Exit-Info-Daily` | H-EXITINFO-1 的每日汇总 | **未能停用**（`Disable-ScheduledTask`：Access is denied，这个任务在管理员会话中注册）。脚本已删除，停用之前每天 09:30 的运行会失败。需要所有者在管理员 PowerShell 里执行 `Disable-ScheduledTask -TaskName SigForge-Exit-Info-Daily` |
+| `SigForge-Paper-LowVol` | 在录下的报价上模拟成交的 H-LOWVOL-1W 账本（120 USDT） | 已停用 |
 
 任务只是停用、没有注销。脚本删除后，即使有人重新启用这些任务也跑不起来。真正恢复需要先从 git 取回脚本，再重新注册。
 
@@ -34,7 +34,9 @@
 
 - FACT：实盘决策（实验交易器）不读这几类数据（`docs/ops/data-inventory.md` §1.1）。
 - FACT：同类数据此前的检验都没有通过：强平类 H-LIQX 被否决；订单流类 H-OFLOW-CHD 被否决，HO-TAKER-4H 在留出样本失败，H-OFLOW-1H 已撤回（`docs/registries/confirmatory_tests.json`）。
-- FACT：采集器累计 11,659 次重连、41 次主动退出、86 次启动（`runs.ndjson`）。2026-11-10 为修正 COIN-M 金额重启过两次（CHG-2026-11-060）。
+- FACT：采集器累计 11,659 次重连、41 次主动退出、86 次启动（`runs.ndjson`）。
+  - 2026-11-10 为修正 COIN-M 金额重启过两次（CHG-2026-11-060）。
+  - 同日 19:19:24 系统退出 Modern Standby（系统日志 Kernel-Power 507），4 秒后采集器因 600 秒无数据退出（`fatal_exit`），看门狗 11:20:52Z 把它拉起。
 - 推断：H-EXITINFO-1 最早 2027-05-08 出结果，预注册自己写了"功效有限"，用途只是 S1 已有仓位的提前平仓。在笔记本上前向采集 26 周的投入，换不来相应的信息。
 
 ## 3. 改动
@@ -62,8 +64,15 @@
 
 ## 4. 数据
 
-- 归档到仓库外的 `D:\SigForge-archive\2026-11-10\`，内容是 `data/market_streams/`、`data/research/exit_info/`、`data/research/paper_low_vol/`。
-- 归档前后按文件核对大小与 sha256，记在归档目录的 `MANIFEST.json`，核对一致后才删除原文件。
+- FACT：`data/market_streams/`、`data/research/exit_info/`、`data/research/paper_low_vol/` 共 14 个文件、1,605 MB，先移到仓库外的 `D:\SigForge-archive\2026-11-10\raw\`，再压缩成三个 zip：
+
+  | 归档 | 大小 | 文件 |
+  |---|---|---|
+  | `market_streams.zip` | 567,611,185 字节 | `stream_1s.db`（1,517,039,616）、`stream_1s_fill.db`、`liquidations.db`（30,011,392）、`liquidations_bybit.db`、`runs.ndjson`、`collector.log`、`gap_report.json`、`heartbeat.json`、锁文件 |
+  | `research_exit_info.zip` | 298,878 字节 | `daily.db` |
+  | `research_paper_low_vol.zip` | 3,779 字节 | `paper.db`、`book.json`、`equity.ndjson`、`status.json` |
+
+- 每个文件压缩前记下 sha256，压缩后从 zip 读回来逐个比对，14 个全部一致（`MANIFEST.json`，`all_verified: true`）。核对之后才删除未压缩的 `raw\`。
 - 可以复现的范围：
   - 用过这些数据、已有结论的研究：H-OFLOW-1H 的撤回记录、11-05 执行成本研究；
   - 2026-11-10 的覆盖率与 COIN-M 修正。
