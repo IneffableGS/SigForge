@@ -26,8 +26,11 @@ COIN_M_EXCHANGE_INFO_URL = "https://dapi.binance.com/dapi/v1/exchangeInfo"
 # shape (fapi 942 / dapi 30 symbols, 2026-11-10). USD1-, U- and BTC-quoted USDⓈ-M contracts
 # (BTCUSD1, BTCU, ETHBTC) are linear: qty is the base asset, as for USDT.
 _COIN_M_SYMBOL = re.compile(r"[A-Z0-9]+USD_(?:PERP|\d{6})")
-# An unknown COIN-M symbol (a new delivery contract) or a failed fetch refreshes at most this often.
+# An unknown COIN-M symbol (a new delivery contract) refreshes the listing at most this often.
 CONTRACT_SIZE_RETRY_S = 300.0
+# The start-up load retries a failed fetch after this delay, doubling up to CONTRACT_SIZE_RETRY_S.
+WARM_RETRY_S = 30.0
+WARM_TASK_NAME = "binance_liquidations_contract_sizes"
 
 # Through the local proxy the TLS handshake can exceed the 10 s default (same as
 # the stream collector, 2026-10-25), and one 20 s ping timeout under load started
@@ -145,10 +148,13 @@ async def fetch_coin_m_contract_sizes(url: str = COIN_M_EXCHANGE_INFO_URL) -> di
 
 
 class CoinMContractSizes:
-    """Per-process cache of dapi contract sizes, loaded on the first COIN-M event.
+    """Per-process cache of dapi contract sizes.
 
-    Listed sizes do not change, so a symbol once known stays known. An unknown symbol
-    refreshes the listing, at most every ``retry_s`` (also after a failed fetch).
+    The listener loads it at start (``warm``) so that a transient network error does not
+    cost the first COIN-M events: the collector's first fetch on 2026-11-10 failed once with
+    ConnectError while 8 of 8 later fetches from the same host succeeded. Listed sizes do not
+    change, so a symbol once known stays known; an unknown symbol refreshes the listing at
+    most every ``retry_s``.
     """
 
     def __init__(
@@ -164,23 +170,37 @@ class CoinMContractSizes:
         self._sizes: dict[str, float] = {}
         self._attempted_at: float | None = None
 
-    async def lookup(self, symbol: str) -> float | None:
-        symbol = symbol.upper()
-        if symbol in self._sizes:
-            return self._sizes[symbol]
-        now = self._clock()
-        if self._attempted_at is not None and now - self._attempted_at < self._retry_s:
-            return None
-        self._attempted_at = now
+    async def refresh(self) -> bool:
+        """Fetch the listing once; False (and a warning) when it fails or lists nothing."""
+        self._attempted_at = self._clock()
         try:
             fresh = await self._fetch()
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - COIN-M events are skipped until a fetch succeeds
-            logger.warning("dapi exchangeInfo unavailable: %s: %s; COIN-M liquidations skipped, retry in %.0fs",
-                           type(exc).__name__, exc, self._retry_s)
-            return None
+            logger.warning("dapi exchangeInfo unavailable: %s: %s; COIN-M liquidations are skipped until it loads",
+                           type(exc).__name__, exc)
+            return False
+        if not fresh:
+            logger.warning("dapi exchangeInfo listed no contract sizes; COIN-M liquidations are skipped")
+            return False
         self._sizes.update(fresh)
+        return True
+
+    async def warm(self, *, first_retry_s: float = WARM_RETRY_S,
+                   sleep: "Callable[[float], Awaitable[object]]" = asyncio.sleep) -> None:
+        """Load the listing, retrying after ``first_retry_s`` (doubling up to ``retry_s``) until it loads."""
+        delay = first_retry_s
+        while not await self.refresh():
+            await sleep(delay)
+            delay = min(delay * 2, self._retry_s)
+
+    async def lookup(self, symbol: str) -> float | None:
+        symbol = symbol.upper()
+        if symbol not in self._sizes:
+            now = self._clock()
+            if self._attempted_at is None or now - self._attempted_at >= self._retry_s:
+                await self.refresh()
         return self._sizes.get(symbol)
 
 
@@ -202,8 +222,26 @@ async def _consume_binance_force_orders(
     connect: "Callable[[str], Awaitable[object]] | None" = None,
     sleep: "Callable[[float], Awaitable[object]]" = asyncio.sleep,
     contract_sizes: CoinMContractSizes | None = None,
+    warm_contract_sizes: bool = False,
 ) -> None:
     sizes = contract_sizes or CoinMContractSizes()
+    warm = (asyncio.get_running_loop().create_task(sizes.warm(), name=WARM_TASK_NAME)
+            if warm_contract_sizes else None)
+    try:
+        await _consume_force_order_stream(store, sizes, ws_url=ws_url, connect=connect, sleep=sleep)
+    finally:
+        if warm is not None:
+            warm.cancel()  # the listener's cancellation (collector shutdown) ends the start-up load too
+
+
+async def _consume_force_order_stream(
+    store: LiquidationRollupStore,
+    sizes: CoinMContractSizes,
+    *,
+    ws_url: str,
+    connect: "Callable[[str], Awaitable[object]] | None",
+    sleep: "Callable[[float], Awaitable[object]]",
+) -> None:
     backoff = 1.0
     down_since: float | None = None
 
@@ -272,5 +310,5 @@ def ensure_binance_liquidation_listener(
     except RuntimeError:
         return None
 
-    _listener_task = loop.create_task(_consume_binance_force_orders(store))
+    _listener_task = loop.create_task(_consume_binance_force_orders(store, warm_contract_sizes=True))
     return _listener_task

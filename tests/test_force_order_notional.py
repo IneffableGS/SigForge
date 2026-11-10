@@ -162,3 +162,76 @@ async def test_listener_keeps_linear_events_while_dapi_is_unreachable(tmp_path, 
     clock[0] = 301.0
     assert await sizes.lookup("AVAXUSD_PERP") == 10.0
     assert outcomes == []
+
+
+async def test_warm_retries_a_failed_load_until_it_succeeds(caplog):
+    outcomes = [OSError("reset"), {}, OSError("reset"), dict(SIZES)]
+    delays = []
+
+    async def fetch():
+        outcome = outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    async def sleep(s):
+        delays.append(s)
+
+    sizes = CoinMContractSizes(fetch, retry_s=300.0, clock=lambda: 0.0)
+    with caplog.at_level("WARNING"):
+        await sizes.warm(first_retry_s=30.0, sleep=sleep)
+    assert delays == [30.0, 60.0, 120.0] and outcomes == []
+    assert "listed no contract sizes" in caplog.text  # an empty listing is a failure too, never "no COIN-M"
+    assert await sizes.lookup("AVAXUSD_PERP") == 10.0  # cached: no further fetch (outcomes would be exhausted)
+
+
+async def test_listener_loads_the_sizes_before_the_first_coin_m_event(tmp_path):
+    store = LiquidationRollupStore(tmp_path / "liq.db", retention_ms=None)
+    rows_at_fetch = []
+
+    async def fetch():
+        rows_at_fetch.append(len(_rows(tmp_path / "liq.db")))
+        return dict(SIZES)
+
+    async def connect(_url):
+        await asyncio.sleep(0)  # the network yields; the start-up load runs meanwhile
+        return _Frames([LINEAR_BTCUSDT, COIN_M_AVAXUSD_PERP])
+
+    with pytest.raises(asyncio.CancelledError):
+        await _consume_binance_force_orders(store, connect=connect, contract_sizes=CoinMContractSizes(fetch),
+                                            warm_contract_sizes=True)
+    assert rows_at_fetch == [0]  # loaded before any event, not on the first COIN-M one
+    assert [(s, n) for s, _side, n, _ts in _rows(tmp_path / "liq.db")] == [
+        ("BTCUSDT", pytest.approx(0.057 * 74493.80)), ("AVAXUSD_PERP", pytest.approx(520.0))]
+
+
+async def test_stopping_the_listener_stops_the_start_up_load(tmp_path):
+    from sigforge.layer1_data.sources.liquidation.binance_ws import WARM_TASK_NAME
+
+    async def fetch():
+        raise OSError("dapi down")
+
+    async def connect(_url):
+        await asyncio.sleep(0)
+        return _Frames([])
+
+    store = LiquidationRollupStore(tmp_path / "liq.db", retention_ms=None)
+    with pytest.raises(asyncio.CancelledError):
+        await _consume_binance_force_orders(store, connect=connect, contract_sizes=CoinMContractSizes(fetch),
+                                            warm_contract_sizes=True)
+    await asyncio.sleep(0)
+    assert not [t for t in asyncio.all_tasks() if t.get_name() == WARM_TASK_NAME and not t.done()]
+
+
+async def test_listener_task_turns_on_the_start_up_load(tmp_path, monkeypatch):
+    import sigforge.layer1_data.sources.liquidation.binance_ws as ws
+
+    seen = {}
+
+    async def fake_consume(store, **kwargs):
+        seen.update(kwargs)
+
+    monkeypatch.setattr(ws, "_consume_binance_force_orders", fake_consume)
+    monkeypatch.setattr(ws, "_listener_task", None)
+    await ws.ensure_binance_liquidation_listener(db_path=str(tmp_path / "l.db"), retention_ms=None)
+    assert seen == {"warm_contract_sizes": True}
