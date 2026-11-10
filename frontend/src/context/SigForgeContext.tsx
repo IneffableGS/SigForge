@@ -11,12 +11,10 @@ import {
   ExecutionEnvironment,
   SafetyState,
   AuditLogEntry,
-  NewsItem,
   DatasetManifest,
   ResearchRun,
   ValidationEvidence,
   CertificationRecord,
-  ClaimVerdict,
   ProductionExecutionAuthorization,
   AttemptLedgerEntry,
   ExecutionTruth,
@@ -82,7 +80,6 @@ interface SigForgeContextType {
   environment: ExecutionEnvironment;
   safetyState: SafetyState;
   auditLogs: AuditLogEntry[];
-  news: NewsItem[];
   isAnalyzing: boolean;
   analysisProgressStep: number; // 0 to 4
   analysisStatusText: string;
@@ -152,7 +149,6 @@ interface SigForgeContextType {
   addAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
 
   // Backend Authoritative Operations
-  evaluateClaimGate: (hypothesisId: string) => Promise<ClaimVerdict | null>;
   /** POST /api/governance/production-execution-authorization/issue (human-approved production execution authorization); returns the record or the backend's rejection. */
   issueProductionAuthorization: (params: IssueProductionAuthorizationBody) => Promise<{ authorization: any | null; error?: string }>;
   revokeProductionAuthorization: (authorizationId: string, revokedBy?: string, reason?: string) => Promise<boolean>;
@@ -173,7 +169,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [hypothesesSource, setHypothesesSource] = useState<string | null>(null);
   const [environment, setEnvironment] = useState<ExecutionEnvironment>('demo');
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
-  const [news] = useState<NewsItem[]>([]);
 
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   // 0 = no completed analysis (or one in flight), 4 = the last analysis returned; there are no partial steps.
@@ -474,22 +469,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [councilConsensus, addAuditLog]);
 
-  // Evaluate the Alpha validity claim gate via backend (decision record: ADR-0514)
-  const evaluateClaimGate = useCallback(async (hypothesisId: string): Promise<ClaimVerdict | null> => {
-    try {
-      const res = await apiFetch('/api/research/claim-evaluate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ hypothesis_id: hypothesisId }),
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      return data.verdict;
-    } catch {
-      return null;
-    }
-  }, []);
-
   // Issue a production execution authorization via backend operator entry
   const issueProductionAuthorization = useCallback(async (params: IssueProductionAuthorizationBody): Promise<{ authorization: any | null; error?: string }> => {
     try {
@@ -577,7 +556,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         refreshHypotheses,
         environment,
         auditLogs,
-        news,
         isAnalyzing,
         analysisProgressStep,
         analysisStatusText,
@@ -599,7 +577,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         runUniverseScan,
         applyRecommendedLeverage,
         addAuditLog,
-        evaluateClaimGate,
         issueProductionAuthorization,
         revokeProductionAuthorization,
         runControlledSimulation,

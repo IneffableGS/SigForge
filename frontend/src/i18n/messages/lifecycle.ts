@@ -10,12 +10,6 @@ export default defineMessages(
       checkFailed: '检查失败：{error}',
     },
     // Shared with the models page (no source there).
-    empty: {
-      decay: '暂无受监控的策略。',
-      drift: '暂无漂移检测结果。',
-      kb: '暂无证伪记录。',
-      recs: '暂无待审的实验推荐。',
-    },
     emptyFrom: {
       decay: '运行时没有受监控的（交易对，市场状态）组合（{source}）。',
       models: '没有模型生命周期记录（{source}）。',
@@ -101,12 +95,6 @@ export default defineMessages(
     fb: {
       dismiss: 'Dismiss',
       checkFailed: 'Check failed: {error}',
-    },
-    empty: {
-      decay: 'No monitored strategies yet.',
-      drift: 'No drift results yet.',
-      kb: 'No falsification records yet.',
-      recs: 'No experiment proposals awaiting review.',
     },
     emptyFrom: {
       decay: 'The runtime monitors no (symbol, regime) pair ({source}).',

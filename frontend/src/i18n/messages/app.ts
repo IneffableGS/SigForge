@@ -10,12 +10,18 @@ export default defineMessages(
       experimental: '实验交易',
     },
     research: {
+      pipeline: '研究流水线',
       evidence: 'Alpha 验证与证据',
       lifecycle: '策略生命周期',
-      radar: '市场雷达与宏观资金流',
+      radar: '市场状态雷达',
       attribution: '交易归因',
       literature: '量化核心论文库',
       screening: '研究筛选',
+    },
+    models: {
+      strategies: '策略运行台',
+      evaluation: '模型评估',
+      channels: '执行通道与风控',
     },
     governance: {
       simulation: '受控模拟与意图真相',
@@ -50,7 +56,7 @@ export default defineMessages(
       openDesk: '打开执行台（OMS）',
     },
     footer: {
-      workbenches: '工作台：总览 | 交易驾驶舱 | 研究实验室 | 模型与算力 | 治理 | 市场数据 | 设置',
+      workbenches: '工作台：总览 | 交易驾驶舱 | 研究实验室 | 模型与策略 | 治理 | 市场数据 | 设置',
       tagline: '确定性策略与执行真相',
     },
   },
@@ -63,12 +69,18 @@ export default defineMessages(
       experimental: 'Experimental Trading',
     },
     research: {
+      pipeline: 'Research Pipeline',
       evidence: 'Alpha Validation & Evidence',
       lifecycle: 'Strategy Lifecycle',
-      radar: 'Market Radar & Macro Flow',
+      radar: 'Market Regime Radar',
       attribution: 'Trade Attribution',
       literature: 'Quant Literature Library',
       screening: 'Research Screening',
+    },
+    models: {
+      strategies: 'Strategy Desk',
+      evaluation: 'Model Evaluation',
+      channels: 'Execution Channels & Risk',
     },
     governance: {
       simulation: 'Controlled Simulation & Intent Truth',
@@ -103,7 +115,7 @@ export default defineMessages(
       openDesk: 'Open Execution Desk (OMS)',
     },
     footer: {
-      workbenches: 'Workbenches: Overview | Trading Cockpit | Research Lab | Models & Compute | Governance | Market Data | Settings',
+      workbenches: 'Workbenches: Overview | Trading Cockpit | Research Lab | Models & Strategies | Governance | Market Data | Settings',
       tagline: 'Deterministic Policy & Execution Truth',
     },
   },

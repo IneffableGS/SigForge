@@ -24,6 +24,10 @@ import { WorkflowOverview } from './components/WorkflowOverview';
 import { PageGrid, Ruler } from './components/ui/PageGrid';
 import { AlertsView } from './components/AlertsView';
 import { ResearchScreeningView } from './components/ResearchScreeningView';
+import { ResearchPipelineView } from './components/ResearchPipelineView';
+import { StrategyDeskView } from './components/StrategyDeskView';
+import { ExecutionChannelsView } from './components/ExecutionChannelsView';
+import { CopilotPanel } from './components/CopilotPanel';
 import { formatUsdt, formatBps, isNum } from './utils/math';
 import { backendIntentFor } from './utils/draftIntent';
 import { useI18n } from './i18n';
@@ -35,6 +39,7 @@ import {
   type TradingSub,
   type ResearchSub,
   type GovernanceSub,
+  type ModelsSub,
 } from './utils/routes';
 import {
   Brain,
@@ -48,6 +53,11 @@ import {
   BarChart3,
   Bell,
   Zap,
+  Workflow,
+  ScanSearch,
+  Bot,
+  Cpu,
+  ShieldCheck,
 } from 'lucide-react';
 import { Panel } from './components/ui/Panel';
 import { Tag } from './components/ui/Tag';
@@ -60,9 +70,11 @@ const MainAppContent: React.FC = () => {
   const tradingSubTab = (route.tab === 'trading' ? route.sub : DEFAULT_SUB.trading) as TradingSub;
   const researchSubTab = (route.tab === 'research' ? route.sub : DEFAULT_SUB.research) as ResearchSub;
   const governanceSubTab = (route.tab === 'governance' ? route.sub : DEFAULT_SUB.governance) as GovernanceSub;
+  const modelsSubTab = (route.tab === 'models' ? route.sub : DEFAULT_SUB.models) as ModelsSub;
   const setTradingSubTab = (sub: TradingSub) => setRoute({ tab: 'trading', sub });
   const setResearchSubTab = (sub: ResearchSub) => setRoute({ tab: 'research', sub });
   const setGovernanceSubTab = (sub: GovernanceSub) => setRoute({ tab: 'governance', sub });
+  const setModelsSubTab = (sub: ModelsSub) => setRoute({ tab: 'models', sub });
 
   const {
     currentSnapshot,
@@ -305,21 +317,30 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {activeTab === 'research' && (
           <div className="space-y-7">
+            {/* Ordered along the workflow: discover, decide candidates, validate, lifecycle, feedback, priors, market */}
             <SubNav<ResearchSub>
               items={[
+                  { id: 'pipeline', label: t('app.research.pipeline'), icon: Workflow },
+                  { id: 'screening', label: t('app.research.screening'), icon: ScanSearch },
                   { id: 'evidence', label: t('app.research.evidence'), icon: BookOpen },
                   { id: 'lifecycle', label: t('app.research.lifecycle'), icon: Layers },
-                  { id: 'radar', label: t('app.research.radar'), icon: Activity },
-                  { id: 'attribution', label: t('app.research.attribution'), icon: Layers },
+                  { id: 'attribution', label: t('app.research.attribution'), icon: BarChart3 },
                   { id: 'literature', label: t('app.research.literature'), icon: BookOpen },
-                  { id: 'screening', label: t('app.research.screening'), icon: Layers },
+                  { id: 'radar', label: t('app.research.radar'), icon: Activity },
               ]}
               active={researchSubTab}
               onSelect={setResearchSubTab}
             />
 
+            {researchSubTab === 'pipeline' && <ResearchPipelineView />}
             {researchSubTab === 'evidence' && <ResearchEvidenceView />}
-            {researchSubTab === 'lifecycle' && <StrategyLifecycleView />}
+            {researchSubTab === 'lifecycle' && (
+              <>
+                <StrategyLifecycleView />
+                {/* The copilot only drafts hypotheses for review (an LLM component under the evidence freeze) */}
+                <CopilotPanel />
+              </>
+            )}
             {researchSubTab === 'radar' && (
               <>
                 <RegimeBoardPanel />
@@ -335,7 +356,23 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {/* WORKBENCH 3: MODELS & COMPUTE ENGINE                                      */}
         {/* ========================================================================= */}
-        {activeTab === 'models' && <AIModelRegistryView />}
+        {activeTab === 'models' && (
+          <div className="space-y-7">
+            {/* Along the workflow: the running strategies, the model evidence, the channels an order can take */}
+            <SubNav<ModelsSub>
+              items={[
+                  { id: 'strategies', label: t('app.models.strategies'), icon: Bot },
+                  { id: 'evaluation', label: t('app.models.evaluation'), icon: Cpu },
+                  { id: 'channels', label: t('app.models.channels'), icon: ShieldCheck },
+              ]}
+              active={modelsSubTab}
+              onSelect={setModelsSubTab}
+            />
+            {modelsSubTab === 'strategies' && <StrategyDeskView onOpenDetail={() => setTradingSubTab('experimental')} />}
+            {modelsSubTab === 'evaluation' && <AIModelRegistryView />}
+            {modelsSubTab === 'channels' && <ExecutionChannelsView />}
+          </div>
+        )}
         {activeTab === 'data-layers' && <MarketOverviewView />}
 
         {/* ========================================================================= */}

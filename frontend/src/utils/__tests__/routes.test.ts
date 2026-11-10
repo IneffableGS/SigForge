@@ -34,11 +34,18 @@ describe('parseRoute', () => {
   });
 
   it('falls back to default sub for invalid sub', () => {
-    expect(parseRoute('#/research/bogus')).toEqual({ tab: 'research', sub: 'evidence' });
+    expect(parseRoute('#/research/bogus')).toEqual({ tab: 'research', sub: 'pipeline' });
+    expect(parseRoute('#/models/bogus')).toEqual({ tab: 'models', sub: 'strategies' });
   });
 
   it('gives null sub for tabs without subs', () => {
-    expect(parseRoute('#/models/x')).toEqual({ tab: 'models', sub: null });
+    expect(parseRoute('#/settings/x')).toEqual({ tab: 'settings', sub: null });
+  });
+
+  it('opens the research pipeline and the strategy desk by default', () => {
+    expect(parseRoute('#/research')).toEqual({ tab: 'research', sub: 'pipeline' });
+    expect(parseRoute('#/models')).toEqual({ tab: 'models', sub: 'strategies' });
+    expect(parseRoute('#/models/channels')).toEqual({ tab: 'models', sub: 'channels' });
   });
 
   it('maps legacy tab ids', () => {

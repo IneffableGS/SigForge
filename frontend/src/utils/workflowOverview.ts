@@ -6,8 +6,8 @@ export const OVERVIEW_LINKS = {
   primary: '#/trading/cockpit',
   secondary: '#/governance/audit',
   data: '#/data-layers',
-  research: '#/research/evidence',
-  portfolio: '#/research/lifecycle',
+  research: '#/research/pipeline',
+  portfolio: '#/models/strategies',
   execution: '#/trading/experimental',
 } as const;
 

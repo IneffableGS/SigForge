@@ -301,17 +301,6 @@ export interface AlphaHypothesis {
   validationCount: number;
 }
 
-export interface NewsItem {
-  id: string;
-  title: string;
-  source: string;
-  timeAgo: string;
-  sentiment: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-  score: number;
-  url: string;
-  category: 'crypto_fast' | 'macro_fed' | 'regulatory' | 'etf';
-}
-
 export interface AuditLogEntry {
   id: string;
   timestamp: number;

@@ -588,7 +588,7 @@ export const ResearchEvidenceView: React.FC = () => {
           ) : undefined
         }
       >
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-7 md:gap-0 md:divide-x divide-line text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-7 md:gap-0 md:divide-x divide-line text-xs">
           {/* Ledger chain of the selected hypothesis: the only credibility evidence the backend holds today */}
           <div className="space-y-2.5 min-w-0 md:pr-6">
             <h4 className="sf-subhead">{t('evidence.credibility.chainTitle')}</h4>
@@ -612,15 +612,6 @@ export const ResearchEvidenceView: React.FC = () => {
             )}
           </div>
 
-          {/* Purged / embargoed walk-forward: the backend route is an explicit 501, so no folds are shown */}
-          <div className="space-y-2.5 min-w-0 md:px-6">
-            <div className="flex items-baseline justify-between gap-2">
-              <h4 className="sf-subhead">{t('evidence.credibility.folds')}</h4>
-              <Tag tone="warn">NOT_WIRED</Tag>
-            </div>
-            <p className="text-[13px] text-ink-3 leading-relaxed">{t('evidence.credibility.foldsNotWired')}</p>
-          </div>
-
           {/* Deflated Sharpe: computed at certification from the candidate's stored out-of-sample returns */}
           <div className="space-y-2.5 min-w-0 md:pl-6">
             <div className="flex items-baseline justify-between gap-2">
@@ -638,6 +629,10 @@ export const ResearchEvidenceView: React.FC = () => {
             </dl>
           </div>
         </div>
+        <p className="mt-5 text-[13px] text-ink-3">
+          {t('evidence.credibility.foldsNotWired')}{' '}
+          <a href="#/research/pipeline" className="text-tide hover:underline">{t('evidence.credibility.gapsLink')}</a>
+        </p>
       </Panel>
 
       {/* Production certification standard: layered cert-v2 (CHG-2026-11-012). Every value comes from

@@ -36,6 +36,9 @@ import runtime from './runtime';
 import overview from './overview';
 import pager from './pager';
 import market from './market';
+import flow from './flow';
+import desk from './desk';
+import channels from './channels';
 
 const namespaces = {
   common,
@@ -74,6 +77,9 @@ const namespaces = {
   overview,
   pager,
   market,
+  flow,
+  desk,
+  channels,
 };
 
 type Namespaces = typeof namespaces;

@@ -1,46 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import { NewsItem, MarketSymbol } from '../types';
+import { MarketSymbol } from '../types';
 import { formatUsdt, formatCompactUsd, formatPercent, formatBps } from '../utils/math';
 import { useI18n } from '../i18n';
 import { Panel } from './ui/Panel';
-import { Tag } from './ui/Tag';
 
 export const MarketRadar: React.FC = () => {
-  const { marketSnapshots, news, selectedSymbol, setSelectedSymbol } = useSigForge();
+  const { marketSnapshots, selectedSymbol, setSelectedSymbol } = useSigForge();
   const { t } = useI18n();
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-
   // The backend default ticker list = core 10 of the crypto 20 index (CHG-2026-11-013).
   const symbols = Object.keys(marketSnapshots) as MarketSymbol[];
 
-  const filteredNews = selectedCategory === 'all'
-    ? news
-    : news.filter(n => n.category === selectedCategory);
-
-  const getSentimentBadge = (sentiment: NewsItem['sentiment'], score: number) => {
-    switch (sentiment) {
-      case 'BULLISH':
-        return (
-          <Tag tone="up">
-            +{score.toFixed(2)} {t('radar.news.sentiment.BULLISH')}
-          </Tag>
-        );
-      case 'BEARISH':
-        return (
-          <Tag tone="down">
-            {score.toFixed(2)} {t('radar.news.sentiment.BEARISH')}
-          </Tag>
-        );
-      case 'NEUTRAL':
-        return (
-          <Tag>
-            {score > 0 ? `+${score.toFixed(2)}` : score.toFixed(2)} {t('radar.news.sentiment.NEUTRAL')}
-          </Tag>
-        );
-    }
-  };
-
+  // The news panel that stood under this table had no data source (the news list was never filled), so it is gone.
   return (
     <div className="space-y-7">
       {/* Cross-market derivatives comparison */}
@@ -110,54 +81,6 @@ export const MarketRadar: React.FC = () => {
         </div>
       </Panel>
 
-      {/* Real-time narrative and news intelligence */}
-      <Panel
-        title={t('radar.news.title')}
-        actions={
-          <div className="sf-seg">
-            {[
-              { id: 'all', label: t('radar.news.cat.all') },
-              { id: 'etf', label: t('radar.news.cat.etf') },
-              { id: 'crypto_fast', label: t('radar.news.cat.crypto_fast') },
-              { id: 'macro_fed', label: t('radar.news.cat.macro_fed') },
-              { id: 'regulatory', label: t('radar.news.cat.regulatory') },
-            ].map(cat => (
-              <button
-                key={cat.id}
-                onClick={() => setSelectedCategory(cat.id)}
-                aria-pressed={selectedCategory === cat.id}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-        }
-      >
-        {filteredNews.length === 0 && (
-          <div className="sf-empty">{t('radar.news.empty')}</div>
-        )}
-        <ul className="sf-rows">
-          {filteredNews.map(item => (
-            <li
-              key={item.id}
-              className="py-3 first:pt-0 flex flex-wrap items-center justify-between gap-3"
-            >
-              <div className="space-y-1 max-w-2xl min-w-0">
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] text-ink-3">
-                  <span className="font-medium text-tide">{item.source}</span>
-                  <span>{item.timeAgo}</span>
-                  <span>{item.category.replace('_', ' ')}</span>
-                </div>
-                <h4 className="sf-subhead">{item.title}</h4>
-              </div>
-
-              <div className="flex items-center gap-3">
-                {getSentimentBadge(item.sentiment, item.score)}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Panel>
     </div>
   );
 };

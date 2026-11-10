@@ -1,11 +1,9 @@
-import React, { useEffect, useState } from 'react';
-import { AlertTriangle, RotateCcw } from 'lucide-react';
+import React, { useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag, type TagTone } from './ui/Tag';
-import { CopilotPanel } from './CopilotPanel';
-import { apiFetch } from '../utils/api';
-import { formatBps, isNum, NO_DATA } from '../utils/math';
+import { isNum, NO_DATA } from '../utils/math';
 import { beatsClimatology, skillCount, utcDay } from '../utils/modelEvidence';
 import { useModelEvidence } from '../hooks/useModelEvidence';
 import { useI18n, type MessageKey } from '../i18n';
@@ -20,9 +18,10 @@ const fixed = (v: unknown, d: number) => (isNum(v) ? v.toFixed(d) : NO_DATA);
 const pct = (v: unknown, d = 1) => (isNum(v) ? `${(v * 100).toFixed(d)}%` : NO_DATA);
 
 /**
- * Models page: the running forecast layer's registry, the evaluation evidence the workspace holds, the
- * measured analysis latency and the strategy lifecycle. Everything is read from the backend as it is;
- * a missing source reads "--" or says what is missing, never a sample value.
+ * Model evaluation (#/models/evaluation): the running forecast layer's registry, the evaluation evidence the
+ * workspace holds and the measured analysis latency. Everything is read from the backend as it is; a missing
+ * source reads "--" or says what is missing, never a sample value. The strategy lifecycle lives on the research
+ * lab (#/research/lifecycle), the running strategies on the strategy desk (#/models/strategies).
  */
 export const AIModelRegistryView: React.FC = () => {
   const { t } = useI18n();
@@ -30,36 +29,6 @@ export const AIModelRegistryView: React.FC = () => {
   const reg = ev.registry;
   const [reportId, setReportId] = useState<string | null>(null);
   const report = ev.direction.find(r => r.id === reportId) ?? ev.direction[0] ?? null;
-
-  // Strategy lifecycle (read-only bridge views)
-  const [lifecycleDecay, setLifecycleDecay] = useState<any[]>([]);
-  const [lifecycleDrift, setLifecycleDrift] = useState<any[]>([]);
-  const [driftReason, setDriftReason] = useState<string | null>(null);
-  const [lifecycleKnowledge, setLifecycleKnowledge] = useState<any[]>([]);
-  const [lifecycleRecs, setLifecycleRecs] = useState<any[]>([]);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const [dRes, drRes, kRes, rRes] = await Promise.all([
-          apiFetch('/api/lifecycle/decay'),
-          apiFetch('/api/lifecycle/drift'),
-          apiFetch('/api/lifecycle/knowledge-base'),
-          apiFetch('/api/lifecycle/recommendations'),
-        ]);
-        if (dRes.ok) setLifecycleDecay((await dRes.json()).decay_trackers || []);
-        if (drRes.ok) {
-          const body = await drRes.json();
-          setLifecycleDrift(body.drift_metrics || []);
-          setDriftReason(body.drift_monitor?.available === false && typeof body.drift_monitor.reason === 'string' ? body.drift_monitor.reason : null);
-        }
-        if (kRes.ok) setLifecycleKnowledge((await kRes.json()).knowledge || []);
-        if (rRes.ok) setLifecycleRecs((await rRes.json()).recommendations || []);
-      } catch {
-        // each list stays empty and says so
-      }
-    })();
-  }, []);
 
   const registered = reg?.models.filter(m => m.registered) ?? [];
   const frozenRegistered = registered.filter(m => m.frozen).length;
@@ -121,6 +90,7 @@ export const AIModelRegistryView: React.FC = () => {
             note={vol && isNum(vol.symbols) ? t('models.rail.volNote', { n: vol.symbols }) : undefined}
           />
         </Readout>
+        <p className="sf-notice !text-[13px]">{t('models.toStrategy')}</p>
       </ScreenHead>
 
       {/* Registered forecast models: what the running forecast layer actually holds */}
@@ -444,119 +414,6 @@ export const AIModelRegistryView: React.FC = () => {
         )}
       </Panel>
 
-      {/* Strategy lifecycle */}
-      <Panel title={t('models.lc.title')} meta={t('models.lc.desc')}>
-        <p className="sf-notice mb-6 !text-[13px]">{t('models.lc.boundary')}</p>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 border-t border-line text-xs">
-          {/* Alpha Decay Monitor */}
-          <section className="py-5 border-b border-line md:pr-6">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h4 className="sf-subhead">{t('models.lc.decayTitle')}</h4>
-              <span className="text-[13px] text-ink-3">{t('models.lc.threshold', { value: isNum(lifecycleDecay[0]?.halt_threshold) ? String(lifecycleDecay[0].halt_threshold) : NO_DATA })}</span>
-            </div>
-            <div className="sf-rows mt-3">
-              {!lifecycleDecay.length && <div className="sf-empty">{t('lifecycle.empty.decay')}</div>}
-              {lifecycleDecay.map(d => (
-                <div key={d.hypothesis_id ?? d.tracker_id} className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-ink break-all">{d.strategy_identity ?? d.tracker_id} ({d.symbol})</span>
-                    <Tag tone={d.decay_status === 'HEALTHY' ? 'up' : d.decay_status === 'DECAYING' ? 'warn' : d.decay_status === 'INSUFFICIENT' ? 'neutral' : 'down'}>
-                      {d.decay_status}
-                    </Tag>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-[13px] text-ink-3">
-                    <div>{t('models.lc.baseline')}<span className="text-ink tabular-nums">{formatBps(d.baseline_net_edge_bps)}</span></div>
-                    <div>{t('models.lc.realized')}<span className="text-ink font-semibold tabular-nums">{formatBps(d.current_realized_edge_bps)}</span></div>
-                    <div>{t('models.lc.breaches')}<span className="text-warn font-semibold tabular-nums">{d.consecutive_sub_threshold_observations ?? NO_DATA}/{d.max_tolerated_sub_threshold ?? NO_DATA}</span></div>
-                  </div>
-                  {isNum(d.consecutive_sub_threshold_observations) && isNum(d.max_tolerated_sub_threshold) && d.consecutive_sub_threshold_observations >= d.max_tolerated_sub_threshold && (
-                    <div className="sf-notice flex items-start gap-1.5" data-tone="down">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>{t('models.lc.killEngaged')}</span>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Feature & Data Drift Monitor */}
-          <section className="py-5 border-b border-line md:pl-6 md:border-l">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h4 className="sf-subhead">{t('models.lc.driftTitle')}</h4>
-              <span className="text-[13px] text-ink-3">{t('models.lc.psiAlert')}</span>
-            </div>
-            <div className="sf-rows mt-3">
-              {!lifecycleDrift.length && (
-                <div className="sf-empty">{driftReason ? t('models.lc.driftUnavailable', { reason: driftReason }) : t('lifecycle.empty.drift')}</div>
-              )}
-              {lifecycleDrift.map(dr => (
-                <div key={dr.feature_name} className="space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-ink break-all">{dr.feature_name} ({dr.symbol})</span>
-                    <Tag tone={dr.drift_status === 'STABLE' ? 'up' : dr.drift_status === 'MODERATE_DRIFT' ? 'warn' : 'down'}>{dr.drift_status}</Tag>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-1 text-[13px] text-ink-3">
-                    <div>{t('models.lc.ks')}<span className="text-ink tabular-nums">{dr.ks_statistic}</span></div>
-                    <div>{t('models.lc.psi')}<span className="text-ink font-semibold tabular-nums">{dr.psi_index}</span></div>
-                    <div>{t('models.lc.baselineMean')}<span className="text-ink-2 tabular-nums">{dr.baseline_mean}</span></div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Falsification Knowledge Base */}
-          <section className="py-5 border-b border-line max-md:last:border-b-0 md:pr-6 md:[&:nth-last-child(-n+2)]:border-b-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h4 className="sf-subhead">{t('models.lc.kbTitle')}</h4>
-              <span className="text-[13px] text-ink-3">{t('models.lc.lessons', { n: lifecycleKnowledge.length })}</span>
-            </div>
-            <div className="sf-rows mt-3 max-h-64 overflow-y-auto">
-              {!lifecycleKnowledge.length && <div className="sf-empty">{t('lifecycle.empty.kb')}</div>}
-              {lifecycleKnowledge.map(k => (
-                <div key={k.failure_id} className="space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                    <span className="font-semibold text-ink">{k.factor_name}</span>
-                    <span className="text-down font-semibold">{k.failure_category}</span>
-                  </div>
-                  <p className="text-[13px] text-ink-3">{k.rejection_root_cause}</p>
-                  {k.lessons_learned && <p className="text-[13px] text-ink-2 pt-1">{t('models.lc.rule', { rule: k.lessons_learned })}</p>}
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Experiment proposals: approval is CLI-only */}
-          <section className="py-5 md:pl-6 md:border-l md:[&:nth-last-child(-n+2)]:border-b-0">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <h4 className="sf-subhead">{t('models.lc.propTitle')}</h4>
-              <span className="text-[13px] text-ink-3">{t('models.lc.governed')}</span>
-            </div>
-            <div className="sf-rows mt-3 max-h-64 overflow-y-auto">
-              {!lifecycleRecs.length && <div className="sf-empty">{t('lifecycle.empty.recs')}</div>}
-              {lifecycleRecs.map(rec => (
-                <div key={rec.recommendation_id} className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-                    <span className="font-semibold text-ink break-all">{rec.recommendation_id}</span>
-                    <Tag tone={rec.approval_status === 'APPROVED' ? 'up' : 'warn'}>{rec.approval_status}</Tag>
-                  </div>
-                  <p className="text-[13px] text-ink-2">{rec.proposed_variation}</p>
-                  {rec.expected_improvement && <p className="text-[13px] text-ink-3">{t('models.lc.impact', { impact: rec.expected_improvement })}</p>}
-                  <p className="text-[13px] text-ink-4">
-                    {rec.approved_by
-                      ? t('models.lc.approvedBy', { by: rec.approved_by })
-                      : <code className="font-code">{t('models.lc.approveCli', { id: rec.recommendation_id })}</code>}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      </Panel>
-
-      <CopilotPanel />
     </div>
   );
 };
