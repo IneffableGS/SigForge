@@ -10,6 +10,7 @@ import {
   type IChartApi,
   type ISeriesApi,
   type IPriceLine,
+  type LogicalRange,
   type MouseEventParams,
   type Time,
 } from 'lightweight-charts';
@@ -30,6 +31,10 @@ export interface LightweightKlineChartProps {
   macd: [number, number, number];
   /** Optional crosshair readout: the bar under the cursor, or null when the cursor leaves. */
   onHoverBar?: (bar: KlineBar | null) => void;
+  /** Called while the view reaches the oldest loaded bars (the caller loads the page before them). */
+  onReachStart?: () => void;
+  /** Changing it fits the whole loaded history into the view (after "since listing"). */
+  fitAllToken?: number;
 }
 
 const UP = CHART.up;
@@ -38,6 +43,10 @@ const UP_VOL = CHART.upVolume;
 const DOWN_VOL = CHART.downVolume;
 const MAIN_HEIGHT = 380;
 const SUB_HEIGHT = 120;
+/** Bars shown when a new data set arrives; the rest of the loaded history is a scroll or zoom away. */
+const INITIAL_VISIBLE_BARS = 200;
+/** Within this many bars of the oldest loaded one, the view asks for the page before it. */
+const START_EDGE_BARS = 10;
 
 interface SeriesRefs {
   candles: ISeriesApi<'Candlestick'>;
@@ -64,6 +73,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   rsiBands,
   macd,
   onHoverBar,
+  onReachStart,
+  fitAllToken = 0,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -72,6 +83,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   const barsByTimeRef = useRef<Map<number, NormalizedBar>>(new Map());
   const hoverRef = useRef(onHoverBar);
   hoverRef.current = onHoverBar;
+  const reachStartRef = useRef(onReachStart);
+  reachStartRef.current = onReachStart;
 
   const showRsi = subMode === 'rsi' || subMode === 'both';
   const showMacd = subMode === 'macd' || subMode === 'both';
@@ -181,6 +194,12 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     };
     chart.subscribeCrosshairMove(onCrosshair);
 
+    // Scrolled or zoomed out to the oldest loaded bars: ask for the page before them.
+    const onRange = (range: LogicalRange | null) => {
+      if (range && range.from < START_EDGE_BARS) reachStartRef.current?.();
+    };
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onRange);
+
     const ro = new ResizeObserver(entries => {
       const w = Math.floor(entries[0]?.contentRect.width ?? 0);
       if (w > 0) chart.applyOptions({ width: w });
@@ -189,6 +208,7 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
 
     return () => {
       ro.disconnect();
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onRange);
       chart.unsubscribeCrosshairMove(onCrosshair);
       chart.remove();
       chartRef.current = null;
@@ -217,6 +237,7 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   useEffect(() => {
     const s = seriesRef.current;
     if (!s) return;
+    const prevSet = fitKeyRef.current;
     barsByTimeRef.current = new Map(normalized.map(b => [b.time as number, b]));
     const times = normalized.map(b => b.time);
     s.candles.setData(toCandles(normalized));
@@ -234,20 +255,29 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
         toLine(times, m.hist).map(p => ({ ...p, color: p.value >= 0 ? UP : DOWN })),
       );
     }
-    // Fill the plot width when a new data set arrives (first load, other symbol or timeframe),
-    // but leave the operator's own zoom alone on the live updates that follow.
+    // A new data set (first load, other symbol or timeframe) shows its newest INITIAL_VISIBLE_BARS; a live
+    // update or an older page keeps the operator's own view.
     if (normalized.length > 1) {
       const first = normalized[0].time as number;
       const last = normalized[normalized.length - 1].time as number;
       const interval = (normalized[1].time as number) - first;
-      const prev = fitKeyRef.current;
+      const timeScale = chartRef.current?.timeScale();
       // A new data set: first load, another timeframe, or no overlap with what was shown.
-      // A live update only appends or shifts by a bar and keeps the current view.
-      const isNewSet = !prev || prev.interval !== interval || prev.last < first;
+      const isNewSet = !prevSet || prevSet.interval !== interval || prevSet.last < first;
       fitKeyRef.current = { interval, last };
-      if (isNewSet) chartRef.current?.timeScale().fitContent();
+      // (The time scale is anchored to the newest bar, so older bars put in front leave the view where it is.)
+      if (timeScale && isNewSet) {
+        const n = normalized.length;
+        if (n > INITIAL_VISIBLE_BARS) timeScale.setVisibleLogicalRange({ from: n - INITIAL_VISIBLE_BARS, to: n + 2 });
+        else timeScale.fitContent();
+      }
     }
   }, [normalized, rsiPeriod, macdFast, macdSlow, macdSignal, showRsi, showMacd]);
+
+  // "Since listing" finished: the whole loaded history in view.
+  useEffect(() => {
+    if (fitAllToken > 0) chartRef.current?.timeScale().fitContent();
+  }, [fitAllToken]);
 
   // RSI band price lines (oversold / overbought) plus the neutral 50 line.
   const [rsiLow, rsiHigh] = rsiBands;

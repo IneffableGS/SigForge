@@ -373,6 +373,28 @@ def test_klines_1s_is_refused_not_faked(client, calls):
     assert seen == []
 
 
+def test_klines_end_time_pages_back_through_the_history(client, calls):
+    seen, klines = calls
+    klines["rows"] = _bars([1.0, 2.0])
+    client.get("/api/binance/klines?symbol=BTCUSDT&interval=1h&limit=1500&endTime=1700000000000")
+    assert seen[-1] == (
+        "/fapi/v1/klines",
+        {"symbol": "BTCUSDT", "interval": "1h", "limit": 1500, "endTime": 1_700_000_000_000},
+    )
+
+
+def test_klines_error_without_a_message_names_the_exception(client, calls, monkeypatch):
+    import httpx
+
+    async def dropped(path, params=None):
+        raise httpx.ConnectError("")
+
+    monkeypatch.setattr(bridge, "_fapi_get", dropped)
+    body = client.get("/api/binance/klines?symbol=BTCUSDT&interval=1h").json()
+    assert body["klines"] == [] and body["source"] == "binance-fapi:error"
+    assert body["error"] == "ConnectError" and body["detail"] == "ConnectError"
+
+
 def test_klines_1month_alias(client, calls):
     seen, klines = calls
     klines["rows"] = _bars([1.0, 2.0])

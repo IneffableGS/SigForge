@@ -2,9 +2,42 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { BinanceAccountInfo, KlineBar, MarketSnapshot, MarketSymbol, TimeFrame } from '../types';
 import type { TickerFeedStatus } from '../utils/tickerFeed';
 import { apiFetch } from '../utils/api';
-import { enrichKlinesWithIndicators, isNum } from '../utils/math';
+import { isNum } from '../utils/math';
+import {
+  HISTORY_PAGE_BARS,
+  LIVE_REFRESH_BARS,
+  MAX_FULL_HISTORY_PAGES,
+  NO_OLDER_BARS,
+  mergeKlines,
+  pageBackToListing,
+  parseKlineRows,
+  reachedListing,
+  type KlinePage,
+} from '../utils/klineHistory';
 import { usePolling } from './usePolling';
 import { translate } from '../i18n';
+
+/** Paging state of the selected symbol/interval's K-line history. */
+export interface KlineHistoryState {
+  /** One older page is loading (the chart was scrolled to its left edge). */
+  loadingOlder: boolean;
+  /** "Since listing" is loading every older page. */
+  loadingAll: boolean;
+  /** The listing day is loaded: nothing older exists. */
+  complete: boolean;
+  /** Why the last older page failed; null otherwise. */
+  error: string | null;
+  /** Bumped when the whole history finished loading, so the chart fits it all. */
+  fitAllToken: number;
+}
+
+const emptyKlineHistory: KlineHistoryState = {
+  loadingOlder: false,
+  loadingAll: false,
+  complete: false,
+  error: null,
+  fitAllToken: 0,
+};
 
 /** Binance clean symbol (BTCUSDT) -> UI symbol (BTC/USDT). */
 function toUiSymbol(cleanSym: string): MarketSymbol {
@@ -127,81 +160,142 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
     }
   }, []);
 
-  // Fetch real Binance K-lines. Indicators (MA20/MA50/RSI14) are computed from the
-  // real closes when the backend did not attach them.
-  const klineRequestKey = useRef<string>('');
+  // Real Binance K-lines (GET /api/binance/klines): the newest page of HISTORY_PAGE_BARS first, then a small
+  // live refresh merged in; older pages back to the listing day on demand. MA20/MA50/RSI14 are computed on
+  // the merged series (utils/klineHistory).
+  const klineKeyRef = useRef<string>('');
+  /** Key whose newest page is loaded; until then the poll asks for that page instead of a live refresh. */
+  const loadedKeyRef = useRef<string>('');
+  /** Oldest stored bar time of the loaded key, for the next older page. */
+  const oldestBarsRef = useRef<KlineBar[]>([]);
+  /** One paging run at a time (the chart reports its left edge on every scroll step). */
+  const olderInFlightRef = useRef(false);
   const [klineError, setKlineError] = useState<string | null>(null);
-  const fetchBinanceKlines = useCallback(async (sym: MarketSymbol, tf: TimeFrame) => {
-    const key = `${sym}|${tf}`;
-    klineRequestKey.current = key;
-    try {
+  const [klineHistory, setKlineHistory] = useState<KlineHistoryState>(emptyKlineHistory);
+
+  const fetchKlinePage = useCallback(
+    async (sym: MarketSymbol, tf: TimeFrame, limit: number, endTime?: number): Promise<KlinePage> => {
       const clean = sym.replace('/', '');
-      const res = await apiFetch(`/api/binance/klines?symbol=${clean}&interval=${tf}&limit=100`);
-      if (klineRequestKey.current !== key) return; // a newer symbol/timeframe was requested
-      if (!res.ok) {
-        // e.g. 422 INTERVAL_UNSUPPORTED for 1s: drop bars of the previous timeframe, never keep stale ones.
-        let detail = `HTTP ${res.status}`;
-        try {
-          const body = await res.json();
-          const d = body?.detail ?? body?.error;
-          if (d) detail = typeof d === 'string' ? d : JSON.stringify(d);
-        } catch {
-          // keep the status text
+      const query = `symbol=${clean}&interval=${tf}&limit=${limit}${endTime !== undefined ? `&endTime=${endTime}` : ''}`;
+      try {
+        const res = await apiFetch(`/api/binance/klines?${query}`);
+        if (!res.ok) {
+          // e.g. 422 INTERVAL_UNSUPPORTED for 1s
+          let detail = `HTTP ${res.status}`;
+          try {
+            const body = await res.json();
+            const d = body?.detail ?? body?.error;
+            if (d) detail = typeof d === 'string' ? d : JSON.stringify(d);
+          } catch {
+            // keep the status text
+          }
+          return { bars: [], error: res.status === 422 ? translate('runtime.kline.unsupported', { tf, detail }) : detail };
         }
-        setKlineError(res.status === 422 ? translate('runtime.kline.unsupported', { tf, detail }) : detail);
-        setMarketSnapshots(prev => (prev[sym] ? { ...prev, [sym]: { ...prev[sym], klines: [] } } : prev));
+        const data = await res.json();
+        const bars = parseKlineRows(data?.klines);
+        // An upstream failure arrives as 200 with no bars and the reason in detail / error.
+        const reason = data?.detail || data?.error;
+        if (bars.length === 0 && reason) return { bars: [], error: String(reason) };
+        return { bars, error: null };
+      } catch (e) {
+        return { bars: [], error: e instanceof Error ? e.message || e.name : String(e) };
+      }
+    },
+    [],
+  );
+
+  /** Merges bars into the snapshot of `sym` unless the chart has moved to another symbol or interval. */
+  const applyKlines = useCallback((key: string, sym: MarketSymbol, bars: KlineBar[]) => {
+    if (bars.length === 0) return;
+    setMarketSnapshots(prev => {
+      if (klineKeyRef.current !== key) return prev;
+      const current = prev[sym] ?? emptySnapshot(sym, bars[bars.length - 1].close, null);
+      const merged = mergeKlines(current.klines, bars);
+      oldestBarsRef.current = merged.slice(0, 1);
+      return { ...prev, [sym]: { ...current, lastPrice: merged[merged.length - 1].close, klines: merged } };
+    });
+  }, []);
+
+  // One poll: the newest page while nothing is loaded for this symbol/interval, else a live refresh. A failed
+  // refresh keeps the bars already shown (the freshness tag turns stale) and reports why.
+  const fetchBinanceKlines = useCallback(
+    async (sym: MarketSymbol, tf: TimeFrame) => {
+      const key = `${sym}|${tf}`;
+      if (klineKeyRef.current !== key) return;
+      const initial = loadedKeyRef.current !== key;
+      const page = await fetchKlinePage(sym, tf, initial ? HISTORY_PAGE_BARS : LIVE_REFRESH_BARS);
+      if (klineKeyRef.current !== key) return; // a newer symbol/timeframe was requested
+      if (page.error || page.bars.length === 0) {
+        setKlineError(page.error ?? translate('runtime.kline.noBars'));
         return;
       }
-      {
-        const data = await res.json();
-        if (klineRequestKey.current !== key) return;
-        if (!Array.isArray(data?.klines) || data.klines.length === 0) {
-          setKlineError(data?.detail ? String(data.detail) : translate('runtime.kline.noBars'));
-          setMarketSnapshots(prev => (prev[sym] ? { ...prev, [sym]: { ...prev[sym], klines: [] } } : prev));
-          return;
-        }
-        setKlineError(null);
-        {
-          const bars: KlineBar[] = data.klines
-            .map((k: any) => ({
-              timestamp: Number(k.timestamp ?? k.time),
-              open: Number(k.open),
-              high: Number(k.high),
-              low: Number(k.low),
-              close: Number(k.close),
-              volume: Number(k.volume),
-              ma20: numOrNull(k.ma20) ?? undefined,
-              ma50: numOrNull(k.ma50) ?? undefined,
-              rsi: numOrNull(k.rsi) ?? undefined,
-            }))
-            .filter((b: KlineBar) => [b.timestamp, b.open, b.high, b.low, b.close].every(Number.isFinite));
-          if (bars.length === 0) return;
-          const enriched = bars.some(b => b.ma20 !== undefined) ? bars : enrichKlinesWithIndicators(bars);
-          const latest = enriched[enriched.length - 1];
-          setMarketSnapshots(prev => {
-            const current = prev[sym] ?? emptySnapshot(sym, latest.close, null);
-            return {
-              ...prev,
-              [sym]: {
-                ...current,
-                lastPrice: latest.close,
-                klines: enriched,
-              },
-            };
-          });
-        }
+      setKlineError(null);
+      applyKlines(key, sym, page.bars);
+      if (initial) {
+        loadedKeyRef.current = key;
+        setKlineHistory(h => ({ ...h, complete: reachedListing(page.bars.length, HISTORY_PAGE_BARS) }));
       }
-    } catch {
-      // ignore
-    }
-  }, []);
+    },
+    [fetchKlinePage, applyKlines],
+  );
+
+  const loadOlder = useCallback(
+    async (maxPages: number) => {
+      const sym = selectedSymbol;
+      const tf = selectedTimeframe;
+      const key = `${sym}|${tf}`;
+      if (olderInFlightRef.current || loadedKeyRef.current !== key || oldestBarsRef.current.length === 0) return;
+      olderInFlightRef.current = true;
+      const busy = maxPages > 1 ? 'loadingAll' : 'loadingOlder';
+      setKlineHistory(h => ({ ...h, [busy]: true, error: null }));
+      let result: Awaited<ReturnType<typeof pageBackToListing>>;
+      try {
+        result = await pageBackToListing(
+          oldestBarsRef.current,
+          async endTime => {
+            const page = await fetchKlinePage(sym, tf, HISTORY_PAGE_BARS, endTime);
+            if (!page.error) applyKlines(key, sym, page.bars);
+            return page;
+          },
+          { maxPages, stillWanted: () => klineKeyRef.current === key },
+        );
+      } finally {
+        olderInFlightRef.current = false;
+      }
+      if (klineKeyRef.current !== key) return;
+      setKlineHistory(h => ({
+        ...h,
+        [busy]: false,
+        complete: h.complete || result.complete,
+        error: result.error === NO_OLDER_BARS ? translate('runtime.kline.noOlder') : result.error,
+        fitAllToken: maxPages > 1 ? h.fitAllToken + 1 : h.fitAllToken,
+      }));
+    },
+    [selectedSymbol, selectedTimeframe, fetchKlinePage, applyKlines],
+  );
+
+  /** The page before the oldest loaded bar (the chart calls it when scrolled to its left edge). */
+  const loadOlderKlines = useCallback(() => {
+    if (klineHistory.loadingOlder || klineHistory.loadingAll || klineHistory.complete) return;
+    void loadOlder(1);
+  }, [klineHistory.loadingOlder, klineHistory.loadingAll, klineHistory.complete, loadOlder]);
+
+  /** Every page back to the listing day (offered from 1h up, see fullHistoryAvailable). */
+  const loadFullKlineHistory = useCallback(() => {
+    if (klineHistory.loadingOlder || klineHistory.loadingAll || klineHistory.complete) return;
+    void loadOlder(MAX_FULL_HISTORY_PAGES);
+  }, [klineHistory.loadingOlder, klineHistory.loadingAll, klineHistory.complete, loadOlder]);
 
   usePolling(syncBinanceAccount, 4000);
   usePolling(fetchBinanceTickers, 3000);
 
   // On symbol/timeframe change: bars of the previous timeframe must not be shown under the new one.
   useEffect(() => {
+    klineKeyRef.current = `${selectedSymbol}|${selectedTimeframe}`;
+    loadedKeyRef.current = '';
+    oldestBarsRef.current = [];
     setKlineError(null);
+    setKlineHistory(emptyKlineHistory);
     setMarketSnapshots(prev =>
       prev[selectedSymbol] ? { ...prev, [selectedSymbol]: { ...prev[selectedSymbol], klines: [] } } : prev,
     );
@@ -221,6 +315,9 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
     syncBinanceAccount,
     fetchBinanceKlines,
     klineError,
+    klineHistory,
+    loadOlderKlines,
+    loadFullKlineHistory,
     tickerFeed,
     userAccountEquity,
     setUserAccountEquity,

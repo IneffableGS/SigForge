@@ -40,7 +40,7 @@ import type { IssueProductionAuthorizationBody, RevokeProductionAuthorizationBod
 import type { KillSwitchStatus } from '../utils/safety';
 import { isNum } from '../utils/math';
 import { hypothesisFromLedger } from '../utils/hypotheses';
-import { useMarketFeed } from '../hooks/useMarketFeed';
+import { useMarketFeed, type KlineHistoryState } from '../hooks/useMarketFeed';
 import { useBackendSnapshot } from '../hooks/useBackendSnapshot';
 import { useExecutionDesk } from '../hooks/useExecutionDesk';
 import { translate, useI18n, type MessageKey, type TParams } from '../i18n';
@@ -113,8 +113,14 @@ interface SigForgeContextType {
   binanceAccount: BinanceAccountInfo | null;
   syncBinanceAccount: () => Promise<void>;
   fetchBinanceKlines: (symbol: MarketSymbol, interval: TimeFrame) => Promise<void>;
-  /** Why the last kline request for the selected symbol/timeframe returned no bars (e.g. 1s unsupported). */
+  /** Why the last kline request for the selected symbol/timeframe failed (e.g. 1s unsupported, a dropped connection). */
   klineError: string | null;
+  /** Paging state of the selected symbol/timeframe's history (older pages, listing day reached). */
+  klineHistory: KlineHistoryState;
+  /** Loads the page before the oldest loaded bar. */
+  loadOlderKlines: () => void;
+  /** Loads every page back to the listing day (offered from 1h up). */
+  loadFullKlineHistory: () => void;
   /** Ticker poll health: last successful update and the last error since (stale prices never size drafts). */
   tickerFeed: TickerFeedStatus;
   clearSimulatedPositions: () => void;

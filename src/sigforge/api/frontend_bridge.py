@@ -109,10 +109,32 @@ _FUNDING_INFO_TTL_SEC = 300.0
 # premiumIndex 10, klines 1-10.
 _FAPI_TTL_SEC = {"/fapi/v1/ticker/24hr": 5.0, "/fapi/v1/premiumIndex": 5.0, "/fapi/v1/klines": 5.0}
 _FAPI_CACHE = TtlCache()
+# A kline page asked with ``endTime`` whose newest possible bar has closed never changes: one upstream
+# request per hour for it, however far back the charts scroll.
+HISTORY_TTL_SEC = 3600.0
+_KLINE_INTERVAL_MS = {
+    "1m": 60_000, "3m": 180_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
+    "1h": 3_600_000, "2h": 7_200_000, "4h": 14_400_000, "6h": 21_600_000, "8h": 28_800_000,
+    "12h": 43_200_000, "1d": 86_400_000, "3d": 259_200_000, "1w": 604_800_000,
+    "1M": 31 * 86_400_000,  # the longest month
+}
+# Public data, so a dropped connection is retried once (the TLS handshake through the local proxy failed
+# about one time in eight on 2026-11-10); an HTTP status (418 / 429 included) is never retried.
+FAPI_RETRY_DELAYS_S = (0.5,)
+
+
+def _cache_ttl(path: str, params: dict | None) -> float | None:
+    ttl = _FAPI_TTL_SEC.get(path)
+    if path != "/fapi/v1/klines" or not params:
+        return ttl
+    end, span = params.get("endTime"), _KLINE_INTERVAL_MS.get(str(params.get("interval")))
+    if isinstance(end, int) and span and end + span <= time.time() * 1000:
+        return HISTORY_TTL_SEC
+    return ttl
 
 
 async def _fapi_get(path: str, params: dict | None = None) -> Any:
-    ttl = _FAPI_TTL_SEC.get(path)
+    ttl = _cache_ttl(path, params)
     if ttl is None:
         return await _fapi_fetch(path, params)
     key = (path, tuple(sorted((params or {}).items())))
@@ -121,14 +143,24 @@ async def _fapi_get(path: str, params: dict | None = None) -> Any:
 
 async def _fapi_fetch(path: str, params: dict | None = None) -> Any:
     """One public fapi GET; refused without a request while Binance limits this IP."""
+    import httpx
+
     from sigforge.layer1_data.http_client import market_data_http_client
 
-    RATE_GUARD.check()
-    async with market_data_http_client(timeout=15.0) as client:
-        resp = await client.get(f"{FAPI_BASE}{path}", params=params)
+    for delay in (*FAPI_RETRY_DELAYS_S, None):
+        RATE_GUARD.check()
+        try:
+            async with market_data_http_client(timeout=15.0) as client:
+                resp = await client.get(f"{FAPI_BASE}{path}", params=params)
+        except (httpx.NetworkError, httpx.RemoteProtocolError):
+            if delay is None:
+                raise
+            await asyncio.sleep(delay)
+            continue
         RATE_GUARD.note(resp.status_code, resp.text, resp.headers.get("Retry-After"))
         resp.raise_for_status()
         return resp.json()
+    raise AssertionError("unreachable")
 
 
 async def _exchange_info() -> dict[str, Any]:
@@ -155,7 +187,8 @@ async def _symbol_registry() -> tuple[list[dict[str, Any]], int | None, str]:
 
 
 def _market_error(exc: Exception) -> str:
-    return f"{type(exc).__name__}: {exc}"
+    # httpx raises ConnectError("") for a failed TLS handshake: name the exception, never "ConnectError: ".
+    return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
 
 
 @router.get("/binance/symbols")
@@ -319,6 +352,7 @@ async def bridge_binance_klines(
     symbol: str = "BTCUSDT",
     interval: str = "1h",
     limit: int = 100,
+    endTime: int | None = None,
 ) -> Any:
     """master GET /binance/klines: public fapi klines with ``timestamp`` (+ legacy ``time``).
 
@@ -326,6 +360,8 @@ async def bridge_binance_klines(
     from real ``1M`` bars. ``1s`` exists only on Binance *spot*, so it is
     refused (422) rather than silently served from another venue or interval.
     ``ma20``/``ma50``/``rsi`` are computed from the returned bars only.
+    ``endTime`` (ms) pages back through the history: the ``limit`` bars opened at or before it, so a
+    chart reaches the listing day page by page (fewer bars than asked: nothing older exists).
     """
     from sigforge.api import binance_market_contracts as mc
 
@@ -346,11 +382,11 @@ async def bridge_binance_klines(
         )
     bars = min(max(limit, 1), 1500)
     fetch_interval, fetch_limit = ("1M", min(bars * months, 1500)) if months else (tf, bars)
+    params: dict[str, Any] = {"symbol": clean, "interval": fetch_interval, "limit": fetch_limit}
+    if endTime is not None:
+        params["endTime"] = endTime
     try:
-        raw = await _fapi_get(
-            "/fapi/v1/klines",
-            {"symbol": clean, "interval": fetch_interval, "limit": fetch_limit},
-        )
+        raw = await _fapi_get("/fapi/v1/klines", params)
         rows = mc.kline_rows(raw)
     except Exception as exc:
         return {
@@ -359,7 +395,7 @@ async def bridge_binance_klines(
             "klines": [],
             "error": _market_error(exc),
             "source": "binance-fapi:error",
-            "detail": str(exc),
+            "detail": str(exc) or type(exc).__name__,
         }
     if months:
         rows = mc.aggregate_months(rows, months)[-bars:]

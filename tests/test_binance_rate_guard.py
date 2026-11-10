@@ -150,9 +150,79 @@ def test_nothing_is_sent_to_binance_while_the_ip_is_banned(client, monkeypatch):
     assert "RATE_LIMITED until" in second["error"]
 
 
+def _flaky_http(failures: int):
+    """A market-data client whose first ``failures`` requests drop the connection (no message, as behind
+    the local proxy on 2026-11-10), then answers one 1h bar."""
+    import httpx
+
+    class Http:
+        calls = 0
+
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, params=None):
+            Http.calls += 1
+            if Http.calls <= failures:
+                raise httpx.ConnectError("")
+            row = [1_700_000_000_000, "1", "2", "0.5", "1.5", "10", 1_700_003_599_999, "0", 0, "0", "0", "0"]
+            return httpx.Response(200, json=[row], request=httpx.Request("GET", url))
+
+    return Http
+
+
+def test_a_dropped_connection_is_retried_once(client, monkeypatch):
+    import sigforge.layer1_data.http_client as http_client
+
+    Http = _flaky_http(failures=1)
+    monkeypatch.setattr(http_client, "market_data_http_client", Http)
+    monkeypatch.setattr(bridge, "FAPI_RETRY_DELAYS_S", (0.0,))
+    body = client.get("/api/binance/klines?symbol=BTCUSDT&interval=1h&limit=2").json()
+    assert Http.calls == 2
+    assert [k["close"] for k in body["klines"]] == [1.5]
+
+
+def test_a_connection_that_keeps_dropping_is_reported_after_one_retry(client, monkeypatch):
+    import sigforge.layer1_data.http_client as http_client
+
+    Http = _flaky_http(failures=5)
+    monkeypatch.setattr(http_client, "market_data_http_client", Http)
+    monkeypatch.setattr(bridge, "FAPI_RETRY_DELAYS_S", (0.0,))
+    body = client.get("/api/binance/klines?symbol=BTCUSDT&interval=1h&limit=2").json()
+    assert Http.calls == 2
+    assert body["klines"] == [] and body["detail"] == "ConnectError"
+
+
+def test_closed_history_pages_are_reused_long_after_the_live_ttl(client, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(bridge, "_FAPI_CACHE", TtlCache(clock=lambda: now[0]))
+    upstream = []
+
+    async def fetch(path, params=None):
+        upstream.append(params.get("endTime"))
+        return [[1_600_000_000_000, "1", "2", "0.5", "1.5", "10", 1_600_003_599_999, "0", 0, "0", "0", "0"]]
+
+    monkeypatch.setattr(bridge, "_fapi_fetch", fetch)
+    history = "/api/binance/klines?symbol=BTCUSDT&interval=1h&limit=1500&endTime=1600003599999"
+    latest = "/api/binance/klines?symbol=BTCUSDT&interval=1h&limit=3"
+    for _ in range(2):
+        assert client.get(history).json()["klines"]
+        assert client.get(latest).json()["klines"]
+        now[0] += 60.0  # well past the 5 s live TTL, well within the history TTL
+    assert upstream == [1_600_003_599_999, None, None]
+
+
 def test_the_signed_account_read_is_shared_and_stops_after_a_ban(client, monkeypatch):
     creds = BinanceCredentials(api_key="AbCdEf0123456789ZyXwVu", api_secret="secret")
     monkeypatch.setattr(bridge, "_resolve_account_credentials", lambda: creds)
+    # A fixed clock before the ban's end (BAN_BODY: 1794197988018 ms); the wall clock passed it on 2026-11-09.
+    monkeypatch.setattr(bridge.RATE_GUARD, "_clock", lambda: 1_794_190_000.0)
     signed = []
 
     def venue(url, headers, timeout_s):

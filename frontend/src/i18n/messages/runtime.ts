@@ -71,6 +71,7 @@ export default defineMessages(
     kline: {
       unsupported: '周期 {tf} 不受支持：{detail}',
       noBars: '未返回 K 线',
+      noOlder: '后端没有返回更早的 K 线（后端可能还是旧版本，需要重启后才能分页）',
     },
     ticker: {
       empty: '行情接口没有返回任何交易对',
@@ -144,6 +145,7 @@ export default defineMessages(
     kline: {
       unsupported: 'Interval {tf} unsupported: {detail}',
       noBars: 'No bars returned',
+      noOlder: 'The backend returned no older bars (it may predate paging and need a restart)',
     },
     ticker: {
       empty: 'The ticker endpoint returned no symbols',
