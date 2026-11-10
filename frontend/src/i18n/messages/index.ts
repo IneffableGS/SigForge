@@ -20,7 +20,6 @@ import copilot from './copilot';
 import screening from './screening';
 import pipeline from './pipeline';
 import scorecard from './scorecard';
-import compute from './compute';
 import scanner from './scanner';
 import council from './council';
 import evidence from './evidence';
@@ -58,7 +57,6 @@ const namespaces = {
   screening,
   pipeline,
   scorecard,
-  compute,
   scanner,
   council,
   evidence,

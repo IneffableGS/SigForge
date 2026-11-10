@@ -5,9 +5,6 @@ import type {
   DatasetManifest,
   EconomicSample,
   ExecutionTruth,
-  ExperimentRun,
-  ObservabilityMetrics,
-  PredictiveModel,
   ProductionExecutionAuthorization,
   ResearchIntent,
   ResearchRun,
@@ -40,9 +37,6 @@ export function useBackendSnapshot() {
   const [executionTruths, setExecutionTruths] = useState<ExecutionTruth[]>([]);
   const [economicSamples, setEconomicSamples] = useState<EconomicSample[]>([]);
   const [researchIntents, setResearchIntents] = useState<ResearchIntent[]>([]);
-  const [models, setModels] = useState<PredictiveModel[]>([]);
-  const [experiments, setExperiments] = useState<ExperimentRun[]>([]);
-  const [observabilityMetrics, setObservabilityMetrics] = useState<ObservabilityMetrics | null>(null);
   const [availableSymbols, setAvailableSymbols] = useState<any[]>([]);
   const [poolStats, setPoolStats] = useState<any>(null);
   const [killSwitchStatus, setKillSwitchStatus] = useState<KillSwitchStatus | null>(null);
@@ -65,7 +59,7 @@ export function useBackendSnapshot() {
 
   const refreshBackendData = useCallback(async () => {
     try {
-      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, modelsRes, metricsRes, symRes, statsRes] = await Promise.all([
+      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, symRes, statsRes] = await Promise.all([
         apiFetch('/api/health', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/research/certification', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/governance/status', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
@@ -75,8 +69,6 @@ export function useBackendSnapshot() {
         apiFetch('/api/simulation/execution-truths', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/simulation/economic-samples', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/simulation/research-intents', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
-        apiFetch('/api/models', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
-        apiFetch('/api/observability/metrics', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/binance/symbols?limit=100', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/binance/symbols/stats', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
       ]);
@@ -131,17 +123,6 @@ export function useBackendSnapshot() {
         const data = await resIntRes.json();
         setResearchIntents(data.research_intents || []);
       }
-      if (modelsRes && modelsRes.ok) {
-        const data = await modelsRes.json();
-        setModels(data.models || []);
-        // The bridge serves the experiment list on GET /api/models
-        // (/api/models/experiments is POST-only there), so do not poll it.
-        setExperiments(data.experiments || []);
-      }
-      if (metricsRes && metricsRes.ok) {
-        const data = await metricsRes.json();
-        setObservabilityMetrics(data.metrics || null);
-      }
     } catch {
       setBackendConnected(false);
     }
@@ -160,9 +141,6 @@ export function useBackendSnapshot() {
     executionTruths,
     economicSamples,
     researchIntents,
-    models,
-    experiments,
-    observabilityMetrics,
     availableSymbols,
     poolStats,
     killSwitchStatus,

@@ -22,9 +22,6 @@ import {
   ExecutionTruth,
   EconomicSample,
   ResearchIntent,
-  PredictiveModel,
-  ExperimentRun,
-  ObservabilityMetrics,
   BinanceAccountInfo,
   UniverseScanReport,
 } from '../types';
@@ -104,11 +101,6 @@ interface SigForgeContextType {
   economicSamples: EconomicSample[];
   researchIntents: ResearchIntent[];
 
-  // Goal 3 Platform & Model Registry States
-  models: PredictiveModel[];
-  experiments: ExperimentRun[];
-  observabilityMetrics: ObservabilityMetrics | null;
-
   // Binance Live Integration
   binanceAccount: BinanceAccountInfo | null;
   syncBinanceAccount: () => Promise<void>;
@@ -168,9 +160,6 @@ interface SigForgeContextType {
   /** POST /api/simulation/run with a caller-built body (sandbox only, never a venue order). */
   runControlledSimulation: (body: Record<string, any>) => Promise<any>;
   refreshBackendData: () => Promise<void>;
-
-  // Goal 3 AI Research Operations
-  compareModels: (benchmarkId: string, challengerId: string) => Promise<any>;
 }
 
 const SigForgeContext = createContext<SigForgeContextType | null>(null);
@@ -573,23 +562,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [refreshBackendData]);
 
-  const compareModels = useCallback(async (benchmarkId: string, challengerId: string) => {
-    try {
-      const res = await apiFetch('/api/models/compare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ benchmark_id: benchmarkId, challenger_id: challengerId }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        return data.comparison;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }, []);
-
   return (
     <SigForgeContext.Provider
       value={{
@@ -632,7 +604,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         issueProductionAuthorization,
         revokeProductionAuthorization,
         runControlledSimulation,
-        compareModels,
       }}
     >
       {children}
