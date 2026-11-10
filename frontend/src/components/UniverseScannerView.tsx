@@ -114,7 +114,7 @@ export const UniverseScannerView: React.FC<UniverseScannerViewProps> = ({
   }, [validCurrentPage]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <ScreenHead
         title={t('scanner.title')}
         lede={t('scanner.subtitle')}

@@ -295,5 +295,5 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     };
   }, [rsiLow, rsiHigh, showRsi, showMacd]);
 
-  return <div ref={containerRef} className="w-full bg-inset" style={{ height }} />;
+  return <div ref={containerRef} className="w-full sf-chart-ground" style={{ height }} />;
 };

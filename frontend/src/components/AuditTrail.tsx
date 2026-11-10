@@ -46,7 +46,7 @@ export const AuditTrail: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <ScreenHead title={t('audit.title')} lede={t('audit.subtitle')}>
         <div className="flex flex-wrap items-center gap-2 pb-4">
           {/* Search box */}

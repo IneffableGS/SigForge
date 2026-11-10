@@ -122,7 +122,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     !hasConsensus ? 'muted' : councilConsensus.overallStance === 'LONG' ? 'up' : councilConsensus.overallStance === 'SHORT' ? 'down' : undefined;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <ScreenHead
         title={t('council.title')}
         badge={<span className="text-[14px] text-ink-3">({selectedSymbol})</span>}

@@ -6,6 +6,7 @@ import { useI18n } from '../i18n';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
+import { CommandConsole } from './CommandConsole';
 
 interface NotificationConfigState {
   smtp: {
@@ -187,7 +188,7 @@ export const SettingsChannelCenter: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 min-w-0">
+    <div className="space-y-7 min-w-0">
       <ScreenHead
         title={t('settings.title')}
         lede={t('settings.subtitle')}
@@ -206,9 +207,9 @@ export const SettingsChannelCenter: React.FC = () => {
       />
 
       {/* Main Grid: 2 Columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
         {/* Column 1: Notification Channels */}
-        <div className="space-y-6 min-w-0">
+        <div className="space-y-7 min-w-0">
           {/* Feishu / Lark Robot Webhook */}
           <Panel
             title={t('settings.feishu.title')}
@@ -449,7 +450,7 @@ export const SettingsChannelCenter: React.FC = () => {
         </div>
 
         {/* Column 2: Notification Policies & Platform Diagnostics */}
-        <div className="space-y-6 min-w-0">
+        <div className="space-y-7 min-w-0">
           {/* Rule Policies & Aggregation */}
           <Panel title={t('settings.rules.title')}>
             <div className="space-y-4 text-xs">
@@ -658,6 +659,9 @@ export const SettingsChannelCenter: React.FC = () => {
           </Panel>
         </div>
       </div>
+
+      {/* The interactive CLI lives here, beside the channels and diagnostics it reports into (moved from the cockpit, 2026-11-10) */}
+      <CommandConsole />
     </div>
   );
 };

@@ -1,15 +1,14 @@
 /* Hallmark · shape: app screen · genre: modern-minimal (inferred) · theme: brand (DESIGN.md, locked) · redesign: full
- * paper: oklch(100% 0 0) · accent: oklch(46% 0.14 259) · display: Newsreader · body: Source Serif 4 (CJK Noto Serif SC) · code: JetBrains Mono
+ * paper: oklch(100% 0 0) · accent: #0462d3 oklch(52% 0.19 256) · display: Newsreader · body: Source Serif 4 (CJK Noto Serif SC) · code: JetBrains Mono
  * nav: kept (status line, workbench nav, sub-nav tabs) · signature: the readout rail, each screen's real figures on one ruled line with its one next action · states: loading, empty, error where a screen has the logic
  * axes: light/roman-serif/cool · posture: restrained · contrast: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V3 · weakest: V, DESIGN.md locks one system for every screen, so screens differ in what leads; each leads with its own figure, not a stat-card row */
 /* Hallmark · finish-review: subagent · fix · 8 findings · 3 resolved (cockpit next action, screening rail, scanner table in a panel), 4 partial (evidence rail and folded data-use register; models disabled actions; 375 nav edge fade; scanner loading has no skeleton logic), 1 unresolved (workflow composition, locked by DESIGN.md 4.4 and 8) · gap: workflow */
-/* Hallmark · waive 47c · the fixed page grid drawn by PageGrid.tsx sits behind every view · DESIGN.md locks this grid as the SigForge canvas */
+/* Hallmark · waive 47c · the page background drawn by PageGrid.tsx (column hairlines and ruler ticks) runs behind every view · the owner set this SigForge background after warp.dev */
 /* Hallmark · answered F25 · wide ledgers (scanner, evidence, radar, experimental, models, screening, alerts) scroll sideways under 640px with the naming column pinned */
 /* Hallmark · waive 39b · literature paper rows are whole-row buttons as tall as the citation and tags they show · a paper row opens that paper's detail panel */
 /* Hallmark · dismissed F4 · DESIGN.md names three filled roles (ink primary, tide card action, danger) and each screen carries one ink primary */
 /* Hallmark · owner decision 2026-11-10 · the status line keeps DESIGN.md's uppercase JetBrains Mono at 0.04em (gate 67 stays open there, reported in the handoff) */
-/* Hallmark · answered F24 · DESIGN.md locks the SigForge card as a hairline edge plus one soft offset shadow */
 /* Hallmark · dismissed 29 · the header's 8px blur is the DESIGN.md header surface over the page grid, one band, not a glass card */
 
 @import "tailwindcss";
@@ -52,8 +51,10 @@
   --color-canvas: #ffffff;
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
-  --color-inset: #f6f6f5;
-  --color-hover: #f7f7f6;
+  /* Grounds inside panels are translucent so the page grid shows through them (owner, 2026-11-10);
+     over white they read as the old #f6f6f5 / #f7f7f6. */
+  --color-inset: rgb(20 20 20 / 0.04);
+  --color-hover: rgb(20 20 20 / 0.035);
   --color-line: #e6e6e6;
   --color-line-strong: #d4d4d4;
   /* field edges at rest: 3.5:1 on white, 3.2:1 on inset (owner decision 2026-11-10, Floor gate 40) */
@@ -65,33 +66,38 @@
   --color-ink-4: #6b6b6b;
   --color-ink-on-solid: #f6f6f5;
   --color-mute-solid: #a3a3a3;
-  --color-tide: #1b58aa;
-  --color-tide-hover: #17509a;
-  --color-tide-soft: #edf4fd;
-  --color-tide-border: #c7dbf5;
-  --color-focus: #1b58aa;
+  /* The system's primary colours are white and #0462d3 (owner, 2026-11-10): 5.7:1 on white. */
+  --color-tide: #0462d3;
+  --color-tide-hover: #0352b1;
+  --color-tide-soft: rgb(4 98 211 / 0.07);
+  --color-tide-soft-strong: rgb(4 98 211 / 0.12);
+  --color-tide-border: #c0d8f4;
+  --color-on-accent: #ffffff;
+  --color-focus: #0462d3;
   --color-up: #0d7a50;
-  --color-up-soft: #ebf8f1;
+  --color-up-soft: rgb(15 138 95 / 0.08);
   --color-up-border: #bfe5d1;
   --color-down: #c22c44;
-  --color-down-soft: #fdeff1;
+  --color-down-soft: rgb(208 58 82 / 0.08);
   --color-down-border: #f6c6ce;
   --color-danger-solid: #bd2b43;
   --color-danger-hover: #a8233c;
   --color-warn: #9a5c0a;
-  --color-warn-soft: #fdf6e7;
+  --color-warn-soft: rgb(194 124 18 / 0.09);
   --color-warn-border: #f3dcaa;
   --color-sim: #4e41bb;
-  --color-sim-soft: #f2f0fd;
+  --color-sim-soft: rgb(78 65 187 / 0.07);
   --color-sim-border: #d3cef8;
   --color-scrim: rgb(20 20 20 / 0.36);
   /* the header's translucent work surface and the overview panel light (DESIGN.md "Header", "Panel Ambient Light") */
   --color-horizon: rgb(255 255 255 / 0.86);
   --color-ambient: rgb(255 255 255 / 0.85);
   --color-ambient-clear: rgb(255 255 255 / 0);
-  /* the page grid (DESIGN.md "Background Grid") */
-  --color-grid-line: rgb(0 0 0 / 0.09);
-  --color-grid-cross: rgb(0 0 0 / 0.4);
+  /* the page background after warp.dev (DESIGN.md "Background Grid"): column hairlines and
+     rulers with ticks under the header and over the footer */
+  --color-grid-line: rgb(20 20 20 / 0.08);
+  --color-grid-rule: rgb(20 20 20 / 0.12);
+  --color-grid-tick: rgb(20 20 20 / 0.45);
 
   /* ---- Role ramps (see header comment) ---- */
   --color-white: #ffffff;
@@ -108,18 +114,18 @@
   --color-slate-900: #f7f7f6;
   --color-slate-950: #f6f6f5;
 
-  /* tide: primary accent, selection, focus */
-  --color-cyan-50: #0b2547;
-  --color-cyan-100: #0f2f5c;
-  --color-cyan-200: #143f78;
-  --color-cyan-300: #17509a;
-  --color-cyan-400: #1b5fb3;
-  --color-cyan-500: #2266c4;
-  --color-cyan-600: #1b58aa;
-  --color-cyan-700: #9cc0ec;
-  --color-cyan-800: #c7dbf5;
-  --color-cyan-900: #e1ecfb;
-  --color-cyan-950: #edf4fd;
+  /* tide: primary accent (#0462d3), selection, focus */
+  --color-cyan-50: #021f44;
+  --color-cyan-100: #03295a;
+  --color-cyan-200: #033a7f;
+  --color-cyan-300: #0352b1;
+  --color-cyan-400: #0462d3;
+  --color-cyan-500: #1a72dc;
+  --color-cyan-600: #0462d3;
+  --color-cyan-700: #8fbaee;
+  --color-cyan-800: #c0d8f4;
+  --color-cyan-900: #deeafa;
+  --color-cyan-950: #eef4fc;
 
   /* up / long / pass */
   --color-emerald-50: #064630;
@@ -211,13 +217,14 @@
   --color-purple-800: #e0d1f7;
   --color-purple-950: #f6f0fd;
 
-  /* ---- Shape ---- */
-  --radius: 6px;
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
-  --radius-xl: 14px;
-  --radius-2xl: 18px;
+  /* ---- Shape (after warp.dev, owner 2026-11-10): large containers are square; controls keep a
+     small 3-4px corner so they still read as things to press ---- */
+  --radius: 3px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 0px;
+  --radius-2xl: 0px;
 
   /* ---- Depth: neutral, soft, always offset (DESIGN.md "Shadow Vocabulary") ---- */
   --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.04);
@@ -256,8 +263,11 @@
 
 @layer base {
   :root {
-    /* Page gutter shared by the header, main, footer and the background grid (DESIGN.md "Layout"). */
-    --page-gutter: clamp(16px, 3.9vw, 56px);
+    /* Page gutter for the header, main and footer content (DESIGN.md "Layout"): about 108px at 1440. */
+    --page-gutter: clamp(24px, 7.5vw, 112px);
+    /* The background grid keeps its own gutter (about 80px at 1440): containers need not sit on its
+       lines (owner, 2026-11-10). */
+    --grid-gutter: clamp(20px, 5.6vw, 96px);
     /* Spacing scale (4px base) for the rules below; Tailwind's p-2 / p-4 / p-6 are the same steps. */
     --space-3xs: 2px;
     --space-2xs: 4px;
@@ -267,6 +277,8 @@
     --space-lg: 24px;
     --space-xl: 40px;
     --space-2xl: 64px;
+    /* DESIGN.md spacing "section": panel padding and the gap between panels */
+    --space-section: 28px;
     /* Motion is state, never decoration: micro for press and colour, short for hover and menus. */
     --dur-micro: 120ms;
     --dur-short: 220ms;
@@ -475,13 +487,18 @@ th {
   }
 
   /* ---- Panel: the one container recipe (DESIGN.md "Cards") ---- */
+  /* A hairline frame with no fill: the page grid runs through every panel (owner, 2026-11-10).
+     Only the K-line plot (sf-chart-ground), dialogs, menus and controls keep an opaque ground. */
   .sf-panel {
     min-width: 0;
-    padding: var(--space-lg);
-    background: var(--color-surface);
+    padding: var(--space-section);
+    background: transparent;
     border: 1px solid var(--color-line);
-    border-radius: var(--radius-xl);
-    box-shadow: var(--shadow-sm);
+    border-radius: 0;
+  }
+  /* The K-line plot and its indicator panes: opaque white, the one place the grid stops. */
+  .sf-chart-ground {
+    background: var(--color-surface);
   }
   .sf-panel-head {
     display: flex;
@@ -516,7 +533,7 @@ th {
   .sf-well {
     padding: var(--space-md);
     background: var(--color-inset);
-    border-radius: var(--radius-lg);
+    border-radius: 0;
   }
   /* Siblings ruled by hairlines instead of boxed. */
   .sf-rows > * + * {
@@ -717,12 +734,13 @@ th {
   .sf-btn-sm::after {
     inset: calc(var(--space-2xs) * -1.5) 0;
   }
+  /* The one primary a screen: the system blue on white (owner, 2026-11-10). */
   .sf-btn-primary {
-    background: var(--color-ink);
-    color: var(--color-ink-on-solid);
+    background: var(--color-tide);
+    color: var(--color-on-accent);
   }
   .sf-btn-primary:hover:not(:disabled) {
-    background: var(--color-ink-hover);
+    background: var(--color-tide-hover);
   }
   .sf-btn-secondary {
     background: var(--color-surface);
@@ -733,12 +751,14 @@ th {
     background: var(--color-hover);
     color: var(--color-ink);
   }
+  /* An action inside a form or card: the soft blue, so a screen never shows two solid blues. */
   .sf-btn-action {
-    background: var(--color-tide);
-    color: var(--color-ink-on-solid);
+    background: var(--color-tide-soft);
+    border-color: var(--color-tide-border);
+    color: var(--color-tide);
   }
   .sf-btn-action:hover:not(:disabled) {
-    background: var(--color-tide-hover);
+    background: var(--color-tide-soft-strong);
   }
   .sf-btn-danger {
     background: var(--color-danger-solid);
@@ -883,7 +903,7 @@ th {
     align-items: flex-start;
     gap: var(--space-xs);
     padding: var(--space-sm) var(--space-md);
-    border-radius: var(--radius-lg);
+    border-radius: 0;
     background: var(--color-inset);
     color: var(--color-ink-2);
     font-size: 14px;
@@ -913,6 +933,34 @@ th {
     font-size: 14px;
     color: var(--color-ink-3);
   }
+}
+
+/* ---- The page background (DESIGN.md "Background Grid"), after warp.dev (owner, 2026-11-10) ----
+   A white ground; six equal columns of 1px hairlines across the grid's own container (--grid-gutter),
+   scrolling with the page; a ruler with ticks under the header and over the footer. No dot field
+   (removed by the owner, 2026-11-10). Panels have no fill, so all of it shows through them; the
+   K-line plot (sf-chart-ground), dialogs and controls are the only opaque grounds. */
+.sf-page-grid {
+  position: absolute;
+  inset: 0;
+  z-index: -10;
+  overflow: hidden;
+  pointer-events: none;
+}
+.sf-ruler {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 6px;
+  border-top: 1px solid var(--color-grid-rule);
+  pointer-events: none;
+}
+.sf-ruler-tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--color-grid-tick);
 }
 
 /* ---- Workflow overview (#/workflow; DESIGN.md "Workflow Overview") ----
@@ -960,7 +1008,7 @@ th {
   overflow: hidden;
   aspect-ratio: 13 / 8;
   background: var(--color-inset);
-  border-radius: var(--radius-lg);
+  border-radius: 0;
 }
 /* Panel ambient light (DESIGN.md "Panel Ambient Light"): a faint white light roaming on a
    Lissajous path, x = 6% sin(2πt/31s), y = 5% sin(2πt/23s). Two registered properties animate

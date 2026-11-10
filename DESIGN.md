@@ -5,11 +5,12 @@ colors:
   canvas: "#FFFFFF"
   surface: "#FFFFFF"
   surface-raised: "#FFFFFF"
-  inset: "#F6F6F5"
+  inset: "rgb(20 20 20 / 0.04)"
   line: "#E6E6E6"
   line-strong: "#D4D4D4"
-  grid-line: "rgb(0 0 0 / 0.09)"
-  grid-cross: "rgb(0 0 0 / 0.40)"
+  grid-line: "rgb(20 20 20 / 0.08)"
+  grid-rule: "rgb(20 20 20 / 0.12)"
+  grid-tick: "rgb(20 20 20 / 0.45)"
   ink: "#141414"
   ink-2: "#3A3A3A"
   ink-3: "#5C5C5C"
@@ -17,18 +18,20 @@ colors:
   ink-on-solid: "#F6F6F5"
   mute-solid: "#A3A3A3"
   field-edge: "#8A8A8A"
-  tide: "#1B58AA"
-  tide-soft: "#EDF4FD"
-  tide-border: "#C7DBF5"
+  tide: "#0462D3"
+  tide-hover: "#0352B1"
+  tide-soft: "rgb(4 98 211 / 0.07)"
+  tide-border: "#C0D8F4"
+  on-accent: "#FFFFFF"
   up: "#0D7A50"
-  up-soft: "#EBF8F1"
+  up-soft: "rgb(15 138 95 / 0.08)"
   down: "#C22C44"
-  down-soft: "#FDEFF1"
+  down-soft: "rgb(208 58 82 / 0.08)"
   danger-solid: "#BD2B43"
   warn: "#9A5C0A"
-  warn-soft: "#FDF6E7"
+  warn-soft: "rgb(194 124 18 / 0.09)"
   sim: "#4E41BB"
-  sim-soft: "#F2F0FD"
+  sim-soft: "rgb(78 65 187 / 0.07)"
   sim-border: "#D3CEF8"
   scrim: "rgb(20 20 20 / 0.36)"
 typography:
@@ -83,37 +86,37 @@ typography:
     lineHeight: 1.333
     letterSpacing: "0.04em"
 rounded:
-  sm: "6px"
-  md: "8px"
-  lg: "10px"
-  xl: "14px"
-  2xl: "18px"
+  sm: "3px"
+  md: "4px"
+  lg: "4px"
+  xl: "0px"
+  2xl: "0px"
   full: "9999px"
 spacing:
   hairline-gap: "4px"
   tight: "8px"
   inner: "12px"
   gutter-sm: "16px"
-  card: "24px"
+  card: "28px"
   section: "28px"
   page-bottom: "48px"
 components:
   button-primary:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.ink-on-solid}"
+    backgroundColor: "{colors.tide}"
+    textColor: "{colors.on-accent}"
     typography: "{typography.nav}"
     rounded: "{rounded.md}"
     padding: "9px 16px"
   button-primary-hover:
-    backgroundColor: "#262626"
+    backgroundColor: "{colors.tide-hover}"
   button-secondary:
     backgroundColor: "transparent"
     textColor: "{colors.ink-2}"
     rounded: "{rounded.md}"
     padding: "9px 16px"
   button-card-action:
-    backgroundColor: "{colors.tide}"
-    textColor: "{colors.ink-on-solid}"
+    backgroundColor: "{colors.tide-soft}"
+    textColor: "{colors.tide}"
     rounded: "{rounded.md}"
     padding: "9px 16px"
   button-card-neutral:
@@ -148,17 +151,17 @@ components:
     rounded: "{rounded.md}"
     padding: "3px 8px"
   card:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "transparent"
     rounded: "{rounded.xl}"
-    padding: "24px"
+    padding: "28px"
   modal:
     backgroundColor: "{colors.surface-raised}"
     rounded: "{rounded.2xl}"
     padding: "28px"
   overview-card:
-    backgroundColor: "{colors.surface}"
+    backgroundColor: "transparent"
     rounded: "{rounded.xl}"
-    padding: "24px"
+    padding: "28px"
   overview-panel:
     backgroundColor: "{colors.inset}"
     rounded: "{rounded.lg}"
@@ -184,8 +187,9 @@ SigForge 是一个面向长期使用的量化研究与交易终端。它的使�
 
 当前的设计语言：
 
-- 白色画布与网格：页面底色 #FFFFFF，背后一层固定的细线网格（见 4.5 Background Grid），内容与网格对齐。
-- 白色工作面：卡片为白底、发丝边线和柔和阴影，网格只在卡片之间露出。
+- 白色与 #0462D3：系统主颜色是白色和 #0462D3（所有者 2026-11-10）。白色是画布，#0462D3 是唯一的主色：主按钮、选中、焦点和链接。
+- 背景参照 warp.dev（所有者 2026-11-10）：白底上 6 栏发丝竖线贯穿整页，22px 点阵在页头下渐显、约两屏后渐隐，页头下和页脚上各有一条带刻度的横尺（见 4.5），内容与竖线对齐。
+- 网格贯穿页面：面板没有底色，只有发丝边线，背景网格从每个面板中穿过；只有 K 线图绘图区、弹窗和控件是不透明的（所有者 2026-11-10 要求）。
 - 全站衬线（2026-11-10 起）：Newsreader 用于标题和展示数字，Source Serif 4 用于正文、表格和数据，中文统一 Noto Serif SC（思源宋体）。
 - 技术字体：JetBrains Mono 只用于状态行、代码、路径和真实系统标识，是唯一的非衬线字体。
 - 技术线稿：使用内联 SVG 和 CSS 表现数据流、研究流程、策略层级和执行链路。
@@ -206,10 +210,12 @@ SigForge 是一个面向长期使用的量化研究与交易终端。它的使�
 
 ### 设计参考的取舍
 
-借鉴 gaki-portfolio.vercel.app（2026-11-09 起）：
+借鉴 warp.dev（2026-11-10 起，替换此前 gaki-portfolio.vercel.app 的三等分网格与交点十字）：
 
-- 白底上的细线网格：外侧边距 + 三等分竖线、两条横线、交点十字。
-- 内容贴合网格对齐。
+- 白底上的分栏发丝竖线、渐隐点阵、带刻度的横尺。
+- 内容贴合竖线对齐。
+
+页头状态行的 `标签[值]` 写法仍沿用 gaki-portfolio.vercel.app（见 4.2）。
 
 继续沿用 Atlas Cognition Lab 的：
 
@@ -241,17 +247,17 @@ SigForge 必须使用自己的数据、研究、组合、执行与治理概念�
 页面背景为纯白，背后叠一层固定的细线网格（见 4.5）。
 
 - Canvas：#FFFFFF
-- Surface：#FFFFFF（卡片，与画布同色，靠发丝边线和柔和阴影区分）
+- Surface：#FFFFFF（不透明白：K 线图绘图区、按钮、表格的固定首列；面板本身没有底色，见 5）
 - Surface Raised：#FFFFFF（弹窗、浮层，靠更深的阴影区分）
-- Inset：#F6F6F5（卡片内部区域、输入框、插图面板）
+- Inset：rgb(20 20 20 / 0.04)（面板内部区域、输入框、插图面板）。半透明，叠在白底上约等于 #F6F6F5，网格能从下面透出来。语义浅底（tide/up/down/warn/sim-soft）同样是半透明。
 
 中性色是不带色相的纯灰，与参考站点的黑白基调一致；不使用大面积彩色渐变。
 
 ### 2.2 Primary Accent
 
-**潮汐蓝（Tide Blue）：#1B58AA**
+**主色蓝：#0462D3**（token 仍叫 `tide`；所有者 2026-11-10：系统主颜色为白色和 #0462D3，替换原 #1B58AA）
 
-这是全站唯一的主要交互强调色。
+这是全站唯一的主要交互强调色。白底上对比 5.7:1，可直接用作正文色；白字放在 #0462D3 实底上同样 5.7:1。悬停加深为 #0352B1，浅底为 rgb(4 98 211 / .07)，浅边线 #C0D8F4。
 
 用于：
 
@@ -299,13 +305,14 @@ SigForge 必须使用自己的数据、研究、组合、执行与治理概念�
 | Token | Value | 用途 |
 |---|---|---|
 | canvas | #FFFFFF | 页面背景 |
-| surface | #FFFFFF | 标准卡片 |
+| surface | #FFFFFF | K 线图绘图区、按钮、固定表头列（面板无底色） |
 | surface-raised | #FFFFFF | 浮层和弹窗（阴影更深） |
-| inset | #F6F6F5 | 卡片内部区域、输入框 |
+| inset | rgb(20 20 20 / .04) | 面板内部区域、输入框（半透明，白底上约 #F6F6F5） |
 | line | #E6E6E6 | 普通边框 |
 | line-strong | #D4D4D4 | 强调边框、悬停边线 |
-| grid-line | rgba(0,0,0,.09) | 背景网格线 |
-| grid-cross | rgba(0,0,0,.40) | 背景网格交点十字 |
+| grid-line | rgb(20 20 20 / .08) | 背景分栏竖线 |
+| grid-rule | rgb(20 20 20 / .12) | 页头下、页脚上的横尺 |
+| grid-tick | rgb(20 20 20 / .45) | 横尺上的刻度 |
 | ink | #141414 | 标题和重要数据 |
 | ink-2 | #3A3A3A | 正文 |
 | ink-3 | #5C5C5C | 次级信息 |
@@ -382,7 +389,7 @@ UNKNOWN、INSUFFICIENT、NOT_RUN 不允许渲染成绿色。
 | Title | Newsreader | 20px | 500 | 面板标题（h3） |
 | Subhead | Source Serif 4 | 14px | 600 | 面板内小标题（h4） |
 | Body | Source Serif 4 | 14px | 400 | 正文、表格、表单、按钮 |
-| Nav | Source Serif 4 | 14px | 500 | 主导航、子导航 |
+| Nav | Source Serif 4 | 13–14px | 500 | 主导航 13px（2026-11-10 起，保证 1280–1920 宽时一行放下）、子导航 14px |
 | Label | Source Serif 4 | 13px | 400 | 标签、表头、说明、Tag |
 | Code | JetBrains Mono | 12–13px | 400 | 命令、路径、ID、哈希 |
 | Status | JetBrains Mono | 12px | 400 | 页头状态行（全大写，字距 0.04em） |
@@ -392,6 +399,10 @@ UNKNOWN、INSUFFICIENT、NOT_RUN 不允许渲染成绿色。
 Newsreader 负责标题与展示数字，Source Serif 4 负责信息，Noto Serif SC 负责中文，JetBrains Mono 负责技术标识。不再使用 Inter 或其他无衬线 UI 字体；代码里沿用的 `font-sans`、`font-mono` 两个类名都指向 Source Serif 4。
 
 实现：`frontend/src/index.css` 的 `@theme` 定义 `--font-display`（Newsreader）、`--font-text`（Source Serif 4）、`--font-code`（JetBrains Mono），`--font-sans`、`--font-mono` 是 `--font-text` 的别名；字体由 `frontend/src/main.tsx` 通过 `@fontsource-variable` 加载（newsreader 与 source-serif-4 的 opsz 文件、noto-serif-sc、jetbrains-mono）。
+
+**The Gross Edge Rule**
+
+"Gross Edge"（扣除交易成本前的预期收益）在中文界面里不翻译，保留英文原词（所有者 2026-11-10），例如"标的池预期 Gross Edge 扫描""最高预期 Gross Edge"。中英混排时英文两侧各留一个空格，紧邻全角标点时不加空格。
 
 **The Real-Command Rule**
 
@@ -414,10 +425,12 @@ Newsreader 负责标题与展示数字，Source Serif 4 负责信息，Noto Seri
 主要内容容器：
 
 - 最大宽度：1480px，居中。
-- 左右边距（页面 gutter）：`clamp(16px, 3.9vw, 56px)`，1440 宽时为 56px。页头、主区、页脚和背景网格共用同一个变量 `--page-gutter`，保证内容边缘落在网格外侧竖线上。
-- 模块间距：28px。
+- 左右边距（页面 gutter）：`clamp(24px, 7.5vw, 112px)`，1440 宽时约 108px（2026-11-10 起再次加宽，参照 warp.dev 的留白）。页头、主区和页脚的内容共用 `--page-gutter`。
+- 背景网格有自己的边距 `--grid-gutter`：`clamp(20px, 5.6vw, 96px)`（1440 宽时约 80px），比内容边距窄。容器不必贴在网格线上，按整体视觉灵活摆放（所有者 2026-11-10）。
+- 主区上留白 32px、下留白 64px。
+- 模块（面板）间距：28px（`--space-section`）。
 - 卡片内部间距：12–16px。
-- 卡片默认内边距：24px。
+- 卡片默认内边距：28px（`--space-section`）。
 
 页面保持单一主工作区，避免大量互相竞争的浮动面板。
 
@@ -462,9 +475,12 @@ Newsreader 负责标题与展示数字，Source Serif 4 负责信息，Noto Seri
 推荐布局：
 
 1. 市场图表：通栏。
-2. 资金费率及市场状态：通栏或双列。
-3. 委员会、OMS 持仓、CLI 控制台：三列。
-4. 风险、执行记录、账户信息：根据现有模块组织。
+2. 资金费率及市场状态：通栏。
+3. 委员会合议：通栏的横向区块。
+4. 活跃持仓：通栏的横向区块。
+5. 风险、执行记录、账户信息：根据现有模块组织。
+
+CLI 控制台（SigForge 交互式 CLI）已移到"设置与通道中心"页底部（所有者 2026-11-10）。
 
 在 1024px 以下逐步收缩为双列或单列。
 
@@ -472,7 +488,14 @@ Newsreader 负责标题与展示数字，Source Serif 4 负责信息，Noto Seri
 
 不能为了追求 Bento 布局而牺牲驾驶舱的操作效率。
 
-2026-11-10 起的驾驶舱构图：图表面板以现价读数条开头（现价与 24h 涨跌最大，标记价、指数价、24h 高低在其下；资金费率、持仓量、基差并列），下一行是行情状态、周期和图表引擎；资金费率面板左侧是当前标的的费率，右侧六个主流交易对是一张按行切换的列表；第三行委员会合议以共识立场为大字，起草意图是这一列的动作。
+2026-11-10 起的驾驶舱构图：图表面板以现价读数条开头（现价与 24h 涨跌最大，标记价、指数价、24h 高低在其下；资金费率、持仓量、基差并列），下一行是行情状态、周期和图表引擎；资金费率面板左侧是当前标的的费率，右侧六个主流交易对是一张按行切换的列表。
+
+2026-11-10 起（所有者要求）：
+
+- **资金费率列表**：去掉"切换"文字，整行可点；四列（交易对、8h 费率、年化 APR、标记价）全部左对齐，选中行用浅蓝底、交易对名变主色蓝。
+- **切换无感**：切换币种时，数据层会先清空旧币种的 K 线（不在新币种下显示旧 K 线），这期间图表区的加载占位沿用图表区上一次的高度，页面不会上下跳动。在 1440 宽下实测，点击后 3 秒内列表位移为 0px。
+- **委员会合议**：通栏区块。标题右侧放三个动作（起草意图、运行分析管线并查看、查看全部 4 个席位）；内容是一条读数条，共识立场领头最大，信心水平、市场状态、预测 12h 收益、建议杠杆横向并列；合议依据在下方，用贯穿区块的发丝线隔开。
+- **活跃持仓**：通栏区块。标题右侧放"打开执行台（OMS）"；每笔持仓一行，横向排列标的与方向杠杆、规模与开仓价、未实现盈亏、平仓。
 
 ### 4.4 Workflow Overview
 
@@ -512,38 +535,43 @@ Newsreader 负责标题与展示数字，Source Serif 4 负责信息，Noto Seri
 所有者的问题是"信息太挤、找不到重点""像模板"。每个工作台屏幕按同一套构图：
 
 - **首屏面板**：屏幕标题（h2，Newsreader 24px）、一句说明、本屏动作在右；发丝线下面是**读数条**——本屏真实数字排成一行，最关键的一个放在最前、最大，本屏唯一的下一步动作放在读数条右端。读数条替代原来的四个统计卡盒子；缺失值仍是 `--`。实现见 `components/ui/Panel.tsx`（`ScreenHead`）与 `components/ui/Readout.tsx`。
-- **一层容器**：面板（白底、发丝边、14px 圆角、24px 内边距）里不再套带边框或阴影的盒子；内部分组用发丝线（`sf-rows`）、键值列表（`sf-kv`）、表格或无边的 inset 底（`sf-well`）。
-- **先表格后卡片**：同类条目（交易对、席位、持仓、假设、模型、运行、告警）用表格或分隔行，不用小卡片网格。表格只有横线、没有外框，表头 Inter 12px、句子大小写；手机上横向滚动并固定首列。
-- **一个主按钮**：每屏只有一个近黑实底主按钮；其余为描边、文字按钮，表单内的动作用潮汐蓝 card action，最终危险操作用危险红并保留确认。
+- **一层容器**：面板（无底色、发丝边、直角、28px 内边距）里不再套带边框或阴影的盒子；内部分组用发丝线（`sf-rows`）、键值列表（`sf-kv`）、表格或无边的 inset 底（`sf-well`）。
+- **先表格后卡片**：同类条目（交易对、席位、持仓、假设、模型、运行、告警）用表格或分隔行，不用小卡片网格。表格只有横线、没有外框，表头 Source Serif 4 13px、句子大小写；手机上横向滚动并固定首列。
+- **一个主按钮**：每屏只有一个 #0462D3 实底白字的主按钮；其余为描边、文字按钮，表单内的动作用浅蓝底的 card action，最终危险操作用危险红并保留确认。
 - **标签不是装饰**：只命名分类的胶囊（"策略治理""知识积累"等）不再显示；表达真实状态的用 Tag（浅底、浅边、语义墨色、文字说明状态）。
 - **字号**：h2 屏幕标题、h3 面板标题（Newsreader）；面板内小标题 h4 用 Source Serif 4 14px/600；正文 14px、标签 13px；任何可读文字不低于 12px。字重只用 400、500、600。读数条的数字用 Newsreader（见 3.1）。
-- **背景网格**只在面板之间露出：屏幕标题和读数条都放在首屏面板里，不直接压在网格上。
+- **背景网格**贯穿所有面板（所有者 2026-11-10 要求），只在 K 线图绘图区停下；见 4.5。
 - 页头状态行保持 4.2 的写法（全大写 JetBrains Mono，字距 0.04em）：这是所有者 2026-11-10 的明确选择，Hallmark 的 67 号规则在这里保持未通过并记录在案。
 
 ### 4.5 Background Grid
 
-背景网格取自参考站点 gaki-portfolio.vercel.app（1440 × 900 实测），画在白底上：
+背景参照 warp.dev（所有者 2026-11-10 指定；1265 × 900 实测其背景层），画在纯白底上：
 
-- 竖线 4 条：内容容器（最大 1480px，扣除页面 gutter）的左右边缘和三等分处。参考站点的外侧边距为视口宽度的 3.9%（1440 宽时 56px），三列等宽；本系统让竖线跟随内容容器，宽屏下也与卡片边缘对齐。
-- 横线 2 条：横跨整个视口，位于视口高度的 33.3% 和 68%。
-- 线宽 1px，颜色 `rgba(0,0,0,.09)`（参考站点的线条约为背景亮度的 90%）。
-- 交点十字 8 个：每个 13px（中心向四个方向各 6px），线宽 1px，颜色 `rgba(0,0,0,.40)`。
-- 固定在视口上（`position: fixed`），不随页面滚动；位于所有内容之下（`z-index: -10`，根容器 `isolation: isolate`）；不响应指针；对读屏隐藏。
-- 用 SVG 绘制，`shape-rendering: crispEdges` 保证 1px 线条清晰；实现见 `frontend/src/components/ui/PageGrid.tsx`。
+- **分栏竖线**：网格容器（最大 1480px，扣除网格边距 `--grid-gutter`）等分 6 栏，7 条 1px 竖线（两侧边缘加 5 条分隔），颜色 `--color-grid-line` rgb(20 20 20 / .08)。贯穿整页高度，随页面滚动（`position: absolute`）。网格边距比内容边距窄，面板不必贴线（2026-11-10 起）。warp.dev 用的也是 6 栏、7 条线，颜色约 7%。
+- **没有点阵**：2026-11-10 起所有者要求去掉背景散点（此前参照 warp.dev 加过 22px 点阵）。
+- **横尺**：页头下边缘和页脚上边缘各一条横贯视口的 1px 线（`--color-grid-rule` 12%），在每条竖线位置挂一个 1 × 5px 的刻度（`--color-grid-tick` 45%）。warp.dev 在每个区块分界处放这样的横尺；本系统的区块是面板，已有自己的边线，所以横尺只放在页头和页脚两处。页头是 sticky，横尺随页头停在顶部。
+- 不再有横向网格线和交点十字（2026-11-09 版的 gaki 网格已移除）。
+- 位于所有内容之下（`z-index: -10`，根容器 `isolation: isolate`）；不响应指针；对读屏隐藏。竖线用 SVG 绘制，`shape-rendering: crispEdges` 保证 1px 清晰。实现见 `frontend/src/components/ui/PageGrid.tsx`（`PageGrid`、`Ruler`）与 `frontend/src/index.css` 的 `.sf-page-grid*`、`.sf-ruler*`。
 
-网格只是背景，不承载数据，也不随数据变化；卡片为不透明白底，网格只在卡片之间、页面留白处露出。
+网格只是背景，不承载数据，也不随数据变化。
+
+2026-11-10 起（所有者要求）：除 K 线图外，网格在整页都要看得见。
+
+- 面板（`sf-panel`）和总览卡片没有底色，网格从面板中穿过。
+- 面板内的浅灰底（inset、hover）和语义浅底都是半透明的，网格也能从提示块、输入框下面透出。
+- 只有这些地方是不透明白底，网格在此停下：K 线图绘图区与副图（`sf-chart-ground`，含 lightweight-charts、自研 SVG 引擎和 TradingView 嵌入）、弹窗与下拉菜单、按钮、表格在手机上固定的首列。
 
 ---
 
 ## 5. Elevation & Depth
 
-采用白色卡片加发丝边线，阴影只作为柔和的环境光。
+面板只用发丝边线区分，不用阴影（透明盒子的外阴影会显得发虚）；阴影只用于浮在内容上的弹窗、浮层和下拉菜单。
 
-标准卡片：
+标准面板：
 
-- 背景：#FFFFFF（平涂，不用渐变）。
+- 背景：无（透明，网格从中穿过；见 4.5）。
 - 边框：`1px solid #E6E6E6`，悬停时升到 #D4D4D4。
-- 圆角 14px。
+- 直角（2026-11-10 起，参照 warp.dev）。
 
 ### Shadow Vocabulary
 
@@ -584,13 +612,14 @@ Newsreader 负责标题与展示数字，Source Serif 4 负责信息，Noto Seri
 
 ### 6.1 Card Shape
 
-- 标准卡片：14px。
-- 大型卡片：14px。
-- 弹窗：18px。
-- 内嵌面板：10px。
-- 卡片内按钮：8px。
-- 状态标签：6px。
-- 全局控件：8–9999px，按照实际交互范围选择。
+2026-11-10 起（所有者要求，参照 warp.dev）：所有大型矩形容器统一为直角。
+
+- 标准面板、首屏面板、总览卡片：0（直角）。
+- 弹窗：0。
+- 内嵌浅底块、提示块、插图面板：0。
+- 按钮、输入框、分段选择：4px（小控件保留一点圆角，仍能看出可点击）。
+- 状态标签：3px。
+- SimBadge 等少量药丸：保持全圆。
 
 与原有设计相比，不再强制所有全局控件使用药丸形。
 
@@ -628,9 +657,8 @@ SVG 描边建议 1.5–1.8px。
 
 Primary：
 
-- 近黑实底 #141414。
-- 近白文字 #F6F6F5。
-- 8px 圆角。
+- 主色蓝实底 #0462D3，白色文字（2026-11-10 起，原为近黑实底）。悬停 #0352B1。
+- 4px 圆角。
 - Source Serif 4 14px、字重 500 的按钮文字（2026-11-10 起；见 3.2）。
 - 低调的悬停颜色变化。
 
@@ -642,9 +670,8 @@ Secondary：
 
 Card Action：
 
-- 使用潮汐蓝实底 #1B58AA。
-- 近白文字 #F6F6F5。
-- 8px 圆角。
+- 浅蓝底 rgb(4 98 211 / .07)、浅蓝边线 #C0D8F4、主色蓝文字 #0462D3（2026-11-10 起；主按钮已是实底蓝，card action 用浅蓝，一屏不出现两种实底蓝）。
+- 4px 圆角。
 
 Danger：
 
@@ -670,11 +697,11 @@ Danger：
 
 标准卡片：
 
-- 白色平涂背景。
+- 无底色（网格从中穿过）。
 - 1px 发丝边框 #E6E6E6。
-- 14px 圆角。
-- 24px 内边距。
-- 柔和中性阴影。
+- 直角。
+- 28px 内边距。
+- 不用阴影。
 
 卡片标题采用 Newsreader。
 
@@ -755,7 +782,7 @@ Toast 只在真实动作返回结果后出现。
 - 进入工作台
 - 治理与审计
 
-按钮与全局一致：主入口为近黑实底，次入口为描边按钮，8px 圆角。按钮和链接文字后不挂箭头（所有者 2026-11-10 决定），动作由动词表达。
+按钮与全局一致：主入口为 #0462D3 实底白字，次入口为描边按钮，4px 圆角。按钮和链接文字后不挂箭头（所有者 2026-11-10 决定），动作由动词表达。
 
 ### 8.2 Data
 
@@ -920,7 +947,7 @@ Toast 只在真实动作返回结果后出现。
 
 指标线：
 
-- 主序列：#1B58AA。
+- 主序列：#0462D3（与系统主色一致，2026-11-10 起）。
 - 第二序列（赭色）：#C27C12。
 
 图表分类色不允许直接用于界面语义状态。TradingView 组件使用 light 主题。
@@ -1020,7 +1047,7 @@ Toast 只在真实动作返回结果后出现。
 
 - 使用白色画布、背景网格与低对比度边线。
 - 使用 Newsreader、Source Serif 4、Noto Serif SC 的全衬线体系，JetBrains Mono 只做技术标识。
-- 使用白色卡片、发丝边线和柔和中性阴影。
+- 使用无底色、发丝边线的面板，让背景网格贯穿页面（K 线图除外）。
 - 使用 SVG 和 CSS 构建技术插图。
 - 使用 Bento 布局组织工作流总览。
 - 使用潮汐蓝表达选中和主要交互。
@@ -1072,7 +1099,7 @@ Toast 只在真实动作返回结果后出现。
 
 在 1440×1080 屏幕上，SigForge 应呈现一个完整、安静、具有研究机构气质的浅色量化交易终端：白底、细线网格，内容贴合网格。
 
-第一眼看到的是清晰的品牌、精致的字体和贴合网格的白色卡片；深入使用时，能够快速读取行情、研究证据、风险状态与真实执行事实。
+第一眼看到的是清晰的品牌、精致的字体和贴合网格、让网格穿过的面板；深入使用时，能够快速读取行情、研究证据、风险状态与真实执行事实。
 
 它应当看起来像一套成熟的专业研究与交易操作系统，而不是一个套用了主题色的普通管理后台。
 

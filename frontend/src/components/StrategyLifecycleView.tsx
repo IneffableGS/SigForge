@@ -239,7 +239,7 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedd
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       {!embedded ? (
         <ScreenHead
           title={t('lifecycle.title')}
@@ -275,7 +275,7 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedd
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
         {/* Alpha decay and circuit-breaker revocation */}
         <Panel title={t('lifecycle.decay.title')} meta={t('lifecycle.decay.desc')} className="space-y-4">
           {!decayTrackers.length ? (
@@ -419,7 +419,7 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean }> = ({ embedd
         </Panel>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
         {/* Anti-repetition falsification memory */}
         <Panel title={t('lifecycle.kb.title')} meta={t('lifecycle.kb.desc')} className="space-y-4">
           {!knowledgeBase.length ? (

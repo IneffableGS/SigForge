@@ -46,7 +46,7 @@ export const AlertsView: React.FC = () => {
   const shown = useMemo(() => filterAlerts(events, filter), [events, filter]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <div className="flex flex-wrap items-center gap-3">
         <div className="sf-seg">
           {(['all', 'P0', 'P1', 'P2', 'P3'] as const).map((p) => (

@@ -154,7 +154,7 @@ export const ResearchEvidenceView: React.FC = () => {
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <ScreenHead title={t('evidence.title')} lede={t('evidence.subtitle')}>
         <Readout label={t('evidence.title')}
           action={
@@ -203,7 +203,7 @@ export const ResearchEvidenceView: React.FC = () => {
       </ScreenHead>
 
       {/* Grid: Datasets & Research Runs */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-7 items-start">
         {/* Datasets with PIT Fingerprints */}
         <Panel className="min-w-0" title={t('evidence.datasets.title')} meta={t('evidence.datasets.count', { n: datasets.length })}>
           <div className="sf-rows">
@@ -588,7 +588,7 @@ export const ResearchEvidenceView: React.FC = () => {
           ) : undefined
         }
       >
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 md:gap-0 md:divide-x divide-line text-xs">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-7 md:gap-0 md:divide-x divide-line text-xs">
           {/* Ledger chain of the selected hypothesis: the only credibility evidence the backend holds today */}
           <div className="space-y-2.5 min-w-0 md:pr-6">
             <h4 className="sf-subhead">{t('evidence.credibility.chainTitle')}</h4>

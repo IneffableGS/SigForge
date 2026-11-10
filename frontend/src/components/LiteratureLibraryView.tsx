@@ -65,7 +65,7 @@ export const LiteratureLibraryView: React.FC = () => {
   const topics = useMemo(() => Object.keys(summary?.by_topic ?? {}), [summary]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <section className="sf-panel space-y-5">
         <div className="sf-notice" data-tone="warn">
           <span>{t('literature.priorNotEvidence')}{disclaimer ? ` ${disclaimer}` : ''}</span>
@@ -107,7 +107,7 @@ export const LiteratureLibraryView: React.FC = () => {
         <span className="text-xs tabular-nums text-ink-3">{shown.length} / {papers.length}</span>
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-5">
         <Panel className="min-w-0 lg:col-span-3">
           <div className="sf-rows">
             {shown.map((p) => (

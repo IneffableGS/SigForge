@@ -67,7 +67,7 @@ export const DataLayersView: React.FC = () => {
   const fundingPct = data?.funding_rate !== null && data?.funding_rate !== undefined ? data.funding_rate * 100 : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <ScreenHead
         title={t('dataLayers.title')}
         lede={t('dataLayers.subtitle', { symbol: selectedSymbol })}
@@ -92,7 +92,7 @@ export const DataLayersView: React.FC = () => {
       )}
 
       {data?.available && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
           <Panel title={t('dataLayers.ohlcv')} badge={(data.analysis_venue ?? data.timeframe) ? <Tag>{data.analysis_venue ?? data.timeframe}</Tag> : undefined}>
             <p className="text-xs text-ink-3 mb-2">
               {t('dataLayers.barsLine', { n: data.bar_count ?? 0 })}<span className="text-ink tabular-nums">{fmt(last?.close)}</span>

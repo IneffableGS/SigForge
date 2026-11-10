@@ -295,7 +295,7 @@ export const ExecutionPanel: React.FC = () => {
       : [];
 
   return (
-    <div className="space-y-6 min-w-0">
+    <div className="space-y-7 min-w-0">
       {/* Binance live account and execution truth */}
       <ScreenHead
         title={t('execAccount.title')}
@@ -718,7 +718,7 @@ export const ExecutionPanel: React.FC = () => {
       </div>
 
       {/* Main execution two-column: order formulation and OMS tables */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-7">
         {/* Left column: trade intent formulator */}
         <Panel
           className="min-w-0"
@@ -1036,7 +1036,7 @@ export const ExecutionPanel: React.FC = () => {
         </Panel>
 
         {/* Right column: positions and fills (Binance read-only on mainnet; backend paper account otherwise) */}
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-7">
           {/* Active positions table */}
           <Panel
             id="oms-truth-active-positions"

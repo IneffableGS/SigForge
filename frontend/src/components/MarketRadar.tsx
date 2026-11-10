@@ -42,7 +42,7 @@ export const MarketRadar: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       {/* Cross-market derivatives comparison */}
       <Panel title={t('radar.derivatives.title')} meta={t('radar.derivatives.feed')}>
         <div className="sf-table-scroll">

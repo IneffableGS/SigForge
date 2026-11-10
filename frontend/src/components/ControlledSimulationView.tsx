@@ -446,7 +446,7 @@ export const ControlledSimulationView: React.FC = () => {
 
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <ScreenHead
         title={t('simulation.title')}
         lede={t('simulation.subtitle')}
@@ -491,7 +491,7 @@ export const ControlledSimulationView: React.FC = () => {
         </div>
       </ScreenHead>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-7">
         {/* STEP 1 */}
         <StepPanel n={1} title={t('simulation.s1.title')} done={intentVerified} subtitle={t('simulation.s1.subtitle')}>
           <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-4 gap-y-3">

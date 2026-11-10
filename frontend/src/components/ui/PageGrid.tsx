@@ -1,40 +1,44 @@
 import React from 'react';
 
 /**
- * The page grid (DESIGN.md "Background Grid"): a fixed layer behind every view, after the owner's
- * reference (gaki-portfolio.vercel.app), drawn on white.
+ * The page background (DESIGN.md "Background Grid"), after the owner's reference warp.dev (2026-11-10):
  *
- * - Four 1px vertical lines on the content container: its two edges (inside the shared page gutter,
- *   --page-gutter) and its thirds, so cards and text line up with the grid at every width.
- * - Two 1px horizontal lines across the viewport at 33.3% and 68% of its height.
- * - A 13px "+" at each of the eight crossings, darker than the lines.
+ * - A white ground.
+ * - Six equal columns of 1px hairlines (two edges and five dividers) across the grid's own container
+ *   (--grid-gutter, narrower than the content's --page-gutter, so containers need not sit on the
+ *   lines), the full height of the page, scrolling with it. No dot field (owner, 2026-11-10).
  *
- * It stays put while the page scrolls, never takes pointer events and is hidden from screen readers.
+ * Panels have no fill, so the lines run through them; only the K-line plot, dialogs and
+ * controls are opaque. The layer never takes pointer events and is hidden from screen readers.
+ * The rulers with ticks (under the header, over the footer) are `Ruler` below.
  */
-const COLUMNS = ['0%', '33.333%', '66.667%', '100%'];
-const ROWS = ['33.333%', '68%'];
-const ARM = 6; // px each side of the crossing: a 13px cross
+const COLUMNS = 6;
+const LINES = Array.from({ length: COLUMNS + 1 }, (_, i) => `${((i * 100) / COLUMNS).toFixed(3)}%`);
 
 export const PageGrid: React.FC = () => (
-  <div className="pointer-events-none fixed inset-0 -z-10" aria-hidden="true">
-    <svg className="absolute inset-0 h-full w-full" focusable="false" shapeRendering="crispEdges">
-      {ROWS.map((y) => (
-        <line key={y} x1="0" x2="100%" y1={y} y2={y} stroke="var(--color-grid-line)" strokeWidth={1} />
-      ))}
-    </svg>
-    <div className="absolute inset-y-0 left-1/2 w-full max-w-[1480px] -translate-x-1/2 px-[var(--page-gutter)]">
+  <div className="sf-page-grid" aria-hidden="true">
+    <div className="absolute inset-y-0 left-1/2 w-full max-w-[1480px] -translate-x-1/2 px-[var(--grid-gutter)]">
       <svg className="h-full w-full overflow-visible" focusable="false" shapeRendering="crispEdges">
-        {COLUMNS.map((x) => (
+        {LINES.map((x) => (
           <line key={x} x1={x} x2={x} y1="0" y2="100%" stroke="var(--color-grid-line)" strokeWidth={1} />
         ))}
-        {COLUMNS.flatMap((x) =>
-          ROWS.map((y) => (
-            <svg key={`${x}${y}`} x={x} y={y} overflow="visible">
-              <path d={`M${-ARM} 0H${ARM}M0 ${-ARM}V${ARM}`} stroke="var(--color-grid-cross)" strokeWidth={1} fill="none" />
-            </svg>
-          )),
-        )}
       </svg>
+    </div>
+  </div>
+);
+
+/**
+ * A ruler across the viewport with a 5px tick under each column line: the edge between the header and
+ * the page (`edge="bottom"`) and between the page and the footer (`edge="top"`).
+ */
+export const Ruler: React.FC<{ edge: 'top' | 'bottom' }> = ({ edge }) => (
+  <div className={`sf-ruler ${edge === 'bottom' ? 'top-full' : 'top-0'}`} aria-hidden="true">
+    <div className="relative mx-auto h-full max-w-[1480px] px-[var(--grid-gutter)]">
+      <div className="relative h-full">
+        {LINES.map((x, i) => (
+          <span key={x} className="sf-ruler-tick" style={{ left: i === COLUMNS ? 'calc(100% - 1px)' : x }} />
+        ))}
+      </div>
     </div>
   </div>
 );

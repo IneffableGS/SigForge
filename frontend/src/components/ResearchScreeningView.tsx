@@ -155,7 +155,7 @@ export const ResearchScreeningView: React.FC = () => {
   if (!data) return <div className="sf-empty">{t('screening.loading')}</div>;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <section className="sf-panel">
         <Readout>
           <ReadoutItem

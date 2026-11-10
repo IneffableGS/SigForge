@@ -150,7 +150,7 @@ export const AIModelRegistryView: React.FC = () => {
     status === 'ACTIVE_CANDIDATE' ? 'neutral' : status === 'VALIDATING' ? 'warn' : status === 'BENCHMARK' ? 'neutral' : 'down';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <ScreenHead title={t('models.title')} lede={t('models.subtitle')}>
         {/* Observability & telemetry */}
         <Readout label={t('models.title')}>
@@ -359,7 +359,7 @@ export const AIModelRegistryView: React.FC = () => {
       </Panel>
 
       {/* Two Column Layout: Model Comparison & Experiment Tracker */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
         {/* Left: Benchmark vs. Challenger Model Comparison */}
         <Panel title={t('models.compare.title')}>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

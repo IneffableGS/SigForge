@@ -5,6 +5,7 @@ import { formatUsdt } from '../utils/math';
 import { useI18n } from '../i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Bracketed } from './ui/Bracketed';
+import { Ruler } from './ui/PageGrid';
 import { useRiskLimits } from '../hooks/useRiskLimits';
 
 /** The live chain's limits, read when the mainnet confirmation opens ("--" when unavailable). */
@@ -125,7 +126,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
   return (
     <>
-      <header className="sticky top-0 z-40 shadow-[0_1px_0_var(--color-line)]">
+      <header className="sticky top-0 z-40">
         {/* Horizon band: identity, environment, risk weather and the controls that act on the whole system */}
         <div className="sf-horizon" data-weather={weather}>
           {/* Status line, after the owner's reference header (gaki-portfolio.vercel.app): plain uppercase
@@ -232,7 +233,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
 
           {/* Workbench navigation and analysis actions, still on the horizon */}
           <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] h-12 flex items-center gap-3">
-            <nav aria-label="SigForge" className="sf-scroll-fade flex items-center gap-1 overflow-x-auto -mx-1 px-1 min-w-0">
+            <nav aria-label="SigForge" className="sf-scroll-fade flex items-center gap-0.5 overflow-x-auto -mx-1 px-1 min-w-0">
               {navItems.map(tab => {
                 const Icon = tab.icon;
                 const isTabActive =
@@ -246,7 +247,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                     type="button"
                     aria-current={isTabActive ? 'page' : undefined}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1.5 min-h-8 px-3 rounded-md text-[14px] font-medium whitespace-nowrap transition-colors ${
+                    className={`flex items-center gap-1 min-h-8 px-2.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
                       isTabActive
                         ? 'bg-hover text-ink ring-1 ring-line-strong'
                         : 'text-ink-3 hover:text-ink hover:bg-hover'
@@ -308,6 +309,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
             )}
           </div>
         </div>
+        {/* The ruler under the header: the page grid's column ticks (DESIGN.md "Background Grid") */}
+        <Ruler edge="bottom" />
       </header>
 
       {/* Confirmation modal for mainnet live (decision records: ADR-0002, ADR-0205) */}

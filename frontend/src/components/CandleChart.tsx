@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { TimeFrame, KlineBar } from '../types';
 import { formatUsdt, formatPercent, formatCompactUsd, formatBps, formatCountdown, isNum } from '../utils/math';
@@ -30,6 +30,14 @@ export const CandleChart: React.FC = () => {
   } = useSigForge();
   const { t, formatTime } = useI18n();
   const [hoveredBar, setHoveredBar] = useState<KlineBar | null>(null);
+  // Switching symbol or timeframe clears the bars until the new ones arrive (the feed never shows the
+  // previous symbol's bars under the new one). The placeholder keeps the chart block's last height so
+  // nothing below it moves while the new bars load: the switch is seamless.
+  const chartBlockRef = useRef<HTMLDivElement>(null);
+  const chartBlockHeight = useRef(0);
+  useLayoutEffect(() => {
+    if (chartBlockRef.current) chartBlockHeight.current = chartBlockRef.current.offsetHeight;
+  });
 
   // Chart engines: 'lw' (lightweight-charts on the backend's bars, default) and 'tradingview'
   // (TradingView widget, its own data). A persisted 'tradingview' choice is honoured; the removed
@@ -230,7 +238,10 @@ export const CandleChart: React.FC = () => {
           />
         </div>
       ) : klines.length === 0 ? (
-        <div className="h-72 px-6 flex flex-col items-center justify-center text-center text-xs text-ink-3 bg-inset border-t border-line gap-1.5">
+        <div
+          className="min-h-72 px-6 flex flex-col items-center justify-center text-center text-xs text-ink-3 sf-chart-ground border-t border-line gap-1.5"
+          style={chartBlockHeight.current ? { minHeight: chartBlockHeight.current } : undefined}
+        >
           <Activity className={`w-5 h-5 ${klineError ? 'text-warn' : 'text-ink-4'}`} aria-hidden="true" />
           {klineError ? (
             <>
@@ -246,7 +257,7 @@ export const CandleChart: React.FC = () => {
           )}
         </div>
       ) : (
-        <>
+        <div ref={chartBlockRef}>
           {/* Crosshair readout and the loaded history */}
           <div className="px-6 py-2 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3 tabular-nums">
         <div className="flex items-center gap-x-4 overflow-x-auto min-w-0">
@@ -321,7 +332,7 @@ export const CandleChart: React.FC = () => {
         </div>
       </div>
 
-      <div className="p-2 bg-inset">
+      <div className="p-2 sf-chart-ground">
         <LightweightKlineChart
           bars={klines}
           decimals={decimals}
@@ -336,7 +347,7 @@ export const CandleChart: React.FC = () => {
       </div>
 
       {/* Sub-Panel Indicator Header & Switcher */}
-      <div className="bg-surface border-t border-line px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="border-t border-line px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-ink-4 text-[13px]">
             {t('chart.sub.label')}
@@ -494,7 +505,7 @@ export const CandleChart: React.FC = () => {
         </div>
       )}
 
-        </>
+        </div>
       )}
     </section>
   );

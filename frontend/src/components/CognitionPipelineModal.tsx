@@ -116,7 +116,7 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
         </div>
 
         {/* Scrollable body: the stage line, then ruled sections */}
-        <div className="px-6 py-5 overflow-y-auto flex-1 text-ink-2 text-xs space-y-6">
+        <div className="px-6 py-5 overflow-y-auto flex-1 text-ink-2 text-xs space-y-7">
           {/* Real-time 4-stage line */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

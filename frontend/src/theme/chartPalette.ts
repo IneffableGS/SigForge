@@ -2,7 +2,7 @@
 // TradingView widget). One source so a candle means the same thing everywhere.
 // Values mirror the tokens in src/index.css; see DESIGN.md "Charts".
 // Series colours are categorical and stay inside the plot and its legend: tide = primary
-// series (MA50, DIF, RSI), ochre #c27c12 = second series (MA20, DEA). Ochre is not the caution amber.
+// series (MA50, DIF, RSI, the system blue #0462d3), ochre #c27c12 = second series (MA20, DEA). Ochre is not the caution amber.
 // Light grid palette (DESIGN.md "Charts", 2026-11-09).
 
 export const CHART = {
@@ -19,9 +19,9 @@ export const CHART = {
   upVolume: 'rgba(15, 138, 95, 0.28)',
   downVolume: 'rgba(208, 58, 82, 0.26)',
   ma20: '#c27c12',
-  ma50: '#1b58aa',
-  rsi: '#1b58aa',
-  dif: '#1b58aa',
+  ma50: '#0462d3',
+  rsi: '#0462d3',
+  dif: '#0462d3',
   dea: '#c27c12',
   overbought: '#d03a52',
   oversold: '#0f8a5f',

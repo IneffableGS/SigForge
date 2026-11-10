@@ -287,7 +287,7 @@ export const WorkflowOverview: React.FC = () => {
                 aria-labelledby={`sf-ov-${c.id}`}
                 data-span={c.span}
                 data-mirror={c.mirror ? '' : undefined}
-                className="sf-ov-card bg-surface border border-line rounded-xl shadow-lg p-6"
+                className="sf-ov-card border border-line rounded-xl p-7"
               >
                 <div className="sf-ov-card-in">
                   <c.Panel />

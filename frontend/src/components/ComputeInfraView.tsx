@@ -133,7 +133,7 @@ export const ComputeInfraView: React.FC = () => {
     status === 'COMPLETED' ? 'up' : status === 'RUNNING' ? 'tide' : 'warn';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       {/* Compute infrastructure: worker pool figures */}
       <Panel
         title={t('compute.title')}
@@ -184,7 +184,7 @@ export const ComputeInfraView: React.FC = () => {
       </Panel>
 
       {/* Grid: 2 Columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
         {/* Column 1: Model Artifacts Vault & Cryptographic Hashes */}
         <Panel title={t('compute.vault.title')} meta={t('compute.vault.desc')}>
           <div className="sf-rows">

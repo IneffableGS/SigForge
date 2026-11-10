@@ -87,7 +87,7 @@ export const SourceHealthPanel: React.FC = () => {
         </p>
       )}
       {report && (
-        <div className="space-y-6">
+        <div className="space-y-7">
           <div className="sf-table-scroll">
             <table className="sf-table">
               <thead>

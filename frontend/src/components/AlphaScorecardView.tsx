@@ -95,7 +95,7 @@ export const AlphaScorecardView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <ScreenHead
         title={t('scorecard.title')}
         lede={t('scorecard.subtitle')}
@@ -156,7 +156,7 @@ export const AlphaScorecardView: React.FC = () => {
         <StrategyLifecycleView embedded />
       ) : (
         /* Main Split: Candidate Hypotheses and Detailed Scorecard Inspector */
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
           {/* Left: Hypotheses List */}
           <Panel
             title={t('scorecard.registry', { n: filteredHypotheses.length })}

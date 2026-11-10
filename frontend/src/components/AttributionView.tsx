@@ -122,7 +122,7 @@ export const AttributionView: React.FC = () => {
   }, [kind]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <div className="sf-seg">
         {KINDS.map(k => (
           <button

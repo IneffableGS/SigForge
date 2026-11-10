@@ -231,7 +231,7 @@ export const ExperimentalTradingView: React.FC = () => {
   const shorts = (status?.positions ?? []).filter((p) => p.amount < 0).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <section className="sf-panel space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="sf-seg">
@@ -276,7 +276,7 @@ export const ExperimentalTradingView: React.FC = () => {
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
         <Panel title={t('experimental.stream.title')}>
           <dl className="sf-kv text-xs">
             <dt>{t('experimental.stream.status')}</dt><dd><Badge level={stream.level}>{stream.label}</Badge></dd>
@@ -328,7 +328,7 @@ export const ExperimentalTradingView: React.FC = () => {
         <div className="text-[13px] text-ink-4 pt-3">{t('experimental.strategies.note')}</div>
       </Panel>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
         <div className="lg:col-span-2 min-w-0">
           <Panel title={t('experimental.exits.title', { at: time(view?.exits?.set_at) })}>
             <div className="sf-table-scroll">
