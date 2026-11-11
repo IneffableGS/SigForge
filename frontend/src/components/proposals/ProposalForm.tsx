@@ -7,6 +7,7 @@ import {
   canCheck,
   canSubmit,
   emptyDraft,
+  pendingSubmission,
   readRefusal,
   type Draft,
   type FactorProposals,
@@ -41,6 +42,8 @@ export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted:
 
   const expressionSet = data?.language.expression_set ?? 'v1';
   const literature = data?.literature ?? [];
+  // The id is kept, not the sentence: the notice follows the language and goes once the proposal is decided.
+  const submitted = pendingSubmission(data?.proposals, done);
 
   const run = async (dryRun: boolean) => {
     setBusy(dryRun ? 'check' : 'submit');
@@ -63,7 +66,7 @@ export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted:
       if (ok.dry_run && ok.report) {
         setReport(ok.report);
       } else if (ok.proposal) {
-        setDone(t('proposals.form.submitted', { id: ok.proposal.proposal_id }));
+        setDone(ok.proposal.proposal_id);
         setReport(null);
         setDraft(emptyDraft);
         onSubmitted(ok.proposal);
@@ -147,9 +150,9 @@ export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted:
           {busy && <p className="text-[13px] text-ink-3">{t('proposals.form.checkingNote')}</p>}
           {!canSubmit(draft) && !busy && <p className="text-[13px] text-ink-4">{t('proposals.form.needMore')}</p>}
           {error && <ErrorNotice>{error}</ErrorNotice>}
-          {done && (
+          {submitted && (
             <div className="sf-notice" data-tone="up" role="status">
-              <span className="min-w-0 break-words">{done}</span>
+              <span className="min-w-0 break-words">{t('proposals.form.submitted', { id: submitted })}</span>
             </div>
           )}
           {report && <ValidationReportView report={report} />}

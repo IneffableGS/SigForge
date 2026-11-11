@@ -178,6 +178,14 @@ export const STATUSES = ['PROPOSED', 'APPROVED', 'DECLINED', 'WITHDRAWN'] as con
 
 export const isOneOf = (list: readonly string[], v: string | null | undefined): v is string => !!v && list.includes(v);
 
+/** The id of a just-submitted proposal while it still waits for a decision (or is not listed yet); null once
+ *  it is approved, declined or withdrawn, so the "submitted" notice does not outlive the decision. */
+export function pendingSubmission(proposals: readonly Proposal[] | null | undefined, id: string | null): string | null {
+  if (!id) return null;
+  const found = proposals?.find(p => p.proposal_id === id);
+  return !found || found.status === 'PROPOSED' ? id : null;
+}
+
 export function statusTone(status: string): TagTone {
   switch (status) {
     case 'PROPOSED':

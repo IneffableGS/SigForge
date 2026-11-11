@@ -10,6 +10,7 @@ import {
   groupBy,
   isKnownCode,
   pendingProposals,
+  pendingSubmission,
   readRefusal,
   retireReady,
   similarRows,
@@ -164,5 +165,22 @@ describe('cost and lists', () => {
     expect(isKnownCode('TOO_SIMILAR')).toBe(true);
     expect(isKnownCode('NEW_CODE')).toBe(false);
     expect(isKnownCode(null)).toBe(false);
+  });
+});
+
+describe('the submitted notice', () => {
+  const listed = (status: Proposal['status']) => [{ proposal_id: 'FP-20261111-02', status } as Proposal];
+
+  it('stays while the proposal waits for a decision or is not listed yet', () => {
+    expect(pendingSubmission(listed('PROPOSED'), 'FP-20261111-02')).toBe('FP-20261111-02');
+    expect(pendingSubmission([], 'FP-20261111-02')).toBe('FP-20261111-02');
+    expect(pendingSubmission(null, 'FP-20261111-02')).toBe('FP-20261111-02');
+  });
+
+  it('goes once the proposal is approved, declined or withdrawn', () => {
+    expect(pendingSubmission(listed('APPROVED'), 'FP-20261111-02')).toBeNull();
+    expect(pendingSubmission(listed('DECLINED'), 'FP-20261111-02')).toBeNull();
+    expect(pendingSubmission(listed('WITHDRAWN'), 'FP-20261111-02')).toBeNull();
+    expect(pendingSubmission(listed('PROPOSED'), null)).toBeNull();
   });
 });

@@ -182,8 +182,8 @@ export default defineMessages(
     },
     decide: {
       approveBody: '批准后，条目 {id} 写入因子库。',
-      declineBody: '拒绝提案 {id}。拒绝不会进入因子库。',
-      withdrawBody: '撤回提案 {id}。',
+      declineBody: '拒绝提案 {id}。被拒绝的提案不会进入因子库，记录保留。',
+      withdrawBody: '撤回提案 {id}。撤回后不再等待批准，记录保留。',
       cost: '代价：累计试验数将由 {from} 变为 {to}，噪声基准由 {noiseNow} 变为 {noiseAfter}；之后每个数据季度重筛一次，每次重筛都计入试验。',
       typeToConfirm: '重新输入条目编号 {id} 以确认',
       name: '决定人姓名',
@@ -383,8 +383,8 @@ export default defineMessages(
     },
     decide: {
       approveBody: 'Once approved, entry {id} is written into the factor library.',
-      declineBody: 'Decline proposal {id}. A declined proposal does not enter the library.',
-      withdrawBody: 'Withdraw proposal {id}.',
+      declineBody: 'Decline proposal {id}. A declined proposal does not enter the library; its record is kept.',
+      withdrawBody: 'Withdraw proposal {id}. It no longer waits for approval; its record is kept.',
       cost: 'Cost: the cumulative trial count goes from {from} to {to} and the noise benchmark from {noiseNow} to {noiseAfter}; after that the entry is re-screened once every data quarter, and every re-screen counts as trials.',
       typeToConfirm: 'Retype the entry id {id} to confirm',
       name: 'Name of the decider',
