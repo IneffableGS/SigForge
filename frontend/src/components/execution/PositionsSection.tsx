@@ -13,7 +13,6 @@ import {
 } from '../../utils/traderActions';
 import { useI18n } from '../../i18n';
 import { Readout, ReadoutItem, ReadoutTone } from '../ui/Readout';
-import { SimBadge } from '../ui/SimBadge';
 import { Tag } from '../ui/Tag';
 
 const sumKnown = (vals: (number | null | undefined)[]): number | null => {
@@ -49,14 +48,12 @@ interface Row {
  * One wide section for the account's open positions: a figures rail, then one table row per position.
  * - mainnet: Binance's own rows (read-only key); closing goes through the experimental trader (CHG-2026-11-062).
  * - demo: the experimental trader's rows on the Binance Demo account (its status file); closing goes through it too.
- * - paper: the backend paper account's rows, closed on the paper account.
- * Every close asks again on the row: the contract retyped and the operator named (trader), or a confirmation (paper).
+ * Every close asks again on the row: the contract retyped and the operator named.
  */
 export const PositionsSection: React.FC = () => {
-  const { positions, environment, binanceAccount, closePosition, paperStream, syncBinanceAccount } = useSigForge();
+  const { positions, environment, binanceAccount, syncBinanceAccount } = useSigForge();
   const { t, formatDateTime } = useI18n();
   const mainnet = environment === 'mainnet';
-  const traderEnv = environment === 'mainnet' || environment === 'demo' ? environment : null;
   const demoStatus = useTraderStatus(environment === 'demo' ? 'demo' : null);
 
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -99,10 +96,10 @@ export const PositionsSection: React.FC = () => {
         }));
 
   // Rows are known (and closable) only when their source was read: never close a position nobody can see.
-  const readable = mainnet ? !!binanceAccount?.authenticated : environment === 'demo' ? demoStatus.loaded && !demoStatus.error : true;
+  const readable = mainnet ? !!binanceAccount?.authenticated : demoStatus.loaded && !demoStatus.error;
   const totalNotional = sumKnown(rows.map(r => r.notional));
   const totalPnl = sumKnown(rows.map(r => r.pnl));
-  // Isolated margin only exists on Binance rows; the paper account and the trader status carry none.
+  // Isolated margin only exists on Binance rows; the trader status carries none.
   const isolatedMargin = mainnet
     ? sumKnown((binanceAccount?.positions ?? []).filter(p => String(p.marginType).toUpperCase() === 'ISOLATED').map(p => p.isolatedMargin))
     : null;
@@ -133,28 +130,18 @@ export const PositionsSection: React.FC = () => {
   const handleClose = async (row: Row) => {
     setBusyId(row.id);
     setResult(null);
-    if (traderEnv) {
-      const r = await closeTraderPosition(traderEnv, row.symbol, typed, operator.trim());
-      setResult(describe(row.symbol, r));
-      if (r.ok || r.excluded) refreshAfterTrade();
-    } else {
-      const res = await closePosition(row.id);
-      setResult(
-        res.ok
-          ? { ok: true, text: t('execSections.pos.closed', { symbol: row.symbol, status: res.status ?? '--' }) }
-          : { ok: false, text: t('execSections.pos.closeFailed', { symbol: row.symbol, reason: res.error ?? res.status ?? '--' }) },
-      );
-    }
+    const r = await closeTraderPosition(environment, row.symbol, typed, operator.trim());
+    setResult(describe(row.symbol, r));
+    if (r.ok || r.excluded) refreshAfterTrade();
     setBusyId(null);
     setConfirmId(null);
     setTyped('');
   };
 
   const handleFlatten = async () => {
-    if (!traderEnv) return;
     setBusyId('flatten');
     setResult(null);
-    const r = await flattenTrader(traderEnv, flattenTyped, operator.trim());
+    const r = await flattenTrader(environment, flattenTyped, operator.trim());
     setResult(
       r.ok
         ? { ok: true, text: t('execSections.pos.flattenOk', { n: r.closed }) }
@@ -170,17 +157,13 @@ export const PositionsSection: React.FC = () => {
     ? binanceAccount?.authenticated
       ? t('execSections.pos.emptyMainnet')
       : t('execSections.pos.unauthed')
-    : environment === 'demo'
-    ? !demoStatus.loaded
-      ? t('execSections.pos.loadingSim')
-      : demoStatus.error
-      ? t('execSections.pos.demoUnread', { reason: demoStatus.error })
-      : t('execSections.pos.emptyDemo')
-    : paperStream.loaded
-    ? t('execSections.pos.emptySim')
-    : t('execSections.pos.loadingSim');
+    : !demoStatus.loaded
+    ? t('execSections.pos.loadingSim')
+    : demoStatus.error
+    ? t('execSections.pos.demoUnread', { reason: demoStatus.error })
+    : t('execSections.pos.emptyDemo');
 
-  const title = mainnet ? t('execSections.pos.titleMainnet') : environment === 'demo' ? t('execSections.pos.titleDemo') : t('execSections.pos.titleSim');
+  const title = mainnet ? t('execSections.pos.titleMainnet') : t('execSections.pos.titleDemo');
   const envName = t(mainnet ? 'header.envMainnet' : 'header.envDemo');
   const operatorField = (
     <input
@@ -199,33 +182,30 @@ export const PositionsSection: React.FC = () => {
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3 id="exec-positions-title">{title}</h3>
-            {environment === 'paper' && <SimBadge />}
             <Tag tone={mainnet ? 'down' : 'neutral'}>{environment}</Tag>
           </div>
           <p className="sf-panel-meta">
-            {mainnet ? t('execSections.pos.metaMainnet') : environment === 'demo' ? t('execSections.pos.metaDemo') : t('execSections.pos.metaSim')}
+            {mainnet ? t('execSections.pos.metaMainnet') : t('execSections.pos.metaDemo')}
             {environment === 'demo' && demoStatus.at && <> {t('execSections.pos.statusAt', { time: formatDateTime(demoStatus.at) })}</>}
           </p>
         </div>
-        {traderEnv && (
-          <div className="sf-panel-actions">
-            <button
-              type="button"
-              onClick={() => {
-                setResult(null);
-                setConfirmId(null);
-                setFlattenTyped('');
-                setFlattenOpen(!flattenOpen);
-              }}
-              disabled={!readable || rows.length === 0 || busyId !== null}
-              aria-expanded={flattenOpen}
-              title={t('execSections.pos.flattenTitle')}
-              className="sf-btn sf-btn-danger"
-            >
-              {t('execSections.pos.flatten')}
-            </button>
-          </div>
-        )}
+        <div className="sf-panel-actions">
+          <button
+            type="button"
+            onClick={() => {
+              setResult(null);
+              setConfirmId(null);
+              setFlattenTyped('');
+              setFlattenOpen(!flattenOpen);
+            }}
+            disabled={!readable || rows.length === 0 || busyId !== null}
+            aria-expanded={flattenOpen}
+            title={t('execSections.pos.flattenTitle')}
+            className="sf-btn sf-btn-danger"
+          >
+            {t('execSections.pos.flatten')}
+          </button>
+        </div>
       </div>
 
       <Readout label={title}>
@@ -243,9 +223,9 @@ export const PositionsSection: React.FC = () => {
         />
       </Readout>
 
-      {traderEnv && <p className="text-[13px] text-ink-3">{t('execSections.pos.traderNote')}</p>}
+      <p className="text-[13px] text-ink-3">{t('execSections.pos.traderNote')}</p>
 
-      {flattenOpen && traderEnv && (
+      {flattenOpen && (
         <div className="sf-notice flex-col items-stretch gap-3" data-tone="warn" role="alertdialog" aria-label={t('execSections.pos.flatten')}>
           <span className="min-w-0 break-words">{t('execSections.pos.flattenConfirm', { env: envName })}</span>
           {mainnet && <span className="font-semibold text-down">{t('execSections.pos.realMoney')}</span>}
@@ -340,7 +320,7 @@ export const PositionsSection: React.FC = () => {
                           onClick={() => openConfirm(confirming ? null : row.id)}
                           disabled={!readable || busyId !== null}
                           aria-expanded={confirming}
-                          title={!readable ? t('execSections.pos.closeTitleUnauthed') : traderEnv ? t('execSections.pos.closeTitleTrader') : t('execSections.pos.closeTitleSim')}
+                          title={!readable ? t('execSections.pos.closeTitleUnauthed') : t('execSections.pos.closeTitleTrader')}
                           className="sf-btn sf-btn-secondary sf-btn-sm"
                         >
                           {t('execSections.pos.close')}
@@ -352,23 +332,19 @@ export const PositionsSection: React.FC = () => {
                         <td colSpan={10} className="!py-3">
                           <div className="sf-notice flex-col items-stretch gap-3" data-tone="warn" role="alertdialog" aria-label={t('execSections.pos.confirmBtn')}>
                             <span className="min-w-0 break-words">
-                              {traderEnv
-                                ? t('execSections.pos.traderConfirm', { symbol: code, side: row.side, qty: qtyText, env: envName })
-                                : t('execSections.pos.confirm', { side: row.side, qty: qtyText, symbol: row.symbol })}
+                              {t('execSections.pos.traderConfirm', { symbol: code, side: row.side, qty: qtyText, env: envName })}
                             </span>
                             {mainnet && <span className="font-semibold text-down">{t('execSections.pos.realMoney')}</span>}
-                            {traderEnv && (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                <input
-                                  className="sf-field font-code"
-                                  value={typed}
-                                  onChange={e => setTyped(e.target.value)}
-                                  placeholder={t('execSections.pos.typeSymbol', { code })}
-                                  aria-label={t('execSections.pos.typeSymbol', { code })}
-                                />
-                                {operatorField}
-                              </div>
-                            )}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <input
+                                className="sf-field font-code"
+                                value={typed}
+                                onChange={e => setTyped(e.target.value)}
+                                placeholder={t('execSections.pos.typeSymbol', { code })}
+                                aria-label={t('execSections.pos.typeSymbol', { code })}
+                              />
+                              {operatorField}
+                            </div>
                             <span className="flex flex-wrap items-center justify-end gap-2">
                               <button type="button" onClick={() => openConfirm(null)} disabled={busy} className="sf-btn sf-btn-secondary sf-btn-sm">
                                 {t('execSections.pos.cancel')}
@@ -376,7 +352,7 @@ export const PositionsSection: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => void handleClose(row)}
-                                disabled={busy || (traderEnv !== null && !closeReady(row.symbol, typed, operator))}
+                                disabled={busy || !closeReady(row.symbol, typed, operator)}
                                 className="sf-btn sf-btn-danger sf-btn-sm"
                               >
                                 {busy ? t('execSections.pos.closing') : t('execSections.pos.confirmBtn')}

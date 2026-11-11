@@ -79,7 +79,7 @@ export type RegimeType = 'trending' | 'ranging' | 'high_volatility' | 'event_ris
 
 export type StanceType = 'STRONG_LONG' | 'LEAN_LONG' | 'NEUTRAL' | 'LEAN_SHORT' | 'STRONG_SHORT';
 
-export type ExecutionEnvironment = 'paper' | 'demo' | 'mainnet';
+export type ExecutionEnvironment = 'demo' | 'mainnet';
 
 export type SafetyState = 'NORMAL' | 'DEGRADED' | 'HALTED' | 'UNKNOWN';
 
@@ -176,35 +176,6 @@ export interface CouncilConsensus {
   recommendedLeverageRationale?: string;
 }
 
-export interface TradeIntent {
-  intentId: string;
-  symbol: MarketSymbol;
-  direction: 'BUY' | 'SELL';
-  orderType: 'MARKET' | 'LIMIT';
-  limitPrice?: number;
-  markPrice: number;
-  positionSizeUsdt: number;
-  marginUsdt?: number;
-  coinQuantity?: number;
-  positionSizePct: number; // Margin share of USDT equity (e.g. 0.05 for 5%)
-  leverage: number; // Isolated leverage of the draft
-  /** Only from a backend execution intent; null for a manual draft (never derived from the mark). */
-  stopLossPrice: number | null;
-  takeProfitPrice: number | null;
-  /** |mark - stop| x quantity when a backend stop exists, else null. */
-  estimatedRiskUsdt: number | null;
-  /** Sized from a backend (advisory) execution intent, or by hand in the execution desk. */
-  origin: 'backend_intent' | 'manual';
-  /** Quantity snapped to the exchange stepSize from exchangeInfo; false when no filter was known. */
-  venueFiltersApplied: boolean;
-  status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXECUTING' | 'FILLED' | 'CANCELLED' | 'EXPIRED';
-  environment: ExecutionEnvironment;
-  createdAt: number;
-  strategySource: string;
-  rationale: string;
-  executionError?: string;
-}
-
 export interface Position {
   id: string;
   symbol: MarketSymbol;
@@ -224,7 +195,7 @@ export interface Position {
   strategySource: string;
   /** Contracts (base units), absolute; null when the source does not carry it. */
   quantity?: number | null;
-  /** ISOLATED / CROSS from Binance; null for the unleveraged paper account. */
+  /** ISOLATED / CROSS from Binance; null when the source carries none. */
   marginType?: string | null;
 }
 

@@ -33,7 +33,6 @@ import {
   BookOpen,
   Cpu,
   Layers,
-  Flame,
   Bell,
   Workflow,
 } from 'lucide-react';
@@ -51,20 +50,16 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
     safetyState,
     engageKillSwitch,
     resumeTrading,
-    triggerEmergencyFlatten,
     runAnalysis,
     isAnalyzing,
     setShowPipelineModal,
-    positions,
     backendConnected,
     certificationRecord,
     binanceAccount,
   } = useSigForge();
   const { t } = useI18n();
-  const mainnetExternalOnly = t('safety.mainnetExternalOnly');
 
   const [showLiveConfirmModal, setShowLiveConfirmModal] = useState(false);
-  const [showFlattenConfirmModal, setShowFlattenConfirmModal] = useState(false);
   const [showKillSwitchModal, setShowKillSwitchModal] = useState(false);
   const [killReason, setKillReason] = useState('');
   const [killError, setKillError] = useState<string | null>(null);
@@ -87,7 +82,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
   const weather =
     safetyState === 'NORMAL' ? 'clear' : safetyState === 'HALTED' ? 'dusk' : safetyState === 'UNKNOWN' ? 'unknown' : 'haze';
   const envOptions: { id: ExecutionEnvironment; label: string }[] = [
-    { id: 'paper', label: t('header.envPaper') },
     { id: 'demo', label: t('header.envDemo') },
     { id: 'mainnet', label: t('header.envMainnet') },
   ];
@@ -219,17 +213,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
               >
                 {safetyState === 'HALTED' ? t('header.resumeTrading') : t('header.killSwitch')}
               </button>
-
-              {positions.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowFlattenConfirmModal(true)}
-                  className="sf-chrome-item sf-chrome-link text-warn"
-                  title={environment === 'mainnet' ? mainnetExternalOnly : t('header.flattenSimTitle')}
-                >
-                  {t('header.emergencyFlatten')}
-                </button>
-              )}
             </div>
           </div>
 
@@ -404,54 +387,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
         </div>
       )}
 
-      {/* Confirmation Modal for Emergency Flatten */}
-      {showFlattenConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="sf-flatten-title" className="bg-surface-raised ring-1 ring-warn-border rounded-2xl max-w-md w-full p-7 shadow-2xl">
-            <div className="flex items-start gap-3 mb-4">
-              <Flame className="w-6 h-6 mt-1 shrink-0 text-warn" aria-hidden="true" />
-              <div className="min-w-0">
-                <h3 id="sf-flatten-title">{t('header.flatten.title')}</h3>
-                <p className="text-xs text-warn">
-                  {environment === 'mainnet' ? t('header.flatten.mainnetNote') : t('header.flatten.simNote')}
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-ink-2 mb-6 leading-relaxed">
-              {environment === 'mainnet' ? (
-                mainnetExternalOnly
-              ) : (
-                <>
-                  {t('header.flatten.bodyBefore')}<strong>{positions.length}</strong>{t('header.flatten.bodyAfter')}
-                </>
-              )}
-            </p>
-
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowFlattenConfirmModal(false)}
-                className="sf-btn sf-btn-quiet"
-              >
-                {environment === 'mainnet' ? t('common.actions.close') : t('common.actions.cancel')}
-              </button>
-              {environment !== 'mainnet' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerEmergencyFlatten();
-                    setShowFlattenConfirmModal(false);
-                  }}
-                  className="sf-btn sf-btn-danger"
-                >
-                  {t('header.flatten.execute')}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 };

@@ -26,7 +26,6 @@ import simulation from './simulation';
 import chart from './chart';
 import execAccount from './execAccount';
 import execDesk from './execDesk';
-import execBook from './execBook';
 import execApi from './execApi';
 import execSections from './execSections';
 import runtime from './runtime';
@@ -64,7 +63,6 @@ const namespaces = {
   chart,
   execAccount,
   execDesk,
-  execBook,
   execApi,
   execSections,
   runtime,

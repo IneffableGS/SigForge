@@ -2,8 +2,6 @@ import React, { useId, useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { MarketSymbol, StanceType } from '../types';
 import { formatBps, isNum } from '../utils/math';
-import { opensBlocked } from '../utils/safety';
-import { backendIntentFor } from '../utils/draftIntent';
 import { councilSymbolOptions } from '../utils/councilSymbols';
 import { useI18n } from '../i18n';
 import { CheckCircle2, ChevronDown, ChevronUp, X } from 'lucide-react';
@@ -11,9 +9,7 @@ import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem, ReadoutTone } from './ui/Readout';
 import { Tag, TagTone } from './ui/Tag';
 
-export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> = ({
-  onNavigateToExecution,
-}) => {
+export const DecisionCouncil: React.FC = () => {
   const {
     councilConsensus,
     agentSeats,
@@ -22,10 +18,8 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     analysisProgressStep,
     analysisStatusText,
     runAnalysis,
-    generateTradeIntent,
     applyRecommendedLeverage,
     latestAnalysis,
-    safetyState,
     setSelectedSymbol,
     availableSymbols,
   } = useSigForge();
@@ -107,51 +101,6 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
     });
   };
 
-  // Only the backend's execution intent gives a direction; HOLD (no intent) drafts nothing.
-  const backendIntent = backendIntentFor(latestAnalysis, selectedSymbol);
-  const draftBlockedReason = !hasConsensus
-    ? t('council.noAnalysis', { symbol: selectedSymbol })
-    : t('council.feedback.hold', {
-        score: isNum(councilConsensus.compositeScore)
-          ? `${councilConsensus.compositeScore > 0 ? '+' : ''}${councilConsensus.compositeScore}`
-          : '--',
-      });
-
-  const handleGenerateIntent = () => {
-    if (opensBlocked(safetyState)) {
-      setIntentFeedback({
-        type: 'ERROR',
-        message:
-          t('council.feedback.blocked', { state: safetyState }) +
-          (safetyState === 'UNKNOWN' ? t('council.feedback.blockedUnknown') : t('council.feedback.blockedHalted')),
-      });
-      return;
-    }
-    if (!backendIntent) {
-      setIntentFeedback({ type: 'WARN', message: draftBlockedReason });
-      return;
-    }
-
-    const intent = generateTradeIntent(backendIntent.side, { backend: backendIntent });
-
-    if (intent) {
-      setIntentFeedback({
-        type: 'SUCCESS',
-        message: t('council.feedback.success', { side: intent.direction, lev: intent.leverage, size: intent.positionSizeUsdt }),
-      });
-      setTimeout(() => {
-        if (onNavigateToExecution) {
-          onNavigateToExecution();
-        }
-      }, 2000);
-    } else {
-      setIntentFeedback({
-        type: 'WARN',
-        message: t('council.feedback.limited'),
-      });
-    }
-  };
-
   const stanceValue = hasConsensus ? councilConsensus.overallStance : '--';
   const stanceReadoutTone: ReadoutTone | undefined =
     !hasConsensus ? 'muted' : councilConsensus.overallStance === 'LONG' ? 'up' : councilConsensus.overallStance === 'SHORT' ? 'down' : undefined;
@@ -208,20 +157,7 @@ export const DecisionCouncil: React.FC<{ onNavigateToExecution?: () => void }> =
           </>
         }
       >
-        <Readout
-          label={t('council.title')}
-          action={
-            <button
-              onClick={handleGenerateIntent}
-              disabled={!backendIntent}
-              type="button"
-              className="sf-btn sf-btn-primary"
-              title={backendIntent ? t('council.formulateTitle') : draftBlockedReason}
-            >
-              {t('council.formulate')}
-            </button>
-          }
-        >
+        <Readout label={t('council.title')}>
           <ReadoutItem lead label={t('council.stanceHead')} value={stanceValue} tone={stanceReadoutTone} />
           <ReadoutItem
             label={t('council.composite')}

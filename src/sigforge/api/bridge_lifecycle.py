@@ -2,22 +2,6 @@
 
 Read-only routes:
 
-* ``GET /api/lifecycle/decay`` -- master ``decay_trackers[]`` built from the
-  real ``AlphaDecayMonitor`` (signal IC / hit-rate over the decay window) for
-  every recent ``live_alpha`` (symbol, regime) pair in the EvaluationLedger --
-  the same pairs and halt threshold the ops gate uses -- plus the requested
-  ``symbol``. The pre-master ``symbol``/``snapshot`` fields are kept.
-  The monitor measures signal IC, not net edge in bps, so every bps field and
-  the breach counters are ``null``. ``decay_status``: ``INSUFFICIENT`` (fewer
-  samples than ``min_samples``), ``DECAYING`` (decay below the configured
-  ``decay_halt_threshold``, i.e. the ops-gate decay check fails), else
-  ``HEALTHY``. Nothing is revoked from here.
-* ``GET /api/lifecycle/drift`` -- ``drift_metrics: []``: no KS/PSI feature
-  drift monitor exists in the Python runtime. ``model_lifecycle[]`` lists the
-  real ``ModelLifecycleRegistry`` states. ``evaluate_model_health`` is NOT
-  called because the runtime records none of its inputs (decay / OOS IC /
-  walk-forward) per model; calling it without inputs returns ``healthy=True``,
-  which would turn UNKNOWN into PASS. ``health`` is therefore ``null``.
 * ``GET /api/lifecycle/knowledge-base`` -- master ``knowledge[]`` from the
   Alpha Knowledge Graph (``build_graph`` + ``deaths`` + ``sources_exhausted``)
   over the Alpha Lifecycle Ledger (read-only copy, see bridge_research).
@@ -34,9 +18,11 @@ Write route:
   appends it to the workspace ``DraftStore`` as PENDING. A draft is a proposal, not
   a hypothesis: nothing here touches the Lifecycle Ledger.
 
-``POST decay-record`` and ``POST recommendations/approve`` stay 501: they are
-governance writes (lifecycle ledger / draft approval) that must go through the
-human CLI flows (``sf alpha approve <draft_id> --author <name>``).
+``POST recommendations/approve`` stays 501: it is a governance write (draft
+approval) that must go through the human CLI flow (``sf alpha approve <draft_id> --author <name>``).
+
+The decay view (``GET decay``, ``POST decay-record``) and the drift / model-lifecycle view (``GET drift``)
+were removed on 2026-11-11 with their panels, which never had data (CHG-2026-11-066).
 """
 
 from __future__ import annotations
@@ -55,162 +41,11 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["frontend-bridge-lifecycle"])
 
-DEFAULT_SYMBOL = "BTC/USDT"
 DRAFT_STORE_NAME = "alpha_drafts.json"  # same file `sf alpha` uses (cli/alpha.py _paths)
-MODEL_LIFECYCLE_DB = Path("model_governance") / "model_lifecycle.db"
 
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-# --- decay ------------------------------------------------------------------
-
-
-def decay_tracker(snapshot: dict[str, Any], *, halt_threshold: float | None, evaluated_at: str) -> dict[str, Any]:
-    samples = int(snapshot.get("sample_count") or 0)
-    minimum = int(snapshot.get("min_samples") or 0)
-    value = snapshot.get("decay")
-    if samples < minimum:
-        status = "INSUFFICIENT"
-    elif halt_threshold is not None and value is not None and float(value) < float(halt_threshold):
-        status = "DECAYING"
-    else:
-        status = "HEALTHY"
-    symbol = str(snapshot.get("symbol"))
-    regime = str(snapshot.get("regime") or "all")
-    return {
-        "tracker_id": f"{symbol}|{regime}",
-        "hypothesis_id": None,
-        "strategy_identity": None,
-        "symbol": symbol,
-        "regime": regime,
-        "metric": snapshot.get("metric"),
-        "decay_value": value,
-        "ic": snapshot.get("ic"),
-        "hit_rate": snapshot.get("hit_rate"),
-        "sample_count": samples,
-        "min_samples": minimum,
-        "window_days": snapshot.get("window_days"),
-        "halt_threshold": halt_threshold,
-        "decay_status": status,
-        "decay_status_rule": "INSUFFICIENT if sample_count<min_samples; DECAYING if decay<halt_threshold; else HEALTHY",
-        "baseline_net_edge_bps": None,
-        "current_realized_edge_bps": None,
-        "decay_rate_pct": None,
-        "half_life_days": None,
-        "consecutive_sub_threshold_observations": None,
-        "max_tolerated_sub_threshold": None,
-        "last_evaluated_at_utc": evaluated_at,
-        "revocation_reference": None,
-    }
-
-
-def _live_alpha_pairs(sf: Any, window_days: int) -> list[tuple[str, str]]:
-    ledger = getattr(sf, "evaluation_ledger", None)
-    if ledger is None:
-        return []
-    # Same (symbol, regime) selection the ops-gate decay check evaluates.
-    from sigforge.layer7_evolution.alpha.ops_gate import _recent_live_alpha_pairs
-
-    return _recent_live_alpha_pairs(ledger, window_days=window_days)
-
-
-@router.get("/lifecycle/decay")
-async def bridge_lifecycle_decay(request: Request, symbol: str | None = None, regime: str = "") -> dict[str, Any]:
-    sf = request.app.state.sf
-    target = symbol or DEFAULT_SYMBOL
-    monitor = getattr(sf, "alpha_decay_monitor", None)
-    if monitor is None or not hasattr(monitor, "snapshot"):
-        return {
-            "decay_trackers": [],
-            "symbol": target,
-            "snapshot": None,
-            "source": "alpha-decay-monitor:not-wired",
-            "detail": "server runtime has no alpha_decay_monitor (alpha disabled or no signal store)",
-        }
-    alpha = getattr(getattr(sf, "settings", None), "alpha", None)
-    halt = getattr(alpha, "decay_halt_threshold", None)
-    window = int(getattr(alpha, "decay_window_days", 30) or 30)
-
-    def _load() -> dict[str, Any]:
-        pairs = _live_alpha_pairs(sf, window)
-        if symbol and (symbol, regime) not in pairs:
-            pairs.append((symbol, regime))
-        now = _utc_now()
-        trackers = [decay_tracker(monitor.snapshot(s, r), halt_threshold=halt, evaluated_at=now) for s, r in pairs]
-        return {
-            "decay_trackers": trackers,
-            "symbol": target,
-            "snapshot": monitor.snapshot(target, regime),
-            "source": "alpha-decay-monitor",
-        }
-
-    try:
-        return await run_in_threadpool(_load)
-    except Exception as exc:  # noqa: BLE001
-        return {"decay_trackers": [], "symbol": target, "snapshot": None,
-                "source": "alpha-decay-monitor:error", "detail": str(exc)}
-
-
-@router.post("/lifecycle/decay-record")
-async def bridge_lifecycle_decay_record_not_wired() -> dict[str, Any]:
-    raise HTTPException(
-        status_code=501,
-        detail="NOT_WIRED: decay observations come from the signal store / evaluation ledger, "
-        "never from a REST-posted edge value (governance write)",
-    )
-
-
-# --- drift ------------------------------------------------------------------
-
-
-def _model_lifecycle(data_dir: Path) -> list[dict[str, Any]] | None:
-    path = data_dir / MODEL_LIFECYCLE_DB
-    if not path.is_file():
-        return None
-    from sigforge.layer2_forecast.lifecycle import ModelLifecycleRegistry
-
-    registry = ModelLifecycleRegistry(path)
-    by_model: dict[str, list[Any]] = {}
-    for event in registry.history():
-        if event.model_id != "*":
-            by_model.setdefault(event.model_id, []).append(event)
-    return [
-        {
-            "model_id": model_id,
-            "lifecycle_state": registry.effective_state(model_id),
-            "event_count": len(events),
-            "last_event": events[-1].to_dict(),
-            "health": None,
-            "health_reason": "no recorded decay / OOS IC / walk-forward inputs for this model",
-        }
-        for model_id, events in by_model.items()
-    ]
-
-
-@router.get("/lifecycle/drift")
-async def bridge_lifecycle_drift(request: Request) -> dict[str, Any]:
-    data_dir = getattr(request.app.state.sf, "data_dir", None)
-    try:
-        models = await run_in_threadpool(_model_lifecycle, Path(data_dir)) if data_dir is not None else None
-        lifecycle_error = None
-    except Exception as exc:  # noqa: BLE001
-        models, lifecycle_error = None, str(exc)
-    payload: dict[str, Any] = {
-        "drift_metrics": [],
-        "drift_monitor": {
-            "available": False,
-            "reason": "no KS/PSI feature-drift monitor exists in the Python runtime",
-        },
-        "model_lifecycle": models or [],
-        "model_lifecycle_source": "model-lifecycle-registry" if models is not None else "model-lifecycle-registry:absent",
-        "source": "frontend-bridge:drift-monitor-unavailable",
-    }
-    if lifecycle_error:
-        payload["model_lifecycle_source"] = "model-lifecycle-registry:error"
-        payload["detail"] = lifecycle_error
-    return payload
 
 
 # --- knowledge base -----------------------------------------------------------

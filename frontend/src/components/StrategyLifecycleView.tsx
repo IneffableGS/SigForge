@@ -1,19 +1,16 @@
 /**
- * Strategy lifecycle (read-only), over the /api/lifecycle/* bridge:
- * - Alpha decay monitoring (the real AlphaDecayMonitor per symbol / regime)
- * - Model lifecycle registry states (no KS/PSI drift monitor exists, and the page says so)
+ * Hypothesis lifecycle (read-only), over the /api/lifecycle/* bridge:
  * - Falsification memory (killed hypotheses) with a real memory check of a candidate source
  * - Hypothesis drafts awaiting `sf alpha approve` (approval is a CLI-only governance write)
+ * The decay and model-lifecycle panels, which never had data, were removed 2026-11-11 (CHG-2026-11-066).
  */
 
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, RefreshCw, XCircle } from 'lucide-react';
 
 import type {
-  AlphaDecayTracker,
   ExperimentRecommendation,
   FalsificationKnowledgeEntry,
-  ModelLifecycleEntry,
   SourceExhaustion,
 } from '../server/contracts/strategyLifecycle';
 import { formatNum, NO_DATA } from '../utils/math';
@@ -23,20 +20,14 @@ import { useI18n, type MessageKey } from '../i18n';
 import { CliCommand } from './ui/CliCommand';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
-import { Tag, type TagTone } from './ui/Tag';
-
-const decayTone = (status: AlphaDecayTracker['decay_status']): TagTone =>
-  status === 'DECAYING' ? 'warn' : status === 'INSUFFICIENT' ? 'neutral' : 'up';
+import { Tag } from './ui/Tag';
 
 const time = (iso: string | null | undefined) => (iso ? iso.replace('T', ' ').slice(0, 19) : NO_DATA);
 const text = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
 interface Sources {
-  decay: string | null;
-  models: string | null;
   kb: string | null;
   recs: string | null;
-  driftReason: string | null;
 }
 
 /**
@@ -45,12 +36,10 @@ interface Sources {
  */
 export const StrategyLifecycleView: React.FC<{ embedded?: boolean; reloadToken?: number }> = ({ embedded = false, reloadToken = 0 }) => {
   const { t } = useI18n();
-  const [decayTrackers, setDecayTrackers] = useState<AlphaDecayTracker[]>([]);
-  const [models, setModels] = useState<ModelLifecycleEntry[]>([]);
   const [knowledgeBase, setKnowledgeBase] = useState<FalsificationKnowledgeEntry[]>([]);
   const [exhaustion, setExhaustion] = useState<SourceExhaustion[]>([]);
   const [recommendations, setRecommendations] = useState<ExperimentRecommendation[]>([]);
-  const [sources, setSources] = useState<Sources>({ decay: null, models: null, kb: null, recs: null, driftReason: null });
+  const [sources, setSources] = useState<Sources>({ kb: null, recs: null });
   const [loading, setLoading] = useState<boolean>(true);
 
   // Memory check of a candidate (source, regime): the backend's check_draft_against_memory, nothing saved.
@@ -70,23 +59,16 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean; reloadToken?:
         return { source: e instanceof Error ? e.message : String(e) };
       }
     };
-    const [decay, drift, kb, recs] = await Promise.all([
-      read(apiFetch('/api/lifecycle/decay')),
-      read(apiFetch('/api/lifecycle/drift')),
+    const [kb, recs] = await Promise.all([
       read(apiFetch('/api/lifecycle/knowledge-base')),
       read(apiFetch('/api/lifecycle/recommendations')),
     ]);
-    setDecayTrackers(Array.isArray(decay?.decay_trackers) ? decay.decay_trackers : []);
-    setModels(Array.isArray(drift?.model_lifecycle) ? drift.model_lifecycle : []);
     setKnowledgeBase(Array.isArray(kb?.knowledge) ? kb.knowledge : []);
     setExhaustion(Array.isArray(kb?.sources_exhausted) ? kb.sources_exhausted : []);
     setRecommendations(Array.isArray(recs?.recommendations) ? recs.recommendations : []);
     setSources({
-      decay: [text(decay?.source), text(decay?.detail)].filter(Boolean).join(': ') || null,
-      models: text(drift?.model_lifecycle_source) ?? text(drift?.source),
       kb: [text(kb?.source), text(kb?.detail)].filter(Boolean).join(': ') || null,
       recs: [text(recs?.source), text(recs?.detail)].filter(Boolean).join(': ') || null,
-      driftReason: text(drift?.drift_monitor?.reason),
     });
     setLoading(false);
   };
@@ -127,18 +109,11 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean; reloadToken?:
   );
 
   const pending = recommendations.filter(r => r.approval_status === 'PENDING_HUMAN_APPROVAL');
-  const count = (s: AlphaDecayTracker['decay_status']) => decayTrackers.filter(trk => trk.decay_status === s).length;
 
   const hud = (
     <Readout label={t('lifecycle.title')} action={embedded ? refreshButton : undefined}>
       <ReadoutItem
         lead
-        label={t('lifecycle.hud.monitored')}
-        value={t('lifecycle.hud.active', { n: decayTrackers.length })}
-        note={t('lifecycle.hud.statusMix', { healthy: count('HEALTHY'), decaying: count('DECAYING'), insufficient: count('INSUFFICIENT') })}
-      />
-      <ReadoutItem label={t('lifecycle.hud.models')} value={t('lifecycle.hud.modelCount', { n: models.length })} note={t('lifecycle.hud.driftNote')} />
-      <ReadoutItem
         label={t('lifecycle.hud.memory')}
         value={t('lifecycle.hud.entries', { n: knowledgeBase.length })}
         note={t('lifecycle.hud.exhausted', { n: exhaustion.filter(s => s.exhausted).length })}
@@ -158,78 +133,6 @@ export const StrategyLifecycleView: React.FC<{ embedded?: boolean; reloadToken?:
           {hud}
         </Panel>
       )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
-        {/* Alpha decay monitoring */}
-        <Panel title={t('lifecycle.decay.title')} meta={t('lifecycle.decay.desc')} className="space-y-4">
-          {!decayTrackers.length ? (
-            <div className="sf-empty">{t('lifecycle.emptyFrom.decay', { source: sources.decay ?? NO_DATA })}</div>
-          ) : (
-            <ul className="sf-rows">
-              {decayTrackers.map(trk => (
-                <li key={trk.tracker_id} className="py-4 first:pt-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                      <span className="font-medium text-ink">{trk.symbol}</span>
-                      <Tag>{trk.regime}</Tag>
-                    </div>
-                    <Tag tone={decayTone(trk.decay_status)} title={trk.decay_status_rule}>{trk.decay_status}</Tag>
-                  </div>
-                  <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 mt-3 text-[13px]">
-                    <div>
-                      <dt className="text-ink-3">{t('lifecycle.decay.value')}</dt>
-                      <dd className="font-medium text-ink tabular-nums">{formatNum(trk.decay_value, 4)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-ink-3">{t('lifecycle.decay.threshold')}</dt>
-                      <dd className="font-medium text-ink tabular-nums">{formatNum(trk.halt_threshold, 4)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-ink-3">{t('lifecycle.decay.ic')} / {t('lifecycle.decay.hitRate')}</dt>
-                      <dd className="font-medium text-ink tabular-nums">{formatNum(trk.ic, 4)} / {formatNum(trk.hit_rate, 3)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-ink-3">{t('lifecycle.decay.samples')}</dt>
-                      <dd className="font-medium text-ink tabular-nums">
-                        {trk.sample_count} / {trk.min_samples}
-                        {trk.window_days != null && <span className="text-ink-3"> · {t('lifecycle.decay.days', { n: trk.window_days })}</span>}
-                      </dd>
-                    </div>
-                  </dl>
-                </li>
-              ))}
-            </ul>
-          )}
-          <p className="text-[12px] text-ink-4">{t('lifecycle.decay.readOnly')}</p>
-        </Panel>
-
-        {/* Model lifecycle; drift monitoring does not exist and is named as such */}
-        <Panel title={t('lifecycle.drift.title')} meta={t('lifecycle.drift.desc')} className="space-y-4">
-          {sources.driftReason && (
-            <div className="sf-notice" data-tone="warn">
-              <span className="break-words min-w-0">{t('lifecycle.drift.unavailable', { reason: sources.driftReason })}</span>
-            </div>
-          )}
-          {!models.length ? (
-            <div className="sf-empty">{t('lifecycle.emptyFrom.models', { source: sources.models ?? NO_DATA })}</div>
-          ) : (
-            <ul className="sf-rows">
-              {models.map(m => (
-                <li key={m.model_id} className="py-3 first:pt-0 text-[13px] space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-code text-ink break-all">{m.model_id}</span>
-                    <Tag tone={m.lifecycle_state === 'active' ? 'up' : m.lifecycle_state === 'killed' ? 'down' : 'warn'}>{m.lifecycle_state}</Tag>
-                  </div>
-                  <div className="text-ink-3">
-                    {t('lifecycle.drift.events')} {m.event_count} · {t('lifecycle.drift.health')}{' '}
-                    {m.health === null ? t('lifecycle.drift.healthUnknown', { reason: m.health_reason ?? NO_DATA }) : String(m.health)}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
         {/* Falsification memory: killed hypotheses + a real memory check */}

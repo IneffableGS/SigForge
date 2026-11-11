@@ -56,7 +56,7 @@ def _data(tmp_path: Path) -> Path:
 
 
 def test_report_has_the_five_sections_in_simplified_chinese(tmp_path):
-    report = build_report(_data(tmp_path), now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    report = build_report(_data(tmp_path), now=NOW, trading_service={"status": "ok"})
     assert [s["title"] for s in report["sections"]] == list(SECTIONS) == [
         "今日总览", "交易", "研究进展", "数据与系统", "需要你处理的事"]
     html, text = render_html(report), render_text(report)
@@ -66,7 +66,7 @@ def test_report_has_the_five_sections_in_simplified_chinese(tmp_path):
 
 
 def test_action_items_come_from_the_data_only(tmp_path):
-    report = build_report(_data(tmp_path), now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    report = build_report(_data(tmp_path), now=NOW, trading_service={"status": "ok"})
     actions = report["actions"]
     assert any("Farside ETF" in a for a in actions)  # down for 5 h
     assert not any("Coin Metrics" in a for a in actions)  # degraded for 40 min: shown, not an action
@@ -76,7 +76,7 @@ def test_action_items_come_from_the_data_only(tmp_path):
 
 
 def test_missing_inputs_are_reported_as_missing_not_invented(tmp_path):
-    report = build_report(tmp_path / "empty", now=NOW, paper_state=None)
+    report = build_report(tmp_path / "empty", now=NOW, trading_service=None)
     text = render_text(report)
     assert "无数据" in text
     assert any("交易服务" in a for a in report["actions"])
@@ -128,9 +128,43 @@ def _sender(tmp_path, monkeypatch):
         "send_daily_report", Path(__file__).resolve().parents[1] / "scripts" / "ops" / "send_daily_report.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    monkeypatch.setattr(module, "fetch_paper_state", lambda api: {"orders": [], "fills": [], "positions": []})
+    monkeypatch.setattr(module, "fetch_trading_service", lambda api: {"status": "ok"})
     monkeypatch.setattr(module, "utcnow", lambda: NOW)
     return module, sent
+
+
+def test_the_trading_service_is_probed_on_its_health_route(monkeypatch):
+    # CHG-2026-11-066: the paper-account route the report used as its probe is gone; :8000 must still be checked
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "send_daily_report", Path(__file__).resolve().parents[1] / "scripts" / "ops" / "send_daily_report.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    seen = []
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def read(self):
+            return b'{"status": "ok"}'
+
+    def answers(url, timeout):
+        seen.append(url)
+        return _Resp()
+
+    def refused(url, timeout):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(module.urllib.request, "urlopen", answers)
+    assert module.fetch_trading_service("http://127.0.0.1:8000") == {"status": "ok"}
+    assert seen == ["http://127.0.0.1:8000/api/health"]
+    monkeypatch.setattr(module.urllib.request, "urlopen", refused)
+    assert module.fetch_trading_service("http://127.0.0.1:8000") is None
 
 
 def test_dry_run_writes_the_preview_and_sends_nothing(tmp_path, monkeypatch):
@@ -161,7 +195,7 @@ def test_trading_section_no_longer_shows_the_retired_paper_book(tmp_path):
         "at": NOW.isoformat(), "equity_usdt": 118.4, "pnl_usdt": -1.6, "last_rebalance": "2026-11-02",
         "positions": [{"symbol": "ETHUSDT", "side": "long", "qty": 0.01, "notional_usdt": 38.0}],
         "missing_quotes": ["TAOUSDT"], "authority": "PAPER_EVIDENCE_ONLY"})
-    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    report = build_report(data, now=NOW, trading_service={"status": "ok"})
     trading = next(s for s in report["sections"] if s["title"] == "交易")
     assert not any("低波动模拟组合" in i["text"] for i in trading["items"])
     assert not any("TAOUSDT" in a for a in report["actions"])
@@ -280,7 +314,7 @@ def test_trading_section_shows_the_experimental_accounts(tmp_path):
     _write(data / "experimental_live" / "mainnet" / "status.json", {
         "at": NOW.isoformat(), "env": "mainnet", "pnl_usdt": -30.5, "stop_at_usdt": -30.0, "stopped": True,
         "positions": [], "scope_expires_at": "2026-12-04T23:59:59+00:00"})
-    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    report = build_report(data, now=NOW, trading_service={"status": "ok"})
     trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
     assert "实验交易（模拟环境）" in trading and "+0.42" in trading and "多 1 个、空 1 个" in trading
     assert "实验交易（主网）" in trading and "已停止" in trading
@@ -292,7 +326,7 @@ def _trading_with_unattended_run(tmp_path, run: dict) -> tuple[str, list[str]]:
     _write(data / "experimental_live" / "demo" / "status.json", {
         "at": NOW.isoformat(), "env": "demo", "pnl_usdt": 0.42, "stop_at_usdt": -30.0, "stopped": False,
         "positions": [], "scope_expires_at": "2026-12-04T23:59:59+00:00", "last_unattended_run": run})
-    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    report = build_report(data, now=NOW, trading_service={"status": "ok"})
     trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
     return trading, report["actions"]
 
@@ -310,7 +344,7 @@ def _trading_with_account_events(tmp_path, updated_at: datetime) -> tuple[str, l
         "environment": "demo", "sessions": 3, "reconnects": 2, "connected": True, "last_message_at": None,
         "last_error": None, "fills_by_source": {"rest_backfill": 11, "stream": 3}, "events": 5,
         "parse_errors": 0, "updated_at": updated_at.isoformat()})
-    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    report = build_report(data, now=NOW, trading_service={"status": "ok"})
     trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
     return trading, report["actions"]
 
@@ -350,7 +384,7 @@ def test_a_stopped_kill_switch_in_the_monitor_status_becomes_an_action_item(tmp_
         "positions": [], "scope_expires_at": "2027-01-31T23:59:59+00:00",
         "kill_switch": {"state": "unreadable", "detail": "store missing", "store": "D:/x/sigforge.db",
                         "read_at": NOW.isoformat()}})
-    report = build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    report = build_report(data, now=NOW, trading_service={"status": "ok"})
     trading = " ".join(i["text"] for s in report["sections"] if s["title"] == "交易" for i in s["items"])
     assert "后端 Kill Switch（主网）：读不到，停开新仓" in trading
     assert any("Kill Switch" in a and "主网" in a for a in report["actions"])
@@ -370,7 +404,7 @@ def _systems_report(tmp_path, local, mainnet=None):
     _write(data / "source_health" / "latest.json", {**body, "local": local})
     if mainnet is not None:
         _write(data / "experimental_live" / "mainnet" / "status.json", mainnet)
-    return build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []})
+    return build_report(data, now=NOW, trading_service={"status": "ok"})
 
 
 def _section(report, title: str) -> list[str]:
@@ -427,7 +461,7 @@ def test_a_degraded_source_whose_last_probe_passed_shows_its_availability_not_a_
                "last_probed_at": NOW.isoformat(), "last_ok_at": (NOW - timedelta(minutes=30)).isoformat()}
     _write(data / "source_health" / "latest.json", {**body, "window_hours": 24,
                                                     "sources": [*body["sources"], recovered, failing]})
-    systems = _section(build_report(data, now=NOW, paper_state={"orders": [], "fills": [], "positions": []}),
+    systems = _section(build_report(data, now=NOW, trading_service={"status": "ok"}),
                        "数据与系统")
     assert "Binance spot REST：降级（最近一次探测正常，近 24 小时可用率 48%）" in systems
     assert "Gate.io REST：降级（已持续 30 分钟，近 24 小时可用率 90%）" in systems

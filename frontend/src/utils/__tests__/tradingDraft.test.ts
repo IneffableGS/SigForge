@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { backendIntentFor, sizeDraft } from '../draftIntent';
-import { QUOTE_MAX_AGE_MS, quoteProblem } from '../tickerFeed';
+import { backendIntentFor } from '../draftIntent';
 import { authView } from '../authorizationView';
 import { parseRiskLimits } from '../../hooks/useRiskLimits';
 import { getMaxBinanceLeverage, DEFAULT_DRAFT_LEVERAGE } from '../leverageBrackets';
@@ -39,72 +38,6 @@ describe('backendIntentFor', () => {
       takeProfitPrice: 95000,
       recommendedLeverage: 2,
     });
-  });
-});
-
-describe('sizeDraft', () => {
-  it('a manual draft has no stop / target and snaps to the exchange step', () => {
-    const d = sizeDraft({ direction: 'BUY', equity: 1000, marginPct: 0.1, leverage: 2, markPrice: 100, stepSize: '0.01' });
-    expect(d.origin).toBe('manual');
-    expect(d.marginUsdt).toBe(100);
-    expect(d.coinQuantity).toBe(2);
-    expect(d.notionalUsdt).toBe(200);
-    expect(d.stopLossPrice).toBeNull();
-    expect(d.takeProfitPrice).toBeNull();
-    expect(d.estimatedRiskUsdt).toBeNull();
-    expect(d.venueFiltersApplied).toBe(true);
-  });
-
-  it('a manual draft reports the margin its rounded-down quantity actually uses, not the budget', () => {
-    // 127.97 x 5% = 6.40 budget at 1x; ETH step 0.001 at 2067.56 -> 0.003 ETH = 6.20 notional
-    const d = sizeDraft({ direction: 'BUY', equity: 127.97, marginPct: 0.05, leverage: 1, markPrice: 2067.56, stepSize: '0.001' });
-    expect(d.coinQuantity).toBe(0.003);
-    expect(d.notionalUsdt).toBe(6.2);
-    expect(d.marginUsdt).toBe(6.2);
-    expect(d.marginPct).toBeCloseTo(6.2 / 127.97, 10);
-    const lev3 = sizeDraft({ direction: 'SELL', equity: 127.97, marginPct: 0.05, leverage: 3, markPrice: 2067.56, stepSize: '0.001' });
-    expect(lev3.notionalUsdt).toBe(18.61); // 0.009 ETH x 2067.56
-    expect(lev3.marginUsdt).toBe(6.2);
-  });
-
-  it('without exchange filters the quantity is not snapped to an invented step', () => {
-    const d = sizeDraft({ direction: 'BUY', equity: 1000, marginPct: 0.1, leverage: 1, markPrice: 3 });
-    expect(d.venueFiltersApplied).toBe(false);
-    expect(d.coinQuantity).toBeCloseTo(33.33333333, 6);
-  });
-
-  it('a backend intent fixes the quantity and its stop / target', () => {
-    const backend = backendIntentFor({ symbol: 'BTCUSDT', executionIntent: pipelineIntent }, 'BTC/USDT');
-    const d = sizeDraft({ direction: 'SELL', equity: 10000, marginPct: 0.05, leverage: 2, markPrice: 97000, stepSize: '0.001', backend });
-    expect(d.origin).toBe('backend_intent');
-    expect(d.coinQuantity).toBe(0.012);
-    expect(d.stopLossPrice).toBe(99000);
-    expect(d.estimatedRiskUsdt).toBe(24);
-  });
-
-  it('a backend intent of the other side is ignored', () => {
-    const backend = backendIntentFor({ symbol: 'BTCUSDT', executionIntent: pipelineIntent }, 'BTC/USDT');
-    const d = sizeDraft({ direction: 'BUY', equity: 1000, marginPct: 0.1, leverage: 1, markPrice: 100, backend });
-    expect(d.origin).toBe('manual');
-  });
-});
-
-describe('quoteProblem', () => {
-  const now = 1_000_000;
-  const ok = { updatedAt: now, error: null };
-
-  it('no premiumIndex mark is NO_MARK', () => {
-    expect(quoteProblem({ markPrice: null, quotedAt: now }, ok, now)).toBe('NO_MARK');
-    expect(quoteProblem(undefined, ok, now)).toBe('NO_MARK');
-  });
-
-  it('a failing ticker feed or an old quote is not live', () => {
-    expect(quoteProblem({ markPrice: 100, quotedAt: now }, { updatedAt: now, error: 'HTTP 429' }, now)).toBe('FEED_ERROR');
-    expect(quoteProblem({ markPrice: 100, quotedAt: now - QUOTE_MAX_AGE_MS - 1 }, ok, now)).toBe('STALE');
-  });
-
-  it('a fresh mark is live', () => {
-    expect(quoteProblem({ markPrice: 100, quotedAt: now - 1000 }, ok, now)).toBeNull();
   });
 });
 

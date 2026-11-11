@@ -1,4 +1,5 @@
-"""/api/lifecycle/* bridge: read-only views over real lifecycle stores; writes stay 501."""
+"""/api/lifecycle/* bridge: read-only views over real lifecycle stores; writes stay 501. The decay and drift
+views were removed 2026-11-11 (CHG-2026-11-066)."""
 
 from __future__ import annotations
 
@@ -10,26 +11,12 @@ from fastapi.testclient import TestClient
 from sigforge.api import bridge_lifecycle
 from sigforge.api.app import create_app
 from sigforge.application.factory import build_paper_app
-from sigforge.layer2_forecast.lifecycle import EVENT_SUSPENDED, ModelLifecycleRegistry
 from sigforge.layer7_evolution.alpha.draft import DraftHypothesis, DraftStore
 from sigforge.layer7_evolution.alpha.hypothesis_registry import restore_from_ledger
 from sigforge.layer7_evolution.alpha.lifecycle import LifecycleLedger
 
 API_KEY = "k"
 AUTH = {"X-API-Key": API_KEY}
-MASTER_TRACKER_FIELDS = {
-    "hypothesis_id",
-    "strategy_identity",
-    "symbol",
-    "baseline_net_edge_bps",
-    "current_realized_edge_bps",
-    "decay_rate_pct",
-    "half_life_days",
-    "decay_status",
-    "consecutive_sub_threshold_observations",
-    "max_tolerated_sub_threshold",
-    "last_evaluated_at_utc",
-}
 
 
 @pytest.fixture
@@ -42,77 +29,11 @@ def client(sf):
     return TestClient(create_app(sf, api_key=API_KEY))
 
 
-class _Monitor:
-    def __init__(self, snapshots):
-        self._snapshots = snapshots
-
-    def snapshot(self, symbol, regime=""):
-        return {
-            "symbol": symbol,
-            "regime": regime or "all",
-            "metric": "ic",
-            "window_days": 30,
-            "min_samples": 10,
-            **self._snapshots.get((symbol, regime), {"decay": 0.0, "ic": None, "hit_rate": None, "sample_count": 0}),
-        }
-
-
-def test_decay_empty_runtime_has_no_trackers(client):
-    body = client.get("/api/lifecycle/decay").json()
-    assert body["decay_trackers"] == []
-    assert body["source"] == "alpha-decay-monitor"
-    assert body["snapshot"]["sample_count"] == 0
-    assert body["symbol"] == "BTC/USDT"
-
-
-def test_decay_requested_symbol_without_samples_is_insufficient(client):
-    [tracker] = client.get("/api/lifecycle/decay?symbol=ETH/USDT").json()["decay_trackers"]
-    assert MASTER_TRACKER_FIELDS <= set(tracker)
-    assert tracker["decay_status"] == "INSUFFICIENT"
-    assert tracker["baseline_net_edge_bps"] is None
-    assert tracker["current_realized_edge_bps"] is None
-    assert tracker["consecutive_sub_threshold_observations"] is None
-
-
-def test_decay_trackers_follow_live_alpha_pairs_and_halt_threshold(client, sf, monkeypatch):
-    sf.alpha_decay_monitor = _Monitor(
-        {
-            ("SOL/USDT", "trending"): {"decay": -0.2, "ic": -0.2, "hit_rate": 0.4, "sample_count": 25},
-            ("BTC/USDT", ""): {"decay": 0.1, "ic": 0.1, "hit_rate": 0.55, "sample_count": 40},
-        }
-    )
-    monkeypatch.setattr(
-        bridge_lifecycle, "_live_alpha_pairs", lambda _sf, _w: [("SOL/USDT", "trending"), ("BTC/USDT", "")]
-    )
-    trackers = {t["tracker_id"]: t for t in client.get("/api/lifecycle/decay").json()["decay_trackers"]}
-    assert trackers["SOL/USDT|trending"]["decay_status"] == "DECAYING"
-    assert trackers["SOL/USDT|trending"]["halt_threshold"] == sf.settings.alpha.decay_halt_threshold
-    assert trackers["BTC/USDT|all"]["decay_status"] == "HEALTHY"
-    assert trackers["BTC/USDT|all"]["ic"] == 0.1
-
-
-def test_decay_without_monitor_reports_not_wired(client, sf):
-    sf.alpha_decay_monitor = None
-    body = client.get("/api/lifecycle/decay").json()
-    assert body["decay_trackers"] == []
-    assert body["source"] == "alpha-decay-monitor:not-wired"
-
-
-def test_drift_has_no_fabricated_metrics(client):
-    body = client.get("/api/lifecycle/drift").json()
-    assert body["drift_metrics"] == []
-    assert body["drift_monitor"]["available"] is False
-    assert body["model_lifecycle"] == []
-
-
-def test_drift_lists_real_model_lifecycle_state(client, sf):
-    registry = ModelLifecycleRegistry(sf.data_dir / "model_governance" / "model_lifecycle.db")
-    registry.init(operator="ops")
-    registry.record_event("ml-direction-BTC-h6", EVENT_SUSPENDED, reason="drift review", operator="ops")
-    [model] = client.get("/api/lifecycle/drift").json()["model_lifecycle"]
-    assert model["model_id"] == "ml-direction-BTC-h6"
-    assert model["lifecycle_state"] == "suspended"
-    assert model["health"] is None
+@pytest.mark.parametrize("method, path", [("GET", "/api/lifecycle/decay"), ("POST", "/api/lifecycle/decay-record"),
+                                          ("GET", "/api/lifecycle/drift")])
+def test_the_decay_and_model_lifecycle_routes_are_gone(client, method, path):
+    # owner 2026-11-11: the decay and model-lifecycle panels had no data; removed with their routes (CHG-2026-11-066)
+    assert client.request(method, path, headers=AUTH).status_code == 404
 
 
 def _ledger_rows(path) -> int:
@@ -172,7 +93,7 @@ def test_recommendations_are_pending_drafts(client, sf):
     assert body["source"] == "alpha-draft-store"
 
 
-@pytest.mark.parametrize("path", ["/api/lifecycle/decay-record", "/api/lifecycle/recommendations/approve"])
+@pytest.mark.parametrize("path", ["/api/lifecycle/recommendations/approve"])
 def test_lifecycle_writes_stay_not_wired(client, path):
     with TestClient(client.app) as anon:
         assert anon.post(path, json={}).status_code == 401

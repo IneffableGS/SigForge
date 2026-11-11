@@ -3,7 +3,6 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     env: '环境',
-    envPaper: '模拟盘',
     envDemo: 'Binance Demo',
     envMainnet: '主网实盘',
     binanceAuthTitle: 'Binance 已认证。钱包：{wallet}',
@@ -32,8 +31,6 @@ export default defineMessages(
     killTitleResearch: '冻结分析后端的执行闸门（不控制实验交易器）',
     resumeTrading: '恢复交易',
     killSwitch: 'Kill Switch',
-    flattenSimTitle: '模拟账户全部平仓（非 OMS truth）',
-    emergencyFlatten: '紧急平仓',
     nav: {
       workflow: '总览',
       trading: '交易台',
@@ -66,18 +63,9 @@ export default defineMessages(
       confirmResume: '确认恢复',
       confirmKill: '确认启用 Kill Switch',
     },
-    flatten: {
-      title: '紧急平仓',
-      mainnetNote: '主网：前端不发送任何订单',
-      simNote: '仅后端模拟账户（非 OMS truth）',
-      bodyBefore: '将以反向市价模拟单平掉模拟账户（非 OMS truth）中的 ',
-      bodyAfter: ' 笔模拟仓位。不会向交易所发送任何订单，也不会改变后端 safety state。',
-      execute: '立即执行平仓',
-    },
   },
   {
     env: 'Env',
-    envPaper: 'Paper',
     envDemo: 'Binance Demo',
     envMainnet: 'Mainnet Live',
     binanceAuthTitle: 'Binance Authenticated. Wallet: {wallet}',
@@ -106,8 +94,6 @@ export default defineMessages(
     killTitleResearch: "Freeze the analysis backend's execution gate (does not control the experimental trader)",
     resumeTrading: 'Resume Trading',
     killSwitch: 'Kill Switch',
-    flattenSimTitle: 'Flatten all simulated-account positions (not OMS truth)',
-    emergencyFlatten: 'Emergency Flatten',
     nav: {
       workflow: 'Overview',
       trading: 'Trading Desk',
@@ -139,14 +125,6 @@ export default defineMessages(
       unknownError: 'Unknown error',
       confirmResume: 'Confirm Resume',
       confirmKill: 'Confirm Kill Switch',
-    },
-    flatten: {
-      title: 'Emergency Flatten',
-      mainnetNote: 'Mainnet: the frontend sends no orders',
-      simNote: 'Backend simulated account only (not OMS truth)',
-      bodyBefore: 'This closes the ',
-      bodyAfter: ' simulated position(s) in the simulated account (not OMS truth) with opposite-side simulated market orders. No order is sent to the exchange and the backend safety state is not changed.',
-      execute: 'Execute Flatten Now',
     },
   },
 );

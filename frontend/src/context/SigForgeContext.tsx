@@ -7,7 +7,6 @@ import {
   CouncilConsensus,
   AlphaHypothesis,
   Position,
-  TradeIntent,
   ExecutionEnvironment,
   SafetyState,
   AuditLogEntry,
@@ -25,7 +24,6 @@ import {
 } from '../types';
 import { DEFAULT_DRAFT_LEVERAGE } from '../utils/leverageBrackets';
 import type { TickerFeedStatus } from '../utils/tickerFeed';
-import type { CloseResult, DraftOptions, PaperStream } from '../hooks/useExecutionDesk';
 import { apiFetch } from '../utils/api';
 import type { IssueProductionAuthorizationBody, RevokeProductionAuthorizationBody } from '../generated/bodies';
 import type { KillSwitchStatus } from '../utils/safety';
@@ -72,10 +70,8 @@ interface SigForgeContextType {
   hypothesesSource: string | null;
   refreshHypotheses: () => Promise<void>;
   positions: Position[];
-  /** The backend paper account's fills and order outcomes (demo / paper drafts fill there). */
-  paperStream: PaperStream;
-  pendingIntent: TradeIntent | null;
-  executionHistory: TradeIntent[];
+  /** False while the positions' source (authenticated mainnet account, demo trader status) has not been read. */
+  positionsReadable: boolean;
   environment: ExecutionEnvironment;
   safetyState: SafetyState;
   auditLogs: AuditLogEntry[];
@@ -111,7 +107,6 @@ interface SigForgeContextType {
   loadFullKlineHistory: () => void;
   /** Ticker poll health: last successful update and the last error since (stale prices never size drafts). */
   tickerFeed: TickerFeedStatus;
-  clearSimulatedPositions: () => void;
   /** Operator-set equity; null until set or reported by the authenticated account (never a preset). */
   userAccountEquity: number | null;
   /** Where userAccountEquity came from (last authenticated read or the operator); null while unknown. */
@@ -130,16 +125,9 @@ interface SigForgeContextType {
   setEnvironment: (env: ExecutionEnvironment) => void;
   runAnalysis: (symbol?: MarketSymbol, openModal?: boolean) => Promise<void>;
   applyRecommendedLeverage: (lev?: number) => void;
-  generateTradeIntent: (direction: 'BUY' | 'SELL', options?: DraftOptions) => TradeIntent | null;
-  /** Why the last draft attempt was refused (no live mark, unknown equity, ...); null after a draft. */
-  lastDraftBlock: string | null;
-  approveIntent: (intentId: string) => Promise<{ success: boolean; error?: string; orderId?: string }>;
-  rejectIntent: (intentId: string, reason?: string) => void;
-  closePosition: (positionId: string) => Promise<CloseResult>;
   killSwitchStatus: KillSwitchStatus | null;
   engageKillSwitch: (reason: string) => Promise<{ ok: boolean; error?: string }>;
   resumeTrading: (reason: string) => Promise<{ ok: boolean; error?: string }>;
-  triggerEmergencyFlatten: () => void;
   addAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
 
   // Backend Authoritative Operations
@@ -197,17 +185,11 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const currentSnapshot: MarketSnapshot | null = marketSnapshots[selectedSymbol] ?? null;
   const [councilConsensus, setCouncilConsensus] = useState<CouncilConsensus>(noConsensus);
 
-  // Intents, local demo ledger and kill-switch commands.
+  // Account positions and kill-switch commands.
   const desk = useExecutionDesk({
     environment,
     safetyState,
-    marketSnapshots,
     binanceAccount,
-    selectedSymbol,
-    selectedLeverage,
-    userAccountEquity,
-    tickerFeed,
-    availableSymbols,
     addAuditLog,
     refreshSafetyStatus,
   });

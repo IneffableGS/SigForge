@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../utils/api';
 
-/** Live order chain limits (config sigforge_risk.yaml); the paper account enforces none of them. */
+/** Live order chain limits (config sigforge_risk.yaml). */
 export interface RiskLimits {
   maxOpenPositions: number;
   maxPositionPct: number;

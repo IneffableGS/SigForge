@@ -3,7 +3,6 @@ import { useSigForge } from '../context/SigForgeContext';
 import { CheckCircle2, RotateCcw, X } from 'lucide-react';
 import { Tag } from './ui/Tag';
 import { formatBps, formatUsdt, formatPercent, formatNum, isNum } from '../utils/math';
-import { backendIntentFor } from '../utils/draftIntent';
 import { forecastFromAnalysis } from '../utils/councilAnalysis';
 import { useI18n } from '../i18n';
 
@@ -11,14 +10,12 @@ interface CognitionPipelineModalProps {
   isOpen: boolean;
   onClose: () => void;
   onNavigateToCouncil?: () => void;
-  onNavigateToExecution?: () => void;
 }
 
 export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
   isOpen,
   onClose,
   onNavigateToCouncil,
-  onNavigateToExecution,
 }) => {
   const {
     selectedSymbol,
@@ -28,12 +25,9 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
     latestAnalysis,
     councilConsensus,
     runAnalysis,
-    generateTradeIntent,
     currentSnapshot,
   } = useSigForge();
   const { t } = useI18n();
-  // Hooks stay above the early return (rules of hooks).
-  const [stageFailed, setStageFailed] = React.useState(false);
   const titleId = React.useId();
 
   if (!isOpen) return null;
@@ -47,23 +41,6 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
 
   // Before a backend analysis exists the council has no verdict: fallbacks read "--".
   const hasConsensus = councilConsensus.source === 'backend';
-  // Only the backend's execution intent gives a direction; HOLD (no intent) stages nothing.
-  const backendIntent = backendIntentFor(latestAnalysis, selectedSymbol);
-  const targetDirection = backendIntent?.side ?? null;
-
-  const handleStageIntent = () => {
-    setStageFailed(false);
-    if (!backendIntent) return;
-    const drafted = generateTradeIntent(backendIntent.side, { backend: backendIntent });
-    if (!drafted) {
-      setStageFailed(true);
-      return;
-    }
-    onClose();
-    if (onNavigateToExecution) {
-      onNavigateToExecution();
-    }
-  };
 
   const handleGoCouncil = () => {
     onClose();
@@ -350,31 +327,12 @@ export const CognitionPipelineModal: React.FC<CognitionPipelineModalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {stageFailed && <span className="text-[12px] text-warn">{t('pipeline.footer.stageFailed')}</span>}
             <button
               onClick={handleGoCouncil}
               type="button"
               className="sf-btn sf-btn-secondary"
             >
               {t('pipeline.footer.inspect')}
-            </button>
-
-            <button
-              onClick={handleStageIntent}
-              disabled={!targetDirection}
-              type="button"
-              className="sf-btn sf-btn-primary"
-              title={
-                !targetDirection
-                  ? t(latestAnalysis ? 'pipeline.footer.holdTitle' : 'pipeline.council.noAnalysis')
-                  : t('pipeline.footer.stageTitle', { side: targetDirection })
-              }
-            >
-              <span>
-                {!targetDirection
-                  ? t(latestAnalysis ? 'pipeline.footer.hold' : 'pipeline.council.noAnalysis')
-                  : t('pipeline.footer.stage', { side: targetDirection })}
-              </span>
             </button>
           </div>
         </div>

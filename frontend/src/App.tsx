@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { SigForgeProvider, useSigForge } from './context/SigForgeContext';
 import { Header } from './components/Header';
 import { BinanceFundingRateWidget } from './components/BinanceFundingRateWidget';
@@ -26,7 +26,6 @@ import { StrategyDeskView } from './components/StrategyDeskView';
 import { ExecutionChannelsView } from './components/ExecutionChannelsView';
 import { CopilotPanel } from './components/CopilotPanel';
 import { formatUsdt, formatBps, isNum } from './utils/math';
-import { backendIntentFor } from './utils/draftIntent';
 import { useI18n } from './i18n';
 import { SubNav } from './components/ui/SubNav';
 import { useHashRoute } from './hooks/useHashRoute';
@@ -76,32 +75,16 @@ const MainAppContent: React.FC = () => {
     currentSnapshot,
     councilConsensus,
     positions,
-    generateTradeIntent,
+    positionsReadable,
     showPipelineModal,
     setShowPipelineModal,
     runAnalysis,
     isAnalyzing,
-    latestAnalysis,
-    selectedSymbol,
     environment,
-    binanceAccount,
   } = useSigForge();
 
-  // Only the backend's execution intent gives a direction to draft; HOLD (no intent) drafts nothing.
-  const backendIntent = useMemo(() => backendIntentFor(latestAnalysis, selectedSymbol), [latestAnalysis, selectedSymbol]);
-  const draftBlockedTitle =
-    councilConsensus.source !== 'backend'
-      ? t('council.noAnalysis', { symbol: currentSnapshot?.symbol ?? null })
-      : t('app.council.noIntent');
-  const mainnetUnreadable = environment === 'mainnet' && !binanceAccount?.authenticated;
   // Readout labels drop the trailing colon the inline strings carry ("信心水平：" reads "信心水平").
   const bareLabel = (label: string) => label.replace(/[：:]\s*$/, '');
-
-  const handleDraftIntent = () => {
-    if (!backendIntent) return;
-    const intent = generateTradeIntent(backendIntent.side, { backend: backendIntent });
-    if (intent) setTradingSubTab('execution');
-  };
 
   return (
     <div className="relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col">
@@ -141,22 +124,12 @@ const MainAppContent: React.FC = () => {
                   title={t('app.council.title')}
                   actions={
                     <>
-                      {/* Without a backend execution intent (no analysis, or HOLD) nothing can be drafted. */}
-                      <button
-                        type="button"
-                        onClick={handleDraftIntent}
-                        disabled={!backendIntent}
-                        className={`sf-btn ${!backendIntent ? 'sf-btn-secondary' : backendIntent.side === 'SELL' ? 'sf-btn-danger' : 'sf-btn-action'}`}
-                        title={backendIntent ? t('app.council.draftIntentTitle', { side: backendIntent.side }) : draftBlockedTitle}
-                      >
-                        <span>{t('app.council.draftIntent', { side: backendIntent?.side ?? null })}</span>
-                      </button>
                       <button
                         type="button"
                         onClick={() => runAnalysis(undefined, true)}
-                        className={`sf-btn ${backendIntent ? 'sf-btn-secondary' : 'sf-btn-action'}`}
+                        className="sf-btn sf-btn-action"
                       >
-                        <Zap className={`w-3.5 h-3.5 ${backendIntent ? 'text-tide' : ''}`} aria-hidden="true" />
+                        <Zap className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{isAnalyzing ? t('app.council.running') : t('app.council.run')}</span>
                       </button>
                       <button
@@ -230,10 +203,10 @@ const MainAppContent: React.FC = () => {
                   </div>
                 </Panel>
 
-                {/* Positions (OMS truth on mainnet, the simulated account otherwise): one wide section, one row each */}
+                {/* Positions (OMS truth: the mainnet account, or the experimental trader's demo account): one wide section, one row each */}
                 <Panel
-                  title={t(environment === 'mainnet' ? 'app.positions.titleMainnet' : 'app.positions.titleSim')}
-                  badge={<Tag>{mainnetUnreadable ? '--' : t('app.positions.openCount', { n: positions.length })}</Tag>}
+                  title={t(environment === 'mainnet' ? 'app.positions.titleMainnet' : 'app.positions.titleDemo')}
+                  badge={<Tag>{!positionsReadable ? '--' : t('app.positions.openCount', { n: positions.length })}</Tag>}
                   actions={
                     <button
                       type="button"
@@ -244,9 +217,9 @@ const MainAppContent: React.FC = () => {
                     </button>
                   }
                 >
-                  {positions.length === 0 ? (
+                  {positions.length === 0 || !positionsReadable ? (
                     <p className="sf-empty text-left">
-                      {mainnetUnreadable ? t('app.positions.unreadable') : t('app.positions.empty')}
+                      {!positionsReadable ? t('app.positions.unreadable') : t('app.positions.empty')}
                     </p>
                   ) : (
                     <ul className="sf-rows text-xs">
@@ -288,7 +261,7 @@ const MainAppContent: React.FC = () => {
             )}
 
             {tradingSubTab === 'council' && (
-              <DecisionCouncil onNavigateToExecution={() => setTradingSubTab('execution')} />
+              <DecisionCouncil />
             )}
 
             {tradingSubTab === 'execution' && <ExecutionPanel />}
@@ -397,7 +370,6 @@ const MainAppContent: React.FC = () => {
         isOpen={showPipelineModal}
         onClose={() => setShowPipelineModal(false)}
         onNavigateToCouncil={() => setTradingSubTab('council')}
-        onNavigateToExecution={() => setTradingSubTab('execution')}
       />
     </div>
   );

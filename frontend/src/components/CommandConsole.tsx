@@ -3,11 +3,10 @@ import { useSigForge } from '../context/SigForgeContext';
 import { Terminal, Send, Play, Sparkles, HelpCircle } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { isNum } from '../utils/math';
-import { backendIntentFor } from '../utils/draftIntent';
 import { Panel } from './ui/Panel';
 
 export const CommandConsole: React.FC = () => {
-  const { runAnalysis, selectedSymbol, generateTradeIntent, councilConsensus, addAuditLog, hypotheses, safetyState, latestAnalysis } = useSigForge();
+  const { runAnalysis, selectedSymbol, councilConsensus, addAuditLog, hypotheses, safetyState } = useSigForge();
   // No backend analysis for the selected symbol: stance, conviction and forecasts read "--".
   const hasConsensus = councilConsensus.source === 'backend';
   const bpsOrNull = (bps: number | null | undefined) => (isNum(bps) ? bps : null);
@@ -69,20 +68,6 @@ export const CommandConsole: React.FC = () => {
       });
     } else if (raw.includes('ops-gate')) {
       result = t('console.opsGate', { state: safetyState });
-    } else if (raw.includes('trade') && !hasConsensus) {
-      // No analysis means no direction: nothing is drafted from an empty council.
-      result = t('console.tradeNoConsensus', { symbol: selectedSymbol });
-    } else if (raw.includes('trade')) {
-      // Only the backend's execution intent gives a direction; HOLD drafts nothing.
-      const backendIntent = backendIntentFor(latestAnalysis, selectedSymbol);
-      if (!backendIntent) {
-        result = t('console.tradeHold', { symbol: selectedSymbol });
-      } else {
-        const intent = generateTradeIntent(backendIntent.side, { backend: backendIntent });
-        result = intent
-          ? t('console.tradeDrafted', { side: intent.direction, lev: intent.leverage })
-          : t('console.tradeBlocked');
-      }
     } else {
       result = t('console.unknown', { cmd: raw });
     }

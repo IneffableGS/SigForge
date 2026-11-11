@@ -53,7 +53,6 @@ export const ResearchPipelineView: React.FC = () => {
 
   const gapLive = (id: GapId, live: string | null): string | null => {
     if (live === null) return null;
-    if (id === 'decayPairs') return t('flow.gaps.decayPairs.live', { n: live });
     if (id === 'directionModels') return t('flow.gaps.directionModels.live', { v: live });
     if (id === 'productionChain') return t('flow.gaps.productionChain.live', { n: live });
     return live;
@@ -130,13 +129,12 @@ export const ResearchPipelineView: React.FC = () => {
       now: t('flow.stages.feedback.now', {
         killed: f.feedback.killed,
         exhausted: f.feedback.exhaustedSources,
-        decay: f.feedback.decayTracked,
       }),
       source: [t('flow.stageSource.knowledge')],
       next: (
         <div className="space-y-1">
           <Go to="#/research/lifecycle">{t('flow.stages.feedback.next')}</Go>
-          <div><Go to="#/research/attribution">{t('flow.stages.feedback.next2')}</Go></div>
+          <div><Go to="#/models/attribution">{t('flow.stages.feedback.next2')}</Go></div>
         </div>
       ),
     },

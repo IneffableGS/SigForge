@@ -1,43 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useSigForge } from '../../context/SigForgeContext';
 import { useAccountStream } from '../../hooks/useAccountStream';
 import { summarizeFills, type StreamFill, type StreamOrder } from '../../utils/executionStream';
 import { formatUsdt, isNum } from '../../utils/math';
 import { useI18n } from '../../i18n';
 import { Readout, ReadoutItem } from '../ui/Readout';
-import { SimBadge } from '../ui/SimBadge';
 import { Tag, TagTone } from '../ui/Tag';
-
-type Source = 'paper' | 'demo' | 'mainnet';
-
-/** Which real records each environment can show: paper and demo drafts fill on the paper account. */
-const SOURCES: Record<'paper' | 'demo' | 'mainnet', Source[]> = {
-  paper: ['paper'],
-  demo: ['paper', 'demo'],
-  mainnet: ['mainnet'],
-};
 
 const statusTone = (s: string): TagTone =>
   s === 'FILLED' ? 'up' : s === 'PARTIALLY_FILLED' || s === 'OPEN' || s === 'NEW' ? 'warn' : s === 'SKIPPED' ? 'neutral' : 'down';
 
 /**
  * One wide section for what execution actually produced: the order outcomes beside the fills, from the
- * source chosen above them. Paper rows come from the backend paper account; Binance rows from that
- * account's own event journal and the trader's order ledger. A value a source does not carry reads "--".
+ * environment's Binance account: its own event journal and the experimental trader's order ledger.
+ * A value the journal does not carry reads "--".
  */
 export const ExecutionStreamSection: React.FC = () => {
-  const { environment, paperStream } = useSigForge();
+  const { environment } = useSigForge();
   const { t, formatDateTime } = useI18n();
-  const sources = SOURCES[environment];
-  const [source, setSource] = useState<Source>(sources[0]);
-  useEffect(() => setSource(SOURCES[environment][0]), [environment]);
-
-  const accountEnv = source === 'demo' || source === 'mainnet' ? source : null;
-  const account = useAccountStream(accountEnv);
-  const isPaper = source === 'paper';
-  const fills: StreamFill[] = isPaper ? paperStream.fills : account.fills;
-  const orders: StreamOrder[] = isPaper ? paperStream.orders : account.orders;
-  const loaded = isPaper ? paperStream.loaded : account.loaded;
+  const source = environment;
+  const account = useAccountStream(source);
+  const { fills, orders, loaded } = account;
   const summary = summarizeFills(fills);
   const signed = (v: number | null) => (v === null ? '--' : `${v > 0 ? '+' : ''}${formatUsdt(v)}`);
   // Records span several days (weekly rebalances): show the date with the time, never a bare clock time.
@@ -50,23 +33,11 @@ export const ExecutionStreamSection: React.FC = () => {
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3 id="exec-stream-title">{t('execSections.stream.title')}</h3>
-            {isPaper && <SimBadge />}
           </div>
           <p className="sf-panel-meta">
-            {isPaper ? t('execSections.stream.metaPaper') : t('execSections.stream.metaAccount', { account: t(`execSections.stream.source.${source}`) })}
+            {t('execSections.stream.metaAccount', { account: t(`execSections.stream.source.${source}`) })}
           </p>
         </div>
-        {sources.length > 1 && (
-          <div className="sf-panel-actions">
-            <div className="sf-seg" role="group" aria-label={t('execSections.stream.title')}>
-              {sources.map(s => (
-                <button key={s} type="button" aria-pressed={source === s} onClick={() => setSource(s)}>
-                  {t(`execSections.stream.source.${s}`)}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
 
       <Readout label={t('execSections.stream.title')}>
@@ -79,18 +50,14 @@ export const ExecutionStreamSection: React.FC = () => {
         />
         <ReadoutItem
           label={t('execSections.stream.realized')}
-          value={isPaper ? '--' : signed(summary.realizedPnl)}
-          tone={isPaper || summary.realizedPnl === null ? 'muted' : summary.realizedPnl >= 0 ? 'up' : 'down'}
-          note={isPaper ? t('execSections.stream.realizedNa') : undefined}
+          value={signed(summary.realizedPnl)}
+          tone={summary.realizedPnl === null ? 'muted' : summary.realizedPnl >= 0 ? 'up' : 'down'}
         />
         <ReadoutItem label={t('execSections.stream.last')} value={time(summary.lastTime)} />
       </Readout>
 
-      {!isPaper && account.error && (
+      {account.error && (
         <p className="sf-notice" data-tone="warn" role="status">{t('execSections.stream.error', { error: account.error })}</p>
-      )}
-      {isPaper && paperStream.quotesAvailable === false && (
-        <p className="sf-notice" data-tone="warn" role="status">{t('execSections.stream.noQuotes')}</p>
       )}
 
       {/* Order outcomes above the fills: one full-width table each */}
@@ -99,7 +66,7 @@ export const ExecutionStreamSection: React.FC = () => {
         <div className="min-w-0 space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h4 className="sf-subhead">{t('execSections.stream.ordersTitle', { n: orders.length })}</h4>
-            {!isPaper && isNum(account.ordersTotal) && account.ordersTotal > orders.length && (
+            {isNum(account.ordersTotal) && account.ordersTotal > orders.length && (
               <span className="text-[13px] text-ink-4">{t('execSections.stream.ordersTotal', { total: account.ordersTotal, n: orders.length })}</span>
             )}
           </div>
@@ -127,7 +94,7 @@ export const ExecutionStreamSection: React.FC = () => {
                       </td>
                       <td className="num">
                         {num(o.qty)}
-                        {!isPaper && o.executedQty !== null && o.executedQty !== o.qty && (
+                        {o.executedQty !== null && o.executedQty !== o.qty && (
                           <span className="block text-[12px] text-ink-4">{t('execSections.stream.col.executed')} {o.executedQty}</span>
                         )}
                       </td>
@@ -160,14 +127,8 @@ export const ExecutionStreamSection: React.FC = () => {
                     <th className="num">{t('execSections.stream.col.price')}</th>
                     <th className="num">{t('execSections.stream.col.notional')}</th>
                     <th className="num">{t('execSections.stream.col.fee')}</th>
-                    {isPaper ? (
-                      <th className="num">{t('execSections.stream.col.slippage')}</th>
-                    ) : (
-                      <>
-                        <th className="num">{t('execSections.stream.col.realized')}</th>
-                        <th>{t('execSections.stream.col.liquidity')}</th>
-                      </>
-                    )}
+                    <th className="num">{t('execSections.stream.col.realized')}</th>
+                    <th>{t('execSections.stream.col.liquidity')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -185,18 +146,12 @@ export const ExecutionStreamSection: React.FC = () => {
                       <td className="num text-ink-3 whitespace-nowrap">
                         {f.fee === null ? '--' : `${f.fee} ${f.feeAsset ?? ''}`}
                       </td>
-                      {isPaper ? (
-                        <td className="num text-ink-3">{isNum(f.slippageBps) ? f.slippageBps.toFixed(2) : '--'}</td>
-                      ) : (
-                        <>
-                          <td className={`num ${f.realizedPnl === null || f.realizedPnl === 0 ? 'text-ink-3' : f.realizedPnl > 0 ? 'text-up' : 'text-down'}`}>
-                            {f.realizedPnl === null ? '--' : f.realizedPnl}
-                          </td>
-                          <td className="text-ink-3">
-                            {f.maker === null ? '--' : f.maker ? t('execSections.stream.maker') : t('execSections.stream.taker')}
-                          </td>
-                        </>
-                      )}
+                      <td className={`num ${f.realizedPnl === null || f.realizedPnl === 0 ? 'text-ink-3' : f.realizedPnl > 0 ? 'text-up' : 'text-down'}`}>
+                        {f.realizedPnl === null ? '--' : f.realizedPnl}
+                      </td>
+                      <td className="text-ink-3">
+                        {f.maker === null ? '--' : f.maker ? t('execSections.stream.maker') : t('execSections.stream.taker')}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

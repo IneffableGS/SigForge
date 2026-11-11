@@ -57,8 +57,8 @@ export default defineMessages(
       },
       feedback: {
         name: '执行反馈与持续评估',
-        now: '证伪记忆 {killed} 条，已耗尽的因子来源 {exhausted} 个；Alpha 衰减监控 {decay} 对。实盘成交、实测成本与阶梯判定见策略运行台。',
-        next: '策略生命周期',
+        now: '证伪记忆 {killed} 条，已耗尽的因子来源 {exhausted} 个。实盘成交、实测成本与阶梯判定见策略运行台。',
+        next: '假设生命周期',
         next2: '交易归因',
       },
     },
@@ -94,7 +94,6 @@ export default defineMessages(
       },
       decayPairs: {
         name: 'Alpha 衰减监控',
-        live: '监控 {n} 对',
         note: '评估账本里没有近期的 live_alpha 记录（生产链路没有成交），所以没有可监控的（标的，状态）对。',
       },
       certLayerD: {
@@ -182,8 +181,8 @@ export default defineMessages(
       },
       feedback: {
         name: 'Execution feedback & evaluation',
-        now: '{killed} entries in the falsification memory, {exhausted} exhausted factor sources; the alpha decay monitor tracks {decay} pairs. Live fills, measured costs and ladder verdicts are on the strategy desk.',
-        next: 'Strategy lifecycle',
+        now: '{killed} entries in the falsification memory, {exhausted} exhausted factor sources. Live fills, measured costs and ladder verdicts are on the strategy desk.',
+        next: 'Hypothesis lifecycle',
         next2: 'Trade attribution',
       },
     },
@@ -219,7 +218,6 @@ export default defineMessages(
       },
       decayPairs: {
         name: 'Alpha decay monitor',
-        live: '{n} pairs tracked',
         note: 'The evaluation ledger holds no recent live_alpha records (the production chain has no fills), so there is no (symbol, regime) pair to track.',
       },
       certLayerD: {

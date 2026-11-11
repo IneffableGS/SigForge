@@ -11,8 +11,6 @@ const EMPTY: FlowInputs = {
   drafts: null,
   knowledge: null,
   literature: null,
-  decay: null,
-  drift: null,
   models: null,
   evaluations: null,
   governance: null,
@@ -53,7 +51,7 @@ export function useResearchFlow(): ResearchFlowState & { refresh: () => Promise<
     const strategiesOf = (env: 'demo' | 'mainnet') => apiFetch(`/api/experimental/${env}/strategies`);
     const [
       screening, preRegistered, tests, certification, drafts, knowledge, literature,
-      decay, drift, models, evaluations, governance, mainnet, demo,
+      models, evaluations, governance, mainnet, demo,
     ] = await Promise.all([
       read('/api/research/screening', apiFetch('/api/research/screening')),
       read('/api/research/pre-registered', apiFetch('/api/research/pre-registered')),
@@ -62,8 +60,6 @@ export function useResearchFlow(): ResearchFlowState & { refresh: () => Promise<
       read('/api/lifecycle/recommendations', apiFetch('/api/lifecycle/recommendations')),
       read('/api/lifecycle/knowledge-base', apiFetch('/api/lifecycle/knowledge-base')),
       read('/api/research/literature', apiFetch('/api/research/literature')),
-      read('/api/lifecycle/decay', apiFetch('/api/lifecycle/decay')),
-      read('/api/lifecycle/drift', apiFetch('/api/lifecycle/drift')),
       read('/api/models', apiFetch('/api/models')),
       read('/api/models/evaluations', apiFetch('/api/models/evaluations')),
       read('/api/governance/status', apiFetch('/api/governance/status')),
@@ -75,7 +71,7 @@ export function useResearchFlow(): ResearchFlowState & { refresh: () => Promise<
       failures,
       inputs: {
         screening, preRegistered, tests, certification, drafts, knowledge, literature,
-        decay, drift, models, evaluations, governance,
+        models, evaluations, governance,
         strategies: [
           { env: 'mainnet', body: mainnet },
           { env: 'demo', body: demo },

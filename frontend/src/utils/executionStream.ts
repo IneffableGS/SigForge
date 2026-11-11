@@ -2,11 +2,8 @@ import type { MarketSymbol } from '../types';
 import { isNum } from './math';
 
 /**
- * One row of the execution results stream, from one of two real sources:
- * - the backend paper account (GET /api/simulation/paper/state): where drafts approved on the desk fill,
- *   on recorded quotes, never at a venue;
- * - a Binance account's event journal (GET /api/experimental/{demo|mainnet}/fills and /orders): what
- *   Binance itself reported for that account.
+ * One row of the execution results stream, from a Binance account's event journal
+ * (GET /api/experimental/{demo|mainnet}/fills and /orders): what Binance itself reported for that account.
  * Values are copied, never filled in: a field the source does not carry is null ("--").
  */
 export interface StreamFill {
@@ -24,8 +21,6 @@ export interface StreamFill {
   realizedPnl: number | null;
   /** maker / taker (account journal only). */
   maker: boolean | null;
-  /** Fill vs decision mid, positive = cost (paper account only). */
-  slippageBps: number | null;
   orderRef: string | null;
 }
 
@@ -67,53 +62,6 @@ const toMs = (v: unknown): number | null => {
 const product = (a: number | null, b: number | null) => (a !== null && b !== null ? a * b : null);
 const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : v === null || v === undefined ? null : String(v));
 
-/** Paper account fills (`state.fills`, oldest first) -> newest first. */
-export function paperFillsToStream(fills: unknown): StreamFill[] {
-  if (!Array.isArray(fills)) return [];
-  return fills
-    .filter(f => f && toSide(f.side))
-    .map(f => {
-      const qty = toNum(f.qty);
-      const price = toNum(f.price);
-      return {
-        id: String(f.fill_id),
-        time: isNum(f.ts_s) ? f.ts_s * 1000 : null,
-        symbol: toSymbol(f.symbol),
-        side: toSide(f.side)!,
-        qty,
-        price,
-        notional: product(qty, price),
-        fee: toNum(f.fee),
-        feeAsset: toNum(f.fee) !== null ? 'USDT' : null,
-        realizedPnl: null,
-        maker: null,
-        slippageBps: toNum(f.slippage_bps),
-        orderRef: str(f.order_id),
-      };
-    })
-    .reverse();
-}
-
-/** Paper account orders -> newest first. */
-export function paperOrdersToStream(orders: unknown): StreamOrder[] {
-  if (!Array.isArray(orders)) return [];
-  return orders
-    .filter(o => o && typeof o.status === 'string')
-    .map(o => ({
-      id: String(o.order_id),
-      time: isNum(o.decision_ts_s) ? o.decision_ts_s * 1000 : null,
-      symbol: toSymbol(o.symbol),
-      side: toSide(o.side),
-      qty: toNum(o.qty),
-      status: o.status,
-      detail: str(o.reason),
-      purpose: null,
-      executedQty: null,
-      notional: null,
-    }))
-    .sort((a, b) => (b.time ?? 0) - (a.time ?? 0));
-}
-
 /** Binance account journal fills (already newest first). */
 export function accountFillsToStream(fills: unknown): StreamFill[] {
   if (!Array.isArray(fills)) return [];
@@ -134,7 +82,6 @@ export function accountFillsToStream(fills: unknown): StreamFill[] {
         feeAsset: str(f.commission_asset),
         realizedPnl: toNum(f.realized_pnl),
         maker: typeof f.maker === 'boolean' ? f.maker : null,
-        slippageBps: null,
         orderRef: str(f.order_id),
       };
     });

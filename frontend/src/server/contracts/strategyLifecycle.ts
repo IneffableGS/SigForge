@@ -1,44 +1,8 @@
 /**
  * Strategy-lifecycle shapes as the /api/lifecycle/* bridge returns them (src/sigforge/api/bridge_lifecycle.py).
  * Fields the Python runtime does not measure arrive as null and render as "--"; nothing here is seeded.
+ * The decay and drift shapes went with their routes (2026-11-11, CHG-2026-11-066).
  */
-
-/** GET /api/lifecycle/decay `decay_trackers[]`: the real AlphaDecayMonitor per (symbol, regime). */
-export interface AlphaDecayTracker {
-  /** '<symbol>|<regime>' of the AlphaDecayMonitor tracker. */
-  tracker_id: string;
-  hypothesis_id: string | null;
-  strategy_identity: string | null;
-  symbol: string;
-  regime: string;
-  /** What the monitor measures: signal IC or hit rate, never net edge in bps. */
-  metric: string | null;
-  decay_value: number | null;
-  ic: number | null;
-  hit_rate: number | null;
-  sample_count: number;
-  min_samples: number;
-  window_days: number | null;
-  halt_threshold: number | null;
-  decay_status: 'HEALTHY' | 'DECAYING' | 'INSUFFICIENT';
-  decay_status_rule: string;
-  last_evaluated_at_utc: string;
-  // null: the monitor measures signal IC, not net edge in bps.
-  baseline_net_edge_bps: number | null;
-  current_realized_edge_bps: number | null;
-  revocation_reference: string | null;
-}
-
-/** GET /api/lifecycle/drift `model_lifecycle[]`: ModelLifecycleRegistry states. */
-export interface ModelLifecycleEntry {
-  model_id: string;
-  lifecycle_state: string;
-  event_count: number;
-  last_event: Record<string, unknown> | null;
-  /** null: the runtime records no decay / OOS IC / walk-forward inputs per model. */
-  health: boolean | null;
-  health_reason: string | null;
-}
 
 /** GET /api/lifecycle/knowledge-base `knowledge[]`: killed hypotheses from the Alpha Knowledge Graph. */
 export interface FalsificationKnowledgeEntry {

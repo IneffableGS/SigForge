@@ -1,64 +1,51 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import { formatUsdt, isNum } from '../utils/math';
+import { formatUsdt } from '../utils/math';
 import { useRiskLimits } from '../hooks/useRiskLimits';
-import { Check, X, AlertOctagon, Clock, RefreshCw, Trash2, Copy, Settings } from 'lucide-react';
+import { Check, X, AlertOctagon, Clock, RefreshCw, Copy, Settings } from 'lucide-react';
 import { apiFetch } from '../utils/api';
-import { DEFAULT_APPROVAL_TIMEOUT_S, accountStatusKey, approvalRemainingSec, paperFillBlocked, positionModeLabelKey } from '../utils/approval';
+import { accountStatusKey, positionModeLabelKey } from '../utils/approval';
 import { useI18n } from '../i18n';
 import { SimBadge } from './ui/SimBadge';
-import { Panel, ScreenHead } from './ui/Panel';
+import { ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
 import { PositionsSection } from './execution/PositionsSection';
-import { IntentComposer } from './execution/IntentComposer';
 import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
 
 export const ExecutionPanel: React.FC = () => {
   const {
     environment,
-    pendingIntent,
     positions,
-    approveIntent,
-    rejectIntent,
+    positionsReadable,
     binanceAccount,
     syncBinanceAccount,
-    clearSimulatedPositions,
     userAccountEquity,
     userAccountEquityOrigin,
     setUserAccountEquity,
-    paperStream,
   } = useSigForge();
   const riskLimits = useRiskLimits();
   const limits = riskLimits.limits;
   const { t, formatTime } = useI18n();
-  const mainnetExternalOnly = t('safety.mainnetExternalOnly');
   const mainnet = environment === 'mainnet';
-  // Demo / paper approvals fill on the paper account, which has no quote source since 2026-11-10.
-  const paperBlocked = paperFillBlocked(environment, paperStream.quotesAvailable);
-  const approvalTimeoutSec = limits?.approvalTimeoutSec ?? null;
   // The sizing capital shown when the account does not authenticate: set by the operator, or the last
   // wallet balance read before it stopped (stale, real), never presented as the other.
   const manualCapital = userAccountEquity !== null && userAccountEquityOrigin?.kind === 'manual';
   const staleCapital = userAccountEquity !== null && userAccountEquityOrigin?.kind === 'account';
   // The IP whitelist steps apply only when Binance refused the key (-2015) or named the rejected IP; a network
   // failure (URLError, timeout) is not fixed by whitelisting anything.
-  // Mainnet positions come from the read-only account: unknown (not zero) while it does not authenticate.
-  const positionsKnown = !mainnet || !!binanceAccount?.authenticated;
+  // Positions are unknown (not zero) while their source is unread: unauthenticated mainnet, demo status missing.
+  const positionsKnown = positionsReadable;
   const ipRejected =
     binanceAccount?.authError?.code === -2015 || !!(binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp);
 
-  const [isApproving, setIsApproving] = useState<boolean>(false);
-  // Each draft runs its own clock from its creation time; the timeout comes from the backend risk config.
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const countdownSeconds = pendingIntent ? approvalRemainingSec(pendingIntent.createdAt, approvalTimeoutSec, nowMs) : null;
   const [isSyncingBinance, setIsSyncingBinance] = useState<boolean>(false);
   const [isEditingEquity, setIsEditingEquity] = useState<boolean>(false);
   const [equityInput, setEquityInput] = useState<string>(userAccountEquity !== null ? userAccountEquity.toString() : '');
 
   // Binance Connection & IP Diagnostic Modal State
   const [showApiConfigModal, setShowApiConfigModal] = useState<boolean>(false);
-  const [syncToast, setSyncToast] = useState<{ type: 'success' | 'error' | 'info'; message: string; sim?: boolean } | null>(null);
+  const [syncToast, setSyncToast] = useState<{ type: 'success' | 'error' | 'info'; message: string } | null>(null);
   // DESIGN.md: The Real-Result Toast Rule: a success clears itself after 4 s, an error stays until dismissed.
   useEffect(() => {
     if (syncToast?.type !== 'success') return;
@@ -79,36 +66,6 @@ export const ExecutionPanel: React.FC = () => {
       })
       .catch(() => setCopiedIp(false));
   };
-
-  const hitlRef = useRef<HTMLDivElement>(null);
-
-  // Auto-scroll to HITL approval banner when pending intent appears
-  useEffect(() => {
-    if (pendingIntent) {
-      const scrollTimer = setTimeout(() => {
-        const el = document.getElementById('hitl-approval-section') || hitlRef.current;
-        if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-      }, 60);
-      return () => clearTimeout(scrollTimer);
-    }
-  }, [pendingIntent]);
-
-  // Tick the approval clock while a draft is pending.
-  const pendingId = pendingIntent?.intentId ?? null;
-  useEffect(() => {
-    if (!pendingId) return;
-    setNowMs(Date.now());
-    const interval = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(interval);
-  }, [pendingId]);
-
-  // Reject the draft once its clock runs out (outside any state updater; an executing draft is left alone).
-  useEffect(() => {
-    if (!pendingIntent || countdownSeconds === null || countdownSeconds > 0 || pendingIntent.status === 'EXECUTING') return;
-    rejectIntent(pendingIntent.intentId, t('execAccount.timeoutReason', { n: approvalTimeoutSec ?? DEFAULT_APPROVAL_TIMEOUT_S }));
-  }, [countdownSeconds, pendingIntent, approvalTimeoutSec, rejectIntent, t]);
 
   const handleManualSync = async () => {
     setIsSyncingBinance(true);
@@ -160,65 +117,12 @@ export const ExecutionPanel: React.FC = () => {
     }
   };
 
-  const scrollToHitl = () => {
-    window.setTimeout(() => {
-      const el = document.getElementById('hitl-approval-section') ?? hitlRef.current;
-      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 50);
-  };
-
-  const handleApprove = async () => {
-    if (!pendingIntent) return;
-    setIsApproving(true);
-    try {
-      const res = await approveIntent(pendingIntent.intentId);
-      if (res && typeof res === 'object' && !res.success) {
-        setSyncToast({
-          type: 'error',
-          message: t('execAccount.toast.execRejected', { error: res.error || '--' }),
-        });
-      } else if (res && typeof res === 'object' && res.success) {
-        setSyncToast({
-          type: 'success',
-          message: t('execAccount.toast.simFilled', { order: res.orderId ? `: ${res.orderId}` : '' }),
-          sim: true,
-        });
-      }
-    } catch (err: any) {
-      setSyncToast({
-        type: 'error',
-        message: t('execAccount.toast.submitError', { error: err.message }),
-      });
-    } finally {
-      setIsApproving(false);
-    }
-  };
-
-  // Local comparison with the live chain's limits (the paper account enforces none of them).
-  const limitRows = (intent: { leverage: number; positionSizeUsdt: number }) =>
-    limits
-      ? [
-          { ok: intent.leverage <= limits.maxLeverage, text: t('execDesk.hitl.levVsLimit', { lev: intent.leverage, max: limits.maxLeverage }) },
-          {
-            ok: limits.maxNotionalHardCapUsdt === null || intent.positionSizeUsdt <= limits.maxNotionalHardCapUsdt,
-            text: t('execDesk.hitl.notionalVsCap', {
-              notional: formatUsdt(intent.positionSizeUsdt),
-              cap: limits.maxNotionalHardCapUsdt === null ? '--' : formatUsdt(limits.maxNotionalHardCapUsdt, 0),
-            }),
-          },
-          // An unreadable mainnet account has no position count: no row rather than a made-up 0.
-          ...(positionsKnown
-            ? [{ ok: positions.length < limits.maxOpenPositions, text: t('execDesk.hitl.positionsVsLimit', { n: positions.length, max: limits.maxOpenPositions }) }]
-            : []),
-        ]
-      : [];
-
   return (
     <div className="space-y-7 min-w-0">
       {/* Binance live account and execution truth */}
       <ScreenHead
-        title={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : environment === 'demo' ? 'execAccount.titleDemo' : 'execAccount.titlePaper')}
-        lede={t(environment === 'mainnet' ? 'execAccount.subtitleMainnet' : environment === 'demo' ? 'execAccount.subtitleDemo' : 'execAccount.subtitlePaper')}
+        title={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : 'execAccount.titleDemo')}
+        lede={t(environment === 'mainnet' ? 'execAccount.subtitleMainnet' : 'execAccount.subtitleDemo')}
         badge={
           <>
             <Tag
@@ -259,16 +163,6 @@ export const ExecutionPanel: React.FC = () => {
               <RefreshCw className={`w-4 h-4 ${isSyncingBinance ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
               <span>{isSyncingBinance ? t('execAccount.syncing') : t('execAccount.sync')}</span>
             </button>
-            {environment !== 'mainnet' && positions.length > 0 && (
-              <button
-                onClick={clearSimulatedPositions}
-                className="sf-btn sf-btn-danger"
-                title={t('execAccount.clearTitle')}
-              >
-                <Trash2 className="w-4 h-4" aria-hidden="true" />
-                <span>{t('execAccount.clear')}</span>
-              </button>
-            )}
           </>
         }
       >
@@ -288,7 +182,6 @@ export const ExecutionPanel: React.FC = () => {
                 <Clock className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
               )}
               <span className="leading-snug min-w-0 break-words">{syncToast.message}</span>
-              {syncToast.sim && <SimBadge />}
             </div>
             <button
               onClick={() => setSyncToast(null)}
@@ -302,7 +195,7 @@ export const ExecutionPanel: React.FC = () => {
         )}
 
         {/* Real account figures */}
-        <Readout label={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : environment === 'demo' ? 'execAccount.titleDemo' : 'execAccount.titlePaper')}>
+        <Readout label={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : 'execAccount.titleDemo')}>
           <ReadoutItem
             lead
             tone={binanceAccount?.authenticated ? undefined : manualCapital ? 'sim' : staleCapital ? 'warn' : 'muted'}
@@ -493,160 +386,6 @@ export const ExecutionPanel: React.FC = () => {
 
       {/* Positions of the account this environment trades on */}
       <PositionsSection />
-
-      {/* Compose a draft: symbol first, then side, leverage (Binance tiers) and size */}
-      <IntentComposer limits={limits} onDrafted={scrollToHitl} />
-
-      {/* Pending human approval (anchor ref) */}
-      <div ref={hitlRef}>
-        {pendingIntent && (
-          <Panel
-            className="ring-1 ring-warn-border"
-            title={t('execDesk.hitl.title')}
-            meta={pendingIntent.environment === 'mainnet' ? mainnetExternalOnly : t('execDesk.hitl.simNote')}
-            actions={
-              <div className="flex items-center gap-2 text-xs tabular-nums">
-                <Clock className="w-4 h-4 text-warn" aria-hidden="true" />
-                <span className="text-ink-3">{t('execDesk.hitl.timeout')}</span>
-                <span className="text-warn font-semibold">
-                  {countdownSeconds === null
-                    ? '--'
-                    : `${Math.floor(countdownSeconds / 60)}:${(countdownSeconds % 60).toString().padStart(2, '0')}`}
-                </span>
-              </div>
-            }
-          >
-            <div className="space-y-4">
-              {/* Intent details */}
-              <Readout label={t('execDesk.hitl.title')}>
-                <ReadoutItem
-                  label={t('execDesk.hitl.target')}
-                  value={
-                    <span className="flex flex-wrap items-baseline gap-x-1.5">
-                      <span className={pendingIntent.direction === 'BUY' ? 'text-up' : 'text-down'}>
-                        {pendingIntent.direction}
-                      </span>
-                      <span>{pendingIntent.symbol}</span>
-                    </span>
-                  }
-                />
-                <ReadoutItem
-                  label={t('execDesk.hitl.notional')}
-                  value={formatUsdt(pendingIntent.positionSizeUsdt)}
-                  note={
-                    <>
-                      <span className="block">
-                        {t('execDesk.hitl.margin', {
-                          margin: formatUsdt(pendingIntent.marginUsdt ?? pendingIntent.positionSizeUsdt / pendingIntent.leverage),
-                          pct: (pendingIntent.positionSizePct * 100).toFixed(1),
-                        })}
-                      </span>
-                      {isNum(pendingIntent.coinQuantity) && (
-                        <span className="block text-up font-semibold">
-                          ≈ {pendingIntent.coinQuantity} {pendingIntent.symbol.split('/')[0]}
-                        </span>
-                      )}
-                    </>
-                  }
-                />
-                <ReadoutItem
-                  label={t('execDesk.hitl.leverage')}
-                  value={t('execDesk.hitl.isolated', { n: pendingIntent.leverage })}
-                />
-                <ReadoutItem
-                  label={t('execDesk.hitl.sl')}
-                  tone="down"
-                  value={formatUsdt(pendingIntent.stopLossPrice)}
-                />
-                <ReadoutItem
-                  label={t('execDesk.hitl.tp')}
-                  tone="up"
-                  value={formatUsdt(pendingIntent.takeProfitPrice)}
-                />
-              </Readout>
-
-              {/* Policy gates verification checklist */}
-              <div className="border-t border-line pt-4 space-y-1.5 text-xs">
-                <h4 className="sf-subhead mb-2">{t('execDesk.hitl.precheck')}</h4>
-                <div className="text-ink-2 flex flex-wrap gap-x-3 gap-y-0.5">
-                  <span>{t(pendingIntent.origin === 'backend_intent' ? 'execDesk.hitl.originBackend' : 'execDesk.hitl.originManual')}</span>
-                  <span>{t(pendingIntent.venueFiltersApplied ? 'execDesk.hitl.filtersApplied' : 'execDesk.hitl.filtersMissing')}</span>
-                </div>
-                <div className="text-ink-2">
-                  {t('execDesk.hitl.marginPct', { pct: (pendingIntent.positionSizePct * 100).toFixed(1) })}
-                </div>
-                {limitRows(pendingIntent).map(row => (
-                  <div key={row.text} className={`flex items-center gap-2 ${row.ok ? 'text-ink-2' : 'text-warn'}`}>
-                    {row.ok ? <Check className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" /> : <AlertOctagon className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />}
-                    <span>
-                      {row.text}
-                      {!row.ok && t('execDesk.hitl.liveWouldRefuse')}
-                    </span>
-                  </div>
-                ))}
-                {!limits && <div className="text-ink-3">{t('execDesk.hitl.limitsUnavailable')}</div>}
-                <div className="flex items-center gap-2 text-ink-2">
-                  <Check className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-                  <span>
-                    {t('execDesk.hitl.env')}
-                    <strong className={`underline ${pendingIntent.environment === 'mainnet' ? 'text-down' : ''}`}>{pendingIntent.environment}</strong>
-                    {pendingIntent.environment === 'mainnet' && t('execDesk.hitl.noMainnet')}
-                  </span>
-                </div>
-              </div>
-
-              {/* The paper account cannot fill: say so before anyone presses approve */}
-              {pendingIntent.environment !== 'mainnet' && paperBlocked && (
-                <div className="sf-notice" data-tone="warn" role="status">
-                  <AlertOctagon className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                  <span className="min-w-0 break-words">{t('execDesk.hitl.paperBlocked')}</span>
-                </div>
-              )}
-
-              {/* Rejection / execution error notice */}
-              {pendingIntent.executionError && (
-                <div className="sf-notice flex-col" data-tone="down" role="alert">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <AlertOctagon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{t('execDesk.hitl.rejected')}</span>
-                  </div>
-                  <div className="font-code text-[13px] leading-relaxed break-all text-ink">
-                    {pendingIntent.executionError}
-                  </div>
-                </div>
-              )}
-
-              {/* Action buttons */}
-              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
-                <button
-                  onClick={() => rejectIntent(pendingIntent.intentId)}
-                  className="sf-btn sf-btn-secondary"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                  <span>{t('execDesk.hitl.reject')}</span>
-                </button>
-                {pendingIntent.environment === 'mainnet' ? (
-                  <div className="sf-notice max-w-md" data-tone="warn">
-                    {mainnetExternalOnly}
-                  </div>
-                ) : (
-                  <button
-                    onClick={handleApprove}
-                    disabled={isApproving || paperBlocked}
-                    title={paperBlocked ? t('execDesk.hitl.paperBlocked') : undefined}
-                    className="sf-btn sf-btn-action"
-                  >
-                    <Check className="w-4 h-4" aria-hidden="true" />
-                    <span>
-                      {isApproving ? t('execDesk.hitl.matching') : t('execDesk.hitl.approve')}
-                    </span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </Panel>
-        )}
-      </div>
 
       {/* What execution produced: order outcomes and fills from the real records */}
       <ExecutionStreamSection />

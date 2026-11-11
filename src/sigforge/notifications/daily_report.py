@@ -220,10 +220,10 @@ def _account_events(data: Path, now: datetime, actions: list[str]) -> list[dict[
     return items
 
 
-def _trading(data: Path, paper_state: Mapping[str, Any] | None, actions: list[str],
+def _trading(data: Path, trading_service: Mapping[str, Any] | None, actions: list[str],
              now: datetime) -> list[dict[str, str]]:
     items = _experimental(data, actions) + _ladder(data, actions) + _account_events(data, now, actions)
-    if paper_state is None:
+    if trading_service is None:  # GET /api/health of the trading runtime did not answer
         actions.append("交易服务（本机 8000 端口）无响应")
         items.append(_item("交易服务无响应", "bad"))
     if not any("主网" in i["text"] for i in items):
@@ -297,15 +297,16 @@ def _systems(data: Path, now: datetime, actions: list[str]) -> tuple[list[dict[s
     return items, (ok, len(probed))
 
 
-def build_report(data_dir: str | Path, *, now: datetime, paper_state: Mapping[str, Any] | None) -> dict[str, Any]:
+def build_report(data_dir: str | Path, *, now: datetime,
+                 trading_service: Mapping[str, Any] | None) -> dict[str, Any]:
     data = Path(data_dir)
     now = now.astimezone(timezone.utc)
     local = now.astimezone(BEIJING)
     actions: list[str] = []
-    trading = _trading(data, paper_state, actions, now)
+    trading = _trading(data, trading_service, actions, now)
     research = _research(data, now, actions)
     systems, counts = _systems(data, now, actions)
-    critical = paper_state is None or counts is None
+    critical = trading_service is None or counts is None
     status = "异常" if critical else ("注意" if actions else "正常")
     waiting = sum(1 for i in research if "评估中" in i["text"])
     sources = f"外部数据源 {counts[0]}/{counts[1]} 正常" if counts else "数据源状态无数据"

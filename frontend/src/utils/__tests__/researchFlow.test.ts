@@ -10,8 +10,6 @@ const empty: FlowInputs = {
   drafts: null,
   knowledge: null,
   literature: null,
-  decay: null,
-  drift: null,
   models: null,
   evaluations: null,
   governance: null,
@@ -50,8 +48,6 @@ const inputs: FlowInputs = {
   drafts: { recommendations: [{ approval_status: 'PENDING_HUMAN_APPROVAL' }, { approval_status: 'APPROVED' }] },
   knowledge: { knowledge: [{}, {}], sources_exhausted: [{ exhausted: true }, { exhausted: false }] },
   literature: { summary: { papers: 32, claims_verified: 0 } },
-  decay: { decay_trackers: [] },
-  drift: { drift_metrics: [], drift_monitor: { available: false, reason: 'no KS/PSI feature-drift monitor exists' } },
   models: { registered: ['heuristic', 'structural', 'x'], ensemble: { direction_qualified: [] } },
   evaluations: { volatility: { kind: 'research evaluation (OI-11 step 1), not wired into sizing' } },
   governance: { active_authorizations_count: 0 },
@@ -99,7 +95,7 @@ describe('summarizeFlow', () => {
     expect(f.confirmatory).toEqual({ counted: 2, notCounted: 7, withHoldout: 1 });
     expect(f.certification).toEqual({ certified: 0, decisions: 0 });
     expect(f.incubation).toEqual({ inForce: 3, declared: 3 });
-    expect(f.feedback).toEqual({ killed: 2, exhaustedSources: 1, decayTracked: 0 });
+    expect(f.feedback).toEqual({ killed: 2, exhaustedSources: 1 });  // the decay view went 2026-11-11 (CHG-2026-11-066)
   });
 
   it('keeps every figure missing when nothing arrived', () => {
@@ -148,8 +144,9 @@ describe('strategyLineage', () => {
 describe('chainGaps', () => {
   it('pairs each gap with what the backend reports now', () => {
     const gaps = Object.fromEntries(chainGaps(inputs).map(g => [g.id, g.live]));
-    expect(gaps.driftMonitor).toBe('no KS/PSI feature-drift monitor exists');
-    expect(gaps.decayPairs).toBe('0');
+    // static facts since the decay and drift routes were removed (2026-11-11): no live reading next to them
+    expect(gaps.driftMonitor).toBeNull();
+    expect(gaps.decayPairs).toBeNull();
     expect(gaps.directionModels).toBe('0 / 3');
     expect(gaps.harSizing).toContain('not wired into sizing');
     expect(gaps.productionChain).toBe('0');

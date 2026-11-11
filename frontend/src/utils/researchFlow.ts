@@ -22,8 +22,6 @@ export interface FlowInputs {
   drafts: Body;
   knowledge: Body;
   literature: Body;
-  decay: Body;
-  drift: Body;
   models: Body;
   evaluations: Body;
   governance: Body;
@@ -55,7 +53,7 @@ export interface FlowSummary {
   confirmatory: { counted: number | null; notCounted: number | null; withHoldout: number | null };
   certification: { certified: number | null; decisions: number | null };
   incubation: { inForce: number | null; declared: number | null };
-  feedback: { killed: number | null; exhaustedSources: number | null; decayTracked: number | null };
+  feedback: { killed: number | null; exhaustedSources: number | null };
 }
 
 /** The strategies the signed scope declares, across environments (one entry per strategy id). */
@@ -90,7 +88,6 @@ export function summarizeFlow(inputs: FlowInputs): FlowSummary {
   const decisions = arr(inputs.certification?.decisions);
   const killed = arr(inputs.knowledge?.knowledge);
   const exhausted = arr(inputs.knowledge?.sources_exhausted);
-  const decay = arr(inputs.decay?.decay_trackers);
   const strategies = scopeStrategies(inputs);
   const anyStrategies = inputs.strategies.some(s => arr(s.body?.strategies) !== null);
   return {
@@ -134,7 +131,6 @@ export function summarizeFlow(inputs: FlowInputs): FlowSummary {
     feedback: {
       killed: killed ? killed.length : null,
       exhaustedSources: exhausted ? exhausted.filter(s => s?.exhausted === true).length : null,
-      decayTracked: decay ? decay.length : null,
     },
   };
 }
@@ -204,11 +200,10 @@ export interface Gap {
 /**
  * Links of the chain that exist on paper but are not wired, each with what the backend reports now. These are code
  * facts of 2026-11-10 (the 501 routes, the absent drift monitor, the not-built certification layer D); the live
- * reading is shown next to each so the page never claims more than the backend.
+ * reading is shown next to each so the page never claims more than the backend. The drift monitor and the decay pairs
+ * are static facts since their routes were removed (2026-11-11, CHG-2026-11-066).
  */
 export function chainGaps(inputs: FlowInputs): Gap[] {
-  const drift = inputs.drift?.drift_monitor;
-  const decay = arr(inputs.decay?.decay_trackers);
   const qualified = arr(inputs.models?.ensemble?.direction_qualified);
   const registered = arr(inputs.models?.registered);
   const volKind = str(inputs.evaluations?.volatility?.kind);
@@ -216,8 +211,8 @@ export function chainGaps(inputs: FlowInputs): Gap[] {
   return [
     { id: 'walkForward', live: null },
     { id: 'claimGate', live: null },
-    { id: 'driftMonitor', live: drift && drift.available === false ? str(drift.reason) : null },
-    { id: 'decayPairs', live: decay ? String(decay.length) : null },
+    { id: 'driftMonitor', live: null },
+    { id: 'decayPairs', live: null },
     { id: 'certLayerD', live: null },
     { id: 'directionModels', live: qualified && registered ? `${qualified.length} / ${registered.length}` : null },
     { id: 'harSizing', live: volKind },
