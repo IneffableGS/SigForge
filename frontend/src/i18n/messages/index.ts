@@ -34,6 +34,12 @@ import market from './market';
 import flow from './flow';
 import desk from './desk';
 import channels from './channels';
+import factors from './factors';
+import discovery from './discovery';
+import proposals from './proposals';
+import validation from './validation';
+import experiments from './experiments';
+import backtests from './backtests';
 
 const namespaces = {
   common,
@@ -70,6 +76,12 @@ const namespaces = {
   flow,
   desk,
   channels,
+  factors,
+  discovery,
+  proposals,
+  validation,
+  experiments,
+  backtests,
 };
 
 type Namespaces = typeof namespaces;

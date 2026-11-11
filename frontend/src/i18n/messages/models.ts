@@ -2,25 +2,7 @@ import { defineMessages } from '../define';
 
 export default defineMessages(
   {
-    title: '预测模型与评估证据',
-    subtitle:
-      '运行中的预测层登记了哪些模型、各自在集成里的角色与证据冻结状态，以及工作区里每一份模型评估的原始结论。只读：这里不训练、不准入，也不修改任何模型。',
-    refresh: '重新读取',
-    refreshing: '读取中...',
-    toStrategy: '在册运行的策略（S1 / S2 / S4，见策略运行台）都是签字范围里的冻结规则，不读取这里的任何预测模型；没有方向合格模型时，预测层的输出只进交易台的分析管线，作为建议，不下单。',
-    rail: {
-      registered: '已注册 / 已配置',
-      registeredNote: '运行中的预测层实际登记的模型',
-      qualified: '方向合格模型',
-      ungated: '不门控',
-      qualifiedNote: '参与融合方向概率的模型',
-      frozen: '证据冻结中',
-      frozenNote: '{date} 前没有正向证据即移除',
-      direction: '方向模型胜过气候基准',
-      directionNote: '{report}，{n} 个组合',
-      vol: 'HAR-RV 优于朴素预测',
-      volNote: '{n} 个币，QLIKE',
-    },
+    toStrategy: '在册运行的策略（S1 / S2 / S4，见孵化运行）都是签字范围里的冻结规则，不读取这里的任何预测模型；没有方向合格模型时，预测层的输出只进交易台的分析管线，作为建议，不下单。',
     registry: {
       title: '已登记的预测模型（{registered}/{configured}）',
       meta: '读自运行中的预测层（与 sf doctor 相同的检查）：配置了哪些模型、实际注册了哪些、没注册的原因。',
@@ -140,25 +122,7 @@ export default defineMessages(
     },
   },
   {
-    title: 'Forecast Models & Evaluation Evidence',
-    subtitle:
-      'Which models the running forecast layer has registered, their role in the ensemble and evidence-freeze status, and the raw conclusion of every model evaluation in the workspace. Read-only: nothing is trained, admitted or changed here.',
-    refresh: 'Reload',
-    refreshing: 'Loading...',
-    toStrategy: 'The strategies in force (S1 / S2 / S4, see the strategy desk) are frozen rules of the signed scope and read none of the forecast models here; with no direction-qualified model, the forecast layer only feeds the trading desk\'s analysis pipeline, as advice that places no order.',
-    rail: {
-      registered: 'Registered / configured',
-      registeredNote: 'Models the running forecast layer actually registered',
-      qualified: 'Direction-qualified models',
-      ungated: 'Not gated',
-      qualifiedNote: 'Models that feed the fused direction probability',
-      frozen: 'Under evidence freeze',
-      frozenNote: 'Removed by {date} without positive evidence',
-      direction: 'Direction model beats climatology',
-      directionNote: '{report}, {n} cases',
-      vol: 'HAR-RV beats the naive forecast',
-      volNote: '{n} coins, QLIKE',
-    },
+    toStrategy: 'The strategies in force (S1 / S2 / S4, see the Incubation Desk) are frozen rules of the signed scope and read none of the forecast models here; with no direction-qualified model, the forecast layer only feeds the trading desk\'s analysis pipeline, as advice that places no order.',
     registry: {
       title: 'Registered Forecast Models ({registered}/{configured})',
       meta: 'Read from the running forecast layer (the same check as sf doctor): which models are configured, which are actually registered, and why the rest are not.',

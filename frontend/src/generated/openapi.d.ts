@@ -1313,7 +1313,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Bridge Models Experiments
+         * @description Model experiments (dataset, trials, decision) and the volatility model evaluation (read-only).
+         */
+        get: operations["bridge_models_experiments_api_models_experiments_get"];
         put?: never;
         /** Bridge Model Experiments Not Wired */
         post: operations["bridge_model_experiments_not_wired_api_models_experiments_post"];
@@ -1709,6 +1713,170 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/research/exploration-ledger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Research Exploration Ledger
+         * @description Trials by batch in the order they were recorded, with the cumulative count (read-only).
+         */
+        get: operations["bridge_research_exploration_ledger_api_research_exploration_ledger_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/factor-proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Factor Proposals
+         * @description Proposals (newest first), the fields and functions of the expression language, and what an entry costs.
+         */
+        get: operations["bridge_factor_proposals_api_research_factor_proposals_get"];
+        put?: never;
+        /**
+         * Bridge Factor Proposal Submit
+         * @description Check a proposal (``dry_run``) or check and save it. The checks never read a forward return.
+         */
+        post: operations["bridge_factor_proposal_submit_api_research_factor_proposals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/factor-proposals/{proposal_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Factor Proposal Approve
+         * @description Owner approval: the entry is appended to the factor library file; the weekly discovery screens it later.
+         */
+        post: operations["bridge_factor_proposal_approve_api_research_factor_proposals__proposal_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/factor-proposals/{proposal_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Factor Proposal Decline
+         * @description Owner decision not to add the entry (recorded; the proposal is never re-opened).
+         */
+        post: operations["bridge_factor_proposal_decline_api_research_factor_proposals__proposal_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/factor-proposals/{proposal_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Factor Proposal Withdraw
+         * @description The submitter takes a pending proposal back (recorded).
+         */
+        post: operations["bridge_factor_proposal_withdraw_api_research_factor_proposals__proposal_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/factors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Research Factors
+         * @description The factor library: every entry with its definition, latest screen and state (exploratory, read-only).
+         */
+        get: operations["bridge_research_factors_api_research_factors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/factors/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Research Factor
+         * @description One library entry: all its screens, the diagnostics of the latest one and where it leads.
+         */
+        get: operations["bridge_research_factor_api_research_factors__entry_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/factors/{entry_id}/retire": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Factor Retire
+         * @description Owner decision to stop screening a library entry; the entry and its records stay.
+         */
+        post: operations["bridge_factor_retire_api_research_factors__entry_id__retire_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/research/literature": {
         parameters: {
             query?: never;
@@ -1806,6 +1974,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/research/strategies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Research Strategies
+         * @description The incubation strategies: spec, evidence, recorded decision and scope membership (read-only).
+         */
+        get: operations["bridge_research_strategies_api_research_strategies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/strategies/{strategy_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Research Strategy
+         * @description One strategy with its spec fields, weekly series and trial or variant results.
+         */
+        get: operations["bridge_research_strategy_api_research_strategies__strategy_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/research/walk-forward": {
         parameters: {
             query?: never;
@@ -1817,6 +2025,26 @@ export interface paths {
         put?: never;
         /** Bridge Research Walk Forward Not Wired */
         post: operations["bridge_research_walk_forward_not_wired_api_research_walk_forward_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/workflow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Research Workflow
+         * @description The research main line: stage counts, the two exits, the hypotheses in play (read-only).
+         */
+        get: operations["bridge_research_workflow_api_research_workflow_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3083,6 +3311,104 @@ export interface components {
              * @default
              */
             operator: string;
+            /** Reason */
+            reason: string;
+        };
+        /** ProposalBody */
+        ProposalBody: {
+            /**
+             * Direction
+             * @description long or short
+             */
+            direction: string;
+            /**
+             * Dry Run
+             * @description check only: nothing is saved
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * Entry Id
+             * @description the library entry id, e.g. OICHG-28D-1W
+             */
+            entry_id: string;
+            /** Expression */
+            expression: string;
+            /**
+             * Expression Set
+             * @default v1
+             */
+            expression_set: string;
+            /**
+             * Factor Id
+             * @description the factor id, x_ followed by lowercase letters, digits or _
+             */
+            factor_id: string;
+            /** Rationale */
+            rationale: string;
+            reference: components["schemas"]["ProposalReference"];
+            /**
+             * Submitted By
+             * @default
+             */
+            submitted_by: string;
+        };
+        /** ProposalDecisionBody */
+        ProposalDecisionBody: {
+            /**
+             * Approved By
+             * @description the owner's name, recorded with the decision
+             */
+            approved_by: string;
+            /**
+             * Confirm
+             * @description the entry id typed again by the owner
+             */
+            confirm: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** ProposalReference */
+        ProposalReference: {
+            /**
+             * Literature
+             * @description a literature registry id
+             */
+            literature?: string | null;
+            /**
+             * Record
+             * @description or a file in the repository
+             */
+            record?: string | null;
+        };
+        /** ProposalWithdrawBody */
+        ProposalWithdrawBody: {
+            /**
+             * By
+             * @description who withdraws the proposal
+             */
+            by: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /** RetireBody */
+        RetireBody: {
+            /**
+             * Confirm
+             * @description the entry id typed again by the owner
+             */
+            confirm: string;
+            /**
+             * Decided By
+             * @description the owner's name, recorded with the decision
+             */
+            decided_by: string;
             /** Reason */
             reason: string;
         };
@@ -5219,6 +5545,28 @@ export interface operations {
             };
         };
     };
+    bridge_models_experiments_api_models_experiments_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     bridge_model_experiments_not_wired_api_models_experiments_post: {
         parameters: {
             query?: never;
@@ -5830,6 +6178,288 @@ export interface operations {
             };
         };
     };
+    bridge_research_exploration_ledger_api_research_exploration_ledger_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_factor_proposals_api_research_factor_proposals_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_factor_proposal_submit_api_research_factor_proposals_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_factor_proposal_approve_api_research_factor_proposals__proposal_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_factor_proposal_decline_api_research_factor_proposals__proposal_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalDecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_factor_proposal_withdraw_api_research_factor_proposals__proposal_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProposalWithdrawBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_research_factors_api_research_factors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_research_factor_api_research_factors__entry_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_factor_retire_api_research_factors__entry_id__retire_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                entry_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetireBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bridge_research_literature_api_research_literature_get: {
         parameters: {
             query?: never;
@@ -5951,7 +6581,84 @@ export interface operations {
             };
         };
     };
+    bridge_research_strategies_api_research_strategies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_research_strategy_api_research_strategies__strategy_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                strategy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bridge_research_walk_forward_not_wired_api_research_walk_forward_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_research_workflow_api_research_workflow_get: {
         parameters: {
             query?: never;
             header?: never;

@@ -102,6 +102,7 @@ describe('discovery candidates', () => {
 describe('routes', () => {
   it('has the alerts and screening sub-workbenches', () => {
     expect(parseRoute('#/governance/alerts')).toEqual({ tab: 'governance', sub: 'alerts' });
-    expect(parseRoute('#/research/screening')).toEqual({ tab: 'research', sub: 'screening' });
+    expect(parseRoute('#/research/screening')).toEqual({ tab: 'research', sub: 'discovery' }); // moved 2026-11-11
+    expect(parseRoute('#/research/discovery')).toEqual({ tab: 'research', sub: 'discovery' });
   });
 });

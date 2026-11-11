@@ -6,6 +6,9 @@ Rules fixed before the first run:
 - **Library.** Only entries of ``config/research/discovery/factor_library.json`` are screened. Each names a
   panel factor (``research_panels.FACTOR_IDS``), its data family, a direction, a rationale and a source (a
   literature registry id or an existing research record). New ideas enter by adding an entry, never ad hoc.
+  Since HG-FACTOR-PROPOSAL-1111 (CHG-2026-11-069) an entry may instead give a restricted ``expression``
+  (``layer2_factor.expression``; factor id ``x_...``), which the panel build computes; the owner approves
+  each such entry. An entry listed under the library's ``retired`` stays on record and is not screened again.
 - **Trials.** Every screen goes through ``factor_screen_run`` (spec written and hashed first, one exploration
   ledger record per screen; the deflated Sharpe uses the cumulative trial count). An entry is screened at most
   once per data quarter (``quarter_of``), so a weekly run screens the entries added since the last run and,
@@ -31,6 +34,8 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from sigforge.layer2_factor.expression import ExpressionError, derive_family, parse
+from sigforge.layer2_factor.expression_panels import FACTOR_ID as EXPRESSION_FACTOR_ID
 from sigforge.layer2_factor.index_panels import FACTOR_IDS as PRICE_FACTOR_IDS
 from sigforge.layer2_factor.research_panels import DERIVATIVE_FACTOR_IDS, WINDOW_DAYS
 from sigforge.layer7_evolution.alpha.measure import LONG_SHORT_QUANTILE, long_short_leg_weights
@@ -41,7 +46,9 @@ LIBRARY_PATH = Path("config/research/discovery/factor_library.json")
 ENTRY_ID = re.compile(r"^[A-Z0-9]+(-[A-Z0-9]+)*$")  # becomes part of unit ids and file names
 LITERATURE_PATH = Path("docs/research/literature/registry.jsonl")
 PANELS = ("1d", "1w")
-FACTOR_FAMILY = {**{f: "price" for f in PRICE_FACTOR_IDS}, "funding_7d": "funding",
+EXPRESSION_PANEL = "1w"  # the library screens weekly holding only (see the library file's note)
+EXPRESSION_KEYS = ("expression", "expression_set", "expression_sha256")  # what a spec records of an expression
+FACTOR_FAMILY ={**{f: "price" for f in PRICE_FACTOR_IDS}, "funding_7d": "funding",
                  **{f: "derivative_metrics" for f in DERIVATIVE_FACTOR_IDS if f != "funding_7d"}}
 PRICE_START = date(2021, 1, 4)  # first Monday of 2021; the research universe history starts 2020-09
 DERIVATIVE_START = date(2025, 10, 27)  # DISCOVERY-B2-VISION / DISCOVERY-B2-VISION-FUNDING (all symbols)
@@ -76,14 +83,17 @@ def load_factor_library(path: Path | str = LIBRARY_PATH, *, root: Path | str = _
     library = json.loads(raw)
     literature = _literature_ids(root / LITERATURE_PATH)
     seen: set[str] = set()
+    expressions: dict[str, str] = {}  # expression factor id <-> expression hash, one to one
     for e in library.get("entries") or []:
         where = e.get("id")
         if not where or where in seen or not ENTRY_ID.match(str(where)):
             raise ValueError(f"missing, duplicate or malformed entry id {where!r} (pattern {ENTRY_ID.pattern})")
         seen.add(where)
-        if e.get("factor") not in FACTOR_FAMILY:
+        if e.get("expression") is not None:
+            _check_expression_entry(e, expressions)
+        elif e.get("factor") not in FACTOR_FAMILY:
             raise ValueError(f"{where}: unknown factor {e.get('factor')!r}")
-        if e.get("family") != FACTOR_FAMILY[e["factor"]]:
+        elif e.get("family") != FACTOR_FAMILY[e["factor"]]:
             raise ValueError(f"{where}: {e['factor']} is {FACTOR_FAMILY[e['factor']]} data, not {e.get('family')!r}")
         if e.get("panel") not in PANELS or e.get("direction") not in ("long", "short"):
             raise ValueError(f"{where}: panel must be one of {PANELS} and direction long or short")
@@ -95,8 +105,49 @@ def load_factor_library(path: Path | str = LIBRARY_PATH, *, root: Path | str = _
             raise ValueError(f"{where}: reference must be a literature registry id or an existing record: {ref}")
     if not seen:
         raise ValueError("the library has no entries")
+    retired: set[str] = set()
+    for r in library.get("retired") or []:
+        rid = r.get("id") if isinstance(r, Mapping) else None
+        if rid not in seen or rid in retired:
+            raise ValueError(f"retired: {rid!r} is not a library entry or is listed twice")
+        if not all(str(r.get(k) or "").strip() for k in ("at", "by", "reason")):
+            raise ValueError(f"retired {rid}: at, by and reason are required")
+        retired.add(rid)
     library["library_sha256"] = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
     return library
+
+
+def _check_expression_entry(e: Mapping[str, Any], expressions: dict[str, str]) -> None:
+    """An entry defined by an expression: what it records must be what the expression parses to."""
+    where, factor = e["id"], e.get("factor")
+    if not isinstance(factor, str) or not EXPRESSION_FACTOR_ID.match(factor) or factor in FACTOR_FAMILY:
+        raise ValueError(f"{where}: an expression factor id matches {EXPRESSION_FACTOR_ID.pattern}: {factor!r}")
+    try:
+        parsed = parse(e["expression"], set_version=e.get("expression_set"))
+    except ExpressionError as exc:
+        raise ValueError(f"{where}: {exc}") from exc
+    recorded = {"expression": parsed.canonical, "expression_sha256": parsed.sha256,
+                "families": list(parsed.families), "family": derive_family(parsed.families),
+                "lookback_days": parsed.lookback_days}
+    for key, value in recorded.items():
+        if e.get(key) != value:
+            raise ValueError(f"{where}: {key} is {e.get(key)!r}, the expression gives {value!r}")
+    if e.get("panel") != EXPRESSION_PANEL:
+        raise ValueError(f"{where}: an expression entry is screened on the {EXPRESSION_PANEL} panel")
+    if expressions.setdefault(factor, parsed.sha256) != parsed.sha256:
+        raise ValueError(f"{where}: factor id {factor} already names another expression")
+    if any(f != factor for f, sha in expressions.items() if sha == parsed.sha256):
+        raise ValueError(f"{where}: the expression is already in the library under another factor id")
+
+
+def retired_ids(library: Mapping[str, Any]) -> set[str]:
+    """Entry ids the owner has retired: kept with their records, never screened again."""
+    return {r["id"] for r in library.get("retired") or []}
+
+
+def entry_families(entry: Mapping[str, Any]) -> tuple[str, ...]:
+    """Every data family an entry reads (an expression may read several; ``family`` is the governing one)."""
+    return tuple(entry.get("families") or (entry["family"],))
 
 
 def quarter_of(day: date) -> str:
@@ -117,8 +168,10 @@ def screened_entries(ledger_path: Path | str, quarter: str) -> set[str]:
     return out
 
 
-def due_entries(entries: Iterable[Mapping[str, Any]], screened: set[str]) -> list[Mapping[str, Any]]:
-    return [e for e in entries if e["id"] not in screened]
+def due_entries(entries: Iterable[Mapping[str, Any]], screened: set[str], *,
+                retired: Iterable[str] = ()) -> list[Mapping[str, Any]]:
+    skip = screened | set(retired)
+    return [e for e in entries if e["id"] not in skip]
 
 
 def _ts(d: date) -> str:
@@ -144,7 +197,8 @@ def batch_spec(entries: Sequence[Mapping[str, Any]], *, now: datetime, library_s
         "candidates": [{"factor": e["factor"], "source": "research_panel", "universe": "u100", "panel": e["panel"],
                         "direction": e["direction"], "rebalance_every": 1, "library_entry": e["id"],
                         "family": e["family"], "quarter": quarter_of(day),
-                        "period": [_ts(window_start(e["family"])), end], "rationale": e["rationale"]}
+                        "period": [_ts(window_start(e["family"])), end], "rationale": e["rationale"],
+                        **{k: e[k] for k in EXPRESSION_KEYS if e.get("expression") is not None}}
                        for e in entries],
     }
 

@@ -2,15 +2,20 @@ import React, { useEffect, useMemo, useState } from 'react';
 
 import { apiFetch } from '../utils/api';
 import {
+  entriesCitingPaper,
   filterPapers,
   formatCitation,
   parseRef,
+  refHref,
   resultTone,
   type LiteratureFilter,
   type LiteraturePaper,
   type LiteratureSummary,
 } from '../utils/literature';
 import { useI18n, type MessageKey } from '../i18n';
+import { useFactorCatalog } from '../hooks/useResearchObjects';
+import { factorHref } from '../utils/researchObjects';
+import { Go } from './ui/Go';
 import { Panel } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag, type TagTone } from './ui/Tag';
@@ -36,6 +41,7 @@ export const LiteratureLibraryView: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<LiteratureFilter>({ topic: 'all', applicability: 'all', linked: 'all', query: '' });
   const [selected, setSelected] = useState<LiteraturePaper | null>(null);
+  const catalog = useFactorCatalog();
 
   useEffect(() => {
     let alive = true;
@@ -148,6 +154,21 @@ export const LiteratureLibraryView: React.FC = () => {
               <div><span className="text-ink-4">{t('literature.topic')}</span>{selected.topic_summary ?? '--'}</div>
               <div><span className="text-ink-4">{t('literature.applicabilityLabel')}</span>{selected.crypto_applicability.reason || '--'}</div>
               <div>
+                <div className="text-ink-4">{t('literature.factors')}</div>
+                {catalog.data === null ? '--' : (() => {
+                  const cited = entriesCitingPaper(catalog.data.entries, selected.paper_id);
+                  return cited.length === 0 ? '--' : (
+                    <ul className="mt-1 space-y-0.5 font-code text-[12px]">
+                      {cited.map((e) => (
+                        <li key={e.id} className="break-all">
+                          <Go to={factorHref(e.id)} arrow={false} wrap>{e.id}</Go>
+                        </li>
+                      ))}
+                    </ul>
+                  );
+                })()}
+              </div>
+              <div>
                 <span className="text-ink-4">{t('literature.reportedEffect')}</span>
                 {selected.reported_effect ?? '--'}
                 {!selected.claims_verified && <span className="ml-1 text-warn">{t('literature.unverified')}</span>}
@@ -158,7 +179,13 @@ export const LiteratureLibraryView: React.FC = () => {
                   <ul className="mt-1 space-y-0.5 font-code text-[12px]">
                     {selected.sigforge_refs.map((r) => {
                       const ref = parseRef(r);
-                      return <li key={r} className="break-all"><span className="text-ink-4">{ref.kind}</span> {ref.target}</li>;
+                      const href = refHref(r);
+                      return (
+                        <li key={r} className="break-all">
+                          <span className="text-ink-4">{ref.kind}</span>{' '}
+                          {href ? <Go to={href} arrow={false} wrap>{ref.target}</Go> : ref.target}
+                        </li>
+                      );
                     })}
                   </ul>
                 )}

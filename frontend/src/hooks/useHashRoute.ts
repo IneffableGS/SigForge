@@ -15,7 +15,7 @@ export function useHashRoute(): [AppRoute, (r: AppRoute) => void] {
     const onChange = () => {
       const next = parseRoute(window.location.hash);
       canonicalize(next);
-      setRouteState(prev => (prev.tab === next.tab && prev.sub === next.sub ? prev : next));
+      setRouteState(prev => (prev.tab === next.tab && prev.sub === next.sub && prev.item === next.item ? prev : next));
     };
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
@@ -24,7 +24,7 @@ export function useHashRoute(): [AppRoute, (r: AppRoute) => void] {
   const setRoute = useCallback((input: AppRoute) => {
     const r = normalizeRoute(input);
     const hash = formatRoute(r);
-    setRouteState(prev => (prev.tab === r.tab && prev.sub === r.sub ? prev : r));
+    setRouteState(prev => (prev.tab === r.tab && prev.sub === r.sub && prev.item === r.item ? prev : r));
     if (window.location.hash !== hash) {
       window.location.hash = hash;
     }

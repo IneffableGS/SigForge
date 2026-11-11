@@ -28,6 +28,7 @@ from pathlib import Path
 
 from sigforge.layer2_factor.pit_price_panel import build_pit_price_factors
 from sigforge.layer2_factor.vision_derivative_factors import build_vision_factors
+from sigforge.layer7_evolution.research import factor_diagnostics
 from sigforge.layer7_evolution.research.exploration_accounting import exploration_summary
 from sigforge.layer7_evolution.research.factor_screen import (
     load_panel_factor,
@@ -142,6 +143,10 @@ def main(argv: list[str] | None = None) -> int:
     out = data / "research" / f"factor_screen_{spec['batch_id'].lower()}.json"
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"wrote {out}; ledger: {exploration_summary(ledger)}")
+    try:  # the same results taken apart for the factor library page; never a reason to fail the batch
+        print(f"diagnostics: {factor_diagnostics.write_batch(report, data, cost_bps=cost)}")
+    except Exception as exc:  # noqa: BLE001 - the screens are already recorded
+        print(f"diagnostics skipped: {type(exc).__name__}: {exc}")
     return 0
 
 

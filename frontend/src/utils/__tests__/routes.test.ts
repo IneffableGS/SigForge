@@ -18,6 +18,11 @@ describe('normalizeRoute', () => {
 
   it('keeps valid routes unchanged', () => {
     expect(normalizeRoute({ tab: 'governance', sub: 'audit' })).toEqual({ tab: 'governance', sub: 'audit' });
+    expect(normalizeRoute({ tab: 'research', sub: 'factors', item: 'MOM-28D-1W' })).toEqual({
+      tab: 'research',
+      sub: 'factors',
+      item: 'MOM-28D-1W',
+    });
   });
 });
 
@@ -29,22 +34,23 @@ describe('parseRoute', () => {
   });
 
   it('parses valid tab/sub', () => {
-    expect(parseRoute('#/research/lifecycle')).toEqual({ tab: 'research', sub: 'lifecycle' });
+    expect(parseRoute('#/research/validation')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/research/literature')).toEqual({ tab: 'research', sub: 'literature' });
   });
 
   it('falls back to default sub for invalid sub', () => {
-    expect(parseRoute('#/research/bogus')).toEqual({ tab: 'research', sub: 'pipeline' });
-    expect(parseRoute('#/models/bogus')).toEqual({ tab: 'models', sub: 'strategies' });
+    expect(parseRoute('#/research/bogus')).toEqual({ tab: 'research', sub: 'overview' });
+    expect(parseRoute('#/models/bogus')).toEqual({ tab: 'models', sub: 'experiments' });
   });
 
   it('gives null sub for tabs without subs', () => {
     expect(parseRoute('#/settings/x')).toEqual({ tab: 'settings', sub: null });
   });
 
-  it('opens the research pipeline and the strategy desk by default', () => {
-    expect(parseRoute('#/research')).toEqual({ tab: 'research', sub: 'pipeline' });
-    expect(parseRoute('#/models')).toEqual({ tab: 'models', sub: 'strategies' });
+  it('opens the research main line and the model experiments by default', () => {
+    expect(parseRoute('#/research')).toEqual({ tab: 'research', sub: 'overview' });
+    expect(parseRoute('#/models')).toEqual({ tab: 'models', sub: 'experiments' });
+    expect(parseRoute('#/models/strategies')).toEqual({ tab: 'models', sub: 'strategies' });
     expect(parseRoute('#/models/channels')).toEqual({ tab: 'models', sub: 'channels' });
   });
 
@@ -54,16 +60,52 @@ describe('parseRoute', () => {
     expect(parseRoute('#/execution')).toEqual({ tab: 'trading', sub: 'execution' });
     expect(parseRoute('#/simulation')).toEqual({ tab: 'governance', sub: 'simulation' });
     expect(parseRoute('#/audit')).toEqual({ tab: 'governance', sub: 'audit' });
-    expect(parseRoute('#/scorecard')).toEqual({ tab: 'research', sub: 'scorecard' });
-    expect(parseRoute('#/radar')).toEqual({ tab: 'research', sub: 'pipeline' });
+    expect(parseRoute('#/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
+    expect(parseRoute('#/radar')).toEqual({ tab: 'research', sub: 'overview' });
   });
 
   it('lands old links of moved or removed pages on their new place (2026-11-10)', () => {
     expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'models', sub: 'runs' });
     expect(parseRoute('#/research/attribution')).toEqual({ tab: 'models', sub: 'attribution' });
-    expect(parseRoute('#/governance/scorecard')).toEqual({ tab: 'research', sub: 'scorecard' });
+    expect(parseRoute('#/governance/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/trading/scanner')).toEqual({ tab: 'trading', sub: 'cockpit' });
-    expect(parseRoute('#/research/radar')).toEqual({ tab: 'research', sub: 'pipeline' });
+    expect(parseRoute('#/research/radar')).toEqual({ tab: 'research', sub: 'overview' });
+  });
+
+  it('lands the pages regrouped along the research main line on their new place (2026-11-11)', () => {
+    expect(parseRoute('#/research/pipeline')).toEqual({ tab: 'research', sub: 'overview' });
+    expect(parseRoute('#/research/screening')).toEqual({ tab: 'research', sub: 'discovery' });
+    expect(parseRoute('#/research/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
+    expect(parseRoute('#/research/lifecycle')).toEqual({ tab: 'research', sub: 'validation' });
+    expect(parseRoute('#/models/evaluation')).toEqual({ tab: 'models', sub: 'experiments' });
+  });
+
+  it('keeps the object a sub-page shows as the third segment, only where a sub-page has one', () => {
+    expect(parseRoute('#/research/factors/LOWVOL-28D-1W')).toEqual({
+      tab: 'research',
+      sub: 'factors',
+      item: 'LOWVOL-28D-1W',
+    });
+    expect(parseRoute('#/models/backtests/S5-ML-GBM-1W')).toEqual({
+      tab: 'models',
+      sub: 'backtests',
+      item: 'S5-ML-GBM-1W',
+    });
+    expect(parseRoute('#/research/factors')).toEqual({ tab: 'research', sub: 'factors' });
+    expect(parseRoute('#/research/discovery/LOWVOL-28D-1W')).toEqual({ tab: 'research', sub: 'discovery' });
+    expect(parseRoute('#/research/bogus/LOWVOL-28D-1W')).toEqual({ tab: 'research', sub: 'overview' });
+  });
+
+  it('drops a third segment that is not an id', () => {
+    for (const h of ['#/research/factors/..%2F..%2Fx', '#/research/factors/%E0%A4%A', '#/research/factors/a b']) {
+      expect(parseRoute(h)).toEqual({ tab: 'research', sub: 'factors' });
+    }
+  });
+
+  it('round-trips an item with a plus sign', () => {
+    const r = { tab: 'models' as Workbench, sub: 'backtests', item: 'S1DX-GBM+BR2' };
+    expect(formatRoute(r)).toBe('#/models/backtests/S1DX-GBM%2BBR2');
+    expect(parseRoute(formatRoute(r))).toEqual(r);
   });
 
   it('round-trips every tab and sub', () => {

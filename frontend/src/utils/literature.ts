@@ -87,3 +87,19 @@ export function parseRef(ref: string): { kind: 'unit' | 'batch' | 'method' | 'do
   }
   return { kind: 'other', target: ref };
 }
+
+/** The factor-library entries whose declared `reference.literature` is this paper (exact id, nothing guessed). */
+export function entriesCitingPaper<T extends { id: string; reference?: { literature?: string } | null }>(
+  entries: readonly T[] | null | undefined,
+  paperId: string,
+): T[] {
+  return (entries ?? []).filter((e) => e.reference?.literature === paperId);
+}
+
+/** In-app address a SigForge reference points to: a unit goes to validation, a batch to discovery; others have none. */
+export function refHref(ref: string): string | null {
+  const { kind } = parseRef(ref);
+  if (kind === 'unit') return '#/research/validation';
+  if (kind === 'batch') return '#/research/discovery';
+  return null;
+}

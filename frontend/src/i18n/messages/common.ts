@@ -52,6 +52,20 @@ export default defineMessages(
     units: {
       rows: '行',
     },
+    // The research main line (shared by the research and the models workbenches).
+    stage: {
+      input: '输入：',
+      output: '输出：',
+    },
+    research: {
+      exploratory: '探索，不是证据',
+      notImplemented: '未实现',
+      reload: '重新读取',
+      reading: '读取中…',
+      readFailed: '读取失败：{error}',
+      specMismatch: '规格在运行后被改过',
+      frozen: '已冻结',
+    },
   },
   {
     documentTitle: 'SigForge - Crypto Alpha Operating System',
@@ -102,6 +116,19 @@ export default defineMessages(
     },
     units: {
       rows: 'rows',
+    },
+    stage: {
+      input: 'Input: ',
+      output: 'Output: ',
+    },
+    research: {
+      exploratory: 'Exploratory, not evidence',
+      notImplemented: 'Not implemented',
+      reload: 'Reload',
+      reading: 'Reading…',
+      readFailed: 'Read failed: {error}',
+      specMismatch: 'Spec edited after the run',
+      frozen: 'Frozen',
     },
   },
 );

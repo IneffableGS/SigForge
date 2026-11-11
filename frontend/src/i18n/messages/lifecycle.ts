@@ -3,7 +3,7 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: '假设生命周期',
-    subtitle: '假设从草稿、预注册到证伪的记录：待批准的假设草稿与证伪记忆。界面只读，批准与观测录入都不在这里；在跑的策略见模型与策略引擎的策略运行台。',
+    subtitle: '假设从草稿、预注册到证伪的记录：待批准的假设草稿与证伪记忆。界面只读，批准与观测录入都不在这里；在跑的策略见“模型与策略”里的孵化运行。',
     refresh: '刷新状态',
     fb: {
       dismiss: '关闭提示',
@@ -59,7 +59,7 @@ export default defineMessages(
   },
   {
     title: 'Hypothesis Lifecycle',
-    subtitle: 'The record of hypotheses from draft and pre-registration to falsification: drafts awaiting approval and the falsification memory. Read-only: approvals and observations are not entered here; the running strategies are on the strategy desk of Models & Strategies.',
+    subtitle: 'The record of hypotheses from draft and pre-registration to falsification: drafts awaiting approval and the falsification memory. Read-only: approvals and observations are not entered here; the running strategies are under Incubation runs in Models & Strategies.',
     refresh: 'Refresh State',
     fb: {
       dismiss: 'Dismiss',

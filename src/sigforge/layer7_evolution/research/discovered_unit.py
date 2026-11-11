@@ -8,7 +8,9 @@ unit ``H-U100-<library entry id>``:
   candidate's screens and the factor library version); written once, never overwritten;
 - ``<unit>-lock.json`` - the spec's sha256 and the sha256 of every code file in ``LOCKED_FILES`` (the files that
   compute the panel and the verdict). A mismatch marks the unit INVALID (``run_single_evaluations``). Edit a
-  locked file only together with an amendment record: add new factors in a new module instead.
+  locked file only together with an amendment record: add new factors in a new module instead. A unit of
+  an entry defined by an expression (HG-FACTOR-PROPOSAL-1111) records the expression in its spec and also
+  locks the expression core, the expression panel code and the operator set it names (``locked_files``).
 
 Construction (the screened one made a forward test, as H-LOWVOL-1W): the entry's factor on the research
 universe daily panel (``factor_panel_u100_1d.db``: point-in-time membership, factor from data before ``ts``,
@@ -33,6 +35,7 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS
+from sigforge.layer2_factor.expression import set_relpath
 from sigforge.layer7_evolution.alpha.measure import leg_turnover, long_short_leg_weights
 from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade
 from sigforge.layer7_evolution.research.research_gate import evaluate_sequential_research_gate
@@ -78,6 +81,14 @@ LOCKED_FILES = (
     "scripts/research/discovered_units_evaluate.py",
 )
 
+# A unit of an entry defined by an expression (HG-FACTOR-PROPOSAL-1111) also locks what computes that factor:
+# the expression core, the panel code and the operator set version the entry names.
+EXPRESSION_KEYS = ("expression", "expression_set", "expression_sha256")
+EXPRESSION_LOCKED_FILES = (
+    "src/sigforge/layer2_factor/expression.py",
+    "src/sigforge/layer2_factor/expression_panels.py",
+)
+
 Panel = dict[str, dict[str, float]]
 
 
@@ -108,11 +119,12 @@ def preregistration_spec(candidate: Mapping[str, Any], entry: Mapping[str, Any],
             raise PreregistrationError(f"candidate and library entry differ in {key}")
     if candidate.get("candidate_id") != entry.get("id"):
         raise PreregistrationError("candidate and library entry differ in id")
+    expression = {k: entry[k] for k in EXPRESSION_KEYS} if entry.get("expression") is not None else {}
     return {
         "unit_id": f"{UNIT_PREFIX}{entry['id']}", "kind": "discovered_forward_unit",
         "decision": "HG-UNIVERSE-DISCOVERY-1105 (CHG-2026-11-023), decision 3: preregistration approved by the owner",
         "approved_by": str(approved_by).strip(), "approval_note": str(note or "").strip(), "approved_at": now.isoformat(),
-        "factor": entry["factor"], "family": entry["family"], "direction": entry["direction"],
+        "factor": entry["factor"], "family": entry["family"], "direction": entry["direction"], **expression,
         "rationale": entry["rationale"], "reference": dict(entry["reference"]),
         "panel": PANEL_RELPATH.as_posix(), "quantile": QUANTILE, "weighting": "equal",
         "rebalance_every": REBALANCE_EVERY, "min_symbols": MIN_SYMBOLS,
@@ -123,6 +135,13 @@ def preregistration_spec(candidate: Mapping[str, Any], entry: Mapping[str, Any],
                    "first_batch": candidate.get("first_batch"), "screens": list(candidate.get("screens") or []),
                    "latest": candidate.get("latest")},
     }
+
+
+def locked_files(spec: Mapping[str, Any]) -> tuple[str, ...]:
+    """The code files a unit's lock hashes: ``LOCKED_FILES``, plus the expression code for an expression entry."""
+    if spec.get("expression") is None:
+        return LOCKED_FILES
+    return (*LOCKED_FILES, *EXPRESSION_LOCKED_FILES, set_relpath(spec["expression_set"]))
 
 
 def _paths(data_dir: Path | str, unit_id: str) -> tuple[Path, Path]:
@@ -142,7 +161,7 @@ def write_preregistration(spec: Mapping[str, Any], data_dir: Path | str, *,
             "looks_periods": list(spec["looks"]), "one_sided_alpha": spec["one_sided_alpha"], "gate": spec["gate"],
             "authorization": [f"{spec['approved_by']} {spec['approved_at']} (research screening page)"],
             "hash_rule": "sha256 of the file bytes with CRLF normalized to LF",
-            "files": {rel: sha256_file(Path(root) / rel) for rel in LOCKED_FILES}}
+            "files": {rel: sha256_file(Path(root) / rel) for rel in locked_files(spec)}}
     with lock_path.open("x", encoding="utf-8") as fh:
         fh.write(json.dumps(lock, indent=2, ensure_ascii=False))
     return spec_path, lock_path

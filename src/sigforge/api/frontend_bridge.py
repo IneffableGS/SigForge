@@ -972,6 +972,7 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_copilot import router as copilot_router
     from sigforge.api.bridge_experimental import router as experimental_router
     from sigforge.api.bridge_experimental_actions import router as experimental_actions_router
+    from sigforge.api.bridge_factor_proposals import router as factor_proposals_router
     from sigforge.api.bridge_governance import router as governance_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
     from sigforge.api.bridge_market import router as market_router
@@ -979,6 +980,7 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_notifications import router as notifications_router
     from sigforge.api.bridge_pipeline import router as pipeline_router
     from sigforge.api.bridge_research import router as research_router
+    from sigforge.api.bridge_research_catalog import router as research_catalog_router
     from sigforge.api.bridge_simulation import router as simulation_router
 
     app.include_router(router)
@@ -992,6 +994,8 @@ def mount_frontend(app: Any) -> None:
     app.include_router(models_router)
     app.include_router(market_router)
     app.include_router(research_router)
+    app.include_router(research_catalog_router)
+    app.include_router(factor_proposals_router)
     app.include_router(attribution_router)
     app.include_router(notifications_router)
     # Includes the copilot router's startup recovery (merged lifespan).

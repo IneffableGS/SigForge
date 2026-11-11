@@ -221,3 +221,147 @@ def test_a_crashing_screen_run_is_reported_as_failed_not_left_at_last_weeks_stat
     assert script.main(["--data-dir", str(tmp_path)]) == 1
     status = json.loads((tmp_path / "research" / "discovery" / "weekly_status.json").read_text(encoding="utf-8"))
     assert status["outcome"] == "FAILED" and "database is locked" in status["reason"]
+
+
+# --- entries defined by an expression, and retired entries (HG-FACTOR-PROPOSAL-1111, CHG-2026-11-069) -----------
+
+def _expression_entry(text="close / delay(close, 5) - 1", **over):
+    from sigforge.layer2_factor.expression import derive_family, parse
+
+    parsed = parse(text)
+    base = {"id": "X-REV-5D-1W", "factor": "x_rev_5d", "family": derive_family(parsed.families), "panel": "1w",
+            "direction": "short", "expression": parsed.canonical, "expression_set": "v1",
+            "expression_sha256": parsed.sha256, "families": list(parsed.families),
+            "lookback_days": parsed.lookback_days, "rationale": "five-day reversal, held a week",
+            "reference": {"literature": "liu-tsyvinski-wu-2022"}}
+    base.update(over)
+    return base
+
+
+def test_a_library_entry_may_give_an_expression_instead_of_a_panel_factor(tmp_path):
+    entries = [_entry(), _expression_entry(),
+               _expression_entry("ts_sum(funding, 7) * log(oi_value)", id="X-FUND-OI-1W", factor="x_fund_oi")]
+    library = wd.load_factor_library(_library(tmp_path, entries))
+    assert [e["family"] for e in library["entries"]] == ["price", "price", "derivative_metrics"]
+    assert wd.entry_families(library["entries"][0]) == ("price",)
+    assert wd.entry_families(library["entries"][2]) == ("funding", "derivative_metrics")
+
+
+@pytest.mark.parametrize("bad", [
+    {"factor": "rev_5d"}, {"factor": "ret_28d"}, {"factor": "x_Rev"}, {"factor": "x_"}, {"factor": None},
+    {"expression": "close/delay(close,5)-1"},  # not the canonical text
+    {"expression": "close / delay(close, 6) - 1"}, {"expression": "close.real"}, {"expression": "open"},
+    {"expression": ""}, {"expression": 5},
+    {"expression_set": "v999"}, {"expression_set": None}, {"expression_sha256": "0" * 64},
+    {"family": "funding"}, {"families": ["price", "funding"]}, {"families": None}, {"lookback_days": 5},
+    {"panel": "1d"}, {"direction": "both"}, {"rationale": ""}, {"reference": {}},
+])
+def test_an_expression_entry_must_record_what_its_expression_parses_to(tmp_path, bad):
+    with pytest.raises(ValueError):
+        wd.load_factor_library(_library(tmp_path, [_entry(), _expression_entry(**bad)]))
+
+
+def test_a_factor_id_names_one_expression_and_an_expression_has_one_factor_id(tmp_path):
+    both_directions = [_expression_entry(), _expression_entry(id="X-REV-5D-LONG-1W", direction="long")]
+    assert len(wd.load_factor_library(_library(tmp_path, both_directions))["entries"]) == 2
+    other = _expression_entry("close / delay(close, 9) - 1", id="X-REV-9D-1W")  # same factor id, another expression
+    with pytest.raises(ValueError, match="another expression"):
+        wd.load_factor_library(_library(tmp_path, [_expression_entry(), other]))
+    renamed = _expression_entry(id="X-REV-5D-B-1W", factor="x_rev_5d_b")  # same expression, another factor id
+    with pytest.raises(ValueError, match="another factor id"):
+        wd.load_factor_library(_library(tmp_path, [_expression_entry(), renamed]))
+
+
+def test_a_batch_spec_records_the_expression_and_is_unchanged_for_the_other_entries(tmp_path):
+    now = datetime(2026, 11, 15, 2, tzinfo=timezone.utc)
+    fund = _expression_entry("ts_sum(funding, 7) * log(oi_value)", id="X-FUND-OI-1W", factor="x_fund_oi")
+    spec = wd.batch_spec([_entry(), _expression_entry(), fund], now=now, library_sha256="a" * 64)
+    plain, price, mixed = spec["candidates"]
+    assert set(plain) == {"factor", "source", "universe", "panel", "direction", "rebalance_every", "library_entry",
+                          "family", "quarter", "period", "rationale"}
+    assert plain == wd.batch_spec([_entry()], now=now, library_sha256="a" * 64)["candidates"][0]
+    assert {k: price[k] for k in wd.EXPRESSION_KEYS} == {
+        "expression": "(close / delay(close, 5)) - 1", "expression_set": "v1",
+        "expression_sha256": _expression_entry()["expression_sha256"]}
+    assert price["factor"] == "x_rev_5d" and price["period"][0] == "2021-01-04T00:00:00+00:00"
+    assert mixed["family"] == "derivative_metrics" and mixed["period"][0] == "2025-11-04T00:00:00+00:00"
+    path = tmp_path / "spec.json"
+    path.write_text(json.dumps(spec), encoding="utf-8")
+    assert len(load_screen_spec(path)["candidates"]) == 3
+
+
+def test_a_retired_entry_stays_in_the_library_and_is_not_due_again(tmp_path):
+    entries = [_entry(), _entry(id="VOL-28D-1W", factor="vol_28d", direction="short")]
+    path = tmp_path / "library.json"
+    retired = [{"id": "VOL-28D-1W", "at": "2026-11-12T03:00:00+00:00", "by": "owner", "reason": "duplicate of LOWVOL"}]
+    path.write_text(json.dumps({"entries": entries, "retired": retired}), encoding="utf-8")
+    library = wd.load_factor_library(path)
+    assert len(library["entries"]) == 2 and wd.retired_ids(library) == {"VOL-28D-1W"}
+    assert [e["id"] for e in wd.due_entries(library["entries"], set(), retired=wd.retired_ids(library))] == ["MOM-28D-1W"]
+    assert [e["id"] for e in wd.due_entries(library["entries"], set())] == ["MOM-28D-1W", "VOL-28D-1W"]
+    assert wd.retired_ids({"entries": entries}) == set()
+
+
+@pytest.mark.parametrize("retired", [
+    [{"id": "NOT-AN-ENTRY", "at": "t", "by": "o", "reason": "r"}],
+    [{"id": "MOM-28D-1W", "at": "t", "by": "o", "reason": "r"}, {"id": "MOM-28D-1W", "at": "t", "by": "o", "reason": "r"}],
+    [{"id": "MOM-28D-1W", "at": "t", "by": " ", "reason": "r"}], [{"id": "MOM-28D-1W", "at": "t", "by": "o"}],
+    ["MOM-28D-1W"],
+])
+def test_a_retirement_names_a_library_entry_once_with_who_when_and_why(tmp_path, retired):
+    path = tmp_path / "library.json"
+    path.write_text(json.dumps({"entries": [_entry()], "retired": retired}), encoding="utf-8")
+    with pytest.raises(ValueError):
+        wd.load_factor_library(path)
+
+
+def _expression_run(tmp_path, monkeypatch, *, usage=None, only_expression=False):
+    """The weekly script on the repo library plus one expression entry and one retired entry."""
+    from contextlib import closing
+
+    from sigforge.layer2_factor.store import FactorPanelStore
+
+    _panels(tmp_path, built=datetime.now(timezone.utc))
+    script = _script()
+    repo = wd.load_factor_library()
+    entry = _expression_entry("ts_sum(funding, 7) * close", id="X-FUND-PX-1W", factor="x_fund_px", direction="long")
+    library = {**repo, "entries": [*repo["entries"], entry], "library_sha256": "e" * 64,
+               "retired": [{"id": "REV-7D-1W", "at": "2026-11-12T00:00:00+00:00", "by": "owner", "reason": "test"}]}
+    if only_expression:
+        library = {"entries": [entry], "library_sha256": "e" * 64}
+    monkeypatch.setattr(script, "load_factor_library", lambda: library)
+    if usage is not None:
+        monkeypatch.setattr(script, "load_data_usage", lambda: usage)
+    root = tmp_path / "research" / "universe100"
+    with closing(sqlite3.connect(root / "factor_panel_u100_1w.db")) as conn:
+        rows = conn.execute("SELECT ts, symbol, value FROM factor_values WHERE factor_id = 'ret_1d'").fetchall()
+    FactorPanelStore(root / "factor_panel_u100_1w.db").upsert_many(
+        factor_rows=[(ts, "binance", sym, "x_fund_px", value, "slow") for ts, sym, value in rows], forward_rows=[])
+    (root / "panels_status.json").write_text(json.dumps(
+        {"finished_utc": datetime.now(timezone.utc).isoformat(), "library_sha256": "e" * 64, "panels": {"1w": {}}}),
+        encoding="utf-8")
+    code = script.main(["--data-dir", str(tmp_path)])
+    discovery = tmp_path / "research" / "discovery"
+    return code, json.loads((discovery / "weekly_status.json").read_text(encoding="utf-8")), discovery, repo
+
+
+def test_a_weekly_run_screens_an_expression_entry_like_any_other_and_skips_a_retired_one(tmp_path, monkeypatch):
+    code, status, discovery, repo = _expression_run(tmp_path, monkeypatch)
+    assert code == 0 and status["outcome"] == "SCREENED"
+    assert status["screened"] == len(repo["entries"])  # + 1 expression entry - 1 retired entry
+    spec = json.loads((discovery / "auto" / f"{status['batch_id']}.json").read_text(encoding="utf-8"))
+    by_id = {c["library_entry"]: c for c in spec["candidates"]}
+    assert "REV-7D-1W" not in by_id and by_id["X-FUND-PX-1W"]["expression"] == "ts_sum(funding, 7) * close"
+    assert by_id["X-FUND-PX-1W"]["family"] == "funding"
+    records = [json.loads(line) for line in (discovery / "exploration_ledger.jsonl").read_text("utf-8").splitlines()]
+    assert sum(r["parameters"].get("library_entry") == "X-FUND-PX-1W" for r in records) == 1  # one counted trial
+    assert not any(r["parameters"].get("library_entry") == "REV-7D-1W" for r in records)
+
+
+def test_a_weekly_run_refuses_an_expression_entry_whose_other_family_has_no_recorded_window(tmp_path, monkeypatch):
+    from sigforge.layer7_evolution.research.data_usage import load_data_usage
+
+    usage = [e for e in load_data_usage() if e.get("id") != wd.USAGE_IDS["price"]]  # the entry's family is funding
+    code, status, _, _ = _expression_run(tmp_path, monkeypatch, usage=usage, only_expression=True)
+    assert code == 2 and status["outcome"] == "REFUSED" and "['price']" in status["reason"]
+    assert status["ledger"]["tests_conducted"] == 0

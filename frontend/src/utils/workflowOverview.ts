@@ -6,7 +6,7 @@ export const OVERVIEW_LINKS = {
   primary: '#/trading/cockpit',
   secondary: '#/governance/audit',
   data: '#/data-layers',
-  research: '#/research/pipeline',
+  research: '#/research/overview',
   portfolio: '#/models/strategies',
   execution: '#/models/runs',
 } as const;

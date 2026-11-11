@@ -4,13 +4,10 @@ import { Header } from './components/Header';
 import { CandleChart } from './components/CandleChart';
 import { DecisionCouncil } from './components/DecisionCouncil';
 import { ExecutionPanel } from './components/ExecutionPanel';
-import { AlphaScorecardView } from './components/AlphaScorecardView';
 import { AuditTrail } from './components/AuditTrail';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { AttributionView } from './components/AttributionView';
 import { ControlledSimulationView } from './components/ControlledSimulationView';
-import { AIModelRegistryView } from './components/AIModelRegistryView';
-import { StrategyLifecycleView } from './components/StrategyLifecycleView';
 import { LiteratureLibraryView } from './components/LiteratureLibraryView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
@@ -19,11 +16,14 @@ import { ExperimentalTradingView } from './components/ExperimentalTradingView';
 import { WorkflowOverview } from './components/WorkflowOverview';
 import { PageGrid, Ruler } from './components/ui/PageGrid';
 import { AlertsView } from './components/AlertsView';
-import { ResearchScreeningView } from './components/ResearchScreeningView';
-import { ResearchPipelineView } from './components/ResearchPipelineView';
+import { ResearchOverviewView } from './components/ResearchOverviewView';
+import { FactorLibraryView } from './components/FactorLibraryView';
+import { FactorDiscoveryView } from './components/FactorDiscoveryView';
+import { HypothesisValidationView } from './components/HypothesisValidationView';
+import { ModelExperimentsView } from './components/ModelExperimentsView';
+import { StrategyResearchView } from './components/StrategyResearchView';
 import { StrategyDeskView } from './components/StrategyDeskView';
 import { ExecutionChannelsView } from './components/ExecutionChannelsView';
-import { CopilotPanel } from './components/CopilotPanel';
 import { formatUsdt, isNum } from './utils/math';
 import { useI18n } from './i18n';
 import { SubNav } from './components/ui/SubNav';
@@ -42,7 +42,6 @@ import {
   Sliders,
   Award,
   BookOpen,
-  Layers,
   Terminal,
   BarChart3,
   Bell,
@@ -51,6 +50,9 @@ import {
   Bot,
   Cpu,
   ShieldCheck,
+  Sigma,
+  FlaskConical,
+  LineChart,
 } from 'lucide-react';
 import { Panel } from './components/ui/Panel';
 import { Tag } from './components/ui/Tag';
@@ -176,32 +178,31 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {activeTab === 'research' && (
           <div className="space-y-7">
-            {/* Ordered along the workflow: discover, decide candidates, register, validate, falsify, priors */}
+            {/* Along the research main line: what has predictive power (hypothesis, factor, evaluation, validation) */}
             <SubNav<ResearchSub>
               items={[
-                  { id: 'pipeline', label: t('app.research.pipeline'), icon: Workflow },
-                  { id: 'screening', label: t('app.research.screening'), icon: ScanSearch },
-                  { id: 'scorecard', label: t('app.research.scorecard'), icon: Award },
-                  { id: 'evidence', label: t('app.research.evidence'), icon: BookOpen },
-                  { id: 'lifecycle', label: t('app.research.lifecycle'), icon: Layers },
+                  { id: 'overview', label: t('app.research.overview'), icon: Workflow },
+                  { id: 'factors', label: t('app.research.factors'), icon: Sigma },
+                  { id: 'discovery', label: t('app.research.discovery'), icon: ScanSearch },
+                  { id: 'validation', label: t('app.research.validation'), icon: FlaskConical },
+                  { id: 'evidence', label: t('app.research.evidence'), icon: Award },
                   { id: 'literature', label: t('app.research.literature'), icon: BookOpen },
               ]}
               active={researchSubTab}
               onSelect={setResearchSubTab}
             />
 
-            {researchSubTab === 'pipeline' && <ResearchPipelineView />}
-            {researchSubTab === 'scorecard' && <AlphaScorecardView />}
-            {researchSubTab === 'evidence' && <ResearchEvidenceView />}
-            {researchSubTab === 'lifecycle' && (
-              <>
-                <StrategyLifecycleView />
-                {/* The copilot only drafts hypotheses for review (an LLM component under the evidence freeze) */}
-                <CopilotPanel />
-              </>
+            {researchSubTab === 'overview' && <ResearchOverviewView />}
+            {researchSubTab === 'factors' && (
+              <FactorLibraryView
+                entryId={route.item ?? null}
+                onSelect={id => setRoute({ tab: 'research', sub: 'factors', ...(id ? { item: id } : {}) })}
+              />
             )}
+            {researchSubTab === 'discovery' && <FactorDiscoveryView />}
+            {researchSubTab === 'validation' && <HypothesisValidationView />}
+            {researchSubTab === 'evidence' && <ResearchEvidenceView />}
             {researchSubTab === 'literature' && <LiteratureLibraryView />}
-            {researchSubTab === 'screening' && <ResearchScreeningView />}
           </div>
         )}
 
@@ -210,22 +211,30 @@ const MainAppContent: React.FC = () => {
         {/* ========================================================================= */}
         {activeTab === 'models' && (
           <div className="space-y-7">
-            {/* Along the workflow: the running strategies, the model evidence, the channels an order can take */}
+            {/* Along the research main line: how it becomes a book that runs (model, strategy, backtest), then
+                the incubation exit and the execution feedback */}
             <SubNav<ModelsSub>
               items={[
+                  { id: 'experiments', label: t('app.models.experiments'), icon: Cpu },
+                  { id: 'backtests', label: t('app.models.backtests'), icon: LineChart },
                   { id: 'strategies', label: t('app.models.strategies'), icon: Bot },
                   { id: 'runs', label: t('app.models.runs'), icon: Activity },
                   { id: 'attribution', label: t('app.models.attribution'), icon: BarChart3 },
-                  { id: 'evaluation', label: t('app.models.evaluation'), icon: Cpu },
                   { id: 'channels', label: t('app.models.channels'), icon: ShieldCheck },
               ]}
               active={modelsSubTab}
               onSelect={setModelsSubTab}
             />
+            {modelsSubTab === 'experiments' && <ModelExperimentsView />}
+            {modelsSubTab === 'backtests' && (
+              <StrategyResearchView
+                strategyId={route.item ?? null}
+                onSelect={id => setRoute({ tab: 'models', sub: 'backtests', ...(id ? { item: id } : {}) })}
+              />
+            )}
             {modelsSubTab === 'strategies' && <StrategyDeskView onOpenDetail={() => setModelsSubTab('runs')} />}
             {modelsSubTab === 'runs' && <ExperimentalTradingView />}
             {modelsSubTab === 'attribution' && <AttributionView />}
-            {modelsSubTab === 'evaluation' && <AIModelRegistryView />}
             {modelsSubTab === 'channels' && <ExecutionChannelsView />}
           </div>
         )}

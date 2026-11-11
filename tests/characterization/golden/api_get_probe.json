@@ -154,10 +154,13 @@
  },
  "/api/models/experiments": {
   "shape": {
-   "detail": "str"
+   "experiments": "list",
+   "source": "str",
+   "stat_kind": "str",
+   "volatility": "NoneType"
   },
-  "status": 405,
-  "status_without_key": 405
+  "status": 200,
+  "status_without_key": 200
  },
  "/api/notifications/config": {
   "shape": {

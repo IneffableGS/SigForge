@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   filterPapers,
+  entriesCitingPaper,
   formatCitation,
   parseRef,
+  refHref,
   resultTone,
   type LiteraturePaper,
 } from '../literature';
@@ -67,5 +69,34 @@ describe('literature library helpers', () => {
     expect(parseRef('unit:H-FUND-4H')).toEqual({ kind: 'unit', target: 'H-FUND-4H' });
     expect(parseRef('method:src/a.py')).toEqual({ kind: 'method', target: 'src/a.py' });
     expect(parseRef('odd')).toEqual({ kind: 'other', target: 'odd' });
+  });
+});
+
+describe('entriesCitingPaper', () => {
+  const entries = [
+    { id: 'LOWVOL-28D-1W', reference: { literature: 'frazzini-pedersen-2014' } },
+    { id: 'MOM-28D-1W', reference: { literature: 'liu-tsyvinski-wu-2022' } },
+    { id: 'SIZE-QV90-1W', reference: { literature: 'liu-tsyvinski-wu-2022' } },
+    { id: 'REV-7D-1W', reference: {} },
+  ];
+
+  it('matches the declared paper id exactly', () => {
+    expect(entriesCitingPaper(entries, 'liu-tsyvinski-wu-2022').map((e) => e.id)).toEqual(['MOM-28D-1W', 'SIZE-QV90-1W']);
+    expect(entriesCitingPaper(entries, 'liu-tsyvinski')).toEqual([]);
+  });
+
+  it('is empty when the catalog is not read', () => {
+    expect(entriesCitingPaper(null, 'x')).toEqual([]);
+    expect(entriesCitingPaper(undefined, 'x')).toEqual([]);
+  });
+});
+
+describe('refHref', () => {
+  it('links units to validation and batches to discovery only', () => {
+    expect(refHref('unit:H-LOWVOL-1W')).toBe('#/research/validation');
+    expect(refHref('batch:DISCOVERY-B4-1104')).toBe('#/research/discovery');
+    expect(refHref('method:src/a.py')).toBeNull();
+    expect(refHref('doc:docs/x.md')).toBeNull();
+    expect(refHref('odd')).toBeNull();
   });
 });

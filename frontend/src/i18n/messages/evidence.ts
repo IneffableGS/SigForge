@@ -2,8 +2,13 @@ import { defineMessages } from '../define';
 
 export default defineMessages(
   {
-    title: 'Alpha 验证与证据',
-    subtitle: '研究使用的数据集、研究运行、确认性检验、声明闸门、证据与认证标准；只显示后端存有的记录。',
+    title: '证据与认证',
+    subtitle: '出口 B 上有什么：规范的数据集与研究运行、声明闸门、所选假设的证据链、分层认证标准与认证决定；只显示后端存有的记录。确认性检验与数据使用登记在“假设与验证”页。',
+    stage: {
+      name: '出口 B · 认证',
+      input: '通过研究门槛的验证单元及其证据链',
+      output: '认证决定；只有认证候选才可能进入生产授权链',
+    },
     certification: '认证状态：',
     standard: '认证标准：',
     standardTitle:
@@ -18,20 +23,6 @@ export default defineMessages(
       evidence: '规范证据存储中还没有证据。',
     },
     programme: {
-      testsTitle: '确认性检验登记（{n} 项）',
-      testsNote: '每项计入一次 DSR 试验',
-      notCounted: '另有 {n} 个单元未计入（评估前撤回、从未评估或仅做测量）。',
-      oosWindow: '样本外区间（两阶段 holdout）',
-      periods: '期数',
-      periodsValue: '{n} × {h} 小时',
-      sharpe: '年化 Sharpe',
-      netMean: '每期净收益（95% CI）',
-      netValue: '{mean} bps [{lo}, {hi}]',
-      usageTitle: '数据使用登记（{n} 条）',
-      usageNote: '登记过的数据窗口不能再作为 holdout',
-      allSymbols: '全部标的',
-      unknownStart: '起点未知',
-      ongoing: '至今',
       unavailable: '登记暂不可读（{detail}）。',
     },
     datasets: {
@@ -100,7 +91,7 @@ export default defineMessages(
       notInLedger: '{id} 不在 Alpha 生命周期台账中，没有证据链。',
       noChain: '后端没有返回证据链（{detail}）。',
       foldsNotWired: 'Purged / Embargoed walk-forward 折叠在网页上没有接通（POST /api/research/walk-forward 固定返回 501），这里不显示任何折。',
-      gapsLink: '研究流水线 · 尚未接通的环节',
+      gapsLink: '研究主线 · 没有的能力',
       dsrTitle: '缩减夏普比率（DSR）',
       dsrDesc: '按试验次数折扣观测到的夏普：试验越多，纯噪声能达到的最大夏普越高。DSR 只在认证时按候选自己的样本外收益计算，这里不拿示例数值演算。',
       dsrGate: '认证门槛 DSR ≥',
@@ -132,8 +123,13 @@ export default defineMessages(
     },
   },
   {
-    title: 'Alpha Validation & Evidence',
-    subtitle: 'Datasets, research runs, confirmatory tests, the claim gate, evidence and the certification standard; only records the backend holds are shown.',
+    title: 'Evidence & Certification',
+    subtitle: 'What sits on exit B: canonical datasets and research runs, the claim gate, the evidence chain of the selected hypothesis, the layered certification standard and the certification decisions; only records the backend holds are shown. The confirmatory test and data usage registers are on the Hypotheses & Validation page.',
+    stage: {
+      name: 'Exit B · Certification',
+      input: 'validation units that clear the research bar, with their evidence chains',
+      output: 'certification decisions; only a certified candidate can enter the production authorization chain',
+    },
     certification: 'Certification:',
     standard: 'Certification standard:',
     standardTitle:
@@ -148,20 +144,6 @@ export default defineMessages(
       evidence: 'No evidence in the canonical store yet.',
     },
     programme: {
-      testsTitle: 'Confirmatory test registry ({n})',
-      testsNote: 'Each counts as one DSR trial',
-      notCounted: '{n} more units are not counted (withdrawn before evaluation, never evaluated, or measurement-only).',
-      oosWindow: 'Out-of-sample window (two-stage holdout)',
-      periods: 'Periods',
-      periodsValue: '{n} × {h}h',
-      sharpe: 'Annualized Sharpe',
-      netMean: 'Net per period (95% CI)',
-      netValue: '{mean} bps [{lo}, {hi}]',
-      usageTitle: 'Data usage registry ({n})',
-      usageNote: 'A registered window can no longer serve as a holdout',
-      allSymbols: 'all symbols',
-      unknownStart: 'start unknown',
-      ongoing: 'ongoing',
       unavailable: 'Registry not readable yet ({detail}).',
     },
     datasets: {
@@ -230,7 +212,7 @@ export default defineMessages(
       notInLedger: '{id} is not in the alpha lifecycle ledger, so it has no evidence chain.',
       noChain: 'The backend returned no evidence chain ({detail}).',
       foldsNotWired: 'Purged / embargoed walk-forward folds are not wired on the web (POST /api/research/walk-forward always returns 501), so no fold is shown.',
-      gapsLink: 'Research pipeline · links not wired yet',
+      gapsLink: 'Research main line · not available',
       dsrTitle: 'Deflated Sharpe Ratio (DSR)',
       dsrDesc: 'Discounts the observed Sharpe by the number of trials: the more trials, the higher the maximum Sharpe pure noise reaches. DSR is computed only at certification, from each candidate’s own out-of-sample returns; no sample values are run here.',
       dsrGate: 'Certification gate DSR ≥',

@@ -32,8 +32,8 @@ export default defineMessages(
     },
     notes: {
       title: '口径',
-      realized: '已实现盈亏取 Binance 每笔成交的已实现盈亏（只有平仓成交才有）；手续费只计以 USDT 收取的部分；不含资金费，也不含仍持有仓位的浮动盈亏（见策略运行台与 OMS）。',
-      sleeves: '周度组合里 S1 与 S2 合并成一个净目标下单，真实成交无法拆到单个策略；按策略的拆分是策略运行台里的虚拟归因估算。',
+      realized: '已实现盈亏取 Binance 每笔成交的已实现盈亏（只有平仓成交才有）；手续费只计以 USDT 收取的部分；不含资金费，也不含仍持有仓位的浮动盈亏（见孵化运行页与 OMS）。',
+      sleeves: '周度组合里 S1 与 S2 合并成一个净目标下单，真实成交无法拆到单个策略；按策略的拆分是孵化运行页里的虚拟归因估算。',
       source: '来源：账户事件流 account_events.db，订单归属读实验交易器的下单账本（ledger.jsonl）；没有客户端订单号的补录成交按交易所订单号对回账本。',
       production: '生产链路（POST /trade）的成交归因：{n} 条记录。它只统计生产链路 OMS 的成交，而生产链路至今没有已授权的策略、没有成交，所以原来的归因页一直为空。',
     },
@@ -68,8 +68,8 @@ export default defineMessages(
     },
     notes: {
       title: 'Basis',
-      realized: 'Realized PnL is Binance’s per fill (closing fills only); fees count only what was charged in USDT; funding and the floating PnL of open positions are not included (see the strategy desk and OMS).',
-      sleeves: 'S1 and S2 trade one net order per contract in the weekly book, so a real fill cannot be split between them; the per-strategy split is the virtual attribution estimate on the strategy desk.',
+      realized: 'Realized PnL is Binance’s per fill (closing fills only); fees count only what was charged in USDT; funding and the floating PnL of open positions are not included (see the incubation desk and OMS).',
+      sleeves: 'S1 and S2 trade one net order per contract in the weekly book, so a real fill cannot be split between them; the per-strategy split is the virtual attribution estimate on the incubation desk.',
       source: 'Source: the account event stream (account_events.db); order ownership from the trader’s order ledger (ledger.jsonl); a backfilled fill without a client order id is matched to the ledger by its exchange order id.',
       production: 'Production chain (POST /trade) fill attribution: {n} records. It counts only the production OMS fills, and the production chain has had no authorized strategy and no fill, which is why the former attribution page was always empty.',
     },

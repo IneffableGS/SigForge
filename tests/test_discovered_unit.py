@@ -130,3 +130,42 @@ def test_a_missing_panel_is_missing_evidence_for_that_unit_not_a_crash(tmp_path)
     [result] = du.evaluate_all(tmp_path)
     assert result["verdict"] == "EVIDENCE MISSING" and result["lock_problems"] == []
     assert "panel" in result["reason"]
+
+
+# --- units of entries defined by an expression (HG-FACTOR-PROPOSAL-1111, CHG-2026-11-069) ------------------------
+
+def _expression_entry():
+    from sigforge.layer2_factor.expression import parse
+
+    parsed = parse("close / delay(close, 5) - 1")
+    return {"id": "X-REV-5D-1W", "factor": "x_rev_5d", "family": "price", "panel": "1w", "direction": "short",
+            "expression": parsed.canonical, "expression_set": "v1", "expression_sha256": parsed.sha256,
+            "families": ["price"], "lookback_days": parsed.lookback_days, "rationale": "five-day reversal",
+            "reference": {"literature": "liu-tsyvinski-wu-2022"}}
+
+
+def _expression_spec():
+    entry = _expression_entry()
+    candidate = {**_candidate(), "candidate_id": entry["id"], "factor": entry["factor"], "direction": "short"}
+    return du.preregistration_spec(candidate, entry, approved_by="IneffableGS", note="", now=NOW,
+                                   library_sha256="b" * 64)
+
+
+def test_a_unit_of_an_expression_entry_records_the_expression():
+    spec, entry = _expression_spec(), _expression_entry()
+    assert spec["unit_id"] == "H-U100-X-REV-5D-1W" and spec["factor"] == "x_rev_5d"
+    assert {k: spec[k] for k in du.EXPRESSION_KEYS} == {k: entry[k] for k in du.EXPRESSION_KEYS}
+    assert not set(du.EXPRESSION_KEYS) & set(_spec())  # a unit of a panel module's factor is as before
+    assert du.locked_files(_spec()) == du.LOCKED_FILES
+
+
+def test_the_lock_of_an_expression_unit_covers_the_code_that_computes_the_expression(tmp_path):
+    spec_path, lock_path = du.write_preregistration(_expression_spec(), tmp_path)
+    lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    extra = {"src/sigforge/layer2_factor/expression.py", "src/sigforge/layer2_factor/expression_panels.py",
+             "src/sigforge/layer2_factor/expression_sets/v1.py"}
+    assert set(lock["files"]) == set(du.LOCKED_FILES) | extra
+    assert du.lock_problems(lock_path, tmp_path) == []
+    lock["files"]["src/sigforge/layer2_factor/expression_sets/v1.py"] = "0" * 64  # the operator set changed
+    lock_path.write_text(json.dumps(lock), encoding="utf-8")
+    assert du.lock_problems(lock_path, tmp_path) == ["src/sigforge/layer2_factor/expression_sets/v1.py"]
