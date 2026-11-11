@@ -50,7 +50,7 @@ data_providers:
   liquidation_feed:
     enabled: true
     coinalyze_enabled: true
-    binance_ws_enabled: true
+    binance_ws_enabled: false
     xoomar_enabled: true
     ws_autostart: true
     rollup_db: liquidation_rollup.db
