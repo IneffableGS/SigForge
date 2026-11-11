@@ -49,7 +49,8 @@ export default defineMessages(
     },
     facts: {
       title: '风控边界',
-      killSwitch: '页头 Kill Switch 只冻结生产链路（后端 SafetyStateMachine）。实验交易器不读它，只认自己状态目录里的 STOP 文件；要停实验交易器，写入 STOP 或运行 flatten。',
+      killSwitch: '页头 Kill Switch（:3000，交易运行时 data/soak_demo 的那份存储）冻结生产链路，同时停止实验交易器开新仓：调仓整次不动、事件策略不入场、拒绝加仓；平仓照常。存储读不到也按停止处理。恢复只经 Kill Switch 本身。:3001 研究界面按的是另一份存储，不控制实验交易器。',
+      killSwitchNow: '实验交易器最近读到的状态（{env}）：{state}',
       browser: '浏览器不下任何订单：主网视图只读，真实下单只走 POST /trade（生产执行授权 + 人工批准）或签字范围内的实验交易器。',
       research: '研究结论、认证候选、阶梯“可进级”都不授权下单：进级需要所有者转入资金并确认，生产链路需要人工签发的授权。',
       exception: '例外只允许 application/experimental_live.py 发出订单调用（治理检查 security_boundary），范围由签字范围文件 {path} 约束，有效期至 {expires}。',
@@ -103,7 +104,8 @@ export default defineMessages(
     },
     facts: {
       title: 'Risk boundaries',
-      killSwitch: 'The header Kill Switch freezes the production chain only (the backend SafetyStateMachine). The experimental trader does not read it and honours only the STOP file in its own state directory; to stop the trader, write STOP or run flatten.',
+      killSwitch: "The header Kill Switch (:3000, the trading runtime's data/soak_demo store) freezes the production chain and also stops the experimental trader's new risk: the rebalance stands still, the event strategy enters nothing, no increase; closing goes on. An unreadable store counts as stopped. Resuming is the Kill Switch's own. The :3001 research UI acts on another store and does not control the trader.",
+      killSwitchNow: 'What the trader last read ({env}): {state}',
       browser: 'The browser places no order: the mainnet view is read-only, and real orders go only through POST /trade (production execution authorization + human approval) or the experimental trader inside its signed scope.',
       research: 'A research result, a certified candidate and a "promotable" ladder verdict authorize no order: a promotion needs the owner to fund it and confirm, and the production chain needs an authorization issued by a person.',
       exception: 'The exception lets only application/experimental_live.py make order calls (the security_boundary governance check), bounded by the signed scope file {path}, valid until {expires}.',

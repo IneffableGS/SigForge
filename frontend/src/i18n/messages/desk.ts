@@ -145,7 +145,13 @@ export default defineMessages(
         effect: '监控只减仓平掉全部持仓、写 STOP 并告警；到期前 14 / 7 / 1 天各提醒一次',
         value: '{v} 到期',
       },
-      killSwitch: '页头的 Kill Switch 只作用于生产链路（后端 SafetyStateMachine），不会停止实验交易器；要停止实验交易器，需在它的状态目录写入 STOP 或运行 flatten。',
+      kill_switch: {
+        name: '后端 Kill Switch',
+        trigger: ':3000 页头按下 Kill Switch，或交易运行时的安全状态不是正常；读不到也算',
+        effect: '调仓整次不动、事件策略不入场、拒绝加仓；止损、到期平仓、事件风险平仓、交易所条件单和 flatten 照常',
+        state: { normal: '正常', stopped: '停止中', unreadable: '读不到' },
+      },
+      killSwitch: '页头的 Kill Switch（:3000，交易运行时 data/soak_demo 的那份）同时停止实验交易器开新仓，平仓照常；恢复只经 Kill Switch 本身。上表“此刻”是交易器最近一次读到的状态。:3001 研究界面的 Kill Switch 按的是另一份存储，不控制实验交易器。',
       flattenCli: '全部平仓（所有者在终端执行）：',
     },
     compare: {
@@ -390,7 +396,13 @@ export default defineMessages(
         effect: 'The monitor closes every position (reduce only), writes STOP and alerts; reminders 14 / 7 / 1 days before',
         value: 'expires {v}',
       },
-      killSwitch: "The header Kill Switch acts on the production chain only (the backend SafetyStateMachine); it does not stop the experimental trader. To stop the trader, write STOP in its state directory or run flatten.",
+      kill_switch: {
+        name: 'Backend Kill Switch',
+        trigger: 'The :3000 header Kill Switch, or any trading-runtime safety state but normal; an unreadable store counts too',
+        effect: 'The rebalance stands still, the event strategy enters nothing, no increase; stops, expiry closes, event-risk closes, exchange exits and flatten go on',
+        state: { normal: 'Normal', stopped: 'Stopped', unreadable: 'Unreadable' },
+      },
+      killSwitch: "The header Kill Switch (:3000, the trading runtime's data/soak_demo store) also stops the experimental trader's new risk; closing goes on, and resuming is the Kill Switch's own. 'Now' above is what the trader last read. The :3001 research UI's Kill Switch acts on another store and does not control the trader.",
       flattenCli: 'Flatten everything (the owner runs it in the terminal):',
     },
     compare: {

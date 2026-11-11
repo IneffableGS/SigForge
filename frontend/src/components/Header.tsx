@@ -209,7 +209,13 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                 className={`sf-chrome-item sf-chrome-link ${
                   safetyState === 'UNKNOWN' ? 'text-ink-4 cursor-not-allowed' : safetyState === 'HALTED' ? 'text-up' : 'text-down'
                 }`}
-                title={safetyState === 'UNKNOWN' ? t('header.killUnknownTitle') : t('header.killTitle')}
+                title={
+                  safetyState === 'UNKNOWN'
+                    ? t('header.killUnknownTitle')
+                    : import.meta.env.MODE === 'research'
+                      ? t('header.killTitleResearch')  // another store: it does not control the experimental trader
+                      : t('header.killTitle')
+                }
               >
                 {safetyState === 'HALTED' ? t('header.resumeTrading') : t('header.killSwitch')}
               </button>
@@ -340,6 +346,9 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                 ? t('header.kill.resumeHint')
                 : t('header.kill.engageHint')}
             </p>
+            {import.meta.env.MODE === 'research' && (
+              <p className="text-xs text-warn mb-4">{t('header.kill.researchNote')}</p>
+            )}
             <label className="sf-label" htmlFor="kill-reason">
               {t('header.kill.reason')}
             </label>

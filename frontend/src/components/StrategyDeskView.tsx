@@ -345,7 +345,11 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
                       )}
                       {m.value !== null && (
                         <span className="ml-2 text-ink-3 tabular-nums">
-                          {hasValue ? t(valueKey, { v: m.value }) : String(m.value)}
+                          {hasValue
+                            ? t(valueKey, { v: m.value })
+                            : m.id === 'kill_switch'
+                              ? t(`desk.stops.kill_switch.state.${m.value}` as MessageKey)
+                              : String(m.value)}
                         </span>
                       )}
                     </td>

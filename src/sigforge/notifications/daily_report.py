@@ -133,6 +133,14 @@ def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
                            "bad" if status.get("stopped") else ("ok" if pnl >= 0 else "warn")))
         if status.get("stopped"):
             actions.append(f"实验交易（{ENV_LABELS[env]}）已停止，恢复需要你确认")
+        ks = status.get("kill_switch") or {}  # CHG-2026-11-064: the backend Kill Switch new risk obeys
+        if ks.get("state") in ("stopped", "unreadable"):
+            label = "停止中" if ks["state"] == "stopped" else "读不到"
+            items.append(_item(f"后端 Kill Switch（{ENV_LABELS[env]}）：{label}，停开新仓，平仓照常（{ks.get('detail', '')}）",
+                               "bad"))
+            actions.append(f"后端 Kill Switch（{ENV_LABELS[env]}）{label}：实验交易器不开新仓；"
+                           + ("恢复经 :3000 页头的恢复交易" if ks["state"] == "stopped"
+                              else f"检查存储 {ks.get('store', '')} 是否可读"))
         run = status.get("last_unattended_run")
         if run:  # HG-EXEC-INFRA-1105 decision 4 (demo only)
             day = str(run.get("at", ""))[:10]
@@ -140,6 +148,8 @@ def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
                 items.append(_item(f"无人值守调仓 {day}：成功，{int(run.get('executed') or 0)} 笔", "ok"))
             elif run.get("result") == "STOPPED":
                 items.append(_item(f"无人值守调仓 {day}：已停止，未交易", "warn"))
+            elif run.get("result") == "KILL_SWITCH":  # held still on purpose (CHG-2026-11-064), not a failure
+                items.append(_item(f"无人值守调仓 {day}：Kill Switch 停止中，未交易", "warn"))
             elif run.get("result") == "DISABLED":  # HG-UNATTENDED-1105 two-failure circuit breaker
                 items.append(_item(f"无人值守调仓 {day}：已熔断停用，未交易", "bad"))
                 actions.append(f"实验交易（{ENV_LABELS[env]}）无人值守调仓已熔断：查明原因后删除 "

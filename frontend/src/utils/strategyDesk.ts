@@ -142,7 +142,8 @@ export function automationLoop(
   ];
 }
 
-export type StopId = 'stop_file' | 'account_stop' | 'strategy_stop' | 'unattended_breaker' | 's4_stop' | 'scope_expiry';
+export type StopId =
+  | 'stop_file' | 'kill_switch' | 'account_stop' | 'strategy_stop' | 'unattended_breaker' | 's4_stop' | 'scope_expiry';
 
 export interface StopMechanism {
   id: StopId;
@@ -166,8 +167,10 @@ export function stopMechanisms(
   const stoppedIds = strategies.filter(s => s.virtual?.stopped).map(s => s.id);
   const expiry = scope?.expires_at ? Date.parse(scope.expires_at) : NaN;
   const hasEvent = strategies.some(s => s.kind === 'event');
+  const ks = status?.kill_switch ?? null;  // the backend Kill Switch as the trader last read it (CHG-2026-11-064)
   return [
     { id: 'stop_file', engaged: account ? account.stop_file : null, value: null },
+    { id: 'kill_switch', engaged: ks ? ks.state !== 'normal' : null, value: ks ? ks.state : null },
     { id: 'account_stop', engaged: status ? status.stopped === true : null, value: toStop },
     { id: 'strategy_stop', engaged: strategies.length ? stoppedIds.length > 0 : null, value: stoppedIds.join(', ') || null },
     {

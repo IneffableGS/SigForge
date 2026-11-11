@@ -113,10 +113,19 @@ _XL = "src/sigforge/application/experimental_live.py"
 _SCOPE = "docs/governance/2026-11-05-experimental-live-unattended-scope.json"  # HG-UNATTENDED-1105
 
 
-def _xl_repo(git_repo: Path, *, expires: str | None, approved_by: str = "IneffableGS") -> None:
-    write_file(git_repo, _XL, "def go(client):\n    return client.create_order(symbol='X')\n")
+_XL_SOURCE = ("def go(client, scope):\n"
+              "    if read_kill_switch(scope.kill_switch).blocks_new_risk:\n"
+              "        raise RuntimeError('KILL_SWITCH')\n"
+              "    return client.create_order(symbol='X')\n")
+_KILL_SWITCH = ', "kill_switch": {"store": "data/soak_demo/sigforge.db", "on_unreadable": "no_new_risk"}'
+
+
+def _xl_repo(git_repo: Path, *, expires: str | None, approved_by: str = "IneffableGS", source: str = _XL_SOURCE,
+             kill_switch: str = _KILL_SWITCH) -> None:
+    write_file(git_repo, _XL, source)
     if expires is not None:
-        write_file(git_repo, _SCOPE, '{"approved_by": "%s", "expires_at": "%s"}' % (approved_by, expires))
+        write_file(git_repo, _SCOPE, '{"approved_by": "%s", "expires_at": "%s"%s}' % (approved_by, expires,
+                                                                                         kill_switch))
 
 
 def test_experimental_trader_allowed_only_while_its_scope_is_active(git_repo: Path, tmp_path: Path) -> None:
@@ -138,3 +147,22 @@ def test_the_exception_covers_no_other_file(git_repo: Path, tmp_path: Path) -> N
     _xl_repo(git_repo, expires="2099-01-01T00:00:00+00:00")
     write_file(git_repo, "src/sigforge/application/other.py", "def go(c):\n    return c.create_order()\n")
     assert SecurityBoundaryCheck().run(RepoContext.create(git_repo), _cfg(tmp_path)).verdict is Verdict.FAIL
+
+
+# HG-EXP-KILL-1110 decision 8 (CHG-2026-11-064): the exception holds only while the trader obeys the backend Kill
+# Switch: the signed scope names its store and the exception file calls the check.
+
+
+def test_the_exception_needs_the_kill_switch_in_the_signed_scope(git_repo: Path, tmp_path: Path) -> None:
+    _xl_repo(git_repo, expires="2099-01-01T00:00:00+00:00", kill_switch="")
+    res = SecurityBoundaryCheck().run(RepoContext.create(git_repo), _cfg(tmp_path))
+    assert res.verdict is Verdict.FAIL
+    assert any("kill switch" in f.message.lower() and "scope" in f.message.lower() for f in res.findings)
+
+
+def test_the_exception_needs_the_kill_switch_check_in_the_code(git_repo: Path, tmp_path: Path) -> None:
+    _xl_repo(git_repo, expires="2099-01-01T00:00:00+00:00",
+             source="# read_kill_switch is gone\ndef go(client):\n    return client.create_order(symbol='X')\n")
+    res = SecurityBoundaryCheck().run(RepoContext.create(git_repo), _cfg(tmp_path))
+    assert res.verdict is Verdict.FAIL
+    assert any("read_kill_switch" in f.message for f in res.findings)

@@ -90,6 +90,7 @@ MONITOR_REALERT_EVERY = 72  # further failures between reminders while the outag
 MONITOR_FAILED_STATE = "monitor_failed"
 MONITOR_RECOVERED_STATE = "monitor_recovered"
 TRADE_LOCK_WAIT_SECONDS = 600  # the weekly rebalance and the daily event run never trade at the same time
+KILL_SWITCH_FILE = "kill_switch.json"  # the last backend Kill Switch reading acted on (alerts on a change only)
 
 
 def utcnow() -> datetime:
@@ -403,6 +404,30 @@ def place_exchange_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalS
     return out
 
 
+def restore_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client, old: dict[str, Any],
+                  now: datetime) -> None:
+    """A rebalance cancelled the week's exchange-side exits and then failed (proposal section 4.2 (2)): place them
+    again for S1's shorts still open on the same side; a level whose position is gone or turned is dropped. A symbol
+    whose orders fail is left to the monitor, alerted (``place_exchange_exits``). Never raises: the rebalance's own
+    failure is what the caller reports."""
+    try:
+        done = old.get("done") or {}
+        held = _net_held(client)
+        keep = {s: lv for s, lv in (old.get("levels") or {}).items()
+                if s not in done and held.get(s) and (float(held[s]) > 0) == (lv["side"] > 0)}
+        if not keep:
+            return
+        cancel_exchange_exits(client, set(keep))  # none of the old orders may stay doubled
+        state = place_exchange_exits(data, sd, env, scope, client, {**old, "levels": keep}, tag=f"r{now:%y%m%d%H%M}",
+                                     now=now, skip=set(old.get("monitor_only") or ()))
+        (sd / lx.STATE_FILE).write_text(json.dumps(state, indent=2), encoding="utf-8")
+    except Exception as exc:  # noqa: BLE001 - the monitor still closes at the mark; the owner hears of it
+        print(f"EXITS NOT RESTORED: {type(exc).__name__}: {exc}", file=sys.stderr)
+        send_alert(data, env, "exit_orders_failed", "调仓失败后未能恢复交易所止损止盈单",
+                   f"调仓在撤掉 S1 空头的交易所条件单之后失败，重新挂单也失败：{type(exc).__name__}: {exc}。"
+                   "请运行 set-exits，或等下一次调仓。")
+
+
 def cmd_set_exits(args, data: Path, now: datetime) -> int:
     """Place the exchange-side exits now for S1's current positions of the leg (levels from the current marks)."""
     scope = effective_scope(args.env, now)
@@ -463,6 +488,7 @@ def run_leg_exits(data: Path, sd: Path, env: str, now: datetime, client, scope: 
     if not hits and not fired:
         return []
     sleeves_state = load_sleeve_state(sd)
+    stopped = new_risk_stopped(sd, now, scope)  # then only the reduction of a re-netted exit is sent
     closed = []
     for sym, kind in sorted(fired.items()):
         state = lx.mark_done(state, sym, kind, marks.get(sym, 0.0), at=now)
@@ -475,6 +501,8 @@ def run_leg_exits(data: Path, sd: Path, env: str, now: datetime, client, scope: 
             if sid != "S1" and n and m0:
                 rest += float(n) * marks[sym] / float(m0)
         plan = xl.plan_rebalance(client, {sym: rest}, scope=scope, own_symbols={sym})
+        if stopped and plan.orders:
+            plan = xl.reductions_only(plan, why="NO_NEW_RISK")
         if plan.orders:
             xl.execute_plan(client, plan, scope=xl.load_scope(now=now, environment=env, allow_expired=True),
                             state_dir=sd, plan_id=f"x{now:%Y%m%d%H%M}{len(closed)}")
@@ -511,6 +539,8 @@ def run_sleeve_stops(data: Path, sd: Path, env: str, now: datetime, client,
                         if sid not in halted and sym in (e.get("targets") or {}) and (e.get("marks") or {}).get(sym))
                for sym in symbols}
     plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=set(targets))
+    if plan.orders and new_risk_stopped(sd, now, scope):  # the other strategies' new share waits; the cut does not
+        plan = xl.reductions_only(plan, why="NO_NEW_RISK")
     if plan.orders:
         xl.execute_plan(client, plan, scope=xl.load_scope(now=now, environment=env, allow_expired=True),
                         state_dir=sd, plan_id=f"k{now:%Y%m%d%H%M}")
@@ -638,9 +668,61 @@ def save_plan(sd: Path, plan: xl.RebalancePlan, *, env: str, now: datetime, scop
     return body
 
 
+def observe_kill_switch(data: Path, sd: Path, env: str, now: datetime, scope: xl.ExperimentalScope, *,
+                        record: bool = True) -> xl.KillSwitchReading | None:
+    """The backend Kill Switch the scope names, read only (``None``: it names none; HG-EXP-KILL-1110). ``record``:
+    remember the reading (``kill_switch.json``) and alert when it changes: a stop or an unreadable store once (P0),
+    the return to normal once (P2), never every run. A dry run records and alerts nothing."""
+    if scope.kill_switch is None:
+        return None
+    reading = xl.read_kill_switch(scope.kill_switch, now=now)
+    if not record:
+        return reading
+    path = sd / KILL_SWITCH_FILE
+    last = (_read_json(path) or {}).get("state")
+    if reading.state == last:
+        return reading
+    occurrence = f"kill_switch-{reading.state}-{now.isoformat()}"
+    if reading.state == xl.KILL_SWITCH_STOPPED:
+        send_alert(data, env, "kill_switch_blocked", "后端 Kill Switch 已停止，实验交易器不再开新仓",
+                   f"读到的状态：{reading.detail}（{reading.store}）。从现在起调仓整次不动，事件策略不入场，任何加仓都被拒绝；"
+                   "累计止损、到期平仓、事件风险平仓、交易所条件单和 flatten 照常。恢复只经 Kill Switch 本身"
+                   "（:3000 页头的恢复交易）。", occurrence=occurrence)
+    elif reading.state == xl.KILL_SWITCH_UNREADABLE:
+        send_alert(data, env, "kill_switch_unknown", "读不到后端 Kill Switch，实验交易器停开新仓",
+                   f"{reading.detail}（{reading.store}）。按批准的规则，读不到就当作停止：不开新仓，平仓照常。"
+                   "存储恢复可读、状态正常后自动恢复。", occurrence=occurrence)
+    elif last is not None:  # normal again after a stop or an unreadable store
+        before = "停止" if last == xl.KILL_SWITCH_STOPPED else "读不到"
+        send_alert(data, env, "kill_switch_cleared", "后端 Kill Switch 恢复正常，实验交易器恢复开新仓",
+                   f"{reading.store} 已恢复正常（此前：{before}）。之后的调仓和事件策略运行照常开新仓。",
+                   occurrence=occurrence)
+    sd.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(reading.to_dict(), indent=2, ensure_ascii=False), encoding="utf-8")
+    return reading
+
+
+def kill_switch_blockers(data: Path, sd: Path, env: str, now: datetime, scope: xl.ExperimentalScope, *,
+                         record: bool = True) -> list[str]:
+    """``["KILL_SWITCH: ..."]`` when the backend Kill Switch stops new risk (or cannot be read), else ``[]``."""
+    reading = observe_kill_switch(data, sd, env, now, scope, record=record)
+    if reading is None or not reading.blocks_new_risk:
+        return []
+    return [f"KILL_SWITCH: backend Kill Switch {reading.state} - {reading.detail}"]
+
+
+def new_risk_stopped(sd: Path, now: datetime, scope: xl.ExperimentalScope) -> bool:
+    """``STOP`` or a Kill Switch that stops new risk: the monitor's exits then execute their reductions only
+    (proposal section 4.2 (1)). Read without recording: the run's status already recorded it."""
+    if (sd / "STOP").exists():
+        return True
+    return bool(scope.kill_switch and xl.read_kill_switch(scope.kill_switch, now=now).blocks_new_risk)
+
+
 def _new_risk_blockers(data: Path, sd: Path, now: datetime, scope: xl.ExperimentalScope) -> list[str]:
     """The preconditions unattended-rebalance checks before new risk, for the attended path: a live stop-loss
-    monitor and fresh book data (HG-UNATTENDED-1105 section 4; owner 2026-11-05 "需要补上")."""
+    monitor, fresh book data (HG-UNATTENDED-1105 section 4; owner 2026-11-05 "需要补上") and the backend Kill
+    Switch (CHG-2026-11-064)."""
     out = []
     silence = _monitor_silence(sd, now, scope)
     if silence:
@@ -648,7 +730,7 @@ def _new_risk_blockers(data: Path, sd: Path, now: datetime, scope: xl.Experiment
     stale = stale_book_data(data, now)
     if stale:
         out.append(f"BOOK_DATA_STALE: {stale}")
-    return out
+    return out + kill_switch_blockers(data, sd, sd.name, now, scope)
 
 
 def cmd_plan(args, data: Path, now: datetime) -> int:
@@ -693,6 +775,10 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
     if client.hedge_mode() != bool(plan.hedge):  # orders carry the plan's position sides
         violations.append(f"POSITION_MODE_CHANGED: planned in {'hedge' if plan.hedge else 'one-way'} mode; "
                           "plan again")
+    if any(o.purpose == "increase" for o in plan.orders):  # refused here, before any exit order is cancelled
+        if (sd / "STOP").exists():
+            violations.append(f"STOP: {(sd / 'STOP').read_text(encoding='utf-8')[:160]}")
+        violations += kill_switch_blockers(data, sd, args.env, now, scope)
     if violations:
         print(f"REFUSED: {'; '.join(violations)}; nothing executed", file=sys.stderr)
         return 2
@@ -700,11 +786,17 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
         print("REFUSED: mainnet plans need the owner's interactive confirmation", file=sys.stderr)
         return 2
     try:
+        old = None
         if exchange_exits_active(scope, args.env):  # no closePosition order may survive into the new book
             old = _read_json(sd / lx.STATE_FILE) or {}
             cancel_exchange_exits(client, set(strategy_ownership(sd, scope)["S1"][0])
                                   | {o.symbol for o in plan.orders} | set(old.get("levels") or {}))
-        acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
+        try:
+            acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
+        except Exception:
+            if old is not None:
+                restore_exits(data, sd, args.env, scope, client, old, now)
+            raise
         books = body.get("sleeve_targets") or {"S1": body.get("targets_usdt") or {}}
         record_sleeves(sd, client, books, now, set(body.get("sleeves_halted") or ()))
         set_leg_exits(data, sd, args.env, scope, client, books, now, args.plan_id)
@@ -734,6 +826,8 @@ def cmd_status(args, data: Path, now: datetime, *, client=None) -> dict[str, Any
               "routes": dict(getattr(client, "route_stats", {}) or {}),
               "stopped": (sd / "STOP").exists(), "last_plan_id": state.get("last_plan_id"),
               "last_unattended_run": last_unattended_run(sd)}
+    reading = observe_kill_switch(data, sd, args.env, now, scope)  # CHG-2026-11-064; alerts when it changed
+    status["kill_switch"] = reading.to_dict() if reading else None
     found = event_strategy(scope, args.env)
     if found:
         sleeve, _spec = found
@@ -1167,6 +1261,7 @@ def cmd_event_sleeve(args, data: Path, now: datetime) -> int:
         stale = _announcements_stale(data, now)
         if stale:
             blockers.append(f"ANNOUNCEMENTS_STALE: {stale}")
+        blockers += kill_switch_blockers(data, sd, args.env, now, scope, record=not args.dry_run)
         wallet = client.wallet_balance_usdt()
         if wallet < spec.min_wallet_usdt:
             blockers.append(f"S4_NOT_FUNDED: wallet {wallet:.2f} USDT below {spec.min_wallet_usdt:g}")
@@ -1390,6 +1485,13 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
             record_unattended_run(sd, {**run, "result": "DISABLED"})
             print(json.dumps({"disabled": True, "executed": 0}))
             return 3
+        # the backend Kill Switch: before the trade lock and before any exit order is cancelled; the whole run stands
+        # still, alerted once when the Kill Switch changed, never counted by the circuit breaker (CHG-2026-11-064)
+        blocked = kill_switch_blockers(data, sd, args.env, now, scope)
+        if blocked:
+            record_unattended_run(sd, {**run, "result": "KILL_SWITCH", "detail": blocked[0]})
+            print(json.dumps({"kill_switch": True, "executed": 0, "detail": blocked[0]}, ensure_ascii=False))
+            return 3
         lock = trade_lock(sd)
         if lock is None:
             raise xl.ExperimentalLiveError("TRADE_LOCK_BUSY", "another trading run held the lock for 10 minutes")
@@ -1425,11 +1527,17 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
         multi = bool(multi_sleeves(scope, args.env))
         run["plan_id"] = save_plan(sd, plan, env=args.env, now=now, scope=scope, unattended=True,
                                    sleeve_targets=books if multi else None, halted=halted)["plan_id"]
+        old = None
         if exchange_exits_active(scope, args.env):  # no closePosition order may survive into the new book
             old = _read_json(sd / lx.STATE_FILE) or {}
             cancel_exchange_exits(client, set(own) | {o.symbol for o in plan.orders} | set(old.get("levels") or {}))
         try:
-            acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
+            try:
+                acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
+            except Exception:
+                if old is not None:
+                    restore_exits(data, sd, args.env, scope, client, old, now)
+                raise
             record_sleeves(sd, client, books, now, halted)  # the single book is attributed as S1 too
             set_leg_exits(data, sd, args.env, scope, client, books, now, run["plan_id"])
         finally:

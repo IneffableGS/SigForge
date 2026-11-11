@@ -15,6 +15,10 @@ so this small, separate trader does, inside the signed scope
   down to the venue step, increases below the venue minimum skipped (never rounded up);
 - a ``STOP`` file in the state directory refuses any new risk (flattening stays possible);
   ``stop_reached`` turns a cumulative loss of ``cumulative_stop_usdt`` into a full flatten;
+- the backend Kill Switch (HG-EXP-KILL-1110, CHG-2026-11-064): where the scope names its store (``kill_switch``),
+  ``read_kill_switch`` reads the persisted safety snapshot read only, and any state but normal, or a store that
+  cannot be read, refuses new risk exactly like ``STOP``; closing never reads it. The trader never writes or
+  creates the store, so resuming is the Kill Switch's own resume;
 - every order carries ``<client_order_prefix>-...`` and is appended to ``ledger.jsonl``; an order
   failure stops the plan (no retry loop);
 - closing never depends on the scope being unexpired (CHG-2026-11-040): ``load_scope(allow_expired=True)`` serves
@@ -32,6 +36,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import sqlite3
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -96,9 +101,103 @@ class ExperimentalScope:
     # CHG-2026-11-032: the strategies of the staged-capital ladder (application/sleeves.SleeveSpec); empty = the
     # single legacy book
     sleeves: tuple[Any, ...] = ()
+    # HG-EXP-KILL-1110 (CHG-2026-11-064): the backend Kill Switch new risk obeys; None = the scope names none
+    kill_switch: KillSwitchSpec | None = None
 
     def is_expired(self, now: datetime) -> bool:
         return now.astimezone(timezone.utc) >= self.expires_at
+
+
+# ---------------------------------------------------------------- backend Kill Switch (read only)
+
+KILL_SWITCH_NORMAL, KILL_SWITCH_STOPPED, KILL_SWITCH_UNREADABLE = "normal", "stopped", "unreadable"
+KILL_SWITCH_ON_UNREADABLE = "no_new_risk"  # owner decision 4: a store that cannot be read stops new risk
+_SAFETY_STATE_KEY = "safety_state"  # layer5_execution/safety/store.py writes the snapshot under this app_state key
+_SAFETY_SCHEMA_VERSIONS = frozenset({"1"})  # SafetySnapshot.schema_version values this reader knows
+
+
+@dataclass(frozen=True)
+class KillSwitchSpec:
+    """Where the Kill Switch new risk obeys is stored: a path, absolute or relative to the repository root."""
+
+    store: str
+    on_unreadable: str = KILL_SWITCH_ON_UNREADABLE
+
+
+@dataclass(frozen=True)
+class KillSwitchReading:
+    state: str  # normal / stopped / unreadable
+    detail: str
+    store: str
+    read_at: str
+
+    @property
+    def blocks_new_risk(self) -> bool:
+        return self.state != KILL_SWITCH_NORMAL
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"state": self.state, "detail": self.detail, "store": self.store, "read_at": self.read_at}
+
+
+def parse_kill_switch(raw: Any) -> KillSwitchSpec | None:
+    """The scope's ``kill_switch`` (absent: None, today's behaviour); a malformed one raises ``ValueError``."""
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping) or not str(raw.get("store") or "").strip():
+        raise ValueError("kill_switch needs a store")
+    on_unreadable = str(raw.get("on_unreadable", KILL_SWITCH_ON_UNREADABLE))
+    if on_unreadable != KILL_SWITCH_ON_UNREADABLE:  # the only behaviour the owner approved (fail-closed)
+        raise ValueError(f"kill_switch.on_unreadable must be {KILL_SWITCH_ON_UNREADABLE!r}, not {on_unreadable!r}")
+    return KillSwitchSpec(store=str(raw["store"]).strip(), on_unreadable=on_unreadable)
+
+
+def kill_switch_path(spec: KillSwitchSpec, *, root: Path | str = _ROOT) -> Path:
+    path = Path(spec.store)
+    return path if path.is_absolute() else Path(root) / path
+
+
+def read_kill_switch(spec: KillSwitchSpec, *, now: datetime, root: Path | str = _ROOT,
+                     timeout_s: float = 5.0) -> KillSwitchReading:
+    """The persisted Kill Switch, read only: ``normal`` only when the snapshot is NORMAL with neither the kill
+    switch nor a flatten in progress; anything else is ``stopped``; a store that is missing, damaged, of an unknown
+    version or locked beyond ``timeout_s`` is ``unreadable``. Never writes or creates the store (a missing store
+    must not become "normal"), never instantiates the safety state machine (it writes on construction)."""
+    from sigforge.layer5_execution.safety.state import SafetySnapshot, SafetyState
+
+    path = kill_switch_path(spec, root=root)
+    at = now.astimezone(timezone.utc).isoformat()
+
+    def reading(state: str, detail: str) -> KillSwitchReading:
+        return KillSwitchReading(state=state, detail=detail, store=str(path), read_at=at)
+
+    if not path.is_file():
+        return reading(KILL_SWITCH_UNREADABLE, "store missing")
+    try:
+        conn = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=timeout_s)
+        try:
+            row = conn.execute("SELECT value FROM app_state WHERE key = ?", (_SAFETY_STATE_KEY,)).fetchone()
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        return reading(KILL_SWITCH_UNREADABLE, f"{type(exc).__name__}: {exc}")
+    if row is None:
+        return reading(KILL_SWITCH_UNREADABLE, "no safety_state in the store")
+    try:
+        raw = json.loads(row[0])
+        if not isinstance(raw, dict):
+            raise ValueError("the safety_state is not an object")
+        version = str(raw.get("schema_version", "1"))
+        if version not in _SAFETY_SCHEMA_VERSIONS:
+            return reading(KILL_SWITCH_UNREADABLE, f"unknown schema_version {version!r}")
+        snapshot = SafetySnapshot.from_dict(raw)
+    except (TypeError, ValueError) as exc:
+        return reading(KILL_SWITCH_UNREADABLE, f"{type(exc).__name__}: {exc}")
+    if snapshot.state == SafetyState.NORMAL and not snapshot.kill_switch and not snapshot.flatten_active:
+        return reading(KILL_SWITCH_NORMAL, "normal")
+    why = [f"state {snapshot.state.value}"] + (["kill switch on"] if snapshot.kill_switch else []) \
+        + (["flatten in progress"] if snapshot.flatten_active else [])
+    reason = f" ({snapshot.last_reason})" if snapshot.last_reason else ""
+    return reading(KILL_SWITCH_STOPPED, ", ".join(why) + reason)
 
 
 def _read_scope(path: Path | str, root: Path) -> dict[str, Any]:
@@ -141,7 +240,8 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
             target_annual_vol=_opt(raw, "target_annual_vol", float),
             risk_multiplier=float(raw.get("risk_multiplier", 1.0)),
             sleeves=parse_sleeves(raw.get("sleeves")),
-            margin_buffer=float(raw.get("margin_buffer", 1.2)))
+            margin_buffer=float(raw.get("margin_buffer", 1.2)),
+            kill_switch=parse_kill_switch(raw.get("kill_switch")))
     except (KeyError, TypeError, ValueError) as exc:
         raise ExperimentalLiveError("SCOPE_MALFORMED", str(exc)) from exc
     if not scope.approved_by.strip():
@@ -559,10 +659,10 @@ def price_deviations(marks: Mapping[str, float], prev_closes: Mapping[str, float
     return out
 
 
-def reductions_only(plan: RebalancePlan) -> RebalancePlan:
+def reductions_only(plan: RebalancePlan, why: str = "WARNING_LINE") -> RebalancePlan:
     kept = tuple(o for o in plan.orders if o.purpose == "reduce")
     dropped = len(plan.orders) - len(kept)
-    return RebalancePlan(orders=kept, notes=plan.notes + (f"WARNING_LINE: {dropped} increases dropped",),
+    return RebalancePlan(orders=kept, notes=plan.notes + (f"{why}: {dropped} increases dropped",),
                          hedge=plan.hedge, opens=(), targets_usdt=plan.targets_usdt)
 
 
@@ -588,8 +688,13 @@ def execute_plan(client: ExperimentalFuturesClient, plan: RebalancePlan, *, scop
     the scope's ``symbol_leverage`` elsewhere."""
     state = Path(state_dir)
     state.mkdir(parents=True, exist_ok=True)
-    if (state / "STOP").exists() and any(o.purpose == "increase" for o in plan.orders):
+    increases = any(o.purpose == "increase" for o in plan.orders)
+    if (state / "STOP").exists() and increases:
         raise ExperimentalLiveError("KILL_SWITCH", "STOP file present: no new risk")
+    if scope.kill_switch is not None and increases:  # the last line before new risk; closing never reads it
+        reading = read_kill_switch(scope.kill_switch, now=datetime.now(timezone.utc))
+        if reading.blocks_new_risk:
+            raise ExperimentalLiveError("KILL_SWITCH", f"backend Kill Switch {reading.state}: {reading.detail}")
     lev = {sym: int((leverage or {}).get(sym, scope.symbol_leverage)) for sym in plan.opens}
     unsafe = {s: v for s, v in lev.items() if not 1 <= v <= 3}
     if unsafe:

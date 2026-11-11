@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { apiFetch } from '../utils/api';
-import { accountHealth, type Level } from '../utils/experimental';
+import { accountHealth, killSwitchHealth, type Level } from '../utils/experimental';
 import type { DeskAccount, ScopeView } from '../utils/strategyDesk';
 import { useI18n } from '../i18n';
 import { Panel, ScreenHead } from './ui/Panel';
@@ -210,7 +210,20 @@ export const ExecutionChannelsView: React.FC = () => {
         <ul className="sf-rows text-[14px] text-ink-2 leading-relaxed">
           <li className="py-3 first:pt-0 flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-1 text-warn" aria-hidden="true" />
-            <span>{t('channels.facts.killSwitch')}</span>
+            <div className="min-w-0 space-y-2">
+              <span>{t('channels.facts.killSwitch')}</span>
+              {/* what the trader last read from it, per environment (status.json kill_switch; CHG-2026-11-064) */}
+              <div className="flex flex-wrap gap-2">
+                {accounts.map(a => {
+                  const ks = killSwitchHealth(a);
+                  return (
+                    <Tag key={a.env} tone={LEVEL_TONE[ks.level]}>
+                      {t('channels.facts.killSwitchNow', { env: t(`desk.envShort.${a.env}`), state: ks.label })}
+                    </Tag>
+                  );
+                })}
+              </div>
+            </div>
           </li>
           <li className="py-3">{t('channels.facts.browser')}</li>
           <li className="py-3">{t('channels.facts.research')}</li>

@@ -49,7 +49,10 @@ _SCOPE_FIELDS = ("exception_id", "approved_by", "approved_at", "expires_at", "en
                  # the unattended envelope (HG-UNATTENDED-1105): what an unattended run may do before it refuses
                  "mainnet_unattended", "unattended_requires_prior_attended_rebalance", "warning_loss_usdt",
                  "max_run_notional_usdt", "max_run_orders", "max_price_deviation", "consecutive_failure_limit",
-                 "monitor_max_age_minutes", "margin_buffer", "plan_ttl_minutes")
+                 "monitor_max_age_minutes", "margin_buffer", "plan_ttl_minutes",
+                 # HG-EXP-KILL-1110 (CHG-2026-11-064): the backend Kill Switch store new risk obeys; each account's
+                 # status carries what the trader last read there (``status.kill_switch``)
+                 "kill_switch")
 # Stop markers in the state directory (scripts/ops/experimental_trader.py): STOP refuses new risk, STOP_UNATTENDED
 # is the two-failure circuit breaker of unattended runs, STOP_S4 stops the event strategy; the owner removes them.
 _STOP_UNATTENDED, _STOP_S4, _MONITOR_HEALTH = "STOP_UNATTENDED", "STOP_S4", "monitor_health.json"

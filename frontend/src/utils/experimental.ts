@@ -17,6 +17,14 @@ export interface ExperimentalPosition {
   unrealized_usdt?: number;
 }
 
+/** What the trader last read from the backend Kill Switch (status.json ``kill_switch``; CHG-2026-11-064). */
+export interface KillSwitchReading {
+  state: 'normal' | 'stopped' | 'unreadable';
+  detail: string;
+  store: string;
+  read_at: string;
+}
+
 export interface ExperimentalStatus {
   at: string;
   env: string;
@@ -27,6 +35,8 @@ export interface ExperimentalStatus {
   scope_expires_at?: string;
   last_plan_id?: string | null;
   last_unattended_run?: UnattendedRun | null;
+  /** null: the scope names no Kill Switch; absent: written before the trader read one. */
+  kill_switch?: KillSwitchReading | null;
 }
 
 export interface UnattendedRun {
@@ -204,7 +214,18 @@ export function accountHealth(account: ExperimentalAccount, nowMs: number): Heal
   if (!account.status) return { level: 'missing', label: translate('experimental.health.noData') };
   const age = ageMs(account.status.at, nowMs);
   if (age === null || age > HOUR_MS) return { level: 'warn', label: translate('experimental.health.stale') };
+  const ks = account.status.kill_switch;
+  if (ks && ks.state !== 'normal') return { level: 'warn', label: translate('experimental.health.killSwitch') };
   return { level: 'ok', label: translate('experimental.health.running') };
+}
+
+/** The backend Kill Switch as the trader last read it: anything but normal stops new risk, closing goes on. */
+export function killSwitchHealth(account: ExperimentalAccount | null): Health {
+  const ks = account?.status?.kill_switch;
+  if (!ks) return { level: 'missing', label: translate('experimental.killSwitch.none') };
+  if (ks.state === 'normal') return { level: 'ok', label: translate('experimental.killSwitch.normal') };
+  const key = ks.state === 'stopped' ? 'experimental.killSwitch.stopped' : 'experimental.killSwitch.unreadable';
+  return { level: 'bad', label: translate(key, { detail: ks.detail || '--' }) };
 }
 
 export function streamHealth(stream: StreamStatus | null, nowMs: number): Health {

@@ -271,3 +271,19 @@ def test_attribution_splits_the_real_fills_by_book_and_contract(tmp_path):
     assert body["since_ms"] == 1_794_000_000_000 and body["until_ms"] == 1_794_100_000_000
     empty = client.get("/api/experimental/demo/attribution").json()  # no journal: missing, never invented
     assert empty["totals"] is None and empty["by_symbol"] == [] and empty["by_book"] == []
+
+
+def test_the_overview_names_the_kill_switch_the_trader_obeys_and_its_last_reading(tmp_path):
+    # CHG-2026-11-064: which store's Kill Switch stops new risk, and what the trader last read there
+    client, data_dir = _client(tmp_path)
+    _seed(data_dir)
+    sd = data_dir / "experimental_live" / "demo"
+    status = json.loads((sd / "status.json").read_text(encoding="utf-8"))
+    status["kill_switch"] = {"state": "stopped", "detail": "state halted", "store": "D:/SigForge/data/soak_demo/sigforge.db",
+                             "read_at": "2026-11-11T01:00:00+00:00"}
+    _write(sd / "status.json", status)
+    body = client.get("/api/experimental/overview").json()
+    assert body["scope"]["kill_switch"]["store"] == "data/soak_demo/sigforge.db"
+    assert body["scope"]["kill_switch"]["on_unreadable"] == "no_new_risk"
+    demo = {a["env"]: a for a in body["accounts"]}["demo"]
+    assert demo["status"]["kill_switch"]["state"] == "stopped"

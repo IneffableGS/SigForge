@@ -142,6 +142,18 @@ describe('stopMechanisms', () => {
     expect(byId.s4_stop.engaged).toBe(true);
   });
 
+  it('reads the backend Kill Switch the trader obeys (CHG-2026-11-064)', () => {
+    const withKs = (state: 'normal' | 'stopped' | 'unreadable') => account({
+      status: { ...account().status!, kill_switch: { state, detail: 'x', store: 'D:/SigForge/data/soak_demo/sigforge.db',
+                                                     read_at: '2026-11-10T12:28:53Z' } },
+    });
+    const pick = (a: DeskAccount | null) => stopMechanisms(a, scope, [s1], NOW).find(m => m.id === 'kill_switch');
+    expect(pick(withKs('normal'))).toEqual({ id: 'kill_switch', engaged: false, value: 'normal' });
+    expect(pick(withKs('stopped'))).toEqual({ id: 'kill_switch', engaged: true, value: 'stopped' });
+    expect(pick(withKs('unreadable'))).toEqual({ id: 'kill_switch', engaged: true, value: 'unreadable' });
+    expect(pick(account())).toEqual({ id: 'kill_switch', engaged: null, value: null });  // no reading yet
+  });
+
   it('has no reading without an account, and no S4 stop where S4 is not declared', () => {
     const byId = Object.fromEntries(stopMechanisms(null, null, [s1], NOW).map(m => [m.id, m]));
     expect(byId.stop_file.engaged).toBeNull();
