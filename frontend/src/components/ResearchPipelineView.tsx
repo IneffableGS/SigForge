@@ -58,7 +58,7 @@ export const ResearchPipelineView: React.FC = () => {
     return live;
   };
 
-  const stages: { id: string; now: string; source: string[]; next: React.ReactNode }[] = [
+  const stages: { id: string; now: string; next: React.ReactNode }[] = [
     {
       id: 'discovery',
       now: t('flow.stages.discovery.now', {
@@ -72,7 +72,6 @@ export const ResearchPipelineView: React.FC = () => {
         papers: f.discovery.papers,
         verified: f.discovery.claimsVerified,
       }),
-      source: [t('flow.stageSource.screening'), t('flow.stageSource.literature')],
       next: (
         <div className="space-y-1">
           <Go to="#/research/screening">{t('flow.stages.discovery.next')}</Go>
@@ -83,7 +82,6 @@ export const ResearchPipelineView: React.FC = () => {
     {
       id: 'candidates',
       now: t('flow.stages.candidates.now', { candidates: f.candidates.pending, drafts: f.candidates.draftsPending }),
-      source: [t('flow.stageSource.screening'), t('flow.stageSource.drafts')],
       next: (
         <div className="space-y-1.5 min-w-[16rem]">
           <Go to="#/research/screening">{t('flow.stages.candidates.next')}</Go>
@@ -99,7 +97,6 @@ export const ResearchPipelineView: React.FC = () => {
         units: f.registered.units?.length ?? null,
         waiting,
       }),
-      source: [t('flow.stageSource.ledger'), t('flow.stageSource.screening')],
       next: <Go to="#/research/evidence">{t('flow.stages.registered.next')}</Go>,
     },
     {
@@ -109,19 +106,16 @@ export const ResearchPipelineView: React.FC = () => {
         notCounted: f.confirmatory.notCounted,
         holdout: f.confirmatory.withHoldout,
       }),
-      source: [t('flow.stageSource.tests')],
       next: <Go to="#/research/evidence">{t('flow.stages.confirmatory.next')}</Go>,
     },
     {
       id: 'certification',
       now: t('flow.stages.certification.now', { certified: f.certification.certified, decisions: f.certification.decisions }),
-      source: [t('flow.stageSource.certification')],
       next: <Go to="#/models/channels">{t('flow.stages.certification.next')}</Go>,
     },
     {
       id: 'incubation',
       now: t('flow.stages.incubation.now', { declared: f.incubation.declared, inForce: f.incubation.inForce }),
-      source: [t('flow.stageSource.strategies')],
       next: <Go to="#/models/strategies">{t('flow.stages.incubation.next')}</Go>,
     },
     {
@@ -130,7 +124,6 @@ export const ResearchPipelineView: React.FC = () => {
         killed: f.feedback.killed,
         exhausted: f.feedback.exhaustedSources,
       }),
-      source: [t('flow.stageSource.knowledge')],
       next: (
         <div className="space-y-1">
           <Go to="#/research/lifecycle">{t('flow.stages.feedback.next')}</Go>
@@ -200,7 +193,6 @@ export const ResearchPipelineView: React.FC = () => {
               <tr>
                 <th>{t('flow.stages.col.stage')}</th>
                 <th>{t('flow.stages.col.now')}</th>
-                <th>{t('flow.stages.col.source')}</th>
                 <th>{t('flow.stages.col.next')}</th>
               </tr>
             </thead>
@@ -212,11 +204,6 @@ export const ResearchPipelineView: React.FC = () => {
                     {t(`flow.stages.${s.id}.name` as MessageKey)}
                   </td>
                   <td className="text-[13px] text-ink-2 min-w-[22rem] max-w-[48rem] whitespace-normal leading-relaxed">{s.now}</td>
-                  <td className="font-code text-[12px] text-ink-4 whitespace-nowrap">
-                    {s.source.map(src => (
-                      <div key={src}>{src}</div>
-                    ))}
-                  </td>
                   <td className="text-[13px]">{s.next}</td>
                 </tr>
               ))}

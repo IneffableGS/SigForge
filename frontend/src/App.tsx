@@ -1,7 +1,6 @@
 import React from 'react';
 import { SigForgeProvider, useSigForge } from './context/SigForgeContext';
 import { Header } from './components/Header';
-import { BinanceFundingRateWidget } from './components/BinanceFundingRateWidget';
 import { CandleChart } from './components/CandleChart';
 import { DecisionCouncil } from './components/DecisionCouncil';
 import { ExecutionPanel } from './components/ExecutionPanel';
@@ -25,7 +24,7 @@ import { ResearchPipelineView } from './components/ResearchPipelineView';
 import { StrategyDeskView } from './components/StrategyDeskView';
 import { ExecutionChannelsView } from './components/ExecutionChannelsView';
 import { CopilotPanel } from './components/CopilotPanel';
-import { formatUsdt, formatBps, isNum } from './utils/math';
+import { formatUsdt, isNum } from './utils/math';
 import { useI18n } from './i18n';
 import { SubNav } from './components/ui/SubNav';
 import { useHashRoute } from './hooks/useHashRoute';
@@ -47,7 +46,6 @@ import {
   Terminal,
   BarChart3,
   Bell,
-  Zap,
   Workflow,
   ScanSearch,
   Bot,
@@ -56,7 +54,6 @@ import {
 } from 'lucide-react';
 import { Panel } from './components/ui/Panel';
 import { Tag } from './components/ui/Tag';
-import { Readout, ReadoutItem } from './components/ui/Readout';
 
 const MainAppContent: React.FC = () => {
   const [route, setRoute] = useHashRoute();
@@ -72,19 +69,12 @@ const MainAppContent: React.FC = () => {
   const setModelsSubTab = (sub: ModelsSub) => setRoute({ tab: 'models', sub });
 
   const {
-    currentSnapshot,
-    councilConsensus,
     positions,
     positionsReadable,
     showPipelineModal,
     setShowPipelineModal,
-    runAnalysis,
-    isAnalyzing,
     environment,
   } = useSigForge();
-
-  // Readout labels drop the trailing colon the inline strings carry ("信心水平：" reads "信心水平").
-  const bareLabel = (label: string) => label.replace(/[：:]\s*$/, '');
 
   return (
     <div className="relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col">
@@ -115,93 +105,6 @@ const MainAppContent: React.FC = () => {
               <div className="space-y-7">
                 {/* Top: Candlestick & Volume chart with indicators */}
                 <CandleChart />
-
-                {/* Real-time Binance Funding Rates & Contract Settlement Monitoring */}
-                <BinanceFundingRateWidget />
-
-                {/* Council: one wide section. The stance leads a readout rail; the actions sit in its head. */}
-                <Panel
-                  title={t('app.council.title')}
-                  actions={
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => runAnalysis(undefined, true)}
-                        className="sf-btn sf-btn-action"
-                      >
-                        <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{isAnalyzing ? t('app.council.running') : t('app.council.run')}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTradingSubTab('council')}
-                        className="sf-btn sf-btn-quiet"
-                      >
-                        <span>{t('app.council.viewAllSeats')}</span>
-                      </button>
-                    </>
-                  }
-                >
-                  <Readout label={t('app.council.title')}>
-                    <ReadoutItem
-                      lead
-                      label={bareLabel(t('app.council.consensusStance'))}
-                      value={councilConsensus.source === 'backend' ? councilConsensus.overallStance : '--'}
-                      tone={
-                        councilConsensus.source !== 'backend'
-                          ? 'muted'
-                          : councilConsensus.overallStance === 'LONG'
-                          ? 'up'
-                          : councilConsensus.overallStance === 'SHORT'
-                          ? 'down'
-                          : undefined
-                      }
-                    />
-                    <ReadoutItem
-                      label={bareLabel(t('app.council.conviction'))}
-                      value={councilConsensus.source === 'backend' ? `${councilConsensus.convictionPct}%` : '--'}
-                    />
-                    <ReadoutItem
-                      label={bareLabel(t('app.council.regime'))}
-                      value={councilConsensus.source === 'backend' ? councilConsensus.regime.replace('_', ' ') : '--'}
-                    />
-                    <ReadoutItem
-                      label={bareLabel(t('app.council.forecastReturn'))}
-                      value={formatBps(councilConsensus.forecast?.returnBps)}
-                      tone={
-                        !isNum(councilConsensus.forecast?.returnBps)
-                          ? 'muted'
-                          : councilConsensus.forecast.returnBps >= 0
-                          ? 'up'
-                          : 'down'
-                      }
-                      note={
-                        councilConsensus.forecast && isNum(councilConsensus.forecast.horizonBars)
-                          ? t('app.council.forecastHorizon', {
-                              bars: councilConsensus.forecast.horizonBars,
-                              tf: councilConsensus.forecast.timeframe ?? '--',
-                              conf: isNum(councilConsensus.forecast.confidence)
-                                ? `${(councilConsensus.forecast.confidence * 100).toFixed(0)}%`
-                                : '--',
-                            })
-                          : undefined
-                      }
-                    />
-                    <ReadoutItem
-                      label={bareLabel(t('app.council.recommendedLev'))}
-                      value={councilConsensus.recommendedLeverage ? `${councilConsensus.recommendedLeverage}x` : '--'}
-                      tone="sim"
-                    />
-                  </Readout>
-
-                  <div className="mt-6 pt-5 border-t border-line">
-                    <p className="text-[14px] leading-relaxed text-ink-3 italic max-w-[90ch]">
-                      {councilConsensus.source === 'backend'
-                        ? `"${councilConsensus.summaryRationale}"`
-                        : t('council.noAnalysis', { symbol: currentSnapshot?.symbol ?? null })}
-                    </p>
-                  </div>
-                </Panel>
 
                 {/* Positions (OMS truth: the mainnet account, or the experimental trader's demo account): one wide section, one row each */}
                 <Panel

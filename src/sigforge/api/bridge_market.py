@@ -360,4 +360,4 @@ async def bridge_market_fear_greed(limit: int = Query(30, ge=1, le=365)) -> dict
     except Exception as exc:  # noqa: BLE001
         return {"series": [], "latest": None, "error": _error(exc), "source": "alternative.me:error"}
     series = mo.fear_greed_series(payload)
-    return {"series": series, "latest": series[-1] if series else None, "source": "alternative.me:/fng"}
+    return {"series": series, "latest": series[-1] if series else None, "source": "api.alternative.me/fng"}

@@ -111,7 +111,7 @@ export default defineMessages(
     },
     fg: {
       title: '恐惧与贪婪指数',
-      meta: 'alternative.me 每日更新：0 = 极度恐惧，100 = 极度贪婪',
+      day: '{day} 的读数（UTC）',
       history: '近 {n} 天',
       band: {
         extremeFear: '极度恐惧',
@@ -233,7 +233,7 @@ export default defineMessages(
     },
     fg: {
       title: 'Fear & Greed Index',
-      meta: 'alternative.me, updated daily: 0 = extreme fear, 100 = extreme greed',
+      day: 'reading of {day} (UTC)',
       history: 'Last {n} days',
       band: {
         extremeFear: 'Extreme fear',

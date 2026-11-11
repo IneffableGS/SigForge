@@ -3,6 +3,7 @@ import {
   changeFill,
   compact,
   fearGreedBand,
+  fearGreedDay,
   hourRanges,
   parseFunding,
   parseLiquidations,
@@ -10,9 +11,30 @@ import {
   parseOptions,
   sortFunding,
   squarify,
+  stampDateTime,
   strikesFor,
   visibleStrikes,
 } from '../marketOverview';
+
+describe('stampDateTime (owner 2026-11-11: the update time carries the year)', () => {
+  it('writes the local date and time with the year', () => {
+    const at = new Date(2026, 10, 11, 10, 51, 12).getTime();  // local 2026-11-11 10:51:12
+    expect(stampDateTime(at)).toBe('2026-11-11 10:51:12');
+    expect(stampDateTime(new Date(2027, 0, 2, 3, 4, 5).getTime())).toBe('2027-01-02 03:04:05');
+  });
+
+  it('has no stamp without a time', () => {
+    expect(stampDateTime(null)).toBeNull();
+    expect(stampDateTime(Number.NaN)).toBeNull();
+  });
+});
+
+describe('fearGreedDay', () => {
+  it('names the UTC day of the index reading, not the moment the page read it', () => {
+    expect(fearGreedDay(Date.UTC(2026, 10, 11))).toBe('2026-11-11');
+    expect(fearGreedDay(undefined)).toBeNull();
+  });
+});
 
 describe('squarify', () => {
   it('fills the box with areas proportional to the values, in input order', () => {

@@ -3,7 +3,7 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     trading: {
-      cockpit: '交易驾驶舱与微观结构',
+      cockpit: '合约',
       council: '决策合议',
       execution: 'OMS',
     },
@@ -27,19 +27,6 @@ export default defineMessages(
       audit: '审计记录',
       alerts: '告警记录',
     },
-    council: {
-      title: '委员会合议',
-      badge: '决策委员会',
-      consensusStance: '共识立场：',
-      conviction: '信心水平：',
-      regime: '市场状态：',
-      forecastReturn: '预测收益：',
-      forecastHorizon: '{bars} 根 {tf} K 线（模型置信度 {conf}）',
-      recommendedLev: '建议杠杆（按波动率分档）：',
-      running: '分析管线运行中...',
-      run: '运行分析管线并查看',
-      viewAllSeats: '查看全部席位',
-    },
     positions: {
       titleDemo: '活跃持仓（Binance Demo 账户）',
       titleMainnet: '活跃持仓（Binance 只读账户）',
@@ -57,7 +44,7 @@ export default defineMessages(
   },
   {
     trading: {
-      cockpit: 'Trading Cockpit & Microstructure',
+      cockpit: 'Contracts',
       council: 'Decision Council',
       execution: 'OMS',
     },
@@ -80,19 +67,6 @@ export default defineMessages(
       simulation: 'Controlled Simulation & Intent Truth',
       audit: 'Audit Log',
       alerts: 'Alert Log',
-    },
-    council: {
-      title: 'Council Deliberation',
-      badge: 'Decision Council',
-      consensusStance: 'Consensus Stance:',
-      conviction: 'Conviction Level:',
-      regime: 'Market Regime:',
-      forecastReturn: 'Forecast Return:',
-      forecastHorizon: '{bars} × {tf} bars (model confidence {conf})',
-      recommendedLev: 'Advisory Lev (vol tier):',
-      running: 'Analysis pipeline running...',
-      run: 'Run analysis pipeline & view',
-      viewAllSeats: 'View All Seats',
     },
     positions: {
       titleDemo: 'Active Positions (Binance Demo account)',

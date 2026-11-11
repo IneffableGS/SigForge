@@ -3,7 +3,7 @@ import React from 'react';
 import { useI18n } from '../../i18n';
 import type { Resource } from '../../hooks/useMarketData';
 import { CHART } from '../../theme/chartPalette';
-import { fearGreedBand, latest, type FearGreedPoint } from '../../utils/marketOverview';
+import { fearGreedBand, fearGreedDay, latest, type FearGreedPoint } from '../../utils/marketOverview';
 import { Panel } from '../ui/Panel';
 import { BlockStatus } from './BlockStatus';
 import { LineChart } from './charts';
@@ -30,7 +30,7 @@ export const FearGreedPanel: React.FC<{ res: Resource<FearGreedPoint[]> }> = ({ 
   const band = now ? fearGreedBand(now.value) : null;
 
   return (
-    <Panel title={t('market.fg.title')} meta={t('market.fg.meta')}>
+    <Panel title={t('market.fg.title')}>
       <BlockStatus res={res} />
       {!now ? (
         !res.loading && <div className="sf-empty">{t('market.fg.empty')}</div>
@@ -39,6 +39,8 @@ export const FearGreedPanel: React.FC<{ res: Resource<FearGreedPoint[]> }> = ({ 
           <div className="flex items-baseline gap-3">
             <span className="font-display text-[3rem] leading-none text-ink">{now.value}</span>
             <span className="text-[15px] text-ink-2">{band ? t(`market.fg.band.${band}`) : '--'}</span>
+            {/* the reading's own day: the index is published once a day; "updated" above is when the page read it */}
+            <span className="text-[12px] text-ink-4 tabular-nums">{t('market.fg.day', { day: fearGreedDay(now.t) ?? '--' })}</span>
           </div>
           <div>
             <div className="relative h-2.5 rounded-full overflow-hidden flex" aria-hidden="true">

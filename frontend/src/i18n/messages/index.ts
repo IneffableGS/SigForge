@@ -10,7 +10,6 @@ import console from './console';
 import attribution from './attribution';
 import audit from './audit';
 import literature from './literature';
-import funding from './funding';
 import experimental from './experimental';
 import tradingView from './tradingView';
 import copilot from './copilot';
@@ -47,7 +46,6 @@ const namespaces = {
   attribution,
   audit,
   literature,
-  funding,
   experimental,
   tradingView,
   copilot,

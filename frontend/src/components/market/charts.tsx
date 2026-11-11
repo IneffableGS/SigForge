@@ -233,7 +233,8 @@ export const ColumnChart: React.FC<{
             const visible = series.filter(s => (s.values[i] ?? 0) > 0);
             const topKey = visible.length ? visible[visible.length - 1].key : null;
             return (
-              <g key={c} onPointerEnter={() => setHover(i)}>
+              // the position keeps the key unique: hourly labels ("11:00") repeat across days
+              <g key={`${i}-${c}`} onPointerEnter={() => setHover(i)}>
                 <rect x={cx(i) - band / 2} y={PAD.top} width={band} height={innerH} fill={hover === i ? 'rgb(20 20 20 / 0.035)' : 'transparent'} />
                 {series.map((s, k) => {
                   const v = s.values[i] ?? 0;

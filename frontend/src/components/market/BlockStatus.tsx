@@ -2,11 +2,12 @@ import React from 'react';
 
 import { useI18n } from '../../i18n';
 import type { Resource } from '../../hooks/useMarketData';
+import { stampDateTime } from '../../utils/marketOverview';
 
 /** One quiet line under a block's head: an upstream error (if any), the source and when the data arrived. */
 export const BlockStatus: React.FC<{ res: Resource<unknown> }> = ({ res }) => {
   const { t } = useI18n();
-  const time = res.at ? new Date(res.at).toLocaleTimeString('en-GB', { hour12: false }) : null;
+  const time = stampDateTime(res.at);  // with the year (owner 2026-11-11)
   return (
     <div className="mb-3 space-y-1">
       {res.error && (

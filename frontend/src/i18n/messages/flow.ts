@@ -22,7 +22,7 @@ export default defineMessages(
     stages: {
       title: '流水线各段',
       meta: '两个出口：通过认证的候选进入生产链路（POST /trade，人工批准）；孵化策略在实验交易器里按资金阶梯持续验证。',
-      col: { stage: '环节', now: '现状', source: '来源', next: '下一步' },
+      col: { stage: '环节', now: '现状', next: '下一步' },
       discovery: {
         name: '发现机会',
         now: '最近一次每周发现 {at}（{outcome}）：初筛 {screened} 个因子库条目，通过 {passed} 个；探索台账累计 {trials} 次试验。研究池 {pool} 个币，交易池 {index} 个；论文库 {papers} 篇，其中结论已核实 {verified} 篇。',
@@ -115,16 +115,6 @@ export default defineMessages(
         note: '生产策略注册表为空，serve-trading 不运行策略循环；单笔方向的生产链路只维护、不扩建。',
       },
     },
-    stageSource: {
-      screening: '/api/research/screening',
-      literature: '/api/research/literature',
-      drafts: '/api/lifecycle/recommendations',
-      ledger: '/api/research/pre-registered',
-      tests: '/api/research/confirmatory-tests',
-      certification: '/api/research/certification',
-      strategies: '/api/experimental/{env}/strategies',
-      knowledge: '/api/lifecycle/knowledge-base',
-    },
   },
   {
     title: 'Research Pipeline',
@@ -146,7 +136,7 @@ export default defineMessages(
     stages: {
       title: 'Pipeline stages',
       meta: 'Two exits: a certified candidate goes to the production chain (POST /trade, human approval); an incubated strategy is validated continuously on the capital ladder in the experimental trader.',
-      col: { stage: 'Stage', now: 'Now', source: 'Source', next: 'Next' },
+      col: { stage: 'Stage', now: 'Now', next: 'Next' },
       discovery: {
         name: 'Discover',
         now: 'Last weekly discovery {at} ({outcome}): {screened} factor-library entries screened, {passed} passed; {trials} trials in the exploration ledger so far. Research pool {pool} coins, trading pool {index}; {papers} papers in the library, {verified} with verified claims.',
@@ -238,16 +228,6 @@ export default defineMessages(
         live: '{n} active production execution authorizations',
         note: 'The production strategy registry is empty and serve-trading runs no strategy loop; the single-symbol production chain is maintained, not extended.',
       },
-    },
-    stageSource: {
-      screening: '/api/research/screening',
-      literature: '/api/research/literature',
-      drafts: '/api/lifecycle/recommendations',
-      ledger: '/api/research/pre-registered',
-      tests: '/api/research/confirmatory-tests',
-      certification: '/api/research/certification',
-      strategies: '/api/experimental/{env}/strategies',
-      knowledge: '/api/lifecycle/knowledge-base',
     },
   },
 );

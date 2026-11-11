@@ -372,6 +372,21 @@ export function parseFearGreed(body: any): FearGreedPoint[] {
     .map(p => ({ t: p.t, value: p.value, classification: str(p.classification) }));
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** A block's "updated" stamp with the year, local time: '2026-11-11 10:51:12' (null without a time). */
+export function stampDateTime(ms: number | null | undefined): string | null {
+  if (typeof ms !== 'number' || !Number.isFinite(ms)) return null;
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+}
+
+/** The UTC day an alternative.me reading belongs to (the index is published once a day at 00:00 UTC). */
+export function fearGreedDay(t: number | null | undefined): string | null {
+  if (typeof t !== 'number' || !Number.isFinite(t)) return null;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
 /** alternative.me bands: 0-24 extreme fear, 25-44 fear, 45-55 neutral, 56-75 greed, 76-100 extreme greed. */
 export function fearGreedBand(value: number): 'extremeFear' | 'fear' | 'neutral' | 'greed' | 'extremeGreed' {
   if (value <= 24) return 'extremeFear';
