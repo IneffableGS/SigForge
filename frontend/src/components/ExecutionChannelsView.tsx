@@ -9,7 +9,7 @@ import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag, type TagTone } from './ui/Tag';
 
-// 执行通道与风控（#/models/channels）：订单能走的三条通道、各自的风控与批准方式，以及此刻的状态。
+// 执行通道与风控（#/models/channels）：订单能走的两条通道、各自的风控与批准方式，以及此刻的状态。
 // 只读：GET /api/governance/status、/api/execution/risk-limits、/api/experimental/overview。缺失的数据显示 "--"。
 
 interface Reads {
@@ -187,18 +187,6 @@ export const ExecutionChannelsView: React.FC = () => {
                 <td className="text-[13px] text-ink-2 min-w-[14rem] whitespace-normal">{t('channels.table.production.approval')}</td>
                 <td className="text-[13px] whitespace-nowrap">
                   <Tag tone={killActive ? 'down' : 'neutral'}>{t('channels.table.production.now', { kill: killText, auths })}</Tag>
-                </td>
-              </tr>
-              <tr>
-                <td className="whitespace-nowrap">
-                  <div className="font-semibold text-ink">{t('channels.table.simulation.name')}</div>
-                  <div className="font-code text-[12px] text-ink-4">{t('channels.table.simulation.sub')}</div>
-                </td>
-                <td className="text-[13px] text-ink-2 min-w-[12rem] whitespace-normal">{t('channels.table.simulation.source')}</td>
-                <td className="text-[13px] text-ink-2 min-w-[20rem] whitespace-normal">{t('channels.table.simulation.risk')}</td>
-                <td className="text-[13px] text-ink-4">{t('channels.table.simulation.approval')}</td>
-                <td className="text-[13px] text-ink-3 whitespace-nowrap">
-                  <a href="#/governance/simulation" className="underline hover:text-tide">{t('channels.table.simulation.now')}</a>
                 </td>
               </tr>
             </tbody>

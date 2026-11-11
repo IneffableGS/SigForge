@@ -58,7 +58,7 @@ describe('parseRoute', () => {
     expect(parseRoute('#/overview')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/council')).toEqual({ tab: 'trading', sub: 'council' });
     expect(parseRoute('#/execution')).toEqual({ tab: 'trading', sub: 'execution' });
-    expect(parseRoute('#/simulation')).toEqual({ tab: 'governance', sub: 'simulation' });
+    expect(parseRoute('#/simulation')).toEqual({ tab: 'models', sub: 'channels' });
     expect(parseRoute('#/audit')).toEqual({ tab: 'governance', sub: 'audit' });
     expect(parseRoute('#/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/radar')).toEqual({ tab: 'research', sub: 'overview' });
@@ -68,6 +68,9 @@ describe('parseRoute', () => {
     expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'models', sub: 'runs' });
     expect(parseRoute('#/research/attribution')).toEqual({ tab: 'models', sub: 'attribution' });
     expect(parseRoute('#/governance/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
+    // 2026-11-11: the controlled simulation page was removed; the governance workbench opens on the audit trail
+    expect(parseRoute('#/governance/simulation')).toEqual({ tab: 'models', sub: 'channels' });
+    expect(parseRoute('#/governance')).toEqual({ tab: 'governance', sub: 'audit' });
     expect(parseRoute('#/trading/scanner')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/research/radar')).toEqual({ tab: 'research', sub: 'overview' });
   });

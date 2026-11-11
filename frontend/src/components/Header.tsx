@@ -225,7 +225,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
                   activeTab === tab.id ||
                   (tab.id === 'trading' && (activeTab === 'overview' || activeTab === 'council' || activeTab === 'execution')) ||
                   (tab.id === 'research' && activeTab === 'scorecard') ||
-                  (tab.id === 'governance' && (activeTab === 'simulation' || activeTab === 'audit'));
+                  (tab.id === 'governance' && activeTab === 'audit');
                 return (
                   <button
                     key={tab.id}

@@ -11,7 +11,7 @@ export const DEFAULT_SUB: Record<Workbench, string | null> = {
   workflow: null,
   trading: 'cockpit',
   research: 'overview',
-  governance: 'simulation',
+  governance: 'audit',
   models: 'experiments',
   'data-layers': null,
   settings: null,
@@ -26,7 +26,9 @@ export const SUBS: Record<Workbench, readonly string[]> = {
   // 2026-11-11 (owner: 量化研究与因子挖掘重构): both workbenches follow the research main line. Research holds
   // hypothesis, factor, evaluation and validation; models holds model, strategy, backtest, incubation and feedback.
   research: ['overview', 'factors', 'discovery', 'validation', 'evidence', 'literature'],
-  governance: ['simulation', 'audit', 'alerts'],
+  // 2026-11-11 (owner: "评估…是否有存在的必要。若没有必要，可以自行删除"; CHG-2026-11-070): the controlled
+  // simulation page is gone; its old addresses land on the execution channels page.
+  governance: ['audit', 'alerts'],
   models: ['experiments', 'backtests', 'strategies', 'runs', 'attribution', 'channels'],
   'data-layers': [],
   settings: [],
@@ -36,7 +38,7 @@ const LEGACY: Record<string, AppRoute> = {
   overview: { tab: 'trading', sub: 'cockpit' },
   council: { tab: 'trading', sub: 'council' },
   execution: { tab: 'trading', sub: 'execution' },
-  simulation: { tab: 'governance', sub: 'simulation' },
+  simulation: { tab: 'models', sub: 'channels' },
   audit: { tab: 'governance', sub: 'audit' },
   scorecard: { tab: 'research', sub: 'validation' },
   radar: { tab: 'research', sub: 'overview' },
@@ -56,6 +58,8 @@ const MOVED: Record<string, AppRoute> = {
   'research/scorecard': { tab: 'research', sub: 'validation' },
   'research/lifecycle': { tab: 'research', sub: 'validation' },
   'models/evaluation': { tab: 'models', sub: 'experiments' },
+  // 2026-11-11: the controlled simulation page was removed; the channels page says how orders can be placed.
+  'governance/simulation': { tab: 'models', sub: 'channels' },
 };
 
 /** Sub-pages that show one object named by the third path segment. */
@@ -105,4 +109,4 @@ export function normalizeRoute(r: AppRoute): AppRoute {
 export type TradingSub = 'cockpit' | 'council' | 'execution';
 export type ResearchSub = 'overview' | 'factors' | 'discovery' | 'validation' | 'evidence' | 'literature';
 export type ModelsSub = 'experiments' | 'backtests' | 'strategies' | 'runs' | 'attribution' | 'channels';
-export type GovernanceSub = 'simulation' | 'audit' | 'alerts';
+export type GovernanceSub = 'audit' | 'alerts';

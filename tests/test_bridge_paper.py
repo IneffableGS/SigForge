@@ -14,5 +14,5 @@ def test_the_paper_account_routes_are_gone(tmp_path):
         assert client.get("/api/simulation/paper/state").status_code == 404
         assert client.post("/api/simulation/paper/orders", json={}).status_code in (404, 405)
         assert client.post("/api/simulation/paper/settle", json={}).status_code in (404, 405)
-        # the controlled simulation of the governance page is a different system and stays
-        assert client.get("/api/simulation/ledger-state").status_code == 200
+        # the controlled simulation was a different system; it was removed later the same day (CHG-2026-11-070)
+        assert client.get("/api/simulation/ledger-state").status_code == 404

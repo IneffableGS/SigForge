@@ -253,48 +253,6 @@
   "status": 200,
   "status_without_key": 200
  },
- "/api/simulation/economic-samples": {
-  "shape": {
-   "economic_samples": "list",
-   "source": "str"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
- "/api/simulation/execution-truths": {
-  "shape": {
-   "execution_truths": "list",
-   "source": "str"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
- "/api/simulation/four-truths": {
-  "shape": {
-   "detail": "str"
-  },
-  "status": 501,
-  "status_without_key": 501
- },
- "/api/simulation/ledger-state": {
-  "shape": {
-   "authority": "str",
-   "disclaimer": "str",
-   "source": "str",
-   "state": "dict",
-   "trading_authority": "bool"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
- "/api/simulation/research-intents": {
-  "shape": {
-   "research_intents": "list",
-   "source": "str"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
  "/execution/whitelist": {
   "shape": {
    "enabled": "bool",

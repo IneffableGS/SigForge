@@ -7,7 +7,6 @@ import { ExecutionPanel } from './components/ExecutionPanel';
 import { AuditTrail } from './components/AuditTrail';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { AttributionView } from './components/AttributionView';
-import { ControlledSimulationView } from './components/ControlledSimulationView';
 import { LiteratureLibraryView } from './components/LiteratureLibraryView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
@@ -247,7 +246,6 @@ const MainAppContent: React.FC = () => {
           <div className="space-y-7">
             <SubNav<GovernanceSub>
               items={[
-                  { id: 'simulation', label: t('app.governance.simulation'), icon: Sliders },
                   { id: 'audit', label: t('app.governance.audit'), icon: Terminal },
                   { id: 'alerts', label: t('app.governance.alerts'), icon: Bell },
               ]}
@@ -255,7 +253,6 @@ const MainAppContent: React.FC = () => {
               onSelect={setGovernanceSubTab}
             />
 
-            {governanceSubTab === 'simulation' && <ControlledSimulationView />}
             {governanceSubTab === 'audit' && <AuditTrail />}
             {governanceSubTab === 'alerts' && <AlertsView />}
           </div>

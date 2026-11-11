@@ -24,7 +24,6 @@ export default defineMessages(
       channels: '执行通道与风控',
     },
     governance: {
-      simulation: '受控模拟与意图真相',
       audit: '审计记录',
       alerts: '告警记录',
     },
@@ -66,7 +65,6 @@ export default defineMessages(
       channels: 'Execution Channels & Risk',
     },
     governance: {
-      simulation: 'Controlled Simulation & Intent Truth',
       audit: 'Audit Log',
       alerts: 'Alert Log',
     },

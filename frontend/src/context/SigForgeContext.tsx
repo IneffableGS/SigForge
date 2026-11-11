@@ -14,18 +14,13 @@ import {
   ResearchRun,
   ValidationEvidence,
   CertificationRecord,
-  ProductionExecutionAuthorization,
   AttemptLedgerEntry,
-  ExecutionTruth,
-  EconomicSample,
-  ResearchIntent,
   BinanceAccountInfo,
   EquityOrigin,
 } from '../types';
 import { DEFAULT_DRAFT_LEVERAGE } from '../utils/leverageBrackets';
 import type { TickerFeedStatus } from '../utils/tickerFeed';
 import { apiFetch } from '../utils/api';
-import type { IssueProductionAuthorizationBody, RevokeProductionAuthorizationBody } from '../generated/bodies';
 import type { KillSwitchStatus } from '../utils/safety';
 import { formatBps, isNum } from '../utils/math';
 import { hypothesisFromLedger } from '../utils/hypotheses';
@@ -84,14 +79,10 @@ interface SigForgeContextType {
   // Backend Synchronized States (Goal 1, Goal 2, Goal 3)
   backendConnected: boolean;
   certificationRecord: CertificationRecord | null;
-  authorizations: ProductionExecutionAuthorization[];
   attemptLedger: AttemptLedgerEntry[];
   datasets: DatasetManifest[];
   researchRuns: ResearchRun[];
   validationEvidence: ValidationEvidence[];
-  executionTruths: ExecutionTruth[];
-  economicSamples: EconomicSample[];
-  researchIntents: ResearchIntent[];
 
   // Binance Live Integration
   binanceAccount: BinanceAccountInfo | null;
@@ -131,11 +122,6 @@ interface SigForgeContextType {
   addAuditLog: (entry: Omit<AuditLogEntry, 'id' | 'timestamp'>) => void;
 
   // Backend Authoritative Operations
-  /** POST /api/governance/production-execution-authorization/issue (human-approved production execution authorization); returns the record or the backend's rejection. */
-  issueProductionAuthorization: (params: IssueProductionAuthorizationBody) => Promise<{ authorization: any | null; error?: string }>;
-  revokeProductionAuthorization: (authorizationId: string, revokedBy?: string, reason?: string) => Promise<boolean>;
-  /** POST /api/simulation/run with a caller-built body (sandbox only, never a venue order). */
-  runControlledSimulation: (body: Record<string, any>) => Promise<any>;
   refreshBackendData: () => Promise<void>;
 }
 
@@ -362,77 +348,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     });
   }, [councilConsensus, addAuditLog]);
 
-  // Issue a production execution authorization via backend operator entry
-  const issueProductionAuthorization = useCallback(async (params: IssueProductionAuthorizationBody): Promise<{ authorization: any | null; error?: string }> => {
-    try {
-      const res = await apiFetch('/api/governance/production-execution-authorization/issue', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(params),
-      });
-      let data: any = null;
-      try {
-        data = await res.json();
-      } catch {
-        data = null;
-      }
-      if (!res.ok) {
-        const detail = data?.detail ?? data?.error ?? `HTTP ${res.status}`;
-        return { authorization: null, error: typeof detail === 'string' ? detail : JSON.stringify(detail) };
-      }
-      await refreshBackendData();
-      return { authorization: data?.authorization ?? null };
-    } catch (err: any) {
-      return { authorization: null, error: err?.message || translate('runtime.audit.backendFailed') };
-    }
-  }, [refreshBackendData]);
-
-  // Revoke a production execution authorization via backend
-  const revokeProductionAuthorization = useCallback(async (authorizationId: string, revokedBy?: string, reason?: string): Promise<boolean> => {
-    try {
-      const payload: RevokeProductionAuthorizationBody = {
-        authorization_id: authorizationId,
-        revoked_by: revokedBy || 'HUMAN_OPERATOR',
-        reason: reason || 'Revoked by operator from the web UI',
-      };
-      const res = await apiFetch('/api/governance/production-execution-authorization/revoke', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) return false;
-      await refreshBackendData();
-      return true;
-    } catch {
-      return false;
-    }
-  }, [refreshBackendData]);
-
-  // Run the controlled sandbox simulation (FakeExchange on the backend; never a venue order).
-  const runControlledSimulation = useCallback(async (body: Record<string, any>): Promise<any> => {
-    try {
-      const res = await apiFetch('/api/simulation/run', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      let data: any = null;
-      try {
-        data = await res.json();
-      } catch {
-        data = null;
-      }
-      await refreshBackendData();
-      if (!res.ok) {
-        const detail = data?.detail ?? data?.error ?? `HTTP ${res.status}`;
-        return { success: false, httpStatus: res.status, rejection_reasons: [typeof detail === 'string' ? detail : JSON.stringify(detail)] };
-      }
-      return data ?? { success: false, rejection_reasons: ['Empty response from simulation endpoint'] };
-    } catch {
-      return { success: false, rejection_reasons: ['Backend simulation connection failed'] };
-    }
-  }, [refreshBackendData]);
-
   return (
     <SigForgeContext.Provider
       value={{
@@ -464,9 +379,6 @@ export const SigForgeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         runAnalysis,
         applyRecommendedLeverage,
         addAuditLog,
-        issueProductionAuthorization,
-        revokeProductionAuthorization,
-        runControlledSimulation,
       }}
     >
       {children}

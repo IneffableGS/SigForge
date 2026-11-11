@@ -21,7 +21,6 @@ import evidence from './evidence';
 import settings from './settings';
 import lifecycle from './lifecycle';
 import models from './models';
-import simulation from './simulation';
 import chart from './chart';
 import execAccount from './execAccount';
 import execDesk from './execDesk';
@@ -63,7 +62,6 @@ const namespaces = {
   settings,
   lifecycle,
   models,
-  simulation,
   chart,
   execAccount,
   execDesk,

@@ -1,10 +1,10 @@
 import { defineMessages } from '../define';
 
-// 执行通道与风控（#/models/channels）：订单能走的三条通道、各自的风控与批准方式，以及此刻的状态（只读）。
+// 执行通道与风控（#/models/channels）：订单能走的两条通道、各自的风控与批准方式，以及此刻的状态（只读）。
 export default defineMessages(
   {
     title: '执行通道与风控',
-    lede: '研究结论不直接下单。订单只能经过下面三条通道之一：每条通道的订单从哪里来、受什么风控约束、需要怎样的人工批准，以及它此刻的状态。',
+    lede: '研究结论不直接下单。订单只能经过下面两条通道之一：每条通道的订单从哪里来、受什么风控约束、需要怎样的人工批准，以及它此刻的状态。',
     refresh: '重新读取',
     rail: {
       kill: '生产链路 Kill Switch',
@@ -19,7 +19,7 @@ export default defineMessages(
       eligibleYes: '具备',
     },
     table: {
-      title: '三条执行通道',
+      title: '两条执行通道',
       meta: '每一行的风控数字都读自后端（签字范围文件、风控配置文件）；读不到显示 --。',
       col: { channel: '通道', source: '订单从哪里来', risk: '风控', approval: '人工批准', now: '此刻' },
       experimental: {
@@ -38,14 +38,6 @@ export default defineMessages(
         approval: '有效的生产执行授权（approved_by 由人签发，默认只许 1 次尝试）加上逐笔资格评估；浏览器没有下单通道（后端的浏览器下单路由永远返回 403）。',
         now: 'Kill Switch {kill}；有效授权 {auths} 个',
       },
-      simulation: {
-        name: '受控模拟',
-        sub: 'FakeExchange',
-        source: '研究意图与手工意图，只进沙箱。',
-        risk: '不连接交易所，不产生真实订单；结果只作意图真相与经济账本演练。',
-        approval: '--',
-        now: '见治理与审计中心',
-      },
     },
     facts: {
       title: '风控边界',
@@ -59,7 +51,7 @@ export default defineMessages(
   },
   {
     title: 'Execution Channels & Risk',
-    lede: 'A research result never places an order. An order can only take one of the three channels below: where its orders come from, which risk controls bind it, what human approval it needs, and its state now.',
+    lede: 'A research result never places an order. An order can only take one of the two channels below: where its orders come from, which risk controls bind it, what human approval it needs, and its state now.',
     refresh: 'Re-read',
     rail: {
       kill: 'Production Kill Switch',
@@ -74,7 +66,7 @@ export default defineMessages(
       eligibleYes: 'Eligible',
     },
     table: {
-      title: 'The three execution channels',
+      title: 'The two execution channels',
       meta: 'Every risk figure in a row is read from the backend (the signed scope file, the risk config file); a missing one reads --.',
       col: { channel: 'Channel', source: 'Where orders come from', risk: 'Risk controls', approval: 'Human approval', now: 'Now' },
       experimental: {
@@ -92,14 +84,6 @@ export default defineMessages(
         risk: 'Admission chain (decision-to-intent adapter / intent gate / execution authority, C06/C07/C08); limits: at most {open} positions, {pos}% of equity each, {lev}x leverage, notional hard cap {cap} USDT, daily loss {daily}%, drawdown {dd}% ({file}).',
         approval: 'An active production execution authorization (approved_by issued by a person, one attempt by default) plus a per-order eligibility check; the browser has no order path (the browser order route of the backend always returns 403).',
         now: 'Kill Switch {kill}; {auths} active authorizations',
-      },
-      simulation: {
-        name: 'Controlled simulation',
-        sub: 'FakeExchange',
-        source: 'Research and manual intents, sandbox only.',
-        risk: 'No venue connection and no real order; results serve intent truth and economic ledger drills only.',
-        approval: '--',
-        now: 'See Governance & Audit',
       },
     },
     facts: {

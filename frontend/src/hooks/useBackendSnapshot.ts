@@ -3,10 +3,6 @@ import type {
   AttemptLedgerEntry,
   CertificationRecord,
   DatasetManifest,
-  EconomicSample,
-  ExecutionTruth,
-  ProductionExecutionAuthorization,
-  ResearchIntent,
   ResearchRun,
   SafetyState,
   ValidationEvidence,
@@ -29,14 +25,10 @@ export const SNAPSHOT_TIMEOUT_MS = 8000;
 export function useBackendSnapshot() {
   const [backendConnected, setBackendConnected] = useState<boolean>(false);
   const [certificationRecord, setCertificationRecord] = useState<CertificationRecord | null>(null);
-  const [authorizations, setAuthorizations] = useState<ProductionExecutionAuthorization[]>([]);
   const [attemptLedger, setAttemptLedger] = useState<AttemptLedgerEntry[]>([]);
   const [datasets, setDatasets] = useState<DatasetManifest[]>([]);
   const [researchRuns, setResearchRuns] = useState<ResearchRun[]>([]);
   const [validationEvidence, setValidationEvidence] = useState<ValidationEvidence[]>([]);
-  const [executionTruths, setExecutionTruths] = useState<ExecutionTruth[]>([]);
-  const [economicSamples, setEconomicSamples] = useState<EconomicSample[]>([]);
-  const [researchIntents, setResearchIntents] = useState<ResearchIntent[]>([]);
   const [availableSymbols, setAvailableSymbols] = useState<any[]>([]);
   const [poolStats, setPoolStats] = useState<any>(null);
   const [killSwitchStatus, setKillSwitchStatus] = useState<KillSwitchStatus | null>(null);
@@ -59,16 +51,13 @@ export function useBackendSnapshot() {
 
   const refreshBackendData = useCallback(async () => {
     try {
-      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, exRes, econRes, resIntRes, symRes, statsRes] = await Promise.all([
+      const [hRes, certRes, govRes, dsRes, runsRes, evidRes, symRes, statsRes] = await Promise.all([
         apiFetch('/api/health', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/research/certification', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/governance/status', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/research/datasets', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/research/runs', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/research/evidence', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
-        apiFetch('/api/simulation/execution-truths', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
-        apiFetch('/api/simulation/economic-samples', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
-        apiFetch('/api/simulation/research-intents', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/binance/symbols?limit=100', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/binance/symbols/stats', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
       ]);
@@ -98,7 +87,6 @@ export function useBackendSnapshot() {
       }
       if (govRes && govRes.ok) {
         const data = await govRes.json();
-        setAuthorizations(data.authorizations || []);
         setAttemptLedger(data.attempt_ledger || []);
       }
       if (dsRes && dsRes.ok) {
@@ -113,18 +101,6 @@ export function useBackendSnapshot() {
         const data = await evidRes.json();
         setValidationEvidence(data.evidence || []);
       }
-      if (exRes && exRes.ok) {
-        const data = await exRes.json();
-        setExecutionTruths(data.execution_truths || []);
-      }
-      if (econRes && econRes.ok) {
-        const data = await econRes.json();
-        setEconomicSamples(data.economic_samples || []);
-      }
-      if (resIntRes && resIntRes.ok) {
-        const data = await resIntRes.json();
-        setResearchIntents(data.research_intents || []);
-      }
     } catch {
       setBackendConnected(false);
     }
@@ -135,14 +111,10 @@ export function useBackendSnapshot() {
   return {
     backendConnected,
     certificationRecord,
-    authorizations,
     attemptLedger,
     datasets,
     researchRuns,
     validationEvidence,
-    executionTruths,
-    economicSamples,
-    researchIntents,
     availableSymbols,
     poolStats,
     killSwitchStatus,
