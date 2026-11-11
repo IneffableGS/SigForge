@@ -62,14 +62,12 @@ describe('translation catalogs', () => {
 });
 
 describe('locale resolution', () => {
-  it('prefers a stored choice, then the browser language, then zh-CN', () => {
-    expect(resolveInitialLocale('en', ['zh-CN'])).toBe('en');
-    expect(resolveInitialLocale('zh-CN', ['en-US'])).toBe('zh-CN');
-    expect(resolveInitialLocale(null, ['en-GB', 'zh-CN'])).toBe('en');
-    expect(resolveInitialLocale(null, ['zh-TW'])).toBe('zh-CN');
-    expect(resolveInitialLocale(null, ['ja-JP', 'en-US'])).toBe('en');
-    expect(resolveInitialLocale(null, ['fr-FR'])).toBe('zh-CN');
-    expect(resolveInitialLocale('xx', [])).toBe('zh-CN');
+  it('prefers a stored choice, else zh-CN', () => {
+    // A stored choice wins; otherwise Simplified Chinese, whatever the browser language.
+    expect(resolveInitialLocale('en')).toBe('en');
+    expect(resolveInitialLocale('zh-CN')).toBe('zh-CN');
+    expect(resolveInitialLocale(null)).toBe('zh-CN');
+    expect(resolveInitialLocale('xx')).toBe('zh-CN');
     expect(LOCALES).toEqual(['zh-CN', 'en']);
   });
 

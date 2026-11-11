@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File D:\SigForge\scripts\ops\register_experimental_rebalance_task.ps1                         # demo
 #   powershell -ExecutionPolicy Bypass -File D:\SigForge\scripts\ops\register_experimental_rebalance_task.ps1 -Environment mainnet    # mainnet
 #
-# Every Monday 08:45 local time (after SigForge-Crypto-Index 08:10 and SigForge-Paper-LowVol 08:30):
+# Every Monday 08:45 local time (after SigForge-Crypto-Index 08:10):
 # scripts/ops/experimental_trader.py unattended-rebalance. demo: HG-EXEC-INFRA-1105 decision 4; mainnet:
 # HG-UNATTENDED-1105 (refused by the trader until the owner's first attended mainnet rebalance). Any failure
 # is a P0 e-mail and no retry; two in a row switch unattended runs off (STOP_UNATTENDED). A run missed

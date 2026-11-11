@@ -244,7 +244,48 @@ def event_item(event: Any) -> dict[str, Any]:
     }
 
 
-def hypothesis_item(hypothesis: Any, events: list[Any]) -> dict[str, Any]:
+EVALUATION_DB_NAME = "sigforge_evaluation.db"  # where `sf alpha validate` records its evidence
+
+
+def validation_evidence(data_dir: Path | None) -> dict[str, list[Any]]:
+    """``alpha_validation`` evidence of the workspace EvaluationLedger (read-only), by hypothesis."""
+    if data_dir is None:
+        return {}
+    from sigforge.layer7_evolution.alpha.memory import read_validation_evidence
+
+    return read_validation_evidence(Path(data_dir) / EVALUATION_DB_NAME)
+
+
+def validation_item(evidence: Any) -> dict[str, Any]:
+    """One recorded validation run, verbatim; the per-window series are counted, not copied."""
+    rng = evidence.falsifiable_ic_range
+    return {
+        "timestamp": evidence.timestamp or None,
+        "verdict_status": evidence.verdict_status or None,
+        "judgment": evidence.judgment,
+        "failed_checks": list(evidence.failed_checks),
+        "ic_mean": evidence.ic_mean,
+        "ic_ir": evidence.ic_ir,
+        "normalized_ic_mean": evidence.normalized_ic_mean,
+        "normalized_ic_ir": evidence.normalized_ic_ir,
+        "sample_n": evidence.sample_n,
+        "falsifiable_ic_range": list(rng) if rng else None,
+        "ic_method": evidence.ic_method or None,
+        "factor_id": evidence.factor_id,
+        "signal_spec": evidence.signal_spec,
+        "horizon": evidence.horizon or None,
+        "declared_regime": evidence.declared_regime or None,
+        "measured_regime": evidence.measured_regime or None,
+        "measurement_source": evidence.measurement_source or None,
+        "window_returns_source": evidence.window_returns_source or None,
+        "ic_series_n": len(evidence.ic_series) if evidence.ic_series else 0,
+        "window_returns_n": len(evidence.window_returns) if evidence.window_returns else 0,
+        "evidence_type": evidence.evidence_type or None,
+        "annualization": evidence.annualization,
+    }
+
+
+def hypothesis_item(hypothesis: Any, events: list[Any], validations: list[Any] | None = None) -> dict[str, Any]:
     item = dataclasses.asdict(hypothesis)
     item["falsifiable_ic_range"] = list(hypothesis.falsifiable_ic_range)
     item.update(
@@ -259,6 +300,10 @@ def hypothesis_item(hypothesis: Any, events: list[Any]) -> dict[str, Any]:
             "consumed_tuning_trials": None,
             "author": None,
             "event_count": len(events),
+            "lifecycle_events": [event_item(e) for e in events],
+            # The latest `sf alpha validate` record (EvaluationLedger kind=alpha_validation); null = never validated.
+            "validation": validation_item(validations[-1]) if validations else None,
+            "validation_count": len(validations or []),
         }
     )
     return item
@@ -344,11 +389,21 @@ async def bridge_research_pre_registered(request: Request) -> dict[str, Any]:
     """Registered hypotheses restored from the Alpha Lifecycle Ledger."""
 
     def _load() -> dict[str, Any]:
-        view = hypothesis_registry_view(request.app.state.sf, data_dir=_data_dir(request))
+        data_dir = _data_dir(request)
+        view = hypothesis_registry_view(request.app.state.sf, data_dir=data_dir)
         if view is None:
             return {"hypotheses": [], "count": 0, "source": "alpha-lifecycle-ledger:absent"}
-        items = [hypothesis_item(h, view.ledger.events(h.hypothesis_id)) for h in view.hypotheses()]
-        return {"hypotheses": items, "count": len(items), "source": view.source}
+        evidence = validation_evidence(data_dir)
+        items = [
+            hypothesis_item(h, view.ledger.events(h.hypothesis_id), evidence.get(h.hypothesis_id))
+            for h in view.hypotheses()
+        ]
+        return {
+            "hypotheses": items,
+            "count": len(items),
+            "source": view.source,
+            "validation_source": f"evaluation-ledger:{EVALUATION_DB_NAME}:alpha_validation",
+        }
 
     try:
         return await run_in_threadpool(_load)
@@ -382,7 +437,9 @@ async def bridge_research_evidence_chain(request: Request, hypothesis_id: str) -
         )
         chain = {
             "hypothesis_id": hypothesis_id,
-            "hypothesis": hypothesis_item(hypothesis, view.ledger.events(hypothesis_id)),
+            "hypothesis": hypothesis_item(
+                hypothesis, view.ledger.events(hypothesis_id), validation_evidence(data_dir).get(hypothesis_id)
+            ),
             "current_status": hypothesis.status,
             "lifecycle_events": events,
             "research_evidence": evidence,

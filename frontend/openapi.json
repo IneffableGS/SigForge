@@ -106,6 +106,39 @@
     "title": "CandidateDecisionBody",
     "type": "object"
    },
+   "CloseBody": {
+    "additionalProperties": false,
+    "properties": {
+     "confirm": {
+      "title": "Confirm",
+      "type": "string"
+     },
+     "operator": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Operator",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "required": [
+     "confirm",
+     "operator"
+    ],
+    "title": "CloseBody",
+    "type": "object"
+   },
    "ConfirmBody": {
     "additionalProperties": false,
     "properties": {
@@ -132,6 +165,112 @@
      "operator"
     ],
     "title": "ConfirmBody",
+    "type": "object"
+   },
+   "DraftBody": {
+    "description": "The five pre-registration elements plus authorship (``sf alpha draft`` arguments).",
+    "properties": {
+     "author_of_record": {
+      "default": "",
+      "maxLength": 120,
+      "title": "Author Of Record",
+      "type": "string"
+     },
+     "description": {
+      "default": "",
+      "maxLength": 4000,
+      "title": "Description",
+      "type": "string"
+     },
+     "dry_run": {
+      "default": false,
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "effective_regime": {
+      "default": "",
+      "maxLength": 40,
+      "title": "Effective Regime",
+      "type": "string"
+     },
+     "expected_direction": {
+      "default": "",
+      "maxLength": 20,
+      "title": "Expected Direction",
+      "type": "string"
+     },
+     "extends_prior": {
+      "anyOf": [
+       {
+        "maxLength": 40,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Extends Prior"
+     },
+     "falsifiable_ic_range": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "number"
+        },
+        "maxItems": 2,
+        "minItems": 2,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Falsifiable Ic Range"
+     },
+     "human_override": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Human Override"
+     },
+     "invalidation_condition": {
+      "default": "",
+      "maxLength": 2000,
+      "title": "Invalidation Condition",
+      "type": "string"
+     },
+     "name": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Name",
+      "type": "string"
+     },
+     "rationale": {
+      "default": "",
+      "maxLength": 4000,
+      "title": "Rationale",
+      "type": "string"
+     },
+     "source": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Source",
+      "type": "string"
+     },
+     "symbol": {
+      "default": "",
+      "maxLength": 40,
+      "title": "Symbol",
+      "type": "string"
+     }
+    },
+    "title": "DraftBody",
     "type": "object"
    },
    "EvaluateProductionEligibilityBody": {
@@ -186,6 +325,39 @@
      "symbol"
     ],
     "title": "FavoriteRequest",
+    "type": "object"
+   },
+   "FlattenBody": {
+    "additionalProperties": false,
+    "properties": {
+     "confirm": {
+      "title": "Confirm",
+      "type": "string"
+     },
+     "operator": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Operator",
+      "type": "string"
+     },
+     "reason": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reason"
+     }
+    },
+    "required": [
+     "confirm",
+     "operator"
+    ],
+    "title": "FlattenBody",
     "type": "object"
    },
    "ForecastTrainRequest": {
@@ -574,70 +746,6 @@
     "title": "TradeRequest",
     "type": "object"
    },
-   "UniverseScanBody": {
-    "additionalProperties": false,
-    "properties": {
-     "idempotency_key": {
-      "anyOf": [
-       {
-        "maxLength": 128,
-        "minLength": 1,
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Idempotency Key"
-     },
-     "limit": {
-      "anyOf": [
-       {
-        "type": "integer"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Limit"
-     },
-     "targetAccountBalance": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Targetaccountbalance"
-     },
-     "timeBudgetSec": {
-      "anyOf": [
-       {
-        "type": "number"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Timebudgetsec"
-     },
-     "timeframe": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Timeframe"
-     }
-    },
-    "title": "UniverseScanBody",
-    "type": "object"
-   },
    "ValidationError": {
     "properties": {
      "ctx": {
@@ -980,6 +1088,109 @@
     ]
    }
   },
+  "/api/audit/log": {
+   "get": {
+    "operationId": "bridge_audit_log_api_audit_log_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "stream",
+      "required": false,
+      "schema": {
+       "default": "events",
+       "enum": [
+        "events",
+        "decisions"
+       ],
+       "title": "Stream",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "runtime",
+       "enum": [
+        "runtime",
+        "workspace"
+       ],
+       "title": "Scope",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "minimum": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 80,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Audit Log Api Audit Log Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Audit Log",
+    "tags": [
+     "frontend-bridge-audit"
+    ]
+   }
+  },
   "/api/baseline/manifest": {
    "get": {
     "operationId": "bridge_baseline_not_wired_api_baseline_manifest_get",
@@ -1144,7 +1355,7 @@
   },
   "/api/binance/klines": {
    "get": {
-    "description": "master GET /binance/klines: public fapi klines with ``timestamp`` (+ legacy ``time``).\n\nNative fapi intervals pass through; master's ``6M``/``12M`` are aggregated\nfrom real ``1M`` bars. ``1s`` exists only on Binance *spot*, so it is\nrefused (422) rather than silently served from another venue or interval.\n``ma20``/``ma50``/``rsi`` are computed from the returned bars only.",
+    "description": "master GET /binance/klines: public fapi klines with ``timestamp`` (+ legacy ``time``).\n\nNative fapi intervals pass through; master's ``6M``/``12M`` are aggregated\nfrom real ``1M`` bars. ``1s`` exists only on Binance *spot*, so it is\nrefused (422) rather than silently served from another venue or interval.\n``ma20``/``ma50``/``rsi`` are computed from the returned bars only.\n``endTime`` (ms) pages back through the history: the ``limit`` bars opened at or before it, so a\nchart reaches the listing day page by page (fewer bars than asked: nothing older exists).",
     "operationId": "bridge_binance_klines_api_binance_klines_get",
     "parameters": [
      {
@@ -1175,6 +1386,22 @@
        "default": 100,
        "title": "Limit",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "endTime",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Endtime"
       }
      }
     ],
@@ -1208,7 +1435,7 @@
   },
   "/api/binance/leverage-brackets": {
    "get": {
-    "description": "master GET /binance/leverage-brackets ``{symbol, maxLeverage}`` from the static\nofficial table (master BINANCE_OFFICIAL_MAX_LEVERAGE); no signed leverageBracket call.",
+    "description": "master GET /binance/leverage-brackets ``{symbol, maxLeverage}``, synced from Binance when possible.\n\nWith the mainnet read-only pair configured, ``brackets`` are the account's own notional\ntiers from the signed READ-ONLY ``GET /fapi/v1/leverageBracket`` (cached an hour; a failed\nread is not cached) and ``maxLeverage`` is the first tier's ``initialLeverage``\n(``synced: true``). Without credentials, while the rate guard holds, or when the read\nfails, ``brackets`` is null, ``synced`` false with ``syncError``, and ``maxLeverage``\nfalls back to the static official table (``source: static-official-table``).",
     "operationId": "bridge_binance_leverage_brackets_api_binance_leverage_brackets_get",
     "parameters": [
      {
@@ -1769,7 +1996,7 @@
   },
   "/api/data-sources/health": {
    "get": {
-    "description": "External source health matrix from stored probes (read-only, no probing).\n\nSamples come from ``scripts/ops/probe_source_health.py``; a source without a\nrecent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.",
+    "description": "External source health matrix from stored probes (read-only, no probing).\n\nSamples come from ``scripts/ops/probe_source_health.py``, which writes the workspace\n(``data/source_health/probes.db``); under ``serve-trading`` the runtime's own ``--data-dir``\n(``data/soak_demo``) holds no probes, so the matrix reads the workspace like the research pages.\nA source without a recent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.",
     "operationId": "bridge_data_sources_health_api_data_sources_health_get",
     "responses": {
      "200": {
@@ -1833,25 +2060,27 @@
     ]
    }
   },
-  "/api/decision/pipeline/analyze-all": {
+  "/api/execution/risk-limits": {
    "get": {
-    "description": "Universe analysis scan: bounded concurrency, per-symbol errors, time budget.",
-    "operationId": "bridge_decision_pipeline_analyze_all_api_decision_pipeline_analyze_all_get",
+    "description": "Risk limits of the live order chain, read from ``<config_dir>/sigforge_risk.yaml``.\n\nThe values are the ones the execution risk rules enforce on ``POST /trade``\n(``RiskRuleConfig.from_mapping``, its defaults included) plus the approval timeout.\nThe paper account applies none of them (``paperAccountEnforced: false``), so the UI\ncan show what the live chain would refuse without claiming a gate ran. Read-only.",
+    "operationId": "bridge_execution_risk_limits_api_execution_risk_limits_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
-         "title": "Response Bridge Decision Pipeline Analyze All Api Decision Pipeline Analyze All Get"
+         "additionalProperties": true,
+         "title": "Response Bridge Execution Risk Limits Api Execution Risk Limits Get",
+         "type": "object"
         }
        }
       },
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge Decision Pipeline Analyze All",
+    "summary": "Bridge Execution Risk Limits",
     "tags": [
-     "frontend-bridge-pipeline"
+     "frontend-bridge"
     ]
    }
   },
@@ -1873,6 +2102,50 @@
      }
     },
     "summary": "Experimental Overview",
+    "tags": [
+     "frontend-bridge-experimental"
+    ]
+   }
+  },
+  "/api/experimental/{env}/attribution": {
+   "get": {
+    "operationId": "experimental_attribution_api_experimental__env__attribution_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "env",
+      "required": true,
+      "schema": {
+       "title": "Env",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Experimental Attribution Api Experimental  Env  Attribution Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Experimental Attribution",
     "tags": [
      "frontend-bridge-experimental"
     ]
@@ -1934,6 +2207,56 @@
     ]
    }
   },
+  "/api/experimental/{env}/flatten": {
+   "post": {
+    "operationId": "experimental_flatten_api_experimental__env__flatten_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "env",
+      "required": true,
+      "schema": {
+       "title": "Env",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FlattenBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Experimental Flatten",
+    "tags": [
+     "frontend-bridge-experimental-actions"
+    ]
+   }
+  },
   "/api/experimental/{env}/orders": {
    "get": {
     "operationId": "experimental_orders_api_experimental__env__orders_get",
@@ -1987,6 +2310,119 @@
     "summary": "Experimental Orders",
     "tags": [
      "frontend-bridge-experimental"
+    ]
+   }
+  },
+  "/api/experimental/{env}/plans/{plan_id}": {
+   "get": {
+    "description": "One saved rebalance plan (``plans/<id>.json``): the target book in USDT, the orders it planned, the notes\non targets it did not order and its expiry. 404 when the plan was never saved.",
+    "operationId": "experimental_plan_api_experimental__env__plans__plan_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "env",
+      "required": true,
+      "schema": {
+       "title": "Env",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+       "title": "Plan Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Experimental Plan Api Experimental  Env  Plans  Plan Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Experimental Plan",
+    "tags": [
+     "frontend-bridge-experimental"
+    ]
+   }
+  },
+  "/api/experimental/{env}/positions/{symbol}/close": {
+   "post": {
+    "operationId": "experimental_close_position_api_experimental__env__positions__symbol__close_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "env",
+      "required": true,
+      "schema": {
+       "title": "Env",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "symbol",
+      "required": true,
+      "schema": {
+       "title": "Symbol",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloseBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Experimental Close Position",
+    "tags": [
+     "frontend-bridge-experimental-actions"
     ]
    }
   },
@@ -2359,6 +2795,7 @@
   },
   "/api/health": {
    "get": {
+    "description": "Liveness plus governance facts read from their sources (never hard-coded):\n\n- ``certified_candidate``: the candidate of a CERTIFIED canonical decision in the workspace\n  (the same store as ``/api/research/certification``); null when none exists or the store\n  cannot be read (``certified_candidate_source`` then ends in ``:error``).\n- ``real_trading_eligible``: always false here. Eligibility is evaluated per intent by\n  ``POST /api/governance/production-execution-eligibility/evaluate``; a status view fails closed.\n- ``production_min_edge_bps``: ``PRODUCTION_MIN_EDGE_BPS``, the per-trade gross fallback\n  (conservative cost + buffer) when no measured cost exists; certification is cert-v2.",
     "operationId": "bridge_health_api_health_get",
     "responses": {
      "200": {
@@ -2541,73 +2978,26 @@
     ]
    }
   },
-  "/api/jobs": {
-   "get": {
-    "operationId": "jobs_list_api_jobs_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "limit",
-      "required": false,
-      "schema": {
-       "default": 20,
-       "maximum": 100,
-       "minimum": 1,
-       "title": "Limit",
-       "type": "integer"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Jobs List Api Jobs Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Jobs List",
-    "tags": [
-     "frontend-bridge-jobs"
-    ]
-   }
-  },
-  "/api/jobs/universe-scan": {
+  "/api/lifecycle/drafts": {
    "post": {
-    "operationId": "jobs_submit_universe_scan_api_jobs_universe_scan_post",
+    "operationId": "bridge_lifecycle_draft_submit_api_lifecycle_drafts_post",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/UniverseScanBody"
+        "$ref": "#/components/schemas/DraftBody"
        }
       }
      },
      "required": true
     },
     "responses": {
-     "202": {
+     "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Jobs Submit Universe Scan Api Jobs Universe Scan Post",
+         "title": "Response Bridge Lifecycle Draft Submit Api Lifecycle Drafts Post",
          "type": "object"
         }
        }
@@ -2625,169 +3015,7 @@
       "description": "Validation Error"
      }
     },
-    "summary": "Jobs Submit Universe Scan",
-    "tags": [
-     "frontend-bridge-jobs"
-    ]
-   }
-  },
-  "/api/jobs/{job_id}": {
-   "get": {
-    "operationId": "jobs_get_api_jobs__job_id__get",
-    "parameters": [
-     {
-      "in": "path",
-      "name": "job_id",
-      "required": true,
-      "schema": {
-       "title": "Job Id",
-       "type": "string"
-      }
-     },
-     {
-      "in": "query",
-      "name": "offset",
-      "required": false,
-      "schema": {
-       "default": 0,
-       "minimum": 0,
-       "title": "Offset",
-       "type": "integer"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Jobs Get Api Jobs  Job Id  Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Jobs Get",
-    "tags": [
-     "frontend-bridge-jobs"
-    ]
-   }
-  },
-  "/api/lifecycle/decay": {
-   "get": {
-    "operationId": "bridge_lifecycle_decay_api_lifecycle_decay_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "symbol",
-      "required": false,
-      "schema": {
-       "anyOf": [
-        {
-         "type": "string"
-        },
-        {
-         "type": "null"
-        }
-       ],
-       "title": "Symbol"
-      }
-     },
-     {
-      "in": "query",
-      "name": "regime",
-      "required": false,
-      "schema": {
-       "default": "",
-       "title": "Regime",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Lifecycle Decay Api Lifecycle Decay Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Bridge Lifecycle Decay",
-    "tags": [
-     "frontend-bridge-lifecycle"
-    ]
-   }
-  },
-  "/api/lifecycle/decay-record": {
-   "post": {
-    "operationId": "bridge_lifecycle_decay_record_not_wired_api_lifecycle_decay_record_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Lifecycle Decay Record Not Wired Api Lifecycle Decay Record Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Lifecycle Decay Record Not Wired",
-    "tags": [
-     "frontend-bridge-lifecycle"
-    ]
-   }
-  },
-  "/api/lifecycle/drift": {
-   "get": {
-    "operationId": "bridge_lifecycle_drift_api_lifecycle_drift_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Lifecycle Drift Api Lifecycle Drift Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Lifecycle Drift",
+    "summary": "Bridge Lifecycle Draft Submit",
     "tags": [
      "frontend-bridge-lifecycle"
     ]
@@ -2862,6 +3090,285 @@
     ]
    }
   },
+  "/api/market/fear-greed": {
+   "get": {
+    "operationId": "bridge_market_fear_greed_api_market_fear_greed_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 365,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Market Fear Greed Api Market Fear Greed Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Market Fear Greed",
+    "tags": [
+     "frontend-bridge-market"
+    ]
+   }
+  },
+  "/api/market/funding": {
+   "get": {
+    "operationId": "bridge_market_funding_api_market_funding_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Market Funding Api Market Funding Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Market Funding",
+    "tags": [
+     "frontend-bridge-market"
+    ]
+   }
+  },
+  "/api/market/heatmap": {
+   "get": {
+    "operationId": "bridge_market_heatmap_api_market_heatmap_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 60,
+       "maximum": 200,
+       "minimum": 10,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Market Heatmap Api Market Heatmap Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Market Heatmap",
+    "tags": [
+     "frontend-bridge-market"
+    ]
+   }
+  },
+  "/api/market/liquidations": {
+   "get": {
+    "description": "Coinalyze hourly liquidations (USD) of the Crypto 20 members' USDT perpetuals on Binance and Bybit.\n\nEach venue's last 25 hours are fetched in one request and cached for 15 minutes on their own: the\nkey's symbol budget (~40 a minute) is shared with the analysis stack, so a venue Coinalyze refuses\n(429) is simply fetched on a later refresh, after Retry-After, without refetching the others.\n``hours`` slices the cached hours.",
+    "operationId": "bridge_market_liquidations_api_market_liquidations_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "hours",
+      "required": false,
+      "schema": {
+       "default": 24,
+       "maximum": 24,
+       "minimum": 1,
+       "title": "Hours",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Market Liquidations Api Market Liquidations Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Market Liquidations",
+    "tags": [
+     "frontend-bridge-market"
+    ]
+   }
+  },
+  "/api/market/long-short": {
+   "get": {
+    "operationId": "bridge_market_long_short_api_market_long_short_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "period",
+      "required": false,
+      "schema": {
+       "default": "1h",
+       "enum": [
+        "5m",
+        "15m",
+        "30m",
+        "1h",
+        "4h",
+        "1d"
+       ],
+       "title": "Period",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 48,
+       "maximum": 200,
+       "minimum": 2,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Market Long Short Api Market Long Short Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Market Long Short",
+    "tags": [
+     "frontend-bridge-market"
+    ]
+   }
+  },
+  "/api/market/options": {
+   "get": {
+    "operationId": "bridge_market_options_api_market_options_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "currency",
+      "required": false,
+      "schema": {
+       "default": "BTC",
+       "enum": [
+        "BTC",
+        "ETH"
+       ],
+       "title": "Currency",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Market Options Api Market Options Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Market Options",
+    "tags": [
+     "frontend-bridge-market"
+    ]
+   }
+  },
   "/api/models": {
    "get": {
     "operationId": "bridge_models_api_models_get",
@@ -2881,7 +3388,7 @@
     },
     "summary": "Bridge Models",
     "tags": [
-     "frontend-bridge"
+     "frontend-bridge-models"
     ]
    }
   },
@@ -2974,6 +3481,29 @@
     "summary": "Bridge Model Compare Not Wired",
     "tags": [
      "frontend-bridge"
+    ]
+   }
+  },
+  "/api/models/evaluations": {
+   "get": {
+    "operationId": "bridge_model_evaluations_api_models_evaluations_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Evaluations Api Models Evaluations Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Model Evaluations",
+    "tags": [
+     "frontend-bridge-models"
     ]
    }
   },
@@ -3282,50 +3812,6 @@
     ]
    }
   },
-  "/api/regime/board": {
-   "get": {
-    "description": "Regime state board over the universe v2 bars (research context, read-only).",
-    "operationId": "bridge_regime_board_api_regime_board_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "timeframe",
-      "required": false,
-      "schema": {
-       "default": "4h",
-       "title": "Timeframe",
-       "type": "string"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Bridge Regime Board Api Regime Board Get"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Bridge Regime Board",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
   "/api/research/assess-economic-edge": {
    "post": {
     "operationId": "bridge_economic_writes_not_wired_api_research_assess_economic_edge_post",
@@ -3529,9 +4015,33 @@
     ]
    }
   },
+  "/api/research/confirmatory-tests": {
+   "get": {
+    "description": "Every confirmatory test the project has run (``docs/registries/confirmatory_tests.json``, the DSR\nnumber of trials of cert-v2), each with its two-stage holdout result when one exists. Verdicts are the\nregistry's own text; nothing here certifies anything.",
+    "operationId": "bridge_research_confirmatory_tests_api_research_confirmatory_tests_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Confirmatory Tests Api Research Confirmatory Tests Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Confirmatory Tests",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
   "/api/research/cost-model": {
    "get": {
-    "description": "Production economic constants (single source of truth in Python).",
+    "description": "Production economic constants and the layered certification standard (single source of\ntruth in Python; CHG-2026-11-012). The frontend renders these values, never its own copy.\n\n``production_min_edge_bps`` is the per-trade gross fallback (conservative cost + buffer) used\nwhen no measured cost exists; certification itself is the layered ``cert-v2`` judgement.\n``dsr_trials`` is null when the confirmatory registry cannot be trusted (fail-closed: the\ncertification standard then reports the DSR criterion as UNKNOWN).",
     "operationId": "bridge_research_cost_model_api_research_cost_model_get",
     "responses": {
      "200": {
@@ -3550,6 +4060,54 @@
     "summary": "Bridge Research Cost Model",
     "tags": [
      "frontend-bridge"
+    ]
+   }
+  },
+  "/api/research/data-usage": {
+   "get": {
+    "description": "Every recorded use of a data window by research (``docs/registries/data_usage.json``,\nCHG-2026-11-015): the basis for calling a holdout window unused.",
+    "operationId": "bridge_research_data_usage_api_research_data_usage_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Data Usage Api Research Data Usage Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Data Usage",
+    "tags": [
+     "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/dataset-records": {
+   "get": {
+    "description": "The research datasets' data integrity records in the workspace (symbols, files, gaps, missing\nand errored items, fingerprints, coverage windows, database files), summarized as recorded.",
+    "operationId": "bridge_research_dataset_records_api_research_dataset_records_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Dataset Records Api Research Dataset Records Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Dataset Records",
+    "tags": [
+     "frontend-bridge-research"
     ]
    }
   },
@@ -3990,91 +4548,6 @@
     "summary": "Bridge Simulation Ledger State",
     "tags": [
      "frontend-bridge-simulation"
-    ]
-   }
-  },
-  "/api/simulation/paper/orders": {
-   "post": {
-    "operationId": "bridge_paper_submit_api_simulation_paper_orders_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Bridge Paper Submit Api Simulation Paper Orders Post"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Paper Submit",
-    "tags": [
-     "frontend-bridge-paper"
-    ]
-   }
-  },
-  "/api/simulation/paper/settle": {
-   "post": {
-    "operationId": "bridge_paper_settle_api_simulation_paper_settle_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Bridge Paper Settle Api Simulation Paper Settle Post"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Paper Settle",
-    "tags": [
-     "frontend-bridge-paper"
-    ]
-   }
-  },
-  "/api/simulation/paper/state": {
-   "get": {
-    "operationId": "bridge_paper_state_api_simulation_paper_state_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "limit",
-      "required": false,
-      "schema": {
-       "default": 200,
-       "title": "Limit",
-       "type": "integer"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Bridge Paper State Api Simulation Paper State Get"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Bridge Paper State",
-    "tags": [
-     "frontend-bridge-paper"
     ]
    }
   },

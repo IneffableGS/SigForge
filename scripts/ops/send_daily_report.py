@@ -34,10 +34,13 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def fetch_paper_state(api: str) -> dict[str, Any] | None:
+def fetch_trading_service(api: str) -> dict[str, Any] | None:
+    """The trading runtime's health (``None`` when it does not answer). It probed the paper account until that
+    route was removed (CHG-2026-11-066)."""
     try:
-        with urllib.request.urlopen(f"{api}/api/simulation/paper/state", timeout=10) as resp:
-            return (json.loads(resp.read()) or {}).get("state") or {}
+        with urllib.request.urlopen(f"{api}/api/health", timeout=10) as resp:
+            body = json.loads(resp.read())
+            return body if isinstance(body, dict) else {}
     except Exception:  # noqa: BLE001 - an unreachable service is reported, not raised
         return None
 
@@ -52,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     data = Path(args.data_dir)
     now = utcnow()
-    report = build_report(data, now=now, paper_state=fetch_paper_state(args.api))
+    report = build_report(data, now=now, trading_service=fetch_trading_service(args.api))
     subject, html, text = report_subject(report), render_html(report), render_text(report)
     out = data / "notifications" / "reports"
     out.mkdir(parents=True, exist_ok=True)

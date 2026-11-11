@@ -102,10 +102,12 @@ def _fresh_bridge_guard():
     bridge.RATE_GUARD.reset()
     bridge._ACCOUNT_CACHE.clear()
     bridge._FAPI_CACHE.clear()
+    bridge._BRACKET_CACHE.clear()
     yield
     bridge.RATE_GUARD.reset()
     bridge._ACCOUNT_CACHE.clear()
     bridge._FAPI_CACHE.clear()
+    bridge._BRACKET_CACHE.clear()
 
 
 @pytest.fixture
@@ -355,3 +357,79 @@ def test_no_credential_or_leverage_write_routes_exist(app):
     binance_paths = {p for p in app.openapi()["paths"] if p.startswith("/api/binance")}
     assert not any("credentials" in p for p in binance_paths)
     assert {p for p in binance_paths if "leverage" in p} == {"/api/binance/leverage-brackets"}
+
+
+# --- /binance/leverage-brackets (signed read-only sync) ----------------------------
+
+BRACKETS = [
+    {
+        "symbol": "BTCUSDT",
+        "brackets": [
+            {"bracket": 2, "initialLeverage": 100, "notionalCap": 600000, "notionalFloor": 300000,
+             "maintMarginRatio": 0.005, "cum": 750},
+            {"bracket": 1, "initialLeverage": 125, "notionalCap": 300000, "notionalFloor": 0,
+             "maintMarginRatio": 0.004, "cum": 0},
+        ],
+    }
+]
+
+
+def _bracket_venue(monkeypatch, result):
+    fake = FakeVenue({"/fapi/v1/leverageBracket": result})
+    monkeypatch.setattr(acct, "_http_get_transport", fake)
+    return fake
+
+
+def test_leverage_brackets_synced_from_the_signed_read(client, creds, monkeypatch):
+    fake = _bracket_venue(monkeypatch, (200, BRACKETS))
+    body = client.get("/api/binance/leverage-brackets?symbol=BTC/USDT").json()
+    assert body["synced"] is True and body["syncError"] is None
+    assert body["source"] == acct.LEVERAGE_BRACKET_SOURCE
+    assert body["maxLeverage"] == 125
+    assert [t["bracket"] for t in body["brackets"]] == [1, 2]
+    assert body["brackets"][0] == {
+        "bracket": 1, "initialLeverage": 125, "notionalFloor": 0.0, "notionalCap": 300000.0,
+        "maintMarginRatio": 0.004,
+    }
+    assert "symbol=BTCUSDT" in fake.urls[0] and "signature=" in fake.urls[0]
+    _no_secret_leak(body)
+    # Cached: a second read does not call Binance again.
+    client.get("/api/binance/leverage-brackets?symbol=BTCUSDT")
+    assert len(fake.urls) == 1
+
+
+def test_leverage_brackets_failed_read_reports_and_is_not_cached(client, creds, monkeypatch):
+    fake = _bracket_venue(monkeypatch, REJECTED)
+    body = client.get("/api/binance/leverage-brackets?symbol=BTCUSDT").json()
+    assert body["synced"] is False and body["brackets"] is None
+    assert "-2015" in body["syncError"]
+    # Falls back to the static table, labelled as such.
+    assert body["source"] == "static-official-table" and body["maxLeverage"] == 125
+    client.get("/api/binance/leverage-brackets?symbol=BTCUSDT")
+    assert len(fake.urls) == 2
+
+
+def test_leverage_brackets_malformed_tiers_are_never_used(client, creds, monkeypatch):
+    bad = [{"symbol": "BTCUSDT", "brackets": [{"bracket": 1, "initialLeverage": 0, "notionalCap": 10, "notionalFloor": 0}]}]
+    _bracket_venue(monkeypatch, (200, bad))
+    body = client.get("/api/binance/leverage-brackets?symbol=BTCUSDT").json()
+    assert body["synced"] is False and body["syncError"] == "MALFORMED_TIER"
+
+
+def test_leverage_brackets_respect_the_rate_guard(client, creds, monkeypatch):
+    fake = _bracket_venue(monkeypatch, (200, BRACKETS))
+    bridge.RATE_GUARD.note(429, "Too many requests")
+    body = client.get("/api/binance/leverage-brackets?symbol=BTCUSDT").json()
+    assert body["synced"] is False and body["syncError"].startswith("RATE_GUARDED")
+    assert fake.urls == []
+
+
+def test_bracket_client_adds_only_the_bracket_read():
+    added = set(acct.LeverageBracketReadOnlyClient._read_only_endpoints) - set(
+        FuturesReadOnlyAccountClient._read_only_endpoints
+    )
+    assert added == {"/fapi/v1/leverageBracket"}
+    client = acct.LeverageBracketReadOnlyClient(credentials=CREDS, transport=lambda *a: (200, "[]"))
+    with pytest.raises(BinanceIncomeError) as err:
+        client._signed_get("/fapi/v1/leverage", {"symbol": "BTCUSDT", "leverage": 5})
+    assert err.value.kind == ERROR_FORBIDDEN_ENDPOINT

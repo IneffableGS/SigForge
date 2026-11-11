@@ -5,7 +5,9 @@ import { apiFetch } from '../utils/api';
 import { filterAlerts, priorityLabel, priorityTone, type AlertEvent, type AlertFilter } from '../utils/alerts';
 import { useI18n } from '../i18n';
 import type { Level } from '../utils/experimental';
+import { Pager } from './ui/Pager';
 import { Panel } from './ui/Panel';
+import { pageSlice, pageWindow, type PageSize } from '../utils/paging';
 import { Tag, type TagTone } from './ui/Tag';
 
 // 告警记录（CHG-2026-11-021）。只读：GET /api/notifications/history。
@@ -22,6 +24,8 @@ export const AlertsView: React.FC = () => {
   const [filter, setFilter] = useState<AlertFilter>({ priority: 'all', query: '' });
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(20);
 
   const load = useCallback(() => {
     apiFetch('/api/notifications/history?limit=1000')
@@ -44,6 +48,10 @@ export const AlertsView: React.FC = () => {
   }, [load]);
 
   const shown = useMemo(() => filterAlerts(events, filter), [events, filter]);
+  // A new filter starts at page 1; the 60 s refresh keeps the reader's page (the pager clamps it).
+  useEffect(() => setPage(1), [filter]);
+  const rows = pageSlice(shown, page, pageSize);
+  const { start } = pageWindow(page, pageSize, shown.length);
 
   return (
     <div className="space-y-7">
@@ -94,13 +102,13 @@ export const AlertsView: React.FC = () => {
               </tr>
             </thead>
             <tbody>
-              {shown.map((e, i) => {
-                const key = `${e.recorded_at}-${i}`;
+              {rows.map((e, i) => {
+                const key = `${e.recorded_at}-${start + i}`;
                 return (
                   <React.Fragment key={key}>
                     <tr className="cursor-pointer hover:bg-hover" onClick={() => setOpen(open === key ? null : key)}>
                       <td className="whitespace-nowrap">{time(e.recorded_at)}</td>
-                      <td>
+                      <td className="whitespace-nowrap">
                         <Tag tone={LEVEL_TONE[priorityTone(e)]}>
                           {e.human_priority} {priorityLabel(e.human_priority)}
                         </Tag>
@@ -139,6 +147,7 @@ export const AlertsView: React.FC = () => {
             </tbody>
           </table>
         </div>
+        {shown.length > 0 && <Pager page={page} pageSize={pageSize} total={shown.length} onPage={setPage} onPageSize={setPageSize} />}
       </Panel>
     </div>
   );

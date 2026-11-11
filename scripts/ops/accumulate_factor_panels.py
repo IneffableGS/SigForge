@@ -3,12 +3,13 @@
 Writes ONLY:
   data/panels_v2/ohlcv_v2.db
   data/panels_v2/factor_panel_v2_{4h,1h,1d}.db
-  data/panels_v2/factor_panel_v2_4h_deriv.db and factor_panel_v2_1h_flow.db
-    (OI-11 step 4 panels from derivatives_history.db and the stream collector;
-    the flow panel is built incrementally with a weekly full rebuild, OI-34)
-  data/panels_v2/factor_panel_v2_1h_flow.state.json (last full rebuild)
+  data/panels_v2/factor_panel_v2_4h_deriv.db (OI-11 step 4 panel from derivatives_history.db)
   data/panels_v2/status.json and data/panels_v2/runs.ndjson (one line per run,
     including each panel's newest timestamp and whether it is stale)
+
+The 1h order-flow panel (factor_panel_v2_1h_flow.db) is no longer built: its only unit,
+H-OFLOW-1H, was withdrawn on 2026-11-04 and the stream collector it read was retired on
+2026-11-10 (docs/governance/2026-11-10-market-streams-retirement.md).
 
 Exit codes: 0 = every timeframe ok, 2 = some failed, 3 = all failed.
 
@@ -26,7 +27,6 @@ from pathlib import Path
 from sigforge.core.config.proxy import apply_data_proxy
 from sigforge.core.config.settings import load_sigforge_settings
 from sigforge.layer2_factor.derivative_panels import build_derivative_panel
-from sigforge.layer2_factor.flow_panel_incremental import build_flow_panel_incremental
 from sigforge.layer2_factor.universe_factor_panels import PANEL_DIR, TIMEFRAMES, accumulate, panel_freshness
 
 
@@ -39,12 +39,11 @@ def main(argv: list[str] | None = None) -> int:
 
     apply_data_proxy(load_sigforge_settings(args.config_dir))
     report = accumulate(args.data_dir, timeframes=tuple(args.timeframes))
-    for name, build in (("deriv_4h", build_derivative_panel), ("flow_1h", build_flow_panel_incremental)):
-        try:
-            report[name] = build(args.data_dir)
-        except Exception as exc:  # noqa: BLE001 - one panel failing must not stop the others
-            report[name] = {"error": f"{type(exc).__name__}: {exc}"}
-        print(f"{name}: {report[name]}")
+    try:
+        report["deriv_4h"] = build_derivative_panel(args.data_dir)
+    except Exception as exc:  # noqa: BLE001 - a failing derivative panel must not lose the timeframe report
+        report["deriv_4h"] = {"error": f"{type(exc).__name__}: {exc}"}
+    print(f"deriv_4h: {report['deriv_4h']}")
     # Read the panels themselves: a run can report ok while a panel does not advance.
     report["freshness"] = panel_freshness(args.data_dir, now=datetime.fromisoformat(report["run_at"]))
     stale = [name for name, row in report["freshness"].items() if row["stale"]]

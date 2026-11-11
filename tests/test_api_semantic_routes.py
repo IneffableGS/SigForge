@@ -14,9 +14,6 @@ API_KEY = "alias-key"
 
 # (method, removed legacy path, semantic path)
 LEGACY_ALIASES = [
-    ("GET", "/api/lifecycle/p3/decay", "/api/lifecycle/decay"),
-    ("POST", "/api/lifecycle/p3/decay-record", "/api/lifecycle/decay-record"),
-    ("GET", "/api/lifecycle/p3/drift", "/api/lifecycle/drift"),
     ("GET", "/api/lifecycle/p3/knowledge-base", "/api/lifecycle/knowledge-base"),
     ("GET", "/api/lifecycle/p3/recommendations", "/api/lifecycle/recommendations"),
     ("POST", "/api/lifecycle/p3/recommendations/approve", "/api/lifecycle/recommendations/approve"),

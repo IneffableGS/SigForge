@@ -209,6 +209,26 @@ def test_api_route_reads_stored_probes(tmp_path: Path) -> None:
     assert rows["fred"]["status"] == STATUS_NOT_PROBED
 
 
+def test_api_route_reads_the_workspace_probes_not_the_trading_runtime_dir(tmp_path: Path) -> None:
+    """``serve-trading`` runs on ``--data-dir data/soak_demo``; the probe script writes the workspace ``data/``."""
+    from fastapi.testclient import TestClient
+
+    from sigforge.api.app import create_app
+    from sigforge.application.factory import build_paper_app
+
+    sf = build_paper_app(data_dir=tmp_path / "runtime", static_data=True)
+    workspace = tmp_path / "workspace"
+    SourceHealthStore(workspace / DB_PATH).append(
+        [{**_sample("binance_futures", 0, True), "probed_at": datetime.now(timezone.utc).isoformat()}]
+    )
+    app = create_app(sf, api_key="k")
+    app.state.workspace_data_dir = workspace
+    with TestClient(app) as client:
+        rows = {r["source_id"]: r for r in client.get("/api/data-sources/health").json()["sources"]}
+    assert rows["binance_futures"]["status"] == STATUS_OK
+    assert not (tmp_path / "runtime" / DB_PATH).exists()
+
+
 def test_farside_target_uses_the_farside_fetcher(monkeypatch) -> None:
     from sigforge.layer1_data import source_health
 

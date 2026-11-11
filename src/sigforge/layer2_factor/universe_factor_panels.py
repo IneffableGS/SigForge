@@ -48,9 +48,11 @@ def panel_db_path(data_dir: str | Path, timeframe: str) -> Path:
 
 # Panel name -> (file, bar). The newest panel timestamp normally trails the run by
 # about two bars (the newest bar's forward return needs the next bar to close).
+# The 1h order-flow panel is no longer built (H-OFLOW-1H withdrawn 2026-11-04, stream collector
+# retired 2026-11-10), so it is not checked: a panel nobody builds would always read as stale.
 PANEL_FILES = {
     "4h": ("factor_panel_v2_4h.db", 4.0), "1h": ("factor_panel_v2_1h.db", 1.0), "1d": ("factor_panel_v2_1d.db", 24.0),
-    "4h_deriv": ("factor_panel_v2_4h_deriv.db", 4.0), "1h_flow": ("factor_panel_v2_1h_flow.db", 1.0),
+    "4h_deriv": ("factor_panel_v2_4h_deriv.db", 4.0),
 }
 FRESHNESS_SLACK_H = 1.0
 

@@ -66,13 +66,7 @@ export default defineMessages(
     footer: {
       last: '最近分析：{symbol} @ {at}',
       none: '尚未收到后端分析',
-      ranking: '标的池 Gross Edge 排名',
       inspect: '在委员会中查看全部席位',
-      holdTitle: '后端结论为观望（HOLD），没有执行意图，不起草',
-      stageTitle: '按后端执行意图起草 {side} TradeIntent（建议预览）并前往执行台审核',
-      hold: '共识为 HOLD（观望）',
-      stage: '在执行台暂存 {side} 意图草稿',
-      stageFailed: '没有生成草稿：原因见审计日志',
     },
   },
   {
@@ -140,13 +134,7 @@ export default defineMessages(
     footer: {
       last: 'Last analysis: {symbol} @ {at}',
       none: 'No backend analysis received yet',
-      ranking: 'Universe Gross Edge Ranking',
       inspect: 'Inspect All Seats in Council',
-      holdTitle: 'The backend verdict is HOLD with no execution intent; nothing is drafted',
-      stageTitle: 'Draft a {side} TradeIntent from the backend execution intent (advisory preview) and open the execution desk for review',
-      hold: 'Consensus is HOLD (Stand Aside)',
-      stage: 'Stage {side} Intent Draft in the Execution Desk',
-      stageFailed: 'No draft was created: see the audit log for the reason',
     },
   },
 );

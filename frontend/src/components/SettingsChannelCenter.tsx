@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, Info, Lock, Mail, RefreshCw } from 'lucide-react';
+
 import { useSigForge } from '../context/SigForgeContext';
-import { Send, Mail, CheckCircle2, AlertTriangle, RefreshCw, Lock, Eye, EyeOff } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { useI18n } from '../i18n';
 import { Panel, ScreenHead } from './ui/Panel';
@@ -8,158 +9,137 @@ import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
 import { CommandConsole } from './CommandConsole';
 
-interface NotificationConfigState {
-  smtp: {
-    enabled: boolean;
-    host: string;
-    port: number;
-    secure: boolean;
-    auth_user: string;
-    auth_pass: string;
-    sender_address: string;
-    recipient_emails: string[];
-  };
-  feishu: {
-    enabled: boolean;
-    webhook_url: string;
-    sign_secret?: string;
-  };
-  rules: {
-    aggregate_5m_window: boolean;
-    aggregation_window_minutes?: number;
-    notify_on_kill_switch: boolean;
-    notify_on_gate_violation: boolean;
-    notify_on_execution: boolean;
-    notify_on_model_falsification: boolean;
-    notify_daily_summary: boolean;
-  };
-  last_updated_utc: string;
+// Settings: the e-mail channel (GET/POST /api/notifications/config, POST /api/notifications/test), the
+// stored reminder rules and connection diagnostics. The Feishu section is gone from the page; a POST
+// without a `feishu` block leaves the stored one untouched (bridge_notifications.merge_update).
+
+interface SmtpConfig {
+  enabled: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  auth_user: string;
+  auth_pass: string;
+  sender_address: string;
+  recipient_emails: string[];
 }
+
+interface RulesConfig {
+  aggregate_5m_window: boolean;
+  aggregation_window_minutes?: number;
+  notify_on_kill_switch: boolean;
+  notify_on_gate_violation: boolean;
+  notify_on_execution: boolean;
+  notify_on_model_falsification: boolean;
+  notify_daily_summary: boolean;
+}
+
+const DEFAULT_SMTP: SmtpConfig = {
+  enabled: false,
+  // QQ Mail: user name = full QQ address, password = authorization code (授权码).
+  host: 'smtp.qq.com',
+  port: 465,
+  secure: true,
+  auth_user: '',
+  auth_pass: '',
+  sender_address: '',
+  recipient_emails: [],
+};
+
+const DEFAULT_RULES: RulesConfig = {
+  aggregate_5m_window: true,
+  notify_on_kill_switch: true,
+  notify_on_gate_violation: true,
+  notify_on_execution: true,
+  notify_on_model_falsification: true,
+  notify_daily_summary: false,
+};
+
+type RuleKey = 'notify_on_kill_switch' | 'notify_on_gate_violation' | 'notify_on_execution' | 'notify_on_model_falsification';
 
 export const SettingsChannelCenter: React.FC = () => {
   const { backendConnected, safetyState, binanceAccount } = useSigForge();
   const { t, formatTime } = useI18n();
 
-  const [config, setConfig] = useState<NotificationConfigState>({
-    smtp: {
-      enabled: false,
-      // QQ Mail: user name = full QQ address, password = authorization code (授权码).
-      host: 'smtp.qq.com',
-      port: 465,
-      secure: true,
-      auth_user: '',
-      auth_pass: '',
-      sender_address: '',
-      recipient_emails: [],
-    },
-    feishu: {
-      enabled: true,
-      webhook_url: 'https://open.feishu.cn/open-apis/bot/v2/hook/********',
-      sign_secret: '********',
-    },
-    rules: {
-      aggregate_5m_window: true,
-      notify_on_kill_switch: true,
-      notify_on_gate_violation: true,
-      notify_on_execution: true,
-      notify_on_model_falsification: true,
-      notify_daily_summary: false,
-    },
-    last_updated_utc: new Date().toISOString(),
-  });
-
+  const [smtp, setSmtp] = useState<SmtpConfig>(DEFAULT_SMTP);
+  const [rules, setRules] = useState<RulesConfig>(DEFAULT_RULES);
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const [recipientInput, setRecipientInput] = useState('');
   const [windowInput, setWindowInput] = useState<string>('5');
-  const [testingChannel, setTestingChannel] = useState<'EMAIL' | 'FEISHU' | null>(null);
-  const [testResult, setTestResult] = useState<{ channel: string; success: boolean; message: string } | null>(null);
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [saveState, setSaveState] = useState<{ ok: boolean; error?: string } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [diagnosticPing, setDiagnosticPing] = useState<{ pingMs: number | null; status: string; timestamp: string }>({
-    // Unmeasured until the operator pings: no invented latency.
-    pingMs: null,
-    status: '--',
-    timestamp: formatTime(new Date()),
-  });
+  const [ping, setPing] = useState<{ ms: number | null; status: string; at: string | null }>({ ms: null, status: '--', at: null });
   const [pingLoading, setPingLoading] = useState(false);
 
   useEffect(() => {
     apiFetch('/api/notifications/config')
       .then(res => res.json())
       .then(data => {
-        if (data && data.smtp) {
-          setConfig(data);
-          if (data.smtp.recipient_emails) {
-            setRecipientInput(data.smtp.recipient_emails.join(', '));
-          }
-          if (data.rules?.aggregation_window_minutes) {
-            setWindowInput(String(data.rules.aggregation_window_minutes));
-          }
+        if (data?.smtp) {
+          setSmtp({ ...DEFAULT_SMTP, ...data.smtp });
+          setRecipientInput((data.smtp.recipient_emails ?? []).join(', '));
         }
+        if (data?.rules) {
+          setRules({ ...DEFAULT_RULES, ...data.rules });
+          if (data.rules.aggregation_window_minutes) setWindowInput(String(data.rules.aggregation_window_minutes));
+        }
+        setUpdatedAt(typeof data?.last_updated_utc === 'string' ? data.last_updated_utc : null);
+        setLoaded(Boolean(data?.smtp));
       })
-      .catch(err => {
-        console.warn('Failed to fetch notification config:', err);
-      });
+      .catch(err => console.warn('Failed to fetch notification config:', err));
   }, []);
 
+  const recipients = recipientInput.split(',').map(e => e.trim()).filter(Boolean);
+
   const handleSave = async () => {
+    setSaveState(null);
     try {
-      const emailList = recipientInput
-        .split(',')
-        .map(e => e.trim())
-        .filter(Boolean);
-
-      const payload = {
-        ...config,
-        smtp: {
-          ...config.smtp,
-          recipient_emails: emailList,
-        },
-      };
-
+      // No `feishu` block: the backend keeps whatever it has stored for it.
       const res = await apiFetch('/api/notifications/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ smtp: { ...smtp, recipient_emails: recipients }, rules }),
       });
-
-      const updated = await res.json();
-      if (updated && updated.smtp) {
-        setConfig(updated);
-        setSaveSuccess(true);
-        setTimeout(() => setSaveSuccess(false), 3000);
+      const updated = await res.json().catch(() => null);
+      if (!res.ok || !updated?.smtp) {
+        setSaveState({ ok: false, error: typeof updated?.detail === 'string' ? updated.detail : `HTTP ${res.status}` });
+        return;
       }
+      setSmtp({ ...DEFAULT_SMTP, ...updated.smtp });
+      if (updated.rules) setRules({ ...DEFAULT_RULES, ...updated.rules });
+      setUpdatedAt(typeof updated.last_updated_utc === 'string' ? updated.last_updated_utc : null);
+      setSaveState({ ok: true });
+      window.setTimeout(() => setSaveState(null), 3000);
     } catch (err) {
-      console.error('Failed to save config:', err);
+      setSaveState({ ok: false, error: err instanceof Error ? err.message : String(err) });
     }
   };
 
-  const handleTestChannel = async (channel: 'EMAIL' | 'FEISHU') => {
-    setTestingChannel(channel);
+  const handleTest = async () => {
+    setTesting(true);
     setTestResult(null);
     try {
       const res = await apiFetch('/api/notifications/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel }),
+        body: JSON.stringify({ channel: 'EMAIL' }),
       });
       const data = await res.json();
       setTestResult({
-        channel,
-        success: data.success,
+        success: Boolean(data.success),
         message: data.success
           ? data.message_sent === false
             ? t('settings.test.smtpVerified')
-            : t('settings.test.dispatched', { target: data.target || channel, id: data.message_id || 'OK' })
+            : t('settings.test.dispatched', { target: data.target || 'EMAIL', id: data.message_id || 'OK' })
           : t('settings.test.failed', { error: data.error || t('settings.test.checkNetwork') }),
       });
     } catch (err: unknown) {
-      setTestResult({
-        channel,
-        success: false,
-        message: err instanceof Error ? err.message : t('settings.test.networkError'),
-      });
+      setTestResult({ success: false, message: err instanceof Error ? err.message : t('settings.test.networkError') });
     } finally {
-      setTestingChannel(null);
+      setTesting(false);
     }
   };
 
@@ -168,24 +148,27 @@ export const SettingsChannelCenter: React.FC = () => {
     const start = performance.now();
     try {
       const res = await apiFetch('/api/health');
-      const end = performance.now();
-      if (res.ok) {
-        setDiagnosticPing({
-          pingMs: Math.round(end - start),
-          status: 'OPTIMAL (REST)',
-          timestamp: formatTime(new Date()),
-        });
-      }
-    } catch {
-      setDiagnosticPing({
-        pingMs: 999,
-        status: 'DEGRADED',
-        timestamp: formatTime(new Date()),
-      });
+      const ms = Math.round(performance.now() - start);
+      setPing({ ms: res.ok ? ms : null, status: `HTTP ${res.status}`, at: formatTime(new Date()) });
+    } catch (err) {
+      // A failed request has no latency: none is shown.
+      setPing({ ms: null, status: err instanceof Error ? err.message : String(err), at: formatTime(new Date()) });
     } finally {
       setPingLoading(false);
     }
   };
+
+  const setWindow = (minutes: number) => {
+    setWindowInput(String(minutes));
+    setRules({ ...rules, aggregation_window_minutes: minutes });
+  };
+
+  const ruleRows: { id: RuleKey; title: string; desc: string }[] = [
+    { id: 'notify_on_kill_switch', title: t('settings.rules.killTitle'), desc: t('settings.rules.killDesc') },
+    { id: 'notify_on_gate_violation', title: t('settings.rules.gateTitle'), desc: t('settings.rules.gateDesc') },
+    { id: 'notify_on_execution', title: t('settings.rules.execTitle'), desc: t('settings.rules.execDesc') },
+    { id: 'notify_on_model_falsification', title: t('settings.rules.falsTitle'), desc: t('settings.rules.falsDesc') },
+  ];
 
   return (
     <div className="space-y-7 min-w-0">
@@ -194,471 +177,277 @@ export const SettingsChannelCenter: React.FC = () => {
         lede={t('settings.subtitle')}
         actions={
           <>
-            {saveSuccess && <Tag tone="up">{t('settings.saved')}</Tag>}
-            <button
-              onClick={handleSave}
-              className="sf-btn sf-btn-primary"
-            >
-              <CheckCircle2 className="w-4 h-4" />
+            {saveState?.ok && <Tag tone="up">{t('settings.saved')}</Tag>}
+            <button onClick={handleSave} className="sf-btn sf-btn-primary">
+              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
               <span>{t('settings.save')}</span>
             </button>
           </>
         }
-      />
+      >
+        <Readout label={t('settings.title')}>
+          <ReadoutItem
+            lead
+            label={t('settings.readout.email')}
+            value={loaded ? (smtp.enabled ? t('settings.active') : t('settings.disabled')) : '--'}
+            note={t('settings.readout.emailNote', { n: recipients.length })}
+            tone={loaded && smtp.enabled ? 'up' : 'muted'}
+          />
+          <ReadoutItem
+            label={t('settings.readout.window')}
+            value={t('settings.readout.windowValue', { n: rules.aggregation_window_minutes ?? 5 })}
+            note={t('settings.readout.windowNote')}
+          />
+          <ReadoutItem
+            label={t('settings.diag.policy')}
+            value={safetyState}
+            note={t('settings.diag.failClosed')}
+            tone={safetyState === 'NORMAL' ? 'up' : safetyState === 'HALTED' ? 'down' : 'warn'}
+          />
+          <ReadoutItem
+            label={t('settings.readout.updated')}
+            value={updatedAt ? updatedAt.replace('T', ' ').slice(0, 19) : '--'}
+          />
+        </Readout>
+        {saveState && !saveState.ok && (
+          <div className="sf-notice" data-tone="down" role="alert">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span className="break-words min-w-0">{t('settings.saveFailed', { error: saveState.error ?? '--' })}</span>
+          </div>
+        )}
+      </ScreenHead>
 
-      {/* Main Grid: 2 Columns */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
-        {/* Column 1: Notification Channels */}
-        <div className="space-y-7 min-w-0">
-          {/* Feishu / Lark Robot Webhook */}
-          <Panel
-            title={t('settings.feishu.title')}
-            actions={
-              <label className="flex items-center cursor-pointer gap-2">
-                <span className="text-[13px] text-ink-3">
-                  {config.feishu.enabled ? t('settings.active') : t('settings.disabled')}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={config.feishu.enabled}
-                  onChange={e =>
-                    setConfig({
-                      ...config,
-                      feishu: { ...config.feishu, enabled: e.target.checked },
-                    })
-                  }
-                  className="cursor-pointer"
-                />
-              </label>
-            }
-          >
-            <div className="space-y-4">
+      {/* E-mail channel: server on the left, recipients and the connection test on the right */}
+      <Panel
+        title={t('settings.smtp.title')}
+        meta={t('settings.smtp.meta')}
+        actions={
+          <label className="flex items-center cursor-pointer gap-2">
+            <span className="text-[13px] text-ink-3">{smtp.enabled ? t('settings.active') : t('settings.disabled')}</span>
+            <input type="checkbox" checked={smtp.enabled} onChange={e => setSmtp({ ...smtp, enabled: e.target.checked })} className="cursor-pointer" />
+          </label>
+        }
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-7">
+          <section className="min-w-0 space-y-4">
+            <h4 className="sf-subhead">{t('settings.smtp.server')}</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
+              <div className="min-w-0">
+                <label className="sf-label" htmlFor="smtp-host">{t('settings.smtp.host')}</label>
+                <input id="smtp-host" type="text" value={smtp.host} onChange={e => setSmtp({ ...smtp, host: e.target.value })} className="sf-field font-code text-[13px]" />
+              </div>
               <div>
-                <label className="sf-label">{t('settings.feishu.webhook')}</label>
+                <label className="sf-label" htmlFor="smtp-port">{t('settings.smtp.port')}</label>
+                <div className="flex items-center gap-3">
+                  <input
+                    id="smtp-port"
+                    type="number"
+                    min={1}
+                    value={smtp.port}
+                    onChange={e =>
+                      setSmtp({ ...smtp, port: e.target.value === '' ? ('' as unknown as number) : Math.max(1, parseInt(e.target.value, 10) || 1) })
+                    }
+                    onBlur={e => {
+                      if (e.target.value === '') setSmtp({ ...smtp, port: 587 });
+                    }}
+                    className="sf-field w-24 tabular-nums"
+                  />
+                  <label className="flex items-center gap-1.5 text-[13px] text-ink-3 cursor-pointer whitespace-nowrap">
+                    <input type="checkbox" checked={smtp.secure} onChange={e => setSmtp({ ...smtp, secure: e.target.checked })} />
+                    <span>{t('settings.smtp.tls')}</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="min-w-0">
+                <label className="sf-label" htmlFor="smtp-user">{t('settings.smtp.user')}</label>
+                <input id="smtp-user" type="text" value={smtp.auth_user} onChange={e => setSmtp({ ...smtp, auth_user: e.target.value })} className="sf-field" />
+              </div>
+              <div className="min-w-0">
+                <label className="sf-label" htmlFor="smtp-pass">{t('settings.smtp.pass')}</label>
+                <div className="relative">
+                  <input
+                    id="smtp-pass"
+                    type={showPassword ? 'text' : 'password'}
+                    value={smtp.auth_pass}
+                    onChange={e => setSmtp({ ...smtp, auth_pass: e.target.value })}
+                    className="sf-field pr-9"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    title={t('settings.smtp.togglePassword')}
+                    aria-label={t('settings.smtp.togglePassword')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink"
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="min-w-0 space-y-4 lg:border-l lg:border-line lg:pl-10">
+            <h4 className="sf-subhead">{t('settings.smtp.recipientsTitle')}</h4>
+            <div>
+              <label className="sf-label" htmlFor="smtp-recipients">{t('settings.smtp.recipients')}</label>
+              <textarea
+                id="smtp-recipients"
+                rows={3}
+                value={recipientInput}
+                onChange={e => setRecipientInput(e.target.value)}
+                placeholder="alice@example.com, bob@example.com"
+                className="sf-field"
+              />
+              <p className="text-[12px] text-ink-4 mt-1">{t('settings.smtp.recipientsHint')}</p>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <span className="text-[13px] text-ink-3 min-w-0">{t('settings.smtp.testHint')}</span>
+              <button onClick={handleTest} disabled={testing} className="sf-btn sf-btn-secondary">
+                <Mail className="w-4 h-4" aria-hidden="true" />
+                <span>{testing ? t('settings.smtp.sending') : t('settings.smtp.test')}</span>
+              </button>
+            </div>
+            {testResult && (
+              <div className="sf-notice" data-tone={testResult.success ? 'up' : 'down'} role="status">
+                {testResult.success ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <div className="min-w-0">
+                  <div className="font-semibold">{t('settings.test.result')}</div>
+                  <div className="mt-1 leading-relaxed break-words">{testResult.message}</div>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      </Panel>
+
+      {/* Reminder rules: stored settings, with the fact that the dispatcher does not read them */}
+      <Panel title={t('settings.rules.title')}>
+        <div className="sf-notice mb-6" data-tone="warn">
+          <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="min-w-0">{t('settings.rules.notWired')}</span>
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-7">
+          <section className="min-w-0 space-y-4">
+            <div>
+              <h4 className="sf-subhead">{t('settings.rules.frequency')}</h4>
+              <p className="text-[13px] text-ink-3 mt-0.5">{t('settings.rules.frequencyDesc')}</p>
+            </div>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={rules.aggregate_5m_window}
+                onChange={e => setRules({ ...rules, aggregate_5m_window: e.target.checked })}
+                className="cursor-pointer"
+              />
+              <span className="text-[13px] text-ink-2 select-none">{t('settings.rules.dedup')}</span>
+            </label>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] text-ink-2">{t('settings.rules.interval')}</span>
                 <input
                   type="text"
-                  value={config.feishu.webhook_url}
-                  onChange={e =>
-                    setConfig({
-                      ...config,
-                      feishu: { ...config.feishu, webhook_url: e.target.value },
-                    })
-                  }
-                  placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
-                  className="sf-field font-code text-[13px]"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={windowInput}
+                  onChange={e => {
+                    const raw = e.target.value;
+                    if (/^\d*$/.test(raw)) {
+                      setWindowInput(raw);
+                      const parsed = parseInt(raw, 10);
+                      if (!isNaN(parsed) && parsed > 0) setRules({ ...rules, aggregation_window_minutes: Math.min(1440, parsed) });
+                    }
+                  }}
+                  onBlur={() => {
+                    const parsed = parseInt(windowInput, 10);
+                    setWindow(!isNaN(parsed) && parsed > 0 ? Math.min(1440, parsed) : 5);
+                  }}
+                  className="sf-field w-20 text-right tabular-nums"
+                  title={t('settings.rules.intervalTitle')}
+                  aria-label={t('settings.rules.frequency')}
                 />
+                <span className="text-[13px] text-ink-3">{t('settings.rules.perMinutes')}</span>
               </div>
-
-              <div>
-                <label className="sf-label">{t('settings.feishu.secret')}</label>
-                <input
-                  type="password"
-                  value={config.feishu.sign_secret || ''}
-                  onChange={e =>
-                    setConfig({
-                      ...config,
-                      feishu: { ...config.feishu, sign_secret: e.target.value },
-                    })
-                  }
-                  placeholder={t('settings.feishu.secretPlaceholder')}
-                  className="sf-field font-code text-[13px]"
-                />
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[13px] text-ink-3 min-w-0">
-                  {t('settings.feishu.desc')}
-                </span>
-                <button
-                  onClick={() => handleTestChannel('FEISHU')}
-                  disabled={testingChannel === 'FEISHU'}
-                  className="sf-btn sf-btn-secondary"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>{testingChannel === 'FEISHU' ? t('settings.feishu.testing') : t('settings.feishu.test')}</span>
-                </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[13px] text-ink-3">{t('settings.rules.presets')}</span>
+                <div className="sf-seg">
+                  {[1, 3, 5, 15, 30, 60].map(mins => (
+                    <button key={mins} type="button" onClick={() => setWindow(mins)} aria-pressed={(rules.aggregation_window_minutes ?? 5) === mins} className="tabular-nums">
+                      {mins}m
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
-          </Panel>
+          </section>
 
-          {/* Email SMTP Pipeline */}
-          <Panel
-            title={t('settings.smtp.title')}
-            actions={
-              <label className="flex items-center cursor-pointer gap-2">
-                <span className="text-[13px] text-ink-3">
-                  {config.smtp.enabled ? t('settings.active') : t('settings.disabled')}
-                </span>
-                <input
-                  type="checkbox"
-                  checked={config.smtp.enabled}
-                  onChange={e =>
-                    setConfig({
-                      ...config,
-                      smtp: { ...config.smtp, enabled: e.target.checked },
-                    })
-                  }
-                  className="cursor-pointer"
-                />
-              </label>
+          <section className="min-w-0 lg:border-l lg:border-line lg:pl-10">
+            <h4 className="sf-subhead mb-1">{t('settings.rules.events')}</h4>
+            <div className="sf-rows">
+              {ruleRows.map(rule => (
+                <label key={rule.id} className="py-3 flex items-center justify-between gap-3 cursor-pointer">
+                  <div className="min-w-0">
+                    <div className="font-medium text-ink">{rule.title}</div>
+                    <div className="text-[13px] text-ink-3 mt-0.5">{rule.desc}</div>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={rules[rule.id]}
+                    onChange={e => setRules({ ...rules, [rule.id]: e.target.checked })}
+                    className="cursor-pointer shrink-0"
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
+        </div>
+      </Panel>
+
+      {/* Connection diagnostics */}
+      <Panel title={t('settings.diag.title')}>
+        <div className="space-y-4">
+          <Readout
+            label={t('settings.diag.title')}
+            action={
+              <button onClick={runLatencyTest} disabled={pingLoading} className="sf-btn sf-btn-secondary">
+                <RefreshCw className={`w-4 h-4 ${pingLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+                <span>{t('settings.diag.ping')}</span>
+              </button>
             }
           >
-            <div className="space-y-4">
-              <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-x-4 gap-y-4">
-                <div className="min-w-0">
-                  <label className="sf-label">{t('settings.smtp.host')}</label>
-                  <input
-                    type="text"
-                    value={config.smtp.host}
-                    onChange={e =>
-                      setConfig({
-                        ...config,
-                        smtp: { ...config.smtp, host: e.target.value },
-                      })
-                    }
-                    className="sf-field font-code text-[13px]"
-                  />
-                </div>
-
-                <div className="min-w-0">
-                  <label className="sf-label">{t('settings.smtp.port')}</label>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <input
-                      type="number"
-                      value={config.smtp.port}
-                      onChange={e =>
-                        setConfig({
-                          ...config,
-                          // Allow clearing while typing; clamp to a positive integer on commit.
-                          smtp: {
-                            ...config.smtp,
-                            port: e.target.value === '' ? ('' as unknown as number) : Math.max(1, parseInt(e.target.value, 10) || 1),
-                          },
-                        })
-                      }
-                      onBlur={e => {
-                        if (e.target.value === '') {
-                          setConfig({ ...config, smtp: { ...config.smtp, port: 587 } });
-                        }
-                      }}
-                      min={1}
-                      className="sf-field w-24 tabular-nums"
-                    />
-                    <label className="flex items-center gap-1.5 text-[13px] text-ink-3 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={config.smtp.secure}
-                        onChange={e =>
-                          setConfig({
-                            ...config,
-                            smtp: { ...config.smtp, secure: e.target.checked },
-                          })
-                        }
-                      />
-                      <span>SSL/TLS</span>
-                    </label>
-                  </div>
-                </div>
-
-                <div className="min-w-0">
-                  <label className="sf-label">{t('settings.smtp.user')}</label>
-                  <input
-                    type="text"
-                    value={config.smtp.auth_user}
-                    onChange={e =>
-                      setConfig({
-                        ...config,
-                        smtp: { ...config.smtp, auth_user: e.target.value },
-                      })
-                    }
-                    className="sf-field"
-                  />
-                </div>
-
-                <div className="min-w-0">
-                  <label className="sf-label">{t('settings.smtp.pass')}</label>
-                  <div className="relative">
-                    <input
-                      type={showPassword ? 'text' : 'password'}
-                      value={config.smtp.auth_pass}
-                      onChange={e =>
-                        setConfig({
-                          ...config,
-                          smtp: { ...config.smtp, auth_pass: e.target.value },
-                        })
-                      }
-                      className="sf-field pr-9"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      title={t('settings.smtp.togglePassword')}
-                      aria-label={t('settings.smtp.togglePassword')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-3 hover:text-ink"
-                    >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="min-[420px]:col-span-2 min-w-0">
-                  <label className="sf-label">
-                    {t('settings.smtp.recipients')}
-                  </label>
-                  <input
-                    type="text"
-                    value={recipientInput}
-                    onChange={e => setRecipientInput(e.target.value)}
-                    placeholder="alice@fund.com, bob@fund.com"
-                    className="sf-field"
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <span className="text-[13px] text-ink-3 min-w-0">
-                  {t('settings.smtp.desc')}
-                </span>
-                <button
-                  onClick={() => handleTestChannel('EMAIL')}
-                  disabled={testingChannel === 'EMAIL'}
-                  className="sf-btn sf-btn-secondary"
-                >
-                  <Mail className="w-4 h-4" />
-                  <span>{testingChannel === 'EMAIL' ? t('settings.smtp.sending') : t('settings.smtp.test')}</span>
-                </button>
-              </div>
-            </div>
-          </Panel>
-
-          {/* Diagnostic Test Output Banner */}
-          {testResult && (
-            <div className="sf-notice" data-tone={testResult.success ? 'up' : 'down'}>
-              {testResult.success ? (
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-              ) : (
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-              )}
-              <div className="min-w-0">
-                <div className="font-semibold">
-                  {t('settings.test.result', { channel: testResult.channel })}
-                </div>
-                <div className="mt-1 leading-relaxed break-words">{testResult.message}</div>
-              </div>
-            </div>
-          )}
+            <ReadoutItem
+              label={t('settings.diag.latency')}
+              value={ping.ms === null ? '--' : `${ping.ms} ms`}
+              note={ping.at ? `${ping.status} · ${ping.at}` : ping.status}
+              tone={ping.ms === null ? 'muted' : undefined}
+            />
+            <ReadoutItem
+              label={t('settings.diag.binance')}
+              value={binanceAccount?.connected ? t('settings.diag.connected') : t('settings.diag.standby')}
+              note={t('settings.diag.auth', { state: binanceAccount?.authenticated ? t('settings.diag.liveKey') : t('settings.diag.readonly') })}
+              tone={binanceAccount?.connected ? undefined : 'muted'}
+            />
+            <ReadoutItem
+              label={t('settings.diag.heartbeat')}
+              value={backendConnected ? t('settings.diag.nominal') : t('settings.diag.offline')}
+              note={t('settings.diag.port', { host: window.location.host })}
+              tone={backendConnected ? undefined : 'down'}
+            />
+          </Readout>
+          {/* Where secrets live, not a status: no pass colour (DESIGN.md: The Bound-Indicator Rule). */}
+          <div className="sf-notice">
+            <Lock className="w-4 h-4 text-ink-3 shrink-0 mt-0.5" aria-hidden="true" />
+            <span className="min-w-0">
+              {t('settings.diag.credential')} <span className="text-ink-2">{t('settings.diag.encrypted')}</span>
+            </span>
+          </div>
         </div>
-
-        {/* Column 2: Notification Policies & Platform Diagnostics */}
-        <div className="space-y-7 min-w-0">
-          {/* Rule Policies & Aggregation */}
-          <Panel title={t('settings.rules.title')}>
-            <div className="space-y-4 text-xs">
-              {/* Aggregation window & Alert frequency setting */}
-              <div className="space-y-3 pb-4 border-b border-line">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <h4 className="sf-subhead">{t('settings.rules.frequency')}</h4>
-                    <div className="text-[13px] text-ink-3 mt-0.5">
-                      {t('settings.rules.frequencyDesc')}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      id="anti-storm-toggle"
-                      checked={config.rules.aggregate_5m_window}
-                      onChange={e =>
-                        setConfig({
-                          ...config,
-                          rules: { ...config.rules, aggregate_5m_window: e.target.checked },
-                        })
-                      }
-                      className="cursor-pointer"
-                    />
-                    <label htmlFor="anti-storm-toggle" className="text-[13px] text-ink-2 cursor-pointer select-none">
-                      {t('settings.rules.dedup')}
-                    </label>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-semibold text-ink-2">
-                      {t('settings.rules.interval')}
-                    </span>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      value={windowInput}
-                      onChange={e => {
-                        const raw = e.target.value;
-                        if (/^\d*$/.test(raw)) {
-                          setWindowInput(raw);
-                          const parsed = parseInt(raw, 10);
-                          if (!isNaN(parsed) && parsed > 0) {
-                            const val = Math.min(1440, parsed);
-                            setConfig({
-                              ...config,
-                              rules: { ...config.rules, aggregation_window_minutes: val },
-                            });
-                          }
-                        }
-                      }}
-                      onBlur={() => {
-                        const parsed = parseInt(windowInput, 10);
-                        const valid = !isNaN(parsed) && parsed > 0 ? Math.min(1440, parsed) : 5;
-                        setWindowInput(String(valid));
-                        setConfig({
-                          ...config,
-                          rules: { ...config.rules, aggregation_window_minutes: valid },
-                        });
-                      }}
-                      className="sf-field w-20 text-right tabular-nums"
-                      title={t('settings.rules.intervalTitle')}
-                    />
-                    <span className="text-[13px] text-ink-3">{t('settings.rules.perMinutes')}</span>
-                  </div>
-
-                  {/* Quick Preset Buttons */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[13px] text-ink-3">{t('settings.rules.presets')}</span>
-                    <div className="sf-seg">
-                      {[1, 3, 5, 15, 30, 60].map(mins => (
-                        <button
-                          key={mins}
-                          type="button"
-                          onClick={() => {
-                            setWindowInput(String(mins));
-                            setConfig({
-                              ...config,
-                              rules: { ...config.rules, aggregation_window_minutes: mins },
-                            });
-                          }}
-                          aria-pressed={(config.rules.aggregation_window_minutes ?? 5) === mins}
-                          className="tabular-nums"
-                        >
-                          {mins}m
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Individual Rules */}
-              <div className="sf-rows">
-                {[
-                  {
-                    id: 'notify_on_kill_switch',
-                    title: t('settings.rules.killTitle'),
-                    desc: t('settings.rules.killDesc'),
-                    checked: config.rules.notify_on_kill_switch,
-                    color: 'text-down',
-                  },
-                  {
-                    id: 'notify_on_gate_violation',
-                    title: t('settings.rules.gateTitle'),
-                    desc: t('settings.rules.gateDesc'),
-                    checked: config.rules.notify_on_gate_violation,
-                    color: 'text-warn',
-                  },
-                  {
-                    id: 'notify_on_execution',
-                    title: t('settings.rules.execTitle'),
-                    desc: t('settings.rules.execDesc'),
-                    checked: config.rules.notify_on_execution,
-                    color: 'text-ink',
-                  },
-                  {
-                    id: 'notify_on_model_falsification',
-                    title: t('settings.rules.falsTitle'),
-                    desc: t('settings.rules.falsDesc'),
-                    checked: config.rules.notify_on_model_falsification,
-                    color: 'text-ink',
-                  },
-                ].map(rule => (
-                  <label
-                    key={rule.id}
-                    className="py-3 flex items-center justify-between gap-3 cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <div className={`font-semibold ${rule.color}`}>{rule.title}</div>
-                      <div className="text-[13px] text-ink-3 mt-0.5">{rule.desc}</div>
-                    </div>
-                    <input
-                      type="checkbox"
-                      checked={rule.checked}
-                      onChange={e =>
-                        setConfig({
-                          ...config,
-                          rules: {
-                            ...config.rules,
-                            [rule.id]: e.target.checked,
-                          },
-                        })
-                      }
-                      className="cursor-pointer shrink-0"
-                    />
-                  </label>
-                ))}
-              </div>
-            </div>
-          </Panel>
-
-          {/* Connection & Platform Diagnostics */}
-          <Panel title={t('settings.diag.title')}>
-            <div className="space-y-4">
-              <Readout
-                label={t('settings.diag.title')}
-                action={
-                  <button
-                    onClick={runLatencyTest}
-                    disabled={pingLoading}
-                    className="sf-btn sf-btn-secondary"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${pingLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-                    <span>{t('settings.diag.ping')}</span>
-                  </button>
-                }
-              >
-                <ReadoutItem
-                  label={t('settings.diag.latency')}
-                  value={diagnosticPing.pingMs === null ? '--' : `${diagnosticPing.pingMs} ms`}
-                  note={diagnosticPing.status}
-                  tone={diagnosticPing.pingMs === null ? 'muted' : undefined}
-                />
-                <ReadoutItem
-                  label={t('settings.diag.binance')}
-                  value={binanceAccount?.connected ? t('settings.diag.connected') : t('settings.diag.standby')}
-                  note={t('settings.diag.auth', { state: binanceAccount?.authenticated ? t('settings.diag.liveKey') : t('settings.diag.readonly') })}
-                  tone={binanceAccount?.connected ? undefined : 'muted'}
-                />
-                <ReadoutItem
-                  label={t('settings.diag.policy')}
-                  value={safetyState}
-                  note={t('settings.diag.failClosed')}
-                  tone={safetyState === 'NORMAL' ? 'up' : safetyState === 'HALTED' ? 'down' : 'warn'}
-                />
-                <ReadoutItem
-                  label={t('settings.diag.heartbeat')}
-                  value={backendConnected ? t('settings.diag.nominal') : t('settings.diag.offline')}
-                  note={t('settings.diag.port', { host: window.location.host })}
-                />
-              </Readout>
-
-              {/* A description of where secrets live, not a status: no pass colour (DESIGN.md: The Bound-Indicator Rule). */}
-              <div className="sf-notice">
-                <Lock className="w-4 h-4 text-ink-3 shrink-0 mt-0.5" />
-                <span className="min-w-0">
-                  {t('settings.diag.credential')} <span className="text-ink-2">{t('settings.diag.encrypted')}</span>
-                </span>
-              </div>
-            </div>
-          </Panel>
-        </div>
-      </div>
+      </Panel>
 
       {/* The interactive CLI lives here, beside the channels and diagnostics it reports into (moved from the cockpit, 2026-11-10) */}
       <CommandConsole />

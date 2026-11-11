@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BinanceAccountInfo, KlineBar, MarketSnapshot, MarketSymbol, TimeFrame } from '../types';
+import type { BinanceAccountInfo, EquityOrigin, KlineBar, MarketSnapshot, MarketSymbol, TimeFrame } from '../types';
 import type { TickerFeedStatus } from '../utils/tickerFeed';
 import { apiFetch } from '../utils/api';
 import { isNum } from '../utils/math';
@@ -80,7 +80,14 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
   const [marketSnapshots, setMarketSnapshots] = useState<Record<string, MarketSnapshot>>({});
   const [binanceAccount, setBinanceAccount] = useState<BinanceAccountInfo | null>(null);
   // Unknown until the authenticated account reports it or the operator sets it; never a preset.
-  const [userAccountEquity, setUserAccountEquity] = useState<number | null>(null);
+  const [userAccountEquity, setEquityValue] = useState<number | null>(null);
+  // Where that value came from, so a balance read before the account stopped authenticating never reads
+  // as capital the operator set.
+  const [userAccountEquityOrigin, setEquityOrigin] = useState<EquityOrigin | null>(null);
+  const setUserAccountEquity = useCallback((equity: number) => {
+    setEquityValue(equity);
+    setEquityOrigin({ kind: 'manual', at: Date.now() });
+  }, []);
   const [tickerFeed, setTickerFeed] = useState<TickerFeedStatus>({ updatedAt: null, error: null });
 
   // Fetch real Binance Account state
@@ -93,7 +100,8 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
           setBinanceAccount(data.account);
           // Balances are null when not authenticated; never adopt a placeholder.
           if (data.account.authenticated && isNum(data.account.totalWalletBalance) && data.account.totalWalletBalance > 0) {
-            setUserAccountEquity(data.account.totalWalletBalance);
+            setEquityValue(data.account.totalWalletBalance);
+            setEquityOrigin({ kind: 'account', at: Date.now() });
           }
         }
       }
@@ -102,11 +110,20 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
     }
   }, []);
 
+  // The backend's default ticker list (from the first unparameterised answer); the selected symbol is
+  // requested on top of it, so a symbol chosen outside the defaults still gets a live mark.
+  const defaultTickerSymbolsRef = useRef<string[] | null>(null);
+  const selectedCleanRef = useRef<string>(selectedSymbol.replace('/', '').toUpperCase());
+  selectedCleanRef.current = selectedSymbol.replace('/', '').toUpperCase();
+
   // Fetch real Binance Tickers ({tickers: {BTCUSDT: {...}}}). A snapshot is created
   // from the first real ticker for a symbol; nothing is seeded beforehand.
   const fetchBinanceTickers = useCallback(async () => {
     try {
-      const res = await apiFetch('/api/binance/tickers');
+      const defaults = defaultTickerSymbolsRef.current;
+      const selected = selectedCleanRef.current;
+      const query = defaults && !defaults.includes(selected) ? `symbols=${[...defaults, selected].join(',')}` : '';
+      const res = await apiFetch(`/api/binance/tickers?${query}`);
       if (!res.ok) {
         setTickerFeed(prev => ({ ...prev, error: `HTTP ${res.status}` }));
         return;
@@ -118,6 +135,9 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
       if (count === 0) {
         setTickerFeed(prev => ({ ...prev, error: data?.error ? String(data.error) : translate('runtime.ticker.empty') }));
         return;
+      }
+      if (query === '' && defaultTickerSymbolsRef.current === null) {
+        defaultTickerSymbolsRef.current = Object.keys(tickers);
       }
       const now = Date.now();
       setTickerFeed({ updatedAt: now, error: null });
@@ -320,6 +340,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
     loadFullKlineHistory,
     tickerFeed,
     userAccountEquity,
+    userAccountEquityOrigin,
     setUserAccountEquity,
   };
 }

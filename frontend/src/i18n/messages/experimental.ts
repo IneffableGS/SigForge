@@ -7,12 +7,19 @@ export default defineMessages(
       noData: '无数据',
       stale: '状态超过 1 小时未更新',
       running: '运行中',
+      killSwitch: '运行中，Kill Switch 停开新仓',
       notRunning: '未运行',
       streamStale: '已停止更新',
       online: '在线',
       reconnecting: '重连中',
       noRecord: '无记录',
       routeFailures: '近 24 小时监控失败 {failed} / {runs} 次',
+    },
+    killSwitch: {
+      none: '无读数',
+      normal: '正常：实验交易器照常开新仓',
+      stopped: '停止中：不开新仓，平仓照常（{detail}）',
+      unreadable: '读不到：按停止处理，不开新仓（{detail}）',
     },
     exit: {
       open: '挂单中',
@@ -45,6 +52,7 @@ export default defineMessages(
       FAILED: '失败或被阻断',
       STOPPED: '已停止',
       DISABLED: '已熔断停用',
+      KILL_SWITCH: 'Kill Switch 停止中，未交易',
     },
     refresh: '刷新（每分钟自动刷新）',
     account: {
@@ -93,6 +101,12 @@ export default defineMessages(
       stopped: '已停止',
       noData: '无数据',
       note: 'S4 的盈亏按它自己合约在交易所的实际盈亏计算；其他策略为虚拟归因',
+      desc: {
+        'H-LOWVOL-1W': '低波动多空：在加密 20 成分（不含 BTC）里按 28 日波动排序，做多最平稳的 30%、做空最波动的 30%，风险平衡、总敞口 110 USDT，每周一调仓；空头带 ±2 个周 σ 的止损 / 止盈。',
+        'S2-TSMOM-VT-1W': '趋势跟踪：按过去 4 周与 12 周收益的方向做多或做空加密 20 成分（不含 BTC），按波动倒数配权，整体缩放到 25% 年化目标波动（上限 240 USDT），每周一调仓。',
+        'S4-NEWPERP-FADE': '新永续做空：Binance 上新永续合约后，在上线次日收盘做空 10 USDT（2x 逐仓），同时做多 10 USDT 的全永续等权指数 ALLUSDT 对冲，持有到第 21 天；最多同时 6 个事件，仅主网。',
+      },
+      noS3: '为什么没有 S3：S3 是资金费率套息（按 7 天资金费率做空最高 30%、做多最低 30%）。2026-11-06 的一次性保留样本检验（198 个币、247 周）周均净收益 +0.147%、单侧 p 0.387、Sharpe 0.36，按事先规则不进入阶梯（CHG-2026-11-034）；S4 沿用了提案里的原编号。',
     },
     exits: {
       title: 'S1 空头止损 / 止盈（设定于 {at}）',
@@ -221,12 +235,19 @@ export default defineMessages(
       noData: 'No data',
       stale: 'Status not updated for over 1 hour',
       running: 'Running',
+      killSwitch: 'Running; the Kill Switch stops new risk',
       notRunning: 'Not running',
       streamStale: 'Stopped updating',
       online: 'Online',
       reconnecting: 'Reconnecting',
       noRecord: 'No records',
       routeFailures: 'Monitor failures in the last 24h: {failed} / {runs}',
+    },
+    killSwitch: {
+      none: 'No reading',
+      normal: 'Normal: the trader opens new risk as usual',
+      stopped: 'Stopped: no new risk, closing goes on ({detail})',
+      unreadable: 'Unreadable: treated as stopped, no new risk ({detail})',
     },
     exit: {
       open: 'Order resting',
@@ -259,6 +280,7 @@ export default defineMessages(
       FAILED: 'Failed or blocked',
       STOPPED: 'Stopped',
       DISABLED: 'Disabled by circuit breaker',
+      KILL_SWITCH: 'Held still by the Kill Switch',
     },
     refresh: 'Refresh (auto-refresh every minute)',
     account: {
@@ -307,6 +329,12 @@ export default defineMessages(
       stopped: 'Stopped',
       noData: 'No data',
       note: 'S4 PnL is its own contracts’ actual exchange PnL; other strategies use virtual attribution',
+      desc: {
+        'H-LOWVOL-1W': 'Low-volatility long-short: ranks the crypto 20 (ex BTC) by 28-day volatility, longs the calmest 30%, shorts the most volatile 30%, risk-balanced, 110 USDT gross, rebalanced each Monday; shorts carry ±2 weekly-sigma stop / take-profit.',
+        'S2-TSMOM-VT-1W': 'Trend following: long or short each crypto 20 member (ex BTC) by the direction of its 4- and 12-week returns, inverse-volatility weights, scaled to a 25% annual volatility target (240 USDT cap), rebalanced each Monday.',
+        'S4-NEWPERP-FADE': 'New-perpetual fade: after Binance lists a new perpetual, short 10 USDT (2x isolated) at the next day’s close, hedged with a 10 USDT long of the all-perpetual index ALLUSDT, held to day 21; up to 6 events at once, mainnet only.',
+      },
+      noS3: 'Why there is no S3: S3 was funding-rate carry (short the highest 30% by 7-day funding, long the lowest 30%). Its one-off holdout test on 2026-11-06 (198 coins, 247 weeks) gave +0.147% net per week, one-sided p 0.387, Sharpe 0.36, so under the pre-set rule it did not enter the ladder (CHG-2026-11-034); S4 keeps the proposal’s original number.',
     },
     exits: {
       title: 'S1 Short Stop / Take-Profit (set at {at})',

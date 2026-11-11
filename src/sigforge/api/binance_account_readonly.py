@@ -330,3 +330,92 @@ def probe_futures_account(
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "code": None, "message": type(exc).__name__, "kind": "UNEXPECTED_ERROR", "probed": True}, None
     return {"ok": True, "code": None, "message": None, "probed": True}, None
+
+
+# --------------------------------------------------------------- leverage brackets
+
+#: Signed USER_DATA GET: the account's notional tiers per symbol. Reading only;
+#: changing leverage (``POST /fapi/v1/leverage``) stays outside every allowlist.
+LEVERAGE_BRACKET_PATH = "/fapi/v1/leverageBracket"
+LEVERAGE_BRACKET_SOURCE = "binance-fapi-signed-leverageBracket"
+
+
+class LeverageBracketReadOnlyClient(FuturesReadOnlyAccountClient):
+    """The read-only account client plus the leverage-bracket query (GET only)."""
+
+    _read_only_endpoints = FuturesReadOnlyAccountClient._read_only_endpoints + (LEVERAGE_BRACKET_PATH,)
+
+    def fetch_leverage_brackets(self, symbol: str) -> Any:
+        return self._signed_get(LEVERAGE_BRACKET_PATH, {"symbol": symbol})
+
+
+def build_bracket_client(
+    credentials: BinanceCredentials, transport: RecordingTransport
+) -> LeverageBracketReadOnlyClient:
+    return LeverageBracketReadOnlyClient(
+        credentials=credentials,
+        timeout_s=ACCOUNT_TIMEOUT_S,
+        max_retries=0,
+        transport=transport,
+    )
+
+
+class LeverageBracketError(RuntimeError):
+    """The brackets could not be read or were malformed (never replaced by a guess)."""
+
+
+def parse_leverage_brackets(payload: Any, symbol: str) -> list[dict[str, Any]]:
+    """Binance ``[{symbol, brackets: [...]}]`` (or one object) -> the symbol's tiers, bracket order.
+
+    Each tier: ``bracket``, ``initialLeverage`` (the maximum leverage inside the tier),
+    ``notionalFloor`` / ``notionalCap`` (USDT) and ``maintMarginRatio``. Raises
+    :class:`LeverageBracketError` when the symbol is missing or any tier is malformed.
+    """
+    rows = payload if isinstance(payload, list) else [payload]
+    for row in rows:
+        if not isinstance(row, Mapping) or str(row.get("symbol") or "") != symbol:
+            continue
+        tiers = []
+        for raw in row.get("brackets") or []:
+            if not isinstance(raw, Mapping):
+                raise LeverageBracketError("MALFORMED_TIER")
+            tier = {
+                "bracket": to_int(raw.get("bracket")),
+                "initialLeverage": to_int(raw.get("initialLeverage")),
+                "notionalFloor": to_float(raw.get("notionalFloor")),
+                "notionalCap": to_float(raw.get("notionalCap")),
+                "maintMarginRatio": to_float(raw.get("maintMarginRatio")),
+            }
+            if (
+                tier["bracket"] is None
+                or tier["initialLeverage"] is None
+                or tier["initialLeverage"] < 1
+                or tier["notionalFloor"] is None
+                or tier["notionalCap"] is None
+                or tier["notionalCap"] <= tier["notionalFloor"]
+            ):
+                raise LeverageBracketError("MALFORMED_TIER")
+            tiers.append(tier)
+        if not tiers:
+            raise LeverageBracketError("NO_TIERS")
+        return sorted(tiers, key=lambda t: t["bracket"])
+    raise LeverageBracketError("SYMBOL_NOT_IN_RESPONSE")
+
+
+def read_leverage_brackets(
+    credentials: BinanceCredentials,
+    symbol: str,
+    *,
+    client_factory: Callable[[BinanceCredentials, RecordingTransport], Any] = build_bracket_client,
+) -> list[dict[str, Any]]:
+    """Blocking signed read of one symbol's tiers; raises :class:`LeverageBracketError` on any failure."""
+    transport = RecordingTransport()
+    try:
+        payload = client_factory(credentials, transport).fetch_leverage_brackets(symbol)
+    except BinanceIncomeError as exc:
+        code, msg = transport.binance_error()
+        detail = f"{code} {msg}" if code is not None else exc.message
+        raise LeverageBracketError(f"{exc.kind}: {detail}") from exc
+    except Exception as exc:  # noqa: BLE001 - reported, never guessed
+        raise LeverageBracketError(type(exc).__name__) from exc
+    return parse_leverage_brackets(payload, symbol)

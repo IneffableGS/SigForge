@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
   accountHealth,
+  killSwitchHealth,
   eventStatusLabel,
   exitModeLabel,
   exitState,
@@ -55,6 +56,31 @@ describe('accountHealth', () => {
   });
 });
 
+describe('killSwitchHealth (CHG-2026-11-064)', () => {
+  const reading = (state: 'normal' | 'stopped' | 'unreadable', detail = 'state halted') =>
+    account({ status: { ...account().status!, kill_switch: { state, detail, store: 'D:/SigForge/data/soak_demo/sigforge.db',
+                                                              read_at: '2026-11-05T06:55:00Z' } } });
+
+  it('shows what the trader last read from the backend Kill Switch', () => {
+    expect(killSwitchHealth(reading('normal', 'normal'))).toEqual({ level: 'ok', label: '正常：实验交易器照常开新仓' });
+    expect(killSwitchHealth(reading('stopped'))).toEqual({ level: 'bad', label: '停止中：不开新仓，平仓照常（state halted）' });
+    expect(killSwitchHealth(reading('unreadable', 'store missing'))).toEqual({
+      level: 'bad', label: '读不到：按停止处理，不开新仓（store missing）' });
+  });
+
+  it('turns a running account into a warning while the Kill Switch stops its new risk', () => {
+    expect(accountHealth(reading('stopped'), NOW)).toEqual({ level: 'warn', label: '运行中，Kill Switch 停开新仓' });
+    expect(accountHealth(reading('unreadable'), NOW)).toEqual({ level: 'warn', label: '运行中，Kill Switch 停开新仓' });
+    expect(accountHealth(reading('normal', 'normal'), NOW)).toEqual({ level: 'ok', label: '运行中' });
+    expect(accountHealth({ ...reading('stopped'), stop_file: true }, NOW).level).toBe('bad');  // STOP still wins
+  });
+
+  it('has no reading before the monitor wrote one', () => {
+    expect(killSwitchHealth(account())).toEqual({ level: 'missing', label: '无读数' });
+    expect(killSwitchHealth(account({ status: null }))).toEqual({ level: 'missing', label: '无读数' });
+  });
+});
+
 describe('streamHealth', () => {
   it('follows the daily report rule: no update for an hour means stopped', () => {
     const fresh = { connected: true, updated_at: '2026-11-05T06:59:00Z' };
@@ -84,8 +110,9 @@ describe('outcomeTone', () => {
 });
 
 describe('route', () => {
-  it('has an experimental trading sub-workbench', () => {
-    expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'trading', sub: 'experimental' });
+  it('lives on the models workbench as the run detail (moved from trading 2026-11-10)', () => {
+    expect(parseRoute('#/models/runs')).toEqual({ tab: 'models', sub: 'runs' });
+    expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'models', sub: 'runs' });
   });
 });
 

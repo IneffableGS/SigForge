@@ -176,5 +176,114 @@ def test_the_strategies_view_shows_each_strategy_its_exits_its_events_and_the_ro
     assert body["s4"]["events"][0]["symbol"] == "NEWUSDT" and body["s4"]["last_run"]["result"] == "OK"
     assert body["routes"]["runs"] == 2 and body["routes"]["failed_runs"] == 1
     assert body["routes"]["direct_fail"] == 5 and body["routes"]["fallback_fail"] == 4
+    assert body["ladder_generated_at"] is None  # the seeded ladder report carries no time: missing, never invented
     empty = client.get("/api/experimental/demo/strategies").json()  # nothing written: missing, never invented
     assert empty["exits"] is None and empty["s4"]["events"] == [] and empty["routes"]["runs"] == 0
+    assert empty["ladder_generated_at"] is None
+
+
+def test_each_strategy_carries_its_kind_evidence_expectation_and_risk_parameters_from_the_scope(tmp_path):
+    # The strategy page links research to the running book: what each strategy is, where its evidence is, the
+    # expectation the ladder measures it against and its own risk parameters, all copied from the signed scope.
+    client, data_dir = _client(tmp_path)
+    _write(data_dir / "experimental_live" / "mainnet" / "ladder_report.json",
+           {"generated_at": "2026-11-09T02:11:29+00:00", "strategies": []})
+    body = client.get("/api/experimental/mainnet/strategies").json()
+    assert body["ladder_generated_at"] == "2026-11-09T02:11:29+00:00"
+    by_id = {s["id"]: s for s in body["strategies"]}
+    s1, s2, s4 = by_id["S1"], by_id["S2"], by_id["S4"]
+    assert (s1["kind"], s2["kind"], s4["kind"]) == ("weekly_book", "weekly_book", "event")
+    assert s1["evidence"] is None  # the scope gives S1 no evidence path: missing, never invented
+    assert s2["evidence"].startswith("config/research/incubation/")
+    assert s1["expectation"]["weekly_return"] == 0.00155 and "in sample" in s1["expectation"]["source"]
+    assert s1["exits"]["legs"] == "short" and s1["exits"]["stop_sigma"] == 2.0
+    assert s1["exits"]["exchange_environments"] == ["mainnet"]
+    assert s2["exits"] is None and s2["target_annual_vol"] == 0.25 and s2["max_gross_usdt"] == 240.0
+    assert s2["requires_demo_promotable"] == ["mainnet"]
+    assert s4["event"]["hold_days"] == 21 and s4["event"]["max_concurrent"] == 6
+    assert s4["expectation"]["event_return"] == 0.0307 and s4["expectation"]["weekly_return"] is None
+    assert "funded" not in s4["event"]  # the owner's funding record stays in the scope file
+    assert s1["gross_cap_usdt"] == 110.0 and s1["environments"] == ["demo", "mainnet"]
+
+
+def test_the_overview_carries_the_unattended_envelope_and_the_stop_markers(tmp_path):
+    client, data_dir = _client(tmp_path)
+    _seed(data_dir)
+    sd = data_dir / "experimental_live" / "demo"
+    (sd / "STOP_UNATTENDED").write_text("2 unattended failures in a row", encoding="utf-8")
+    _write(sd / "monitor_health.json", {"consecutive_failures": 1, "last_ok_at": "2026-11-10T12:28:53+00:00",
+                                        "last_error": "VENUE_UNREACHABLE"})
+    body = client.get("/api/experimental/overview").json()
+    scope = body["scope"]
+    assert scope["mainnet_unattended"] is True and scope["max_run_orders"] == 40
+    assert scope["max_run_notional_usdt"] == 240.0 and scope["max_price_deviation"] == 0.15
+    assert scope["consecutive_failure_limit"] == 2 and scope["monitor_max_age_minutes"] == 30
+    assert scope["warning_loss_usdt"] == 20.0 and scope["plan_ttl_minutes"] == 120
+    accounts = {a["env"]: a for a in body["accounts"]}
+    demo, mainnet = accounts["demo"], accounts["mainnet"]
+    assert demo["stop_unattended_file"] is True and demo["stop_s4_file"] is False
+    assert demo["monitor_health"]["consecutive_failures"] == 1
+    assert mainnet["stop_unattended_file"] is False and mainnet["monitor_health"] is None
+
+
+def _fills_db(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE fills (symbol TEXT, trade_id TEXT, order_id TEXT, client_order_id TEXT, side TEXT, "
+                     "position_side TEXT, qty TEXT, price TEXT, commission TEXT, commission_asset TEXT, maker INTEGER, "
+                     "realized_pnl TEXT, trade_ms INTEGER, source TEXT, received_at TEXT, "
+                     "PRIMARY KEY (symbol, trade_id))")
+        conn.executemany("INSERT INTO fills VALUES (?, ?, ?, ?, ?, 'BOTH', ?, ?, ?, ?, 0, ?, ?, 'stream', 'x')", rows)
+
+
+def test_attribution_splits_the_real_fills_by_book_and_contract(tmp_path):
+    # Owner 2026-11-10: "「交易归因」这一页为什么都没有数据？" -- it read the production chain's ledger, which has no
+    # fills; the trader's real fills are attributed here (CHG-2026-11-063).
+    client, data_dir = _client(tmp_path)
+    sd = data_dir / "experimental_live" / "mainnet"
+    _lines(sd / "ledger.jsonl", [
+        {"at": "2026-11-09T02:11:00+00:00", "client_order_id": "sfx-202611090211-0",
+         "order": {"symbol": "SOLUSDT", "side": "BUY", "quantity": "0.2"}, "ack": {"status": "FILLED", "orderId": 11}},
+        {"at": "2026-11-09T02:11:01+00:00", "client_order_id": "sfx-s4202611090915-0",
+         "order": {"symbol": "NEWUSDT", "side": "SELL", "quantity": "10"}, "ack": {"status": "FILLED", "orderId": 12}},
+        {"at": "2026-11-09T02:11:02+00:00", "client_order_id": "sfx-202611090211-1",
+         "order": {"symbol": "UNIUSDT", "side": "SELL", "quantity": "1"}, "ack": {"status": "FILLED", "orderId": 13}}])
+    _fills_db(data_dir / "account_events" / "mainnet" / "account_events.db", [
+        # symbol, trade_id, order_id, client_order_id, side, qty, price, commission, asset, realized_pnl, trade_ms
+        ("SOLUSDT", "1", "11", "sfx-202611090211-0", "BUY", "0.2", "100", "0.01", "USDT", "0", 1_794_000_000_000),
+        ("SOLUSDT", "2", "21", "sfx-x202611100101-0", "SELL", "0.2", "110", "0.011", "USDT", "2.0", 1_794_100_000_000),
+        ("NEWUSDT", "3", "12", "sfx-s4202611090915-0", "SELL", "10", "1", "0.004", "USDT", "0", 1_794_000_100_000),
+        ("UNIUSDT", "4", "13", "", "SELL", "1", "7", "0.003", "USDT", "-0.5", 1_794_000_200_000),  # REST backfill
+        ("BTCUSDT", "5", "99", "web_abc", "BUY", "0.001", "70000", "0.00001", "BNB", "0", 1_794_000_300_000),
+    ])
+    body = client.get("/api/experimental/mainnet/attribution").json()
+    assert body["trading_authority"] is False and body["env"] == "mainnet"
+    totals = body["totals"]
+    assert totals["fills"] == 5 and totals["realized_pnl_usdt"] == 1.5
+    assert totals["fees_usdt"] == 0.028 and totals["other_fee_fills"] == 1 and totals["net_usdt"] == 1.472
+    books = {b["book"]: b for b in body["by_book"]}
+    assert books["weekly_book"]["fills"] == 3 and books["weekly_book"]["realized_pnl_usdt"] == 1.5
+    assert books["event"]["symbols"] == ["NEWUSDT"] and books["other"]["symbols"] == ["BTCUSDT"]
+    rows = {r["symbol"]: r for r in body["by_symbol"]}
+    assert rows["UNIUSDT"]["book"] == "weekly_book"  # no client id: tied to the ledger by the exchange order id
+    assert rows["SOLUSDT"]["net_usdt"] == round(2.0 - 0.021, 6) and rows["SOLUSDT"]["notional_usdt"] == 42.0
+    assert body["by_symbol"][0]["symbol"] == "SOLUSDT"  # largest absolute net first
+    assert body["since_ms"] == 1_794_000_000_000 and body["until_ms"] == 1_794_100_000_000
+    empty = client.get("/api/experimental/demo/attribution").json()  # no journal: missing, never invented
+    assert empty["totals"] is None and empty["by_symbol"] == [] and empty["by_book"] == []
+
+
+def test_the_overview_names_the_kill_switch_the_trader_obeys_and_its_last_reading(tmp_path):
+    # CHG-2026-11-064: which store's Kill Switch stops new risk, and what the trader last read there
+    client, data_dir = _client(tmp_path)
+    _seed(data_dir)
+    sd = data_dir / "experimental_live" / "demo"
+    status = json.loads((sd / "status.json").read_text(encoding="utf-8"))
+    status["kill_switch"] = {"state": "stopped", "detail": "state halted", "store": "D:/SigForge/data/soak_demo/sigforge.db",
+                             "read_at": "2026-11-11T01:00:00+00:00"}
+    _write(sd / "status.json", status)
+    body = client.get("/api/experimental/overview").json()
+    assert body["scope"]["kill_switch"]["store"] == "data/soak_demo/sigforge.db"
+    assert body["scope"]["kill_switch"]["on_unreadable"] == "no_new_risk"
+    demo = {a["env"]: a for a in body["accounts"]}["demo"]
+    assert demo["status"]["kill_switch"]["state"] == "stopped"

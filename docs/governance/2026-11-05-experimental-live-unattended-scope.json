@@ -38,7 +38,13 @@
   "consecutive_failure_limit": 2,
   "monitor_max_age_minutes": 30,
   "margin_buffer": 1.2,
-  "bypasses": "the production chain and POST /trade (CLAUDE.md: real orders only via POST /trade); owner exception, HG-UNATTENDED-1105",
+  "bypasses": "the production chain and POST /trade (CLAUDE.md: real orders only via POST /trade); owner exception, HG-UNATTENDED-1105; obeys the backend Kill Switch for new risk (HG-EXP-KILL-1110)",
+  "kill_switch": {
+    "store": "data/soak_demo/sigforge.db",
+    "on_unreadable": "no_new_risk",
+    "blocks": "new risk only: increases, opens and event entries; closing paths never read it",
+    "resume": "KillSwitch.resume on the same store (RESUME_TRADING); the trader never writes or creates the store"
+  },
   "amendments": [
     {
       "at": "2026-11-06",
@@ -118,6 +124,12 @@
       "decision": "CHG-2026-11-048",
       "owner_words": "乙",
       "change": "expires_at stays 2027-01-31T23:59:59Z: the owner chose a review then (option 乙) over the staged-capital proposal's 2027-12-31 (item 6, approved 2026-11-05 but never written into this file). The monitor reminds 14, 7 and 1 days before; without a signed renewal it closes every position at the expiry (CHG-2026-11-040). No field changes."
+    },
+    {
+      "at": "2026-11-11",
+      "decision": "CHG-2026-11-064",
+      "owner_words": "按建议批准",
+      "change": "HG-EXP-KILL-1110 (docs/governance/2026-11-10-experimental-kill-switch-proposal.md), every item as recommended: new risk obeys the backend Kill Switch, read only from data/soak_demo/sigforge.db (the :8000 / :3000 trading runtime's store; option B, item 2). Any state but normal, the kill switch on, a flatten in progress or a store that cannot be read (item 4) refuses new risk (increases, opens, event entries) and keeps the weekly rebalance still (item 3); closing never reads it. A stop is alerted once (P0) and its end once, never counted by the circuit breaker (item 5); resuming is the Kill Switch's own (item 6). The two closing gaps of section 4.2 are fixed with it (item 7); security_boundary requires this field and the check (item 8). New field kill_switch; bypasses gains the Kill Switch clause."
     }
   ],
   "sleeves": [

@@ -24,6 +24,46 @@ _SCOPED_EXCEPTIONS = {
     # HG-UNATTENDED-1105 (CHG-2026-11-022): the 2026-11-05 scope supersedes the 2026-11-04 one.
     "src/sigforge/application/experimental_live.py": "docs/governance/2026-11-05-experimental-live-unattended-scope.json",
 }
+# HG-EXP-KILL-1110 decision 8 (CHG-2026-11-064): the exception holds only while the trader obeys the backend Kill
+# Switch: its signed scope names the store, and the file calls this check (looked up in the AST, so a comment or a
+# string never counts). Without either, deleting the check or the field would switch the Kill Switch off silently.
+_KILL_SWITCH_CHECK = "read_kill_switch"
+
+
+def _scope_kill_switch(root, scope_rel: str) -> bool:
+    import json
+
+    try:
+        raw = json.loads((root / scope_rel).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    ks = raw.get("kill_switch") if isinstance(raw, dict) else None
+    return isinstance(ks, dict) and bool(str(ks.get("store") or "").strip())
+
+
+def _calls(text: str, name: str) -> bool:
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            func = node.func
+            if (isinstance(func, ast.Name) and func.id == name) or (
+                    isinstance(func, ast.Attribute) and func.attr == name):
+                return True
+    return False
+
+
+def _kill_switch_findings(root, rel: str, scope_rel: str, text: str) -> list[Finding]:
+    out = []
+    if not _scope_kill_switch(root, scope_rel):
+        out.append(Finding(f"experimental exception without the backend kill switch in its signed scope: {scope_rel}",
+                           {"file": rel, "scope": scope_rel}))
+    if not _calls(text, _KILL_SWITCH_CHECK):
+        out.append(Finding(f"experimental exception never calls the kill switch check {_KILL_SWITCH_CHECK}(): {rel}",
+                           {"file": rel, "function": _KILL_SWITCH_CHECK}))
+    return out
 
 
 def _scope_active(root, scope_rel: str) -> bool:
@@ -61,9 +101,12 @@ class SecurityBoundaryCheck:
             rel = f.relative_to(ctx.root).as_posix()
             if rel.startswith(_ALLOWED_PREFIX):
                 continue
-            if rel in _SCOPED_EXCEPTIONS and _scope_active(ctx.root, _SCOPED_EXCEPTIONS[rel]):
-                continue
             text = f.read_text(encoding="utf-8", errors="replace")
+            if rel in _SCOPED_EXCEPTIONS and _scope_active(ctx.root, _SCOPED_EXCEPTIONS[rel]):
+                missing = _kill_switch_findings(ctx.root, rel, _SCOPED_EXCEPTIONS[rel], text)
+                if not missing:
+                    continue
+                findings.extend(missing)  # the exception does not hold: its order calls are reported too
             for pattern in _ORDER_CALL_PATTERNS:
                 for match in re.finditer(pattern, text):
                     line = text.count("\n", 0, match.start()) + 1

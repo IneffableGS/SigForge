@@ -34,11 +34,18 @@ describe('parseRoute', () => {
   });
 
   it('falls back to default sub for invalid sub', () => {
-    expect(parseRoute('#/research/bogus')).toEqual({ tab: 'research', sub: 'evidence' });
+    expect(parseRoute('#/research/bogus')).toEqual({ tab: 'research', sub: 'pipeline' });
+    expect(parseRoute('#/models/bogus')).toEqual({ tab: 'models', sub: 'strategies' });
   });
 
   it('gives null sub for tabs without subs', () => {
-    expect(parseRoute('#/models/x')).toEqual({ tab: 'models', sub: null });
+    expect(parseRoute('#/settings/x')).toEqual({ tab: 'settings', sub: null });
+  });
+
+  it('opens the research pipeline and the strategy desk by default', () => {
+    expect(parseRoute('#/research')).toEqual({ tab: 'research', sub: 'pipeline' });
+    expect(parseRoute('#/models')).toEqual({ tab: 'models', sub: 'strategies' });
+    expect(parseRoute('#/models/channels')).toEqual({ tab: 'models', sub: 'channels' });
   });
 
   it('maps legacy tab ids', () => {
@@ -47,8 +54,16 @@ describe('parseRoute', () => {
     expect(parseRoute('#/execution')).toEqual({ tab: 'trading', sub: 'execution' });
     expect(parseRoute('#/simulation')).toEqual({ tab: 'governance', sub: 'simulation' });
     expect(parseRoute('#/audit')).toEqual({ tab: 'governance', sub: 'audit' });
-    expect(parseRoute('#/scorecard')).toEqual({ tab: 'governance', sub: 'scorecard' });
-    expect(parseRoute('#/radar')).toEqual({ tab: 'research', sub: 'radar' });
+    expect(parseRoute('#/scorecard')).toEqual({ tab: 'research', sub: 'scorecard' });
+    expect(parseRoute('#/radar')).toEqual({ tab: 'research', sub: 'pipeline' });
+  });
+
+  it('lands old links of moved or removed pages on their new place (2026-11-10)', () => {
+    expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'models', sub: 'runs' });
+    expect(parseRoute('#/research/attribution')).toEqual({ tab: 'models', sub: 'attribution' });
+    expect(parseRoute('#/governance/scorecard')).toEqual({ tab: 'research', sub: 'scorecard' });
+    expect(parseRoute('#/trading/scanner')).toEqual({ tab: 'trading', sub: 'cockpit' });
+    expect(parseRoute('#/research/radar')).toEqual({ tab: 'research', sub: 'pipeline' });
   });
 
   it('round-trips every tab and sub', () => {

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import sqlite3
 import urllib.parse
+from contextlib import closing
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -15,15 +17,16 @@ from sigforge.application import experimental_live as xl
 
 NOW = datetime(2026, 11, 9, 1, 0, tzinfo=timezone.utc)
 ROOT = Path(__file__).resolve().parents[1]
+_LOAD_SCOPE = xl.load_scope  # the signed scope as written (the autouse fixture below trims it for most tests)
 
 
 @pytest.fixture(autouse=True)
 def _single_book_unless_a_test_declares_strategies(monkeypatch):
-    """The signed scope declares S1 and S2 for demo (CHG-2026-11-032); the tests of the single book keep it single."""
-    from dataclasses import replace as _replace
-
+    """The signed scope declares S1 and S2 for demo (CHG-2026-11-032); the tests of the single book keep it single.
+    It names the trading runtime's Kill Switch store too (CHG-2026-11-064): a test that wants one points it at a
+    temporary store (``_kill_switch``), the others run without, so no test reads the runtime's real store."""
     real = xl.load_scope
-    monkeypatch.setattr(xl, "load_scope", lambda *a, **kw: _replace(real(*a, **kw), sleeves=()))
+    monkeypatch.setattr(xl, "load_scope", lambda *a, **kw: replace(real(*a, **kw), sleeves=(), kill_switch=None))
 
 
 def _scope(**over):
@@ -342,7 +345,7 @@ def _owned_demo(tmp_path, monkeypatch, *, now, positions=(("SOLUSDT", 0.4), ("UN
     alerts = []
     monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: _client(venue))
     monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -1.0)
-    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body, occurrence=None: alerts.append((env, state)))
     monkeypatch.setattr(cli, "utcnow", lambda: now)
     return cli, venue, sd, alerts
 
@@ -483,7 +486,7 @@ def test_monitor_flattens_and_alerts_when_the_stop_is_reached(tmp_path, monkeypa
     alerts = []
     monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: client)
     monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -31.0)
-    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body, occurrence=None: alerts.append((env, state)))
     monkeypatch.setattr(cli, "utcnow", lambda: NOW)
     assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 3
     assert (sd / "STOP").exists() and alerts == [("demo", "stopped")]
@@ -632,7 +635,7 @@ def _unattended(tmp_path, monkeypatch, *, venue, targets, newest, now=NOW, env="
     alerts = []
     monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: _client(venue))
     monkeypatch.setattr(cli, "book_targets", lambda data, now, scope, min_notional: dict(targets))
-    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body, occurrence=None: alerts.append((env, state)))
     sink = summaries if summaries is not None else []
     monkeypatch.setattr(cli, "send_summary", lambda data, env, title, body: sink.append((env, title, body)))
     monkeypatch.setattr(cli, "utcnow", lambda: now)
@@ -1092,7 +1095,7 @@ def test_the_monitor_closes_only_the_contract_an_exit_event_names(tmp_path, monk
     alerts = []
     monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: client)
     monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -1.0)
-    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body: alerts.append((env, state)))
+    monkeypatch.setattr(cli, "send_alert", lambda data, env, state, title, body, occurrence=None: alerts.append((env, state)))
     monkeypatch.setattr(cli, "utcnow", lambda: NOW)
     assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
     sent = [q for p, q in venue.posts if p == "/fapi/v1/order"]
@@ -1698,3 +1701,410 @@ def test_the_s1_stop_flattens_s1_only_while_the_event_strategy_holds(tmp_path, m
                         lambda c, start_ms, own_symbols: -1.0 if "NEWUSDT" in own_symbols else -31.0)
     assert cli.main(["monitor", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 3
     assert {q["symbol"] for q in _orders(venue)} == {"ETHUSDT"} and (sd / "STOP").exists()
+
+
+# --- owner close from the OMS page (owner 2026-11-10: "OMS 这页实现前端点击平仓功能"; CHG-2026-11-062) ---
+
+
+def _close(cli, tmp_path, symbol, *extra):
+    return cli.main(["close", "--symbol", symbol, "--operator", "IneffableGS", "--env", "demo",
+                     "--data-dir", str(tmp_path), "--lock-wait-seconds", "0", *extra])
+
+
+def test_close_takes_one_position_off_reduce_only_and_keeps_it_out_of_later_rebalances(tmp_path, monkeypatch, capsys):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    assert _close(cli, tmp_path, "SOLUSDT") == 0
+    sent = [(q["symbol"], q["side"], q.get("reduceOnly")) for p, q in venue.posts if p == "/fapi/v1/order"]
+    assert sent == [("SOLUSDT", "SELL", "true")]  # UNIUSDT untouched
+    assert venue.pos["SOLUSDT"][0] == 0 and venue.pos["UNIUSDT"][0] == -2.0
+    excluded = json.loads((sd / "event_exclusions.json").read_text(encoding="utf-8"))
+    assert excluded["SOLUSDT"]["kind"] == "MANUAL_CLOSE" and excluded["SOLUSDT"]["operator"] == "IneffableGS"
+    assert "UNIUSDT" not in excluded and not (sd / "STOP").exists()  # one contract, not the whole book
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["symbol"] == "SOLUSDT" and out["orders"] == 1 and out["acknowledged"] == 1 and out["excluded"] is True
+    rows = [json.loads(line) for line in (sd / "ledger.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["order"]["symbol"] == "SOLUSDT" and "-close" in rows[-1]["client_order_id"]
+    # the next rebalance keeps it out: the exclusion list is the one the event-risk guard reads
+    assert cli.without_event_risk(tmp_path, sd, NOW, {"SOLUSDT": 40.0, "UNIUSDT": -20.0}) == {"UNIUSDT": -20.0}
+    # the page reads the positions from status.json: rewritten at once, the closed contract gone
+    status = json.loads((sd / "status.json").read_text(encoding="utf-8"))
+    assert {p["symbol"] for p in status["positions"] if p["amount"]} == {"UNIUSDT"}
+
+
+def test_close_refuses_a_contract_the_trader_never_opened(tmp_path, monkeypatch, capsys):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    venue.pos["TRXUSDT"] = (10.0, "BOTH")
+    assert _close(cli, tmp_path, "TRXUSDT") == 2
+    assert [p for p, _ in venue.posts] == [] and not (sd / "event_exclusions.json").exists()
+    assert "NOT_OWNED" in capsys.readouterr().out
+
+
+def test_close_needs_an_operator_and_mainnet_needs_confirm_live(tmp_path, monkeypatch, capsys):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    assert cli.main(["close", "--symbol", "SOLUSDT", "--env", "demo", "--data-dir", str(tmp_path)]) == 2
+    assert cli.main(["close", "--symbol", "SOLUSDT", "--operator", "x", "--env", "mainnet",
+                     "--data-dir", str(tmp_path)]) == 2
+    assert [p for p, _ in venue.posts] == [] and not (sd / "event_exclusions.json").exists()
+    out = capsys.readouterr().out
+    assert "OPERATOR_REQUIRED" in out and "CONFIRM_LIVE_REQUIRED" in out
+
+
+def test_close_with_a_busy_trade_lock_leaves_the_contract_to_the_monitor(tmp_path, monkeypatch, capsys):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    monkeypatch.setattr(cli, "trade_lock", lambda sd, wait_seconds: None)
+    assert _close(cli, tmp_path, "SOLUSDT") == 4
+    assert [p for p, _ in venue.posts] == []
+    assert "SOLUSDT" in json.loads((sd / "event_exclusions.json").read_text(encoding="utf-8"))
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert out["error"].startswith("TRADE_LOCK_BUSY") and out["excluded"] is True and out["orders"] == 0
+    # the monitor closes what the exclusion list holds (reduce only), as it does for an exit event
+    assert cli.event_guard(tmp_path, sd, "demo", NOW, _client(venue), ["SOLUSDT", "UNIUSDT"]) == ["SOLUSDT"]
+    assert venue.pos["SOLUSDT"][0] == 0
+
+
+def test_flatten_records_who_asked_in_the_stop_file(tmp_path, monkeypatch):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    assert cli.main(["flatten", "--env", "demo", "--data-dir", str(tmp_path), "--operator", "IneffableGS",
+                     "--reason", "OMS 全部平仓"]) == 0
+    assert {q["symbol"] for p, q in venue.posts if p == "/fapi/v1/order"} == {"SOLUSDT", "UNIUSDT"}
+    stop = (sd / "STOP").read_text(encoding="utf-8")
+    assert "IneffableGS" in stop and "OMS 全部平仓" in stop
+
+
+# ------------- the backend Kill Switch stops new risk, closing goes on (HG-EXP-KILL-1110; owner 2026-11-11
+# "按建议批准", CHG-2026-11-064). The store is always a temporary copy: no test reads the runtime's real one.
+
+
+def _ks_store(path: Path, *, state: str = "normal", kill_switch: bool = False, flatten_active: bool = False,
+              raw: str | None = None) -> Path:
+    """A Kill Switch store as the trading runtime writes it (``app_state.safety_state``, a SafetySnapshot)."""
+    from sigforge.layer5_execution.safety.state import SafetySnapshot, SafetyState
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    body = raw if raw is not None else json.dumps(SafetySnapshot(
+        state=SafetyState(state), kill_switch=kill_switch, flatten_active=flatten_active).to_dict())
+    with closing(sqlite3.connect(path)) as conn, conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS app_state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        conn.execute("INSERT OR REPLACE INTO app_state (key, value) VALUES ('safety_state', ?)", (body,))
+    return path
+
+
+def _ks(path: Path) -> xl.KillSwitchSpec:
+    return xl.KillSwitchSpec(store=str(path))
+
+
+def _kill_switch(cli, monkeypatch, where: Path, *, missing: bool = False, **snapshot) -> Path:
+    """Point the scope's Kill Switch at a temporary store (call it after the helpers that set the strategies)."""
+    store = where / "soak_demo" / "sigforge.db"
+    if not missing:
+        _ks_store(store, **snapshot)
+    real = cli.xl.load_scope
+    monkeypatch.setattr(cli.xl, "load_scope", lambda *a, **kw: replace(real(*a, **kw), kill_switch=_ks(store)))
+    return store
+
+
+def test_a_normal_kill_switch_lets_new_risk_through(tmp_path):
+    reading = xl.read_kill_switch(_ks(_ks_store(tmp_path / "sigforge.db")), now=NOW)
+    assert (reading.state, reading.blocks_new_risk) == ("normal", False)
+    assert reading.to_dict()["store"] == str(tmp_path / "sigforge.db") and reading.to_dict()["read_at"] == NOW.isoformat()
+
+
+@pytest.mark.parametrize("snapshot", [{"state": "halted"}, {"state": "reducing"}, {"state": "recovery"},
+                                      {"state": "emergency"}, {"kill_switch": True}, {"flatten_active": True}])
+def test_any_kill_switch_state_but_normal_stops_new_risk(tmp_path, snapshot):
+    reading = xl.read_kill_switch(_ks(_ks_store(tmp_path / "sigforge.db", **snapshot)), now=NOW)
+    assert (reading.state, reading.blocks_new_risk) == ("stopped", True)
+
+
+def test_a_missing_store_is_unreadable_and_is_never_created(tmp_path):
+    store = tmp_path / "soak_demo" / "sigforge.db"
+    reading = xl.read_kill_switch(_ks(store), now=NOW)
+    assert (reading.state, reading.blocks_new_risk) == ("unreadable", True)
+    assert not store.exists() and not store.parent.exists()
+
+
+@pytest.mark.parametrize("damage", ["no_table", "no_row", "bad_json", "unknown_schema", "not_a_database"])
+def test_a_damaged_store_is_unreadable(tmp_path, damage):
+    store = tmp_path / "sigforge.db"
+    if damage == "no_table":
+        with closing(sqlite3.connect(store)) as conn, conn:
+            conn.execute("CREATE TABLE other (x)")
+    elif damage == "no_row":
+        _ks_store(store)
+        with closing(sqlite3.connect(store)) as conn, conn:
+            conn.execute("DELETE FROM app_state")
+    elif damage == "bad_json":
+        _ks_store(store, raw="{not json")
+    elif damage == "unknown_schema":
+        _ks_store(store, raw=json.dumps({"schema_version": "2", "state": "normal", "kill_switch": False}))
+    else:
+        store.write_bytes(b"this is not a sqlite database")
+    reading = xl.read_kill_switch(_ks(store), now=NOW)
+    assert (reading.state, reading.blocks_new_risk) == ("unreadable", True) and reading.detail
+
+
+def test_a_locked_store_is_unreadable_after_the_timeout(tmp_path):
+    store = _ks_store(tmp_path / "sigforge.db")
+    holder = sqlite3.connect(store, isolation_level=None)
+    holder.execute("BEGIN EXCLUSIVE")
+    try:
+        reading = xl.read_kill_switch(_ks(store), now=NOW, timeout_s=0.2)
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    assert reading.state == "unreadable" and "locked" in reading.detail
+
+
+def test_the_signed_scope_names_the_trading_runtimes_kill_switch_and_fails_closed():
+    raw = json.loads((ROOT / xl.SCOPE_PATH).read_text(encoding="utf-8"))
+    assert raw["kill_switch"]["store"] == "data/soak_demo/sigforge.db"
+    assert raw["kill_switch"]["on_unreadable"] == "no_new_risk"
+    assert raw["amendments"][-1]["decision"] == "CHG-2026-11-064"
+    assert "Kill Switch" in raw["bypasses"]
+    scope = _LOAD_SCOPE(now=NOW, environment="mainnet")
+    assert scope.kill_switch == xl.KillSwitchSpec(store="data/soak_demo/sigforge.db")
+    assert xl.kill_switch_path(scope.kill_switch) == ROOT / "data" / "soak_demo" / "sigforge.db"
+
+
+def _scope_file(tmp_path, **kill_switch) -> Path:
+    raw = json.loads((ROOT / xl.SCOPE_PATH).read_text(encoding="utf-8"))
+    if kill_switch.pop("absent", False):
+        raw.pop("kill_switch", None)
+    else:
+        raw["kill_switch"] = kill_switch
+    path = tmp_path / "scope.json"
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    return path
+
+
+def test_a_scope_without_the_kill_switch_keeps_todays_behaviour_and_a_malformed_one_is_refused(tmp_path):
+    assert _LOAD_SCOPE(_scope_file(tmp_path, absent=True), now=NOW, environment="demo").kill_switch is None
+    for bad in ({"on_unreadable": "no_new_risk"}, {"store": "", "on_unreadable": "no_new_risk"},
+                {"store": "data/soak_demo/sigforge.db", "on_unreadable": "keep_trading"}):
+        with pytest.raises(xl.ExperimentalLiveError, match="SCOPE_MALFORMED"):
+            _LOAD_SCOPE(_scope_file(tmp_path, **bad), now=NOW, environment="demo")
+
+
+def test_execute_plan_refuses_new_risk_under_a_stopped_kill_switch_and_still_reduces(tmp_path):
+    scope = _scope(kill_switch=_ks(_ks_store(tmp_path / "ks" / "sigforge.db", state="halted")))
+    venue = FakeVenue(positions={"UNIUSDT": (-2.0, "BOTH")})
+    client = _client(venue)
+    up = xl.plan_rebalance(client, {"SOLUSDT": 40.0}, scope=scope, own_symbols=set())
+    with pytest.raises(xl.ExperimentalLiveError, match="KILL_SWITCH"):
+        xl.execute_plan(client, up, scope=scope, state_dir=tmp_path / "sd")
+    assert _orders(venue) == []
+    down = xl.flatten_plan(client, own_symbols={"UNIUSDT"})
+    assert len(xl.execute_plan(client, down, scope=scope, state_dir=tmp_path / "sd")) == 1  # closing never reads it
+
+
+def test_a_stopped_kill_switch_keeps_the_unattended_rebalance_still_before_any_lock_or_cancel(tmp_path, monkeypatch):
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0})
+    _kill_switch(cli, monkeypatch, tmp_path, state="halted")
+    venue.algo.append({"symbol": "UNIUSDT", "type": "STOP_MARKET", "clientAlgoId": "old"})  # last week's exit
+    assert _run_mainnet(cli, data) == 3
+    assert _orders(venue) == [] and venue.deletes == [] and len(venue.algo) == 1  # the exit order stays on
+    sd = data / "experimental_live" / "mainnet"
+    assert not (sd / "locks").exists() and not (sd / "plans").exists()
+    run = _runs(data, "mainnet")[-1]
+    assert run["result"] == "KILL_SWITCH" and "halted" in run["detail"]
+    assert alerts == [("mainnet", "kill_switch_blocked")]
+    assert _run_mainnet(cli, data) == 3  # once alerted; never towards the circuit breaker
+    assert alerts == [("mainnet", "kill_switch_blocked")] and not (sd / "STOP_UNATTENDED").exists()
+
+
+def test_an_unreadable_kill_switch_counts_as_stopped(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0})
+    _own(data, "ETHUSDT", env="mainnet")
+    store = _kill_switch(cli, monkeypatch, tmp_path, missing=True)
+    assert _run_mainnet(cli, data) == 3
+    assert _orders(venue) == [] and alerts == [("mainnet", "kill_switch_unknown")]
+    assert _runs(data, "mainnet")[-1]["result"] == "KILL_SWITCH" and not store.parent.exists()
+
+
+def test_a_normal_kill_switch_changes_nothing(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0})
+    _own(data, "ETHUSDT", env="mainnet")
+    _kill_switch(cli, monkeypatch, tmp_path)
+    assert _run_mainnet(cli, data) == 0
+    assert [(q["symbol"], q["side"]) for q in _orders(venue)] == [("SOLUSDT", "BUY")] and alerts == []
+
+
+def test_when_the_kill_switch_is_resumed_trading_goes_on_and_the_owner_hears_it_once(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={"SOLUSDT": 40.0})
+    _own(data, "ETHUSDT", env="mainnet")
+    store = _kill_switch(cli, monkeypatch, tmp_path, state="halted")
+    assert _run_mainnet(cli, data) == 3
+    _ks_store(store)  # resumed through the Kill Switch (RESUME_TRADING): normal again
+    assert _run_mainnet(cli, data) == 0
+    assert [(q["symbol"], q["side"]) for q in _orders(venue)] == [("SOLUSDT", "BUY")]
+    assert alerts == [("mainnet", "kill_switch_blocked"), ("mainnet", "kill_switch_cleared")]
+
+
+def test_plan_is_refused_and_approve_refuses_before_cancelling_the_exits(tmp_path, monkeypatch, capsys):
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0})
+    sd = data / "experimental_live" / "mainnet"
+    assert cli.main(["plan", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
+    [saved] = (sd / "plans").glob("*.json")
+    body = saved.read_text(encoding="utf-8")
+    _kill_switch(cli, monkeypatch, tmp_path, state="halted")
+    venue.algo.append({"symbol": "UNIUSDT", "type": "STOP_MARKET", "clientAlgoId": "old"})
+    monkeypatch.setattr(cli, "owner_confirms", lambda plan_id, env: True)
+    assert cli.main(["approve", saved.stem, "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 2
+    assert venue.deletes == [] and _orders(venue) == [] and len(venue.algo) == 1
+    assert "KILL_SWITCH" in capsys.readouterr().err
+    assert cli.main(["plan", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 2
+    assert "KILL_SWITCH" in capsys.readouterr().err
+    assert [p.name for p in (sd / "plans").glob("*.json")] == [saved.name] and saved.read_text(encoding="utf-8") == body
+
+
+def test_approve_with_a_stop_file_refuses_before_cancelling_the_exits(tmp_path, monkeypatch, capsys):
+    # the gap reproduced 2026-11-10 (proposal §4.2 ②): the exits were cancelled, then the plan was refused
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0})
+    sd = data / "experimental_live" / "mainnet"
+    assert cli.main(["plan", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
+    [saved] = (sd / "plans").glob("*.json")
+    (sd / "STOP").write_text("owner", encoding="utf-8")
+    venue.algo.append({"symbol": "UNIUSDT", "type": "STOP_MARKET", "clientAlgoId": "old"})
+    monkeypatch.setattr(cli, "owner_confirms", lambda plan_id, env: True)
+    assert cli.main(["approve", saved.stem, "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 2
+    assert venue.deletes == [] and _orders(venue) == [] and len(venue.algo) == 1
+    assert "STOP" in capsys.readouterr().err
+
+
+def test_an_order_failure_after_the_exits_were_cancelled_places_them_again(tmp_path, monkeypatch):
+    # proposal §4.2 ② (the failure half): without this the S1 short had neither exchange exits nor the monitor
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0})
+    assert _run_mainnet(cli, data) == 0
+    week = [(a["symbol"], a["type"], a["triggerPrice"]) for a in venue.algo]
+    assert week == [("UNIUSDT", "STOP_MARKET", "6"), ("UNIUSDT", "TAKE_PROFIT_MARKET", "4")]
+    real = venue.__call__
+
+    def refuse_orders(method, url, headers):
+        if method == "POST" and urllib.parse.urlparse(url).path == "/fapi/v1/order":
+            return 400, json.dumps({"code": -2019, "msg": "Margin is insufficient."})
+        return real(method, url, headers)
+
+    later = NOW + timedelta(hours=1)
+    sd = data / "experimental_live" / "mainnet"
+    (sd / "status.json").write_text(json.dumps({"at": later.isoformat()}), encoding="utf-8")
+    monkeypatch.setattr(cli, "utcnow", lambda: later)
+    monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: _client(refuse_orders))
+    monkeypatch.setattr(cli, "book_targets", lambda data, now, scope, min_notional: {"SOLUSDT": 60.0, "UNIUSDT": -20.0})
+    assert _run_mainnet(cli, data) == 2  # the SOLUSDT order is refused after the exits were cancelled
+    assert "UNIUSDT" in venue.deletes and ("mainnet", "rebalance_failed") in alerts
+    assert [(a["symbol"], a["type"], a["triggerPrice"]) for a in venue.algo] == week  # placed again
+    state = json.loads((sd / "s1_exits.json").read_text(encoding="utf-8"))
+    assert set(state["orders"]["UNIUSDT"]) == {"stop", "take"}
+
+
+@pytest.mark.parametrize("stopped_by", ["STOP", "kill_switch"])
+def test_while_new_risk_is_stopped_an_s1_exit_executes_its_reduction_and_the_stop_check_still_runs(
+        tmp_path, monkeypatch, stopped_by):
+    # proposal §4.2 ①: the re-netted exit was refused whole and the monitor ended before the cumulative stop
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8))
+    _with_short_exits(cli, monkeypatch, {"SOLUSDT": 40.0, "UNIUSDT": -20.0}, {"UNIUSDT": 10.0})
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    assert venue.pos["UNIUSDT"][0] == pytest.approx(-2.0)  # S1 -4 and S2 +2 on one net position
+    if stopped_by == "STOP":
+        (data / "experimental_live" / "demo" / "STOP").write_text("owner", encoding="utf-8")
+    else:
+        _kill_switch(cli, monkeypatch, tmp_path, state="halted")
+    venue.posts.clear()
+    venue.marks["UNIUSDT"] = 6.1  # S1's short through its stop: the net target flips to S2's long
+    # beyond the account stop, the sum of the two strategies' stops (60 USDT)
+    monkeypatch.setattr(cli.xl, "experiment_pnl", lambda c, start_ms, own_symbols: -61.0)
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(data)]) == 3  # the stop check still ran
+    uni = [(q["side"], Decimal(q["quantity"]), q.get("reduceOnly")) for p, q in venue.posts
+           if p == "/fapi/v1/order" and q["symbol"] == "UNIUSDT"]
+    assert uni == [("BUY", Decimal("2"), "true")]  # S1's share closed; S2's long is not opened
+    assert venue.pos["UNIUSDT"][0] == pytest.approx(0.0) and venue.pos["SOLUSDT"][0] == pytest.approx(0.0)
+
+
+def test_under_a_stopped_kill_switch_a_strategy_stop_executes_its_reduction_only(tmp_path, monkeypatch):
+    venue = FakeVenue()
+    cli, data, alerts = _unattended(tmp_path, monkeypatch, venue=venue, targets={}, newest=date(2026, 11, 8))
+    _with_sleeves(cli, monkeypatch, {"ETHUSDT": 30.0, "UNIUSDT": -10.0}, {"UNIUSDT": 100.0})
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    assert venue.pos["UNIUSDT"][0] == pytest.approx(18.0)
+    _kill_switch(cli, monkeypatch, tmp_path, state="halted")
+    venue.posts.clear()
+    venue.marks["UNIUSDT"] = 3.4  # S2 at its stop: the net target becomes S1's short alone
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(data)]) == 0
+    uni = [(q["side"], q.get("reduceOnly")) for p, q in venue.posts if p == "/fapi/v1/order" and q["symbol"] == "UNIUSDT"]
+    assert uni == [("SELL", "true")] and venue.pos["UNIUSDT"][0] == pytest.approx(0.0)  # no new short
+    state = json.loads((data / "experimental_live" / "demo" / "sleeves.json").read_text(encoding="utf-8"))
+    assert state["S2"]["stopped"] is True and ("demo", "sleeve_stopped") in alerts
+
+
+def test_a_stopped_kill_switch_blocks_new_event_entries(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_s4(cli, monkeypatch)
+    _listing(data)
+    _kill_switch(cli, monkeypatch, tmp_path, kill_switch=True)
+    assert _s4_run(cli, data) == 0
+    assert _orders(venue) == [] and _s4_state(data)["events"]["NEWUSDT"]["status"] == "PENDING"
+    assert any(b.startswith("KILL_SWITCH") for b in _s4_runs(data)[-1]["blockers"])
+    assert alerts == [("mainnet", "kill_switch_blocked")]
+
+
+def test_event_exits_and_the_hedge_close_run_under_a_stopped_kill_switch(tmp_path, monkeypatch):
+    venue = _s4_venue()
+    later = datetime(2026, 11, 30, 0, 10, tzinfo=timezone.utc)
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={}, now=later)
+    _with_s4(cli, monkeypatch)
+    _held_s4(data, venue)
+    _listing(data, fresh=later - timedelta(minutes=5))
+    _kill_switch(cli, monkeypatch, tmp_path, state="emergency")
+    assert _s4_run(cli, data) == 0
+    sent = {q["symbol"]: (q["side"], q.get("reduceOnly")) for q in _orders(venue)}
+    assert sent == {"NEWUSDT": ("BUY", "true"), "ALLUSDT": ("SELL", "true")}
+    assert _s4_state(data)["events"]["NEWUSDT"]["status"] == "CLOSED"
+
+
+def test_an_event_dry_run_reads_the_kill_switch_but_records_and_alerts_nothing(tmp_path, monkeypatch, capsys):
+    venue = _s4_venue()
+    cli, data, alerts = _mainnet(tmp_path, monkeypatch, venue=venue, targets={})
+    _with_s4(cli, monkeypatch)
+    _listing(data)
+    _kill_switch(cli, monkeypatch, tmp_path, state="halted")
+    assert _s4_run(cli, data, "--dry-run") == 0
+    out = json.loads(capsys.readouterr().out)
+    assert any(b.startswith("KILL_SWITCH") for b in out["blockers"]) and out["orders"] == []
+    assert alerts == [] and not (data / "experimental_live" / "mainnet" / "kill_switch.json").exists()
+
+
+def test_flatten_and_set_exits_ignore_a_stopped_kill_switch(tmp_path, monkeypatch):
+    cli, data, alerts, venue = _mainnet_with_exits(tmp_path, monkeypatch, {})
+    sd = data / "experimental_live" / "mainnet"
+    _ledger_rows(sd, [("UNIUSDT", "sfx-202611050900-0"), ("SOLUSDT", "sfx-202611050900-1")])
+    venue.pos.update({"UNIUSDT": (-4.0, "BOTH"), "SOLUSDT": (0.4, "BOTH")})
+    _kill_switch(cli, monkeypatch, tmp_path, state="halted")
+    assert cli.main(["set-exits", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
+    assert {a["symbol"] for a in venue.algo} == {"UNIUSDT"}
+    assert cli.main(["flatten", "--env", "mainnet", "--confirm-live", "--data-dir", str(data)]) == 0
+    assert {(q["symbol"], q.get("reduceOnly")) for q in _orders(venue)} == {("UNIUSDT", "true"), ("SOLUSDT", "true")}
+
+
+def test_the_monitor_status_carries_the_kill_switch_and_closes_nothing_because_of_it(tmp_path, monkeypatch):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    store = _kill_switch(cli, monkeypatch, tmp_path / "ks", kill_switch=True)
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
+    status = json.loads((sd / "status.json").read_text(encoding="utf-8"))
+    assert status["kill_switch"]["state"] == "stopped" and status["kill_switch"]["store"] == str(store)
+    assert status["kill_switch"]["read_at"] == NOW.isoformat()
+    assert alerts == [("demo", "kill_switch_blocked")] and [p for p, _ in venue.posts] == []
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
+    assert alerts == [("demo", "kill_switch_blocked")]  # a state change is alerted, not every run
+
+
+def test_without_a_kill_switch_in_the_scope_the_status_says_so(tmp_path, monkeypatch):
+    cli, venue, sd, alerts = _owned_demo(tmp_path, monkeypatch, now=NOW)
+    monkeypatch.setattr(cli.xl, "load_scope", lambda *a, **kw: replace(_LOAD_SCOPE(*a, **kw), sleeves=(),
+                                                                       kill_switch=None))
+    assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
+    assert json.loads((sd / "status.json").read_text(encoding="utf-8"))["kill_switch"] is None

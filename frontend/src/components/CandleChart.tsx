@@ -1,6 +1,6 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import { TimeFrame, KlineBar } from '../types';
+import { TimeFrame, KlineBar, type MarketSymbol } from '../types';
 import { formatUsdt, formatPercent, formatCompactUsd, formatBps, formatCountdown, isNum } from '../utils/math';
 import { fullHistoryAvailable } from '../utils/klineHistory';
 import { Clock, Activity, Sliders, ChevronDown, ChevronUp, History, PenTool, Sparkles } from 'lucide-react';
@@ -11,6 +11,7 @@ import { CHART } from '../theme/chartPalette';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
 import { klineFreshness } from '../utils/klineFreshness';
+import { councilSymbolOptions } from '../utils/councilSymbols';
 
 // Indicators use the shared industry-standard implementations in utils/math (computed in
 // LightweightKlineChart): RSI = Wilder smoothing; MACD: DIF = EMA(fast) - EMA(slow), DEA = EMA(signal)
@@ -21,6 +22,8 @@ export const CandleChart: React.FC = () => {
   const {
     currentSnapshot,
     selectedSymbol,
+    setSelectedSymbol,
+    availableSymbols,
     selectedTimeframe,
     setSelectedTimeframe,
     klineError,
@@ -30,6 +33,9 @@ export const CandleChart: React.FC = () => {
   } = useSigForge();
   const { t, formatTime } = useI18n();
   const [hoveredBar, setHoveredBar] = useState<KlineBar | null>(null);
+  // The contracts the chart can switch to (the backend's symbol list); the funding widget that used to switch it went
+  // with the cockpit's funding block on 2026-11-11.
+  const symbolOptions = councilSymbolOptions(null, availableSymbols).listed;
   // Switching symbol or timeframe clears the bars until the new ones arrive (the feed never shows the
   // previous symbol's bars under the new one). The placeholder keeps the chart block's last height so
   // nothing below it moves while the new bars load: the switch is seamless.
@@ -174,6 +180,22 @@ export const CandleChart: React.FC = () => {
           </span>
 
           <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {/* Contract of the chart and the readings above it */}
+          <label className="inline-flex items-center gap-2 text-[13px] text-ink-3" title={t('chart.symbolPickTitle')}>
+            <span>{t('chart.symbolPick')}</span>
+            <select
+              value={selectedSymbol}
+              onChange={e => e.target.value && setSelectedSymbol(e.target.value as MarketSymbol)}
+              disabled={symbolOptions.length === 0}
+              className="sf-field min-w-[8.5rem]"
+            >
+              {!symbolOptions.includes(selectedSymbol) && <option value={selectedSymbol}>{selectedSymbol}</option>}
+              {symbolOptions.map(sym => (
+                <option key={sym} value={sym}>{sym}</option>
+              ))}
+            </select>
+          </label>
+
           {/* Timeframe selector (1s, 1m, 5m, 15m, 1h, 4h, 1d, 1w, 1M, 6M, 12M) */}
           <div className="sf-seg">
             {[

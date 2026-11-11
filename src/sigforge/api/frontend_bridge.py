@@ -626,30 +626,19 @@ async def bridge_data_layers(
 async def bridge_data_sources_health(request: Request) -> dict[str, Any]:
     """External source health matrix from stored probes (read-only, no probing).
 
-    Samples come from ``scripts/ops/probe_source_health.py``; a source without a
-    recent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.
+    Samples come from ``scripts/ops/probe_source_health.py``, which writes the workspace
+    (``data/source_health/probes.db``); under ``serve-trading`` the runtime's own ``--data-dir``
+    (``data/soak_demo``) holds no probes, so the matrix reads the workspace like the research pages.
+    A source without a recent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.
     """
+    from sigforge.api.workspace import workspace_data_dir
     from sigforge.layer1_data.source_health import default_targets, health_report
 
     sf = request.app.state.sf
     feeds = list(getattr(getattr(sf, "settings", None), "news_feeds", None) or [])
-    report = await run_in_threadpool(
-        health_report, Path(getattr(sf, "data_dir", "data")), default_targets(feeds)
-    )
+    data_dir = workspace_data_dir(request) or Path(getattr(sf, "data_dir", "data"))
+    report = await run_in_threadpool(health_report, Path(data_dir), default_targets(feeds))
     return {**report, "source": "source-health-probes"}
-
-
-@router.get("/regime/board")
-async def bridge_regime_board(request: Request, timeframe: str = "4h") -> Any:
-    """Regime state board over the universe v2 bars (research context, read-only)."""
-    from sigforge.application.regime_board import regime_board
-
-    sf = request.app.state.sf
-    try:
-        board = await run_in_threadpool(regime_board, Path(getattr(sf, "data_dir", "data")), timeframe)
-    except ValueError as exc:
-        return JSONResponse({"available": False, "error": str(exc)}, status_code=422)
-    return {**board, "source": "regime-board:v2-bars"}
 
 
 # /governance/status lives in sigforge.api.bridge_governance; research
@@ -669,11 +658,6 @@ async def bridge_simulation_economic_samples() -> dict[str, Any]:
 @router.get("/simulation/research-intents")
 async def bridge_simulation_research_intents() -> dict[str, Any]:
     return {"research_intents": _empty_list(), "source": "frontend-bridge:not-wired"}
-
-
-@router.get("/models")
-async def bridge_models() -> dict[str, Any]:
-    return {"models": _empty_list(), "experiments": _empty_list(), "source": "frontend-bridge:not-wired"}
 
 
 @router.get("/observability/metrics")
@@ -794,19 +778,70 @@ async def bridge_evaluate_production_eligibility(request: Request, body: Evaluat
 
 @router.get("/binance/leverage-brackets")
 async def bridge_binance_leverage_brackets(symbol: str = "SOLUSDT") -> dict[str, Any]:
-    """master GET /binance/leverage-brackets ``{symbol, maxLeverage}`` from the static
-    official table (master BINANCE_OFFICIAL_MAX_LEVERAGE); no signed leverageBracket call."""
+    """master GET /binance/leverage-brackets ``{symbol, maxLeverage}``, synced from Binance when possible.
+
+    With the mainnet read-only pair configured, ``brackets`` are the account's own notional
+    tiers from the signed READ-ONLY ``GET /fapi/v1/leverageBracket`` (cached an hour; a failed
+    read is not cached) and ``maxLeverage`` is the first tier's ``initialLeverage``
+    (``synced: true``). Without credentials, while the rate guard holds, or when the read
+    fails, ``brackets`` is null, ``synced`` false with ``syncError``, and ``maxLeverage``
+    falls back to the static official table (``source: static-official-table``).
+    """
     from sigforge.api.binance_market_contracts import BINANCE_OFFICIAL_MAX_LEVERAGE, clean_symbol, max_leverage
 
     clean = clean_symbol(symbol)
     value, listed = max_leverage(clean)
-    return {
+    payload: dict[str, Any] = {
         "symbol": clean,
         "maxLeverage": value,
         "listed": listed,
         "table": dict(BINANCE_OFFICIAL_MAX_LEVERAGE),
         "source": "static-official-table",
+        "synced": False,
+        "brackets": None,
+        "syncError": None,
+        "fetchedAt": None,
     }
+    credentials = _resolve_account_credentials()
+    if credentials is None:
+        payload["syncError"] = "NO_CREDENTIALS: BINANCE_API_KEY / BINANCE_API_SECRET not configured"
+        return payload
+    if RATE_GUARD.blocked():
+        payload["syncError"] = f"RATE_GUARDED: {RATE_GUARD.reason or 'Binance rate limit'}"
+        return payload
+
+    from sigforge.api.binance_account_readonly import LEVERAGE_BRACKET_SOURCE, LeverageBracketError
+
+    async def fetch() -> dict[str, Any]:
+        tiers = await run_in_threadpool(_read_brackets, credentials, clean)
+        return {"brackets": tiers, "fetchedAt": datetime.now(timezone.utc).isoformat()}
+
+    try:
+        synced = await _BRACKET_CACHE.get(
+            (getattr(credentials, "fingerprint", None), clean), _BRACKET_TTL_SEC, fetch
+        )
+    except LeverageBracketError as exc:
+        payload["syncError"] = str(exc)
+        return payload
+    payload.update(
+        maxLeverage=max(t["initialLeverage"] for t in synced["brackets"]),
+        listed=True,
+        source=LEVERAGE_BRACKET_SOURCE,
+        synced=True,
+        brackets=synced["brackets"],
+        fetchedAt=synced["fetchedAt"],
+    )
+    return payload
+
+
+_BRACKET_TTL_SEC = 3600.0
+_BRACKET_CACHE = TtlCache()
+
+
+def _read_brackets(credentials: Any, symbol: str) -> list[dict[str, Any]]:
+    from sigforge.api.binance_account_readonly import read_leverage_brackets
+
+    return read_leverage_brackets(credentials, symbol)
 
 
 @router.get("/execution/risk-limits")
@@ -933,13 +968,15 @@ async def bridge_models_benchmark_not_wired() -> dict[str, Any]:
 def mount_frontend(app: Any) -> None:
     """Mount the frontend bridge routes and static SPA files."""
     from sigforge.api.bridge_attribution import router as attribution_router
+    from sigforge.api.bridge_audit import router as audit_router
     from sigforge.api.bridge_copilot import router as copilot_router
     from sigforge.api.bridge_experimental import router as experimental_router
+    from sigforge.api.bridge_experimental_actions import router as experimental_actions_router
     from sigforge.api.bridge_governance import router as governance_router
-    from sigforge.api.bridge_jobs import router as jobs_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
+    from sigforge.api.bridge_market import router as market_router
+    from sigforge.api.bridge_models import router as models_router
     from sigforge.api.bridge_notifications import router as notifications_router
-    from sigforge.api.bridge_paper import router as paper_router
     from sigforge.api.bridge_pipeline import router as pipeline_router
     from sigforge.api.bridge_research import router as research_router
     from sigforge.api.bridge_simulation import router as simulation_router
@@ -947,17 +984,18 @@ def mount_frontend(app: Any) -> None:
     app.include_router(router)
     app.include_router(pipeline_router)
     app.include_router(simulation_router)
-    app.include_router(paper_router)
     app.include_router(experimental_router)
+    app.include_router(experimental_actions_router)
     app.include_router(governance_router)
+    app.include_router(audit_router)
     app.include_router(lifecycle_router)
+    app.include_router(models_router)
+    app.include_router(market_router)
     app.include_router(research_router)
     app.include_router(attribution_router)
     app.include_router(notifications_router)
     # Includes the copilot router's startup recovery (merged lifespan).
     app.include_router(copilot_router)
-    # Includes the jobs router's startup recovery of interrupted jobs (merged lifespan).
-    app.include_router(jobs_router)
     if _DIST.is_dir():
         app.mount("/ui/react", StaticFiles(directory=str(_DIST), html=True), name="frontend")
 

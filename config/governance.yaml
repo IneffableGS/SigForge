@@ -56,6 +56,13 @@ exceptions:
     paths:
       - "config/small_live/sigforge.yaml"
       - "config/soak_demo/sigforge.yaml"
+  - check_id: frozen_zone_integrity
+    approved_id: "HG-STREAMS-1111-FZ"
+    reason: "The demo trading runtime stops the Binance forceOrder websocket (liquidation_feed.binance_ws_enabled false) after the market-stream retirement (CHG-2026-11-061): it kept writing a CWD-relative liquidation_rollup.db in the repo root; the analysis falls back to Coinalyze. One key in config/soak_demo only; no execution, risk or profile key changed (owner 2026-11-11, CHG-2026-11-065)"
+    approved_at: "2026-11-11T01:30:00Z"
+    approver: "IneffableGS"
+    paths:
+      - "config/soak_demo/sigforge.yaml"
 live_profiles:
   - "small_live"
 thresholds:

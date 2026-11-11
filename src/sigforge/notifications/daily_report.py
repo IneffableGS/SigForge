@@ -110,28 +110,8 @@ def _local_detail(row: Mapping[str, Any]) -> str:
     return "；".join(parts)
 
 
-def _paper_book(data: Path, actions: list[str]) -> list[dict[str, str]]:
-    """The H-LOWVOL-1W book on the paper account (``scripts/ops/paper_low_vol.py``)."""
-    status = _read(data / "research" / "paper_low_vol" / "status.json")
-    if status is None:
-        return [_item("低波动模拟组合：未启动")]
-    positions = status.get("positions") or []
-    longs = sum(1 for p in positions if p.get("side") == "long")
-    shorts = sum(1 for p in positions if p.get("side") == "short")
-    pnl = float(status.get("pnl_usdt") or 0.0)
-    items = [_item(f"低波动模拟组合（模拟账户，本金 {status.get('start_equity_usdt', 120):.0f} USDT）："
-                   f"权益 {float(status.get('equity_usdt') or 0):.2f} USDT，累计 {pnl:+.2f}，"
-                   f"多头 {longs} 个、空头 {shorts} 个，上次调仓 {status.get('last_rebalance')}",
-                   "ok" if pnl >= 0 else "warn")]
-    for pos in sorted(positions, key=lambda p: -float(p.get("notional_usdt") or 0))[:6]:
-        side = "多" if pos.get("side") == "long" else "空"
-        items.append(_item(f"{pos.get('symbol')}：{side} {float(pos.get('notional_usdt') or 0):.1f} USDT"))
-    missing = status.get("missing_quotes") or []
-    if missing:
-        actions.append(f"低波动模拟组合有 {len(missing)} 个币缺报价，未能成交：{', '.join(missing)}")
-    return items
-
-
+# The quote-based H-LOWVOL-1W paper book (scripts/ops/paper_low_vol.py) was retired on 2026-11-10 with the
+# stream collector whose quotes it filled on (CHG-2026-11-061); S1 runs on the demo and mainnet accounts.
 ENV_LABELS = {"demo": "模拟环境", "mainnet": "主网"}
 
 
@@ -153,6 +133,14 @@ def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
                            "bad" if status.get("stopped") else ("ok" if pnl >= 0 else "warn")))
         if status.get("stopped"):
             actions.append(f"实验交易（{ENV_LABELS[env]}）已停止，恢复需要你确认")
+        ks = status.get("kill_switch") or {}  # CHG-2026-11-064: the backend Kill Switch new risk obeys
+        if ks.get("state") in ("stopped", "unreadable"):
+            label = "停止中" if ks["state"] == "stopped" else "读不到"
+            items.append(_item(f"后端 Kill Switch（{ENV_LABELS[env]}）：{label}，停开新仓，平仓照常（{ks.get('detail', '')}）",
+                               "bad"))
+            actions.append(f"后端 Kill Switch（{ENV_LABELS[env]}）{label}：实验交易器不开新仓；"
+                           + ("恢复经 :3000 页头的恢复交易" if ks["state"] == "stopped"
+                              else f"检查存储 {ks.get('store', '')} 是否可读"))
         run = status.get("last_unattended_run")
         if run:  # HG-EXEC-INFRA-1105 decision 4 (demo only)
             day = str(run.get("at", ""))[:10]
@@ -160,6 +148,8 @@ def _experimental(data: Path, actions: list[str]) -> list[dict[str, str]]:
                 items.append(_item(f"无人值守调仓 {day}：成功，{int(run.get('executed') or 0)} 笔", "ok"))
             elif run.get("result") == "STOPPED":
                 items.append(_item(f"无人值守调仓 {day}：已停止，未交易", "warn"))
+            elif run.get("result") == "KILL_SWITCH":  # held still on purpose (CHG-2026-11-064), not a failure
+                items.append(_item(f"无人值守调仓 {day}：Kill Switch 停止中，未交易", "warn"))
             elif run.get("result") == "DISABLED":  # HG-UNATTENDED-1105 two-failure circuit breaker
                 items.append(_item(f"无人值守调仓 {day}：已熔断停用，未交易", "bad"))
                 actions.append(f"实验交易（{ENV_LABELS[env]}）无人值守调仓已熔断：查明原因后删除 "
@@ -230,11 +220,10 @@ def _account_events(data: Path, now: datetime, actions: list[str]) -> list[dict[
     return items
 
 
-def _trading(data: Path, paper_state: Mapping[str, Any] | None, actions: list[str],
+def _trading(data: Path, trading_service: Mapping[str, Any] | None, actions: list[str],
              now: datetime) -> list[dict[str, str]]:
-    items = (_paper_book(data, actions) + _experimental(data, actions) + _ladder(data, actions)
-             + _account_events(data, now, actions))
-    if paper_state is None:
+    items = _experimental(data, actions) + _ladder(data, actions) + _account_events(data, now, actions)
+    if trading_service is None:  # GET /api/health of the trading runtime did not answer
         actions.append("交易服务（本机 8000 端口）无响应")
         items.append(_item("交易服务无响应", "bad"))
     if not any("主网" in i["text"] for i in items):
@@ -308,15 +297,16 @@ def _systems(data: Path, now: datetime, actions: list[str]) -> tuple[list[dict[s
     return items, (ok, len(probed))
 
 
-def build_report(data_dir: str | Path, *, now: datetime, paper_state: Mapping[str, Any] | None) -> dict[str, Any]:
+def build_report(data_dir: str | Path, *, now: datetime,
+                 trading_service: Mapping[str, Any] | None) -> dict[str, Any]:
     data = Path(data_dir)
     now = now.astimezone(timezone.utc)
     local = now.astimezone(BEIJING)
     actions: list[str] = []
-    trading = _trading(data, paper_state, actions, now)
+    trading = _trading(data, trading_service, actions, now)
     research = _research(data, now, actions)
     systems, counts = _systems(data, now, actions)
-    critical = paper_state is None or counts is None
+    critical = trading_service is None or counts is None
     status = "异常" if critical else ("注意" if actions else "正常")
     waiting = sum(1 for i in research if "评估中" in i["text"])
     sources = f"外部数据源 {counts[0]}/{counts[1]} 正常" if counts else "数据源状态无数据"

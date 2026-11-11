@@ -34,6 +34,8 @@ import { Tag, type TagTone } from './ui/Tag';
 // 这个页面不下单、不批准调仓；主网调仓仍按签字范围在终端确认。缺失的数据显示 "--"。
 
 const RESULT_CODES = ['OK', 'FAILED', 'STOPPED', 'DISABLED'];
+// Strategy rules with a one-line description in experimental.strategies.desc (from the signed scope and the code).
+const STRATEGY_DESCRIPTIONS = new Set(['H-LOWVOL-1W', 'S2-TSMOM-VT-1W', 'S4-NEWPERP-FADE']);
 
 const LEVEL_TONE: Record<Level, TagTone> = { ok: 'up', warn: 'warn', bad: 'down', missing: 'neutral' };
 
@@ -313,7 +315,12 @@ export const ExperimentalTradingView: React.FC = () => {
               {(view?.strategies ?? []).map((s) => (
                 <tr key={s.id}>
                   <td>{s.id}</td>
-                  <td className="truncate max-w-[12rem]">{s.rule}</td>
+                  <td className="min-w-[16rem] max-w-[34rem]">
+                    <div className="font-code text-[13px] text-ink">{s.rule}</div>
+                    {STRATEGY_DESCRIPTIONS.has(s.rule) && (
+                      <div className="text-[13px] text-ink-3 leading-relaxed whitespace-normal">{t(`experimental.strategies.desc.${s.rule}` as MessageKey)}</div>
+                    )}
+                  </td>
                   <td>{t('experimental.strategies.tier', { n: s.tier })}</td>
                   <td>{s.active ? <Badge level="ok">{t('experimental.strategies.active')}</Badge> : <Badge level="missing">{t('experimental.strategies.from', { date: s.active_from })}</Badge>}</td>
                   <td className="num">{s.virtual?.stopped ? <Badge level="bad">{t('experimental.strategies.stopped')}</Badge> : fmt(s.virtual?.cum_pnl_usdt ?? null)}</td>
@@ -326,6 +333,7 @@ export const ExperimentalTradingView: React.FC = () => {
           </table>
         </div>
         <div className="text-[13px] text-ink-4 pt-3">{t('experimental.strategies.note')}</div>
+        <p className="text-[13px] text-ink-3 pt-2 leading-relaxed">{t('experimental.strategies.noS3')}</p>
       </Panel>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">

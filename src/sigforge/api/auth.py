@@ -32,13 +32,12 @@ _SENSITIVE_READ_PREFIXES = (
     "/api/notifications",
     # Research copilot: session transcripts and the LLM-backed loop.
     "/api/copilot",
-    # Persisted jobs: submitting runs the universe scan; job params, progress
-    # and results are pipeline output.
-    "/api/jobs",
     # Trade attribution: realized live PnL (USDT) per symbol / regime / alpha.
     "/api/attribution",
     # Experimental trader and account event stream: real-account positions, PnL, orders and fills.
     "/api/experimental",
+    # Persisted event bus and decision ledger: forecasts, decisions, intents, order outcomes.
+    "/api/audit",
 )
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 

@@ -33,8 +33,6 @@ import {
   BookOpen,
   Cpu,
   Layers,
-  Flame,
-  TrendingUp,
   Bell,
   Workflow,
 } from 'lucide-react';
@@ -42,10 +40,9 @@ import {
 interface HeaderProps {
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  onNavigateToScanner?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavigateToScanner }) => {
+export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
   const {
     selectedSymbol,
     environment,
@@ -53,22 +50,16 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
     safetyState,
     engageKillSwitch,
     resumeTrading,
-    triggerEmergencyFlatten,
     runAnalysis,
     isAnalyzing,
-    runUniverseScan,
-    isScanningUniverse,
     setShowPipelineModal,
-    positions,
     backendConnected,
     certificationRecord,
     binanceAccount,
   } = useSigForge();
   const { t } = useI18n();
-  const mainnetExternalOnly = t('safety.mainnetExternalOnly');
 
   const [showLiveConfirmModal, setShowLiveConfirmModal] = useState(false);
-  const [showFlattenConfirmModal, setShowFlattenConfirmModal] = useState(false);
   const [showKillSwitchModal, setShowKillSwitchModal] = useState(false);
   const [killReason, setKillReason] = useState('');
   const [killError, setKillError] = useState<string | null>(null);
@@ -91,7 +82,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
   const weather =
     safetyState === 'NORMAL' ? 'clear' : safetyState === 'HALTED' ? 'dusk' : safetyState === 'UNKNOWN' ? 'unknown' : 'haze';
   const envOptions: { id: ExecutionEnvironment; label: string }[] = [
-    { id: 'paper', label: t('header.envPaper') },
     { id: 'demo', label: t('header.envDemo') },
     { id: 'mainnet', label: t('header.envMainnet') },
   ];
@@ -213,21 +203,16 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 className={`sf-chrome-item sf-chrome-link ${
                   safetyState === 'UNKNOWN' ? 'text-ink-4 cursor-not-allowed' : safetyState === 'HALTED' ? 'text-up' : 'text-down'
                 }`}
-                title={safetyState === 'UNKNOWN' ? t('header.killUnknownTitle') : t('header.killTitle')}
+                title={
+                  safetyState === 'UNKNOWN'
+                    ? t('header.killUnknownTitle')
+                    : import.meta.env.MODE === 'research'
+                      ? t('header.killTitleResearch')  // another store: it does not control the experimental trader
+                      : t('header.killTitle')
+                }
               >
                 {safetyState === 'HALTED' ? t('header.resumeTrading') : t('header.killSwitch')}
               </button>
-
-              {positions.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowFlattenConfirmModal(true)}
-                  className="sf-chrome-item sf-chrome-link text-warn"
-                  title={environment === 'mainnet' ? mainnetExternalOnly : t('header.flattenSimTitle')}
-                >
-                  {t('header.emergencyFlatten')}
-                </button>
-              )}
             </div>
           </div>
 
@@ -239,7 +224,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 const isTabActive =
                   activeTab === tab.id ||
                   (tab.id === 'trading' && (activeTab === 'overview' || activeTab === 'council' || activeTab === 'execution')) ||
-                  (tab.id === 'research' && (activeTab === 'scorecard' || activeTab === 'radar')) ||
+                  (tab.id === 'research' && activeTab === 'scorecard') ||
                   (tab.id === 'governance' && (activeTab === 'simulation' || activeTab === 'audit'));
                 return (
                   <button
@@ -273,28 +258,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
               >
                 {isAnalyzing ? <RotateCcw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />}
                 <span className="hidden min-[1440px]:inline">{isAnalyzing ? t('header.analyzing') : t('header.run')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (onNavigateToScanner) {
-                    onNavigateToScanner();
-                  } else {
-                    setActiveTab('trading');
-                  }
-                  runUniverseScan();
-                }}
-                disabled={isScanningUniverse}
-                className="sf-btn sf-btn-secondary sf-btn-sm"
-                title={t('header.scanTitle')}
-                aria-label={t('header.scan')}
-              >
-                {isScanningUniverse ? (
-                  <RotateCcw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                ) : (
-                  <TrendingUp className="w-3.5 h-3.5 text-tide" aria-hidden="true" />
-                )}
-                <span className="hidden min-[1440px]:inline">{isScanningUniverse ? t('header.scanning') : t('header.scan')}</span>
               </button>
               <button
                 type="button"
@@ -366,6 +329,9 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
                 ? t('header.kill.resumeHint')
                 : t('header.kill.engageHint')}
             </p>
+            {import.meta.env.MODE === 'research' && (
+              <p className="text-xs text-warn mb-4">{t('header.kill.researchNote')}</p>
+            )}
             <label className="sf-label" htmlFor="kill-reason">
               {t('header.kill.reason')}
             </label>
@@ -421,54 +387,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab, onNavig
         </div>
       )}
 
-      {/* Confirmation Modal for Emergency Flatten */}
-      {showFlattenConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div role="dialog" aria-modal="true" aria-labelledby="sf-flatten-title" className="bg-surface-raised ring-1 ring-warn-border rounded-2xl max-w-md w-full p-7 shadow-2xl">
-            <div className="flex items-start gap-3 mb-4">
-              <Flame className="w-6 h-6 mt-1 shrink-0 text-warn" aria-hidden="true" />
-              <div className="min-w-0">
-                <h3 id="sf-flatten-title">{t('header.flatten.title')}</h3>
-                <p className="text-xs text-warn">
-                  {environment === 'mainnet' ? t('header.flatten.mainnetNote') : t('header.flatten.simNote')}
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-ink-2 mb-6 leading-relaxed">
-              {environment === 'mainnet' ? (
-                mainnetExternalOnly
-              ) : (
-                <>
-                  {t('header.flatten.bodyBefore')}<strong>{positions.length}</strong>{t('header.flatten.bodyAfter')}
-                </>
-              )}
-            </p>
-
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowFlattenConfirmModal(false)}
-                className="sf-btn sf-btn-quiet"
-              >
-                {environment === 'mainnet' ? t('common.actions.close') : t('common.actions.cancel')}
-              </button>
-              {environment !== 'mainnet' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    triggerEmergencyFlatten();
-                    setShowFlattenConfirmModal(false);
-                  }}
-                  className="sf-btn sf-btn-danger"
-                >
-                  {t('header.flatten.execute')}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </>
   );
 };

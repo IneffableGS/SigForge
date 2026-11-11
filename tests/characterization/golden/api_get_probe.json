@@ -45,10 +45,14 @@
  },
  "/api/binance/leverage-brackets": {
   "shape": {
+   "brackets": "NoneType",
+   "fetchedAt": "NoneType",
    "listed": "bool",
    "maxLeverage": "int",
    "source": "str",
    "symbol": "str",
+   "syncError": "str",
+   "synced": "bool",
    "table": "dict"
   },
   "status": 200,
@@ -135,38 +139,14 @@
   "status": 501,
   "status_without_key": 501
  },
- "/api/jobs": {
-  "shape": {
-   "jobs": "list"
-  },
-  "status": 200,
-  "status_without_key": 401
- },
- "/api/lifecycle/decay": {
-  "shape": {
-   "decay_trackers": "list",
-   "snapshot": "dict",
-   "source": "str",
-   "symbol": "str"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
- "/api/lifecycle/drift": {
-  "shape": {
-   "drift_metrics": "list",
-   "drift_monitor": "dict",
-   "model_lifecycle": "list",
-   "model_lifecycle_source": "str",
-   "source": "str"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
  "/api/models": {
   "shape": {
-   "experiments": "list",
+   "configured": "list",
+   "ensemble": "dict",
+   "freeze": "dict",
+   "ml_direction": "dict",
    "models": "list",
+   "registered": "list",
    "source": "str"
   },
   "status": 200,
@@ -207,21 +187,6 @@
   "shape": {
    "metrics": "dict",
    "source": "str"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
- "/api/regime/board": {
-  "shape": {
-   "authority": "str",
-   "available": "bool",
-   "engine": "str",
-   "generated_at": "str",
-   "reason": "str",
-   "rows": "list",
-   "source": "str",
-   "thresholds": "dict",
-   "timeframe": "str"
   },
   "status": 200,
   "status_without_key": 200
@@ -313,16 +278,6 @@
    "authority": "str",
    "disclaimer": "str",
    "source": "str",
-   "state": "dict",
-   "trading_authority": "bool"
-  },
-  "status": 200,
-  "status_without_key": 200
- },
- "/api/simulation/paper/state": {
-  "shape": {
-   "authority": "str",
-   "disclaimer": "str",
    "state": "dict",
    "trading_authority": "bool"
   },

@@ -26,6 +26,13 @@ export type TimeFrame =
   | '6M'
   | '12M';
 
+/** Where the sizing capital came from: the last authenticated wallet balance read, or the operator. */
+export interface EquityOrigin {
+  kind: 'account' | 'manual';
+  /** epoch ms of the read or the entry */
+  at: number;
+}
+
 export interface BinanceAccountInfo {
   connected: boolean;
   authenticated: boolean;
@@ -56,8 +63,10 @@ export interface BinanceAccountInfo {
   allDetectedIps?: string[];
   apiKeyMasked?: string;
   hasApiKey?: boolean;
-  positionMode?: 'HEDGE' | 'ONE_WAY';
-  dualSidePosition?: boolean;
+  /** null when the backend could not read it (positionModeError says why); never assumed. */
+  positionMode?: 'HEDGE' | 'ONE_WAY' | null;
+  positionModeError?: string | null;
+  dualSidePosition?: boolean | null;
   authError?: {
     code: number;
     message: string;
@@ -70,7 +79,7 @@ export type RegimeType = 'trending' | 'ranging' | 'high_volatility' | 'event_ris
 
 export type StanceType = 'STRONG_LONG' | 'LEAN_LONG' | 'NEUTRAL' | 'LEAN_SHORT' | 'STRONG_SHORT';
 
-export type ExecutionEnvironment = 'paper' | 'demo' | 'mainnet';
+export type ExecutionEnvironment = 'demo' | 'mainnet';
 
 export type SafetyState = 'NORMAL' | 'DEGRADED' | 'HALTED' | 'UNKNOWN';
 
@@ -147,20 +156,6 @@ export interface CouncilForecast {
   timeframe: string | null;
 }
 
-/**
- * Outcome of the last universe scan job (POST /api/jobs/universe-scan), as the backend reported it:
- * how many symbols were requested and analysed, and why each failed one failed (verbatim).
- */
-export interface UniverseScanReport {
-  requested: number | null;
-  scanned: number | null;
-  errors: { symbol: string; error: string }[];
-  timedOut: boolean;
-  timeframe: string | null;
-  /** The whole scan could not run or finish (submit / poll / backend error), verbatim; null when it ran. */
-  failure: string | null;
-}
-
 export interface CouncilConsensus {
   /** 'backend' = from a decision pipeline analysis; 'none' = no analysis for this symbol yet (show "--"). */
   source: 'backend' | 'none';
@@ -181,35 +176,6 @@ export interface CouncilConsensus {
   recommendedLeverageRationale?: string;
 }
 
-export interface TradeIntent {
-  intentId: string;
-  symbol: MarketSymbol;
-  direction: 'BUY' | 'SELL';
-  orderType: 'MARKET' | 'LIMIT';
-  limitPrice?: number;
-  markPrice: number;
-  positionSizeUsdt: number;
-  marginUsdt?: number;
-  coinQuantity?: number;
-  positionSizePct: number; // Margin share of USDT equity (e.g. 0.05 for 5%)
-  leverage: number; // Isolated leverage of the draft
-  /** Only from a backend execution intent; null for a manual draft (never derived from the mark). */
-  stopLossPrice: number | null;
-  takeProfitPrice: number | null;
-  /** |mark - stop| x quantity when a backend stop exists, else null. */
-  estimatedRiskUsdt: number | null;
-  /** Sized from a backend (advisory) execution intent, or by hand in the execution desk. */
-  origin: 'backend_intent' | 'manual';
-  /** Quantity snapped to the exchange stepSize from exchangeInfo; false when no filter was known. */
-  venueFiltersApplied: boolean;
-  status: 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'EXECUTING' | 'FILLED' | 'CANCELLED' | 'EXPIRED';
-  environment: ExecutionEnvironment;
-  createdAt: number;
-  strategySource: string;
-  rationale: string;
-  executionError?: string;
-}
-
 export interface Position {
   id: string;
   symbol: MarketSymbol;
@@ -227,6 +193,10 @@ export interface Position {
   environment: ExecutionEnvironment;
   openTime: number;
   strategySource: string;
+  /** Contracts (base units), absolute; null when the source does not carry it. */
+  quantity?: number | null;
+  /** ISOLATED / CROSS from Binance; null when the source carries none. */
+  marginType?: string | null;
 }
 
 export interface OrderFill {
@@ -243,6 +213,38 @@ export interface OrderFill {
 }
 
 /** A hypothesis from the Alpha Lifecycle Ledger (GET /api/research/pre-registered); null = not recorded there. */
+/** One Alpha Lifecycle Ledger transition (append-only). */
+export interface HypothesisEvent {
+  from: string | null;
+  to: string;
+  reason: string | null;
+  evidence: string | null;
+  timestamp: string | null;
+}
+
+/** The latest `sf alpha validate` record (EvaluationLedger kind=alpha_validation), verbatim. */
+export interface HypothesisValidation {
+  timestamp: string | null;
+  verdictStatus: string | null;
+  judgment: string | null;
+  failedChecks: string[];
+  icMean: number | null;
+  icIr: number | null;
+  normalizedIcMean: number | null;
+  normalizedIcIr: number | null;
+  sampleN: number | null;
+  falsifiableIcRange: [number, number] | null;
+  icMethod: string | null;
+  factorId: string | null;
+  signalSpec: string | null;
+  horizon: string | null;
+  declaredRegime: string | null;
+  measuredRegime: string | null;
+  measurementSource: string | null;
+  windowReturnsSource: string | null;
+  icSeriesN: number;
+}
+
 export interface AlphaHypothesis {
   id: string;
   name: string;
@@ -253,35 +255,16 @@ export interface AlphaHypothesis {
   status: 'backlog' | 'validating' | 'passed' | 'shadow' | 'small_capital' | 'production' | 'killed';
   /** Ledger regime labels, e.g. "all" (the global baseline). */
   regimeTarget: string[];
-  // null = not measured yet (never a placeholder number).
-  scorecard: {
-    ic: number | null;
-    ic_ir: number | null;
-    netEdgeBps: number | null;
-    oosSamples: number | null;
-    sharpeRatio: number | null;
-    maxDrawdownPct: number | null;
-    calmarRatio: number | null;
-    stability: number | null;
-    decayHalfLifeHours: number | null;
-  };
-  gates: {
-    edgeGatePassed: boolean; // legacy per-period net-return gate; certification is now the layered cert-v2 standard
-    sampleGatePassed: boolean; // >= 50 samples
-    confidenceGatePassed: boolean;
-    regimeSlicedPassed: boolean;
-  };
-}
-
-export interface NewsItem {
-  id: string;
-  title: string;
-  source: string;
-  timeAgo: string;
-  sentiment: 'BULLISH' | 'BEARISH' | 'NEUTRAL';
-  score: number;
-  url: string;
-  category: 'crypto_fast' | 'macro_fed' | 'regulatory' | 'etf';
+  /** The pre-registration elements (null where the ledger holds none). */
+  source: string | null;
+  direction: string | null;
+  falsifiableIcRange: [number, number] | null;
+  invalidation: string | null;
+  registeredAt: string | null;
+  events: HypothesisEvent[];
+  /** null = never validated (no metric is ever a placeholder number). */
+  validation: HypothesisValidation | null;
+  validationCount: number;
 }
 
 export interface AuditLogEntry {

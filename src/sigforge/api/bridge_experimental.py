@@ -2,8 +2,9 @@
 前端页面"; HG-EXEC-INFRA-1105 1a / 1e; EXPERIMENTAL-LIVE-2026-11-04).
 
 * ``GET /api/experimental/overview`` -- per environment (demo, mainnet): the trader's ``status.json``,
-  the ``STOP`` file, the last unattended run, the account event stream status and the account's fee
-  rates; plus the signed scope (exception id, expiry, caps).
+  the ``STOP`` / ``STOP_UNATTENDED`` / ``STOP_S4`` markers, the monitor's ``monitor_health.json``, the last
+  unattended run, the account event stream status and the account's fee rates; plus the signed scope
+  (exception id, expiry, caps and the unattended envelope).
 * ``GET /api/experimental/{env}/orders`` -- ``ledger.jsonl``, newest first, with the outcome of each
   order (``FILLED`` / ``ERROR`` / ``SKIPPED`` / the venue status).
 * ``GET /api/experimental/{env}/runs`` -- ``unattended_runs.jsonl``, newest first.
@@ -11,7 +12,8 @@
 * ``GET /api/experimental/{env}/fills`` -- the account event journal's fills, newest first, and the
   markout summary when ``markouts.json`` exists.
 * ``GET /api/experimental/{env}/strategies`` -- (CHG-2026-11-050) each strategy the signed scope declares for
-  the environment (tier there, start day, its virtual attribution, its ladder row), S1's exits inside the week
+  the environment (tier there, start day, its kind, evidence path, expectation and own risk parameters as the scope
+  writes them, its virtual attribution, its ladder row), S1's exits inside the week
   (each level, exchange-side or by the monitor, open or how it closed), the S4 events and its last run, and how
   the routes to the venue fared over the last 24 hours of monitor runs.
 
@@ -43,7 +45,23 @@ SCOPE_PATH = xl.SCOPE_PATH  # the signed scope in force (the 2026-11-04 file is 
 _ROOT = Path(__file__).resolve().parents[3]
 _SCOPE_FIELDS = ("exception_id", "approved_by", "approved_at", "expires_at", "environments", "rule", "equity_usdt",
                  "gross_cap_usdt", "per_symbol_cap_usdt", "symbol_leverage", "margin_type", "excluded_symbols",
-                 "cumulative_stop_usdt", "mainnet_requires_owner_approval_per_rebalance")
+                 "cumulative_stop_usdt", "mainnet_requires_owner_approval_per_rebalance",
+                 # the unattended envelope (HG-UNATTENDED-1105): what an unattended run may do before it refuses
+                 "mainnet_unattended", "unattended_requires_prior_attended_rebalance", "warning_loss_usdt",
+                 "max_run_notional_usdt", "max_run_orders", "max_price_deviation", "consecutive_failure_limit",
+                 "monitor_max_age_minutes", "margin_buffer", "plan_ttl_minutes",
+                 # HG-EXP-KILL-1110 (CHG-2026-11-064): the backend Kill Switch store new risk obeys; each account's
+                 # status carries what the trader last read there (``status.kill_switch``)
+                 "kill_switch")
+# Stop markers in the state directory (scripts/ops/experimental_trader.py): STOP refuses new risk, STOP_UNATTENDED
+# is the two-failure circuit breaker of unattended runs, STOP_S4 stops the event strategy; the owner removes them.
+_STOP_UNATTENDED, _STOP_S4, _MONITOR_HEALTH = "STOP_UNATTENDED", "STOP_S4", "monitor_health.json"
+# A strategy's own parameters copied from its scope entry (the owner's funding record stays in the scope file).
+_EXIT_FIELDS = ("environments", "legs", "stop_sigma", "take_sigma", "exchange_environments")
+# A weekly book states its expectation per week, an event strategy per event (each as the scope writes it).
+_EXPECTATION_FIELDS = ("weekly_return", "weekly_std", "event_return", "event_std", "source")
+_EVENT_FIELDS = ("notional_usdt", "max_concurrent", "hold_days", "short_leverage", "hedge_symbol", "hedge_leverage",
+                 "entry_late_days", "min_wallet_usdt", "warning_loss_usdt", "active_from")
 _FILL_COLUMNS = ("symbol", "trade_id", "order_id", "client_order_id", "side", "position_side", "qty", "price",
                  "commission", "commission_asset", "maker", "realized_pnl", "trade_ms", "source")
 
@@ -119,6 +137,9 @@ async def experimental_overview(request: Request) -> dict[str, Any]:
         runs = _jsonl(sd / "unattended_runs.jsonl")
         accounts.append({"env": env, "status": status, "state": _json(sd / "state.json"),
                          "stop_file": (sd / "STOP").exists(),
+                         "stop_unattended_file": (sd / _STOP_UNATTENDED).exists(),
+                         "stop_s4_file": (sd / _STOP_S4).exists(),
+                         "monitor_health": _json(sd / _MONITOR_HEALTH),
                          "last_unattended_run": runs[-1] if runs else None,
                          "account_events": _json(ae / "status.json"),
                          "commission_rates": _json(ae / "commission_rates.json")})
@@ -169,6 +190,93 @@ async def experimental_fills(request: Request, env: str, limit: int = Query(200,
                  markout_reference=(markouts or {}).get("reference"))
 
 
+_ATTRIBUTION_COLUMNS = ("symbol", "order_id", "client_order_id", "side", "qty", "price", "commission",
+                        "commission_asset", "realized_pnl", "trade_ms")
+
+
+def _num(value: Any) -> float:
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return out if out == out else 0.0  # NaN -> 0
+
+
+def _attribution(sd: Path, ae: Path, prefix: str) -> dict[str, Any]:
+    """The account's real fills, attributed to the book that placed them (CHG-2026-11-063).
+
+    ``weekly_book``: the trader's weekly rebalances and their exits (S1 and S2 trade one net order per contract, so a
+    fill cannot be split between them; their split is the trader's virtual attribution); ``event``: contracts the event
+    strategy's orders touched (client order ids ``<prefix>-s4``); ``other``: fills of orders the trader did not place.
+    A fill without a client order id (REST backfill) is tied to the ledger by its exchange order id. Realized PnL is
+    Binance's per fill (closing fills); fees count in USDT only; funding and open positions are not included."""
+    db = ae / "account_events.db"
+    if not db.exists():
+        return {"totals": None, "by_book": [], "by_symbol": [], "since_ms": None, "until_ms": None}
+    ledger = [r for r in _jsonl(sd / "ledger.jsonl") if r.get("ack")]
+    by_order = {str((r.get("ack") or {}).get("orderId")): str(r.get("client_order_id") or "") for r in ledger}
+    event_symbols = {str((r.get("order") or {}).get("symbol")) for r in ledger
+                     if str(r.get("client_order_id") or "").startswith(f"{prefix}-s4")}
+    with closing(sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)) as conn:
+        fills = [dict(zip(_ATTRIBUTION_COLUMNS, row))
+                 for row in conn.execute(f"SELECT {', '.join(_ATTRIBUTION_COLUMNS)} FROM fills ORDER BY trade_ms")]
+    symbols: dict[str, dict[str, Any]] = {}
+    other_fee_fills = 0
+    for f in fills:
+        cid = str(f["client_order_id"] or "") or by_order.get(str(f["order_id"]), "")
+        sym = str(f["symbol"])
+        book = ("event" if sym in event_symbols else "weekly_book") if cid.startswith(f"{prefix}-") else "other"
+        row = symbols.setdefault(sym, {"symbol": sym, "book": book, "fills": 0, "buy_qty": 0.0, "sell_qty": 0.0,
+                                       "notional_usdt": 0.0, "realized_pnl_usdt": 0.0, "fees_usdt": 0.0,
+                                       "last_ms": None})
+        if book != "other":
+            row["book"] = book  # a contract the trader traded belongs to its book
+        qty, price = _num(f["qty"]), _num(f["price"])
+        row["fills"] += 1
+        row["buy_qty" if str(f["side"]).upper() == "BUY" else "sell_qty"] += qty
+        row["notional_usdt"] += qty * price
+        row["realized_pnl_usdt"] += _num(f["realized_pnl"])
+        if str(f["commission_asset"] or "").upper() == "USDT":
+            row["fees_usdt"] += _num(f["commission"])
+        else:
+            other_fee_fills += 1
+        row["last_ms"] = f["trade_ms"]
+    rows = []
+    for row in symbols.values():
+        for key in ("buy_qty", "sell_qty", "notional_usdt", "realized_pnl_usdt", "fees_usdt"):
+            row[key] = round(row[key], 6)
+        row["net_usdt"] = round(row["realized_pnl_usdt"] - row["fees_usdt"], 6)
+        rows.append(row)
+    rows.sort(key=lambda r: (-abs(r["net_usdt"]), r["symbol"]))
+
+    def _sum(items: list[dict[str, Any]], key: str) -> float:
+        return round(sum(r[key] for r in items), 6)
+
+    books = []
+    for book in ("weekly_book", "event", "other"):
+        mine = [r for r in rows if r["book"] == book]
+        if mine:
+            books.append({"book": book, "symbols": sorted(r["symbol"] for r in mine),
+                          "fills": sum(r["fills"] for r in mine), "notional_usdt": _sum(mine, "notional_usdt"),
+                          "realized_pnl_usdt": _sum(mine, "realized_pnl_usdt"), "fees_usdt": _sum(mine, "fees_usdt"),
+                          "net_usdt": _sum(mine, "net_usdt")})
+    totals = None if not fills else {
+        "fills": len(fills), "notional_usdt": _sum(rows, "notional_usdt"),
+        "realized_pnl_usdt": _sum(rows, "realized_pnl_usdt"), "fees_usdt": _sum(rows, "fees_usdt"),
+        "net_usdt": _sum(rows, "net_usdt"), "other_fee_fills": other_fee_fills}
+    return {"totals": totals, "by_book": books, "by_symbol": rows,
+            "since_ms": fills[0]["trade_ms"] if fills else None, "until_ms": fills[-1]["trade_ms"] if fills else None}
+
+
+@router.get("/experimental/{env}/attribution")
+async def experimental_attribution(request: Request, env: str) -> dict[str, Any]:
+    data = _data_dir(request)
+    prefix = str((_json(_ROOT / SCOPE_PATH) or {}).get("client_order_prefix") or "sfx")
+    view = _attribution(data / "experimental_live" / _env(env), data / "account_events" / env, prefix)
+    return _base(env=env, **view,
+                 notes="realized PnL per Binance fill; fees in USDT only; funding and open positions not included")
+
+
 ROUTE_RUNS = 288  # the last 24 hours of 5-minute monitor runs
 
 
@@ -179,14 +287,30 @@ def _strategies(raw: dict[str, Any], env: str, sd: Path) -> list[dict[str, Any]]
         return []
     state = _json(sd / "sleeves.json") or {}
     ladder = {r.get("id"): r for r in ((_json(sd / "ladder_report.json") or {}).get("strategies") or [])}
+    raw_by_id = {str(r.get("id")): r for r in raw.get("sleeves") or [] if isinstance(r, dict)}
     today = datetime.now(timezone.utc).date()
     out = []
     for s in specs:
         entry = state.get(s.id) or {}
         start = (s.active_from or {}).get(env)
+        own = raw_by_id.get(s.id) or {}
+        expectation = own.get("expectation") if isinstance(own.get("expectation"), dict) else None
         out.append({"id": s.id, "rule": s.rule, "tier": int((s.tiers or {}).get(env, s.tier)),
                     "equity_usdt": s.equity_usdt, "stop_usdt": s.stop_usdt, "active_from": start,
                     "active": not start or today >= date.fromisoformat(start),
+                    # what the strategy is and where it came from (the signed scope, verbatim; absent is None)
+                    "kind": "event" if s.event else "weekly_book",
+                    "environments": list(s.environments),
+                    "evidence": own.get("evidence") if isinstance(own.get("evidence"), str) else None,
+                    "expectation": None if expectation is None else {
+                        k: expectation.get(k) for k in _EXPECTATION_FIELDS},
+                    "gross_cap_usdt": s.gross_cap_usdt, "max_gross_usdt": s.max_gross_usdt,
+                    "target_annual_vol": s.target_annual_vol,
+                    "risk_multiplier": s.risk_multiplier if s.target_annual_vol is not None else None,
+                    "excluded_symbols": list(s.excluded_symbols),
+                    "requires_demo_promotable": list(s.requires_demo_promotable),
+                    "exits": None if not s.exits else {k: s.exits.get(k) for k in _EXIT_FIELDS},
+                    "event": None if not s.event else {k: s.event.get(k) for k in _EVENT_FIELDS},
                     "virtual": None if not entry else {
                         "cum_pnl_usdt": entry.get("cum_pnl_usdt"), "stopped": bool(entry.get("stopped")),
                         "last_at": entry.get("last_at"),
@@ -222,7 +346,9 @@ async def experimental_strategies(request: Request, env: str) -> dict[str, Any]:
     sd = _data_dir(request) / "experimental_live" / _env(env)
     events = list(((_json(sd / "s4_events.json") or {}).get("events") or {}).values())
     runs = _jsonl(sd / "s4_runs.jsonl")
+    ladder_at = (_json(sd / "ladder_report.json") or {}).get("generated_at")
     return _base(env=env, strategies=_strategies(_json(_ROOT / SCOPE_PATH) or {}, env, sd), exits=_exits(sd),
+                 ladder_generated_at=ladder_at,
                  s4={"events": sorted(events, key=lambda e: str(e.get("entry_day")), reverse=True),
                      "stopped": (sd / "STOP_S4").exists(), "last_run": runs[-1] if runs else None},
                  routes=_routes(sd))

@@ -51,15 +51,6 @@ def test_current_symbols_by_part_and_venue(tmp_path):
         current_symbols(tmp_path / "nowhere", part="core", now=NOW)
 
 
-def test_stream_collector_subscribes_the_20_members_and_fails_closed(tmp_path):
-    # owner 2026-11-04: the paper account trades the whole index (H-LOWVOL-1W), so every member needs quotes
-    streams = _script("scripts/ops/run_market_streams.py")
-    write_fixture_contract(tmp_path)
-    assert streams.universe_symbols(tmp_path, now=NOW) == list(MEMBERS)
-    with pytest.raises(IndexContractError):
-        streams.universe_symbols(tmp_path / "nowhere", now=NOW)
-
-
 def test_derivatives_collect_the_collection_set_plus_frozen_unit_symbols(tmp_path):
     deriv = _script("scripts/ops/accumulate_derivatives.py")
     write_fixture_contract(tmp_path)
