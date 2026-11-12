@@ -3,7 +3,8 @@
 A factor library entry may give an expression instead of naming a factor the panel code computes
 (owner decision HG-FACTOR-PROPOSAL-1111). This module is the core; the fields and operators an expression
 may use live in versioned sets (``expression_sets/v1.py`` ...), loaded by the naming convention, so a new
-operator is a new set module and never an edit of this file.
+operator is a new set module and never an edit of this file. (The one edit since: a function may take more
+than one series, ``Function.series``, for set ``v2``; every ``v1`` expression keeps its canonical form and hash.)
 
 **Point-in-time by construction.** Every field is a daily series. Evaluation works on matrices of shape
 ``days x symbols`` and row ``D`` of a result uses rows ``D`` and earlier only: ``delay`` and the window
@@ -15,7 +16,8 @@ value never reads the day it is scored on. ``lookback_days`` is the number of da
 the log of a non-positive number and any non-finite result are missing, never zero.
 
 **Not ``eval``.** The text is parsed with ``ast`` and converted node by node: binary ``+ - * /``, unary minus,
-calls to the set's functions with positional arguments, the set's field names and finite numeric constants.
+calls to the set's functions with positional arguments (the function's series first, then whole numbers for a
+lag or a window), the set's field names and finite numeric constants.
 Everything else (attributes, subscripts, comparisons, keywords, strings, unknown names) is rejected.
 """
 from __future__ import annotations
@@ -64,6 +66,7 @@ class Function:
     kind: str
     impl: Callable[..., np.ndarray]
     description: str
+    series: int = 1  # how many leading arguments are series (expressions); the numbers of the kind follow them
 
 
 @dataclass(frozen=True)
@@ -104,6 +107,8 @@ def load_operator_set(version: str) -> OperatorSet:
     for name, fn in functions.items():
         if fn.kind not in KINDS:
             raise ExpressionError("UNKNOWN_SET", f"{version}.{name} has an unknown kind {fn.kind!r}")
+        if not isinstance(fn.series, int) or fn.series < 1:
+            raise ExpressionError("UNKNOWN_SET", f"{version}.{name} must take at least one series")
     return OperatorSet(version=version, fields=dict(module.FIELDS), functions=functions, module=module.__name__)
 
 
@@ -172,21 +177,25 @@ class _Converter:
             raise ExpressionError("UNKNOWN_NAME", f"{name!r} is not a function of set {self.ops.version}")
         if not node.args:
             raise ExpressionError("BAD_ARGUMENT", f"{name} needs an argument")
-        extra = node.args[1:]
+        what = "a series" if fn.series == 1 else f"{fn.series} series"
+        if len(node.args) < fn.series:
+            raise ExpressionError("BAD_ARGUMENT", f"{name} takes {what}")
+        extra = node.args[fn.series:]
         if fn.kind in (KIND_ELEMENTWISE, KIND_CROSS_SECTION):
             if extra:
-                raise ExpressionError("BAD_ARGUMENT", f"{name} takes one argument")
+                raise ExpressionError("BAD_ARGUMENT", f"{name} takes one argument" if fn.series == 1
+                                      else f"{name} takes {what} and nothing else")
             numbers: tuple[int, ...] = ()
         elif fn.kind == KIND_LAG:
             if len(extra) != 1:
-                raise ExpressionError("BAD_ARGUMENT", f"{name} takes a series and a number of days")
+                raise ExpressionError("BAD_ARGUMENT", f"{name} takes {what} and a number of days")
             numbers = (_whole(extra[0], f"the days of {name}", 1, MAX_WINDOW),)
         else:
             if len(extra) not in (1, 2):
-                raise ExpressionError("BAD_ARGUMENT", f"{name} takes a series, a window and an optional min_obs")
+                raise ExpressionError("BAD_ARGUMENT", f"{name} takes {what}, a window and an optional min_obs")
             window = _whole(extra[0], f"the window of {name}", 1, MAX_WINDOW)
             numbers = (window,) if len(extra) == 1 else (window, _whole(extra[1], f"min_obs of {name}", 1, window))
-        return ("call", name, self.convert(node.args[0], depth), numbers)
+        return ("call", name, tuple(self.convert(arg, depth) for arg in node.args[:fn.series]), numbers)
 
 
 def _text(node: tuple) -> str:
@@ -199,7 +208,7 @@ def _text(node: tuple) -> str:
         return f"(-{_text(node[1])})"
     if kind == "bin":
         return f"({_text(node[2])} {node[1]} {_text(node[3])})"
-    return f"{node[1]}({', '.join([_bare(node[2]), *map(str, node[3])])})"
+    return f"{node[1]}({', '.join([*map(_bare, node[2]), *map(str, node[3])])})"
 
 
 def _bare(node: tuple) -> str:
@@ -218,7 +227,8 @@ def _fields(node: tuple, out: list[str]) -> list[str]:
         _fields(node[2], out)
         _fields(node[3], out)
     elif kind == "call":
-        _fields(node[2], out)
+        for series in node[2]:
+            _fields(series, out)
     return out
 
 
@@ -232,7 +242,7 @@ def _lookback(node: tuple, ops: OperatorSet) -> int:
         return _lookback(node[1], ops)
     if kind == "bin":
         return max(_lookback(node[2], ops), _lookback(node[3], ops))
-    inner = _lookback(node[2], ops)
+    inner = max(_lookback(series, ops) for series in node[2])
     fn = ops.functions[node[1]]
     if fn.kind == KIND_LAG:
         return inner + node[3][0]
@@ -298,9 +308,9 @@ def evaluate(parsed: ParsedExpression, data: Mapping[str, np.ndarray], *,
                 out = a + b if node[1] == "+" else a - b if node[1] == "-" else a * b if node[1] == "*" else a / b
             return _finite(out) if isinstance(out, np.ndarray) else (out if np.isfinite(out) else np.float64("nan"))
         fn = ops.functions[node[1]]
-        x = matrix(run(node[2]))
+        xs = [matrix(run(series)) for series in node[2]]
         with np.errstate(all="ignore"):
-            out = fn.impl(x, universe=universe) if fn.kind == KIND_CROSS_SECTION else fn.impl(x, *node[3])
+            out = fn.impl(*xs, universe=universe) if fn.kind == KIND_CROSS_SECTION else fn.impl(*xs, *node[3])
         return _finite(np.asarray(out, dtype=float))
 
     return _finite(matrix(run(parsed.tree)))

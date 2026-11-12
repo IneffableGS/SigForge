@@ -53,6 +53,7 @@ STATUS_APPROVED = "APPROVED"
 STATUS_DECLINED = "DECLINED"
 STATUS_WITHDRAWN = "WITHDRAWN"
 DEFAULT_SET = "v1"
+EXPRESSION_SETS = ("v1", "v2")  # the operator sets a proposal may use (v2: HG-RESEARCH-AUTHORING-1111)
 MAX_ID_CHARS = 40
 MAX_TEXT_CHARS = 600
 PROPOSAL_ID = re.compile(r"^FP-[0-9]{8}-[0-9]{2,}$")
@@ -569,7 +570,7 @@ def proposal_view(data_dir: Path, *, root: Path | None = None, now: datetime | N
         size = retired = None
     return {
         "proposals": proposals, "pending": sum(p.get("status") == STATUS_PROPOSED for p in proposals),
-        "detail": detail, "language": language(),
+        "detail": detail, "language": language(), "languages": {v: language(v) for v in EXPRESSION_SETS},
         "thresholds": {"reject_above": fpv.REJECT_ABOVE, "warn_above": fpv.WARN_ABOVE, "min_weeks": fpv.MIN_WEEKS,
                        "min_symbols": fpv.MIN_SYMBOLS, "degenerate_share": fpv.DEGENERATE_SHARE},
         "cost": {"trials_now": total, "trials_after": total + 1, "sample_periods": sample,

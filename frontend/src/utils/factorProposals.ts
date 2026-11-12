@@ -134,6 +134,8 @@ export interface FactorProposals {
   /** Why the store could not be read; null when it could. */
   detail: string | null;
   language: ProposalLanguage;
+  /** The language of every operator set a proposal may use, by version; absent from an older backend. */
+  languages?: Record<string, ProposalLanguage>;
   thresholds: { reject_above: number; warn_above: number; min_weeks: number; min_symbols: number; degenerate_share: number };
   cost: ProposalCost;
   literature: { paper_id: string; title: string }[];
@@ -169,9 +171,15 @@ export const REFUSAL_CODES = [
 export const KNOWN_CODES: readonly string[] = [...REPORT_CODES, ...REFUSAL_CODES];
 export const isKnownCode = (code: string | null | undefined): boolean => !!code && KNOWN_CODES.includes(code);
 
-export const FIELD_NAMES = ['close', 'quote_volume', 'funding', 'oi_value', 'oi_value_mean', 'taker_ratio', 'long_short', 'toptrader_ls'] as const;
+export const FIELD_NAMES = [
+  'close', 'quote_volume', 'funding', 'oi_value', 'oi_value_mean', 'taker_ratio', 'long_short', 'toptrader_ls',
+  'open', 'high', 'low', 'volume', 'vwap',
+] as const;
 export const FUNCTION_NAMES = [
   'log', 'abs', 'sign', 'delay', 'delta', 'ts_sum', 'ts_mean', 'ts_std', 'ts_median', 'ts_min', 'ts_max', 'ts_rank', 'cs_rank', 'cs_zscore',
+  'lt', 'le', 'gt', 'ge', 'eq', 'where', 'emin', 'emax', 'power', 'signed_power',
+  'ts_skew', 'ts_argmax', 'ts_argmin', 'ts_product', 'ts_decay_linear', 'ts_cov', 'ts_corr', 'ts_beta', 'ts_resid_std',
+  'cs_mean', 'cs_demean', 'cs_scale',
 ] as const;
 export const FIELD_FAMILIES = ['price', 'funding', 'derivative_metrics'] as const;
 export const FUNCTION_KINDS = ['elementwise', 'lag', 'window', 'cross_section'] as const;
@@ -375,3 +383,14 @@ export function costFigures(cost: ProposalCost | null | undefined): CostFigures 
 
 /** The proposals waiting for the owner, newest first as the backend sent them. */
 export const pendingProposals = (proposals: readonly Proposal[]): Proposal[] => proposals.filter(p => p.status === 'PROPOSED');
+
+/** The operator sets the form can choose from: every version the backend lists, or only the default one. */
+export function expressionSets(data: FactorProposals | null): string[] {
+  const listed = Object.keys(data?.languages ?? {});
+  return listed.length > 0 ? listed : [data?.language.expression_set ?? 'v1'];
+}
+
+/** The language of one set: the listed one, or the default language when the backend lists none. */
+export function languageOf(data: FactorProposals | null, version: string): ProposalLanguage | null {
+  return data?.languages?.[version] ?? data?.language ?? null;
+}

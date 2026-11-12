@@ -8,6 +8,8 @@ import {
   canCheck,
   canSubmit,
   emptyDraft,
+  expressionSets,
+  languageOf,
   pendingSubmission,
   readRefusal,
   type Draft,
@@ -42,7 +44,9 @@ export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted:
   const [done, setDone] = useState<string | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(prev => ({ ...prev, [key]: value }));
 
-  const expressionSet = data?.language.expression_set ?? 'v1';
+  const sets = expressionSets(data);
+  const [pickedSet, setPickedSet] = useState<string | null>(null);
+  const expressionSet = pickedSet !== null && sets.includes(pickedSet) ? pickedSet : sets[0];
   const literature = data?.literature ?? [];
   const hypotheses = openHypotheses(useHypothesisRecords().data);
   // The id is kept, not the sentence: the notice follows the language and goes once the proposal is decided.
@@ -93,6 +97,24 @@ export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted:
               <input className="sf-field font-code" placeholder="x_" value={draft.factorId} onChange={e => set('factorId', e.target.value)} />
             </Field>
           </div>
+          {sets.length > 1 && (
+            <Field label={t('proposals.form.expressionSet')} hint={t('proposals.form.expressionSetHint')}>
+              <select
+                className="sf-field font-code"
+                value={expressionSet}
+                onChange={e => {
+                  setPickedSet(e.target.value);
+                  setReport(null);
+                }}
+              >
+                {sets.map(v => (
+                  <option key={v} value={v}>
+                    {v}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label={t('proposals.form.expression')} hint={t('proposals.form.expressionHint')}>
             <textarea
               className="sf-field font-code text-[13px]"
@@ -173,7 +195,7 @@ export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted:
 
         <div className="min-w-0">
           <p className="sf-subhead">{t('proposals.reference.title')}</p>
-          <LanguageReference language={data?.language ?? null} />
+          <LanguageReference language={languageOf(data, expressionSet)} />
         </div>
       </div>
     </Panel>

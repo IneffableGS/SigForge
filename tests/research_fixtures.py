@@ -82,3 +82,29 @@ def build_research_store(data_dir: Path, *, seed: int = 20261111) -> dict[str, d
 
     gc.collect()  # FactorPanelStore keeps its connection until collected
     return closes
+
+
+def build_bar_store(data_dir: Path, closes: dict[str, dict[str, float]], *, seed: int = 7) -> None:
+    """The daily bar store (open, high, low, volume) of the synthetic closes: each bar opens at the previous close
+    and its quote volume is the close store's, so the two stores describe the same bars."""
+    from sigforge.layer1_data.sources import vision_daily_ohlc as vo
+
+    rng = np.random.default_rng(seed)
+    root = data_dir / "research" / "universe100"
+    with closing(sqlite3.connect(root / "perp_daily.db")) as conn:
+        quotes = {(s, d): q for s, d, q in conn.execute("SELECT symbol, day, quote_volume FROM daily_bars")}
+    rows = []
+    for sym, series in closes.items():
+        previous = None
+        for day in sorted(series):
+            close = series[day]
+            open_ = previous if previous is not None else close
+            high = max(open_, close) * (1 + float(rng.uniform(0, 0.02)))
+            low = min(open_, close) * (1 - float(rng.uniform(0, 0.02)))
+            quote = quotes[(sym, day)]
+            volume = quote / ((high + low + close) / 3)
+            rows.append((sym, day, open_, high, low, close, volume, quote, 1000, volume * 0.5, quote * 0.5))
+            previous = close
+    with closing(sqlite3.connect(root / vo.OHLC_DB)) as conn, conn:
+        conn.executescript(vo.OHLC_SCHEMA)
+        conn.executemany("INSERT INTO daily_ohlc VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", rows)

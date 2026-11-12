@@ -8,6 +8,10 @@ book of ``per_leg`` names a side (``weekly_backtest`` rule ``count_long_short``)
 model of a small whitelist and the seed; with the S5 features and the S5 settings the run returns the S5 weekly
 series (``scripts/research/weekly_backtest_anchors.py``).
 
+Features are panel factors, the funding factor, two close features and, since CHG-2026-11-072, whole formula
+feature sets (``layer2_factor.feature_sets``): a set counts as inputs of the one model, never as factors of its
+own, and the spec records the set's hash so that a set changed since the approval refuses to run.
+
 Only two model families are offered: ridge regression and gradient boosting of depth 3 at most. On about thirty
 thousand member-weeks the deeper trees of S5 did worse than the shallow ones; sequence networks are not built.
 
@@ -25,6 +29,7 @@ from typing import Any
 
 import numpy as np
 
+from sigforge.layer2_factor import feature_sets as fsets
 from sigforge.layer2_factor.research_panels import derivative_factors
 from sigforge.layer7_evolution.research import funding_carry as fc
 from sigforge.layer7_evolution.research import ml_factor as ml
@@ -42,7 +47,7 @@ RETRAIN_EVERY_WEEKS = 13
 MIN_OOS_WEEKS = 52
 FUNDING_FEATURES = ("funding_7d",)  # over the whole funding history, as the S5 evidence computed it
 CLOSE_FEATURES = ml.CLOSE_FEATURES
-MIN_FEATURES, MAX_FEATURES = 2, 20
+MIN_FEATURES, MAX_FEATURES = 2, 20  # of the features picked one by one; a feature set adds its own
 MODEL_FAMILIES = ("ridge", "gbm")
 RIDGE_ALPHAS = (0.1, 1.0, 10.0)
 GBM_CHOICES = {"n_estimators": (100, 300), "learning_rate": (0.03, 0.1), "max_depth": (2, 3),
@@ -100,9 +105,13 @@ def check_spec(payload: Mapping[str, Any], *, panel_factors: list[str], today: d
     features = {"panel": _subset(features_in.get("panel") or [], panel_feature_ids(panel_factors), "panel features"),
                 "funding": _subset(features_in.get("funding") or [], FUNDING_FEATURES, "funding features"),
                 "from_closes": _subset(features_in.get("from_closes") or [], CLOSE_FEATURES, "close features")}
-    count = sum(len(v) for v in features.values())
-    if not MIN_FEATURES <= count <= MAX_FEATURES:
-        raise SpecError("FEATURES", f"choose {MIN_FEATURES} to {MAX_FEATURES} features")
+    picked = sum(len(v) for v in features.values())
+    sets = _subset(features_in.get("feature_sets") or [], tuple(fsets.FEATURE_SETS), "feature sets")
+    features["feature_sets"] = [{"name": name, "sha256": fsets.feature_set_sha256(fsets.FEATURE_SETS[name]),
+                                 "features": len(fsets.FEATURE_SETS[name].features)} for name in sets]
+    if picked > MAX_FEATURES or picked + sum(s["features"] for s in features["feature_sets"]) < MIN_FEATURES:
+        raise SpecError("FEATURES", f"choose at most {MAX_FEATURES} features one by one, and at least {MIN_FEATURES} "
+                                    "features in all (a feature set counts with all its features)")
     model = check_model(payload.get("model"))
     seed = payload.get("seed", 0)
     if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed <= MAX_SEED:
@@ -132,7 +141,10 @@ def check_spec(payload: Mapping[str, Any], *, panel_factors: list[str], today: d
 
 def feature_names(spec: Mapping[str, Any]) -> list[str]:
     f = spec["features"]
-    return [*f["panel"], *f["funding"], *f["from_closes"]]
+    names = [*f["panel"], *f["funding"], *f["from_closes"]]
+    for used in f.get("feature_sets") or ():
+        names += list(fsets.FEATURE_SETS[used["name"]].ids)
+    return names
 
 
 def make_model(spec: Mapping[str, Any]) -> Any:
@@ -174,6 +186,11 @@ def run_spec(data_dir: Path | str, record_id: str, name: str, spec: Mapping[str,
     for factor in spec["features"]["funding"]:
         for ts, by_sym in derivative_factors(members, funding, {}, days=mondays)[factor].items():
             values[factor][date.fromisoformat(ts[:10])] = by_sym
+    for used in spec["features"].get("feature_sets") or ():
+        fs = fsets.FEATURE_SETS.get(used["name"])
+        if fs is None or fsets.feature_set_sha256(fs) != used["sha256"]:
+            raise SpecError("FEATURES", f"the feature set {used['name']!r} changed since the spec was approved")
+        values.update(fsets.weekly_feature_values(data_dir, members, fs, mondays))
     rows = ml.feature_rows(members, values, closes, days=mondays, features=features)
     built: list[Any] = []
 

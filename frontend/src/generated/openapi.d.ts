@@ -3667,7 +3667,7 @@ export interface components {
             dry_run: boolean;
             /**
              * Features
-             * @description {panel: [...], funding: [...], from_closes: [...]}
+             * @description {panel: [...], funding: [...], from_closes: [...], feature_sets: [...]}
              */
             features: {
                 [key: string]: string[];

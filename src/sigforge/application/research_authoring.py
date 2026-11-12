@@ -33,6 +33,8 @@ from sigforge.application.research_records import (
     confirmed,
     text,
 )
+from sigforge.layer2_factor import feature_sets as fsets
+from sigforge.layer2_factor.expression_sets import v2 as operator_set_v2
 from sigforge.layer7_evolution.research import factor_mining as fm
 from sigforge.layer7_evolution.research import model_experiment_job as mxj
 from sigforge.layer7_evolution.research import weekly_backtest as wb
@@ -133,12 +135,29 @@ def prior_looks(data_dir: Path) -> dict[str, Any]:
             "total": earlier + here if earlier is not None else None, "oos_start": mxj.OOS_START.isoformat()}
 
 
+def bar_store_status(data_dir: Path) -> dict[str, Any]:
+    """Whether the daily bar store the ``v2`` bar fields read exists, and what its last download reported."""
+    path = data_dir / wrd.STORE / operator_set_v2.OHLC_DB
+    try:
+        status = json.loads((data_dir / wrd.STORE / "ohlc_status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        status = {}
+    return {"available": path.is_file(), "coverage": status.get("coverage"), "finished_utc": status.get("finished_utc"),
+            "rows_left_out_as_differing": status.get("rows_left_out_as_differing")}
+
+
 def _model_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
     try:
         spec = mxj.check_spec(payload, panel_factors=wrd.panel_factor_ids(data_dir), today=today)
     except mxj.SpecError as exc:
         raise RecordError(422, exc.code, str(exc)) from exc
-    return spec, {"features": mxj.feature_names(spec), "prior_looks": prior_looks(data_dir),
+    bars = bar_store_status(data_dir)
+    if spec["features"]["feature_sets"] and not bars["available"]:
+        raise RecordError(422, "FEATURES", "a feature set reads the daily bar store, which is not there yet: run "
+                                           "scripts/research/download_daily_ohlc.py first")
+    names = mxj.feature_names(spec)
+    return spec, {"features": names[:30],  # the first thirty in the stored order; feature_count says how many there are
+                  "feature_count": len(names), "prior_looks": prior_looks(data_dir), "bar_store": bars,
                   "note": "the checks read the spec only; no return is read before the run"}
 
 
@@ -146,7 +165,9 @@ def _model_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
     return {
         "features": {"panel": mxj.panel_feature_ids(wrd.panel_factor_ids(data_dir)),
                      "funding": list(mxj.FUNDING_FEATURES), "from_closes": list(mxj.CLOSE_FEATURES),
-                     "min": mxj.MIN_FEATURES, "max": mxj.MAX_FEATURES},
+                     "min": mxj.MIN_FEATURES, "max": mxj.MAX_FEATURES,
+                     "feature_sets": [fsets.describe(fs) for fs in fsets.FEATURE_SETS.values()],
+                     "bar_store": bar_store_status(data_dir)},
         "models": {"families": list(mxj.MODEL_FAMILIES), "ridge_alphas": list(mxj.RIDGE_ALPHAS),
                    "gbm": {k: list(v) for k, v in mxj.GBM_CHOICES.items()}, "gbm_fixed": dict(mxj.GBM_FIXED),
                    "max_seed": mxj.MAX_SEED},

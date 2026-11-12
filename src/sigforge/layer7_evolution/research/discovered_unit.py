@@ -27,6 +27,7 @@ gains one entry at that verdict (its counting rule), not at the approval.
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import sqlite3
 from collections.abc import Mapping
@@ -35,7 +36,7 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.contracts.production_costs import PRODUCTION_CONSERVATIVE_TCA_BPS
-from sigforge.layer2_factor.expression import set_relpath
+from sigforge.layer2_factor.expression import load_operator_set, set_relpath
 from sigforge.layer7_evolution.alpha.measure import leg_turnover, long_short_leg_weights
 from sigforge.layer7_evolution.research.regime_mean_reversion import PanelTrade
 from sigforge.layer7_evolution.research.research_gate import evaluate_sequential_research_gate
@@ -138,10 +139,13 @@ def preregistration_spec(candidate: Mapping[str, Any], entry: Mapping[str, Any],
 
 
 def locked_files(spec: Mapping[str, Any]) -> tuple[str, ...]:
-    """The code files a unit's lock hashes: ``LOCKED_FILES``, plus the expression code for an expression entry."""
+    """The code files a unit's lock hashes: ``LOCKED_FILES``, plus the expression code for an expression entry
+    (the core, the panel code, the entry's operator set and the sets that one is built on, ``DEPENDS_ON``)."""
     if spec.get("expression") is None:
         return LOCKED_FILES
-    return (*LOCKED_FILES, *EXPRESSION_LOCKED_FILES, set_relpath(spec["expression_set"]))
+    version = spec["expression_set"]
+    depends = getattr(importlib.import_module(load_operator_set(version).module), "DEPENDS_ON", ())
+    return (*LOCKED_FILES, *EXPRESSION_LOCKED_FILES, set_relpath(version), *depends)
 
 
 def _paths(data_dir: Path | str, unit_id: str) -> tuple[Path, Path]:

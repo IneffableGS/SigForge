@@ -196,7 +196,8 @@ async def bridge_strategy_spec_retry(request: Request, record_id: str, body: Dec
 
 class ModelExperimentBody(BaseModel):
     name: str
-    features: dict[str, list[str]] = Field(description="{panel: [...], funding: [...], from_closes: [...]}")
+    features: dict[str, list[str]] = Field(description="{panel: [...], funding: [...], from_closes: [...], "
+                                                       "feature_sets: [...]}")
     model: dict[str, Any] = Field(description="{family: ridge, alpha} or {family: gbm, n_estimators, learning_rate, "
                                               "max_depth, min_child_samples}")
     seed: int = 0

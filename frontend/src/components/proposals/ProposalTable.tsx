@@ -163,6 +163,7 @@ export const ProposalTable: React.FC<{ proposals: Proposal[]; cost: ProposalCost
                         <div className="text-[12px] text-ink-4">
                           <Code>{p.entry.expression}</Code>
                         </div>
+                        {p.entry.expression_set && <div className="text-[12px] text-ink-4">{t('proposals.list.expressionSet', { set: p.entry.expression_set })}</div>}
                       </td>
                       <td>
                         <Tag tone={statusTone(p.status)}>{statusText(t, p.status)}</Tag>

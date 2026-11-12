@@ -715,7 +715,7 @@
        },
        "type": "array"
       },
-      "description": "{panel: [...], funding: [...], from_closes: [...]}",
+      "description": "{panel: [...], funding: [...], from_closes: [...], feature_sets: [...]}",
       "title": "Features",
       "type": "object"
      },

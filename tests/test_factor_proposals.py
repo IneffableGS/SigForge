@@ -456,3 +456,30 @@ def test_the_checks_run_in_a_subprocess_and_a_failure_is_unavailable(tmp_path, m
     monkeypatch.setattr(fp.subprocess, "run", slow)
     with pytest.raises(fpv.ValidationUnavailable, match="did not finish"):
         fp.run_validation(tmp_path, "close", "v1", root=tmp_path, timeout=3)
+
+
+def test_the_view_lists_the_language_of_every_operator_set_a_proposal_may_use(tmp_path):
+    view = fp.proposal_view(tmp_path, root=REPO_ROOT)
+    assert list(view["languages"]) == ["v1", "v2"] and view["languages"]["v1"] == view["language"]
+    v2 = view["languages"]["v2"]
+    assert v2["expression_set"] == "v2" and {"open", "high", "low", "volume", "vwap"} <= {f["name"] for f in v2["fields"]}
+    assert {"ts_corr", "where", "ts_skew", "cs_mean"} <= {f["name"] for f in v2["functions"]}
+    assert len(v2["functions"]) == len(view["language"]["functions"]) + 22
+
+
+def test_a_proposal_on_operator_set_v2_is_checked_with_that_set(tmp_path, monkeypatch):
+    root = repo_copy(tmp_path)
+    seen = []
+
+    def validator(data_dir, expression, version):
+        seen.append((expression, version))
+        return ok_report(data_dir, expression, version)
+
+    body = payload(entry_id="SKEW-28D-1W", factor_id="x_skew_28d", expression="ts_skew(close / delay(close, 1) - 1, 28)",
+                   expression_set="v2")
+    report = fp.check_proposal(tmp_path / "data", body, root=root, validator=validator)
+    assert report["ok"] and seen == [("ts_skew((close / delay(close, 1)) - 1, 28)", "v2")]
+    with_v1 = fp.check_proposal(tmp_path / "data", {**body, "expression_set": "v1"}, root=root, validator=validator)
+    assert not with_v1["ok"] and [p["code"] for p in with_v1["problems"]] == ["UNKNOWN_NAME"]  # v1 has no ts_skew
+    proposal = fp.submit_proposal(tmp_path / "data", body, root=root, validator=validator)
+    assert proposal["entry"]["expression_set"] == "v2" and proposal["entry"]["lookback_days"] == 29

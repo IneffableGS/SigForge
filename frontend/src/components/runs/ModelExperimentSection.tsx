@@ -9,10 +9,14 @@ import {
   buildModelBody,
   canCheckModel,
   canProposeModel,
+  checkedFeatures,
+  coverageText,
+  DESCRIBED_FEATURE_SETS,
   emptyModelDraft,
   featureCount,
   modelFacts,
   specFeatures,
+  totalFeatures,
   type ModelDraft,
   type ModelExperimentSpec,
   type ModelExperimentView,
@@ -139,11 +143,32 @@ const ModelForm: React.FC<{ view: ModelExperimentView | null; onProposed: () => 
         </Field>
         <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
           <legend className="p-0 text-[13px] text-ink-2">
-            {t('mxruns.form.features', { min: form?.features.min ?? null, max: form?.features.max ?? null, n: featureCount(draft) })}
+            {t('mxruns.form.features', { min: form?.features.min ?? null, max: form?.features.max ?? null, n: featureCount(draft), total: totalFeatures(draft, form) })}
           </legend>
           <Checks legend={t('mxruns.form.panel')} options={form?.features.panel ?? []} picked={draft.panel} onToggle={v => set('panel', toggle(draft.panel, v))} empty={t('mxruns.form.panelNone')} />
           <Checks legend={t('mxruns.form.funding')} options={form?.features.funding ?? []} picked={draft.funding} onToggle={v => set('funding', toggle(draft.funding, v))} />
           <Checks legend={t('mxruns.form.fromCloses')} options={form?.features.from_closes ?? []} picked={draft.fromCloses} onToggle={v => set('fromCloses', toggle(draft.fromCloses, v))} />
+          {(form?.features.feature_sets ?? []).length > 0 && (
+            <div className="space-y-1">
+              <span className="block text-[13px] text-ink-3">{t('mxruns.form.featureSets')}</span>
+              {(form?.features.feature_sets ?? []).map(fs => (
+                <label key={fs.name} className="flex items-start gap-2 text-[14px] text-ink-2">
+                  <input type="checkbox" className="mt-1" checked={draft.featureSets.includes(fs.name)} onChange={() => set('featureSets', toggle(draft.featureSets, fs.name))} />
+                  <span className="min-w-0">
+                    <code className="font-code text-[13px]">{fs.name}</code> {t('mxruns.form.featureSetCount', { n: fs.features, set: fs.expression_set })}
+                    <span className="block text-[12px] text-ink-4">{DESCRIBED_FEATURE_SETS.includes(fs.name) ? t('mxruns.form.featureSetNote') : fs.description}</span>
+                  </span>
+                </label>
+              ))}
+              <span className={`block text-[12px] ${form?.features.bar_store?.available ? 'text-ink-4' : 'text-warn'}`}>
+                {!form?.features.bar_store?.available
+                  ? t('mxruns.form.barStoreMissing')
+                  : coverageText(form.features.bar_store.coverage) === null
+                    ? t('mxruns.form.barStoreReady')
+                    : t('mxruns.form.barStore', { coverage: coverageText(form.features.bar_store.coverage) })}
+              </span>
+            </div>
+          )}
           <span className="block text-[12px] text-ink-4">{t('mxruns.form.featuresHint')}</span>
         </fieldset>
         <Field label={t('mxruns.form.family')}>
@@ -198,10 +223,13 @@ const ModelForm: React.FC<{ view: ModelExperimentView | null; onProposed: () => 
         {checked && (
           <div className="sf-notice" data-tone="up" role="status">
             <span className="min-w-0 break-words">
-              {t('mxruns.form.checked', {
-                features: Array.isArray(checked.features) ? (checked.features as string[]).join(', ') : null,
-                sha: (checked.spec_sha256 ?? '').slice(0, 12),
-              })}
+              {(() => {
+                const { names, count } = checkedFeatures(checked);
+                const sha = (checked.spec_sha256 ?? '').slice(0, 12);
+                return count > names.length
+                  ? t('mxruns.form.checkedMore', { count, shown: names.length, features: names.join(', '), sha })
+                  : t('mxruns.form.checked', { features: names.length ? names.join(', ') : null, sha });
+              })()}
             </span>
           </div>
         )}
