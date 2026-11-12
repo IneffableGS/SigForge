@@ -8,7 +8,9 @@ Everything of ``v1`` (the same fields, the same functions, the same implementati
   flow from the bar files has never been used by research and stays untouched until a preregistered plan uses it.
 - **functions of two or three series**: ``ts_corr``, ``ts_cov``, ``ts_beta``, ``ts_resid_std``, the comparisons
   ``lt`` / ``le`` / ``gt`` / ``ge`` / ``eq`` (1 or 0), ``where``, ``emin`` / ``emax``, ``power`` / ``signed_power``;
-- **window functions**: ``ts_skew``, ``ts_argmax`` / ``ts_argmin``, ``ts_product``, ``ts_decay_linear``;
+- **window functions**: ``ts_skew``, ``ts_argmax`` / ``ts_argmin``, ``ts_product``, ``ts_decay_linear``; the
+  regression of a window's values on their day positions (``ts_slope``, ``ts_rsquare``, ``ts_resid``: today's
+  value minus the fitted one) and ``ts_quantile(x, q, n)``, the window's ``q`` quantile (linear interpolation);
 - **cross-sectional functions**: ``cs_mean`` (the day's universe mean, on every member), ``cs_demean``,
   ``cs_scale``.
 
@@ -31,7 +33,7 @@ import numpy as np
 
 from sigforge.layer2_factor.expression import KIND_CROSS_SECTION, KIND_ELEMENTWISE, KIND_WINDOW, Field, Function
 from sigforge.layer2_factor.expression_sets import v1
-from sigforge.layer2_factor.expression_sets.v1 import _enough, _in_universe, _offsets
+from sigforge.layer2_factor.expression_sets.v1 import _MEDIAN_CHUNK_VALUES, _enough, _in_universe, _offsets, _padded
 
 VERSION = "v2"
 OHLC_DB = "perp_daily_ohlc.db"
@@ -91,6 +93,15 @@ def _count_sum(x: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray]:
     return count, total
 
 
+def _flat(x: np.ndarray, n: int) -> np.ndarray:
+    """True where the window's values are all equal. Asked of the values themselves: a sum of squared deviations
+    of equal values is not always exactly zero in floating point, and dividing by what is left is noise."""
+    low, high = np.full(x.shape, np.nan), np.full(x.shape, np.nan)
+    for values in _offsets(x, n):
+        low, high = np.fmin(low, values), np.fmax(high, values)
+    return low == high
+
+
 def _ts_skew(x: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
     """Sample skewness of the window's values (the adjusted Fisher-Pearson coefficient); needs three values and
     is missing when they are all equal."""
@@ -102,7 +113,7 @@ def _ts_skew(x: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
         m2 += d ** 2
         m3 += d ** 3
     variance = m2 / np.where(count > 1, count - 1, np.nan)
-    spread = np.sqrt(np.where(variance > 0, variance, np.nan))
+    spread = np.sqrt(np.where((variance > 0) & ~_flat(x, n), variance, np.nan))
     out = count / np.where(count > 2, (count - 1) * (count - 2), np.nan) * m3 / spread ** 3
     return _enough(out, count, n, min_obs)
 
@@ -150,8 +161,10 @@ def _ts_decay_linear(x: np.ndarray, n: int, min_obs: int | None = None) -> np.nd
 
 # --- two series over a window ----------------------------------------------------------------------------------------
 
-def _moments(x: np.ndarray, y: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """(count, sxx, syy, sxy) over the window's days on which both series have a value (sums of centred products)."""
+def _moments(x: np.ndarray, y: np.ndarray, n: int) -> tuple[np.ndarray, ...]:
+    """(count, sxx, syy, sxy, x is flat, y is flat) over the window's days on which both series have a value: sums
+    of centred products, and whether a series is constant on those days (then its sum of squares is zero by
+    definition, whatever floating point left)."""
     count, sum_x, sum_y = np.zeros(x.shape), np.zeros(x.shape), np.zeros(x.shape)
     for a, b in zip(_offsets(x, n), _offsets(y, n)):
         ok = _both(a, b)
@@ -167,17 +180,20 @@ def _moments(x: np.ndarray, y: np.ndarray, n: int) -> tuple[np.ndarray, np.ndarr
         sxx += da ** 2
         syy += db ** 2
         sxy += da * db
-    return count, sxx, syy, sxy
+    paired = _both(x, y)
+    flat_x, flat_y = _flat(np.where(paired, x, np.nan), n), _flat(np.where(paired, y, np.nan), n)
+    flat = flat_x | flat_y
+    return count, np.where(flat_x, 0.0, sxx), np.where(flat_y, 0.0, syy), np.where(flat, 0.0, sxy), flat_x, flat_y
 
 
 def _ts_cov(x: np.ndarray, y: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
-    count, _, _, sxy = _moments(x, y, n)
+    count, _, _, sxy, _, _ = _moments(x, y, n)
     return _enough(sxy / np.where(count > 1, count - 1, np.nan), count, n, min_obs)
 
 
 def _ts_corr(x: np.ndarray, y: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
     """Pearson correlation of the window's paired values; missing when either series is constant there."""
-    count, sxx, syy, sxy = _moments(x, y, n)
+    count, sxx, syy, sxy, _, _ = _moments(x, y, n)
     scale = np.sqrt(sxx * syy)
     out = np.clip(sxy / np.where(scale > 0, scale, np.nan), -1.0, 1.0)
     return _enough(np.where(count > 1, out, np.nan), count, n, min_obs)
@@ -185,15 +201,81 @@ def _ts_corr(x: np.ndarray, y: np.ndarray, n: int, min_obs: int | None = None) -
 
 def _ts_beta(y: np.ndarray, x: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
     """Slope of ``y`` regressed on ``x`` (with an intercept) over the window's paired values."""
-    count, sxx, _, sxy = _moments(x, y, n)
+    count, sxx, _, sxy, _, _ = _moments(x, y, n)
     return _enough(np.where(count > 1, sxy / np.where(sxx > 0, sxx, np.nan), np.nan), count, n, min_obs)
 
 
 def _ts_resid_std(y: np.ndarray, x: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
     """Standard deviation of the residuals of ``y`` regressed on ``x`` with an intercept (n - 2 degrees of freedom)."""
-    count, sxx, syy, sxy = _moments(x, y, n)
+    count, sxx, syy, sxy, _, _ = _moments(x, y, n)
     residual = syy - sxy ** 2 / np.where(sxx > 0, sxx, np.nan)
     out = np.sqrt(np.maximum(residual, 0.0) / np.where(count > 2, count - 2, np.nan))
+    return _enough(out, count, n, min_obs)
+
+
+# --- a window against its own day positions ----------------------------------------------------------------------------
+
+def _time_fit(x: np.ndarray, n: int) -> tuple[np.ndarray, ...]:
+    """(count, mean position, mean value, stt, syy, sty): centred sums of the window's values against their
+    positions 0 (oldest day) .. n - 1 (today), over the days that have a value."""
+    count, sum_t, sum_y = np.zeros(x.shape), np.zeros(x.shape), np.zeros(x.shape)
+    for k, values in enumerate(_offsets(x, n)):
+        ok = np.isfinite(values)
+        count += ok
+        sum_t += np.where(ok, float(k), 0.0)
+        sum_y += np.where(ok, values, 0.0)
+    safe = np.where(count > 0, count, np.nan)
+    mean_t, mean_y = sum_t / safe, sum_y / safe
+    stt, syy, sty = np.zeros(x.shape), np.zeros(x.shape), np.zeros(x.shape)
+    for k, values in enumerate(_offsets(x, n)):
+        ok = np.isfinite(values)
+        dt, dy = np.where(ok, k - mean_t, 0.0), np.where(ok, values - mean_y, 0.0)
+        stt += dt ** 2
+        syy += dy ** 2
+        sty += dt * dy
+    flat = _flat(x, n)  # equal values: no slope and no spread, exactly
+    return count, mean_t, mean_y, stt, np.where(flat, 0.0, syy), np.where(flat, 0.0, sty)
+
+
+def _ts_slope(x: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
+    """Slope per day of the window's values regressed (with an intercept) on their day positions."""
+    count, _, _, stt, _, sty = _time_fit(x, n)
+    return _enough(np.where(count > 1, sty / np.where(stt > 0, stt, np.nan), np.nan), count, n, min_obs)
+
+
+def _ts_rsquare(x: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
+    """R-squared of that regression: 1 for a straight line, missing when the values are all equal."""
+    count, _, _, stt, syy, sty = _time_fit(x, n)
+    scale = stt * syy
+    out = np.clip(sty ** 2 / np.where(scale > 0, scale, np.nan), 0.0, 1.0)
+    return _enough(np.where(count > 2, out, np.nan), count, n, min_obs)
+
+
+def _ts_resid(x: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
+    """Today's value minus the regression's fitted value for today; missing when today's value is."""
+    count, mean_t, mean_y, stt, _, sty = _time_fit(x, n)
+    slope = sty / np.where(stt > 0, stt, np.nan)
+    out = x - (mean_y + slope * ((n - 1) - mean_t))
+    return _enough(np.where(count > 1, out, np.nan), count, n, min_obs)
+
+
+def _ts_quantile(x: np.ndarray, q: np.ndarray, n: int, min_obs: int | None = None) -> np.ndarray:
+    """The ``q`` quantile (0 to 1) of the window's values, interpolated linearly between the two nearest ones
+    (0.5 is the median); missing where ``q`` is outside 0..1."""
+    windows = np.lib.stride_tricks.sliding_window_view(_padded(x, n), n, axis=0)  # days x symbols x n
+    out, count = np.full(x.shape, np.nan), np.zeros(x.shape)
+    step = max(1, _MEDIAN_CHUNK_VALUES // max(1, x.shape[1] * n))
+    for a in range(0, x.shape[0], step):
+        ordered = np.sort(windows[a:a + step], axis=-1)  # missing values sort to the end
+        c = np.isfinite(ordered).sum(axis=-1)
+        level = q[a:a + step]
+        position = np.where((level >= 0) & (level <= 1), level, np.nan) * np.maximum(c - 1, 0)
+        low = np.floor(np.where(np.isfinite(position), position, 0.0)).astype(int)
+        high = np.minimum(low + 1, np.maximum(c - 1, 0))
+        below = np.take_along_axis(ordered, low[..., None], axis=-1)[..., 0]
+        above = np.take_along_axis(ordered, high[..., None], axis=-1)[..., 0]
+        out[a:a + step] = np.where(c > 0, below + (above - below) * (position - low), np.nan)
+        count[a:a + step] = c
     return _enough(out, count, n, min_obs)
 
 
@@ -252,6 +334,13 @@ FUNCTIONS: Mapping[str, Function] = {
     "ts_resid_std": Function(KIND_WINDOW, _ts_resid_std,
                              "ts_resid_std(y, x, n[, min_obs]): standard deviation of the residuals of y regressed on x",
                              series=2),
+    "ts_slope": Function(KIND_WINDOW, _ts_slope,
+                         "ts_slope(x, n[, min_obs]): slope per day of the last n values regressed on their day positions"),
+    "ts_rsquare": Function(KIND_WINDOW, _ts_rsquare, "ts_rsquare(x, n[, min_obs]): R-squared of that regression"),
+    "ts_resid": Function(KIND_WINDOW, _ts_resid,
+                         "ts_resid(x, n[, min_obs]): today's value minus that regression's fitted value for today"),
+    "ts_quantile": Function(KIND_WINDOW, _ts_quantile,
+                            "ts_quantile(x, q, n[, min_obs]): the q quantile (0 to 1) of the last n values", series=2),
     "cs_mean": Function(KIND_CROSS_SECTION, _cs_mean, "cs_mean(x): the day's mean over the universe, on every member"),
     "cs_demean": Function(KIND_CROSS_SECTION, _cs_demean, "cs_demean(x): x minus the day's mean over the universe"),
     "cs_scale": Function(KIND_CROSS_SECTION, _cs_scale, "cs_scale(x): x divided by the day's sum of absolute values"),

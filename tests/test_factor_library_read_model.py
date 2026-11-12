@@ -32,7 +32,7 @@ def _report(data, batch_id, generated_at, results):
 
 def test_an_empty_data_dir_lists_the_library_without_inventing_results(tmp_path):
     body = fc.factor_catalog(tmp_path)
-    assert len(body["entries"]) == 10 and body["library"]["detail"] is None
+    assert len(body["entries"]) == 14 and body["library"]["detail"] is None
     assert {e["status"] for e in body["entries"]} == {"IN_LIBRARY"}
     assert all(e["latest_screen"] is None and e["passed"] is None and e["screens"] == 0 for e in body["entries"])
     assert all(e["definition"]["factor_id"] == e["factor"] for e in body["entries"])
@@ -46,7 +46,11 @@ def test_an_empty_data_dir_lists_the_library_without_inventing_results(tmp_path)
 def test_an_entry_of_a_panel_module_has_no_expression_and_is_not_retired(tmp_path):
     body = fc.factor_catalog(tmp_path)
     assert body["retired"] == 0
-    assert all(e["expression"] is None and e["retired"] is None and e["in_panel"] is None for e in body["entries"])
+    module_entries, proposed = body["entries"][:10], body["entries"][10:]
+    assert all(e["expression"] is None and e["retired"] is None and e["in_panel"] is None for e in module_entries)
+    # the four entries approved from proposals on 2026-11-12 are expressions of operator set v1
+    assert [e["id"] for e in proposed] == ["MOM-14D-1W", "HIGH-365D-1W", "MAX-28D-1W", "ABNVOL-70D-1W"]
+    assert all(e["expression"] and e["retired"] is None and e["in_panel"] is None for e in proposed)
     _write(tmp_path / fc.PANELS_STATUS_RELPATH, {"finished_utc": "2026-11-11T01:12:00+00:00", "panels": {
         "1w": {"factors": {"ret_28d": {"rows": 5}}}, "1d": {"factors": {}}}})
     in_panel = {e["id"]: e["in_panel"] for e in fc.factor_catalog(tmp_path)["entries"]}

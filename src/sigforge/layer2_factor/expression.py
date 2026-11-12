@@ -4,7 +4,9 @@ A factor library entry may give an expression instead of naming a factor the pan
 (owner decision HG-FACTOR-PROPOSAL-1111). This module is the core; the fields and operators an expression
 may use live in versioned sets (``expression_sets/v1.py`` ...), loaded by the naming convention, so a new
 operator is a new set module and never an edit of this file. (The one edit since: a function may take more
-than one series, ``Function.series``, for set ``v2``; every ``v1`` expression keeps its canonical form and hash.)
+than one series, ``Function.series``, for set ``v2``; every ``v1`` expression keeps its canonical form and hash.
+A second one: ``parse`` takes ``limits``, so a curated feature set may hold a longer formula than a proposal
+typed into the form; the default limits and every existing hash are unchanged.)
 
 **Point-in-time by construction.** Every field is a daily series. Evaluation works on matrices of shape
 ``days x symbols`` and row ``D`` of a result uses rows ``D`` and earlier only: ``delay`` and the window
@@ -45,6 +47,18 @@ SETS_PACKAGE = "sigforge.layer2_factor.expression_sets"
 CORE_RELPATH = "src/sigforge/layer2_factor/expression.py"
 _SET_VERSION = re.compile(r"^v[0-9]+$")
 _BINARY = {ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/"}
+
+
+@dataclass(frozen=True)
+class Limits:
+    """How large an expression may be. The defaults bound what a person proposes through the form."""
+
+    max_chars: int = MAX_CHARS
+    max_nodes: int = MAX_NODES
+    max_depth: int = MAX_DEPTH
+
+
+DEFAULT_LIMITS = Limits()
 
 
 class ExpressionError(ValueError):
@@ -143,14 +157,15 @@ def _whole(node: ast.expr, what: str, low: int, high: int) -> int:
 class _Converter:
     """ast -> a small tuple tree of the accepted node kinds; counts nodes and call nesting on the way."""
 
-    def __init__(self, ops: OperatorSet) -> None:
+    def __init__(self, ops: OperatorSet, limits: Limits = DEFAULT_LIMITS) -> None:
         self.ops = ops
+        self.limits = limits
         self.nodes = 0
 
     def convert(self, node: ast.AST, depth: int = 0) -> tuple:
         self.nodes += 1
-        if self.nodes > MAX_NODES:
-            raise ExpressionError("TOO_COMPLEX", f"more than {MAX_NODES} nodes")
+        if self.nodes > self.limits.max_nodes:
+            raise ExpressionError("TOO_COMPLEX", f"more than {self.limits.max_nodes} nodes")
         if isinstance(node, ast.BinOp) and type(node.op) in _BINARY:
             return ("bin", _BINARY[type(node.op)], self.convert(node.left, depth), self.convert(node.right, depth))
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
@@ -167,8 +182,8 @@ class _Converter:
         raise ExpressionError("NOT_ALLOWED", f"{type(node).__name__} is not part of the language")
 
     def _call(self, node: ast.Call, depth: int) -> tuple:
-        if depth > MAX_DEPTH:
-            raise ExpressionError("TOO_COMPLEX", f"functions nested deeper than {MAX_DEPTH}")
+        if depth > self.limits.max_depth:
+            raise ExpressionError("TOO_COMPLEX", f"functions nested deeper than {self.limits.max_depth}")
         if not isinstance(node.func, ast.Name) or node.keywords or any(isinstance(a, ast.Starred) for a in node.args):
             raise ExpressionError("NOT_ALLOWED", "a call is a function name with positional arguments")
         name = node.func.id
@@ -249,18 +264,18 @@ def _lookback(node: tuple, ops: OperatorSet) -> int:
     return inner + node[3][0] - 1 if fn.kind == KIND_WINDOW else inner
 
 
-def parse(expression: str, *, set_version: str = "v1") -> ParsedExpression:
+def parse(expression: str, *, set_version: str = "v1", limits: Limits = DEFAULT_LIMITS) -> ParsedExpression:
     """Check ``expression`` against the language and the set, and return its canonical form and static facts."""
     ops = load_operator_set(set_version)
     if not isinstance(expression, str) or not expression.strip():
         raise ExpressionError("SYNTAX", "the expression is empty")
-    if len(expression) > MAX_CHARS:
-        raise ExpressionError("TOO_LONG", f"more than {MAX_CHARS} characters")
+    if len(expression) > limits.max_chars:
+        raise ExpressionError("TOO_LONG", f"more than {limits.max_chars} characters")
     try:
         module = ast.parse(expression.strip(), mode="eval")
     except (SyntaxError, ValueError, RecursionError) as exc:
         raise ExpressionError("SYNTAX", str(exc).splitlines()[0]) from exc
-    converter = _Converter(ops)
+    converter = _Converter(ops, limits)
     tree = converter.convert(module.body)
     names = tuple(_fields(tree, []))
     if not names:

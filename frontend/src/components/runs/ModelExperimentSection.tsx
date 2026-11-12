@@ -11,7 +11,7 @@ import {
   canProposeModel,
   checkedFeatures,
   coverageText,
-  DESCRIBED_FEATURE_SETS,
+  isDescribedFeatureSet,
   emptyModelDraft,
   featureCount,
   modelFacts,
@@ -156,7 +156,7 @@ const ModelForm: React.FC<{ view: ModelExperimentView | null; onProposed: () => 
                   <input type="checkbox" className="mt-1" checked={draft.featureSets.includes(fs.name)} onChange={() => set('featureSets', toggle(draft.featureSets, fs.name))} />
                   <span className="min-w-0">
                     <code className="font-code text-[13px]">{fs.name}</code> {t('mxruns.form.featureSetCount', { n: fs.features, set: fs.expression_set })}
-                    <span className="block text-[12px] text-ink-4">{DESCRIBED_FEATURE_SETS.includes(fs.name) ? t('mxruns.form.featureSetNote') : fs.description}</span>
+                    <span className="block text-[12px] text-ink-4">{isDescribedFeatureSet(fs.name) ? t(`mxruns.form.featureSetNotes.${fs.name}`) : fs.description}</span>
                   </span>
                 </label>
               ))}

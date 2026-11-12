@@ -24,7 +24,7 @@ const form = {
     from_closes: ['ret_84d', 'max_ret_28d'],
     min: 2,
     max: 20,
-    feature_sets: [{ name: 'kbar_rolling_v1', features: 133 }],
+    feature_sets: [{ name: 'alpha158_v1', features: 158 }, { name: 'alpha101_v1', features: 82 }],
   },
   models: { families: ['ridge', 'gbm'], ridge_alphas: [0.1, 1, 10], gbm: { n_estimators: [100, 300], learning_rate: [0.03, 0.1], max_depth: [2, 3], min_child_samples: [100, 200, 400] }, gbm_fixed: {}, max_seed: 999 },
 } as unknown as ModelExperimentForm;
@@ -51,14 +51,15 @@ describe('the model experiment form', () => {
   });
 
   it('counts a feature set with all its features, apart from the ones picked one by one', () => {
-    const withSet = draft({ panel: [], featureSets: ['kbar_rolling_v1'] });
+    const withSet = draft({ panel: [], featureSets: ['alpha158_v1'] });
     expect(featureCount(withSet)).toBe(0);
-    expect(totalFeatures(withSet, form)).toBe(133);
+    expect(totalFeatures(withSet, form)).toBe(158);
+    expect(totalFeatures(draft({ featureSets: ['alpha158_v1', 'alpha101_v1'] }), form)).toBe(242);
     expect(canCheckModel(withSet, form)).toBe(true);
     expect(totalFeatures(draft({ featureSets: ['unknown_set'] }), form)).toBe(2);
-    expect(buildModelBody(withSet, form, true).features).toEqual({ panel: [], funding: [], from_closes: [], feature_sets: ['kbar_rolling_v1'] });
-    const stored = { features: { panel: ['ret_7d'], funding: [], from_closes: [], feature_sets: [{ name: 'kbar_rolling_v1', sha256: 'x', features: 133 }] } };
-    expect(specFeatures(stored as unknown as ModelExperimentSpec)).toEqual(['ret_7d', 'kbar_rolling_v1 (133)']);
+    expect(buildModelBody(withSet, form, true).features).toEqual({ panel: [], funding: [], from_closes: [], feature_sets: ['alpha158_v1'] });
+    const stored = { features: { panel: ['ret_7d'], funding: [], from_closes: [], feature_sets: [{ name: 'alpha158_v1', sha256: 'x', features: 158 }] } };
+    expect(specFeatures(stored as unknown as ModelExperimentSpec)).toEqual(['ret_7d', 'alpha158_v1 (158)']);
   });
 
   it('reads the listed feature names and the count of all of them from a check', () => {

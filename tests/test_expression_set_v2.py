@@ -35,7 +35,7 @@ def test_v2_holds_all_of_v1_unchanged_and_v1_does_not_know_v2():
     assert set(v2.FIELDS) - set(v1.FIELDS) == {"open", "high", "low", "volume", "vwap"}
     assert all(v2.FIELDS[name].family == "price" for name in ("open", "high", "low", "volume", "vwap"))
     assert not {n for n in v2.FIELDS if "taker" in n and n != "taker_ratio"}  # the bar files' taker columns are not fields
-    assert len(v1.FUNCTIONS) == 14 and len(v2.FUNCTIONS) == 14 + 22
+    assert len(v1.FUNCTIONS) == 14 and len(v2.FUNCTIONS) == 14 + 26
     for text in ("ts_corr(close, quote_volume, 5)", "where(close, 1, 2)", "high - low"):
         with pytest.raises(ex.ExpressionError) as refused:
             ex.parse(text, set_version="v1")
@@ -251,3 +251,70 @@ def test_a_unit_of_a_v2_expression_locks_both_sets():
     v1_files = du.locked_files({"expression": "close", "expression_set": "v1"})
     assert "src/sigforge/layer2_factor/expression_sets/v2.py" not in v1_files
     assert len(v1_files) == len(du.LOCKED_FILES) + 3  # as before: the core, the panel code, the set
+
+
+# --- a window against its day positions, quantiles (CHG-2026-11-073) --------------------------------------------------
+
+def test_the_regression_on_time_matches_numpy():
+    n = 10
+    slope, rsquare, resid = run(f"ts_slope(close, {n})"), run(f"ts_rsquare(close, {n})"), run(f"ts_resid(close, {n})")
+    assert np.isnan(slope[:n - 1]).all() and np.isfinite(slope[n - 1:]).all()
+    t = np.arange(n)
+    for day, col in ((n - 1, 0), (30, 2), (DAYS - 1, 4)):
+        window = X[day - n + 1:day + 1, col]
+        b, a = np.polyfit(t, window, 1)
+        fitted = a + b * t
+        assert slope[day, col] == pytest.approx(b)
+        assert rsquare[day, col] == pytest.approx(1 - ((window - fitted) ** 2).sum() / ((window - window.mean()) ** 2).sum())
+        assert resid[day, col] == pytest.approx(window[-1] - fitted[-1])
+    line = {"close": np.outer(np.arange(DAYS, dtype=float), np.ones(SYMBOLS)) * 0.5 + 3}
+    assert run("ts_slope(close, 7)", line)[10, 0] == pytest.approx(0.5)
+    assert run("ts_rsquare(close, 7)", line)[10, 0] == pytest.approx(1.0)
+    assert run("ts_resid(close, 7)", line)[10, 0] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_a_quantile_interpolates_between_the_windows_values():
+    n = 10
+    for q in (0.2, 0.5, 0.8, 0, 1):
+        got = run(f"ts_quantile(close, {q}, {n})")
+        for day, col in ((n - 1, 1), (33, 3)):
+            assert got[day, col] == pytest.approx(np.quantile(X[day - n + 1:day + 1, col], q))
+    assert np.array_equal(run("ts_quantile(close, 0.5, 9)"), run("ts_median(close, 9)"), equal_nan=True)
+    assert np.isnan(run("ts_quantile(close, 1.5, 5)")).all() and np.isnan(run("ts_quantile(close, -0.1, 5)")).all()
+    holes = {"close": X.copy()}
+    holes["close"][20, 0] = np.nan
+    assert np.isnan(run("ts_quantile(close, 0.8, 5)", holes)[20:25, 0]).all()
+    assert run("ts_quantile(close, 0.8, 5, 4)", holes)[22, 0] == pytest.approx(np.quantile(np.delete(X[18:23, 0], 2), 0.8))
+
+
+def test_a_series_that_stays_put_in_a_window_is_seen_exactly():
+    # equal values whose sum of squared deviations is not exactly zero in floating point (0.1 * 3 / 3 != 0.1)
+    flat = np.full((DAYS, SYMBOLS), 1 / 13)
+    flat[30:] = RNG.normal(size=(DAYS - 30, SYMBOLS))
+    data = {"close": flat, "open": X}
+    assert np.isnan(run("ts_corr(close, open, 10)", data)[9:30]).all()  # no correlation with a constant
+    assert np.isnan(run("ts_corr(open, close, 10)", data)[9:30]).all()
+    assert (run("ts_cov(close, open, 10)", data)[9:30] == 0).all()  # and exactly no covariance
+    assert np.isnan(run("ts_beta(open, close, 10)", data)[9:30]).all()  # nothing to regress on
+    assert (run("ts_beta(close, open, 10)", data)[9:30] == 0).all()  # a constant does not move with anything
+    assert np.isnan(run("ts_skew(close, 10)", data)[9:30]).all()
+    assert (run("ts_slope(close, 10)", data)[9:30] == 0).all() and np.isnan(run("ts_rsquare(close, 10)", data)[9:30]).all()
+    assert np.isfinite(run("ts_corr(close, open, 10)", data)[45:]).all()
+
+
+# --- how long an expression may be ---------------------------------------------------------------------------------
+
+def test_a_feature_set_may_hold_a_longer_expression_than_the_form_accepts():
+    long = " + ".join(["low"] * 31)
+    with pytest.raises(ex.ExpressionError) as refused:
+        ex.parse(long, set_version="v2")
+    assert refused.value.code == "TOO_COMPLEX"
+    wide = ex.Limits(max_chars=2000, max_nodes=100, max_depth=20)
+    assert ex.parse(long, set_version="v2", limits=wide).nodes == 61
+    deep = "abs(" * 7 + "close" + ")" * 7
+    with pytest.raises(ex.ExpressionError):
+        ex.parse(deep, set_version="v2")
+    assert ex.parse(deep, set_version="v2", limits=wide).canonical == deep
+    short = "close / delay(close, 28) - 1"  # the limits are not part of an expression's identity
+    assert ex.parse(short, limits=wide).sha256 == ex.parse(short).sha256
+    assert ex.DEFAULT_LIMITS == ex.Limits(ex.MAX_CHARS, ex.MAX_NODES, ex.MAX_DEPTH) == ex.Limits(200, 30, 6)

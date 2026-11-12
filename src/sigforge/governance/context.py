@@ -20,9 +20,12 @@ class RepoMutation:
 
 
 def _run_git(root: Path, *args: str) -> str:
+    # git writes paths as bytes (UTF-8 for anything it created); the system code page (GBK on a Chinese Windows)
+    # cannot decode a non-ASCII path and used to end the whole check. Bytes that are not UTF-8 survive as
+    # surrogates instead of raising.
     try:
         proc = subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, text=True, timeout=30
+            ["git", *args], cwd=root, capture_output=True, encoding="utf-8", errors="surrogateescape", timeout=30
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise RepoContextError(f"git invocation failed: {exc}") from exc

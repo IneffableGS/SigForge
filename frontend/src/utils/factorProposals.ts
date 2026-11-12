@@ -179,6 +179,7 @@ export const FUNCTION_NAMES = [
   'log', 'abs', 'sign', 'delay', 'delta', 'ts_sum', 'ts_mean', 'ts_std', 'ts_median', 'ts_min', 'ts_max', 'ts_rank', 'cs_rank', 'cs_zscore',
   'lt', 'le', 'gt', 'ge', 'eq', 'where', 'emin', 'emax', 'power', 'signed_power',
   'ts_skew', 'ts_argmax', 'ts_argmin', 'ts_product', 'ts_decay_linear', 'ts_cov', 'ts_corr', 'ts_beta', 'ts_resid_std',
+  'ts_slope', 'ts_rsquare', 'ts_resid', 'ts_quantile',
   'cs_mean', 'cs_demean', 'cs_scale',
 ] as const;
 export const FIELD_FAMILIES = ['price', 'funding', 'derivative_metrics'] as const;

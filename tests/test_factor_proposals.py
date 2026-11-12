@@ -423,7 +423,7 @@ def test_the_view_lists_proposals_newest_first_with_the_cost_of_one_more_entry(e
     view = fp.proposal_view(data, root=root, now=NOW)
     assert [p["entry"]["id"] for p in view["proposals"]] == ["OICHG-14D-1W", "OICHG-28D-1W"] and view["pending"] == 1
     assert view["cost"]["trials_now"] == 69 and view["cost"]["trials_after"] == 70
-    assert view["cost"]["library_entries"] == 10 and view["cost"]["library_retired"] == 0
+    assert view["cost"]["library_entries"] == 14 and view["cost"]["library_retired"] == 0
     assert view["thresholds"]["reject_above"] == 0.98 and view["thresholds"]["warn_above"] == 0.7
     assert {"paper_id", "title"} == set(view["literature"][0]) and len(view["literature"]) > 10
     assert view["detail"] is None and view["language"]["expression_set"] == "v1"
@@ -464,7 +464,7 @@ def test_the_view_lists_the_language_of_every_operator_set_a_proposal_may_use(tm
     v2 = view["languages"]["v2"]
     assert v2["expression_set"] == "v2" and {"open", "high", "low", "volume", "vwap"} <= {f["name"] for f in v2["fields"]}
     assert {"ts_corr", "where", "ts_skew", "cs_mean"} <= {f["name"] for f in v2["functions"]}
-    assert len(v2["functions"]) == len(view["language"]["functions"]) + 22
+    assert len(v2["functions"]) == len(view["language"]["functions"]) + 26
 
 
 def test_a_proposal_on_operator_set_v2_is_checked_with_that_set(tmp_path, monkeypatch):

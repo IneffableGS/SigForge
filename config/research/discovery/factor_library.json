@@ -23,6 +23,22 @@
     {"id": "ACCOUNT-LS-7D-1W", "factor": "long_short_7d", "family": "derivative_metrics", "panel": "1w", "direction": "short",
      "rationale": "fade crowded retail accounts (contrarian retail positioning)", "reference": {"record": "config/research/discovery/2026-11-04-batch-b5.json"}},
     {"id": "TOPTRADER-7D-1W", "factor": "toptrader_ls_7d", "family": "derivative_metrics", "panel": "1w", "direction": "long",
-     "rationale": "follow top-trader positioning", "reference": {"record": "config/research/discovery/2026-11-03-batch-b2.json"}}
+     "rationale": "follow top-trader positioning", "reference": {"record": "config/research/discovery/2026-11-03-batch-b2.json"}},
+    {"id": "MOM-14D-1W", "factor": "x_mom_14d", "family": "price", "panel": "1w", "direction": "long",
+     "expression": "(close / delay(close, 14)) - 1", "expression_set": "v1", "expression_sha256": "2924337d5a4e58b8ead8d214f6170ea64c052ae9b44d748cb97bc0d57a94265c", "families": ["price"], "lookback_days": 15,
+     "rationale": "Two-week cross-sectional momentum. Borri, Liu, Tsyvinski and Wu (2026, Table 2 Panel B) report a weekly long-short return of +2.1% (t = 3.70) after 2020 for two-week momentum, value-weighted quintiles, before costs; Liu, Tsyvinski and Wu (2022) find 1 to 4 week momentum significant. Related to MOM-28D-1W: the same family at half the window.", "reference": {"literature": "borri-liu-tsyvinski-wu-2026"},
+     "proposal": {"id": "FP-20261111-01", "approved_by": "IneffableGS", "approved_at": "2026-11-12T05:52:31.513509+00:00"}},
+    {"id": "HIGH-365D-1W", "factor": "x_high_365d", "family": "price", "panel": "1w", "direction": "long",
+     "expression": "close / ts_max(close, 365)", "expression_set": "v1", "expression_sha256": "a73dbcbbf87c9af6b726ba592387cf1f6d786eff54c2589786bb38a3b56122a9", "families": ["price"], "lookback_days": 365,
+     "rationale": "Nearness to the 52-week high: price over the highest price of the past 12 months (George and Hwang 2004, US equities 1963-2001, 6-month holding). 365 daily bars are 12 months of a market that trades every day. No test on crypto is known; the weekly holding period is an adaptation.", "reference": {"literature": "george-hwang-2004"},
+     "proposal": {"id": "FP-20261111-02", "approved_by": "IneffableGS", "approved_at": "2026-11-12T05:52:31.522114+00:00"}},
+    {"id": "MAX-28D-1W", "factor": "x_max_ret_28d", "family": "price", "panel": "1w", "direction": "short",
+     "expression": "ts_max((close / delay(close, 1)) - 1, 28)", "expression_set": "v1", "expression_sha256": "f8f69ddf1d2bb3d6efde252d35f457468b233cfff67fb4323c1707b9747e1668", "families": ["price"], "lookback_days": 29,
+     "rationale": "Lottery demand: the maximum daily return of the past 28 days (original: the previous calendar month). Bali, Cakici and Whitelaw (2011) report a negative premium concentrated in the top decile of US equities. The sign on crypto is disputed in the literature; this entry declares the original direction (short high values) and tests only that. Its values correlate 0.82 with LOWVOL-28D-1W (28-day volatility): the two effects are known to overlap.", "reference": {"literature": "bali-cakici-whitelaw-2011"},
+     "proposal": {"id": "FP-20261111-03", "approved_by": "IneffableGS", "approved_at": "2026-11-12T05:52:31.529628+00:00"}},
+    {"id": "ABNVOL-70D-1W", "factor": "x_abn_volume_70d", "family": "price", "panel": "1w", "direction": "long",
+     "expression": "ts_rank(ts_mean(quote_volume, 7), 70)", "expression_set": "v1", "expression_sha256": "59e4221ff3e360865729c2c533364deb129d691d9d5eb2721ac822fac44a034d", "families": ["price"], "lookback_days": 76,
+     "rationale": "High-volume return premium: the latest week's dollar volume ranked within the last ten weeks. Gervais, Kaniel and Mingelgrin (2001) rank a week's volume against the nine before it and find that unusually high volume is followed by higher returns (US equities). Here the rank is taken over rolling 7-day means of the last 70 days, an adaptation to daily bars.", "reference": {"literature": "gervais-kaniel-mingelgrin-2001"},
+     "proposal": {"id": "FP-20261111-04", "approved_by": "IneffableGS", "approved_at": "2026-11-12T05:52:31.537689+00:00"}}
   ]
 }

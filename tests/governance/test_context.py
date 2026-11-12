@@ -53,3 +53,16 @@ def test_tracked_set(git_repo: Path) -> None:
 def test_not_a_repo_fails_closed(tmp_path: Path) -> None:
     with pytest.raises(RepoContextError):
         RepoContext.create(tmp_path)
+
+
+def test_a_path_that_is_not_ascii_is_read_whatever_the_system_code_page(git_repo: Path) -> None:
+    # git prints paths as UTF-8 bytes; decoding them with the system code page (GBK) used to end the check
+    tracked, new = "reports/共识因子.md", "reports/自动挖掘.md"
+    write_file(git_repo, tracked, "report\n")
+    _git(git_repo, "add", ".")
+    _git(git_repo, "commit", "-q", "-m", "a report with a Chinese name")
+    write_file(git_repo, new, "note\n")
+
+    ctx = RepoContext.create(git_repo)
+    assert tracked in ctx.tracked
+    assert [m.path for m in ctx.mutations if m.kind == "untracked"] == [new]

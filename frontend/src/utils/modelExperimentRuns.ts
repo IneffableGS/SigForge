@@ -115,7 +115,9 @@ export function totalFeatures(d: ModelDraft, form: ModelExperimentForm | null): 
 }
 
 /** The feature sets whose description the interface has in both languages; any other shows the backend's text. */
-export const DESCRIBED_FEATURE_SETS: readonly string[] = ['kbar_rolling_v1'];
+export const DESCRIBED_FEATURE_SETS = ['alpha158_v1', 'alpha101_v1'] as const;
+export const isDescribedFeatureSet = (name: string): name is (typeof DESCRIBED_FEATURE_SETS)[number] =>
+  (DESCRIBED_FEATURE_SETS as readonly string[]).includes(name);
 
 /** The share of the close store's bars the bar store holds, never rounded up: 0.99999 reads 99.999%, not 100%. */
 export function coverageText(coverage: number | null | undefined): string | null {

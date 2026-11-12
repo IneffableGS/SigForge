@@ -17,7 +17,10 @@ export default defineMessages(
       features: '特征（逐个选的不超过 {max} 个，合计至少 {min} 个；已逐个选 {n} 个，合计 {total} 个）',
       featureSets: '公式特征集（整套作为这一个模型的输入，只计一次试验）',
       featureSetCount: '{n} 个表达式，算子集 {set}',
-      featureSetNote: 'K 线形态 9 个、价格比 4 个、滚动统计 24 族 × 5 个窗口。参照 Qlib Alpha158 的特征族写成，没有逐条对照它的源码；不含斜率、R²、残差和两个分位数这五族，也不含 101 个公式。',
+      featureSetNotes: {
+        alpha158_v1: 'Qlib Alpha158 默认配置的 158 个特征：K 线形态 9 个、价格比 4 个、滚动统计 29 族 × 5 个窗口，已逐条对照 Qlib 源码。差别只在取值规则：窗口里每天都要有值；分母为零时记为缺失（Qlib 加 1e-12）。',
+        alpha101_v1: 'Kakushadze（2016）的 101 个公式里，82 个能用日线计算，由论文记法机械转换而来；其中 1 个在研究数据上从来没有值，所以这一套是 81 个。另外 19 个需要行业分类或市值，没有移植。窗口里每天都要有值，所以对排名再求短窗口相关的公式缺失较多：2023 年以来 81 个特征的覆盖中位是 99%，最低的约两成。',
+      },
       barStore: '日线开高低价库已就绪，覆盖 {coverage} 的日线。',
       barStoreReady: '日线开高低价库已就绪；覆盖比例读不到。',
       barStoreMissing: '日线开高低价库还没有下载完成，暂时不能使用特征集。',
@@ -81,7 +84,10 @@ export default defineMessages(
       features: 'Features (at most {max} picked one by one, at least {min} in all; {n} picked one by one, {total} in all)',
       featureSets: 'Formula feature sets (a whole set is the input of this one model and counts as one trial)',
       featureSetCount: '{n} expressions, operator set {set}',
-      featureSetNote: "9 bar shapes, 4 price ratios and 24 rolling families at 5 windows. Written after the families of Qlib's Alpha158 and not checked line by line against its source; the slope, R-squared, residual and two quantile families and the 101 formulaic alphas are not included.",
+      featureSetNotes: {
+        alpha158_v1: "The 158 features of Qlib's Alpha158 in its default configuration: 9 bar shapes, 4 price ratios and 29 rolling families at 5 windows, checked line by line against Qlib's source. Only the value rules differ: a window needs every day, and a zero denominator is missing where Qlib adds 1e-12.",
+        alpha101_v1: 'Of the 101 formulaic alphas of Kakushadze (2016), 82 can be computed from daily bars and were transpiled mechanically from the paper notation; one of them never has a value on the research data, so the set has 81. The other 19 need an industry classification or the market capitalization. A window needs every day, so formulas that correlate ranks over a short window are often missing: since 2023 the median coverage of the 81 features is 99% and the lowest about a fifth.',
+      },
       barStore: 'The daily bar store is ready and covers {coverage} of the daily bars.',
       barStoreReady: 'The daily bar store is ready; its coverage cannot be read.',
       barStoreMissing: 'The daily bar store has not finished downloading; a feature set cannot be used yet.',
