@@ -1,14 +1,14 @@
 import { defineMessages } from '../define';
 
-// 策略构建与回测（#/models/backtests[/<策略>]）：每个策略先写规格，在保留样本或探索数据上运行一次，按事先的规则判定。
+// 策略构建与回测（#/models/backtests[/<策略>]）：新建策略规格并发起探索回测；下方是孵化规格与它们的证据（只读）。
 export default defineMessages(
   {
     title: '策略构建与回测',
-    lede: '每个策略先写规格：信号怎样变成持仓、成本怎样算、达到什么条件才算数。然后在保留样本或探索数据上运行一次，按事先的规则判定。本页只读。',
+    lede: '每个策略先写规格：信号怎样变成持仓、成本怎样算。在这里可以新建规格，经所有者批准后在周度回测引擎上运行一次；这样的回测是探索，计入试验数。下方的孵化规格与证据由研究脚本产生，只读。',
     stage: {
-      name: '阶段 ⑤⑥',
-      input: '信号来源（因子、模型打分或事件）、组合规则、成本假设、判定规则',
-      output: '回测证据与判定；进入第 0 级的进入孵化',
+      name: '阶段 ⑤',
+      input: '信号来源（因子、模型打分或事件）、组合规则、成本假设',
+      output: '策略规格与回测证据；判定为进入第 0 级的进入孵化',
     },
     errorLine: '读取失败：{error}',
     rail: {
@@ -139,23 +139,23 @@ export default defineMessages(
     },
     missing: {
       title: '没有的能力',
-      spec: {
-        what: '在界面上新建策略规格或发起回测。',
-        practice: '现在的做法：在 config/research/incubation/ 下写规格文件，运行它的一次性脚本；保留样本只运行一次，规格与证据由研究脚本产生，页面只读。',
+      holdout: {
+        what: '在界面上发起保留样本检验。',
+        practice: '界面上发起的回测都是探索。保留样本的一次性检验要写确认性检验登记和数据使用登记，仍然在 config/research/incubation/ 下写规格、运行它的一次性脚本并人工登记。',
       },
-      engine: {
-        what: '统一的策略回测引擎。',
-        practice: '现在每类策略有自己的周度记账函数（趋势、资金费套息、事件、机器学习因子各一个），成本口径一致。',
+      events: {
+        what: '事件策略与退出规则的回测。',
+        practice: '周度回测引擎只做周度截面组合和趋势组合。新上市事件策略和持仓退出规则仍用各自的专用脚本。',
       },
     },
   },
   {
     title: 'Strategy Construction & Backtests',
-    lede: 'Each strategy starts as a spec: how the signal becomes positions, how cost is counted, what counts as a result. It is then run once on a holdout or on exploratory data and decided by the preset rule. Read-only.',
+    lede: 'Each strategy starts as a spec: how the signal becomes positions and how cost is counted. A new spec can be written here and, once the owner approves it, runs once on the weekly backtest engine; such a backtest is exploration and counts as a trial. The incubation specs and evidence below come from the research scripts and are read-only.',
     stage: {
-      name: 'Stage 5-6',
-      input: 'signal source (factors, a model score or events), portfolio rules, cost assumptions, decision rule',
-      output: 'backtest evidence and a decision; those that enter tier 0 go to incubation',
+      name: 'Stage 5',
+      input: 'signal source (factors, a model score or events), portfolio rules, cost assumptions',
+      output: 'strategy specs and backtest evidence; those decided to enter tier 0 go to incubation',
     },
     errorLine: 'Read failed: {error}',
     rail: {
@@ -286,13 +286,13 @@ export default defineMessages(
     },
     missing: {
       title: 'Not available',
-      spec: {
-        what: 'Create a spec or start a backtest from the UI.',
-        practice: 'Today: write a spec file under config/research/incubation/ and run its one-shot script. A holdout runs once; specs and evidence come from the research scripts and this page only reads them.',
+      holdout: {
+        what: 'Start a holdout test from the UI.',
+        practice: 'Every backtest started in the interface is exploration. A one-time holdout test writes the confirmatory test register and the data usage register: write a spec under config/research/incubation/, run its one-shot script and register it by hand.',
       },
-      engine: {
-        what: 'One unified backtest engine.',
-        practice: 'Today each kind of strategy has its own weekly bookkeeping function (trend, funding carry, events and the machine-learning factor, one each), with the same cost convention.',
+      events: {
+        what: 'Backtests of event strategies and exit rules.',
+        practice: 'The weekly backtest engine covers weekly cross-sectional and trend books. The listing-event strategy and the position exit rules keep their own scripts.',
       },
     },
   },

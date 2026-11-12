@@ -48,6 +48,7 @@ class ProposalBody(BaseModel):
     rationale: str
     reference: ProposalReference
     submitted_by: str = ""
+    hypothesis_id: str | None = Field(default=None, description="the hypothesis record this entry quantifies")
     dry_run: bool = Field(default=False, description="check only: nothing is saved")
 
 

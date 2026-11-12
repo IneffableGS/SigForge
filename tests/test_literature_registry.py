@@ -24,8 +24,10 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_repo_registry_is_valid_and_holds_the_seed_list():
     entries = load_literature()
-    assert len(entries) == 32
-    assert len({e["paper_id"] for e in entries}) == 32
+    # 32 seed papers (CHG-2026-11-014) and 8 factor sources appended for HG-RESEARCH-AUTHORING-1111 (CHG-2026-11-071)
+    assert len(entries) == 40
+    assert len({e["paper_id"] for e in entries}) == 40
+    assert [e["paper_id"] for e in entries][:1] == ["harvey-liu-zhu-2016"]  # appended to, never reordered
     assert all(e["metadata_verified"] and e["metadata_source"].startswith("crossref:") for e in entries)
     assert not any(e["claims_verified"] for e in entries)  # nobody has checked the claims against the papers yet
     assert all(set(e["topics"]) <= set(TOPICS) for e in entries)
@@ -34,9 +36,9 @@ def test_repo_registry_is_valid_and_holds_the_seed_list():
 
 def test_summary_counts():
     summary = literature_summary(load_literature())
-    assert summary["papers"] == 32
+    assert summary["papers"] == 40
     assert summary["claims_verified"] == 0
-    assert sum(summary["by_topic"].values()) >= 32
+    assert sum(summary["by_topic"].values()) >= 40
     assert summary["linked_to_sigforge"] >= 10
 
 

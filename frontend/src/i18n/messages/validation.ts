@@ -1,13 +1,13 @@
 import { defineMessages } from '../define';
 
-// 假设与验证（#/research/validation）：在检验哪些想法、各自走到哪一步、历史上检验过什么。
+// 假设与验证（#/research/validation）：在检验哪些想法、各自走到哪一步、本轮方案做过哪些确认性检验。
 export default defineMessages(
   {
     title: '假设与验证',
-    lede: '我们在检验哪些想法，各自走到了哪一步，历史上检验过什么。验证单元一经预注册就上锁，只评估一次。',
+    lede: '在这里写下想法和验证计划，再看每个想法走到了哪一步。验证单元一经预注册就上锁，只评估一次。',
     stage: {
       name: '阶段 ① ⑥',
-      input: '因子假设与策略假设、预注册的规格与锁、保留样本或前瞻数据',
+      input: '假设记录、因子假设与策略假设、预注册的规格与锁、前瞻数据',
       output: '分阶段的结论与确认性检验登记',
     },
     rail: {
@@ -16,7 +16,7 @@ export default defineMessages(
       withdrawn: '已撤回',
       withdrawnNote: '评估前或前瞻中撤回',
       tests: '确认性检验登记',
-      testsNote: '历史上每次确认性检验各一条',
+      testsNote: '全部计入试验数，是多重检验的分母',
       hypotheses: '在研假设',
       hypothesesNote: '因子 {factor} · 策略 {strategy} · 单元 {unit}',
     },
@@ -24,11 +24,10 @@ export default defineMessages(
     what: { workflow: '假设总表', screening: '验证单元' },
     hypotheses: {
       title: '假设总表',
-      meta: '一行一个想法。“量化为”一列链接到把它落成数字的因子条目或策略；连不上的显示 --。',
+      meta: '一行一个在研的想法：录入的假设，以及从因子库条目、策略规格和验证单元推出的假设。“量化为”一列链接到把它落成数字的对象；还没有的显示 --。已撤回的验证单元和已放弃的假设不列入。',
       col: { statement: '假设', kind: '类型', prior: '先验出处', quantified: '量化为', stage: '走到', verdict: '最近的结论' },
       kind: { factor: '因子', strategy: '策略', unit: '验证单元' },
       empty: '后端没有返回假设。',
-      legacy: '旧账本里的假设见本页末的“旧账本”。',
       stage: {
         IN_LIBRARY: '已入库',
         SCREENED: '已初筛',
@@ -43,6 +42,8 @@ export default defineMessages(
         FINAL: '已出结论',
         WITHDRAWN: '已撤回',
         EVIDENCE_MISSING: '证据不足',
+        OPEN: '在研',
+        QUANTIFIED: '已量化',
       },
       verdict: {
         PASSED: '通过固定规则',
@@ -62,9 +63,9 @@ export default defineMessages(
       empty: '没有验证单元。',
     },
     programme: {
-      testsTitle: '确认性检验登记（{n} 项）',
+      testsTitle: '本轮研究方案的确认性检验（{n} 项）',
       testsNote: '每项计入一次 DSR 试验',
-      notCounted: '另有 {n} 个单元未计入（评估前撤回、从未评估或仅做测量）。',
+      earlier: '另有 {n} 次是 {since} 之前的早期检验，不再逐条列出。它们仍然计入试验数（合计 {total} 次），登记表原样保留：删掉它们会降低多重检验的门槛。',
       oosWindow: '样本外区间（两阶段 holdout）',
       periods: '期数',
       periodsValue: '{n} × {h} 小时',
@@ -80,26 +81,19 @@ export default defineMessages(
     },
     tests: {
       title: '确认性检验登记',
-      meta: '历史上每一次确认性检验及其结论。DSR 的试验数与研究门槛的多重检验校正都以这张表为准。',
+      meta: '本轮研究方案的每一次确认性检验及其结论。DSR 的试验数与多重检验校正以登记表的全部条目为准。',
     },
     usage: {
       title: '数据使用登记',
       meta: '哪些数据族、哪些区间已被使用；默认折叠。',
     },
-    legacy: {
-      title: '旧账本',
-      meta: 'Alpha 生命周期账本（旧验证流程）；默认折叠。',
-      body: '这是更早的验证流程：假设草稿、预注册、证伪记忆。现行主线的新想法通过因子库条目或孵化规格进入，不经过这个账本。',
-      copilot: '研究 Copilot 是 LLM 组件，处在证据冻结期内，只作参考。',
-      toggle: '展开旧账本',
-    },
   },
   {
     title: 'Hypotheses & Validation',
-    lede: 'Which ideas we are testing, how far each has come, and what has been tested in the past. A validation unit is locked once preregistered and evaluated only once.',
+    lede: 'Write an idea and its validation plan down here, then see how far each idea has come. A validation unit is locked once preregistered and evaluated only once.',
     stage: {
       name: 'Stage 1, 6',
-      input: 'factor and strategy hypotheses, preregistered specs and locks, holdout or forward data',
+      input: 'hypothesis records, factor and strategy hypotheses, preregistered specs and locks, forward data',
       output: 'staged conclusions and the confirmatory test register',
     },
     rail: {
@@ -108,7 +102,7 @@ export default defineMessages(
       withdrawn: 'Withdrawn',
       withdrawnNote: 'withdrawn before evaluation or during the forward run',
       tests: 'Confirmatory test register',
-      testsNote: 'one entry per confirmatory test in the past',
+      testsNote: 'all count as trials: the multiple-testing denominator',
       hypotheses: 'Hypotheses under study',
       hypothesesNote: 'factor {factor} · strategy {strategy} · unit {unit}',
     },
@@ -116,11 +110,10 @@ export default defineMessages(
     what: { workflow: 'The hypothesis table', screening: 'The validation units' },
     hypotheses: {
       title: 'Hypothesis table',
-      meta: 'One idea per row. "Quantified as" links to the factor entry or strategy that turned it into numbers; a missing link reads --.',
+      meta: 'One idea under study per row: the recorded hypotheses and those derived from factor entries, strategy specs and validation units. "Quantified as" links to what turned it into numbers; nothing yet reads --. Withdrawn validation units and dropped hypotheses are not listed.',
       col: { statement: 'Hypothesis', kind: 'Kind', prior: 'Prior source', quantified: 'Quantified as', stage: 'Stage', verdict: 'Latest verdict' },
       kind: { factor: 'Factor', strategy: 'Strategy', unit: 'Validation unit' },
       empty: 'The backend returned no hypotheses.',
-      legacy: 'The hypotheses of the old ledger are under "Old ledger" at the end of this page.',
       stage: {
         IN_LIBRARY: 'In the library',
         SCREENED: 'Screened',
@@ -135,6 +128,8 @@ export default defineMessages(
         FINAL: 'Concluded',
         WITHDRAWN: 'Withdrawn',
         EVIDENCE_MISSING: 'Evidence missing',
+        OPEN: 'Open',
+        QUANTIFIED: 'Quantified',
       },
       verdict: {
         PASSED: 'Passed the fixed rule',
@@ -154,9 +149,9 @@ export default defineMessages(
       empty: 'There are no validation units.',
     },
     programme: {
-      testsTitle: 'Confirmatory test register ({n})',
+      testsTitle: 'Confirmatory tests of the current programme ({n})',
       testsNote: 'each counts as one DSR trial',
-      notCounted: '{n} more units are not counted (withdrawn before evaluation, never evaluated, or measurement only).',
+      earlier: '{n} more are earlier tests from before {since} and are no longer listed. They still count as trials ({total} in all) and the register keeps them: removing them would lower the multiple-testing bar.',
       oosWindow: 'Out-of-sample window (two-stage holdout)',
       periods: 'Periods',
       periodsValue: '{n} × {h} h',
@@ -172,18 +167,11 @@ export default defineMessages(
     },
     tests: {
       title: 'Confirmatory test register',
-      meta: 'Every confirmatory test in the past and its verdict. The DSR trial count and the multiple-testing correction of the research bar both rest on this table.',
+      meta: 'Every confirmatory test of the current programme and its verdict. The DSR trial count and the multiple-testing correction rest on every entry of the register.',
     },
     usage: {
       title: 'Data usage register',
       meta: 'Which data families and which windows have been used; collapsed by default.',
-    },
-    legacy: {
-      title: 'Old ledger',
-      meta: 'The Alpha Lifecycle Ledger (the earlier validation flow); collapsed by default.',
-      body: 'This is the earlier validation flow: hypothesis drafts, preregistration, falsification memory. New ideas of the current main line enter through a factor library entry or an incubation spec, not through this ledger.',
-      copilot: 'The research Copilot is an LLM component under the evidence freeze and is for reference only.',
-      toggle: 'Open the old ledger',
     },
   },
 );

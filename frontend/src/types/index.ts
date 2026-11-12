@@ -282,6 +282,5 @@ export * from '../server/contracts/governance.js';
 export * from '../server/contracts/modelRegistry.js';
 export * from '../server/contracts/baseline.js';
 export * from '../server/contracts/researchCredibility.js';
-export * from '../server/contracts/strategyLifecycle.js';
 export * from '../server/contracts/computeInfra.js';
 

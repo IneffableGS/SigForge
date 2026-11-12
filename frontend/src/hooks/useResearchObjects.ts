@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { apiFetch } from '../utils/api';
 import type { FactorProposals } from '../utils/factorProposals';
+import type { HypothesisView } from '../utils/hypothesisRecords';
+import type { MiningRunView } from '../utils/miningRuns';
+import type { ModelExperimentView } from '../utils/modelExperimentRuns';
+import type { StrategySpecView } from '../utils/strategySpecs';
 import type {
   ExplorationLedger,
   FactorCatalog,
@@ -93,3 +97,12 @@ export const useModelExperiments = () => useRead<ModelExperiments>(() => apiFetc
 
 export const useFactorProposals = () =>
   useRead<FactorProposals>(() => apiFetch('/api/research/factor-proposals'), 'factor-proposals');
+
+export const useHypothesisRecords = () => useRead<HypothesisView>(() => apiFetch('/api/research/hypotheses'), 'hypotheses');
+
+export const useStrategySpecs = () => useRead<StrategySpecView>(() => apiFetch('/api/research/strategy-specs'), 'strategy-specs');
+
+export const useMiningRuns = () => useRead<MiningRunView>(() => apiFetch('/api/research/mining-runs'), 'mining-runs');
+
+export const useModelExperimentRuns = () =>
+  useRead<ModelExperimentView>(() => apiFetch('/api/research/model-experiments'), 'model-experiment-runs');

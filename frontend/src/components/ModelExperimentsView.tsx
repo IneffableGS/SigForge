@@ -32,6 +32,7 @@ import {
 } from '../utils/strategyViews';
 import { FrozenModelRegistry } from './AIModelRegistryView';
 import { Legend, LineChart } from './market/charts';
+import { ModelExperimentSection } from './runs/ModelExperimentSection';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { StageLine } from './ui/StageLine';
@@ -457,6 +458,8 @@ export const ModelExperimentsView: React.FC<{}> = () => {
           />
         </Readout>
       </ScreenHead>
+
+      <ModelExperimentSection />
 
       {data && data.experiments.length === 0 && (
         <Panel>

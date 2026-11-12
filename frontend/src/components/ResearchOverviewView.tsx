@@ -1,16 +1,16 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
 import { useResearchWorkflow } from '../hooks/useResearchObjects';
-import { apiFetch } from '../utils/api';
 import { NO_DATA, factorHref, isoMinute } from '../utils/researchObjects';
 import type { ResearchWorkflow, StageId } from '../utils/researchObjects';
 import {
   STAGE_ORDER,
+  baseParams,
+  feedbackParams,
   isGapId,
   overviewFigures,
-  pendingDrafts,
   stageNowParams,
   waitingSummary,
 } from '../utils/researchOverview';
@@ -19,9 +19,9 @@ import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
 
-// Research main line (#/research/overview): the live state of the six stages, the two exits, what waits for
-// the owner and what is not built. Read-only: GET /api/research/workflow and /api/lifecycle/recommendations
-// (only the number of pending drafts). A number that cannot be read is "--".
+// Research main line (#/research/overview): the live state of the six stages, the data they rest on, what goes
+// back to the hypothesis stage, the two exits, what waits for the owner and what is not built. Read-only:
+// GET /api/research/workflow. A number that cannot be read is "--".
 
 const KNOWN_STAGES: readonly StageId[] = STAGE_ORDER;
 const isKnownStage = (id: string): id is StageId => (KNOWN_STAGES as readonly string[]).includes(id);
@@ -34,46 +34,33 @@ const STAGE_GO: Record<StageId, { to: string; label: MessageKey }[]> = {
   model: [{ to: '#/models/experiments', label: 'flow.stages.model.go' }],
   strategy: [{ to: '#/models/backtests', label: 'flow.stages.strategy.go' }],
   validation: [
-    { to: '#/models/backtests', label: 'flow.stages.validation.go' },
-    { to: '#/research/validation', label: 'flow.stages.validation.go2' },
+    { to: '#/research/validation', label: 'flow.stages.validation.go' },
+    { to: '#/models/strategies', label: 'flow.stages.validation.go2' },
   ],
 };
 
-/** The pending hypothesis drafts of the Alpha Lifecycle Ledger; null while unread or when the read failed. */
-function useDraftCount() {
-  const [drafts, setDrafts] = useState<number | null>(null);
-  const refresh = useCallback(async () => {
-    try {
-      const res = await apiFetch('/api/lifecycle/recommendations');
-      setDrafts(res.ok ? pendingDrafts(await res.json()) : null);
-    } catch {
-      setDrafts(null);
-    }
-  }, []);
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-  return { drafts, refresh };
-}
+const nowText = (id: string, counts: ResearchWorkflow['stages'][number]['counts'] | undefined, t: ReturnType<typeof useI18n>['t']) =>
+  isKnownStage(id) ? t(`flow.stages.${id}.now` as MessageKey, stageNowParams(id, counts)) : NO_DATA;
 
-const nowText = (id: string, counts: ResearchWorkflow['stages'][number]['counts'] | undefined, drafts: number | null, t: ReturnType<typeof useI18n>['t']) =>
-  isKnownStage(id) ? t(`flow.stages.${id}.now` as MessageKey, stageNowParams(id, counts, drafts)) : NO_DATA;
+const RUN_PAGE: Record<string, string> = {
+  strategy_spec: '#/models/backtests',
+  model_experiment: '#/models/experiments',
+  mining_run: '#/research/discovery',
+};
 
 export const ResearchOverviewView: React.FC<{}> = () => {
   const { t } = useI18n();
   const wf = useResearchWorkflow();
-  const draftState = useDraftCount();
   const workflow = wf.data;
   const fig = overviewFigures(workflow);
-  const waiting = waitingSummary(workflow, draftState.drafts);
+  const waiting = waitingSummary(workflow);
 
-  const reload = () => {
-    void wf.refresh();
-    void draftState.refresh();
-  };
+  const reload = () => void wf.refresh();
 
   // One row per stage the backend sent; when the read failed, the six fixed stages with every figure "--".
-  const stageRows = workflow ? workflow.stages : STAGE_ORDER.map(id => ({ id, counts: {} as ResearchWorkflow['stages'][number]['counts'] }));
+  const stageRows: ResearchWorkflow['stages'] = workflow
+    ? workflow.stages
+    : STAGE_ORDER.map(id => ({ id, counts: {} as ResearchWorkflow['stages'][number]['counts'] }));
 
   return (
     <div className="space-y-7">
@@ -128,11 +115,12 @@ export const ResearchOverviewView: React.FC<{}> = () => {
                   <tr key={stage.id}>
                     <td className="whitespace-nowrap font-semibold text-ink">
                       {known ? t(`flow.stages.${stage.id}.name` as MessageKey) : t('flow.stages.unknown', { id: stage.id })}
+                      {stage.optional && <Tag className="ml-2">{t('flow.stages.optional')}</Tag>}
                     </td>
                     <td className="min-w-[12rem]">{known ? t(`flow.stages.${stage.id}.what` as MessageKey) : NO_DATA}</td>
                     <td className="min-w-[12rem] text-ink-3">{known ? t(`flow.stages.${stage.id}.input` as MessageKey) : NO_DATA}</td>
                     <td className="min-w-[12rem] text-ink-3">{known ? t(`flow.stages.${stage.id}.output` as MessageKey) : NO_DATA}</td>
-                    <td className="min-w-[12rem]">{nowText(stage.id, stage.counts, draftState.drafts, t)}</td>
+                    <td className="min-w-[12rem]">{nowText(stage.id, stage.counts, t)}</td>
                     <td className="whitespace-nowrap">
                       {known ? (
                         <div className="flex flex-col items-start gap-1">
@@ -153,6 +141,21 @@ export const ResearchOverviewView: React.FC<{}> = () => {
           </table>
         </div>
       </Panel>
+
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-7 items-start">
+        <Panel title={t('flow.base.title')} meta={t('flow.base.meta')} className="min-w-0">
+          <div className="space-y-2 text-[13px] text-ink-2 leading-relaxed">
+            <p>{t('flow.base.body', baseParams(workflow))}</p>
+            <Go to="#/research/validation">{t('flow.base.go')}</Go>
+          </div>
+        </Panel>
+        <Panel title={t('flow.feedback.title')} meta={t('flow.feedback.meta')} className="min-w-0">
+          <div className="space-y-2 text-[13px] text-ink-2 leading-relaxed">
+            <p>{t('flow.feedback.body', feedbackParams(workflow))}</p>
+            <Go to="#/research/validation">{t('flow.feedback.go')}</Go>
+          </div>
+        </Panel>
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-7 items-start">
         <Panel title={t('flow.exits.title')} meta={t('flow.exits.meta')} className="min-w-0">
@@ -266,10 +269,20 @@ export const ResearchOverviewView: React.FC<{}> = () => {
             </div>
             <div className="py-3 space-y-1">
               <div>
-                <span>{t('flow.waiting.drafts')}</span>
-                <b className="text-ink">{waiting.drafts ?? NO_DATA}</b>
+                <span>{t('flow.waiting.runs')}</span>
+                <b className="text-ink">{waiting.runs ? waiting.runs.length : NO_DATA}</b>
               </div>
-              {waiting.drafts !== null && waiting.drafts > 0 && <Go to="#/research/validation">{t('flow.waiting.draftsGo')}</Go>}
+              {waiting.runs && waiting.runs.length > 0 && (
+                <ul className="space-y-0.5">
+                  {waiting.runs.map(r => (
+                    <li key={r.record_id} className="break-all">
+                      <code className="font-code">{r.record_id}</code>
+                      {r.name ? ` · ${r.name}` : ''}{' '}
+                      {RUN_PAGE[r.kind] && <Go to={RUN_PAGE[r.kind]}>{t('flow.waiting.runsGo')}</Go>}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             {waiting.allClear && <p className="pt-3 text-ink-3">{t('flow.waiting.none')}</p>}
           </div>

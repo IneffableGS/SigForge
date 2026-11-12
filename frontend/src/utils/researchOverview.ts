@@ -1,6 +1,6 @@
 // Pure builders for the research main-line page: the figures of each stage's "now" sentence, the readout
-// rail and the "waiting for you" list. A missing figure stays null (the i18n layer prints null as "--");
-// nothing here invents or defaults a number.
+// rail, the data base, the feedback line and the "waiting for you" list. A missing figure stays null (the
+// i18n layer prints null as "--"); nothing here invents or defaults a number.
 import type { ResearchWorkflow, StageId } from './researchObjects';
 import { isNum, isoDay } from './researchObjects';
 
@@ -24,25 +24,26 @@ const text = (counts: Stage['counts'] | undefined, key: string): Fig => {
   const v = counts?.[key];
   return typeof v === 'string' && v ? v : null;
 };
+const day = (v: unknown): Fig => (typeof v === 'string' && v ? isoDay(v) : null);
 
-/**
- * The placeholders of a stage's "now" sentence (flow.stages.<id>.now). `drafts` is the number of pending
- * hypothesis drafts from the lifecycle read (null when that read failed).
- */
-export function stageNowParams(id: StageId | string, counts: Stage['counts'] | undefined, drafts: number | null): Record<string, Fig> {
+/** The placeholders of a stage's "now" sentence (flow.stages.<id>.now). */
+export function stageNowParams(id: StageId | string, counts: Stage['counts'] | undefined): Record<string, Fig> {
   switch (id) {
     case 'hypothesis':
-      return { factors: count(counts, 'factor_entries'), specs: count(counts, 'strategy_specs'), drafts, proposals: count(counts, 'pending_proposals') };
-    case 'factor': {
-      const built = text(counts, 'panels_built_at');
+      return {
+        recorded: count(counts, 'recorded'),
+        factors: count(counts, 'factor_entries'),
+        specs: count(counts, 'strategy_specs'),
+        proposals: count(counts, 'pending_proposals'),
+      };
+    case 'factor':
       return {
         factors: count(counts, 'panel_factors'),
         weekly: count(counts, 'weekly_timestamps'),
         daily: count(counts, 'daily_timestamps'),
         expressions: count(counts, 'expression_factors'),
-        built: built === null ? null : isoDay(String(built)),
+        built: day(counts?.panels_built_at),
       };
-    }
     case 'evaluation':
       return {
         trials: count(counts, 'trials_total'),
@@ -53,9 +54,14 @@ export function stageNowParams(id: StageId | string, counts: Stage['counts'] | u
         pending: count(counts, 'pending_candidates'),
       };
     case 'model':
-      return { experiments: count(counts, 'experiments'), trials: count(counts, 'trials'), volatility: count(counts, 'volatility_models') };
+      return {
+        experiments: count(counts, 'experiments'),
+        trials: count(counts, 'trials'),
+        volatility: count(counts, 'volatility_models'),
+        authored: count(counts, 'authored'),
+      };
     case 'strategy':
-      return { specs: count(counts, 'specs') };
+      return { specs: count(counts, 'specs'), evidence: count(counts, 'evidence_files'), authored: count(counts, 'authored') };
     case 'validation':
       return {
         entered: count(counts, 'entered_tier0'),
@@ -69,11 +75,22 @@ export function stageNowParams(id: StageId | string, counts: Stage['counts'] | u
   }
 }
 
-/** The number of hypothesis drafts waiting for a human (GET /api/lifecycle/recommendations); null when unreadable. */
-export function pendingDrafts(body: unknown): number | null {
-  const list = (body as { recommendations?: unknown } | null | undefined)?.recommendations;
-  if (!Array.isArray(list)) return null;
-  return list.filter(d => (d as { approval_status?: unknown } | null)?.approval_status === 'PENDING_HUMAN_APPROVAL').length;
+/** The data every stage rests on (flow.base.body): window starts as sent, the build time cut to its day. */
+export function baseParams(workflow: ResearchWorkflow | null): Record<string, Fig> {
+  const base = workflow?.base;
+  return {
+    price: day(base?.price_start),
+    derivative: day(base?.derivative_start),
+    rows: isNum(base?.usage_rows) ? base.usage_rows : null,
+    built: day(base?.panels_built_at),
+  };
+}
+
+/** What was refuted or given up (flow.feedback.body); each count null when it could not be read. */
+export function feedbackParams(workflow: ResearchWorkflow | null): Record<string, Fig> {
+  const f = workflow?.feedback;
+  const n = (v: unknown): Fig => (isNum(v) ? v : null);
+  return { factors: n(f?.factors_not_passed), strategies: n(f?.strategies_not_entered), units: n(f?.units_withdrawn), dropped: n(f?.hypotheses_dropped) };
 }
 
 export interface OverviewFigures {
@@ -105,25 +122,37 @@ export interface WaitingSummary {
   candidates: string[] | null;
   /** Pending factor proposals; null when the proposal store could not be read. */
   proposals: { proposal_id: string; entry_id: string; submitted_by: string; submitted_at: string }[] | null;
+  /** Model experiments, strategy specs and mining runs waiting for approval; null when a store could not be read. */
+  runs: { kind: string; record_id: string; name: string | null; submitted_by: string | null }[] | null;
   due: { unit_id: string; projected_completion: string }[] | null;
   days: number | null;
-  drafts: number | null;
   /** True only when every source was read and none of them holds anything. An unreadable source is never "nothing". */
   allClear: boolean;
 }
 
-export function waitingSummary(workflow: ResearchWorkflow | null, drafts: number | null): WaitingSummary {
+export function waitingSummary(workflow: ResearchWorkflow | null): WaitingSummary {
   const queue = workflow?.queue;
   const candidates = Array.isArray(queue?.pending_candidates) ? queue.pending_candidates : null;
   const proposals = Array.isArray(queue?.pending_proposals) ? queue.pending_proposals : null;
+  const runs = Array.isArray(queue?.pending_runs) ? queue.pending_runs : null;
   const due = Array.isArray(queue?.units_due) ? queue.units_due : null;
   const days = isNum(queue?.due_within_days) ? queue.due_within_days : null;
   const allClear =
-    candidates !== null && proposals !== null && due !== null && drafts !== null && candidates.length === 0 && proposals.length === 0 && due.length === 0 && drafts === 0;
-  return { candidates, proposals, due, days, drafts, allClear };
+    candidates !== null && proposals !== null && runs !== null && due !== null &&
+    candidates.length === 0 && proposals.length === 0 && runs.length === 0 && due.length === 0;
+  return { candidates, proposals, runs, due, days, allClear };
 }
 
-export const GAP_IDS = ['model_training_ui', 'strategy_backtest_ui', 'unified_backtest_engine', 'volatility_sizing'] as const;
+export const GAP_IDS = [
+  'model_training_ui',
+  'strategy_backtest_ui',
+  'unified_backtest_engine',
+  'volatility_sizing',
+  'holdout_test_ui',
+  'deep_models',
+  'factor_mining',
+  'event_strategy_backtest',
+] as const;
 export type GapId = (typeof GAP_IDS)[number];
 
 export const isGapId = (id: string): id is GapId => (GAP_IDS as readonly string[]).includes(id);

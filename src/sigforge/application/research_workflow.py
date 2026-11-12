@@ -6,6 +6,11 @@ forward-unit status, the registries); a count that cannot be read is ``None``. T
 neither replaces the other: incubation (a strategy in the signed scope of the experimental trader) and
 certification (claim gate -> qualification -> certified candidate -> certification decision).
 
+Since HG-RESEARCH-AUTHORING-1111 (CHG-2026-11-071): the model stage is an optional branch (a factor or a rule
+can go straight to a strategy); backtest evidence counts under the strategy stage, because a backtest here is
+exploration and the last stage is forward validation and incubation; ``base`` is the data every stage rests on
+and ``feedback`` is what was refuted or given up, which goes back to the hypothesis stage.
+
 A count here is a count. It qualifies, certifies and authorizes nothing.
 """
 from __future__ import annotations
@@ -17,7 +22,9 @@ from typing import Any
 
 from sigforge.application import factor_catalog as fc
 from sigforge.application import factor_proposals as fp
+from sigforge.application import research_hypotheses as rh
 from sigforge.application import strategy_research as sr
+from sigforge.application.research_records import LINKED_STORES, MODEL_EXPERIMENTS, STRATEGY_SPECS, RecordStore
 from sigforge.layer2_factor.research_factor_catalog import RESEARCH_FACTOR_DEFINITIONS
 from sigforge.layer7_evolution.research import weekly_discovery as wd
 
@@ -25,17 +32,40 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 UNITS_STATUS_RELPATH = Path("research") / "single_evaluations" / "status.json"
 DUE_WITHIN_DAYS = 30
 STAGES = ("hypothesis", "factor", "evaluation", "model", "strategy", "validation")
+OPTIONAL_STAGES = ("model",)
 NOT_WIRED_INTO_SIZING = "not wired into sizing"
 
 # What the pages cannot do, and how it is done today. The page shows these instead of a disabled control.
+# Built since HG-RESEARCH-AUTHORING-1111: strategy specs and exploration backtests on the weekly backtest engine,
+# model experiments (ridge, shallow gradient boosting) and factor mining runs (random search with a placebo).
 _NOT_IMPLEMENTED = (
-    ("model_training_ui", "write a spec under config/research/incubation/ and run its one-shot script; each model "
-                          "configuration is one exploration-ledger trial"),
-    ("strategy_backtest_ui", "write a spec under config/research/incubation/ and run its one-shot script; a holdout "
-                             "runs once"),
-    ("unified_backtest_engine", "each strategy family has its own weekly bookkeeping function (trend, funding carry, "
-                                "listing events, machine-learning factor) with the same cost convention"),
+    ("deep_models", "model experiments offer ridge regression and gradient boosting of depth 3 at most; on about "
+                    "thirty thousand member-weeks deeper trees did worse, so sequence networks are not built"),
+    ("holdout_test_ui", "a backtest started in the interface is exploration; a one-time holdout test writes the "
+                        "confirmatory test register and the data usage register and still goes through a "
+                        "preregistration script and manual registration"),
+    ("event_strategy_backtest", "the weekly backtest engine covers weekly cross-sectional books; the listing-event "
+                                "strategy and the position exit rules keep their own one-shot scripts"),
 )
+STATUS_PROPOSED = "PROPOSED"
+
+
+def _authored(data_dir: Path, store: RecordStore) -> int | None:
+    """Records started in the interface that were not declined or withdrawn; ``None`` if the store is unreadable."""
+    records = store.records(data_dir)
+    return None if records is None else sum(1 for r in records if r.get("status") not in ("DECLINED", "WITHDRAWN"))
+
+
+def _pending_runs(data_dir: Path) -> list[dict[str, Any]] | None:
+    """Model experiments, strategy specs and mining runs waiting for the owner; ``None`` if a store is unreadable."""
+    waiting: list[dict[str, Any]] = []
+    for kind, store in LINKED_STORES:
+        records = store.records(data_dir)
+        if records is None:
+            return None
+        waiting += [{"kind": kind, "record_id": r.get("record_id"), "name": r.get("name"),
+                     "submitted_by": r.get("submitted_by")} for r in records if r.get("status") == STATUS_PROPOSED]
+    return waiting
 
 
 def _read(path: Path) -> Any | None:
@@ -89,9 +119,13 @@ def research_workflow(data_dir: Path, *, root: Path = REPO_ROOT, now: datetime |
     screened = wd.screened_entries(data_dir / fc.LEDGER_RELPATH, quarter) & {e["id"] for e in entries}
     pending = sorted(e["id"] for e in entries if e["status"] == wd.STATUS_PENDING)
     proposals = fp.pending_summary(data_dir)  # None: the proposal store cannot be read
+    recorded = rh.STORE.records(data_dir)  # None: the hypothesis store cannot be read
+    recorded_open = [h for h in recorded or [] if h.get("status") == rh.STATUS_OPEN]
+    usage = _read(root / rh.DATA_USAGE_PATH)
     stages = {
         "hypothesis": {"factor_entries": len(entries) if library_ok else None, "strategy_specs": len(declared),
-                       "pending_proposals": len(proposals) if proposals is not None else None},
+                       "pending_proposals": len(proposals) if proposals is not None else None,
+                       "recorded": len(recorded_open) if recorded is not None else None},
         "factor": {"panel_factors": len(RESEARCH_FACTOR_DEFINITIONS),
                    "expression_factors": len({e["factor"] for e in entries if e["expression"]}),
                    "weekly_timestamps": (panels.get("1w") or {}).get("timestamps"),
@@ -104,10 +138,11 @@ def research_workflow(data_dir: Path, *, root: Path = REPO_ROOT, now: datetime |
                        "pending_candidates": len(pending)},
         "model": {"experiments": len(models["experiments"]),
                   "trials": sum(len(e["trials"]) for e in models["experiments"]),
-                  "volatility_models": 1 if models["volatility"] else 0},
-        "strategy": {"specs": len(declared)},
-        "validation": {"evidence_files": sum(1 for r in declared if r["evidence"]),
-                       "entered_tier0": _decision_count(declared, "ENTER_TIER0"),
+                  "volatility_models": 1 if models["volatility"] else 0,
+                  "authored": _authored(data_dir, MODEL_EXPERIMENTS)},
+        "strategy": {"specs": len(declared), "evidence_files": sum(1 for r in declared if r["evidence"]),
+                     "authored": _authored(data_dir, STRATEGY_SPECS)},
+        "validation": {"entered_tier0": _decision_count(declared, "ENTER_TIER0"),
                        "not_entered": _decision_count(declared, "NOT_ENTERED"),
                        "units_waiting": sum(1 for u in units if u.get("state") == "WAITING") if units is not None else None,
                        "units_withdrawn": sum(1 for u in units if u.get("state") == "WITHDRAWN") if units is not None else None,
@@ -115,7 +150,27 @@ def research_workflow(data_dir: Path, *, root: Path = REPO_ROOT, now: datetime |
     }
 
     hypotheses: list[dict[str, Any]] = []
+    by_entry = {e["id"]: e for e in entries}
+    linked = rh.links(data_dir)
+    quantified: set[str] = set()  # library entries a recorded hypothesis already stands for
+    for h in recorded_open:
+        found = linked.get(h["hypothesis_id"], [])
+        entry = next((by_entry[k["entry_id"]] for k in found if k["type"] == "factor_proposal"
+                      and k.get("status") == fp.STATUS_APPROVED and k.get("entry_id") in by_entry), None)
+        if entry is not None:
+            quantified.add(entry["id"])
+            target, stage = {"type": "factor_entry", "id": entry["id"]}, entry["status"]
+            verdict = None if entry["passed"] is None else ("PASSED" if entry["passed"] else "NOT_PASSED")
+        else:
+            target = {"type": found[0]["type"], "id": found[0]["id"]} if found else None
+            stage, verdict = (rh.STAGE_QUANTIFIED if found else rh.STATUS_OPEN), None
+        hypotheses.append({
+            "id": h["hypothesis_id"], "kind": h["kind"], "statement": h["statement"], "literature": h["literature"],
+            "record": None, "quantified_as": target, "stage": stage, "verdict": verdict, "recorded": True,
+            "plan": h["plan"], "falsification": h["falsification"], "links": found})
     for e in entries:
+        if e["id"] in quantified:
+            continue
         hypotheses.append({
             "id": e["id"], "kind": "factor", "statement": e["rationale"],
             "literature": [e["reference"]["literature"]] if e["reference"].get("literature") else [],
@@ -146,14 +201,23 @@ def research_workflow(data_dir: Path, *, root: Path = REPO_ROOT, now: datetime |
         not_implemented.append({"id": "volatility_sizing", "current_practice": str(volatility["kind"])})
 
     return {
-        "stages": [{"id": stage, "counts": stages[stage]} for stage in STAGES],
+        "stages": [{"id": stage, "counts": stages[stage], "optional": stage in OPTIONAL_STAGES} for stage in STAGES],
+        "base": {"price_start": wd.PRICE_START.isoformat(), "derivative_start": wd.DERIVATIVE_START.isoformat(),
+                 "usage_rows": len(usage["entries"]) if isinstance(usage, dict) and isinstance(
+                     usage.get("entries"), list) else None,
+                 "panels_built_at": (catalog["panels"] or {}).get("finished_utc")},
+        "feedback": {"factors_not_passed": sum(1 for e in entries if e["passed"] is False) if library_ok else None,
+                     "strategies_not_entered": _decision_count(declared, "NOT_ENTERED"),
+                     "units_withdrawn": stages["validation"]["units_withdrawn"],
+                     "hypotheses_dropped": sum(1 for h in recorded if h.get("status") == rh.STATUS_DROPPED)
+                     if recorded is not None else None},
         "exits": {"incubation": {"in_scope": sr.scope_sleeves(root), "scope_path": sr.SCOPE_PATH.as_posix()},
                   "certification": _certification(root)},
         "hypotheses": hypotheses,
-        "queue": {"pending_candidates": pending, "pending_proposals": proposals, "units_due": due,
-                  "due_within_days": DUE_WITHIN_DAYS},
+        "queue": {"pending_candidates": pending, "pending_proposals": proposals,
+                  "pending_runs": _pending_runs(data_dir), "units_due": due, "due_within_days": DUE_WITHIN_DAYS},
         "units_checked_utc": units_status.get("finished_utc") if isinstance(units_status, dict) else None,
         "not_implemented": not_implemented,
-        "source": "factor library / exploration ledger / incubation specs and evidence / forward-unit status / "
-                  "registries / signed scope (read-only)",
+        "source": "hypothesis records / factor library / exploration ledger / incubation specs and evidence / "
+                  "forward-unit status / registries / signed scope (read-only)",
     }

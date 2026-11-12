@@ -4,7 +4,7 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: '模型实验',
-    lede: '模型在这里只做两件事：把多个因子合成一个打分（合成因子），或给仓位估计风险。每个模型配置计一次试验，都已计入探索台账。本页只读。',
+    lede: '模型在这里只做两件事：把多个因子合成一个打分（合成因子），或给仓位估计风险。在这里可以发起合成因子的模型实验，经所有者批准后训练一次；每个模型配置计一次试验，记入探索台账。下方的孵化实验与波动率模型只读。',
     stage: {
       name: '阶段 ④',
       input: '数据集（特征来自因子面板、标签、切分与隔离规则）与模型配置',
@@ -125,14 +125,14 @@ export default defineMessages(
     missing: {
       title: '没有的能力',
       train: {
-        what: '在界面上发起模型训练。',
-        practice: '现在的做法：在 config/research/incubation/ 下写规格文件（特征、标签、切分、模型配置、判定规则），运行它的一次性脚本；每个模型配置计一次探索台账试验，报告已存在时脚本拒绝再次运行。',
+        what: '深度模型（序列网络、Transformer）。',
+        practice: '模型实验只提供岭回归和深度不超过 3 的梯度提升。样本约三万行，机器学习组合因子的证据是树越深越差（深度 3 的 Sharpe 0.70，深度 5 降到 0.32），所以不做更复杂的模型。',
       },
     },
   },
   {
     title: 'Model Experiments',
-    lede: 'Models do two things here: combine several factors into one score (a composite factor), or estimate risk for a position. Each model configuration counts as one trial, all of them recorded in the exploration ledger. Read-only.',
+    lede: 'Models do two things here: combine several factors into one score (a composite factor), or estimate risk for a position. A composite-factor experiment can be started here and trains once after the owner approves it; each model configuration counts as one trial in the exploration ledger. The incubation experiments and the volatility model below are read-only.',
     stage: {
       name: 'Stage 4',
       input: 'dataset (features from the factor panels, label, split and isolation rules) and model configurations',
@@ -253,8 +253,8 @@ export default defineMessages(
     missing: {
       title: 'Not available',
       train: {
-        what: 'Start a training run from the UI.',
-        practice: 'Today: write a spec file under config/research/incubation/ (features, label, split, model configurations, decision rule) and run its one-shot script. Each model configuration is one exploration-ledger trial, and the script refuses to run again once its report exists.',
+        what: 'Deep models (sequence networks, transformers).',
+        practice: 'Model experiments offer ridge regression and gradient boosting of depth 3 at most. The sample is about thirty thousand rows and the evidence of the machine-learning factor is that deeper trees do worse (Sharpe 0.70 at depth 3, 0.32 at depth 5), so nothing more complex is built.',
       },
     },
   },

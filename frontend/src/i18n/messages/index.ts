@@ -12,14 +12,11 @@ import audit from './audit';
 import literature from './literature';
 import experimental from './experimental';
 import tradingView from './tradingView';
-import copilot from './copilot';
 import screening from './screening';
 import pipeline from './pipeline';
-import scorecard from './scorecard';
 import council from './council';
 import evidence from './evidence';
 import settings from './settings';
-import lifecycle from './lifecycle';
 import models from './models';
 import chart from './chart';
 import execAccount from './execAccount';
@@ -37,6 +34,11 @@ import factors from './factors';
 import discovery from './discovery';
 import proposals from './proposals';
 import validation from './validation';
+import hypotheses from './hypotheses';
+import runs from './runs';
+import specs from './specs';
+import mxruns from './mxruns';
+import mining from './mining';
 import experiments from './experiments';
 import backtests from './backtests';
 
@@ -53,14 +55,11 @@ const namespaces = {
   literature,
   experimental,
   tradingView,
-  copilot,
   screening,
   pipeline,
-  scorecard,
   council,
   evidence,
   settings,
-  lifecycle,
   models,
   chart,
   execAccount,
@@ -78,6 +77,11 @@ const namespaces = {
   discovery,
   proposals,
   validation,
+  hypotheses,
+  runs,
+  specs,
+  mxruns,
+  mining,
   experiments,
   backtests,
 };

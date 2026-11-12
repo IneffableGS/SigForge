@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { AlertTriangle, ChevronDown, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
@@ -16,17 +16,20 @@ import {
   type WorkflowHypothesis,
 } from '../utils/researchObjects';
 import { unitProgress, unitStateLabel, unitTone } from '../utils/screening';
-import { AlphaScorecardView } from './AlphaScorecardView';
-import { CopilotPanel } from './CopilotPanel';
-import { StrategyLifecycleView } from './StrategyLifecycleView';
+import { PROGRAMME_START, liveHypotheses, splitTests } from '../utils/validationViews';
+import { HypothesisSection } from './hypotheses/HypothesisSection';
 import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { StageLine } from './ui/StageLine';
 import { Tag, type TagTone } from './ui/Tag';
 
-// 假设与验证（#/research/validation）：假设总表、在途验证、确认性检验登记、数据使用登记、旧账本。
-// 只读：GET /api/research/workflow、/api/research/screening、/confirmatory-tests、/data-usage。读不到的显示 "--"。
+// Hypotheses & validation (#/research/validation): the hypothesis form and records, the hypothesis table, the
+// forward units in evaluation, the confirmatory test register and the data usage register. The only writes are
+// the hypothesis records (HypothesisSection); the rest reads GET /api/research/workflow, /api/research/screening,
+// /confirmatory-tests, /data-usage. A value that cannot be read is "--".
+// Owner 2026-11-11: the old ledger section is gone, and old records are no longer listed. The registers
+// themselves keep every record: the confirmatory entries all count as trials, the usage rows guard holdouts.
 
 const LEVEL_TAG: Record<'ok' | 'warn' | 'bad' | 'missing', TagTone> = { ok: 'up', warn: 'warn', bad: 'down', missing: 'neutral' };
 const criterionTone = (status: string): TagTone => (status === 'PASS' ? 'up' : status === 'FAIL' ? 'down' : 'neutral');
@@ -37,7 +40,7 @@ const segmentsText = (segments: [string, string][] | null | undefined): string =
 
 const KNOWN_STAGE_CODES = [
   'IN_LIBRARY', 'SCREENED', 'PENDING_PREREGISTRATION', 'PREREGISTERED', 'LAPSED', 'DECLINED',
-  'IN_SCOPE', 'EVALUATED', 'DECLARED', 'WAITING', 'FINAL', 'WITHDRAWN', 'EVIDENCE_MISSING',
+  'IN_SCOPE', 'EVALUATED', 'DECLARED', 'WAITING', 'FINAL', 'WITHDRAWN', 'EVIDENCE_MISSING', 'OPEN', 'QUANTIFIED',
 ];
 
 export const HypothesisValidationView: React.FC<{}> = () => {
@@ -45,9 +48,9 @@ export const HypothesisValidationView: React.FC<{}> = () => {
   const wf = useResearchWorkflow();
   const screening = useScreening();
   const registries = useResearchRegistries();
-  const [ledgerOpen, setLedgerOpen] = useState(false);
 
-  const hypotheses = wf.data?.hypotheses ?? null;
+  const hypotheses = liveHypotheses(wf.data?.hypotheses ?? null);
+  const tests = splitTests(registries.tests.items);
   const units = screening.data?.units ?? null;
   const waiting = units ? units.filter(u => u.state === 'WAITING').length : null;
   const withdrawn = units ? units.filter(u => u.state === 'WITHDRAWN').length : null;
@@ -89,6 +92,7 @@ export const HypothesisValidationView: React.FC<{}> = () => {
     if (!q?.id) return NO_DATA;
     if (q.type === 'factor_entry') return <Go to={factorHref(q.id)} arrow={false} className="font-code">{q.id}</Go>;
     if (q.type === 'strategy') return <Go to={strategyHref(q.id)} arrow={false} className="font-code">{q.id}</Go>;
+    if (q.type === 'factor_proposal') return <Go to="#/research/discovery" arrow={false} className="font-code">{q.id}</Go>;
     return <code className="font-code">{q.id}</code>;
   };
 
@@ -153,6 +157,8 @@ export const HypothesisValidationView: React.FC<{}> = () => {
         </Readout>
       </ScreenHead>
 
+      <HypothesisSection onChanged={() => void wf.refresh()} />
+
       <Panel title={t('validation.hypotheses.title')} meta={t('validation.hypotheses.meta')} className="min-w-0">
         <div className="sf-table-scroll">
           <table className="sf-table">
@@ -181,6 +187,7 @@ export const HypothesisValidationView: React.FC<{}> = () => {
                 <tr key={`${h.kind}:${h.id}`}>
                   <td className="min-w-[14rem]">
                     {h.kind === 'unit' ? <code className="font-code">{h.id}</code> : (h.statement ?? NO_DATA)}
+                    {h.recorded && <code className="ml-2 font-code text-[12px] text-ink-4">{h.id}</code>}
                   </td>
                   <td className="whitespace-nowrap text-ink-3">
                     {['factor', 'strategy', 'unit'].includes(h.kind) ? t(`validation.hypotheses.kind.${h.kind}` as MessageKey) : h.kind}
@@ -194,7 +201,6 @@ export const HypothesisValidationView: React.FC<{}> = () => {
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-[13px] text-ink-3">{t('validation.hypotheses.legacy')}</p>
       </Panel>
 
       <Panel title={t('validation.units.title')} meta={t('validation.units.meta', { at: checkedAt })} className="min-w-0">
@@ -254,7 +260,7 @@ export const HypothesisValidationView: React.FC<{}> = () => {
       <Panel title={t('validation.tests.title')} meta={t('validation.tests.meta')} className="min-w-0">
         <div className="space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h4 className="sf-subhead">{t('validation.programme.testsTitle', { n: registries.tests.items.length })}</h4>
+            <h4 className="sf-subhead">{t('validation.programme.testsTitle', { n: tests.current.length })}</h4>
             <span className="text-[13px] text-ink-3">{t('validation.programme.testsNote')}</span>
           </div>
           {registries.tests.items.length === 0 && (
@@ -263,7 +269,7 @@ export const HypothesisValidationView: React.FC<{}> = () => {
             </p>
           )}
           <ul className="sf-rows">
-            {registries.tests.items.map((test: ConfirmatoryTest) => (
+            {tests.current.map((test: ConfirmatoryTest) => (
               <li key={test.unit_id} className="py-3 first:pt-0 text-xs space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-code font-semibold text-ink break-all">{test.unit_id}</span>
@@ -314,8 +320,10 @@ export const HypothesisValidationView: React.FC<{}> = () => {
               </li>
             ))}
           </ul>
-          {registries.tests.notCounted.length > 0 && (
-            <p className="text-[13px] text-ink-3">{t('validation.programme.notCounted', { n: registries.tests.notCounted.length })}</p>
+          {tests.earlier > 0 && (
+            <p className="text-[13px] text-ink-3">
+              {t('validation.programme.earlier', { n: tests.earlier, since: PROGRAMME_START, total: registries.tests.items.length })}
+            </p>
           )}
         </div>
       </Panel>
@@ -361,31 +369,6 @@ export const HypothesisValidationView: React.FC<{}> = () => {
               ))}
             </ul>
           </div>
-        </details>
-      </Panel>
-
-      {/* The earlier validation flow, kept as it was; rendered (and its reads made) only once opened. */}
-      <Panel title={t('validation.legacy.title')} meta={t('validation.legacy.meta')} className="min-w-0">
-        <div className="space-y-1.5 text-[13px] text-ink-2 leading-relaxed">
-          <p>{t('validation.legacy.body')}</p>
-          <p className="text-ink-3">{t('validation.legacy.copilot')}</p>
-        </div>
-        <details
-          className="group mt-4"
-          open={ledgerOpen}
-          onToggle={e => setLedgerOpen((e.currentTarget as HTMLDetailsElement).open)}
-        >
-          <summary className="flex items-center gap-1.5 cursor-pointer list-none [&::-webkit-details-marker]:hidden text-tide">
-            <ChevronDown className="w-3.5 h-3.5 transition-transform group-open:rotate-180" aria-hidden="true" />
-            <span className="text-[13px]">{t('validation.legacy.toggle')}</span>
-          </summary>
-          {ledgerOpen && (
-            <div className="mt-5 space-y-7">
-              <AlphaScorecardView />
-              <StrategyLifecycleView />
-              <CopilotPanel />
-            </div>
-          )}
         </details>
       </Panel>
     </div>

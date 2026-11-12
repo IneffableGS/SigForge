@@ -34,6 +34,8 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.application.factor_catalog import exploration_ledger_view, noise_benchmark_sharpe, paper_titles
+from sigforge.application.research_hypotheses import require_open
+from sigforge.application.research_records import RecordError
 from sigforge.layer2_factor import expression as ex
 from sigforge.layer2_factor.expression_panels import FACTOR_ID
 from sigforge.layer7_evolution.research import factor_proposal_validation as fpv
@@ -409,6 +411,10 @@ def submit_proposal(data_dir: Path, payload: Mapping[str, Any], *, now: datetime
     submitted_by = _text(payload.get("submitted_by"), 80)
     if not submitted_by:
         raise ProposalError(422, "SUBMITTED_BY", "the submitter's name is required")
+    try:  # the hypothesis record this proposal quantifies, if one was named (research_hypotheses)
+        hypothesis_id = require_open(data_dir, payload.get("hypothesis_id"))
+    except RecordError as exc:
+        raise ProposalError(exc.status if exc.status != 404 else 422, "HYPOTHESIS", str(exc)) from exc
     with _THREADS:
         _, library = _load_library(root)
         pending = _pending(_read_store(data_dir))
@@ -422,7 +428,8 @@ def submit_proposal(data_dir: Path, payload: Mapping[str, Any], *, now: datetime
             raise ProposalError(409, problems[0]["code"], problems[0]["message"], report={**report, "problems": problems,
                                                                                          "ok": False})
         proposal = {"proposal_id": _next_id(store, now), "status": STATUS_PROPOSED, "submitted_by": submitted_by,
-                    "submitted_at": now.isoformat(), "entry": entry, "validation": report,
+                    "submitted_at": now.isoformat(), "hypothesis_id": hypothesis_id, "entry": entry,
+                    "validation": report,
                     "library_sha256": library["library_sha256"], "decided_by": None, "decided_at": None,
                     "decision_note": None,
                     "history": [{"at": now.isoformat(), "by": submitted_by, "action": STATUS_PROPOSED, "note": ""}]}

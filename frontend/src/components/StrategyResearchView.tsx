@@ -5,6 +5,7 @@ import { useI18n, type MessageKey } from '../i18n';
 import { useStrategyDetail, useStrategyTable } from '../hooks/useResearchObjects';
 import { CHART } from '../theme/chartPalette';
 import { apiFetch } from '../utils/api';
+import { StrategySpecSection } from './runs/StrategySpecSection';
 import {
   NO_DATA,
   isNum,
@@ -516,6 +517,8 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
         </Readout>
       </ScreenHead>
 
+      <StrategySpecSection />
+
       <Panel title={t('backtests.table.title')} meta={t('backtests.table.meta')}>
         {table.data && rows.length === 0 ? (
           <p className="sf-empty text-left">{t('backtests.table.empty')}</p>
@@ -568,7 +571,7 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
 
       <Panel title={t('backtests.missing.title')}>
         <ul className="sf-rows">
-          {(['spec', 'engine'] as const).map(k => (
+          {(['holdout', 'events'] as const).map(k => (
             <li key={k} className="py-3 first:pt-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <Tag tone="warn">{t('common.research.notImplemented')}</Tag>

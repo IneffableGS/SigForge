@@ -309,13 +309,27 @@ export interface WorkflowHypothesis {
   statement: string | null;
   literature: string[];
   record: string | null;
-  quantified_as: { type: 'factor_entry' | 'strategy' | 'unit'; id: string };
+  /** null: a recorded hypothesis that nothing quantifies yet. */
+  quantified_as: { type: 'factor_entry' | 'factor_proposal' | 'strategy' | 'unit' | string; id: string } | null;
   stage: string | null;
   verdict: string | null;
+  /** True for a hypothesis record (written on the page); absent for a row derived from an entry, a spec or a unit. */
+  recorded?: boolean;
+  plan?: string[];
+  falsification?: string;
 }
 
 export interface ResearchWorkflow {
-  stages: { id: StageId; counts: Record<string, number | string | null> }[];
+  stages: { id: StageId; counts: Record<string, number | string | null>; optional?: boolean }[];
+  /** The data every stage rests on: where each family's discovery window starts and how many uses are registered. */
+  base?: { price_start: string; derivative_start: string; usage_rows: number | null; panels_built_at: string | null };
+  /** What was refuted or given up; it goes back to the hypothesis stage. A count that cannot be read is null. */
+  feedback?: {
+    factors_not_passed: number | null;
+    strategies_not_entered: number | null;
+    units_withdrawn: number | null;
+    hypotheses_dropped: number | null;
+  };
   exits: {
     incubation: { in_scope: { sleeve_id: string; rule: string; environments: string[] }[]; scope_path: string };
     certification: { certified_candidates: number; decisions: { path: string; decision: string | null; hypothesis_id: string | null }[] };
@@ -325,6 +339,8 @@ export interface ResearchWorkflow {
     pending_candidates: string[];
     /** null: the proposal store could not be read. */
     pending_proposals: { proposal_id: string; entry_id: string; submitted_by: string; submitted_at: string }[] | null;
+    /** Model experiments, strategy specs and mining runs waiting for approval; null: a store could not be read. */
+    pending_runs?: { kind: string; record_id: string; name: string | null; submitted_by: string | null }[] | null;
     units_due: { unit_id: string; projected_completion: string }[];
     due_within_days: number;
   };

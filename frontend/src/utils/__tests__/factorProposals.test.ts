@@ -74,6 +74,11 @@ describe('buildBody', () => {
     expect(body.expression_set).toBe('v1');
   });
 
+  it('names the hypothesis it quantifies only when one is picked', () => {
+    expect(buildBody(draft(), 'v1', false).hypothesis_id).toBeNull();
+    expect(buildBody(draft({ hypothesisId: ' HY-20261111-01 ' }), 'v1', false).hypothesis_id).toBe('HY-20261111-01');
+  });
+
   it('uses the record when that kind is chosen', () => {
     const body = buildBody(draft({ sourceKind: 'record', record: ' docs/a.md ' }), 'v1', false);
     expect(body.reference).toEqual({ literature: null, record: 'docs/a.md' });

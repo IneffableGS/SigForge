@@ -84,6 +84,7 @@ export interface Proposal {
   status: ProposalStatus | string;
   submitted_by: string;
   submitted_at: string;
+  hypothesis_id?: string | null;
   entry: ProposalEntry;
   validation: ValidationReport | null;
   decided_by: string | null;
@@ -213,6 +214,8 @@ export interface Draft {
   literature: string;
   record: string;
   submittedBy: string;
+  /** The hypothesis record this entry quantifies; empty when none is named. */
+  hypothesisId: string;
 }
 
 export const emptyDraft: Draft = {
@@ -225,6 +228,7 @@ export const emptyDraft: Draft = {
   literature: '',
   record: '',
   submittedBy: '',
+  hypothesisId: '',
 };
 
 const filled = (v: string) => v.trim().length > 0;
@@ -248,6 +252,7 @@ export interface ProposalBody {
   rationale: string;
   reference: { literature: string | null; record: string | null };
   submitted_by: string;
+  hypothesis_id: string | null;
   dry_run: boolean;
 }
 
@@ -263,6 +268,7 @@ export function buildBody(d: Draft, expressionSet: string, dryRun: boolean): Pro
     rationale: d.rationale.trim(),
     reference: d.sourceKind === 'literature' ? { literature: source, record: null } : { literature: null, record: source },
     submitted_by: d.submittedBy.trim(),
+    hypothesis_id: d.hypothesisId.trim() || null,
     dry_run: dryRun,
   };
 }

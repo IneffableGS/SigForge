@@ -18,6 +18,7 @@ import {
 } from '../utils/screening';
 import { CHART } from '../theme/chartPalette';
 import { FactorProposalSection } from './FactorProposalSection';
+import { MiningSection } from './runs/MiningSection';
 import { LineChart } from './market/charts';
 import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
@@ -453,6 +454,8 @@ export const FactorDiscoveryView: React.FC = () => {
           void catalog.refresh();
         }}
       />
+
+      <MiningSection />
 
       <Panel className="min-w-0" title={t('discovery.rule.title')} meta={t('discovery.rule.meta')}>
         <div className="space-y-3 text-[14px]">

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 
+import { useHypothesisRecords } from '../../hooks/useResearchObjects';
 import { useI18n } from '../../i18n';
 import { apiFetch } from '../../utils/api';
 import {
@@ -14,6 +15,7 @@ import {
   type Proposal,
   type ValidationReport,
 } from '../../utils/factorProposals';
+import { openHypotheses } from '../../utils/hypothesisRecords';
 import { Panel } from '../ui/Panel';
 import { Tag } from '../ui/Tag';
 import { LanguageReference } from './LanguageReference';
@@ -42,6 +44,7 @@ export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted:
 
   const expressionSet = data?.language.expression_set ?? 'v1';
   const literature = data?.literature ?? [];
+  const hypotheses = openHypotheses(useHypothesisRecords().data);
   // The id is kept, not the sentence: the notice follows the language and goes once the proposal is decided.
   const submitted = pendingSubmission(data?.proposals, done);
 
@@ -135,6 +138,16 @@ export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted:
               <input className="sf-field font-code" placeholder={t('proposals.form.recordPlaceholder')} value={draft.record} onChange={e => set('record', e.target.value)} />
             )}
           </fieldset>
+          <Field label={t('proposals.form.hypothesis')} hint={t('proposals.form.hypothesisHint')}>
+            <select className="sf-field" value={draft.hypothesisId} onChange={e => set('hypothesisId', e.target.value)}>
+              <option value="">{t('proposals.form.hypothesisNone')}</option>
+              {hypotheses.map(h => (
+                <option key={h.hypothesis_id} value={h.hypothesis_id}>
+                  {h.hypothesis_id} · {h.statement.slice(0, 60)}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label={t('proposals.form.submitter')} hint={t('proposals.form.submitterHint')}>
             <input className="sf-field" value={draft.submittedBy} onChange={e => set('submittedBy', e.target.value)} />
           </Field>
