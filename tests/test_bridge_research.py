@@ -158,7 +158,7 @@ def test_evidence_chain_uses_ledger_events(client, sf):
 def test_literature_list_is_public_and_carries_the_disclaimer(sf):
     public = TestClient(create_app(sf, api_key=API_KEY))  # no key header: GET under /api is public
     body = public.get("/api/research/literature").json()
-    assert body["summary"]["papers"] == len(body["papers"]) == 32
+    assert body["summary"]["papers"] == len(body["papers"]) == 40
     assert body["summary"]["claims_verified"] == 0
     assert "not evidence" in body["disclaimer"]
     paper = next(p for p in body["papers"] if p["paper_id"] == "liu-tsyvinski-wu-2022")

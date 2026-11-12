@@ -1,0 +1,138 @@
+"""Run one approved run-once object of the research workbench (HG-RESEARCH-AUTHORING-1111, CHG-2026-11-071). ONE SHOT.
+
+Started by the backend (``application/research_runs.start``) as a child process after the owner's approval, never
+by hand in normal use. It loads the record, refuses unless the record is APPROVED, its spec still matches its hash
+and no result exists, computes the run, appends its exploration-ledger records, writes ``result.json`` and marks
+the run DONE. While it works it touches ``heartbeat``; it ends itself at the time limit of its kind.
+
+Usage:
+    python scripts/research/research_run.py strategy_spec --record-id SP-20261111-01 [--data-dir data]
+    python scripts/research/research_run.py model_experiment --record-id MX-20261111-01 [--data-dir data]
+    python scripts/research/research_run.py mining_run --record-id MR-20261111-01 [--data-dir data]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import threading
+import time
+import traceback
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+from sigforge.application import research_authoring as ra
+from sigforge.application import research_runs as runs
+from sigforge.layer7_evolution.research import factor_mining as fm
+from sigforge.layer7_evolution.research import model_experiment_job as mxj
+from sigforge.layer7_evolution.research import weekly_backtest_job as wbj
+from sigforge.layer7_evolution.research.exploration_accounting import append_exploration, exploration_summary
+
+LEDGER = Path("research") / "discovery" / "exploration_ledger.jsonl"
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _scores(data_dir: Path, record_id: str) -> dict[date, dict[str, float]] | None:
+    path = runs.run_dir(data_dir, record_id) / "scores.json"
+    try:
+        body = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return {date.fromisoformat(day): {s: float(v) for s, v in row.items()} for day, row in body["scores"].items()}
+
+
+def _strategy_spec(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    signal = record["spec"].get("signal") or {}
+    scores = _scores(data_dir, signal["record_id"]) if signal.get("source") == "model_experiment" else None
+    return wbj.run_spec(data_dir, record["record_id"], record["name"], record["spec"], record["spec_sha256"],
+                        scores=scores)
+
+
+def _model_experiment(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    result, records, scores = mxj.run_spec(data_dir, record["record_id"], record["name"], record["spec"],
+                                           record["spec_sha256"])
+    tmp = directory / "scores.json.tmp"  # kept so that a strategy spec can use the scores as its signal
+    tmp.write_text(json.dumps({"record_id": record["record_id"], "spec_sha256": record["spec_sha256"],
+                               "oos_start": record["spec"]["walk_forward"]["oos_start"], "scores": scores}),
+                   encoding="utf-8")
+    tmp.replace(directory / "scores.json")
+    return result, records
+
+
+def _mining_run(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    result, records, log = fm.run_spec(data_dir, record["record_id"], record["name"], record["spec"],
+                                       record["spec_sha256"])
+    tmp = directory / "candidates.jsonl.tmp"  # every drawn expression with what it scored: the full log of the search
+    tmp.write_text("".join(json.dumps(row) + "\n" for row in log), encoding="utf-8")
+    tmp.replace(directory / "candidates.jsonl")
+    return result, records
+
+
+RUNNERS = {"strategy_spec": _strategy_spec, "model_experiment": _model_experiment, "mining_run": _mining_run}
+
+
+def _beat(directory: Path, stop: threading.Event) -> None:
+    while not stop.is_set():
+        (directory / "heartbeat").write_text(_now(), encoding="utf-8")
+        stop.wait(runs.HEARTBEAT_SECONDS)
+
+
+def _watchdog(directory: Path, limit: float, stop: threading.Event) -> None:
+    if not stop.wait(limit):
+        runs.write_status(directory, state=runs.FAILED, error=f"the run passed its limit of {limit:g} s",
+                          finished_at=_now())
+        os._exit(3)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("kind", choices=sorted(RUNNERS))
+    parser.add_argument("--record-id", required=True)
+    parser.add_argument("--data-dir", default="data")
+    args = parser.parse_args(argv)
+    data_dir = Path(args.data_dir)
+    directory = runs.run_dir(data_dir, args.record_id)
+    directory.mkdir(parents=True, exist_ok=True)
+    stop = threading.Event()
+    threading.Thread(target=_beat, args=(directory, stop), daemon=True).start()
+    limit = float(runs.TIME_LIMIT_SECONDS[args.kind])
+    threading.Thread(target=_watchdog, args=(directory, limit, stop), daemon=True).start()
+    runs.write_status(directory, state=runs.RUNNING, kind=args.kind, record_id=args.record_id, started_at=_now(),
+                      started_epoch=time.time(), pid=os.getpid(), error=None)
+    try:
+        store = ra.KINDS[args.kind].store
+        record = store.find(store.read(data_dir), args.record_id)
+        if record.get("status") != ra.APPROVED:
+            raise RuntimeError(f"REFUSED: {args.record_id} is {record.get('status')}, not approved")
+        if ra.spec_sha256(record["spec"]) != record["spec_sha256"]:
+            raise RuntimeError(f"REFUSED: the spec of {args.record_id} no longer matches its hash")
+        out = directory / "result.json"
+        if out.exists():
+            raise RuntimeError(f"REFUSED: {out} exists; this record already ran (one shot)")
+        result, records = RUNNERS[args.kind](data_dir, record, directory)
+        ledger = data_dir / LEDGER
+        for item in records:  # after the whole run: a failure part way leaves no partial accounting behind
+            append_exploration(item, ledger)
+        result["ledger"] = exploration_summary(ledger)
+        tmp = directory / "result.json.tmp"
+        tmp.write_text(json.dumps(result, indent=2), encoding="utf-8")
+        tmp.replace(out)
+        trials = sum(item.tests_conducted for item in records)
+        runs.write_status(directory, state=runs.DONE, finished_at=_now(), trials=trials)
+        print(f"{args.record_id}: done, {len(records)} exploration record(s), {trials} trial(s); "
+              f"ledger {result['ledger']}")
+        return 0
+    except Exception as exc:  # noqa: BLE001 - the run's failure is its outcome; it is recorded, not raised
+        traceback.print_exc()
+        runs.write_status(directory, state=runs.FAILED, error=f"{type(exc).__name__}: {exc}"[:600], finished_at=_now())
+        return 1
+    finally:
+        stop.set()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

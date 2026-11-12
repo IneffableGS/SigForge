@@ -1,14 +1,15 @@
 import React, { useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import { ChevronDown, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { formatNum, isNum, NO_DATA } from '../utils/math';
 import { useI18n, type MessageKey } from '../i18n';
 import { useCostModel } from '../hooks/useCostModel';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
-import { Tag, type TagTone } from './ui/Tag';
-import { useResearchRegistries, type ConfirmatoryTest, type DataUsageEntry, type DatasetRecord } from '../hooks/useResearchRegistries';
+import { StageLine } from './ui/StageLine';
+import { Tag } from './ui/Tag';
+import { useResearchRegistries, type DatasetRecord } from '../hooks/useResearchRegistries';
 
 const isoDay = (v: unknown): string => {
   if (typeof v !== 'string' || !v) return NO_DATA;
@@ -38,11 +39,6 @@ const RUN_KIND_LABEL: Record<string, MessageKey> = {
   HISTORICAL_REMEASUREMENT: 'evidence.runs.kind.HISTORICAL_REMEASUREMENT',
   PAPER_SIMULATION_RUN: 'evidence.runs.kind.PAPER_SIMULATION_RUN',
 };
-/** "2020-01-02 → 2023-05-31, 2023-08-03 → 2025-09-30" from recorded holdout segments. */
-const segmentsText = (segments: [string, string][] | null | undefined): string =>
-  Array.isArray(segments) && segments.length ? segments.map(([a, b]) => `${a} → ${b}`).join(', ') : NO_DATA;
-const bps1 = (v: unknown): string | null => (isNum(v) ? v.toFixed(1) : null);
-const criterionTone = (status: string): TagTone => (status === 'PASS' ? 'up' : status === 'FAIL' ? 'down' : 'neutral');
 // Absent values interpolate as "--" (translate renders nullish params as the no-data mark).
 const num = (v: unknown): string | null => (isNum(v) ? String(v) : null);
 
@@ -194,6 +190,8 @@ export const ResearchEvidenceView: React.FC = () => {
           <ReadoutItem label={t('evidence.runs.title')} value={researchRuns.length} />
         </Readout>
 
+        <StageLine stage={t('evidence.stage.name')} input={t('evidence.stage.input')} output={t('evidence.stage.output')} />
+
         <div className="sf-notice flex-col gap-1" data-tone="warn">
           <span className="font-semibold">{t('evidence.invariantTitle')}</span>
           <p>
@@ -296,50 +294,6 @@ export const ResearchEvidenceView: React.FC = () => {
               ))}
             </ul>
           </div>
-
-          {/* Data usage registry: every data window research has used (no longer usable as a holdout) */}
-          <details className="group mt-6 pt-4 border-t border-line">
-            <summary className="flex flex-wrap items-baseline justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-              <div className="flex items-baseline gap-1.5">
-                <ChevronDown className="w-3.5 h-3.5 self-center text-ink-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-                <h4 className="sf-subhead">
-                  {t('evidence.programme.usageTitle', { n: registries.usage.items.length })}
-                </h4>
-              </div>
-              <span className="text-[13px] text-ink-3">{t('evidence.programme.usageNote')}</span>
-            </summary>
-            <div className="mt-3 space-y-3">
-              {registries.usage.items.length === 0 && (
-                <p className="text-[13px] text-ink-3">
-                  {t('evidence.programme.unavailable', { detail: registries.usage.detail ?? registries.usage.source })}
-                </p>
-              )}
-              <ul className="sf-rows">
-                {registries.usage.items.map((entry: DataUsageEntry) => (
-                  <li key={entry.id} className="py-3 first:pt-0 text-xs space-y-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-code font-semibold text-ink break-all">{entry.id}</span>
-                      <Tag className="font-code">{entry.family}</Tag>
-                    </div>
-                    <div className="flex flex-wrap gap-x-3 text-[13px] text-ink-3">
-                      <span>
-                        {entry.start ?? t('evidence.programme.unknownStart')} → {entry.end ?? t('evidence.programme.ongoing')}
-                      </span>
-                      <span>
-                        {entry.symbols === 'all'
-                          ? t('evidence.programme.allSymbols')
-                          : entry.symbols.length > 4
-                          ? `${entry.symbols.slice(0, 4).join(', ')} +${entry.symbols.length - 4}`
-                          : entry.symbols.join(', ')}
-                      </span>
-                    </div>
-                    {entry.used_by && <p className="text-[13px] text-ink-2 leading-relaxed">{entry.used_by}</p>}
-                    {entry.evidence_ref && <code className="block font-code text-[13px] text-ink-4 break-all">{entry.evidence_ref}</code>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </details>
         </Panel>
 
         {/* Reproducible Research Runs */}
@@ -396,76 +350,6 @@ export const ResearchEvidenceView: React.FC = () => {
               </div>
               );
             })}
-          </div>
-
-          {/* Confirmatory tests: each pre-registered unit's single evaluation (the DSR trial count) */}
-          <div className="mt-6 pt-4 border-t border-line space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h4 className="sf-subhead">
-                {t('evidence.programme.testsTitle', { n: registries.tests.items.length })}
-              </h4>
-              <span className="text-[13px] text-ink-3">{t('evidence.programme.testsNote')}</span>
-            </div>
-            {registries.tests.items.length === 0 && (
-              <p className="text-[13px] text-ink-3">
-                {t('evidence.programme.unavailable', { detail: registries.tests.detail ?? registries.tests.source })}
-              </p>
-            )}
-            <ul className="sf-rows">
-              {registries.tests.items.map((test: ConfirmatoryTest) => (
-                <li key={test.unit_id} className="py-3 first:pt-0 text-xs space-y-1.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-code font-semibold text-ink break-all">{test.unit_id}</span>
-                    <span className="text-[13px] text-ink-3">{test.evaluated ?? NO_DATA}</span>
-                  </div>
-                  <p className="text-[13px] text-ink-2 leading-relaxed">{test.verdict ?? NO_DATA}</p>
-                  {test.holdout && (
-                    <div className="space-y-1.5 pt-1">
-                      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 text-[13px]">
-                        <div className="sm:col-span-2">
-                          <dt className="text-ink-3">{t('evidence.programme.oosWindow')}</dt>
-                          <dd className="font-code text-ink">{segmentsText(test.holdout.segments)}</dd>
-                        </div>
-                        <div>
-                          <dt className="text-ink-3">{t('evidence.programme.periods')}</dt>
-                          <dd className="font-code text-ink">
-                            {t('evidence.programme.periodsValue', { n: test.holdout.n_periods, h: test.holdout.period_hours })}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-ink-3">{t('evidence.programme.sharpe')}</dt>
-                          <dd className="font-code text-ink">{bps1(test.holdout.sharpe_annualized) ?? NO_DATA}</dd>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <dt className="text-ink-3">{t('evidence.programme.netMean')}</dt>
-                          <dd className="font-code text-ink">
-                            {t('evidence.programme.netValue', {
-                              mean: bps1(test.holdout.net_mean_bps),
-                              lo: bps1(test.holdout.net_ci_low_bps),
-                              hi: bps1(test.holdout.net_ci_high_bps),
-                            })}
-                          </dd>
-                        </div>
-                      </dl>
-                      {test.holdout.criteria && (
-                        <div className="flex flex-wrap gap-1.5">
-                          {Object.entries(test.holdout.criteria).map(([key, status]) => (
-                            <Tag key={key} tone={criterionTone(status)} className="font-code">
-                              {key} {status}
-                            </Tag>
-                          ))}
-                        </div>
-                      )}
-                      <code className="block font-code text-[13px] text-ink-4 break-all">{test.holdout.result_ref}</code>
-                    </div>
-                  )}
-                  {test.evidence_ref && <code className="block font-code text-[13px] text-ink-4 break-all">{test.evidence_ref}</code>}
-                </li>
-              ))}
-            </ul>
-            {registries.tests.notCounted.length > 0 && (
-              <p className="text-[13px] text-ink-3">{t('evidence.programme.notCounted', { n: registries.tests.notCounted.length })}</p>
-            )}
           </div>
         </Panel>
       </div>
@@ -631,7 +515,7 @@ export const ResearchEvidenceView: React.FC = () => {
         </div>
         <p className="mt-5 text-[13px] text-ink-3">
           {t('evidence.credibility.foldsNotWired')}{' '}
-          <a href="#/research/pipeline" className="text-tide hover:underline">{t('evidence.credibility.gapsLink')}</a>
+          <a href="#/research/overview" className="text-tide hover:underline">{t('evidence.credibility.gapsLink')}</a>
         </p>
       </Panel>
 

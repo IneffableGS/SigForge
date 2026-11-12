@@ -1,9 +1,9 @@
 import { defineMessages } from '../define';
 
-// 策略运行台（#/models/strategies）：实验交易器在签字风险包络内运行的策略（只读）。
+// 孵化运行（#/models/strategies）：实验交易器在签字风险包络内运行的策略（只读）。
 export default defineMessages(
   {
-    title: '策略运行台',
+    title: '孵化运行',
     lede: '实验交易器在签字风险包络内运行的策略：每周一按差额自动调仓、调仓后设置周内退出、定时监控止损。本页只读；启停、调仓批准和平仓都在终端执行，范围和参数只在签字范围文件里改。',
     refresh: '重新读取',
     env: { demo: '模拟盘（Binance Demo）', mainnet: '主网' },
@@ -57,6 +57,7 @@ export default defineMessages(
       expectation: '预期（周均值 {mean}%，周波动 {std}%）：{source}',
       expectationEvent: '预期（每个事件均值 {mean}%，波动 {std}%）：{source}',
       evidence: '证据：',
+      researchEvidence: '研究证据',
       risk: {
         title: '风控参数',
         exits: '{legs}腿周内退出：止损 {stop}σ、止盈 {take}σ（{where}）',
@@ -254,7 +255,7 @@ export default defineMessages(
     },
   },
   {
-    title: 'Strategy Desk',
+    title: 'Incubation Desk',
     lede: 'The strategies the experimental trader runs inside the signed risk envelope: an automatic rebalance by differences every Monday, exits inside the week set after it, and a scheduled stop-loss monitor. Read-only; starting, stopping, approving a rebalance and flattening happen in the terminal, and scope and parameters change only in the signed scope file.',
     refresh: 'Re-read',
     env: { demo: 'Demo (Binance Demo)', mainnet: 'Mainnet' },
@@ -308,6 +309,7 @@ export default defineMessages(
       expectation: 'Expectation (weekly mean {mean}%, weekly sd {std}%): {source}',
       expectationEvent: 'Expectation (mean per event {mean}%, sd {std}%): {source}',
       evidence: 'Evidence: ',
+      researchEvidence: 'Research evidence',
       risk: {
         title: 'Risk parameters',
         exits: 'Exits inside the week on the {legs} leg: stop {stop}σ, take {take}σ ({where})',

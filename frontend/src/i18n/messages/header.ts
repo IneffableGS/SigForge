@@ -34,8 +34,8 @@ export default defineMessages(
     nav: {
       workflow: '总览',
       trading: '交易台',
-      research: '研究与假设实验室',
-      models: '模型与策略引擎',
+      research: '因子与假设研究',
+      models: '模型与策略',
       governance: '治理与审计中心',
       dataLayers: '市场数据总览',
       settings: '设置与通道中心',
@@ -97,7 +97,7 @@ export default defineMessages(
     nav: {
       workflow: 'Overview',
       trading: 'Trading Desk',
-      research: 'Research Lab',
+      research: 'Factor & Hypothesis Research',
       models: 'Models & Strategies',
       governance: 'Governance & Audit',
       dataLayers: 'Market Data',

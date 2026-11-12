@@ -47,10 +47,6 @@ def _universe_service(request: Request) -> Any:
     return universe_service_for(request.app.state.sf)
 
 
-def _empty_list() -> list[dict[str, Any]]:
-    return []
-
-
 @router.get("/health")
 async def bridge_health(request: Request) -> dict[str, Any]:
     """Liveness plus governance facts read from their sources (never hard-coded):
@@ -645,21 +641,6 @@ async def bridge_data_sources_health(request: Request) -> dict[str, Any]:
 # datasets/runs/evidence/certification and pre-registration / evidence-chain reads in bridge_research.
 
 
-@router.get("/simulation/execution-truths")
-async def bridge_simulation_execution_truths() -> dict[str, Any]:
-    return {"execution_truths": _empty_list(), "source": "frontend-bridge:not-wired"}
-
-
-@router.get("/simulation/economic-samples")
-async def bridge_simulation_economic_samples() -> dict[str, Any]:
-    return {"economic_samples": _empty_list(), "source": "frontend-bridge:not-wired"}
-
-
-@router.get("/simulation/research-intents")
-async def bridge_simulation_research_intents() -> dict[str, Any]:
-    return {"research_intents": _empty_list(), "source": "frontend-bridge:not-wired"}
-
-
 @router.get("/observability/metrics")
 async def bridge_observability_metrics() -> dict[str, Any]:
     return {
@@ -893,18 +874,6 @@ async def bridge_baseline_not_wired() -> dict[str, Any]:
     raise HTTPException(status_code=501, detail="NOT_WIRED: baseline verification runs via scripts/validation_zero_change_baseline.py, no REST task runner")
 
 
-@router.get("/simulation/four-truths")
-@router.get("/simulation/research-feedback")
-async def bridge_simulation_state_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: no local simulation truth-store service exposed for aggregation")
-
-
-@router.post("/simulation/recover")
-@router.post("/simulation/reconcile")
-async def bridge_simulation_mutations_not_wired() -> dict[str, Any]:
-    raise HTTPException(status_code=501, detail="NOT_WIRED: simulation mutation endpoints require a local reconciliation service (deliberately fail-closed)")
-
-
 @router.post("/research/deflated-sharpe")
 async def bridge_research_deflated_sharpe(body: dict[str, Any]) -> dict[str, Any]:
     """Pure DSR computation on supplied returns/moments (read-only, no authority)."""
@@ -972,6 +941,7 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_copilot import router as copilot_router
     from sigforge.api.bridge_experimental import router as experimental_router
     from sigforge.api.bridge_experimental_actions import router as experimental_actions_router
+    from sigforge.api.bridge_factor_proposals import router as factor_proposals_router
     from sigforge.api.bridge_governance import router as governance_router
     from sigforge.api.bridge_lifecycle import router as lifecycle_router
     from sigforge.api.bridge_market import router as market_router
@@ -979,11 +949,11 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_notifications import router as notifications_router
     from sigforge.api.bridge_pipeline import router as pipeline_router
     from sigforge.api.bridge_research import router as research_router
-    from sigforge.api.bridge_simulation import router as simulation_router
+    from sigforge.api.bridge_research_authoring import router as research_authoring_router
+    from sigforge.api.bridge_research_catalog import router as research_catalog_router
 
     app.include_router(router)
     app.include_router(pipeline_router)
-    app.include_router(simulation_router)
     app.include_router(experimental_router)
     app.include_router(experimental_actions_router)
     app.include_router(governance_router)
@@ -992,6 +962,9 @@ def mount_frontend(app: Any) -> None:
     app.include_router(models_router)
     app.include_router(market_router)
     app.include_router(research_router)
+    app.include_router(research_catalog_router)
+    app.include_router(factor_proposals_router)
+    app.include_router(research_authoring_router)
     app.include_router(attribution_router)
     app.include_router(notifications_router)
     # Includes the copilot router's startup recovery (merged lifespan).

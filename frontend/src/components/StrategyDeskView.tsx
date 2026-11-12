@@ -17,6 +17,8 @@ import { CliCommand } from './ui/CliCommand';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag, type TagTone } from './ui/Tag';
+import { Go } from './ui/Go';
+import { strategyHref } from '../utils/researchObjects';
 
 // 策略运行台（#/models/strategies）：实验交易器在签字风险包络内运行的策略。只读：GET /api/experimental/overview
 // 与 /api/experimental/{env}/strategies。这里没有下单、批准、启停或改参数的控件；缺失的数据显示 "--"。
@@ -216,6 +218,9 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
                       </div>
                     )}
                     <RiskLine s={s} env={env} />
+                    <div className="text-[13px]">
+                      <Go to={strategyHref(s.rule)}>{t('desk.strategies.researchEvidence')}</Go>
+                    </div>
                   </div>
 
                   <div className="min-w-0 space-y-2">

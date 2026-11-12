@@ -31,10 +31,12 @@ from sigforge.layer7_evolution.research.exploration_accounting import exploratio
 from sigforge.layer7_evolution.research.weekly_discovery import (
     batch_spec,
     due_entries,
+    entry_families,
     load_factor_library,
     merge_candidates,
     passes,
     quarter_of,
+    retired_ids,
     screened_entries,
     usage_recorded,
 )
@@ -78,11 +80,13 @@ def main(argv: list[str] | None = None) -> int:
 
     library = load_factor_library()
     status["library_sha256"] = library["library_sha256"]
-    due = due_entries(library["entries"], screened_entries(ledger, quarter))
+    due = due_entries(library["entries"], screened_entries(ledger, quarter), retired=retired_ids(library))
     if not due:
-        return stop("NOTHING_DUE", f"every library entry already has a screen in {quarter}", 0)
+        retired_note = " or is retired" if library.get("retired") else ""
+        return stop("NOTHING_DUE", f"every library entry already has a screen in {quarter}{retired_note}", 0)
     usage = load_data_usage()
-    unrecorded = sorted({e["family"] for e in due if not usage_recorded(usage, e["family"])})
+    # an entry defined by an expression may read several data families: each window has to be recorded
+    unrecorded = sorted({f for e in due for f in entry_families(e) if not usage_recorded(usage, f)})
     if unrecorded:
         return stop("REFUSED", f"data_usage registry does not record the discovery window of {unrecorded}", 2)
     try:

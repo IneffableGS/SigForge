@@ -1,7 +1,5 @@
 import React, { useState } from 'react';
-import { RotateCcw } from 'lucide-react';
-import { Panel, ScreenHead } from './ui/Panel';
-import { Readout, ReadoutItem } from './ui/Readout';
+import { Panel } from './ui/Panel';
 import { Tag, type TagTone } from './ui/Tag';
 import { isNum, NO_DATA } from '../utils/math';
 import { beatsClimatology, skillCount, utcDay } from '../utils/modelEvidence';
@@ -18,80 +16,26 @@ const fixed = (v: unknown, d: number) => (isNum(v) ? v.toFixed(d) : NO_DATA);
 const pct = (v: unknown, d = 1) => (isNum(v) ? `${(v * 100).toFixed(d)}%` : NO_DATA);
 
 /**
- * Model evaluation (#/models/evaluation): the running forecast layer's registry, the evaluation evidence the
- * workspace holds and the measured analysis latency. Everything is read from the backend as it is; a missing
- * source reads "--" or says what is missing, never a sample value. The strategy lifecycle lives on the research
- * lab (#/research/lifecycle), the running strategies on the strategy desk (#/models/strategies).
+ * The frozen direction-forecasting models, embedded in the model experiments page (#/models/experiments): the
+ * running forecast layer's registry, the evaluation evidence the workspace holds and the measured analysis
+ * latency. Everything is read from the backend as it is; a missing source reads "--" or says what is missing,
+ * never a sample value. It has no page title of its own.
  */
-export const AIModelRegistryView: React.FC = () => {
+export const FrozenModelRegistry: React.FC = () => {
   const { t } = useI18n();
   const ev = useModelEvidence();
   const reg = ev.registry;
   const [reportId, setReportId] = useState<string | null>(null);
   const report = ev.direction.find(r => r.id === reportId) ?? ev.direction[0] ?? null;
 
-  const registered = reg?.models.filter(m => m.registered) ?? [];
-  const frozenRegistered = registered.filter(m => m.frozen).length;
   const newestSkill = report ? skillCount(report.rows) : null;
-  const newestReport = ev.direction[0] ?? null;
-  const newestSkillAll = newestReport ? skillCount(newestReport.rows) : null;
   const vol = ev.volatility?.summary ?? null;
   const kindOf = (id: string) => (KNOWN_KINDS.has(id) ? t(`models.registry.kind.${id}` as MessageKey) : NO_DATA);
   const day = (ms: number | null) => utcDay(ms) ?? NO_DATA;
 
   return (
     <div className="space-y-7">
-      <ScreenHead
-        title={t('models.title')}
-        lede={t('models.subtitle')}
-        actions={
-          <button type="button" onClick={() => void ev.refresh()} disabled={ev.loading} className="sf-btn sf-btn-secondary">
-            <RotateCcw className={`w-3.5 h-3.5 ${ev.loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
-            <span>{ev.loading ? t('models.refreshing') : t('models.refresh')}</span>
-          </button>
-        }
-      >
-        <Readout label={t('models.title')}>
-          <ReadoutItem
-            lead
-            label={t('models.rail.registered')}
-            value={reg ? `${reg.registered.length} / ${reg.configured.length}` : NO_DATA}
-            tone={reg ? undefined : 'muted'}
-            note={t('models.rail.registeredNote')}
-          />
-          <ReadoutItem
-            label={t('models.rail.qualified')}
-            value={!reg ? NO_DATA : reg.directionQualified === null ? t('models.rail.ungated') : reg.directionQualified.length}
-            tone={reg ? undefined : 'muted'}
-            note={t('models.rail.qualifiedNote')}
-          />
-          <ReadoutItem
-            label={t('models.rail.frozen')}
-            value={reg ? `${frozenRegistered} / ${registered.length}` : NO_DATA}
-            tone={reg && frozenRegistered > 0 ? 'warn' : reg ? undefined : 'muted'}
-            note={reg?.freezeDeadline ? t('models.rail.frozenNote', { date: reg.freezeDeadline }) : undefined}
-          />
-          <ReadoutItem
-            label={t('models.rail.direction')}
-            value={newestSkillAll ? `${newestSkillAll.beats} / ${newestSkillAll.known}` : NO_DATA}
-            tone={!newestSkillAll ? 'muted' : newestSkillAll.beats === 0 ? 'down' : undefined}
-            note={
-              newestReport ? (
-                <span className="[overflow-wrap:anywhere]">
-                  {t('models.rail.directionNote', { report: newestReport.id.replace(/^l2_eval_/, ''), n: newestSkillAll?.total ?? 0 })}
-                </span>
-              ) : undefined
-            }
-          />
-          <ReadoutItem
-            label={t('models.rail.vol')}
-            value={vol && isNum(vol.har_beats_naive_qlike) && isNum(vol.symbols) ? `${vol.har_beats_naive_qlike} / ${vol.symbols}` : NO_DATA}
-            tone={vol ? 'up' : 'muted'}
-            note={vol && isNum(vol.symbols) ? t('models.rail.volNote', { n: vol.symbols }) : undefined}
-          />
-        </Readout>
-        <p className="sf-notice !text-[13px]">{t('models.toStrategy')}</p>
-      </ScreenHead>
+      <p className="sf-notice !text-[13px]">{t('models.toStrategy')}</p>
 
       {/* Registered forecast models: what the running forecast layer actually holds */}
       <Panel

@@ -1,0 +1,423 @@
+"""Run-once objects of the research workbench: strategy specs, model experiments and factor mining runs
+(HG-RESEARCH-AUTHORING-1111, CHG-2026-11-071).
+
+One lifecycle for everything that reads returns: **propose** (anyone holding the API key, an AI session
+included) -> **checks that read no return** -> **the owner approves** (the record id typed again and a name) ->
+**one run in a child process** (``research_runs``) -> **exploration ledger** -> **a result bound to the spec's
+hash**. The same spec cannot be proposed twice; changing anything makes a new record and a new trial.
+
+Everything started here is exploration evidence. It writes no registry under ``docs/registries``, makes nothing
+pass, and never reaches the trader: from exploration to confirmation the only roads are a preregistered forward
+unit and incubation inside the owner-signed scope.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from sigforge.application import research_runs as runs
+from sigforge.application.factor_catalog import exploration_ledger_view, noise_benchmark_sharpe
+from sigforge.application.research_hypotheses import require_open
+from sigforge.application.research_records import (
+    MAX_NAME_CHARS,
+    MINING_RUNS,
+    MODEL_EXPERIMENTS,
+    STRATEGY_SPECS,
+    RecordError,
+    RecordStore,
+    confirmed,
+    text,
+)
+from sigforge.layer2_factor import feature_sets as fsets
+from sigforge.layer2_factor.expression_sets import v2 as operator_set_v2
+from sigforge.layer7_evolution.research import factor_mining as fm
+from sigforge.layer7_evolution.research import model_experiment_job as mxj
+from sigforge.layer7_evolution.research import weekly_backtest as wb
+from sigforge.layer7_evolution.research import weekly_backtest_job as wbj
+from sigforge.layer7_evolution.research import weekly_discovery as wd
+from sigforge.layer7_evolution.research import weekly_research_data as wrd
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+PROPOSED, APPROVED, DECLINED, WITHDRAWN = "PROPOSED", "APPROVED", "DECLINED", "WITHDRAWN"
+CLOSED = (DECLINED, WITHDRAWN)
+
+
+def _root(root: Path | str | None) -> Path:
+    return Path(root) if root is not None else REPO_ROOT
+
+
+def spec_sha256(spec: Mapping[str, Any]) -> str:
+    """The identity of a spec: sha256 of its canonical JSON (sorted keys, no spaces)."""
+    return hashlib.sha256(json.dumps(spec, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+# What one kind adds to the common lifecycle: ``check`` turns a payload into (canonical spec, report of the checks
+# that read no return); ``form`` is what its page offers.
+Check = Callable[[Path, Mapping[str, Any], Path, date], tuple[dict[str, Any], dict[str, Any]]]
+Form = Callable[[Path, Path, date], dict[str, Any]]
+
+
+@dataclass(frozen=True)
+class Kind:
+    name: str
+    store: RecordStore
+    check: Check
+    form: Form
+    quarter_limit: int
+    hard_limit: bool  # True: an approval beyond the limit is refused; False: it is a warning
+    # the exploration trials one run of a spec counts as, at most (what the cost shown before approval uses)
+    trials: Callable[[Mapping[str, Any]], int] = field(default=lambda spec: 1)
+
+
+def _library_entries(root: Path) -> list[dict[str, Any]]:
+    try:
+        return list(wd.load_factor_library(root=root)["entries"])
+    except (OSError, ValueError):
+        return []
+
+
+def done_model_experiments(data_dir: Path) -> dict[str, str]:
+    """Finished model experiments with stored scores: record id -> the first out-of-sample Monday."""
+    found: dict[str, str] = {}
+    for record in MODEL_EXPERIMENTS.records(data_dir) or []:
+        state = runs.status(data_dir, record["record_id"])
+        if state and state.get("state") == runs.DONE and (runs.run_dir(data_dir, record["record_id"]) / "scores.json").is_file():
+            found[record["record_id"]] = str(record["spec"]["walk_forward"]["oos_start"])
+    return found
+
+
+def _strategy_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
+    try:
+        spec = wbj.check_spec(payload, panel_factors=wrd.panel_factor_ids(data_dir),
+                              done_experiments=done_model_experiments(data_dir), today=today,
+                              library_entries=_library_entries(root))
+    except wbj.SpecError as exc:
+        raise RecordError(422, exc.code, str(exc)) from exc
+    coverage = wbj.signal_coverage(data_dir, spec)
+    return spec, {"coverage": coverage,
+                  "note": "the checks read the spec and the signal's coverage only; no return is read before the run"}
+
+
+def _strategy_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
+    entries = _library_entries(root)
+    return {
+        "universes": list(wrd.UNIVERSES), "panel_universe": wbj.PANEL_UNIVERSE,
+        "rules": {"kinds": list(wb.RULE_KINDS), "directions": list(wb.DIRECTIONS), "quantiles": list(wb.QUANTILES),
+                  "per_leg": list(wb.PER_LEG), "lookbacks_days": list(wb.LOOKBACKS_DAYS),
+                  "max_lookbacks": wb.MAX_LOOKBACKS},
+        "panel_factors": [{"factor": f, "family": wbj.factor_family(f, entries)} for f in wrd.panel_factor_ids(data_dir)],
+        "model_experiments": [{"record_id": rid, "oos_start": start}
+                              for rid, start in sorted(done_model_experiments(data_dir).items())],
+        "window": {"family_start": {f: d.isoformat() for f, d in wd.FAMILY_START.items()},
+                   "last_complete_monday": wbj.last_complete_monday(today).isoformat(), "min_weeks": wbj.MIN_WEEKS},
+        "cost_bps_per_side": wb.COST_BPS_PER_SIDE, "statistics": dict(wb.STATISTICS), "engine": wbj.ENGINE,
+        "anchors": ["S2-TSMOM-1W (trend_sign)", "S3-FUNDCARRY-1W (quantile_long_short)",
+                    "S5-ML-GBM-1W (count_long_short)"],
+    }
+
+
+S5_EVIDENCE_RELPATH = Path("research") / "incubation" / "s5-ml-gbm-1w_evidence.json"
+
+
+def prior_looks(data_dir: Path) -> dict[str, Any]:
+    """How many model configurations have already looked at the shared out-of-sample window."""
+    try:
+        earlier = len(json.loads((data_dir / S5_EVIDENCE_RELPATH).read_text(encoding="utf-8"))["trials"])
+    except (OSError, ValueError, KeyError):
+        earlier = None  # the S5 evidence is not on this machine: unknown, not zero
+    here = sum(1 for r in MODEL_EXPERIMENTS.records(data_dir) or [] if r.get("status") == APPROVED)
+    return {"s5_configurations": earlier, "approved_here": here,
+            "total": earlier + here if earlier is not None else None, "oos_start": mxj.OOS_START.isoformat()}
+
+
+def bar_store_status(data_dir: Path) -> dict[str, Any]:
+    """Whether the daily bar store the ``v2`` bar fields read exists, and what its last download reported."""
+    path = data_dir / wrd.STORE / operator_set_v2.OHLC_DB
+    try:
+        status = json.loads((data_dir / wrd.STORE / "ohlc_status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        status = {}
+    return {"available": path.is_file(), "coverage": status.get("coverage"), "finished_utc": status.get("finished_utc"),
+            "rows_left_out_as_differing": status.get("rows_left_out_as_differing")}
+
+
+def _model_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
+    try:
+        spec = mxj.check_spec(payload, panel_factors=wrd.panel_factor_ids(data_dir), today=today)
+    except mxj.SpecError as exc:
+        raise RecordError(422, exc.code, str(exc)) from exc
+    bars = bar_store_status(data_dir)
+    if spec["features"]["feature_sets"] and not bars["available"]:
+        raise RecordError(422, "FEATURES", "a feature set reads the daily bar store, which is not there yet: run "
+                                           "scripts/research/download_daily_ohlc.py first")
+    names = mxj.feature_names(spec)
+    return spec, {"features": names[:30],  # the first thirty in the stored order; feature_count says how many there are
+                  "feature_count": len(names), "prior_looks": prior_looks(data_dir), "bar_store": bars,
+                  "note": "the checks read the spec only; no return is read before the run"}
+
+
+def _model_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
+    return {
+        "features": {"panel": mxj.panel_feature_ids(wrd.panel_factor_ids(data_dir)),
+                     "funding": list(mxj.FUNDING_FEATURES), "from_closes": list(mxj.CLOSE_FEATURES),
+                     "min": mxj.MIN_FEATURES, "max": mxj.MAX_FEATURES,
+                     "feature_sets": [fsets.describe(fs) for fs in fsets.FEATURE_SETS.values()],
+                     "bar_store": bar_store_status(data_dir)},
+        "models": {"families": list(mxj.MODEL_FAMILIES), "ridge_alphas": list(mxj.RIDGE_ALPHAS),
+                   "gbm": {k: list(v) for k, v in mxj.GBM_CHOICES.items()}, "gbm_fixed": dict(mxj.GBM_FIXED),
+                   "max_seed": mxj.MAX_SEED},
+        "walk_forward": {"first_training_week": mxj.FIRST_TRAINING_WEEK.isoformat(),
+                         "oos_start": mxj.OOS_START.isoformat(),
+                         "oos_end": wbj.last_complete_monday(today).isoformat(),
+                         "retrain_every_weeks": mxj.RETRAIN_EVERY_WEEKS},
+        "per_leg": list(wb.PER_LEG), "cost_bps_per_side": wb.COST_BPS_PER_SIDE, "protocol": mxj.PROTOCOL,
+        "universe": wbj.PANEL_UNIVERSE, "prior_looks": prior_looks(data_dir),
+        "anchors": ["S5-ML-GBM-1W (S5-RIDGE, S5-GBM-D3)"],
+    }
+
+
+def _mining_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
+    try:
+        spec = fm.check_spec(payload, today=today)
+    except fm.SpecError as exc:
+        raise RecordError(422, exc.code, str(exc)) from exc
+    panel = wrd.panel_factor_ids(data_dir)
+    return spec, {"controls_available": [c for c in spec["controls"] if c in panel],
+                  "trials_at_most": spec["budget"] + fm.MAX_SURVIVORS,
+                  "note": "the checks read the protocol only; no return is read before the run"}
+
+
+def _mining_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
+    space = fm.search_space()
+    return {
+        "protocol": fm.PROTOCOL, "searchers": list(fm.SEARCHERS), "budgets": list(fm.BUDGETS),
+        "placebo_repeats": list(fm.PLACEBO_REPEATS), "max_seed": fm.MAX_SEED, "expression_set": fm.EXPRESSION_SET,
+        "fields": list(fm.FIELDS), "windows": list(fm.WINDOWS), "space_size": len(space),
+        "space_sha256": fm.space_sha256(space), "examples": space[:: max(1, len(space) // 6)][:6],
+        "controls": list(fm.LIBRARY_CONTROLS),
+        "window": {"start": wd.PRICE_START.isoformat(), "end": wbj.last_complete_monday(today).isoformat(),
+                   "direction_share": fm.DIRECTION_SHARE, "min_evaluation_weeks": fm.MIN_EVALUATION_WEEKS},
+        "survivors": {"max": fm.MAX_SURVIVORS, "p": fm.SURVIVOR_P, "correlation_cap": fm.CORRELATION_CAP,
+                      "quantile": fm.SURVIVOR_QUANTILE},
+        "cost_bps_per_side": wb.COST_BPS_PER_SIDE, "universe": wbj.PANEL_UNIVERSE,
+    }
+
+
+KINDS: dict[str, Kind] = {
+    "strategy_spec": Kind("strategy_spec", STRATEGY_SPECS, _strategy_check, _strategy_form, 12, False),
+    "model_experiment": Kind("model_experiment", MODEL_EXPERIMENTS, _model_check, _model_form, 6, False),
+    # one mining run a quarter, refused beyond that: searching the same history again is adaptive reuse
+    "mining_run": Kind("mining_run", MINING_RUNS, _mining_check, _mining_form, 1, True,
+                       trials=lambda spec: int(spec["budget"]) + fm.MAX_SURVIVORS),
+}
+
+
+def _kind(name: str) -> Kind:
+    if name not in KINDS:
+        raise RecordError(404, "UNKNOWN_KIND", f"no run-once kind {name!r}")
+    return KINDS[name]
+
+
+# --- budget and cost -------------------------------------------------------------------------------------------------
+
+def budget(kind: Kind, records: list[Mapping[str, Any]], today: date) -> dict[str, Any]:
+    """Approvals of this kind in the current data quarter against the quarterly limit."""
+    quarter = wd.quarter_of(today)
+    used = sum(1 for r in records if r.get("status") == APPROVED and r.get("decided_at")
+               and wd.quarter_of(date.fromisoformat(str(r["decided_at"])[:10])) == quarter)
+    return {"quarter": quarter, "used": used, "limit": kind.quarter_limit, "hard": kind.hard_limit,
+            "exceeded": used >= kind.quarter_limit}
+
+
+def trial_cost(data_dir: Path, trials: int = 1, *, now: datetime | None = None) -> dict[str, Any]:
+    """What ``trials`` more exploration trials do to the cumulative count and the noise benchmark."""
+    ledger = exploration_ledger_view(data_dir, now=now)
+    total, sample = int(ledger["total"]), ledger["noise_benchmark"]["sample_periods"]
+    return {"trials_now": total, "trials_after": total + trials, "sample_periods": sample,
+            "noise_benchmark_now": noise_benchmark_sharpe(total, sample),
+            "noise_benchmark_after": noise_benchmark_sharpe(total + trials, sample)}
+
+
+# --- propose ---------------------------------------------------------------------------------------------------------
+
+def _draft(kind: Kind, data_dir: Path, payload: Mapping[str, Any], root: Path, now: datetime) -> tuple[dict, dict, str]:
+    name = text(payload.get("name"), 120)
+    if not name:
+        raise RecordError(422, "NAME", "a name is required")
+    spec, report = kind.check(data_dir, payload, root, now.date())
+    sha = spec_sha256(spec)
+    records = kind.store.read(data_dir)[kind.store.key]
+    same = next((r for r in records if r.get("spec_sha256") == sha and r.get("status") not in CLOSED), None)
+    if same is not None:
+        raise RecordError(409, "DUPLICATE_SPEC", f"{same['record_id']} already has this exact spec; a spec runs once, "
+                                                 "and a changed spec is a new record and a new trial")
+    report = {**report, "spec": spec, "spec_sha256": sha, "budget": budget(kind, records, now.date()),
+              "cost": trial_cost(data_dir, kind.trials(spec), now=now)}
+    return spec, report, name
+
+
+def check(kind_name: str, data_dir: Path | str, payload: Mapping[str, Any], *, now: datetime | None = None,
+          root: Path | str | None = None) -> dict[str, Any]:
+    """The report of a proposal that is not saved (the form's "check" button)."""
+    kind = _kind(kind_name)
+    _, report, _ = _draft(kind, Path(data_dir), payload, _root(root), now or datetime.now(timezone.utc))
+    return report
+
+
+def submit(kind_name: str, data_dir: Path | str, payload: Mapping[str, Any], *, now: datetime | None = None,
+           root: Path | str | None = None) -> dict[str, Any]:
+    """Check and save a proposal (status PROPOSED). Nothing runs until the owner approves it."""
+    kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
+    submitted_by = text(payload.get("submitted_by"), MAX_NAME_CHARS)
+    if not submitted_by:
+        raise RecordError(422, "SUBMITTED_BY", "the submitter's name is required")
+    hypothesis_id = require_open(data_dir, payload.get("hypothesis_id"))
+    with kind.store.lock:
+        spec, report, name = _draft(kind, data_dir, payload, _root(root), now)
+        store = kind.store.read(data_dir)
+        record = {"record_id": kind.store.next_id(store, now), "kind": kind.name, "status": PROPOSED, "name": name,
+                  "spec": spec, "spec_sha256": report["spec_sha256"], "checks": report, "hypothesis_id": hypothesis_id,
+                  "submitted_by": submitted_by, "submitted_at": now.isoformat(), "decided_by": None,
+                  "decided_at": None, "decision_note": None,
+                  "history": [{"at": now.isoformat(), "by": submitted_by, "action": PROPOSED, "note": ""}]}
+        store[kind.store.key].append(record)
+        kind.store.write(data_dir, store, now)
+    return record
+
+
+# --- decide ----------------------------------------------------------------------------------------------------------
+
+def _decide(record: dict[str, Any], status: str, who: str, note: Any, now: datetime) -> None:
+    record.update(status=status, decided_by=who, decided_at=now.isoformat(), decision_note=text(note))
+    record["history"] = [*record.get("history", []), {"at": now.isoformat(), "by": who, "action": status,
+                                                      "note": text(note)}]
+
+
+def _pending(kind: Kind, store: Mapping[str, Any], record_id: str) -> dict[str, Any]:
+    record = kind.store.find(store, record_id)
+    if record.get("status") != PROPOSED:
+        raise RecordError(409, "NOT_PROPOSED", f"{record_id} is {record.get('status')}, not {PROPOSED}")
+    return record
+
+
+def approve(kind_name: str, data_dir: Path | str, record_id: str, *, confirm: str, approved_by: str, note: str = "",
+            now: datetime | None = None, root: Path | str | None = None,
+            start: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The owner's approval: the record becomes APPROVED and its one run starts in a child process."""
+    kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
+    with kind.store.lock:
+        store = kind.store.read(data_dir)
+        record = _pending(kind, store, record_id)
+        who = confirmed(record_id, confirm, approved_by)
+        if spec_sha256(record["spec"]) != record["spec_sha256"]:
+            raise RecordError(409, "SPEC_CHANGED", f"the stored spec of {record_id} no longer matches its hash")
+        used = budget(kind, store[kind.store.key], now.date())
+        if used["exceeded"] and kind.hard_limit:
+            raise RecordError(409, "BUDGET", f"{used['used']} of {used['limit']} runs of this kind are already "
+                                             f"approved in {used['quarter']}")
+        if runs.active(data_dir) is not None:
+            raise RecordError(409, "RUN_BUSY", "another research run is queued or running; one run at a time")
+        _decide(record, APPROVED, who, note, now)
+        kind.store.write(data_dir, store, now)
+        try:
+            run = (start or runs.start)(data_dir, kind.name, record_id, root=_root(root))
+        except RecordError:
+            # the approval stands (it is the owner's decision); the run can be started again with ``retry``
+            raise
+    return {"ok": True, "record_id": record_id, "status": APPROVED, "run": run}
+
+
+def decline(kind_name: str, data_dir: Path | str, record_id: str, *, confirm: str, approved_by: str, note: str = "",
+            now: datetime | None = None) -> dict[str, Any]:
+    kind, now = _kind(kind_name), now or datetime.now(timezone.utc)
+    with kind.store.lock:
+        store = kind.store.read(data_dir)
+        record = _pending(kind, store, record_id)
+        _decide(record, DECLINED, confirmed(record_id, confirm, approved_by), note, now)
+        kind.store.write(data_dir, store, now)
+    return {"ok": True, "record_id": record_id, "status": DECLINED}
+
+
+def withdraw(kind_name: str, data_dir: Path | str, record_id: str, *, by: str, note: str = "",
+             now: datetime | None = None) -> dict[str, Any]:
+    kind, now = _kind(kind_name), now or datetime.now(timezone.utc)
+    with kind.store.lock:
+        store = kind.store.read(data_dir)
+        record = _pending(kind, store, record_id)
+        _decide(record, WITHDRAWN, confirmed(record_id, record_id, by), note, now)
+        kind.store.write(data_dir, store, now)
+    return {"ok": True, "record_id": record_id, "status": WITHDRAWN}
+
+
+def retry(kind_name: str, data_dir: Path | str, record_id: str, *, confirm: str, approved_by: str,
+          now: datetime | None = None, root: Path | str | None = None,
+          start: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
+    """Start the run of an approved record again after it failed without a result (it looked at nothing).
+
+    A run that wrote a result is never started again."""
+    kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
+    with kind.store.lock:
+        store = kind.store.read(data_dir)
+        record = kind.store.find(store, record_id)
+        who = confirmed(record_id, confirm, approved_by)
+        state = runs.status(data_dir, record_id)
+        if record.get("status") != APPROVED or (state is not None and state.get("state") != runs.FAILED):
+            raise RecordError(409, "NOT_RETRIABLE", f"{record_id} is not an approved record whose run failed")
+        if state is not None and state.get("has_result"):
+            raise RecordError(409, "ALREADY_RUN", f"{record_id} already has a result; it never runs twice")
+        record["history"] = [*record.get("history", []), {"at": now.isoformat(), "by": who, "action": "RETRY", "note": ""}]
+        kind.store.write(data_dir, store, now)
+        run = (start or runs.start)(data_dir, kind.name, record_id, root=_root(root))
+    return {"ok": True, "record_id": record_id, "status": APPROVED, "run": run}
+
+
+# --- the read model --------------------------------------------------------------------------------------------------
+
+def effective_state(record: Mapping[str, Any], run: Mapping[str, Any] | None) -> str:
+    """PROPOSED / DECLINED / WITHDRAWN from the record; QUEUED / RUNNING / DONE / FAILED from its run."""
+    if record.get("status") != APPROVED:
+        return str(record.get("status"))
+    return str(run.get("state")) if run else runs.FAILED
+
+
+def record_view(data_dir: Path, record: Mapping[str, Any], *, with_result: bool = False) -> dict[str, Any]:
+    run = runs.status(data_dir, record["record_id"]) if record.get("status") == APPROVED else None
+    out = {**record, "state": effective_state(record, run), "run": run}
+    found = runs.result(data_dir, record["record_id"]) if run and run.get("has_result") else None
+    if found is not None:
+        out["summary"] = found.get("summary")
+        if with_result:
+            out["result"] = found
+    if run and run.get("state") == runs.FAILED:
+        out["log_tail"] = runs.log_tail(data_dir, record["record_id"], 15)
+    return out
+
+
+def view(kind_name: str, data_dir: Path | str, *, now: datetime | None = None,
+         root: Path | str | None = None) -> dict[str, Any]:
+    """Records (newest first) with their run state and summary, the form's choices, the budget and the cost."""
+    kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
+    detail = None
+    try:
+        records = list(reversed(kind.store.read(data_dir)[kind.store.key]))
+    except RecordError as exc:
+        records, detail = [], str(exc)
+    return {
+        "kind": kind.name, "records": [record_view(data_dir, r) for r in records],
+        "pending": sum(r.get("status") == PROPOSED for r in records), "detail": detail,
+        "form": kind.form(data_dir, _root(root), now.date()), "budget": budget(kind, records, now.date()),
+        "cost": trial_cost(data_dir, now=now), "active_run": runs.active(data_dir), "stat_kind": "EXPLORATORY",
+        "source": "run-once records / research runs / exploration ledger (read-only)",
+    }
+
+
+def detail(kind_name: str, data_dir: Path | str, record_id: str) -> dict[str, Any]:
+    """One record with its full result (the weekly rows) and the tail of its log."""
+    kind, data_dir = _kind(kind_name), Path(data_dir)
+    record = kind.store.find(kind.store.read(data_dir), record_id)
+    return {**record_view(data_dir, record, with_result=True), "log_tail": runs.log_tail(data_dir, record_id, 40)}

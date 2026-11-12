@@ -1,4 +1,4 @@
-// Research screening page (CHG-2026-11-021): index membership, preregistered units, discovery batches and
+// Screening read (CHG-2026-11-021): index membership, preregistered units, discovery batches and
 // candidate counts (GET /api/research/screening); exploratory screens are not evidence. Since CHG-2026-11-023:
 // the research universe, the weekly discovery run and its candidates, which the owner preregisters or declines
 // (POST /api/research/candidates/{id}/preregister | decline, API key + the typed candidate id).
@@ -41,6 +41,31 @@ export interface ScreenBatch {
   generated_at: string | null;
   number_of_trials: number | null;
   results: ScreenResult[];
+}
+
+/** GET /api/research/screening: the fields the research screens read. */
+export interface Screening {
+  index: { status: string; contract?: string; month?: string; members: string[]; core: string[]; watch: string[]; detail?: string | null };
+  units: ResearchUnit[];
+  units_checked_utc?: string | null;
+  discovery: ScreenBatch[];
+  confirmatory_tests: number;
+  certified_candidates: number;
+  research_universe: {
+    status: string;
+    decision: string;
+    planned_size: number;
+    month?: string | null;
+    members?: string[];
+    core?: string[];
+    flags?: string[];
+    generated_at?: string | null;
+    detail?: string | null;
+  };
+  candidates?: DiscoveryCandidate[];
+  candidate_rule?: string;
+  weekly_discovery?: WeeklyStatus | null;
+  preregistrations?: DiscoveredUnit[];
 }
 
 export function unitProgress(unit: ResearchUnit): number | null {

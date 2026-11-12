@@ -1,5 +1,6 @@
 ﻿# Controlled Simulation & Intent Truth — Architecture & Governance Blueprint
 > PROVENANCE: imported from origin/master (commit 4932b6b) on 2026-10-20 as reference material per approved integration plan. Local implementation remains authoritative; the remote TS/Bun server stack described here was NOT adopted.
+> STATUS 2026-11-11: the page this blueprint describes and every `/api/simulation` route were removed (CHG-2026-11-070); the production execution authorization and eligibility gates it refers to remain. Kept as background only.
 
 
 > **System Layer**: Layer 5 / Layer 6 Execution Governance Plane  

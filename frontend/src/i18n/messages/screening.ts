@@ -35,31 +35,6 @@ export default defineMessages(
       cancel: '取消',
       httpError: 'HTTP {status}：{detail}',
     },
-    loading: '加载中…',
-    certified: {
-      title: '认证候选',
-      tests: '确认性检验累计 {n} 次（DSR 按此折扣）',
-    },
-    tradingPool: {
-      title: '交易池（加密 20）',
-      ok: '{month} 成分 {members} 个，核心 {core} 个',
-      unavailable: '不可用：{detail}',
-    },
-    researchPool: {
-      title: '研究池（加密 100）',
-      ok: '{month} 成分 {members} 个（计划 {planned}）',
-      flags: '，{flags}',
-      notBuilt: '未建（{decision}，计划 {planned} 个）',
-      unavailable: '不可用：{detail}',
-      hideMembers: '收起成分',
-      showMembers: '查看成分',
-      membersTitle: '研究池当月成分（{month}，按排名；前 {core} 个为核心）',
-    },
-    weeklyCard: {
-      title: '自动发现（每周）',
-      note: '每个因子每个数据季度最多初筛一次；每次初筛计入试验次数',
-    },
-    indexMembers: '当月指数成分（按排名）',
     candidates: {
       title: '待预注册候选（自动发现到此为止，预注册由你决定）',
       col: {
@@ -140,31 +115,6 @@ export default defineMessages(
       cancel: 'Cancel',
       httpError: 'HTTP {status}: {detail}',
     },
-    loading: 'Loading…',
-    certified: {
-      title: 'Certified Candidates',
-      tests: '{n} confirmatory test(s) so far (DSR is deflated accordingly)',
-    },
-    tradingPool: {
-      title: 'Trading Universe (Crypto 20)',
-      ok: '{month}: {members} members, {core} core',
-      unavailable: 'Unavailable: {detail}',
-    },
-    researchPool: {
-      title: 'Research Universe (Crypto 100)',
-      ok: '{month}: {members} members (planned {planned})',
-      flags: ', {flags}',
-      notBuilt: 'Not built ({decision}, planned {planned})',
-      unavailable: 'Unavailable: {detail}',
-      hideMembers: 'Hide members',
-      showMembers: 'Show members',
-      membersTitle: 'Research universe members this month ({month}, by rank; top {core} are core)',
-    },
-    weeklyCard: {
-      title: 'Auto-Discovery (Weekly)',
-      note: 'Each factor is screened at most once per data quarter; every screen counts as a trial',
-    },
-    indexMembers: 'Index Members This Month (by rank)',
     candidates: {
       title: 'Candidates Pending Preregistration (auto-discovery stops here; preregistration is your decision)',
       col: {

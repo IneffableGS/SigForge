@@ -167,6 +167,31 @@
     "title": "ConfirmBody",
     "type": "object"
    },
+   "DecisionBody": {
+    "properties": {
+     "approved_by": {
+      "description": "the name of the owner, recorded with the decision",
+      "title": "Approved By",
+      "type": "string"
+     },
+     "confirm": {
+      "description": "the record id typed again by the owner",
+      "title": "Confirm",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "confirm",
+     "approved_by"
+    ],
+    "title": "DecisionBody",
+    "type": "object"
+   },
    "DraftBody": {
     "description": "The five pre-registration elements plus authorship (``sf alpha draft`` arguments).",
     "properties": {
@@ -433,6 +458,112 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "HypothesisBody": {
+    "properties": {
+     "created_by": {
+      "title": "Created By",
+      "type": "string"
+     },
+     "data_families": {
+      "description": "price, funding, derivative_metrics",
+      "items": {
+       "type": "string"
+      },
+      "title": "Data Families",
+      "type": "array"
+     },
+     "direction": {
+      "description": "long, short or unspecified",
+      "title": "Direction",
+      "type": "string"
+     },
+     "falsification": {
+      "description": "which result refutes it",
+      "title": "Falsification",
+      "type": "string"
+     },
+     "kind": {
+      "description": "factor or strategy",
+      "title": "Kind",
+      "type": "string"
+     },
+     "literature": {
+      "description": "literature registry ids; empty: an own idea",
+      "items": {
+       "type": "string"
+      },
+      "title": "Literature",
+      "type": "array"
+     },
+     "mechanism": {
+      "description": "why it would hold",
+      "title": "Mechanism",
+      "type": "string"
+     },
+     "plan": {
+      "description": "validation paths in order: factor_screen, forward_unit, exploration_backtest, incubation",
+      "items": {
+       "type": "string"
+      },
+      "title": "Plan",
+      "type": "array"
+     },
+     "source": {
+      "default": "human",
+      "description": "human or ai",
+      "title": "Source",
+      "type": "string"
+     },
+     "statement": {
+      "description": "what is believed",
+      "title": "Statement",
+      "type": "string"
+     },
+     "supersedes": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "the record this one replaces",
+      "title": "Supersedes"
+     }
+    },
+    "required": [
+     "kind",
+     "statement",
+     "mechanism",
+     "direction",
+     "data_families",
+     "falsification",
+     "plan",
+     "created_by"
+    ],
+    "title": "HypothesisBody",
+    "type": "object"
+   },
+   "HypothesisDropBody": {
+    "properties": {
+     "by": {
+      "description": "who gives the idea up",
+      "title": "By",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "by",
+     "reason"
+    ],
+    "title": "HypothesisDropBody",
+    "type": "object"
+   },
    "IssueProductionAuthorizationBody": {
     "properties": {
      "account_scope": {
@@ -516,6 +647,300 @@
      "confirm"
     ],
     "title": "KillSwitchBody",
+    "type": "object"
+   },
+   "MiningRunBody": {
+    "properties": {
+     "budget": {
+      "description": "how many expressions are drawn and scored: 50, 100 or 200",
+      "title": "Budget",
+      "type": "integer"
+     },
+     "dry_run": {
+      "default": false,
+      "description": "check only: nothing is saved",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "hypothesis_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hypothesis Id"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "placebo_repeats": {
+      "default": 20,
+      "title": "Placebo Repeats",
+      "type": "integer"
+     },
+     "seed": {
+      "default": 0,
+      "title": "Seed",
+      "type": "integer"
+     },
+     "submitted_by": {
+      "default": "",
+      "title": "Submitted By",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "budget"
+    ],
+    "title": "MiningRunBody",
+    "type": "object"
+   },
+   "ModelExperimentBody": {
+    "properties": {
+     "dry_run": {
+      "default": false,
+      "description": "check only: nothing is saved",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "features": {
+      "additionalProperties": {
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
+      "description": "{panel: [...], funding: [...], from_closes: [...], feature_sets: [...]}",
+      "title": "Features",
+      "type": "object"
+     },
+     "hypothesis_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hypothesis Id"
+     },
+     "model": {
+      "additionalProperties": true,
+      "description": "{family: ridge, alpha} or {family: gbm, n_estimators, learning_rate, max_depth, min_child_samples}",
+      "title": "Model",
+      "type": "object"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "oos_end": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "defaults to the last Monday whose week is complete",
+      "title": "Oos End"
+     },
+     "per_leg": {
+      "default": 10,
+      "title": "Per Leg",
+      "type": "integer"
+     },
+     "seed": {
+      "default": 0,
+      "title": "Seed",
+      "type": "integer"
+     },
+     "submitted_by": {
+      "default": "",
+      "title": "Submitted By",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "features",
+     "model"
+    ],
+    "title": "ModelExperimentBody",
+    "type": "object"
+   },
+   "ProposalBody": {
+    "properties": {
+     "direction": {
+      "description": "long or short",
+      "title": "Direction",
+      "type": "string"
+     },
+     "dry_run": {
+      "default": false,
+      "description": "check only: nothing is saved",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "entry_id": {
+      "description": "the library entry id, e.g. OICHG-28D-1W",
+      "title": "Entry Id",
+      "type": "string"
+     },
+     "expression": {
+      "title": "Expression",
+      "type": "string"
+     },
+     "expression_set": {
+      "default": "v1",
+      "title": "Expression Set",
+      "type": "string"
+     },
+     "factor_id": {
+      "description": "the factor id, x_ followed by lowercase letters, digits or _",
+      "title": "Factor Id",
+      "type": "string"
+     },
+     "hypothesis_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "the hypothesis record this entry quantifies",
+      "title": "Hypothesis Id"
+     },
+     "rationale": {
+      "title": "Rationale",
+      "type": "string"
+     },
+     "reference": {
+      "$ref": "#/components/schemas/ProposalReference"
+     },
+     "submitted_by": {
+      "default": "",
+      "title": "Submitted By",
+      "type": "string"
+     }
+    },
+    "required": [
+     "entry_id",
+     "factor_id",
+     "expression",
+     "direction",
+     "rationale",
+     "reference"
+    ],
+    "title": "ProposalBody",
+    "type": "object"
+   },
+   "ProposalDecisionBody": {
+    "properties": {
+     "approved_by": {
+      "description": "the owner's name, recorded with the decision",
+      "title": "Approved By",
+      "type": "string"
+     },
+     "confirm": {
+      "description": "the entry id typed again by the owner",
+      "title": "Confirm",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "confirm",
+     "approved_by"
+    ],
+    "title": "ProposalDecisionBody",
+    "type": "object"
+   },
+   "ProposalReference": {
+    "properties": {
+     "literature": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "a literature registry id",
+      "title": "Literature"
+     },
+     "record": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "or a file in the repository",
+      "title": "Record"
+     }
+    },
+    "title": "ProposalReference",
+    "type": "object"
+   },
+   "ProposalWithdrawBody": {
+    "properties": {
+     "by": {
+      "description": "who withdraws the proposal",
+      "title": "By",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "by"
+    ],
+    "title": "ProposalWithdrawBody",
+    "type": "object"
+   },
+   "RetireBody": {
+    "properties": {
+     "confirm": {
+      "description": "the entry id typed again by the owner",
+      "title": "Confirm",
+      "type": "string"
+     },
+     "decided_by": {
+      "description": "the owner's name, recorded with the decision",
+      "title": "Decided By",
+      "type": "string"
+     },
+     "reason": {
+      "title": "Reason",
+      "type": "string"
+     }
+    },
+    "required": [
+     "confirm",
+     "decided_by",
+     "reason"
+    ],
+    "title": "RetireBody",
     "type": "object"
    },
    "RevokeProductionAuthorizationBody": {
@@ -670,6 +1095,77 @@
     "title": "StartSessionBody",
     "type": "object"
    },
+   "StrategySpecBody": {
+    "properties": {
+     "dry_run": {
+      "default": false,
+      "description": "check only: nothing is saved",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "end": {
+      "title": "End",
+      "type": "string"
+     },
+     "hypothesis_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hypothesis Id"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "rule": {
+      "additionalProperties": true,
+      "description": "{kind: quantile_long_short | count_long_short | trend_sign, ...}",
+      "title": "Rule",
+      "type": "object"
+     },
+     "signal": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "{source: panel_factor, factor} or {source: model_experiment, record_id}; none for trend_sign",
+      "title": "Signal"
+     },
+     "start": {
+      "title": "Start",
+      "type": "string"
+     },
+     "submitted_by": {
+      "default": "",
+      "title": "Submitted By",
+      "type": "string"
+     },
+     "universe": {
+      "description": "u100 or index20",
+      "title": "Universe",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "universe",
+     "rule",
+     "start",
+     "end"
+    ],
+    "title": "StrategySpecBody",
+    "type": "object"
+   },
    "TradeConfirmRequest": {
     "properties": {
      "approval_id": {
@@ -812,6 +1308,25 @@
      }
     },
     "title": "WatchRequest",
+    "type": "object"
+   },
+   "WithdrawBody": {
+    "properties": {
+     "by": {
+      "description": "who withdraws the proposal",
+      "title": "By",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "required": [
+     "by"
+    ],
+    "title": "WithdrawBody",
     "type": "object"
    }
   }
@@ -3508,6 +4023,28 @@
    }
   },
   "/api/models/experiments": {
+   "get": {
+    "description": "Model experiments (dataset, trials, decision) and the volatility model evaluation (read-only).",
+    "operationId": "bridge_models_experiments_api_models_experiments_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Models Experiments Api Models Experiments Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Models Experiments",
+    "tags": [
+     "frontend-bridge-research-catalog"
+    ]
+   },
    "post": {
     "operationId": "bridge_model_experiments_not_wired_api_models_experiments_post",
     "responses": {
@@ -4276,6 +4813,506 @@
     ]
    }
   },
+  "/api/research/exploration-ledger": {
+   "get": {
+    "description": "Trials by batch in the order they were recorded, with the cumulative count (read-only).",
+    "operationId": "bridge_research_exploration_ledger_api_research_exploration_ledger_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Exploration Ledger Api Research Exploration Ledger Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Exploration Ledger",
+    "tags": [
+     "frontend-bridge-research-catalog"
+    ]
+   }
+  },
+  "/api/research/factor-proposals": {
+   "get": {
+    "description": "Proposals (newest first), the fields and functions of the expression language, and what an entry costs.",
+    "operationId": "bridge_factor_proposals_api_research_factor_proposals_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Factor Proposals Api Research Factor Proposals Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Factor Proposals",
+    "tags": [
+     "frontend-bridge-factor-proposals"
+    ]
+   },
+   "post": {
+    "description": "Check a proposal (``dry_run``) or check and save it. The checks never read a forward return.",
+    "operationId": "bridge_factor_proposal_submit_api_research_factor_proposals_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProposalBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Factor Proposal Submit Api Research Factor Proposals Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Factor Proposal Submit",
+    "tags": [
+     "frontend-bridge-factor-proposals"
+    ]
+   }
+  },
+  "/api/research/factor-proposals/{proposal_id}/approve": {
+   "post": {
+    "description": "Owner approval: the entry is appended to the factor library file; the weekly discovery screens it later.",
+    "operationId": "bridge_factor_proposal_approve_api_research_factor_proposals__proposal_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "proposal_id",
+      "required": true,
+      "schema": {
+       "title": "Proposal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProposalDecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Factor Proposal Approve Api Research Factor Proposals  Proposal Id  Approve Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Factor Proposal Approve",
+    "tags": [
+     "frontend-bridge-factor-proposals"
+    ]
+   }
+  },
+  "/api/research/factor-proposals/{proposal_id}/decline": {
+   "post": {
+    "description": "Owner decision not to add the entry (recorded; the proposal is never re-opened).",
+    "operationId": "bridge_factor_proposal_decline_api_research_factor_proposals__proposal_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "proposal_id",
+      "required": true,
+      "schema": {
+       "title": "Proposal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProposalDecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Factor Proposal Decline Api Research Factor Proposals  Proposal Id  Decline Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Factor Proposal Decline",
+    "tags": [
+     "frontend-bridge-factor-proposals"
+    ]
+   }
+  },
+  "/api/research/factor-proposals/{proposal_id}/withdraw": {
+   "post": {
+    "description": "The submitter takes a pending proposal back (recorded).",
+    "operationId": "bridge_factor_proposal_withdraw_api_research_factor_proposals__proposal_id__withdraw_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "proposal_id",
+      "required": true,
+      "schema": {
+       "title": "Proposal Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProposalWithdrawBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Factor Proposal Withdraw Api Research Factor Proposals  Proposal Id  Withdraw Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Factor Proposal Withdraw",
+    "tags": [
+     "frontend-bridge-factor-proposals"
+    ]
+   }
+  },
+  "/api/research/factors": {
+   "get": {
+    "description": "The factor library: every entry with its definition, latest screen and state (exploratory, read-only).",
+    "operationId": "bridge_research_factors_api_research_factors_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Factors Api Research Factors Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Factors",
+    "tags": [
+     "frontend-bridge-research-catalog"
+    ]
+   }
+  },
+  "/api/research/factors/{entry_id}": {
+   "get": {
+    "description": "One library entry: all its screens, the diagnostics of the latest one and where it leads.",
+    "operationId": "bridge_research_factor_api_research_factors__entry_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entry_id",
+      "required": true,
+      "schema": {
+       "title": "Entry Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Factor Api Research Factors  Entry Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Research Factor",
+    "tags": [
+     "frontend-bridge-research-catalog"
+    ]
+   }
+  },
+  "/api/research/factors/{entry_id}/retire": {
+   "post": {
+    "description": "Owner decision to stop screening a library entry; the entry and its records stay.",
+    "operationId": "bridge_factor_retire_api_research_factors__entry_id__retire_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "entry_id",
+      "required": true,
+      "schema": {
+       "title": "Entry Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RetireBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Factor Retire Api Research Factors  Entry Id  Retire Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Factor Retire",
+    "tags": [
+     "frontend-bridge-factor-proposals"
+    ]
+   }
+  },
+  "/api/research/hypotheses": {
+   "get": {
+    "description": "Hypothesis records (newest first), their links, and the choices of the form.",
+    "operationId": "bridge_hypotheses_api_research_hypotheses_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Hypotheses Api Research Hypotheses Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Hypotheses",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   },
+   "post": {
+    "description": "Write one hypothesis record. Nothing is read from the data and no trial is spent.",
+    "operationId": "bridge_hypothesis_record_api_research_hypotheses_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HypothesisBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Hypothesis Record Api Research Hypotheses Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Hypothesis Record",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/hypotheses/{hypothesis_id}/drop": {
+   "post": {
+    "description": "Give a hypothesis up; the record and everything linked to it stay.",
+    "operationId": "bridge_hypothesis_drop_api_research_hypotheses__hypothesis_id__drop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hypothesis_id",
+      "required": true,
+      "schema": {
+       "title": "Hypothesis Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HypothesisDropBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Hypothesis Drop Api Research Hypotheses  Hypothesis Id  Drop Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Hypothesis Drop",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
   "/api/research/literature": {
    "get": {
     "description": "Core quant literature library (CHG-2026-11-014; docs/research/literature/registry.jsonl).",
@@ -4342,6 +5379,668 @@
     "summary": "Bridge Research Literature Entry",
     "tags": [
      "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/mining-runs": {
+   "get": {
+    "description": "Factor mining runs (newest first) with their run state and summary, the fixed protocol, the budget, the cost.",
+    "operationId": "bridge_mining_runs_api_research_mining_runs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Mining Runs Api Research Mining Runs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Mining Runs",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   },
+   "post": {
+    "description": "Check a mining protocol (``dry_run``) or check and propose it. The checks never read a return.",
+    "operationId": "bridge_mining_run_propose_api_research_mining_runs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MiningRunBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Mining Run Propose Api Research Mining Runs Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Mining Run Propose",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/mining-runs/{record_id}": {
+   "get": {
+    "description": "One mining run with its evidence package and the tail of its run log.",
+    "operationId": "bridge_mining_run_api_research_mining_runs__record_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Mining Run Api Research Mining Runs  Record Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Mining Run",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/mining-runs/{record_id}/approve": {
+   "post": {
+    "description": "Owner approval: the one search of the protocol starts in a child process (at most one a data quarter).",
+    "operationId": "bridge_mining_run_approve_api_research_mining_runs__record_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Mining Run Approve Api Research Mining Runs  Record Id  Approve Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Mining Run Approve",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/mining-runs/{record_id}/decline": {
+   "post": {
+    "description": "Owner refusal of a proposed mining run (recorded; nothing runs).",
+    "operationId": "bridge_mining_run_decline_api_research_mining_runs__record_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Mining Run Decline Api Research Mining Runs  Record Id  Decline Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Mining Run Decline",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/mining-runs/{record_id}/retry": {
+   "post": {
+    "description": "Owner starts a search again that failed without writing a result.",
+    "operationId": "bridge_mining_run_retry_api_research_mining_runs__record_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Mining Run Retry Api Research Mining Runs  Record Id  Retry Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Mining Run Retry",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/mining-runs/{record_id}/withdraw": {
+   "post": {
+    "description": "The submitter takes a proposed mining run back (recorded).",
+    "operationId": "bridge_mining_run_withdraw_api_research_mining_runs__record_id__withdraw_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WithdrawBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Mining Run Withdraw Api Research Mining Runs  Record Id  Withdraw Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Mining Run Withdraw",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/model-experiments": {
+   "get": {
+    "description": "Model experiments (newest first) with their run state and summary, the form choices, the budget, the cost.",
+    "operationId": "bridge_model_experiment_runs_api_research_model_experiments_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Experiment Runs Api Research Model Experiments Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Model Experiment Runs",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   },
+   "post": {
+    "description": "Check a model experiment (``dry_run``) or check and propose it. The checks never read a return.",
+    "operationId": "bridge_model_experiment_propose_api_research_model_experiments_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ModelExperimentBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Experiment Propose Api Research Model Experiments Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Model Experiment Propose",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/model-experiments/{record_id}": {
+   "get": {
+    "description": "One model experiment with its full result and the tail of its run log.",
+    "operationId": "bridge_model_experiment_run_api_research_model_experiments__record_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Experiment Run Api Research Model Experiments  Record Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Model Experiment Run",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/model-experiments/{record_id}/approve": {
+   "post": {
+    "description": "Owner approval: the one walk-forward training of the experiment starts in a child process.",
+    "operationId": "bridge_model_experiment_approve_api_research_model_experiments__record_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Experiment Approve Api Research Model Experiments  Record Id  Approve Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Model Experiment Approve",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/model-experiments/{record_id}/decline": {
+   "post": {
+    "description": "Owner refusal of a proposed model experiment (recorded; nothing runs).",
+    "operationId": "bridge_model_experiment_decline_api_research_model_experiments__record_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Experiment Decline Api Research Model Experiments  Record Id  Decline Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Model Experiment Decline",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/model-experiments/{record_id}/retry": {
+   "post": {
+    "description": "Owner starts a training again that failed without writing a result.",
+    "operationId": "bridge_model_experiment_retry_api_research_model_experiments__record_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Experiment Retry Api Research Model Experiments  Record Id  Retry Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Model Experiment Retry",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/model-experiments/{record_id}/withdraw": {
+   "post": {
+    "description": "The submitter takes a proposed model experiment back (recorded).",
+    "operationId": "bridge_model_experiment_withdraw_api_research_model_experiments__record_id__withdraw_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WithdrawBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Experiment Withdraw Api Research Model Experiments  Record Id  Withdraw Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Model Experiment Withdraw",
+    "tags": [
+     "frontend-bridge-research-authoring"
     ]
    }
   },
@@ -4416,6 +6115,406 @@
     ]
    }
   },
+  "/api/research/strategies": {
+   "get": {
+    "description": "The incubation strategies: spec, evidence, recorded decision and scope membership (read-only).",
+    "operationId": "bridge_research_strategies_api_research_strategies_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Strategies Api Research Strategies Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Research Strategies",
+    "tags": [
+     "frontend-bridge-research-catalog"
+    ]
+   }
+  },
+  "/api/research/strategies/{strategy_id}": {
+   "get": {
+    "description": "One strategy with its spec fields, weekly series and trial or variant results.",
+    "operationId": "bridge_research_strategy_api_research_strategies__strategy_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "strategy_id",
+      "required": true,
+      "schema": {
+       "title": "Strategy Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Research Strategy Api Research Strategies  Strategy Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Research Strategy",
+    "tags": [
+     "frontend-bridge-research-catalog"
+    ]
+   }
+  },
+  "/api/research/strategy-specs": {
+   "get": {
+    "description": "Strategy specs (newest first) with their run state and summary, the form choices, the budget, the cost.",
+    "operationId": "bridge_strategy_specs_api_research_strategy_specs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Strategy Specs Api Research Strategy Specs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Strategy Specs",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   },
+   "post": {
+    "description": "Check a strategy spec (``dry_run``) or check and propose it. The checks never read a return.",
+    "operationId": "bridge_strategy_spec_propose_api_research_strategy_specs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StrategySpecBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Strategy Spec Propose Api Research Strategy Specs Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Strategy Spec Propose",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/strategy-specs/{record_id}": {
+   "get": {
+    "description": "One strategy spec with its full result (weekly rows) and the tail of its run log.",
+    "operationId": "bridge_strategy_spec_api_research_strategy_specs__record_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Strategy Spec Api Research Strategy Specs  Record Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Strategy Spec",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/strategy-specs/{record_id}/approve": {
+   "post": {
+    "description": "Owner approval: the one exploration backtest of the spec starts in a child process.",
+    "operationId": "bridge_strategy_spec_approve_api_research_strategy_specs__record_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Strategy Spec Approve Api Research Strategy Specs  Record Id  Approve Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Strategy Spec Approve",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/strategy-specs/{record_id}/decline": {
+   "post": {
+    "description": "Owner refusal of a proposed spec (recorded; nothing runs).",
+    "operationId": "bridge_strategy_spec_decline_api_research_strategy_specs__record_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Strategy Spec Decline Api Research Strategy Specs  Record Id  Decline Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Strategy Spec Decline",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/strategy-specs/{record_id}/retry": {
+   "post": {
+    "description": "Owner starts a run again that failed without writing a result. A run with a result never runs twice.",
+    "operationId": "bridge_strategy_spec_retry_api_research_strategy_specs__record_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Strategy Spec Retry Api Research Strategy Specs  Record Id  Retry Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Strategy Spec Retry",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/strategy-specs/{record_id}/withdraw": {
+   "post": {
+    "description": "The submitter takes a proposed spec back (recorded).",
+    "operationId": "bridge_strategy_spec_withdraw_api_research_strategy_specs__record_id__withdraw_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WithdrawBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Strategy Spec Withdraw Api Research Strategy Specs  Record Id  Withdraw Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Strategy Spec Withdraw",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
   "/api/research/walk-forward": {
    "post": {
     "operationId": "bridge_research_walk_forward_not_wired_api_research_walk_forward_post",
@@ -4439,16 +6538,17 @@
     ]
    }
   },
-  "/api/simulation/economic-samples": {
+  "/api/research/workflow": {
    "get": {
-    "operationId": "bridge_simulation_economic_samples_api_simulation_economic_samples_get",
+    "description": "The research main line: stage counts, the two exits, the hypotheses in play (read-only).",
+    "operationId": "bridge_research_workflow_api_research_workflow_get",
     "responses": {
      "200": {
       "content": {
        "application/json": {
         "schema": {
          "additionalProperties": true,
-         "title": "Response Bridge Simulation Economic Samples Api Simulation Economic Samples Get",
+         "title": "Response Bridge Research Workflow Api Research Workflow Get",
          "type": "object"
         }
        }
@@ -4456,254 +6556,9 @@
       "description": "Successful Response"
      }
     },
-    "summary": "Bridge Simulation Economic Samples",
+    "summary": "Bridge Research Workflow",
     "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/simulation/execute": {
-   "post": {
-    "description": "Alias of ``POST /api/simulation/run`` (master parity).",
-    "operationId": "bridge_simulation_execute_api_simulation_execute_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Bridge Simulation Execute Api Simulation Execute Post"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation Execute",
-    "tags": [
-     "frontend-bridge-simulation"
-    ]
-   }
-  },
-  "/api/simulation/execution-truths": {
-   "get": {
-    "operationId": "bridge_simulation_execution_truths_api_simulation_execution_truths_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Simulation Execution Truths Api Simulation Execution Truths Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation Execution Truths",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/simulation/four-truths": {
-   "get": {
-    "operationId": "bridge_simulation_state_not_wired_api_simulation_four_truths_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Simulation State Not Wired Api Simulation Four Truths Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation State Not Wired",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/simulation/ledger-state": {
-   "get": {
-    "operationId": "bridge_simulation_ledger_state_api_simulation_ledger_state_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Bridge Simulation Ledger State Api Simulation Ledger State Get"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation Ledger State",
-    "tags": [
-     "frontend-bridge-simulation"
-    ]
-   }
-  },
-  "/api/simulation/reconcile": {
-   "post": {
-    "operationId": "bridge_simulation_mutations_not_wired_api_simulation_reconcile_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Simulation Mutations Not Wired Api Simulation Reconcile Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation Mutations Not Wired",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/simulation/recover": {
-   "post": {
-    "operationId": "bridge_simulation_mutations_not_wired_api_simulation_recover_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Simulation Mutations Not Wired Api Simulation Recover Post",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation Mutations Not Wired",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/simulation/research-feedback": {
-   "get": {
-    "operationId": "bridge_simulation_state_not_wired_api_simulation_research_feedback_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Simulation State Not Wired Api Simulation Research Feedback Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation State Not Wired",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/simulation/research-intents": {
-   "get": {
-    "operationId": "bridge_simulation_research_intents_api_simulation_research_intents_get",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "additionalProperties": true,
-         "title": "Response Bridge Simulation Research Intents Api Simulation Research Intents Get",
-         "type": "object"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation Research Intents",
-    "tags": [
-     "frontend-bridge"
-    ]
-   }
-  },
-  "/api/simulation/run": {
-   "post": {
-    "operationId": "bridge_simulation_run_api_simulation_run_post",
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Bridge Simulation Run Api Simulation Run Post"
-        }
-       }
-      },
-      "description": "Successful Response"
-     }
-    },
-    "summary": "Bridge Simulation Run",
-    "tags": [
-     "frontend-bridge-simulation"
-    ]
-   }
-  },
-  "/api/simulation/wal-records": {
-   "get": {
-    "operationId": "bridge_simulation_wal_records_api_simulation_wal_records_get",
-    "parameters": [
-     {
-      "in": "query",
-      "name": "limit",
-      "required": false,
-      "schema": {
-       "default": 100,
-       "title": "Limit",
-       "type": "integer"
-      }
-     }
-    ],
-    "responses": {
-     "200": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "title": "Response Bridge Simulation Wal Records Api Simulation Wal Records Get"
-        }
-       }
-      },
-      "description": "Successful Response"
-     },
-     "422": {
-      "content": {
-       "application/json": {
-        "schema": {
-         "$ref": "#/components/schemas/HTTPValidationError"
-        }
-       }
-      },
-      "description": "Validation Error"
-     }
-    },
-    "summary": "Bridge Simulation Wal Records",
-    "tags": [
-     "frontend-bridge-simulation"
+     "frontend-bridge-research-catalog"
     ]
    }
   },

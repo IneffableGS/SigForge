@@ -279,11 +279,8 @@ export interface AuditLogEntry {
 // Re-export Canonical Contracts for Unified Full-Stack Platform
 export * from '../server/contracts/research.js';
 export * from '../server/contracts/governance.js';
-export * from '../server/contracts/simulation.js';
 export * from '../server/contracts/modelRegistry.js';
 export * from '../server/contracts/baseline.js';
 export * from '../server/contracts/researchCredibility.js';
-export * from '../server/contracts/economicLedger.js';
-export * from '../server/contracts/strategyLifecycle.js';
 export * from '../server/contracts/computeInfra.js';
 

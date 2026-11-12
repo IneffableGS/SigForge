@@ -158,12 +158,12 @@ def test_cost_model_reports_unknown_trials_when_registry_is_untrusted(client, mo
 
 
 def test_not_wired_endpoints_are_explicit_501(client):
+    # /api/simulation/four-truths was one of them until the simulation routes were removed (CHG-2026-11-070)
     for path in (
-        "/api/simulation/four-truths",
         "/api/infra/jobs",
         "/api/research/walk-forward",
     ):
-        res = client.get(path) if path in ("/api/simulation/four-truths", "/api/infra/jobs") else client.post(path)
+        res = client.get(path) if path == "/api/infra/jobs" else client.post(path)
         assert res.status_code == 501, path
 
 

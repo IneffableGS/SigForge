@@ -1,0 +1,129 @@
+"""Hypothesis records (HG-RESEARCH-AUTHORING-1111, CHG-2026-11-071): a record is a note that is never edited,
+its validation plan is a choice among the paths that exist, and what it was turned into is read from the stores
+that carry its id."""
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+
+import pytest
+
+from sigforge.application import research_hypotheses as rh
+from sigforge.application.research_records import MODEL_EXPERIMENTS, STRATEGY_SPECS, RecordError
+from tests.conftest import REPO_ROOT
+
+NOW = datetime(2026, 11, 16, 9, 30, tzinfo=timezone.utc)
+
+
+def payload(**over):
+    return {"kind": "factor", "statement": "Two-week winners keep winning over the next week.",
+            "mechanism": "Slow diffusion of information among retail holders.", "direction": "long",
+            "literature": ["liu-tsyvinski-wu-2022"], "data_families": ["price"],
+            "falsification": "The weekly screen's net lower bound is not above zero.",
+            "plan": ["factor_screen", "forward_unit"], "created_by": "IneffableGS", "source": "human", **over}
+
+
+def test_a_record_gets_an_id_and_is_stored_as_written(tmp_path):
+    record = rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
+    assert record["hypothesis_id"] == "HY-20261116-01" and record["status"] == "OPEN"
+    assert record["plan"] == ["factor_screen", "forward_unit"] and record["created_at"] == NOW.isoformat()
+    second = rh.record_hypothesis(tmp_path, payload(statement="Another idea."), now=NOW, root=REPO_ROOT)
+    assert second["hypothesis_id"] == "HY-20261116-02"
+    stored = json.loads((tmp_path / rh.STORE.relpath).read_text(encoding="utf-8"))
+    assert [h["hypothesis_id"] for h in stored["hypotheses"]] == ["HY-20261116-01", "HY-20261116-02"]
+
+
+@pytest.mark.parametrize("over, code", [
+    ({"statement": "  "}, "INCOMPLETE"), ({"mechanism": ""}, "INCOMPLETE"), ({"falsification": None}, "INCOMPLETE"),
+    ({"kind": "unit"}, "KIND"), ({"direction": "both"}, "DIRECTION"), ({"source": "llm"}, "SOURCE"),
+    ({"created_by": ""}, "CREATED_BY"), ({"data_families": []}, "DATA_FAMILIES"),
+    ({"data_families": ["orderflow"]}, "DATA_FAMILIES"), ({"plan": []}, "PLAN"),
+    ({"plan": ["factor_screen", "factor_screen"]}, "PLAN"), ({"plan": ["holdout_test"]}, "PLAN"),
+    ({"literature": ["not-a-paper"]}, "LITERATURE"), ({"literature": "liu-tsyvinski-wu-2022"}, "LITERATURE"),
+])
+def test_what_is_missing_or_not_offered_is_refused(tmp_path, over, code):
+    with pytest.raises(RecordError) as refused:
+        rh.record_hypothesis(tmp_path, payload(**over), now=NOW, root=REPO_ROOT)
+    assert refused.value.status == 422 and refused.value.code == code
+    assert not (tmp_path / rh.STORE.relpath).exists()
+
+
+def test_an_own_idea_needs_no_literature_and_a_plan_cannot_state_its_own_rule(tmp_path):
+    record = rh.record_hypothesis(tmp_path, payload(literature=[]), now=NOW, root=REPO_ROOT)
+    assert record["literature"] == []
+    assert {p for p, _ in rh.PLAN_PATHS} == {"factor_screen", "forward_unit", "exploration_backtest", "incubation"}
+    assert "rule" not in record and "threshold" not in record  # the rules live in code, never in a record
+
+
+def test_dropping_keeps_the_record_and_needs_who_and_why(tmp_path):
+    record = rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
+    with pytest.raises(RecordError) as refused:
+        rh.drop_hypothesis(tmp_path, record["hypothesis_id"], by="IneffableGS", reason=" ", now=NOW)
+    assert refused.value.code == "DROP"
+    rh.drop_hypothesis(tmp_path, record["hypothesis_id"], by="IneffableGS", reason="wrong window", now=NOW)
+    view = rh.hypothesis_view(tmp_path, root=REPO_ROOT)
+    assert view["open"] == 0 and view["dropped"] == 1
+    assert view["hypotheses"][0]["stage"] == "DROPPED" and view["hypotheses"][0]["drop_reason"] == "wrong window"
+    with pytest.raises(RecordError) as again:
+        rh.drop_hypothesis(tmp_path, record["hypothesis_id"], by="IneffableGS", reason="twice", now=NOW)
+    assert again.value.status == 409
+    with pytest.raises(RecordError) as unknown:
+        rh.drop_hypothesis(tmp_path, "HY-20990101-01", by="x", reason="y", now=NOW)
+    assert unknown.value.status == 404
+
+
+def test_a_replacement_names_the_record_it_supersedes(tmp_path):
+    first = rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
+    second = rh.record_hypothesis(tmp_path, payload(supersedes=first["hypothesis_id"]), now=NOW, root=REPO_ROOT)
+    assert second["supersedes"] == first["hypothesis_id"]
+    with pytest.raises(RecordError) as refused:
+        rh.record_hypothesis(tmp_path, payload(supersedes="HY-20990101-01"), now=NOW, root=REPO_ROOT)
+    assert refused.value.status == 404
+
+
+def test_require_open_is_what_other_stores_call_before_keeping_an_id(tmp_path):
+    record = rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
+    assert rh.require_open(tmp_path, None) is None and rh.require_open(tmp_path, "") is None
+    assert rh.require_open(tmp_path, record["hypothesis_id"]) == record["hypothesis_id"]
+    with pytest.raises(RecordError) as unknown:
+        rh.require_open(tmp_path, "HY-20990101-01")
+    assert unknown.value.status == 404
+    rh.drop_hypothesis(tmp_path, record["hypothesis_id"], by="o", reason="r", now=NOW)
+    with pytest.raises(RecordError) as dropped:
+        rh.require_open(tmp_path, record["hypothesis_id"])
+    assert dropped.value.code == "HYPOTHESIS_NOT_OPEN"
+
+
+def test_links_come_from_the_stores_that_carry_the_id(tmp_path):
+    record = rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
+    hid = record["hypothesis_id"]
+    proposals = tmp_path / "research" / "discovery" / "factor_proposals.json"
+    proposals.parent.mkdir(parents=True)
+    proposals.write_text(json.dumps({"proposals": [
+        {"proposal_id": "FP-20261116-01", "status": "PROPOSED", "hypothesis_id": hid, "entry": {"id": "MOM-14D-1W"}},
+        {"proposal_id": "FP-20261116-02", "status": "PROPOSED", "hypothesis_id": None, "entry": {"id": "X-1W"}}]}),
+        encoding="utf-8")
+    STRATEGY_SPECS.write(tmp_path, {"specs": [{"record_id": "SP-20261116-01", "status": "DONE", "hypothesis_id": hid}]}, NOW)
+    MODEL_EXPERIMENTS.write(tmp_path, {"experiments": [{"record_id": "MX-20261116-01", "status": "PROPOSED"}]}, NOW)
+    assert rh.links(tmp_path) == {hid: [
+        {"type": "factor_proposal", "id": "FP-20261116-01", "status": "PROPOSED", "entry_id": "MOM-14D-1W"},
+        {"type": "strategy_spec", "id": "SP-20261116-01", "status": "DONE"}]}
+    row = rh.hypothesis_view(tmp_path, root=REPO_ROOT)["hypotheses"][0]
+    assert row["stage"] == "QUANTIFIED" and len(row["links"]) == 2
+
+
+def test_the_view_lists_what_the_form_offers_and_an_unreadable_store_is_said(tmp_path):
+    view = rh.hypothesis_view(tmp_path, root=REPO_ROOT)
+    assert view["hypotheses"] == [] and view["detail"] is None
+    assert [f["family"] for f in view["families"]] == ["price", "funding", "derivative_metrics"]
+    assert view["families"][0]["discovery_start"] == "2021-01-04" and view["families"][0]["usage_rows"] >= 13
+    assert [p["id"] for p in view["plan_paths"]] == [p for p, _ in rh.PLAN_PATHS]
+    assert any(p["paper_id"] == "liu-tsyvinski-wu-2022" for p in view["literature"])
+    store = tmp_path / rh.STORE.relpath
+    store.parent.mkdir(parents=True, exist_ok=True)
+    store.write_text("{not json", encoding="utf-8")
+    broken = rh.hypothesis_view(tmp_path, root=REPO_ROOT)
+    assert broken["hypotheses"] == [] and "unreadable" in broken["detail"]
+    with pytest.raises(RecordError) as refused:  # never start a fresh store over one that cannot be read
+        rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
+    assert refused.value.code == "STORE_UNREADABLE" and store.read_text(encoding="utf-8") == "{not json"

@@ -1,0 +1,371 @@
+import React, { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+
+import { useI18n, type MessageKey, type TFunction } from '../../i18n';
+import { useHypothesisRecords } from '../../hooks/useResearchObjects';
+import { apiFetch } from '../../utils/api';
+import { readRefusal, type Refusal } from '../../utils/factorProposals';
+import {
+  DATA_FAMILIES,
+  PLAN_PATHS,
+  buildHypothesisBody,
+  canRecord,
+  emptyHypothesisDraft,
+  isLinkType,
+  isPlanPath,
+  toggle,
+  type HypothesisDraft,
+  type HypothesisRecord,
+  type HypothesisView,
+} from '../../utils/hypothesisRecords';
+import { NO_DATA, factorHref, isoDay } from '../../utils/researchObjects';
+import { ErrorNotice, jsonBody } from '../proposals/shared';
+import { Go } from '../ui/Go';
+import { Panel } from '../ui/Panel';
+import { Tag, type TagTone } from '../ui/Tag';
+
+// Hypothesis records on the Hypotheses & validation page: the form (POST /api/research/hypotheses), the list
+// (GET) and "drop" (POST .../drop). There is no edit: a record is never changed after it is written.
+
+const CODES = [
+  'INCOMPLETE', 'KIND', 'DIRECTION', 'SOURCE', 'CREATED_BY', 'DATA_FAMILIES', 'PLAN', 'LITERATURE', 'DROP', 'NOT_OPEN',
+  'UNKNOWN_RECORD', 'STORE_UNREADABLE',
+];
+
+/** A refusal in words: the label of its code when the page has one, then the backend's own wording. */
+function refusalText(t: TFunction, r: Refusal): string {
+  const label = r.code && CODES.includes(r.code) ? t(`hypotheses.code.${r.code}` as MessageKey) : (r.code ?? `HTTP ${r.status}`);
+  return r.message && r.message !== label ? `${label} (${r.message})` : label;
+}
+
+const STAGE_TONE: Record<string, TagTone> = { OPEN: 'neutral', QUANTIFIED: 'sim', DROPPED: 'warn' };
+
+const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
+  <label className="block min-w-0 space-y-1">
+    <span className="block text-[13px] text-ink-2">{label}</span>
+    {children}
+    {hint && <span className="block text-[12px] text-ink-4">{hint}</span>}
+  </label>
+);
+
+const planText = (t: TFunction, plan: readonly string[]): string =>
+  plan.map(p => (isPlanPath(p) ? t(`hypotheses.path.${p}` as MessageKey) : p)).join(' → ');
+
+const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => void }> = ({ view, onRecorded }) => {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState<HypothesisDraft>(emptyHypothesisDraft);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const set = <K extends keyof HypothesisDraft>(key: K, value: HypothesisDraft[K]) => setDraft(prev => ({ ...prev, [key]: value }));
+  const literature = view?.literature ?? [];
+  const familyFacts = (family: string) => view?.families.find(f => f.family === family);
+
+  const record = async () => {
+    setBusy(true);
+    setError(null);
+    setDone(null);
+    try {
+      const res = await apiFetch('/api/research/hypotheses', { method: 'POST', ...jsonBody(buildHypothesisBody(draft)) });
+      const body: unknown = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(t('hypotheses.form.refused', { what: refusalText(t, readRefusal(res.status, body)) }));
+        return;
+      }
+      setDone((body as { hypothesis?: { hypothesis_id?: string } } | null)?.hypothesis?.hypothesis_id ?? null);
+      setDraft(prev => ({ ...emptyHypothesisDraft, createdBy: prev.createdBy }));
+      onRecorded();
+    } catch (exc) {
+      setError(t('hypotheses.form.requestFailed', { error: String(exc instanceof Error ? exc.message : exc) }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-2">
+      <div className="min-w-0 space-y-4">
+        <Field label={t('hypotheses.form.kind')}>
+          <select className="sf-field" value={draft.kind} onChange={e => set('kind', e.target.value === 'strategy' ? 'strategy' : 'factor')}>
+            <option value="factor">{t('hypotheses.form.kindFactor')}</option>
+            <option value="strategy">{t('hypotheses.form.kindStrategy')}</option>
+          </select>
+        </Field>
+        <Field label={t('hypotheses.form.statement')} hint={t('hypotheses.form.statementHint')}>
+          <textarea className="sf-field" rows={2} value={draft.statement} onChange={e => set('statement', e.target.value)} />
+        </Field>
+        <Field label={t('hypotheses.form.mechanism')} hint={t('hypotheses.form.mechanismHint')}>
+          <textarea className="sf-field" rows={2} value={draft.mechanism} onChange={e => set('mechanism', e.target.value)} />
+        </Field>
+        <Field label={t('hypotheses.form.direction')}>
+          <select
+            className="sf-field"
+            value={draft.direction}
+            onChange={e => set('direction', e.target.value === 'short' ? 'short' : e.target.value === 'unspecified' ? 'unspecified' : 'long')}
+          >
+            <option value="long">{t('hypotheses.form.directionLong')}</option>
+            <option value="short">{t('hypotheses.form.directionShort')}</option>
+            <option value="unspecified">{t('hypotheses.form.directionUnspecified')}</option>
+          </select>
+        </Field>
+        <Field label={t('hypotheses.form.falsification')} hint={t('hypotheses.form.falsificationHint')}>
+          <textarea className="sf-field" rows={2} value={draft.falsification} onChange={e => set('falsification', e.target.value)} />
+        </Field>
+      </div>
+
+      <div className="min-w-0 space-y-4">
+        <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
+          <legend className="p-0 text-[13px] text-ink-2">{t('hypotheses.form.families')}</legend>
+          {DATA_FAMILIES.map(family => {
+            const facts = familyFacts(family);
+            return (
+              <label key={family} className="flex items-start gap-2 text-[14px] text-ink-2">
+                <input type="checkbox" className="mt-1" checked={draft.families.includes(family)} onChange={() => set('families', toggle(draft.families, family))} />
+                <span className="min-w-0">
+                  {t(`hypotheses.family.${family}` as MessageKey)}
+                  <span className="block text-[12px] text-ink-4">
+                    {t('hypotheses.form.familiesHint', {
+                      family: t(`hypotheses.family.${family}` as MessageKey),
+                      start: facts?.discovery_start ?? null,
+                      rows: facts?.usage_rows ?? null,
+                    })}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+        <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
+          <legend className="p-0 text-[13px] text-ink-2">{t('hypotheses.form.plan')}</legend>
+          <span className="block text-[12px] text-ink-4">{t('hypotheses.form.planHint')}</span>
+          {PLAN_PATHS.map(path => (
+            <label key={path} className="flex items-start gap-2 text-[14px] text-ink-2">
+              <input type="checkbox" className="mt-1" checked={draft.plan.includes(path)} onChange={() => set('plan', toggle(draft.plan, path))} />
+              <span className="min-w-0">
+                {t(`hypotheses.path.${path}` as MessageKey)}
+                <span className="block text-[12px] text-ink-4">{t(`hypotheses.pathRule.${path}` as MessageKey)}</span>
+              </span>
+            </label>
+          ))}
+          <span className="block text-[13px] text-ink-3">
+            {t('hypotheses.form.planOrder', { order: draft.plan.length ? planText(t, draft.plan) : t('hypotheses.form.planNone') })}
+          </span>
+        </fieldset>
+        <Field label={t('hypotheses.form.literature')} hint={literature.length ? t('hypotheses.form.literatureHint') : t('hypotheses.form.literatureNone')}>
+          <select
+            multiple
+            size={5}
+            className="sf-field"
+            value={draft.literature}
+            disabled={!literature.length}
+            onChange={e => set('literature', Array.from(e.target.selectedOptions, o => o.value))}
+          >
+            {literature.map(p => (
+              <option key={p.paper_id} value={p.paper_id}>
+                {p.title} ({p.paper_id})
+              </option>
+            ))}
+          </select>
+        </Field>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <Field label={t('hypotheses.form.supersedes')} hint={t('hypotheses.form.supersedesHint')}>
+            <input className="sf-field font-code" placeholder="HY-" value={draft.supersedes} onChange={e => set('supersedes', e.target.value)} />
+          </Field>
+          <Field label={t('hypotheses.form.author')} hint={t('hypotheses.form.authorHint')}>
+            <input className="sf-field" value={draft.createdBy} onChange={e => set('createdBy', e.target.value)} />
+          </Field>
+        </div>
+      </div>
+
+      <div className="min-w-0 space-y-2 lg:col-span-2">
+        <button type="button" className="sf-btn sf-btn-action" disabled={!canRecord(draft) || busy || !view} onClick={() => void record()}>
+          {busy ? t('hypotheses.form.recording') : t('hypotheses.form.record')}
+        </button>
+        {!canRecord(draft) && !busy && <p className="text-[13px] text-ink-4">{t('hypotheses.form.needMore')}</p>}
+        {error && <ErrorNotice>{error}</ErrorNotice>}
+        {done && (
+          <div className="sf-notice" data-tone="up" role="status">
+            <span className="min-w-0 break-words">{t('hypotheses.form.recorded', { id: done })}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const DropControl: React.FC<{ record: HypothesisRecord; onDropped: () => void }> = ({ record, onDropped }) => {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [by, setBy] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const id = encodeURIComponent(record.hypothesis_id);
+
+  const drop = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/research/hypotheses/${id}/drop`, { method: 'POST', ...jsonBody({ by: by.trim(), reason: reason.trim() }) });
+      if (!res.ok) {
+        setError(t('hypotheses.drop.refused', { what: refusalText(t, readRefusal(res.status, await res.json().catch(() => null))) }));
+        return;
+      }
+      setOpen(false);
+      onDropped();
+    } catch (exc) {
+      setError(t('hypotheses.form.requestFailed', { error: String(exc instanceof Error ? exc.message : exc) }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <button type="button" className="sf-btn sf-btn-secondary" onClick={() => setOpen(true)}>
+        {t('hypotheses.drop.open')}
+      </button>
+    );
+  }
+  return (
+    <div className="min-w-[14rem] space-y-2">
+      <p className="text-[13px] text-ink-3">{t('hypotheses.drop.body')}</p>
+      <input className="sf-field" placeholder={t('hypotheses.drop.by')} aria-label={t('hypotheses.drop.by')} value={by} onChange={e => setBy(e.target.value)} />
+      <input className="sf-field" placeholder={t('hypotheses.drop.reason')} aria-label={t('hypotheses.drop.reason')} value={reason} onChange={e => setReason(e.target.value)} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="sf-btn sf-btn-action" disabled={busy || !by.trim() || !reason.trim()} onClick={() => void drop()}>
+          {busy ? t('hypotheses.drop.working') : t('hypotheses.drop.confirm')}
+        </button>
+        <button type="button" className="sf-btn sf-btn-secondary" disabled={busy} onClick={() => setOpen(false)}>
+          {t('hypotheses.drop.cancel')}
+        </button>
+      </div>
+      {error && <ErrorNotice>{error}</ErrorNotice>}
+    </div>
+  );
+};
+
+const LinkList: React.FC<{ record: HypothesisRecord }> = ({ record }) => {
+  const { t } = useI18n();
+  if (record.links.length === 0) return <span className="text-ink-4">{t('hypotheses.list.noLinks')}</span>;
+  return (
+    <ul className="m-0 list-none space-y-0.5 p-0">
+      {record.links.map((link, i) => (
+        <li key={`${link.type}:${link.id ?? i}`} className="break-all">
+          <span className="text-ink-3">{isLinkType(link.type) ? t(`hypotheses.list.link.${link.type}` as MessageKey) : link.type} </span>
+          <code className="font-code">{link.id ?? NO_DATA}</code>
+          {link.status && <span className="text-ink-4"> · {link.status}</span>}
+          {link.entry_id && link.status === 'APPROVED' && (
+            <>
+              {' '}
+              <Go to={factorHref(link.entry_id)} arrow={false} className="font-code">
+                {link.entry_id}
+              </Go>
+            </>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+};
+
+/** The form (collapsed until asked for) and the recorded hypotheses. `onChanged` lets the page re-read its table. */
+export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
+  const { t } = useI18n();
+  const records = useHypothesisRecords();
+  const [formOpen, setFormOpen] = useState(false);
+  const view = records.data;
+  const live = (view?.hypotheses ?? []).filter(h => h.status !== 'DROPPED');
+  const dropped = (view?.hypotheses ?? []).filter(h => h.status === 'DROPPED');
+  const changed = () => {
+    void records.refresh();
+    onChanged();
+  };
+  const unreadable = records.error ?? view?.detail ?? null;
+
+  return (
+    <>
+      <Panel
+        title={t('hypotheses.form.title')}
+        meta={t('hypotheses.form.meta')}
+        className="min-w-0"
+        actions={
+          <button type="button" className="sf-btn sf-btn-secondary" aria-expanded={formOpen} onClick={() => setFormOpen(v => !v)}>
+            {formOpen ? t('hypotheses.form.close') : t('hypotheses.form.open')}
+          </button>
+        }
+      >
+        {formOpen && <HypothesisForm view={view} onRecorded={changed} />}
+      </Panel>
+
+      <Panel title={t('hypotheses.list.title')} meta={t('hypotheses.list.meta')} className="min-w-0">
+        {unreadable && <ErrorNotice>{t('hypotheses.list.unreadable', { detail: unreadable })}</ErrorNotice>}
+        {view && !unreadable && live.length === 0 && dropped.length === 0 && <p className="sf-empty">{t('hypotheses.list.empty')}</p>}
+        {live.length > 0 && (
+          <div className="sf-table-scroll">
+            <table className="sf-table">
+              <thead>
+                <tr>
+                  <th>{t('hypotheses.list.col.id')}</th>
+                  <th>{t('hypotheses.list.col.statement')}</th>
+                  <th>{t('hypotheses.list.col.plan')}</th>
+                  <th>{t('hypotheses.list.col.links')}</th>
+                  <th>{t('hypotheses.list.col.stage')}</th>
+                  <th>{t('hypotheses.list.col.action')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {live.map(h => (
+                  <tr key={h.hypothesis_id}>
+                    <td className="whitespace-nowrap align-top font-code text-ink">{h.hypothesis_id}</td>
+                    <td className="min-w-[16rem] align-top">
+                      <p className="m-0 text-ink">{h.statement}</p>
+                      <p className="m-0 text-[13px] text-ink-3">{t('hypotheses.list.falsification', { text: h.falsification })}</p>
+                      <p className="m-0 text-[12px] text-ink-4">
+                        {t('hypotheses.list.by', { by: h.created_by, at: isoDay(h.created_at) })}
+                        {h.supersedes ? ` · ${t('hypotheses.list.supersedes', { id: h.supersedes })}` : ''}
+                      </p>
+                    </td>
+                    <td className="min-w-[10rem] align-top text-[13px]">{planText(t, h.plan)}</td>
+                    <td className="min-w-[12rem] align-top text-[13px]">
+                      <LinkList record={h} />
+                    </td>
+                    <td className="whitespace-nowrap align-top">
+                      <Tag tone={STAGE_TONE[h.stage] ?? 'neutral'}>
+                        {h.stage in STAGE_TONE ? t(`hypotheses.list.stage.${h.stage}` as MessageKey) : h.stage}
+                      </Tag>
+                    </td>
+                    <td className="align-top">
+                      <DropControl record={h} onDropped={changed} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {dropped.length > 0 && (
+          <details className="group mt-4">
+            <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+              <ChevronDown className="h-3.5 w-3.5 text-ink-4 transition-transform group-open:rotate-180" aria-hidden="true" />
+              <h4 className="sf-subhead">{t('hypotheses.list.dropped', { n: dropped.length })}</h4>
+            </summary>
+            <ul className="sf-rows mt-2">
+              {dropped.map(h => (
+                <li key={h.hypothesis_id} className="space-y-1 py-3 text-[13px] first:pt-0">
+                  <div className="flex flex-wrap items-baseline gap-x-3">
+                    <code className="font-code text-ink">{h.hypothesis_id}</code>
+                    <span className="min-w-0 text-ink-2">{h.statement}</span>
+                  </div>
+                  <p className="m-0 text-ink-3">
+                    {t('hypotheses.list.dropReason', { by: h.dropped_by, at: h.dropped_at ? isoDay(h.dropped_at) : null, reason: h.drop_reason })}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </Panel>
+    </>
+  );
+};

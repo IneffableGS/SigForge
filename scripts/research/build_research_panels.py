@@ -9,6 +9,11 @@ from scratch every time: ``panels_status.json`` is removed first and written las
 panel is written to a temporary file that replaces the old one in one step (``write_panel``). Price factors from ``weekly_discovery.PRICE_START``; derivative factors from the derivative window
 (``weekly_discovery.window_start``), so a factor never reads data before its recorded window.
 
+Library entries defined by an expression (HG-FACTOR-PROPOSAL-1111) are computed by
+``layer2_factor.expression_panels`` and written under their factor id into every panel, from their family's
+window start; funding and derivative fields are missing before ``weekly_discovery.FAMILY_START``. Without
+such entries nothing here differs from before.
+
 Usage:
     python scripts/research/build_research_panels.py [--data-dir data]
 """
@@ -26,11 +31,13 @@ from pathlib import Path
 
 from sigforge.layer0_universe.crypto_index import load_index_contract
 from sigforge.layer0_universe.research_universe import RESEARCH_CONTRACT_RELPATH, research_members
+from sigforge.layer2_factor import expression_panels
 from sigforge.layer2_factor.index_panels import build_daily_panel, build_weekly_panel, panel_rows
 from sigforge.layer2_factor.research_panels import derivative_factors, merge_panels
 from sigforge.layer2_factor.store import FactorPanelStore
 from sigforge.layer7_evolution.research.weekly_discovery import (
     FACTOR_FAMILY,
+    FAMILY_START,
     PRICE_START,
     load_factor_library,
     window_start,
@@ -118,6 +125,13 @@ def main(argv: list[str] | None = None) -> int:
               "library_sha256": library["library_sha256"], "price_start": PRICE_START.isoformat(),
               "derivative_start": {f: window_start(f).isoformat() for f in ("funding", "derivative_metrics")},
               "end": end.isoformat(), "panels": {}}
+    # entries defined by an expression: the fields they read, loaded once per operator set
+    inputs = {version: expression_panels.load_inputs(
+                  data, members, end=end, set_version=version, names=names,
+                  mask_before={f: FAMILY_START[f] for f in ("funding", "derivative_metrics")})
+              for version, names in expression_panels.entry_fields(library["entries"]).items()}
+    first_ts = {"price": datetime(PRICE_START.year, PRICE_START.month, PRICE_START.day, tzinfo=timezone.utc).isoformat(),
+                **starts}
     for name in panels:
         builder, step = (build_weekly_panel, 7) if name == "1w" else (build_daily_panel, 1)
         # a panel only the forward evaluation reads starts with the derivative window (lookbacks use the bars)
@@ -129,6 +143,9 @@ def main(argv: list[str] | None = None) -> int:
         extra = {fid: {ts: v for ts, v in by_ts.items() if ts >= starts[FACTOR_FAMILY[fid]]}  # own family's window
                  for fid, by_ts in extra.items()}
         factors = merge_panels(factors, extra, forwards)
+        if inputs:
+            factors = merge_panels(factors, expression_panels.entry_panels(
+                library["entries"], inputs, sorted(forwards), first_ts=first_ts), forwards)
         path = root / f"factor_panel_u100_{name}.db"  # rebuilt every time: the membership may be regenerated
         counts = write_panel(path, factors, forwards, horizon=name)
         forward_rows = sum(len(by_sym) for by_sym in forwards.values())
