@@ -39,7 +39,7 @@ def test_the_read_is_public_and_lists_the_language_and_the_cost(api):
     body = client.get(BASE).json()
     assert body["proposals"] == [] and body["pending"] == 0 and body["source"]
     assert len(body["language"]["fields"]) == 8 and len(body["language"]["functions"]) == 14
-    assert body["cost"]["trials_after"] == body["cost"]["trials_now"] + 1 and body["cost"]["library_entries"] == 14
+    assert body["cost"]["trials_after"] == body["cost"]["trials_now"] + 1 and body["cost"]["library_entries"] == 16
 
 
 @pytest.mark.parametrize("path, body", [
@@ -90,7 +90,7 @@ def test_propose_approve_and_the_entry_is_in_the_library(api):
     assert again.status_code == 409 and again.json()["detail"]["code"] == "NOT_PROPOSED"
     listed = client.get(BASE).json()
     assert listed["pending"] == 0 and listed["proposals"][0]["decided_by"] == "IneffableGS"
-    assert listed["cost"]["library_entries"] == 15
+    assert listed["cost"]["library_entries"] == 17
 
 
 def test_a_refused_proposal_carries_its_report(api, monkeypatch):
@@ -129,7 +129,7 @@ def test_retiring_an_entry_over_the_bridge(api):
     done = client.post(url, json=body, headers=KEY)
     assert done.status_code == 200 and done.json()["retired"]["by"] == "IneffableGS"
     library = wd.load_factor_library(root / wd.LIBRARY_PATH, root=root)
-    assert wd.retired_ids(library) == {"REV-7D-1W"} and len(library["entries"]) == 14
+    assert wd.retired_ids(library) == {"REV-7D-1W"} and len(library["entries"]) == 16
     assert client.post(url, json=body, headers=KEY).json()["detail"]["code"] == "ALREADY_RETIRED"
     assert client.get(BASE).json()["cost"]["library_retired"] == 1
     assert json.loads((root / wd.LIBRARY_PATH).read_text(encoding="utf-8"))["retired"][0]["reason"].startswith("never")

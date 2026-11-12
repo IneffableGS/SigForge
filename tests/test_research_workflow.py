@@ -22,12 +22,12 @@ def test_an_empty_data_dir_still_reports_all_six_stages(tmp_path):
     body = rw.research_workflow(tmp_path, now=NOW)
     stages = _stages(body)
     assert list(stages) == list(rw.STAGES)
-    assert stages["hypothesis"]["factor_entries"] == 14 and stages["hypothesis"]["strategy_specs"] >= 9
+    assert stages["hypothesis"]["factor_entries"] == 16 and stages["hypothesis"]["strategy_specs"] >= 9
     assert stages["hypothesis"]["pending_proposals"] == 0 and stages["hypothesis"]["recorded"] == 0
-    assert stages["factor"] == {"panel_factors": 11, "expression_factors": 4, "weekly_timestamps": None,
+    assert stages["factor"] == {"panel_factors": 11, "expression_factors": 6, "weekly_timestamps": None,
                                 "daily_timestamps": None, "panels_built_at": None}
     assert stages["evaluation"] == {"trials_total": 0, "quarter": "2026Q4", "screened_this_quarter": 0,
-                                    "library_entries": 14, "passed": 0, "pending_candidates": 0}
+                                    "library_entries": 16, "passed": 0, "pending_candidates": 0}
     # backtest evidence counts under the strategy stage; the last stage is forward validation and incubation
     assert stages["strategy"]["evidence_files"] == 0 and "evidence_files" not in stages["validation"]
     assert stages["strategy"]["authored"] == 0 and stages["model"]["authored"] == 0
