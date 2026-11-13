@@ -41,6 +41,7 @@ const segmentsText = (segments: [string, string][] | null | undefined): string =
 const KNOWN_STAGE_CODES = [
   'IN_LIBRARY', 'SCREENED', 'PENDING_PREREGISTRATION', 'PREREGISTERED', 'LAPSED', 'DECLINED',
   'IN_SCOPE', 'EVALUATED', 'DECLARED', 'WAITING', 'FINAL', 'WITHDRAWN', 'EVIDENCE_MISSING', 'OPEN', 'QUANTIFIED',
+  'NO_PATH',
 ];
 
 export const HypothesisValidationView: React.FC<{}> = () => {
@@ -109,6 +110,10 @@ export const HypothesisValidationView: React.FC<{}> = () => {
       );
     }
     if (h.record) return <code className="font-code text-[12px] text-ink-3 break-all">{h.record}</code>;
+    // a source that is not a paper of the library (a video, a book, an observation): its note, marked as such
+    if (h.other_sources && h.other_sources.length > 0) {
+      return <span className="text-[12px] text-ink-3 break-words">{t('validation.otherSource', { text: h.other_sources.map(s => s.note).join('; ') })}</span>;
+    }
     return NO_DATA;
   };
 

@@ -91,7 +91,8 @@ def test_the_volatility_gap_follows_the_evaluation_file(tmp_path):
                   "summary": {"symbols": 20}})
     body = rw.research_workflow(tmp_path, now=NOW)
     assert body["not_implemented"][-1] == {"id": "volatility_sizing",
-                                           "current_practice": "research evaluation, not wired into sizing"}
+                                           "current_practice": "research evaluation, not wired into sizing",
+                                           "waiting_hypotheses": 0}
     assert _stages(body)["model"]["volatility_models"] == 1
     _write(path, {"generated_at": "2026-12-01T00:00:00+00:00", "kind": "paper, sizing input", "summary": {}})
     assert "volatility_sizing" not in [n["id"] for n in rw.research_workflow(tmp_path, now=NOW)["not_implemented"]]
@@ -119,8 +120,8 @@ def test_a_recorded_hypothesis_is_listed_and_stands_for_the_entry_it_became(tmp_
     def record(statement):
         return rh.record_hypothesis(tmp_path, {
             "kind": "factor", "statement": statement, "mechanism": "m", "direction": "long", "literature": [],
-            "data_families": ["price"], "falsification": "f", "plan": ["factor_screen"], "created_by": "o",
-            "source": "human"}, now=NOW)["hypothesis_id"]
+            "data_families": ["price"], "frequency": "weekly", "shape": "cross_section", "falsification": "f",
+            "plan": ["factor_screen"], "created_by": "o", "source": "human"}, now=NOW)["hypothesis_id"]
 
     open_id, linked_id, dropped_id = record("still an idea"), record("became REV-7D-1W"), record("given up")
     rh.drop_hypothesis(tmp_path, dropped_id, by="o", reason="r", now=NOW)
@@ -157,3 +158,18 @@ def test_runs_waiting_for_approval_are_listed_and_an_unreadable_store_is_unknown
     (tmp_path / MODEL_EXPERIMENTS.relpath).write_text("{", encoding="utf-8")
     broken = rw.research_workflow(tmp_path, now=NOW)
     assert broken["queue"]["pending_runs"] is None and _stages(broken)["model"]["authored"] is None
+
+
+def test_the_overview_counts_the_hypotheses_that_wait_for_a_capability(tmp_path):
+    from sigforge.application import research_hypotheses as rh
+
+    base = {"kind": "strategy", "statement": "s", "mechanism": "m", "direction": "both", "literature": [],
+            "data_families": ["price"], "falsification": "f", "plan": [], "created_by": "o", "source": "human"}
+    rh.record_hypothesis(tmp_path, {**base, "frequency": "intraday", "shape": "event", "extra_data": ["intraday_bars"]},
+                         now=NOW)
+    rh.record_hypothesis(tmp_path, {**base, "frequency": "weekly", "shape": "event"}, now=NOW)
+    gaps = {g["id"]: g for g in rw.research_workflow(tmp_path, now=NOW)["not_implemented"]}
+    assert gaps["event_strategy_backtest"]["waiting_hypotheses"] == 2  # already listed: now with its demand
+    assert gaps["intraday_backtest"]["waiting_hypotheses"] == 1  # listed because an idea waits for it
+    assert gaps["data_intraday_bars"]["current_practice"] == rh.MISSING_CAPABILITIES["data_intraday_bars"]
+    assert gaps["deep_models"]["waiting_hypotheses"] == 0 and "daily_rebalance_backtest" not in gaps

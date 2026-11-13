@@ -163,9 +163,11 @@ def research_workflow(data_dir: Path, *, root: Path = REPO_ROOT, now: datetime |
             verdict = None if entry["passed"] is None else ("PASSED" if entry["passed"] else "NOT_PASSED")
         else:
             target = {"type": found[0]["type"], "id": found[0]["id"]} if found else None
-            stage, verdict = (rh.STAGE_QUANTIFIED if found else rh.STATUS_OPEN), None
+            waits = (h.get("fit") or {}).get("missing") or []
+            stage, verdict = (rh.STAGE_QUANTIFIED if found else rh.STAGE_NO_PATH if waits else rh.STATUS_OPEN), None
         hypotheses.append({
             "id": h["hypothesis_id"], "kind": h["kind"], "statement": h["statement"], "literature": h["literature"],
+            "other_sources": h.get("other_sources") or [],
             "record": None, "quantified_as": target, "stage": stage, "verdict": verdict, "recorded": True,
             "plan": h["plan"], "falsification": h["falsification"], "links": found})
     for e in entries:
@@ -199,6 +201,12 @@ def research_workflow(data_dir: Path, *, root: Path = REPO_ROOT, now: datetime |
     volatility = models["volatility"]
     if volatility and NOT_WIRED_INTO_SIZING in str(volatility.get("kind") or ""):
         not_implemented.append({"id": "volatility_sizing", "current_practice": str(volatility["kind"])})
+    # what recorded ideas wait for: a capability no path has yet, with the number of open hypotheses that need it
+    waiting = {w["capability"]: w["hypotheses"] for w in rh.waiting(recorded)}
+    listed = {item["id"] for item in not_implemented}
+    not_implemented += [{"id": cid, "current_practice": rh.MISSING_CAPABILITIES[cid]} for cid in waiting if cid not in listed]
+    for item in not_implemented:
+        item["waiting_hypotheses"] = waiting.get(item["id"], 0)
 
     return {
         "stages": [{"id": stage, "counts": stages[stage], "optional": stage in OPTIONAL_STAGES} for stage in STAGES],

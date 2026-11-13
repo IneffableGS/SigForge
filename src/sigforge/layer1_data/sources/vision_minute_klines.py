@@ -1,0 +1,64 @@
+"""One-minute bars of named USDT-M perpetuals, for a preregistered study that needs them (owner 2026-11-13,
+CHG-2026-11-076). Research data only.
+
+The research stores hold daily bars. Minute bars are downloaded only for the contracts a declared study spec
+names, from the monthly 1m kline files of Binance Data Vision (sha256 checked against each file's ``.CHECKSUM``
+by the downloader), into a store of their own: ``<data>/research/studies/minute_klines.db``.
+
+A bar is kept only when it is well formed (low <= open, close <= high, positive prices, non-negative volume);
+anything else is counted and left out, never repaired.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import math
+import zipfile
+
+STORE = "minute_klines.db"
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS klines_1m (
+    symbol TEXT, ts INTEGER, open REAL, high REAL, low REAL, close REAL, volume REAL, quote_volume REAL,
+    PRIMARY KEY (symbol, ts)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS files (
+    symbol TEXT, period TEXT, sha256 TEXT, rows INTEGER, stored INTEGER, malformed INTEGER,
+    PRIMARY KEY (symbol, period));
+"""
+MINUTE_MS = 60_000
+Row = tuple  # (symbol, open time in ms, open, high, low, close, volume, quote_volume)
+
+
+def parse_klines_1m(zip_bytes: bytes, symbol: str) -> list[Row]:
+    """Every bar of a Data Vision 1m kline file; files before 2022 have no header row."""
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
+        with z.open(z.namelist()[0]) as fh:
+            rows = list(csv.reader(io.TextIOWrapper(fh, encoding="utf-8")))
+    out = []
+    for r in rows:
+        if not r or not r[0].strip().isdigit() or len(r) < 8:
+            continue
+        stamp = int(r[0])
+        if stamp >= 10 ** 14:  # microseconds
+            stamp //= 1000
+        out.append((symbol, stamp, float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]), float(r[7])))
+    return out
+
+
+def well_formed(row: Row) -> bool:
+    _, stamp, open_, high, low, close, volume, quote = row
+    if stamp % MINUTE_MS or not all(math.isfinite(v) for v in (open_, high, low, close, volume, quote)):
+        return False
+    if min(open_, high, low, close) <= 0 or volume < 0 or quote < 0:
+        return False
+    return low <= min(open_, close) and max(open_, close) <= high
+
+
+def months(first: str, last: str) -> list[str]:
+    """``YYYY-MM`` from the month of ``first`` to the month of ``last`` (ISO days), inclusive."""
+    year, month = int(first[:4]), int(first[5:7])
+    end = (int(last[:4]), int(last[5:7]))
+    out = []
+    while (year, month) <= end:
+        out.append(f"{year:04d}-{month:02d}")
+        year, month = (year + 1, 1) if month == 12 else (year, month + 1)
+    return out

@@ -3530,14 +3530,24 @@ export interface components {
             data_families: string[];
             /**
              * Direction
-             * @description long, short or unspecified
+             * @description a factor: long, short or unspecified; a strategy: both, long_only, short_only or unspecified
              */
             direction: string;
+            /**
+             * Extra Data
+             * @description data beyond the research stores: intraday_bars, order_book, classification_or_fundamentals, other
+             */
+            extra_data?: string[];
             /**
              * Falsification
              * @description which result refutes it
              */
             falsification: string;
+            /**
+             * Frequency
+             * @description how often the idea trades: weekly, daily or intraday
+             */
+            frequency: string;
             /**
              * Kind
              * @description factor or strategy
@@ -3545,7 +3555,7 @@ export interface components {
             kind: string;
             /**
              * Literature
-             * @description literature registry ids; empty: an own idea
+             * @description literature registry ids; may be empty
              */
             literature?: string[];
             /**
@@ -3554,10 +3564,22 @@ export interface components {
              */
             mechanism: string;
             /**
-             * Plan
-             * @description validation paths in order: factor_screen, forward_unit, exploration_backtest, incubation
+             * Other Sources
+             * @description sources that are not registry papers: {note, url?} each, at most five
              */
-            plan: string[];
+            other_sources?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Plan
+             * @description validation paths in order, among those the idea's frequency, shape and data allow; empty when none can take it
+             */
+            plan?: string[];
+            /**
+             * Shape
+             * @description what it decides on: cross_section, single_asset_timing or event
+             */
+            shape: string;
             /**
              * Source
              * @description human or ai

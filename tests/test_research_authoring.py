@@ -154,7 +154,7 @@ def test_approval_needs_the_id_typed_again_and_a_name_then_runs_once(data_dir):
 
 
 def test_the_trend_rule_runs_without_a_signal_and_a_hypothesis_links_to_its_spec(data_dir):
-    hypothesis = rh.record_hypothesis(data_dir, hypothesis_payload(kind="strategy", plan=["exploration_backtest"]),
+    hypothesis = rh.record_hypothesis(data_dir, hypothesis_payload(kind="strategy", direction="both", plan=["exploration_backtest"]),
                                       now=NOW, root=REPO_ROOT)
     record = ra.submit(KIND, data_dir, payload(signal=None, rule={"kind": "trend_sign", "lookbacks_days": [28, 84]},
                                                hypothesis_id=hypothesis["hypothesis_id"]), now=NOW)

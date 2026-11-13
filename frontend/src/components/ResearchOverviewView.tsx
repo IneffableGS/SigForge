@@ -3,6 +3,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
 import { useResearchWorkflow } from '../hooks/useResearchObjects';
+import { isCapabilityId } from '../utils/hypothesisRecords';
 import { NO_DATA, factorHref, isoMinute } from '../utils/researchObjects';
 import type { ResearchWorkflow, StageId } from '../utils/researchObjects';
 import {
@@ -298,8 +299,15 @@ export const ResearchOverviewView: React.FC<{}> = () => {
               <div className="flex flex-wrap items-center gap-2">
                 <Tag tone="warn">{t('common.research.notImplemented')}</Tag>
                 <span className="font-semibold text-ink">
-                  {isGapId(item.id) ? t(`flow.gaps.${item.id}.title` as MessageKey) : <code className="font-code">{item.id}</code>}
+                  {isGapId(item.id) ? (
+                    t(`flow.gaps.${item.id}.title` as MessageKey)
+                  ) : isCapabilityId(item.id) ? (
+                    t(`hypotheses.capability.${item.id}` as MessageKey)
+                  ) : (
+                    <code className="font-code">{item.id}</code>
+                  )}
                 </span>
+                {(item.waiting_hypotheses ?? 0) > 0 && <Tag tone="neutral">{t('flow.gaps.waiting', { n: item.waiting_hypotheses })}</Tag>}
               </div>
               {isGapId(item.id) && <p>{t(`flow.gaps.${item.id}.note` as MessageKey)}</p>}
               {/* The note above says how it is done today in the reader's language. The backend's own English
@@ -311,7 +319,7 @@ export const ResearchOverviewView: React.FC<{}> = () => {
                   <code className="font-code text-[12px] text-ink-2">{item.current_practice}</code>
                 </p>
               )}
-              {!isGapId(item.id) && (
+              {!isGapId(item.id) && !isCapabilityId(item.id) && (
                 <p>
                   <span className="text-ink-3">{t('flow.gaps.practice')}</span>
                   {item.current_practice}

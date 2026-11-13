@@ -4,6 +4,7 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: '假设与验证',
+    otherSource: '非论文：{text}',
     lede: '在这里写下想法和验证计划，再看每个想法走到了哪一步。验证单元一经预注册就上锁，只评估一次。',
     stage: {
       name: '阶段 ① ⑥',
@@ -44,6 +45,7 @@ export default defineMessages(
         EVIDENCE_MISSING: '证据不足',
         OPEN: '在研',
         QUANTIFIED: '已量化',
+        NO_PATH: '暂无验证路径',
       },
       verdict: {
         PASSED: '通过固定规则',
@@ -90,6 +92,7 @@ export default defineMessages(
   },
   {
     title: 'Hypotheses & Validation',
+    otherSource: 'not a paper: {text}',
     lede: 'Write an idea and its validation plan down here, then see how far each idea has come. A validation unit is locked once preregistered and evaluated only once.',
     stage: {
       name: 'Stage 1, 6',
@@ -130,6 +133,7 @@ export default defineMessages(
         EVIDENCE_MISSING: 'Evidence missing',
         OPEN: 'Open',
         QUANTIFIED: 'Quantified',
+        NO_PATH: 'No validation path yet',
       },
       verdict: {
         PASSED: 'Passed the fixed rule',
