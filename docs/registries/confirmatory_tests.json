@@ -167,6 +167,14 @@
       "count_basis": "stage-1 historical holdout of the staged-capital open-interest crowding reversal (CHG-2026-11-037); one shot, pre-declared rule",
       "evidence_ref": "config/research/incubation/2026-11-06-s3b-oi-crowding-holdout.json",
       "verdict": "NOT_ENTERED (247 weeks, 198 with a book from 2021-12-13; net -13.3 bps/week, 2x cost -23.9, p 0.964, Sharpe -0.48)"
+    },
+    {
+      "unit_id": "STUDY-DIVREV-1M",
+      "cells": 1,
+      "evaluated": "2026-11-13",
+      "count_basis": "one-time test of the owner's divergence reversal idea on one-minute bars (CHG-2026-11-076); one shot, every parameter and the decision rule declared before any minute bar was read",
+      "evidence_ref": "config/research/studies/2026-11-13-divergence-reversal.json",
+      "verdict": "NOT_ENTERED (BTCUSDT and ETHUSDT 2021-01 to 2026-10, 5032 trades; net -0.638 risk units per trade, day-block bootstrap lower bound -0.708, 2x cost -1.322, win rate 20.8%; before costs +0.046)"
     }
   ],
   "not_counted": [

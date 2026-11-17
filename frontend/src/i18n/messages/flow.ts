@@ -122,7 +122,8 @@ export default defineMessages(
     },
     gaps: {
       title: '没有的能力',
-      meta: '清单由后端给出，页面不写死。每一项写明现在怎样做。',
+      meta: '清单由后端给出，页面不写死。每一项写明现在怎样做；有假设在等它的，标出等待的条数。',
+      waiting: '{n} 条假设在等',
       practice: '现在的做法：',
       reportSays: '评估报告原文：',
       none: '后端没有列出未实现的能力。',
@@ -280,7 +281,8 @@ export default defineMessages(
     },
     gaps: {
       title: 'Not available',
-      meta: 'The list comes from the backend and is not written into the page. Each item says how it is done now.',
+      meta: 'The list comes from the backend and is not written into the page. Each item says how it is done now; where hypotheses wait for it, their number is shown.',
+      waiting: '{n} hypotheses waiting',
       practice: 'How it is done now: ',
       reportSays: 'The evaluation report says: ',
       none: 'The backend lists no missing capability.',

@@ -423,7 +423,7 @@ def test_the_view_lists_proposals_newest_first_with_the_cost_of_one_more_entry(e
     view = fp.proposal_view(data, root=root, now=NOW)
     assert [p["entry"]["id"] for p in view["proposals"]] == ["OICHG-14D-1W", "OICHG-28D-1W"] and view["pending"] == 1
     assert view["cost"]["trials_now"] == 69 and view["cost"]["trials_after"] == 70
-    assert view["cost"]["library_entries"] == 14 and view["cost"]["library_retired"] == 0
+    assert view["cost"]["library_entries"] == 16 and view["cost"]["library_retired"] == 0
     assert view["thresholds"]["reject_above"] == 0.98 and view["thresholds"]["warn_above"] == 0.7
     assert {"paper_id", "title"} == set(view["literature"][0]) and len(view["literature"]) > 10
     assert view["detail"] is None and view["language"]["expression_set"] == "v1"
@@ -475,11 +475,11 @@ def test_a_proposal_on_operator_set_v2_is_checked_with_that_set(tmp_path, monkey
         seen.append((expression, version))
         return ok_report(data_dir, expression, version)
 
-    body = payload(entry_id="SKEW-28D-1W", factor_id="x_skew_28d", expression="ts_skew(close / delay(close, 1) - 1, 28)",
+    body = payload(entry_id="SKEW-56D-1W", factor_id="x_skew_56d", expression="ts_skew(close / delay(close, 1) - 1, 56)",
                    expression_set="v2")
     report = fp.check_proposal(tmp_path / "data", body, root=root, validator=validator)
-    assert report["ok"] and seen == [("ts_skew((close / delay(close, 1)) - 1, 28)", "v2")]
+    assert report["ok"] and seen == [("ts_skew((close / delay(close, 1)) - 1, 56)", "v2")]
     with_v1 = fp.check_proposal(tmp_path / "data", {**body, "expression_set": "v1"}, root=root, validator=validator)
     assert not with_v1["ok"] and [p["code"] for p in with_v1["problems"]] == ["UNKNOWN_NAME"]  # v1 has no ts_skew
     proposal = fp.submit_proposal(tmp_path / "data", body, root=root, validator=validator)
-    assert proposal["entry"]["expression_set"] == "v2" and proposal["entry"]["lookback_days"] == 29
+    assert proposal["entry"]["expression_set"] == "v2" and proposal["entry"]["lookback_days"] == 57

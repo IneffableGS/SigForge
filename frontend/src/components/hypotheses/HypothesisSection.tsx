@@ -7,13 +7,23 @@ import { apiFetch } from '../../utils/api';
 import { readRefusal, type Refusal } from '../../utils/factorProposals';
 import {
   DATA_FAMILIES,
+  DIRECTIONS_BY_KIND,
+  EXTRA_DATA,
+  FREQUENCIES,
+  MAX_OTHER_SOURCES,
   PLAN_PATHS,
+  SHAPES,
   buildHypothesisBody,
   canRecord,
   emptyHypothesisDraft,
+  fitOf,
+  isCapabilityId,
+  isFrequency,
   isLinkType,
   isPlanPath,
+  isShape,
   toggle,
+  type Fit,
   type HypothesisDraft,
   type HypothesisRecord,
   type HypothesisView,
@@ -28,8 +38,8 @@ import { Tag, type TagTone } from '../ui/Tag';
 // (GET) and "drop" (POST .../drop). There is no edit: a record is never changed after it is written.
 
 const CODES = [
-  'INCOMPLETE', 'KIND', 'DIRECTION', 'SOURCE', 'CREATED_BY', 'DATA_FAMILIES', 'PLAN', 'LITERATURE', 'DROP', 'NOT_OPEN',
-  'UNKNOWN_RECORD', 'STORE_UNREADABLE',
+  'INCOMPLETE', 'KIND', 'DIRECTION', 'SOURCE', 'CREATED_BY', 'DATA_FAMILIES', 'FIT', 'PLAN', 'LITERATURE', 'OTHER_SOURCES',
+  'DROP', 'NOT_OPEN', 'UNKNOWN_RECORD', 'STORE_UNREADABLE',
 ];
 
 /** A refusal in words: the label of its code when the page has one, then the backend's own wording. */
@@ -38,7 +48,25 @@ function refusalText(t: TFunction, r: Refusal): string {
   return r.message && r.message !== label ? `${label} (${r.message})` : label;
 }
 
-const STAGE_TONE: Record<string, TagTone> = { OPEN: 'neutral', QUANTIFIED: 'sim', DROPPED: 'warn' };
+const STAGE_TONE: Record<string, TagTone> = { OPEN: 'neutral', QUANTIFIED: 'sim', NO_PATH: 'warn', DROPPED: 'warn' };
+
+/** The capabilities an idea waits for, in words; an id this page has no text for is shown as it is. */
+const missingText = (t: TFunction, missing: readonly string[]): string =>
+  missing.map(id => (isCapabilityId(id) ? t(`hypotheses.capability.${id}` as MessageKey) : id)).join(t('hypotheses.fit.separator'));
+
+/** What the two fit questions leave open: nothing yet, the paths that can take the idea, or what it waits for. */
+const FitNotice: React.FC<{ fit: Fit | null }> = ({ fit }) => {
+  const { t } = useI18n();
+  if (!fit) return <p className="m-0 text-[13px] text-ink-4">{t('hypotheses.fit.unanswered')}</p>;
+  if (fit.paths.length > 0) {
+    return <p className="m-0 text-[13px] text-ink-3">{t('hypotheses.fit.paths', { paths: planText(t, fit.paths) })}</p>;
+  }
+  return (
+    <div className="sf-notice" data-tone="warn" role="status">
+      <span className="min-w-0 break-words">{t('hypotheses.fit.none', { missing: missingText(t, fit.missing) })}</span>
+    </div>
+  );
+};
 
 const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
   <label className="block min-w-0 space-y-1">
@@ -48,8 +76,9 @@ const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode 
   </label>
 );
 
-const planText = (t: TFunction, plan: readonly string[]): string =>
-  plan.map(p => (isPlanPath(p) ? t(`hypotheses.path.${p}` as MessageKey) : p)).join(' → ');
+function planText(t: TFunction, plan: readonly string[]): string {
+  return plan.map(p => (isPlanPath(p) ? t(`hypotheses.path.${p}` as MessageKey) : p)).join(' → ');
+}
 
 const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => void }> = ({ view, onRecorded }) => {
   const { t } = useI18n();
@@ -60,13 +89,17 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
   const set = <K extends keyof HypothesisDraft>(key: K, value: HypothesisDraft[K]) => setDraft(prev => ({ ...prev, [key]: value }));
   const literature = view?.literature ?? [];
   const familyFacts = (family: string) => view?.families.find(f => f.family === family);
+  const fit = fitOf(view, draft);
+  const directions = DIRECTIONS_BY_KIND[draft.kind] as readonly string[];
+  const setSource = (i: number, key: 'note' | 'url', value: string) =>
+    set('otherSources', draft.otherSources.map((s, k) => (k === i ? { ...s, [key]: value } : s)));
 
   const record = async () => {
     setBusy(true);
     setError(null);
     setDone(null);
     try {
-      const res = await apiFetch('/api/research/hypotheses', { method: 'POST', ...jsonBody(buildHypothesisBody(draft)) });
+      const res = await apiFetch('/api/research/hypotheses', { method: 'POST', ...jsonBody(buildHypothesisBody(draft, fit)) });
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) {
         setError(t('hypotheses.form.refused', { what: refusalText(t, readRefusal(res.status, body)) }));
@@ -86,7 +119,15 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
     <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-2">
       <div className="min-w-0 space-y-4">
         <Field label={t('hypotheses.form.kind')}>
-          <select className="sf-field" value={draft.kind} onChange={e => set('kind', e.target.value === 'strategy' ? 'strategy' : 'factor')}>
+          <select
+            className="sf-field"
+            value={draft.kind}
+            onChange={e => {
+              // the two kinds speak of direction differently: the choice starts over with the kind
+              const kind = e.target.value === 'strategy' ? 'strategy' : 'factor';
+              setDraft(prev => ({ ...prev, kind, direction: DIRECTIONS_BY_KIND[kind][0] }));
+            }}
+          >
             <option value="factor">{t('hypotheses.form.kindFactor')}</option>
             <option value="strategy">{t('hypotheses.form.kindStrategy')}</option>
           </select>
@@ -97,15 +138,20 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
         <Field label={t('hypotheses.form.mechanism')} hint={t('hypotheses.form.mechanismHint')}>
           <textarea className="sf-field" rows={2} value={draft.mechanism} onChange={e => set('mechanism', e.target.value)} />
         </Field>
-        <Field label={t('hypotheses.form.direction')}>
+        <Field label={t('hypotheses.form.direction')} hint={t(`hypotheses.form.directionHint.${draft.kind}` as MessageKey)}>
           <select
             className="sf-field"
             value={draft.direction}
-            onChange={e => set('direction', e.target.value === 'short' ? 'short' : e.target.value === 'unspecified' ? 'unspecified' : 'long')}
+            onChange={e => {
+              const picked = directions.find(d => d === e.target.value);
+              if (picked) set('direction', picked as HypothesisDraft['direction']);
+            }}
           >
-            <option value="long">{t('hypotheses.form.directionLong')}</option>
-            <option value="short">{t('hypotheses.form.directionShort')}</option>
-            <option value="unspecified">{t('hypotheses.form.directionUnspecified')}</option>
+            {directions.map(d => (
+              <option key={d} value={d}>
+                {t(`hypotheses.direction.${d}` as MessageKey)}
+              </option>
+            ))}
           </select>
         </Field>
         <Field label={t('hypotheses.form.falsification')} hint={t('hypotheses.form.falsificationHint')}>
@@ -114,6 +160,42 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
       </div>
 
       <div className="min-w-0 space-y-4">
+        <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
+          <legend className="p-0 text-[13px] text-ink-2">{t('hypotheses.fit.title')}</legend>
+          <span className="block text-[12px] text-ink-4">{t('hypotheses.fit.hint')}</span>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <Field label={t('hypotheses.fit.frequency')}>
+              <select className="sf-field" value={draft.frequency} onChange={e => set('frequency', isFrequency(e.target.value) ? e.target.value : '')}>
+                <option value="">{t('hypotheses.fit.choose')}</option>
+                {FREQUENCIES.map(f => (
+                  <option key={f} value={f}>
+                    {t(`hypotheses.frequency.${f}` as MessageKey)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label={t('hypotheses.fit.shape')}>
+              <select className="sf-field" value={draft.shape} onChange={e => set('shape', isShape(e.target.value) ? e.target.value : '')}>
+                <option value="">{t('hypotheses.fit.choose')}</option>
+                {SHAPES.map(s => (
+                  <option key={s} value={s}>
+                    {t(`hypotheses.shape.${s}` as MessageKey)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <div className="space-y-1">
+            <span className="block text-[13px] text-ink-2">{t('hypotheses.fit.extra')}</span>
+            {EXTRA_DATA.map(x => (
+              <label key={x} className="flex items-start gap-2 text-[14px] text-ink-2">
+                <input type="checkbox" className="mt-1" checked={draft.extraData.includes(x)} onChange={() => set('extraData', toggle(draft.extraData, x))} />
+                <span className="min-w-0">{t(`hypotheses.extra.${x}` as MessageKey)}</span>
+              </label>
+            ))}
+          </div>
+          <FitNotice fit={fit} />
+        </fieldset>
         <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
           <legend className="p-0 text-[13px] text-ink-2">{t('hypotheses.form.families')}</legend>
           {DATA_FAMILIES.map(family => {
@@ -138,17 +220,32 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
         <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
           <legend className="p-0 text-[13px] text-ink-2">{t('hypotheses.form.plan')}</legend>
           <span className="block text-[12px] text-ink-4">{t('hypotheses.form.planHint')}</span>
-          {PLAN_PATHS.map(path => (
-            <label key={path} className="flex items-start gap-2 text-[14px] text-ink-2">
-              <input type="checkbox" className="mt-1" checked={draft.plan.includes(path)} onChange={() => set('plan', toggle(draft.plan, path))} />
-              <span className="min-w-0">
-                {t(`hypotheses.path.${path}` as MessageKey)}
-                <span className="block text-[12px] text-ink-4">{t(`hypotheses.pathRule.${path}` as MessageKey)}</span>
-              </span>
-            </label>
-          ))}
+          {PLAN_PATHS.map(path => {
+            const offered = !!fit && fit.paths.includes(path);
+            return (
+              <label key={path} className={`flex items-start gap-2 text-[14px] ${offered ? 'text-ink-2' : 'text-ink-4'}`}>
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  disabled={!offered}
+                  checked={offered && draft.plan.includes(path)}
+                  onChange={() => set('plan', toggle(draft.plan, path))}
+                />
+                <span className="min-w-0">
+                  {t(`hypotheses.path.${path}` as MessageKey)}
+                  <span className="block text-[12px] text-ink-4">{t(`hypotheses.pathRule.${path}` as MessageKey)}</span>
+                </span>
+              </label>
+            );
+          })}
           <span className="block text-[13px] text-ink-3">
-            {t('hypotheses.form.planOrder', { order: draft.plan.length ? planText(t, draft.plan) : t('hypotheses.form.planNone') })}
+            {fit && fit.paths.length === 0
+              ? t('hypotheses.form.planEmpty')
+              : t('hypotheses.form.planOrder', {
+                  order: draft.plan.some(p => fit?.paths.includes(p))
+                    ? planText(t, draft.plan.filter(p => fit?.paths.includes(p)))
+                    : t('hypotheses.form.planNone'),
+                })}
           </span>
         </fieldset>
         <Field label={t('hypotheses.form.literature')} hint={literature.length ? t('hypotheses.form.literatureHint') : t('hypotheses.form.literatureNone')}>
@@ -167,6 +264,36 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
             ))}
           </select>
         </Field>
+        <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
+          <legend className="p-0 text-[13px] text-ink-2">{t('hypotheses.form.otherSources')}</legend>
+          <span className="block text-[12px] text-ink-4">{t('hypotheses.form.otherSourcesHint')}</span>
+          {draft.otherSources.map((s, i) => (
+            <div key={i} className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_2fr_auto]">
+              <input
+                className="sf-field"
+                placeholder={t('hypotheses.form.sourceNote')}
+                aria-label={t('hypotheses.form.sourceNote')}
+                value={s.note}
+                onChange={e => setSource(i, 'note', e.target.value)}
+              />
+              <input
+                className="sf-field"
+                placeholder="https://"
+                aria-label={t('hypotheses.form.sourceUrl')}
+                value={s.url}
+                onChange={e => setSource(i, 'url', e.target.value)}
+              />
+              <button type="button" className="sf-btn sf-btn-secondary" onClick={() => set('otherSources', draft.otherSources.filter((_, k) => k !== i))}>
+                {t('hypotheses.form.sourceRemove')}
+              </button>
+            </div>
+          ))}
+          {draft.otherSources.length < MAX_OTHER_SOURCES && (
+            <button type="button" className="sf-btn sf-btn-secondary" onClick={() => set('otherSources', [...draft.otherSources, { note: '', url: '' }])}>
+              {t('hypotheses.form.sourceAdd')}
+            </button>
+          )}
+        </fieldset>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <Field label={t('hypotheses.form.supersedes')} hint={t('hypotheses.form.supersedesHint')}>
             <input className="sf-field font-code" placeholder="HY-" value={draft.supersedes} onChange={e => set('supersedes', e.target.value)} />
@@ -178,10 +305,10 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
       </div>
 
       <div className="min-w-0 space-y-2 lg:col-span-2">
-        <button type="button" className="sf-btn sf-btn-action" disabled={!canRecord(draft) || busy || !view} onClick={() => void record()}>
+        <button type="button" className="sf-btn sf-btn-action" disabled={!canRecord(draft, fit) || busy || !view} onClick={() => void record()}>
           {busy ? t('hypotheses.form.recording') : t('hypotheses.form.record')}
         </button>
-        {!canRecord(draft) && !busy && <p className="text-[13px] text-ink-4">{t('hypotheses.form.needMore')}</p>}
+        {!canRecord(draft, fit) && !busy && <p className="text-[13px] text-ink-4">{t('hypotheses.form.needMore')}</p>}
         {error && <ErrorNotice>{error}</ErrorNotice>}
         {done && (
           <div className="sf-notice" data-tone="up" role="status">
@@ -321,12 +448,22 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
                     <td className="min-w-[16rem] align-top">
                       <p className="m-0 text-ink">{h.statement}</p>
                       <p className="m-0 text-[13px] text-ink-3">{t('hypotheses.list.falsification', { text: h.falsification })}</p>
+                      {h.other_sources.length > 0 && (
+                        <p className="m-0 break-words text-[12px] text-ink-4">
+                          {t('hypotheses.list.otherSources', { text: h.other_sources.map(s => (s.url ? `${s.note} (${s.url})` : s.note)).join('; ') })}
+                        </p>
+                      )}
                       <p className="m-0 text-[12px] text-ink-4">
                         {t('hypotheses.list.by', { by: h.created_by, at: isoDay(h.created_at) })}
                         {h.supersedes ? ` · ${t('hypotheses.list.supersedes', { id: h.supersedes })}` : ''}
                       </p>
                     </td>
-                    <td className="min-w-[10rem] align-top text-[13px]">{planText(t, h.plan)}</td>
+                    <td className="min-w-[10rem] align-top text-[13px]">
+                      {h.plan.length > 0 ? planText(t, h.plan) : <span className="text-ink-4">{NO_DATA}</span>}
+                      {h.fit && h.fit.missing.length > 0 && (
+                        <p className="m-0 text-[12px] text-ink-3">{t('hypotheses.list.waitsFor', { missing: missingText(t, h.fit.missing) })}</p>
+                      )}
+                    </td>
                     <td className="min-w-[12rem] align-top text-[13px]">
                       <LinkList record={h} />
                     </td>

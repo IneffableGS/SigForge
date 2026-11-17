@@ -473,13 +473,26 @@
       "type": "array"
      },
      "direction": {
-      "description": "long, short or unspecified",
+      "description": "a factor: long, short or unspecified; a strategy: both, long_only, short_only or unspecified",
       "title": "Direction",
       "type": "string"
+     },
+     "extra_data": {
+      "description": "data beyond the research stores: intraday_bars, order_book, classification_or_fundamentals, other",
+      "items": {
+       "type": "string"
+      },
+      "title": "Extra Data",
+      "type": "array"
      },
      "falsification": {
       "description": "which result refutes it",
       "title": "Falsification",
+      "type": "string"
+     },
+     "frequency": {
+      "description": "how often the idea trades: weekly, daily or intraday",
+      "title": "Frequency",
       "type": "string"
      },
      "kind": {
@@ -488,7 +501,7 @@
       "type": "string"
      },
      "literature": {
-      "description": "literature registry ids; empty: an own idea",
+      "description": "literature registry ids; may be empty",
       "items": {
        "type": "string"
       },
@@ -500,13 +513,27 @@
       "title": "Mechanism",
       "type": "string"
      },
+     "other_sources": {
+      "description": "sources that are not registry papers: {note, url?} each, at most five",
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Other Sources",
+      "type": "array"
+     },
      "plan": {
-      "description": "validation paths in order: factor_screen, forward_unit, exploration_backtest, incubation",
+      "description": "validation paths in order, among those the idea's frequency, shape and data allow; empty when none can take it",
       "items": {
        "type": "string"
       },
       "title": "Plan",
       "type": "array"
+     },
+     "shape": {
+      "description": "what it decides on: cross_section, single_asset_timing or event",
+      "title": "Shape",
+      "type": "string"
      },
      "source": {
       "default": "human",
@@ -538,8 +565,9 @@
      "mechanism",
      "direction",
      "data_families",
+     "frequency",
+     "shape",
      "falsification",
-     "plan",
      "created_by"
     ],
     "title": "HypothesisBody",

@@ -308,6 +308,8 @@ export interface WorkflowHypothesis {
   kind: 'factor' | 'strategy' | 'unit';
   statement: string | null;
   literature: string[];
+  /** Sources of a recorded hypothesis that are not papers of the literature library. */
+  other_sources?: { note: string; url: string | null }[];
   record: string | null;
   /** null: a recorded hypothesis that nothing quantifies yet. */
   quantified_as: { type: 'factor_entry' | 'factor_proposal' | 'strategy' | 'unit' | string; id: string } | null;
@@ -345,7 +347,8 @@ export interface ResearchWorkflow {
     due_within_days: number;
   };
   units_checked_utc: string | null;
-  not_implemented: { id: string; current_practice: string }[];
+  /** `waiting_hypotheses`: open hypothesis records that no path can take until this capability exists. */
+  not_implemented: { id: string; current_practice: string; waiting_hypotheses?: number }[];
   source: string;
 }
 

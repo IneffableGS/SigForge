@@ -52,12 +52,19 @@ class HypothesisBody(BaseModel):
     kind: str = Field(description="factor or strategy")
     statement: str = Field(description="what is believed")
     mechanism: str = Field(description="why it would hold")
-    direction: str = Field(description="long, short or unspecified")
-    literature: list[str] = Field(default_factory=list, description="literature registry ids; empty: an own idea")
+    direction: str = Field(description="a factor: long, short or unspecified; a strategy: both, long_only, "
+                                       "short_only or unspecified")
+    literature: list[str] = Field(default_factory=list, description="literature registry ids; may be empty")
+    other_sources: list[dict[str, Any]] = Field(default_factory=list, description="sources that are not registry "
+                                                "papers: {note, url?} each, at most five")
     data_families: list[str] = Field(description="price, funding, derivative_metrics")
+    frequency: str = Field(description="how often the idea trades: weekly, daily or intraday")
+    shape: str = Field(description="what it decides on: cross_section, single_asset_timing or event")
+    extra_data: list[str] = Field(default_factory=list, description="data beyond the research stores: intraday_bars, "
+                                             "order_book, classification_or_fundamentals, other")
     falsification: str = Field(description="which result refutes it")
-    plan: list[str] = Field(description="validation paths in order: factor_screen, forward_unit, "
-                                        "exploration_backtest, incubation")
+    plan: list[str] = Field(default_factory=list, description="validation paths in order, among those the idea's "
+                                        "frequency, shape and data allow; empty when none can take it")
     supersedes: str | None = Field(default=None, description="the record this one replaces")
     created_by: str
     source: str = Field(default="human", description="human or ai")

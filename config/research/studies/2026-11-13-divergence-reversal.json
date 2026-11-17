@@ -1,0 +1,70 @@
+{
+  "study_id": "STUDY-DIVREV-1M",
+  "name": "Divergence reversal at a key level, one-time test",
+  "declared": "2026-11-13",
+  "approved_by": "IneffableGS",
+  "approval": "owner, working session of 2026-11-13: all twelve parameters of docs/superpowers/specs/2026-11-13-divergence-reversal-study-design.md section 3 as proposed",
+  "hypothesis": "After a price / MACD divergence at a daily or hourly key level, entering once price crosses the local 23.6% retracement, with the stop one tick beyond the extreme and targets at the 38.2% and 66% retracements of the larger swing, has a positive expectation per trade net of costs.",
+  "source": "the owner's written specification of 2026-11-13, taken from a trading video (not a paper)",
+  "one_shot": true,
+  "data": {
+    "source": "Binance Data Vision, USDT-M perpetual 1m klines, monthly files",
+    "store": "research/studies/minute_klines.db",
+    "warmup_start": "2020-12-01",
+    "primary": {"symbols": ["BTCUSDT", "ETHUSDT"], "first_entry": "2021-01-01", "last_entry": "2026-10-31"},
+    "descriptive": {"symbols": ["XAUUSDT", "QQQUSDT"], "first_entry": "2025-12-11", "last_entry": "2026-10-31",
+                    "note": "seven to eleven months of history: reported, never part of the decision"},
+    "tick_size": {"BTCUSDT": 0.1, "ETHUSDT": 0.01, "XAUUSDT": 0.01, "QQQUSDT": 0.01}
+  },
+  "timeframes": {"structure_minutes": 5, "execution_minutes": 1, "hour_minutes": 60, "day": "UTC calendar day"},
+  "swing": {"fractal_bars": 3, "min_bars_between": 6, "max_bars_between": 48},
+  "key_level": {
+    "atr_period_hours": 14,
+    "within_atr": 0.25,
+    "levels": ["previous_day_extreme", "extreme_of_previous_20_days", "hourly_fractal_extremes_of_last_10_days"],
+    "hourly_fractal_bars": 3,
+    "hourly_lookback_days": 10,
+    "daily_lookback_days": 20
+  },
+  "divergence": {"macd_fast": 12, "macd_slow": 26, "required": "macd_line",
+                 "recorded_only": {"rsi_period": 14, "volume": "structure bar volume at the two swings"}},
+  "entry": {"fib": 0.236, "ticks_beyond": 1, "valid_minutes": 120, "void_on_new_extreme": true,
+            "fill": "the trigger price, or the bar's open when the bar opens beyond the trigger"},
+  "exit": {
+    "stop_ticks_beyond": 1,
+    "big_swing_lookback_days": 5,
+    "targets": [{"fib": 0.382, "share": 0.5}, {"fib": 0.66, "share": 0.5}],
+    "breakeven_after_first_target": true,
+    "time_stop_hours": 48,
+    "same_bar": "the stop is taken before a target"
+  },
+  "sizing": {"risk_units_per_trade": 1, "confirmations_change_size": false, "extreme_signal_size": false},
+  "limits": {"max_trades_per_symbol_per_day": 3, "stop_after_losing_trades_per_day": 2, "opening_avoidance": "none: perpetual contracts trade around the clock"},
+  "costs_bps_per_side": {"base": 8.5, "stress": 17.0},
+  "conventions": [
+    "long setups mirror short setups exactly (lows for highs, the same parameters)",
+    "a swing is used only once its right-hand bars have closed; a setup starts at that bar's close",
+    "no setup before 130 structure bars of history (the MACD line has to settle), before twenty earlier days exist for the daily level, or before the larger swing's full lookback exists",
+    "a setup whose first target is not beyond its trigger is dropped (the local leg is a few ticks long)",
+    "one position per symbol at a time; a trigger that arrives while a position is open is not taken",
+    "a newer setup in the same direction replaces the pending one",
+    "an entry bar that also reaches the stop counts as filled and stopped",
+    "a stop fills at its price, or at the bar's open when the bar opens beyond it; a target fills at its price, or at the bar's open when the bar opens beyond it",
+    "once the first target is filled the stop moves to the entry price adjusted for the round-trip base cost; if the same bar also reaches that level the remainder is closed there",
+    "a losing trade is one with a negative net result at the base cost; the daily limits count by the UTC day of the entry and of the exit",
+    "the return of a trade is in risk units: net profit per unit divided by the distance from the fill to the initial stop"
+  ],
+  "decision_rule": {
+    "statistic": "mean net return per trade in risk units, primary symbols pooled",
+    "min_trades": 200,
+    "bootstrap": {"blocks": "UTC day of entry", "draws": 10000, "seed": 20261113, "one_sided_level": 0.95},
+    "pass_if": "trades >= 200 and the bootstrap lower bound > 0 and the mean at the stress cost > 0",
+    "otherwise": "NOT_ENTERED",
+    "a_pass_means": "a candidate for an incubation design; no execution exists for it"
+  },
+  "locked_files": [
+    "src/sigforge/layer7_evolution/research/intraday_structure.py",
+    "src/sigforge/layer7_evolution/research/divergence_reversal.py",
+    "scripts/research/divergence_reversal_holdout.py"
+  ]
+}

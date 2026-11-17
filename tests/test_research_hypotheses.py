@@ -18,7 +18,8 @@ NOW = datetime(2026, 11, 16, 9, 30, tzinfo=timezone.utc)
 def payload(**over):
     return {"kind": "factor", "statement": "Two-week winners keep winning over the next week.",
             "mechanism": "Slow diffusion of information among retail holders.", "direction": "long",
-            "literature": ["liu-tsyvinski-wu-2022"], "data_families": ["price"],
+            "literature": ["liu-tsyvinski-wu-2022"], "data_families": ["price"], "frequency": "weekly",
+            "shape": "cross_section",
             "falsification": "The weekly screen's net lower bound is not above zero.",
             "plan": ["factor_screen", "forward_unit"], "created_by": "IneffableGS", "source": "human", **over}
 
@@ -40,6 +41,15 @@ def test_a_record_gets_an_id_and_is_stored_as_written(tmp_path):
     ({"data_families": ["orderflow"]}, "DATA_FAMILIES"), ({"plan": []}, "PLAN"),
     ({"plan": ["factor_screen", "factor_screen"]}, "PLAN"), ({"plan": ["holdout_test"]}, "PLAN"),
     ({"literature": ["not-a-paper"]}, "LITERATURE"), ({"literature": "liu-tsyvinski-wu-2022"}, "LITERATURE"),
+    ({"frequency": None}, "FIT"), ({"frequency": "hourly"}, "FIT"), ({"shape": "portfolio"}, "FIT"),
+    ({"extra_data": ["tick_data"]}, "FIT"), ({"extra_data": ["order_book", "order_book"]}, "FIT"),
+    ({"kind": "strategy"}, "DIRECTION"),  # "long" is which end of a ranking is bought: a factor's word
+    ({"shape": "single_asset_timing", "plan": ["factor_screen"]}, "PLAN"),  # nothing to screen: no ranking
+    ({"frequency": "intraday", "plan": ["exploration_backtest"]}, "PLAN"),  # no path: the plan must stay empty
+    ({"other_sources": [{"note": ""}]}, "OTHER_SOURCES"), ({"other_sources": [{"url": "https://x.test"}]}, "OTHER_SOURCES"),
+    ({"other_sources": [{"note": "a video", "url": "ftp://x.test"}]}, "OTHER_SOURCES"),
+    ({"other_sources": [{"note": "n"}] * 6}, "OTHER_SOURCES"), ({"other_sources": "a video"}, "OTHER_SOURCES"),
+    ({"other_sources": [{"note": "n" * 301}]}, "OTHER_SOURCES"),
 ])
 def test_what_is_missing_or_not_offered_is_refused(tmp_path, over, code):
     with pytest.raises(RecordError) as refused:
@@ -127,3 +137,79 @@ def test_the_view_lists_what_the_form_offers_and_an_unreadable_store_is_said(tmp
     with pytest.raises(RecordError) as refused:  # never start a fresh store over one that cannot be read
         rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
     assert refused.value.code == "STORE_UNREADABLE" and store.read_text(encoding="utf-8") == "{not json"
+
+
+# --- what an idea needs before a path can take it (CHG-2026-11-075) -----------------------------------------------------
+
+def test_the_fit_says_which_paths_can_take_an_idea_and_what_it_lacks():
+    every = [p for p, _ in rh.PLAN_PATHS]
+    assert rh.fit("weekly", "cross_section") == {"paths": every, "missing": []}
+    assert rh.fit("weekly", "single_asset_timing") == {"paths": ["exploration_backtest", "incubation"], "missing": []}
+    assert rh.fit("daily", "cross_section") == {"paths": [], "missing": ["daily_rebalance_backtest"]}
+    assert rh.fit("weekly", "event") == {"paths": [], "missing": ["event_strategy_backtest"]}
+    assert rh.fit("weekly", "cross_section", ["order_book"]) == {"paths": [], "missing": ["data_order_book"]}
+    assert rh.fit("intraday", "event", ["other", "intraday_bars"]) == {"paths": [], "missing": [
+        "intraday_backtest", "event_strategy_backtest", "data_intraday_bars", "data_other"]}
+    named = {m for f in rh.FREQUENCIES for s in rh.SHAPES for m in rh.fit(f, s, rh.EXTRA_DATA)["missing"]}
+    assert named == set(rh.MISSING_CAPABILITIES)  # every capability the fit can name is described
+
+
+def reversal(**over):
+    """An intraday reversal idea taken from a video: nothing in the system can test it yet."""
+    return payload(kind="strategy", direction="both", frequency="intraday", shape="event", extra_data=["intraday_bars"],
+                   plan=[], literature=[], other_sources=[{"note": "a trading video", "url": "https://example.test/v"}],
+                   statement="A divergence at a key level reverses once price crosses the trigger.", **over)
+
+
+def test_an_idea_no_path_can_take_is_recorded_as_waiting_with_an_empty_plan(tmp_path):
+    record = rh.record_hypothesis(tmp_path, reversal(), now=NOW, root=REPO_ROOT)
+    assert record["plan"] == [] and record["fit"] == {"paths": [], "missing": [
+        "intraday_backtest", "event_strategy_backtest", "data_intraday_bars"]}
+    assert record["frequency"] == "intraday" and record["shape"] == "event" and record["extra_data"] == ["intraday_bars"]
+    assert record["direction"] == "both" and record["literature"] == []
+    assert record["other_sources"] == [{"note": "a trading video", "url": "https://example.test/v"}]
+    rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
+    view = rh.hypothesis_view(tmp_path, root=REPO_ROOT)
+    assert [h["stage"] for h in view["hypotheses"]] == ["OPEN", "NO_PATH"] and view["no_path"] == 1
+    assert view["waiting"] == [{"capability": "intraday_backtest", "hypotheses": 1},
+                               {"capability": "event_strategy_backtest", "hypotheses": 1},
+                               {"capability": "data_intraday_bars", "hypotheses": 1}]
+    rh.drop_hypothesis(tmp_path, record["hypothesis_id"], by="o", reason="tested elsewhere", now=NOW)
+    after = rh.hypothesis_view(tmp_path, root=REPO_ROOT)
+    assert after["waiting"] == [] and after["no_path"] == 0  # a dropped idea no longer asks for anything
+
+
+def test_a_strategy_says_which_sides_it_trades_and_a_source_need_not_be_a_paper(tmp_path):
+    assert rh.DIRECTIONS_BY_KIND == {"factor": ("long", "short", "unspecified"),
+                                     "strategy": ("both", "long_only", "short_only", "unspecified")}
+    for direction in rh.DIRECTIONS_BY_KIND["strategy"]:
+        made = rh.record_hypothesis(tmp_path, payload(kind="strategy", direction=direction, plan=["exploration_backtest"]),
+                                    now=NOW, root=REPO_ROOT)
+        assert made["direction"] == direction
+    with pytest.raises(RecordError) as refused:
+        rh.record_hypothesis(tmp_path, payload(direction="long_only"), now=NOW, root=REPO_ROOT)
+    assert refused.value.code == "DIRECTION"
+    own = rh.record_hypothesis(tmp_path, payload(literature=[], other_sources=[]), now=NOW, root=REPO_ROOT)
+    assert own["literature"] == [] and own["other_sources"] == []  # an own idea: no source of either kind
+    both = rh.record_hypothesis(tmp_path, payload(other_sources=[{"note": "  desk notes, 2026-10  "}]), now=NOW,
+                                root=REPO_ROOT)
+    assert both["literature"] == ["liu-tsyvinski-wu-2022"] and both["other_sources"] == [
+        {"note": "desk notes, 2026-10", "url": None}]
+
+
+def test_the_view_offers_the_fit_questions_and_reads_an_older_record_without_guessing(tmp_path):
+    store = tmp_path / rh.STORE.relpath
+    store.parent.mkdir(parents=True, exist_ok=True)
+    old = {k: v for k, v in rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT).items()
+           if k not in ("frequency", "shape", "extra_data", "fit", "other_sources")}
+    store.write_text(json.dumps({"hypotheses": [old]}), encoding="utf-8")
+    view = rh.hypothesis_view(tmp_path, root=REPO_ROOT)
+    row = view["hypotheses"][0]  # written before the questions existed: nulls, and still open
+    assert (row["frequency"], row["shape"], row["fit"], row["extra_data"], row["other_sources"]) == (None, None, None, [], [])
+    assert row["stage"] == "OPEN" and view["no_path"] == 0 and view["waiting"] == []
+    assert view["frequencies"] == list(rh.FREQUENCIES) and view["shapes"] == list(rh.SHAPES)
+    assert view["extra_data"] == list(rh.EXTRA_DATA) and view["directions_by_kind"]["strategy"][0] == "both"
+    assert len(view["fit_table"]) == 9
+    weekly = next(r for r in view["fit_table"] if (r["frequency"], r["shape"]) == ("weekly", "cross_section"))
+    assert weekly["paths"] == [p for p, _ in rh.PLAN_PATHS] and weekly["missing"] == []
+    assert [c["id"] for c in view["missing_capabilities"]] == list(rh.MISSING_CAPABILITIES)
