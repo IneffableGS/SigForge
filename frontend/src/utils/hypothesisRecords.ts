@@ -171,6 +171,34 @@ export function canRecord(d: HypothesisDraft, fit: Fit | null): boolean {
   return fit.paths.length === 0 || allowedPlan(d, fit).length > 0;
 }
 
+export type MissingHypothesisField =
+  | 'statement'
+  | 'mechanism'
+  | 'direction'
+  | 'falsification'
+  | 'frequency'
+  | 'shape'
+  | 'families'
+  | 'plan'
+  | 'otherSources'
+  | 'createdBy';
+
+/** Required or invalid fields still keeping the draft from being submitted. */
+export function missingHypothesisFields(d: HypothesisDraft, fit: Fit | null): MissingHypothesisField[] {
+  const missing: MissingHypothesisField[] = [];
+  if (d.statement.trim() === '') missing.push('statement');
+  if (d.mechanism.trim() === '') missing.push('mechanism');
+  if (!(DIRECTIONS_BY_KIND[d.kind] as readonly string[]).includes(d.direction)) missing.push('direction');
+  if (d.falsification.trim() === '') missing.push('falsification');
+  if (d.frequency === '') missing.push('frequency');
+  if (d.shape === '') missing.push('shape');
+  if (d.families.length === 0) missing.push('families');
+  if (fit && fit.paths.length > 0 && allowedPlan(d, fit).length === 0) missing.push('plan');
+  if (!sourceRows(d).every(sourceOk)) missing.push('otherSources');
+  if (d.createdBy.trim() === '') missing.push('createdBy');
+  return missing;
+}
+
 /** Add or remove one item, keeping the order in which the others were picked. */
 export function toggle<T>(list: readonly T[], item: T): T[] {
   return list.includes(item) ? list.filter(v => v !== item) : [...list, item];

@@ -80,18 +80,24 @@ class FearGreedSource:
         self._session = session or requests.Session()
         self._default_value = default_value
 
-    async def fetch(self, query: DataQuery) -> dict[str, int | bool]:
+    async def fetch(self, query: DataQuery) -> dict[str, int | bool | str]:
         del query  # symbol-agnostic global index
+        degraded = False
         try:
             response = await asyncio.to_thread(self._session.get, FEAR_GREED_URL, timeout=5)
             response.raise_for_status()
             value = int(response.json()["data"][0]["value"])
         except (requests.RequestException, KeyError, ValueError, TypeError):
             value = self._default_value
-        return {
+            degraded = True
+        out: dict[str, int | bool | str] = {
             "fear_greed_index": value,
             "event_risk": value >= 85 or value <= 10,
         }
+        if degraded:
+            out["status"] = "degraded"
+            out["reason"] = "fear_greed_fetch_failed"
+        return out
 
     def fetch_history(self, limit: int = FEAR_GREED_MAX_HISTORY) -> list[tuple[str, int]]:
         """Historical Fear & Greed series, [(date, value), ...] newest-first.

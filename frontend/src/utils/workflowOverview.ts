@@ -6,9 +6,9 @@ export const OVERVIEW_LINKS = {
   primary: '#/trading/cockpit',
   secondary: '#/governance/audit',
   data: '#/data-layers',
-  research: '#/research/overview',
+  research: '#/research/validation',
   portfolio: '#/models/strategies',
-  execution: '#/models/runs',
+  execution: '#/models/strategies',
 } as const;
 
 /** The daily data loop, clockwise from the top; each node names the script that does the step. */

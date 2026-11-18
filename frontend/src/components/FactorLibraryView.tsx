@@ -1,9 +1,10 @@
-import React from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
 import { useFactorCatalog, useFactorDetail, type ReadState } from '../hooks/useResearchObjects';
 import { useScreening } from '../hooks/useScreening';
+import { LiteratureLibraryView } from './LiteratureLibraryView';
 import {
   NO_DATA,
   cumulative,
@@ -667,6 +668,7 @@ export const FactorLibraryView: React.FC<{ entryId: string | null; onSelect: (id
   const { t } = useI18n();
   const catalog = useFactorCatalog();
   const screening = useScreening();
+  const [litOpen, setLitOpen] = useState(false);
   const data = catalog.data;
   const entry = entryId && data ? (data.entries.find(e => e.id === entryId) ?? null) : null;
   const detail = useFactorDetail(entry ? entry.id : null);
@@ -752,6 +754,25 @@ export const FactorLibraryView: React.FC<{ entryId: string | null; onSelect: (id
 
       {data && <CorrelationMatrix catalog={data} />}
       {data && <UniversePanel catalog={data} screening={screening.data} screeningError={screening.error} />}
+
+      <Panel
+        title={t('factors.literature.title')}
+        meta={t('factors.literature.meta')}
+        actions={
+          <button
+            type="button"
+            className="sf-btn sf-btn-secondary sf-btn-sm"
+            aria-expanded={litOpen}
+            onClick={() => setLitOpen(v => !v)}
+          >
+            {litOpen ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />}
+            <span>{litOpen ? t('factors.literature.close') : t('factors.literature.open')}</span>
+          </button>
+        }
+        className="min-w-0"
+      >
+        {litOpen && <LiteratureLibraryView />}
+      </Panel>
     </div>
   );
 };

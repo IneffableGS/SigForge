@@ -6,22 +6,18 @@ import { DecisionCouncil } from './components/DecisionCouncil';
 import { ExecutionPanel } from './components/ExecutionPanel';
 import { AuditTrail } from './components/AuditTrail';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
-import { AttributionView } from './components/AttributionView';
-import { LiteratureLibraryView } from './components/LiteratureLibraryView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { MarketOverviewView } from './components/MarketOverviewView';
-import { ExperimentalTradingView } from './components/ExperimentalTradingView';
-import { WorkflowOverview } from './components/WorkflowOverview';
+import { SystemHomeView } from './components/SystemHomeView';
 import { PageGrid, Ruler } from './components/ui/PageGrid';
 import { AlertsView } from './components/AlertsView';
-import { ResearchOverviewView } from './components/ResearchOverviewView';
 import { FactorLibraryView } from './components/FactorLibraryView';
 import { FactorDiscoveryView } from './components/FactorDiscoveryView';
 import { HypothesisValidationView } from './components/HypothesisValidationView';
 import { ModelExperimentsView } from './components/ModelExperimentsView';
 import { StrategyResearchView } from './components/StrategyResearchView';
-import { StrategyDeskView } from './components/StrategyDeskView';
+import { IncubationSuiteView } from './components/IncubationSuiteView';
 import { ExecutionChannelsView } from './components/ExecutionChannelsView';
 import { formatUsdt, isNum } from './utils/math';
 import { useI18n } from './i18n';
@@ -37,14 +33,11 @@ import {
 } from './utils/routes';
 import {
   Brain,
-  Activity,
   Sliders,
   Award,
-  BookOpen,
   Terminal,
   BarChart3,
   Bell,
-  Workflow,
   ScanSearch,
   Bot,
   Cpu,
@@ -88,8 +81,8 @@ const MainAppContent: React.FC = () => {
       />
 
       <main className="flex-1 max-w-[1480px] w-full mx-auto px-[var(--page-gutter)] pt-8 pb-16 space-y-7">
-        {/* Workflow overview: the read-only page of the main line (DESIGN.md "Workflow Overview") */}
-        {activeTab === 'workflow' && <WorkflowOverview />}
+        {/* Unified home overview: orientation guide, live research mainline, and collapsible system diagram */}
+        {activeTab === 'workflow' && <SystemHomeView />}
 
         {/* ========================================================================= */}
         {/* WORKBENCH 1: TRADING & OMS COCKPIT                                        */}
@@ -99,8 +92,9 @@ const MainAppContent: React.FC = () => {
             <SubNav<TradingSub>
               items={[
                   { id: 'cockpit', label: t('app.trading.cockpit'), icon: BarChart3 },
-                  { id: 'council', label: t('app.trading.council'), icon: Brain },
                   { id: 'execution', label: t('app.trading.execution'), icon: Sliders },
+                  { id: 'channels', label: t('app.models.channels'), icon: ShieldCheck },
+                  { id: 'council', label: t('app.trading.council'), icon: Brain },
               ]}
               active={tradingSubTab}
               onSelect={setTradingSubTab}
@@ -168,77 +162,66 @@ const MainAppContent: React.FC = () => {
               </div>
             )}
 
+            {tradingSubTab === 'execution' && <ExecutionPanel />}
+
+            {tradingSubTab === 'channels' && <ExecutionChannelsView />}
+
             {tradingSubTab === 'council' && (
               <DecisionCouncil />
             )}
-
-            {tradingSubTab === 'execution' && <ExecutionPanel />}
           </div>
         )}
 
         {/* ========================================================================= */}
-        {/* WORKBENCH 2: RESEARCH & HYPOTHESIS LAB                                    */}
+        {/* WORKBENCH 2: FACTOR RESEARCH                                              */}
         {/* ========================================================================= */}
         {activeTab === 'research' && (
           <div className="space-y-7">
-            {/* Along the research main line: what has predictive power (hypothesis, factor, evaluation, validation) */}
             <SubNav<ResearchSub>
               items={[
-                  { id: 'overview', label: t('app.research.overview'), icon: Workflow },
-                  { id: 'factors', label: t('app.research.factors'), icon: Sigma },
-                  { id: 'discovery', label: t('app.research.discovery'), icon: ScanSearch },
                   { id: 'validation', label: t('app.research.validation'), icon: FlaskConical },
+                  { id: 'discovery', label: t('app.research.discovery'), icon: ScanSearch },
+                  { id: 'factors', label: t('app.research.factors'), icon: Sigma },
                   { id: 'evidence', label: t('app.research.evidence'), icon: Award },
-                  { id: 'literature', label: t('app.research.literature'), icon: BookOpen },
               ]}
               active={researchSubTab}
               onSelect={setResearchSubTab}
             />
 
-            {researchSubTab === 'overview' && <ResearchOverviewView />}
+            {researchSubTab === 'validation' && <HypothesisValidationView />}
+            {researchSubTab === 'discovery' && <FactorDiscoveryView />}
             {researchSubTab === 'factors' && (
               <FactorLibraryView
                 entryId={route.item ?? null}
                 onSelect={id => setRoute({ tab: 'research', sub: 'factors', ...(id ? { item: id } : {}) })}
               />
             )}
-            {researchSubTab === 'discovery' && <FactorDiscoveryView />}
-            {researchSubTab === 'validation' && <HypothesisValidationView />}
             {researchSubTab === 'evidence' && <ResearchEvidenceView />}
-            {researchSubTab === 'literature' && <LiteratureLibraryView />}
           </div>
         )}
 
         {/* ========================================================================= */}
-        {/* WORKBENCH 3: MODELS & COMPUTE ENGINE                                      */}
+        {/* WORKBENCH 3: STRATEGIES & MODELS                                          */}
         {/* ========================================================================= */}
         {activeTab === 'models' && (
           <div className="space-y-7">
-            {/* Along the research main line: how it becomes a book that runs (model, strategy, backtest), then
-                the incubation exit and the execution feedback */}
             <SubNav<ModelsSub>
               items={[
-                  { id: 'experiments', label: t('app.models.experiments'), icon: Cpu },
                   { id: 'backtests', label: t('app.models.backtests'), icon: LineChart },
+                  { id: 'experiments', label: t('app.models.experiments'), icon: Cpu },
                   { id: 'strategies', label: t('app.models.strategies'), icon: Bot },
-                  { id: 'runs', label: t('app.models.runs'), icon: Activity },
-                  { id: 'attribution', label: t('app.models.attribution'), icon: BarChart3 },
-                  { id: 'channels', label: t('app.models.channels'), icon: ShieldCheck },
               ]}
               active={modelsSubTab}
               onSelect={setModelsSubTab}
             />
-            {modelsSubTab === 'experiments' && <ModelExperimentsView />}
             {modelsSubTab === 'backtests' && (
               <StrategyResearchView
                 strategyId={route.item ?? null}
                 onSelect={id => setRoute({ tab: 'models', sub: 'backtests', ...(id ? { item: id } : {}) })}
               />
             )}
-            {modelsSubTab === 'strategies' && <StrategyDeskView onOpenDetail={() => setModelsSubTab('runs')} />}
-            {modelsSubTab === 'runs' && <ExperimentalTradingView />}
-            {modelsSubTab === 'attribution' && <AttributionView />}
-            {modelsSubTab === 'channels' && <ExecutionChannelsView />}
+            {modelsSubTab === 'experiments' && <ModelExperimentsView />}
+            {modelsSubTab === 'strategies' && <IncubationSuiteView />}
           </div>
         )}
         {activeTab === 'data-layers' && <MarketOverviewView />}

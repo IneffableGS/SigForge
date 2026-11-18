@@ -515,7 +515,7 @@ export const ResearchEvidenceView: React.FC = () => {
         </div>
         <p className="mt-5 text-[13px] text-ink-3">
           {t('evidence.credibility.foldsNotWired')}{' '}
-          <a href="#/research/overview" className="text-tide hover:underline">{t('evidence.credibility.gapsLink')}</a>
+          <a href="#/workflow" className="text-tide hover:underline">{t('evidence.credibility.gapsLink')}</a>
         </p>
       </Panel>
 

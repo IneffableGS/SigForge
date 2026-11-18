@@ -628,12 +628,16 @@ async def bridge_data_sources_health(request: Request) -> dict[str, Any]:
     A source without a recent probe is UNKNOWN, a keyed source NOT_PROBED. Observation only.
     """
     from sigforge.api.workspace import workspace_data_dir
-    from sigforge.layer1_data.source_health import default_targets, health_report
+    from sigforge.layer1_data.source_health import configured_targets, default_targets, health_report
 
     sf = request.app.state.sf
-    feeds = list(getattr(getattr(sf, "settings", None), "news_feeds", None) or [])
+    settings = getattr(sf, "settings", None)
+    feeds = list(getattr(settings, "news_feeds", None) or [])
+    targets = default_targets(feeds)
+    if settings is not None and hasattr(settings, "data_providers") and hasattr(settings, "social"):
+        targets = configured_targets(targets, settings)
     data_dir = workspace_data_dir(request) or Path(getattr(sf, "data_dir", "data"))
-    report = await run_in_threadpool(health_report, Path(data_dir), default_targets(feeds))
+    report = await run_in_threadpool(health_report, Path(data_dir), targets)
     return {**report, "source": "source-health-probes"}
 
 

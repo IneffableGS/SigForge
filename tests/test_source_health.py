@@ -532,3 +532,36 @@ def test_local_collectors_crypto_index(tmp_path: Path) -> None:
     assert {r["source_id"]: r for r in local_collectors(tmp_path, now=NOW)}["crypto_index"]["reason"] == \
         "status file is stale"
     assert "crypto_index" in ALERTING_LOCAL
+
+
+def test_probe_one_retries_transient_transport_error_only() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls < 3:
+            raise httpx.ConnectError("transient proxy EOF", request=request)
+        return httpx.Response(200, json={"ok": True})
+
+    async def run() -> dict:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await probe_targets([JSON_T], client=client, retries=2)
+
+    out = asyncio.run(run())
+    assert calls == 3
+    assert out[0]["ok"] is True
+
+
+def test_api_route_respects_configured_targets(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from sigforge.api.app import create_app
+    from sigforge.application.factory import build_paper_app
+
+    sf = build_paper_app(data_dir=tmp_path, static_data=True)
+    sf.settings.social.cryptopanic_enabled = False
+    with TestClient(create_app(sf, api_key="k")) as client:
+        ids = {r["source_id"] for r in client.get("/api/data-sources/health").json()["sources"]}
+    assert "cryptoquant" not in ids
+    assert "cryptopanic" not in ids

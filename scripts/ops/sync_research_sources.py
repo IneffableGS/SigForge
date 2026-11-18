@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import ssl
 import sys
 import time
 from datetime import datetime, timezone
@@ -26,7 +27,7 @@ import httpx
 from sigforge.layer0_universe.crypto_index import IndexContractError, collection_bases
 from sigforge.core.config.proxy import apply_data_proxy
 from sigforge.core.config.settings import load_provider_env_settings, load_sigforge_settings
-from sigforge.layer1_data.http_client import shared_ssl_context
+from sigforge.layer1_data.http_client import market_data_sync_client
 from sigforge.layer1_data.sources.arkham_x402 import ArkhamFreeStore, sync_network_status
 from sigforge.layer1_data.sources.keyed_research_sources import (
     AccessDenied,
@@ -52,7 +53,7 @@ def _with_retry(send):
     for attempt in range(RETRIES):
         try:
             return send()
-        except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError):
+        except (httpx.TransportError, ssl.SSLError):
             if attempt == RETRIES - 1:
                 raise
             time.sleep(2 * (attempt + 1))
@@ -83,8 +84,7 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.data_dir) / "research_sources"
     store = ResearchSourceStore(root / "free_sources.db")
     report: dict = {"errors": []}
-    with httpx.Client(verify=shared_ssl_context(), timeout=60.0, headers={"User-Agent": USER_AGENT},
-                      follow_redirects=True) as client:
+    with market_data_sync_client(timeout=60.0, headers={"User-Agent": USER_AGENT}, follow_redirects=True) as client:
         def get(url: str, params: dict):
             r = _get_with_retry(client, url, params)
             r.raise_for_status()

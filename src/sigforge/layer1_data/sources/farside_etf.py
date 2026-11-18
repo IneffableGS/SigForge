@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import tempfile
+import time
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
@@ -31,19 +33,56 @@ class FarsideUnavailable(RuntimeError):
     """The Farside page could not be fetched (HTTP error or blocked client)."""
 
 
-def fetch_farside_page(url: str, *, timeout: float = _DEFAULT_TIMEOUT) -> tuple[int, str]:
+def fetch_farside_page(url: str, *, timeout: float = _DEFAULT_TIMEOUT, retries: int = 2) -> tuple[int, str]:
     """GET a Farside page; returns ``(status, text)`` without raising on HTTP errors.
 
     Uses curl_cffi's browser impersonation when installed (``sigforge[news]``);
     without it falls back to httpx, which Farside answers with 403.
     """
+    proxy = (
+        os.getenv("HTTPS_PROXY", "")
+        or os.getenv("https_proxy", "")
+        or os.getenv("HTTP_PROXY", "")
+        or os.getenv("http_proxy", "")
+    )
+    attempts = max(1, 1 + retries)
     try:
         from curl_cffi import requests as curl_requests
     except ImportError:
-        resp = httpx.get(url, headers={"User-Agent": _USER_AGENT}, timeout=timeout, follow_redirects=True)
-        return resp.status_code, resp.text
-    resp = curl_requests.get(url, impersonate=_IMPERSONATE, timeout=timeout, allow_redirects=True)
-    return resp.status_code, resp.text
+        for attempt in range(attempts):
+            try:
+                kwargs: dict[str, Any] = {
+                    "headers": {"User-Agent": _USER_AGENT},
+                    "timeout": timeout,
+                    "follow_redirects": True,
+                }
+                if proxy:
+                    kwargs["proxy"] = proxy
+                resp = httpx.get(url, **kwargs)
+                return resp.status_code, resp.text
+            except httpx.TransportError:
+                if attempt + 1 >= attempts:
+                    raise
+                time.sleep(0.5 * (attempt + 1))
+
+    curl_kwargs: dict[str, Any] = {
+        "impersonate": _IMPERSONATE,
+        "timeout": timeout,
+        "allow_redirects": True,
+    }
+    if proxy:
+        curl_kwargs["proxies"] = {"https": proxy, "http": proxy}
+    for attempt in range(attempts):
+        try:
+            resp = curl_requests.get(url, **curl_kwargs)
+            return resp.status_code, resp.text
+        except Exception as exc:  # noqa: BLE001 - curl_cffi transport/TLS errors
+            name = type(exc).__name__.lower()
+            transient = any(tok in name for tok in ("ssl", "timeout", "connect", "proxy", "request", "http"))
+            if not transient or attempt + 1 >= attempts:
+                raise
+            time.sleep(0.5 * (attempt + 1))
+    raise FarsideUnavailable(f"Failed to fetch {url}")
 
 _DATE_RE = re.compile(
     r"^(?P<day>\d{1,2})\s+"

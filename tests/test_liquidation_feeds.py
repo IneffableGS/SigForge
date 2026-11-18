@@ -246,3 +246,43 @@ async def test_listener_passes_the_retention_to_its_store(tmp_path, monkeypatch)
     await task
     assert seen == {"retention": None}
 
+
+@pytest.mark.asyncio
+async def test_stack_clears_binance_degraded_when_coinalyze_supplies_liquidation(tmp_path, monkeypatch):
+    async def fake_binance_fetch(query):
+        return {
+            "status": "degraded",
+            "long_short_ratio": 1.8,
+            "liquidation_24h_usd": None,
+            "liquidation_heatmap_bias": "short_squeeze_risk",
+            "source": "binance_derivatives",
+        }
+
+    async def fake_coinalyze_fetch(query):
+        return {
+            "status": "available",
+            "source": "coinalyze_derivatives",
+            "liquidation_24h_usd": 12_000_000.0,
+            "liquidation_long_usd": 7_000_000.0,
+            "liquidation_short_usd": 5_000_000.0,
+        }
+
+    async def fake_rollup_fetch(query):
+        return {"status": "fetch_failed", "source": "binance_liquidation_rollup"}
+
+    stack = DerivativesStackSource(
+        "",
+        coinglass_enabled=False,
+        coinalyze_api_key="fake",
+        binance_rollup_db_path=str(tmp_path / "liq.db"),
+        binance_ws_autostart=False,
+        xoomar_enabled=False,
+    )
+    monkeypatch.setattr(stack._binance, "fetch", fake_binance_fetch)
+    monkeypatch.setattr(stack._coinalyze, "fetch", fake_coinalyze_fetch)
+    monkeypatch.setattr(stack._binance_rollup, "fetch", fake_rollup_fetch)
+
+    payload = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.DERIVATIVES))
+    assert payload["status"] == "available"
+    assert payload["liquidation_24h_usd"] == 12_000_000.0
+

@@ -110,9 +110,9 @@ describe('outcomeTone', () => {
 });
 
 describe('route', () => {
-  it('lives on the models workbench as the run detail (moved from trading 2026-11-10)', () => {
-    expect(parseRoute('#/models/runs')).toEqual({ tab: 'models', sub: 'runs' });
-    expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'models', sub: 'runs' });
+  it('routes legacy incubation run URLs onto the unified incubation suite under models/strategies', () => {
+    expect(parseRoute('#/models/runs')).toEqual({ tab: 'models', sub: 'strategies' });
+    expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'models', sub: 'strategies' });
   });
 });
 

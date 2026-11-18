@@ -519,6 +519,23 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
         </Readout>
       </ScreenHead>
 
+      <Panel title={t('backtests.guide.title')} meta={t('backtests.guide.meta')} className="min-w-0">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 text-[12px] leading-relaxed text-ink-3">
+          <div className="rounded border border-border-1 bg-surface-2/40 p-3 space-y-1">
+            <div className="font-semibold text-ink">{t('backtests.guide.factorTitle')}</div>
+            <p className="m-0">{t('backtests.guide.factorDesc')}</p>
+          </div>
+          <div className="rounded border border-border-1 bg-surface-2/40 p-3 space-y-1">
+            <div className="font-semibold text-ink">{t('backtests.guide.intradayTitle')}</div>
+            <p className="m-0">{t('backtests.guide.intradayDesc')}</p>
+          </div>
+          <div className="rounded border border-border-1 bg-surface-2/40 p-3 space-y-1">
+            <div className="font-semibold text-ink">{t('backtests.guide.modelTitle')}</div>
+            <p className="m-0">{t('backtests.guide.modelDesc')}</p>
+          </div>
+        </div>
+      </Panel>
+
       <StrategySpecSection />
 
       <IntradaySpecSection />

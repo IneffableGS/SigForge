@@ -8,6 +8,7 @@ import {
   emptyHypothesisDraft,
   fitOf,
   isCapabilityId,
+  missingHypothesisFields,
   openHypotheses,
   toggle,
   type HypothesisDraft,
@@ -142,5 +143,22 @@ describe('openHypotheses', () => {
     const listed = { hypotheses: [record('HY-1', 'OPEN'), record('HY-2', 'DROPPED')] } as HypothesisView;
     expect(openHypotheses(listed).map(h => h.hypothesis_id)).toEqual(['HY-1']);
     expect(openHypotheses(null)).toEqual([]);
+  });
+});
+
+describe('missingHypothesisFields', () => {
+  it('lists every unfilled required field accurately', () => {
+    expect(missingHypothesisFields(emptyHypothesisDraft, null)).toEqual([
+      'statement',
+      'mechanism',
+      'falsification',
+      'frequency',
+      'shape',
+      'families',
+      'createdBy',
+    ]);
+    const partial = draft({ plan: [] });
+    expect(missingHypothesisFields(partial, fitOf(view, partial))).toEqual(['plan']);
+    expect(missingHypothesisFields(draft(), fitOf(view, draft()))).toEqual([]);
   });
 });

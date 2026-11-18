@@ -20,32 +20,28 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
     labelKey: 'header.nav.trading',
     subs: [
       { id: 'cockpit', labelKey: 'app.trading.cockpit' },
-      { id: 'council', labelKey: 'app.trading.council' },
       { id: 'execution', labelKey: 'app.trading.execution' },
+      { id: 'channels', labelKey: 'app.models.channels' },
+      { id: 'council', labelKey: 'app.trading.council' },
     ],
   },
   {
     id: 'research',
     labelKey: 'header.nav.research',
     subs: [
-      { id: 'overview', labelKey: 'app.research.overview' },
-      { id: 'factors', labelKey: 'app.research.factors' },
-      { id: 'discovery', labelKey: 'app.research.discovery' },
       { id: 'validation', labelKey: 'app.research.validation' },
+      { id: 'discovery', labelKey: 'app.research.discovery' },
+      { id: 'factors', labelKey: 'app.research.factors' },
       { id: 'evidence', labelKey: 'app.research.evidence' },
-      { id: 'literature', labelKey: 'app.research.literature' },
     ],
   },
   {
     id: 'models',
     labelKey: 'header.nav.models',
     subs: [
-      { id: 'experiments', labelKey: 'app.models.experiments' },
       { id: 'backtests', labelKey: 'app.models.backtests' },
+      { id: 'experiments', labelKey: 'app.models.experiments' },
       { id: 'strategies', labelKey: 'app.models.strategies' },
-      { id: 'runs', labelKey: 'app.models.runs' },
-      { id: 'attribution', labelKey: 'app.models.attribution' },
-      { id: 'channels', labelKey: 'app.models.channels' },
     ],
   },
   {

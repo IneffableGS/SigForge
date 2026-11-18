@@ -23,6 +23,16 @@ export default defineMessages(
       inScope: '在册',
       inScopeNote: '所有者签字范围文件里的条目',
     },
+    guide: {
+      title: '三种构建策略的方式（与「因子研究」的分工）',
+      meta: '「因子研究」负责横截面排序打分；在这里把因子、技术指标或模型组合变成可开平仓和回测的交易策略。',
+      factorTitle: '① 周度多空组合策略 (SP-*)',
+      factorDesc: '选用「因子库」筛选通过的横截面因子，定义做多/做空分位、持仓周期与手续费约束，验证周度组合收益。',
+      intradayTitle: '② 日内单品种 / 技术指标策略 (IS-*)',
+      intradayDesc: '直接基于单合约 1m/5m/1h K 线与下方 31 项 TradingView ta.* 技术指标（如大背离 MACD/RSI/ATR/斐波那契）构建规则并回测。',
+      modelTitle: '③ 多因子模型组合策略 (MX-*)',
+      modelDesc: '想用岭回归或浅层 GBDT 把多个横截面因子合成为一个总打分，先去「② 多因子模型实验」训练并评估，再接回策略。',
+    },
     decision: {
       entered: '进入第 0 级',
       notEntered: '未进入',
@@ -169,6 +179,16 @@ export default defineMessages(
       exitsNote: 'Tests of how held positions are exited',
       inScope: 'In the signed scope',
       inScopeNote: 'Entries of the owner-signed scope file',
+    },
+    guide: {
+      title: 'Three ways to build strategies (separate from Factor Research)',
+      meta: 'Factor Research produces cross-sectional coin scores; this workspace turns factors, technical indicators, or models into tradable entry/exit specs and backtests.',
+      factorTitle: '1. Weekly Factor Book (SP-*)',
+      factorDesc: 'Pick a screened cross-sectional factor from the Factor Library, set quantile long/short weights and cost assumptions, and inspect weekly returns.',
+      intradayTitle: '2. Intraday / Technical Indicator Rules (IS-*)',
+      intradayDesc: 'Build single-asset rules directly from 1m/5m/1h bars and the 31 TradingView ta.* indicators below (e.g., MACD/RSI divergences, ATR, pivots).',
+      modelTitle: '3. Multi-Factor ML Model Books (MX-*)',
+      modelDesc: 'Combine multiple cross-sectional factors via Ridge or shallow GBDT in "2. Model Combinations", then evaluate as a portfolio rule.',
     },
     decision: {
       entered: 'Entered tier 0',

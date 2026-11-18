@@ -174,3 +174,17 @@ async def test_social_stack_merges_santiment_after_panic(monkeypatch):
     assert result["fear_greed_index"] == 50
     assert result["santiment_social_volume"] == 9.0
     assert "santiment_social" in result["source"]
+
+
+@pytest.mark.asyncio
+async def test_social_stack_not_degraded_when_optional_cryptopanic_key_absent(monkeypatch):
+    stack = SocialStackSource(cryptopanic_enabled=True, cryptopanic_api_key="")
+
+    async def fake_fgi(query):
+        return {"fear_greed_index": 25, "event_risk": False}
+
+    monkeypatch.setattr(stack._fgi, "fetch", fake_fgi)
+    result = await stack.fetch(DataQuery(symbol="BTC/USDT", kind=DataKind.SOCIAL))
+    assert result["fear_greed_index"] == 25
+    assert result.get("status") != "degraded"
+    assert result["cryptopanic_status"] == "missing_cryptopanic_api_key"

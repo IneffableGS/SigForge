@@ -79,4 +79,6 @@ def merge_liquidation_into_derivatives(base: dict, liquidation: dict | None) -> 
             liquidation_short_usd=out.get("liquidation_short_usd"),
             long_short_ratio=out.get("long_short_ratio"),
         )
+    if _has_liquidation_usd(out) and out.get("status") == "degraded" and not out.get("errors"):
+        out["status"] = "available"
     return out

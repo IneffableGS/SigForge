@@ -22,6 +22,7 @@ import {
   isLinkType,
   isPlanPath,
   isShape,
+  missingHypothesisFields,
   toggle,
   type Fit,
   type HypothesisDraft,
@@ -68,9 +69,32 @@ const FitNotice: React.FC<{ fit: Fit | null }> = ({ fit }) => {
   );
 };
 
-const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
+const RequiredBadge: React.FC<{ optional?: boolean }> = ({ optional = false }) => {
+  const { t } = useI18n();
+  return optional ? (
+    <span className="ml-1.5 rounded bg-surface-2 px-1.5 py-0.5 text-[11px] font-normal text-ink-4">
+      {t('hypotheses.form.optionalBadge')}
+    </span>
+  ) : (
+    <span className="ml-1.5 rounded bg-warn/15 px-1.5 py-0.5 text-[11px] font-medium text-warn">
+      * {t('hypotheses.form.requiredBadge')}
+    </span>
+  );
+};
+
+const Field: React.FC<{
+  label: string;
+  hint?: string;
+  required?: boolean;
+  optional?: boolean;
+  children: React.ReactNode;
+}> = ({ label, hint, required = false, optional = false, children }) => (
   <label className="block min-w-0 space-y-1">
-    <span className="block text-[13px] text-ink-2">{label}</span>
+    <span className="block text-[13px] text-ink-2">
+      {label}
+      {required && <RequiredBadge />}
+      {!required && optional && <RequiredBadge optional />}
+    </span>
     {children}
     {hint && <span className="block text-[12px] text-ink-4">{hint}</span>}
   </label>
@@ -90,6 +114,7 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
   const literature = view?.literature ?? [];
   const familyFacts = (family: string) => view?.families.find(f => f.family === family);
   const fit = fitOf(view, draft);
+  const missing = missingHypothesisFields(draft, fit);
   const directions = DIRECTIONS_BY_KIND[draft.kind] as readonly string[];
   const setSource = (i: number, key: 'note' | 'url', value: string) =>
     set('otherSources', draft.otherSources.map((s, k) => (k === i ? { ...s, [key]: value } : s)));
@@ -117,8 +142,24 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
 
   return (
     <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-2">
+      <div className="min-w-0 space-y-3 rounded border border-border-1 bg-surface-2/40 p-3.5 lg:col-span-2">
+        <div className="text-[13px] font-semibold text-ink">{t('hypotheses.form.compare.title')}</div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="rounded border border-border-1 bg-surface-1 p-2.5 text-[12px] leading-relaxed text-ink-3">
+            <div className="mb-1 font-medium text-ink">{t('hypotheses.form.compare.factorTitle')}</div>
+            <p className="m-0">{t('hypotheses.form.compare.factorDesc')}</p>
+          </div>
+          <div className="rounded border border-border-1 bg-surface-1 p-2.5 text-[12px] leading-relaxed text-ink-3">
+            <div className="mb-1 font-medium text-ink">{t('hypotheses.form.compare.strategyTitle')}</div>
+            <p className="m-0">{t('hypotheses.form.compare.strategyDesc')}</p>
+          </div>
+        </div>
+        <p className="m-0 text-[12px] text-ink-3">{t('hypotheses.form.compare.howTo')}</p>
+        <p className="m-0 text-[12px] text-warn">{t('hypotheses.form.requiredGuide')}</p>
+      </div>
+
       <div className="min-w-0 space-y-4">
-        <Field label={t('hypotheses.form.kind')}>
+        <Field label={t('hypotheses.form.kind')} required>
           <select
             className="sf-field"
             value={draft.kind}
@@ -132,13 +173,13 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
             <option value="strategy">{t('hypotheses.form.kindStrategy')}</option>
           </select>
         </Field>
-        <Field label={t('hypotheses.form.statement')} hint={t('hypotheses.form.statementHint')}>
+        <Field label={t('hypotheses.form.statement')} hint={t('hypotheses.form.statementHint')} required>
           <textarea className="sf-field" rows={2} value={draft.statement} onChange={e => set('statement', e.target.value)} />
         </Field>
-        <Field label={t('hypotheses.form.mechanism')} hint={t('hypotheses.form.mechanismHint')}>
+        <Field label={t('hypotheses.form.mechanism')} hint={t('hypotheses.form.mechanismHint')} required>
           <textarea className="sf-field" rows={2} value={draft.mechanism} onChange={e => set('mechanism', e.target.value)} />
         </Field>
-        <Field label={t('hypotheses.form.direction')} hint={t(`hypotheses.form.directionHint.${draft.kind}` as MessageKey)}>
+        <Field label={t('hypotheses.form.direction')} hint={t(`hypotheses.form.directionHint.${draft.kind}` as MessageKey)} required>
           <select
             className="sf-field"
             value={draft.direction}
@@ -154,17 +195,20 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
             ))}
           </select>
         </Field>
-        <Field label={t('hypotheses.form.falsification')} hint={t('hypotheses.form.falsificationHint')}>
+        <Field label={t('hypotheses.form.falsification')} hint={t('hypotheses.form.falsificationHint')} required>
           <textarea className="sf-field" rows={2} value={draft.falsification} onChange={e => set('falsification', e.target.value)} />
         </Field>
       </div>
 
       <div className="min-w-0 space-y-4">
         <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
-          <legend className="p-0 text-[13px] text-ink-2">{t('hypotheses.fit.title')}</legend>
+          <legend className="p-0 text-[13px] text-ink-2">
+            {t('hypotheses.fit.title')}
+            <RequiredBadge />
+          </legend>
           <span className="block text-[12px] text-ink-4">{t('hypotheses.fit.hint')}</span>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Field label={t('hypotheses.fit.frequency')}>
+            <Field label={t('hypotheses.fit.frequency')} required>
               <select className="sf-field" value={draft.frequency} onChange={e => set('frequency', isFrequency(e.target.value) ? e.target.value : '')}>
                 <option value="">{t('hypotheses.fit.choose')}</option>
                 {FREQUENCIES.map(f => (
@@ -174,7 +218,7 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
                 ))}
               </select>
             </Field>
-            <Field label={t('hypotheses.fit.shape')}>
+            <Field label={t('hypotheses.fit.shape')} required>
               <select className="sf-field" value={draft.shape} onChange={e => set('shape', isShape(e.target.value) ? e.target.value : '')}>
                 <option value="">{t('hypotheses.fit.choose')}</option>
                 {SHAPES.map(s => (
@@ -186,7 +230,10 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
             </Field>
           </div>
           <div className="space-y-1">
-            <span className="block text-[13px] text-ink-2">{t('hypotheses.fit.extra')}</span>
+            <span className="block text-[13px] text-ink-2">
+              {t('hypotheses.fit.extra')}
+              <RequiredBadge optional />
+            </span>
             {EXTRA_DATA.map(x => (
               <label key={x} className="flex items-start gap-2 text-[14px] text-ink-2">
                 <input type="checkbox" className="mt-1" checked={draft.extraData.includes(x)} onChange={() => set('extraData', toggle(draft.extraData, x))} />
@@ -197,7 +244,10 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
           <FitNotice fit={fit} />
         </fieldset>
         <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
-          <legend className="p-0 text-[13px] text-ink-2">{t('hypotheses.form.families')}</legend>
+          <legend className="p-0 text-[13px] text-ink-2">
+            {t('hypotheses.form.families')}
+            <RequiredBadge />
+          </legend>
           {DATA_FAMILIES.map(family => {
             const facts = familyFacts(family);
             return (
@@ -218,7 +268,10 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
           })}
         </fieldset>
         <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
-          <legend className="p-0 text-[13px] text-ink-2">{t('hypotheses.form.plan')}</legend>
+          <legend className="p-0 text-[13px] text-ink-2">
+            {t('hypotheses.form.plan')}
+            {(!fit || fit.paths.length > 0) && <RequiredBadge />}
+          </legend>
           <span className="block text-[12px] text-ink-4">{t('hypotheses.form.planHint')}</span>
           {PLAN_PATHS.map(path => {
             const offered = !!fit && fit.paths.includes(path);
@@ -295,10 +348,10 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
           )}
         </fieldset>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Field label={t('hypotheses.form.supersedes')} hint={t('hypotheses.form.supersedesHint')}>
+          <Field label={t('hypotheses.form.supersedes')} hint={t('hypotheses.form.supersedesHint')} optional>
             <input className="sf-field font-code" placeholder="HY-" value={draft.supersedes} onChange={e => set('supersedes', e.target.value)} />
           </Field>
-          <Field label={t('hypotheses.form.author')} hint={t('hypotheses.form.authorHint')}>
+          <Field label={t('hypotheses.form.author')} hint={t('hypotheses.form.authorHint')} required>
             <input className="sf-field" value={draft.createdBy} onChange={e => set('createdBy', e.target.value)} />
           </Field>
         </div>
@@ -308,7 +361,15 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
         <button type="button" className="sf-btn sf-btn-action" disabled={!canRecord(draft, fit) || busy || !view} onClick={() => void record()}>
           {busy ? t('hypotheses.form.recording') : t('hypotheses.form.record')}
         </button>
-        {!canRecord(draft, fit) && !busy && <p className="text-[13px] text-ink-4">{t('hypotheses.form.needMore')}</p>}
+        {!canRecord(draft, fit) && !busy && (
+          <p className="text-[13px] text-warn">
+            {missing.length > 0
+              ? t('hypotheses.form.missingPrefix', {
+                  fields: missing.map(k => t(`hypotheses.form.missingLabel.${k}` as MessageKey)).join(t('hypotheses.form.missingSeparator')),
+                })
+              : t('hypotheses.form.needMore')}
+          </p>
+        )}
         {error && <ErrorNotice>{error}</ErrorNotice>}
         {done && (
           <div className="sf-notice" data-tone="up" role="status">

@@ -40,7 +40,7 @@ from sigforge.layer1_data.sources.farside_etf import fetch_farside_page
 SCHEMA_VERSION = 1
 DB_PATH = Path("source_health") / "probes.db"
 PROBE_TIMEOUT_S = 15.0
-PROBE_CONCURRENCY = 6
+PROBE_CONCURRENCY = 3
 WINDOW_HOURS = 24
 STALE_AFTER_S = 2 * 3600
 RETENTION_DAYS = 30
@@ -214,30 +214,47 @@ def _usable(expect: str, status: int, text: str, ok_field: tuple[str, str] | Non
     return True, None
 
 
-async def probe_one(client: httpx.AsyncClient, target: ProbeTarget, *, key: str = "") -> dict[str, Any]:
+async def probe_one(
+    client: httpx.AsyncClient,
+    target: ProbeTarget,
+    *,
+    key: str = "",
+    retries: int = 0,
+) -> dict[str, Any]:
     """One request. A key is placed only in this request; the stored result holds
     the status, latency and an error code, never the URL, headers or error text."""
     started = time.perf_counter()
     status: int | None = None
     params, headers = target.request_parts(key) if key else (dict(target.params), {"User-Agent": target.user_agent})
-    try:
-        if target.fetcher == "farside":
-            status, text = await asyncio.to_thread(fetch_farside_page, target.url, timeout=PROBE_TIMEOUT_S)
-            ok, error = _usable(target.expect, status, text)
+    attempts = max(1, 1 + retries)
+    for attempt in range(attempts):
+        try:
+            if target.fetcher == "farside":
+                status, text = await asyncio.to_thread(fetch_farside_page, target.url, timeout=PROBE_TIMEOUT_S)
+                ok, error = _usable(target.expect, status, text)
+                return _result(target, started, ok, status, error)
+            if target.method == "POST":
+                resp = await client.post(target.url, json=target.body or {}, headers=headers, params=params or None)
+            else:
+                resp = await client.get(target.url, headers=headers, params=params or None)
+            status = resp.status_code
+            ok, error = _usable(target.expect, status, resp.text, target.ok_field)
             return _result(target, started, ok, status, error)
-        if target.method == "POST":
-            resp = await client.post(target.url, json=target.body or {}, headers=headers, params=params or None)
-        else:
-            resp = await client.get(target.url, headers=headers, params=params or None)
-        status = resp.status_code
-        ok, error = _usable(target.expect, status, resp.text, target.ok_field)
-    except httpx.HTTPError as exc:
-        ok, error = False, type(exc).__name__
-    except Exception as exc:  # noqa: BLE001 - curl_cffi errors are not httpx errors
-        if target.fetcher == "httpx":
-            raise
-        ok, error = False, type(exc).__name__
-    return _result(target, started, ok, status, error)
+        except httpx.TransportError as exc:
+            if attempt + 1 < attempts:
+                await asyncio.sleep(0.5 * (attempt + 1))
+                continue
+            return _result(target, started, False, status, type(exc).__name__)
+        except httpx.HTTPError as exc:
+            return _result(target, started, False, status, type(exc).__name__)
+        except Exception as exc:  # noqa: BLE001 - curl_cffi errors are not httpx errors
+            if target.fetcher == "httpx":
+                raise
+            if attempt + 1 < attempts:
+                await asyncio.sleep(0.5 * (attempt + 1))
+                continue
+            return _result(target, started, False, status, type(exc).__name__)
+    return _result(target, started, False, status, "UnknownProbeError")
 
 
 def _result(target: ProbeTarget, started: float, ok: bool, status: int | None, error: str | None) -> dict[str, Any]:
@@ -258,6 +275,7 @@ async def probe_targets(
     client: httpx.AsyncClient | None = None,
     concurrency: int = PROBE_CONCURRENCY,
     keys: dict[str, str] | None = None,
+    retries: int | None = None,
 ) -> list[dict[str, Any]]:
     """Probe every key-free target, and every keyed target whose key is in ``keys``
     (ProviderEnvSettings field -> value, held in memory only)."""
@@ -266,10 +284,11 @@ async def probe_targets(
     keys = {k: v.strip() for k, v in (keys or {}).items() if v and v.strip()}
     probed = [t for t in targets if t.probed or keys.get(t.key_field)]
     gate = asyncio.Semaphore(concurrency)
+    effective_retries = (0 if client is not None else 2) if retries is None else retries
 
     async def _run(c: httpx.AsyncClient, target: ProbeTarget) -> dict[str, Any]:
         async with gate:
-            return await probe_one(c, target, key=keys.get(target.key_field, ""))
+            return await probe_one(c, target, key=keys.get(target.key_field, ""), retries=effective_retries)
 
     if client is not None:
         return list(await asyncio.gather(*(_run(client, t) for t in probed)))

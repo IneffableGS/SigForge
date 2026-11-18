@@ -39,7 +39,7 @@ FAPI = "https://fapi.binance.com"
 PAUSE_S = 0.3
 # CHG-2026-11-056: read-only public data, so a dropped connection is retried (an HTTP error is not); behind a TUN
 # proxy the first request of a run failed with ConnectError and lost that symbol's series for the run
-FETCH_RETRY_DELAYS_S = (2.0, 5.0)
+FETCH_RETRY_DELAYS_S = (1.5, 3.0, 6.0)
 
 
 async def get_json(client, url: str, params: dict) -> list[dict]:

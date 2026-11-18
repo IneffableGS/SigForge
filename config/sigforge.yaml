@@ -265,7 +265,8 @@ llm:
   base_url: ""   # ollama: http://127.0.0.1:11434/v1
 
 social:
-  cryptopanic_enabled: true
+  # 无 key 时改由 12 条免费 rss_news 源覆盖快讯，避免没有 key 的 CryptoPanic 拖降 social_stack 状态。
+  cryptopanic_enabled: false
 
 alpha:
   enabled: true

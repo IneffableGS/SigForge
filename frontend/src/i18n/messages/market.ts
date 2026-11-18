@@ -27,6 +27,7 @@ export default defineMessages(
       degraded: '降级',
       down: '不可用',
       unknown: '未知',
+      notProbed: '未配置密钥 / 未探测',
     },
     heatmap: {
       title: '加密货币热力图',
@@ -149,6 +150,7 @@ export default defineMessages(
       degraded: 'Degraded',
       down: 'Down',
       unknown: 'Unknown',
+      notProbed: 'No key / Not probed',
     },
     heatmap: {
       title: 'Crypto Heatmap',

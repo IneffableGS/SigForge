@@ -208,6 +208,12 @@ export default defineMessages(
       researchMembers: '研究池当月成分（“加密 100”，{month}，按排名；前 {core} 个为核心）',
       membersHint: '成分名单默认折叠。',
     },
+    literature: {
+      title: '量化核心论文库（先验背景）',
+      meta: '论文与经典文献是研究假设与因子的来源依据，不是直接的实盘证据；可按需展开检索。',
+      open: '展开核心论文库',
+      close: '收起论文库',
+    },
   },
   {
     title: 'Factor Library',
@@ -415,6 +421,12 @@ export default defineMessages(
       tradingMembersUnavailable: 'Trading universe unavailable: {detail}',
       researchMembers: 'Research universe members this month ("Crypto 100", {month}, by rank; the top {core} are core)',
       membersHint: 'Member lists are collapsed by default.',
+    },
+    literature: {
+      title: 'Quant Core Literature Library (Priors)',
+      meta: 'Papers serve as priors for hypotheses and factors, never as direct live evidence; expand to search or inspect notes.',
+      open: 'Show literature library',
+      close: 'Hide literature library',
     },
   },
 );

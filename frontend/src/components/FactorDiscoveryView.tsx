@@ -459,6 +459,7 @@ export const FactorDiscoveryView: React.FC = () => {
       />
 
       <MiningSection
+        proposals={proposals.data}
         onUseExpression={(expression, direction) => {
           setProposalPrefill({ expression, direction, nonce: Date.now() });
           document.getElementById('factor-proposal-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });

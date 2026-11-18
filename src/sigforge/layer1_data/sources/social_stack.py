@@ -53,6 +53,8 @@ class SocialStackSource:
             if san.get("status") == "degraded" and out.get("status") != "fetch_failed":
                 out["status"] = "degraded"
         out["source"] = "+".join(sources)
-        if panic.get("status") == "degraded" and out.get("status") != "fetch_failed":
+        if panic.get("reason") == "missing_cryptopanic_api_key" or panic.get("status") == "disabled":
+            out["cryptopanic_status"] = panic.get("reason") or panic.get("status")
+        elif panic.get("status") == "degraded" and out.get("status") != "fetch_failed":
             out["status"] = "degraded"
         return out

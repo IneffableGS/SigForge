@@ -17,9 +17,13 @@ import {
 const STATUS_TONE: Record<string, TagTone> = { OK: 'up', DEGRADED: 'warn', DOWN: 'down' };
 
 const StatusBadge: React.FC<{ status: SourceHealthRow['status'] }> = ({ status }) => {
+  const { t } = useI18n();
   const s = normaliseStatus(status);
-  return <Tag tone={STATUS_TONE[s] ?? 'neutral'}>{s}</Tag>;
+  return <Tag tone={STATUS_TONE[s] ?? 'neutral'} title={s}>{t(`sourceHealth.status.${s}`)}</Tag>;
 };
+
+const noteOf = (r: SourceHealthRow): string =>
+  [r.last_error, r.reason, r.detail].filter(Boolean).join(' · ');
 
 /** Status counts and one chip per source; the full table (latency, last success, errors) on demand. */
 export const SourceHealthPanel: React.FC = () => {
@@ -89,12 +93,13 @@ export const SourceHealthPanel: React.FC = () => {
             <span><Tag tone="up">{t('market.health.ok')}</Tag> <span className="tabular-nums text-ink">{count('OK')}</span></span>
             <span><Tag tone="warn">{t('market.health.degraded')}</Tag> <span className="tabular-nums text-ink">{count('DEGRADED')}</span></span>
             <span><Tag tone="down">{t('market.health.down')}</Tag> <span className="tabular-nums text-ink">{count('DOWN')}</span></span>
-            <span><Tag>{t('market.health.unknown')}</Tag> <span className="tabular-nums text-ink">{count('UNKNOWN') + count('NOT_PROBED')}</span></span>
+            <span><Tag>{t('market.health.unknown')}</Tag> <span className="tabular-nums text-ink">{count('UNKNOWN')}</span></span>
+            <span><Tag>{t('market.health.notProbed')}</Tag> <span className="tabular-nums text-ink">{count('NOT_PROBED')}</span></span>
           </div>
           <ul className="flex flex-wrap gap-1.5">
             {rows.map(r => (
               <li key={r.source_id}>
-                <Tag tone={STATUS_TONE[normaliseStatus(r.status)] ?? 'neutral'} title={r.last_error ?? r.reason ?? r.detail ?? undefined}>
+                <Tag tone={STATUS_TONE[normaliseStatus(r.status)] ?? 'neutral'} title={noteOf(r) || undefined}>
                   {r.name}
                 </Tag>
               </li>
@@ -143,7 +148,7 @@ export const SourceHealthPanel: React.FC = () => {
                     <td className="num text-ink-3 tabular-nums">{formatMs(r.p50_ms)}</td>
                     <td className="num text-ink-3 tabular-nums">{formatMs(r.p95_ms)}</td>
                     <td className="text-ink-3">{formatAge(r.last_ok_at ?? r.updated_at)}</td>
-                    <td className="text-ink-3 truncate max-w-[16rem]">{r.last_error ?? r.reason ?? r.detail ?? ''}</td>
+                    <td className="text-ink-3 whitespace-normal break-words max-w-[26rem] text-[12px] leading-relaxed">{noteOf(r)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -162,7 +167,7 @@ export const SourceHealthPanel: React.FC = () => {
                         <td className="num text-ink-3 tabular-nums">{r.availability_pct ?? '--'}%</td>
                         <td className="num text-ink-3 tabular-nums">{formatMs(r.p50_ms)}</td>
                         <td className="text-ink-3">{formatAge(r.last_ok_at)}</td>
-                        <td className="text-ink-3 truncate max-w-[16rem]">{r.last_error ?? ''}</td>
+                        <td className="text-ink-3 whitespace-normal break-words max-w-[26rem] text-[12px] leading-relaxed">{noteOf(r)}</td>
                       </tr>
                     ))}
                   </tbody>

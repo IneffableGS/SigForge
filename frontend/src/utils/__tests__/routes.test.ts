@@ -35,48 +35,52 @@ describe('parseRoute', () => {
 
   it('parses valid tab/sub', () => {
     expect(parseRoute('#/research/validation')).toEqual({ tab: 'research', sub: 'validation' });
-    expect(parseRoute('#/research/literature')).toEqual({ tab: 'research', sub: 'literature' });
+    expect(parseRoute('#/research/factors')).toEqual({ tab: 'research', sub: 'factors' });
+    expect(parseRoute('#/trading/channels')).toEqual({ tab: 'trading', sub: 'channels' });
   });
 
   it('falls back to default sub for invalid sub', () => {
-    expect(parseRoute('#/research/bogus')).toEqual({ tab: 'research', sub: 'overview' });
-    expect(parseRoute('#/models/bogus')).toEqual({ tab: 'models', sub: 'experiments' });
+    expect(parseRoute('#/research/bogus')).toEqual({ tab: 'research', sub: 'validation' });
+    expect(parseRoute('#/models/bogus')).toEqual({ tab: 'models', sub: 'backtests' });
   });
 
   it('gives null sub for tabs without subs', () => {
     expect(parseRoute('#/settings/x')).toEqual({ tab: 'settings', sub: null });
   });
 
-  it('opens the research main line and the model experiments by default', () => {
-    expect(parseRoute('#/research')).toEqual({ tab: 'research', sub: 'overview' });
-    expect(parseRoute('#/models')).toEqual({ tab: 'models', sub: 'experiments' });
+  it('opens hypotheses under research and strategy builder under models by default', () => {
+    expect(parseRoute('#/research')).toEqual({ tab: 'research', sub: 'validation' });
+    expect(parseRoute('#/models')).toEqual({ tab: 'models', sub: 'backtests' });
     expect(parseRoute('#/models/strategies')).toEqual({ tab: 'models', sub: 'strategies' });
-    expect(parseRoute('#/models/channels')).toEqual({ tab: 'models', sub: 'channels' });
   });
 
   it('maps legacy tab ids', () => {
     expect(parseRoute('#/overview')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/council')).toEqual({ tab: 'trading', sub: 'council' });
     expect(parseRoute('#/execution')).toEqual({ tab: 'trading', sub: 'execution' });
-    expect(parseRoute('#/simulation')).toEqual({ tab: 'models', sub: 'channels' });
+    expect(parseRoute('#/simulation')).toEqual({ tab: 'trading', sub: 'channels' });
     expect(parseRoute('#/audit')).toEqual({ tab: 'governance', sub: 'audit' });
     expect(parseRoute('#/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
-    expect(parseRoute('#/radar')).toEqual({ tab: 'research', sub: 'overview' });
+    expect(parseRoute('#/radar')).toEqual({ tab: 'workflow', sub: null });
   });
 
-  it('lands old links of moved or removed pages on their new place (2026-11-10)', () => {
-    expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'models', sub: 'runs' });
-    expect(parseRoute('#/research/attribution')).toEqual({ tab: 'models', sub: 'attribution' });
+  it('lands old links of moved or consolidated pages on their new place', () => {
+    expect(parseRoute('#/trading/experimental')).toEqual({ tab: 'models', sub: 'strategies' });
+    expect(parseRoute('#/research/attribution')).toEqual({ tab: 'models', sub: 'strategies' });
+    expect(parseRoute('#/models/runs')).toEqual({ tab: 'models', sub: 'strategies' });
+    expect(parseRoute('#/models/attribution')).toEqual({ tab: 'models', sub: 'strategies' });
+    expect(parseRoute('#/models/channels')).toEqual({ tab: 'trading', sub: 'channels' });
+    expect(parseRoute('#/research/overview')).toEqual({ tab: 'workflow', sub: null });
+    expect(parseRoute('#/research/literature')).toEqual({ tab: 'research', sub: 'factors' });
     expect(parseRoute('#/governance/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
-    // 2026-11-11: the controlled simulation page was removed; the governance workbench opens on the audit trail
-    expect(parseRoute('#/governance/simulation')).toEqual({ tab: 'models', sub: 'channels' });
+    expect(parseRoute('#/governance/simulation')).toEqual({ tab: 'trading', sub: 'channels' });
     expect(parseRoute('#/governance')).toEqual({ tab: 'governance', sub: 'audit' });
     expect(parseRoute('#/trading/scanner')).toEqual({ tab: 'trading', sub: 'cockpit' });
-    expect(parseRoute('#/research/radar')).toEqual({ tab: 'research', sub: 'overview' });
+    expect(parseRoute('#/research/radar')).toEqual({ tab: 'workflow', sub: null });
   });
 
-  it('lands the pages regrouped along the research main line on their new place (2026-11-11)', () => {
-    expect(parseRoute('#/research/pipeline')).toEqual({ tab: 'research', sub: 'overview' });
+  it('lands the pages regrouped along the research main line on their new place', () => {
+    expect(parseRoute('#/research/pipeline')).toEqual({ tab: 'workflow', sub: null });
     expect(parseRoute('#/research/screening')).toEqual({ tab: 'research', sub: 'discovery' });
     expect(parseRoute('#/research/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/research/lifecycle')).toEqual({ tab: 'research', sub: 'validation' });
@@ -96,7 +100,7 @@ describe('parseRoute', () => {
     });
     expect(parseRoute('#/research/factors')).toEqual({ tab: 'research', sub: 'factors' });
     expect(parseRoute('#/research/discovery/LOWVOL-28D-1W')).toEqual({ tab: 'research', sub: 'discovery' });
-    expect(parseRoute('#/research/bogus/LOWVOL-28D-1W')).toEqual({ tab: 'research', sub: 'overview' });
+    expect(parseRoute('#/research/bogus/LOWVOL-28D-1W')).toEqual({ tab: 'research', sub: 'validation' });
   });
 
   it('drops a third segment that is not an id', () => {

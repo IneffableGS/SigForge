@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import { useHypothesisRecords, useMiningRuns } from '../../hooks/useResearchObjects';
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { apiFetch } from '../../utils/api';
-import { readRefusal } from '../../utils/factorProposals';
+import { expressionSets, languageOf, readRefusal, type FactorProposals } from '../../utils/factorProposals';
 import { openHypotheses } from '../../utils/hypothesisRecords';
 import {
   buildMiningBody,
@@ -21,6 +21,7 @@ import {
 import { NO_DATA, num, pct } from '../../utils/researchObjects';
 import { anyBusy, type RunChecks, type RunRecord, type RunResult } from '../../utils/runRecords';
 import { Code, ErrorNotice, Facts, jsonBody } from '../proposals/shared';
+import { LanguageReference } from '../proposals/LanguageReference';
 import { Panel } from '../ui/Panel';
 import { Tag } from '../ui/Tag';
 import { RunCostNotice, RunRecordList, runRefusalText, type RunActions, type RunViews } from './RunRecordList';
@@ -314,12 +315,20 @@ const MiningForm: React.FC<{ view: MiningRunView | null; onProposed: () => void 
 
 /** The mining form (collapsed until asked for) and the runs. */
 export const MiningSection: React.FC<{
+  proposals?: FactorProposals | null;
   onUseExpression?: (expression: string, direction: 'long' | 'short') => void;
-}> = ({ onUseExpression }) => {
+}> = ({ proposals = null, onUseExpression }) => {
   const { t } = useI18n();
   const mining = useMiningRuns();
   const [formOpen, setFormOpen] = useState(false);
+  const [opsOpen, setOpsOpen] = useState(false);
   const view = mining.data;
+  const sets = expressionSets(proposals);
+  const defaultSet = view?.form?.expression_set && sets.includes(view.form.expression_set)
+    ? view.form.expression_set
+    : (sets[0] ?? 'v1');
+  const [opSet, setOpSet] = useState<string>(defaultSet);
+  const activeOpSet = sets.includes(opSet) ? opSet : defaultSet;
   const refresh = mining.refresh;
   const busy = anyBusy(view);
 
@@ -342,13 +351,42 @@ export const MiningSection: React.FC<{
         meta={t('mining.section.meta')}
         badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
         actions={
-          <button type="button" className="sf-btn sf-btn-secondary" aria-expanded={formOpen} onClick={() => setFormOpen(v => !v)}>
-            {formOpen ? t('mining.section.close') : t('mining.section.open')}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="sf-btn sf-btn-quiet" aria-expanded={opsOpen} onClick={() => setOpsOpen(v => !v)}>
+              {opsOpen ? t('mining.section.operatorsClose') : t('mining.section.operatorsOpen')}
+            </button>
+            <button type="button" className="sf-btn sf-btn-secondary" aria-expanded={formOpen} onClick={() => setFormOpen(v => !v)}>
+              {formOpen ? t('mining.section.close') : t('mining.section.open')}
+            </button>
+          </div>
         }
         className="min-w-0"
       >
-        {formOpen && <MiningForm view={view} onProposed={() => void refresh()} />}
+        <p className="m-0 text-[13px] leading-relaxed text-ink-3">{t('mining.section.operatorsIntro')}</p>
+        {opsOpen && (
+          <div className="mt-4 space-y-3 rounded border border-border-1 bg-surface-2/40 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[12px] text-ink-3">
+                {t('mining.section.operatorsMiningNote', { set: view?.form?.expression_set ?? 'v1' })}
+              </span>
+              {sets.length > 1 && (
+                <div className="sf-seg" role="group" aria-label={t('mining.section.operatorsActiveSet')}>
+                  {sets.map(s => (
+                    <button key={s} type="button" aria-pressed={activeOpSet === s} onClick={() => setOpSet(s)}>
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <LanguageReference language={languageOf(proposals, activeOpSet)} />
+          </div>
+        )}
+        {formOpen && (
+          <div className="mt-4">
+            <MiningForm view={view} onProposed={() => void refresh()} />
+          </div>
+        )}
       </Panel>
       <Panel title={t('mining.section.recordsTitle')} meta={t('mining.section.recordsMeta')} className="min-w-0">
         <RunRecordList

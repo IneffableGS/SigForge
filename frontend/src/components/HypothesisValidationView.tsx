@@ -43,8 +43,15 @@ const KNOWN_STAGE_CODES = [
   'NO_PATH',
 ];
 
+const BRIEF_IDS = new Set([
+  'MOM-28D-1W', 'REV-7D-1W', 'LOWVOL-28D-1W', 'SIZE-QV90-1W', 'ILLIQ-28D-1W', 'FUNDING-7D-1W',
+  'OI-CHG-7D-1W', 'TAKER-7D-1W', 'ACCOUNT-LS-7D-1W', 'TOPTRADER-7D-1W', 'MOM-14D-1W', 'HIGH-365D-1W',
+  'MAX-28D-1W', 'ABNVOL-70D-1W', 'IVOL-28D-1W', 'SKEW-28D-1W', 'H-OICONF-4H', 'H-FUND-4H',
+  'H-HLPOS-24H', 'H-LOWVOL-1W', 'H-XREV-4H', 'H-OFLOW-1H', 'H-TAKER-4H',
+]);
+
 export const HypothesisValidationView: React.FC<{}> = () => {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const wf = useResearchWorkflow();
   const screening = useScreening();
   const registries = useResearchRegistries();
@@ -185,12 +192,21 @@ export const HypothesisValidationView: React.FC<{}> = () => {
                   <td colSpan={6} className="text-ink-3">{t('validation.hypotheses.empty')}</td>
                 </tr>
               )}
-              {(hypotheses ?? []).map(h => (
-                <tr key={`${h.kind}:${h.id}`}>
-                  <td className="min-w-[14rem]">
-                    {h.kind === 'unit' ? <code className="font-code">{h.id}</code> : (h.statement ?? NO_DATA)}
-                    {h.recorded && <code className="ml-2 font-code text-[12px] text-ink-4">{h.id}</code>}
-                  </td>
+              {(hypotheses ?? []).map(h => {
+                const showZhBrief = locale === 'zh-CN' && BRIEF_IDS.has(h.id);
+                return (
+                  <tr key={`${h.kind}:${h.id}`}>
+                    <td className="min-w-[14rem]">
+                      <div>
+                        {h.kind === 'unit' ? <code className="font-code">{h.id}</code> : (h.statement ?? NO_DATA)}
+                        {h.recorded && <code className="ml-2 font-code text-[12px] text-ink-4">{h.id}</code>}
+                      </div>
+                      {showZhBrief && (
+                        <p className="m-0 mt-1 text-[12px] leading-snug text-ink-3">
+                          {t(`validation.hypotheses.briefs.${h.id}` as MessageKey)}
+                        </p>
+                      )}
+                    </td>
                   <td className="whitespace-nowrap text-ink-3">
                     {['factor', 'strategy', 'unit'].includes(h.kind) ? t(`validation.hypotheses.kind.${h.kind}` as MessageKey) : h.kind}
                   </td>
@@ -199,7 +215,8 @@ export const HypothesisValidationView: React.FC<{}> = () => {
                   <td className="whitespace-nowrap">{stageLabel(h.stage)}</td>
                   <td>{verdictCell(h)}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
