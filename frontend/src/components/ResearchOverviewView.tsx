@@ -32,7 +32,7 @@ const STAGE_GO: Record<StageId, { to: string; label: MessageKey }[]> = {
   hypothesis: [{ to: '#/research/validation', label: 'flow.stages.hypothesis.go' }],
   factor: [{ to: '#/research/factors', label: 'flow.stages.factor.go' }],
   evaluation: [{ to: '#/research/discovery', label: 'flow.stages.evaluation.go' }],
-  model: [{ to: '#/models/experiments', label: 'flow.stages.model.go' }],
+  model: [{ to: '#/research/experiments', label: 'flow.stages.model.go' }],
   strategy: [{ to: '#/models/backtests', label: 'flow.stages.strategy.go' }],
   validation: [
     { to: '#/research/validation', label: 'flow.stages.validation.go' },
@@ -46,7 +46,7 @@ const nowText = (id: string, counts: ResearchWorkflow['stages'][number]['counts'
 const RUN_PAGE: Record<string, string> = {
   strategy_spec: '#/models/backtests',
   intraday_spec: '#/models/backtests',
-  model_experiment: '#/models/experiments',
+  model_experiment: '#/research/experiments',
   mining_run: '#/research/discovery',
 };
 
@@ -211,7 +211,7 @@ export const ResearchOverviewView: React.FC<{}> = () => {
                   NO_DATA
                 )}
               </div>
-              <Go to="#/research/evidence">{t('flow.exits.certification.go')}</Go>
+              <Go to="#/governance/evidence">{t('flow.exits.certification.go')}</Go>
             </div>
           </div>
         </Panel>

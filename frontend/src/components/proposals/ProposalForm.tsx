@@ -38,6 +38,9 @@ export interface ProposalPrefill {
   expression: string;
   direction: 'long' | 'short';
   nonce: number;
+  rationale?: string;
+  hypothesisId?: string;
+  submittedBy?: string;
 }
 
 /** The proposal form with its reference list and the check's report. Writes only through POST /factor-proposals. */
@@ -58,8 +61,11 @@ export const ProposalForm: React.FC<{
     if (!prefill) return;
     setDraft(prev => ({
       ...prev,
-      expression: prefill.expression,
+      expression: prefill.expression || prev.expression,
       direction: prefill.direction,
+      rationale: prefill.rationale ?? prev.rationale,
+      hypothesisId: prefill.hypothesisId ?? prev.hypothesisId,
+      submittedBy: prefill.submittedBy ?? prev.submittedBy,
     }));
     setReport(null);
     setError(null);

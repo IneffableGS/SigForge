@@ -232,3 +232,120 @@ def test_the_view_offers_the_fit_questions_and_reads_an_older_record_without_gue
     weekly = next(r for r in view["fit_table"] if (r["frequency"], r["shape"]) == ("weekly", "cross_section"))
     assert weekly["paths"] == [p for p, _ in rh.PLAN_PATHS] and weekly["missing"] == []
     assert [c["id"] for c in view["missing_capabilities"]] == list(rh.MISSING_CAPABILITIES)
+
+
+@pytest.mark.asyncio
+async def test_hypothesis_assist_extracts_strategy_fields_and_reports_gaps(tmp_path):
+    from sigforge.application import research_hypothesis_assist as rha
+
+    idea = (
+        "大背离反转策略（BTCUSDT 5m）：在 D1/H1 Volume Profile 支撑阻力位95000-95400观察 1m/5m MACD 背离，"
+        "结合局部 23.6% 斐波那契突破触发开单，38.2% 平仓一半保本，66% 全平，严格控制当日回撤。"
+    )
+    res = await rha.assist_hypothesis(tmp_path, idea, locale="zh")
+    assert res["mode"] == "rule_fallback"
+    assert res["draft"]["kind"] == "strategy"
+    assert res["draft"]["frequency"] == "intraday"
+    assert res["draft"]["shape"] == "event"
+    assert "exploration_backtest" in res["draft"]["plan"]
+    assert res["next_step"]["target"] == "intraday_spec"
+    assert res["next_step"]["prefill"]["symbol"] == "BTCUSDT"
+    assert res["next_step"]["prefill"]["strategy_id"] == "divergence_reversal"
+    assert res["next_step"]["prefill"]["preset_resistance_text"] == "95000-95400"
+
+    vague = await rha.assist_hypothesis(tmp_path, "跌多了就买，涨多了就卖", locale="zh")
+    assert len(vague["missing_items"]) >= 4
+
+    class FakeChat:
+        model = "gpt-fake"
+        provider = "openai"
+
+        async def chat(self, *, system, user, max_tokens=800, temperature=None):
+            return json.dumps({
+                "draft": {
+                    "kind": "strategy",
+                    "direction": "both",
+                    "statement": "5m MACD divergence reversal at key S/R.",
+                    "mechanism": "Momentum exhaustion plus mean reversion.",
+                    "falsification": "Net expectancy <= 0 after 2x fees.",
+                    "frequency": "intraday",
+                    "shape": "event",
+                    "extra_data": ["intraday_bars"],
+                    "data_families": ["price"],
+                    "plan": ["factor_screen", "exploration_backtest"],  # factor_screen must be sanitized away for intraday
+                    "other_sources": [],
+                },
+                "missing_items": ["Specify date range"],
+                "suggestions": ["Test ETHUSDT as well"],
+                "next_step": {"target": "intraday_spec", "rationale": "Run intraday backtest", "prefill": {"symbol": "ETHUSDT"}},
+            })
+
+    llm_res = await rha.assist_hypothesis(tmp_path, idea, locale="en", chat_client=FakeChat())
+    assert llm_res["mode"] == "llm"
+    assert llm_res["model"] == "gpt-fake"
+    assert llm_res["draft"]["plan"] == ["exploration_backtest"]
+    assert llm_res["next_step"]["prefill"]["symbol"] == "ETHUSDT"
+
+    class EmptyOnceChat:
+        model = "gpt-reasoning"
+        provider = "openai"
+        calls = 0
+
+        async def chat(self, *, system, user, max_tokens=800, temperature=None):
+            self.calls += 1
+            if self.calls == 1:
+                return ""
+            return json.dumps({
+                "draft": {
+                    "kind": "strategy", "direction": "both", "statement": "Retry succeeded.",
+                    "mechanism": "Recovered after empty reasoning turn.", "falsification": "Net <= 0.",
+                    "frequency": "intraday", "shape": "event", "extra_data": ["intraday_bars"],
+                    "data_families": ["price"], "plan": ["exploration_backtest"], "other_sources": [],
+                },
+                "missing_items": [],
+                "suggestions": [],
+                "next_step": {"target": "intraday_spec", "rationale": "ok", "prefill": {}},
+            })
+
+    retry_res = await rha.assist_hypothesis(tmp_path, idea, locale="zh", chat_client=EmptyOnceChat())
+    assert retry_res["mode"] == "llm"
+
+    class AlwaysEmptyChat:
+        model = "gpt-reasoning"
+        provider = "openai"
+
+        async def chat(self, *, system, user, max_tokens=800, temperature=None):
+            return ""
+
+    empty_res = await rha.assist_hypothesis(tmp_path, idea, locale="zh", chat_client=AlwaysEmptyChat())
+    assert empty_res["mode"] == "rule_fallback"
+    assert "empty content" in (empty_res["llm_error"] or "")
+
+
+def test_delete_hypothesis_removes_unlinked_and_blocks_linked(tmp_path):
+    first = rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
+    second = rh.record_hypothesis(tmp_path, payload(statement="To keep or drop"), now=NOW, root=REPO_ROOT)
+
+    deleted = rh.delete_hypothesis(tmp_path, first["hypothesis_id"], now=NOW)
+    assert deleted == {"ok": True, "deleted": first["hypothesis_id"]}
+    ids = [h["hypothesis_id"] for h in rh.hypothesis_view(tmp_path, root=REPO_ROOT)["hypotheses"]]
+    assert ids == [second["hypothesis_id"]]
+
+    # Dropped unlinked record can also be deleted
+    rh.drop_hypothesis(tmp_path, second["hypothesis_id"], by="owner", reason="clean", now=NOW)
+    rh.delete_hypothesis(tmp_path, second["hypothesis_id"], now=NOW)
+    assert rh.hypothesis_view(tmp_path, root=REPO_ROOT)["hypotheses"] == []
+
+    # Deleting missing id raises 404
+    with pytest.raises(RecordError) as missing_err:
+        rh.delete_hypothesis(tmp_path, "HY-20990101-99", now=NOW)
+    assert missing_err.value.status == 404
+
+    # Deleting a linked hypothesis is refused with 409 HYPOTHESIS_LINKED
+    linked = rh.record_hypothesis(tmp_path, payload(statement="Linked idea"), now=NOW, root=REPO_ROOT)
+    store = STRATEGY_SPECS.read(tmp_path)
+    store[STRATEGY_SPECS.key].append({"record_id": "SP-20261116-01", "hypothesis_id": linked["hypothesis_id"], "status": "PROPOSED"})
+    STRATEGY_SPECS.write(tmp_path, store, NOW)
+    with pytest.raises(RecordError) as linked_err:
+        rh.delete_hypothesis(tmp_path, linked["hypothesis_id"], now=NOW)
+    assert linked_err.value.status == 409 and linked_err.value.code == "HYPOTHESIS_LINKED"

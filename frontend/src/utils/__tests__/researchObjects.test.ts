@@ -127,14 +127,14 @@ describe('object links', () => {
     expect(linkedObjectHref('mining_run', 'MR-2026-001')).toBe('#/research/discovery');
     expect(linkedObjectHref('strategy_spec', 'SP-2026-001')).toBe('#/models/backtests');
     expect(linkedObjectHref('intraday_spec', 'IS-2026-001')).toBe('#/models/backtests');
-    expect(linkedObjectHref('model_experiment', 'MX-2026-001')).toBe('#/models/experiments');
+    expect(linkedObjectHref('model_experiment', 'MX-2026-001')).toBe('#/research/experiments');
     expect(linkedObjectHref('unit', 'UNIT-001')).toBe('#/research/validation');
     expect(linkedObjectHref('unknown_type', 'X-1')).toBeNull();
     expect(linkedObjectHref('strategy', null)).toBeNull();
   });
 
   it('routes factor library usage badges according to ID prefix', () => {
-    expect(factorUseHref('MX-2026-001')).toBe('#/models/experiments');
+    expect(factorUseHref('MX-2026-001')).toBe('#/research/experiments');
     expect(factorUseHref('SP-2026-001')).toBe('#/models/backtests');
     expect(factorUseHref('IS-2026-001')).toBe('#/models/backtests');
     expect(factorUseHref('S1X-SHORT-BR2')).toBe('#/models/backtests/S1X-SHORT-BR2');

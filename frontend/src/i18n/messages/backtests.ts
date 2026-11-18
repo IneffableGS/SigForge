@@ -31,7 +31,7 @@ export default defineMessages(
       intradayTitle: '② 日内单品种 / 技术指标策略 (IS-*)',
       intradayDesc: '直接基于单合约 1m/5m/1h K 线与下方 31 项 TradingView ta.* 技术指标（如大背离 MACD/RSI/ATR/斐波那契）构建规则并回测。',
       modelTitle: '③ 多因子模型组合策略 (MX-*)',
-      modelDesc: '想用岭回归或浅层 GBDT 把多个横截面因子合成为一个总打分，先去「② 多因子模型实验」训练并评估，再接回策略。',
+      modelDesc: '想用岭回归或浅层 GBDT 把多个横截面因子合成为一个总打分，请先去「因子研究 → ④ 多因子模型实验」训练并评估，再接回策略。',
     },
     decision: {
       entered: '进入第 0 级',
@@ -188,7 +188,7 @@ export default defineMessages(
       intradayTitle: '2. Intraday / Technical Indicator Rules (IS-*)',
       intradayDesc: 'Build single-asset rules directly from 1m/5m/1h bars and the 31 TradingView ta.* indicators below (e.g., MACD/RSI divergences, ATR, pivots).',
       modelTitle: '3. Multi-Factor ML Model Books (MX-*)',
-      modelDesc: 'Combine multiple cross-sectional factors via Ridge or shallow GBDT in "2. Model Combinations", then evaluate as a portfolio rule.',
+      modelDesc: 'Combine multiple cross-sectional factors via Ridge or shallow GBDT in "Factor Research -> 4. Multi-Factor Experiments", then evaluate as a portfolio rule.',
     },
     decision: {
       entered: 'Entered tier 0',

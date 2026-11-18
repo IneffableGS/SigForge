@@ -68,7 +68,22 @@ const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode 
   </label>
 );
 
-const SpecForm: React.FC<{ view: StrategySpecView | null; onProposed: () => void }> = ({ view, onProposed }) => {
+interface StrategyGuidedLike {
+  hypothesisId: string | null;
+  target: string;
+  rationale: string;
+  missingItems: string[];
+  prefill: Record<string, unknown>;
+  updatedAt: string;
+}
+
+const MAJOR_COIN_PRESETS = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'DOGEUSDT'] as const;
+
+const SpecForm: React.FC<{
+  view: StrategySpecView | null;
+  onProposed: () => void;
+  guided?: StrategyGuidedLike | null;
+}> = ({ view, onProposed, guided }) => {
   const { t } = useI18n();
   const form = view?.form ?? null;
   const hypotheses = openHypotheses(useHypothesisRecords().data);
@@ -111,9 +126,169 @@ const SpecForm: React.FC<{ view: StrategySpecView | null; onProposed: () => void
     }
   };
 
+  const [coinFilter, setCoinFilter] = useState('');
+  const [customCoinsOpen, setCustomCoinsOpen] = useState(false);
+  const [appliedGuideKey, setAppliedGuideKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!guided || guided.target !== 'strategy_spec') return;
+    const key = `${guided.updatedAt}:${guided.hypothesisId ?? ''}`;
+    if (appliedGuideKey === key) return;
+    const p = guided.prefill ?? {};
+    const ruleRaw = String(p.rule ?? '');
+    const uni = p.universe === 'index20' || p.universe === 'u100' ? String(p.universe) : undefined;
+    const syms = Array.isArray(p.symbols)
+      ? p.symbols.map(s => String(s).trim().toUpperCase()).filter(Boolean)
+      : [];
+    const rememberName = (() => {
+      try {
+        return window.localStorage?.getItem('sigforge.last_author.v1') ?? '';
+      } catch {
+        return '';
+      }
+    })();
+    setDraft(prev => ({
+      ...prev,
+      name: typeof p.name === 'string' && p.name.trim() ? p.name : prev.name,
+      universe: uni ?? prev.universe,
+      symbols: syms.length > 0 ? syms : prev.symbols,
+      rule: isRuleKind(ruleRaw) ? ruleRaw : prev.rule,
+      direction: p.direction === 'short' ? 'short' : prev.direction,
+      hypothesisId: guided.hypothesisId ?? prev.hypothesisId,
+      submittedBy: prev.submittedBy || rememberName,
+    }));
+    if (syms.length > 0) setCustomCoinsOpen(true);
+    setAppliedGuideKey(key);
+  }, [guided, appliedGuideKey]);
+
+  const activeUniverse = draft.rule === 'trend_sign' ? draft.universe : (form?.panel_universe ?? 'u100');
+  const poolSymbols = form?.symbols_by_universe?.[activeUniverse] ?? [];
+  const visiblePoolSymbols = coinFilter.trim()
+    ? poolSymbols.filter(s => s.includes(coinFilter.trim().toUpperCase()))
+    : poolSymbols;
+
   return (
     <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       <div className="min-w-0 space-y-4">
+        {guided && guided.target === 'strategy_spec' && (
+          <div className="sf-notice" data-tone="warn">
+            <span className="min-w-0 break-words">{t('specs.form.guidedNotice', { id: guided.hypothesisId ?? '--' })}</span>
+          </div>
+        )}
+        <div className="rounded border border-line bg-inset p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[13px] font-semibold text-ink">{t('specs.form.coinScopeTitle')}</span>
+            <Tag>{universeName(t, activeUniverse)}</Tag>
+          </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <Field label={t('specs.form.universe')}>
+              <select
+                className="sf-field"
+                value={activeUniverse}
+                disabled={draft.rule !== 'trend_sign'}
+                onChange={e => {
+                  const u = e.target.value;
+                  setDraft(prev => ({ ...prev, universe: u, symbols: [] }));
+                }}
+              >
+                {(form?.universes ?? ['u100', 'index20']).map(u => (
+                  <option key={u} value={u}>
+                    {universeName(t, u)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="flex flex-col justify-end gap-1.5 pb-0.5 text-[13px] text-ink-2">
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="spec-coin-scope"
+                  checked={!customCoinsOpen && draft.symbols.length === 0}
+                  onChange={() => {
+                    setCustomCoinsOpen(false);
+                    set('symbols', []);
+                  }}
+                />
+                <span>{t('specs.form.scopeFullPool')}</span>
+              </label>
+              <label className="inline-flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="spec-coin-scope"
+                  checked={customCoinsOpen || draft.symbols.length > 0}
+                  onChange={() => setCustomCoinsOpen(true)}
+                />
+                <span>{t('specs.form.scopeCustomCoins')}</span>
+              </label>
+            </div>
+          </div>
+          {draft.rule !== 'trend_sign' && (
+            <span className="block text-[12px] text-ink-4">{t('specs.form.universeFixed')}</span>
+          )}
+          {(customCoinsOpen || draft.symbols.length > 0) && (
+            <div className="space-y-2 border-t border-line pt-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  className="sf-field flex-1 min-w-[10rem] text-[13px]"
+                  placeholder={t('specs.form.coinSearchPlaceholder')}
+                  value={coinFilter}
+                  onChange={e => setCoinFilter(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="sf-btn sf-btn-secondary sf-btn-sm"
+                  disabled={poolSymbols.length === 0}
+                  onClick={() => {
+                    const majors = MAJOR_COIN_PRESETS.filter(s => poolSymbols.includes(s));
+                    set('symbols', majors);
+                  }}
+                >
+                  {t('specs.form.coinQuickMajor')}
+                </button>
+                {draft.symbols.length > 0 && (
+                  <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => set('symbols', [])}>
+                    {t('specs.form.coinClear')}
+                  </button>
+                )}
+                <span className="text-[12px] text-ink-3 tabular-nums">
+                  {t('specs.form.coinSelectedCount', { n: draft.symbols.length })}
+                </span>
+              </div>
+              {poolSymbols.length === 0 ? (
+                <p className="m-0 text-[12px] text-ink-4">{t('specs.form.coinEmpty')}</p>
+              ) : (
+                <div className="max-h-36 overflow-y-auto grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-1.5 rounded border border-border-1 bg-surface-1 p-2">
+                  {visiblePoolSymbols.slice(0, 120).map(sym => {
+                    const checked = draft.symbols.includes(sym);
+                    return (
+                      <label
+                        key={sym}
+                        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[12px] font-code cursor-pointer ${
+                          checked ? 'bg-tide/15 text-ink font-semibold' : 'text-ink-3 hover:bg-surface-2'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => set('symbols', toggle(draft.symbols, sym))}
+                        />
+                        <span className="truncate">{sym.replace(/USDT$/, '')}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="m-0 text-[12px] text-ink-4">
+                {draft.rule === 'trend_sign'
+                  ? t('specs.form.coinMinHintTrend')
+                  : draft.rule === 'quantile_long_short'
+                  ? t('specs.form.coinMinHintQuantile', { min: 5 })
+                  : t('specs.form.coinMinHintCount', { leg: draft.perLeg, min: draft.perLeg * 3 })}
+              </p>
+            </div>
+          )}
+        </div>
+
         <Field label={t('specs.form.name')} hint={t('specs.form.nameHint')}>
           <input className="sf-field" value={draft.name} onChange={e => set('name', e.target.value)} />
         </Field>
@@ -193,28 +368,17 @@ const SpecForm: React.FC<{ view: StrategySpecView | null; onProposed: () => void
             </fieldset>
           </>
         ) : (
-          <>
-            <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
-              <legend className="p-0 text-[13px] text-ink-2">{t('specs.form.lookbacks', { max: form?.rules.max_lookbacks ?? 3 })}</legend>
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-ink-2">
-                {(form?.rules.lookbacks_days ?? [28, 84]).map(days => (
-                  <label key={days} className="inline-flex items-center gap-1.5">
-                    <input type="checkbox" checked={draft.lookbacks.includes(days)} onChange={() => set('lookbacks', toggle(draft.lookbacks, days))} />
-                    {days}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-            <Field label={t('specs.form.universe')}>
-              <select className="sf-field" value={draft.universe} onChange={e => set('universe', e.target.value)}>
-                {(form?.universes ?? ['u100']).map(u => (
-                  <option key={u} value={u}>
-                    {universeName(t, u)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </>
+          <fieldset className="m-0 min-w-0 space-y-1.5 border-0 p-0">
+            <legend className="p-0 text-[13px] text-ink-2">{t('specs.form.lookbacks', { max: form?.rules.max_lookbacks ?? 3 })}</legend>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[14px] text-ink-2">
+              {(form?.rules.lookbacks_days ?? [28, 84]).map(days => (
+                <label key={days} className="inline-flex items-center gap-1.5">
+                  <input type="checkbox" checked={draft.lookbacks.includes(days)} onChange={() => set('lookbacks', toggle(draft.lookbacks, days))} />
+                  {days}
+                </label>
+              ))}
+            </div>
+          </fieldset>
         )}
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -240,7 +404,18 @@ const SpecForm: React.FC<{ view: StrategySpecView | null; onProposed: () => void
             </select>
           </Field>
           <Field label={t('specs.form.submitter')}>
-            <input className="sf-field" value={draft.submittedBy} onChange={e => set('submittedBy', e.target.value)} />
+            <input
+              className="sf-field"
+              value={draft.submittedBy}
+              onChange={e => {
+                set('submittedBy', e.target.value);
+                try {
+                  if (e.target.value.trim()) window.localStorage?.setItem('sigforge.last_author.v1', e.target.value.trim());
+                } catch {
+                  // ignore
+                }
+              }}
+            />
           </Field>
         </div>
 
@@ -294,10 +469,14 @@ const SpecForm: React.FC<{ view: StrategySpecView | null; onProposed: () => void
 };
 
 /** The spec form (collapsed until asked for) and the specs started in the interface. */
-export const StrategySpecSection: React.FC<{}> = () => {
+export const StrategySpecSection: React.FC<{ guided?: StrategyGuidedLike | null }> = ({ guided }) => {
   const { t } = useI18n();
   const specs = useStrategySpecs();
-  const [formOpen, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(() => guided?.target === 'strategy_spec');
+
+  useEffect(() => {
+    if (guided?.target === 'strategy_spec') setFormOpen(true);
+  }, [guided]);
   const view = specs.data;
   const refresh = specs.refresh;
   const busy = anyBusy(view);
@@ -321,7 +500,7 @@ export const StrategySpecSection: React.FC<{}> = () => {
         }
         className="min-w-0"
       >
-        {formOpen && <SpecForm view={view} onProposed={() => void refresh()} />}
+        {formOpen && <SpecForm view={view} onProposed={() => void refresh()} guided={guided} />}
       </Panel>
       <Panel title={t('specs.section.recordsTitle')} meta={t('specs.section.recordsMeta')} className="min-w-0">
         <RunRecordList

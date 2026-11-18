@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
@@ -6,6 +6,13 @@ import { useExplorationLedger, useFactorCatalog, useFactorProposals } from '../h
 import { useScreening } from '../hooks/useScreening';
 import { apiFetch } from '../utils/api';
 import { fmt } from '../utils/experimental';
+import {
+  clearGuidedWorkflow,
+  getRememberedAuthor,
+  loadGuidedWorkflow,
+  subscribeGuidedWorkflow,
+  type GuidedWorkflowState,
+} from '../utils/guidedWorkflow';
 import { latestNoise, ledgerPoints, monthDay, passedCount, screenedInQuarter } from '../utils/factorViews';
 import { NO_DATA, factorHref, isoDay, num, shortHash, type LedgerBatch } from '../utils/researchObjects';
 import {
@@ -18,6 +25,7 @@ import {
 } from '../utils/screening';
 import { CHART } from '../theme/chartPalette';
 import { FactorProposalSection } from './FactorProposalSection';
+import { GuidedWorkflowBanner } from './proposals/GuidedWorkflowBanner';
 import type { ProposalPrefill } from './proposals/ProposalForm';
 import { MiningSection } from './runs/MiningSection';
 import { LineChart } from './market/charts';
@@ -203,7 +211,21 @@ export const FactorDiscoveryView: React.FC = () => {
   const screening = useScreening();
   const [openBatch, setOpenBatch] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<{ id: string; action: Action } | null>(null);
-  const [proposalPrefill, setProposalPrefill] = useState<ProposalPrefill | null>(null);
+  const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
+  useEffect(() => subscribeGuidedWorkflow(setGuided), []);
+  const [proposalPrefill, setProposalPrefill] = useState<ProposalPrefill | null>(() => {
+    const g = loadGuidedWorkflow();
+    if (!g || g.target !== 'factor_proposal') return null;
+    const p = g.prefill ?? {};
+    return {
+      expression: typeof p.expression === 'string' ? p.expression : 'cs_zscore(ret_7d)',
+      direction: p.direction === 'short' ? 'short' : 'long',
+      rationale: typeof p.rationale === 'string' ? p.rationale : g.statement,
+      hypothesisId: g.hypothesisId ?? '',
+      submittedBy: getRememberedAuthor(),
+      nonce: Date.now(),
+    };
+  });
 
   const l = ledger.data;
   const entries = catalog.data?.entries ?? null;
@@ -449,6 +471,12 @@ export const FactorDiscoveryView: React.FC = () => {
           )}
         </Panel>
       )}
+
+      <GuidedWorkflowBanner
+        state={guided}
+        expectedTargets={['factor_proposal']}
+        onClear={() => clearGuidedWorkflow()}
+      />
 
       <FactorProposalSection
         proposals={proposals}

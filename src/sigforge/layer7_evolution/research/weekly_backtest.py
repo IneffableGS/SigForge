@@ -110,18 +110,21 @@ def trend_weights(closes_by_symbol: Mapping[str, Mapping[str, float]], members: 
 def run(rule: Mapping[str, Any], *, members_by_month: Mapping[str, Sequence[str]],
         closes_by_symbol: Mapping[str, Mapping[str, float]], funding: Mapping[str, Sequence[tuple[int, float]]],
         start: date, end: date, signal: Signal | None = None, excluded: Iterable[str] = (),
+        symbols: Iterable[str] | None = None,
         cost_bps_per_side: float = COST_BPS_PER_SIDE) -> list[dict[str, Any]]:
     """One row per Monday in [start, end] (``start`` moves to the next Monday), as ``funding_carry.book_period``
     writes it. A cross-sectional rule reads ``signal`` (Monday -> symbol -> value known before that Monday);
-    ``trend_sign`` reads the closes only."""
+    ``trend_sign`` reads the closes only. Optional ``symbols`` restricts membership to the chosen subset."""
     rule = check_rule(rule)
     if rule["kind"] != "trend_sign" and signal is None:
         raise RuleError(f"{rule['kind']} needs a signal")
     skip = set(excluded)
+    allowed = {str(s).strip().upper() for s in symbols if str(s).strip()} if symbols is not None else None
     periods: list[dict[str, Any]] = []
     prev: dict[str, float] = {}
     for day in tf._mondays(start, end):
-        members = members_by_month.get(day.strftime("%Y-%m")) or []
+        raw_members = members_by_month.get(day.strftime("%Y-%m")) or []
+        members = [s for s in raw_members if allowed is None or s in allowed]
         if rule["kind"] == "trend_sign":
             weights = trend_weights(closes_by_symbol, members, day, rule["lookbacks_days"], excluded=skip)
         else:

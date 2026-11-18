@@ -1,4 +1,5 @@
 [
+ "DELETE /api/research/hypotheses/{hypothesis_id}",
  "GET /alerts/history",
  "GET /alpha/execution-gap",
  "GET /alpha/report",
@@ -151,6 +152,7 @@
  "POST /api/research/factor-proposals/{proposal_id}/withdraw",
  "POST /api/research/factors/{entry_id}/retire",
  "POST /api/research/hypotheses",
+ "POST /api/research/hypotheses/assist",
  "POST /api/research/hypotheses/{hypothesis_id}/drop",
  "POST /api/research/intraday-specs",
  "POST /api/research/intraday-specs/{record_id}/approve",

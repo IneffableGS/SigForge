@@ -7,7 +7,22 @@ from typing import Any
 
 import numpy as np
 
-from sigforge.indicators import OHLCVSeries, atr, crossover, crossunder, ema, rsi, sma
+from sigforge.indicators import (
+    OHLCVSeries,
+    align_higher_timeframe,
+    atr,
+    bb,
+    crossover,
+    crossunder,
+    detect_divergences,
+    ema,
+    hma,
+    macd,
+    resample_ohlcv,
+    rsi,
+    sma,
+    supertrend,
+)
 from sigforge.layer7_evolution.research.divergence_reversal_strategy import (
     DivergenceReversalParams,
     DivergenceReversalStrategy,
@@ -146,12 +161,255 @@ class MACrossoverIntradayStrategy(IntradayStrategy):
         return None
 
 
+CONFIGURABLE_SIGNAL_KINDS = (
+    "macd_divergence",
+    "rsi_divergence",
+    "ma_cross",
+    "rsi_extremes",
+    "bb_reversion",
+    "supertrend_flip",
+)
+CONFIGURABLE_HTF_MODES = ("none", "ema_trend", "supertrend")
+CONFIGURABLE_DIRECTIONS = ("both", "long_only", "short_only")
+CONFIGURABLE_STOP_MODES = ("atr", "swing")
+
+
+@dataclass(frozen=True)
+class ConfigurableTAParams:
+    """Composable multi-timeframe rule template driven purely by ``sigforge.indicators``."""
+
+    exec_timeframe_minutes: int = 5
+    htf_timeframe_minutes: int = 60  # 0 or <= exec_tf disables HTF resampling
+    htf_filter_mode: str = "ema_trend"  # "none" | "ema_trend" | "supertrend"
+    htf_ema_length: int = 50
+    signal_kind: str = "macd_divergence"
+    trade_direction: str = "both"  # "both" | "long_only" | "short_only"
+    ma_type: str = "ema"  # "ema" | "sma" | "hma"
+    fast_length: int = 12
+    slow_length: int = 26
+    signal_length: int = 9
+    rsi_period: int = 14
+    rsi_oversold: float = 30.0
+    rsi_overbought: float = 70.0
+    bb_length: int = 20
+    bb_std: float = 2.0
+    supertrend_period: int = 10
+    supertrend_mult: float = 3.0
+    pivot_left: int = 3
+    pivot_right: int = 2
+    atr_period: int = 14
+    stop_mode: str = "atr"  # "atr" | "swing"
+    swing_lookback: int = 12
+    stop_atr_mult: float = 1.5
+    tp1_rr: float = 1.5
+    tp2_rr: float = 3.0
+    tp1_position_ratio: float = 0.5
+    move_to_breakeven_on_tp1: bool = True
+    exit_on_opposite_signal: bool = True
+
+    def __post_init__(self) -> None:
+        if self.exec_timeframe_minutes < 1:
+            raise ValueError("exec_timeframe_minutes must be >= 1")
+        if self.htf_filter_mode not in CONFIGURABLE_HTF_MODES:
+            raise ValueError(f"htf_filter_mode must be one of {CONFIGURABLE_HTF_MODES}")
+        if self.signal_kind not in CONFIGURABLE_SIGNAL_KINDS:
+            raise ValueError(f"signal_kind must be one of {CONFIGURABLE_SIGNAL_KINDS}")
+        if self.trade_direction not in CONFIGURABLE_DIRECTIONS:
+            raise ValueError(f"trade_direction must be one of {CONFIGURABLE_DIRECTIONS}")
+        if self.ma_type not in ("ema", "sma", "hma"):
+            raise ValueError("ma_type must be 'ema', 'sma', or 'hma'")
+        if self.stop_mode not in CONFIGURABLE_STOP_MODES:
+            raise ValueError(f"stop_mode must be one of {CONFIGURABLE_STOP_MODES}")
+        if self.fast_length < 1 or self.slow_length <= self.fast_length:
+            raise ValueError("must have 1 <= fast_length < slow_length")
+        if self.signal_length < 1 or self.rsi_period < 2 or self.bb_length < 2 or self.atr_period < 1:
+            raise ValueError("indicator lengths must be positive (>= 2 for RSI/BB)")
+        if not (0.0 < self.rsi_oversold < self.rsi_overbought < 100.0):
+            raise ValueError("must have 0 < rsi_oversold < rsi_overbought < 100")
+        if self.pivot_left < 1 or self.pivot_right < 1 or self.swing_lookback < 2:
+            raise ValueError("pivot_left/pivot_right >= 1 and swing_lookback >= 2")
+        if self.stop_atr_mult <= 0 or self.tp1_rr <= 0 or self.tp2_rr <= self.tp1_rr:
+            raise ValueError("must have stop_atr_mult > 0 and 0 < tp1_rr < tp2_rr")
+        if not (0.0 <= self.tp1_position_ratio <= 1.0):
+            raise ValueError("tp1_position_ratio must be in [0, 1]")
+
+
+class ConfigurableTAStrategy(IntradayStrategy):
+    """General-purpose causal multi-timeframe TradingView indicator & rule strategy."""
+
+    strategy_id = "configurable_ta_rule"
+
+    def __init__(self, params: ConfigurableTAParams | None = None) -> None:
+        self.params = params or ConfigurableTAParams()
+        self._atr: np.ndarray = np.array([], dtype=np.float64)
+        self._highs: np.ndarray = np.array([], dtype=np.float64)
+        self._lows: np.ndarray = np.array([], dtype=np.float64)
+        self._bull_signal: np.ndarray = np.array([], dtype=bool)
+        self._bear_signal: np.ndarray = np.array([], dtype=bool)
+        self._htf_bias: np.ndarray = np.array([], dtype=np.float64)  # +1 long ok, -1 short ok, 0 neutral
+        self._seq: int = 0
+
+    def prepare(self, series: OHLCVSeries, instrument: InstrumentSpec) -> None:
+        p = self.params
+        n = len(series)
+        c, h, lo = series.close, series.high, series.low
+        self._highs = h
+        self._lows = lo
+        self._atr = atr(h, lo, c, p.atr_period)
+        bull = np.zeros(n, dtype=bool)
+        bear = np.zeros(n, dtype=bool)
+
+        if p.signal_kind == "macd_divergence":
+            m = macd(c, p.fast_length, p.slow_length, p.signal_length)
+            for ev in detect_divergences(h, lo, m.macd, side="bullish", left=p.pivot_left, right=p.pivot_right):
+                if 0 <= ev.confirmed_index < n:
+                    bull[ev.confirmed_index] = True
+            for ev in detect_divergences(h, lo, m.macd, side="bearish", left=p.pivot_left, right=p.pivot_right):
+                if 0 <= ev.confirmed_index < n:
+                    bear[ev.confirmed_index] = True
+        elif p.signal_kind == "rsi_divergence":
+            r = rsi(c, p.rsi_period)
+            for ev in detect_divergences(h, lo, r, side="bullish", left=p.pivot_left, right=p.pivot_right):
+                if 0 <= ev.confirmed_index < n:
+                    bull[ev.confirmed_index] = True
+            for ev in detect_divergences(h, lo, r, side="bearish", left=p.pivot_left, right=p.pivot_right):
+                if 0 <= ev.confirmed_index < n:
+                    bear[ev.confirmed_index] = True
+        elif p.signal_kind == "ma_cross":
+            ma_fn = ema if p.ma_type == "ema" else (sma if p.ma_type == "sma" else hma)
+            fast = ma_fn(c, p.fast_length)
+            slow = ma_fn(c, p.slow_length)
+            bull = crossover(fast, slow)
+            bear = crossunder(fast, slow)
+        elif p.signal_kind == "rsi_extremes":
+            r = rsi(c, p.rsi_period)
+            if n > 1:
+                valid = np.isfinite(r[:-1]) & np.isfinite(r[1:])
+                bull[1:] = valid & (r[:-1] < p.rsi_oversold) & (r[1:] >= p.rsi_oversold)
+                bear[1:] = valid & (r[:-1] > p.rsi_overbought) & (r[1:] <= p.rsi_overbought)
+        elif p.signal_kind == "bb_reversion":
+            b = bb(c, p.bb_length, p.bb_std)
+            if n > 1:
+                valid = np.isfinite(b.lower[:-1]) & np.isfinite(b.lower[1:]) & np.isfinite(b.upper[:-1]) & np.isfinite(b.upper[1:])
+                bull[1:] = valid & (c[:-1] <= b.lower[:-1]) & (c[1:] > b.lower[1:])
+                bear[1:] = valid & (c[:-1] >= b.upper[:-1]) & (c[1:] < b.upper[1:])
+        elif p.signal_kind == "supertrend_flip":
+            st = supertrend(h, lo, c, p.supertrend_mult, p.supertrend_period)
+            if n > 1:
+                valid = np.isfinite(st.direction[:-1]) & np.isfinite(st.direction[1:])
+                bull[1:] = valid & (st.direction[:-1] < 0) & (st.direction[1:] > 0)
+                bear[1:] = valid & (st.direction[:-1] > 0) & (st.direction[1:] < 0)
+
+        self._bull_signal = bull
+        self._bear_signal = bear
+
+        bias = np.zeros(n, dtype=np.float64)
+        if p.htf_filter_mode != "none" and p.htf_timeframe_minutes > series.timeframe_minutes:
+            htf_s = resample_ohlcv(series, p.htf_timeframe_minutes)
+            if p.htf_filter_mode == "ema_trend":
+                htf_ema = ema(htf_s.close, p.htf_ema_length)
+                aligned_ema = align_higher_timeframe(series.close_ts, htf_s.close_ts, htf_ema)
+                valid = np.isfinite(aligned_ema)
+                bias[valid & (c > aligned_ema)] = 1.0
+                bias[valid & (c < aligned_ema)] = -1.0
+            elif p.htf_filter_mode == "supertrend":
+                htf_st = supertrend(htf_s.high, htf_s.low, htf_s.close, p.supertrend_mult, p.supertrend_period)
+                aligned_dir = align_higher_timeframe(series.close_ts, htf_s.close_ts, htf_st.direction)
+                valid = np.isfinite(aligned_dir)
+                bias[valid & (aligned_dir > 0)] = 1.0
+                bias[valid & (aligned_dir < 0)] = -1.0
+        self._htf_bias = bias
+        self._seq = 0
+
+    def _stop_distance_and_price(self, i: int, side: str, entry: float, atr_val: float, tick: float) -> tuple[float, float]:
+        p = self.params
+        if p.stop_mode == "swing":
+            start = max(0, i - p.swing_lookback + 1)
+            if side == "long":
+                swing_low = float(np.nanmin(self._lows[start : i + 1]))
+                raw_sl = min(swing_low - 0.25 * atr_val, entry - max(2 * tick, 0.5 * atr_val))
+                sl = round_to_tick(raw_sl, tick)
+                return sl, max(entry - sl, 2 * tick)
+            swing_high = float(np.nanmax(self._highs[start : i + 1]))
+            raw_sl = max(swing_high + 0.25 * atr_val, entry + max(2 * tick, 0.5 * atr_val))
+            sl = round_to_tick(raw_sl, tick)
+            return sl, max(sl - entry, 2 * tick)
+
+        dist = max(p.stop_atr_mult * atr_val, 2 * tick)
+        sl = round_to_tick(entry - dist if side == "long" else entry + dist, tick)
+        actual_dist = max(abs(entry - sl), 2 * tick)
+        return sl, actual_dist
+
+    def on_bar(self, ctx: StrategyContext) -> EngineStepOrders | None:
+        i = ctx.bar_index
+        p = self.params
+        if ctx.in_opening_blackout or ctx.daily.halted_reason is not None:
+            return None
+
+        bull_now = bool(self._bull_signal[i]) if i < len(self._bull_signal) else False
+        bear_now = bool(self._bear_signal[i]) if i < len(self._bear_signal) else False
+
+        if ctx.open_position is not None:
+            if p.exit_on_opposite_signal:
+                if ctx.open_position.side == "long" and bear_now:
+                    return EngineStepOrders(close_position_reason="signal_reverse_exit")
+                if ctx.open_position.side == "short" and bull_now:
+                    return EngineStepOrders(close_position_reason="signal_reverse_exit")
+            return None
+
+        if ctx.pending_orders:
+            return None
+
+        atr_val = float(self._atr[i]) if i < len(self._atr) else np.nan
+        if not (np.isfinite(atr_val) and atr_val > 0):
+            return None
+
+        bias = float(self._htf_bias[i]) if i < len(self._htf_bias) else 0.0
+        htf_active = p.htf_filter_mode != "none" and p.htf_timeframe_minutes > p.exec_timeframe_minutes
+        long_ok = p.trade_direction in ("both", "long_only") and bull_now and (not htf_active or bias > 0)
+        short_ok = p.trade_direction in ("both", "short_only") and bear_now and (not htf_active or bias < 0)
+
+        side: str | None = "long" if long_ok else ("short" if short_ok else None)
+        if side is None:
+            return None
+
+        tick = ctx.instrument.tick_size
+        entry = ctx.close
+        sl, risk = self._stop_distance_and_price(i, side, entry, atr_val, tick)
+        sign = 1.0 if side == "long" else -1.0
+        tp1 = round_to_tick(entry + sign * p.tp1_rr * risk, tick)
+        tp2 = round_to_tick(entry + sign * p.tp2_rr * risk, tick)
+        self._seq += 1
+        return EngineStepOrders(
+            submit_orders=[
+                PendingOrder(
+                    order_id=f"ta_{side}_{self._seq}",
+                    side=side,
+                    order_type="market",
+                    trigger_price=entry,
+                    stop_loss=sl,
+                    tp1_price=tp1,
+                    tp2_price=tp2,
+                    tp1_ratio=p.tp1_position_ratio,
+                    move_to_breakeven_on_tp1=p.move_to_breakeven_on_tp1,
+                    tag=f"{p.signal_kind}:{p.htf_filter_mode}_{side}",
+                )
+            ]
+        )
+
+
 STRATEGY_METADATA: dict[str, dict[str, Any]] = {
     "divergence_reversal": {
         "strategy_id": "divergence_reversal",
         "name": "大背离反转策略 (MACD Divergence + D1/H1 S/R + Fib 23.6%)",
         "description": "多周期关键位置 + MACD(12,26,9)/RSI(14)/成交量背离 + 局部23.6%斐波那契突破触发与动态重锚 + 大周期38.2%/66%止盈。",
         "default_params": asdict(DivergenceReversalParams()),
+    },
+    "configurable_ta_rule": {
+        "strategy_id": "configurable_ta_rule",
+        "name": "通用可配置多周期指标策略 (Configurable MTF TA Engine)",
+        "description": "零代码组合 TradingView 技术指标信号（MACD/RSI背离、均线交叉、RSI极值、布林回归、SuperTrend翻转）+ 高周期趋势过滤 + ATR/结构止损与分批止盈。",
+        "default_params": asdict(ConfigurableTAParams()),
     },
     "ma_crossover_intraday": {
         "strategy_id": "ma_crossover_intraday",
@@ -195,6 +453,14 @@ def normalize_strategy_params(strategy_id: str, raw_params: Mapping[str, Any] | 
         out["preset_support_zones"] = [list(z) for z in obj.preset_support_zones]
         out["tier_multipliers"] = list(obj.tier_multipliers)
         return out
+    if strategy_id == "configurable_ta_rule":
+        unknown = set(supplied) - set(asdict(ConfigurableTAParams()))
+        if unknown:
+            raise ValueError(f"unknown parameters for {strategy_id}: {sorted(unknown)}")
+        defaults = asdict(ConfigurableTAParams())
+        defaults.update(supplied)
+        obj = ConfigurableTAParams(**defaults)
+        return asdict(obj)
     if strategy_id == "ma_crossover_intraday":
         unknown = set(supplied) - set(asdict(MACrossoverParams()))
         if unknown:
@@ -214,6 +480,8 @@ def build_strategy(strategy_id: str, params: Mapping[str, Any] | None = None) ->
         norm["preset_support_zones"] = _coerce_tuple_zones(norm["preset_support_zones"])
         norm["tier_multipliers"] = tuple(float(x) for x in norm["tier_multipliers"])
         return DivergenceReversalStrategy(DivergenceReversalParams(**norm))
+    if strategy_id == "configurable_ta_rule":
+        return ConfigurableTAStrategy(ConfigurableTAParams(**norm))
     if strategy_id == "ma_crossover_intraday":
         return MACrossoverIntradayStrategy(MACrossoverParams(**norm))
     raise ValueError(f"unknown intraday strategy_id {strategy_id!r}")

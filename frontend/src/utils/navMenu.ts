@@ -32,7 +32,7 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
       { id: 'validation', labelKey: 'app.research.validation' },
       { id: 'discovery', labelKey: 'app.research.discovery' },
       { id: 'factors', labelKey: 'app.research.factors' },
-      { id: 'evidence', labelKey: 'app.research.evidence' },
+      { id: 'experiments', labelKey: 'app.research.experiments' },
     ],
   },
   {
@@ -40,7 +40,6 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
     labelKey: 'header.nav.models',
     subs: [
       { id: 'backtests', labelKey: 'app.models.backtests' },
-      { id: 'experiments', labelKey: 'app.models.experiments' },
       { id: 'strategies', labelKey: 'app.models.strategies' },
     ],
   },
@@ -50,6 +49,7 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
     subs: [
       { id: 'audit', labelKey: 'app.governance.audit' },
       { id: 'alerts', labelKey: 'app.governance.alerts' },
+      { id: 'evidence', labelKey: 'app.governance.evidence' },
     ],
   },
   { id: 'data-layers', labelKey: 'header.nav.dataLayers', subs: [] },

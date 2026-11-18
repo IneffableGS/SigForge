@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Sparkles } from 'lucide-react';
 
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { useHypothesisRecords } from '../../hooks/useResearchObjects';
 import { apiFetch } from '../../utils/api';
 import { readRefusal, type Refusal } from '../../utils/factorProposals';
+import {
+  getRememberedAuthor,
+  saveGuidedWorkflow,
+  setRememberedAuthor,
+  type GuidedTarget,
+  type GuidedWorkflowState,
+} from '../../utils/guidedWorkflow';
 import {
   DATA_FAMILIES,
   DIRECTIONS_BY_KIND,
@@ -18,16 +25,20 @@ import {
   emptyHypothesisDraft,
   fitOf,
   isCapabilityId,
+  isDataFamily,
   isFrequency,
   isLinkType,
   isPlanPath,
   isShape,
   missingHypothesisFields,
   toggle,
+  type DataFamily,
+  type ExtraData,
   type Fit,
   type HypothesisDraft,
   type HypothesisRecord,
   type HypothesisView,
+  type PlanPath,
 } from '../../utils/hypothesisRecords';
 import { NO_DATA, factorHref, isoDay, linkedObjectHref } from '../../utils/researchObjects';
 import { ErrorNotice, jsonBody } from '../proposals/shared';
@@ -40,7 +51,7 @@ import { Tag, type TagTone } from '../ui/Tag';
 
 const CODES = [
   'INCOMPLETE', 'KIND', 'DIRECTION', 'SOURCE', 'CREATED_BY', 'DATA_FAMILIES', 'FIT', 'PLAN', 'LITERATURE', 'OTHER_SOURCES',
-  'DROP', 'NOT_OPEN', 'UNKNOWN_RECORD', 'STORE_UNREADABLE',
+  'DROP', 'HYPOTHESIS_LINKED', 'NOT_OPEN', 'UNKNOWN_RECORD', 'STORE_UNREADABLE',
 ];
 
 /** A refusal in words: the label of its code when the page has one, then the backend's own wording. */
@@ -104,9 +115,54 @@ function planText(t: TFunction, plan: readonly string[]): string {
   return plan.map(p => (isPlanPath(p) ? t(`hypotheses.path.${p}` as MessageKey) : p)).join(' → ');
 }
 
+interface AssistResponse {
+  mode: 'llm' | 'rule_fallback';
+  llm_configured: boolean;
+  model: string | null;
+  provider: string | null;
+  llm_error: string | null;
+  draft: {
+    kind: 'factor' | 'strategy';
+    direction: string;
+    statement: string;
+    mechanism: string;
+    falsification: string;
+    frequency: string;
+    shape: string;
+    extra_data: string[];
+    data_families: string[];
+    plan: string[];
+    other_sources: { note: string; url?: string | null }[];
+  };
+  missing_items: string[];
+  suggestions: string[];
+  next_step: {
+    target: GuidedTarget;
+    rationale: string;
+    prefill: Record<string, unknown>;
+  };
+}
+
+function targetRoute(target: GuidedTarget): string | null {
+  if (target === 'intraday_spec' || target === 'strategy_spec') return '#/models/backtests';
+  if (target === 'factor_proposal') return '#/research/discovery';
+  return null;
+}
+
+function targetLabel(t: TFunction, target: GuidedTarget): string {
+  if (target === 'intraday_spec') return t('hypotheses.form.assist.guidedTargetIntraday');
+  if (target === 'strategy_spec') return t('hypotheses.form.assist.guidedTargetWeekly');
+  return t('hypotheses.form.assist.guidedTargetFactor');
+}
+
 const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => void }> = ({ view, onRecorded }) => {
-  const { t } = useI18n();
-  const [draft, setDraft] = useState<HypothesisDraft>(emptyHypothesisDraft);
+  const { t, locale } = useI18n();
+  const [draft, setDraft] = useState<HypothesisDraft>(() => ({ ...emptyHypothesisDraft, createdBy: getRememberedAuthor() }));
+  const [ideaText, setIdeaText] = useState('');
+  const [assistBusy, setAssistBusy] = useState(false);
+  const [assistError, setAssistError] = useState<string | null>(null);
+  const [assistResult, setAssistResult] = useState<AssistResponse | null>(null);
+  const [guidedDone, setGuidedDone] = useState<(GuidedWorkflowState & { noPath?: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
@@ -119,6 +175,71 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
   const setSource = (i: number, key: 'note' | 'url', value: string) =>
     set('otherSources', draft.otherSources.map((s, k) => (k === i ? { ...s, [key]: value } : s)));
 
+  const analyzeIdea = async () => {
+    if (!ideaText.trim()) {
+      setAssistError(t('hypotheses.form.assist.emptyError'));
+      return;
+    }
+    setAssistBusy(true);
+    setAssistError(null);
+    try {
+      const res = await apiFetch('/api/research/hypotheses/assist', {
+        method: 'POST',
+        ...jsonBody({ idea_text: ideaText.trim(), locale: locale.startsWith('en') ? 'en' : 'zh' }),
+      });
+      const data = (await res.json().catch(() => null)) as AssistResponse | { detail?: string } | null;
+      if (!res.ok || !data || !('draft' in data)) {
+        const msg = data && 'detail' in data && data.detail ? String(data.detail) : `HTTP ${res.status}`;
+        setAssistError(t('hypotheses.form.assist.failed', { error: msg }));
+        return;
+      }
+      setAssistResult(data);
+      const d = data.draft;
+      const kind = d.kind === 'factor' ? 'factor' : 'strategy';
+      const allowed = DIRECTIONS_BY_KIND[kind] as readonly string[];
+      const direction = (allowed.includes(d.direction) ? d.direction : allowed[0]) as HypothesisDraft['direction'];
+      const extraData = d.extra_data.filter((x): x is ExtraData => (EXTRA_DATA as readonly string[]).includes(x));
+      const families = d.data_families.filter((f): f is DataFamily => isDataFamily(f));
+      const plan = d.plan.filter((p): p is PlanPath => isPlanPath(p));
+      const otherSources = d.other_sources
+        .filter(s => s && typeof s.note === 'string' && s.note.trim())
+        .map(s => ({ note: s.note, url: typeof s.url === 'string' ? s.url : '' }));
+
+      setDraft(prev => ({
+        ...prev,
+        kind,
+        direction,
+        statement: d.statement || prev.statement,
+        mechanism: d.mechanism || prev.mechanism,
+        falsification: d.falsification || prev.falsification,
+        frequency: isFrequency(d.frequency) ? d.frequency : prev.frequency,
+        shape: isShape(d.shape) ? d.shape : prev.shape,
+        extraData,
+        families: families.length > 0 ? families : prev.families,
+        plan,
+        otherSources,
+      }));
+      saveGuidedWorkflow({
+        ideaText: ideaText.trim(),
+        hypothesisId: null,
+        statement: d.statement,
+        direction,
+        target: data.next_step.target,
+        rationale: data.next_step.rationale,
+        missingItems: data.missing_items,
+        suggestions: data.suggestions,
+        prefill: data.next_step.prefill ?? {},
+        mode: data.mode,
+        model: data.model,
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (exc) {
+      setAssistError(t('hypotheses.form.assist.failed', { error: String(exc instanceof Error ? exc.message : exc) }));
+    } finally {
+      setAssistBusy(false);
+    }
+  };
+
   const record = async () => {
     setBusy(true);
     setError(null);
@@ -130,7 +251,44 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
         setError(t('hypotheses.form.refused', { what: refusalText(t, readRefusal(res.status, body)) }));
         return;
       }
-      setDone((body as { hypothesis?: { hypothesis_id?: string } } | null)?.hypothesis?.hypothesis_id ?? null);
+      const createdId = (body as { hypothesis?: { hypothesis_id?: string } } | null)?.hypothesis?.hypothesis_id ?? null;
+      setDone(createdId);
+      setRememberedAuthor(draft.createdBy);
+      const draftTarget: GuidedTarget =
+        draft.kind === 'factor'
+          ? 'factor_proposal'
+          : draft.frequency === 'intraday'
+          ? 'intraday_spec'
+          : 'strategy_spec';
+      const assistTarget = assistResult?.next_step.target;
+      const inferredTarget: GuidedTarget =
+        assistTarget && assistTarget !== 'none'
+          ? assistTarget
+          : draftTarget;
+      if (createdId) {
+        const noPath = !!fit && fit.paths.length === 0;
+        const state: GuidedWorkflowState = {
+          ideaText: ideaText.trim(),
+          hypothesisId: createdId,
+          statement: draft.statement.trim(),
+          direction: draft.direction,
+          target: inferredTarget,
+          rationale:
+            (assistResult?.next_step.rationale && assistTarget !== 'none' ? assistResult.next_step.rationale : null) ??
+            draft.statement.trim(),
+          missingItems: assistResult?.missing_items ?? [],
+          suggestions: assistResult?.suggestions ?? [],
+          prefill: {
+            ...(assistResult?.next_step.prefill ?? {}),
+            name: (assistResult?.next_step.prefill?.name as string | undefined) || draft.statement.trim().slice(0, 64),
+          },
+          mode: assistResult?.mode ?? 'rule_fallback',
+          model: assistResult?.model ?? null,
+          updatedAt: new Date().toISOString(),
+        };
+        saveGuidedWorkflow(state);
+        setGuidedDone({ ...state, noPath });
+      }
       setDraft(prev => ({ ...emptyHypothesisDraft, createdBy: prev.createdBy }));
       onRecorded();
     } catch (exc) {
@@ -142,6 +300,83 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
 
   return (
     <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-2">
+      <div className="min-w-0 space-y-3 rounded-lg border border-tide/35 bg-tide/5 p-4 lg:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
+            <Sparkles className="w-4 h-4 text-tide shrink-0" aria-hidden="true" />
+            <span>{t('hypotheses.form.assist.title')}</span>
+          </div>
+          {assistResult && (
+            <Tag tone={assistResult.mode === 'llm' ? 'up' : assistResult.llm_configured ? 'warn' : 'sim'}>
+              {assistResult.mode === 'llm'
+                ? t('hypotheses.form.assist.modeLlm', { model: assistResult.model ?? 'LLM' })
+                : assistResult.llm_configured
+                ? t('hypotheses.form.assist.modeLlmFailed', { model: assistResult.model ?? 'LLM' })
+                : t('hypotheses.form.assist.modeFallback')}
+            </Tag>
+          )}
+        </div>
+        <p className="m-0 text-[12px] text-ink-3">{t('hypotheses.form.assist.hint')}</p>
+        <textarea
+          className="sf-field text-[13px]"
+          rows={4}
+          placeholder={t('hypotheses.form.assist.placeholder')}
+          value={ideaText}
+          onChange={e => setIdeaText(e.target.value)}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="sf-btn sf-btn-action" disabled={assistBusy || !ideaText.trim()} onClick={() => void analyzeIdea()}>
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{assistBusy ? t('hypotheses.form.assist.running') : t('hypotheses.form.assist.run')}</span>
+          </button>
+          {ideaText && (
+            <button
+              type="button"
+              className="sf-btn sf-btn-secondary"
+              disabled={assistBusy}
+              onClick={() => {
+                setIdeaText('');
+                setAssistResult(null);
+                setAssistError(null);
+              }}
+            >
+              {t('hypotheses.form.assist.clear')}
+            </button>
+          )}
+        </div>
+        {assistError && <ErrorNotice>{assistError}</ErrorNotice>}
+        {assistResult?.llm_error && (
+          <div className="sf-notice text-[12px]" data-tone="warn" role="status">
+            <span className="min-w-0 break-all">{assistResult.llm_error}</span>
+          </div>
+        )}
+        {assistResult && (
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 rounded border border-border-1 bg-surface-1 p-3 text-[12px]">
+            <div className="space-y-1">
+              <div className="font-semibold text-warn">{t('hypotheses.form.assist.missingTitle')}</div>
+              <ul className="m-0 pl-4 space-y-0.5 text-ink-2">
+                {assistResult.missing_items.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="space-y-1.5">
+              <div className="font-semibold text-tide">{t('hypotheses.form.assist.suggestionsTitle')}</div>
+              <ul className="m-0 pl-4 space-y-0.5 text-ink-3">
+                {assistResult.suggestions.map((s, idx) => (
+                  <li key={idx}>{s}</li>
+                ))}
+              </ul>
+              {assistResult.next_step.rationale && (
+                <p className="m-0 pt-1 text-ink font-medium">
+                  {t('hypotheses.form.assist.nextStepPreview', { rationale: assistResult.next_step.rationale })}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
       <div className="min-w-0 space-y-3 rounded border border-border-1 bg-surface-2/40 p-3.5 lg:col-span-2">
         <div className="text-[13px] font-semibold text-ink">{t('hypotheses.form.compare.title')}</div>
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -372,8 +607,30 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
         )}
         {error && <ErrorNotice>{error}</ErrorNotice>}
         {done && (
-          <div className="sf-notice" data-tone="up" role="status">
-            <span className="min-w-0 break-words">{t('hypotheses.form.recorded', { id: done })}</span>
+          <div className="space-y-3">
+            <div className="sf-notice" data-tone="up" role="status">
+              <span className="min-w-0 break-words">{t('hypotheses.form.recorded', { id: done })}</span>
+            </div>
+            {guidedDone && targetRoute(guidedDone.target) && (
+              <div className="rounded-lg border border-up/40 bg-up/5 p-3.5 space-y-2">
+                <div className="text-[13px] font-semibold text-ink">{t('hypotheses.form.assist.guidedTitle')}</div>
+                <p className="m-0 text-[12px] text-ink-2">
+                  {t('hypotheses.form.assist.guidedBody', { id: done, target: targetLabel(t, guidedDone.target) })}
+                </p>
+                {guidedDone.noPath && (
+                  <p className="m-0 text-[12px] text-warn">{t('hypotheses.form.assist.guidedNoPathHint')}</p>
+                )}
+                <div className="pt-0.5">
+                  <Go
+                    to={targetRoute(guidedDone.target)!}
+                    arrow={false}
+                    className="sf-btn sf-btn-action inline-flex items-center no-underline"
+                  >
+                    {t('hypotheses.form.assist.guidedCta')}
+                  </Go>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -383,9 +640,7 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
 
 const DropControl: React.FC<{ record: HypothesisRecord; onDropped: () => void }> = ({ record, onDropped }) => {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
-  const [by, setBy] = useState('');
-  const [reason, setReason] = useState('');
+  const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = encodeURIComponent(record.hypothesis_id);
@@ -394,12 +649,14 @@ const DropControl: React.FC<{ record: HypothesisRecord; onDropped: () => void }>
     setBusy(true);
     setError(null);
     try {
-      const res = await apiFetch(`/api/research/hypotheses/${id}/drop`, { method: 'POST', ...jsonBody({ by: by.trim(), reason: reason.trim() }) });
+      const by = record.created_by || getRememberedAuthor() || 'owner';
+      const reason = t('hypotheses.drop.defaultReason');
+      const res = await apiFetch(`/api/research/hypotheses/${id}/drop`, { method: 'POST', ...jsonBody({ by, reason }) });
       if (!res.ok) {
         setError(t('hypotheses.drop.refused', { what: refusalText(t, readRefusal(res.status, await res.json().catch(() => null))) }));
         return;
       }
-      setOpen(false);
+      setConfirming(false);
       onDropped();
     } catch (exc) {
       setError(t('hypotheses.form.requestFailed', { error: String(exc instanceof Error ? exc.message : exc) }));
@@ -408,27 +665,84 @@ const DropControl: React.FC<{ record: HypothesisRecord; onDropped: () => void }>
     }
   };
 
-  if (!open) {
+  if (!confirming) {
     return (
-      <button type="button" className="sf-btn sf-btn-secondary" onClick={() => setOpen(true)}>
+      <button type="button" className="sf-btn sf-btn-secondary" onClick={() => setConfirming(true)}>
         {t('hypotheses.drop.open')}
       </button>
     );
   }
   return (
-    <div className="min-w-[14rem] space-y-2">
-      <p className="text-[13px] text-ink-3">{t('hypotheses.drop.body')}</p>
-      <input className="sf-field" placeholder={t('hypotheses.drop.by')} aria-label={t('hypotheses.drop.by')} value={by} onChange={e => setBy(e.target.value)} />
-      <input className="sf-field" placeholder={t('hypotheses.drop.reason')} aria-label={t('hypotheses.drop.reason')} value={reason} onChange={e => setReason(e.target.value)} />
+    <div className="min-w-[12rem] space-y-2 rounded border border-warn/40 bg-warn/5 p-2">
+      <p className="m-0 text-[12px] text-ink-2">{t('hypotheses.drop.confirmPrompt')}</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="sf-btn sf-btn-action" disabled={busy || !by.trim() || !reason.trim()} onClick={() => void drop()}>
+        <button type="button" className="sf-btn sf-btn-action sf-btn-sm" disabled={busy} onClick={() => void drop()}>
           {busy ? t('hypotheses.drop.working') : t('hypotheses.drop.confirm')}
         </button>
-        <button type="button" className="sf-btn sf-btn-secondary" disabled={busy} onClick={() => setOpen(false)}>
+        <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" disabled={busy} onClick={() => setConfirming(false)}>
           {t('hypotheses.drop.cancel')}
         </button>
       </div>
       {error && <ErrorNotice>{error}</ErrorNotice>}
+    </div>
+  );
+};
+
+const DeleteHypothesisModal: React.FC<{
+  record: HypothesisRecord | null;
+  onClose: () => void;
+  onDeleted: () => void;
+}> = ({ record, onClose, onDeleted }) => {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!record) return null;
+  const id = encodeURIComponent(record.hypothesis_id);
+
+  const confirmDelete = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/research/hypotheses/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        setError(t('hypotheses.del.refused', { what: refusalText(t, readRefusal(res.status, await res.json().catch(() => null))) }));
+        return;
+      }
+      onClose();
+      onDeleted();
+    } catch (exc) {
+      setError(t('hypotheses.form.requestFailed', { error: String(exc instanceof Error ? exc.message : exc) }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sf-delete-hypothesis-title"
+    >
+      <div className="w-full max-w-md rounded-lg border border-border-1 bg-surface-1 p-5 shadow-xl space-y-4">
+        <h3 id="sf-delete-hypothesis-title" className="m-0 text-[16px] font-semibold text-ink">
+          {t('hypotheses.del.title', { id: record.hypothesis_id })}
+        </h3>
+        <div className="rounded border border-border-1 bg-inset p-3 text-[13px] text-ink-2 break-words">
+          {record.statement}
+        </div>
+        <p className="m-0 text-[13px] leading-relaxed text-warn">{t('hypotheses.del.body')}</p>
+        {error && <ErrorNotice>{error}</ErrorNotice>}
+        <div className="flex flex-wrap justify-end gap-2 pt-1">
+          <button type="button" className="sf-btn sf-btn-secondary" disabled={busy} onClick={onClose}>
+            {t('hypotheses.del.cancel')}
+          </button>
+          <button type="button" className="sf-btn sf-btn-action" disabled={busy} onClick={() => void confirmDelete()}>
+            {busy ? t('hypotheses.del.working') : t('hypotheses.del.confirm')}
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
@@ -469,6 +783,7 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
   const { t } = useI18n();
   const records = useHypothesisRecords();
   const [formOpen, setFormOpen] = useState(false);
+  const [deleting, setDeleting] = useState<HypothesisRecord | null>(null);
   const view = records.data;
   const live = (view?.hypotheses ?? []).filter(h => h.status !== 'DROPPED');
   const dropped = (view?.hypotheses ?? []).filter(h => h.status === 'DROPPED');
@@ -477,6 +792,28 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
     onChanged();
   };
   const unreadable = records.error ?? view?.detail ?? null;
+  const carryRowToNext = (h: HypothesisRecord) => {
+    const target: GuidedTarget =
+      h.kind === 'factor'
+        ? 'factor_proposal'
+        : h.frequency === 'intraday'
+        ? 'intraday_spec'
+        : 'strategy_spec';
+    saveGuidedWorkflow({
+      ideaText: h.statement,
+      hypothesisId: h.hypothesis_id,
+      statement: h.statement,
+      direction: h.direction,
+      target,
+      rationale: h.statement,
+      missingItems: [],
+      suggestions: [],
+      prefill: { name: h.statement.slice(0, 64) },
+      mode: 'rule_fallback',
+      model: null,
+      updatedAt: new Date().toISOString(),
+    });
+  };
 
   return (
     <>
@@ -541,7 +878,28 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
                       </Tag>
                     </td>
                     <td className="align-top">
-                      <DropControl record={h} onDropped={changed} />
+                      <div className="flex flex-wrap items-start gap-2">
+                        <button
+                          type="button"
+                          className="sf-btn sf-btn-secondary"
+                          onClick={() => {
+                            carryRowToNext(h);
+                            window.location.hash = h.kind === 'factor' ? '#/research/discovery' : '#/models/backtests';
+                          }}
+                        >
+                          {t('hypotheses.list.carryNext')}
+                        </button>
+                        <DropControl record={h} onDropped={changed} />
+                        <button
+                          type="button"
+                          className="sf-btn sf-btn-secondary text-down"
+                          disabled={h.links.length > 0}
+                          title={h.links.length > 0 ? t('hypotheses.del.linkedHint') : undefined}
+                          onClick={() => setDeleting(h)}
+                        >
+                          {t('hypotheses.del.open')}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -558,9 +916,20 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
             <ul className="sf-rows mt-2">
               {dropped.map(h => (
                 <li key={h.hypothesis_id} className="space-y-1 py-3 text-[13px] first:pt-0">
-                  <div className="flex flex-wrap items-baseline gap-x-3">
-                    <code className="font-code text-ink">{h.hypothesis_id}</code>
-                    <span className="min-w-0 text-ink-2">{h.statement}</span>
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <div className="flex flex-wrap items-baseline gap-x-3 min-w-0">
+                      <code className="font-code text-ink">{h.hypothesis_id}</code>
+                      <span className="min-w-0 text-ink-2">{h.statement}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="sf-btn sf-btn-secondary sf-btn-sm text-down shrink-0"
+                      disabled={h.links.length > 0}
+                      title={h.links.length > 0 ? t('hypotheses.del.linkedHint') : undefined}
+                      onClick={() => setDeleting(h)}
+                    >
+                      {t('hypotheses.del.open')}
+                    </button>
                   </div>
                   <p className="m-0 text-ink-3">
                     {t('hypotheses.list.dropReason', { by: h.dropped_by, at: h.dropped_at ? isoDay(h.dropped_at) : null, reason: h.drop_reason })}
@@ -571,6 +940,8 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
           </details>
         )}
       </Panel>
+
+      <DeleteHypothesisModal record={deleting} onClose={() => setDeleting(null)} onDeleted={changed} />
     </>
   );
 };

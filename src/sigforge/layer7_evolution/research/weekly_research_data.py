@@ -41,6 +41,12 @@ def load_members(data_dir: Path | str, universe: str = "u100") -> dict[str, list
     raise ValueError(f"unknown universe {universe!r}; one of {UNIVERSES}")
 
 
+def available_symbols(data_dir: Path | str, universe: str = "u100") -> list[str]:
+    """Sorted distinct perpetual symbols ever present in ``universe`` (metadata only; reads no returns)."""
+    members = load_members(data_dir, universe)
+    return sorted({str(sym).strip().upper() for syms in members.values() for sym in syms if str(sym).strip()})
+
+
 def load_closes(data_dir: Path | str) -> Closes:
     closes: Closes = {}
     with closing(_ro(Path(data_dir) / STORE / "perp_daily.db")) as conn:

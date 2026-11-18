@@ -21,9 +21,9 @@ export const DEFAULT_SUB: Record<Workbench, string | null> = {
 export const SUBS: Record<Workbench, readonly string[]> = {
   workflow: [],
   trading: ['cockpit', 'execution', 'channels', 'council'],
-  research: ['validation', 'discovery', 'factors', 'evidence'],
-  governance: ['audit', 'alerts'],
-  models: ['backtests', 'experiments', 'strategies'],
+  research: ['validation', 'discovery', 'factors', 'experiments'],
+  governance: ['audit', 'alerts', 'evidence'],
+  models: ['backtests', 'strategies'],
   'data-layers': [],
   settings: [],
 };
@@ -54,7 +54,9 @@ const MOVED: Record<string, AppRoute> = {
   'research/screening': { tab: 'research', sub: 'discovery' },
   'research/scorecard': { tab: 'research', sub: 'validation' },
   'research/lifecycle': { tab: 'research', sub: 'validation' },
-  'models/evaluation': { tab: 'models', sub: 'experiments' },
+  'models/experiments': { tab: 'research', sub: 'experiments' },
+  'models/evaluation': { tab: 'research', sub: 'experiments' },
+  'research/evidence': { tab: 'governance', sub: 'evidence' },
   'governance/simulation': { tab: 'trading', sub: 'channels' },
 };
 
@@ -103,6 +105,6 @@ export function normalizeRoute(r: AppRoute): AppRoute {
 }
 
 export type TradingSub = 'cockpit' | 'execution' | 'channels' | 'council';
-export type ResearchSub = 'validation' | 'discovery' | 'factors' | 'evidence';
-export type ModelsSub = 'backtests' | 'experiments' | 'strategies';
-export type GovernanceSub = 'audit' | 'alerts';
+export type ResearchSub = 'validation' | 'discovery' | 'factors' | 'experiments';
+export type ModelsSub = 'backtests' | 'strategies';
+export type GovernanceSub = 'audit' | 'alerts' | 'evidence';

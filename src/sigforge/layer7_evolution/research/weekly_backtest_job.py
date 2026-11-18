@@ -55,7 +55,8 @@ def factor_family(factor: str, library_entries: list[Mapping[str, Any]] | None =
 
 
 def check_spec(payload: Mapping[str, Any], *, panel_factors: list[str], done_experiments: Mapping[str, str],
-               today: date, library_entries: list[Mapping[str, Any]] | None = None) -> dict[str, Any]:
+               today: date, library_entries: list[Mapping[str, Any]] | None = None,
+               universe_symbols: Mapping[str, Any] | None = None) -> dict[str, Any]:
     """The canonical spec of ``payload``; ``SpecError`` names the first thing that is not offered.
 
     ``done_experiments``: finished model experiments with stored scores, id -> the first out-of-sample Monday."""
@@ -101,9 +102,33 @@ def check_spec(payload: Mapping[str, Any], *, panel_factors: list[str], done_exp
         raise SpecError("WINDOW", f"end is after {ceiling.isoformat()}, the last Monday whose week is complete")
     if (end - start).days < 7 * MIN_WEEKS:
         raise SpecError("WINDOW", f"the window must hold at least {MIN_WEEKS} weeks")
-    return {"engine": ENGINE, "universe": universe, "signal": signal, "rule": rule, "start": start.isoformat(),
-            "end": end.isoformat(), "cost_bps_per_side": wb.COST_BPS_PER_SIDE, "statistics": dict(wb.STATISTICS),
-            "data_family": family}
+    raw_symbols = payload.get("symbols")
+    clean_symbols: list[str] | None = None
+    if raw_symbols is not None:
+        if not isinstance(raw_symbols, (list, tuple)):
+            raise SpecError("SYMBOLS", "symbols must be a list of perpetual contract symbols")
+        cleaned = sorted({str(s).strip().upper() for s in raw_symbols if str(s).strip()})
+        if cleaned:
+            if universe_symbols and universe in universe_symbols:
+                known = {str(s).strip().upper() for s in universe_symbols[universe]}
+                unknown = [s for s in cleaned if s not in known]
+                if unknown:
+                    raise SpecError("SYMBOLS", f"symbols not in {universe}: {', '.join(unknown[:8])}")
+            if rule["kind"] == "quantile_long_short" and len(cleaned) < wb.QUANTILE_MIN_SYMBOLS:
+                raise SpecError("SYMBOLS", f"quantile_long_short needs at least {wb.QUANTILE_MIN_SYMBOLS} symbols")
+            if rule["kind"] == "count_long_short":
+                need = wb.COUNT_MIN_SYMBOLS_PER_LEG * int(rule["per_leg"])
+                if len(cleaned) < need:
+                    raise SpecError("SYMBOLS", f"count_long_short with per_leg={rule['per_leg']} needs at least {need} symbols")
+            clean_symbols = cleaned
+    spec_out: dict[str, Any] = {
+        "engine": ENGINE, "universe": universe, "signal": signal, "rule": rule, "start": start.isoformat(),
+        "end": end.isoformat(), "cost_bps_per_side": wb.COST_BPS_PER_SIDE, "statistics": dict(wb.STATISTICS),
+        "data_family": family,
+    }
+    if clean_symbols is not None:
+        spec_out["symbols"] = clean_symbols
+    return spec_out
 
 
 def signal_coverage(data_dir: Path | str, spec: Mapping[str, Any]) -> dict[str, Any] | None:
@@ -139,6 +164,7 @@ def run_spec(data_dir: Path | str, record_id: str, name: str, spec: Mapping[str,
         signal = scores
     periods = wb.run(spec["rule"], members_by_month=members, closes_by_symbol=closes, funding=funding,
                      start=date.fromisoformat(spec["start"]), end=date.fromisoformat(spec["end"]), signal=signal,
+                     symbols=spec.get("symbols"),
                      cost_bps_per_side=float(spec["cost_bps_per_side"]))
     stats = spec["statistics"]
     summary = wb.summarize(periods, block_weeks=int(stats["block_weeks"]), n_boot=int(stats["n_boot"]),

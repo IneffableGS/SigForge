@@ -217,6 +217,25 @@ def drop_hypothesis(data_dir: Path | str, hypothesis_id: str, *, by: str, reason
     return {"ok": True, "hypothesis_id": hypothesis_id, "status": STATUS_DROPPED}
 
 
+def delete_hypothesis(data_dir: Path | str, hypothesis_id: str, *, now: datetime | None = None) -> dict[str, Any]:
+    """Permanently delete a hypothesis record if nothing downstream is linked to it."""
+    data_dir = Path(data_dir)
+    now = now or datetime.now(timezone.utc)
+    with STORE.lock:
+        store = STORE.read(data_dir)
+        STORE.find(store, hypothesis_id)
+        attached = links(data_dir).get(hypothesis_id, [])
+        if attached:
+            raise RecordError(
+                409,
+                "HYPOTHESIS_LINKED",
+                f"{hypothesis_id} is linked to {len(attached)} downstream record(s) and cannot be deleted; drop it instead",
+            )
+        store["hypotheses"] = [r for r in store["hypotheses"] if r.get("hypothesis_id") != hypothesis_id]
+        STORE.write(data_dir, store, now)
+    return {"ok": True, "deleted": hypothesis_id}
+
+
 def require_open(data_dir: Path | str, hypothesis_id: Any) -> str | None:
     """``hypothesis_id`` when it names an open record, ``None`` when none was given; ``RecordError`` otherwise.
 

@@ -155,3 +155,76 @@ def test_check_propose_and_the_owner_decides(api, monkeypatch):
     waiting = client.get("/api/research/workflow").json()["queue"]["pending_runs"]
     assert waiting == []  # one approved, one withdrawn: nothing waits for the owner
 
+
+def test_hypothesis_assist_endpoint_and_strategy_symbol_selection(api, monkeypatch):
+    client, _ = api
+    # Requires API key just like all POST /api/research/* endpoints
+    assert client.post("/api/research/hypotheses/assist", json={"idea_text": "BTC 5m MACD divergence"}).status_code == 401
+    assist = client.post("/api/research/hypotheses/assist", json={"idea_text": "BTCUSDT 5m MACD背离反转，95000-95400阻力位"}, headers=KEY)
+    assert assist.status_code == 200
+    body = assist.json()
+    assert body["draft"]["kind"] == "strategy"
+    assert body["next_step"]["prefill"]["symbol"] == "BTCUSDT"
+    assert body["next_step"]["prefill"]["preset_resistance_text"] == "95000-95400"
+
+    # Strategy spec supports custom symbol subset cleanly via weekly_backtest_job
+    from sigforge.layer7_evolution.research import weekly_backtest_job as wbj
+
+    spec = wbj.check_spec(
+        {
+            "universe": "u100",
+            "symbols": ["btcusdt"],
+            "rule": {"kind": "trend_sign", "lookbacks_days": [28]},
+            "signal": None,
+            "start": "2022-01-03",
+            "end": "2022-08-01",
+        },
+        panel_factors=[],
+        done_experiments={},
+        today=__import__("datetime").date(2026, 11, 16),
+        universe_symbols={"u100": ["BTCUSDT", "ETHUSDT", "SOLUSDT"]},
+    )
+    assert spec["symbols"] == ["BTCUSDT"]
+
+    with pytest.raises(wbj.SpecError, match="symbols not in u100"):
+        wbj.check_spec(
+            {
+                "universe": "u100",
+                "symbols": ["FAKECOIN"],
+                "rule": {"kind": "trend_sign", "lookbacks_days": [28]},
+                "signal": None,
+                "start": "2022-01-03",
+                "end": "2022-08-01",
+            },
+            panel_factors=[],
+            done_experiments={},
+            today=__import__("datetime").date(2026, 11, 16),
+            universe_symbols={"u100": ["BTCUSDT", "ETHUSDT"]},
+        )
+
+    with pytest.raises(wbj.SpecError, match="at least 5 symbols"):
+        wbj.check_spec(
+            {
+                "universe": "u100",
+                "symbols": ["BTCUSDT", "ETHUSDT"],
+                "rule": {"kind": "quantile_long_short", "direction": "long", "quantile": 0.2},
+                "signal": {"source": "panel_factor", "factor": "ret_28d"},
+                "start": "2022-01-03",
+                "end": "2022-08-01",
+            },
+            panel_factors=["ret_28d"],
+            done_experiments={},
+            today=__import__("datetime").date(2026, 11, 16),
+            universe_symbols={"u100": ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]},
+        )
+
+
+def test_delete_hypothesis_http_endpoint_requires_key_and_removes_unlinked(api):
+    client, _ = api
+    created = client.post(BASE, json=payload(), headers=KEY).json()["hypothesis"]
+    hid = created["hypothesis_id"]
+    assert client.delete(f"{BASE}/{hid}").status_code == 401
+    res = client.delete(f"{BASE}/{hid}", headers=KEY)
+    assert res.status_code == 200 and res.json() == {"ok": True, "deleted": hid}
+    assert client.get(BASE).json()["hypotheses"] == []
+

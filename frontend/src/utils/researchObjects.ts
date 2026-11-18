@@ -466,7 +466,7 @@ export function linkedObjectHref(type: string, id: string | null | undefined): s
     case 'intraday_spec':
       return '#/models/backtests';
     case 'model_experiment':
-      return '#/models/experiments';
+      return '#/research/experiments';
     case 'unit':
       return '#/research/validation';
     default:
@@ -476,7 +476,7 @@ export function linkedObjectHref(type: string, id: string | null | undefined): s
 
 /** Route for a model or strategy id listed in FactorDetail links (incubation ids vs authored run ids). */
 export function factorUseHref(id: string): string {
-  if (id.startsWith('MX-')) return '#/models/experiments';
+  if (id.startsWith('MX-')) return '#/research/experiments';
   if (id.startsWith('SP-') || id.startsWith('IS-')) return '#/models/backtests';
   return strategyHref(id);
 }

@@ -77,4 +77,26 @@ describe('intraday strategy spec builders', () => {
       slow_length: 50,
     });
   });
+
+  it('builds configurable_ta_rule payload cleanly with HTF filter and R:R exit settings', () => {
+    const d = {
+      ...emptyIntradayDraft(),
+      strategy_id: 'configurable_ta_rule' as const,
+      symbol: 'BTCUSDT',
+      start: '2025-01-01',
+      end: '2025-01-10',
+      signal_kind: 'bb_reversion' as const,
+      htf_filter_mode: 'supertrend' as const,
+      stop_mode: 'swing' as const,
+      submitted_by: 'owner',
+    };
+    const body = buildIntradayBody(d, false);
+    expect(body.strategy_id).toBe('configurable_ta_rule');
+    expect(body.params).toMatchObject({
+      signal_kind: 'bb_reversion',
+      htf_filter_mode: 'supertrend',
+      stop_mode: 'swing',
+      move_to_breakeven_on_tp1: true,
+    });
+  });
 });

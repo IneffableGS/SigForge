@@ -78,6 +78,10 @@ describe('the strategy spec form', () => {
     expect(trend.rule).toEqual({ kind: 'trend_sign', lookbacks_days: [28, 84] });
     expect(trend.signal).toBeNull();
     expect(trend.universe).toBe('index20');
+    expect(trend.symbols).toBeUndefined();
+
+    const customTrend = buildSpecBody(draft({ rule: 'trend_sign', lookbacks: [28], universe: 'u100', symbols: ['BTCUSDT', 'ETHUSDT'] }), form, true);
+    expect(customTrend.symbols).toEqual(['BTCUSDT', 'ETHUSDT']);
   });
 
   it('keeps a cross-sectional rule on the panel universe whatever was picked', () => {

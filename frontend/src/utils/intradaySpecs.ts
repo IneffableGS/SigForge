@@ -68,10 +68,19 @@ export interface IntradayTradeRow {
 
 export type IntradaySpecView = RunView<IntradaySpec, IntradayForm>;
 
+export type IntradayStrategyId = 'divergence_reversal' | 'configurable_ta_rule' | 'ma_crossover_intraday';
+export type ConfigurableSignalKind =
+  | 'macd_divergence'
+  | 'rsi_divergence'
+  | 'ma_cross'
+  | 'rsi_extremes'
+  | 'bb_reversion'
+  | 'supertrend_flip';
+
 export interface IntradayDraft {
   name: string;
   symbol: string;
-  strategy_id: 'divergence_reversal' | 'ma_crossover_intraday';
+  strategy_id: IntradayStrategyId;
   exec_timeframe_minutes: number;
   divergence_timeframe_minutes: number;
   start: string;
@@ -87,8 +96,28 @@ export interface IntradayDraft {
   extreme_signal_position: string;
   preset_resistance_text: string;
   preset_support_text: string;
-  // MA crossover knobs
-  ma_type: 'ema' | 'sma';
+  // Configurable general MTF TA rule knobs
+  htf_timeframe_minutes: number;
+  htf_filter_mode: 'none' | 'ema_trend' | 'supertrend';
+  htf_ema_length: string;
+  signal_kind: ConfigurableSignalKind;
+  trade_direction: 'both' | 'long_only' | 'short_only';
+  signal_length: string;
+  rsi_period: string;
+  rsi_oversold: string;
+  rsi_overbought: string;
+  bb_length: string;
+  bb_std: string;
+  supertrend_period: string;
+  supertrend_mult: string;
+  stop_mode: 'atr' | 'swing';
+  stop_atr_mult: string;
+  tp1_rr: string;
+  tp2_rr: string;
+  move_to_breakeven_on_tp1: boolean;
+  exit_on_opposite_signal: boolean;
+  // MA crossover & shared MA knobs
+  ma_type: 'ema' | 'sma' | 'hma';
   fast_length: string;
   slow_length: string;
   // Instrument & Risk (§11)
@@ -125,6 +154,25 @@ export function emptyIntradayDraft(): IntradayDraft {
     extreme_signal_position: '10',
     preset_resistance_text: '',
     preset_support_text: '',
+    htf_timeframe_minutes: 60,
+    htf_filter_mode: 'ema_trend',
+    htf_ema_length: '50',
+    signal_kind: 'macd_divergence',
+    trade_direction: 'both',
+    signal_length: '9',
+    rsi_period: '14',
+    rsi_oversold: '30',
+    rsi_overbought: '70',
+    bb_length: '20',
+    bb_std: '2.0',
+    supertrend_period: '10',
+    supertrend_mult: '3.0',
+    stop_mode: 'atr',
+    stop_atr_mult: '1.5',
+    tp1_rr: '1.5',
+    tp2_rr: '3.0',
+    move_to_breakeven_on_tp1: true,
+    exit_on_opposite_signal: true,
     ma_type: 'ema',
     fast_length: '20',
     slow_length: '50',
@@ -179,9 +227,38 @@ export function buildIntradayBody(d: IntradayDraft, dryRun: boolean) {
           preset_resistance_zones: parseZones(d.preset_resistance_text),
           preset_support_zones: parseZones(d.preset_support_text),
         }
+      : d.strategy_id === 'configurable_ta_rule'
+      ? {
+          exec_timeframe_minutes: d.exec_timeframe_minutes,
+          htf_timeframe_minutes: d.htf_timeframe_minutes,
+          htf_filter_mode: d.htf_filter_mode,
+          htf_ema_length: Math.max(2, Math.round(num(d.htf_ema_length, 50))),
+          signal_kind: d.signal_kind,
+          trade_direction: d.trade_direction,
+          ma_type: d.ma_type,
+          fast_length: Math.max(1, Math.round(num(d.fast_length, 12))),
+          slow_length: Math.max(2, Math.round(num(d.slow_length, 26))),
+          signal_length: Math.max(1, Math.round(num(d.signal_length, 9))),
+          rsi_period: Math.max(2, Math.round(num(d.rsi_period, 14))),
+          rsi_oversold: num(d.rsi_oversold, 30),
+          rsi_overbought: num(d.rsi_overbought, 70),
+          bb_length: Math.max(2, Math.round(num(d.bb_length, 20))),
+          bb_std: num(d.bb_std, 2.0),
+          supertrend_period: Math.max(2, Math.round(num(d.supertrend_period, 10))),
+          supertrend_mult: num(d.supertrend_mult, 3.0),
+          pivot_left: Math.max(1, Math.round(num(d.pivot_left, 3))),
+          pivot_right: Math.max(1, Math.round(num(d.pivot_right, 2))),
+          stop_mode: d.stop_mode,
+          stop_atr_mult: num(d.stop_atr_mult, 1.5),
+          tp1_rr: num(d.tp1_rr, 1.5),
+          tp2_rr: num(d.tp2_rr, 3.0),
+          tp1_position_ratio: num(d.tp1_position_ratio, 0.5),
+          move_to_breakeven_on_tp1: d.move_to_breakeven_on_tp1,
+          exit_on_opposite_signal: d.exit_on_opposite_signal,
+        }
       : {
           exec_timeframe_minutes: d.exec_timeframe_minutes,
-          ma_type: d.ma_type,
+          ma_type: d.ma_type === 'hma' ? 'ema' : d.ma_type,
           fast_length: Math.max(1, Math.round(num(d.fast_length, 20))),
           slow_length: Math.max(2, Math.round(num(d.slow_length, 50))),
         };

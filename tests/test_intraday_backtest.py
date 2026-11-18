@@ -411,3 +411,61 @@ def test_ma_crossover_strategy_csv_loader_and_job_runner(tmp_path: Path):
 
     with pytest.raises(SpecError):
         check_spec({"symbol": "MISSING", "strategy_id": "divergence_reversal", "start": "2024-01-01", "end": "2024-01-02"}, symbols_meta=metas, today=date(2024, 1, 5))
+
+
+@pytest.mark.parametrize("signal_kind,htf_mode,stop_mode", [
+    ("ma_cross", "none", "atr"),
+    ("rsi_extremes", "ema_trend", "swing"),
+    ("bb_reversion", "supertrend", "atr"),
+    ("supertrend_flip", "none", "atr"),
+    ("macd_divergence", "none", "atr"),
+    ("rsi_divergence", "none", "atr"),
+])
+def test_configurable_ta_rule_strategy_runs_all_signal_and_filter_modes(signal_kind, htf_mode, stop_mode):
+    n = 360
+    ts0 = 1_704_067_200_000
+    t = np.arange(n, dtype=np.float64)
+    close = 200.0 + 18.0 * np.sin(t / 12.0) + 0.08 * t
+    high = close + 0.7
+    low = close - 0.7
+    opn = np.r_[close[0], close[:-1]]
+    vol = np.full(n, 200.0)
+    series = OHLCVSeries(
+        ts=ts0 + np.arange(n, dtype=np.int64) * 5 * MINUTE_MS,
+        open=opn,
+        high=high,
+        low=low,
+        close=close,
+        volume=vol,
+        timeframe_minutes=5,
+    )
+    strat = build_strategy(
+        "configurable_ta_rule",
+        {
+            "exec_timeframe_minutes": 5,
+            "htf_timeframe_minutes": 60,
+            "htf_filter_mode": htf_mode,
+            "htf_ema_length": 5,
+            "signal_kind": signal_kind,
+            "fast_length": 8,
+            "slow_length": 20,
+            "rsi_period": 10,
+            "rsi_oversold": 42.0,
+            "rsi_overbought": 58.0,
+            "bb_length": 14,
+            "supertrend_period": 7,
+            "supertrend_mult": 2.0,
+            "stop_mode": stop_mode,
+            "stop_atr_mult": 1.2,
+            "tp1_rr": 1.2,
+            "tp2_rr": 2.4,
+        },
+    )
+    rep = run_backtest(series, strat, instrument=InstrumentSpec(symbol="TA_SYNTH", tick_size=0.1))
+    assert rep.strategy_id == "configurable_ta_rule"
+    assert isinstance(rep.summary["trades"], int)
+    if signal_kind in ("ma_cross", "rsi_extremes", "supertrend_flip") and htf_mode == "none":
+        assert rep.summary["trades"] >= 1
+
+    with pytest.raises(ValueError):
+        normalize_strategy_params("configurable_ta_rule", {"signal_kind": "unsupported_kind"})

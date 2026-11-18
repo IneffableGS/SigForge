@@ -35,6 +35,7 @@ from starlette.concurrency import run_in_threadpool
 from sigforge.api.workspace import workspace_data_dir
 from sigforge.application import research_authoring as ra
 from sigforge.application import research_hypotheses as rh
+from sigforge.application import research_hypothesis_assist as rha
 from sigforge.application.research_records import RecordError
 
 router = APIRouter(prefix="/api", tags=["frontend-bridge-research-authoring"])
@@ -75,6 +76,17 @@ class HypothesisDropBody(BaseModel):
     reason: str
 
 
+class HypothesisAssistBody(BaseModel):
+    idea_text: str = Field(min_length=1, max_length=12000, description="free-text strategy or factor idea")
+    locale: str = Field(default="zh", description="zh or en")
+
+
+@router.post("/research/hypotheses/assist")
+async def bridge_hypothesis_assist(request: Request, body: HypothesisAssistBody) -> dict[str, Any]:
+    """Parse a raw strategy or factor idea into hypothesis form fields, gap checks, and next-step draft."""
+    return await rha.assist_hypothesis(_data(request), body.idea_text, locale=body.locale)
+
+
 @router.get("/research/hypotheses")
 async def bridge_hypotheses(request: Request) -> dict[str, Any]:
     """Hypothesis records (newest first), their links, and the choices of the form."""
@@ -100,6 +112,15 @@ async def bridge_hypothesis_drop(request: Request, hypothesis_id: str, body: Hyp
         raise _refused(exc) from exc
 
 
+@router.delete("/research/hypotheses/{hypothesis_id}")
+async def bridge_hypothesis_delete(request: Request, hypothesis_id: str) -> dict[str, Any]:
+    """Delete an unlinked hypothesis record after confirmation."""
+    try:
+        return await run_in_threadpool(rh.delete_hypothesis, _data(request), hypothesis_id)
+    except RecordError as exc:
+        raise _refused(exc) from exc
+
+
 # --- run-once objects ---------------------------------------------------------------------------------------------
 
 class DecisionBody(BaseModel):
@@ -116,6 +137,7 @@ class WithdrawBody(BaseModel):
 class StrategySpecBody(BaseModel):
     name: str
     universe: str = Field(description="u100 or index20")
+    symbols: list[str] | None = Field(default=None, description="optional subset of symbols within the selected universe")
     signal: dict[str, Any] | None = Field(default=None, description="{source: panel_factor, factor} or {source: "
                                                                     "model_experiment, record_id}; none for trend_sign")
     rule: dict[str, Any] = Field(description="{kind: quantile_long_short | count_long_short | trend_sign, ...}")
@@ -204,7 +226,7 @@ async def bridge_strategy_spec_retry(request: Request, record_id: str, body: Dec
 class IntradaySpecBody(BaseModel):
     name: str
     symbol: str = Field(description="symbol present in minute_klines.db, e.g. BTCUSDT")
-    strategy_id: str = Field(description="divergence_reversal | ma_crossover_intraday")
+    strategy_id: str = Field(description="divergence_reversal | configurable_ta_rule | ma_crossover_intraday")
     exec_timeframe_minutes: int = Field(default=5, description="execution bar minutes: 1, 5, 15, 60")
     start: str = Field(description="YYYY-MM-DD")
     end: str = Field(description="YYYY-MM-DD")

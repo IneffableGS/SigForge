@@ -102,7 +102,7 @@ export default defineMessages(
         body: '通过研究门槛的验证单元，经声明闸门 → 资格评估 → 认证候选 → 认证决定，才可能进入生产授权链。',
         count: '认证候选 {n}；认证决定 {decisions} 份：',
         item: '{id}（{decision}）',
-        go: '证据与认证',
+        go: '治理 · 研究认证与证据链',
       },
     },
     waiting: {
@@ -261,7 +261,7 @@ export default defineMessages(
         body: 'A validation unit that clears the research bar goes through the claim gate, qualification, a certified candidate and a certification decision before it can enter the production authorization chain.',
         count: 'Certified candidates {n}; certification decisions {decisions}: ',
         item: '{id} ({decision})',
-        go: 'Evidence & Certification',
+        go: 'Governance · Certification & Evidence',
       },
     },
     waiting: {

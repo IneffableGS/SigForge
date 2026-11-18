@@ -84,7 +84,9 @@ describe('parseRoute', () => {
     expect(parseRoute('#/research/screening')).toEqual({ tab: 'research', sub: 'discovery' });
     expect(parseRoute('#/research/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/research/lifecycle')).toEqual({ tab: 'research', sub: 'validation' });
-    expect(parseRoute('#/models/evaluation')).toEqual({ tab: 'models', sub: 'experiments' });
+    expect(parseRoute('#/models/evaluation')).toEqual({ tab: 'research', sub: 'experiments' });
+    expect(parseRoute('#/models/experiments')).toEqual({ tab: 'research', sub: 'experiments' });
+    expect(parseRoute('#/research/evidence')).toEqual({ tab: 'governance', sub: 'evidence' });
   });
 
   it('keeps the object a sub-page shows as the third segment, only where a sub-page has one', () => {

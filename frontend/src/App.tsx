@@ -182,7 +182,7 @@ const MainAppContent: React.FC = () => {
                   { id: 'validation', label: t('app.research.validation'), icon: FlaskConical },
                   { id: 'discovery', label: t('app.research.discovery'), icon: ScanSearch },
                   { id: 'factors', label: t('app.research.factors'), icon: Sigma },
-                  { id: 'evidence', label: t('app.research.evidence'), icon: Award },
+                  { id: 'experiments', label: t('app.research.experiments'), icon: Cpu },
               ]}
               active={researchSubTab}
               onSelect={setResearchSubTab}
@@ -196,19 +196,18 @@ const MainAppContent: React.FC = () => {
                 onSelect={id => setRoute({ tab: 'research', sub: 'factors', ...(id ? { item: id } : {}) })}
               />
             )}
-            {researchSubTab === 'evidence' && <ResearchEvidenceView />}
+            {researchSubTab === 'experiments' && <ModelExperimentsView />}
           </div>
         )}
 
         {/* ========================================================================= */}
-        {/* WORKBENCH 3: STRATEGIES & MODELS                                          */}
+        {/* WORKBENCH 3: STRATEGIES & INCUBATION                                      */}
         {/* ========================================================================= */}
         {activeTab === 'models' && (
           <div className="space-y-7">
             <SubNav<ModelsSub>
               items={[
                   { id: 'backtests', label: t('app.models.backtests'), icon: LineChart },
-                  { id: 'experiments', label: t('app.models.experiments'), icon: Cpu },
                   { id: 'strategies', label: t('app.models.strategies'), icon: Bot },
               ]}
               active={modelsSubTab}
@@ -220,7 +219,6 @@ const MainAppContent: React.FC = () => {
                 onSelect={id => setRoute({ tab: 'models', sub: 'backtests', ...(id ? { item: id } : {}) })}
               />
             )}
-            {modelsSubTab === 'experiments' && <ModelExperimentsView />}
             {modelsSubTab === 'strategies' && <IncubationSuiteView />}
           </div>
         )}
@@ -235,6 +233,7 @@ const MainAppContent: React.FC = () => {
               items={[
                   { id: 'audit', label: t('app.governance.audit'), icon: Terminal },
                   { id: 'alerts', label: t('app.governance.alerts'), icon: Bell },
+                  { id: 'evidence', label: t('app.governance.evidence'), icon: Award },
               ]}
               active={governanceSubTab}
               onSelect={setGovernanceSubTab}
@@ -242,6 +241,7 @@ const MainAppContent: React.FC = () => {
 
             {governanceSubTab === 'audit' && <AuditTrail />}
             {governanceSubTab === 'alerts' && <AlertsView />}
+            {governanceSubTab === 'evidence' && <ResearchEvidenceView />}
           </div>
         )}
 

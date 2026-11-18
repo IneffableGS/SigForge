@@ -11,6 +11,7 @@ export type SpecSignal = { source: 'panel_factor'; factor: string } | { source: 
 export interface StrategySpec {
   engine: string;
   universe: string;
+  symbols?: string[] | null;
   signal: SpecSignal;
   rule: { kind: RuleKind | string; direction?: string; quantile?: number; per_leg?: number; lookbacks_days?: number[] };
   start: string;
@@ -23,6 +24,7 @@ export interface StrategySpec {
 export interface StrategySpecForm {
   universes: string[];
   panel_universe: string;
+  symbols_by_universe?: Record<string, string[]>;
   rules: { kinds: string[]; directions: string[]; quantiles: number[]; per_leg: number[]; lookbacks_days: number[]; max_lookbacks: number };
   panel_factors: { factor: string; family: string }[];
   model_experiments: { record_id: string; oos_start: string }[];
@@ -38,6 +40,7 @@ export type StrategySpecView = RunView<StrategySpec, StrategySpecForm>;
 export interface SpecDraft {
   name: string;
   universe: string;
+  symbols: string[];
   rule: RuleKind;
   direction: 'long' | 'short';
   quantile: number;
@@ -55,6 +58,7 @@ export interface SpecDraft {
 export const emptySpecDraft: SpecDraft = {
   name: '',
   universe: 'u100',
+  symbols: [],
   rule: 'quantile_long_short',
   direction: 'long',
   quantile: 0.3,
@@ -103,6 +107,7 @@ export function buildSpecBody(d: SpecDraft, form: StrategySpecForm | null, dryRu
   return {
     name: d.name.trim(),
     universe: universeFor(d, form),
+    ...(d.symbols.length > 0 ? { symbols: d.symbols } : {}),
     signal,
     rule,
     start: d.start,

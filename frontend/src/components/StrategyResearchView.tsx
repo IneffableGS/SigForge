@@ -6,8 +6,15 @@ import { useStrategyDetail, useStrategyTable } from '../hooks/useResearchObjects
 import { CHART } from '../theme/chartPalette';
 import { apiFetch } from '../utils/api';
 import { IndicatorCatalogPanel } from './indicators/IndicatorCatalogPanel';
+import { GuidedWorkflowBanner } from './proposals/GuidedWorkflowBanner';
 import { IntradaySpecSection } from './runs/IntradaySpecSection';
 import { StrategySpecSection } from './runs/StrategySpecSection';
+import {
+  clearGuidedWorkflow,
+  loadGuidedWorkflow,
+  subscribeGuidedWorkflow,
+  type GuidedWorkflowState,
+} from '../utils/guidedWorkflow';
 import {
   NO_DATA,
   isNum,
@@ -485,6 +492,8 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
   const table = useStrategyTable();
   const detail = useStrategyDetail(strategyId);
   const tiers = useTierViews();
+  const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
+  useEffect(() => subscribeGuidedWorkflow(setGuided), []);
   const rows = table.data?.strategies ?? [];
   const counts = table.data ? strategyCounts(rows) : null;
   const anyTierMissing = tiers.done && TIER_ENVS.some(env => !tiers.views[env]);
@@ -536,9 +545,23 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
         </div>
       </Panel>
 
-      <StrategySpecSection />
+      <GuidedWorkflowBanner
+        state={guided}
+        expectedTargets={['intraday_spec', 'strategy_spec']}
+        onClear={() => clearGuidedWorkflow()}
+      />
 
-      <IntradaySpecSection />
+      {guided?.target === 'intraday_spec' ? (
+        <>
+          <IntradaySpecSection guided={guided} />
+          <StrategySpecSection guided={guided} />
+        </>
+      ) : (
+        <>
+          <StrategySpecSection guided={guided} />
+          <IntradaySpecSection guided={guided} />
+        </>
+      )}
 
       <IndicatorCatalogPanel />
 

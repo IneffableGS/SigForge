@@ -95,11 +95,22 @@ def done_model_experiments(data_dir: Path) -> dict[str, str]:
     return found
 
 
+def _universe_symbols(data_dir: Path) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for uni in wrd.UNIVERSES:
+        try:
+            out[uni] = wrd.available_symbols(data_dir, uni)
+        except (OSError, ValueError):
+            out[uni] = []
+    return out
+
+
 def _strategy_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
     try:
         spec = wbj.check_spec(payload, panel_factors=wrd.panel_factor_ids(data_dir),
                               done_experiments=done_model_experiments(data_dir), today=today,
-                              library_entries=_library_entries(root))
+                              library_entries=_library_entries(root),
+                              universe_symbols=_universe_symbols(data_dir))
     except wbj.SpecError as exc:
         raise RecordError(422, exc.code, str(exc)) from exc
     coverage = wbj.signal_coverage(data_dir, spec)
@@ -111,6 +122,7 @@ def _strategy_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
     entries = _library_entries(root)
     return {
         "universes": list(wrd.UNIVERSES), "panel_universe": wbj.PANEL_UNIVERSE,
+        "symbols_by_universe": _universe_symbols(data_dir),
         "rules": {"kinds": list(wb.RULE_KINDS), "directions": list(wb.DIRECTIONS), "quantiles": list(wb.QUANTILES),
                   "per_leg": list(wb.PER_LEG), "lookbacks_days": list(wb.LOOKBACKS_DAYS),
                   "max_lookbacks": wb.MAX_LOOKBACKS},
