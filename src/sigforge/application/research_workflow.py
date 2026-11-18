@@ -24,7 +24,13 @@ from sigforge.application import factor_catalog as fc
 from sigforge.application import factor_proposals as fp
 from sigforge.application import research_hypotheses as rh
 from sigforge.application import strategy_research as sr
-from sigforge.application.research_records import LINKED_STORES, MODEL_EXPERIMENTS, STRATEGY_SPECS, RecordStore
+from sigforge.application.research_records import (
+    INTRADAY_SPECS,
+    LINKED_STORES,
+    MODEL_EXPERIMENTS,
+    STRATEGY_SPECS,
+    RecordStore,
+)
 from sigforge.layer2_factor.research_factor_catalog import RESEARCH_FACTOR_DEFINITIONS
 from sigforge.layer7_evolution.research import weekly_discovery as wd
 
@@ -36,7 +42,7 @@ OPTIONAL_STAGES = ("model",)
 NOT_WIRED_INTO_SIZING = "not wired into sizing"
 
 # What the pages cannot do, and how it is done today. The page shows these instead of a disabled control.
-# Built since HG-RESEARCH-AUTHORING-1111: strategy specs and exploration backtests on the weekly backtest engine,
+# Built since HG-RESEARCH-AUTHORING-1111: weekly strategy specs, intraday event/indicator strategy specs,
 # model experiments (ridge, shallow gradient boosting) and factor mining runs (random search with a placebo).
 _NOT_IMPLEMENTED = (
     ("deep_models", "model experiments offer ridge regression and gradient boosting of depth 3 at most; on about "
@@ -44,8 +50,6 @@ _NOT_IMPLEMENTED = (
     ("holdout_test_ui", "a backtest started in the interface is exploration; a one-time holdout test writes the "
                         "confirmatory test register and the data usage register and still goes through a "
                         "preregistration script and manual registration"),
-    ("event_strategy_backtest", "the weekly backtest engine covers weekly cross-sectional books; the listing-event "
-                                "strategy and the position exit rules keep their own one-shot scripts"),
 )
 STATUS_PROPOSED = "PROPOSED"
 
@@ -54,6 +58,16 @@ def _authored(data_dir: Path, store: RecordStore) -> int | None:
     """Records started in the interface that were not declined or withdrawn; ``None`` if the store is unreadable."""
     records = store.records(data_dir)
     return None if records is None else sum(1 for r in records if r.get("status") not in ("DECLINED", "WITHDRAWN"))
+
+
+def _authored_total(data_dir: Path, *stores: RecordStore) -> int | None:
+    total = 0
+    for store in stores:
+        cnt = _authored(data_dir, store)
+        if cnt is None:
+            return None
+        total += cnt
+    return total
 
 
 def _pending_runs(data_dir: Path) -> list[dict[str, Any]] | None:
@@ -141,7 +155,7 @@ def research_workflow(data_dir: Path, *, root: Path = REPO_ROOT, now: datetime |
                   "volatility_models": 1 if models["volatility"] else 0,
                   "authored": _authored(data_dir, MODEL_EXPERIMENTS)},
         "strategy": {"specs": len(declared), "evidence_files": sum(1 for r in declared if r["evidence"]),
-                     "authored": _authored(data_dir, STRATEGY_SPECS)},
+                     "authored": _authored_total(data_dir, STRATEGY_SPECS, INTRADAY_SPECS)},
         "validation": {"entered_tier0": _decision_count(declared, "ENTER_TIER0"),
                        "not_entered": _decision_count(declared, "NOT_ENTERED"),
                        "units_waiting": sum(1 for u in units if u.get("state") == "WAITING") if units is not None else None,
@@ -226,6 +240,6 @@ def research_workflow(data_dir: Path, *, root: Path = REPO_ROOT, now: datetime |
                   "pending_runs": _pending_runs(data_dir), "units_due": due, "due_within_days": DUE_WITHIN_DAYS},
         "units_checked_utc": units_status.get("finished_utc") if isinstance(units_status, dict) else None,
         "not_implemented": not_implemented,
-        "source": "hypothesis records / factor library / exploration ledger / incubation specs and evidence / "
+        "source": "hypothesis records / factor library / exploration ledger / intraday & weekly specs / incubation specs / "
                   "forward-unit status / registries / signed scope (read-only)",
     }

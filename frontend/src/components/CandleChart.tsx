@@ -73,6 +73,8 @@ export const CandleChart: React.FC = () => {
 
   // Sub-panel Indicators Mode & Adjustable Parameters
   const [subIndicatorMode, setSubIndicatorMode] = useState<'rsi' | 'macd' | 'both'>('both');
+  const [maMode, setMaMode] = useState<'sma' | 'ema'>('sma');
+  const [showBB, setShowBB] = useState<boolean>(false);
   const [showIndicatorSettings, setShowIndicatorSettings] = useState<boolean>(false);
 
   // Adjustable RSI Parameters
@@ -303,13 +305,13 @@ export const CandleChart: React.FC = () => {
               {activeBar.ma20 && (
                 <span className="inline-flex items-center gap-1.5 font-semibold text-ink-2 whitespace-nowrap">
                   <span className="w-2.5 h-0.5 rounded" style={{ background: CHART.ma20 }} aria-hidden="true" />
-                  MA20: {formatUsdt(activeBar.ma20, decimals)}
+                  {maMode === 'ema' ? 'EMA20' : 'MA20'}: {formatUsdt(activeBar.ma20, decimals)}
                 </span>
               )}
               {activeBar.ma50 && (
                 <span className="inline-flex items-center gap-1.5 font-semibold text-ink-2 whitespace-nowrap">
                   <span className="w-2.5 h-0.5 rounded" style={{ background: CHART.ma50 }} aria-hidden="true" />
-                  MA50: {formatUsdt(activeBar.ma50, decimals)}
+                  {maMode === 'ema' ? 'EMA50' : 'MA50'}: {formatUsdt(activeBar.ma50, decimals)}
                 </span>
               )}
               {activeBar.rsi !== undefined && (
@@ -362,6 +364,8 @@ export const CandleChart: React.FC = () => {
           rsiPeriod={rsiPeriod}
           rsiBands={[rsiOversold, rsiOverbought]}
           macd={[macdFast, macdSlow, macdSignal]}
+          maMode={maMode}
+          showBB={showBB}
           onHoverBar={setHoveredBar}
           onReachStart={loadOlderKlines}
           fitAllToken={klineHistory.fitAllToken}
@@ -395,6 +399,30 @@ export const CandleChart: React.FC = () => {
               aria-pressed={subIndicatorMode === 'rsi'}
             >
               {t('chart.sub.rsi')}
+            </button>
+          </div>
+
+          <div className="sf-seg">
+            <button
+              type="button"
+              onClick={() => setMaMode('sma')}
+              aria-pressed={maMode === 'sma'}
+            >
+              SMA 20/50
+            </button>
+            <button
+              type="button"
+              onClick={() => setMaMode('ema')}
+              aria-pressed={maMode === 'ema'}
+            >
+              EMA 20/50
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowBB(v => !v)}
+              aria-pressed={showBB}
+            >
+              BB(20,2)
             </button>
           </div>
         </div>

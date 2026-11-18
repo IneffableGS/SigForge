@@ -1,0 +1,73 @@
+import { defineMessages } from '../define';
+
+// TradingView-aligned technical indicator engine panel (separate from layer2_factor cross-sectional panels).
+export default defineMessages(
+  {
+    title: '市场技术指标引擎（TradingView ta.* · {count} 项）',
+    meta: '单品种因果 OHLCV 技术指标目录与即时验算，独立于横截面研究因子（layer2_factor）。',
+    open: '展开指标目录',
+    close: '收起指标目录',
+    badge: '单品种时间序列',
+    defaultDistinction:
+      'TradingView ta.* 因果指标库：含 SMA/EMA 20·50、MACD(12,26,9)、RSI(14)、BB、ATR、SuperTrend、Ichimoku、VWAP、Volume Profile、Fractal Pivots。',
+    loadFailed: '指标目录加载失败：{error}',
+    needKey: '需要 API key 才能调用即时计算接口（POST /api/indicators/compute）。',
+    evaluate: '验算已选 ({n})',
+    evaluating: '计算中…',
+    resultTitle: '{symbol} · {tf}m · 最近 {bars} 根 K 线最新指标读数',
+    resultHint: 'TradingView SMA/EMA/MACD/RSI 口径',
+    selectLabel: '选择 {id}',
+    cat: {
+      all: '全部',
+      moving_average: '均线 MA',
+      momentum: '动量 Oscillator',
+      volatility: '波动与通道',
+      trend: '趋势系统',
+      volume: '成交量 & VP',
+      structure: '结构与分形',
+    },
+    col: {
+      select: '选择',
+      id: '指标 ID',
+      tv: 'TradingView 函数',
+      category: '类别',
+      params: '默认参数',
+      outputs: '输出序列',
+      warmup: '预热要求',
+    },
+  },
+  {
+    title: 'Market Technical Indicators Engine (TradingView ta.* · {count})',
+    meta: 'Single-asset causal OHLCV indicator catalog & evaluation, strictly separate from cross-sectional factors (layer2_factor).',
+    open: 'Open indicator catalog',
+    close: 'Close indicator catalog',
+    badge: 'Single-Asset Time Series',
+    defaultDistinction:
+      'TradingView ta.* causal library: SMA/EMA 20 & 50, MACD(12,26,9), RSI(14), BB, ATR, SuperTrend, Ichimoku, VWAP, Volume Profile, Fractal Pivots.',
+    loadFailed: 'Failed to load indicator catalog: {error}',
+    needKey: 'An API key is required to evaluate indicators (POST /api/indicators/compute).',
+    evaluate: 'Compute selected ({n})',
+    evaluating: 'Computing…',
+    resultTitle: '{symbol} · {tf}m · Latest values over last {bars} bars',
+    resultHint: 'TradingView SMA/EMA/MACD/RSI aligned',
+    selectLabel: 'Select {id}',
+    cat: {
+      all: 'All',
+      moving_average: 'Moving Averages',
+      momentum: 'Momentum',
+      volatility: 'Volatility & Bands',
+      trend: 'Trend Systems',
+      volume: 'Volume & Profile',
+      structure: 'Structure & Pivots',
+    },
+    col: {
+      select: 'Pick',
+      id: 'Indicator ID',
+      tv: 'TradingView',
+      category: 'Category',
+      params: 'Default params',
+      outputs: 'Outputs',
+      warmup: 'Warmup',
+    },
+  },
+);

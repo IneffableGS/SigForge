@@ -450,3 +450,33 @@ export function summaryMean(summary: Summary | null | undefined): number | null 
 /** In-app address of a factor entry or a strategy (see utils/routes.ts: the third path segment). */
 export const factorHref = (entryId: string) => `#/research/factors/${encodeURIComponent(entryId)}`;
 export const strategyHref = (strategyId: string) => `#/models/backtests/${encodeURIComponent(strategyId)}`;
+
+/** Target route for any quantified object linked from a hypothesis or workflow row. */
+export function linkedObjectHref(type: string, id: string | null | undefined): string | null {
+  if (!id) return null;
+  switch (type) {
+    case 'factor_entry':
+      return factorHref(id);
+    case 'strategy':
+      return strategyHref(id);
+    case 'factor_proposal':
+    case 'mining_run':
+      return '#/research/discovery';
+    case 'strategy_spec':
+    case 'intraday_spec':
+      return '#/models/backtests';
+    case 'model_experiment':
+      return '#/models/experiments';
+    case 'unit':
+      return '#/research/validation';
+    default:
+      return null;
+  }
+}
+
+/** Route for a model or strategy id listed in FactorDetail links (incubation ids vs authored run ids). */
+export function factorUseHref(id: string): string {
+  if (id.startsWith('MX-')) return '#/models/experiments';
+  if (id.startsWith('SP-') || id.startsWith('IS-')) return '#/models/backtests';
+  return strategyHref(id);
+}

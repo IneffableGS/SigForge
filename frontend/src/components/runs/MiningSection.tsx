@@ -65,7 +65,11 @@ const MiningSummaryView: React.FC<{ summary: MiningSummary }> = ({ summary: s })
   );
 };
 
-const CandidateTable: React.FC<{ rows: MiningCandidate[]; withBacktest?: boolean }> = ({ rows, withBacktest }) => {
+const CandidateTable: React.FC<{
+  rows: MiningCandidate[];
+  withBacktest?: boolean;
+  onUseExpression?: (expression: string, direction: 'long' | 'short') => void;
+}> = ({ rows, withBacktest, onUseExpression }) => {
   const { t } = useI18n();
   const excluded = (reason: string | undefined) =>
     !reason ? '' : reason.includes('library') ? t('mining.result.excluded.library') : reason.includes('survivor') ? t('mining.result.excluded.survivor') : reason;
@@ -94,16 +98,27 @@ const CandidateTable: React.FC<{ rows: MiningCandidate[]; withBacktest?: boolean
               <td className="align-top">{num(row.ic_mean_evaluation, 4)}</td>
               <td className="align-top">{num(row.p_against_placebo_best, 3)}</td>
               <td className="align-top">{num(row.library_correlation, 2)}</td>
-              <td className="min-w-[12rem] align-top text-[13px] text-ink-3">
-                {excluded(row.excluded)}
-                {withBacktest && row.backtest
-                  ? t('mining.result.backtest', {
-                      mean: pct(row.backtest.mean_weekly, 3),
-                      sharpe: num(row.backtest.sharpe_annualized, 2),
-                      stressed: pct(row.backtest.mean_weekly_2x_cost, 3),
-                      weeks: row.backtest.weeks ?? null,
-                    })
-                  : ''}
+              <td className="min-w-[12rem] align-top text-[13px] text-ink-3 space-y-1">
+                <div>
+                  {excluded(row.excluded)}
+                  {withBacktest && row.backtest
+                    ? t('mining.result.backtest', {
+                        mean: pct(row.backtest.mean_weekly, 3),
+                        sharpe: num(row.backtest.sharpe_annualized, 2),
+                        stressed: pct(row.backtest.mean_weekly_2x_cost, 3),
+                        weeks: row.backtest.weeks ?? null,
+                      })
+                    : ''}
+                </div>
+                {onUseExpression && !row.excluded && (
+                  <button
+                    type="button"
+                    className="sf-btn sf-btn-secondary sf-btn-sm"
+                    onClick={() => onUseExpression(row.expression, row.direction === 'short' ? 'short' : 'long')}
+                  >
+                    {t('mining.result.proposeAction')}
+                  </button>
+                )}
               </td>
             </tr>
           ))}
@@ -113,7 +128,10 @@ const CandidateTable: React.FC<{ rows: MiningCandidate[]; withBacktest?: boolean
   );
 };
 
-const EvidencePackage: React.FC<{ result: MiningResult }> = ({ result: r }) => {
+const EvidencePackage: React.FC<{
+  result: MiningResult;
+  onUseExpression?: (expression: string, direction: 'long' | 'short') => void;
+}> = ({ result: r, onUseExpression }) => {
   const { t } = useI18n();
   return (
     <div className="space-y-3 text-[13px] leading-relaxed text-ink-2">
@@ -126,9 +144,9 @@ const EvidencePackage: React.FC<{ result: MiningResult }> = ({ result: r }) => {
       </p>
       <p className="m-0 text-ink-3">{t('mining.result.controls', { controls: r.controls_used.join(', ') || NO_DATA })}</p>
       <h4 className="sf-subhead">{t('mining.result.survivorsTitle')}</h4>
-      {r.survivors.length === 0 ? <p className="m-0 text-ink-3">{t('mining.result.noSurvivors')}</p> : <CandidateTable rows={r.survivors} withBacktest />}
+      {r.survivors.length === 0 ? <p className="m-0 text-ink-3">{t('mining.result.noSurvivors')}</p> : <CandidateTable rows={r.survivors} withBacktest onUseExpression={onUseExpression} />}
       <h4 className="sf-subhead">{t('mining.result.topTitle')}</h4>
-      <CandidateTable rows={r.top} />
+      <CandidateTable rows={r.top} onUseExpression={onUseExpression} />
     </div>
   );
 };
@@ -295,7 +313,9 @@ const MiningForm: React.FC<{ view: MiningRunView | null; onProposed: () => void 
 };
 
 /** The mining form (collapsed until asked for) and the runs. */
-export const MiningSection: React.FC<{}> = () => {
+export const MiningSection: React.FC<{
+  onUseExpression?: (expression: string, direction: 'long' | 'short') => void;
+}> = ({ onUseExpression }) => {
   const { t } = useI18n();
   const mining = useMiningRuns();
   const [formOpen, setFormOpen] = useState(false);
@@ -311,7 +331,7 @@ export const MiningSection: React.FC<{}> = () => {
 
   const views: RunViews = {
     summary: record => <MiningSummaryView summary={(record.summary ?? {}) as MiningSummary} />,
-    result: (result: RunResult) => <EvidencePackage result={result as unknown as MiningResult} />,
+    result: (result: RunResult) => <EvidencePackage result={result as unknown as MiningResult} onUseExpression={onUseExpression} />,
     resultLabel: { show: t('mining.result.show'), hide: t('mining.result.hide') },
   };
 

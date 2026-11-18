@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  buildIntradayBody,
+  canCheckIntradaySpec,
+  canProposeIntradaySpec,
+  emptyIntradayDraft,
+} from '../intradaySpecs';
+import { calculateBB, calculateEMA } from '../math';
+
+describe('TradingView math overlay helpers', () => {
+  it('computes SMA-seeded EMA matching TradingView ta.ema', () => {
+    const closes = [10, 12, 11, 13, 15];
+    const ema3 = calculateEMA(closes, 3);
+    expect(ema3[0]).toBeUndefined();
+    expect(ema3[1]).toBeUndefined();
+    const seed = (10 + 12 + 11) / 3;
+    expect(ema3[2]).toBeCloseTo(seed, 8);
+    expect(ema3[3]).toBeCloseTo(0.5 * 13 + 0.5 * seed, 8);
+  });
+
+  it('computes Bollinger Bands using population std (ddof=0)', () => {
+    const closes = [10, 12, 14, 16];
+    const bands = calculateBB(closes, 4, 2.0);
+    expect(bands.basis[3]).toBeCloseTo(13, 8);
+    const sd = Math.sqrt((9 + 1 + 1 + 9) / 4);
+    expect(bands.upper[3]).toBeCloseTo(13 + 2 * sd, 8);
+    expect(bands.lower[3]).toBeCloseTo(13 - 2 * sd, 8);
+  });
+});
+
+describe('intraday strategy spec builders', () => {
+  it('validates readiness and builds divergence reversal payload with preset zones', () => {
+    const d = {
+      ...emptyIntradayDraft(),
+      symbol: 'btcusdt',
+      start: '2025-01-01',
+      end: '2025-01-07',
+      preset_resistance_text: '95000-95500; 98000-98500',
+      submitted_by: 'owner',
+    };
+    expect(canCheckIntradaySpec(d)).toBe(true);
+    expect(canProposeIntradaySpec(d)).toBe(true);
+
+    const body = buildIntradayBody(d, false);
+    expect(body.symbol).toBe('BTCUSDT');
+    expect(body.strategy_id).toBe('divergence_reversal');
+    expect(body.dry_run).toBe(false);
+    expect(body.params).toMatchObject({
+      trigger_mode: 'trade',
+      tp1_position_ratio: 0.5,
+      preset_resistance_zones: [
+        [95000, 95500],
+        [98000, 98500],
+      ],
+    });
+  });
+
+  it('builds ma_crossover_intraday payload with TradingView MA settings', () => {
+    const d = {
+      ...emptyIntradayDraft(),
+      strategy_id: 'ma_crossover_intraday' as const,
+      symbol: 'ETHUSDT',
+      start: '2025-01-01',
+      end: '2025-01-07',
+      ma_type: 'sma' as const,
+      fast_length: '20',
+      slow_length: '50',
+      submitted_by: 'tester',
+    };
+    const body = buildIntradayBody(d, true);
+    expect(body.dry_run).toBe(true);
+    expect(body.params).toEqual({
+      exec_timeframe_minutes: 5,
+      ma_type: 'sma',
+      fast_length: 20,
+      slow_length: 50,
+    });
+  });
+});

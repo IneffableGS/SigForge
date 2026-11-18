@@ -347,11 +347,36 @@ def model_experiments(data_dir: Path, *, root: Path = REPO_ROOT) -> dict[str, An
             "source": "incubation specs / incubation evidence / volatility model evaluation (read-only)"}
 
 
-def factor_uses(rows: Sequence[Mapping[str, Any]]) -> dict[str, dict[str, list[str]]]:
-    """Panel factor -> the model experiments and the strategies whose spec declares it."""
+def factor_uses(rows: Sequence[Mapping[str, Any]], *, data_dir: Path | str | None = None) -> dict[str, dict[str, list[str]]]:
+    """Panel factor -> the model experiments and the strategies (both incubation and authored) that declare it."""
     uses: dict[str, dict[str, list[str]]] = {}
+
+    def add(factor: str, bucket: str, ident: str) -> None:
+        entry = uses.setdefault(factor, {"models": [], "strategies": []})
+        if ident not in entry[bucket]:
+            entry[bucket].append(ident)
+
     for row in rows:
         target = "models" if row.get("kind") == KIND_MODEL else "strategies"
         for factor in row.get("factor_ids") or []:
-            uses.setdefault(str(factor), {"models": [], "strategies": []})[target].append(str(row["strategy_id"]))
+            add(str(factor), target, str(row["strategy_id"]))
+
+    if data_dir is not None:
+        from sigforge.application.research_records import MODEL_EXPERIMENTS, STRATEGY_SPECS
+
+        for r in STRATEGY_SPECS.records(data_dir) or []:
+            if r.get("status") in ("DECLINED", "WITHDRAWN"):
+                continue
+            sig = (r.get("spec") or {}).get("signal") or {}
+            if isinstance(sig, Mapping) and sig.get("source") == "panel_factor" and sig.get("factor"):
+                add(str(sig["factor"]), "strategies", str(r["record_id"]))
+        for r in MODEL_EXPERIMENTS.records(data_dir) or []:
+            if r.get("status") in ("DECLINED", "WITHDRAWN"):
+                continue
+            feats = (r.get("spec") or {}).get("features") or {}
+            if isinstance(feats, Mapping):
+                for group in ("panel", "funding", "from_closes"):
+                    for f in feats.get(group) or []:
+                        if isinstance(f, str) and f:
+                            add(f, "models", str(r["record_id"]))
     return uses

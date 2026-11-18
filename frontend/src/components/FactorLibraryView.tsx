@@ -9,6 +9,7 @@ import {
   cumulative,
   entryStatusTone,
   factorHref,
+  factorUseHref,
   isNum,
   isoDay,
   isoMinute,
@@ -17,7 +18,6 @@ import {
   signClass,
   directional,
   signed,
-  strategyHref,
   usdtCompact,
   type FactorCatalog,
   type FactorDetail,
@@ -478,7 +478,7 @@ const Leads: React.FC<{ entry: FactorEntry; detail: FactorDetail }> = ({ entry, 
     ids.length ? (
       <span className="flex flex-wrap gap-x-3 gap-y-1">
         {ids.map(id => (
-          <Go key={id} to={strategyHref(id)} arrow={false}>
+          <Go key={id} to={factorUseHref(id)} arrow={false}>
             {id}
           </Go>
         ))}

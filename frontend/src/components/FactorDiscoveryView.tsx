@@ -18,6 +18,7 @@ import {
 } from '../utils/screening';
 import { CHART } from '../theme/chartPalette';
 import { FactorProposalSection } from './FactorProposalSection';
+import type { ProposalPrefill } from './proposals/ProposalForm';
 import { MiningSection } from './runs/MiningSection';
 import { LineChart } from './market/charts';
 import { Go } from './ui/Go';
@@ -202,6 +203,7 @@ export const FactorDiscoveryView: React.FC = () => {
   const screening = useScreening();
   const [openBatch, setOpenBatch] = useState<string | null>(null);
   const [deciding, setDeciding] = useState<{ id: string; action: Action } | null>(null);
+  const [proposalPrefill, setProposalPrefill] = useState<ProposalPrefill | null>(null);
 
   const l = ledger.data;
   const entries = catalog.data?.entries ?? null;
@@ -450,12 +452,18 @@ export const FactorDiscoveryView: React.FC = () => {
 
       <FactorProposalSection
         proposals={proposals}
+        prefill={proposalPrefill}
         onLibraryChanged={() => {
           void catalog.refresh();
         }}
       />
 
-      <MiningSection />
+      <MiningSection
+        onUseExpression={(expression, direction) => {
+          setProposalPrefill({ expression, direction, nonce: Date.now() });
+          document.getElementById('factor-proposal-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
 
       <Panel className="min-w-0" title={t('discovery.rule.title')} meta={t('discovery.rule.meta')}>
         <div className="space-y-3 text-[14px]">

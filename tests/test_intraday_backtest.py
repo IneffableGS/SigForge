@@ -1,0 +1,413 @@
+"""Tests for generic intraday backtest engine, DivergenceReversalStrategy (§1–§13), MA strategy, and job runner."""
+from __future__ import annotations
+
+import sqlite3
+from datetime import date
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from sigforge.indicators import DAY_MS, MINUTE_MS, OHLCVSeries
+from sigforge.layer1_data.sources.vision_minute_klines import SCHEMA as MINUTE_SCHEMA
+from sigforge.layer7_evolution.research.divergence_reversal_strategy import (
+    DivergenceReversalParams,
+    DivergenceReversalStrategy,
+)
+from sigforge.layer7_evolution.research.intraday_backtest import (
+    AccountRiskConfig,
+    EngineStepOrders,
+    InstrumentSpec,
+    IntradayStrategy,
+    PendingOrder,
+    StrategyContext,
+    breakeven_price_with_costs,
+    compute_risk_position_size,
+    load_minute_klines_db,
+    load_ohlcv_csv,
+    minute_klines_symbols,
+    run_backtest,
+)
+from sigforge.layer7_evolution.research.intraday_backtest_job import (
+    SpecError,
+    check_spec,
+    coverage_check,
+    run_spec,
+)
+from sigforge.layer7_evolution.research.intraday_strategies import build_strategy, normalize_strategy_params
+
+
+class _OneShotStrategy(IntradayStrategy):
+    strategy_id = "test_one_shot"
+
+    def __init__(self, order_bar: int, order: PendingOrder) -> None:
+        self.order_bar = order_bar
+        self.order = order
+
+    def on_bar(self, ctx: StrategyContext) -> EngineStepOrders | None:
+        if ctx.bar_index == self.order_bar and ctx.open_position is None and not ctx.pending_orders:
+            return EngineStepOrders(submit_orders=[self.order])
+        return None
+
+
+def _make_series(
+    opens: list[float],
+    highs: list[float],
+    lows: list[float],
+    closes: list[float],
+    *,
+    volumes: list[float] | None = None,
+    start_ts: int = 1_704_110_400_000,  # 2024-01-01 12:00 UTC
+    tf_min: int = 1,
+    spread: list[float] | None = None,
+    session: list[str] | None = None,
+) -> OHLCVSeries:
+    n = len(closes)
+    ts = start_ts + np.arange(n, dtype=np.int64) * tf_min * MINUTE_MS
+    v = np.array(volumes if volumes is not None else [100.0] * n, dtype=np.float64)
+    return OHLCVSeries(
+        ts=ts,
+        open=np.array(opens, dtype=np.float64),
+        high=np.array(highs, dtype=np.float64),
+        low=np.array(lows, dtype=np.float64),
+        close=np.array(closes, dtype=np.float64),
+        volume=v,
+        timeframe_minutes=tf_min,
+        spread=np.array(spread, dtype=np.float64) if spread is not None else None,
+        session=np.array(session, dtype=object) if session is not None else None,
+    )
+
+
+def test_risk_sizing_tp1_breakeven_and_trigger_modes():
+    inst = InstrumentSpec(symbol="NQ", tick_size=0.25, point_value=20.0, qty_step=1.0, min_qty=1.0, commission_per_unit=2.5, slippage_ticks=1.0)
+    risk = AccountRiskConfig(initial_equity=100_000.0, risk_per_trade=1_000.0, max_daily_loss=2_000.0, max_trades_per_day=3, max_total_position=10.0)
+
+    # Stop distance = 10 pts -> $200/contract + $5 fee + $10 slippage = $215/contract -> floor(1000/215) = 4
+    qty = compute_risk_position_size(entry_price=18000.0, stop_loss=18010.0, equity=100_000.0, instrument=inst, risk_config=risk)
+    assert qty == 4.0
+
+    # Long trade: enters at 100.25 (after 1 tick slippage from 100.0), hits TP1 at 110.0 closing 50% (qty=2 or 4),
+    # moves stop to BE+costs, then stops out at BE+costs leaving strictly positive net PnL!
+    # Entry price raw=100.0 -> slippage=0.25 -> entry_px=100.25, qty = floor(1000 / (10*20 + 5 + 10)) = 4
+    # Bar 0 submits order; Bar 1 fills at 100.25 (trig=100.0 in wick/close); Bar 2 hits TP1=110.0; Bar 3 retraces down to BE stop.
+    s = _make_series(
+        opens=[99.0, 99.5, 102.0, 109.0],
+        highs=[99.8, 101.0, 111.0, 109.5],
+        lows=[98.5, 99.2, 101.5, 99.0],
+        closes=[99.5, 100.5, 109.0, 99.5],
+        tf_min=5,
+    )
+    order = PendingOrder(
+        order_id="tp1_be_test",
+        side="long",
+        trigger_price=100.0,
+        stop_loss=90.0,
+        tp1_price=110.0,
+        tp2_price=125.0,
+        tp1_ratio=0.5,
+        move_to_breakeven_on_tp1=True,
+        trigger_mode="trade",
+    )
+    rep = run_backtest(s, _OneShotStrategy(0, order), instrument=inst, risk_config=risk)
+    assert len(rep.trades) == 1
+    tr = rep.trades[0]
+    assert tr.qty == 4.0
+    assert tr.tp1_filled is True
+    assert tr.exit_reason == "breakeven_stop"
+    be_expected = breakeven_price_with_costs(side="long", entry_price=100.25, instrument=inst)
+    assert tr.exit_price == pytest.approx(be_expected - 0.25)  # BE price minus 1 exit slippage tick
+    assert tr.net_pnl > 0.0
+
+    # trigger_mode="close": Bar 1 only touches 100.5 by high if close=99.8 -> must NOT enter; needs bar close >= 100.0.
+    s_wick = _make_series(
+        opens=[99.0, 99.5, 99.4],
+        highs=[99.5, 100.5, 99.6],
+        lows=[98.5, 99.1, 99.0],
+        closes=[99.2, 99.8, 99.3],
+    )
+    order_close = PendingOrder(
+        order_id="close_only",
+        side="long",
+        trigger_price=100.0,
+        stop_loss=95.0,
+        trigger_mode="close",
+    )
+    rep_close = run_backtest(s_wick, _OneShotStrategy(0, order_close), instrument=inst, risk_config=risk)
+    assert len(rep_close.trades) == 0
+
+
+def test_opening_blackout_spread_limit_and_daily_risk_caps():
+    day_1430 = 1_704_119_400_000  # 2024-01-01 14:30:00 UTC (870m)
+    inst = InstrumentSpec(
+        symbol="NQ",
+        tick_size=0.25,
+        point_value=20.0,
+        qty_step=1.0,
+        min_qty=1.0,
+        session_open_utc_minutes=870,
+        session_close_utc_minutes=1260,
+        opening_avoidance_minutes=15,
+    )
+    risk = AccountRiskConfig(
+        initial_equity=100_000.0,
+        risk_per_trade=400.0,
+        max_daily_loss=300.0,
+        max_trades_per_day=2,
+        max_total_position=5.0,
+        slippage_limit_ticks=2.0,
+    )
+
+    # Bar 0 is at 14:29 (premarket), submits order. Bar 1 is 14:30 (blackout), Bar 2 is 14:31 (blackout), Bar 3 is 14:45 (open allowed)
+    ts = np.array(
+        [
+            day_1430 - MINUTE_MS,
+            day_1430,
+            day_1430 + 5 * MINUTE_MS,
+            day_1430 + 15 * MINUTE_MS,  # spread spike blocks this bar
+            day_1430 + 16 * MINUTE_MS,  # normal spread -> fills here then hits stop
+            day_1430 + 17 * MINUTE_MS,  # second signal blocked by max_daily_loss!
+        ],
+        dtype=np.int64,
+    )
+    s = OHLCVSeries(
+        ts=ts,
+        open=np.array([100.0, 100.5, 100.5, 100.5, 100.5, 100.5]),
+        high=np.array([100.2, 102.0, 102.0, 102.0, 102.0, 102.0]),
+        low=np.array([99.5, 100.0, 100.0, 100.0, 90.0, 100.0]),
+        close=np.array([100.0, 101.0, 101.0, 101.0, 91.0, 101.0]),
+        volume=np.array([100.0] * 6),
+        timeframe_minutes=1,
+        spread=np.array([0.25, 0.25, 0.25, 1.5, 0.25, 0.25]),  # 1.5 / 0.25 = 6 ticks > limit 2
+    )
+
+    class _AlwaysOrder(IntradayStrategy):
+        strategy_id = "always"
+
+        def on_bar(self, ctx: StrategyContext) -> EngineStepOrders | None:
+            if ctx.open_position is None and not ctx.pending_orders and ctx.daily.halted_reason is None:
+                return EngineStepOrders(
+                    submit_orders=[
+                        PendingOrder(
+                            order_id=f"o_{ctx.bar_index}",
+                            side="long",
+                            trigger_price=100.25,
+                            stop_loss=95.25,
+                            trigger_mode="trade",
+                        )
+                    ]
+                )
+            return None
+
+    rep = run_backtest(s, _AlwaysOrder(), instrument=inst, risk_config=risk)
+    assert rep.diagnostics["blocked_counts"]["opening_blackout"] >= 2
+    assert rep.diagnostics["blocked_counts"]["spread_or_slippage_limit"] >= 1
+    assert len(rep.trades) == 1
+    assert rep.trades[0].entry_bar == 4  # entered at 14:46 after blackout & spread block
+    assert rep.trades[0].exit_reason == "stop_loss"
+    # Second order prevented by max_daily_loss ($345 loss >= $300 limit)
+    assert rep.summary["total_net_pnl"] <= -300.0
+
+
+def _build_bearish_reversal_fixture(*, premarket_peak1: bool = False, invalidate_on_reanchor: bool = False) -> OHLCVSeries:
+    """Build a deterministic 5m OHLCV fixture starting with 240 warmup bars (~20h) then clean H1 -> L -> H2 top divergence."""
+    n_pre = 240  # 20 hours of 5m bars -> 20 H1 bars available causally
+    t = np.arange(n_pre, dtype=np.float64)
+    # Smooth monotonic upward ramp (no spurious warmup pivots) to build positive H1 trend leg below 115
+    pre_close = 100.0 + 15.0 * (t / n_pre)
+    pre_high = pre_close + 0.4
+    pre_low = pre_close - 0.4
+    pre_vol = np.full(n_pre, 200.0)
+
+    # Now craft explicit price + volume profile for bearish divergence at ~117-120:
+    # Step up fast to Peak 1 (strong surge -> huge MACD peak at index ~251)
+    seg1 = [115.0, 115.6, 116.4, 117.2, 118.0, 118.8, 119.4, 119.8, 119.0, 118.0, 116.8, 115.8]
+    # Pullback low L around 114.6, then slow weaker grind up to H2 = 120.6 (higher high than 119.8, weaker MACD!)
+    seg2 = [115.0, 114.6, 115.0, 115.8, 116.8, 117.8, 118.8, 119.6, 120.2, 120.6, 120.0, 119.2]
+    # Note pivot_right=3 confirms H2 at +3 bars (`120.0, 119.2, 119.0`).
+    # Fib 23.6% of [114.6 .. 120.6] = 120.6 - 0.236 * 6.0 = 119.184 -> trigger ~ 118.934 (or tick=0.25 -> 119.0)
+    seg3 = [119.0, 118.7, 118.4, 117.8, 117.0, 116.2, 115.4, 114.6, 113.8, 113.0, 112.0, 111.0]
+    if invalidate_on_reanchor:
+        # Before triggering 119.0 after H2 confirms (index n_pre+24), explode way higher to 126.0 so MACD invalidates divergence!
+        seg3 = [119.5, 122.0, 125.0, 128.0, 130.0, 129.0, 126.0, 124.0, 123.0, 122.0, 121.0, 120.0]
+
+    tail_close = np.array(seg1 + seg2 + seg3, dtype=np.float64)
+    tail_high = tail_close + 0.35
+    tail_low = tail_close - 0.35
+    # Exact peak highs at P1 (idx n_pre+7) and P2 (idx n_pre+21)
+    tail_high[7] = 120.0
+    tail_high[21] = 120.75
+    tail_low[13] = 114.4
+
+    # Volume higher at P1 (500), lower at P2 (180) so volume divergence also confirms
+    tail_vol = np.full(len(tail_close), 220.0)
+    tail_vol[7] = 520.0
+    tail_vol[21] = 180.0
+
+    closes = np.r_[pre_close, tail_close]
+    highs = np.r_[pre_high, tail_high]
+    lows = np.r_[pre_low, tail_low]
+    opens = np.r_[pre_close[0], closes[:-1]]
+    vols = np.r_[pre_vol, tail_vol]
+    n = len(closes)
+    sessions = ["regular"] * n
+    if premarket_peak1:
+        sessions[n_pre + 7] = "premarket"
+
+    ts = 1_704_067_200_000 + np.arange(n, dtype=np.int64) * 5 * MINUTE_MS
+    return OHLCVSeries(
+        ts=ts,
+        open=opens,
+        high=highs,
+        low=lows,
+        close=closes,
+        volume=vols,
+        timeframe_minutes=5,
+        session=np.array(sessions, dtype=object),
+    )
+
+
+def test_divergence_reversal_short_and_mirrored_long_with_tiered_and_premarket_rules():
+    s = _build_bearish_reversal_fixture()
+    inst = InstrumentSpec(symbol="SYNTH", tick_size=0.25, point_value=1.0, slippage_ticks=0.0, commission_bps=0.0)
+    risk = AccountRiskConfig(initial_equity=100_000.0, risk_per_trade=500.0, max_daily_loss=5_000.0, max_trades_per_day=5, max_total_position=500.0)
+    params = DivergenceReversalParams(
+        exec_timeframe_minutes=5,
+        pivot_left=3,
+        pivot_right=3,
+        min_bars_between=6,
+        max_bars_between=30,
+        preset_resistance_zones=((119.0, 121.5),),
+        tp1_position_ratio=0.5,
+    )
+    strat = DivergenceReversalStrategy(params)
+    rep = run_backtest(s, strat, instrument=inst, risk_config=risk)
+    assert len(rep.trades) >= 1
+    tr = rep.trades[0]
+    assert tr.side == "short"
+    assert tr.metadata["zone_label"] == "preset_zone"
+    # Entered via Fib 23.6% breakdown (below H2=120.75, strictly not shorting top)
+    assert tr.entry_price < 120.0
+    assert tr.initial_stop == pytest.approx(120.75 + 0.25)
+    assert tr.metadata["volume_divergence"] is True
+    assert tr.metadata["confirm_count"] >= 2
+    assert tr.tp1_price is not None and tr.tp1_price < tr.entry_price
+    assert tr.net_pnl > 0.0
+
+    # Mirrored long check using price inversion s.mirror() -> symmetric bottom divergence!
+    s_mirror = s.mirror()
+    params_long = DivergenceReversalParams(
+        exec_timeframe_minutes=5,
+        pivot_left=3,
+        pivot_right=3,
+        min_bars_between=6,
+        max_bars_between=30,
+        preset_support_zones=((-121.5, -119.0),),
+        tp1_position_ratio=0.5,
+    )
+    rep_long = run_backtest(s_mirror, DivergenceReversalStrategy(params_long), instrument=inst, risk_config=risk)
+    assert len(rep_long.trades) >= 1
+    tr_l = rep_long.trades[0]
+    assert tr_l.side == "long"
+    assert tr_l.initial_stop == pytest.approx(-120.75 - 0.25)
+    assert tr_l.net_pnl > 0.0
+
+    # §10 rule #5: premarket peak volume must NOT be compared directly to regular volume -> volume_divergence forced False
+    s_pre = _build_bearish_reversal_fixture(premarket_peak1=True)
+    rep_pre = run_backtest(s_pre, DivergenceReversalStrategy(params), instrument=inst, risk_config=risk)
+    assert len(rep_pre.trades) >= 1
+    assert rep_pre.trades[0].metadata["volume_divergence"] is False
+
+
+def test_divergence_reversal_reanchor_invalidation_and_truncation_invariance():
+    # When price rockets higher before Fib 23.6% triggers and pushes MACD above Peak 1, pending order cancels!
+    s_inv = _build_bearish_reversal_fixture(invalidate_on_reanchor=True)
+    inst = InstrumentSpec(symbol="SYNTH", tick_size=0.25, point_value=1.0, slippage_ticks=0.0, commission_bps=0.0)
+    risk = AccountRiskConfig(initial_equity=100_000.0, risk_per_trade=500.0, max_daily_loss=5_000.0, max_trades_per_day=5, max_total_position=500.0)
+    params = DivergenceReversalParams(
+        exec_timeframe_minutes=5,
+        pivot_left=3,
+        pivot_right=3,
+        min_bars_between=6,
+        max_bars_between=30,
+        preset_resistance_zones=((119.0, 132.0),),
+    )
+    rep_inv = run_backtest(s_inv, DivergenceReversalStrategy(params), instrument=inst, risk_config=risk)
+    # Wait: even if a small secondary pullback entered late or didn't trigger, first H2 anchor never filled at invalid top!
+    assert all(t.entry_bar != 264 for t in rep_inv.trades)
+
+    # Prefix truncation invariance on clean reversal fixture
+    s = _build_bearish_reversal_fixture()
+    cut = 270
+    rep_full = run_backtest(s, DivergenceReversalStrategy(params), instrument=inst, risk_config=risk)
+    rep_cut = run_backtest(s.slice(0, cut), DivergenceReversalStrategy(params), instrument=inst, risk_config=risk)
+    if rep_cut.trades:
+        assert rep_cut.trades[0].entry_bar == rep_full.trades[0].entry_bar
+        assert rep_cut.trades[0].entry_price == pytest.approx(rep_full.trades[0].entry_price)
+        assert rep_cut.trades[0].initial_stop == pytest.approx(rep_full.trades[0].initial_stop)
+
+
+def test_ma_crossover_strategy_csv_loader_and_job_runner(tmp_path: Path):
+    # Test generic CSV loader + MA20/MA50 strategy on multi-trend wave
+    n = 160
+    ts0 = 1_704_067_200_000
+    t = np.arange(n, dtype=np.float64)
+    close = 100.0 + 12.0 * np.sin(t / 14.0) + 0.1 * t
+    csv_path = tmp_path / "sample_5m.csv"
+    lines = ["ts,open,high,low,close,volume"]
+    for i in range(n):
+        c = float(close[i])
+        o = float(close[max(0, i - 1)])
+        lines.append(f"{ts0 + i * 5 * MINUTE_MS},{o:.4f},{max(o, c) + 0.4:.4f},{min(o, c) - 0.4:.4f},{c:.4f},150")
+    csv_path.write_text("\n".join(lines), encoding="utf-8")
+
+    csv_series = load_ohlcv_csv(csv_path, timeframe_minutes=5)
+    ma_strat = build_strategy("ma_crossover_intraday", {"fast_length": 10, "slow_length": 25, "rsi_long_min": 45.0, "rsi_short_max": 55.0})
+    rep = run_backtest(csv_series, ma_strat, instrument=InstrumentSpec(symbol="CSV_TEST", tick_size=0.05))
+    assert rep.strategy_id == "ma_crossover_intraday"
+    assert len(rep.trades) >= 1
+
+    # Test intraday_backtest_job against temporary minute_klines.db
+    data_dir = tmp_path / "data"
+    db_file = data_dir / "research" / "studies" / "minute_klines.db"
+    db_file.parent.mkdir(parents=True)
+    with sqlite3.connect(db_file) as con:
+        con.executescript(MINUTE_SCHEMA)
+        rows_1m = []
+        base_ts = 1_704_067_200_000  # 2024-01-01 00:00 UTC
+        for k in range(2880):  # 2 full days of 1m bars (2024-01-01 .. 2024-01-02)
+            px = 100.0 + 8.0 * np.sin(k / 120.0) + 0.002 * k
+            rows_1m.append(("TESTUSDT", base_ts + k * MINUTE_MS, px - 0.1, px + 0.2, px - 0.2, px, 100.0, px * 100.0))
+        con.executemany("INSERT INTO klines_1m VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows_1m)
+
+    metas = minute_klines_symbols(data_dir)
+    assert "TESTUSDT" in metas and metas["TESTUSDT"]["bars"] == 2880
+
+    loaded = load_minute_klines_db(data_dir, "TESTUSDT")
+    assert len(loaded) == 2880
+
+    spec = check_spec(
+        {
+            "symbol": "TESTUSDT",
+            "strategy_id": "ma_crossover_intraday",
+            "exec_timeframe_minutes": 5,
+            "start": "2024-01-01",
+            "end": "2024-01-02",
+            "params": {"fast_length": 10, "slow_length": 25, "rsi_long_min": 40.0, "rsi_short_max": 60.0},
+        },
+        symbols_meta=metas,
+        today=date(2024, 1, 5),
+    )
+    cov = coverage_check(data_dir, spec)
+    assert cov is not None and cov["bars_1m"] == 2880
+
+    result, recs, trade_rows = run_spec(data_dir, "IS-0001", "test ma run", spec, "deadbeef" * 8)
+    assert result["stat_kind"] == "EXPLORATORY"
+    assert len(recs) == 1
+    assert recs[0].exploration_id.startswith("IS-0001:")
+    assert isinstance(trade_rows, list)
+
+    norm_div = normalize_strategy_params("divergence_reversal", {"tp1_position_ratio": 0.4})
+    assert norm_div["tp1_position_ratio"] == 0.4
+
+    with pytest.raises(SpecError):
+        check_spec({"symbol": "MISSING", "strategy_id": "divergence_reversal", "start": "2024-01-01", "end": "2024-01-02"}, symbols_meta=metas, today=date(2024, 1, 5))

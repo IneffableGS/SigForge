@@ -169,3 +169,16 @@ def test_factor_uses_split_models_from_strategies(tmp_path):
     uses = sr.factor_uses(sr.strategy_table(data, root=root)["strategies"])
     assert uses["funding_7d"] == {"models": ["S5-ML"], "strategies": ["S3-CARRY"]}
     assert uses["vol_28d"] == {"models": ["S5-ML"], "strategies": []}
+
+    _write(data / "research" / "strategy_specs.json", {"specs": [
+        {"record_id": "SP-20261117-01", "status": "DONE", "spec": {"signal": {"source": "panel_factor", "factor": "vol_28d"}}},
+        {"record_id": "SP-20261117-02", "status": "DECLINED", "spec": {"signal": {"source": "panel_factor", "factor": "ret_28d"}}},
+    ]})
+    _write(data / "research" / "model_experiments.json", {"experiments": [
+        {"record_id": "MX-20261117-01", "status": "PROPOSED", "spec": {"features": {"panel": ["ret_7d", "vol_28d"], "funding": ["funding_7d"], "from_closes": []}}},
+        {"record_id": "MX-20261117-02", "status": "WITHDRAWN", "spec": {"features": {"panel": ["ret_28d"], "funding": [], "from_closes": []}}},
+    ]})
+    merged = sr.factor_uses(sr.strategy_table(data, root=root)["strategies"], data_dir=data)
+    assert merged["vol_28d"] == {"models": ["S5-ML", "MX-20261117-01"], "strategies": ["SP-20261117-01"]}
+    assert merged["ret_7d"] == {"models": ["MX-20261117-01"], "strategies": []}
+    assert merged["ret_28d"] == {"models": ["S5-ML"], "strategies": []}  # declined / withdrawn specs are excluded

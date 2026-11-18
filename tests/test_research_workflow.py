@@ -41,7 +41,7 @@ def test_an_empty_data_dir_still_reports_all_six_stages(tmp_path):
     assert body["queue"] == {"pending_candidates": [], "pending_proposals": [], "pending_runs": [], "units_due": [],
                              "due_within_days": 30}
     assert [n["id"] for n in body["not_implemented"]] == [  # proposing a factor is built (HG-FACTOR-PROPOSAL-1111)
-        "deep_models", "holdout_test_ui", "event_strategy_backtest"]
+        "deep_models", "holdout_test_ui"]
     assert body["exits"]["certification"]["certified_candidates"] == 0
     assert all("tier" not in s for s in body["exits"]["incubation"]["in_scope"])
 
@@ -165,11 +165,11 @@ def test_the_overview_counts_the_hypotheses_that_wait_for_a_capability(tmp_path)
 
     base = {"kind": "strategy", "statement": "s", "mechanism": "m", "direction": "both", "literature": [],
             "data_families": ["price"], "falsification": "f", "plan": [], "created_by": "o", "source": "human"}
-    rh.record_hypothesis(tmp_path, {**base, "frequency": "intraday", "shape": "event", "extra_data": ["intraday_bars"]},
-                         now=NOW)
+    rh.record_hypothesis(tmp_path, {**base, "frequency": "intraday", "shape": "cross_section",
+                                    "extra_data": ["intraday_bars"]}, now=NOW)
     rh.record_hypothesis(tmp_path, {**base, "frequency": "weekly", "shape": "event"}, now=NOW)
     gaps = {g["id"]: g for g in rw.research_workflow(tmp_path, now=NOW)["not_implemented"]}
-    assert gaps["event_strategy_backtest"]["waiting_hypotheses"] == 2  # already listed: now with its demand
-    assert gaps["intraday_backtest"]["waiting_hypotheses"] == 1  # listed because an idea waits for it
+    assert gaps["event_strategy_backtest"]["waiting_hypotheses"] == 1
+    assert gaps["intraday_backtest"]["waiting_hypotheses"] == 1
     assert gaps["data_intraday_bars"]["current_practice"] == rh.MISSING_CAPABILITIES["data_intraday_bars"]
     assert gaps["deep_models"]["waiting_hypotheses"] == 0 and "daily_rebalance_backtest" not in gaps

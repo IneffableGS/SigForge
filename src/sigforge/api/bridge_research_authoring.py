@@ -201,6 +201,63 @@ async def bridge_strategy_spec_retry(request: Request, record_id: str, body: Dec
     return await _owner(request, "strategy_spec", record_id, body, ra.retry)
 
 
+class IntradaySpecBody(BaseModel):
+    name: str
+    symbol: str = Field(description="symbol present in minute_klines.db, e.g. BTCUSDT")
+    strategy_id: str = Field(description="divergence_reversal | ma_crossover_intraday")
+    exec_timeframe_minutes: int = Field(default=5, description="execution bar minutes: 1, 5, 15, 60")
+    start: str = Field(description="YYYY-MM-DD")
+    end: str = Field(description="YYYY-MM-DD")
+    params: dict[str, Any] = Field(default_factory=dict)
+    instrument: dict[str, Any] = Field(default_factory=dict)
+    risk: dict[str, Any] = Field(default_factory=dict)
+    hypothesis_id: str | None = None
+    submitted_by: str = ""
+    dry_run: bool = Field(default=False, description="check only: nothing is saved")
+
+
+@router.get("/research/intraday-specs")
+async def bridge_intraday_specs(request: Request) -> dict[str, Any]:
+    """Intraday strategy specs (newest first) with their run state, available symbols/strategies, and budget."""
+    return await run_in_threadpool(ra.view, "intraday_spec", _data(request))
+
+
+@router.get("/research/intraday-specs/{record_id}")
+async def bridge_intraday_spec(request: Request, record_id: str) -> dict[str, Any]:
+    """One intraday strategy spec with full summary, equity curve, trades preview, and run log tail."""
+    return await _detail(request, "intraday_spec", record_id)
+
+
+@router.post("/research/intraday-specs")
+async def bridge_intraday_spec_propose(request: Request, body: IntradaySpecBody) -> dict[str, Any]:
+    """Check an intraday strategy spec (``dry_run``) or check and propose it."""
+    return await _propose(request, "intraday_spec", body)
+
+
+@router.post("/research/intraday-specs/{record_id}/approve")
+async def bridge_intraday_spec_approve(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner approval: starts the exploratory intraday backtest in a child process."""
+    return await _owner(request, "intraday_spec", record_id, body, ra.approve)
+
+
+@router.post("/research/intraday-specs/{record_id}/decline")
+async def bridge_intraday_spec_decline(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner refusal of a proposed intraday spec (recorded; nothing runs)."""
+    return await _owner(request, "intraday_spec", record_id, body, ra.decline)
+
+
+@router.post("/research/intraday-specs/{record_id}/withdraw")
+async def bridge_intraday_spec_withdraw(request: Request, record_id: str, body: WithdrawBody) -> dict[str, Any]:
+    """Submitter withdraws a proposed intraday spec."""
+    return await _withdraw(request, "intraday_spec", record_id, body)
+
+
+@router.post("/research/intraday-specs/{record_id}/retry")
+async def bridge_intraday_spec_retry(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner retries an intraday run that failed without writing a result."""
+    return await _owner(request, "intraday_spec", record_id, body, ra.retry)
+
+
 class ModelExperimentBody(BaseModel):
     name: str
     features: dict[str, list[str]] = Field(description="{panel: [...], funding: [...], from_closes: [...], "

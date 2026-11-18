@@ -42,7 +42,7 @@ def _factor(data_dir: Path, entry_id: str) -> dict[str, Any] | None:
     from sigforge.application.factor_catalog import factor_detail
     from sigforge.application.strategy_research import factor_uses, strategy_table
 
-    return factor_detail(data_dir, entry_id, uses=factor_uses(strategy_table(data_dir)["strategies"]))
+    return factor_detail(data_dir, entry_id, uses=factor_uses(strategy_table(data_dir)["strategies"], data_dir=data_dir))
 
 
 def _ledger(data_dir: Path) -> dict[str, Any]:

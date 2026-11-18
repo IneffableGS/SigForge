@@ -10,9 +10,8 @@ import {
   NO_DATA,
   decisionKind,
   decisionTone,
-  factorHref,
   isoMinute,
-  strategyHref,
+  linkedObjectHref,
   type WorkflowHypothesis,
 } from '../utils/researchObjects';
 import { unitProgress, unitStateLabel, unitTone } from '../utils/screening';
@@ -91,10 +90,8 @@ export const HypothesisValidationView: React.FC<{}> = () => {
   const quantifiedCell = (h: WorkflowHypothesis): React.ReactNode => {
     const q = h.quantified_as;
     if (!q?.id) return NO_DATA;
-    if (q.type === 'factor_entry') return <Go to={factorHref(q.id)} arrow={false} className="font-code">{q.id}</Go>;
-    if (q.type === 'strategy') return <Go to={strategyHref(q.id)} arrow={false} className="font-code">{q.id}</Go>;
-    if (q.type === 'factor_proposal') return <Go to="#/research/discovery" arrow={false} className="font-code">{q.id}</Go>;
-    return <code className="font-code">{q.id}</code>;
+    const href = linkedObjectHref(q.type, q.id);
+    return href ? <Go to={href} arrow={false} className="font-code">{q.id}</Go> : <code className="font-code">{q.id}</code>;
   };
 
   const priorCell = (h: WorkflowHypothesis): React.ReactNode => {

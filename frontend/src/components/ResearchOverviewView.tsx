@@ -45,6 +45,7 @@ const nowText = (id: string, counts: ResearchWorkflow['stages'][number]['counts'
 
 const RUN_PAGE: Record<string, string> = {
   strategy_spec: '#/models/backtests',
+  intraday_spec: '#/models/backtests',
   model_experiment: '#/models/experiments',
   mining_run: '#/research/discovery',
 };

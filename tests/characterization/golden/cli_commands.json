@@ -58,6 +58,8 @@
   "ft-sync-whitelist",
   "futures-measurement",
   "hitl-gate",
+  "indicators",
+  "intraday-backtest",
   "kill",
   "kill-status",
   "leaderboard",

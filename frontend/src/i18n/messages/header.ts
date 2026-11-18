@@ -39,6 +39,7 @@ export default defineMessages(
       governance: '治理与审计中心',
       dataLayers: '市场数据总览',
       settings: '设置与通道中心',
+      submenuToggle: '展开或收起{label}子菜单',
     },
     live: {
       title: '主网实盘确认',
@@ -102,6 +103,7 @@ export default defineMessages(
       governance: 'Governance & Audit',
       dataLayers: 'Market Data',
       settings: 'Settings & Channels',
+      submenuToggle: 'Toggle {label} submenu',
     },
     live: {
       title: 'Live Mainnet Confirmation',

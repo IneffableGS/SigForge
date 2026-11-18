@@ -94,7 +94,8 @@ class RecordStore:
 # The run-once objects of the workbench (``application/research_authoring``). Each record may carry the
 # ``hypothesis_id`` it quantifies; ``research_hypotheses.links`` reads these stores to show it.
 STRATEGY_SPECS = RecordStore(Path("research") / "strategy_specs.json", "specs", "record_id", "SP")
+INTRADAY_SPECS = RecordStore(Path("research") / "intraday_specs.json", "specs", "record_id", "IS")
 MODEL_EXPERIMENTS = RecordStore(Path("research") / "model_experiments.json", "experiments", "record_id", "MX")
 MINING_RUNS = RecordStore(Path("research") / "mining_runs.json", "runs", "record_id", "MR")
-LINKED_STORES = (("strategy_spec", STRATEGY_SPECS), ("model_experiment", MODEL_EXPERIMENTS),
-                 ("mining_run", MINING_RUNS))
+LINKED_STORES = (("strategy_spec", STRATEGY_SPECS), ("intraday_spec", INTRADAY_SPECS),
+                 ("model_experiment", MODEL_EXPERIMENTS), ("mining_run", MINING_RUNS))

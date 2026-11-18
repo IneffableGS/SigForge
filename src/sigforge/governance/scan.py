@@ -30,6 +30,7 @@ PLANE = {
     "audit": "CrossCutting",
     "governance": "CrossCutting",
     "research_data": "CrossCutting",
+    "indicators": "CrossCutting",
     "pilot": "Control",
 }
 

@@ -26,7 +26,7 @@ export type PlanPath = 'factor_screen' | 'forward_unit' | 'exploration_backtest'
 export const PLAN_PATHS: readonly PlanPath[] = ['factor_screen', 'forward_unit', 'exploration_backtest', 'incubation'];
 export const DATA_FAMILIES = ['price', 'funding', 'derivative_metrics'] as const;
 export type DataFamily = (typeof DATA_FAMILIES)[number];
-export const LINK_TYPES = ['factor_proposal', 'strategy_spec', 'model_experiment', 'mining_run'] as const;
+export const LINK_TYPES = ['factor_proposal', 'strategy_spec', 'intraday_spec', 'model_experiment', 'mining_run'] as const;
 
 export interface HypothesisLink {
   type: string;
@@ -144,7 +144,12 @@ export const emptyHypothesisDraft: HypothesisDraft = {
 export function fitOf(view: HypothesisView | null, d: Pick<HypothesisDraft, 'frequency' | 'shape' | 'extraData'>): Fit | null {
   const row = view?.fit_table.find(r => r.frequency === d.frequency && r.shape === d.shape);
   if (!row) return null;
-  const missing = [...row.missing, ...EXTRA_DATA.filter(x => d.extraData.includes(x)).map(x => `data_${x}`)];
+  const extraMissing = EXTRA_DATA.filter(x => {
+    if (!d.extraData.includes(x)) return false;
+    if (x === 'intraday_bars' && d.frequency === 'intraday' && d.shape !== 'cross_section') return false;
+    return true;
+  }).map(x => `data_${x}`);
+  const missing = [...row.missing, ...extraMissing];
   return missing.length > 0 ? { paths: [], missing } : { paths: row.paths, missing: [] };
 }
 

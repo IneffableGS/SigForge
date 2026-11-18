@@ -907,6 +907,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/indicators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Indicator Catalog
+         * @description List all registered TradingView-aligned technical indicators (read-only).
+         */
+        get: operations["bridge_indicator_catalog_api_indicators_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/indicators/compute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Indicator Compute
+         * @description Compute one or more TradingView-aligned technical indicators over OHLCV bars.
+         */
+        post: operations["bridge_indicator_compute_api_indicators_compute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/infra/artifacts": {
         parameters: {
             query?: never;
@@ -1915,6 +1955,130 @@ export interface paths {
          * @description Give a hypothesis up; the record and everything linked to it stay.
          */
         post: operations["bridge_hypothesis_drop_api_research_hypotheses__hypothesis_id__drop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/intraday-specs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Intraday Specs
+         * @description Intraday strategy specs (newest first) with their run state, available symbols/strategies, and budget.
+         */
+        get: operations["bridge_intraday_specs_api_research_intraday_specs_get"];
+        put?: never;
+        /**
+         * Bridge Intraday Spec Propose
+         * @description Check an intraday strategy spec (``dry_run``) or check and propose it.
+         */
+        post: operations["bridge_intraday_spec_propose_api_research_intraday_specs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/intraday-specs/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Intraday Spec
+         * @description One intraday strategy spec with full summary, equity curve, trades preview, and run log tail.
+         */
+        get: operations["bridge_intraday_spec_api_research_intraday_specs__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/intraday-specs/{record_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Intraday Spec Approve
+         * @description Owner approval: starts the exploratory intraday backtest in a child process.
+         */
+        post: operations["bridge_intraday_spec_approve_api_research_intraday_specs__record_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/intraday-specs/{record_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Intraday Spec Decline
+         * @description Owner refusal of a proposed intraday spec (recorded; nothing runs).
+         */
+        post: operations["bridge_intraday_spec_decline_api_research_intraday_specs__record_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/intraday-specs/{record_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Intraday Spec Retry
+         * @description Owner retries an intraday run that failed without writing a result.
+         */
+        post: operations["bridge_intraday_spec_retry_api_research_intraday_specs__record_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/intraday-specs/{record_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Intraday Spec Withdraw
+         * @description Submitter withdraws a proposed intraday spec.
+         */
+        post: operations["bridge_intraday_spec_withdraw_api_research_intraday_specs__record_id__withdraw_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3606,6 +3770,100 @@ export interface components {
             by: string;
             /** Reason */
             reason: string;
+        };
+        /** IndicatorComputeBody */
+        IndicatorComputeBody: {
+            /** Indicators */
+            indicators: components["schemas"]["IndicatorRequestItem"][];
+            /**
+             * Limit
+             * @default 400
+             */
+            limit: number;
+            /**
+             * Ohlcv
+             * @description Optional direct OHLCV bars
+             */
+            ohlcv?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Symbol
+             * @description Optional symbol from minute_klines.db when ohlcv is omitted
+             */
+            symbol?: string | null;
+            /**
+             * Timeframe Minutes
+             * @default 5
+             */
+            timeframe_minutes: number;
+        };
+        /** IndicatorRequestItem */
+        IndicatorRequestItem: {
+            /** Alias */
+            alias?: string | null;
+            /** Name */
+            name: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+        };
+        /** IntradaySpecBody */
+        IntradaySpecBody: {
+            /**
+             * Dry Run
+             * @description check only: nothing is saved
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * End
+             * @description YYYY-MM-DD
+             */
+            end: string;
+            /**
+             * Exec Timeframe Minutes
+             * @description execution bar minutes: 1, 5, 15, 60
+             * @default 5
+             */
+            exec_timeframe_minutes: number;
+            /** Hypothesis Id */
+            hypothesis_id?: string | null;
+            /** Instrument */
+            instrument?: {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Params */
+            params?: {
+                [key: string]: unknown;
+            };
+            /** Risk */
+            risk?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Start
+             * @description YYYY-MM-DD
+             */
+            start: string;
+            /**
+             * Strategy Id
+             * @description divergence_reversal | ma_crossover_intraday
+             */
+            strategy_id: string;
+            /**
+             * Submitted By
+             * @default
+             */
+            submitted_by: string;
+            /**
+             * Symbol
+             * @description symbol present in minute_klines.db, e.g. BTCUSDT
+             */
+            symbol: string;
         };
         /** IssueProductionAuthorizationBody */
         IssueProductionAuthorizationBody: {
@@ -5441,6 +5699,63 @@ export interface operations {
             };
         };
     };
+    bridge_indicator_catalog_api_indicators_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_indicator_compute_api_indicators_compute_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndicatorComputeBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bridge_infra_not_wired_api_infra_artifacts_get: {
         parameters: {
             query?: never;
@@ -7000,6 +7315,244 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["HypothesisDropBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_intraday_specs_api_research_intraday_specs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_intraday_spec_propose_api_research_intraday_specs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IntradaySpecBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_intraday_spec_api_research_intraday_specs__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_intraday_spec_approve_api_research_intraday_specs__record_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_intraday_spec_decline_api_research_intraday_specs__record_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_intraday_spec_retry_api_research_intraday_specs__record_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_intraday_spec_withdraw_api_research_intraday_specs__record_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawBody"];
             };
         };
         responses: {

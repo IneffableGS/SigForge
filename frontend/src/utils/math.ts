@@ -184,3 +184,48 @@ export function formatCountdown(targetMs: number | null | undefined, nowMs: numb
   const sec = total % 60;
   return [h, m, sec].map(x => String(x).padStart(2, '0')).join(':');
 }
+
+/** TradingView SMA-seeded Exponential Moving Average (`ta.ema`). */
+export function calculateEMA(data: number[], period: number): (number | undefined)[] {
+  if (period <= 0) return data.map(() => undefined);
+  const out: (number | undefined)[] = [];
+  const k = 2 / (period + 1);
+  let prev: number | undefined;
+  for (let i = 0; i < data.length; i++) {
+    if (i < period - 1) {
+      out.push(undefined);
+    } else if (prev === undefined) {
+      prev = data.slice(0, period).reduce((acc, v) => acc + v, 0) / period;
+      out.push(prev);
+    } else {
+      prev = data[i] * k + prev * (1 - k);
+      out.push(prev);
+    }
+  }
+  return out;
+}
+
+/** TradingView Bollinger Bands (`ta.bb`, population stdev ddof=0). */
+export function calculateBB(
+  data: number[],
+  period: number = 20,
+  mult: number = 2.0,
+): { basis: (number | undefined)[]; upper: (number | undefined)[]; lower: (number | undefined)[] } {
+  const basis = calculateSMA(data, period);
+  const upper: (number | undefined)[] = [];
+  const lower: (number | undefined)[] = [];
+  for (let i = 0; i < data.length; i++) {
+    const mid = basis[i];
+    if (mid === undefined) {
+      upper.push(undefined);
+      lower.push(undefined);
+      continue;
+    }
+    const slice = data.slice(i - period + 1, i + 1);
+    const variance = slice.reduce((acc, v) => acc + (v - mid) * (v - mid), 0) / period;
+    const sd = Math.sqrt(variance);
+    upper.push(mid + mult * sd);
+    lower.push(mid - mult * sd);
+  }
+  return { basis, upper, lower };
+}

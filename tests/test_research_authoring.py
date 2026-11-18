@@ -57,8 +57,8 @@ def store(tmp_path_factory):
 @pytest.fixture
 def data_dir(store, tmp_path):
     """The shared synthetic stores with this test's own records, runs and ledger."""
-    for rel in ("research/strategy_specs.json", "research/model_experiments.json", "research/mining_runs.json",
-                "research/hypotheses.json", LEDGER):
+    for rel in ("research/strategy_specs.json", "research/intraday_specs.json", "research/model_experiments.json",
+                "research/mining_runs.json", "research/hypotheses.json", LEDGER):
         (store / rel).unlink(missing_ok=True)
     import shutil
 
@@ -266,3 +266,67 @@ def test_the_run_really_happens_in_a_child_process(data_dir):
     assert final["state"] == "DONE", (final, runs.log_tail(data_dir, rid))
     assert final["pid"] != __import__("os").getpid() and final["has_result"] and len(_ledger(data_dir)) == 1
     assert "done, 1 exploration record" in "\n".join(runs.log_tail(data_dir, rid))
+
+
+def test_intraday_spec_lifecycle_with_hypothesis_link(data_dir):
+    import sqlite3
+    from contextlib import closing
+    import numpy as np
+    from sigforge.indicators.series import MINUTE_MS
+    from sigforge.layer1_data.sources.vision_minute_klines import SCHEMA as MINUTE_SCHEMA
+
+    db_file = data_dir / "research" / "studies" / "minute_klines.db"
+    db_file.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(db_file)) as con, con:
+        con.executescript(MINUTE_SCHEMA)
+        base_ts = 1_688_169_600_000  # 2023-07-01 00:00 UTC
+        rows = []
+        for k in range(2880):  # 2023-07-01 .. 2023-07-02
+            px = 200.0 + 10.0 * float(np.sin(k / 90.0))
+            rows.append(("SYNTHUSDT", base_ts + k * MINUTE_MS, px - 0.1, px + 0.2, px - 0.2, px, 120.0, px * 120.0))
+        con.executemany("INSERT INTO klines_1m VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+
+    hyp = rh.record_hypothesis(
+        data_dir,
+        hypothesis_payload(
+            kind="strategy",
+            direction="both",
+            frequency="intraday",
+            shape="event",
+            extra_data=["intraday_bars"],
+            plan=["exploration_backtest"],
+        ),
+        now=NOW,
+        root=REPO_ROOT,
+    )
+    req = {
+        "name": "Divergence Reversal 5m SYNTH",
+        "symbol": "SYNTHUSDT",
+        "strategy_id": "divergence_reversal",
+        "exec_timeframe_minutes": 5,
+        "start": "2023-07-01",
+        "end": "2023-07-02",
+        "hypothesis_id": hyp["hypothesis_id"],
+        "submitted_by": "research session",
+    }
+    rec = ra.submit("intraday_spec", data_dir, req, now=NOW)
+    assert rec["record_id"] == "IS-20230712-01" and rec["kind"] == "intraday_spec"
+    assert rec["spec"]["engine"] == "intraday_backtest/1"
+    assert rec["checks"]["coverage"]["bars_1m"] == 2880
+
+    # Duplicate spec rejected
+    with pytest.raises(RecordError) as dup:
+        ra.submit("intraday_spec", data_dir, req, now=NOW)
+    assert dup.value.code == "DUPLICATE_SPEC"
+
+    # Approve and run
+    ra.approve("intraday_spec", data_dir, rec["record_id"], confirm=rec["record_id"], approved_by="IneffableGS",
+               now=NOW, start=run_now)
+    detail = ra.detail("intraday_spec", data_dir, rec["record_id"])
+    assert detail["state"] == "DONE"
+    assert detail["result"]["stat_kind"] == "EXPLORATORY"
+    assert (runs.run_dir(data_dir, rec["record_id"]) / "trades.jsonl").is_file()
+    assert len(_ledger(data_dir)) == 1
+    assert hyp["hypothesis_id"] in rh.links(data_dir)
+    db_file.unlink(missing_ok=True)
+

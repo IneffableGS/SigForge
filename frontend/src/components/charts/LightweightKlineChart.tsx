@@ -15,7 +15,7 @@ import {
   type Time,
 } from 'lightweight-charts';
 import type { KlineBar } from '../../types';
-import { calculateMACD, calculateRSI } from '../../utils/math';
+import { calculateBB, calculateEMA, calculateMACD, calculateRSI, calculateSMA } from '../../utils/math';
 import { normalizeBars, toCandles, toLine, toVolume, type NormalizedBar } from './klineAdapter';
 import { formatLocalCrosshairTime, formatLocalTickMark } from './chartTime';
 import { CHART } from '../../theme/chartPalette';
@@ -29,6 +29,8 @@ export interface LightweightKlineChartProps {
   rsiBands: [number, number];
   /** [fast, slow, signal] */
   macd: [number, number, number];
+  maMode?: 'sma' | 'ema';
+  showBB?: boolean;
   /** Optional crosshair readout: the bar under the cursor, or null when the cursor leaves. */
   onHoverBar?: (bar: KlineBar | null) => void;
   /** Called while the view reaches the oldest loaded bars (the caller loads the page before them). */
@@ -53,6 +55,8 @@ interface SeriesRefs {
   volume: ISeriesApi<'Histogram'>;
   ma20: ISeriesApi<'Line'>;
   ma50: ISeriesApi<'Line'>;
+  bbUpper: ISeriesApi<'Line'>;
+  bbLower: ISeriesApi<'Line'>;
   rsi: ISeriesApi<'Line'> | null;
   dif: ISeriesApi<'Line'> | null;
   dea: ISeriesApi<'Line'> | null;
@@ -72,6 +76,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   rsiPeriod,
   rsiBands,
   macd,
+  maMode = 'sma',
+  showBB = false,
   onHoverBar,
   onReachStart,
   fitAllToken = 0,
@@ -150,6 +156,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     const lineOpts = { lineWidth: 1 as const, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
     const ma20 = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.ma20 }, 0);
     const ma50 = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.ma50 }, 0);
+    const bbUpper = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.label, lineStyle: LineStyle.Dashed }, 0);
+    const bbLower = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.label, lineStyle: LineStyle.Dashed }, 0);
 
     let paneIndex = 0;
     let rsi: ISeriesApi<'Line'> | null = null;
@@ -180,7 +188,7 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     const panes = chart.panes();
     panes.forEach((pane, i) => pane.setStretchFactor(i === 0 ? MAIN_HEIGHT : SUB_HEIGHT));
 
-    seriesRef.current = { candles, volume, ma20, ma50, rsi, dif, dea, hist };
+    seriesRef.current = { candles, volume, ma20, ma50, bbUpper, bbLower, rsi, dif, dea, hist };
     fitKeyRef.current = null;
 
     const onCrosshair = (param: MouseEventParams<Time>) => {
@@ -225,6 +233,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     s.candles.applyOptions({ priceFormat: fmt });
     s.ma20.applyOptions({ priceFormat: fmt });
     s.ma50.applyOptions({ priceFormat: fmt });
+    s.bbUpper.applyOptions({ priceFormat: fmt });
+    s.bbLower.applyOptions({ priceFormat: fmt });
     const macdPrecision = decimals + 2;
     const macdFmt = { type: 'price' as const, precision: macdPrecision, minMove: Math.pow(10, -macdPrecision) };
     s.dif?.applyOptions({ priceFormat: macdFmt });
@@ -240,12 +250,21 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     const prevSet = fitKeyRef.current;
     barsByTimeRef.current = new Map(normalized.map(b => [b.time as number, b]));
     const times = normalized.map(b => b.time);
+    const closes = normalized.map(b => b.close);
+    const ma20Vals = maMode === 'ema' ? calculateEMA(closes, 20) : calculateSMA(closes, 20);
+    const ma50Vals = maMode === 'ema' ? calculateEMA(closes, 50) : calculateSMA(closes, 50);
     s.candles.setData(toCandles(normalized));
     s.volume.setData(toVolume(normalized, UP_VOL, DOWN_VOL));
-    s.ma20.setData(toLine(times, normalized.map(b => b.ma20)));
-    s.ma50.setData(toLine(times, normalized.map(b => b.ma50)));
-
-    const closes = normalized.map(b => b.close);
+    s.ma20.setData(toLine(times, normalized.map((b, i) => (maMode === 'sma' ? b.ma20 ?? ma20Vals[i] : ma20Vals[i]))));
+    s.ma50.setData(toLine(times, normalized.map((b, i) => (maMode === 'sma' ? b.ma50 ?? ma50Vals[i] : ma50Vals[i]))));
+    if (showBB) {
+      const bands = calculateBB(closes, 20, 2.0);
+      s.bbUpper.setData(toLine(times, bands.upper));
+      s.bbLower.setData(toLine(times, bands.lower));
+    } else {
+      s.bbUpper.setData([]);
+      s.bbLower.setData([]);
+    }
     if (s.rsi) s.rsi.setData(toLine(times, calculateRSI(closes, rsiPeriod)));
     if (s.dif && s.dea && s.hist) {
       const m = calculateMACD(closes, macdFast, macdSlow, macdSignal);
@@ -272,7 +291,7 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
         else timeScale.fitContent();
       }
     }
-  }, [normalized, rsiPeriod, macdFast, macdSlow, macdSignal, showRsi, showMacd]);
+  }, [normalized, rsiPeriod, macdFast, macdSlow, macdSignal, showRsi, showMacd, maMode, showBB]);
 
   // "Since listing" finished: the whole loaded history in view.
   useEffect(() => {

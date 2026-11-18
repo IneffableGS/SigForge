@@ -41,6 +41,8 @@ import mxruns from './mxruns';
 import mining from './mining';
 import experiments from './experiments';
 import backtests from './backtests';
+import indicators from './indicators';
+import intraday from './intraday';
 
 const namespaces = {
   common,
@@ -84,6 +86,8 @@ const namespaces = {
   mining,
   experiments,
   backtests,
+  indicators,
+  intraday,
 };
 
 type Namespaces = typeof namespaces;

@@ -81,7 +81,11 @@ const MainAppContent: React.FC = () => {
     <div className="relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col">
       {/* The page grid behind every view (DESIGN.md "Background Grid") */}
       <PageGrid />
-      <Header activeTab={activeTab} setActiveTab={(tab: string) => setRoute(parseRoute('#/' + tab))} />
+      <Header
+        activeTab={activeTab}
+        activeSub={route.sub}
+        setActiveTab={(tab: string) => setRoute(parseRoute('#/' + tab))}
+      />
 
       <main className="flex-1 max-w-[1480px] w-full mx-auto px-[var(--page-gutter)] pt-8 pb-16 space-y-7">
         {/* Workflow overview: the read-only page of the main line (DESIGN.md "Workflow Overview") */}

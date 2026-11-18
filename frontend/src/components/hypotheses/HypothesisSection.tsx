@@ -28,7 +28,7 @@ import {
   type HypothesisRecord,
   type HypothesisView,
 } from '../../utils/hypothesisRecords';
-import { NO_DATA, factorHref, isoDay } from '../../utils/researchObjects';
+import { NO_DATA, factorHref, isoDay, linkedObjectHref } from '../../utils/researchObjects';
 import { ErrorNotice, jsonBody } from '../proposals/shared';
 import { Go } from '../ui/Go';
 import { Panel } from '../ui/Panel';
@@ -377,21 +377,28 @@ const LinkList: React.FC<{ record: HypothesisRecord }> = ({ record }) => {
   if (record.links.length === 0) return <span className="text-ink-4">{t('hypotheses.list.noLinks')}</span>;
   return (
     <ul className="m-0 list-none space-y-0.5 p-0">
-      {record.links.map((link, i) => (
-        <li key={`${link.type}:${link.id ?? i}`} className="break-all">
-          <span className="text-ink-3">{isLinkType(link.type) ? t(`hypotheses.list.link.${link.type}` as MessageKey) : link.type} </span>
-          <code className="font-code">{link.id ?? NO_DATA}</code>
-          {link.status && <span className="text-ink-4"> · {link.status}</span>}
-          {link.entry_id && link.status === 'APPROVED' && (
-            <>
-              {' '}
-              <Go to={factorHref(link.entry_id)} arrow={false} className="font-code">
-                {link.entry_id}
-              </Go>
-            </>
-          )}
-        </li>
-      ))}
+      {record.links.map((link, i) => {
+        const href = linkedObjectHref(link.type, link.id);
+        return (
+          <li key={`${link.type}:${link.id ?? i}`} className="break-all">
+            <span className="text-ink-3">{isLinkType(link.type) ? t(`hypotheses.list.link.${link.type}` as MessageKey) : link.type} </span>
+            {href && link.id ? (
+              <Go to={href} arrow={false} className="font-code">{link.id}</Go>
+            ) : (
+              <code className="font-code">{link.id ?? NO_DATA}</code>
+            )}
+            {link.status && <span className="text-ink-4"> · {link.status}</span>}
+            {link.entry_id && link.status === 'APPROVED' && (
+              <>
+                {' '}
+                <Go to={factorHref(link.entry_id)} arrow={false} className="font-code">
+                  {link.entry_id}
+                </Go>
+              </>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 };

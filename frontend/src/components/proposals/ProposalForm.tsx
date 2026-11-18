@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 import { useHypothesisRecords } from '../../hooks/useResearchObjects';
 import { useI18n } from '../../i18n';
@@ -34,8 +34,18 @@ const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode 
   </label>
 );
 
+export interface ProposalPrefill {
+  expression: string;
+  direction: 'long' | 'short';
+  nonce: number;
+}
+
 /** The proposal form with its reference list and the check's report. Writes only through POST /factor-proposals. */
-export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted: (p: Proposal) => void }> = ({ data, onSubmitted }) => {
+export const ProposalForm: React.FC<{
+  data: FactorProposals | null;
+  onSubmitted: (p: Proposal) => void;
+  prefill?: ProposalPrefill | null;
+}> = ({ data, onSubmitted, prefill }) => {
   const { t } = useI18n();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [busy, setBusy] = useState<Busy>(null);
@@ -43,6 +53,17 @@ export const ProposalForm: React.FC<{ data: FactorProposals | null; onSubmitted:
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(prev => ({ ...prev, [key]: value }));
+
+  useEffect(() => {
+    if (!prefill) return;
+    setDraft(prev => ({
+      ...prev,
+      expression: prefill.expression,
+      direction: prefill.direction,
+    }));
+    setReport(null);
+    setError(null);
+  }, [prefill]);
 
   const sets = expressionSets(data);
   const [pickedSet, setPickedSet] = useState<string | null>(null);

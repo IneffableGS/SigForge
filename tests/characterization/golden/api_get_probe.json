@@ -132,6 +132,19 @@
   "status": 200,
   "status_without_key": 200
  },
+ "/api/indicators": {
+  "shape": {
+   "categories": "list",
+   "count": "int",
+   "distinction": "str",
+   "indicators": "list",
+   "minute_symbols": "list",
+   "scope": "str",
+   "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
  "/api/infra/jobs": {
   "shape": {
    "detail": "str"
@@ -231,6 +244,22 @@
    "count": "int",
    "evidence": "list",
    "source": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/research/intraday-specs": {
+  "shape": {
+   "active_run": "NoneType",
+   "budget": "dict",
+   "cost": "dict",
+   "detail": "NoneType",
+   "form": "dict",
+   "kind": "str",
+   "pending": "int",
+   "records": "list",
+   "source": "str",
+   "stat_kind": "str"
   },
   "status": 200,
   "status_without_key": 200

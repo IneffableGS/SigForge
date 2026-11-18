@@ -49,11 +49,13 @@ EXTRA_DATA = ("intraday_bars", "order_book", "classification_or_fundamentals", "
 # Capabilities an idea may need and the system does not have: id -> what exists instead.
 MISSING_CAPABILITIES = {
     "daily_rebalance_backtest": "the backtest engine rebalances weekly books on Mondays; nothing rebalances daily",
-    "intraday_backtest": "no engine steps through bars shorter than a day; the research stores hold daily bars",
-    "event_strategy_backtest": "the weekly backtest engine covers weekly cross-sectional books; the listing-event "
-                               "strategy and the position exit rules keep their own one-shot scripts",
-    "data_intraday_bars": "the research stores hold daily bars; minute bars are downloaded only for a preregistered "
-                          "study that names its contracts",
+    "intraday_backtest": "cross-sectional intraday panel backtesting is not built; single-asset timing & event "
+                         "strategies run via the exploratory intraday_spec engine",
+    "event_strategy_backtest": "the weekly backtest engine covers weekly cross-sectional books; intraday single-asset "
+                               "event strategies run via intraday_spec, while weekly listing-event rules keep "
+                               "their own one-shot scripts",
+    "data_intraday_bars": "minute bars exist for single-asset stores and external OHLCV inputs, not across the full "
+                          "weekly cross-sectional u100 research panel",
     "data_order_book": "no order book history is kept; the per-second collectors were stopped on 2026-11-10",
     "data_classification_or_fundamentals": "perpetual contracts have no industry classification, and market "
                                            "capitalization is not in the research stores",
@@ -95,19 +97,26 @@ def fit(frequency: str, shape: str, extra_data: list[str] | tuple[str, ...] = ()
     """Which validation paths can take an idea of this frequency and shape, and which capabilities it lacks.
 
     One missing capability closes every path: an idea is never given a plan that cannot run. A weekly ranking of
-    contracts can take all four paths; a weekly rule that times each contract on its own (the trend rule) has no
-    factor to screen, so it starts at the exploration backtest."""
+    contracts can take all four paths; a weekly rule that times each contract on its own starts at exploration
+    backtest and incubation; an intraday single-asset or event rule can run an exploratory intraday backtest."""
     missing = []
     if frequency == "daily":
         missing.append("daily_rebalance_backtest")
-    elif frequency == "intraday":
+    elif frequency == "intraday" and shape == "cross_section":
         missing.append("intraday_backtest")
-    if shape == "event":
+    if shape == "event" and frequency != "intraday":
         missing.append("event_strategy_backtest")
-    missing += [f"data_{name}" for name in EXTRA_DATA if name in extra_data]
+    for name in EXTRA_DATA:
+        if name not in extra_data:
+            continue
+        if name == "intraday_bars" and frequency == "intraday" and shape != "cross_section":
+            continue
+        missing.append(f"data_{name}")
     if missing:
         return {"paths": [], "missing": missing}
     every = [p for p, _ in PLAN_PATHS]
+    if frequency == "intraday":
+        return {"paths": ["exploration_backtest"], "missing": []}
     return {"paths": every if shape == "cross_section" else ["exploration_backtest", "incubation"], "missing": []}
 
 
@@ -306,5 +315,5 @@ def hypothesis_view(data_dir: Path | str, *, root: Path | str | None = None) -> 
                       "usage_rows": usage[f] if usage is not None else None} for f in FAMILIES],
         "plan_paths": [{"id": p, "rule": rule} for p, rule in PLAN_PATHS],
         "literature": [{"paper_id": pid, "title": title} for pid, title in sorted(paper_titles(root).items())],
-        "source": "hypothesis records / factor proposals / strategy specs / model experiments / mining runs (read-only)",
+        "source": "hypothesis records / factor proposals / strategy specs / intraday specs / model experiments / mining runs (read-only)",
     }

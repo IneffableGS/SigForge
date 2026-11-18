@@ -145,36 +145,55 @@ def test_the_fit_says_which_paths_can_take_an_idea_and_what_it_lacks():
     every = [p for p, _ in rh.PLAN_PATHS]
     assert rh.fit("weekly", "cross_section") == {"paths": every, "missing": []}
     assert rh.fit("weekly", "single_asset_timing") == {"paths": ["exploration_backtest", "incubation"], "missing": []}
+    assert rh.fit("intraday", "event", ["intraday_bars"]) == {"paths": ["exploration_backtest"], "missing": []}
+    assert rh.fit("intraday", "single_asset_timing", ["intraday_bars"]) == {
+        "paths": ["exploration_backtest"], "missing": []}
     assert rh.fit("daily", "cross_section") == {"paths": [], "missing": ["daily_rebalance_backtest"]}
     assert rh.fit("weekly", "event") == {"paths": [], "missing": ["event_strategy_backtest"]}
     assert rh.fit("weekly", "cross_section", ["order_book"]) == {"paths": [], "missing": ["data_order_book"]}
-    assert rh.fit("intraday", "event", ["other", "intraday_bars"]) == {"paths": [], "missing": [
-        "intraday_backtest", "event_strategy_backtest", "data_intraday_bars", "data_other"]}
+    assert rh.fit("intraday", "cross_section", ["other", "intraday_bars"]) == {"paths": [], "missing": [
+        "intraday_backtest", "data_intraday_bars", "data_other"]}
     named = {m for f in rh.FREQUENCIES for s in rh.SHAPES for m in rh.fit(f, s, rh.EXTRA_DATA)["missing"]}
     assert named == set(rh.MISSING_CAPABILITIES)  # every capability the fit can name is described
 
 
 def reversal(**over):
-    """An intraday reversal idea taken from a video: nothing in the system can test it yet."""
-    return payload(kind="strategy", direction="both", frequency="intraday", shape="event", extra_data=["intraday_bars"],
-                   plan=[], literature=[], other_sources=[{"note": "a trading video", "url": "https://example.test/v"}],
-                   statement="A divergence at a key level reverses once price crosses the trigger.", **over)
+    """An intraday divergence-reversal idea: now fits exploratory intraday_spec, unless it requires L2 order book."""
+    kw = dict(
+        kind="strategy",
+        direction="both",
+        frequency="intraday",
+        shape="event",
+        extra_data=["intraday_bars"],
+        plan=["exploration_backtest"],
+        literature=[],
+        other_sources=[{"note": "a trading video", "url": "https://example.test/v"}],
+        statement="A divergence at a key level reverses once price crosses the trigger.",
+    )
+    kw.update(over)
+    return payload(**kw)
 
 
 def test_an_idea_no_path_can_take_is_recorded_as_waiting_with_an_empty_plan(tmp_path):
-    record = rh.record_hypothesis(tmp_path, reversal(), now=NOW, root=REPO_ROOT)
-    assert record["plan"] == [] and record["fit"] == {"paths": [], "missing": [
-        "intraday_backtest", "event_strategy_backtest", "data_intraday_bars"]}
-    assert record["frequency"] == "intraday" and record["shape"] == "event" and record["extra_data"] == ["intraday_bars"]
-    assert record["direction"] == "both" and record["literature"] == []
-    assert record["other_sources"] == [{"note": "a trading video", "url": "https://example.test/v"}]
+    supported = rh.record_hypothesis(tmp_path, reversal(), now=NOW, root=REPO_ROOT)
+    assert supported["fit"] == {"paths": ["exploration_backtest"], "missing": []}
+    assert supported["plan"] == ["exploration_backtest"]
+
+    blocked = rh.record_hypothesis(
+        tmp_path,
+        reversal(extra_data=["intraday_bars", "order_book"], plan=[]),
+        now=NOW,
+        root=REPO_ROOT,
+    )
+    assert blocked["plan"] == [] and blocked["fit"] == {"paths": [], "missing": ["data_order_book"]}
+    assert blocked["frequency"] == "intraday" and blocked["shape"] == "event"
+    assert blocked["direction"] == "both" and blocked["literature"] == []
+    assert blocked["other_sources"] == [{"note": "a trading video", "url": "https://example.test/v"}]
     rh.record_hypothesis(tmp_path, payload(), now=NOW, root=REPO_ROOT)
     view = rh.hypothesis_view(tmp_path, root=REPO_ROOT)
-    assert [h["stage"] for h in view["hypotheses"]] == ["OPEN", "NO_PATH"] and view["no_path"] == 1
-    assert view["waiting"] == [{"capability": "intraday_backtest", "hypotheses": 1},
-                               {"capability": "event_strategy_backtest", "hypotheses": 1},
-                               {"capability": "data_intraday_bars", "hypotheses": 1}]
-    rh.drop_hypothesis(tmp_path, record["hypothesis_id"], by="o", reason="tested elsewhere", now=NOW)
+    assert [h["stage"] for h in view["hypotheses"]] == ["OPEN", "NO_PATH", "OPEN"] and view["no_path"] == 1
+    assert view["waiting"] == [{"capability": "data_order_book", "hypotheses": 1}]
+    rh.drop_hypothesis(tmp_path, blocked["hypothesis_id"], by="o", reason="tested elsewhere", now=NOW)
     after = rh.hypothesis_view(tmp_path, root=REPO_ROOT)
     assert after["waiting"] == [] and after["no_path"] == 0  # a dropped idea no longer asks for anything
 

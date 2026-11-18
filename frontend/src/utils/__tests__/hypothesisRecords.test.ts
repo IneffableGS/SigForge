@@ -22,7 +22,8 @@ const view = {
     { frequency: 'weekly', shape: 'cross_section', paths: EVERY, missing: [] },
     { frequency: 'weekly', shape: 'single_asset_timing', paths: ['exploration_backtest', 'incubation'], missing: [] },
     { frequency: 'weekly', shape: 'event', paths: [], missing: ['event_strategy_backtest'] },
-    { frequency: 'intraday', shape: 'event', paths: [], missing: ['intraday_backtest', 'event_strategy_backtest'] },
+    { frequency: 'intraday', shape: 'cross_section', paths: [], missing: ['intraday_backtest'] },
+    { frequency: 'intraday', shape: 'event', paths: ['exploration_backtest'], missing: [] },
   ],
 } as unknown as HypothesisView;
 
@@ -51,8 +52,12 @@ describe('what an idea can be tested with', () => {
     expect(fitOf(view, draft())).toEqual({ paths: EVERY, missing: [] });
     expect(fitOf(view, draft({ shape: 'single_asset_timing' }))?.paths).toEqual(['exploration_backtest', 'incubation']);
     expect(fitOf(view, draft({ frequency: 'intraday', shape: 'event', extraData: ['intraday_bars'] }))).toEqual({
+      paths: ['exploration_backtest'],
+      missing: [],
+    });
+    expect(fitOf(view, draft({ frequency: 'intraday', shape: 'cross_section', extraData: ['intraday_bars'] }))).toEqual({
       paths: [],
-      missing: ['intraday_backtest', 'event_strategy_backtest', 'data_intraday_bars'],
+      missing: ['intraday_backtest', 'data_intraday_bars'],
     });
     expect(fitOf(view, draft({ extraData: ['other', 'order_book'] }))).toEqual({ paths: [], missing: ['data_order_book', 'data_other'] });
     expect(CAPABILITY_IDS.every(isCapabilityId)).toBe(true);
@@ -77,7 +82,7 @@ describe('the hypothesis form', () => {
   });
 
   it('records an idea no path can take, with an empty plan', () => {
-    const reversal = draft({ kind: 'strategy', direction: 'both', frequency: 'intraday', shape: 'event', extraData: ['intraday_bars'] });
+    const reversal = draft({ kind: 'strategy', direction: 'both', frequency: 'intraday', shape: 'event', extraData: ['order_book'] });
     expect(can(reversal)).toBe(true); // the paths picked earlier are simply not sent
     expect(buildHypothesisBody(reversal, fitOf(view, reversal)).plan).toEqual([]);
     expect(allowedPlan(reversal, fitOf(view, reversal))).toEqual([]);

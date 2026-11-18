@@ -243,7 +243,14 @@ const RecordRow: React.FC<{
       <p className="m-0 text-[12px] text-ink-4">
         {t('runs.list.by', { by: record.submitted_by, at: isoMinute(record.submitted_at) })}
         {record.decided_by ? ` · ${t('runs.list.decided', { by: record.decided_by, at: isoMinute(record.decided_at) })}` : ''}
-        {record.hypothesis_id ? ` · ${t('runs.list.hypothesis', { id: record.hypothesis_id })}` : ''}
+        {record.hypothesis_id && (
+          <>
+            {' · '}
+            <a href="#/research/validation" className="text-tide hover:underline">
+              {t('runs.list.hypothesis', { id: record.hypothesis_id })}
+            </a>
+          </>
+        )}
         {` · ${t('runs.list.hash', { sha: record.spec_sha256.slice(0, 12) })}`}
       </p>
       {record.decision_note && <p className="m-0 text-[13px] text-ink-3">{t('runs.list.note', { note: record.decision_note })}</p>}

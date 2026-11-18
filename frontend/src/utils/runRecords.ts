@@ -151,6 +151,6 @@ export const RUN_CODES = [
   'NAME', 'SUBMITTED_BY', 'UNIVERSE', 'RULE', 'SIGNAL', 'WINDOW', 'ENGINE', 'DUPLICATE_SPEC', 'CONFIRM', 'DECIDED_BY',
   'NOT_PROPOSED', 'SPEC_CHANGED', 'BUDGET', 'RUN_BUSY', 'ALREADY_RUN', 'NOT_RETRIABLE', 'UNKNOWN_RECORD',
   'STORE_UNREADABLE', 'HYPOTHESIS_NOT_OPEN', 'FEATURES', 'MODEL', 'WALK_FORWARD', 'BOOK', 'PROTOCOL', 'UNAUTHORIZED',
-  'BAD_REQUEST', 'RUN_START',
+  'BAD_REQUEST', 'RUN_START', 'SYMBOL', 'STRATEGY', 'TIMEFRAME', 'PARAMS', 'INSTRUMENT', 'RISK',
 ] as const;
 export const isRunCode = (code: string | null | undefined): boolean => !!code && (RUN_CODES as readonly string[]).includes(code);

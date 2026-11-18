@@ -1,7 +1,16 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { ExecutionEnvironment } from '../types';
 import { formatUsdt } from '../utils/math';
+import {
+  DROPDOWN_ESTIMATED_WIDTH,
+  NAV_WORKBENCHES,
+  clampMenuLeft,
+  createHoverIntentScheduler,
+  isSubPageActive,
+  isWorkbenchActive,
+} from '../utils/navMenu';
+import type { Workbench } from '../utils/routes';
 import { useI18n } from '../i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Bracketed } from './ui/Bracketed';
@@ -35,14 +44,57 @@ import {
   Layers,
   Bell,
   Workflow,
+  Brain,
+  Sliders,
+  Sigma,
+  ScanSearch,
+  FlaskConical,
+  Award,
+  LineChart,
+  Bot,
+  Activity,
+  Terminal,
+  ChevronDown,
+  type LucideIcon,
 } from 'lucide-react';
 
 interface HeaderProps {
   activeTab: string;
+  activeSub?: string | null;
   setActiveTab: (tab: string) => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
+const WORKBENCH_ICONS: Record<Workbench, LucideIcon> = {
+  workflow: Workflow,
+  trading: BarChart3,
+  research: BookOpen,
+  models: Cpu,
+  governance: ShieldCheck,
+  'data-layers': Layers,
+  settings: Bell,
+};
+
+const SUB_ICONS: Record<string, LucideIcon> = {
+  cockpit: BarChart3,
+  council: Brain,
+  execution: Sliders,
+  overview: Workflow,
+  factors: Sigma,
+  discovery: ScanSearch,
+  validation: FlaskConical,
+  evidence: Award,
+  literature: BookOpen,
+  experiments: Cpu,
+  backtests: LineChart,
+  strategies: Bot,
+  runs: Activity,
+  attribution: BarChart3,
+  channels: ShieldCheck,
+  audit: Terminal,
+  alerts: Bell,
+};
+
+export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveTab }) => {
   const {
     selectedSymbol,
     environment,
@@ -104,15 +156,55 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
         : t('header.binanceRateLimited')
       : t('header.binanceUnauthed')
     : t('header.binanceDisconnected');
-  const navItems = [
-    { id: 'workflow', label: t('header.nav.workflow'), icon: Workflow },
-    { id: 'trading', label: t('header.nav.trading'), icon: BarChart3 },
-    { id: 'research', label: t('header.nav.research'), icon: BookOpen },
-    { id: 'models', label: t('header.nav.models'), icon: Cpu },
-    { id: 'governance', label: t('header.nav.governance'), icon: ShieldCheck },
-    { id: 'data-layers', label: t('header.nav.dataLayers'), icon: Layers },
-    { id: 'settings', label: t('header.nav.settings'), icon: Bell },
-  ];
+  const navItems = NAV_WORKBENCHES;
+  const navWrapRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRefs = useRef<Partial<Record<Workbench, HTMLElement | null>>>({});
+  const [openMenu, setOpenMenu] = useState<Workbench | null>(null);
+  const [menuLeft, setMenuLeft] = useState<number>(0);
+
+  const measureMenuLeft = useCallback((tabId: Workbench) => {
+    const wrap = navWrapRef.current;
+    const trigger = triggerRefs.current[tabId];
+    if (!wrap || !trigger) return;
+    const wrapRect = wrap.getBoundingClientRect();
+    const trigRect = trigger.getBoundingClientRect();
+    setMenuLeft(clampMenuLeft(trigRect.left - wrapRect.left, DROPDOWN_ESTIMATED_WIDTH, wrap.clientWidth));
+  }, []);
+
+  const openMenuNow = useCallback(
+    (tabId: Workbench | null) => {
+      if (tabId !== null) measureMenuLeft(tabId);
+      setOpenMenu(tabId);
+    },
+    [measureMenuLeft],
+  );
+
+  const scheduler = useMemo(() => createHoverIntentScheduler(openMenuNow), [openMenuNow]);
+  useEffect(() => () => scheduler.dispose(), [scheduler]);
+
+  useEffect(() => {
+    if (!openMenu) return;
+    const onResize = () => measureMenuLeft(openMenu);
+    const onPointerDown = (e: PointerEvent) => {
+      if (navWrapRef.current && !navWrapRef.current.contains(e.target as Node)) {
+        scheduler.closeNow();
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') scheduler.closeNow();
+    };
+    window.addEventListener('resize', onResize);
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openMenu, measureMenuLeft, scheduler]);
+
+  const activeDropdown = openMenu ? navItems.find(item => item.id === openMenu && item.subs.length > 0) ?? null : null;
 
   return (
     <>
@@ -218,33 +310,128 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, setActiveTab }) => {
 
           {/* Workbench navigation and analysis actions, still on the horizon */}
           <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] h-12 flex items-center gap-3">
-            <nav aria-label="SigForge" className="sf-scroll-fade flex items-center gap-0.5 overflow-x-auto -mx-1 px-1 min-w-0">
-              {navItems.map(tab => {
-                const Icon = tab.icon;
-                const isTabActive =
-                  activeTab === tab.id ||
-                  (tab.id === 'trading' && (activeTab === 'overview' || activeTab === 'council' || activeTab === 'execution')) ||
-                  (tab.id === 'research' && activeTab === 'scorecard') ||
-                  (tab.id === 'governance' && activeTab === 'audit');
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    aria-current={isTabActive ? 'page' : undefined}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1 min-h-8 px-2.5 rounded-md text-[13px] font-medium whitespace-nowrap transition-colors ${
-                      isTabActive
-                        ? 'bg-hover text-ink ring-1 ring-line-strong'
-                        : 'text-ink-3 hover:text-ink hover:bg-hover'
-                    }`}
-                  >
-                    <Icon className={`w-4 h-4 shrink-0 ${isTabActive ? 'text-tide' : ''}`} strokeWidth={1.8} aria-hidden="true" />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="flex-1" />
+            <div ref={navWrapRef} className="relative flex items-center min-w-0 flex-1">
+              <nav aria-label="SigForge" className="sf-scroll-fade flex items-center gap-0.5 overflow-x-auto -mx-1 px-1 min-w-0">
+                {navItems.map(tab => {
+                  const Icon = WORKBENCH_ICONS[tab.id];
+                  const hasSubs = tab.subs.length > 0;
+                  const isTabActive = isWorkbenchActive(tab.id, activeTab);
+                  const isExpanded = openMenu === tab.id;
+                  const labelText = t(tab.labelKey);
+                  return (
+                    <div
+                      key={tab.id}
+                      ref={el => {
+                        triggerRefs.current[tab.id] = el;
+                      }}
+                      onPointerEnter={e => {
+                        if (e.pointerType === 'mouse') {
+                          scheduler.onEnterTab(tab.id, hasSubs, openMenu !== null);
+                        }
+                      }}
+                      onPointerLeave={e => {
+                        if (e.pointerType === 'mouse') {
+                          scheduler.onLeave();
+                        }
+                      }}
+                      className={`inline-flex items-center rounded-md transition-colors shrink-0 ${
+                        isTabActive
+                          ? 'bg-hover text-ink ring-1 ring-line-strong'
+                          : isExpanded
+                          ? 'bg-hover text-ink'
+                          : 'text-ink-3 hover:text-ink hover:bg-hover'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        aria-current={isTabActive ? 'page' : undefined}
+                        onClick={() => {
+                          scheduler.closeNow();
+                          setActiveTab(tab.id);
+                        }}
+                        onKeyDown={e => {
+                          if (e.key === 'ArrowDown' && hasSubs) {
+                            e.preventDefault();
+                            openMenuNow(tab.id);
+                            requestAnimationFrame(() => {
+                              dropdownRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+                            });
+                          }
+                        }}
+                        className={`flex items-center gap-1 min-h-8 ${hasSubs ? 'pl-2.5 pr-1' : 'px-2.5'} text-[13px] font-medium whitespace-nowrap`}
+                      >
+                        <Icon className={`w-4 h-4 shrink-0 ${isTabActive ? 'text-tide' : ''}`} strokeWidth={1.8} aria-hidden="true" />
+                        <span>{labelText}</span>
+                      </button>
+                      {hasSubs && (
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          aria-haspopup="menu"
+                          aria-label={t('header.nav.submenuToggle', { label: labelText })}
+                          onClick={e => {
+                            e.stopPropagation();
+                            if (isExpanded) {
+                              scheduler.closeNow();
+                            } else {
+                              openMenuNow(tab.id);
+                            }
+                          }}
+                          className="inline-flex items-center justify-center min-h-8 pr-1.5 pl-0.5 text-ink-4 hover:text-ink"
+                        >
+                          <ChevronDown
+                            className={`w-3.5 h-3.5 transition-transform duration-150 ${isExpanded ? 'rotate-180 text-tide' : ''}`}
+                            strokeWidth={1.8}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </nav>
+
+              {activeDropdown && (
+                <div
+                  ref={dropdownRef}
+                  role="menu"
+                  aria-label={t(activeDropdown.labelKey)}
+                  onPointerEnter={() => scheduler.onEnterPanel()}
+                  onPointerLeave={e => {
+                    if (e.pointerType === 'mouse') scheduler.onLeave();
+                  }}
+                  style={{ left: menuLeft }}
+                  className="sf-nav-dropdown absolute top-full z-50 pt-1.5 max-w-[calc(100vw-2*var(--page-gutter))]"
+                >
+                  <div className="min-w-[216px] w-[228px] rounded-xl bg-surface-raised ring-1 ring-line-strong shadow-lg p-1.5">
+                    {activeDropdown.subs.map(sub => {
+                      const SubIcon = SUB_ICONS[sub.id] ?? WORKBENCH_ICONS[activeDropdown.id];
+                      const active = isSubPageActive(activeDropdown.id, sub.id, activeTab, activeSub);
+                      return (
+                        <button
+                          key={sub.id}
+                          type="button"
+                          role="menuitem"
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => {
+                            scheduler.closeNow();
+                            setActiveTab(`${activeDropdown.id}/${sub.id}`);
+                          }}
+                          className={`w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] transition-colors ${
+                            active
+                              ? 'bg-tide-soft text-ink font-semibold'
+                              : 'text-ink-2 font-medium hover:bg-hover hover:text-ink'
+                          }`}
+                        >
+                          <SubIcon className={`w-4 h-4 shrink-0 ${active ? 'text-tide' : 'text-ink-3'}`} strokeWidth={1.8} aria-hidden="true" />
+                          <span className="truncate">{t(sub.labelKey)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
             {/* Analysis actions act on the cockpit's symbol, so they live only on the trading cockpit. */}
             {onTradingCockpit && (
             <div className="flex items-center gap-2 shrink-0">

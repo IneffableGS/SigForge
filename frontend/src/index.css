@@ -1114,6 +1114,19 @@ th {
   from { transform: scaleY(0); }
   to { transform: scaleY(1); }
 }
+@keyframes sf-dropdown-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.sf-nav-dropdown {
+  animation: sf-dropdown-in 140ms var(--ease-calm) both;
+}
 
 /* Scrollbars: thin, neutral grey */
 * {

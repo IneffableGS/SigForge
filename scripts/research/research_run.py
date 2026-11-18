@@ -25,6 +25,7 @@ from pathlib import Path
 from sigforge.application import research_authoring as ra
 from sigforge.application import research_runs as runs
 from sigforge.layer7_evolution.research import factor_mining as fm
+from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
 from sigforge.layer7_evolution.research import model_experiment_job as mxj
 from sigforge.layer7_evolution.research import weekly_backtest_job as wbj
 from sigforge.layer7_evolution.research.exploration_accounting import append_exploration, exploration_summary
@@ -63,6 +64,15 @@ def _model_experiment(data_dir: Path, record: dict, directory: Path) -> tuple[di
     return result, records
 
 
+def _intraday_spec(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    result, records, trades = ibj.run_spec(data_dir, record["record_id"], record["name"], record["spec"],
+                                           record["spec_sha256"])
+    tmp = directory / "trades.jsonl.tmp"
+    tmp.write_text("".join(json.dumps(row) + "\n" for row in trades), encoding="utf-8")
+    tmp.replace(directory / "trades.jsonl")
+    return result, records
+
+
 def _mining_run(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
     result, records, log = fm.run_spec(data_dir, record["record_id"], record["name"], record["spec"],
                                        record["spec_sha256"])
@@ -72,7 +82,12 @@ def _mining_run(data_dir: Path, record: dict, directory: Path) -> tuple[dict, li
     return result, records
 
 
-RUNNERS = {"strategy_spec": _strategy_spec, "model_experiment": _model_experiment, "mining_run": _mining_run}
+RUNNERS = {
+    "strategy_spec": _strategy_spec,
+    "intraday_spec": _intraday_spec,
+    "model_experiment": _model_experiment,
+    "mining_run": _mining_run,
+}
 
 
 def _beat(directory: Path, stop: threading.Event) -> None:

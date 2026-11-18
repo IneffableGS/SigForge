@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../utils/api';
 import type { FactorProposals } from '../utils/factorProposals';
 import type { HypothesisView } from '../utils/hypothesisRecords';
+import type { IndicatorCatalogResponse } from '../utils/indicators';
+import type { IntradaySpecView } from '../utils/intradaySpecs';
 import type { MiningRunView } from '../utils/miningRuns';
 import type { ModelExperimentView } from '../utils/modelExperimentRuns';
 import type { StrategySpecView } from '../utils/strategySpecs';
@@ -106,3 +108,9 @@ export const useMiningRuns = () => useRead<MiningRunView>(() => apiFetch('/api/r
 
 export const useModelExperimentRuns = () =>
   useRead<ModelExperimentView>(() => apiFetch('/api/research/model-experiments'), 'model-experiment-runs');
+
+export const useIndicatorCatalog = () =>
+  useRead<IndicatorCatalogResponse>(() => apiFetch('/api/indicators'), 'indicators');
+
+export const useIntradaySpecs = () =>
+  useRead<IntradaySpecView>(() => apiFetch('/api/research/intraday-specs'), 'intraday-specs');

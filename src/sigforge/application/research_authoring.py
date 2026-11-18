@@ -24,6 +24,7 @@ from sigforge.application import research_runs as runs
 from sigforge.application.factor_catalog import exploration_ledger_view, noise_benchmark_sharpe
 from sigforge.application.research_hypotheses import require_open
 from sigforge.application.research_records import (
+    INTRADAY_SPECS,
     MAX_NAME_CHARS,
     MINING_RUNS,
     MODEL_EXPERIMENTS,
@@ -36,6 +37,9 @@ from sigforge.application.research_records import (
 from sigforge.layer2_factor import feature_sets as fsets
 from sigforge.layer2_factor.expression_sets import v2 as operator_set_v2
 from sigforge.layer7_evolution.research import factor_mining as fm
+from sigforge.layer7_evolution.research import intraday_backtest as ib
+from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
+from sigforge.layer7_evolution.research import intraday_strategies as istrat
 from sigforge.layer7_evolution.research import model_experiment_job as mxj
 from sigforge.layer7_evolution.research import weekly_backtest as wb
 from sigforge.layer7_evolution.research import weekly_backtest_job as wbj
@@ -208,8 +212,32 @@ def _mining_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
     }
 
 
+def _intraday_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
+    symbols_meta = ib.minute_klines_symbols(data_dir)
+    try:
+        spec = ibj.check_spec(payload, symbols_meta=symbols_meta, today=today)
+    except ibj.SpecError as exc:
+        raise RecordError(422, exc.code, str(exc)) from exc
+    coverage = ibj.coverage_check(data_dir, spec)
+    return spec, {"coverage": coverage,
+                  "note": "the checks read the spec and minute bar coverage only; no return is read before the run"}
+
+
+def _intraday_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
+    symbols_meta = ib.minute_klines_symbols(data_dir)
+    return {
+        "engine": ibj.ENGINE,
+        "symbols": list(symbols_meta.values()),
+        "strategies": list(istrat.STRATEGY_METADATA.values()),
+        "exec_timeframes": list(ibj.ALLOWED_EXEC_TIMEFRAMES),
+        "default_instrument": dict(ibj.DEFAULT_INSTRUMENT),
+        "default_risk": dict(ibj.DEFAULT_RISK),
+    }
+
+
 KINDS: dict[str, Kind] = {
     "strategy_spec": Kind("strategy_spec", STRATEGY_SPECS, _strategy_check, _strategy_form, 12, False),
+    "intraday_spec": Kind("intraday_spec", INTRADAY_SPECS, _intraday_check, _intraday_form, 24, False),
     "model_experiment": Kind("model_experiment", MODEL_EXPERIMENTS, _model_check, _model_form, 6, False),
     # one mining run a quarter, refused beyond that: searching the same history again is adaptive reuse
     "mining_run": Kind("mining_run", MINING_RUNS, _mining_check, _mining_form, 1, True,

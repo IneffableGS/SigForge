@@ -16,6 +16,7 @@ from sigforge.cli import (
     factor,
     forecast,
     futures_measurement,
+    indicators_cmd,
     paper,
     pilot,
     scan,
@@ -59,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     decision_replay_cmd.register_parsers(sub)
     bootstrap_measurement.register_parsers(sub)
     futures_measurement.register_parsers(sub)
+    indicators_cmd.register_parsers(sub)
 
     admin_group = sub.add_parser("admin", help="运维：backtest / outcomes / forecast-eval / leaderboard / doctor")
     admin_sub = admin_group.add_subparsers(dest="admin_command", required=True)
@@ -90,6 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         decision_replay_cmd,
         bootstrap_measurement,
         futures_measurement,
+        indicators_cmd,
         admin,
     ):
         # getattr's default is evaluated eagerly: admin has only dispatch_legacy, so

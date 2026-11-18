@@ -592,6 +592,175 @@
     "title": "HypothesisDropBody",
     "type": "object"
    },
+   "IndicatorComputeBody": {
+    "properties": {
+     "indicators": {
+      "items": {
+       "$ref": "#/components/schemas/IndicatorRequestItem"
+      },
+      "maxItems": 12,
+      "minItems": 1,
+      "title": "Indicators",
+      "type": "array"
+     },
+     "limit": {
+      "default": 400,
+      "maximum": 5000.0,
+      "minimum": 20.0,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "ohlcv": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Optional direct OHLCV bars",
+      "title": "Ohlcv"
+     },
+     "symbol": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Optional symbol from minute_klines.db when ohlcv is omitted",
+      "title": "Symbol"
+     },
+     "timeframe_minutes": {
+      "default": 5,
+      "maximum": 1440.0,
+      "minimum": 1.0,
+      "title": "Timeframe Minutes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "indicators"
+    ],
+    "title": "IndicatorComputeBody",
+    "type": "object"
+   },
+   "IndicatorRequestItem": {
+    "properties": {
+     "alias": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Alias"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "params": {
+      "additionalProperties": true,
+      "title": "Params",
+      "type": "object"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "IndicatorRequestItem",
+    "type": "object"
+   },
+   "IntradaySpecBody": {
+    "properties": {
+     "dry_run": {
+      "default": false,
+      "description": "check only: nothing is saved",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "end": {
+      "description": "YYYY-MM-DD",
+      "title": "End",
+      "type": "string"
+     },
+     "exec_timeframe_minutes": {
+      "default": 5,
+      "description": "execution bar minutes: 1, 5, 15, 60",
+      "title": "Exec Timeframe Minutes",
+      "type": "integer"
+     },
+     "hypothesis_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hypothesis Id"
+     },
+     "instrument": {
+      "additionalProperties": true,
+      "title": "Instrument",
+      "type": "object"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "params": {
+      "additionalProperties": true,
+      "title": "Params",
+      "type": "object"
+     },
+     "risk": {
+      "additionalProperties": true,
+      "title": "Risk",
+      "type": "object"
+     },
+     "start": {
+      "description": "YYYY-MM-DD",
+      "title": "Start",
+      "type": "string"
+     },
+     "strategy_id": {
+      "description": "divergence_reversal | ma_crossover_intraday",
+      "title": "Strategy Id",
+      "type": "string"
+     },
+     "submitted_by": {
+      "default": "",
+      "title": "Submitted By",
+      "type": "string"
+     },
+     "symbol": {
+      "description": "symbol present in minute_klines.db, e.g. BTCUSDT",
+      "title": "Symbol",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "symbol",
+     "strategy_id",
+     "start",
+     "end"
+    ],
+    "title": "IntradaySpecBody",
+    "type": "object"
+   },
    "IssueProductionAuthorizationBody": {
     "properties": {
      "account_scope": {
@@ -3360,6 +3529,74 @@
     ]
    }
   },
+  "/api/indicators": {
+   "get": {
+    "description": "List all registered TradingView-aligned technical indicators (read-only).",
+    "operationId": "bridge_indicator_catalog_api_indicators_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Indicator Catalog Api Indicators Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Indicator Catalog",
+    "tags": [
+     "frontend-bridge-indicators"
+    ]
+   }
+  },
+  "/api/indicators/compute": {
+   "post": {
+    "description": "Compute one or more TradingView-aligned technical indicators over OHLCV bars.",
+    "operationId": "bridge_indicator_compute_api_indicators_compute_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IndicatorComputeBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Indicator Compute Api Indicators Compute Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Indicator Compute",
+    "tags": [
+     "frontend-bridge-indicators"
+    ]
+   }
+  },
   "/api/infra/artifacts": {
    "get": {
     "operationId": "bridge_infra_not_wired_api_infra_artifacts_get",
@@ -5336,6 +5573,337 @@
      }
     },
     "summary": "Bridge Hypothesis Drop",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/intraday-specs": {
+   "get": {
+    "description": "Intraday strategy specs (newest first) with their run state, available symbols/strategies, and budget.",
+    "operationId": "bridge_intraday_specs_api_research_intraday_specs_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Specs Api Research Intraday Specs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Intraday Specs",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   },
+   "post": {
+    "description": "Check an intraday strategy spec (``dry_run``) or check and propose it.",
+    "operationId": "bridge_intraday_spec_propose_api_research_intraday_specs_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/IntradaySpecBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Spec Propose Api Research Intraday Specs Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Intraday Spec Propose",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/intraday-specs/{record_id}": {
+   "get": {
+    "description": "One intraday strategy spec with full summary, equity curve, trades preview, and run log tail.",
+    "operationId": "bridge_intraday_spec_api_research_intraday_specs__record_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Spec Api Research Intraday Specs  Record Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Intraday Spec",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/intraday-specs/{record_id}/approve": {
+   "post": {
+    "description": "Owner approval: starts the exploratory intraday backtest in a child process.",
+    "operationId": "bridge_intraday_spec_approve_api_research_intraday_specs__record_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Spec Approve Api Research Intraday Specs  Record Id  Approve Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Intraday Spec Approve",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/intraday-specs/{record_id}/decline": {
+   "post": {
+    "description": "Owner refusal of a proposed intraday spec (recorded; nothing runs).",
+    "operationId": "bridge_intraday_spec_decline_api_research_intraday_specs__record_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Spec Decline Api Research Intraday Specs  Record Id  Decline Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Intraday Spec Decline",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/intraday-specs/{record_id}/retry": {
+   "post": {
+    "description": "Owner retries an intraday run that failed without writing a result.",
+    "operationId": "bridge_intraday_spec_retry_api_research_intraday_specs__record_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Spec Retry Api Research Intraday Specs  Record Id  Retry Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Intraday Spec Retry",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/intraday-specs/{record_id}/withdraw": {
+   "post": {
+    "description": "Submitter withdraws a proposed intraday spec.",
+    "operationId": "bridge_intraday_spec_withdraw_api_research_intraday_specs__record_id__withdraw_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WithdrawBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Spec Withdraw Api Research Intraday Specs  Record Id  Withdraw Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Intraday Spec Withdraw",
     "tags": [
      "frontend-bridge-research-authoring"
     ]

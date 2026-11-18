@@ -7,8 +7,10 @@ import {
   decisionTone,
   entryStatusTone,
   factorHref,
+  factorUseHref,
   isoDay,
   isoMinute,
+  linkedObjectHref,
   num,
   pct,
   shortHash,
@@ -116,5 +118,25 @@ describe('object links', () => {
   it('land on the sub-page with the object selected', () => {
     expect(parseRoute(factorHref('LOWVOL-28D-1W'))).toEqual({ tab: 'research', sub: 'factors', item: 'LOWVOL-28D-1W' });
     expect(parseRoute(strategyHref('S1DX-GBM+BR2'))).toEqual({ tab: 'models', sub: 'backtests', item: 'S1DX-GBM+BR2' });
+  });
+
+  it('resolves all quantified object types across research and models workbenches', () => {
+    expect(linkedObjectHref('factor_entry', 'LOWVOL-28D-1W')).toBe('#/research/factors/LOWVOL-28D-1W');
+    expect(linkedObjectHref('strategy', 'S1X-SHORT-BR2')).toBe('#/models/backtests/S1X-SHORT-BR2');
+    expect(linkedObjectHref('factor_proposal', 'FP-2026-001')).toBe('#/research/discovery');
+    expect(linkedObjectHref('mining_run', 'MR-2026-001')).toBe('#/research/discovery');
+    expect(linkedObjectHref('strategy_spec', 'SP-2026-001')).toBe('#/models/backtests');
+    expect(linkedObjectHref('intraday_spec', 'IS-2026-001')).toBe('#/models/backtests');
+    expect(linkedObjectHref('model_experiment', 'MX-2026-001')).toBe('#/models/experiments');
+    expect(linkedObjectHref('unit', 'UNIT-001')).toBe('#/research/validation');
+    expect(linkedObjectHref('unknown_type', 'X-1')).toBeNull();
+    expect(linkedObjectHref('strategy', null)).toBeNull();
+  });
+
+  it('routes factor library usage badges according to ID prefix', () => {
+    expect(factorUseHref('MX-2026-001')).toBe('#/models/experiments');
+    expect(factorUseHref('SP-2026-001')).toBe('#/models/backtests');
+    expect(factorUseHref('IS-2026-001')).toBe('#/models/backtests');
+    expect(factorUseHref('S1X-SHORT-BR2')).toBe('#/models/backtests/S1X-SHORT-BR2');
   });
 });
