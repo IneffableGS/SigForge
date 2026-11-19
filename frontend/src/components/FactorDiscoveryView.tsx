@@ -213,8 +213,7 @@ export const FactorDiscoveryView: React.FC = () => {
   const [deciding, setDeciding] = useState<{ id: string; action: Action } | null>(null);
   const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
   useEffect(() => subscribeGuidedWorkflow(setGuided), []);
-  const [proposalPrefill, setProposalPrefill] = useState<ProposalPrefill | null>(() => {
-    const g = loadGuidedWorkflow();
+  const prefillFromGuided = (g: GuidedWorkflowState | null): ProposalPrefill | null => {
     if (!g || g.target !== 'factor_proposal') return null;
     const p = g.prefill ?? {};
     return {
@@ -225,7 +224,12 @@ export const FactorDiscoveryView: React.FC = () => {
       submittedBy: getRememberedAuthor(),
       nonce: Date.now(),
     };
-  });
+  };
+  const [proposalPrefill, setProposalPrefill] = useState<ProposalPrefill | null>(() => prefillFromGuided(loadGuidedWorkflow()));
+  useEffect(() => {
+    const next = prefillFromGuided(guided);
+    if (next) setProposalPrefill(next);
+  }, [guided]);
 
   const l = ledger.data;
   const entries = catalog.data?.entries ?? null;
@@ -234,7 +238,6 @@ export const FactorDiscoveryView: React.FC = () => {
   const candidates = data?.candidates ?? [];
   const pending = data ? candidates.filter(c => c.status === 'PENDING_PREREGISTRATION').length : null;
   const screened = entries && l ? screenedInQuarter(entries, l.quarter) : null;
-  const rule = l?.selection_rule || data?.candidate_rule || null;
   const pendingProposals = proposals.data ? proposals.data.pending : null;
   const loading = ledger.loading || catalog.loading || screening.loading || proposals.loading;
   const refreshAll = () => {
@@ -282,7 +285,6 @@ export const FactorDiscoveryView: React.FC = () => {
             label={t('discovery.rail.passed')}
             value={entries ? passedCount(entries) : NO_DATA}
             tone={entries ? undefined : 'muted'}
-            note={t('discovery.rail.passedNote')}
           />
           <ReadoutItem
             label={t('discovery.rail.pending')}
@@ -493,19 +495,6 @@ export const FactorDiscoveryView: React.FC = () => {
           document.getElementById('factor-proposal-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }}
       />
-
-      <Panel className="min-w-0" title={t('discovery.rule.title')} meta={t('discovery.rule.meta')}>
-        <div className="space-y-3 text-[14px]">
-          <div>
-            <p className="sf-subhead">{t('discovery.rule.selection')}</p>
-            {rule ? <code className="font-code text-[13px] text-ink-2 break-words">{rule}</code> : <p className="text-ink-3">{t('discovery.rule.none')}</p>}
-          </div>
-          <div>
-            <p className="sf-subhead">{t('discovery.rule.cadence')}</p>
-            <p className="text-ink-2">{t('discovery.rule.cadenceValue')}</p>
-          </div>
-        </div>
-      </Panel>
     </div>
   );
 };

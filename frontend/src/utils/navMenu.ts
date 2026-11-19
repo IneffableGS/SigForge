@@ -21,7 +21,6 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
     subs: [
       { id: 'cockpit', labelKey: 'app.trading.cockpit' },
       { id: 'execution', labelKey: 'app.trading.execution' },
-      { id: 'channels', labelKey: 'app.models.channels' },
       { id: 'council', labelKey: 'app.trading.council' },
     ],
   },
@@ -31,8 +30,8 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
     subs: [
       { id: 'validation', labelKey: 'app.research.validation' },
       { id: 'discovery', labelKey: 'app.research.discovery' },
-      { id: 'factors', labelKey: 'app.research.factors' },
       { id: 'experiments', labelKey: 'app.research.experiments' },
+      { id: 'factors', labelKey: 'app.research.factors' },
     ],
   },
   {

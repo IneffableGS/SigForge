@@ -64,7 +64,7 @@ export default defineMessages(
         factorTitle: '因子假设（给合约排序打分）',
         factorDesc: '回答“哪些合约相对强弱更好”，同时给一篮子合约排名，买一头卖一头；预期方向选「做多高值 / 做空高值 / 不预设」，随后去「因子探索 / 因子库」提案并初筛。',
         strategyTitle: '策略假设（具体择时与买卖规则）',
-        strategyDesc: '回答“何时进出场、怎么止损止盈与调仓”，形成可回测或可执行的交易规则；预期方向选「多空都做 / 只做多 / 只做空 / 不预设」，随后去「策略与孵化」建策略并回测。',
+        strategyDesc: '回答“何时进出场、怎么止损止盈与调仓”，形成可回测或可执行的交易规则；预期方向选「多空都做 / 只做多 / 只做空 / 不预设」，随后去「策略与实盘」建策略并回测。',
         howTo: '录入步骤：① 选类型与方向 → ② 填陈述、机制、证伪条件 → ③ 回答「怎么交易」两题以确定验证路径 → ④ 勾需要的数据与验证计划 → ⑤ 填作者并点击「录入」。',
       },
       assist: {
@@ -143,13 +143,13 @@ export default defineMessages(
       factor_screen: '因子初筛',
       forward_unit: '前瞻单元',
       exploration_backtest: '探索回测',
-      incubation: '孵化',
+      incubation: '模拟/实盘双态运行',
     },
     pathRule: {
       factor_screen: '每周发现的固定规则：扣成本后净收益的自助下界大于 0，且 deflated Sharpe 概率不低于 0.95。每条目每季度计一次探索试验。',
       forward_unit: '预注册并上锁的序贯检验，期数够了评估一次。计一次确认性检验。由所有者预注册。',
       exploration_backtest: '按策略规格运行一次，只出报告，没有“通过”。计一次探索试验。由所有者批准运行。',
-      incubation: '进入第 0 级的规则，加所有者签字的范围文件。之后是分级资金的持续验证。',
+      incubation: '先在模拟盘跑通执行与滑点成本，验证正常后按自定义风控额度直接转入实盘运行。',
     },
     list: {
       title: '录入的假设',
@@ -357,13 +357,13 @@ export default defineMessages(
       factor_screen: 'Factor screen',
       forward_unit: 'Forward unit',
       exploration_backtest: 'Exploration backtest',
-      incubation: 'Incubation',
+      incubation: 'Paper & Live Trading',
     },
     pathRule: {
       factor_screen: 'The fixed rule of the weekly discovery: bootstrap lower bound of the net mean above 0 and deflated Sharpe probability at least 0.95. One exploration trial per entry and quarter.',
       forward_unit: 'A preregistered, locked sequential test evaluated once when enough periods are in. One confirmatory test. Preregistered by the owner.',
       exploration_backtest: 'A strategy spec run once; a report without a pass rule. One exploration trial. The owner approves the run.',
-      incubation: 'The tier-0 entry rule and the owner-signed scope file, then continuous validation with staged capital.',
+      incubation: 'Verify execution & slippage on Demo first, then transition directly into fixed-cap Live trading inside the signed risk envelope.',
     },
     list: {
       title: 'Recorded hypotheses',

@@ -16,6 +16,7 @@ import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
 export const ExecutionPanel: React.FC = () => {
   const {
     environment,
+    safetyState,
     positions,
     positionsReadable,
     binanceAccount,
@@ -379,7 +380,45 @@ export const ExecutionPanel: React.FC = () => {
                   : positions.length}
               </dd>
             </div>
+            <div className="min-w-0">
+              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.dailyLossCap')}</dt>
+              <dd className="m-0 font-semibold text-ink tabular-nums">
+                {limits ? `${(limits.maxDailyLossPct * 100).toFixed(1)}%` : '--'}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.drawdownCap')}</dt>
+              <dd className="m-0 font-semibold text-ink tabular-nums">
+                {limits ? `${(limits.maxDrawdownPct * 100).toFixed(1)}%` : '--'}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.killSwitch')}</dt>
+              <dd
+                className={`m-0 font-semibold ${
+                  safetyState === 'HALTED' ? 'text-down' : safetyState === 'NORMAL' ? 'text-up' : 'text-ink-3'
+                }`}
+              >
+                {safetyState === 'HALTED'
+                  ? t('execDesk.sizing.killHalted')
+                  : safetyState === 'NORMAL'
+                    ? t('execDesk.sizing.killNormal')
+                    : t('execDesk.sizing.killUnknown')}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.configSource')}</dt>
+              <dd className="m-0 font-code text-[12px] text-ink-3 truncate" title={riskLimits.configFile ?? undefined}>
+                {riskLimits.configFile ?? '--'}
+              </dd>
+            </div>
           </dl>
+          <details className="border-t border-line pt-3 text-[13px] text-ink-3">
+            <summary className="cursor-pointer select-none font-medium text-ink-2 hover:text-ink">
+              {t('execDesk.sizing.boundaryTitle')}
+            </summary>
+            <p className="mt-2 leading-relaxed text-ink-3 m-0">{t('execDesk.sizing.boundaryDetail')}</p>
+          </details>
         </section>
 
       </ScreenHead>

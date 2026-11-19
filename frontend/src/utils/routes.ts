@@ -20,8 +20,8 @@ export const DEFAULT_SUB: Record<Workbench, string | null> = {
 // 2026-11-18: consolidated overviews, research pipeline stages, and incubation views for faster onboarding.
 export const SUBS: Record<Workbench, readonly string[]> = {
   workflow: [],
-  trading: ['cockpit', 'execution', 'channels', 'council'],
-  research: ['validation', 'discovery', 'factors', 'experiments'],
+  trading: ['cockpit', 'execution', 'council'],
+  research: ['validation', 'discovery', 'experiments', 'factors'],
   governance: ['audit', 'alerts', 'evidence'],
   models: ['backtests', 'strategies'],
   'data-layers': [],
@@ -32,7 +32,7 @@ const LEGACY: Record<string, AppRoute> = {
   overview: { tab: 'trading', sub: 'cockpit' },
   council: { tab: 'trading', sub: 'council' },
   execution: { tab: 'trading', sub: 'execution' },
-  simulation: { tab: 'trading', sub: 'channels' },
+  simulation: { tab: 'trading', sub: 'execution' },
   audit: { tab: 'governance', sub: 'audit' },
   scorecard: { tab: 'research', sub: 'validation' },
   radar: { tab: 'workflow', sub: null },
@@ -44,7 +44,8 @@ const MOVED: Record<string, AppRoute> = {
   'research/literature': { tab: 'research', sub: 'factors' },
   'models/runs': { tab: 'models', sub: 'strategies' },
   'models/attribution': { tab: 'models', sub: 'strategies' },
-  'models/channels': { tab: 'trading', sub: 'channels' },
+  'models/channels': { tab: 'trading', sub: 'execution' },
+  'trading/channels': { tab: 'trading', sub: 'execution' },
   'trading/experimental': { tab: 'models', sub: 'strategies' },
   'trading/scanner': { tab: 'trading', sub: 'cockpit' },
   'research/attribution': { tab: 'models', sub: 'strategies' },
@@ -57,7 +58,7 @@ const MOVED: Record<string, AppRoute> = {
   'models/experiments': { tab: 'research', sub: 'experiments' },
   'models/evaluation': { tab: 'research', sub: 'experiments' },
   'research/evidence': { tab: 'governance', sub: 'evidence' },
-  'governance/simulation': { tab: 'trading', sub: 'channels' },
+  'governance/simulation': { tab: 'trading', sub: 'execution' },
 };
 
 /** Sub-pages that show one object named by the third path segment. */
@@ -104,7 +105,7 @@ export function normalizeRoute(r: AppRoute): AppRoute {
   return parseRoute(formatRoute(r));
 }
 
-export type TradingSub = 'cockpit' | 'execution' | 'channels' | 'council';
-export type ResearchSub = 'validation' | 'discovery' | 'factors' | 'experiments';
+export type TradingSub = 'cockpit' | 'execution' | 'council';
+export type ResearchSub = 'validation' | 'discovery' | 'experiments' | 'factors';
 export type ModelsSub = 'backtests' | 'strategies';
 export type GovernanceSub = 'audit' | 'alerts' | 'evidence';

@@ -2,7 +2,7 @@ import { defineMessages } from '../define';
 
 export default defineMessages(
   {
-    toStrategy: '在册运行的策略（S1 / S2 / S4，见孵化运行）都是签字范围里的冻结规则，不读取这里的任何预测模型；没有方向合格模型时，预测层的输出只进交易台的分析管线，作为建议，不下单。',
+    toStrategy: '在册运行的策略（S1 / S2 / S4，见实盘运行）都是签字范围里的冻结规则，不读取这里的任何预测模型；没有方向合格模型时，预测层的输出只进交易台的分析管线，作为建议，不下单。',
     registry: {
       title: '已登记的预测模型（{registered}/{configured}）',
       meta: '读自运行中的预测层（与 sf doctor 相同的检查）：配置了哪些模型、实际注册了哪些、没注册的原因。',

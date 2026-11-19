@@ -4,7 +4,9 @@ import { useHypothesisRecords, useStrategySpecs } from '../../hooks/useResearchO
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { apiFetch } from '../../utils/api';
 import { readRefusal } from '../../utils/factorProposals';
-import { openHypotheses } from '../../utils/hypothesisRecords';
+import { getRememberedAuthor, jumpGuidedWorkflow, saveGuidedWorkflow } from '../../utils/guidedWorkflow';
+import { openHypotheses, toggle } from '../../utils/hypothesisRecords';
+import { NO_DATA, num, pct } from '../../utils/researchObjects';
 import { anyBusy, type RunChecks, type RunRecord } from '../../utils/runRecords';
 import {
   buildSpecBody,
@@ -18,7 +20,7 @@ import {
   type StrategySpec,
   type StrategySpecView,
 } from '../../utils/strategySpecs';
-import { toggle } from '../../utils/hypothesisRecords';
+import { NextStepGuide } from '../proposals/NextStepGuide';
 import { ErrorNotice, jsonBody } from '../proposals/shared';
 import { Panel } from '../ui/Panel';
 import { Tag } from '../ui/Tag';
@@ -151,14 +153,23 @@ const SpecForm: React.FC<{
       ...prev,
       name: typeof p.name === 'string' && p.name.trim() ? p.name : prev.name,
       universe: uni ?? prev.universe,
-      symbols: syms.length > 0 ? syms : prev.symbols,
+      symbols: syms.length > 0 ? syms : (Array.isArray(p.symbols) ? [] : prev.symbols),
       rule: isRuleKind(ruleRaw) ? ruleRaw : prev.rule,
-      direction: p.direction === 'short' ? 'short' : prev.direction,
+      direction: p.direction === 'short' ? 'short' : p.direction === 'long' ? 'long' : prev.direction,
+      quantile: typeof p.quantile === 'number' ? p.quantile : prev.quantile,
+      perLeg: typeof p.perLeg === 'number' ? p.perLeg : prev.perLeg,
+      signalSource:
+        p.signalSource === 'model_experiment' || p.signalSource === 'panel_factor' ? p.signalSource : prev.signalSource,
+      factor: typeof p.factor === 'string' ? p.factor : prev.factor,
+      experiment: typeof p.experiment === 'string' ? p.experiment : prev.experiment,
       hypothesisId: guided.hypothesisId ?? prev.hypothesisId,
-      submittedBy: prev.submittedBy || rememberName,
+      submittedBy: prev.submittedBy || rememberName || getRememberedAuthor(),
     }));
     if (syms.length > 0) setCustomCoinsOpen(true);
     setAppliedGuideKey(key);
+    setChecked(null);
+    setError(null);
+    setDone(null);
   }, [guided, appliedGuideKey]);
 
   const activeUniverse = draft.rule === 'trend_sign' ? draft.universe : (form?.panel_universe ?? 'u100');
@@ -468,6 +479,154 @@ const SpecForm: React.FC<{
   );
 };
 
+const StrategyNextStepGuide: React.FC<{ record: RunRecord<StrategySpec>; benchmark: number | null }> = ({
+  record,
+  benchmark,
+}) => {
+  const { t } = useI18n();
+  const spec = record.spec;
+  const s = record.summary;
+  const sharpe = s?.sharpe_annualized ?? null;
+  const mean2x = s?.mean_weekly_2x_cost ?? null;
+  const strong =
+    sharpe !== null &&
+    benchmark !== null &&
+    sharpe > benchmark &&
+    mean2x !== null &&
+    mean2x > 0;
+  const marginal =
+    !strong &&
+    sharpe !== null &&
+    (benchmark === null ? sharpe > 0 : sharpe > benchmark * 0.8) &&
+    (mean2x === null || mean2x >= 0);
+
+  const tone = strong ? 'up' : marginal ? 'tide' : 'warn';
+  const diagnosis = strong
+    ? t('specs.guide.diagStrong', { sharpe: num(sharpe, 2), bench: num(benchmark, 2), mean2x: pct(mean2x, 3) })
+    : marginal
+    ? t('specs.guide.diagMarginal', { sharpe: num(sharpe, 2), bench: num(benchmark, 2), mean2x: pct(mean2x, 3) })
+    : t('specs.guide.diagNegative', { sharpe: num(sharpe, 2), bench: num(benchmark, 2), mean2x: pct(mean2x, 3) });
+
+  const signalFactor = spec.signal?.source === 'panel_factor' ? spec.signal.factor : null;
+  const signalExp = spec.signal?.source === 'model_experiment' ? spec.signal.record_id : null;
+
+  return (
+    <NextStepGuide
+      badge={t('specs.guide.badge')}
+      tone={tone}
+      diagnosis={diagnosis}
+      note={t('specs.guide.note')}
+      actions={[
+        {
+          label: t('specs.guide.cloneVariant'),
+          primary: true,
+          onClick: () => {
+            saveGuidedWorkflow({
+              ideaText: record.name,
+              hypothesisId: record.hypothesis_id ?? null,
+              statement: `${record.name} · ${t('specs.guide.variantTag')}`,
+              direction: spec.rule.direction === 'short' ? 'short' : 'long',
+              target: 'strategy_spec',
+              rationale: diagnosis,
+              missingItems: [],
+              suggestions: [],
+              prefill: {
+                name: `${record.name} · ${t('specs.guide.variantTag')}`,
+                universe: spec.universe,
+                symbols: spec.symbols ?? [],
+                rule: spec.rule.kind,
+                direction: spec.rule.direction === 'short' ? 'short' : 'long',
+                quantile: spec.rule.quantile,
+                perLeg: spec.rule.per_leg,
+                signalSource: spec.signal?.source,
+                factor: signalFactor ?? undefined,
+                experiment: signalExp ?? undefined,
+              },
+              mode: 'rule_fallback',
+              model: null,
+              updatedAt: new Date().toISOString(),
+              sourceRecord: { id: record.record_id, stage: 'strategy', verdict: `Sharpe ${num(sharpe, 2)}` },
+            });
+            document.getElementById('strategy-spec-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          },
+        },
+        ...(signalFactor
+          ? [
+              {
+                label: t('specs.guide.toModel'),
+                onClick: () =>
+                  jumpGuidedWorkflow(
+                    {
+                      ideaText: record.name,
+                      hypothesisId: record.hypothesis_id ?? null,
+                      statement: t('specs.guide.modelStatement', { factor: signalFactor }),
+                      direction: spec.rule.direction === 'short' ? 'short' : 'long',
+                      target: 'model_experiment',
+                      rationale: diagnosis,
+                      missingItems: [],
+                      suggestions: [],
+                      prefill: {
+                        name: t('specs.guide.modelName', { factor: signalFactor }),
+                        panelFactor: signalFactor,
+                        family: 'ridge',
+                      },
+                      mode: 'rule_fallback',
+                      model: null,
+                      updatedAt: new Date().toISOString(),
+                      sourceRecord: { id: record.record_id, stage: 'strategy', verdict: `Sharpe ${num(sharpe, 2)}` },
+                    },
+                    '#/research/experiments',
+                  ),
+              },
+            ]
+          : []),
+        {
+          label: t('specs.guide.toHypothesis'),
+          onClick: () =>
+            jumpGuidedWorkflow(
+              {
+                ideaText: record.name,
+                hypothesisId: record.hypothesis_id ?? null,
+                statement: t('specs.guide.revStatement', { name: record.name }),
+                direction: spec.rule.direction === 'short' ? 'short' : 'long',
+                target: 'hypothesis_revision',
+                rationale: diagnosis,
+                missingItems: [],
+                suggestions: [],
+                prefill: {
+                  kind: signalFactor ? 'factor' : 'strategy',
+                  frequency: 'weekly',
+                  shape: spec.rule.kind === 'trend_sign' ? 'single_asset_timing' : 'cross_section',
+                  direction: spec.rule.direction === 'short' ? 'short' : 'long',
+                  statement: t('specs.guide.revStatement', { name: record.name }),
+                  mechanism: t('specs.guide.revMechanism', {
+                    id: record.record_id,
+                    sharpe: num(sharpe, 2),
+                    mean2x: pct(mean2x, 3),
+                  }),
+                  falsification: t('specs.guide.revFalsification'),
+                  supersedes: record.hypothesis_id ?? '',
+                },
+                mode: 'rule_fallback',
+                model: null,
+                updatedAt: new Date().toISOString(),
+                sourceRecord: { id: record.record_id, stage: 'strategy', verdict: `Sharpe ${num(sharpe, 2)}` },
+                supersedesHypothesisId: record.hypothesis_id ?? null,
+              },
+              '#/research/validation',
+            ),
+        },
+        {
+          label: t('specs.guide.toIncubation'),
+          onClick: () => {
+            window.location.hash = '#/models/strategies';
+          },
+        },
+      ]}
+    />
+  );
+};
+
 /** The spec form (collapsed until asked for) and the specs started in the interface. */
 export const StrategySpecSection: React.FC<{ guided?: StrategyGuidedLike | null }> = ({ guided }) => {
   const { t } = useI18n();
@@ -488,7 +647,7 @@ export const StrategySpecSection: React.FC<{ guided?: StrategyGuidedLike | null 
   }, [busy, refresh]);
 
   return (
-    <>
+    <div id="strategy-spec-anchor" className="space-y-6">
       <Panel
         title={t('specs.section.title')}
         meta={t('specs.section.meta')}
@@ -509,8 +668,13 @@ export const StrategySpecSection: React.FC<{ guided?: StrategyGuidedLike | null 
           describe={record => describeSpec(t, record.spec as StrategySpec)}
           actions={actions}
           onChanged={() => void refresh()}
+          views={{
+            nextStep: (record, benchmark) => (
+              <StrategyNextStepGuide record={record as RunRecord<StrategySpec>} benchmark={benchmark} />
+            ),
+          }}
         />
       </Panel>
-    </>
+    </div>
   );
 };

@@ -20,6 +20,7 @@ import {
 } from '../../utils/miningRuns';
 import { NO_DATA, num, pct } from '../../utils/researchObjects';
 import { anyBusy, type RunChecks, type RunRecord, type RunResult } from '../../utils/runRecords';
+import { NextStepGuide } from '../proposals/NextStepGuide';
 import { Code, ErrorNotice, Facts, jsonBody } from '../proposals/shared';
 import { LanguageReference } from '../proposals/LanguageReference';
 import { Panel } from '../ui/Panel';
@@ -324,9 +325,9 @@ export const MiningSection: React.FC<{
   const [opsOpen, setOpsOpen] = useState(false);
   const view = mining.data;
   const sets = expressionSets(proposals);
-  const defaultSet = view?.form?.expression_set && sets.includes(view.form.expression_set)
-    ? view.form.expression_set
-    : (sets[0] ?? 'v1');
+  const defaultSet = sets.includes('v2')
+    ? 'v2'
+    : (view?.form?.expression_set && sets.includes(view.form.expression_set) ? view.form.expression_set : (sets[0] ?? 'v1'));
   const [opSet, setOpSet] = useState<string>(defaultSet);
   const activeOpSet = sets.includes(opSet) ? opSet : defaultSet;
   const refresh = mining.refresh;
@@ -342,6 +343,25 @@ export const MiningSection: React.FC<{
     summary: record => <MiningSummaryView summary={(record.summary ?? {}) as MiningSummary} />,
     result: (result: RunResult) => <EvidencePackage result={result as unknown as MiningResult} onUseExpression={onUseExpression} />,
     resultLabel: { show: t('mining.result.show'), hide: t('mining.result.hide') },
+    nextStep: record => {
+      const s = (record.summary ?? {}) as MiningSummary;
+      const found = s.verdict === 'CANDIDATES_FOR_FORWARD' && (s.survivors ?? 0) > 0;
+      return (
+        <NextStepGuide
+          badge={t('mining.result.guideBadge')}
+          tone={found ? 'up' : 'warn'}
+          diagnosis={found ? t('mining.result.guideFound', { n: s.survivors ?? 0 }) : t('mining.result.guideNone')}
+          actions={[
+            {
+              label: t('mining.result.guideToHypotheses'),
+              onClick: () => {
+                window.location.hash = '#/research/validation';
+              },
+            },
+          ]}
+        />
+      );
+    },
   };
 
   return (

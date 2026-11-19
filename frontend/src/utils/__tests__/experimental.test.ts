@@ -145,7 +145,7 @@ describe('strategy and exit views (CHG-2026-11-050)', () => {
     expect(eventStatusLabel('PENDING')).toBe('待入场');
     expect(eventStatusLabel('GONE')).toBe('被交易所平掉');
     expect(eventStatusLabel('WHATEVER')).toBe('WHATEVER');
-    expect(verdictLabel('PROMOTABLE')).toBe('可进级');
+    expect(verdictLabel('PROMOTABLE')).toBe('实盘就绪');
     expect(verdictLabel(undefined)).toBe('--');
   });
 });

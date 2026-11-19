@@ -1,38 +1,33 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
 import { useModelExperiments } from '../hooks/useResearchObjects';
-import { CHART } from '../theme/chartPalette';
+import {
+  clearGuidedWorkflow,
+  loadGuidedWorkflow,
+  subscribeGuidedWorkflow,
+  type GuidedWorkflowState,
+} from '../utils/guidedWorkflow';
+import { GuidedWorkflowBanner } from './proposals/GuidedWorkflowBanner';
 import {
   NO_DATA,
   decisionKind,
   decisionTone,
   isNum,
-  isoDay,
   isoMinute,
   num,
-  pct,
   shortHash,
-  signClass,
-  signed,
-  summaryMean,
   type ModelExperiment,
   type ModelExperiments,
-  type ModelTrial,
 } from '../utils/researchObjects';
 import {
-  cumulativeSeries,
   experimentCounts,
-  importanceBars,
-  retrainSummary,
-  specEntries,
-  truncate,
   type SpecEntry,
 } from '../utils/strategyViews';
 import { FrozenModelRegistry } from './AIModelRegistryView';
-import { Legend, LineChart } from './market/charts';
 import { ModelExperimentSection } from './runs/ModelExperimentSection';
+import { ModelShowcasePanel, showcaseFromExperiment } from './runs/ModelShowcasePanel';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { StageLine } from './ui/StageLine';
@@ -114,227 +109,11 @@ const Notice: React.FC<{ tone?: 'down' | 'warn'; children: React.ReactNode }> = 
   </div>
 );
 
-const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
-  <section className="min-w-0 space-y-3">
-    <h4 className="sf-subhead">{title}</h4>
-    {children}
-  </section>
-);
-
 // --- one experiment ------------------------------------------------------------------------------------
 
-const TrialChart: React.FC<{ trial: ModelTrial }> = ({ trial }) => {
-  const { t } = useI18n();
-  const series = cumulativeSeries(trial.series, trial.value_unit);
-  const unit = trial.value_unit === 'usdt' ? t('experiments.experiment.unitUsdt') : t('experiments.experiment.unitReturn');
-  if (!series.net.length) return <p className="sf-empty text-left">{t('experiments.experiment.chartNone')}</p>;
-  const items = [
-    { key: 'net', label: series.net2x ? t('experiments.experiment.line1x') : t('experiments.experiment.lineNet'), color: CHART.ma50, points: series.net },
-    ...(series.net2x ? [{ key: 'net2x', label: t('experiments.experiment.line2x'), color: CHART.ma20, points: series.net2x }] : []),
-  ];
-  const yFormat = (v: number) => (trial.value_unit === 'usdt' ? v.toFixed(0) : `${v.toFixed(0)}%`);
-  return (
-    <div className="space-y-2">
-      <p className="sf-subhead">{t('experiments.experiment.chartTitle', { trial: trial.trial, unit })}</p>
-      <LineChart
-        series={items}
-        height={220}
-        yFormat={yFormat}
-        xFormat={ts => new Date(ts).toISOString().slice(0, 10)}
-        ariaLabel={t('experiments.experiment.chartTitle', { trial: trial.trial, unit })}
-      />
-      {items.length > 1 && <Legend items={items.map(i => ({ label: i.label, color: i.color, kind: 'line' as const }))} />}
-      <p className="text-[12px] text-ink-4">
-        {series.net2x ? t('experiments.experiment.chartCaption') : t('experiments.experiment.chartCaptionOne')}
-      </p>
-    </div>
-  );
-};
-
-const ImportanceBars: React.FC<{ trial: ModelTrial }> = ({ trial }) => {
-  const { t } = useI18n();
-  const bars = importanceBars(trial.importance_gain);
-  if (!bars.length) return <p className="sf-notice !text-[13px]">{t('experiments.experiment.importanceNone')}</p>;
-  return (
-    <div className="space-y-1.5">
-      {bars.map(b => (
-        <div key={b.name} className="flex items-center gap-2 text-[13px]">
-          <code className="font-code w-[7.5rem] shrink-0 truncate text-ink-2" title={b.name}>{b.name}</code>
-          <span className="flex-1 min-w-0">
-            <span className="block h-2 rounded-sm bg-tide" style={{ width: `${(b.share * 100).toFixed(1)}%` }} aria-hidden="true" />
-          </span>
-          <span className="w-16 shrink-0 text-right tabular-nums text-ink-3">{b.value.toFixed(0)}</span>
-        </div>
-      ))}
-    </div>
-  );
-};
-
-const ExperimentPanel: React.FC<{ exp: ModelExperiment }> = ({ exp }) => {
-  const { t } = useI18n();
-  const initial = exp.trials.find(x => x.trial === exp.chosen_trial)?.trial ?? exp.trials[0]?.trial ?? null;
-  const [picked, setPicked] = useState<string | null>(initial);
-  const trial = exp.trials.find(x => x.trial === picked) ?? exp.trials[0] ?? null;
-  const dataset = specEntries(exp.dataset);
-  const samples = (['weeks_with_rows', 'mean_symbols', 'oos_weeks', 'rows'] as const).filter(k => isNum(exp.samples[k]));
-  const retrain = trial ? retrainSummary(trial.retrainings) : null;
-  const corr = trial?.correlation ? Object.entries(trial.correlation) : [];
-
-  return (
-    <Panel
-      title={`${exp.strategy_id}${exp.name ? ` · ${exp.name}` : ''}`}
-      meta={t('experiments.experiment.meta', {
-        spec: exp.spec,
-        hash: shortHash(exp.spec_sha256),
-        at: isoMinute(exp.evaluated_at),
-      })}
-      badge={
-        exp.nature === 'exploratory' ? (
-          <Tag tone="sim">{t('common.research.exploratory')}</Tag>
-        ) : exp.nature === 'holdout' ? (
-          <Tag>{t('experiments.nature.holdout')}</Tag>
-        ) : undefined
-      }
-    >
-      <div className="grid grid-cols-1 gap-x-8 gap-y-7 lg:grid-cols-3">
-        <Section title={t('experiments.experiment.input')}>
-          {samples.length > 0 && (
-            <Facts
-              rows={samples.map(k => [
-                t(`experiments.experiment.samples.${k}` as MessageKey),
-                k === 'mean_symbols' ? num(exp.samples[k], 1) : String(exp.samples[k]),
-              ])}
-            />
-          )}
-          {dataset.length ? <SpecFields entries={dataset} /> : <p className="sf-notice !text-[13px]">{t('experiments.experiment.noDataset')}</p>}
-          {exp.feature_factor_ids.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-[13px] text-ink-4">{t('experiments.experiment.features')}</p>
-              <div className="flex flex-wrap gap-x-3 gap-y-1">
-                {exp.feature_factor_ids.map(id => (
-                  <a key={id} href="#/research/factors" className="font-code text-[13px] text-tide hover:underline">{id}</a>
-                ))}
-              </div>
-            </div>
-          )}
-        </Section>
-
-        <Section title={t('experiments.experiment.process')}>
-          {trial ? (
-            <>
-              <p className="text-[13px] text-ink-3">
-                <Code>{trial.trial}</Code>
-              </p>
-              <p className="sf-subhead">{t('experiments.experiment.importanceTitle')}</p>
-              <ImportanceBars trial={trial} />
-              <p className="text-[13px] text-ink-3">
-                {retrain
-                  ? t('experiments.experiment.retrain', {
-                      n: retrain.count,
-                      firstOn: isoDay(retrain.first.on),
-                      firstRows: retrain.first.rows ?? NO_DATA,
-                      lastOn: isoDay(retrain.last.on),
-                      lastRows: retrain.last.rows ?? NO_DATA,
-                    })
-                  : t('experiments.experiment.retrainNone')}
-              </p>
-            </>
-          ) : (
-            <p className="sf-empty text-left">{NO_DATA}</p>
-          )}
-        </Section>
-
-        <Section title={t('experiments.experiment.output')}>
-          <Facts
-            rows={[
-              [t('experiments.experiment.chosenTrial'), exp.chosen_trial ? <Code>{exp.chosen_trial}</Code> : NO_DATA],
-              [
-                t('experiments.experiment.decision'),
-                <span key="d" className="flex flex-wrap items-center gap-2">
-                  <DecisionTag decision={exp.decision} prefix="experiments" />
-                  {exp.decision && <Code>{exp.decision}</Code>}
-                </span>,
-              ],
-              [t('experiments.experiment.rule'), exp.decision_rule ? <Code>{exp.decision_rule}</Code> : NO_DATA],
-              [
-                t('experiments.experiment.correlation'),
-                corr.length
-                  ? corr
-                      .map(([id, v]) =>
-                        t('experiments.experiment.correlationItem', { id, r: signed(v.correlation, 2), weeks: v.weeks ?? NO_DATA }),
-                      )
-                      .join('; ')
-                  : NO_DATA,
-              ],
-              [
-                t('experiments.experiment.spec'),
-                <span key="s">
-                  <Code>{exp.spec}</Code> <span className="text-ink-4">{shortHash(exp.spec_sha256)}</span>
-                </span>,
-              ],
-            ]}
-          />
-          {exp.spec_matches === false && <Tag tone="warn">{t('common.research.specMismatch')}</Tag>}
-        </Section>
-      </div>
-
-      <div className="mt-7 pt-6 border-t border-line space-y-4">
-        <div>
-          <h4 className="sf-subhead">{t('experiments.experiment.trialsHead')}</h4>
-          <p className="text-[13px] text-ink-4 mt-1">{t('experiments.experiment.trialsMeta')}</p>
-        </div>
-        <div className="sf-table-scroll">
-          <table className="sf-table">
-            <thead>
-              <tr>
-                <th>{t('experiments.col.trial')}</th>
-                <th>{t('experiments.col.model')}</th>
-                <th className="num">{t('experiments.col.weeks')}</th>
-                <th className="num">{t('experiments.col.rankIc')}</th>
-                <th className="num">{t('experiments.col.mean')}</th>
-                <th className="num">{t('experiments.col.mean2x')}</th>
-                <th className="num">{t('experiments.col.sharpe')}</th>
-                <th className="num">{t('experiments.col.p')}</th>
-                <th className="num">{t('experiments.col.turnover')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {exp.trials.map(tr => {
-                const mean = summaryMean(tr.summary);
-                const mean2x = tr.summary?.mean_weekly_2x_cost;
-                const usdt = tr.value_unit === 'usdt' ? tr.summary?.mean_weekly_usdt : undefined;
-                return (
-                  <tr key={tr.trial} data-current={tr.trial === trial?.trial ? '' : undefined} onClick={() => setPicked(tr.trial)} className="cursor-pointer">
-                    <td className="whitespace-nowrap">
-                      <button type="button" onClick={() => setPicked(tr.trial)} className="font-code text-[13px] font-semibold text-ink text-left">
-                        {tr.trial}
-                      </button>
-                      {tr.trial === exp.chosen_trial && <Tag tone="tide" className="ml-2">{t('experiments.chosen')}</Tag>}
-                    </td>
-                    <td className="text-[13px] text-ink-3 max-w-[16rem]" title={tr.model ?? undefined}>
-                      {tr.model ? truncate(tr.model, 48) : NO_DATA}
-                    </td>
-                    <td className="num">{isNum(tr.summary?.weeks) ? tr.summary?.weeks : NO_DATA}</td>
-                    <td className="num">{signed(tr.rank_ic_mean, 3)}</td>
-                    <td className={`num ${signClass(mean)}`}>
-                      {pct(mean)}
-                      {isNum(usdt) && <span className="block text-[12px] text-ink-4">{t('experiments.usdtNote', { value: signed(usdt, 2) })}</span>}
-                    </td>
-                    <td className={`num ${signClass(mean2x)}`}>{pct(mean2x)}</td>
-                    <td className="num">{num(tr.summary?.sharpe_annualized, 2)}</td>
-                    <td className="num">{num(tr.summary?.p_positive_2x_cost, 3)}</td>
-                    <td className="num">{num(tr.summary?.mean_turnover, 2)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {trial && <TrialChart trial={trial} />}
-      </div>
-    </Panel>
-  );
-};
+const ExperimentPanel: React.FC<{ exp: ModelExperiment }> = ({ exp }) => (
+  <ModelShowcasePanel data={showcaseFromExperiment(exp)} />
+);
 
 // --- volatility model ------------------------------------------------------------------------------------
 
@@ -407,6 +186,8 @@ export const ModelExperimentsView: React.FC<{}> = () => {
   const { t } = useI18n();
   const { data, error, loading, refresh } = useModelExperiments();
   const [frozenOpen, setFrozenOpen] = useState(false);
+  const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
+  useEffect(() => subscribeGuidedWorkflow(setGuided), []);
   const counts = data ? experimentCounts(data.experiments) : null;
 
   return (
@@ -459,7 +240,13 @@ export const ModelExperimentsView: React.FC<{}> = () => {
         </Readout>
       </ScreenHead>
 
-      <ModelExperimentSection />
+      <GuidedWorkflowBanner
+        state={guided}
+        expectedTargets={['model_experiment']}
+        onClear={() => clearGuidedWorkflow()}
+      />
+
+      <ModelExperimentSection guided={guided} />
 
       {data && data.experiments.length === 0 && (
         <Panel>

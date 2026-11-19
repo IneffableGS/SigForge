@@ -72,8 +72,7 @@ export const ProposalForm: React.FC<{
   }, [prefill]);
 
   const sets = expressionSets(data);
-  const [pickedSet, setPickedSet] = useState<string | null>(null);
-  const expressionSet = pickedSet !== null && sets.includes(pickedSet) ? pickedSet : sets[0];
+  const expressionSet = sets.includes('v2') ? 'v2' : (sets[sets.length - 1] ?? 'v1');
   const literature = data?.literature ?? [];
   const hypotheses = openHypotheses(useHypothesisRecords().data);
   // The id is kept, not the sentence: the notice follows the language and goes once the proposal is decided.
@@ -124,24 +123,12 @@ export const ProposalForm: React.FC<{
               <input className="sf-field font-code" placeholder="x_" value={draft.factorId} onChange={e => set('factorId', e.target.value)} />
             </Field>
           </div>
-          {sets.length > 1 && (
-            <Field label={t('proposals.form.expressionSet')} hint={t('proposals.form.expressionSetHint')}>
-              <select
-                className="sf-field font-code"
-                value={expressionSet}
-                onChange={e => {
-                  setPickedSet(e.target.value);
-                  setReport(null);
-                }}
-              >
-                {sets.map(v => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
+          <Field label={t('proposals.form.expressionSet')} hint={t('proposals.form.expressionSetHint')}>
+            <div className="flex flex-wrap items-center gap-2 py-1 text-[13px] text-ink-2">
+              <Tag tone="neutral">{expressionSet}</Tag>
+              <span>{t('proposals.form.expressionSetUnified')}</span>
+            </div>
+          </Field>
           <Field label={t('proposals.form.expression')} hint={t('proposals.form.expressionHint')}>
             <textarea
               className="sf-field font-code text-[13px]"

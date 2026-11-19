@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
 
+import { useSigForge } from '../context/SigForgeContext';
 import { apiFetch } from '../utils/api';
 import {
-  accountHealth,
   eventStatusLabel,
   exitModeLabel,
   exitState,
@@ -14,11 +14,8 @@ import {
   planOrders,
   routeHealth,
   runError,
-  stopDistanceUsdt,
   streamHealth,
-  verdictLabel,
   type ExperimentalAccount,
-  type FillRow,
   type OrderRow,
   type RebalancePlan,
   type StrategiesView,
@@ -26,16 +23,13 @@ import {
   type UnattendedRun,
 } from '../utils/experimental';
 import { useI18n, type MessageKey } from '../i18n';
+import { Go } from './ui/Go';
 import { Panel } from './ui/Panel';
-import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag, type TagTone } from './ui/Tag';
 
-// 实验交易（EXPERIMENTAL-LIVE-2026-11-04；HG-EXEC-INFRA-1105）。只读：GET /api/experimental/*。
-// 这个页面不下单、不批准调仓；主网调仓仍按签字范围在终端确认。缺失的数据显示 "--"。
+// 策略自动化调仓计划、止盈止损保护与事件专项监控（只读，嵌入策略运行页；持仓操作与原始订单/成交汇总收口在 OMS）。
 
 const RESULT_CODES = ['OK', 'FAILED', 'STOPPED', 'DISABLED'];
-// Strategy rules with a one-line description in experimental.strategies.desc (from the signed scope and the code).
-const STRATEGY_DESCRIPTIONS = new Set(['H-LOWVOL-1W', 'S2-TSMOM-VT-1W', 'S4-NEWPERP-FADE']);
 
 const LEVEL_TONE: Record<Level, TagTone> = { ok: 'up', warn: 'warn', bad: 'down', missing: 'neutral' };
 
@@ -179,13 +173,13 @@ const RunDetail: React.FC<{ env: string; run: UnattendedRun; orders: OrderRow[] 
 
 export const ExperimentalTradingView: React.FC = () => {
   const { t } = useI18n();
+  const { environment } = useSigForge();
+  const env: 'demo' | 'mainnet' = environment === 'mainnet' ? 'mainnet' : 'demo';
   const resultLabel = (r: string) => (RESULT_CODES.includes(r) ? t(`experimental.result.${r}` as MessageKey) : r);
-  const [env, setEnv] = useState<'demo' | 'mainnet'>('demo');
   const [accounts, setAccounts] = useState<ExperimentalAccount[]>([]);
   const [scope, setScope] = useState<Record<string, unknown> | null>(null);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [runs, setRuns] = useState<UnattendedRun[]>([]);
-  const [fills, setFills] = useState<FillRow[]>([]);
   const [view, setView] = useState<StrategiesView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<number>(Date.now());
@@ -200,16 +194,15 @@ export const ExperimentalTradingView: React.FC = () => {
       apiFetch('/api/experimental/overview').then(json),
       apiFetch(`/api/experimental/${env}/orders?limit=100`).then(json),
       apiFetch(`/api/experimental/${env}/runs?limit=50`).then(json),
-      apiFetch(`/api/experimental/${env}/fills?limit=100`).then(json),
       // a backend not yet restarted has no /strategies: the other cards still load (CHG-2026-11-050)
       apiFetch(`/api/experimental/${env}/strategies`).then(json).catch(() => null),
     ])
-      .then(([overview, o, r, f, s]) => {
-        setAccounts(Array.isArray(overview?.accounts) ? overview.accounts : []);
+      .then(([overview, o, r, s]) => {
+        const allAccounts = Array.isArray(overview?.accounts) ? (overview.accounts as ExperimentalAccount[]) : [];
+        setAccounts(allAccounts.filter(a => a.env === env));
         setScope(overview?.scope ?? null);
         setOrders(Array.isArray(o?.orders) ? o.orders : []);
         setRuns(Array.isArray(r?.runs) ? r.runs : []);
-        setFills(Array.isArray(f?.fills) ? f.fills : []);
         setView(s ?? null);
         setError(null);
         setLoadedAt(Date.now());
@@ -224,59 +217,18 @@ export const ExperimentalTradingView: React.FC = () => {
   }, [load]);
 
   const account = accounts.find((a) => a.env === env) ?? null;
-  const health = account ? accountHealth(account, loadedAt) : { level: 'missing' as const, label: t('experimental.health.noData') };
   const stream = streamHealth(account?.account_events ?? null, loadedAt);
-  const status = account?.status ?? null;
   const routes = routeHealth(view?.routes);
   const pct = (v: number | null) => (v === null ? '--' : `${v > 0 ? '+' : ''}${v.toFixed(0)}%`);
-  const longs = (status?.positions ?? []).filter((p) => p.amount > 0).length;
-  const shorts = (status?.positions ?? []).filter((p) => p.amount < 0).length;
 
   return (
     <div className="space-y-7">
-      <section className="sf-panel space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="sf-seg">
-            {(['demo', 'mainnet'] as const).map((e) => (
-              <button
-                key={e}
-                onClick={() => setEnv(e)}
-                aria-pressed={env === e}
-              >
-                {t(`experimental.env.${e}`)}
-              </button>
-            ))}
-          </div>
-          <button onClick={load} className="sf-btn sf-btn-secondary">
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>{t('experimental.refresh')}</span>
-          </button>
+      {error && (
+        <div className="sf-notice flex items-center gap-2" data-tone="down">
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span className="break-all">{error}</span>
         </div>
-
-        {error && (
-          <div className="sf-notice flex items-center gap-2" data-tone="down">
-            <AlertTriangle className="w-4 h-4 shrink-0" />
-            <span className="break-all">{error}</span>
-          </div>
-        )}
-
-        <div>
-          <h4 className="sf-subhead mb-2">{t('experimental.account.title', { env: t(`experimental.env.${env}`) })}</h4>
-          <Readout label={t('experimental.account.title', { env: t(`experimental.env.${env}`) })}>
-            <ReadoutItem
-              lead
-              label={t('experimental.account.pnl')}
-              value={`${fmt(status?.pnl_usdt)} USDT`}
-              tone={status?.pnl_usdt == null ? undefined : status.pnl_usdt > 0 ? 'up' : status.pnl_usdt < 0 ? 'down' : undefined}
-            />
-            <ReadoutItem label={t('experimental.account.stopLine')} value={`${fmt(status?.stop_at_usdt, 0)} USDT`} />
-            <ReadoutItem label={t('experimental.account.toStop')} value={`${fmt(stopDistanceUsdt(status))} USDT`} />
-            <ReadoutItem label={t('experimental.account.positions')} value={status ? t('experimental.account.longShort', { longs, shorts }) : '--'} />
-            <ReadoutItem label={t('experimental.account.status')} value={<Badge level={health.level}>{health.label}</Badge>} />
-            <ReadoutItem label={t('experimental.account.statusAt')} value={time(status?.at)} />
-          </Readout>
-        </div>
-      </section>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
         <Panel title={t('experimental.stream.title')}>
@@ -306,35 +258,6 @@ export const ExperimentalTradingView: React.FC = () => {
           <p className="text-[13px] text-ink-4 pt-4">{t('experimental.scope.readOnly')}</p>
         </Panel>
       </div>
-
-      <Panel title={t('experimental.strategies.title')}>
-        <div className="sf-table-scroll">
-          <table className="sf-table">
-            <thead><tr><th>{t('experimental.strategies.col.strategy')}</th><th>{t('experimental.strategies.col.rule')}</th><th>{t('experimental.strategies.col.tier')}</th><th>{t('experimental.strategies.col.active')}</th><th className="num">{t('experimental.strategies.col.virtualPnl')}</th><th className="num">{t('experimental.strategies.col.stopLine')}</th><th>{t('experimental.strategies.col.verdict')}</th></tr></thead>
-            <tbody>
-              {(view?.strategies ?? []).map((s) => (
-                <tr key={s.id}>
-                  <td>{s.id}</td>
-                  <td className="min-w-[16rem] max-w-[34rem]">
-                    <div className="font-code text-[13px] text-ink">{s.rule}</div>
-                    {STRATEGY_DESCRIPTIONS.has(s.rule) && (
-                      <div className="text-[13px] text-ink-3 leading-relaxed whitespace-normal">{t(`experimental.strategies.desc.${s.rule}` as MessageKey)}</div>
-                    )}
-                  </td>
-                  <td>{t('experimental.strategies.tier', { n: s.tier })}</td>
-                  <td>{s.active ? <Badge level="ok">{t('experimental.strategies.active')}</Badge> : <Badge level="missing">{t('experimental.strategies.from', { date: s.active_from })}</Badge>}</td>
-                  <td className="num">{s.virtual?.stopped ? <Badge level="bad">{t('experimental.strategies.stopped')}</Badge> : fmt(s.virtual?.cum_pnl_usdt ?? null)}</td>
-                  <td className="num">-{fmt(s.stop_usdt, 0)}</td>
-                  <td>{verdictLabel(s.ladder?.verdict)}</td>
-                </tr>
-              ))}
-              {!view?.strategies?.length && <tr><td colSpan={7} className="sf-empty">{t('experimental.strategies.noData')}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <div className="text-[13px] text-ink-4 pt-3">{t('experimental.strategies.note')}</div>
-        <p className="text-[13px] text-ink-3 pt-2 leading-relaxed">{t('experimental.strategies.noS3')}</p>
-      </Panel>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
         <div className="lg:col-span-2 min-w-0">
@@ -404,24 +327,6 @@ export const ExperimentalTradingView: React.FC = () => {
         </div>
       </Panel>
 
-      <Panel title={t('experimental.positions.title')}>
-        <div className="sf-table-scroll">
-          <table className="sf-table">
-            <thead><tr><th>{t('experimental.positions.col.symbol')}</th><th className="num">{t('experimental.positions.col.amount')}</th><th className="num">{t('experimental.positions.col.unrealized')}</th></tr></thead>
-            <tbody>
-              {(status?.positions ?? []).map((p) => (
-                <tr key={`${p.symbol}-${p.position_side ?? ''}`}>
-                  <td>{p.symbol}</td>
-                  <td className={`num ${p.amount > 0 ? 'text-up' : 'text-down'}`}>{p.amount}</td>
-                  <td className="num">{fmt(p.unrealized_usdt ?? null, 4)}</td>
-                </tr>
-              ))}
-              {!status?.positions?.length && <tr><td colSpan={3} className="sf-empty">{t('experimental.positions.empty')}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-
       <Panel title={t('experimental.runs.title')}>
         <div className="sf-table-scroll">
           <table className="sf-table">
@@ -473,51 +378,11 @@ export const ExperimentalTradingView: React.FC = () => {
         </div>
       </Panel>
 
-      <Panel title={t('experimental.orders.title')}>
-        <div className="sf-table-scroll">
-          <table className="sf-table">
-            <thead><tr><th>{t('experimental.orders.col.time')}</th><th>{t('experimental.orders.col.symbol')}</th><th>{t('experimental.orders.col.side')}</th><th className="num">{t('experimental.orders.col.qty')}</th><th className="num">{t('experimental.orders.col.notional')}</th><th>{t('experimental.orders.col.purpose')}</th><th>{t('experimental.orders.col.result')}</th><th className="num">{t('experimental.orders.col.avgPrice')}</th></tr></thead>
-            <tbody>
-              {orders.map((o) => (
-                <tr key={o.client_order_id} title={o.detail ?? ''}>
-                  <td>{time(o.at)}</td>
-                  <td>{o.symbol}</td>
-                  <td>{o.side}</td>
-                  <td className="num">{o.quantity}</td>
-                  <td className="num">{fmt(o.notional_usdt)}</td>
-                  <td>{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}</td>
-                  <td><Badge level={outcomeTone(o.outcome)}>{o.outcome}</Badge></td>
-                  <td className="num">{o.avg_price ?? '--'}</td>
-                </tr>
-              ))}
-              {!orders.length && <tr><td colSpan={8} className="sf-empty">{t('experimental.orders.empty')}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-
-      <Panel title={t('experimental.fills.title')}>
-        <div className="sf-table-scroll">
-          <table className="sf-table">
-            <thead><tr><th>{t('experimental.fills.col.time')}</th><th>{t('experimental.fills.col.symbol')}</th><th>{t('experimental.fills.col.side')}</th><th className="num">{t('experimental.fills.col.qty')}</th><th className="num">{t('experimental.fills.col.price')}</th><th className="num">{t('experimental.fills.col.fee')}</th><th>{t('experimental.fills.col.maker')}</th><th>{t('experimental.fills.col.source')}</th></tr></thead>
-            <tbody>
-              {fills.map((f) => (
-                <tr key={`${f.symbol}-${f.trade_id}`}>
-                  <td>{time(new Date(f.trade_ms).toISOString())}</td>
-                  <td>{f.symbol}</td>
-                  <td>{f.side}</td>
-                  <td className="num">{f.qty}</td>
-                  <td className="num">{f.price}</td>
-                  <td className="num">{`${f.commission} ${f.commission_asset}`}</td>
-                  <td>{f.maker ? t('experimental.fills.yes') : t('experimental.fills.no')}</td>
-                  <td>{f.source === 'stream' ? t('experimental.fills.live') : t('experimental.fills.backfill')}</td>
-                </tr>
-              ))}
-              {!fills.length && <tr><td colSpan={8} className="sf-empty">{t('experimental.fills.empty')}</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <p className="text-[13px] text-ink-4 pt-3">{t('experimental.fills.note')}</p>
+      <Panel
+        title={t('experimental.omsBridge.title')}
+        actions={<Go to="#/trading/execution">{t('experimental.omsBridge.cta')}</Go>}
+      >
+        <p className="m-0 text-[13px] text-ink-3 leading-relaxed">{t('experimental.omsBridge.note')}</p>
       </Panel>
     </div>
   );

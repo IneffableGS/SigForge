@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildIntradayBody,
+  buildParamsFromSchema,
   canCheckIntradaySpec,
   canProposeIntradaySpec,
   emptyIntradayDraft,
@@ -97,6 +98,46 @@ describe('intraday strategy spec builders', () => {
       htf_filter_mode: 'supertrend',
       stop_mode: 'swing',
       move_to_breakeven_on_tp1: true,
+    });
+  });
+
+  it('builds generic_strategy payload and schema-driven parameter map cleanly', () => {
+    const d = {
+      ...emptyIntradayDraft(),
+      strategy_id: 'generic_strategy',
+      symbol: 'ETHUSDT',
+      start: '2025-02-01',
+      end: '2025-02-15',
+      submitted_by: 'owner',
+    };
+    const body = buildIntradayBody(d, false);
+    expect(body.strategy_id).toBe('generic_strategy');
+    expect(Array.isArray((body.params as Record<string, unknown>).indicators)).toBe(true);
+    expect(Array.isArray((body.params as Record<string, unknown>).long_entry_rules)).toBe(true);
+
+    const norm = buildParamsFromSchema(
+      {
+        strategy_id: 'custom_plugin',
+        name: 'Custom Plugin',
+        description: 'test',
+        default_params: { exec_timeframe_minutes: 5, lookback: 20, ratio: 0.5, zones: [] },
+        param_schema: [
+          { key: 'lookback', label: 'LB', group: 'signal', type: 'int', default: 20 },
+          { key: 'ratio', label: 'R', group: 'entry', type: 'float', default: 0.5 },
+          { key: 'zones', label: 'Z', group: 'filter', type: 'zones', default: [] },
+        ],
+      },
+      { lookback: '34.4', ratio: '0.35', zones: '100-110; 120-130' },
+      15,
+    );
+    expect(norm).toEqual({
+      exec_timeframe_minutes: 15,
+      lookback: 34,
+      ratio: 0.35,
+      zones: [
+        [100, 110],
+        [120, 130],
+      ],
     });
   });
 });

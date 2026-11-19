@@ -7,7 +7,9 @@ import { CHART } from '../theme/chartPalette';
 import { apiFetch } from '../utils/api';
 import { IndicatorCatalogPanel } from './indicators/IndicatorCatalogPanel';
 import { GuidedWorkflowBanner } from './proposals/GuidedWorkflowBanner';
+import { HoldoutTestSection } from './runs/HoldoutTestSection';
 import { IntradaySpecSection } from './runs/IntradaySpecSection';
+import { ModelShowcasePanel } from './runs/ModelShowcasePanel';
 import { StrategySpecSection } from './runs/StrategySpecSection';
 import {
   clearGuidedWorkflow,
@@ -282,8 +284,45 @@ const stringField = (fields: Record<string, unknown>, key: string): string | nul
 const DetailPanel: React.FC<{ d: StrategyDetail }> = ({ d }) => {
   const { t } = useI18n();
   const ev = d.evidence;
-  const h = ev?.headline ?? null;
   const fields = d.spec_fields ?? {};
+
+  if (d.kind === 'model') {
+    const scopeNote = d.scope
+      ? t('backtests.detail.scopeItem', { id: d.scope.sleeve_id, envs: d.scope.environments.join(' / ') })
+      : t('backtests.detail.notInScope');
+    return (
+      <ModelShowcasePanel
+        data={{
+          strategy_id: d.strategy_id,
+          name: d.name,
+          spec: d.spec,
+          spec_sha256: d.spec_sha256,
+          evaluated_at: ev?.evaluated_at ?? null,
+          nature: ev?.nature ?? null,
+          spec_matches: ev?.spec_matches ?? null,
+          decision: ev?.decision ?? null,
+          decision_rule: ev?.decision_rule ?? stringField(fields, 'decision_rule'),
+          chosen_trial: ev?.chosen_trial ?? null,
+          literature: d.literature,
+          feature_factor_ids: d.factor_ids,
+          samples: ev?.sample ? { weeks_with_rows: ev.sample.n, mean_symbols: null, oos_weeks: ev.sample.n, rows: null } : undefined,
+          specFields: fields,
+          trials: d.trials.map(tr => ({
+            ...tr,
+            correlation: null,
+            importance_gain: null,
+            retrainings: null,
+            value_unit: d.series?.value_unit ?? 'return',
+            series: d.series?.trial === tr.trial ? d.series.points : [],
+          })),
+          fallbackSeries: d.series,
+          scopeNote,
+        }}
+      />
+    );
+  }
+
+  const h = ev?.headline ?? null;
   const holdout = fields.holdout && typeof fields.holdout === 'object' ? (fields.holdout as Record<string, unknown>) : null;
   const range = seriesRange(d.series?.points);
   const holdoutRange =
@@ -615,19 +654,7 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
       {strategyId !== null && detail.loading && !detail.data && <p className="text-[14px] text-ink-3">{t('common.research.reading')}</p>}
       {strategyId !== null && detail.data && detail.data.strategy_id === strategyId && <DetailPanel d={detail.data} />}
 
-      <Panel title={t('backtests.missing.title')}>
-        <ul className="sf-rows">
-          {(['holdout'] as const).map(k => (
-            <li key={k} className="py-3 first:pt-0 space-y-1.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Tag tone="warn">{t('common.research.notImplemented')}</Tag>
-                <span className="text-[14px] text-ink">{t(`backtests.missing.${k}.what` as MessageKey)}</span>
-              </div>
-              <p className="text-[13px] text-ink-3">{t(`backtests.missing.${k}.practice` as MessageKey)}</p>
-            </li>
-          ))}
-        </ul>
-      </Panel>
+      <HoldoutTestSection />
     </div>
   );
 };

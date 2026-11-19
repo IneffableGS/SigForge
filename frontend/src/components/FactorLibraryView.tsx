@@ -38,11 +38,13 @@ import { SignedColumns } from './charts/SignedColumns';
 import { LineChart } from './market/charts';
 import { CHART } from '../theme/chartPalette';
 import { FactorRetirePanel } from './FactorRetirePanel';
+import { NextStepGuide } from './proposals/NextStepGuide';
 import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { StageLine } from './ui/StageLine';
 import { Tag } from './ui/Tag';
+import { jumpGuidedWorkflow } from '../utils/guidedWorkflow';
 
 // Factor library (#/research/factors[/<entry>]): the library entries as factor hypotheses, one exploration card
 // each, the diagnostics of the recorded trial, the entry-to-entry correlation and the research universe.
@@ -466,6 +468,87 @@ const EntryDetail: React.FC<{ entry: FactorEntry; detail: ReadState<FactorDetail
         )}
 
         {d && !drawable && <Leads entry={entry} detail={d} />}
+        {!entry.retired && (
+          <NextStepGuide
+            badge={t('factors.detail.guide.badge')}
+            tone={entry.in_panel === false ? 'warn' : 'tide'}
+            diagnosis={
+              entry.in_panel === false
+                ? t('factors.detail.guide.diagWaiting')
+                : t('factors.detail.guide.diagReady', { status: codeLabel(t, 'factors.status', STATUSES, entry.status) })
+            }
+            note={t('factors.detail.guide.note')}
+            actions={
+              entry.in_panel === false
+                ? [
+                    {
+                      label: t('factors.detail.guide.toDiscovery'),
+                      primary: true,
+                      onClick: () => {
+                        window.location.hash = '#/research/discovery';
+                      },
+                    },
+                  ]
+                : [
+                    {
+                      label: t('factors.detail.guide.toStrategy'),
+                      primary: true,
+                      onClick: () =>
+                        jumpGuidedWorkflow(
+                          {
+                            ideaText: entry.rationale ?? entry.id,
+                            hypothesisId: null,
+                            statement: t('factors.detail.guide.strategyStatement', { id: entry.id }),
+                            direction: entry.direction === 'short' ? 'short' : 'long',
+                            target: 'strategy_spec',
+                            rationale: t('factors.detail.guide.diagReady', { status: codeLabel(t, 'factors.status', STATUSES, entry.status) }),
+                            missingItems: [],
+                            suggestions: [],
+                            prefill: {
+                              name: t('factors.detail.guide.strategyName', { id: entry.id }),
+                              signalSource: 'panel_factor',
+                              factor: entry.factor,
+                              direction: entry.direction === 'short' ? 'short' : 'long',
+                              rule: 'quantile_long_short',
+                            },
+                            mode: 'rule_fallback',
+                            model: null,
+                            updatedAt: new Date().toISOString(),
+                            sourceRecord: { id: entry.id, stage: 'factor', verdict: entry.status },
+                          },
+                          '#/models/backtests',
+                        ),
+                    },
+                    {
+                      label: t('factors.detail.guide.toModel'),
+                      onClick: () =>
+                        jumpGuidedWorkflow(
+                          {
+                            ideaText: entry.rationale ?? entry.id,
+                            hypothesisId: null,
+                            statement: t('factors.detail.guide.modelStatement', { id: entry.id }),
+                            direction: entry.direction === 'short' ? 'short' : 'long',
+                            target: 'model_experiment',
+                            rationale: t('factors.detail.guide.diagReady', { status: codeLabel(t, 'factors.status', STATUSES, entry.status) }),
+                            missingItems: [],
+                            suggestions: [],
+                            prefill: {
+                              name: t('factors.detail.guide.modelName', { id: entry.id }),
+                              panelFactor: entry.factor,
+                              family: 'ridge',
+                            },
+                            mode: 'rule_fallback',
+                            model: null,
+                            updatedAt: new Date().toISOString(),
+                            sourceRecord: { id: entry.id, stage: 'factor', verdict: entry.status },
+                          },
+                          '#/research/experiments',
+                        ),
+                    },
+                  ]
+            }
+          />
+        )}
       </div>
     </Panel>
   );

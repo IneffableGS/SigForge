@@ -1,7 +1,19 @@
-// Shared cross-page state for the semi-automated research workflow:
-// Hypothesis assist & recording (Step 1) -> Pre-filled Strategy Spec / Intraday Spec / Factor Proposal (Step 2) -> Approval & Run (Step 3).
+// Shared cross-page state for the semi-automated research workflow across all research stages:
+// Hypotheses <-> Factor Discovery & Proposals <-> Factor Library <-> Model Experiments <-> Intraday/Weekly Backtests -> Governance/Incubation.
 
-export type GuidedTarget = 'intraday_spec' | 'strategy_spec' | 'factor_proposal' | 'none';
+export type GuidedTarget =
+  | 'intraday_spec'
+  | 'strategy_spec'
+  | 'factor_proposal'
+  | 'model_experiment'
+  | 'hypothesis_revision'
+  | 'none';
+
+export interface GuidedSourceRecord {
+  id: string;
+  stage: 'hypothesis' | 'intraday' | 'strategy' | 'model' | 'factor' | 'mining';
+  verdict?: string;
+}
 
 export interface GuidedWorkflowState {
   ideaText: string;
@@ -16,6 +28,8 @@ export interface GuidedWorkflowState {
   mode: 'llm' | 'rule_fallback';
   model: string | null;
   updatedAt: string;
+  sourceRecord?: GuidedSourceRecord;
+  supersedesHypothesisId?: string | null;
 }
 
 const STORAGE_KEY = 'sigforge.guided_workflow.v1';
@@ -90,6 +104,14 @@ export function subscribeGuidedWorkflow(cb: (state: GuidedWorkflowState | null) 
   const handler = () => cb(loadGuidedWorkflow());
   window.addEventListener(EVENT_NAME, handler);
   return () => window.removeEventListener(EVENT_NAME, handler);
+}
+
+/** Persist a guided transition and optionally jump to the destination route. */
+export function jumpGuidedWorkflow(next: GuidedWorkflowState, targetHash?: string): void {
+  saveGuidedWorkflow(next);
+  if (targetHash && typeof window !== 'undefined') {
+    window.location.hash = targetHash;
+  }
 }
 
 export function getRememberedAuthor(): string {

@@ -31,6 +31,7 @@ export default defineMessages(
       details: '详情',
       apply: '应用',
       clear: '清空',
+      backToTop: '返回顶部',
     },
     status: {
       noData: '暂无数据',
@@ -96,6 +97,7 @@ export default defineMessages(
       details: 'Details',
       apply: 'Apply',
       clear: 'Clear',
+      backToTop: 'Back to top',
     },
     status: {
       noData: 'No data',

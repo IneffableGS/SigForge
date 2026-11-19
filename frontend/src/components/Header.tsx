@@ -89,7 +89,6 @@ const SUB_ICONS: Record<string, LucideIcon> = {
   strategies: Bot,
   runs: Activity,
   attribution: BarChart3,
-  channels: ShieldCheck,
   audit: Terminal,
   alerts: Bell,
 };
@@ -214,8 +213,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
           {/* Status line, after the owner's reference header (gaki-portfolio.vercel.app): plain uppercase
               mono items, values in brackets, a dotted box on hover. At xl the identity sits in the first
               third of the page grid and the status items spread across the other two. */}
-          <div className="sf-status-line max-w-[1480px] mx-auto px-[var(--page-gutter)] py-2 flex flex-wrap items-center">
-            <div className="flex items-center min-w-0 xl:basis-1/3">
+          <div className="sf-status-line max-w-[1480px] mx-auto px-[var(--page-gutter)] py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+            <div className="flex items-center min-w-0 shrink-0">
               <span className="sf-chrome-item font-display text-[19px] leading-4 font-semibold tracking-[-0.01em] normal-case">SigForge</span>
               <span className="sf-chrome-item text-ink-4">Alpha OS</span>
               <span className="sf-chrome-item">
@@ -225,7 +224,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
               </span>
             </div>
 
-            <div className="flex flex-wrap items-center xl:basis-2/3 xl:justify-between">
+            <div className="flex flex-wrap items-center justify-end gap-x-0.5 min-w-0">
               {/* Research UI (`npm run dev:research`): this page talks to the analysis backend, not the
                   trading runtime; iris marks model suggestions (DESIGN.md "The Iris Quarantine Rule"). */}
               {import.meta.env.MODE === 'research' && (
@@ -407,6 +406,10 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
                     {activeDropdown.subs.map(sub => {
                       const SubIcon = SUB_ICONS[sub.id] ?? WORKBENCH_ICONS[activeDropdown.id];
                       const active = isSubPageActive(activeDropdown.id, sub.id, activeTab, activeSub);
+                      const subLabelKey =
+                        activeDropdown.id === 'models' && sub.id === 'strategies'
+                          ? (environment === 'mainnet' ? 'app.models.strategiesMainnet' : 'app.models.strategiesDemo')
+                          : sub.labelKey;
                       return (
                         <button
                           key={sub.id}
@@ -424,7 +427,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
                           }`}
                         >
                           <SubIcon className={`w-4 h-4 shrink-0 ${active ? 'text-tide' : 'text-ink-3'}`} strokeWidth={1.8} aria-hidden="true" />
-                          <span className="truncate">{t(sub.labelKey)}</span>
+                          <span className="truncate">{t(subLabelKey)}</span>
                         </button>
                       );
                     })}

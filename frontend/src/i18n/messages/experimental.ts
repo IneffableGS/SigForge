@@ -38,9 +38,9 @@ export default defineMessages(
       SKIPPED: '跳过',
     },
     verdict: {
-      PROMOTABLE: '可进级',
-      OBSERVING: '观察中',
-      DEMOTE: '应降级',
+      PROMOTABLE: '实盘就绪',
+      OBSERVING: '运行监测中',
+      DEMOTE: '触发复核',
       STOPPED: '已停止',
     },
     env: {
@@ -63,6 +63,8 @@ export default defineMessages(
       toStop: '距止损',
       positions: '持仓',
       longShort: '多 {longs} / 空 {shorts}',
+      liqBuffer: '最小强平缓冲',
+      drift: '组合偏离度',
       statusAt: '状态时间（UTC）',
     },
     stream: {
@@ -85,17 +87,19 @@ export default defineMessages(
       readOnly: '本页只读，不下单、不批准调仓',
     },
     strategies: {
-      title: '策略与资金阶梯',
+      title: '策略运行状态与风控配额',
       col: {
         strategy: '策略',
         rule: '规则',
-        tier: '级别',
+        tier: '运行模式',
         active: '生效',
         virtualPnl: '虚拟盈亏（USDT）',
         stopLine: '停止线',
-        verdict: '进级判定',
+        verdict: '状态评估',
       },
-      tier: '第 {n} 级',
+      modeDemo: '模拟盘运行',
+      modeMainnet: '实盘运行',
+      tier: '配置 #{n}',
       active: '生效中',
       from: '{date} 起',
       stopped: '已停止',
@@ -106,7 +110,7 @@ export default defineMessages(
         'S2-TSMOM-VT-1W': '趋势跟踪：按过去 4 周与 12 周收益的方向做多或做空加密 20 成分（不含 BTC），按波动倒数配权，整体缩放到 25% 年化目标波动（上限 240 USDT），每周一调仓。',
         'S4-NEWPERP-FADE': '新永续做空：Binance 上新永续合约后，在上线次日收盘做空 10 USDT（2x 逐仓），同时做多 10 USDT 的全永续等权指数 ALLUSDT 对冲，持有到第 21 天；最多同时 6 个事件，仅主网。',
       },
-      noS3: '为什么没有 S3：S3 是资金费率套息（按 7 天资金费率做空最高 30%、做多最低 30%）。2026-11-06 的一次性保留样本检验（198 个币、247 周）周均净收益 +0.147%、单侧 p 0.387、Sharpe 0.36，按事先规则不进入阶梯（CHG-2026-11-034）；S4 沿用了提案里的原编号。',
+      noS3: '为什么没有 S3：S3 是资金费率套息（按 7 天资金费率做空最高 30%、做多最低 30%）。2026-11-06 的一次性保留样本检验（198 个币、247 周）周均净收益 +0.147%、单侧 p 0.387、Sharpe 0.36，按事先规则未纳入运行（CHG-2026-11-034）；S4 沿用了原编号。',
     },
     exits: {
       title: 'S1 空头止损 / 止盈（设定于 {at}）',
@@ -147,11 +151,13 @@ export default defineMessages(
       blockers: '（不开新仓：{list}）',
     },
     positions: {
-      title: '持仓',
+      title: '持仓与逐仓风险',
       col: {
         symbol: '合约',
         amount: '数量',
         unrealized: '未实现盈亏（USDT）',
+        notional: '名义价值 / 杠杆',
+        liqDist: '预估强平缓冲',
       },
       empty: '无持仓或无数据',
     },
@@ -228,6 +234,11 @@ export default defineMessages(
       empty: '还没有成交记录',
       note: '模拟环境有自己的订单簿，模拟成交不与主网报价比较（markout 只对主网成交计算）',
     },
+    omsBridge: {
+      title: '真实持仓、人工平仓与原始委托成交流水',
+      note: '为避免信息重复，实时净持仓、逐笔人工平仓/紧急全平以及原始订单与成交流水统一在「交易台 → OMS」维护；上方仅展示策略级调仓计划篮子与保护执行明细。',
+      cta: '前往交易台 · OMS',
+    },
   },
   {
     health: {
@@ -266,9 +277,9 @@ export default defineMessages(
       SKIPPED: 'Skipped',
     },
     verdict: {
-      PROMOTABLE: 'Promotable',
-      OBSERVING: 'Observing',
-      DEMOTE: 'Demote',
+      PROMOTABLE: 'Live Ready',
+      OBSERVING: 'Monitoring',
+      DEMOTE: 'Review',
       STOPPED: 'Stopped',
     },
     env: {
@@ -291,6 +302,8 @@ export default defineMessages(
       toStop: 'Distance to stop',
       positions: 'Positions',
       longShort: 'Long {longs} / Short {shorts}',
+      liqBuffer: 'Min Liq Buffer',
+      drift: 'Book Drift',
       statusAt: 'Status time (UTC)',
     },
     stream: {
@@ -313,17 +326,19 @@ export default defineMessages(
       readOnly: 'Read-only page: never places orders or approves rebalances',
     },
     strategies: {
-      title: 'Strategies & Capital Ladder',
+      title: 'Strategies & Risk Quotas',
       col: {
         strategy: 'Strategy',
         rule: 'Rule',
-        tier: 'Tier',
+        tier: 'Run Mode',
         active: 'Active',
         virtualPnl: 'Virtual PnL (USDT)',
         stopLine: 'Stop line',
-        verdict: 'Ladder verdict',
+        verdict: 'Status',
       },
-      tier: 'Tier {n}',
+      modeDemo: 'Paper Trading',
+      modeMainnet: 'Live Trading',
+      tier: 'Config #{n}',
       active: 'Active',
       from: 'from {date}',
       stopped: 'Stopped',
@@ -375,11 +390,13 @@ export default defineMessages(
       blockers: ' (no new positions: {list})',
     },
     positions: {
-      title: 'Positions',
+      title: 'Positions & Isolated Risk',
       col: {
         symbol: 'Contract',
         amount: 'Amount',
         unrealized: 'Unrealized PnL (USDT)',
+        notional: 'Notional / Lev',
+        liqDist: 'Est. Liq Buffer',
       },
       empty: 'No positions or no data',
     },
@@ -455,6 +472,11 @@ export default defineMessages(
       backfill: 'Backfill',
       empty: 'No fills yet',
       note: 'The demo environment has its own order book; demo fills are not compared with mainnet quotes (markout is computed for mainnet fills only)',
+    },
+    omsBridge: {
+      title: 'Live Positions, Manual Close & Raw Order/Fill Tapes',
+      note: 'To avoid duplication, live exchange positions, manual close/flatten controls, and full raw orders/fills live in Trading Desk -> OMS. This view focuses strictly on strategy rebalance target books and protective exits.',
+      cta: 'Open Trading Desk · OMS',
     },
   },
 );

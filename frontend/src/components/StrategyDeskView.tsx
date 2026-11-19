@@ -1,15 +1,14 @@
-import React, { useState } from 'react';
-import { AlertTriangle, ArrowRight, RefreshCw } from 'lucide-react';
+import React from 'react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 
+import { useSigForge } from '../context/SigForgeContext';
 import { useStrategyDesk } from '../hooks/useStrategyDesk';
 import { fmt, verdictLabel } from '../utils/experimental';
 import {
-  BOT_CAPABILITIES,
   automationLoop,
   ladderCriteria,
   stopMechanisms,
   strategyState,
-  type CapabilityStatus,
   type StrategyDetail,
 } from '../utils/strategyDesk';
 import { useI18n, type MessageKey } from '../i18n';
@@ -18,14 +17,13 @@ import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag, type TagTone } from './ui/Tag';
 import { Go } from './ui/Go';
+import { ExperimentalTradingView } from './ExperimentalTradingView';
 import { strategyHref } from '../utils/researchObjects';
 
-// 策略运行台（#/models/strategies）：实验交易器在签字风险包络内运行的策略。只读：GET /api/experimental/overview
-// 与 /api/experimental/{env}/strategies。这里没有下单、批准、启停或改参数的控件；缺失的数据显示 "--"。
+// 策略运行台（#/models/strategies）：实验交易器在签字风险包络内运行的策略。严格随顶部环境锁定 Demo/Mainnet 数据隔离。
 
 const time = (iso: string | null | undefined) => (iso ? `${iso.replace('T', ' ').slice(0, 16)} UTC` : '--');
 const STATE_TONE: Record<string, TagTone> = { in_force: 'up', scheduled: 'neutral', strategy_stopped: 'down', account_stopped: 'down' };
-const CAP_TONE: Record<CapabilityStatus, TagTone> = { have: 'up', partial: 'warn', missing: 'neutral', declined: 'neutral' };
 const VERDICT_TONE: Record<string, TagTone> = { PROMOTABLE: 'up', OBSERVING: 'neutral', DEMOTE: 'warn', STOPPED: 'down' };
 const resultTone = (r: string): TagTone => (r === 'OK' || r === 'ok' ? 'neutral' : r === 'FAILED' || r === 'failed' ? 'down' : 'warn');
 const pctText = (v: number | null | undefined, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? (v * 100).toFixed(d) : '--');
@@ -82,13 +80,16 @@ const RiskLine: React.FC<{ s: StrategyDetail; env: string }> = ({ s, env }) => {
   );
 };
 
-export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOpenDetail }) => {
+export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOpenDetail: _onOpenDetail }) => {
   const { t } = useI18n();
-  const [env, setEnv] = useState<'demo' | 'mainnet'>('mainnet');
+  const { environment } = useSigForge();
+  const env: 'demo' | 'mainnet' = environment === 'mainnet' ? 'mainnet' : 'demo';
   const desk = useStrategyDesk(env);
   const account = desk.accounts.find(a => a.env === env) ?? null;
   const strategies = (desk.view?.strategies ?? []) as StrategyDetail[];
   const status = account?.status ?? null;
+  const liqRisk = desk.view?.liquidation_risk ?? account?.liquidation_risk ?? null;
+  const drift = desk.view?.rebalance_drift ?? null;
   const toStop = status && Number.isFinite(status.pnl_usdt) && Number.isFinite(status.stop_at_usdt) ? status.pnl_usdt - status.stop_at_usdt : null;
   const inForce = strategies.filter(s => strategyState(s, account).state === 'in_force').length;
   const run = account?.last_unattended_run ?? status?.last_unattended_run ?? null;
@@ -107,17 +108,11 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
   return (
     <div className="space-y-7">
       <ScreenHead
-        title={t('desk.title')}
+        title={env === 'mainnet' ? t('app.models.strategiesMainnet') : t('app.models.strategiesDemo')}
         lede={t('desk.lede')}
         actions={
           <>
-            <div className="sf-seg" role="group" aria-label={t('desk.title')}>
-              {(['mainnet', 'demo'] as const).map(e => (
-                <button key={e} type="button" aria-pressed={env === e} onClick={() => setEnv(e)}>
-                  {t(`desk.env.${e}`)}
-                </button>
-              ))}
-            </div>
+            <Tag tone={env === 'mainnet' ? 'down' : 'warn'}>{t(`desk.env.${env}`)}</Tag>
             <button type="button" onClick={desk.refresh} disabled={desk.loading} className="sf-btn sf-btn-secondary">
               <RefreshCw className={`w-3.5 h-3.5 ${desk.loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
               <span>{t('desk.refresh')}</span>
@@ -131,17 +126,7 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
             <span className="break-all min-w-0">{t('desk.error', { error: desk.error })}</span>
           </div>
         )}
-        <Readout
-          label={t('desk.title')}
-          action={
-            onOpenDetail ? (
-              <button type="button" onClick={onOpenDetail} className="sf-btn sf-btn-quiet">
-                <span>{t('desk.detailLink')}</span>
-                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-              </button>
-            ) : undefined
-          }
-        >
+        <Readout label={env === 'mainnet' ? t('app.models.strategiesMainnet') : t('app.models.strategiesDemo')}>
           <ReadoutItem
             lead
             label={t('desk.rail.pnl')}
@@ -173,6 +158,29 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
             tone={account?.stop_unattended_file ? 'down' : undefined}
             note={desk.scope?.expires_at ? t('desk.rail.expires', { date: desk.scope.expires_at.slice(0, 10) }) : undefined}
           />
+          <ReadoutItem
+            label={t('desk.rail.marginLiq')}
+            value={liqRisk?.min_liq_distance_pct != null ? `${liqRisk.min_liq_distance_pct.toFixed(1)}%` : '--'}
+            tone={!liqRisk ? 'muted' : liqRisk.risk_level === 'critical' ? 'down' : liqRisk.risk_level === 'elevated' ? 'warn' : 'up'}
+            note={
+              liqRisk
+                ? t('desk.rail.marginLiqNote', {
+                    util: liqRisk.margin_utilization_pct != null ? `${liqRisk.margin_utilization_pct.toFixed(1)}%` : '--',
+                    lev: liqRisk.scope_leverage,
+                  })
+                : undefined
+            }
+          />
+          <ReadoutItem
+            label={t('desk.rail.drift')}
+            value={drift?.has_targets ? `${drift.gross_drift_pct.toFixed(1)}%` : '--'}
+            tone={!drift?.has_targets ? 'muted' : drift.threshold_breached ? 'warn' : undefined}
+            note={
+              drift?.has_targets
+                ? t('desk.rail.driftNote', { thresh: drift.threshold_pct.toFixed(0), diff: fmt(drift.total_abs_diff_usdt, 0) })
+                : undefined
+            }
+          />
         </Readout>
       </ScreenHead>
 
@@ -184,7 +192,7 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
           <ul className="sf-rows">
             {strategies.map(s => {
               const st = strategyState(s, account);
-              const criteria = ladderCriteria(s.ladder);
+              const criteria = ladderCriteria(s.ladder).filter(c => c.key !== 'weeks' && c.key !== 'events');
               const cost = s.ladder?.cost ?? null;
               const verdict = s.ladder?.verdict ?? null;
               return (
@@ -226,15 +234,11 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
                   <div className="min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <h4 className="sf-subhead">{t('desk.strategies.ladder')}</h4>
-                      <span className="text-[13px] text-ink-2">{t('desk.strategies.tier', { n: s.tier })}</span>
+                      <Tag tone={env === 'mainnet' ? 'down' : 'warn'}>
+                        {env === 'demo' ? t('desk.strategies.modeDemo') : t('desk.strategies.modeMainnet')}
+                      </Tag>
                       {verdict && <Tag tone={VERDICT_TONE[verdict] ?? 'neutral'}>{verdictLabel(verdict)}</Tag>}
                     </div>
-                    {s.ladder && typeof s.ladder.weeks === 'number' && typeof s.ladder.weeks_to_go === 'number' && (
-                      <div className="text-[13px] text-ink-3">{t('desk.strategies.weeks', { weeks: s.ladder.weeks, togo: s.ladder.weeks_to_go })}</div>
-                    )}
-                    {s.ladder && typeof s.ladder.events_completed === 'number' && typeof s.ladder.events_to_go === 'number' && (
-                      <div className="text-[13px] text-ink-3">{t('desk.strategies.events', { done: s.ladder.events_completed, togo: s.ladder.events_to_go })}</div>
-                    )}
                     {criteria.length > 0 && (
                       <div className="flex flex-wrap gap-1.5">
                         {criteria.map(c => (
@@ -256,7 +260,7 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
                         })}
                       </div>
                     )}
-                    {!s.ladder && <div className="text-[13px] text-ink-4">--</div>}
+                    {!criteria.length && !cost && <div className="text-[13px] text-ink-4">--</div>}
                   </div>
 
                   <div className="min-w-0 space-y-1.5">
@@ -277,7 +281,11 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
             })}
           </ul>
         )}
+        <p className="text-[13px] text-ink-3 pt-3 leading-relaxed m-0">{t('experimental.strategies.noS3')}</p>
       </Panel>
+
+      {/* Stream health, signed scope, S1 exits, S4 events, rebalance plan book (no duplicated OMS/KPIs) */}
+      <ExperimentalTradingView />
 
       {/* The automation loop with the last observed run of each step */}
       <Panel title={t('desk.loop.title')} meta={t('desk.loop.meta')}>
@@ -292,7 +300,7 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
               </tr>
             </thead>
             <tbody>
-              {loop.map((step, i) => (
+              {loop.filter(step => step.id !== 'ladder').map((step, i) => (
                 <tr key={step.id}>
                   <td className="whitespace-nowrap font-semibold text-ink">
                     <span className="text-ink-4 tabular-nums mr-1.5">{i + 1}</span>
@@ -375,35 +383,6 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
               command={`python scripts/ops/experimental_trader.py flatten --env ${env}${env === 'mainnet' ? ' --confirm-live' : ''}`}
             />
           </div>
-        </div>
-      </Panel>
-
-      {/* Capability comparison with the Binance bots */}
-      <Panel title={t('desk.compare.title')} meta={t('desk.compare.meta')}>
-        <div className="sf-table-scroll">
-          <table className="sf-table">
-            <thead>
-              <tr>
-                <th>{t('desk.compare.col.capability')}</th>
-                <th>{t('desk.compare.col.binance')}</th>
-                <th>{t('desk.compare.col.sigforge')}</th>
-                <th>{t('desk.compare.col.ref')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {BOT_CAPABILITIES.map(row => (
-                <tr key={row.id}>
-                  <td className="whitespace-nowrap">
-                    <div className="font-semibold text-ink">{t(`desk.compare.rows.${row.id}.name` as MessageKey)}</div>
-                    <Tag tone={CAP_TONE[row.status]}>{t(`desk.compare.status.${row.status}` as MessageKey)}</Tag>
-                  </td>
-                  <td className="text-[13px] text-ink-3 min-w-[12rem] whitespace-normal">{t(`desk.compare.rows.${row.id}.binance` as MessageKey)}</td>
-                  <td className="text-[13px] text-ink-2 min-w-[16rem] whitespace-normal">{t(`desk.compare.rows.${row.id}.sigforge` as MessageKey)}</td>
-                  <td className="font-code text-[12px] text-ink-4 min-w-[10rem] [overflow-wrap:anywhere] whitespace-normal">{row.ref}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
       </Panel>
     </div>

@@ -32,12 +32,20 @@ export const GuidedWorkflowBanner: React.FC<{
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-2">
         <span className="inline-flex items-center gap-1 text-up font-medium">
           <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-          {state.hypothesisId ? t('app.guided.step1Done', { id: state.hypothesisId }) : t('app.guided.step1Draft')}
+          {state.sourceRecord
+            ? t('app.guided.sourceStep', { id: state.sourceRecord.id })
+            : state.hypothesisId
+            ? t('app.guided.step1Done', { id: state.hypothesisId })
+            : t('app.guided.step1Draft')}
         </span>
         <span className="text-ink-4">→</span>
-        <span className="font-semibold text-ink">{t('app.guided.step2')}</span>
+        <span className="font-semibold text-ink">
+          {state.target === 'hypothesis_revision' ? t('app.guided.step2Revision') : t('app.guided.step2')}
+        </span>
         <span className="text-ink-4">→</span>
-        <span className="text-ink-3">{t('app.guided.step3')}</span>
+        <span className="text-ink-3">
+          {state.target === 'hypothesis_revision' ? t('app.guided.step3Revision') : t('app.guided.step3')}
+        </span>
       </div>
 
       {state.rationale && <p className="m-0 text-[12px] text-ink-3">{state.rationale}</p>}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ChevronDown, Sparkles } from 'lucide-react';
 
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
@@ -6,12 +6,16 @@ import { useHypothesisRecords } from '../../hooks/useResearchObjects';
 import { apiFetch } from '../../utils/api';
 import { readRefusal, type Refusal } from '../../utils/factorProposals';
 import {
+  clearGuidedWorkflow,
   getRememberedAuthor,
+  loadGuidedWorkflow,
   saveGuidedWorkflow,
   setRememberedAuthor,
+  subscribeGuidedWorkflow,
   type GuidedTarget,
   type GuidedWorkflowState,
 } from '../../utils/guidedWorkflow';
+import { GuidedWorkflowBanner } from '../proposals/GuidedWorkflowBanner';
 import {
   DATA_FAMILIES,
   DIRECTIONS_BY_KIND,
@@ -155,10 +159,15 @@ function targetLabel(t: TFunction, target: GuidedTarget): string {
   return t('hypotheses.form.assist.guidedTargetFactor');
 }
 
-const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => void }> = ({ view, onRecorded }) => {
+const HypothesisForm: React.FC<{
+  view: HypothesisView | null;
+  onRecorded: () => void;
+  guided?: GuidedWorkflowState | null;
+}> = ({ view, onRecorded, guided }) => {
   const { t, locale } = useI18n();
   const [draft, setDraft] = useState<HypothesisDraft>(() => ({ ...emptyHypothesisDraft, createdBy: getRememberedAuthor() }));
   const [ideaText, setIdeaText] = useState('');
+  const [appliedRevisionKey, setAppliedRevisionKey] = useState<string | null>(null);
   const [assistBusy, setAssistBusy] = useState(false);
   const [assistError, setAssistError] = useState<string | null>(null);
   const [assistResult, setAssistResult] = useState<AssistResponse | null>(null);
@@ -166,7 +175,41 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const set = <K extends keyof HypothesisDraft>(key: K, value: HypothesisDraft[K]) => setDraft(prev => ({ ...prev, [key]: value }));
+  const set = <K extends keyof HypothesisDraft>(key: K, value: HypothesisDraft[K]) => {
+    setDraft(prev => ({ ...prev, [key]: value }));
+    setDone(null);
+  };
+
+  useEffect(() => {
+    if (!guided || guided.target !== 'hypothesis_revision') return;
+    const key = `${guided.updatedAt}:${guided.sourceRecord?.id ?? ''}`;
+    if (appliedRevisionKey === key) return;
+    const p = guided.prefill ?? {};
+    const kind = p.kind === 'factor' ? 'factor' : 'strategy';
+    const allowed = DIRECTIONS_BY_KIND[kind] as readonly string[];
+    const direction = (allowed.includes(String(p.direction ?? '')) ? String(p.direction) : allowed[0]) as HypothesisDraft['direction'];
+    const freq = isFrequency(String(p.frequency ?? '')) ? (String(p.frequency) as HypothesisDraft['frequency']) : 'intraday';
+    const shp = isShape(String(p.shape ?? '')) ? (String(p.shape) as HypothesisDraft['shape']) : 'event';
+    setIdeaText(guided.ideaText || '');
+    setDraft(prev => ({
+      ...prev,
+      kind,
+      direction,
+      frequency: freq,
+      shape: shp,
+      families: prev.families.length > 0 ? prev.families : ['price'],
+      extraData: freq === 'intraday' && shp !== 'cross_section' ? ['intraday_bars'] : [],
+      plan: kind === 'factor' ? ['factor_screen'] : ['exploration_backtest'],
+      statement: typeof p.statement === 'string' ? p.statement : guided.statement || prev.statement,
+      mechanism: typeof p.mechanism === 'string' ? p.mechanism : guided.rationale || prev.mechanism,
+      falsification: typeof p.falsification === 'string' ? p.falsification : prev.falsification,
+      supersedes: typeof p.supersedes === 'string' ? p.supersedes : (guided.supersedesHypothesisId ?? prev.supersedes),
+      createdBy: prev.createdBy || getRememberedAuthor(),
+    }));
+    setAppliedRevisionKey(key);
+    setDone(null);
+    setError(null);
+  }, [guided, appliedRevisionKey]);
   const literature = view?.literature ?? [];
   const familyFacts = (family: string) => view?.families.find(f => f.family === family);
   const fit = fitOf(view, draft);
@@ -182,6 +225,8 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
     }
     setAssistBusy(true);
     setAssistError(null);
+    setDone(null);
+    setGuidedDone(null);
     try {
       const res = await apiFetch('/api/research/hypotheses/assist', {
         method: 'POST',
@@ -596,7 +641,7 @@ const HypothesisForm: React.FC<{ view: HypothesisView | null; onRecorded: () => 
         <button type="button" className="sf-btn sf-btn-action" disabled={!canRecord(draft, fit) || busy || !view} onClick={() => void record()}>
           {busy ? t('hypotheses.form.recording') : t('hypotheses.form.record')}
         </button>
-        {!canRecord(draft, fit) && !busy && (
+        {!canRecord(draft, fit) && !busy && !done && (
           <p className="text-[13px] text-warn">
             {missing.length > 0
               ? t('hypotheses.form.missingPrefix', {
@@ -782,7 +827,12 @@ const LinkList: React.FC<{ record: HypothesisRecord }> = ({ record }) => {
 export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
   const { t } = useI18n();
   const records = useHypothesisRecords();
-  const [formOpen, setFormOpen] = useState(false);
+  const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
+  useEffect(() => subscribeGuidedWorkflow(setGuided), []);
+  const [formOpen, setFormOpen] = useState(() => guided?.target === 'hypothesis_revision');
+  useEffect(() => {
+    if (guided?.target === 'hypothesis_revision') setFormOpen(true);
+  }, [guided]);
   const [deleting, setDeleting] = useState<HypothesisRecord | null>(null);
   const view = records.data;
   const live = (view?.hypotheses ?? []).filter(h => h.status !== 'DROPPED');
@@ -799,6 +849,13 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
         : h.frequency === 'intraday'
         ? 'intraday_spec'
         : 'strategy_spec';
+    const text = `${h.statement} ${h.mechanism}`.toUpperCase();
+    const symMatch = text.match(/\b(BTC|ETH|SOL|BNB|XRP|DOGE|ADA|AVAX|LINK|DOT)(USDT)?\b/);
+    const sym = symMatch ? `${symMatch[1]}USDT` : undefined;
+    const isDiv = /\u80cc\u79bb|DIVERGENCE|FIB|23\.6/.test(text);
+    const isMa = /\u5747\u7ebf|MA20|MA50|\u91d1\u53c9|\u6b7b\u53c9|EMA|SMA/.test(text);
+    const strategyId = isDiv ? 'divergence_reversal' : isMa ? 'ma_crossover_intraday' : 'configurable_ta_rule';
+    const tf = /\b1M\b|1\u5206\u949f/.test(text) ? 1 : /\b15M\b|15\u5206\u949f/.test(text) ? 15 : 5;
     saveGuidedWorkflow({
       ideaText: h.statement,
       hypothesisId: h.hypothesis_id,
@@ -808,7 +865,13 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
       rationale: h.statement,
       missingItems: [],
       suggestions: [],
-      prefill: { name: h.statement.slice(0, 64) },
+      prefill: {
+        name: h.statement.slice(0, 64),
+        ...(sym ? { symbol: sym } : {}),
+        ...(target === 'intraday_spec'
+          ? { strategy_id: strategyId, exec_timeframe_minutes: tf, divergence_timeframe_minutes: tf }
+          : {}),
+      },
       mode: 'rule_fallback',
       model: null,
       updatedAt: new Date().toISOString(),
@@ -817,6 +880,12 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
 
   return (
     <>
+      <GuidedWorkflowBanner
+        state={guided}
+        expectedTargets={['hypothesis_revision']}
+        onClear={() => clearGuidedWorkflow()}
+      />
+
       <Panel
         title={t('hypotheses.form.title')}
         meta={t('hypotheses.form.meta')}
@@ -827,7 +896,7 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
           </button>
         }
       >
-        {formOpen && <HypothesisForm view={view} onRecorded={changed} />}
+        {formOpen && <HypothesisForm view={view} onRecorded={changed} guided={guided} />}
       </Panel>
 
       <Panel title={t('hypotheses.list.title')} meta={t('hypotheses.list.meta')} className="min-w-0">

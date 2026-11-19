@@ -50,11 +50,11 @@ export default defineMessages(
       p3: '生产策略授权与决策边界。',
       link: '策略生命周期',
       panel: {
-        label: '层级示意：模拟环境第 0 级，主网候选第 1 级，主网授权第 2 级。只表达架构层级，不代表资金规模、收益或认证进度。',
-        demo: '模拟环境',
+        label: '环境层级示意：模拟盘运行（Demo）、主网候选（Candidate）、主网实盘授权（Mainnet）。仅表达运行形态，不绑死周数台阶。',
+        demo: '模拟盘运行',
         candidate: '主网候选',
-        authorized: '主网授权',
-        tier: '第 {n} 级',
+        authorized: '主网实盘',
+        tier: '状态 #{n}',
       },
     },
     execution: {

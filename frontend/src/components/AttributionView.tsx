@@ -1,16 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
+import { useSigForge } from '../context/SigForgeContext';
 import { apiFetch } from '../utils/api';
-import { fetchAttribution } from '../utils/attribution';
 import { parseFillAttribution, type FillAttribution } from '../utils/fillAttribution';
 import { formatUsdt } from '../utils/math';
 import { useI18n, type MessageKey } from '../i18n';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem, type ReadoutTone } from './ui/Readout';
+import { Tag } from './ui/Tag';
 
 // 交易归因（#/models/attribution）：实验交易器的真实成交，按交易簿与合约归因（GET /api/experimental/{env}/attribution，
-// CHG-2026-11-063）。原页面读生产链路的评估账本（live_alpha / paper_alpha），生产链路从未成交，所以一直为空。
+// CHG-2026-11-063）。严格与顶部主网/模拟环境锁定，禁止跨环境混查。
 
 const signed = (v: number | null | undefined, d = 2) =>
   typeof v === 'number' && Number.isFinite(v) ? `${v > 0 ? '+' : ''}${formatUsdt(v, d)}` : '--';
@@ -21,11 +22,11 @@ const qty = (v: number) => (v === 0 ? '--' : v.toLocaleString('en-US', { maximum
 
 export const AttributionView: React.FC = () => {
   const { t, formatDateTime } = useI18n();
-  const [env, setEnv] = useState<'mainnet' | 'demo'>('mainnet');
+  const { environment } = useSigForge();
+  const env: 'demo' | 'mainnet' = environment === 'mainnet' ? 'mainnet' : 'demo';
   const [data, setData] = useState<FillAttribution | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [productionRecords, setProductionRecords] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -45,13 +46,6 @@ export const AttributionView: React.FC = () => {
     void load();
   }, [load]);
 
-  // The production chain's own attribution, only to say how many records it holds (it has never traded).
-  useEffect(() => {
-    fetchAttribution('by-symbol', 'live_alpha')
-      .then(r => setProductionRecords(typeof r.total_records === 'number' ? r.total_records : null))
-      .catch(() => setProductionRecords(null));
-  }, []);
-
   const totals = data?.totals ?? null;
   const day = (ms: number | null | undefined) => (typeof ms === 'number' ? formatDateTime(ms, false) : '--');
 
@@ -62,13 +56,7 @@ export const AttributionView: React.FC = () => {
         lede={t('attribution.lede')}
         actions={
           <>
-            <div className="sf-seg" role="group" aria-label={t('attribution.title')}>
-              {(['mainnet', 'demo'] as const).map(e => (
-                <button key={e} type="button" aria-pressed={env === e} onClick={() => setEnv(e)}>
-                  {t(`attribution.env.${e}`)}
-                </button>
-              ))}
-            </div>
+            <Tag tone={env === 'mainnet' ? 'down' : 'warn'}>{t(`attribution.env.${env}`)}</Tag>
             <button type="button" onClick={() => void load()} disabled={loading} className="sf-btn sf-btn-secondary">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
               <span>{loading ? t('attribution.loading') : t('attribution.refresh')}</span>
@@ -188,7 +176,7 @@ export const AttributionView: React.FC = () => {
           <li className="py-2.5 first:pt-0">{t('attribution.notes.realized')}</li>
           <li className="py-2.5">{t('attribution.notes.sleeves')}</li>
           <li className="py-2.5">{t('attribution.notes.source')}</li>
-          <li className="py-2.5 text-ink-3">{t('attribution.notes.production', { n: productionRecords })}</li>
+          <li className="py-2.5 text-ink-3">{t('attribution.notes.production')}</li>
         </ul>
       </Panel>
     </div>

@@ -35,7 +35,7 @@ export default defineMessages(
       workflow: '总览',
       trading: '交易台',
       research: '因子研究',
-      models: '策略与孵化',
+      models: '策略与实盘',
       governance: '治理与审计中心',
       dataLayers: '市场数据总览',
       settings: '设置与通道中心',

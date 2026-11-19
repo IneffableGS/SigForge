@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { readRefusal, type Refusal } from '../../utils/factorProposals';
+import { getRememberedAuthor } from '../../utils/guidedWorkflow';
 import { NO_DATA, isoMinute, num, pct } from '../../utils/researchObjects';
 import {
   actionsFor,
@@ -198,6 +199,7 @@ export interface RunViews {
   summary?: (record: RunRecord<any>) => React.ReactNode;
   result?: (result: RunResult) => React.ReactNode;
   resultLabel?: { show: string; hide: string };
+  nextStep?: (record: RunRecord<any>, benchmark: number | null) => React.ReactNode;
 }
 
 const RecordRow: React.FC<{
@@ -207,12 +209,37 @@ const RecordRow: React.FC<{
   actions: RunActions;
   onChanged: () => void;
   views?: RunViews;
-}> = ({ record, benchmark, describe, actions, onChanged, views }) => {
+  quickApprove?: boolean;
+}> = ({ record, benchmark, describe, actions, onChanged, views, quickApprove = false }) => {
   const { t } = useI18n();
   const [action, setAction] = useState<RunAction | null>(null);
+  const [quickBusy, setQuickBusy] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [resultError, setResultError] = useState<string | null>(null);
   const offered = actionsFor(record.state, !!record.run?.has_result);
+
+  const runQuickAction = async (kind: 'approve' | 'retry') => {
+    setQuickBusy(true);
+    setQuickError(null);
+    try {
+      const owner: OwnerBody = {
+        confirm: record.record_id,
+        approved_by: record.submitted_by?.trim() || getRememberedAuthor() || 'owner',
+        note: '',
+      };
+      const res = kind === 'approve' ? await actions.approve(record.record_id, owner) : await actions.retry(record.record_id, owner);
+      if (!res.ok) {
+        setQuickError(t('runs.owner.refused', { what: runRefusalText(t, readRefusal(res.status, await res.json().catch(() => null))) }));
+        return;
+      }
+      onChanged();
+    } catch (exc) {
+      setQuickError(t('runs.owner.requestFailed', { error: String(exc instanceof Error ? exc.message : exc) }));
+    } finally {
+      setQuickBusy(false);
+    }
+  };
 
   const toggleResult = async () => {
     if (result) {
@@ -267,23 +294,38 @@ const RecordRow: React.FC<{
           )}
         </div>
       )}
-      {record.state === 'DONE' && record.summary && (
+      {record.state === 'DONE' && (
         <div className="space-y-2">
-          {views?.summary ? views.summary(record) : <RunSummaryFacts summary={record.summary} benchmark={benchmark} />}
-          <button type="button" className="sf-btn sf-btn-secondary" onClick={() => void toggleResult()}>
-            {result ? (views?.resultLabel?.hide ?? t('runs.list.resultHide')) : (views?.resultLabel?.show ?? t('runs.list.result'))}
-          </button>
+          {record.summary && (views?.summary ? views.summary(record) : <RunSummaryFacts summary={record.summary} benchmark={benchmark} />)}
+          {record.summary && (
+            <button type="button" className="sf-btn sf-btn-secondary" onClick={() => void toggleResult()}>
+              {result ? (views?.resultLabel?.hide ?? t('runs.list.resultHide')) : (views?.resultLabel?.show ?? t('runs.list.result'))}
+            </button>
+          )}
           {resultError && <ErrorNotice>{t('runs.list.resultFailed', { error: resultError })}</ErrorNotice>}
           {result && (views?.result ? views.result(result) : <PerYear result={result} />)}
+          {views?.nextStep?.(record, benchmark)}
         </div>
       )}
       {offered.length > 0 && action === null && (
-        <div className="flex flex-wrap gap-2">
-          {offered.map(a => (
-            <button key={a} type="button" className={`sf-btn ${a === 'approve' || a === 'retry' ? 'sf-btn-action' : 'sf-btn-secondary'}`} onClick={() => setAction(a)}>
-              {t(`runs.owner.${a}` as MessageKey)}
-            </button>
-          ))}
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {offered.map(a => {
+              const direct = quickApprove && (a === 'approve' || a === 'retry');
+              return (
+                <button
+                  key={a}
+                  type="button"
+                  disabled={quickBusy}
+                  className={`sf-btn ${a === 'approve' || a === 'retry' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+                  onClick={() => (direct ? void runQuickAction(a) : setAction(a))}
+                >
+                  {direct && quickBusy ? t('runs.owner.working') : t(`runs.owner.${a}` as MessageKey)}
+                </button>
+              );
+            })}
+          </div>
+          {quickError && <ErrorNotice>{quickError}</ErrorNotice>}
         </div>
       )}
       {action !== null && (
@@ -309,7 +351,8 @@ export const RunRecordList: React.FC<{
   actions: RunActions;
   onChanged: () => void;
   views?: RunViews;
-}> = ({ view, error, describe, actions, onChanged, views }) => {
+  quickApprove?: boolean;
+}> = ({ view, error, describe, actions, onChanged, views, quickApprove = false }) => {
   const { t } = useI18n();
   const unreadable = error ?? view?.detail ?? null;
   if (unreadable) return <ErrorNotice>{t('runs.list.unreadable', { detail: unreadable })}</ErrorNotice>;
@@ -326,6 +369,7 @@ export const RunRecordList: React.FC<{
           actions={actions}
           onChanged={onChanged}
           views={views}
+          quickApprove={quickApprove}
         />
       ))}
     </ul>

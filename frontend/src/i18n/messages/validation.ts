@@ -50,8 +50,8 @@ export default defineMessages(
       verdict: {
         PASSED: '通过固定规则',
         NOT_PASSED: '未通过固定规则',
-        entered: '进入第 0 级',
-        notEntered: '未进入',
+        entered: '入选模拟/实盘',
+        notEntered: '未入选',
         adopted: '采纳',
         notAdopted: '未采纳',
         kept: '维持',

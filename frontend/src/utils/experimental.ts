@@ -15,6 +15,51 @@ export interface ExperimentalPosition {
   amount: number;
   position_side?: string;
   unrealized_usdt?: number;
+  mark_price?: number;
+  liquidation_price?: number;
+  isolated_margin?: number;
+  leverage?: number;
+}
+
+export interface LiquidationRiskPosition {
+  symbol: string;
+  side: string;
+  notional_usdt: number;
+  isolated_margin_usdt: number;
+  leverage: number;
+  mark_price: number | null;
+  liquidation_price: number | null;
+  est_liq_distance_pct: number | null;
+}
+
+export interface LiquidationRiskSummary {
+  margin_type: string;
+  scope_leverage: number;
+  positions_count: number;
+  total_notional_usdt: number;
+  total_isolated_margin_usdt: number;
+  margin_utilization_pct: number | null;
+  min_liq_distance_pct: number | null;
+  risk_level: 'safe' | 'elevated' | 'critical' | string;
+  positions: LiquidationRiskPosition[];
+}
+
+export interface RebalanceDriftSummary {
+  has_targets: boolean;
+  current_gross_usdt: number;
+  target_gross_usdt: number;
+  total_abs_diff_usdt: number;
+  gross_drift_pct: number;
+  max_symbol_drift_pct: number;
+  threshold_pct: number;
+  threshold_breached: boolean;
+  top_drifts: {
+    symbol: string;
+    current_usdt: number;
+    target_usdt: number;
+    diff_usdt: number;
+    drift_pct: number;
+  }[];
 }
 
 /** What the trader last read from the backend Kill Switch (status.json ``kill_switch``; CHG-2026-11-064). */
@@ -172,6 +217,7 @@ export interface ExperimentalAccount {
   last_unattended_run: UnattendedRun | null;
   account_events: StreamStatus | null;
   commission_rates: CommissionRates | null;
+  liquidation_risk?: LiquidationRiskSummary | null;
 }
 
 export interface OrderRow {
@@ -309,6 +355,8 @@ export interface StrategiesView {
   exits: { set_at: string | null; levels: ExitLevel[]; orders_failed: Record<string, string> } | null;
   s4: { events: S4Event[]; stopped: boolean; last_run: { at: string; result: string; blockers?: string[] } | null };
   routes: RouteSummary & { last: Record<string, unknown> | null };
+  liquidation_risk?: LiquidationRiskSummary | null;
+  rebalance_drift?: RebalanceDriftSummary | null;
 }
 
 const EXIT_STATE: Record<string, { level: Level; label: MessageKey }> = {

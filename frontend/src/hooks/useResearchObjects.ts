@@ -4,6 +4,7 @@ import { apiFetch } from '../utils/api';
 import type { FactorProposals } from '../utils/factorProposals';
 import type { HypothesisView } from '../utils/hypothesisRecords';
 import type { IndicatorCatalogResponse } from '../utils/indicators';
+import type { HoldoutTestView } from '../utils/holdoutTests';
 import type { IntradaySpecView } from '../utils/intradaySpecs';
 import type { MiningRunView } from '../utils/miningRuns';
 import type { ModelExperimentView } from '../utils/modelExperimentRuns';
@@ -114,3 +115,6 @@ export const useIndicatorCatalog = () =>
 
 export const useIntradaySpecs = () =>
   useRead<IntradaySpecView>(() => apiFetch('/api/research/intraday-specs'), 'intraday-specs');
+
+export const useHoldoutTests = () =>
+  useRead<HoldoutTestView>(() => apiFetch('/api/research/holdout-tests'), 'holdout-tests');

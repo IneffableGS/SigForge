@@ -18,9 +18,9 @@ import { HypothesisValidationView } from './components/HypothesisValidationView'
 import { ModelExperimentsView } from './components/ModelExperimentsView';
 import { StrategyResearchView } from './components/StrategyResearchView';
 import { IncubationSuiteView } from './components/IncubationSuiteView';
-import { ExecutionChannelsView } from './components/ExecutionChannelsView';
 import { formatUsdt, isNum } from './utils/math';
 import { useI18n } from './i18n';
+import { BackToTopButton } from './components/ui/BackToTopButton';
 import { SubNav } from './components/ui/SubNav';
 import { useHashRoute } from './hooks/useHashRoute';
 import {
@@ -41,7 +41,6 @@ import {
   ScanSearch,
   Bot,
   Cpu,
-  ShieldCheck,
   Sigma,
   FlaskConical,
   LineChart,
@@ -93,7 +92,6 @@ const MainAppContent: React.FC = () => {
               items={[
                   { id: 'cockpit', label: t('app.trading.cockpit'), icon: BarChart3 },
                   { id: 'execution', label: t('app.trading.execution'), icon: Sliders },
-                  { id: 'channels', label: t('app.models.channels'), icon: ShieldCheck },
                   { id: 'council', label: t('app.trading.council'), icon: Brain },
               ]}
               active={tradingSubTab}
@@ -164,8 +162,6 @@ const MainAppContent: React.FC = () => {
 
             {tradingSubTab === 'execution' && <ExecutionPanel />}
 
-            {tradingSubTab === 'channels' && <ExecutionChannelsView />}
-
             {tradingSubTab === 'council' && (
               <DecisionCouncil />
             )}
@@ -181,8 +177,8 @@ const MainAppContent: React.FC = () => {
               items={[
                   { id: 'validation', label: t('app.research.validation'), icon: FlaskConical },
                   { id: 'discovery', label: t('app.research.discovery'), icon: ScanSearch },
-                  { id: 'factors', label: t('app.research.factors'), icon: Sigma },
                   { id: 'experiments', label: t('app.research.experiments'), icon: Cpu },
+                  { id: 'factors', label: t('app.research.factors'), icon: Sigma },
               ]}
               active={researchSubTab}
               onSelect={setResearchSubTab}
@@ -190,13 +186,13 @@ const MainAppContent: React.FC = () => {
 
             {researchSubTab === 'validation' && <HypothesisValidationView />}
             {researchSubTab === 'discovery' && <FactorDiscoveryView />}
+            {researchSubTab === 'experiments' && <ModelExperimentsView />}
             {researchSubTab === 'factors' && (
               <FactorLibraryView
                 entryId={route.item ?? null}
                 onSelect={id => setRoute({ tab: 'research', sub: 'factors', ...(id ? { item: id } : {}) })}
               />
             )}
-            {researchSubTab === 'experiments' && <ModelExperimentsView />}
           </div>
         )}
 
@@ -208,7 +204,11 @@ const MainAppContent: React.FC = () => {
             <SubNav<ModelsSub>
               items={[
                   { id: 'backtests', label: t('app.models.backtests'), icon: LineChart },
-                  { id: 'strategies', label: t('app.models.strategies'), icon: Bot },
+                  {
+                    id: 'strategies',
+                    label: t(environment === 'mainnet' ? 'app.models.strategiesMainnet' : 'app.models.strategiesDemo'),
+                    icon: Bot,
+                  },
               ]}
               active={modelsSubTab}
               onSelect={setModelsSubTab}
@@ -267,6 +267,7 @@ const MainAppContent: React.FC = () => {
         onClose={() => setShowPipelineModal(false)}
         onNavigateToCouncil={() => setTradingSubTab('council')}
       />
+      <BackToTopButton />
     </div>
   );
 };

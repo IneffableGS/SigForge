@@ -4,6 +4,7 @@ import { useHypothesisRecords, useModelExperimentRuns } from '../../hooks/useRes
 import { useI18n, type TFunction } from '../../i18n';
 import { apiFetch } from '../../utils/api';
 import { readRefusal } from '../../utils/factorProposals';
+import { getRememberedAuthor, jumpGuidedWorkflow, saveGuidedWorkflow, type GuidedWorkflowState } from '../../utils/guidedWorkflow';
 import { openHypotheses, toggle } from '../../utils/hypothesisRecords';
 import {
   buildModelBody,
@@ -21,7 +22,9 @@ import {
   type ModelExperimentSpec,
   type ModelExperimentView,
 } from '../../utils/modelExperimentRuns';
+import { NO_DATA, num } from '../../utils/researchObjects';
 import { anyBusy, type RunChecks, type RunRecord } from '../../utils/runRecords';
+import { NextStepGuide } from '../proposals/NextStepGuide';
 import { ErrorNotice, jsonBody } from '../proposals/shared';
 import { Panel } from '../ui/Panel';
 import { Tag } from '../ui/Tag';
@@ -93,11 +96,16 @@ const NumberSelect: React.FC<{ label: string; value: number; options: number[]; 
   </Field>
 );
 
-const ModelForm: React.FC<{ view: ModelExperimentView | null; onProposed: () => void }> = ({ view, onProposed }) => {
+const ModelForm: React.FC<{
+  view: ModelExperimentView | null;
+  onProposed: () => void;
+  guided?: GuidedWorkflowState | null;
+}> = ({ view, onProposed, guided }) => {
   const { t } = useI18n();
   const form = view?.form ?? null;
   const hypotheses = openHypotheses(useHypothesisRecords().data);
-  const [draft, setDraft] = useState<ModelDraft>(emptyModelDraft);
+  const [draft, setDraft] = useState<ModelDraft>(() => ({ ...emptyModelDraft, submittedBy: getRememberedAuthor() }));
+  const [appliedGuideKey, setAppliedGuideKey] = useState<string | null>(null);
   const [busy, setBusy] = useState<'check' | 'propose' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState<RunChecks | null>(null);
@@ -107,6 +115,33 @@ const ModelForm: React.FC<{ view: ModelExperimentView | null; onProposed: () => 
     setChecked(null);
   };
   const looks = form?.prior_looks ?? null;
+
+  useEffect(() => {
+    if (!guided || guided.target !== 'model_experiment') return;
+    const key = `${guided.updatedAt}:${guided.hypothesisId ?? ''}`;
+    if (appliedGuideKey === key) return;
+    const p = guided.prefill ?? {};
+    const panelSingle = typeof p.panelFactor === 'string' && p.panelFactor ? [p.panelFactor] : null;
+    const panelList = Array.isArray(p.panel) ? p.panel.map(v => String(v)) : null;
+    const fundingList = Array.isArray(p.funding) ? p.funding.map(v => String(v)) : null;
+    const closesList = Array.isArray(p.fromCloses) ? p.fromCloses.map(v => String(v)) : null;
+    setDraft(prev => ({
+      ...prev,
+      name: typeof p.name === 'string' && p.name.trim() ? p.name : prev.name,
+      panel: panelList ?? (panelSingle ? (prev.panel.includes(panelSingle[0]) ? prev.panel : [...prev.panel, ...panelSingle]) : prev.panel),
+      funding: fundingList ?? prev.funding,
+      fromCloses: closesList ?? prev.fromCloses,
+      family: p.family === 'gbm' || p.family === 'ridge' ? p.family : prev.family,
+      perLeg: typeof p.perLeg === 'number' ? p.perLeg : prev.perLeg,
+      seed: typeof p.seed === 'string' && p.seed ? p.seed : prev.seed,
+      hypothesisId: guided.hypothesisId ?? prev.hypothesisId,
+      submittedBy: prev.submittedBy || getRememberedAuthor(),
+    }));
+    setAppliedGuideKey(key);
+    setChecked(null);
+    setError(null);
+    setDone(null);
+  }, [guided, appliedGuideKey]);
 
   const send = async (dryRun: boolean) => {
     setBusy(dryRun ? 'check' : 'propose');
@@ -266,14 +301,141 @@ const ModelForm: React.FC<{ view: ModelExperimentView | null; onProposed: () => 
   );
 };
 
+const ModelNextStepGuide: React.FC<{ record: RunRecord<ModelExperimentSpec>; benchmark: number | null }> = ({
+  record,
+  benchmark,
+}) => {
+  const { t } = useI18n();
+  const spec = record.spec;
+  const sum = record.summary;
+  const sharpe = sum?.sharpe_annualized ?? null;
+  const beatsBench = sharpe !== null && benchmark !== null ? sharpe > benchmark : sharpe !== null && sharpe > 0;
+  const altFamily = spec.model.family === 'ridge' ? 'gbm' : 'ridge';
+  const altLabel = altFamily === 'gbm' ? 'LightGBM' : 'Ridge';
+  const window = `${spec.walk_forward.oos_start} → ${spec.walk_forward.oos_end}`;
+  const diagnosis = beatsBench
+    ? t('mxruns.guide.diagPositive', { window })
+    : t('mxruns.guide.diagNegative', { sharpe: num(sharpe, 2) });
+
+  return (
+    <NextStepGuide
+      badge={t('mxruns.guide.badge')}
+      tone={beatsBench ? 'up' : 'warn'}
+      diagnosis={diagnosis}
+      note={t('mxruns.guide.note')}
+      actions={[
+        {
+          label: t('mxruns.guide.toStrategy'),
+          primary: true,
+          onClick: () =>
+            jumpGuidedWorkflow(
+              {
+                ideaText: record.name,
+                hypothesisId: record.hypothesis_id ?? null,
+                statement: t('mxruns.guide.strategyStatement', { name: record.name }),
+                direction: 'long',
+                target: 'strategy_spec',
+                rationale: diagnosis,
+                missingItems: [],
+                suggestions: [],
+                prefill: {
+                  name: t('mxruns.guide.strategyName', { id: record.record_id }),
+                  signalSource: 'model_experiment',
+                  experiment: record.record_id,
+                  rule: 'count_long_short',
+                  perLeg: spec.book.rule.per_leg,
+                  direction: 'long',
+                },
+                mode: 'rule_fallback',
+                model: null,
+                updatedAt: new Date().toISOString(),
+                sourceRecord: { id: record.record_id, stage: 'model', verdict: `Sharpe ${num(sharpe, 2)}` },
+              },
+              '#/models/backtests',
+            ),
+        },
+        {
+          label: t('mxruns.guide.swapFamily', { family: altLabel }),
+          onClick: () => {
+            saveGuidedWorkflow({
+              ideaText: record.name,
+              hypothesisId: record.hypothesis_id ?? null,
+              statement: t('mxruns.guide.swapTitle', { name: record.name, family: altLabel }),
+              direction: 'long',
+              target: 'model_experiment',
+              rationale: diagnosis,
+              missingItems: [],
+              suggestions: [],
+              prefill: {
+                name: `${record.name} · ${altLabel}`,
+                panel: spec.features.panel,
+                funding: spec.features.funding,
+                fromCloses: spec.features.from_closes,
+                family: altFamily,
+                perLeg: spec.book.rule.per_leg,
+                seed: String(spec.seed),
+              },
+              mode: 'rule_fallback',
+              model: null,
+              updatedAt: new Date().toISOString(),
+              sourceRecord: { id: record.record_id, stage: 'model', verdict: `Sharpe ${num(sharpe, 2)}` },
+            });
+            document.getElementById('model-exp-form-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          },
+        },
+        {
+          label: t('mxruns.guide.toHypothesis'),
+          onClick: () =>
+            jumpGuidedWorkflow(
+              {
+                ideaText: record.name,
+                hypothesisId: record.hypothesis_id ?? null,
+                statement: t('mxruns.guide.revStatement', { name: record.name }),
+                direction: 'long',
+                target: 'hypothesis_revision',
+                rationale: diagnosis,
+                missingItems: [],
+                suggestions: [],
+                prefill: {
+                  kind: 'factor',
+                  frequency: 'weekly',
+                  shape: 'cross_section',
+                  direction: 'long',
+                  statement: t('mxruns.guide.revStatement', { name: record.name }),
+                  mechanism: t('mxruns.guide.revMechanism', {
+                    id: record.record_id,
+                    features: specFeatures(spec).join(', '),
+                    sharpe: num(sharpe, 2),
+                  }),
+                  falsification: t('mxruns.guide.revFalsification'),
+                  supersedes: record.hypothesis_id ?? '',
+                },
+                mode: 'rule_fallback',
+                model: null,
+                updatedAt: new Date().toISOString(),
+                sourceRecord: { id: record.record_id, stage: 'model', verdict: `Sharpe ${num(sharpe, 2)}` },
+                supersedesHypothesisId: record.hypothesis_id ?? null,
+              },
+              '#/research/validation',
+            ),
+        },
+      ]}
+    />
+  );
+};
+
 /** The experiment form (collapsed until asked for) and the experiments started in the interface. */
-export const ModelExperimentSection: React.FC<{}> = () => {
+export const ModelExperimentSection: React.FC<{ guided?: GuidedWorkflowState | null }> = ({ guided }) => {
   const { t } = useI18n();
   const experiments = useModelExperimentRuns();
-  const [formOpen, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(() => guided?.target === 'model_experiment');
   const view = experiments.data;
   const refresh = experiments.refresh;
   const busy = anyBusy(view);
+
+  useEffect(() => {
+    if (guided?.target === 'model_experiment') setFormOpen(true);
+  }, [guided]);
 
   useEffect(() => {
     if (!busy) return undefined;
@@ -282,7 +444,7 @@ export const ModelExperimentSection: React.FC<{}> = () => {
   }, [busy, refresh]);
 
   return (
-    <>
+    <div id="model-exp-form-anchor" className="space-y-6">
       <Panel
         title={t('mxruns.section.title')}
         meta={t('mxruns.section.meta')}
@@ -294,7 +456,7 @@ export const ModelExperimentSection: React.FC<{}> = () => {
         }
         className="min-w-0"
       >
-        {formOpen && <ModelForm view={view} onProposed={() => void refresh()} />}
+        {formOpen && <ModelForm view={view} onProposed={() => void refresh()} guided={guided} />}
       </Panel>
       <Panel title={t('mxruns.section.recordsTitle')} meta={t('mxruns.section.recordsMeta')} className="min-w-0">
         <RunRecordList
@@ -303,8 +465,13 @@ export const ModelExperimentSection: React.FC<{}> = () => {
           describe={record => describeModelSpec(t, record.spec as ModelExperimentSpec)}
           actions={actions}
           onChanged={() => void refresh()}
+          views={{
+            nextStep: (record, benchmark) => (
+              <ModelNextStepGuide record={record as RunRecord<ModelExperimentSpec>} benchmark={benchmark} />
+            ),
+          }}
         />
       </Panel>
-    </>
+    </div>
   );
 };

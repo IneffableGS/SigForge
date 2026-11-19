@@ -39,11 +39,12 @@ export function useStrategyDesk(env: 'demo' | 'mainnet'): StrategyDeskState & { 
       apiFetch(`/api/experimental/${env}/strategies`).then(json),
     ])
       .then(([overview, strategies]) => {
+        const allAccounts = Array.isArray(overview?.accounts) ? (overview.accounts as DeskAccount[]) : [];
         setState({
           loading: false,
           error: null,
           scope: overview?.scope ?? null,
-          accounts: Array.isArray(overview?.accounts) ? overview.accounts : [],
+          accounts: allAccounts.filter(a => a.env === env),
           view: strategies ?? null,
           loadedAt: Date.now(),
         });

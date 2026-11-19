@@ -36,7 +36,7 @@ describe('parseRoute', () => {
   it('parses valid tab/sub', () => {
     expect(parseRoute('#/research/validation')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/research/factors')).toEqual({ tab: 'research', sub: 'factors' });
-    expect(parseRoute('#/trading/channels')).toEqual({ tab: 'trading', sub: 'channels' });
+    expect(parseRoute('#/trading/execution')).toEqual({ tab: 'trading', sub: 'execution' });
   });
 
   it('falls back to default sub for invalid sub', () => {
@@ -58,7 +58,7 @@ describe('parseRoute', () => {
     expect(parseRoute('#/overview')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/council')).toEqual({ tab: 'trading', sub: 'council' });
     expect(parseRoute('#/execution')).toEqual({ tab: 'trading', sub: 'execution' });
-    expect(parseRoute('#/simulation')).toEqual({ tab: 'trading', sub: 'channels' });
+    expect(parseRoute('#/simulation')).toEqual({ tab: 'trading', sub: 'execution' });
     expect(parseRoute('#/audit')).toEqual({ tab: 'governance', sub: 'audit' });
     expect(parseRoute('#/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/radar')).toEqual({ tab: 'workflow', sub: null });
@@ -69,11 +69,12 @@ describe('parseRoute', () => {
     expect(parseRoute('#/research/attribution')).toEqual({ tab: 'models', sub: 'strategies' });
     expect(parseRoute('#/models/runs')).toEqual({ tab: 'models', sub: 'strategies' });
     expect(parseRoute('#/models/attribution')).toEqual({ tab: 'models', sub: 'strategies' });
-    expect(parseRoute('#/models/channels')).toEqual({ tab: 'trading', sub: 'channels' });
+    expect(parseRoute('#/models/channels')).toEqual({ tab: 'trading', sub: 'execution' });
+    expect(parseRoute('#/trading/channels')).toEqual({ tab: 'trading', sub: 'execution' });
     expect(parseRoute('#/research/overview')).toEqual({ tab: 'workflow', sub: null });
     expect(parseRoute('#/research/literature')).toEqual({ tab: 'research', sub: 'factors' });
     expect(parseRoute('#/governance/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
-    expect(parseRoute('#/governance/simulation')).toEqual({ tab: 'trading', sub: 'channels' });
+    expect(parseRoute('#/governance/simulation')).toEqual({ tab: 'trading', sub: 'execution' });
     expect(parseRoute('#/governance')).toEqual({ tab: 'governance', sub: 'audit' });
     expect(parseRoute('#/trading/scanner')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/research/radar')).toEqual({ tab: 'workflow', sub: null });
