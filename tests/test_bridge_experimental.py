@@ -287,3 +287,8 @@ def test_the_overview_names_the_kill_switch_the_trader_obeys_and_its_last_readin
     assert body["scope"]["kill_switch"]["on_unreadable"] == "no_new_risk"
     demo = {a["env"]: a for a in body["accounts"]}["demo"]
     assert demo["status"]["kill_switch"]["state"] == "stopped"
+    assert demo["liquidation_risk"]["scope_leverage"] == 3
+    assert demo["liquidation_risk"]["positions_count"] == 1
+    strat_body = client.get("/api/experimental/demo/strategies").json()
+    assert strat_body["liquidation_risk"]["positions_count"] == 1
+    assert "rebalance_drift" in strat_body

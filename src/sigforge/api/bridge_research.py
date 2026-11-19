@@ -628,13 +628,15 @@ def holdout_results(root: Path = _REPO_ROOT) -> dict[str, dict[str, Any]]:
 
 
 @router.get("/research/confirmatory-tests")
-async def bridge_research_confirmatory_tests() -> dict[str, Any]:
+async def bridge_research_confirmatory_tests(request: Request) -> dict[str, Any]:
     """Every confirmatory test the project has run (``docs/registries/confirmatory_tests.json``, the DSR
-    number of trials of cert-v2), each with its two-stage holdout result when one exists. Verdicts are the
-    registry's own text; nothing here certifies anything."""
+    number of trials of cert-v2, plus UI-initiated one-shot holdout registrations), each with its holdout
+    result when one exists."""
+    data_dir = _data_dir(request)
 
     def _load() -> dict[str, Any]:
         from sigforge.layer7_evolution.research import confirmatory_registry
+        from sigforge.layer7_evolution.research.holdout_test_job import load_ui_confirmatory_tests
 
         registry = confirmatory_registry.load_confirmatory_tests()
         holdouts = holdout_results()
@@ -650,6 +652,17 @@ async def bridge_research_confirmatory_tests() -> dict[str, Any]:
             }
             for entry in registry["entries"]
         ]
+        if data_dir is not None:
+            for item in load_ui_confirmatory_tests(data_dir):
+                tests.append({
+                    "unit_id": item.get("unit_id"),
+                    "evaluated": item.get("evaluated"),
+                    "cells": item.get("cells", 1),
+                    "verdict": item.get("verdict"),
+                    "evidence_ref": item.get("evidence_ref"),
+                    "count_basis": item.get("count_basis"),
+                    "holdout": item.get("holdout"),
+                })
         return {"tests": tests, "count": len(tests), "not_counted": registry["not_counted"],
                 "source": "docs/registries/confirmatory_tests.json"}
 
@@ -660,15 +673,20 @@ async def bridge_research_confirmatory_tests() -> dict[str, Any]:
 
 
 @router.get("/research/data-usage")
-async def bridge_research_data_usage() -> dict[str, Any]:
-    """Every recorded use of a data window by research (``docs/registries/data_usage.json``,
-    CHG-2026-11-015): the basis for calling a holdout window unused."""
+async def bridge_research_data_usage(request: Request) -> dict[str, Any]:
+    """Every recorded use of a data window by research (``docs/registries/data_usage.json``, plus UI holdout
+    consumption records): the basis for calling a holdout window unused."""
+    data_dir = _data_dir(request)
 
     def _load() -> dict[str, Any]:
         from sigforge.layer7_evolution.research.data_usage import load_data_usage
+        from sigforge.layer7_evolution.research.holdout_test_job import load_ui_data_usage
 
         fields = ("id", "family", "symbols", "start", "end", "used_by", "evidence_ref")
         entries = [{key: entry.get(key) for key in fields} for entry in load_data_usage()]
+        if data_dir is not None:
+            for entry in load_ui_data_usage(data_dir):
+                entries.append({key: entry.get(key) for key in fields})
         return {"entries": entries, "count": len(entries), "source": "docs/registries/data_usage.json"}
 
     try:

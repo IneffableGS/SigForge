@@ -226,7 +226,9 @@ async def bridge_strategy_spec_retry(request: Request, record_id: str, body: Dec
 class IntradaySpecBody(BaseModel):
     name: str
     symbol: str = Field(description="symbol present in minute_klines.db, e.g. BTCUSDT")
-    strategy_id: str = Field(description="divergence_reversal | configurable_ta_rule | ma_crossover_intraday")
+    strategy_id: str = Field(
+        description="generic_strategy | divergence_reversal | configurable_ta_rule | ma_crossover_intraday"
+    )
     exec_timeframe_minutes: int = Field(default=5, description="execution bar minutes: 1, 5, 15, 60")
     start: str = Field(description="YYYY-MM-DD")
     end: str = Field(description="YYYY-MM-DD")
@@ -386,3 +388,60 @@ async def bridge_mining_run_withdraw(request: Request, record_id: str, body: Wit
 async def bridge_mining_run_retry(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
     """Owner starts a search again that failed without writing a result."""
     return await _owner(request, "mining_run", record_id, body, ra.retry)
+
+
+class HoldoutTestBody(BaseModel):
+    name: str
+    target_kind: str = Field(description="intraday_spec | strategy_spec")
+    target_record_id: str = Field(description="record id of the exploratory spec to verify on holdout")
+    symbol: str | None = Field(default=None, description="optional unseen Crypto Top 20 symbol for intraday_spec holdout")
+    start: str = Field(description="YYYY-MM-DD holdout window start")
+    end: str = Field(description="YYYY-MM-DD holdout window end")
+    isolation_mode: str = Field(default="forward_clean", description="forward_clean | strict_clean")
+    min_trades: int = Field(default=5, ge=1, le=500)
+    min_weeks: int = Field(default=4, ge=2, le=260)
+    hypothesis_id: str | None = None
+    submitted_by: str = ""
+    dry_run: bool = Field(default=False, description="check non-contamination only: nothing is saved")
+
+
+@router.get("/research/holdout-tests")
+async def bridge_holdout_tests(request: Request) -> dict[str, Any]:
+    """One-shot holdout verification runs (newest first), eligible targets, clean checks, and budget."""
+    return await run_in_threadpool(ra.view, "holdout_test", _data(request))
+
+
+@router.get("/research/holdout-tests/{record_id}")
+async def bridge_holdout_test(request: Request, record_id: str) -> dict[str, Any]:
+    """One holdout verification record with its full result and the tail of its log."""
+    return await _detail(request, "holdout_test", record_id)
+
+
+@router.post("/research/holdout-tests")
+async def bridge_holdout_test_propose(request: Request, body: HoldoutTestBody) -> dict[str, Any]:
+    """Check non-contamination (``dry_run``) or propose a one-shot holdout verification test."""
+    return await _propose(request, "holdout_test", body)
+
+
+@router.post("/research/holdout-tests/{record_id}/approve")
+async def bridge_holdout_test_approve(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner approval: locks the spec and executes the one-shot holdout verification in a child process."""
+    return await _owner(request, "holdout_test", record_id, body, ra.approve)
+
+
+@router.post("/research/holdout-tests/{record_id}/decline")
+async def bridge_holdout_test_decline(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner refusal of a proposed holdout test."""
+    return await _owner(request, "holdout_test", record_id, body, ra.decline)
+
+
+@router.post("/research/holdout-tests/{record_id}/withdraw")
+async def bridge_holdout_test_withdraw(request: Request, record_id: str, body: WithdrawBody) -> dict[str, Any]:
+    """Submitter withdraws a proposed holdout test."""
+    return await _withdraw(request, "holdout_test", record_id, body)
+
+
+@router.post("/research/holdout-tests/{record_id}/retry")
+async def bridge_holdout_test_retry(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner retries a holdout verification run that failed without writing a result."""
+    return await _owner(request, "holdout_test", record_id, body, ra.retry)

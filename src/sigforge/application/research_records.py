@@ -97,5 +97,7 @@ STRATEGY_SPECS = RecordStore(Path("research") / "strategy_specs.json", "specs", 
 INTRADAY_SPECS = RecordStore(Path("research") / "intraday_specs.json", "specs", "record_id", "IS")
 MODEL_EXPERIMENTS = RecordStore(Path("research") / "model_experiments.json", "experiments", "record_id", "MX")
 MINING_RUNS = RecordStore(Path("research") / "mining_runs.json", "runs", "record_id", "MR")
+HOLDOUT_TESTS = RecordStore(Path("research") / "holdout_tests.json", "holdout_tests", "record_id", "HO")
 LINKED_STORES = (("strategy_spec", STRATEGY_SPECS), ("intraday_spec", INTRADAY_SPECS),
-                 ("model_experiment", MODEL_EXPERIMENTS), ("mining_run", MINING_RUNS))
+                 ("model_experiment", MODEL_EXPERIMENTS), ("mining_run", MINING_RUNS),
+                 ("holdout_test", HOLDOUT_TESTS))

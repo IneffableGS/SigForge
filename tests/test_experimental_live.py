@@ -2108,3 +2108,36 @@ def test_without_a_kill_switch_in_the_scope_the_status_says_so(tmp_path, monkeyp
                                                                        kill_switch=None))
     assert cli.main(["monitor", "--env", "demo", "--data-dir", str(tmp_path)]) == 0
     assert json.loads((sd / "status.json").read_text(encoding="utf-8"))["kill_switch"] is None
+
+
+def test_sleeves_drift_leg_exits_both_and_twap_slicer(tmp_path):
+    """Verify threshold rebalance drift, dual-leg exits, and quantity-conserving TWAP child slicing."""
+    from decimal import Decimal
+    from sigforge.application import leg_exits as lx
+    from sigforge.application import sleeves as sl
+
+    drift = sl.evaluate_rebalance_drift(
+        {"BTCUSDT": 60.0, "ETHUSDT": 20.0},
+        {"BTCUSDT": 40.0, "ETHUSDT": 40.0},
+        gross_cap_usdt=100.0,
+        threshold_pct=0.15,
+    )
+    assert drift["threshold_breached"] is True
+    assert drift["total_abs_diff_usdt"] == pytest.approx(40.0)
+    assert drift["top_drifts"][0]["diff_usdt"] == pytest.approx(20.0)
+
+    both_spec = lx.parse_exit_spec({"environments": ["demo"], "legs": "both", "stop_sigma": 2.0, "take_sigma": 2.0})
+    assert both_spec.holds(50.0) and both_spec.holds(-50.0) and not both_spec.holds(0.0)
+
+    parent = xl.OrderPlan("BTCUSDT", "BUY", "0.010", "BOTH", False, 900.0, "increase")
+    children = xl.plan_twap_slices(
+        parent,
+        slices=3,
+        step=Decimal("0.001"),
+        min_qty=Decimal("0.001"),
+        min_notional=5.0,
+        mark=90000.0,
+    )
+    assert len(children) == 3
+    assert [Decimal(c.quantity) for c in children] == [Decimal("0.004"), Decimal("0.003"), Decimal("0.003")]
+    assert sum(Decimal(c.quantity) for c in children) == Decimal("0.010")

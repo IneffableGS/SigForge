@@ -1,4 +1,4 @@
-# SigForge ops wrapper — used by `sf status|serve|start|stop|...` (see src/sigforge/cli/sf.py)
+﻿# SigForge ops wrapper — used by `sf status|serve|start|stop|...` (see src/sigforge/cli/sf.py)
 # Direct: powershell -File scripts/sf.ps1 status
 
 param(
@@ -15,13 +15,18 @@ Set-Location $PSScriptRoot\..
 function Invoke-SfCli {
     param([string[]]$CliArgs)
     # Never call `sf` here: sf.exe routes ops commands (serve, status, ...)
-    # back to this script, which would recurse. Use the interpreter that
-    # installed `sf` (its venv), else python on PATH.
+    # back to this script, which would recurse. Prefer repo .venv python,
+    # then the interpreter that installed `sf`, else python on PATH.
     $python = "python"
-    $sf = Get-Command sf -ErrorAction SilentlyContinue
-    if ($sf) {
-        $venvPython = Join-Path (Split-Path $sf.Source -Parent) "python.exe"
-        if (Test-Path $venvPython) { $python = $venvPython }
+    $repoVenvPy = Join-Path (Get-Location).Path ".venv\Scripts\python.exe"
+    if (Test-Path $repoVenvPy) {
+        $python = $repoVenvPy
+    } else {
+        $sf = Get-Command sf -ErrorAction SilentlyContinue
+        if ($sf) {
+            $venvPython = Join-Path (Split-Path $sf.Source -Parent) "python.exe"
+            if (Test-Path $venvPython) { $python = $venvPython }
+        }
     }
     & $python -m sigforge.cli.main @CliArgs
     return $LASTEXITCODE

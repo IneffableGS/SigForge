@@ -13,8 +13,13 @@ from __future__ import annotations
 import csv
 import io
 import math
+import sqlite3
 import zipfile
+from collections.abc import Iterable, Sequence
+from datetime import date, timedelta
 
+MONTHLY_1M_BASE = "https://data.binance.vision/data/futures/um/monthly/klines"
+DAILY_1M_BASE = "https://data.binance.vision/data/futures/um/daily/klines"
 STORE = "minute_klines.db"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS klines_1m (
@@ -62,3 +67,57 @@ def months(first: str, last: str) -> list[str]:
         out.append(f"{year:04d}-{month:02d}")
         year, month = (year + 1, 1) if month == 12 else (year, month + 1)
     return out
+
+
+def days_between(first: date, last: date) -> list[date]:
+    """Inclusive UTC calendar dates from ``first`` through ``last``."""
+    out: list[date] = []
+    cur = first
+    while cur <= last:
+        out.append(cur)
+        cur += timedelta(days=1)
+    return out
+
+
+def monthly_kline_1m_url(symbol: str, period: str) -> str:
+    return f"{MONTHLY_1M_BASE}/{symbol}/1m/{symbol}-1m-{period}.zip"
+
+
+def daily_kline_1m_url(symbol: str, day: date) -> str:
+    return f"{DAILY_1M_BASE}/{symbol}/1m/{symbol}-1m-{day.isoformat()}.zip"
+
+
+def parse_rest_klines_1m(raw_rows: Sequence[Sequence[object]], symbol: str) -> list[Row]:
+    """Parse ``/fapi/v1/klines`` array rows into ``Row`` tuples."""
+    out: list[Row] = []
+    for r in raw_rows:
+        if not r or len(r) < 8:
+            continue
+        stamp = int(r[0])  # type: ignore[arg-type]
+        if stamp >= 10**14:
+            stamp //= 1000
+        out.append(
+            (
+                symbol,
+                stamp,
+                float(r[1]),  # type: ignore[arg-type]
+                float(r[2]),  # type: ignore[arg-type]
+                float(r[3]),  # type: ignore[arg-type]
+                float(r[4]),  # type: ignore[arg-type]
+                float(r[5]),  # type: ignore[arg-type]
+                float(r[7]),  # type: ignore[arg-type]
+            )
+        )
+    return out
+
+
+def delete_symbols(db: sqlite3.Connection, symbols: Iterable[str]) -> dict[str, dict[str, int]]:
+    """Remove all 1m klines and file receipts for ``symbols`` cleanly."""
+    removed: dict[str, dict[str, int]] = {}
+    for sym in symbols:
+        cur_k = db.execute("DELETE FROM klines_1m WHERE symbol = ?", (sym,))
+        cur_f = db.execute("DELETE FROM files WHERE symbol = ?", (sym,))
+        removed[sym] = {"klines_deleted": int(cur_k.rowcount or 0), "files_deleted": int(cur_f.rowcount or 0)}
+    db.commit()
+    return removed
+

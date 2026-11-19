@@ -342,26 +342,61 @@ def minute_klines_db_path(data_dir: Path | str) -> Path:
 
 
 def minute_klines_symbols(data_dir: Path | str) -> dict[str, dict[str, Any]]:
-    """Inspect symbols and timestamp bounds currently available in ``minute_klines.db``."""
+    """Inspect symbols and timestamp bounds currently available in ``minute_klines.db``.
+
+    Uses an index skip-scan over ``PRIMARY KEY (symbol, ts)`` plus per-symbol B-tree edge lookups
+    instead of a full-table ``GROUP BY`` scan so metadata lookups stay sub-10ms at 50M+ rows.
+    """
     db_path = minute_klines_db_path(data_dir)
     if not db_path.exists():
         return {}
     out: dict[str, dict[str, Any]] = {}
-    with closing(sqlite3.connect(db_path)) as con, con:
-        rows = con.execute(
-            "SELECT symbol, COUNT(*), MIN(ts), MAX(ts) FROM klines_1m GROUP BY symbol ORDER BY symbol"
+    with closing(sqlite3.connect(db_path, timeout=5.0)) as con, con:
+        try:
+            con.execute("PRAGMA query_only = ON")
+        except sqlite3.OperationalError:
+            pass
+        sym_rows = con.execute(
+            """
+            WITH RECURSIVE syms(s) AS (
+                SELECT MIN(symbol) FROM klines_1m
+                UNION ALL
+                SELECT (SELECT MIN(symbol) FROM klines_1m WHERE symbol > s)
+                FROM syms WHERE s IS NOT NULL
+            )
+            SELECT s FROM syms WHERE s IS NOT NULL ORDER BY s
+            """
         ).fetchall()
-    for sym, cnt, min_ts, max_ts in rows:
-        if min_ts is None or max_ts is None:
-            continue
-        out[str(sym)] = {
-            "symbol": str(sym),
-            "bars": int(cnt),
-            "start_ts": int(min_ts),
-            "end_ts": int(max_ts),
-            "start": datetime.fromtimestamp(int(min_ts) / 1000, tz=timezone.utc).date().isoformat(),
-            "end": datetime.fromtimestamp(int(max_ts) / 1000, tz=timezone.utc).date().isoformat(),
-        }
+        file_counts: dict[str, int] = {}
+        try:
+            for fsym, fcnt in con.execute(
+                "SELECT symbol, SUM(stored) FROM files GROUP BY symbol"
+            ).fetchall():
+                if fcnt:
+                    file_counts[str(fsym)] = int(fcnt)
+        except sqlite3.OperationalError:
+            pass
+        for (sym,) in sym_rows:
+            min_row = con.execute(
+                "SELECT ts FROM klines_1m WHERE symbol = ? ORDER BY ts ASC LIMIT 1", (sym,)
+            ).fetchone()
+            max_row = con.execute(
+                "SELECT ts FROM klines_1m WHERE symbol = ? ORDER BY ts DESC LIMIT 1", (sym,)
+            ).fetchone()
+            if not min_row or not max_row or min_row[0] is None or max_row[0] is None:
+                continue
+            min_ts, max_ts = int(min_row[0]), int(max_row[0])
+            cnt = file_counts.get(str(sym))
+            if cnt is None:
+                cnt = int(con.execute("SELECT COUNT(*) FROM klines_1m WHERE symbol = ?", (sym,)).fetchone()[0])
+            out[str(sym)] = {
+                "symbol": str(sym),
+                "bars": cnt,
+                "start_ts": min_ts,
+                "end_ts": max_ts,
+                "start": datetime.fromtimestamp(min_ts / 1000, tz=timezone.utc).date().isoformat(),
+                "end": datetime.fromtimestamp(max_ts / 1000, tz=timezone.utc).date().isoformat(),
+            }
     return out
 
 
@@ -862,6 +897,18 @@ def run_backtest(
                     entry_slip = abs(entry_px - raw_fill) * qty * pv
                     be_px = breakeven_price_with_costs(side=ord_.side, entry_price=entry_px, instrument=inst)
                     one_r = max(1e-6, abs(entry_px - ord_.stop_loss) * qty * pv)
+                    # Guard against gapped/close fills already past a trigger-relative take-profit target.
+                    tp1_eff, tp2_eff = ord_.tp1_price, ord_.tp2_price
+                    if ord_.side == "long":
+                        if tp1_eff is not None and tp1_eff <= entry_px:
+                            tp1_eff = None
+                        if tp2_eff is not None and tp2_eff <= entry_px:
+                            tp2_eff = None
+                    else:
+                        if tp1_eff is not None and tp1_eff >= entry_px:
+                            tp1_eff = None
+                        if tp2_eff is not None and tp2_eff >= entry_px:
+                            tp2_eff = None
                     open_pos = OpenPosition(
                         order_id=ord_.order_id,
                         side=ord_.side,
@@ -872,8 +919,8 @@ def run_backtest(
                         remaining_qty=qty,
                         stop_loss=ord_.stop_loss,
                         initial_stop=ord_.stop_loss,
-                        tp1_price=ord_.tp1_price,
-                        tp2_price=ord_.tp2_price,
+                        tp1_price=tp1_eff,
+                        tp2_price=tp2_eff,
                         tp1_ratio=ord_.tp1_ratio,
                         move_to_breakeven_on_tp1=ord_.move_to_breakeven_on_tp1,
                         breakeven_price=be_px,

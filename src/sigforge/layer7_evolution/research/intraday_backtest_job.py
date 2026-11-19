@@ -155,6 +155,21 @@ def check_spec(
         params = normalize_strategy_params(strategy_id, raw_params)
     except (TypeError, ValueError) as exc:
         raise SpecError("PARAMS", str(exc)) from exc
+    if strategy_id == "divergence_reversal":
+        div_tf = int(params.get("divergence_timeframe_minutes") or exec_tf)
+        if div_tf < exec_tf:
+            raise SpecError(
+                "PARAMS",
+                f"divergence_timeframe_minutes ({div_tf}m) cannot be shorter than exec_timeframe_minutes ({exec_tf}m)",
+            )
+    elif strategy_id == "configurable_ta_rule":
+        htf_mode = str(params.get("htf_filter_mode") or "none")
+        htf_tf = int(params.get("htf_timeframe_minutes") or exec_tf)
+        if htf_mode != "none" and htf_tf < exec_tf:
+            raise SpecError(
+                "PARAMS",
+                f"htf_timeframe_minutes ({htf_tf}m) cannot be shorter than exec_timeframe_minutes ({exec_tf}m)",
+            )
 
     instrument = _normalize_instrument(symbol, payload.get("instrument") if isinstance(payload.get("instrument"), Mapping) else None)
     risk = _normalize_risk(payload.get("risk") if isinstance(payload.get("risk"), Mapping) else None)

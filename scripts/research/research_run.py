@@ -25,6 +25,7 @@ from pathlib import Path
 from sigforge.application import research_authoring as ra
 from sigforge.application import research_runs as runs
 from sigforge.layer7_evolution.research import factor_mining as fm
+from sigforge.layer7_evolution.research import holdout_test_job as htj
 from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
 from sigforge.layer7_evolution.research import model_experiment_job as mxj
 from sigforge.layer7_evolution.research import weekly_backtest_job as wbj
@@ -82,11 +83,20 @@ def _mining_run(data_dir: Path, record: dict, directory: Path) -> tuple[dict, li
     return result, records
 
 
+def _holdout_test(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    spec = record["spec"]
+    target_spec = spec.get("target_spec") or {}
+    sig = target_spec.get("signal") or {}
+    scores = _scores(data_dir, sig["record_id"]) if sig.get("source") == "model_experiment" else None
+    return htj.run_spec(data_dir, record["record_id"], record["name"], spec, record["spec_sha256"], scores=scores)
+
+
 RUNNERS = {
     "strategy_spec": _strategy_spec,
     "intraday_spec": _intraday_spec,
     "model_experiment": _model_experiment,
     "mining_run": _mining_run,
+    "holdout_test": _holdout_test,
 }
 
 

@@ -22,7 +22,7 @@ STATE_FILE = "s1_exits.json"
 @dataclass(frozen=True)
 class LegExitSpec:
     environments: tuple[str, ...]
-    legs: str  # long / short
+    legs: str  # long / short / both
     stop_sigma: float | None
     take_sigma: float | None
     # where the exits are exchange-side conditional orders (CHG-2026-11-045); elsewhere the monitor closes at the mark
@@ -35,6 +35,8 @@ class LegExitSpec:
         return env in self.exchange
 
     def holds(self, notional: float) -> bool:
+        if self.legs == "both":
+            return notional != 0
         return (notional < 0) if self.legs == "short" else (notional > 0)
 
 
@@ -43,8 +45,8 @@ def parse_exit_spec(raw: Mapping[str, Any]) -> LegExitSpec:
                        stop_sigma=None if raw.get("stop_sigma") is None else float(raw["stop_sigma"]),
                        take_sigma=None if raw.get("take_sigma") is None else float(raw["take_sigma"]),
                        exchange=tuple(raw.get("exchange_environments") or ()))
-    if spec.legs not in ("long", "short"):
-        raise ValueError(f"legs {spec.legs!r}: long or short")
+    if spec.legs not in ("long", "short", "both"):
+        raise ValueError(f"legs {spec.legs!r}: long, short, or both")
     if spec.stop_sigma is None and spec.take_sigma is None:
         raise ValueError("an exit needs stop_sigma or take_sigma")
     return spec

@@ -27,6 +27,11 @@ from sigforge.layer7_evolution.research.divergence_reversal_strategy import (
     DivergenceReversalParams,
     DivergenceReversalStrategy,
 )
+from sigforge.layer7_evolution.research.generic_intraday_strategy import (
+    GenericDeclarativeParams,
+    GenericDeclarativeStrategy,
+    normalize_generic_params,
+)
 from sigforge.layer7_evolution.research.intraday_backtest import (
     EngineStepOrders,
     InstrumentSpec,
@@ -398,24 +403,110 @@ class ConfigurableTAStrategy(IntradayStrategy):
         )
 
 
+_DIVERGENCE_SCHEMA: list[dict[str, Any]] = [
+    {"key": "divergence_timeframe_minutes", "label": "背离确认周期 (分钟)", "group": "timeframe", "type": "select", "default": 5, "options": [{"value": 1, "label": "1m"}, {"value": 5, "label": "5m"}, {"value": 15, "label": "15m"}, {"value": 60, "label": "1h"}], "help": "必须 ≥ 执行周期，由执行周期合成"},
+    {"key": "trade_direction", "label": "交易方向", "group": "signal", "type": "select", "default": "both", "options": [{"value": "both", "label": "多空双向"}, {"value": "long_only", "label": "只做多"}, {"value": "short_only", "label": "只做空"}]},
+    {"key": "fib_entry_mode", "label": "入场触发基准", "group": "entry", "type": "select", "default": "fixed", "options": [{"value": "fixed", "label": "固定斐波那契比率"}, {"value": "atr_adaptive", "label": "波动率自适应动态带 (Fib+ATR)"}], "help": "固定 23.6% 易踏空时可改用 ATR 自适应带"},
+    {"key": "fib_entry_ratio", "label": "局部回撤基准比例", "group": "entry", "type": "float", "default": 0.236, "min": 0.05, "max": 0.618, "step": 0.01},
+    {"key": "fib_atr_scale", "label": "ATR 容差系数 (0=关闭)", "group": "entry", "type": "float", "default": 0.0, "min": 0.0, "max": 3.0, "step": 0.1},
+    {"key": "trigger_mode", "label": "K线触发口径", "group": "entry", "type": "select", "default": "trade", "options": [{"value": "trade", "label": "盘中触及成交 (trade)"}, {"value": "close", "label": "收盘价确认 (close)"}]},
+    {"key": "fib_tp1_ratio", "label": "TP1 大波段斐波那契止盈位", "group": "risk_exit", "type": "float", "default": 0.382, "min": 0.1, "max": 0.9, "step": 0.01, "help": "默认 38.2% (0.382)，到达后按 TP1 减仓比例平仓并移保本"},
+    {"key": "fib_tp2_ratio", "label": "TP2 大波段斐波那契止盈位", "group": "risk_exit", "type": "float", "default": 0.66, "min": 0.2, "max": 1.618, "step": 0.01, "help": "默认 66% (0.66)，剩余仓位终极目标位"},
+    {"key": "major_swing_lookback_h1", "label": "大波段止盈回看 H1 根数", "group": "risk_exit", "type": "int", "default": 120, "min": 12, "max": 720, "help": "默认 120 根 H1 (5 天)；若形成次高点/次低点结构则自动降级至更近因果波段，避免 TP 失效"},
+    {"key": "tp1_position_ratio", "label": "TP1 减仓比例", "group": "risk_exit", "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.1},
+    {"key": "pivot_left", "label": "分形摆动左侧 K 线数", "group": "signal", "type": "int", "default": 3, "min": 1, "max": 20},
+    {"key": "pivot_right", "label": "分形摆动右侧确认数", "group": "signal", "type": "int", "default": 3, "min": 1, "max": 20},
+    {"key": "enable_volume_profile_sr", "label": "启用 H1 Volume Profile (POC/HVN) S/R", "group": "filter", "type": "bool", "default": True},
+    {"key": "allow_same_direction_reentry", "label": "允许同方向连续重入", "group": "filter", "type": "bool", "default": False},
+    {"key": "enable_extreme_signal_size", "label": "启用 MACD 钩头极强信号放大", "group": "signal", "type": "bool", "default": False},
+    {"key": "extreme_signal_position", "label": "极端信号放大倍数", "group": "signal", "type": "float", "default": 10.0, "min": 1.0, "max": 50.0, "step": 1.0},
+    {"key": "preset_resistance_zones", "label": "预设阻力区间 (可选)", "group": "filter", "type": "zones", "default": []},
+    {"key": "preset_support_zones", "label": "预设支撑区间 (可选)", "group": "filter", "type": "zones", "default": []},
+]
+
+_GENERIC_SCHEMA: list[dict[str, Any]] = [
+    {"key": "trade_direction", "label": "交易方向", "group": "signal", "type": "select", "default": "both", "options": [{"value": "both", "label": "多空双向"}, {"value": "long_only", "label": "仅做多"}, {"value": "short_only", "label": "仅做空"}]},
+    {"key": "combine_mode", "label": "多规则逻辑组合", "group": "signal", "type": "select", "default": "all", "options": [{"value": "all", "label": "全部条件满足 (AND)"}, {"value": "any", "label": "任一条件触发 (OR)"}]},
+    {"key": "entry_order_mode", "label": "入场挂单 / 触发模式", "group": "entry", "type": "select", "default": "market", "options": [{"value": "market", "label": "次根开盘市价单 (market)"}, {"value": "atr_breakout", "label": "ATR 动量突破单 (atr_breakout)"}, {"value": "pullback_pct", "label": "百分比回踩限价单 (pullback_pct)"}, {"value": "dynamic_fib_zone", "label": "动态摆动+ATR弹性触发带 (dynamic_fib_zone)"}]},
+    {"key": "trigger_mode", "label": "触发确认模式", "group": "entry", "type": "select", "default": "trade", "options": [{"value": "trade", "label": "盘中触及 (trade)"}, {"value": "close", "label": "收盘确认 (close)"}]},
+    {"key": "entry_offset_atr", "label": "触发 ATR 偏移倍数", "group": "entry", "type": "float", "default": 0.25, "min": 0.0, "max": 5.0, "step": 0.05},
+    {"key": "entry_offset_pct", "label": "回踩挂单偏离 (%)", "group": "entry", "type": "float", "default": 0.2, "min": 0.0, "max": 5.0, "step": 0.05},
+    {"key": "stop_mode", "label": "止损计算模式", "group": "risk_exit", "type": "select", "default": "atr", "options": [{"value": "atr", "label": "ATR 倍数止损"}, {"value": "pct", "label": "固定百分比止损"}, {"value": "swing_hl", "label": "前 N 根结构高低点止损"}]},
+    {"key": "stop_atr_mult", "label": "ATR 止损倍数", "group": "risk_exit", "type": "float", "default": 1.5, "min": 0.2, "max": 10.0, "step": 0.1},
+    {"key": "stop_pct", "label": "固定止损幅度 (%)", "group": "risk_exit", "type": "float", "default": 1.0, "min": 0.1, "max": 20.0, "step": 0.1},
+    {"key": "swing_lookback", "label": "摆动结构回看 K 线数", "group": "risk_exit", "type": "int", "default": 12, "min": 2, "max": 200},
+    {"key": "tp_mode", "label": "止盈目标模式", "group": "risk_exit", "type": "select", "default": "rr", "options": [{"value": "rr", "label": "盈亏比 R 倍数 (tp1_rr / tp2_rr)"}, {"value": "atr", "label": "ATR 倍数止盈"}, {"value": "pct", "label": "固定百分比止盈"}, {"value": "none", "label": "仅靠退出规则/反手平仓"}]},
+    {"key": "tp1_rr", "label": "TP1 盈亏比 (R)", "group": "risk_exit", "type": "float", "default": 1.5, "min": 0.2, "max": 20.0, "step": 0.1},
+    {"key": "tp2_rr", "label": "TP2 盈亏比 (R)", "group": "risk_exit", "type": "float", "default": 3.0, "min": 0.5, "max": 30.0, "step": 0.2},
+    {"key": "tp1_position_ratio", "label": "TP1 平仓比例", "group": "risk_exit", "type": "float", "default": 0.5, "min": 0.0, "max": 1.0, "step": 0.1},
+    {"key": "cooldown_bars", "label": "平仓后冷却 K 线数", "group": "risk_exit", "type": "int", "default": 0, "min": 0, "max": 500},
+    {"key": "max_hold_bars", "label": "最长持仓 K 线数 (0=不限)", "group": "risk_exit", "type": "int", "default": 0, "min": 0, "max": 2000},
+    {"key": "move_to_breakeven_on_tp1", "label": "TP1 触发后移保本 (+交易成本)", "group": "risk_exit", "type": "bool", "default": True},
+    {"key": "exit_on_opposite_signal", "label": "反向入场信号时平仓", "group": "risk_exit", "type": "bool", "default": True},
+    {"key": "indicators", "label": "多周期指标槽位与规则编辑器", "group": "rules", "type": "rule_builder", "default": []},
+]
+
+_CONFIGURABLE_SCHEMA: list[dict[str, Any]] = [
+    {"key": "signal_kind", "label": "主触发信号", "group": "signal", "type": "select", "default": "macd_divergence", "options": [{"value": "macd_divergence", "label": "MACD 背离"}, {"value": "rsi_divergence", "label": "RSI 背离"}, {"value": "ma_cross", "label": "均线交叉"}, {"value": "rsi_extremes", "label": "RSI 极值回归"}, {"value": "bb_reversion", "label": "布林带回归"}, {"value": "supertrend_flip", "label": "SuperTrend 翻转"}]},
+    {"key": "htf_filter_mode", "label": "高周期过滤", "group": "filter", "type": "select", "default": "ema_trend", "options": [{"value": "none", "label": "不过滤"}, {"value": "ema_trend", "label": "高周期 EMA 顺势"}, {"value": "supertrend", "label": "高周期 SuperTrend"}]},
+    {"key": "htf_timeframe_minutes", "label": "高周期 (分钟)", "group": "filter", "type": "select", "default": 60, "options": [{"value": 60, "label": "1h"}, {"value": 240, "label": "4h"}, {"value": 1440, "label": "1d"}]},
+    {"key": "trade_direction", "label": "交易方向", "group": "signal", "type": "select", "default": "both", "options": [{"value": "both", "label": "多空双向"}, {"value": "long_only", "label": "仅做多"}, {"value": "short_only", "label": "仅做空"}]},
+    {"key": "ma_type", "label": "均线类型", "group": "signal", "type": "select", "default": "ema", "options": [{"value": "ema", "label": "EMA"}, {"value": "sma", "label": "SMA"}, {"value": "hma", "label": "HMA"}]},
+    {"key": "fast_length", "label": "快线周期", "group": "signal", "type": "int", "default": 12, "min": 1, "max": 200},
+    {"key": "slow_length", "label": "慢线周期", "group": "signal", "type": "int", "default": 26, "min": 2, "max": 500},
+    {"key": "rsi_period", "label": "RSI 周期", "group": "signal", "type": "int", "default": 14, "min": 2, "max": 100},
+    {"key": "rsi_oversold", "label": "RSI 超卖阈值", "group": "signal", "type": "float", "default": 30.0, "min": 5.0, "max": 49.0, "step": 1.0},
+    {"key": "rsi_overbought", "label": "RSI 超买阈值", "group": "signal", "type": "float", "default": 70.0, "min": 51.0, "max": 95.0, "step": 1.0},
+    {"key": "bb_length", "label": "布林带周期", "group": "signal", "type": "int", "default": 20, "min": 2, "max": 200},
+    {"key": "bb_std", "label": "布林带标准差", "group": "signal", "type": "float", "default": 2.0, "min": 0.5, "max": 5.0, "step": 0.1},
+    {"key": "supertrend_period", "label": "SuperTrend ATR 周期", "group": "signal", "type": "int", "default": 10, "min": 2, "max": 100},
+    {"key": "supertrend_mult", "label": "SuperTrend 倍数", "group": "signal", "type": "float", "default": 3.0, "min": 0.5, "max": 10.0, "step": 0.1},
+    {"key": "stop_mode", "label": "止损模式", "group": "risk_exit", "type": "select", "default": "atr", "options": [{"value": "atr", "label": "ATR 倍数"}, {"value": "swing", "label": "摆动高低点"}]},
+    {"key": "stop_atr_mult", "label": "ATR 止损倍数", "group": "risk_exit", "type": "float", "default": 1.5, "min": 0.2, "max": 10.0, "step": 0.1},
+    {"key": "tp1_rr", "label": "TP1 盈亏比 (R)", "group": "risk_exit", "type": "float", "default": 1.5, "min": 0.2, "max": 20.0, "step": 0.1},
+    {"key": "tp2_rr", "label": "TP2 盈亏比 (R)", "group": "risk_exit", "type": "float", "default": 3.0, "min": 0.5, "max": 30.0, "step": 0.2},
+    {"key": "move_to_breakeven_on_tp1", "label": "TP1 触发后移保本", "group": "risk_exit", "type": "bool", "default": True},
+    {"key": "exit_on_opposite_signal", "label": "反向信号平仓", "group": "risk_exit", "type": "bool", "default": True},
+]
+
+_MA_CROSS_SCHEMA: list[dict[str, Any]] = [
+    {"key": "ma_type", "label": "均线算法", "group": "signal", "type": "select", "default": "ema", "options": [{"value": "ema", "label": "EMA"}, {"value": "sma", "label": "SMA"}]},
+    {"key": "fast_length", "label": "快线周期", "group": "signal", "type": "int", "default": 20, "min": 1, "max": 200},
+    {"key": "slow_length", "label": "慢线周期", "group": "signal", "type": "int", "default": 50, "min": 2, "max": 500},
+    {"key": "rsi_period", "label": "RSI 过滤周期", "group": "filter", "type": "int", "default": 14, "min": 2, "max": 100},
+    {"key": "stop_atr_mult", "label": "ATR 止损倍数", "group": "risk_exit", "type": "float", "default": 2.0, "min": 0.2, "max": 10.0, "step": 0.1},
+    {"key": "tp1_rr", "label": "TP1 盈亏比", "group": "risk_exit", "type": "float", "default": 1.5, "min": 0.2, "max": 20.0, "step": 0.1},
+    {"key": "tp2_rr", "label": "TP2 盈亏比", "group": "risk_exit", "type": "float", "default": 3.0, "min": 0.5, "max": 30.0, "step": 0.2},
+]
+
 STRATEGY_METADATA: dict[str, dict[str, Any]] = {
+    "generic_strategy": {
+        "strategy_id": "generic_strategy",
+        "name": "通用自定义规则策略 (零代码多周期规则与表达式引擎)",
+        "description": "任意组合 23+ 项 TradingView 指标、多周期因果对齐、背离与安全表达式规则，配合市价/ATR突破/回踩/动态Fib弹性带入场及任意止损止盈，无需修改任何代码。",
+        "default_params": asdict(GenericDeclarativeParams()),
+        "param_schema": _GENERIC_SCHEMA,
+    },
     "divergence_reversal": {
         "strategy_id": "divergence_reversal",
-        "name": "大背离反转策略 (MACD Divergence + D1/H1 S/R + Fib 23.6%)",
-        "description": "多周期关键位置 + MACD(12,26,9)/RSI(14)/成交量背离 + 局部23.6%斐波那契突破触发与动态重锚 + 大周期38.2%/66%止盈。",
+        "name": "大背离反转策略 (MACD Divergence + D1/H1 S/R + Fib/ATR)",
+        "description": "多周期关键位置 + MACD(12,26,9)/RSI(14)/成交量背离 + 局部斐波那契/ATR动态触发与 H2/L2 重锚 + 大周期38.2%/66%止盈。",
         "default_params": asdict(DivergenceReversalParams()),
+        "param_schema": _DIVERGENCE_SCHEMA,
     },
     "configurable_ta_rule": {
         "strategy_id": "configurable_ta_rule",
-        "name": "通用可配置多周期指标策略 (Configurable MTF TA Engine)",
-        "description": "零代码组合 TradingView 技术指标信号（MACD/RSI背离、均线交叉、RSI极值、布林回归、SuperTrend翻转）+ 高周期趋势过滤 + ATR/结构止损与分批止盈。",
+        "name": "预设多周期指标策略模板 (Configurable MTF TA)",
+        "description": "快捷组合 6 种经典 TradingView 信号模板（MACD/RSI背离、均线交叉、RSI极值、布林回归、SuperTrend翻转）+ 高周期趋势过滤。",
         "default_params": asdict(ConfigurableTAParams()),
+        "param_schema": _CONFIGURABLE_SCHEMA,
     },
     "ma_crossover_intraday": {
         "strategy_id": "ma_crossover_intraday",
         "name": "双均线趋势跟踪 (MA20/MA50 + RSI + ATR)",
         "description": "使用 TradingView EMA/SMA(20,50) 金叉死叉配合 RSI(14) 与 ATR(14) 止损止盈验证多策略通用架构。",
         "default_params": asdict(MACrossoverParams()),
+        "param_schema": _MA_CROSS_SCHEMA,
     },
 }
 
@@ -435,6 +526,8 @@ def _coerce_tuple_zones(raw: Any) -> tuple[tuple[float, float], ...]:
 def normalize_strategy_params(strategy_id: str, raw_params: Mapping[str, Any] | None) -> dict[str, Any]:
     """Validate and normalize strategy parameters to JSON-serializable canonical dict."""
     supplied = dict(raw_params or {})
+    if strategy_id == "generic_strategy":
+        return normalize_generic_params(supplied)
     if strategy_id == "divergence_reversal":
         unknown = set(supplied) - set(asdict(DivergenceReversalParams()))
         if unknown:
@@ -475,6 +568,8 @@ def normalize_strategy_params(strategy_id: str, raw_params: Mapping[str, Any] | 
 def build_strategy(strategy_id: str, params: Mapping[str, Any] | None = None) -> IntradayStrategy:
     """Instantiate a registered ``IntradayStrategy`` from validated parameters."""
     norm = normalize_strategy_params(strategy_id, params)
+    if strategy_id == "generic_strategy":
+        return GenericDeclarativeStrategy(GenericDeclarativeParams(**norm))
     if strategy_id == "divergence_reversal":
         norm["preset_resistance_zones"] = _coerce_tuple_zones(norm["preset_resistance_zones"])
         norm["preset_support_zones"] = _coerce_tuple_zones(norm["preset_support_zones"])

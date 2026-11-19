@@ -127,9 +127,119 @@ def _order_row(row: dict[str, Any]) -> dict[str, Any]:
             "avg_price": ack.get("avgPrice") or None, "exchange_order_id": ack.get("orderId")}
 
 
+def _liquidation_risk(
+    status: dict[str, Any] | None,
+    scope: dict[str, Any] | None,
+    sd: Path,
+) -> dict[str, Any] | None:
+    """Isolated-margin liquidation buffer & notional utilization computed strictly from observed position/sleeve files."""
+    if not isinstance(status, dict) or not isinstance(scope, dict):
+        return None
+    positions = status.get("positions")
+    if not isinstance(positions, list):
+        return None
+    sleeves = _json(sd / "sleeves.json") or {}
+    mark_ref: dict[str, float] = {}
+    target_ref: dict[str, float] = {}
+    for entry in sleeves.values() if isinstance(sleeves, dict) else ():
+        if isinstance(entry, dict):
+            for s, px in (entry.get("marks") or {}).items():
+                if _num(px) > 0:
+                    mark_ref[str(s)] = _num(px)
+            for s, tgt in (entry.get("targets") or {}).items():
+                target_ref[str(s)] = target_ref.get(str(s), 0.0) + _num(tgt)
+    scope_lev = max(1, int(scope.get("symbol_leverage") or 3))
+    equity = _num(scope.get("equity_usdt"))
+    per_pos: list[dict[str, Any]] = []
+    total_notional = 0.0
+    total_margin = 0.0
+    min_liq_dist_pct: float | None = None
+    for p in positions:
+        if not isinstance(p, dict):
+            continue
+        sym = str(p.get("symbol") or "")
+        amt = _num(p.get("amount"))
+        if not sym or amt == 0:
+            continue
+        mark = _num(p.get("mark_price")) or mark_ref.get(sym, 0.0)
+        liq_px = _num(p.get("liquidation_price"))
+        lev = int(p.get("leverage") or scope_lev) or scope_lev
+        notional = abs(amt) * mark if mark > 0 else abs(target_ref.get(sym, 0.0))
+        iso_margin = _num(p.get("isolated_margin")) or (notional / lev if notional > 0 else 0.0)
+        dist_pct: float | None = None
+        if mark > 0 and liq_px > 0:
+            dist_pct = abs(liq_px - mark) / mark * 100.0
+        elif lev > 0:
+            # Conservative isolated margin cushion estimate when exchange liquidationPrice wasn't snapshotted:
+            # 1 / leverage minus 0.5% standard Binance futures maintenance margin rate floor.
+            dist_pct = max(0.0, (1.0 / lev - 0.005) * 100.0)
+        if dist_pct is not None:
+            min_liq_dist_pct = dist_pct if min_liq_dist_pct is None else min(min_liq_dist_pct, dist_pct)
+        total_notional += notional
+        total_margin += iso_margin
+        per_pos.append({
+            "symbol": sym,
+            "side": "LONG" if amt > 0 else "SHORT",
+            "notional_usdt": round(notional, 2),
+            "isolated_margin_usdt": round(iso_margin, 2),
+            "leverage": lev,
+            "mark_price": mark if mark > 0 else None,
+            "liquidation_price": liq_px if liq_px > 0 else None,
+            "est_liq_distance_pct": round(dist_pct, 2) if dist_pct is not None else None,
+        })
+    util_pct = (total_margin / equity * 100.0) if equity > 0 else None
+    per_pos.sort(key=lambda r: (r["est_liq_distance_pct"] if r["est_liq_distance_pct"] is not None else 999.0, -r["notional_usdt"]))
+    risk_level = "safe"
+    if min_liq_dist_pct is not None and min_liq_dist_pct < 12.0:
+        risk_level = "critical"
+    elif (min_liq_dist_pct is not None and min_liq_dist_pct < 22.0) or (util_pct is not None and util_pct > 70.0):
+        risk_level = "elevated"
+    return {
+        "margin_type": scope.get("margin_type") or "ISOLATED",
+        "scope_leverage": scope_lev,
+        "positions_count": len(per_pos),
+        "total_notional_usdt": round(total_notional, 2),
+        "total_isolated_margin_usdt": round(total_margin, 2),
+        "margin_utilization_pct": round(util_pct, 2) if util_pct is not None else None,
+        "min_liq_distance_pct": round(min_liq_dist_pct, 2) if min_liq_dist_pct is not None else None,
+        "risk_level": risk_level,
+        "positions": per_pos,
+    }
+
+
+def _rebalance_drift(status: dict[str, Any] | None, scope: dict[str, Any] | None, sd: Path) -> dict[str, Any] | None:
+    """Compare current observed position notionals vs combined active sleeve targets (drift % check)."""
+    sleeves = _json(sd / "sleeves.json")
+    if not isinstance(sleeves, dict) or not isinstance(scope, dict):
+        return None
+    target_books = {str(sid): dict((entry or {}).get("targets") or {})
+                    for sid, entry in sleeves.items()
+                    if isinstance(entry, dict) and not entry.get("stopped")}
+    targets = sl.combine(target_books)
+    if not targets:
+        return None
+    mark_ref: dict[str, float] = {}
+    for entry in sleeves.values():
+        if isinstance(entry, dict):
+            for s, px in (entry.get("marks") or {}).items():
+                if _num(px) > 0:
+                    mark_ref[str(s)] = _num(px)
+    current: dict[str, float] = {}
+    for p in (status or {}).get("positions") or []:
+        if not isinstance(p, dict):
+            continue
+        sym = str(p.get("symbol") or "")
+        amt = _num(p.get("amount"))
+        px = _num(p.get("mark_price")) or mark_ref.get(sym, 0.0)
+        if sym and amt != 0 and px > 0:
+            current[sym] = current.get(sym, 0.0) + amt * px
+    return sl.evaluate_rebalance_drift(current, targets, gross_cap_usdt=_num(scope.get("gross_cap_usdt")))
+
+
 @router.get("/experimental/overview")
 async def experimental_overview(request: Request) -> dict[str, Any]:
     data = _data_dir(request)
+    scope = _scope()
     accounts = []
     for env in ENVIRONMENTS:
         sd, ae = data / "experimental_live" / env, data / "account_events" / env
@@ -142,8 +252,9 @@ async def experimental_overview(request: Request) -> dict[str, Any]:
                          "monitor_health": _json(sd / _MONITOR_HEALTH),
                          "last_unattended_run": runs[-1] if runs else None,
                          "account_events": _json(ae / "status.json"),
-                         "commission_rates": _json(ae / "commission_rates.json")})
-    return _base(scope=_scope(), accounts=accounts)
+                         "commission_rates": _json(ae / "commission_rates.json"),
+                         "liquidation_risk": _liquidation_risk(status, scope, sd)})
+    return _base(scope=scope, accounts=accounts)
 
 
 @router.get("/experimental/{env}/orders")
@@ -347,8 +458,13 @@ async def experimental_strategies(request: Request, env: str) -> dict[str, Any]:
     events = list(((_json(sd / "s4_events.json") or {}).get("events") or {}).values())
     runs = _jsonl(sd / "s4_runs.jsonl")
     ladder_at = (_json(sd / "ladder_report.json") or {}).get("generated_at")
-    return _base(env=env, strategies=_strategies(_json(_ROOT / SCOPE_PATH) or {}, env, sd), exits=_exits(sd),
+    raw_scope = _json(_ROOT / SCOPE_PATH) or {}
+    status = _json(sd / "status.json")
+    scope_view = _scope()
+    return _base(env=env, strategies=_strategies(raw_scope, env, sd), exits=_exits(sd),
                  ladder_generated_at=ladder_at,
+                 liquidation_risk=_liquidation_risk(status, scope_view, sd),
+                 rebalance_drift=_rebalance_drift(status, scope_view, sd),
                  s4={"events": sorted(events, key=lambda e: str(e.get("entry_day")), reverse=True),
                      "stopped": (sd / "STOP_S4").exists(), "last_run": runs[-1] if runs else None},
                  routes=_routes(sd))

@@ -40,8 +40,8 @@ def test_an_empty_data_dir_still_reports_all_six_stages(tmp_path):
     assert isinstance(stages["validation"]["confirmatory_tests"], int)
     assert body["queue"] == {"pending_candidates": [], "pending_proposals": [], "pending_runs": [], "units_due": [],
                              "due_within_days": 30}
-    assert [n["id"] for n in body["not_implemented"]] == [  # proposing a factor is built (HG-FACTOR-PROPOSAL-1111)
-        "deep_models", "holdout_test_ui"]
+    assert [n["id"] for n in body["not_implemented"]] == [  # holdout_test_ui is now implemented
+        "deep_models"]
     assert body["exits"]["certification"]["certified_candidates"] == 0
     assert all("tier" not in s for s in body["exits"]["incubation"]["in_scope"])
 

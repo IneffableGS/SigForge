@@ -25,6 +25,7 @@ from sigforge.application import factor_proposals as fp
 from sigforge.application import research_hypotheses as rh
 from sigforge.application import strategy_research as sr
 from sigforge.application.research_records import (
+    HOLDOUT_TESTS,
     INTRADAY_SPECS,
     LINKED_STORES,
     MODEL_EXPERIMENTS,
@@ -32,6 +33,7 @@ from sigforge.application.research_records import (
     RecordStore,
 )
 from sigforge.layer2_factor.research_factor_catalog import RESEARCH_FACTOR_DEFINITIONS
+from sigforge.layer7_evolution.research import holdout_test_job as htj
 from sigforge.layer7_evolution.research import weekly_discovery as wd
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -43,13 +45,10 @@ NOT_WIRED_INTO_SIZING = "not wired into sizing"
 
 # What the pages cannot do, and how it is done today. The page shows these instead of a disabled control.
 # Built since HG-RESEARCH-AUTHORING-1111: weekly strategy specs, intraday event/indicator strategy specs,
-# model experiments (ridge, shallow gradient boosting) and factor mining runs (random search with a placebo).
+# model experiments (ridge, shallow gradient boosting), factor mining runs, and UI one-shot holdout tests.
 _NOT_IMPLEMENTED = (
     ("deep_models", "model experiments offer ridge regression and gradient boosting of depth 3 at most; on about "
                     "thirty thousand member-weeks deeper trees did worse, so sequence networks are not built"),
-    ("holdout_test_ui", "a backtest started in the interface is exploration; a one-time holdout test writes the "
-                        "confirmatory test register and the data usage register and still goes through a "
-                        "preregistration script and manual registration"),
 )
 STATUS_PROPOSED = "PROPOSED"
 
@@ -160,7 +159,8 @@ def research_workflow(data_dir: Path, *, root: Path = REPO_ROOT, now: datetime |
                        "not_entered": _decision_count(declared, "NOT_ENTERED"),
                        "units_waiting": sum(1 for u in units if u.get("state") == "WAITING") if units is not None else None,
                        "units_withdrawn": sum(1 for u in units if u.get("state") == "WITHDRAWN") if units is not None else None,
-                       "confirmatory_tests": len(registry.get("entries") or []) if isinstance(registry, dict) else None},
+                       "authored_holdouts": _authored(data_dir, HOLDOUT_TESTS),
+                       "confirmatory_tests": (len(registry.get("entries") or []) + len(htj.load_ui_confirmatory_tests(data_dir))) if isinstance(registry, dict) else None},
     }
 
     hypotheses: list[dict[str, Any]] = []

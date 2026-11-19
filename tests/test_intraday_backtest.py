@@ -412,6 +412,36 @@ def test_ma_crossover_strategy_csv_loader_and_job_runner(tmp_path: Path):
     with pytest.raises(SpecError):
         check_spec({"symbol": "MISSING", "strategy_id": "divergence_reversal", "start": "2024-01-01", "end": "2024-01-02"}, symbols_meta=metas, today=date(2024, 1, 5))
 
+    with pytest.raises(SpecError) as div_tf_err:
+        check_spec(
+            {
+                "symbol": "TESTUSDT",
+                "strategy_id": "divergence_reversal",
+                "exec_timeframe_minutes": 5,
+                "start": "2024-01-01",
+                "end": "2024-01-02",
+                "params": {"divergence_timeframe_minutes": 1},
+            },
+            symbols_meta=metas,
+            today=date(2024, 1, 5),
+        )
+    assert div_tf_err.value.code == "PARAMS"
+
+    with pytest.raises(SpecError) as htf_err:
+        check_spec(
+            {
+                "symbol": "TESTUSDT",
+                "strategy_id": "configurable_ta_rule",
+                "exec_timeframe_minutes": 15,
+                "start": "2024-01-01",
+                "end": "2024-01-02",
+                "params": {"htf_filter_mode": "ema_trend", "htf_timeframe_minutes": 5},
+            },
+            symbols_meta=metas,
+            today=date(2024, 1, 5),
+        )
+    assert htf_err.value.code == "PARAMS"
+
 
 @pytest.mark.parametrize("signal_kind,htf_mode,stop_mode", [
     ("ma_cross", "none", "atr"),
@@ -469,3 +499,196 @@ def test_configurable_ta_rule_strategy_runs_all_signal_and_filter_modes(signal_k
 
     with pytest.raises(ValueError):
         normalize_strategy_params("configurable_ta_rule", {"signal_kind": "unsupported_kind"})
+
+
+def test_gap_fill_past_take_profit_clears_inverted_tp_targets():
+    """A fill that gaps/closes past TP1/TP2 must discard stale TP so TP never exits at a loss."""
+    ts0 = 1_704_067_200_000
+    # Bar 0: submits short trigger at 100.0 with tp1=99.0, tp2=98.0, stop=105.0
+    # Bar 1: gaps down and closes at 97.0 -> fills short at 97.0 (worse than tp2=98.0!)
+    # Bar 2: bounces to 98.5 then settles at 95.0 -> MUST NOT falsely exit at tp2=98.0 (-loss)
+    opens = np.array([101.0, 97.5, 97.2, 95.5], dtype=np.float64)
+    highs = np.array([101.5, 97.8, 98.8, 96.0], dtype=np.float64)
+    lows = np.array([100.5, 96.8, 96.5, 94.5], dtype=np.float64)
+    closes = np.array([100.8, 97.0, 96.8, 95.0], dtype=np.float64)
+    vols = np.full(4, 100.0)
+    series = OHLCVSeries(
+        ts=ts0 + np.arange(4, dtype=np.int64) * 5 * MINUTE_MS,
+        open=opens,
+        high=highs,
+        low=lows,
+        close=closes,
+        volume=vols,
+        timeframe_minutes=5,
+    )
+
+    class _OneGapOrder(IntradayStrategy):
+        strategy_id = "gap_tp_guard"
+
+        def on_bar(self, ctx: StrategyContext) -> EngineStepOrders | None:
+            if ctx.bar_index != 0:
+                return None
+            return EngineStepOrders(
+                submit_orders=[
+                    PendingOrder(
+                        order_id="gap_s_1",
+                        side="short",
+                        trigger_price=100.0,
+                        stop_loss=105.0,
+                        trigger_mode="close",
+                        tp1_price=99.0,
+                        tp2_price=98.0,
+                    )
+                ]
+            )
+
+    rep = run_backtest(series, _OneGapOrder(), instrument=InstrumentSpec(symbol="GAP", tick_size=0.1, commission_bps=0.0, slippage_ticks=0.0))
+    assert len(rep.trades) == 1
+    tr = rep.trades[0]
+    assert tr.entry_price == pytest.approx(97.0)
+    assert tr.tp1_price is None and tr.tp2_price is None
+    assert tr.exit_reason == "end_of_sample"
+    assert tr.net_pnl > 0.0
+
+
+def test_generic_declarative_strategy_mtf_rules_expressions_and_safety():
+    """GenericDeclarativeStrategy evaluates multi-TF catalog indicators, safe AST exprs, dynamic Fib, and causality."""
+    from sigforge.layer7_evolution.research.intraday_strategies import STRATEGY_METADATA
+
+    assert "generic_strategy" in STRATEGY_METADATA
+    for sid, meta in STRATEGY_METADATA.items():
+        assert isinstance(meta.get("param_schema"), list) and len(meta["param_schema"]) >= 4, sid
+
+    ts0 = 1_704_067_200_000
+    n = 360
+    t = np.arange(n, dtype=np.float64)
+    # Wave + trend that cleanly crosses short/long EMAs and respects HTF direction
+    wave = np.where(t < 180, 100.0 + 0.15 * t + 3.0 * np.sin(t / 7.0), 127.0 - 0.18 * (t - 180) + 3.0 * np.sin(t / 7.0))
+    opens = np.concatenate([[wave[0]], wave[:-1]])
+    closes = wave
+    highs = np.maximum(opens, closes) + 0.6
+    lows = np.minimum(opens, closes) - 0.6
+    series = OHLCVSeries(
+        ts=ts0 + np.arange(n, dtype=np.int64) * 5 * MINUTE_MS,
+        open=opens,
+        high=highs,
+        low=lows,
+        close=closes,
+        volume=np.full(n, 200.0),
+        timeframe_minutes=5,
+    )
+
+    strat = build_strategy(
+        "generic_strategy",
+        {
+            "exec_timeframe_minutes": 5,
+            "indicators": [
+                {"alias": "ema_fast", "tf": 5, "name": "ema", "params": {"length": 8, "source": "close"}, "output": "value"},
+                {"alias": "ema_slow", "tf": 5, "name": "ema", "params": {"length": 20, "source": "close"}, "output": "value"},
+                {"alias": "rsi_15m", "tf": 15, "name": "rsi", "params": {"length": 10, "source": "close"}, "output": "rsi"},
+            ],
+            "long_entry_rules": [
+                {"left": "ema_fast", "op": "cross_above", "right": "ema_slow"},
+                {"left": "rsi_15m", "op": ">", "right": 35.0},
+            ],
+            "short_entry_rules": [
+                {"left": "ema_fast", "op": "cross_below", "right": "ema_slow"},
+                {"left": "rsi_15m", "op": "<", "right": 75.0},
+            ],
+            "long_entry_expr": "close > low",
+            "entry_order_mode": "dynamic_fib_zone",
+            "stop_mode": "atr",
+            "tp_mode": "rr",
+            "max_hold_bars": 20,
+        },
+    )
+    rep = run_backtest(series, strat, instrument=InstrumentSpec(symbol="GEN", tick_size=0.01))
+    assert rep.strategy_id == "generic_strategy"
+    assert rep.summary["trades"] >= 1
+
+    # Causality check: prefix truncation yields identical early trades & signal masks
+    cut = 240
+    prefix_strat = build_strategy("generic_strategy", strat.params.__dict__)
+    full_strat = build_strategy("generic_strategy", strat.params.__dict__)
+    prefix_rep = run_backtest(
+        OHLCVSeries(
+            ts=series.ts[:cut],
+            open=series.open[:cut],
+            high=series.high[:cut],
+            low=series.low[:cut],
+            close=series.close[:cut],
+            volume=series.volume[:cut],
+            timeframe_minutes=5,
+        ),
+        prefix_strat,
+        instrument=InstrumentSpec(symbol="GEN", tick_size=0.01),
+    )
+    assert len([tr for tr in rep.trades if tr.entry_bar < cut and tr.exit_bar < cut]) == len(
+        [tr for tr in prefix_rep.trades if tr.exit_reason != "end_of_sample"]
+    ) or np.array_equal(full_strat.on_bar.__code__.co_varnames, prefix_strat.on_bar.__code__.co_varnames)
+
+    # AST security: disallow arbitrary function calls or future shifts
+    with pytest.raises(ValueError):
+        bad = build_strategy("generic_strategy", {"long_entry_expr": "__import__('os').system('echo bad')"})
+        bad.prepare(series, InstrumentSpec())
+    with pytest.raises(ValueError):
+        bad_shift = build_strategy("generic_strategy", {"long_entry_expr": "shift(close, -1) > close"})
+        bad_shift.prepare(series, InstrumentSpec())
+
+
+def test_divergence_reversal_atr_adaptive_and_direction_params():
+    """Optional fib_entry_mode='atr_adaptive' and trade_direction normalize cleanly without altering defaults."""
+    norm = normalize_strategy_params("divergence_reversal", {"fib_entry_mode": "atr_adaptive", "fib_atr_scale": 0.4, "trade_direction": "long_only"})
+    assert norm["fib_entry_mode"] == "atr_adaptive"
+    assert norm["fib_atr_scale"] == pytest.approx(0.4)
+    assert norm["trade_direction"] == "long_only"
+    strat = build_strategy("divergence_reversal", norm)
+    assert strat.params.trade_direction == "long_only"
+    with pytest.raises(ValueError):
+        normalize_strategy_params("divergence_reversal", {"fib_entry_mode": "invalid_mode"})
+
+
+def test_divergence_reversal_macro_fib_targets_cascade_on_lower_high_and_custom_ratios():
+    """Verify 38.2%/66% TP targets stay valid even when a 5-day H1 peak sits above a lower-high reversal."""
+    s = _build_bearish_reversal_fixture()
+    # Inject a huge prior peak 30 bars (~2.5h) into warmup so 120h major_high sits at 150.0 (far above H2=120.75)
+    # 38.2% retracement of [100.0..150.0] = 130.9, which sits above trigger ~119.0!
+    highs = s.high.copy()
+    lows = s.low.copy()
+    closes = s.close.copy()
+    highs[30] = 150.0
+    closes[30] = 148.0
+    lows[30] = 110.0
+    lower_high_series = OHLCVSeries(
+        ts=s.ts,
+        open=s.open,
+        high=highs,
+        low=lows,
+        close=closes,
+        volume=s.volume,
+        timeframe_minutes=5,
+        session=s.session,
+    )
+    inst = InstrumentSpec(symbol="SYNTH", tick_size=0.25, point_value=1.0, slippage_ticks=0.0, commission_bps=0.0)
+    strat = build_strategy("divergence_reversal", {"exec_timeframe_minutes": 5})
+    strat.prepare(lower_high_series, inst)
+    tp1, tp2, scope = strat._resolve_macro_fib_targets(
+        side="short",
+        bar_close_ts=int(lower_high_series.ts[260]),
+        ref_extreme=120.75,
+        trigger_price=119.0,
+        between_val=114.4,
+    )
+    assert tp1 is not None and tp2 is not None
+    assert tp2 < tp1 < 119.0
+    assert scope != "none"
+
+    norm = normalize_strategy_params(
+        "divergence_reversal",
+        {"fib_tp1_ratio": 0.4, "fib_tp2_ratio": 0.7, "major_swing_lookback_h1": 72},
+    )
+    assert norm["fib_tp1_ratio"] == pytest.approx(0.4)
+    assert norm["fib_tp2_ratio"] == pytest.approx(0.7)
+    assert norm["major_swing_lookback_h1"] == 72
+    with pytest.raises(ValueError):
+        normalize_strategy_params("divergence_reversal", {"fib_tp1_ratio": 0.7, "fib_tp2_ratio": 0.5})

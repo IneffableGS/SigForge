@@ -792,7 +792,19 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
             cancel_exchange_exits(client, set(strategy_ownership(sd, scope)["S1"][0])
                                   | {o.symbol for o in plan.orders} | set(old.get("levels") or {}))
         try:
-            acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=args.plan_id)
+            twap_slices = max(1, int(getattr(args, "twap_slices", 1) or 1))
+            twap_interval = max(0.0, float(getattr(args, "twap_interval", 0.0) or 0.0))
+            step_sizes = {sym: f.step for sym, f in client.filters().items()} if twap_slices > 1 else None
+            acks = xl.execute_plan(
+                client,
+                plan,
+                scope=scope,
+                state_dir=sd,
+                plan_id=args.plan_id,
+                twap_slices=twap_slices,
+                twap_interval_sec=twap_interval,
+                step_sizes=step_sizes,
+            )
         except Exception:
             if old is not None:
                 restore_exits(data, sd, args.env, scope, client, old, now)
@@ -1574,10 +1586,43 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
     return 0
 
 
+def cmd_drift_check(args, data: Path, now: datetime) -> int:
+    """Evaluate portfolio drift vs active sleeve targets without placing orders."""
+    scope = effective_scope(args.env, now, allow_expired=True)
+    sd = state_dir(data, args.env)
+    status = _read_json(sd / "status.json") or {}
+    sleeves_state = _read_json(sd / SLEEVES_FILE) or {}
+    target_books = {
+        str(sid): dict((entry or {}).get("targets") or {})
+        for sid, entry in (sleeves_state.items() if isinstance(sleeves_state, dict) else ())
+        if isinstance(entry, dict) and not entry.get("stopped")
+    }
+    targets = sl.combine(target_books)
+    mark_ref = {
+        str(s): float(px)
+        for entry in (sleeves_state.values() if isinstance(sleeves_state, dict) else ())
+        if isinstance(entry, dict)
+        for s, px in (entry.get("marks") or {}).items()
+        if float(px or 0) > 0
+    }
+    current: dict[str, float] = {}
+    for p in status.get("positions") or []:
+        sym = str(p.get("symbol") or "")
+        amt = float(p.get("amount") or 0)
+        px = float(p.get("mark_price") or 0) or mark_ref.get(sym, 0.0)
+        if sym and amt != 0 and px > 0:
+            current[sym] = current.get(sym, 0.0) + amt * px
+    threshold = max(0.01, float(getattr(args, "threshold_pct", 15.0)) / 100.0)
+    report = sl.evaluate_rebalance_drift(current, targets, gross_cap_usdt=scope.gross_cap_usdt, threshold_pct=threshold)
+    print(json.dumps({"env": args.env, **report}, indent=2, ensure_ascii=False))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=["plan", "approve", "status", "monitor", "flatten",
-                                            "unattended-rebalance", "event-sleeve", "set-exits", "close"])
+                                            "unattended-rebalance", "event-sleeve", "set-exits", "close",
+                                            "drift-check"])
     parser.add_argument("plan_id", nargs="?")
     parser.add_argument("--env", required=True, choices=["demo", "mainnet"])
     parser.add_argument("--confirm-live", action="store_true")
@@ -1591,10 +1636,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--wait-for-data-minutes", type=float, default=0.0,
                         help="unattended-rebalance: wait up to this long for the daily bars of every member "
                              "(placing nothing) before the run starts; the scheduled task passes it")
+    parser.add_argument("--twap-slices", type=int, default=1,
+                        help="approve: optionally split orders into N deterministic TWAP child slices (default 1)")
+    parser.add_argument("--twap-interval", type=float, default=0.0,
+                        help="approve: sleep seconds between TWAP child slices when --twap-slices > 1")
+    parser.add_argument("--threshold-pct", type=float, default=15.0,
+                        help="drift-check: gross notional drift % threshold (default 15.0)")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     data, now = Path(args.data_dir), utcnow()
+    if args.command == "drift-check":
+        return cmd_drift_check(args, data, now)
     if args.command == "plan":
         return cmd_plan(args, data, now)
     if args.command == "approve":

@@ -277,14 +277,30 @@ async def test_hypothesis_assist_extracts_strategy_fields_and_reports_gaps(tmp_p
                 },
                 "missing_items": ["Specify date range"],
                 "suggestions": ["Test ETHUSDT as well"],
-                "next_step": {"target": "intraday_spec", "rationale": "Run intraday backtest", "prefill": {"symbol": "ETHUSDT"}},
+                "next_step": {
+                    "target": "intraday_spec",
+                    "rationale": "Run intraday backtest",
+                    "prefill": {
+                        "symbol": "ETHUSDT",
+                        "exec_timeframe_minutes": 5,
+                        "divergence_timeframe_minutes": 1,
+                        "risk_per_trade_usd": 500,
+                        "daily_max_loss_usd": 1500,
+                        "direction": "long_only",
+                    },
+                },
             })
 
     llm_res = await rha.assist_hypothesis(tmp_path, idea, locale="en", chat_client=FakeChat())
     assert llm_res["mode"] == "llm"
     assert llm_res["model"] == "gpt-fake"
     assert llm_res["draft"]["plan"] == ["exploration_backtest"]
-    assert llm_res["next_step"]["prefill"]["symbol"] == "ETHUSDT"
+    pref = llm_res["next_step"]["prefill"]
+    assert pref["symbol"] == "ETHUSDT"
+    assert pref["exec_timeframe_minutes"] <= pref["divergence_timeframe_minutes"]
+    assert pref["risk_per_trade"] == "500"
+    assert pref["max_daily_loss"] == "1500"
+    assert pref["trade_direction"] == "long_only"
 
     class EmptyOnceChat:
         model = "gpt-reasoning"
@@ -349,3 +365,27 @@ def test_delete_hypothesis_removes_unlinked_and_blocks_linked(tmp_path):
     with pytest.raises(RecordError) as linked_err:
         rh.delete_hypothesis(tmp_path, linked["hypothesis_id"], now=NOW)
     assert linked_err.value.status == 409 and linked_err.value.code == "HYPOTHESIS_LINKED"
+
+
+@pytest.mark.asyncio
+async def test_hypothesis_assist_synthesizes_generic_strategy_rules_for_custom_ideas(tmp_path):
+    from sigforge.application import research_hypothesis_assist as rha
+    from sigforge.layer7_evolution.research.intraday_strategies import normalize_strategy_params
+
+    idea = "ETHUSDT 5m 使用唐奇安通道突破配合日内 VWAP 过滤和 1h ADX > 20 确认方向，1.5x ATR 止损，3R 止盈"
+    res = await rha.assist_hypothesis(tmp_path, idea, locale="zh", chat_client=None)
+    ns = res["next_step"]
+    assert ns["target"] == "intraday_spec"
+    pf = ns["prefill"]
+    assert pf["strategy_id"] == "generic_strategy"
+    assert len(pf["indicators"]) >= 3
+    norm = normalize_strategy_params(
+        "generic_strategy",
+        {
+            "exec_timeframe_minutes": pf["exec_timeframe_minutes"],
+            "indicators": pf["indicators"],
+            "long_entry_rules": pf["long_entry_rules"],
+            "short_entry_rules": pf["short_entry_rules"],
+        },
+    )
+    assert any(slot["name"] == "vwap" for slot in norm["indicators"])

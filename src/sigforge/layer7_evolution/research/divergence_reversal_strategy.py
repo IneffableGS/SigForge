@@ -77,12 +77,15 @@ class DivergenceReversalParams:
     preset_support_zones: tuple[tuple[float, float], ...] = ()
     # Fibonacci entry & macro targets (§5, §7, §8, §13 #6, #7)
     fib_entry_ratio: float = 0.236
+    fib_entry_mode: str = "fixed"  # "fixed" | "atr_adaptive"
+    fib_atr_scale: float = 0.0
     fib_tp1_ratio: float = 0.382
     fib_tp2_ratio: float = 0.66
     major_swing_lookback_h1: int = 120
     tp1_position_ratio: float = 0.5
     move_to_breakeven_on_tp1: bool = True
     trigger_mode: str = "trade"  # "trade" | "close"
+    trade_direction: str = "both"  # "both" | "long_only" | "short_only"
     order_expiry_bars: int = 24
     allow_same_direction_reentry: bool = False
     reentry_cooldown_bars: int = 24
@@ -100,6 +103,20 @@ class DivergenceReversalParams:
             raise ValueError("exec_timeframe_minutes must be >= 1")
         if self.trigger_mode not in ("trade", "close"):
             raise ValueError("trigger_mode must be 'trade' or 'close'")
+        if self.fib_entry_mode not in ("fixed", "atr_adaptive"):
+            raise ValueError("fib_entry_mode must be 'fixed' or 'atr_adaptive'")
+        if self.trade_direction not in ("both", "long_only", "short_only"):
+            raise ValueError("trade_direction must be 'both', 'long_only', or 'short_only'")
+        if not (0.01 <= self.fib_entry_ratio <= 0.786):
+            raise ValueError("fib_entry_ratio must be in [0.01, 0.786]")
+        if not (0.05 <= self.fib_tp1_ratio <= 1.0):
+            raise ValueError("fib_tp1_ratio must be in [0.05, 1.0]")
+        if not (0.1 <= self.fib_tp2_ratio <= 2.618) or self.fib_tp2_ratio <= self.fib_tp1_ratio:
+            raise ValueError("fib_tp2_ratio must be in [0.1, 2.618] and strictly greater than fib_tp1_ratio")
+        if self.major_swing_lookback_h1 < 1:
+            raise ValueError("major_swing_lookback_h1 must be >= 1")
+        if self.fib_atr_scale < 0:
+            raise ValueError("fib_atr_scale must be >= 0")
         if not (0.0 <= self.tp1_position_ratio <= 1.0):
             raise ValueError("tp1_position_ratio must be in [0, 1]")
         if len(self.tier_multipliers) != 3 or min(self.tier_multipliers) <= 0:
@@ -289,29 +306,114 @@ class DivergenceReversalStrategy(IntradayStrategy):
                 return label
         return None
 
-    def _macro_fib_targets(self, *, side: str, bar_close_ts: int, ref_extreme: float) -> tuple[float | None, float | None]:
+    def _macro_fib_targets(
+        self,
+        *,
+        side: str,
+        bar_close_ts: int,
+        ref_extreme: float,
+        trigger_price: float | None = None,
+        between_val: float | None = None,
+    ) -> tuple[float | None, float | None]:
         """Compute TP1 (38.2%) and TP2 (66%) over the causal D1/H1 major trend leg."""
+        tp1, tp2, _ = self._resolve_macro_fib_targets(
+            side=side,
+            bar_close_ts=bar_close_ts,
+            ref_extreme=ref_extreme,
+            trigger_price=trigger_price,
+            between_val=between_val,
+        )
+        return tp1, tp2
+
+    def _resolve_macro_fib_targets(
+        self,
+        *,
+        side: str,
+        bar_close_ts: int,
+        ref_extreme: float,
+        trigger_price: float | None = None,
+        between_val: float | None = None,
+    ) -> tuple[float | None, float | None, str]:
+        """Compute valid causal TP1 (38.2%) & TP2 (66%) targets with lower-high / higher-low cascade.
+
+        If the 5-day (120h) H1 range extreme sits above a lower-high short entry (or below a
+        higher-low long entry) such that 38.2% falls on the wrong side of ``trigger_price``,
+        cascade through shorter causal H1 swings anchored to ``ref_extreme`` and finally the
+        local divergence leg so TP1/TP2 never silently collapse to ``None``.
+        """
         h1 = self._h1_series
         assert h1 is not None
         h1_cnt = self._closed_h1_count(bar_close_ts)
-        if h1_cnt < 1:
-            return None, None
-        lookback = min(h1_cnt, self.params.major_swing_lookback_h1)
-        win_start = h1_cnt - lookback
         tick = self._instrument.tick_size
-        if side == "short":
-            major_high = max(float(np.max(h1.high[win_start:h1_cnt])), ref_extreme)
-            major_low = float(np.min(h1.low[win_start:h1_cnt]))
-            if major_high <= major_low + 4.0 * tick:
-                return None, None
-            lvls = fib_retracement(major_low, major_high, (self.params.fib_tp1_ratio, self.params.fib_tp2_ratio))
-            return round_to_tick(lvls[self.params.fib_tp1_ratio], tick), round_to_tick(lvls[self.params.fib_tp2_ratio], tick)
-        major_high = float(np.max(h1.high[win_start:h1_cnt]))
-        major_low = min(float(np.min(h1.low[win_start:h1_cnt])), ref_extreme)
-        if major_high <= major_low + 4.0 * tick:
-            return None, None
-        lvls = fib_retracement(major_high, major_low, (self.params.fib_tp1_ratio, self.params.fib_tp2_ratio))
-        return round_to_tick(lvls[self.params.fib_tp1_ratio], tick), round_to_tick(lvls[self.params.fib_tp2_ratio], tick)
+        r1 = float(self.params.fib_tp1_ratio)
+        r2 = float(self.params.fib_tp2_ratio)
+
+        def _valid_pair(lo: float, hi: float) -> tuple[float | None, float | None, bool]:
+            if hi <= lo + 4.0 * tick:
+                return None, None, False
+            if side == "short":
+                lvls = fib_retracement(lo, hi, (r1, r2))
+                c1 = round_to_tick(lvls[r1], tick)
+                c2 = round_to_tick(lvls[r2], tick)
+                if trigger_price is not None:
+                    if c1 >= trigger_price:
+                        return None, None, False
+                    if c2 >= c1:
+                        c2 = None
+                return c1, c2, True
+            lvls = fib_retracement(hi, lo, (r1, r2))
+            c1 = round_to_tick(lvls[r1], tick)
+            c2 = round_to_tick(lvls[r2], tick)
+            if trigger_price is not None:
+                if c1 <= trigger_price:
+                    return None, None, False
+                if c2 <= c1:
+                    c2 = None
+            return c1, c2, True
+
+        if h1_cnt >= 1:
+            base_lb = max(1, int(self.params.major_swing_lookback_h1))
+            lookbacks: list[int] = []
+            for cand in (base_lb, 72, 48, 24, 12):
+                lb = min(h1_cnt, cand)
+                if lb not in lookbacks:
+                    lookbacks.append(lb)
+
+            # 1) Full H1 window range (matches original major swing behavior when setup is near extreme)
+            primary_lb = lookbacks[0]
+            w0 = h1_cnt - primary_lb
+            if side == "short":
+                hi0 = max(float(np.max(h1.high[w0:h1_cnt])), ref_extreme)
+                lo0 = float(np.min(h1.low[w0:h1_cnt]))
+            else:
+                hi0 = float(np.max(h1.high[w0:h1_cnt]))
+                lo0 = min(float(np.min(h1.low[w0:h1_cnt])), ref_extreme)
+            tp1, tp2, ok = _valid_pair(lo0, hi0)
+            if ok:
+                return tp1, tp2, f"h1_{primary_lb}h_range"
+
+            # 2) Progressive cascade anchored at setup ref_extreme (handles lower-high / higher-low reversals)
+            for lb in lookbacks:
+                ws = h1_cnt - lb
+                if side == "short":
+                    lo = float(np.min(h1.low[ws:h1_cnt]))
+                    hi = ref_extreme
+                else:
+                    hi = float(np.max(h1.high[ws:h1_cnt]))
+                    lo = ref_extreme
+                tp1, tp2, ok = _valid_pair(lo, hi)
+                if ok:
+                    return tp1, tp2, f"h1_{lb}h_anchored"
+
+        # 3) Local divergence leg guarantees 38.2%/66% extend cleanly past the 23.6% entry trigger
+        if between_val is not None:
+            lo = min(between_val, ref_extreme)
+            hi = max(between_val, ref_extreme)
+            tp1, tp2, ok = _valid_pair(lo, hi)
+            if ok:
+                return tp1, tp2, "divergence_leg"
+
+        return None, None, "none"
 
     def _evaluate_confirmations(
         self,
@@ -392,34 +494,38 @@ class DivergenceReversalStrategy(IntradayStrategy):
     ) -> PendingOrder | None:
         p = self.params
         tick = self._instrument.tick_size
+        eff_ratio = float(p.fib_entry_ratio)
+        if p.fib_entry_mode == "atr_adaptive" or p.fib_atr_scale > 0:
+            leg_span = max(abs(anchor_2 - between_val), tick)
+            atr_val = float(self._h1_atr_exec[bar_idx]) if bar_idx < len(self._h1_atr_exec) else 0.0
+            if np.isfinite(atr_val) and atr_val > 0:
+                scale = p.fib_atr_scale if p.fib_atr_scale > 0 else 0.25
+                # Volatility-aware trigger band: blend fixed Fib with causal H1 ATR / swing span ratio.
+                eff_ratio = float(np.clip(eff_ratio + scale * (atr_val / leg_span) * 0.2, 0.08, 0.5))
         if side == "short":
             if anchor_2 <= between_val + tick:
                 return None
-            fibs = fib_retracement(between_val, anchor_2, (p.fib_entry_ratio,))
-            trig = round_to_tick(fibs[p.fib_entry_ratio] - tick, tick)
+            fibs = fib_retracement(between_val, anchor_2, (eff_ratio,))
+            trig = round_to_tick(fibs[eff_ratio] - tick, tick)
             stop = round_to_tick(anchor_2 + tick, tick)
             if trig >= stop - tick:
                 return None
         else:
             if between_val <= anchor_2 + tick:
                 return None
-            fibs = fib_retracement(between_val, anchor_2, (p.fib_entry_ratio,))
-            trig = round_to_tick(fibs[p.fib_entry_ratio] + tick, tick)
+            fibs = fib_retracement(between_val, anchor_2, (eff_ratio,))
+            trig = round_to_tick(fibs[eff_ratio] + tick, tick)
             stop = round_to_tick(anchor_2 - tick, tick)
             if trig <= stop + tick:
                 return None
 
-        tp1, tp2 = self._macro_fib_targets(side=side, bar_close_ts=bar_close_ts, ref_extreme=anchor_2)
-        if side == "short":
-            if tp1 is not None and tp1 >= trig:
-                tp1 = None
-            if tp2 is not None and tp2 >= trig:
-                tp2 = None
-        else:
-            if tp1 is not None and tp1 <= trig:
-                tp1 = None
-            if tp2 is not None and tp2 <= trig:
-                tp2 = None
+        tp1, tp2, tp_scope = self._resolve_macro_fib_targets(
+            side=side,
+            bar_close_ts=bar_close_ts,
+            ref_extreme=anchor_2,
+            trigger_price=trig,
+            between_val=between_val,
+        )
 
         self._order_seq += 1
         oid = f"div_{side}_{self._order_seq}"
@@ -444,6 +550,9 @@ class DivergenceReversalStrategy(IntradayStrategy):
                 "anchor_2": round(anchor_2, 6),
                 "idx1": idx1,
                 "idx2": idx2,
+                "tp1_ratio": p.fib_tp1_ratio,
+                "tp2_ratio": p.fib_tp2_ratio,
+                "tp_anchor_scope": tp_scope,
                 **confs,
             },
         )
@@ -565,9 +674,9 @@ class DivergenceReversalStrategy(IntradayStrategy):
 
         p = self.params
         candidates: list[tuple[str, DivergenceEvent]] = []
-        if div_idx in self._bear_by_confirm and ("bearish", div_idx) not in self._used_confirm_keys:
+        if p.trade_direction in ("both", "short_only") and div_idx in self._bear_by_confirm and ("bearish", div_idx) not in self._used_confirm_keys:
             candidates.append(("short", self._bear_by_confirm[div_idx]))
-        if div_idx in self._bull_by_confirm and ("bullish", div_idx) not in self._used_confirm_keys:
+        if p.trade_direction in ("both", "long_only") and div_idx in self._bull_by_confirm and ("bullish", div_idx) not in self._used_confirm_keys:
             candidates.append(("long", self._bull_by_confirm[div_idx]))
         if not candidates:
             return None

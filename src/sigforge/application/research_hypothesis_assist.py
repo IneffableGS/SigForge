@@ -75,8 +75,51 @@ def _extract_tf_minutes(text: str, default_exec: int = 5) -> tuple[int, int]:
     if "15m" in lower or "15分钟" in lower:
         div_tf = 15 if exec_tf < 15 else exec_tf
     elif "5m" in lower or "5分钟" in lower:
-        div_tf = 5
+        div_tf = max(exec_tf, 5)
     return exec_tf, div_tf
+
+
+def _enforce_intraday_tf_order(prefill: dict[str, Any]) -> dict[str, Any]:
+    """Normalize common LLM alias keys and keep exec_tf <= div_tf."""
+    alias_pairs = (
+        ("risk_per_trade_usd", "risk_per_trade"),
+        ("daily_max_loss_usd", "max_daily_loss"),
+        ("direction", "trade_direction"),
+    )
+    for src, dst in alias_pairs:
+        if src in prefill and prefill[src] not in (None, "") and prefill.get(dst) in (None, ""):
+            val = prefill[src]
+            prefill[dst] = str(val) if dst in ("risk_per_trade", "max_daily_loss") else val
+    for numeric_txt_key in ("risk_per_trade", "max_daily_loss", "max_trades_per_day", "tp1_position_ratio", "tick_size"):
+        if numeric_txt_key in prefill and isinstance(prefill[numeric_txt_key], (int, float)):
+            prefill[numeric_txt_key] = f"{prefill[numeric_txt_key]:g}"
+    try:
+        exec_tf = int(prefill.get("exec_timeframe_minutes") or 0)
+        div_tf = int(prefill.get("divergence_timeframe_minutes") or 0)
+    except (TypeError, ValueError):
+        return prefill
+    if exec_tf > 0 and div_tf > 0 and div_tf < exec_tf:
+        prefill["exec_timeframe_minutes"] = div_tf
+    return prefill
+
+
+def _extract_date_window(text: str) -> tuple[str | None, str | None]:
+    dates = re.findall(r"\b(20\d{2}-\d{2}-\d{2})\b", text)
+    if len(dates) >= 2:
+        a, b = dates[0], dates[1]
+        return (a, b) if a <= b else (b, a)
+    return None, None
+
+
+def _extract_risk_numbers(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    m_risk = re.search(r"(?:每笔|单笔)[^\d]{0,8}(\d{2,6}(?:\.\d+)?)", text)
+    if m_risk:
+        out["risk_per_trade"] = m_risk.group(1)
+    m_daily = re.search(r"(?:日最大亏损|每日最大亏损|单日亏损)[^\d]{0,8}(\d{2,6}(?:\.\d+)?)", text)
+    if m_daily:
+        out["max_daily_loss"] = m_daily.group(1)
+    return out
 
 
 def _extract_zones(text: str, keywords: tuple[str, ...]) -> list[str]:
@@ -333,16 +376,25 @@ def _rule_based_assist(
             detected_syms[0] if detected_syms else (minute_syms[0] if minute_syms else "BTCUSDT")
         )
         exec_tf, div_tf = _extract_tf_minutes(raw, 5)
+        custom_ind_kws = (
+            "vwap", "adx", "dmi", "ichimoku", "一目", "keltner", "肯特纳", "donchian", "唐奇安",
+            "cci", "mfi", "obv", "cmf", "psar", "stoch", "kdj", "willr", "威廉", "量价", "volume profile", "突破",
+        )
+        uses_custom_engine = (
+            any(k in lower for k in custom_ind_kws) and not has_divergence
+        ) or ("自定义" in raw or "任意" in raw or "组合" in raw)
         if has_divergence or has_fib_or_sr:
             strategy_id = "divergence_reversal"
-        elif any(k in lower for k in ("均线", "ma20", "ma50", "金叉", "死叉")) and not has_ta_rule:
-            strategy_id = "ma_crossover_intraday"
+        elif uses_custom_engine:
+            strategy_id = "generic_strategy"
         elif any(k in lower for k in ("均线", "ma20", "ma50", "金叉", "死叉")) and not any(
             k in lower for k in ("rsi", "布林", "supertrend", "背离", "4h", "高周期")
         ):
             strategy_id = "ma_crossover_intraday"
-        else:
+        elif has_ta_rule:
             strategy_id = "configurable_ta_rule"
+        else:
+            strategy_id = "generic_strategy"
 
         signal_kind = "macd_divergence"
         if "rsi" in lower and "背离" in lower:
@@ -356,14 +408,50 @@ def _rule_based_assist(
         elif any(k in lower for k in ("均线", "ema", "sma", "hma", "金叉", "死叉")):
             signal_kind = "ma_cross"
 
+        # Synthesize starter indicators & rules when generic_strategy is chosen from arbitrary spontaneous ideas
+        gen_indicators: list[dict[str, Any]] = []
+        gen_long: list[dict[str, Any]] = []
+        gen_short: list[dict[str, Any]] = []
+        if strategy_id == "generic_strategy":
+            htf = max(exec_tf, 60)
+            if "唐奇安" in lower or "donchian" in lower or "突破" in lower:
+                gen_indicators.append({"alias": "dc_hi", "tf": exec_tf, "name": "dc", "params": {"length": 20}, "output": "upper"})
+                gen_indicators.append({"alias": "dc_lo", "tf": exec_tf, "name": "dc", "params": {"length": 20}, "output": "lower"})
+                gen_long.append({"left": "close", "op": ">", "right": "dc_hi", "offset_atr": -0.05, "offset_pct": 0.0})
+                gen_short.append({"left": "close", "op": "<", "right": "dc_lo", "offset_atr": 0.05, "offset_pct": 0.0})
+            if "vwap" in lower:
+                gen_indicators.append({"alias": "vwap_d", "tf": exec_tf, "name": "vwap", "params": {"anchor": "day"}, "output": "vwap"})
+                gen_long.append({"left": "close", "op": ">", "right": "vwap_d", "offset_atr": 0.0, "offset_pct": 0.0})
+                gen_short.append({"left": "close", "op": "<", "right": "vwap_d", "offset_atr": 0.0, "offset_pct": 0.0})
+            if "adx" in lower or "dmi" in lower:
+                gen_indicators.append({"alias": "adx_htf", "tf": htf, "name": "dmi", "params": {"di_length": 14, "adx_smoothing": 14}, "output": "adx"})
+                gen_long.append({"left": "adx_htf", "op": ">", "right": 20.0, "offset_atr": 0.0, "offset_pct": 0.0})
+                gen_short.append({"left": "adx_htf", "op": ">", "right": 20.0, "offset_atr": 0.0, "offset_pct": 0.0})
+            if not gen_indicators:
+                gen_indicators = [
+                    {"alias": "ema_fast", "tf": exec_tf, "name": "ema", "params": {"length": 20, "source": "close"}, "output": "value"},
+                    {"alias": "ema_slow", "tf": exec_tf, "name": "ema", "params": {"length": 50, "source": "close"}, "output": "value"},
+                    {"alias": "rsi_exec", "tf": exec_tf, "name": "rsi", "params": {"length": 14, "source": "close"}, "output": "rsi"},
+                ]
+                gen_long = [
+                    {"left": "ema_fast", "op": "cross_above", "right": "ema_slow", "offset_atr": 0.0, "offset_pct": 0.0},
+                    {"left": "rsi_exec", "op": "<", "right": 70.0, "offset_atr": 0.0, "offset_pct": 0.0},
+                ]
+                gen_short = [
+                    {"left": "ema_fast", "op": "cross_below", "right": "ema_slow", "offset_atr": 0.0, "offset_pct": 0.0},
+                    {"left": "rsi_exec", "op": ">", "right": 30.0, "offset_atr": 0.0, "offset_pct": 0.0},
+                ]
+
         res_zones = _extract_zones(raw, ("阻力", "pressure", "resistance", "压力"))
         sup_zones = _extract_zones(raw, ("支撑", "support"))
         trigger_mode = "close" if ("收盘" in raw and "触发" in raw) else "trade"
+        start_day, end_day = _extract_date_window(raw)
+        risk_nums = _extract_risk_numbers(raw)
 
         next_step = {
             "target": "intraday_spec",
             "rationale": (
-                f"检测到日内{'背离反转' if strategy_id == 'divergence_reversal' else '多周期指标'}策略逻辑，"
+                f"检测到日内{'背离反转' if strategy_id == 'divergence_reversal' else ('通用自定义多周期规则' if strategy_id == 'generic_strategy' else '多周期指标')}策略逻辑，"
                 f"已自动匹配标的 {chosen_sym} 与引擎 `{strategy_id}` ({exec_tf}m)。"
                 if is_zh
                 else f"Detected intraday rule logic; pre-filled {chosen_sym} on `{strategy_id}` ({exec_tf}m)."
@@ -374,6 +462,7 @@ def _rule_based_assist(
                 "strategy_id": strategy_id,
                 "exec_timeframe_minutes": exec_tf,
                 "divergence_timeframe_minutes": div_tf,
+                **({"start": start_day, "end": end_day} if start_day and end_day else {}),
                 "trigger_mode": trigger_mode,
                 "preset_resistance_text": "; ".join(res_zones),
                 "preset_support_text": "; ".join(sup_zones),
@@ -381,6 +470,8 @@ def _rule_based_assist(
                 "signal_kind": signal_kind,
                 "trade_direction": direction if direction in ("both", "long_only", "short_only") else "both",
                 "htf_filter_mode": "ema_trend" if any(k in lower for k in ("4h", "1h", "d1", "高周期", "大周期", "顺大势")) else "none",
+                **({"indicators": gen_indicators, "long_entry_rules": gen_long, "short_entry_rules": gen_short} if gen_indicators else {}),
+                **risk_nums,
             },
         }
     elif kind == "strategy" and frequency == "weekly":
@@ -490,9 +581,18 @@ async def assist_hypothesis(
         f"- shape: {list(rh.SHAPES)}\n"
         f"- extra_data: {list(rh.EXTRA_DATA)}\n"
         f"- data_families: {list(rh.FAMILIES)}\n"
-        f"- intraday_spec strategy_id: ['divergence_reversal', 'configurable_ta_rule', 'ma_crossover_intraday']\n"
+        f"- intraday_spec strategy_id: ['generic_strategy', 'divergence_reversal', 'configurable_ta_rule', 'ma_crossover_intraday']\n"
+        "- PREFER `strategy_id: 'generic_strategy'` for ANY novel, combined, or spontaneous intraday idea outside exact MACD divergence+Fib! "
+        "For `generic_strategy`, populate `prefill.indicators` ([{\"alias\",\"tf\",\"name\",\"params\",\"output\"}]) using registered indicators "
+        "(sma,ema,rma,wma,vwma,dema,tema,hma,macd,rsi,stoch,stoch_rsi,cci,willr,mom,roc,mfi,atr,bb,kc,dc,supertrend,dmi,psar,ichimoku,obv,cmf,vwap,volume_profile,pivot,price,macd_divergence,rsi_divergence), "
+        "`prefill.long_entry_rules` / `prefill.short_entry_rules` ([{\"left\",\"op\",\"right\"}]), plus entry_order_mode ('market'|'atr_breakout'|'pullback_pct'|'dynamic_fib_zone'), stop_mode ('atr'|'pct'|'swing_hl'), tp_mode ('rr'|'atr'|'pct'|'none').\n"
         f"- configurable_ta_rule signal_kind: ['macd_divergence', 'rsi_divergence', 'ma_cross', 'rsi_extremes', 'bb_reversion', 'supertrend_flip']\n"
-        f"- available minute symbols on disk: {minute_syms}\n\n"
+        f"- available minute symbols on disk: {minute_syms}\n"
+        "- For target=='intraday_spec', prefill MUST use canonical keys only when known: "
+        "symbol, strategy_id, exec_timeframe_minutes (int <= divergence_timeframe_minutes), "
+        "divergence_timeframe_minutes (int), start ('YYYY-MM-DD'), end ('YYYY-MM-DD'), "
+        "trigger_mode ('trade'|'close'), trade_direction ('both'|'long_only'|'short_only'), "
+        "risk_per_trade (string digits), max_daily_loss (string digits), signal_kind, htf_filter_mode.\n\n"
         "Output ONLY valid JSON (keep text fields concise so reasoning + output fit cleanly) with top-level keys: "
         '{"draft": {"kind","direction","statement","mechanism","falsification","frequency","shape","extra_data","data_families","plan","other_sources"}, '
         '"missing_items": [str...], "suggestions": [str...], '
@@ -541,7 +641,12 @@ async def assist_hypothesis(
             target = baseline["next_step"]["target"]
         base_prefill = baseline["next_step"]["prefill"] if target == baseline["next_step"]["target"] else {}
         raw_prefill = raw_next.get("prefill") if isinstance(raw_next.get("prefill"), Mapping) else {}
-        merged_prefill = {**base_prefill, **{k: v for k, v in raw_prefill.items() if v is not None}}
+        norm_raw = {k: v for k, v in raw_prefill.items() if v is not None}
+        if target == "intraday_spec":
+            _enforce_intraday_tf_order(norm_raw)
+        merged_prefill = {**base_prefill, **norm_raw}
+        if target == "intraday_spec":
+            _enforce_intraday_tf_order(merged_prefill)
 
         return {
             "mode": "llm",

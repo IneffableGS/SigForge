@@ -16,7 +16,7 @@ import hashlib
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,7 @@ from sigforge.application import research_runs as runs
 from sigforge.application.factor_catalog import exploration_ledger_view, noise_benchmark_sharpe
 from sigforge.application.research_hypotheses import require_open
 from sigforge.application.research_records import (
+    HOLDOUT_TESTS,
     INTRADAY_SPECS,
     MAX_NAME_CHARS,
     MINING_RUNS,
@@ -37,6 +38,7 @@ from sigforge.application.research_records import (
 from sigforge.layer2_factor import feature_sets as fsets
 from sigforge.layer2_factor.expression_sets import v2 as operator_set_v2
 from sigforge.layer7_evolution.research import factor_mining as fm
+from sigforge.layer7_evolution.research import holdout_test_job as htj
 from sigforge.layer7_evolution.research import intraday_backtest as ib
 from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
 from sigforge.layer7_evolution.research import intraday_strategies as istrat
@@ -236,14 +238,121 @@ def _intraday_check(data_dir: Path, payload: Mapping[str, Any], root: Path, toda
 
 
 def _intraday_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
+    from sigforge.indicators import catalog as ind_cat
+
     symbols_meta = ib.minute_klines_symbols(data_dir)
+    cat = ind_cat.catalog_view()["indicators"]
     return {
         "engine": ibj.ENGINE,
         "symbols": list(symbols_meta.values()),
         "strategies": list(istrat.STRATEGY_METADATA.values()),
+        "indicator_catalog": [
+            {
+                "id": item["id"],
+                "display_name": item["display_name"],
+                "category": item["category"],
+                "params": item["params"],
+                "outputs": item["outputs"],
+            }
+            for item in cat
+        ],
         "exec_timeframes": list(ibj.ALLOWED_EXEC_TIMEFRAMES),
         "default_instrument": dict(ibj.DEFAULT_INSTRUMENT),
         "default_risk": dict(ibj.DEFAULT_RISK),
+    }
+
+
+def _done_holdout_targets(data_dir: Path, today: date) -> list[dict[str, Any]]:
+    """Finished exploratory specs eligible for one-shot holdout verification."""
+    yesterday = (today - timedelta(days=1)).isoformat()
+    last_mon = wbj.last_complete_monday(today).isoformat()
+    targets: list[dict[str, Any]] = []
+    for kind_name, store in (("intraday_spec", INTRADAY_SPECS), ("strategy_spec", STRATEGY_SPECS)):
+        for rec in reversed(store.records(data_dir) or []):
+            if rec.get("status") != APPROVED:
+                continue
+            rid = str(rec.get("record_id") or "")
+            run = runs.status(data_dir, rid)
+            if not (run and run.get("state") == runs.DONE and run.get("has_result")):
+                continue
+            res = runs.result(data_dir, rid) or {}
+            spec = rec.get("spec") or {}
+            end_day = str(spec.get("end") or "")
+            try:
+                next_day = (date.fromisoformat(end_day) + timedelta(days=1)).isoformat()
+            except ValueError:
+                next_day = ""
+            if kind_name == "intraday_spec":
+                suggested_end = yesterday if next_day and next_day < yesterday else ""
+                targets.append({
+                    "target_kind": kind_name,
+                    "record_id": rid,
+                    "name": rec.get("name"),
+                    "strategy_id": spec.get("strategy_id"),
+                    "symbol": spec.get("symbol"),
+                    "start": spec.get("start"),
+                    "end": end_day,
+                    "spec_sha256": rec.get("spec_sha256"),
+                    "hypothesis_id": rec.get("hypothesis_id"),
+                    "summary": res.get("summary"),
+                    "suggested_clean_start": next_day if suggested_end else "",
+                    "suggested_clean_end": suggested_end,
+                })
+            else:
+                suggested_end = last_mon if next_day and next_day < last_mon else ""
+                targets.append({
+                    "target_kind": kind_name,
+                    "record_id": rid,
+                    "name": rec.get("name"),
+                    "strategy_id": (spec.get("rule") or {}).get("kind"),
+                    "universe": spec.get("universe"),
+                    "start": spec.get("start"),
+                    "end": end_day,
+                    "spec_sha256": rec.get("spec_sha256"),
+                    "hypothesis_id": rec.get("hypothesis_id"),
+                    "summary": res.get("summary"),
+                    "suggested_clean_start": next_day if suggested_end else "",
+                    "suggested_clean_end": suggested_end,
+                })
+    return targets
+
+
+def _holdout_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
+    scores = None
+    target_kind = str(payload.get("target_kind") or "")
+    target_id = str(payload.get("target_record_id") or "")
+    if target_kind == "strategy_spec" and target_id:
+        for rec in STRATEGY_SPECS.records(data_dir) or []:
+            if rec.get("record_id") == target_id:
+                sig = (rec.get("spec") or {}).get("signal") or {}
+                if sig.get("source") == "model_experiment" and sig.get("record_id"):
+                    scores_path = runs.run_dir(data_dir, str(sig["record_id"])) / "scores.json"
+                    try:
+                        body = json.loads(scores_path.read_text(encoding="utf-8"))
+                        scores = {
+                            date.fromisoformat(day): {s: float(v) for s, v in row.items()}
+                            for day, row in (body.get("scores") or {}).items()
+                        }
+                    except (OSError, ValueError):
+                        scores = None
+                break
+    try:
+        spec, report = htj.check_spec(data_dir, payload, root=root, today=today, scores=scores)
+    except htj.HoldoutSpecError as exc:
+        raise RecordError(422, exc.code, str(exc), report=exc.conflicts) from exc
+    return spec, report
+
+
+def _holdout_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
+    symbols_meta = ib.minute_klines_symbols(data_dir)
+    return {
+        "engine": htj.ENGINE,
+        "target_kinds": list(htj.ALLOWED_TARGET_KINDS),
+        "isolation_modes": list(htj.ALLOWED_ISOLATION_MODES),
+        "targets": _done_holdout_targets(data_dir, today),
+        "available_symbols": list(symbols_meta.values()),
+        "yesterday": (today - timedelta(days=1)).isoformat(),
+        "last_complete_monday": wbj.last_complete_monday(today).isoformat(),
     }
 
 
@@ -254,6 +363,8 @@ KINDS: dict[str, Kind] = {
     # one mining run a quarter, refused beyond that: searching the same history again is adaptive reuse
     "mining_run": Kind("mining_run", MINING_RUNS, _mining_check, _mining_form, 1, True,
                        trials=lambda spec: int(spec["budget"]) + fm.MAX_SURVIVORS),
+    "holdout_test": Kind("holdout_test", HOLDOUT_TESTS, _holdout_check, _holdout_form, 12, False,
+                         trials=lambda spec: 0),
 }
 
 

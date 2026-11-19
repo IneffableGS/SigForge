@@ -148,3 +148,55 @@ def already_stopped(state: Mapping[str, Mapping[str, Any]]) -> set[str]:
 def apply_stops(books: Mapping[str, Mapping[str, float]], stopped_ids: Iterable[str]) -> dict[str, dict[str, float]]:
     halted = set(stopped_ids)
     return {sid: ({} if sid in halted else dict(book)) for sid, book in books.items()}
+
+
+def evaluate_rebalance_drift(
+    current_notionals: Mapping[str, float],
+    target_notionals: Mapping[str, float],
+    *,
+    gross_cap_usdt: float,
+    threshold_pct: float = 0.15,
+) -> dict[str, Any]:
+    """Compute portfolio weight & notional drift vs target book for threshold-triggered rebalance monitoring.
+
+    Returns aggregate drift ratio relative to target gross (or ``gross_cap_usdt`` floor) and top drifted symbols.
+    Pure function; triggers no order directly.
+    """
+    if threshold_pct <= 0:
+        raise ValueError("threshold_pct must be positive")
+    symbols = sorted(set(current_notionals) | set(target_notionals))
+    target_gross = sum(abs(float(v)) for v in target_notionals.values())
+    current_gross = sum(abs(float(v)) for v in current_notionals.values())
+    denom = max(target_gross, float(gross_cap_usdt), 1e-9)
+    per_symbol: list[dict[str, Any]] = []
+    total_abs_diff = 0.0
+    max_symbol_drift = 0.0
+    for sym in symbols:
+        cur = float(current_notionals.get(sym, 0.0))
+        tgt = float(target_notionals.get(sym, 0.0))
+        diff = cur - tgt
+        total_abs_diff += abs(diff)
+        sym_base = max(abs(tgt), denom / max(len(symbols), 1) * 0.25)
+        sym_drift = abs(diff) / sym_base if sym_base > 0 else 0.0
+        max_symbol_drift = max(max_symbol_drift, sym_drift)
+        if abs(diff) > 1e-6:
+            per_symbol.append({
+                "symbol": sym,
+                "current_usdt": round(cur, 2),
+                "target_usdt": round(tgt, 2),
+                "diff_usdt": round(diff, 2),
+                "drift_pct": round(sym_drift * 100.0, 2),
+            })
+    per_symbol.sort(key=lambda r: (-abs(r["diff_usdt"]), r["symbol"]))
+    gross_drift_ratio = total_abs_diff / denom
+    return {
+        "has_targets": bool(target_notionals),
+        "current_gross_usdt": round(current_gross, 2),
+        "target_gross_usdt": round(target_gross, 2),
+        "total_abs_diff_usdt": round(total_abs_diff, 2),
+        "gross_drift_pct": round(gross_drift_ratio * 100.0, 2),
+        "max_symbol_drift_pct": round(max_symbol_drift * 100.0, 2),
+        "threshold_pct": round(threshold_pct * 100.0, 2),
+        "threshold_breached": bool(target_notionals) and gross_drift_ratio >= threshold_pct,
+        "top_drifts": per_symbol[:8],
+    }

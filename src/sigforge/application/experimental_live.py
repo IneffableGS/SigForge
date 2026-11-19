@@ -309,6 +309,11 @@ class VenuePosition:
     amount: float  # signed
     position_side: str  # BOTH (one-way), LONG / SHORT (hedge)
     unrealized_usdt: float
+    mark_price: float = 0.0
+    entry_price: float = 0.0
+    liquidation_price: float = 0.0
+    isolated_margin: float = 0.0
+    leverage: int = 0
 
 
 class ExperimentalFuturesClient:
@@ -424,8 +429,17 @@ class ExperimentalFuturesClient:
         return {r["symbol"]: float(r["markPrice"]) for r in self._call("GET", "/fapi/v1/premiumIndex", signed=False)}
 
     def positions(self) -> list[VenuePosition]:
-        return [VenuePosition(r["symbol"], float(r["positionAmt"]), r.get("positionSide", "BOTH"),
-                              float(r.get("unRealizedProfit") or 0))
+        return [VenuePosition(
+                    r["symbol"],
+                    float(r["positionAmt"]),
+                    r.get("positionSide", "BOTH"),
+                    float(r.get("unRealizedProfit") or 0),
+                    mark_price=float(r.get("markPrice") or 0),
+                    entry_price=float(r.get("entryPrice") or 0),
+                    liquidation_price=float(r.get("liquidationPrice") or 0),
+                    isolated_margin=float(r.get("isolatedMargin") or r.get("isolatedWallet") or 0),
+                    leverage=int(float(r.get("leverage") or 0)),
+                )
                 for r in self._call("GET", "/fapi/v2/positionRisk") if float(r["positionAmt"]) != 0]
 
     def available_balance_usdt(self) -> float:
@@ -678,14 +692,68 @@ def experiment_pnl(client: ExperimentalFuturesClient, *, start_ms: int, own_symb
     return realized + sum(p.unrealized_usdt for p in client.positions() if p.symbol in own)
 
 
+def plan_twap_slices(
+    order: OrderPlan,
+    *,
+    slices: int,
+    step: Decimal = Decimal("0.001"),
+    min_qty: Decimal = Decimal("0"),
+    min_notional: float = 0.0,
+    mark: float = 0.0,
+) -> list[OrderPlan]:
+    """Deterministically split an ``OrderPlan`` into <= ``slices`` step-aligned child orders conserving quantity.
+
+    Falls back to fewer slices (or single order) cleanly if splitting drops child qty/notional below venue minimums.
+    """
+    if slices <= 1:
+        return [order]
+    total_qty = Decimal(str(order.quantity))
+    if step <= 0 or total_qty <= 0:
+        return [order]
+    total_steps = int((total_qty / step).to_integral_value(rounding=ROUND_DOWN))
+    if total_steps <= 1:
+        return [order]
+    eff_slices = min(slices, total_steps)
+    while eff_slices > 1:
+        base, rem = divmod(total_steps, eff_slices)
+        min_child_qty = Decimal(base) * step
+        min_child_notional = float(min_child_qty) * mark if mark > 0 else order.notional_usdt * float(min_child_qty / total_qty)
+        if min_child_qty >= min_qty and (min_notional <= 0 or min_child_notional >= min_notional):
+            break
+        eff_slices -= 1
+    if eff_slices <= 1:
+        return [order]
+    base, rem = divmod(total_steps, eff_slices)
+    out: list[OrderPlan] = []
+    for idx in range(eff_slices):
+        child_steps = base + (1 if idx < rem else 0)
+        child_qty = Decimal(child_steps) * step
+        child_notional = order.notional_usdt * float(child_qty / total_qty)
+        out.append(
+            OrderPlan(
+                symbol=order.symbol,
+                side=order.side,
+                quantity=_fmt(child_qty.normalize()),
+                position_side=order.position_side,
+                reduce_only=order.reduce_only,
+                notional_usdt=child_notional,
+                purpose=order.purpose,
+            )
+        )
+    return out
+
+
 # ---------------------------------------------------------------- execution
 
 
 def execute_plan(client: ExperimentalFuturesClient, plan: RebalancePlan, *, scope: ExperimentalScope,
                  state_dir: Path | str, plan_id: str = "",
-                 leverage: Mapping[str, int] | None = None) -> list[dict[str, Any]]:
+                 leverage: Mapping[str, int] | None = None,
+                 twap_slices: int = 1,
+                 twap_interval_sec: float = 0.0,
+                 step_sizes: Mapping[str, Decimal] | None = None) -> list[dict[str, Any]]:
     """``leverage``: a strategy's own isolated leverage per symbol it opens (CHG-2026-11-038), within 1..3;
-    the scope's ``symbol_leverage`` elsewhere."""
+    the scope's ``symbol_leverage`` elsewhere. Optional ``twap_slices > 1`` splits non-trivial orders evenly."""
     state = Path(state_dir)
     state.mkdir(parents=True, exist_ok=True)
     increases = any(o.purpose == "increase" for o in plan.orders)
@@ -704,10 +772,20 @@ def execute_plan(client: ExperimentalFuturesClient, plan: RebalancePlan, *, scop
     for sym in plan.opens:
         client.set_margin_type(sym, scope.margin_type)
         client.set_leverage(sym, lev[sym])
+    expanded: list[tuple[str, OrderPlan]] = []
+    for i, order in enumerate(plan.orders):
+        if twap_slices > 1 and step_sizes and order.symbol in step_sizes:
+            children = plan_twap_slices(order, slices=twap_slices, step=step_sizes[order.symbol])
+            for s_idx, child in enumerate(children):
+                suffix = f"{i}-{s_idx}" if len(children) > 1 else f"{i}"
+                expanded.append((f"{scope.client_order_prefix}-{tag}-{suffix}", child))
+        else:
+            expanded.append((f"{scope.client_order_prefix}-{tag}-{i}", order))
     acks = []
     with (state / "ledger.jsonl").open("a", encoding="utf-8") as ledger:
-        for i, order in enumerate(plan.orders):
-            cid = f"{scope.client_order_prefix}-{tag}-{i}"
+        for idx, (cid, order) in enumerate(expanded):
+            if idx > 0 and twap_slices > 1 and twap_interval_sec > 0:
+                client._sleep(twap_interval_sec)
             try:
                 ack = client.create_order(symbol=order.symbol, side=order.side, quantity=order.quantity,
                                           position_side=order.position_side, reduce_only=order.reduce_only,
