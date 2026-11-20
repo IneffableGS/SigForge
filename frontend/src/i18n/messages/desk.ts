@@ -89,7 +89,7 @@ export default defineMessages(
       },
       exits: {
         name: '周内退出',
-        what: '调仓后按 S1 空头腿各仓位的周波动设置止损 / 止盈价；主网挂交易所条件单（STOP_MARKET / TAKE_PROFIT_MARKET，closePosition，标记价），模拟盘由监控按标记价平仓。',
+        what: '调仓后按周度低波动策略空头腿各仓位的周波动设置止损 / 止盈价；主网挂交易所条件单（STOP_MARKET / TAKE_PROFIT_MARKET，closePosition，标记价），模拟盘由监控按标记价平仓。',
         schedule: '每次调仓后',
       },
       monitor: {
@@ -170,7 +170,7 @@ export default defineMessages(
         periodicRebalance: {
           name: '按周期再平衡',
           binance: '再平衡机器人：30 分钟到 28 天的固定间隔',
-          sigforge: '每周一按差额调仓（S1、S2），包络内无人值守',
+          sigforge: '每周一按差额调仓（周度策略），包络内无人值守',
         },
         thresholdRebalance: {
           name: '按偏离阈值再平衡',
@@ -185,12 +185,12 @@ export default defineMessages(
         eventStrategy: {
           name: '事件驱动策略',
           binance: '无对应机器人',
-          sigforge: 'S4：新永续上线后做空 21 天并对冲',
+          sigforge: '新合约事件策略：Binance 上新永续后做空 21 天并对冲',
         },
         stopTake: {
           name: '止盈止损',
           binance: '价格 / 盈亏 / ROI 触发',
-          sigforge: '只有 S1 空头腿的 2σ 价格止损 / 止盈',
+          sigforge: '只有低波动策略空头腿的 2σ 价格止损 / 止盈',
         },
         lossStops: {
           name: '亏损停止线',
@@ -347,7 +347,7 @@ export default defineMessages(
       },
       exits: {
         name: 'Exits inside the week',
-        what: "After the rebalance, sets stop / take levels from the weekly volatility of each position on S1's short leg; on mainnet they are exchange conditional orders (STOP_MARKET / TAKE_PROFIT_MARKET, closePosition, mark price), on demo the monitor closes at the mark.",
+        what: "After the rebalance, sets stop / take levels from the weekly volatility of each position on the low-vol strategy's short leg; on mainnet they are exchange conditional orders (STOP_MARKET / TAKE_PROFIT_MARKET, closePosition, mark price), on demo the monitor closes at the mark.",
         schedule: 'After every rebalance',
       },
       monitor: {
@@ -428,7 +428,7 @@ export default defineMessages(
         periodicRebalance: {
           name: 'Periodic rebalance',
           binance: 'Rebalancing bot: a fixed interval from 30 minutes to 28 days',
-          sigforge: 'Rebalance by differences every Monday (S1, S2), unattended inside the envelope',
+          sigforge: 'Rebalance by differences every Monday (weekly books), unattended inside the envelope',
         },
         thresholdRebalance: {
           name: 'Threshold rebalance',
@@ -443,12 +443,12 @@ export default defineMessages(
         eventStrategy: {
           name: 'Event-driven strategy',
           binance: 'No such bot',
-          sigforge: 'S4: short a new perpetual for 21 days, hedged',
+          sigforge: 'Event strategy: short a new perpetual for 21 days, hedged',
         },
         stopTake: {
           name: 'Stop loss / take profit',
           binance: 'Price / PnL / ROI triggers',
-          sigforge: "Only the 2σ price stop / take on S1's short leg",
+          sigforge: 'Only the 2σ price stop / take on the low-vol strategy short leg',
         },
         lossStops: {
           name: 'Loss stop lines',

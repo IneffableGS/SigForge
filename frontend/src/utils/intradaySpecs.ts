@@ -63,11 +63,46 @@ export interface IntradayStrategyMeta {
   param_schema?: ParamSchemaField[];
 }
 
+export interface IntradaySymbolCoverage extends MinuteSymbolMeta {
+  sources?: string[];
+  timeframes?: Record<string, { bars: number; start: string; end: string }>;
+}
+
+export function formatSymbolSources(meta?: Partial<IntradaySymbolCoverage> | null): string | null {
+  if (!meta) return null;
+  if (meta.timeframes && typeof meta.timeframes === 'object') {
+    const entries = Object.entries(meta.timeframes);
+    if (entries.length > 0) {
+      return entries
+        .map(([tf, info]) => {
+          const n = typeof info?.bars === 'number' ? info.bars.toLocaleString() : '--';
+          return `${tf}m:${n}`;
+        })
+        .join(' · ');
+    }
+  }
+  if (Array.isArray(meta.sources) && meta.sources.length > 0) {
+    return meta.sources.join(' · ');
+  }
+  return null;
+}
+
+export interface SequenceModelOption {
+  record_id: string;
+  name: string;
+  symbol: string;
+  timeframe_minutes: number;
+  start: string;
+  end: string;
+  oos_rank_ic_mean?: number | null;
+}
+
 export interface IntradayForm {
   engine: string;
-  symbols: MinuteSymbolMeta[];
+  symbols: IntradaySymbolCoverage[];
   strategies: IntradayStrategyMeta[];
   indicator_catalog?: IndicatorCatalogEntry[];
+  sequence_models?: SequenceModelOption[];
   exec_timeframes: number[];
   default_instrument: Record<string, number | null>;
   default_risk: Record<string, number | boolean | null>;

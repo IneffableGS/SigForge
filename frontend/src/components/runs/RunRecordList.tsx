@@ -35,6 +35,7 @@ export interface RunActions {
   withdraw: (id: string, body: { by: string; note: string }) => Promise<Response>;
   retry: (id: string, body: OwnerBody) => Promise<Response>;
   detail: (id: string) => Promise<Response>;
+  archive?: (id: string, body: { archived: boolean; by: string; note: string }) => Promise<Response>;
 }
 
 /** A refusal in words: the label of its code when the page has one, then the backend's own wording. */
@@ -210,14 +211,38 @@ const RecordRow: React.FC<{
   onChanged: () => void;
   views?: RunViews;
   quickApprove?: boolean;
-}> = ({ record, benchmark, describe, actions, onChanged, views, quickApprove = false }) => {
+  archivable?: boolean;
+}> = ({ record, benchmark, describe, actions, onChanged, views, quickApprove = false, archivable = false }) => {
   const { t } = useI18n();
   const [action, setAction] = useState<RunAction | null>(null);
   const [quickBusy, setQuickBusy] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState(false);
   const [quickError, setQuickError] = useState<string | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [resultError, setResultError] = useState<string | null>(null);
   const offered = actionsFor(record.state, !!record.run?.has_result);
+
+  const toggleArchive = async () => {
+    if (!actions.archive) return;
+    setArchiveBusy(true);
+    setQuickError(null);
+    try {
+      const res = await actions.archive(record.record_id, {
+        archived: !record.archived,
+        by: getRememberedAuthor() || record.submitted_by || 'owner',
+        note: '',
+      });
+      if (!res.ok) {
+        setQuickError(t('runs.owner.refused', { what: runRefusalText(t, readRefusal(res.status, await res.json().catch(() => null))) }));
+        return;
+      }
+      onChanged();
+    } catch (exc) {
+      setQuickError(t('runs.owner.requestFailed', { error: String(exc instanceof Error ? exc.message : exc) }));
+    } finally {
+      setArchiveBusy(false);
+    }
+  };
 
   const runQuickAction = async (kind: 'approve' | 'retry') => {
     setQuickBusy(true);
@@ -261,10 +286,23 @@ const RecordRow: React.FC<{
 
   return (
     <li className="space-y-2 py-4 first:pt-0">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <code className="font-code font-semibold text-ink">{record.record_id}</code>
-        <span className="min-w-0 break-words text-ink">{record.name}</span>
-        <Tag tone={stateTone(record.state)}>{isRunState(record.state) ? t(`runs.state.${record.state}` as MessageKey) : record.state}</Tag>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <code className="font-code font-semibold text-ink">{record.record_id}</code>
+          <span className="min-w-0 break-words text-ink">{record.name}</span>
+          <Tag tone={stateTone(record.state)}>{isRunState(record.state) ? t(`runs.state.${record.state}` as MessageKey) : record.state}</Tag>
+          {record.archived && <Tag tone="neutral">{t('runs.list.archivedBadge')}</Tag>}
+        </div>
+        {archivable && actions.archive && (
+          <button
+            type="button"
+            className="sf-btn sf-btn-secondary py-0.5 px-2 text-[12px]"
+            disabled={archiveBusy}
+            onClick={() => void toggleArchive()}
+          >
+            {record.archived ? t('runs.list.restore') : t('runs.list.archive')}
+          </button>
+        )}
       </div>
       <div className="text-[13px] text-ink-2">{describe(record)}</div>
       <p className="m-0 text-[12px] text-ink-4">
@@ -352,26 +390,48 @@ export const RunRecordList: React.FC<{
   onChanged: () => void;
   views?: RunViews;
   quickApprove?: boolean;
-}> = ({ view, error, describe, actions, onChanged, views, quickApprove = false }) => {
+  archivable?: boolean;
+}> = ({ view, error, describe, actions, onChanged, views, quickApprove = false, archivable = false }) => {
   const { t } = useI18n();
+  const [showArchived, setShowArchived] = useState(false);
   const unreadable = error ?? view?.detail ?? null;
   if (unreadable) return <ErrorNotice>{t('runs.list.unreadable', { detail: unreadable })}</ErrorNotice>;
   if (!view) return <p className="sf-empty">{NO_DATA}</p>;
   if (view.records.length === 0) return <p className="sf-empty">{t('runs.list.empty')}</p>;
+  const archivedCount = archivable ? view.records.filter(r => r.archived).length : 0;
+  const visible = archivable && !showArchived ? view.records.filter(r => !r.archived) : view.records;
   return (
-    <ul className="sf-rows m-0 list-none p-0">
-      {view.records.map(record => (
-        <RecordRow
-          key={record.record_id}
-          record={record}
-          benchmark={view.cost.noise_benchmark_now}
-          describe={describe}
-          actions={actions}
-          onChanged={onChanged}
-          views={views}
-          quickApprove={quickApprove}
-        />
-      ))}
-    </ul>
+    <div className="space-y-2">
+      {archivable && archivedCount > 0 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            className="sf-btn sf-btn-secondary py-1 px-2.5 text-[12px]"
+            onClick={() => setShowArchived(v => !v)}
+          >
+            {showArchived ? t('runs.list.hideArchived') : t('runs.list.showArchived', { n: archivedCount })}
+          </button>
+        </div>
+      )}
+      {visible.length === 0 ? (
+        <p className="sf-empty">{t('runs.list.allArchivedHint', { n: archivedCount })}</p>
+      ) : (
+        <ul className="sf-rows m-0 list-none p-0">
+          {visible.map(record => (
+            <RecordRow
+              key={record.record_id}
+              record={record}
+              benchmark={view.cost.noise_benchmark_now}
+              describe={describe}
+              actions={actions}
+              onChanged={onChanged}
+              views={views}
+              quickApprove={quickApprove}
+              archivable={archivable}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
   );
 };

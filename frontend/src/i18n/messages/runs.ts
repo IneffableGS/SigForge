@@ -27,6 +27,12 @@ export default defineMessages(
       result: '查看分年度结果',
       resultHide: '收起分年度结果',
       resultFailed: '结果读取失败：{error}',
+      archivedBadge: '已归档',
+      archive: '归档隐藏',
+      restore: '取消归档',
+      showArchived: '显示已归档 ({n})',
+      hideArchived: '仅看未归档',
+      allArchivedHint: '当前所有 {n} 条记录均已归档，可点击右上角「显示已归档」恢复查看。',
     },
     cost: {
       title: '一次运行的代价',
@@ -106,6 +112,8 @@ export default defineMessages(
       PARAMS: '策略参数超出校验范围',
       INSTRUMENT: '品种合约规格参数不合法',
       RISK: '账户风控参数不合法',
+      DATA_SOURCE: '本地 K 线周期未覆盖该策略周期',
+      SEQUENCE_MODEL: '引用的深度序列模型无效或未完成',
     },
   },
   {
@@ -133,6 +141,12 @@ export default defineMessages(
       result: 'Show the yearly results',
       resultHide: 'Hide the yearly results',
       resultFailed: 'The result could not be read: {error}',
+      archivedBadge: 'Archived',
+      archive: 'Archive',
+      restore: 'Restore',
+      showArchived: 'Show archived ({n})',
+      hideArchived: 'Hide archived',
+      allArchivedHint: 'All {n} records are archived; click Show archived above to inspect or restore.',
     },
     cost: {
       title: 'What one run costs',
@@ -212,6 +226,8 @@ export default defineMessages(
       PARAMS: 'strategy parameters failed validation',
       INSTRUMENT: 'instrument specification is invalid',
       RISK: 'risk configuration is invalid',
+      DATA_SOURCE: 'no local kline timeframe covers the requested strategy window',
+      SEQUENCE_MODEL: 'linked deep sequence model is invalid or not finished yet',
     },
   },
 );

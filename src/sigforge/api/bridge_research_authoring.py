@@ -225,11 +225,11 @@ async def bridge_strategy_spec_retry(request: Request, record_id: str, body: Dec
 
 class IntradaySpecBody(BaseModel):
     name: str
-    symbol: str = Field(description="symbol present in minute_klines.db, e.g. BTCUSDT")
+    symbol: str = Field(description="symbol present in minute_klines.db or timeframe_klines.db, e.g. BTCUSDT")
     strategy_id: str = Field(
         description="generic_strategy | divergence_reversal | configurable_ta_rule | ma_crossover_intraday"
     )
-    exec_timeframe_minutes: int = Field(default=5, description="execution bar minutes: 1, 5, 15, 60")
+    exec_timeframe_minutes: int = Field(default=5, description="execution bar minutes: 1, 5, 15, 60, 240")
     start: str = Field(description="YYYY-MM-DD")
     end: str = Field(description="YYYY-MM-DD")
     params: dict[str, Any] = Field(default_factory=dict)
@@ -238,6 +238,66 @@ class IntradaySpecBody(BaseModel):
     hypothesis_id: str | None = None
     submitted_by: str = ""
     dry_run: bool = Field(default=False, description="check only: nothing is saved")
+
+
+class HydrateKlinesBody(BaseModel):
+    symbol: str = Field(min_length=3, max_length=30, description="Binance USDT perpetual symbol, e.g. SOLUSDT")
+    timeframe_minutes: int = Field(default=15, description="1 (minute_klines.db) or 15, 60, 240 (timeframe_klines.db)")
+    lookback_days: int = Field(default=180, ge=14, le=1095)
+
+
+class ArchiveBody(BaseModel):
+    archived: bool = Field(default=True)
+    by: str = Field(default="")
+    note: str = Field(default="")
+
+
+@router.post("/research/intraday-specs/hydrate-klines")
+async def bridge_intraday_hydrate_klines(request: Request, body: HydrateKlinesBody) -> dict[str, Any]:
+    """Download SHA-256 verified 1m or native >=15m OHLCV bars for any Binance USDT perpetual."""
+    from sigforge.application.target_discovery.minute_hydration import hydrate_symbol_minute_klines
+    from sigforge.layer1_data.sources.vision_timeframe_klines import TF_INTERVALS, hydrate_symbol_timeframe_klines
+
+    sym = body.symbol.strip().upper()
+    tf = int(body.timeframe_minutes)
+    if tf == 1:
+        res = await run_in_threadpool(
+            hydrate_symbol_minute_klines,
+            sym,
+            data_dir=_data(request),
+            lookback_days=body.lookback_days,
+        )
+        return {"ok": True, "bar_source": "1m", **res}
+    if tf in TF_INTERVALS:
+        res = await run_in_threadpool(
+            hydrate_symbol_timeframe_klines,
+            sym,
+            tf,
+            data_dir=_data(request),
+            lookback_days=body.lookback_days,
+        )
+        return {"ok": True, "bar_source": TF_INTERVALS[tf], **res}
+    raise HTTPException(
+        status_code=422,
+        detail={"code": "TIMEFRAME", "message": "timeframe_minutes must be 1, 15, 60, or 240"},
+    )
+
+
+@router.post("/research/intraday-specs/{record_id}/archive")
+async def bridge_intraday_spec_archive(request: Request, record_id: str, body: ArchiveBody) -> dict[str, Any]:
+    """Toggle UI archive visibility on an intraday spec without modifying exploration ledger records."""
+    try:
+        return await run_in_threadpool(
+            ra.archive,
+            "intraday_spec",
+            _data(request),
+            record_id,
+            archived=body.archived,
+            by=body.by,
+            note=body.note,
+        )
+    except RecordError as exc:
+        raise _refused(exc) from exc
 
 
 @router.get("/research/intraday-specs")
@@ -445,3 +505,66 @@ async def bridge_holdout_test_withdraw(request: Request, record_id: str, body: W
 async def bridge_holdout_test_retry(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
     """Owner retries a holdout verification run that failed without writing a result."""
     return await _owner(request, "holdout_test", record_id, body, ra.retry)
+
+
+class DeepSequenceBody(BaseModel):
+    name: str
+    symbol: str = Field(description="symbol present in minute_klines.db or timeframe_klines.db")
+    timeframe_minutes: int = Field(default=15, description="5, 15, 60, 240")
+    start: str = Field(description="YYYY-MM-DD")
+    end: str = Field(description="YYYY-MM-DD")
+    architecture: str = Field(default="gru", description="gru | lstm | tcn")
+    seq_len: int = Field(default=32)
+    horizon_bars: int = Field(default=3)
+    hidden_dim: int = Field(default=32)
+    num_layers: int = Field(default=1)
+    n_folds: int = Field(default=4)
+    epochs: int = Field(default=15)
+    dropout: float = Field(default=0.1)
+    lr: float = Field(default=0.001)
+    seed: int = Field(default=0)
+    hypothesis_id: str | None = None
+    submitted_by: str = ""
+    dry_run: bool = Field(default=False, description="check only: nothing is saved")
+
+
+@router.get("/research/deep-sequences")
+async def bridge_deep_sequences(request: Request) -> dict[str, Any]:
+    """Single-asset intraday PyTorch deep sequence experiments (newest first), form choices, budget, and cost."""
+    return await run_in_threadpool(ra.view, "deep_sequence", _data(request))
+
+
+@router.get("/research/deep-sequences/{record_id}")
+async def bridge_deep_sequence(request: Request, record_id: str) -> dict[str, Any]:
+    """One deep sequence model run with full OOS metrics, fold table, curves, and log tail."""
+    return await _detail(request, "deep_sequence", record_id)
+
+
+@router.post("/research/deep-sequences")
+async def bridge_deep_sequence_propose(request: Request, body: DeepSequenceBody) -> dict[str, Any]:
+    """Check a sequence experiment spec (``dry_run``) or check and propose it."""
+    return await _propose(request, "deep_sequence", body)
+
+
+@router.post("/research/deep-sequences/{record_id}/approve")
+async def bridge_deep_sequence_approve(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner approval: starts PyTorch purged walk-forward training in an isolated child process."""
+    return await _owner(request, "deep_sequence", record_id, body, ra.approve)
+
+
+@router.post("/research/deep-sequences/{record_id}/decline")
+async def bridge_deep_sequence_decline(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner refusal of a proposed deep sequence experiment."""
+    return await _owner(request, "deep_sequence", record_id, body, ra.decline)
+
+
+@router.post("/research/deep-sequences/{record_id}/withdraw")
+async def bridge_deep_sequence_withdraw(request: Request, record_id: str, body: WithdrawBody) -> dict[str, Any]:
+    """Submitter withdraws a proposed deep sequence experiment."""
+    return await _withdraw(request, "deep_sequence", record_id, body)
+
+
+@router.post("/research/deep-sequences/{record_id}/retry")
+async def bridge_deep_sequence_retry(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner retries a failed deep sequence run without an existing result."""
+    return await _owner(request, "deep_sequence", record_id, body, ra.retry)

@@ -73,6 +73,7 @@ export interface RunRecord<S = Record<string, unknown>> {
   name: string;
   spec: S;
   spec_sha256: string;
+  archived?: boolean;
   checks: RunChecks | null;
   hypothesis_id: string | null;
   submitted_by: string;

@@ -28,6 +28,7 @@ import {
 import { FrozenModelRegistry } from './AIModelRegistryView';
 import { ModelExperimentSection } from './runs/ModelExperimentSection';
 import { ModelShowcasePanel, showcaseFromExperiment } from './runs/ModelShowcasePanel';
+import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { StageLine } from './ui/StageLine';
@@ -277,9 +278,12 @@ export const ModelExperimentsView: React.FC<{}> = () => {
       <Panel title={t('experiments.missing.title')}>
         <ul className="sf-rows">
           <li className="py-3 first:pt-0 space-y-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Tag tone="warn">{t('common.research.notImplemented')}</Tag>
-              <span className="text-[14px] text-ink">{t('experiments.missing.train.what')}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Tag tone="tide">{t('app.models.sequence')}</Tag>
+                <span className="text-[14px] text-ink">{t('experiments.missing.train.what')}</span>
+              </div>
+              <Go to="#/models/sequence">{t('experiments.missing.train.cta')}</Go>
             </div>
             <p className="text-[13px] text-ink-3">{t('experiments.missing.train.practice')}</p>
           </li>

@@ -23,7 +23,6 @@ import {
   type UnattendedRun,
 } from '../utils/experimental';
 import { useI18n, type MessageKey } from '../i18n';
-import { Go } from './ui/Go';
 import { Panel } from './ui/Panel';
 import { Tag, type TagTone } from './ui/Tag';
 
@@ -376,13 +375,6 @@ export const ExperimentalTradingView: React.FC = () => {
             </tbody>
           </table>
         </div>
-      </Panel>
-
-      <Panel
-        title={t('experimental.omsBridge.title')}
-        actions={<Go to="#/trading/execution">{t('experimental.omsBridge.cta')}</Go>}
-      >
-        <p className="m-0 text-[13px] text-ink-3 leading-relaxed">{t('experimental.omsBridge.note')}</p>
       </Panel>
     </div>
   );

@@ -13,6 +13,7 @@ without modifying backend or frontend code:
 from __future__ import annotations
 
 import ast
+import math
 import operator
 import re
 from collections.abc import Mapping, Sequence
@@ -81,6 +82,7 @@ _RESERVED_ENV_KEYS = frozenset(
         "prev_close",
         "prev_volume",
         "atr",
+        "ml_signal",
     }
 )
 
@@ -387,6 +389,8 @@ class GenericDeclarativeParams:
     exit_on_opposite_signal: bool = True
     cooldown_bars: int = 0
     max_hold_bars: int = 0
+    # Optional causal OOS score from a trained Deep Sequence Model (DS-*) mapped onto ``ml_signal``
+    sequence_model_id: str = ""
 
     def __post_init__(self) -> None:
         if self.exec_timeframe_minutes < 1:
@@ -434,6 +438,17 @@ def normalize_generic_params(raw_params: Mapping[str, Any] | None) -> dict[str, 
     if unknown:
         raise ValueError(f"unknown parameters for generic_strategy: {sorted(unknown)}")
     defaults.update(supplied)
+    # Scale default template indicator timeframes up only when the caller relied on defaults.
+    if "indicators" not in supplied:
+        exec_tf = max(1, int(defaults.get("exec_timeframe_minutes") or 5))
+        scaled = []
+        for ind in defaults["indicators"]:
+            item = dict(ind)
+            tf = int(item.get("tf") or exec_tf)
+            if tf < exec_tf or tf % exec_tf != 0:
+                item["tf"] = ((tf + exec_tf - 1) // exec_tf) * exec_tf
+            scaled.append(item)
+        defaults["indicators"] = scaled
     obj = GenericDeclarativeParams(**defaults)
     out = asdict(obj)
     for k in ("indicators", "long_entry_rules", "short_entry_rules", "long_exit_rules", "short_exit_rules"):
@@ -457,6 +472,14 @@ class GenericDeclarativeStrategy(IntradayStrategy):
         self._short_exit: np.ndarray = np.array([], dtype=bool)
         self._last_exit_bar_by_side: dict[str, int] = {}
         self._seq: int = 0
+        self._external_signals: dict[str, dict[int, float]] = {}
+
+    def attach_external_signals(self, signals: Mapping[str, Mapping[int, float]]) -> None:
+        """Bind precomputed causal external signals (e.g. OOS ``ml_signal``) keyed by epoch ms."""
+        self._external_signals = {
+            str(k): {int(ts): float(v) for ts, v in row.items()}
+            for k, row in signals.items()
+        }
 
     def _compute_slot(self, series: OHLCVSeries, slot: Mapping[str, Any], htf_cache: dict[int, OHLCVSeries]) -> np.ndarray:
         tf = int(slot["tf"])
@@ -590,6 +613,7 @@ class GenericDeclarativeStrategy(IntradayStrategy):
             "prev_close": _shift(series.close, 1),
             "prev_volume": _shift(series.volume, 1),
             "atr": self._atr,
+            "ml_signal": self._align_external(series.ts, "ml_signal"),
         }
 
         htf_cache: dict[int, OHLCVSeries] = {series.timeframe_minutes: series}
@@ -603,6 +627,17 @@ class GenericDeclarativeStrategy(IntradayStrategy):
         self._short_exit = self._eval_rule_list(p.short_exit_rules, p.short_exit_expr, ev, self._atr, n, "any")
         self._last_exit_bar_by_side = {}
         self._seq = 0
+
+    def _align_external(self, ts: np.ndarray, key: str) -> np.ndarray:
+        out = np.full(len(ts), np.nan, dtype=np.float64)
+        mapping = self._external_signals.get(key)
+        if not mapping:
+            return out
+        for i, stamp in enumerate(ts):
+            val = mapping.get(int(stamp))
+            if val is not None and math.isfinite(val):
+                out[i] = float(val)
+        return out
 
     def _entry_order_type_and_price(self, i: int, side: str, close: float, atr_val: float, tick: float) -> tuple[str, float]:
         p = self.params

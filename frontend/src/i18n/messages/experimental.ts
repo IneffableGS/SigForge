@@ -104,16 +104,16 @@ export default defineMessages(
       from: '{date} 起',
       stopped: '已停止',
       noData: '无数据',
-      note: 'S4 的盈亏按它自己合约在交易所的实际盈亏计算；其他策略为虚拟归因',
+      note: '新合约上线对冲策略的盈亏按其合约在交易所的实际盈亏计算；周度策略为虚拟归因',
       desc: {
         'H-LOWVOL-1W': '低波动多空：在加密 20 成分（不含 BTC）里按 28 日波动排序，做多最平稳的 30%、做空最波动的 30%，风险平衡、总敞口 110 USDT，每周一调仓；空头带 ±2 个周 σ 的止损 / 止盈。',
         'S2-TSMOM-VT-1W': '趋势跟踪：按过去 4 周与 12 周收益的方向做多或做空加密 20 成分（不含 BTC），按波动倒数配权，整体缩放到 25% 年化目标波动（上限 240 USDT），每周一调仓。',
         'S4-NEWPERP-FADE': '新永续做空：Binance 上新永续合约后，在上线次日收盘做空 10 USDT（2x 逐仓），同时做多 10 USDT 的全永续等权指数 ALLUSDT 对冲，持有到第 21 天；最多同时 6 个事件，仅主网。',
       },
-      noS3: '为什么没有 S3：S3 是资金费率套息（按 7 天资金费率做空最高 30%、做多最低 30%）。2026-11-06 的一次性保留样本检验（198 个币、247 周）周均净收益 +0.147%、单侧 p 0.387、Sharpe 0.36，按事先规则未纳入运行（CHG-2026-11-034）；S4 沿用了原编号。',
+      noS3: '资金费率套息（按 7 天资金费率做空最高 30%、做多最低 30%）在 2026-11-06 的一次性保留样本检验（198 个币、247 周）中周均净收益 +0.147%、单侧 p 0.387、Sharpe 0.36，未达到入选标准（CHG-2026-11-034），因此未纳入运行。',
     },
     exits: {
-      title: 'S1 空头止损 / 止盈（设定于 {at}）',
+      title: '空头止损 / 止盈（设定于 {at}）',
       col: {
         symbol: '合约',
         entry: '入场价',
@@ -134,7 +134,7 @@ export default defineMessages(
       note: '交易所条件单在币安服务器上触发，不受这里的网络影响',
     },
     s4: {
-      title: 'S4 新合约事件',
+      title: '新合约上线事件',
       stopped: '（已停止）',
       col: {
         symbol: '合约',
@@ -233,11 +233,6 @@ export default defineMessages(
       backfill: '补齐',
       empty: '还没有成交记录',
       note: '模拟环境有自己的订单簿，模拟成交不与主网报价比较（markout 只对主网成交计算）',
-    },
-    omsBridge: {
-      title: '真实持仓、人工平仓与原始委托成交流水',
-      note: '为避免信息重复，实时净持仓、逐笔人工平仓/紧急全平以及原始订单与成交流水统一在「交易台 → OMS」维护；上方仅展示策略级调仓计划篮子与保护执行明细。',
-      cta: '前往交易台 · OMS',
     },
   },
   {
@@ -343,16 +338,16 @@ export default defineMessages(
       from: 'from {date}',
       stopped: 'Stopped',
       noData: 'No data',
-      note: 'S4 PnL is its own contracts’ actual exchange PnL; other strategies use virtual attribution',
+      note: 'Event-strategy PnL reflects actual exchange fills on its contracts; weekly strategies use virtual attribution',
       desc: {
         'H-LOWVOL-1W': 'Low-volatility long-short: ranks the crypto 20 (ex BTC) by 28-day volatility, longs the calmest 30%, shorts the most volatile 30%, risk-balanced, 110 USDT gross, rebalanced each Monday; shorts carry ±2 weekly-sigma stop / take-profit.',
         'S2-TSMOM-VT-1W': 'Trend following: long or short each crypto 20 member (ex BTC) by the direction of its 4- and 12-week returns, inverse-volatility weights, scaled to a 25% annual volatility target (240 USDT cap), rebalanced each Monday.',
         'S4-NEWPERP-FADE': 'New-perpetual fade: after Binance lists a new perpetual, short 10 USDT (2x isolated) at the next day’s close, hedged with a 10 USDT long of the all-perpetual index ALLUSDT, held to day 21; up to 6 events at once, mainnet only.',
       },
-      noS3: 'Why there is no S3: S3 was funding-rate carry (short the highest 30% by 7-day funding, long the lowest 30%). Its one-off holdout test on 2026-11-06 (198 coins, 247 weeks) gave +0.147% net per week, one-sided p 0.387, Sharpe 0.36, so under the pre-set rule it did not enter the ladder (CHG-2026-11-034); S4 keeps the proposal’s original number.',
+      noS3: 'Funding-rate carry (short top 30% / long bottom 30% by 7-day funding) returned +0.147% net/week, one-sided p 0.387, Sharpe 0.36 in the 2026-11-06 holdout test (198 coins, 247 weeks) and did not meet the entry threshold (CHG-2026-11-034).',
     },
     exits: {
-      title: 'S1 Short Stop / Take-Profit (set at {at})',
+      title: 'Short Stop / Take-Profit (set at {at})',
       col: {
         symbol: 'Contract',
         entry: 'Entry',
@@ -373,7 +368,7 @@ export default defineMessages(
       note: 'Exchange conditional orders trigger on Binance servers and are unaffected by this network',
     },
     s4: {
-      title: 'S4 New-Listing Events',
+      title: 'New-Listing Events',
       stopped: ' (stopped)',
       col: {
         symbol: 'Contract',
@@ -472,11 +467,6 @@ export default defineMessages(
       backfill: 'Backfill',
       empty: 'No fills yet',
       note: 'The demo environment has its own order book; demo fills are not compared with mainnet quotes (markout is computed for mainnet fills only)',
-    },
-    omsBridge: {
-      title: 'Live Positions, Manual Close & Raw Order/Fill Tapes',
-      note: 'To avoid duplication, live exchange positions, manual close/flatten controls, and full raw orders/fills live in Trading Desk -> OMS. This view focuses strictly on strategy rebalance target books and protective exits.',
-      cta: 'Open Trading Desk · OMS',
     },
   },
 );

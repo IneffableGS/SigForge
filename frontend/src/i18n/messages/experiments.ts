@@ -150,10 +150,11 @@ export default defineMessages(
       close: '收起',
     },
     missing: {
-      title: '没有的能力',
+      title: '边界说明',
       train: {
-        what: '深度模型（序列网络、Transformer）。',
-        practice: '模型实验只提供岭回归和深度不超过 3 的梯度提升。样本约三万行，机器学习组合因子的证据是树越深越差（深度 3 的 Sharpe 0.70，深度 5 降到 0.32），所以不做更复杂的模型。',
+        what: '单品种高频时序深度网络已独立迁出至「策略与实盘 → 时序深度学习」。',
+        practice: '本页保留周度横截面多因子模型（岭回归与深度 ≤ 3 的 GBDT，约 3 万行样本下树深越深过拟合越严重），不在此混入深度时序模型；若需训练 GRU / LSTM / Causal TCN 单品种走势序列预测并作为 ml_signal 接入策略规则，请使用独立工作区：',
+        cta: '打开时序深度学习工作区',
       },
     },
   },
@@ -305,10 +306,11 @@ export default defineMessages(
       close: 'Hide',
     },
     missing: {
-      title: 'Not available',
+      title: 'Scope note',
       train: {
-        what: 'Deep models (sequence networks, transformers).',
-        practice: 'Model experiments offer ridge regression and gradient boosting of depth 3 at most. The sample is about thirty thousand rows and the evidence of the machine-learning factor is that deeper trees do worse (Sharpe 0.70 at depth 3, 0.32 at depth 5), so nothing more complex is built.',
+        what: 'Single-asset deep sequence models now live in Strategies & Incubation -> Sequence Models (DL).',
+        practice: 'Cross-sectional weekly factor experiments intentionally stay on Ridge and shallow GBDT (depth <= 3, ~30k rows where deeper trees overfit). To train CPU PyTorch GRU / LSTM / Causal TCN forecasters and pipe OOS ml_signal into intraday strategies, use the dedicated workbench:',
+        cta: 'Open Sequence Models Workbench',
       },
     },
   },

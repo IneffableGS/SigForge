@@ -533,6 +533,11 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
   const tiers = useTierViews();
   const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
   useEffect(() => subscribeGuidedWorkflow(setGuided), []);
+  const [legacyOpen, setLegacyOpen] = useState(() => strategyId !== null);
+  useEffect(() => {
+    if (strategyId !== null) setLegacyOpen(true);
+  }, [strategyId]);
+  const [holdoutReq, setHoldoutReq] = useState<{ seq: number; targetId: string | null }>({ seq: 0, targetId: null });
   const rows = table.data?.strategies ?? [];
   const counts = table.data ? strategyCounts(rows) : null;
   const anyTierMissing = tiers.done && TIER_ENVS.some(env => !tiers.views[env]);
@@ -592,69 +597,86 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
 
       {guided?.target === 'intraday_spec' ? (
         <>
-          <IntradaySpecSection guided={guided} />
+          <IntradaySpecSection
+            guided={guided}
+            onOpenHoldout={id => setHoldoutReq(s => ({ seq: s.seq + 1, targetId: id }))}
+          />
           <StrategySpecSection guided={guided} />
         </>
       ) : (
         <>
           <StrategySpecSection guided={guided} />
-          <IntradaySpecSection guided={guided} />
+          <IntradaySpecSection
+            guided={guided}
+            onOpenHoldout={id => setHoldoutReq(s => ({ seq: s.seq + 1, targetId: id }))}
+          />
         </>
       )}
 
       <IndicatorCatalogPanel />
 
-      <Panel title={t('backtests.table.title')} meta={t('backtests.table.meta')}>
-        {table.data && rows.length === 0 ? (
-          <p className="sf-empty text-left">{t('backtests.table.empty')}</p>
-        ) : (
-          <div className="sf-table-scroll">
-            <table className="sf-table">
-              <thead>
-                <tr>
-                  <th>{t('backtests.table.col.strategy')}</th>
-                  <th>{t('backtests.table.col.kind')}</th>
-                  <th>{t('backtests.table.col.signal')}</th>
-                  <th>{t('backtests.table.col.nature')}</th>
-                  <th className="num">{t('backtests.table.col.sample')}</th>
-                  <th className="num">{t('backtests.table.col.mean')}</th>
-                  <th className="num">{t('backtests.table.col.mean2x')}</th>
-                  <th className="num">{t('backtests.table.col.sharpe')}</th>
-                  <th className="num">{t('backtests.table.col.p')}</th>
-                  <th>{t('backtests.table.col.decision')}</th>
-                  <th>{t('backtests.table.col.scope')}</th>
-                  <th>{t('backtests.table.col.tier')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(row => (
-                  <StrategyTableRow key={row.strategy_id} row={row} current={row.strategy_id === strategyId} tiers={tiers} onSelect={id => onSelect(id)} />
-                ))}
-              </tbody>
-            </table>
+      <Panel
+        title={t('backtests.table.title')}
+        meta={t('backtests.table.drawerHint')}
+        actions={
+          <button type="button" className="sf-btn sf-btn-secondary" onClick={() => setLegacyOpen(v => !v)}>
+            {legacyOpen ? t('backtests.table.drawerClose') : t('backtests.table.drawerOpen', { n: rows.length })}
+          </button>
+        }
+      >
+        {legacyOpen && (
+          <div className="space-y-5">
+            {table.data && rows.length === 0 ? (
+              <p className="sf-empty text-left">{t('backtests.table.empty')}</p>
+            ) : (
+              <div className="sf-table-scroll">
+                <table className="sf-table">
+                  <thead>
+                    <tr>
+                      <th>{t('backtests.table.col.strategy')}</th>
+                      <th>{t('backtests.table.col.kind')}</th>
+                      <th>{t('backtests.table.col.signal')}</th>
+                      <th>{t('backtests.table.col.nature')}</th>
+                      <th className="num">{t('backtests.table.col.sample')}</th>
+                      <th className="num">{t('backtests.table.col.mean')}</th>
+                      <th className="num">{t('backtests.table.col.mean2x')}</th>
+                      <th className="num">{t('backtests.table.col.sharpe')}</th>
+                      <th className="num">{t('backtests.table.col.p')}</th>
+                      <th>{t('backtests.table.col.decision')}</th>
+                      <th>{t('backtests.table.col.scope')}</th>
+                      <th>{t('backtests.table.col.tier')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map(row => (
+                      <StrategyTableRow key={row.strategy_id} row={row} current={row.strategy_id === strategyId} tiers={tiers} onSelect={id => onSelect(id)} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {anyTierMissing && <p className="mt-3 text-[13px] text-ink-4">{t('backtests.table.tierNeedsKey')}</p>}
+            <p className="mt-3 text-[13px] text-ink-4">{t('backtests.table.caption')}</p>
+
+            {strategyId === null && table.data && (
+              <p className="text-[14px] text-ink-3">{t('backtests.pick')}</p>
+            )}
+            {strategyId !== null && detailNotFound && (
+              <p className="text-[14px] text-ink-3">{t('backtests.notDeclared', { id: strategyId })}</p>
+            )}
+            {strategyId !== null && !detailNotFound && detail.error && (
+              <Notice tone="down">{t('backtests.errorLine', { error: detail.error })}</Notice>
+            )}
+            {strategyId !== null && detail.loading && !detail.data && <p className="text-[14px] text-ink-3">{t('common.research.reading')}</p>}
+            {strategyId !== null && detail.data && detail.data.strategy_id === strategyId && <DetailPanel d={detail.data} />}
           </div>
         )}
-        {anyTierMissing && <p className="mt-3 text-[13px] text-ink-4">{t('backtests.table.tierNeedsKey')}</p>}
-        <p className="mt-3 text-[13px] text-ink-4">{t('backtests.table.caption')}</p>
       </Panel>
 
-      {strategyId === null && table.data && (
-        <Panel>
-          <p className="text-[14px] text-ink-3">{t('backtests.pick')}</p>
-        </Panel>
-      )}
-      {strategyId !== null && detailNotFound && (
-        <Panel>
-          <p className="text-[14px] text-ink-3">{t('backtests.notDeclared', { id: strategyId })}</p>
-        </Panel>
-      )}
-      {strategyId !== null && !detailNotFound && detail.error && (
-        <Notice tone="down">{t('backtests.errorLine', { error: detail.error })}</Notice>
-      )}
-      {strategyId !== null && detail.loading && !detail.data && <p className="text-[14px] text-ink-3">{t('common.research.reading')}</p>}
-      {strategyId !== null && detail.data && detail.data.strategy_id === strategyId && <DetailPanel d={detail.data} />}
-
-      <HoldoutTestSection />
+      <HoldoutTestSection
+        externalOpenSignal={holdoutReq.seq}
+        externalTargetId={holdoutReq.targetId}
+      />
     </div>
   );
 };

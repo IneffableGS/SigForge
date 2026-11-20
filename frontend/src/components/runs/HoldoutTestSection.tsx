@@ -97,10 +97,13 @@ const HoldoutResultDetail: React.FC<{ result: RunResult }> = ({ result }) => {
   );
 };
 
-export const HoldoutTestSection: React.FC = () => {
+export const HoldoutTestSection: React.FC<{
+  externalOpenSignal?: number;
+  externalTargetId?: string | null;
+}> = ({ externalOpenSignal = 0, externalTargetId = null }) => {
   const { t } = useI18n();
   const { data: view, error, refresh } = useHoldoutTests();
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const targets = view?.form?.targets ?? [];
   const availableSymbols = view?.form?.available_symbols ?? [];
   const [draft, setDraft] = useState<HoldoutDraft>(() => emptyHoldoutDraft(null, getRememberedAuthor()));
@@ -110,12 +113,29 @@ export const HoldoutTestSection: React.FC = () => {
   const [done, setDone] = useState<string | null>(null);
 
   useEffect(() => {
+    if (externalOpenSignal > 0 && externalTargetId) {
+      setOpen(true);
+      const found = targets.find(x => x.record_id === externalTargetId) ?? null;
+      if (found) {
+        setDraft(emptyHoldoutDraft(found, draft.submitted_by || getRememberedAuthor()));
+        setChecked(null);
+        setFormError(null);
+        setDone(null);
+      }
+      document.getElementById('holdout-drawer-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [externalOpenSignal, externalTargetId, targets]);
+
+  useEffect(() => {
     if (!draft.target_record_id && targets.length > 0) {
       setDraft(emptyHoldoutDraft(targets[0], getRememberedAuthor()));
     }
   }, [targets, draft.target_record_id]);
 
   const running = anyBusy(view);
+  useEffect(() => {
+    if (running) setOpen(true);
+  }, [running]);
   useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => void refresh(), POLL_MS);
@@ -172,7 +192,12 @@ export const HoldoutTestSection: React.FC = () => {
   const cleanliness = (checked?.cleanliness as Record<string, unknown> | undefined) ?? undefined;
   const advisory = Array.isArray(cleanliness?.registry_advisory) ? (cleanliness.registry_advisory as { id: string }[]) : [];
   const cov = (checked?.coverage as Record<string, unknown> | undefined) ?? undefined;
-  const covText = cov?.bars_1m != null ? `${String(cov.bars_1m)} bars` : `${String(cov?.weeks ?? '--')} wks`;
+  const covText =
+    cov?.exec_bars_est != null
+      ? `${String(cov.exec_bars_est)} bars (${String(cov.bar_source ?? '1m')})`
+      : cov?.bars_1m != null
+      ? `${String(cov.bars_1m)} bars`
+      : `${String(cov?.weeks ?? '--')} wks`;
 
   const holdoutViews: RunViews = {
     summary: record => <HoldoutSummaryView record={record as RunRecord<HoldoutSpec>} />,
@@ -180,21 +205,22 @@ export const HoldoutTestSection: React.FC = () => {
   };
 
   return (
-    <Panel
-      title={t('backtests.holdout.title')}
-      meta={t('backtests.holdout.meta')}
-      badge={<Tag tone="tide">{t('backtests.holdout.ruleBadge')}</Tag>}
-      actions={
-        <button type="button" className="sf-btn sf-btn-secondary" onClick={() => setOpen(v => !v)}>
-          {open ? t('common.actions.close') : t('common.actions.open')}
-        </button>
-      }
-    >
-      <div className="space-y-5">
+    <div id="holdout-drawer-anchor">
+      <Panel
+        title={t('backtests.holdout.title')}
+        meta={t('backtests.holdout.meta')}
+        badge={<Tag tone="tide">{t('backtests.holdout.ruleBadge')}</Tag>}
+        actions={
+          <button type="button" className="sf-btn sf-btn-secondary" onClick={() => setOpen(v => !v)}>
+            {open ? t('backtests.holdout.close') : t('backtests.holdout.open')}
+          </button>
+        }
+      >
         {open && (
-          targets.length === 0 ? (
-            <p className="text-[13px] text-ink-3 m-0">{t('backtests.holdout.emptyTargets')}</p>
-          ) : (
+          <div className="space-y-5">
+            {targets.length === 0 ? (
+              <p className="text-[13px] text-ink-3 m-0">{t('backtests.holdout.emptyTargets')}</p>
+            ) : (
             <div className="border border-line bg-inset/30 p-4 space-y-4">
               <div className="grid gap-3 md:grid-cols-2">
                 <label className="block space-y-1 text-[13px]">
@@ -324,22 +350,23 @@ export const HoldoutTestSection: React.FC = () => {
               )}
               {done && <p className="m-0 text-[13px] text-up">{done}</p>}
             </div>
-          )
-        )}
+            )}
 
-        <RunRecordList
-          view={view}
-          error={error}
-          describe={r => {
-            const sp = r.spec as HoldoutSpec;
-            return `${sp.target_record_id} · ${sp.symbol ?? sp.symbols.slice(0, 2).join(',')} · ${sp.start} → ${sp.end}`;
-          }}
-          actions={actions}
-          onChanged={() => void refresh()}
-          views={holdoutViews}
-          quickApprove
-        />
-      </div>
-    </Panel>
+          <RunRecordList
+            view={view}
+            error={error}
+            describe={r => {
+              const sp = r.spec as HoldoutSpec;
+              return `${sp.target_record_id} · ${sp.symbol ?? sp.symbols.slice(0, 2).join(',')} · ${sp.start} → ${sp.end}`;
+            }}
+            actions={actions}
+            onChanged={() => void refresh()}
+            views={holdoutViews}
+            quickApprove
+          />
+          </div>
+        )}
+      </Panel>
+    </div>
   );
 };

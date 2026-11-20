@@ -112,7 +112,12 @@ export default defineMessages(
     },
     usage: {
       title: '数据使用登记',
-      meta: '哪些数据族、哪些区间已被使用；默认折叠。',
+      lede: '审计研究过程中已触碰的数据族、合约子集与时间边界：凡已记入本表的数据窗口不得再作为样本外留存验证区间（Holdout）。',
+      meta: '按数据族与时间边界记录每一次样本读取，支撑多重检验审计与防偷看核查。',
+      familiesLabel: '已登记数据族',
+      ongoingLabel: '开放边界窗口',
+      ongoingNote: '随研究持续延伸、无固定终止日的窗口',
+      allFamilies: '全部数据族',
     },
   },
   {
@@ -225,7 +230,12 @@ export default defineMessages(
     },
     usage: {
       title: 'Data usage register',
-      meta: 'Which data families and which windows have been used; collapsed by default.',
+      lede: 'Audit which data families, symbol universes, and date windows research has already inspected: any registered window is permanently disqualified as an uncontaminated holdout.',
+      meta: 'Append-only log of data windows consumed across studies and validation runs.',
+      familiesLabel: 'Data families',
+      ongoingLabel: 'Open-ended windows',
+      ongoingNote: 'Windows without a fixed end date',
+      allFamilies: 'All families',
     },
   },
 );

@@ -199,8 +199,7 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
                 <li key={s.id} className="py-5 first:pt-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,0.9fr)] gap-x-8 gap-y-4">
                   <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-ink">{s.id}</span>
-                      <code className="font-code text-[13px] text-ink-2 break-all">{s.rule}</code>
+                      <code className="font-code text-[13px] font-semibold text-ink break-all">{s.rule}</code>
                       {s.kind && <span className="text-[13px] text-ink-3">{t(`desk.strategies.kind.${s.kind}` as MessageKey)}</span>}
                     </div>
                     <div className="text-[13px] text-ink-3">{t('desk.strategies.equity', { equity: fmt(s.equity_usdt, 0), stop: fmt(s.stop_usdt, 0) })}</div>
@@ -284,7 +283,7 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
         <p className="text-[13px] text-ink-3 pt-3 leading-relaxed m-0">{t('experimental.strategies.noS3')}</p>
       </Panel>
 
-      {/* Stream health, signed scope, S1 exits, S4 events, rebalance plan book (no duplicated OMS/KPIs) */}
+      {/* Stream health, signed scope, protective exits, listing events, rebalance plan book */}
       <ExperimentalTradingView />
 
       {/* The automation loop with the last observed run of each step */}

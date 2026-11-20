@@ -21,8 +21,8 @@ export default defineMessages(
     },
     book: {
       title: '按交易簿',
-      meta: '周度组合包括每周一的调仓和它的周内退出；事件策略是 S4 碰过的合约；“非交易器订单”是交易器以外下的单（例如在 Binance 上手动下单）。',
-      name: { weekly_book: '周度组合（S1 / S2）', event: '事件策略（S4）', other: '非交易器订单' },
+      meta: '周度组合包括每周一的调仓和它的周内退出；事件策略是新合约上市对冲碰过的合约；“非交易器订单”是交易器以外下的单（例如在 Binance 上手动下单）。',
+      name: { weekly_book: '周度组合', event: '新合约事件策略', other: '非交易器订单' },
       col: { book: '交易簿', symbols: '合约', fills: '成交', notional: '成交额', realized: '已实现盈亏', fees: '手续费', net: '净额' },
     },
     symbol: {
@@ -33,7 +33,7 @@ export default defineMessages(
     notes: {
       title: '口径',
       realized: '已实现盈亏取 Binance 每笔成交的已实现盈亏（只有平仓成交才有）；手续费只计以 USDT 收取的部分；不含资金费，也不含仍持有仓位的浮动盈亏（见本页运行状态与 OMS）。',
-      sleeves: '周度组合里 S1 与 S2 合并成一个净目标下单，真实成交无法拆到单个策略；按策略的拆分在「策略运行与调仓」中以虚拟归因估算展示。',
+      sleeves: '周度组合内的多策略合并成一个净目标下单，真实成交无法拆到单个策略；按策略的拆分在「策略运行与调仓」中以虚拟归因估算展示。',
       source: '来源：账户事件流 account_events.db，订单归属读实验交易器的下单账本（ledger.jsonl）；没有客户端订单号的补录成交按交易所订单号对回账本。',
       production: '原始委托流水、当前实时持仓与人工平仓干预统一在「交易台 → OMS」查看与操作，本页仅聚焦按策略账本与按合约维度的净收益拆解。',
     },
@@ -57,8 +57,8 @@ export default defineMessages(
     },
     book: {
       title: 'By book',
-      meta: 'The weekly book is the Monday rebalances and their exits inside the week; the event strategy is the contracts S4 touched; "non-trader orders" are orders placed outside the trader (for example by hand on Binance).',
-      name: { weekly_book: 'Weekly book (S1 / S2)', event: 'Event strategy (S4)', other: 'Non-trader orders' },
+      meta: 'The weekly book is the Monday rebalances and their exits inside the week; the event strategy covers newly listed perpetuals; "non-trader orders" are orders placed outside the trader (for example by hand on Binance).',
+      name: { weekly_book: 'Weekly book', event: 'Event strategy', other: 'Non-trader orders' },
       col: { book: 'Book', symbols: 'Contracts', fills: 'Fills', notional: 'Notional', realized: 'Realized PnL', fees: 'Fees', net: 'Net' },
     },
     symbol: {
@@ -69,7 +69,7 @@ export default defineMessages(
     notes: {
       title: 'Basis',
       realized: 'Realized PnL is Binance’s per fill (closing fills only); fees count only what was charged in USDT; funding and the floating PnL of open positions are not included (see Runs & Rebalances and OMS).',
-      sleeves: 'S1 and S2 trade one net order per contract in the weekly book, so a real fill cannot be split between them; the per-strategy split appears as virtual attribution in Runs & Rebalances.',
+      sleeves: 'Weekly strategies trade one net order per contract in the weekly book, so a real fill cannot be split between them; the per-strategy split appears as virtual attribution in Runs & Rebalances.',
       source: 'Source: the account event stream (account_events.db); order ownership from the trader’s order ledger (ledger.jsonl); a backfilled fill without a client order id is matched to the ledger by its exchange order id.',
       production: 'Raw order streams, live exchange positions, and manual close/flatten controls live in Trading Desk -> OMS; this view focuses purely on strategy-book and per-contract PnL attribution.',
     },

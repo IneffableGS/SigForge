@@ -22,8 +22,8 @@ export const SUBS: Record<Workbench, readonly string[]> = {
   workflow: [],
   trading: ['cockpit', 'execution', 'council'],
   research: ['validation', 'discovery', 'experiments', 'factors'],
-  governance: ['audit', 'alerts', 'evidence'],
-  models: ['backtests', 'strategies'],
+  governance: ['audit', 'alerts', 'evidence', 'usage'],
+  models: ['backtests', 'sequence', 'strategies'],
   'data-layers': [],
   settings: [],
 };
@@ -107,5 +107,5 @@ export function normalizeRoute(r: AppRoute): AppRoute {
 
 export type TradingSub = 'cockpit' | 'execution' | 'council';
 export type ResearchSub = 'validation' | 'discovery' | 'experiments' | 'factors';
-export type ModelsSub = 'backtests' | 'strategies';
-export type GovernanceSub = 'audit' | 'alerts' | 'evidence';
+export type ModelsSub = 'backtests' | 'sequence' | 'strategies';
+export type GovernanceSub = 'audit' | 'alerts' | 'evidence' | 'usage';

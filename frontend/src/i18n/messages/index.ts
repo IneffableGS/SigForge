@@ -43,6 +43,7 @@ import experiments from './experiments';
 import backtests from './backtests';
 import indicators from './indicators';
 import intraday from './intraday';
+import sequence from './sequence';
 
 const namespaces = {
   common,
@@ -88,6 +89,7 @@ const namespaces = {
   backtests,
   indicators,
   intraday,
+  sequence,
 };
 
 type Namespaces = typeof namespaces;

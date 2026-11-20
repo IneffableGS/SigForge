@@ -31,6 +31,7 @@ const BUILTIN_SERIES = [
   'prev_high',
   'prev_low',
   'atr',
+  'ml_signal',
 ];
 
 interface Props {

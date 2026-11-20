@@ -52,7 +52,10 @@ export default defineMessages(
       exploratory: '探索',
     },
     table: {
-      title: '策略表',
+      title: '早期静态与预注册基准策略总表',
+      drawerOpen: '展开早期基准策略 ({n} 条)',
+      drawerClose: '收起早期策略列表',
+      drawerHint: '历史预注册与静态孵化基准策略（含趋势跟随、资金费套息、梯度提升树等），常规自建策略与日内回测时默认折叠。',
       meta: '点一行看规格、证据与判定。"在册"来自所有者签字的范围文件，级别来自实验交易器。',
       col: {
         strategy: '策略',
@@ -148,7 +151,9 @@ export default defineMessages(
       },
     },
     holdout: {
-      title: '③ 一次性保留样本验证（Holdout Verification · HO-*）',
+      title: '一次性保留样本验证（Holdout Verification · HO-*）',
+      open: '展开保留样本验证台',
+      close: '收起验证台',
       meta: '针对已完成探索回测的冻结规格，在严格隔离的未消费数据窗口或未参与调参的 Crypto Top 20 合约上执行一次不可重跑的确认性检验，并自动登记确认性试验台账与数据使用登记。',
       ruleBadge: '冻结哈希 · 防污染检查 · 一次性写入登记',
       emptyTargets: '暂无已完成的探索策略（IS-* 或 SP-*），请先运行一次探索回测后再发起保留样本验证。',
@@ -232,7 +237,10 @@ export default defineMessages(
       exploratory: 'Exploratory',
     },
     table: {
-      title: 'Strategy table',
+      title: 'Legacy baseline & preregistered strategies',
+      drawerOpen: 'Show baseline strategies ({n})',
+      drawerClose: 'Hide baseline strategies',
+      drawerHint: 'Historical static and preregistered benchmark books (TSMOM, Funding Carry, GBM); collapsed by default during active research.',
       meta: 'Click a row for its spec, evidence and decision. "In scope" comes from the owner-signed scope file, the tier from the experimental trader.',
       col: {
         strategy: 'Strategy',
@@ -328,7 +336,9 @@ export default defineMessages(
       },
     },
     holdout: {
-      title: '3. One-Shot Holdout Verification (HO-*)',
+      title: 'One-Shot Holdout Verification (HO-*)',
+      open: 'Open Holdout Drawer',
+      close: 'Collapse Holdout Drawer',
       meta: 'Run a single non-repeatable confirmatory test of a frozen exploratory spec on an unconsumed time window or unseen Crypto Top 20 contract. Writes directly to the confirmatory and data-usage logs.',
       ruleBadge: 'Locked hash · Contamination check · One-shot registry',
       emptyTargets: 'No completed exploratory specs (IS-* or SP-*) yet. Run one exploratory backtest first before verifying on holdout.',

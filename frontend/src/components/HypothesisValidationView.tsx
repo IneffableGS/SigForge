@@ -1,9 +1,9 @@
 import React from 'react';
-import { AlertTriangle, ChevronDown, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
 import { useResearchWorkflow } from '../hooks/useResearchObjects';
-import { useResearchRegistries, type ConfirmatoryTest, type DataUsageEntry } from '../hooks/useResearchRegistries';
+import { useResearchRegistries, type ConfirmatoryTest } from '../hooks/useResearchRegistries';
 import { useScreening } from '../hooks/useScreening';
 import { isNum } from '../utils/math';
 import {
@@ -345,50 +345,6 @@ export const HypothesisValidationView: React.FC<{}> = () => {
             </p>
           )}
         </div>
-      </Panel>
-
-      {/* Data usage registry: every data window research has used (no longer usable as a holdout) */}
-      <Panel title={t('validation.usage.title')} meta={t('validation.usage.meta')} className="min-w-0">
-        <details className="group">
-          <summary className="flex flex-wrap items-baseline justify-between gap-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
-            <div className="flex items-baseline gap-1.5">
-              <ChevronDown className="w-3.5 h-3.5 self-center text-ink-4 transition-transform group-open:rotate-180" aria-hidden="true" />
-              <h4 className="sf-subhead">{t('validation.programme.usageTitle', { n: registries.usage.items.length })}</h4>
-            </div>
-            <span className="text-[13px] text-ink-3">{t('validation.programme.usageNote')}</span>
-          </summary>
-          <div className="mt-3 space-y-3">
-            {registries.usage.items.length === 0 && (
-              <p className="text-[13px] text-ink-3">
-                {t('validation.programme.unavailable', { detail: registries.usage.detail ?? registries.usage.source })}
-              </p>
-            )}
-            <ul className="sf-rows">
-              {registries.usage.items.map((entry: DataUsageEntry) => (
-                <li key={entry.id} className="py-3 first:pt-0 text-xs space-y-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-code font-semibold text-ink break-all">{entry.id}</span>
-                    <Tag className="font-code">{entry.family}</Tag>
-                  </div>
-                  <div className="flex flex-wrap gap-x-3 text-[13px] text-ink-3">
-                    <span>
-                      {entry.start ?? t('validation.programme.unknownStart')} → {entry.end ?? t('validation.programme.ongoing')}
-                    </span>
-                    <span>
-                      {entry.symbols === 'all'
-                        ? t('validation.programme.allSymbols')
-                        : entry.symbols.length > 4
-                        ? `${entry.symbols.slice(0, 4).join(', ')} +${entry.symbols.length - 4}`
-                        : entry.symbols.join(', ')}
-                    </span>
-                  </div>
-                  {entry.used_by && <p className="text-[13px] text-ink-2 leading-relaxed">{entry.used_by}</p>}
-                  {entry.evidence_ref && <code className="block font-code text-[13px] text-ink-4 break-all">{entry.evidence_ref}</code>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </details>
       </Panel>
     </div>
   );

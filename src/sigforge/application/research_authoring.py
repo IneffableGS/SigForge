@@ -24,6 +24,7 @@ from sigforge.application import research_runs as runs
 from sigforge.application.factor_catalog import exploration_ledger_view, noise_benchmark_sharpe
 from sigforge.application.research_hypotheses import require_open
 from sigforge.application.research_records import (
+    DEEP_SEQUENCE_MODELS,
     HOLDOUT_TESTS,
     INTRADAY_SPECS,
     MAX_NAME_CHARS,
@@ -37,6 +38,7 @@ from sigforge.application.research_records import (
 )
 from sigforge.layer2_factor import feature_sets as fsets
 from sigforge.layer2_factor.expression_sets import v2 as operator_set_v2
+from sigforge.layer7_evolution.research import deep_sequence_job as dsj
 from sigforge.layer7_evolution.research import factor_mining as fm
 from sigforge.layer7_evolution.research import holdout_test_job as htj
 from sigforge.layer7_evolution.research import intraday_backtest as ib
@@ -95,6 +97,31 @@ def done_model_experiments(data_dir: Path) -> dict[str, str]:
         if state and state.get("state") == runs.DONE and (runs.run_dir(data_dir, record["record_id"]) / "scores.json").is_file():
             found[record["record_id"]] = str(record["spec"]["walk_forward"]["oos_start"])
     return found
+
+
+def done_sequence_models(data_dir: Path) -> list[dict[str, Any]]:
+    """Finished deep sequence models whose OOS ``signals.json`` can drive ``ml_signal``."""
+    out: list[dict[str, Any]] = []
+    for record in reversed(DEEP_SEQUENCE_MODELS.records(data_dir) or []):
+        rid = str(record.get("record_id") or "")
+        state = runs.status(data_dir, rid)
+        if not (state and state.get("state") == runs.DONE and (runs.run_dir(data_dir, rid) / "signals.json").is_file()):
+            continue
+        res = runs.result(data_dir, rid) or {}
+        spec = record.get("spec") or {}
+        summ = res.get("summary") or {}
+        out.append(
+            {
+                "record_id": rid,
+                "name": record.get("name"),
+                "symbol": spec.get("symbol"),
+                "timeframe_minutes": spec.get("timeframe_minutes"),
+                "architecture": spec.get("architecture"),
+                "rank_ic": summ.get("rank_ic"),
+                "sharpe_annualized": summ.get("sharpe_annualized"),
+            }
+        )
+    return out
 
 
 def _universe_symbols(data_dir: Path) -> dict[str, list[str]]:
@@ -227,25 +254,29 @@ def _mining_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
 
 
 def _intraday_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
-    symbols_meta = ib.minute_klines_symbols(data_dir)
+    symbols_meta = ibj.available_symbol_coverages(data_dir)
     try:
         spec = ibj.check_spec(payload, symbols_meta=symbols_meta, today=today)
+        seq_id = str((spec.get("params") or {}).get("sequence_model_id") or "").strip()
+        if seq_id:
+            ibj._load_sequence_signals(data_dir, seq_id)
     except ibj.SpecError as exc:
         raise RecordError(422, exc.code, str(exc)) from exc
     coverage = ibj.coverage_check(data_dir, spec)
     return spec, {"coverage": coverage,
-                  "note": "the checks read the spec and minute bar coverage only; no return is read before the run"}
+                  "note": "the checks read the spec and bar coverage only; no return is read before the run"}
 
 
 def _intraday_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
     from sigforge.indicators import catalog as ind_cat
 
-    symbols_meta = ib.minute_klines_symbols(data_dir)
+    symbols_meta = ibj.available_symbol_coverages(data_dir)
     cat = ind_cat.catalog_view()["indicators"]
     return {
         "engine": ibj.ENGINE,
         "symbols": list(symbols_meta.values()),
         "strategies": list(istrat.STRATEGY_METADATA.values()),
+        "sequence_models": done_sequence_models(data_dir),
         "indicator_catalog": [
             {
                 "id": item["id"],
@@ -259,6 +290,42 @@ def _intraday_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
         "exec_timeframes": list(ibj.ALLOWED_EXEC_TIMEFRAMES),
         "default_instrument": dict(ibj.DEFAULT_INSTRUMENT),
         "default_risk": dict(ibj.DEFAULT_RISK),
+    }
+
+
+def _deep_sequence_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
+    symbols_meta = ibj.available_symbol_coverages(data_dir)
+    try:
+        spec = dsj.check_spec(payload, symbols_meta=symbols_meta, today=today)
+    except dsj.SpecError as exc:
+        raise RecordError(422, exc.code, str(exc)) from exc
+    coverage = dsj.coverage_check(data_dir, spec)
+    return spec, {
+        "coverage": coverage,
+        "features": list(dsj.FEATURE_NAMES),
+        "note": "checks sequence spec and bar availability only; training runs in isolated CPU subprocess",
+    }
+
+
+def _deep_sequence_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
+    symbols_meta = ibj.available_symbol_coverages(data_dir)
+    return {
+        "engine": dsj.ENGINE,
+        "protocol": dsj.PROTOCOL,
+        "symbols": list(symbols_meta.values()),
+        "architectures": list(dsj.ARCHITECTURES),
+        "timeframes": list(dsj.ALLOWED_TIMEFRAMES),
+        "seq_lengths": list(dsj.SEQ_LENGTHS),
+        "horizons": list(dsj.HORIZONS),
+        "hidden_dims": list(dsj.HIDDEN_DIMS),
+        "num_layers": list(dsj.NUM_LAYERS_CHOICES),
+        "n_folds": list(dsj.FOLDS_CHOICES),
+        "epochs": list(dsj.EPOCHS_CHOICES),
+        "dropouts": list(dsj.DROPOUTS),
+        "learning_rates": list(dsj.LEARNING_RATES),
+        "max_seed": dsj.MAX_SEED,
+        "features": list(dsj.FEATURE_NAMES),
+        "cost_bps_per_side": dsj.COST_BPS_PER_SIDE,
     }
 
 
@@ -344,7 +411,7 @@ def _holdout_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today
 
 
 def _holdout_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
-    symbols_meta = ib.minute_klines_symbols(data_dir)
+    symbols_meta = ibj.available_symbol_coverages(data_dir)
     return {
         "engine": htj.ENGINE,
         "target_kinds": list(htj.ALLOWED_TARGET_KINDS),
@@ -360,6 +427,7 @@ KINDS: dict[str, Kind] = {
     "strategy_spec": Kind("strategy_spec", STRATEGY_SPECS, _strategy_check, _strategy_form, 12, False),
     "intraday_spec": Kind("intraday_spec", INTRADAY_SPECS, _intraday_check, _intraday_form, 24, False),
     "model_experiment": Kind("model_experiment", MODEL_EXPERIMENTS, _model_check, _model_form, 6, False),
+    "deep_sequence": Kind("deep_sequence", DEEP_SEQUENCE_MODELS, _deep_sequence_check, _deep_sequence_form, 24, False),
     # one mining run a quarter, refused beyond that: searching the same history again is adaptive reuse
     "mining_run": Kind("mining_run", MINING_RUNS, _mining_check, _mining_form, 1, True,
                        trials=lambda spec: int(spec["budget"]) + fm.MAX_SURVIVORS),
@@ -527,6 +595,36 @@ def retry(kind_name: str, data_dir: Path | str, record_id: str, *, confirm: str,
     return {"ok": True, "record_id": record_id, "status": APPROVED, "run": run}
 
 
+def archive(
+    kind_name: str,
+    data_dir: Path | str,
+    record_id: str,
+    *,
+    archived: bool = True,
+    by: str = "",
+    note: str = "",
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Toggle soft-archive visibility on a finished/closed record without altering ledger trials or hashes."""
+    kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
+    actor = text(by, MAX_NAME_CHARS) or "operator"
+    with kind.store.lock:
+        store = kind.store.read(data_dir)
+        record = kind.store.find(store, record_id)
+        run = runs.status(data_dir, record_id) if record.get("status") == APPROVED else None
+        if effective_state(record, run) in (runs.QUEUED, runs.RUNNING):
+            raise RecordError(409, "ACTIVE_RUN", f"{record_id} is currently queued or running and cannot be archived")
+        record["archived"] = bool(archived)
+        record["archived_at"] = now.isoformat() if archived else None
+        record["archived_by"] = actor if archived else None
+        record["history"] = [
+            *record.get("history", []),
+            {"at": now.isoformat(), "by": actor, "action": "ARCHIVE" if archived else "UNARCHIVE", "note": text(note)},
+        ]
+        kind.store.write(data_dir, store, now)
+    return {"ok": True, "record_id": record_id, "archived": bool(archived)}
+
+
 # --- the read model --------------------------------------------------------------------------------------------------
 
 def effective_state(record: Mapping[str, Any], run: Mapping[str, Any] | None) -> str:
@@ -538,7 +636,12 @@ def effective_state(record: Mapping[str, Any], run: Mapping[str, Any] | None) ->
 
 def record_view(data_dir: Path, record: Mapping[str, Any], *, with_result: bool = False) -> dict[str, Any]:
     run = runs.status(data_dir, record["record_id"]) if record.get("status") == APPROVED else None
-    out = {**record, "state": effective_state(record, run), "run": run}
+    out = {
+        **record,
+        "archived": bool(record.get("archived", False)),
+        "state": effective_state(record, run),
+        "run": run,
+    }
     found = runs.result(data_dir, record["record_id"]) if run and run.get("has_result") else None
     if found is not None:
         out["summary"] = found.get("summary")

@@ -6,6 +6,7 @@ import {
   canCheckIntradaySpec,
   canProposeIntradaySpec,
   emptyIntradayDraft,
+  formatSymbolSources,
 } from '../intradaySpecs';
 import { calculateBB, calculateEMA } from '../math';
 
@@ -139,5 +140,19 @@ describe('intraday strategy spec builders', () => {
         [120, 130],
       ],
     });
+  });
+
+  it('formats multi-timeframe symbol sources safely from backend coverage shape', () => {
+    expect(
+      formatSymbolSources({
+        sources: ['1m', '15m'],
+        timeframes: {
+          '1': { bars: 1200, start: '2026-10-01', end: '2026-10-10' },
+          '15': { bars: 96, start: '2026-10-01', end: '2026-10-10' },
+        },
+      }),
+    ).toBe('1m:1,200 · 15m:96');
+    expect(formatSymbolSources({ sources: ['1m', '60m'] })).toBe('1m · 60m');
+    expect(formatSymbolSources(null)).toBeNull();
   });
 });

@@ -318,13 +318,16 @@ def check_spec(
     coverage: dict[str, Any] = {}
     if target_kind == "intraday_spec":
         holdout_symbol = str(payload.get("symbol") or target_spec.get("symbol") or "").strip().upper()
-        symbols_meta = ib.minute_klines_symbols(data_dir)
+        symbols_meta = ibj.available_symbol_coverages(data_dir)
         if holdout_symbol not in symbols_meta:
-            raise HoldoutSpecError("SYMBOL", f"symbol {holdout_symbol!r} not available in minute_klines.db")
+            raise HoldoutSpecError("SYMBOL", f"symbol {holdout_symbol!r} not available in local kline stores")
         eval_spec = {**target_spec, "symbol": holdout_symbol, "start": start.isoformat(), "end": end.isoformat()}
-        cov = ibj.coverage_check(data_dir, eval_spec)
-        if not cov or int(cov.get("bars_1m") or 0) < 60:
-            raise HoldoutSpecError("COVERAGE", f"insufficient 1m bars for {holdout_symbol} in {start}..{end}")
+        try:
+            cov = ibj.coverage_check(data_dir, eval_spec)
+        except (ibj.SpecError, ValueError, FileNotFoundError) as exc:
+            raise HoldoutSpecError("COVERAGE", str(exc)) from exc
+        if not cov or int(cov.get("exec_bars_est") or cov.get("bars_1m") or 0) < 12:
+            raise HoldoutSpecError("COVERAGE", f"insufficient kline bars for {holdout_symbol} in {start}..{end}")
         coverage = cov
         family = "price"
         symbols = [holdout_symbol]

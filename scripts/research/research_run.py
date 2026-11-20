@@ -24,6 +24,7 @@ from pathlib import Path
 
 from sigforge.application import research_authoring as ra
 from sigforge.application import research_runs as runs
+from sigforge.layer7_evolution.research import deep_sequence_job as dsj
 from sigforge.layer7_evolution.research import factor_mining as fm
 from sigforge.layer7_evolution.research import holdout_test_job as htj
 from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
@@ -91,10 +92,21 @@ def _holdout_test(data_dir: Path, record: dict, directory: Path) -> tuple[dict, 
     return htj.run_spec(data_dir, record["record_id"], record["name"], spec, record["spec_sha256"], scores=scores)
 
 
+def _deep_sequence(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    result, records, signals_payload = dsj.run_spec(
+        data_dir, record["record_id"], record["name"], record["spec"], record["spec_sha256"]
+    )
+    tmp = directory / "signals.json.tmp"
+    tmp.write_text(json.dumps(signals_payload), encoding="utf-8")
+    tmp.replace(directory / "signals.json")
+    return result, records
+
+
 RUNNERS = {
     "strategy_spec": _strategy_spec,
     "intraday_spec": _intraday_spec,
     "model_experiment": _model_experiment,
+    "deep_sequence": _deep_sequence,
     "mining_run": _mining_run,
     "holdout_test": _holdout_test,
 }

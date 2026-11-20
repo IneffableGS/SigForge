@@ -6,6 +6,7 @@ import type { HypothesisView } from '../utils/hypothesisRecords';
 import type { IndicatorCatalogResponse } from '../utils/indicators';
 import type { HoldoutTestView } from '../utils/holdoutTests';
 import type { IntradaySpecView } from '../utils/intradaySpecs';
+import type { DeepSequenceView } from '../utils/deepSequenceModels';
 import type { MiningRunView } from '../utils/miningRuns';
 import type { ModelExperimentView } from '../utils/modelExperimentRuns';
 import type { StrategySpecView } from '../utils/strategySpecs';
@@ -118,3 +119,6 @@ export const useIntradaySpecs = () =>
 
 export const useHoldoutTests = () =>
   useRead<HoldoutTestView>(() => apiFetch('/api/research/holdout-tests'), 'holdout-tests');
+
+export const useDeepSequenceRuns = () =>
+  useRead<DeepSequenceView>(() => apiFetch('/api/research/deep-sequences'), 'deep-sequences');

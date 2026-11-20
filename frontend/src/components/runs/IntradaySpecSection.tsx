@@ -11,6 +11,9 @@ import {
   canCheckIntradaySpec,
   canProposeIntradaySpec,
   emptyIntradayDraft,
+  formatSymbolSources,
+  type GenericIndicatorSlot,
+  type GenericRuleClause,
   type IntradayDraft,
   type IntradaySpec,
   type IntradaySpecView,
@@ -37,6 +40,7 @@ const actions: RunActions = {
   withdraw: (id, body) => apiFetch(`/api/research/intraday-specs/${encodeURIComponent(id)}/withdraw`, { method: 'POST', ...jsonBody(body) }),
   retry: (id, body) => apiFetch(`/api/research/intraday-specs/${encodeURIComponent(id)}/retry`, { method: 'POST', ...jsonBody(body) }),
   detail: id => apiFetch(`/api/research/intraday-specs/${encodeURIComponent(id)}`),
+  archive: (id, body) => apiFetch(`/api/research/intraday-specs/${encodeURIComponent(id)}/archive`, { method: 'POST', ...jsonBody(body) }),
 };
 
 function describeIntradaySpec(t: TFunction, spec: IntradaySpec): string {
@@ -215,13 +219,15 @@ const SCHEMA_GROUP_ORDER = ['rules', 'timeframe', 'signal', 'filter', 'entry', '
 const IntradayFormView: React.FC<{
   view: IntradaySpecView | null;
   onProposed: () => void;
+  onHydrated: () => void;
   guided?: GuidedWorkflowState | null;
-}> = ({ view, onProposed, guided }) => {
+}> = ({ view, onProposed, onHydrated, guided }) => {
   const { t } = useI18n();
   const form = view?.form ?? null;
   const symbols = form?.symbols ?? [];
   const strategies: IntradayStrategyMeta[] = form?.strategies ?? [];
   const indicatorCatalog = form?.indicator_catalog ?? [];
+  const sequenceModels = form?.sequence_models ?? [];
   const hypotheses = openHypotheses(useHypothesisRecords().data);
   const [draft, setDraft] = useState<IntradayDraft>(() => ({
     ...emptyIntradayDraft(),
@@ -233,6 +239,12 @@ const IntradayFormView: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState<RunChecks | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [hydSymbol, setHydSymbol] = useState('');
+  const [hydTf, setHydTf] = useState<1 | 15 | 60 | 240>(15);
+  const [hydDays, setHydDays] = useState(30);
+  const [hydBusy, setHydBusy] = useState(false);
+  const [hydErr, setHydErr] = useState<string | null>(null);
+  const [hydDone, setHydDone] = useState<string | null>(null);
 
   const activeStrategy = strategies.find(s => s.strategy_id === draft.strategy_id) ?? strategies[0];
 
@@ -277,13 +289,19 @@ const IntradayFormView: React.FC<{
 
   useEffect(() => {
     if (!guided || guided.target !== 'intraday_spec') return;
-    const key = `${guided.updatedAt}:${guided.hypothesisId ?? ''}`;
-    if (appliedGuideKey === key) return;
+    if (symbols.length === 0 || strategies.length === 0) return;
     const p = guided.prefill ?? {};
     const wantedSym = typeof p.symbol === 'string' ? p.symbol.toUpperCase() : '';
-    const matchedMeta = symbols.find(s => s.symbol === wantedSym) ?? symbols[0];
+    const key = `${guided.updatedAt}:${guided.hypothesisId ?? ''}:${wantedSym}`;
+    if (appliedGuideKey === key) return;
+    const matchedMeta = symbols.find(s => s.symbol === wantedSym);
+    const fallbackMeta = matchedMeta ?? symbols[0];
     const stratId = typeof p.strategy_id === 'string' && p.strategy_id.trim() ? p.strategy_id.trim() : undefined;
     const targetMeta = strategies.find(s => s.strategy_id === stratId) ?? activeStrategy;
+    const nestedParams =
+      typeof p.params === 'object' && p.params !== null ? (p.params as Record<string, unknown>) : {};
+    const instObj =
+      typeof p.instrument === 'object' && p.instrument !== null ? (p.instrument as Record<string, unknown>) : {};
 
     setDraft(prev => {
       const nextExec = typeof p.exec_timeframe_minutes === 'number' ? p.exec_timeframe_minutes : prev.exec_timeframe_minutes;
@@ -292,33 +310,39 @@ const IntradayFormView: React.FC<{
       const mergedDyn: Record<string, unknown> = {
         ...(targetMeta?.default_params ?? {}),
         ...p,
+        ...nestedParams,
         exec_timeframe_minutes: nextExec,
       };
       if (nextStrat === 'divergence_reversal') {
         const divVal = Number(mergedDyn.divergence_timeframe_minutes ?? nextExec);
         mergedDyn.divergence_timeframe_minutes = Math.max(nextExec, Number.isFinite(divVal) ? divVal : nextExec);
       }
+      const tickOverride =
+        typeof p.tick_size === 'string' && p.tick_size
+          ? p.tick_size
+          : typeof instObj.tick_size === 'number' || typeof instObj.tick_size === 'string'
+          ? String(instObj.tick_size)
+          : '';
       return {
         ...prev,
         name: strOr(p.name, prev.name),
-        symbol: matchedMeta ? matchedMeta.symbol : (wantedSym || prev.symbol),
-        start: strOr(p.start, matchedMeta?.start ?? prev.start),
-        end: strOr(p.end, matchedMeta?.end ?? prev.end),
+        symbol: matchedMeta ? matchedMeta.symbol : (wantedSym || fallbackMeta?.symbol || prev.symbol),
+        start: strOr(p.start, fallbackMeta?.start ?? prev.start),
+        end: strOr(p.end, fallbackMeta?.end ?? prev.end),
         strategy_id: nextStrat,
         exec_timeframe_minutes: nextExec,
         divergence_timeframe_minutes: Number(mergedDyn.divergence_timeframe_minutes ?? prev.divergence_timeframe_minutes),
         dynamic_params: mergedDyn,
         tick_size:
-          typeof p.tick_size === 'string' && p.tick_size
-            ? p.tick_size
-            : matchedMeta
+          tickOverride ||
+          (matchedMeta
             ? (DEFAULT_TICK_BY_SYMBOL[matchedMeta.symbol] ?? prev.tick_size)
-            : prev.tick_size,
+            : prev.tick_size),
         point_value: strOr(p.point_value, prev.point_value),
         risk_per_trade: strOr(p.risk_per_trade, prev.risk_per_trade),
         max_daily_loss: strOr(p.max_daily_loss, prev.max_daily_loss),
         max_trades_per_day: strOr(p.max_trades_per_day, prev.max_trades_per_day),
-        hypothesis_id: guided.hypothesisId ?? prev.hypothesis_id,
+        hypothesis_id: guided.hypothesisId ?? (typeof p.hypothesis_id === 'string' ? p.hypothesis_id : null) ?? prev.hypothesis_id,
         submitted_by: prev.submitted_by || getRememberedAuthor(),
       };
     });
@@ -329,6 +353,51 @@ const IntradayFormView: React.FC<{
   }, [guided, symbols, strategies, activeStrategy, appliedGuideKey]);
 
   const selectedMeta = symbols.find(s => s.symbol === draft.symbol);
+  const selectedSourcesLabel = formatSymbolSources(selectedMeta);
+
+  const hydrateKlines = async () => {
+    const targetSym = (hydSymbol.trim() || draft.symbol).toUpperCase();
+    if (!targetSym) return;
+    setHydBusy(true);
+    setHydErr(null);
+    setHydDone(null);
+    try {
+      const res = await apiFetch('/api/research/intraday-specs/hydrate-klines', {
+        method: 'POST',
+        ...jsonBody({ symbol: targetSym, timeframe_minutes: hydTf, lookback_days: hydDays }),
+      });
+      if (!res.ok) {
+        const ref = readRefusal(res.status, await res.json().catch(() => null));
+        setHydErr(runRefusalText(t, ref));
+        return;
+      }
+      const data = await res.json();
+      const cov = (data.coverage ?? {}) as { rows?: number; start?: string; end?: string };
+      setHydDone(
+        t('intraday.form.hydrateDone', {
+          symbol: targetSym,
+          tf: hydTf,
+          rows: Number(cov.rows ?? 0).toLocaleString(),
+          start: cov.start ?? '--',
+          end: cov.end ?? '--',
+        }),
+      );
+      if (hydTf >= 15) {
+        setDraft(prev => ({
+          ...prev,
+          symbol: targetSym,
+          exec_timeframe_minutes: hydTf,
+        }));
+      } else {
+        setDraft(prev => ({ ...prev, symbol: targetSym }));
+      }
+      onHydrated();
+    } catch (exc) {
+      setHydErr(String(exc instanceof Error ? exc.message : exc));
+    } finally {
+      setHydBusy(false);
+    }
+  };
 
   const send = async (dryRun: boolean) => {
     setBusy(dryRun ? 'check' : 'propose');
@@ -393,11 +462,13 @@ const IntradayFormView: React.FC<{
             <Field
               label={t('intraday.form.symbol')}
               hint={
-                selectedMeta
+                selectedSourcesLabel
+                  ? t('intraday.form.coverageMulti', { sources: selectedSourcesLabel })
+                  : selectedMeta
                   ? t('intraday.form.coverageHint', {
                       start: selectedMeta.start,
                       end: selectedMeta.end,
-                      bars: selectedMeta.bars.toLocaleString(),
+                      bars: typeof selectedMeta.bars === 'number' ? selectedMeta.bars.toLocaleString() : '--',
                     })
                   : undefined
               }
@@ -454,15 +525,31 @@ const IntradayFormView: React.FC<{
                 value={draft.exec_timeframe_minutes}
                 onChange={e => {
                   const nextExec = Number(e.target.value);
-                  setDraft(prev => ({
-                    ...prev,
-                    exec_timeframe_minutes: nextExec,
-                    divergence_timeframe_minutes: Math.max(prev.divergence_timeframe_minutes, nextExec),
-                    dynamic_params: {
-                      ...prev.dynamic_params,
+                  setDraft(prev => {
+                    const prevInds = Array.isArray(prev.dynamic_params.indicators)
+                      ? (prev.dynamic_params.indicators as GenericIndicatorSlot[])
+                      : null;
+                    const scaledInds = prevInds
+                      ? prevInds.map(ind => {
+                          const rawTf = Number(ind.tf || nextExec);
+                          const validTf =
+                            rawTf < nextExec || rawTf % nextExec !== 0
+                              ? Math.max(nextExec, Math.ceil(rawTf / nextExec) * nextExec)
+                              : rawTf;
+                          return { ...ind, tf: validTf };
+                        })
+                      : undefined;
+                    return {
+                      ...prev,
                       exec_timeframe_minutes: nextExec,
-                    },
-                  }));
+                      divergence_timeframe_minutes: Math.max(prev.divergence_timeframe_minutes, nextExec),
+                      dynamic_params: {
+                        ...prev.dynamic_params,
+                        exec_timeframe_minutes: nextExec,
+                        ...(scaledInds ? { indicators: scaledInds } : {}),
+                      },
+                    };
+                  });
                   setChecked(null);
                   setError(null);
                   setDone(null);
@@ -472,6 +559,7 @@ const IntradayFormView: React.FC<{
                 <option value={5}>{t('intraday.form.tf5')}</option>
                 <option value={15}>{t('intraday.form.tf15')}</option>
                 <option value={60}>{t('intraday.form.tf60')}</option>
+                <option value={240}>{t('intraday.form.tf240')}</option>
               </select>
             </Field>
             <Field label={t('intraday.form.name')}>
@@ -505,6 +593,93 @@ const IntradayFormView: React.FC<{
               />
             </Field>
           </div>
+
+          <div className="rounded border border-line bg-inset/40 p-3 space-y-2">
+            <div className="text-[12px] font-medium text-ink-2">{t('intraday.form.hydrateTitle')}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                className="sf-field w-44 font-code uppercase"
+                placeholder={t('intraday.form.hydrateSymbolPlaceholder')}
+                value={hydSymbol}
+                onChange={e => setHydSymbol(e.target.value.toUpperCase())}
+              />
+              <select
+                className="sf-field w-28"
+                value={hydTf}
+                onChange={e => setHydTf(Number(e.target.value) as 1 | 15 | 60 | 240)}
+              >
+                <option value={1}>1m</option>
+                <option value={15}>15m</option>
+                <option value={60}>1h</option>
+                <option value={240}>4h</option>
+              </select>
+              <select
+                className="sf-field w-28"
+                value={hydDays}
+                onChange={e => setHydDays(Number(e.target.value))}
+              >
+                <option value={14}>14d</option>
+                <option value={30}>30d</option>
+                <option value={60}>60d</option>
+                <option value={90}>90d</option>
+              </select>
+              <button
+                type="button"
+                className="sf-btn sf-btn-secondary"
+                disabled={hydBusy || !(hydSymbol.trim() || draft.symbol)}
+                onClick={() => void hydrateKlines()}
+              >
+                {hydBusy ? t('intraday.form.hydrating') : t('intraday.form.hydrateBtn')}
+              </button>
+            </div>
+            {hydErr && <ErrorNotice>{hydErr}</ErrorNotice>}
+            {hydDone && <p className="m-0 text-[12px] text-up">{hydDone}</p>}
+          </div>
+
+          {draft.strategy_id === 'generic_strategy' && sequenceModels.length > 0 && (
+            <div className="rounded border border-tide/40 bg-inset/40 p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-[12px] font-medium text-ink">{t('intraday.form.sequenceLabel')}</label>
+                {!!dynValues.sequence_model_id && (
+                  <button
+                    type="button"
+                    className="sf-btn sf-btn-secondary py-1 px-2 text-[12px]"
+                    onClick={() => {
+                      const curL = Array.isArray(dynValues.long_entry_rules)
+                        ? (dynValues.long_entry_rules as GenericRuleClause[])
+                        : [];
+                      const curS = Array.isArray(dynValues.short_entry_rules)
+                        ? (dynValues.short_entry_rules as GenericRuleClause[])
+                        : [];
+                      const hasL = curL.some(r => r.left === 'ml_signal');
+                      const hasS = curS.some(r => r.left === 'ml_signal');
+                      patchDynamic({
+                        long_entry_rules: hasL ? curL : [...curL, { left: 'ml_signal', op: '>', right: 0.4, offset_atr: 0, offset_pct: 0 }],
+                        short_entry_rules: hasS ? curS : [...curS, { left: 'ml_signal', op: '<', right: -0.4, offset_atr: 0, offset_pct: 0 }],
+                      });
+                    }}
+                  >
+                    {t('intraday.form.sequenceInjectBtn')}
+                  </button>
+                )}
+              </div>
+              <select
+                className="sf-field font-code text-[12px]"
+                value={typeof dynValues.sequence_model_id === 'string' ? dynValues.sequence_model_id : ''}
+                onChange={e => patchDynamic({ sequence_model_id: e.target.value })}
+              >
+                <option value="">{t('intraday.form.sequenceNone')}</option>
+                {sequenceModels.map(m => (
+                  <option key={m.record_id} value={m.record_id}>
+                    {`${m.record_id} · ${m.symbol} ${m.timeframe_minutes}m · RankIC ${
+                      typeof m.oos_rank_ic_mean === 'number' ? m.oos_rank_ic_mean.toFixed(3) : '--'
+                    } (${m.start}..${m.end})`}
+                  </option>
+                ))}
+              </select>
+              <p className="m-0 text-[12px] text-ink-3">{t('intraday.form.sequenceHint')}</p>
+            </div>
+          )}
 
           {ruleBuilderField && (
             <DynamicRuleBuilder
@@ -633,7 +808,12 @@ const IntradayFormView: React.FC<{
           {checked && (
             <p className="m-0 text-[13px] text-ink-2">
               {t('intraday.form.checked', {
-                bars: String((checked.coverage as Record<string, unknown> | undefined)?.bars_1m ?? '--'),
+                source: String((checked.coverage as Record<string, unknown> | undefined)?.bar_source ?? '1m'),
+                bars: String(
+                  (checked.coverage as Record<string, unknown> | undefined)?.exec_bars_est ??
+                    (checked.coverage as Record<string, unknown> | undefined)?.bars_1m ??
+                    '--',
+                ),
                 sha: String(checked.spec_sha256 ?? '').slice(0, 12),
               })}
             </p>
@@ -645,7 +825,10 @@ const IntradayFormView: React.FC<{
   );
 };
 
-const IntradayNextStepGuide: React.FC<{ record: RunRecord<IntradaySpec> }> = ({ record }) => {
+const IntradayNextStepGuide: React.FC<{
+  record: RunRecord<IntradaySpec>;
+  onOpenHoldout?: (recordId: string) => void;
+}> = ({ record, onOpenHoldout }) => {
   const { t } = useI18n();
   const s = (record.summary ?? {}) as IntradaySummary;
   const spec = record.spec;
@@ -807,6 +990,14 @@ const IntradayNextStepGuide: React.FC<{ record: RunRecord<IntradaySpec> }> = ({ 
           '#/research/discovery',
         ),
     },
+    ...(onOpenHoldout
+      ? [
+          {
+            label: t('intraday.guide.toHoldout'),
+            onClick: () => onOpenHoldout(record.record_id),
+          },
+        ]
+      : []),
     {
       label: t('intraday.guide.toIncubation'),
       onClick: () => {
@@ -826,7 +1017,10 @@ const IntradayNextStepGuide: React.FC<{ record: RunRecord<IntradaySpec> }> = ({ 
   );
 };
 
-export const IntradaySpecSection: React.FC<{ guided?: GuidedWorkflowState | null }> = ({ guided }) => {
+export const IntradaySpecSection: React.FC<{
+  guided?: GuidedWorkflowState | null;
+  onOpenHoldout?: (recordId: string) => void;
+}> = ({ guided, onOpenHoldout }) => {
   const { t } = useI18n();
   const { data: view, error, refresh } = useIntradaySpecs();
   const [open, setOpen] = useState(() => guided?.target === 'intraday_spec');
@@ -846,7 +1040,7 @@ export const IntradaySpecSection: React.FC<{ guided?: GuidedWorkflowState | null
     summary: record => <IntradaySummaryView record={record as RunRecord<IntradaySpec>} />,
     result: result => <IntradayResultDetail result={result} />,
     resultLabel: { show: t('intraday.section.showTrades'), hide: t('intraday.section.hideTrades') },
-    nextStep: record => <IntradayNextStepGuide record={record as RunRecord<IntradaySpec>} />,
+    nextStep: record => <IntradayNextStepGuide record={record as RunRecord<IntradaySpec>} onOpenHoldout={onOpenHoldout} />,
   };
 
   return (
@@ -868,7 +1062,7 @@ export const IntradaySpecSection: React.FC<{ guided?: GuidedWorkflowState | null
           {open && (
             <>
               <RunCostNotice view={view} />
-              <IntradayFormView view={view} onProposed={() => void refresh()} guided={guided} />
+              <IntradayFormView view={view} onProposed={() => void refresh()} onHydrated={() => void refresh()} guided={guided} />
             </>
           )}
           <div className="space-y-2">
@@ -881,6 +1075,7 @@ export const IntradaySpecSection: React.FC<{ guided?: GuidedWorkflowState | null
               onChanged={() => void refresh()}
               views={intradayViews}
               quickApprove
+              archivable
             />
           </div>
         </div>

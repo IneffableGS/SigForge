@@ -11,7 +11,7 @@ export type GuidedTarget =
 
 export interface GuidedSourceRecord {
   id: string;
-  stage: 'hypothesis' | 'intraday' | 'strategy' | 'model' | 'factor' | 'mining';
+  stage: 'hypothesis' | 'intraday' | 'strategy' | 'model' | 'sequence' | 'factor' | 'mining' | 'council';
   verdict?: string;
 }
 

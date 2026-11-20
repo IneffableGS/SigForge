@@ -19,6 +19,7 @@ export default defineMessages(
     models: {
       experiments: '多因子模型实验',
       backtests: '策略构建与回测',
+      sequence: '时序深度学习',
       strategies: '模拟盘 / 实盘',
       strategiesDemo: '模拟盘',
       strategiesMainnet: '主网实盘',
@@ -45,7 +46,7 @@ export default defineMessages(
       step2Cta: '去构建与回测策略',
       step3Badge: '观察与执行',
       step3Title: '交易台（OMS）与策略运行',
-      step3Desc: '看盘下单、在 OMS 查看持仓、风控红线与 Kill Switch、参考 AI 决策委员会建议，或进入「策略与实盘 -> 模拟盘 / 主网实盘」跟踪策略运行与归因。',
+      step3Desc: '看盘下单、在 OMS 查看持仓、风控红线与 Kill Switch、通过研究选品合议发现热点交易标的，或进入「策略与实盘 -> 模拟盘 / 主网实盘」跟踪策略运行与归因。',
       step3Cta: '打开交易台',
       diagramTitle: '系统四段闭环原理图',
       diagramMeta: '静态模块说明（数据层 → 研究层 → 组合层 → 执行层），需要查阅机制时展开。',
@@ -56,6 +57,7 @@ export default defineMessages(
       audit: '审计记录',
       alerts: '告警记录',
       evidence: '研究认证与证据链',
+      usage: '数据使用登记',
     },
     guided: {
       badge: '半自动策略向导',
@@ -102,6 +104,7 @@ export default defineMessages(
     models: {
       experiments: 'Model Combinations',
       backtests: 'Strategy Builder & Backtests',
+      sequence: 'Sequence Models (DL)',
       strategies: 'Paper / Live',
       strategiesDemo: 'Paper Trading',
       strategiesMainnet: 'Mainnet Live',
@@ -128,7 +131,7 @@ export default defineMessages(
       step2Cta: 'Build & Backtest Strategies',
       step3Badge: 'Execution',
       step3Title: 'Trade Desk (OMS) & Strategy Runs',
-      step3Desc: 'Inspect charts, OMS positions, risk caps, kill switches, and AI Council analysis on the Trading Desk, or track Paper / Mainnet runs.',
+      step3Desc: 'Inspect charts, OMS positions, risk caps, kill switches, and Research Target Council selection on the Trading Desk, or track Paper / Mainnet runs.',
       step3Cta: 'Open Trading Desk',
       diagramTitle: 'System 4-Stage Architecture Diagram',
       diagramMeta: 'Static overview of Data -> Research -> Portfolio -> Execution layers; expand when needed.',
@@ -139,6 +142,7 @@ export default defineMessages(
       audit: 'Audit Log',
       alerts: 'Alert Log',
       evidence: 'Certification & Evidence',
+      usage: 'Data Usage Register',
     },
     guided: {
       badge: 'Semi-Auto Wizard',
