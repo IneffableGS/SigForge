@@ -511,7 +511,7 @@ export const FactorDiscoveryView: React.FC = () => {
                             </button>
                           </span>
                         ) : (
-                          <span className="text-ink-4">{c.unit_id ? `${c.unit_id}, ` : ''}{c.decided_by ? `${c.decided_by} ${c.decided_at?.slice(0, 10) ?? ''}` : '--'}</span>
+                          <span className="text-ink-4">{c.unit_id ? `${c.unit_id}, ` : ''}{c.decided_at ? c.decided_at.slice(0, 10) : '--'}</span>
                         )}
                       </td>
                     </tr>

@@ -37,19 +37,18 @@ const DecisionBox: React.FC<{
   const { t } = useI18n();
   const entryId = proposal.entry.id;
   const [typed, setTyped] = useState('');
-  const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const withdraw = kind === 'withdraw';
-  const ready = (withdraw ? name.trim().length > 0 : decisionReady(entryId, typed, name)) && !busy;
+  const ready = (withdraw ? true : decisionReady(entryId, typed, 'owner')) && !busy;
   const figures = kind === 'approve' ? costFigures(cost) : null;
 
   const submit = async () => {
     setBusy(true);
     setError(null);
     const id = encodeURIComponent(proposal.proposal_id);
-    const json = jsonBody(withdraw ? withdrawBody(name, note) : decisionBody(typed, name, note));
+    const json = jsonBody(withdraw ? withdrawBody('owner', note) : decisionBody(typed, 'owner', note));
     try {
       const res =
         kind === 'approve'
@@ -86,9 +85,8 @@ const DecisionBox: React.FC<{
           })}
         </div>
       )}
-      <div className={`grid grid-cols-1 gap-2 ${withdraw ? 'md:grid-cols-2' : 'md:grid-cols-3'}`}>
+      <div className={`grid grid-cols-1 gap-2 ${withdraw ? '' : 'md:grid-cols-2'}`}>
         {!withdraw && <input className="sf-field" placeholder={t('proposals.decide.typeToConfirm', { id: entryId })} value={typed} onChange={e => setTyped(e.target.value)} />}
-        <input className="sf-field" placeholder={withdraw ? t('proposals.decide.withdrawName') : t('proposals.decide.name')} value={name} onChange={e => setName(e.target.value)} />
         <input className="sf-field" placeholder={t('proposals.decide.note')} value={note} onChange={e => setNote(e.target.value)} />
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -145,7 +143,7 @@ export const ProposalTable: React.FC<{ proposals: Proposal[]; cost: ProposalCost
                 <th>{t('proposals.list.col.proposal')}</th>
                 <th>{t('proposals.list.col.entry')}</th>
                 <th>{t('proposals.list.col.status')}</th>
-                <th>{t('proposals.list.col.by')}</th>
+                <th>{t('proposals.list.col.submittedAt')}</th>
                 <th>{t('proposals.list.col.similar')}</th>
                 <th>{t('proposals.list.col.decision')}</th>
               </tr>
@@ -168,10 +166,7 @@ export const ProposalTable: React.FC<{ proposals: Proposal[]; cost: ProposalCost
                       <td>
                         <Tag tone={statusTone(p.status)}>{statusText(t, p.status)}</Tag>
                       </td>
-                      <td>
-                        {p.submitted_by}
-                        <div className="text-[12px] text-ink-4">{isoDay(p.submitted_at)}</div>
-                      </td>
+                      <td className="text-[12px] text-ink-4 whitespace-nowrap">{isoDay(p.submitted_at)}</td>
                       <td className="min-w-[8rem] break-words">
                         {top ? t('proposals.list.similarValue', { factor: top.entries[0] ?? top.factor, corr: num(top.correlation, 2) }) : NO_DATA}
                       </td>
@@ -188,9 +183,9 @@ export const ProposalTable: React.FC<{ proposals: Proposal[]; cost: ProposalCost
                               {t('proposals.list.withdraw')}
                             </button>
                           </span>
-                        ) : p.decided_by ? (
+                        ) : p.decided_at ? (
                           <span className="break-words text-ink-3">
-                            {t('proposals.list.decisionValue', { by: p.decided_by, day: isoDay(p.decided_at) })}
+                            {isoDay(p.decided_at)}
                             {p.decision_note && <span className="block text-[12px] text-ink-4">{p.decision_note}</span>}
                           </span>
                         ) : (

@@ -692,3 +692,68 @@ def test_divergence_reversal_macro_fib_targets_cascade_on_lower_high_and_custom_
     assert norm["major_swing_lookback_h1"] == 72
     with pytest.raises(ValueError):
         normalize_strategy_params("divergence_reversal", {"fib_tp1_ratio": 0.7, "fib_tp2_ratio": 0.5})
+
+
+def test_intraday_max_leverage_slippage_bps_and_funding_accrual():
+    """Verify max_leverage sizing on low-priced assets, slippage_bps fills, and 8h UTC funding accrual."""
+    inst_lev = InstrumentSpec(symbol="DOGEUSDT", tick_size=0.0001, point_value=1.0, slippage_ticks=0.0, slippage_bps=0.0)
+    risk_lev = AccountRiskConfig(
+        initial_equity=10_000.0,
+        risk_per_trade=500.0,
+        max_daily_loss=1_500.0,
+        max_total_position=1_000_000_000.0,
+        max_leverage=2.0,
+    )
+    # Tight 1% stop ($0.001) with $500 risk would ask for 500,000 DOGE ($50k = 5x lev), capped cleanly at 2x ($20k = 200,000 DOGE).
+    qty = compute_risk_position_size(entry_price=0.10, stop_loss=0.099, equity=10_000.0, instrument=inst_lev, risk_config=risk_lev)
+    assert qty == pytest.approx(200_000.0)
+
+    spec = check_spec(
+        {
+            "symbol": "DOGEUSDT",
+            "strategy_id": "ma_crossover_intraday",
+            "exec_timeframe_minutes": 15,
+            "start": "2024-01-01",
+            "end": "2024-01-03",
+            "instrument": {"slippage_bps": 2.0, "funding_bps_per_8h": 1.0},
+            "risk": {"max_leverage": 3.0},
+        },
+        symbols_meta={"DOGEUSDT": {"symbol": "DOGEUSDT", "start": "2024-01-01", "end": "2024-01-05", "bars": 5000}},
+        today=date(2024, 1, 10),
+    )
+    assert spec["instrument"]["slippage_bps"] == pytest.approx(2.0)
+    assert spec["instrument"]["funding_bps_per_8h"] == pytest.approx(1.0)
+    assert spec["risk"]["max_leverage"] == pytest.approx(3.0)
+    assert spec["risk"]["max_total_position"] == pytest.approx(1_000_000_000.0)
+
+    # Funding crossing test: enter at bar 1 (15:00 UTC), hold past 16:00 UTC (2024-01-01 14:00..17:00 UTC).
+    ts_start = 1_704_117_600_000  # 2024-01-01 14:00:00 UTC
+    s = _make_series(
+        opens=[100.0, 100.0, 100.0, 100.0],
+        highs=[100.2, 100.2, 100.2, 100.2],
+        lows=[99.8, 99.8, 99.8, 99.8],
+        closes=[100.0, 100.0, 100.0, 100.0],
+        start_ts=ts_start,
+        tf_min=60,  # bars at 14:00 (submit), 15:00 (fill), 16:00 (crosses 8h boundary!), 17:00
+    )
+    inst_cost = InstrumentSpec(
+        symbol="BTCUSDT",
+        tick_size=0.01,
+        point_value=1.0,
+        commission_bps=0.0,
+        slippage_ticks=0.0,
+        slippage_bps=10.0,
+        funding_bps_per_8h=5.0,
+    )
+    risk_cost = AccountRiskConfig(initial_equity=100_000.0, risk_per_trade=500.0, max_daily_loss=5_000.0, max_total_position=100.0)
+    ord_ = PendingOrder(order_id="fund_1", side="long", order_type="market", trigger_price=100.0, stop_loss=90.0, fixed_qty=10.0)
+    rep = run_backtest(s, _OneShotStrategy(0, ord_), instrument=inst_cost, risk_config=risk_cost)
+    assert len(rep.trades) == 1
+    tr = rep.trades[0]
+    # Entry slippage: +0.10 (10 bps of 100) -> 100.10; Exit slippage: -0.10 -> 99.90 => gross=-2.0, total_slippage=2.0
+    # Funding: crosses 16:00 UTC once -> 10 * 100 * 5 bps = 0.50
+    assert tr.slippage_paid == pytest.approx(2.0)
+    assert tr.funding_paid == pytest.approx(0.50)
+    assert tr.net_pnl == pytest.approx(-2.50)
+    assert rep.summary["total_slippage"] == pytest.approx(2.0)
+    assert rep.summary["total_funding"] == pytest.approx(0.50)

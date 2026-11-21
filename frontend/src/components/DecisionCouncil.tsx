@@ -18,7 +18,7 @@ import { ErrorNotice } from './proposals/shared';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
-import { getRememberedAuthor, jumpGuidedWorkflow, setRememberedAuthor } from '../utils/guidedWorkflow';
+import { jumpGuidedWorkflow } from '../utils/guidedWorkflow';
 import {
   buildGuidedWorkflowFromPrepare,
   coverageTone,
@@ -63,7 +63,6 @@ export const DecisionCouncil: React.FC = () => {
 
   // Backtest handoff state
   const [createHypothesis, setCreateHypothesis] = useState<boolean>(true);
-  const [author, setAuthor] = useState<string>(() => getRememberedAuthor());
 
   // Loading / errors / feedback
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -156,14 +155,6 @@ export const DecisionCouncil: React.FC = () => {
   const handlePrepareBacktest = async (targetSymbol?: string) => {
     if (!activeRun || !finalist) return;
     const sym = targetSymbol ?? finalist.symbol;
-    const cleanAuthor = author.trim();
-    if (createHypothesis && !cleanAuthor) {
-      setErrorMsg(t('council.errorHandoff', { msg: t('council.authorPlaceholder') }));
-      return;
-    }
-    if (cleanAuthor) {
-      setRememberedAuthor(cleanAuthor);
-    }
 
     setIsPreparing(true);
     setErrorMsg(null);
@@ -173,7 +164,7 @@ export const DecisionCouncil: React.FC = () => {
         symbol: sym,
         hydrate: true,
         create_hypothesis: createHypothesis,
-        author: cleanAuthor,
+        author: 'owner',
       });
       const guided = buildGuidedWorkflowFromPrepare(resp, activeRun);
       const dl = resp.hydration?.downloaded ?? { monthly_vision: 0, daily_vision: 0, daily_rest: 0 };
@@ -564,17 +555,6 @@ export const DecisionCouncil: React.FC = () => {
                     />
                     <span>{t('council.createHypLabel')}</span>
                   </label>
-
-                  {createHypothesis && (
-                    <input
-                      type="text"
-                      value={author}
-                      onChange={e => setAuthor(e.target.value)}
-                      placeholder={t('council.authorPlaceholder')}
-                      aria-label={t('council.authorLabel')}
-                      className="sf-field text-xs w-32"
-                    />
-                  )}
 
                   <button
                     type="button"

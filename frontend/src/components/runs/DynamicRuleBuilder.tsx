@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 
-import { useI18n } from '../../i18n';
+import { useI18n, type MessageKey } from '../../i18n';
 import type { GenericIndicatorSlot, GenericRuleClause, IndicatorCatalogEntry } from '../../utils/intradaySpecs';
 
 const TF_CHOICES = [1, 5, 15, 60, 240, 1440];
@@ -92,12 +92,12 @@ const RuleListEditor: React.FC<{
                     onChange={e => updateRule(idx, { left: e.target.value })}
                   />
                   <select
-                    className="sf-field w-28 font-code text-[12px]"
+                    className="sf-field w-36 font-code text-[12px]"
                     value={rule.op}
                     onChange={e => updateRule(idx, { op: e.target.value })}
                   >
                     {RULE_OPS.map(op => (
-                      <option key={op} value={op}>{op}</option>
+                      <option key={op} value={op}>{t(`intraday.ruleBuilder.ops.${op}` as MessageKey)}</option>
                     ))}
                   </select>
                   <input
@@ -304,7 +304,17 @@ export const DynamicRuleBuilder: React.FC<Props> = ({ execTimeframeMinutes, cata
   return (
     <div className="space-y-3 rounded border border-line bg-inset p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-[13px] font-semibold text-ink">{t('intraday.ruleBuilder.title')}</div>
+        <div className="space-y-0.5">
+          <div className="text-[13px] font-semibold text-ink">{t('intraday.ruleBuilder.title')}</div>
+          <div className="text-[12px] text-ink-3">
+            {t('intraday.ruleBuilder.summary', {
+              ind: indicators.length,
+              long: longEntry.length,
+              short: shortEntry.length,
+              exit: longExit.length + shortExit.length,
+            })}
+          </div>
+        </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" className="sf-btn sf-btn-quiet text-[12px]" onClick={() => applyPreset('trend_st')}>
             {t('intraday.ruleBuilder.presetTrend')}

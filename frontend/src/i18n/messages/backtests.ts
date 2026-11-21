@@ -5,6 +5,11 @@ export default defineMessages(
   {
     title: '策略构建与回测',
     lede: '每个策略先写规格：信号怎样变成持仓、成本怎样算。在这里可以新建规格，经所有者批准后在回测引擎上运行一次；这样的回测是探索，计入试验数。下方的在册规格与证据由研究脚本产生，只读。',
+    workbench: {
+      tabsLabel: '策略回测模式切换',
+      tabIntraday: '多周期日内与通用规则',
+      tabWeekly: '周度多币组合',
+    },
     stage: {
       name: '阶段 ⑤',
       input: '信号来源（因子、模型打分或事件）、组合规则、成本假设',
@@ -190,6 +195,11 @@ export default defineMessages(
   {
     title: 'Strategy Construction & Backtests',
     lede: 'Each strategy starts as a spec: how the signal becomes positions and how cost is counted. A new spec can be written here and, once the owner approves it, runs once on the weekly backtest engine; such a backtest is exploration and counts as a trial. The incubation specs and evidence below come from the research scripts and are read-only.',
+    workbench: {
+      tabsLabel: 'Strategy backtest workbench tabs',
+      tabIntraday: 'Intraday & Custom Rules',
+      tabWeekly: 'Weekly Portfolio',
+    },
     stage: {
       name: 'Stage 5',
       input: 'signal source (factors, a model score or events), portfolio rules, cost assumptions',

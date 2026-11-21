@@ -17,7 +17,7 @@ import {
   type SequenceArch,
 } from '../utils/deepSequenceModels';
 import { readRefusal } from '../utils/factorProposals';
-import { getRememberedAuthor, jumpGuidedWorkflow, setRememberedAuthor } from '../utils/guidedWorkflow';
+import { jumpGuidedWorkflow } from '../utils/guidedWorkflow';
 import { openHypotheses } from '../utils/hypothesisRecords';
 import { NO_DATA, num } from '../utils/researchObjects';
 import { anyBusy, type RunChecks, type RunRecord, type RunResult } from '../utils/runRecords';
@@ -215,7 +215,7 @@ export const SequenceModelsView: React.FC<{}> = () => {
   const hypotheses = openHypotheses(useHypothesisRecords().data);
   const [open, setOpen] = useState(true);
   const [draft, setDraft] = useState<DeepSequenceDraft>(() => ({
-    ...emptyDeepSequenceDraft(getRememberedAuthor()),
+    ...emptyDeepSequenceDraft('owner'),
     name: t('sequence.form.defaultName'),
   }));
   const [busy, setBusy] = useState<'check' | 'propose' | null>(null);
@@ -248,7 +248,6 @@ export const SequenceModelsView: React.FC<{}> = () => {
   }, [running, refresh]);
 
   const set = <K extends keyof DeepSequenceDraft>(k: K, v: DeepSequenceDraft[K]) => {
-    if (k === 'submitted_by') setRememberedAuthor(String(v));
     setDraft(prev => ({ ...prev, [k]: v }));
     setChecked(null);
     setFormErr(null);
@@ -314,7 +313,6 @@ export const SequenceModelsView: React.FC<{}> = () => {
         setChecked(b.report as RunChecks);
         return;
       }
-      setRememberedAuthor(draft.submitted_by);
       setDone(t('sequence.form.proposed', { id: (b.record as RunRecord).record_id }));
       setChecked(null);
       void refresh();
@@ -503,7 +501,7 @@ export const SequenceModelsView: React.FC<{}> = () => {
               </label>
             </div>
 
-            <div className="grid gap-3 md:grid-cols-4">
+            <div className="grid gap-3 md:grid-cols-3">
               <label className="block space-y-1 text-[13px]">
                 <span className="text-ink-3">{t('sequence.form.name')}</span>
                 <input className="sf-field" value={draft.name} onChange={e => set('name', e.target.value)} />
@@ -520,10 +518,6 @@ export const SequenceModelsView: React.FC<{}> = () => {
                     <option key={h.hypothesis_id} value={h.hypothesis_id}>{`${h.hypothesis_id} · ${h.statement.slice(0, 28)}`}</option>
                   ))}
                 </select>
-              </label>
-              <label className="block space-y-1 text-[13px]">
-                <span className="text-ink-3">{t('sequence.form.submitter')}</span>
-                <input className="sf-field" placeholder={t('sequence.form.submitterPlaceholder')} value={draft.submitted_by} onChange={e => set('submitted_by', e.target.value)} />
               </label>
             </div>
 

@@ -83,7 +83,7 @@ export function canCheckSpec(d: SpecDraft): boolean {
   return d.signalSource === 'panel_factor' ? filled(d.factor) : filled(d.experiment);
 }
 
-export const canProposeSpec = (d: SpecDraft): boolean => canCheckSpec(d) && filled(d.submittedBy);
+export const canProposeSpec = (d: SpecDraft): boolean => canCheckSpec(d);
 
 /** A trend rule reads the closes only; a cross-sectional rule needs the factor panel of the research universe. */
 export function universeFor(d: SpecDraft, form: StrategySpecForm | null): string {
@@ -113,7 +113,7 @@ export function buildSpecBody(d: SpecDraft, form: StrategySpecForm | null, dryRu
     start: d.start,
     end: d.end,
     hypothesis_id: d.hypothesisId.trim() || null,
-    submitted_by: d.submittedBy.trim(),
+    submitted_by: d.submittedBy.trim() || 'owner',
     dry_run: dryRun,
   };
 }

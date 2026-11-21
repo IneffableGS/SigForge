@@ -72,8 +72,8 @@ export const IndicatorCatalogPanel: React.FC = () => {
 
   return (
     <Panel
-      title={t('indicators.title', { count: cat.data?.count ?? '--' })}
-      meta={t('indicators.meta')}
+      title={t('indicators.title')}
+      meta={t('indicators.meta', { count: cat.data?.count ?? '--' })}
       actions={
         <button type="button" className="sf-btn sf-btn-secondary" onClick={() => setOpen(v => !v)}>
           {open ? t('indicators.close') : t('indicators.open')}
@@ -83,7 +83,7 @@ export const IndicatorCatalogPanel: React.FC = () => {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
           <Tag tone="up">{t('indicators.badge')}</Tag>
-          <span>{cat.data?.distinction ?? t('indicators.defaultDistinction')}</span>
+          <span>{t('indicators.defaultDistinction')}</span>
         </div>
 
         {cat.error && <ErrorNotice>{t('indicators.loadFailed', { error: cat.error })}</ErrorNotice>}
@@ -165,10 +165,10 @@ export const IndicatorCatalogPanel: React.FC = () => {
                     <th>{t('indicators.col.select')}</th>
                     <th>{t('indicators.col.id')}</th>
                     <th>{t('indicators.col.tv')}</th>
+                    <th>{t('indicators.col.meaning')}</th>
                     <th>{t('indicators.col.category')}</th>
                     <th>{t('indicators.col.params')}</th>
                     <th>{t('indicators.col.outputs')}</th>
-                    <th>{t('indicators.col.warmup')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -184,12 +184,12 @@ export const IndicatorCatalogPanel: React.FC = () => {
                       </td>
                       <td className="font-code font-semibold">{it.id}</td>
                       <td className="font-code text-ink-2">{it.tv_name}</td>
+                      <td className="min-w-[14rem] text-[12px] text-ink-2">{it.description}</td>
                       <td>{categoryLabel(it.category)}</td>
                       <td className="font-code text-[12px]">
                         {it.params.map(p => `${p.name}=${String(p.default)}`).join(', ') || '--'}
                       </td>
                       <td className="font-code text-[12px]">{it.outputs.map(o => o.name).join(', ')}</td>
-                      <td className="font-code text-[12px] text-ink-3">{it.warmup_formula}</td>
                     </tr>
                   ))}
                 </tbody>

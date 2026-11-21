@@ -7,10 +7,8 @@ import { apiFetch } from '../../utils/api';
 import { readRefusal, type Refusal } from '../../utils/factorProposals';
 import {
   clearGuidedWorkflow,
-  getRememberedAuthor,
   loadGuidedWorkflow,
   saveGuidedWorkflow,
-  setRememberedAuthor,
   subscribeGuidedWorkflow,
   type GuidedTarget,
   type GuidedWorkflowState,
@@ -165,7 +163,7 @@ const HypothesisForm: React.FC<{
   guided?: GuidedWorkflowState | null;
 }> = ({ view, onRecorded, guided }) => {
   const { t, locale } = useI18n();
-  const [draft, setDraft] = useState<HypothesisDraft>(() => ({ ...emptyHypothesisDraft, createdBy: getRememberedAuthor() }));
+  const [draft, setDraft] = useState<HypothesisDraft>(emptyHypothesisDraft);
   const [ideaText, setIdeaText] = useState('');
   const [appliedRevisionKey, setAppliedRevisionKey] = useState<string | null>(null);
   const [assistBusy, setAssistBusy] = useState(false);
@@ -204,7 +202,6 @@ const HypothesisForm: React.FC<{
       mechanism: typeof p.mechanism === 'string' ? p.mechanism : guided.rationale || prev.mechanism,
       falsification: typeof p.falsification === 'string' ? p.falsification : prev.falsification,
       supersedes: typeof p.supersedes === 'string' ? p.supersedes : (guided.supersedesHypothesisId ?? prev.supersedes),
-      createdBy: prev.createdBy || getRememberedAuthor(),
     }));
     setAppliedRevisionKey(key);
     setDone(null);
@@ -298,7 +295,6 @@ const HypothesisForm: React.FC<{
       }
       const createdId = (body as { hypothesis?: { hypothesis_id?: string } } | null)?.hypothesis?.hypothesis_id ?? null;
       setDone(createdId);
-      setRememberedAuthor(draft.createdBy);
       const draftTarget: GuidedTarget =
         draft.kind === 'factor'
           ? 'factor_proposal'
@@ -334,7 +330,7 @@ const HypothesisForm: React.FC<{
         saveGuidedWorkflow(state);
         setGuidedDone({ ...state, noPath });
       }
-      setDraft(prev => ({ ...emptyHypothesisDraft, createdBy: prev.createdBy }));
+      setDraft(emptyHypothesisDraft);
       onRecorded();
     } catch (exc) {
       setError(t('hypotheses.form.requestFailed', { error: String(exc instanceof Error ? exc.message : exc) }));
@@ -627,14 +623,9 @@ const HypothesisForm: React.FC<{
             </button>
           )}
         </fieldset>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Field label={t('hypotheses.form.supersedes')} hint={t('hypotheses.form.supersedesHint')} optional>
-            <input className="sf-field font-code" placeholder="HY-" value={draft.supersedes} onChange={e => set('supersedes', e.target.value)} />
-          </Field>
-          <Field label={t('hypotheses.form.author')} hint={t('hypotheses.form.authorHint')} required>
-            <input className="sf-field" value={draft.createdBy} onChange={e => set('createdBy', e.target.value)} />
-          </Field>
-        </div>
+        <Field label={t('hypotheses.form.supersedes')} hint={t('hypotheses.form.supersedesHint')} optional>
+          <input className="sf-field font-code" placeholder="HY-" value={draft.supersedes} onChange={e => set('supersedes', e.target.value)} />
+        </Field>
       </div>
 
       <div className="min-w-0 space-y-2 lg:col-span-2">
@@ -694,7 +685,7 @@ const DropControl: React.FC<{ record: HypothesisRecord; onDropped: () => void }>
     setBusy(true);
     setError(null);
     try {
-      const by = record.created_by || getRememberedAuthor() || 'owner';
+      const by = record.created_by || 'owner';
       const reason = t('hypotheses.drop.defaultReason');
       const res = await apiFetch(`/api/research/hypotheses/${id}/drop`, { method: 'POST', ...jsonBody({ by, reason }) });
       if (!res.ok) {
@@ -928,7 +919,7 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
                         </p>
                       )}
                       <p className="m-0 text-[12px] text-ink-4">
-                        {t('hypotheses.list.by', { by: h.created_by, at: isoDay(h.created_at) })}
+                        {t('hypotheses.list.recordedAt', { at: isoDay(h.created_at) })}
                         {h.supersedes ? ` · ${t('hypotheses.list.supersedes', { id: h.supersedes })}` : ''}
                       </p>
                     </td>
@@ -1001,7 +992,7 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
                     </button>
                   </div>
                   <p className="m-0 text-ink-3">
-                    {t('hypotheses.list.dropReason', { by: h.dropped_by, at: h.dropped_at ? isoDay(h.dropped_at) : null, reason: h.drop_reason })}
+                    {t('hypotheses.list.dropReasonAt', { at: h.dropped_at ? isoDay(h.dropped_at) : null, reason: h.drop_reason })}
                   </p>
                 </li>
               ))}

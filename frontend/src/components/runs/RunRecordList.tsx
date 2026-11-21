@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { readRefusal, type Refusal } from '../../utils/factorProposals';
-import { getRememberedAuthor } from '../../utils/guidedWorkflow';
 import { NO_DATA, isoMinute, num, pct } from '../../utils/researchObjects';
 import {
   actionsFor,
@@ -140,21 +139,20 @@ const OwnerControl: React.FC<{ record: RunRecord<any>; action: RunAction; action
 }) => {
   const { t } = useI18n();
   const [typed, setTyped] = useState('');
-  const [name, setName] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = record.record_id;
-  const ready = action === 'withdraw' ? name.trim().length > 0 : ownerReady(id, typed, name);
+  const ready = action === 'withdraw' ? true : ownerReady(id, typed, 'owner');
 
   const send = async () => {
     setBusy(true);
     setError(null);
     try {
-      const owner: OwnerBody = { confirm: typed.trim(), approved_by: name.trim(), note: note.trim() };
+      const owner: OwnerBody = { confirm: typed.trim(), approved_by: 'owner', note: note.trim() };
       const res =
         action === 'withdraw'
-          ? await actions.withdraw(id, { by: name.trim(), note: note.trim() })
+          ? await actions.withdraw(id, { by: 'owner', note: note.trim() })
           : action === 'approve'
           ? await actions.approve(id, owner)
           : action === 'decline'
@@ -178,7 +176,6 @@ const OwnerControl: React.FC<{ record: RunRecord<any>; action: RunAction; action
       {action !== 'withdraw' && (
         <input className="sf-field font-code" aria-label={t('runs.owner.confirmLabel', { id })} placeholder={t('runs.owner.confirmLabel', { id })} value={typed} onChange={e => setTyped(e.target.value)} />
       )}
-      <input className="sf-field" aria-label={t('runs.owner.nameLabel')} placeholder={t('runs.owner.nameLabel')} value={name} onChange={e => setName(e.target.value)} />
       {action !== 'retry' && (
         <input className="sf-field" aria-label={t('runs.owner.noteLabel')} placeholder={t('runs.owner.noteLabel')} value={note} onChange={e => setNote(e.target.value)} />
       )}
@@ -229,7 +226,7 @@ const RecordRow: React.FC<{
     try {
       const res = await actions.archive(record.record_id, {
         archived: !record.archived,
-        by: getRememberedAuthor() || record.submitted_by || 'owner',
+        by: 'owner',
         note: '',
       });
       if (!res.ok) {
@@ -250,7 +247,7 @@ const RecordRow: React.FC<{
     try {
       const owner: OwnerBody = {
         confirm: record.record_id,
-        approved_by: record.submitted_by?.trim() || getRememberedAuthor() || 'owner',
+        approved_by: 'owner',
         note: '',
       };
       const res = kind === 'approve' ? await actions.approve(record.record_id, owner) : await actions.retry(record.record_id, owner);
@@ -306,8 +303,8 @@ const RecordRow: React.FC<{
       </div>
       <div className="text-[13px] text-ink-2">{describe(record)}</div>
       <p className="m-0 text-[12px] text-ink-4">
-        {t('runs.list.by', { by: record.submitted_by, at: isoMinute(record.submitted_at) })}
-        {record.decided_by ? ` · ${t('runs.list.decided', { by: record.decided_by, at: isoMinute(record.decided_at) })}` : ''}
+        {t('runs.list.submittedAt', { at: isoMinute(record.submitted_at) })}
+        {record.decided_at ? ` · ${t('runs.list.decidedAt', { at: isoMinute(record.decided_at) })}` : ''}
         {record.hypothesis_id && (
           <>
             {' · '}

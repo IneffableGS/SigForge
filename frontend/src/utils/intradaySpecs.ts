@@ -121,6 +121,8 @@ export interface IntradaySpec {
 }
 
 export interface IntradaySummary {
+  initial_equity?: number;
+  ending_equity?: number;
   trades?: number;
   winning_trades?: number;
   losing_trades?: number;
@@ -133,6 +135,7 @@ export interface IntradaySummary {
   daily_sharpe?: number | null;
   total_commission?: number;
   total_slippage?: number;
+  total_funding?: number;
   trading_days?: number;
   exit_reasons?: Record<string, number>;
   blocked_counts?: Record<string, number>;
@@ -217,7 +220,11 @@ export interface IntradayDraft {
   point_value: string;
   commission_bps: string;
   slippage_ticks: string;
+  slippage_bps: string;
+  funding_bps_per_8h: string;
   opening_avoidance_minutes: string;
+  initial_equity: string;
+  max_leverage: string;
   risk_per_trade: string;
   max_daily_loss: string;
   daily_profit_target: string;
@@ -281,7 +288,7 @@ export function defaultGenericDynamicParams(): Record<string, unknown> {
 
 export function emptyIntradayDraft(): IntradayDraft {
   return {
-    name: 'Divergence Reversal 5m Exploratory',
+    name: '',
     symbol: '',
     strategy_id: 'divergence_reversal',
     exec_timeframe_minutes: 5,
@@ -324,13 +331,17 @@ export function emptyIntradayDraft(): IntradayDraft {
     tick_size: '0.01',
     point_value: '1.0',
     commission_bps: '4.0',
-    slippage_ticks: '1.0',
+    slippage_ticks: '0',
+    slippage_bps: '2.0',
+    funding_bps_per_8h: '1.0',
     opening_avoidance_minutes: '0',
+    initial_equity: '100000',
+    max_leverage: '3',
     risk_per_trade: '500',
     max_daily_loss: '1500',
     daily_profit_target: '',
     max_trades_per_day: '5',
-    max_total_position: '25',
+    max_total_position: '',
     hypothesis_id: '',
     submitted_by: '',
   };
@@ -456,9 +467,15 @@ export function buildIntradayBody(d: IntradayDraft, dryRun: boolean, strategyMet
     };
   }
 
+  const sym = d.symbol.trim().toUpperCase();
+  const stratLabel = strategyMeta?.name?.trim() || d.strategy_id;
+  const resolvedName = d.name.trim() || `${sym} · ${stratLabel} · ${d.exec_timeframe_minutes}m`;
+  const levNum = d.max_leverage.trim() ? num(d.max_leverage, 3.0) : null;
+  const hasExplicitCap = !!d.max_total_position.trim() && num(d.max_total_position, 0) > 0;
+
   return {
-    name: d.name.trim(),
-    symbol: d.symbol.trim().toUpperCase(),
+    name: resolvedName,
+    symbol: sym,
     strategy_id: d.strategy_id,
     exec_timeframe_minutes: d.exec_timeframe_minutes,
     start: d.start,
@@ -468,24 +485,27 @@ export function buildIntradayBody(d: IntradayDraft, dryRun: boolean, strategyMet
       tick_size: num(d.tick_size, 0.01),
       point_value: num(d.point_value, 1.0),
       commission_bps: num(d.commission_bps, 4.0),
-      slippage_ticks: num(d.slippage_ticks, 1.0),
+      slippage_ticks: num(d.slippage_ticks, 0.0),
+      slippage_bps: num(d.slippage_bps, 2.0),
+      funding_bps_per_8h: num(d.funding_bps_per_8h, 1.0),
       opening_avoidance_minutes: Math.max(0, Math.round(num(d.opening_avoidance_minutes, 0))),
     },
     risk: {
+      initial_equity: Math.max(100, num(d.initial_equity, 100_000)),
       risk_per_trade: num(d.risk_per_trade, 500),
       max_daily_loss: num(d.max_daily_loss, 1500),
       daily_profit_target: d.daily_profit_target.trim() ? num(d.daily_profit_target, 0) : null,
       max_trades_per_day: Math.max(1, Math.round(num(d.max_trades_per_day, 5))),
-      max_total_position: num(d.max_total_position, 25),
+      ...(levNum && levNum > 0 ? { max_leverage: levNum } : {}),
+      ...(hasExplicitCap || !(levNum && levNum > 0) ? { max_total_position: num(d.max_total_position, 25) } : {}),
     },
     hypothesis_id: d.hypothesis_id || null,
-    submitted_by: d.submitted_by.trim(),
+    submitted_by: d.submitted_by.trim() || 'owner',
     dry_run: dryRun,
   };
 }
 
 export const canCheckIntradaySpec = (d: IntradayDraft): boolean =>
-  !!d.name.trim() && !!d.symbol.trim() && !!d.start && !!d.end;
+  !!d.symbol.trim() && !!d.start && !!d.end && d.start < d.end;
 
-export const canProposeIntradaySpec = (d: IntradayDraft): boolean =>
-  canCheckIntradaySpec(d) && !!d.submitted_by.trim();
+export const canProposeIntradaySpec = (d: IntradayDraft): boolean => canCheckIntradaySpec(d);

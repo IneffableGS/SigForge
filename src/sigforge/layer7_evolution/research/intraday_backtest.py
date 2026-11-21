@@ -45,6 +45,8 @@ class InstrumentSpec:
     commission_per_unit: float = 0.0
     commission_bps: float = 0.0
     slippage_ticks: float = 0.0
+    slippage_bps: float = 0.0
+    funding_bps_per_8h: float = 0.0
     session_open_utc_minutes: int | None = None
     session_close_utc_minutes: int | None = None
     opening_avoidance_minutes: int = 0
@@ -56,8 +58,14 @@ class InstrumentSpec:
             raise ValueError(f"point_value must be positive, got {self.point_value}")
         if self.qty_step < 0 or self.min_qty < 0:
             raise ValueError("qty_step and min_qty must be non-negative")
-        if self.commission_per_unit < 0 or self.commission_bps < 0 or self.slippage_ticks < 0:
-            raise ValueError("commissions and slippage_ticks must be non-negative")
+        if (
+            self.commission_per_unit < 0
+            or self.commission_bps < 0
+            or self.slippage_ticks < 0
+            or self.slippage_bps < 0
+            or self.funding_bps_per_8h < 0
+        ):
+            raise ValueError("commissions, slippage, and funding rate must be non-negative")
 
 
 @dataclass(frozen=True)
@@ -69,6 +77,7 @@ class AccountRiskConfig:
     daily_profit_target: float | None = None
     max_trades_per_day: int = 5
     max_total_position: float = 10.0
+    max_leverage: float | None = None
     slippage_limit_ticks: float | None = None
 
     def __post_init__(self) -> None:
@@ -82,6 +91,8 @@ class AccountRiskConfig:
             raise ValueError("max_trades_per_day must be >= 1")
         if self.max_total_position <= 0:
             raise ValueError("max_total_position must be positive")
+        if self.max_leverage is not None and self.max_leverage <= 0:
+            raise ValueError("max_leverage must be positive")
 
 
 @dataclass
@@ -138,6 +149,7 @@ class OpenPosition:
     realized_gross_pnl: float = 0.0
     exit_commission: float = 0.0
     exit_slippage_cost: float = 0.0
+    funding_paid: float = 0.0
     tag: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -167,6 +179,7 @@ class IntradayTrade:
     bars_held: int
     tag: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
+    funding_paid: float = 0.0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -188,6 +201,7 @@ class IntradayTrade:
             "gross_pnl": round(self.gross_pnl, 4),
             "commission_paid": round(self.commission_paid, 4),
             "slippage_paid": round(self.slippage_paid, 4),
+            "funding_paid": round(self.funding_paid, 4),
             "net_pnl": round(self.net_pnl, 4),
             "r_multiple": round(self.r_multiple, 4),
             "bars_held": self.bars_held,
@@ -282,6 +296,10 @@ def _one_side_fee(price: float, qty: float, instrument: InstrumentSpec) -> float
     return qty * instrument.commission_per_unit + qty * abs(price) * (instrument.commission_bps / 10_000.0)
 
 
+def _one_side_slippage_price(price: float, instrument: InstrumentSpec) -> float:
+    return instrument.slippage_ticks * instrument.tick_size + abs(price) * (instrument.slippage_bps / 10_000.0)
+
+
 def compute_risk_position_size(
     *,
     entry_price: float,
@@ -295,18 +313,22 @@ def compute_risk_position_size(
     """Risk-based position sizing per §11:
     ``risk_budget / (stop_distance * point_value + commission + est_slippage) * size_multiplier``.
     """
+    effective_max_qty = risk_config.max_total_position
+    if risk_config.max_leverage is not None and entry_price > 0:
+        lev_cap = (equity * risk_config.max_leverage) / (abs(entry_price) * instrument.point_value)
+        effective_max_qty = min(effective_max_qty, lev_cap)
     if fixed_qty is not None:
         return _quantize_qty(
             float(fixed_qty),
             qty_step=instrument.qty_step,
             min_qty=instrument.min_qty,
-            max_qty=risk_config.max_total_position,
+            max_qty=effective_max_qty,
         )
     stop_dist = abs(float(entry_price) - float(stop_loss))
     if stop_dist <= 0 or size_multiplier <= 0:
         return 0.0
     budget = equity * risk_config.risk_per_trade if risk_config.risk_is_fraction else risk_config.risk_per_trade
-    est_slippage = 2.0 * instrument.slippage_ticks * instrument.tick_size * instrument.point_value
+    est_slippage = 2.0 * _one_side_slippage_price(entry_price, instrument) * instrument.point_value
     est_comm = _round_trip_fee_per_unit(entry_price, instrument)
     denom = stop_dist * instrument.point_value + est_comm + est_slippage
     if denom <= 0:
@@ -316,7 +338,7 @@ def compute_risk_position_size(
         raw,
         qty_step=instrument.qty_step,
         min_qty=instrument.min_qty,
-        max_qty=risk_config.max_total_position,
+        max_qty=effective_max_qty,
     )
 
 
@@ -329,7 +351,7 @@ def breakeven_price_with_costs(
     """Compute breakeven stop price adjusted for round-trip fees and entry/exit slippage."""
     rt_cost_per_unit = (
         _round_trip_fee_per_unit(entry_price, instrument)
-        + 2.0 * instrument.slippage_ticks * instrument.tick_size * instrument.point_value
+        + 2.0 * _one_side_slippage_price(entry_price, instrument) * instrument.point_value
     )
     offset = rt_cost_per_unit / instrument.point_value
     if side == "long":
@@ -499,7 +521,7 @@ def load_ohlcv_csv(path: Path | str, *, timeframe_minutes: int = 1) -> OHLCVSeri
 
 
 def _apply_slippage(price: float, direction: str, is_entry: bool, instrument: InstrumentSpec) -> float:
-    slip = instrument.slippage_ticks * instrument.tick_size
+    slip = _one_side_slippage_price(price, instrument)
     if (direction == "long" and is_entry) or (direction == "short" and not is_entry):
         return price + slip
     return price - slip
@@ -570,6 +592,7 @@ def _summarize_backtest(
         "trading_days": len(daily_rows),
         "total_commission": round(float(sum(t.commission_paid for t in trades)), 4),
         "total_slippage": round(float(sum(t.slippage_paid for t in trades)), 4),
+        "total_funding": round(float(sum(t.funding_paid for t in trades)), 4),
         "exit_reasons": exit_breakdown,
         "blocked_counts": dict(blocked_counts),
     }
@@ -641,7 +664,7 @@ def _manage_position_on_bar(
         total_gross = pos.realized_gross_pnl + gross_tail
         total_comm = pos.entry_commission + pos.exit_commission + comm_exit
         total_slip = pos.entry_slippage_cost + pos.exit_slippage_cost + slip_exit
-        net = total_gross - total_comm
+        net = total_gross - total_comm - pos.funding_paid
         r_mult = (net / pos.risk_amount_1r) if pos.risk_amount_1r > 0 else 0.0
         return IntradayTrade(
             trade_id=trade_counter,
@@ -667,6 +690,7 @@ def _manage_position_on_bar(
             bars_held=max(1, bar_idx - pos.entry_bar),
             tag=pos.tag,
             metadata=dict(pos.metadata),
+            funding_paid=pos.funding_paid,
         )
 
     # 1. Conservative stop-loss check first (gap through stop or intrabar stop hit).
@@ -785,6 +809,8 @@ def run_backtest(
     daily_trades = 0
     trade_seq = 0
     pv = inst.point_value
+    prev_ts: int | None = None
+    funding_interval_ms = 8 * 3_600_000
 
     def flush_day(day_id: int) -> None:
         dt_str = datetime.fromtimestamp((day_id * DAY_MS) / 1000, tz=timezone.utc).date().isoformat()
@@ -828,8 +854,18 @@ def run_backtest(
         if inst.slippage_ticks > (risk.slippage_limit_ticks or float("inf")):
             spread_ok = False
 
-        # Step 1: Manage already-open position from prior bars.
+        # Step 1: Accrue 8h perpetual funding if applicable, then manage open position.
         if open_pos is not None:
+            if inst.funding_bps_per_8h > 0 and prev_ts is not None:
+                settlements = (ts // funding_interval_ms) - (prev_ts // funding_interval_ms)
+                if settlements > 0:
+                    open_pos.funding_paid += (
+                        settlements
+                        * open_pos.remaining_qty
+                        * abs(o)
+                        * pv
+                        * (inst.funding_bps_per_8h / 10_000.0)
+                    )
             trade_seq_next = trade_seq + 1
             open_pos, closed = _manage_position_on_bar(
                 open_pos,
@@ -978,7 +1014,12 @@ def run_backtest(
         unrealized = 0.0
         if open_pos is not None:
             unrealized = _close_slice_pnl(open_pos.side, open_pos.entry_price, c, open_pos.remaining_qty, pv)
-            unrealized += open_pos.realized_gross_pnl - open_pos.entry_commission - open_pos.exit_commission
+            unrealized += (
+                open_pos.realized_gross_pnl
+                - open_pos.entry_commission
+                - open_pos.exit_commission
+                - open_pos.funding_paid
+            )
         equity_now = risk.initial_equity + realized_total_net + unrealized
         halt_reason = _check_daily_halt(daily_pnl=daily_realized, daily_trades=daily_trades, risk_config=risk)
 
@@ -1024,7 +1065,7 @@ def run_backtest(
                 )
                 tot_comm = open_pos.entry_commission + open_pos.exit_commission + comm_exit
                 tot_slip = open_pos.entry_slippage_cost + open_pos.exit_slippage_cost + slip_exit
-                net = gross - tot_comm
+                net = gross - tot_comm - open_pos.funding_paid
                 closed_sig = IntradayTrade(
                     trade_id=trade_seq,
                     order_id=open_pos.order_id,
@@ -1049,6 +1090,7 @@ def run_backtest(
                     bars_held=max(1, i - open_pos.entry_bar),
                     tag=open_pos.tag,
                     metadata=dict(open_pos.metadata),
+                    funding_paid=open_pos.funding_paid,
                 )
                 trades.append(closed_sig)
                 realized_total_net += net
@@ -1065,6 +1107,7 @@ def run_backtest(
 
         if i % max(1, equity_sample_stride) == 0 or i == n - 1:
             equity_points.append({"ts": ts, "bar": i, "equity": round(equity_now, 4)})
+        prev_ts = ts
 
     # Force-close any residual open position at final bar close for accurate accounting.
     if open_pos is not None:
@@ -1079,7 +1122,7 @@ def run_backtest(
         )
         tot_comm = open_pos.entry_commission + open_pos.exit_commission + comm_exit
         tot_slip = open_pos.entry_slippage_cost + open_pos.exit_slippage_cost + slip_exit
-        net = gross - tot_comm
+        net = gross - tot_comm - open_pos.funding_paid
         trades.append(
             IntradayTrade(
                 trade_id=trade_seq,
@@ -1105,6 +1148,7 @@ def run_backtest(
                 bars_held=max(1, (n - 1) - open_pos.entry_bar),
                 tag=open_pos.tag,
                 metadata=dict(open_pos.metadata),
+                funding_paid=open_pos.funding_paid,
             )
         )
         realized_total_net += net

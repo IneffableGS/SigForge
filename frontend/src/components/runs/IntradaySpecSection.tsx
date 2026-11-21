@@ -2,9 +2,10 @@ import React, { useEffect, useState } from 'react';
 
 import { useI18n, type TFunction } from '../../i18n';
 import { useHypothesisRecords, useIntradaySpecs } from '../../hooks/useResearchObjects';
+import { CHART } from '../../theme/chartPalette';
 import { apiFetch } from '../../utils/api';
 import { readRefusal } from '../../utils/factorProposals';
-import { getRememberedAuthor, jumpGuidedWorkflow, saveGuidedWorkflow, setRememberedAuthor, type GuidedWorkflowState } from '../../utils/guidedWorkflow';
+import { jumpGuidedWorkflow, type GuidedWorkflowState } from '../../utils/guidedWorkflow';
 import { openHypotheses } from '../../utils/hypothesisRecords';
 import {
   buildIntradayBody,
@@ -25,6 +26,7 @@ import {
 } from '../../utils/intradaySpecs';
 import { NO_DATA } from '../../utils/researchObjects';
 import { anyBusy, type RunChecks, type RunRecord, type RunResult } from '../../utils/runRecords';
+import { LineChart } from '../market/charts';
 import { NextStepGuide, type NextStepAction } from '../proposals/NextStepGuide';
 import { ErrorNotice, jsonBody } from '../proposals/shared';
 import { Panel } from '../ui/Panel';
@@ -95,10 +97,19 @@ function buildIntradayPrefillFromRecord(
     exec_timeframe_minutes: s.exec_timeframe_minutes,
     start: s.start,
     end: s.end,
+    hypothesis_id: record.hypothesis_id ?? '',
     preset_resistance_text: formatZonesText(p.preset_resistance_zones),
     preset_support_text: formatZonesText(p.preset_support_zones),
     tick_size: inst.tick_size != null ? String(inst.tick_size) : undefined,
     point_value: inst.point_value != null ? String(inst.point_value) : undefined,
+    commission_bps: inst.commission_bps != null ? String(inst.commission_bps) : undefined,
+    slippage_ticks: inst.slippage_ticks != null ? String(inst.slippage_ticks) : undefined,
+    slippage_bps: inst.slippage_bps != null ? String(inst.slippage_bps) : undefined,
+    funding_bps_per_8h: inst.funding_bps_per_8h != null ? String(inst.funding_bps_per_8h) : undefined,
+    opening_avoidance_minutes:
+      inst.opening_avoidance_minutes != null ? String(inst.opening_avoidance_minutes) : undefined,
+    initial_equity: risk.initial_equity != null ? String(risk.initial_equity) : undefined,
+    max_leverage: risk.max_leverage != null ? String(risk.max_leverage) : undefined,
     risk_per_trade: risk.risk_per_trade != null ? String(risk.risk_per_trade) : undefined,
     max_daily_loss: risk.max_daily_loss != null ? String(risk.max_daily_loss) : undefined,
     max_trades_per_day: risk.max_trades_per_day != null ? String(risk.max_trades_per_day) : undefined,
@@ -114,7 +125,10 @@ const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode 
   </label>
 );
 
-const IntradaySummaryView: React.FC<{ record: RunRecord<IntradaySpec> }> = ({ record }) => {
+const IntradaySummaryView: React.FC<{
+  record: RunRecord<IntradaySpec>;
+  onReuse?: (record: RunRecord<IntradaySpec>) => void;
+}> = ({ record, onReuse }) => {
   const { t } = useI18n();
   const s = (record.summary ?? {}) as IntradaySummary;
   const pnl = typeof s.total_net_pnl === 'number' ? s.total_net_pnl : null;
@@ -122,19 +136,30 @@ const IntradaySummaryView: React.FC<{ record: RunRecord<IntradaySpec> }> = ({ re
   const wr = typeof s.win_rate === 'number' ? `${(s.win_rate * 100).toFixed(1)}%` : '--';
   return (
     <div className="space-y-1.5 rounded border border-line bg-inset p-3 text-[13px]">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
-        <span>{t('intraday.summary.trades')}: <strong>{s.trades ?? '--'}</strong></span>
-        <span>{t('intraday.summary.winRate')}: <strong>{wr}</strong></span>
-        <span>{t('intraday.summary.pf')}: <strong>{s.profit_factor ?? '--'}</strong></span>
-        <span>{t('intraday.summary.meanR')}: <strong>{s.mean_r ?? '--'}</strong></span>
-        <span>
-          {t('intraday.summary.netPnl')}:{' '}
-          <strong className={pnl !== null && pnl >= 0 ? 'text-up' : 'text-down'}>
-            {pnl ?? '--'} ({ret !== null ? `${ret}%` : '--'})
-          </strong>
-        </span>
-        <span>{t('intraday.summary.maxDd')}: <strong>{s.max_drawdown_pct ?? '--'}%</strong></span>
-        <span>{t('intraday.summary.sharpe')}: <strong>{s.daily_sharpe ?? '--'}</strong></span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 tabular-nums">
+          <span>{t('intraday.summary.trades')}: <strong>{s.trades ?? '--'}</strong></span>
+          <span>{t('intraday.summary.winRate')}: <strong>{wr}</strong></span>
+          <span>{t('intraday.summary.pf')}: <strong>{s.profit_factor ?? '--'}</strong></span>
+          <span>{t('intraday.summary.meanR')}: <strong>{s.mean_r ?? '--'}</strong></span>
+          <span>
+            {t('intraday.summary.netPnl')}:{' '}
+            <strong className={pnl !== null && pnl >= 0 ? 'text-up' : 'text-down'}>
+              {pnl ?? '--'} ({ret !== null ? `${ret}%` : '--'})
+            </strong>
+          </span>
+          <span>{t('intraday.summary.maxDd')}: <strong>{s.max_drawdown_pct ?? '--'}%</strong></span>
+          <span>{t('intraday.summary.sharpe')}: <strong>{s.daily_sharpe ?? '--'}</strong></span>
+        </div>
+        {onReuse && (
+          <button
+            type="button"
+            className="sf-btn sf-btn-secondary sf-btn-sm shrink-0"
+            onClick={() => onReuse(record)}
+          >
+            {t('intraday.section.reuseSpec')}
+          </button>
+        )}
       </div>
       <div className="text-[12px] text-ink-4">{t('intraday.summary.exploratoryNote')}</div>
     </div>
@@ -145,17 +170,45 @@ const IntradayResultDetail: React.FC<{ result: RunResult }> = ({ result }) => {
   const { t } = useI18n();
   const trades = (result.trades_preview as IntradayTradeRow[] | undefined) ?? [];
   const s = (result.summary ?? {}) as IntradaySummary;
+  const equityPoints = Array.isArray(result.equity_curve)
+    ? (result.equity_curve as { ts?: unknown; equity?: unknown }[])
+        .filter((p): p is { ts: number; equity: number } => typeof p.ts === 'number' && typeof p.equity === 'number')
+        .map(p => ({ t: p.ts, v: p.equity }))
+    : [];
+  const initEq = typeof s.initial_equity === 'number' ? s.initial_equity : 100_000;
   return (
     <div className="space-y-3 rounded border border-line p-3 text-[13px]">
-      <div className="flex flex-wrap gap-3 text-[12px] text-ink-3">
+      <div className="flex flex-wrap gap-3 text-[12px] text-ink-3 tabular-nums">
         <span>{t('intraday.summary.commission')}: {s.total_commission ?? 0}</span>
         <span>{t('intraday.summary.slippage')}: {s.total_slippage ?? 0}</span>
+        <span>{t('intraday.summary.funding')}: {s.total_funding ?? 0}</span>
         {s.exit_reasons && (
           <span>
             {t('intraday.summary.exits')}: {Object.entries(s.exit_reasons).map(([k, v]) => `${k}=${v}`).join(' · ')}
           </span>
         )}
       </div>
+      {equityPoints.length >= 2 && (
+        <div className="space-y-1.5 rounded border border-line bg-inset/40 p-2.5">
+          <div className="text-[12px] font-semibold text-ink-2">{t('intraday.summary.equityCurve')}</div>
+          <LineChart
+            series={[
+              {
+                key: 'equity',
+                label: t('intraday.summary.equityCurve'),
+                color: CHART.ma50,
+                points: equityPoints,
+              },
+            ]}
+            height={180}
+            area
+            reference={{ value: initEq, label: `${initEq.toLocaleString()}` }}
+            yFormat={v => v.toFixed(0)}
+            xFormat={ts => new Date(ts).toISOString().slice(5, 16).replace('T', ' ')}
+            ariaLabel={t('intraday.summary.equityCurve')}
+          />
+        </div>
+      )}
       {trades.length === 0 ? (
         <p className="text-ink-4">{t('intraday.summary.noTrades', { n: Number(result.trades_count ?? 0) })}</p>
       ) : (
@@ -219,9 +272,9 @@ const SCHEMA_GROUP_ORDER = ['rules', 'timeframe', 'signal', 'filter', 'entry', '
 const IntradayFormView: React.FC<{
   view: IntradaySpecView | null;
   onProposed: () => void;
-  onHydrated: () => void;
   guided?: GuidedWorkflowState | null;
-}> = ({ view, onProposed, onHydrated, guided }) => {
+  reuseTrigger?: { seq: number; prefill: Record<string, unknown> } | null;
+}> = ({ view, onProposed, guided, reuseTrigger }) => {
   const { t } = useI18n();
   const form = view?.form ?? null;
   const symbols = form?.symbols ?? [];
@@ -229,24 +282,81 @@ const IntradayFormView: React.FC<{
   const indicatorCatalog = form?.indicator_catalog ?? [];
   const sequenceModels = form?.sequence_models ?? [];
   const hypotheses = openHypotheses(useHypothesisRecords().data);
-  const [draft, setDraft] = useState<IntradayDraft>(() => ({
-    ...emptyIntradayDraft(),
-    name: t('intraday.form.defaultName'),
-    submitted_by: getRememberedAuthor(),
-  }));
+  const [draft, setDraft] = useState<IntradayDraft>(() => emptyIntradayDraft());
   const [appliedGuideKey, setAppliedGuideKey] = useState<string | null>(null);
+  const [appliedReuseSeq, setAppliedReuseSeq] = useState<number>(0);
   const [busy, setBusy] = useState<'check' | 'propose' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checked, setChecked] = useState<RunChecks | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const [hydSymbol, setHydSymbol] = useState('');
-  const [hydTf, setHydTf] = useState<1 | 15 | 60 | 240>(15);
-  const [hydDays, setHydDays] = useState(30);
-  const [hydBusy, setHydBusy] = useState(false);
-  const [hydErr, setHydErr] = useState<string | null>(null);
-  const [hydDone, setHydDone] = useState<string | null>(null);
 
   const activeStrategy = strategies.find(s => s.strategy_id === draft.strategy_id) ?? strategies[0];
+
+  const applyPrefillMap = (p: Record<string, unknown>, hypothesisOverride?: string | null) => {
+    const wantedSym = typeof p.symbol === 'string' ? p.symbol.toUpperCase() : '';
+    const matchedMeta = symbols.find(s => s.symbol === wantedSym);
+    const fallbackMeta = matchedMeta ?? symbols[0];
+    const stratId = typeof p.strategy_id === 'string' && p.strategy_id.trim() ? p.strategy_id.trim() : undefined;
+    const targetMeta = strategies.find(s => s.strategy_id === stratId) ?? activeStrategy;
+    const nestedParams =
+      typeof p.params === 'object' && p.params !== null ? (p.params as Record<string, unknown>) : {};
+    const instObj =
+      typeof p.instrument === 'object' && p.instrument !== null ? (p.instrument as Record<string, unknown>) : {};
+
+    setDraft(prev => {
+      const nextExec = typeof p.exec_timeframe_minutes === 'number' ? p.exec_timeframe_minutes : prev.exec_timeframe_minutes;
+      const nextStrat = stratId ?? prev.strategy_id;
+      const strOr = (val: unknown, fallback: string) =>
+        val !== undefined && val !== null && String(val).trim() ? String(val) : fallback;
+      const mergedDyn: Record<string, unknown> = {
+        ...(targetMeta?.default_params ?? {}),
+        ...p,
+        ...nestedParams,
+        exec_timeframe_minutes: nextExec,
+      };
+      if (nextStrat === 'divergence_reversal') {
+        const divVal = Number(mergedDyn.divergence_timeframe_minutes ?? nextExec);
+        mergedDyn.divergence_timeframe_minutes = Math.max(nextExec, Number.isFinite(divVal) ? divVal : nextExec);
+      }
+      const tickOverride = strOr(p.tick_size ?? instObj.tick_size, '');
+      return {
+        ...prev,
+        name: strOr(p.name, prev.name),
+        symbol: matchedMeta ? matchedMeta.symbol : (wantedSym || fallbackMeta?.symbol || prev.symbol),
+        start: strOr(p.start, fallbackMeta?.start ?? prev.start),
+        end: strOr(p.end, fallbackMeta?.end ?? prev.end),
+        strategy_id: nextStrat,
+        exec_timeframe_minutes: nextExec,
+        divergence_timeframe_minutes: Number(mergedDyn.divergence_timeframe_minutes ?? prev.divergence_timeframe_minutes),
+        dynamic_params: mergedDyn,
+        preset_resistance_text: strOr(p.preset_resistance_text, prev.preset_resistance_text),
+        preset_support_text: strOr(p.preset_support_text, prev.preset_support_text),
+        tick_size:
+          tickOverride ||
+          (matchedMeta
+            ? (DEFAULT_TICK_BY_SYMBOL[matchedMeta.symbol] ?? prev.tick_size)
+            : prev.tick_size),
+        point_value: strOr(p.point_value, prev.point_value),
+        commission_bps: strOr(p.commission_bps, prev.commission_bps),
+        slippage_ticks: strOr(p.slippage_ticks, prev.slippage_ticks),
+        slippage_bps: strOr(p.slippage_bps, prev.slippage_bps),
+        funding_bps_per_8h: strOr(p.funding_bps_per_8h, prev.funding_bps_per_8h),
+        opening_avoidance_minutes: strOr(p.opening_avoidance_minutes, prev.opening_avoidance_minutes),
+        initial_equity: strOr(p.initial_equity, prev.initial_equity),
+        max_leverage: strOr(p.max_leverage, prev.max_leverage),
+        risk_per_trade: strOr(p.risk_per_trade, prev.risk_per_trade),
+        max_daily_loss: strOr(p.max_daily_loss, prev.max_daily_loss),
+        max_trades_per_day: strOr(p.max_trades_per_day, prev.max_trades_per_day),
+        hypothesis_id:
+          hypothesisOverride !== undefined
+            ? (hypothesisOverride ?? '')
+            : (typeof p.hypothesis_id === 'string' ? p.hypothesis_id : prev.hypothesis_id),
+      };
+    });
+    setChecked(null);
+    setError(null);
+    setDone(null);
+  };
 
   const set = <K extends keyof IntradayDraft>(key: K, value: IntradayDraft[K]) => {
     setDraft(prev => ({ ...prev, [key]: value }));
@@ -294,110 +404,19 @@ const IntradayFormView: React.FC<{
     const wantedSym = typeof p.symbol === 'string' ? p.symbol.toUpperCase() : '';
     const key = `${guided.updatedAt}:${guided.hypothesisId ?? ''}:${wantedSym}`;
     if (appliedGuideKey === key) return;
-    const matchedMeta = symbols.find(s => s.symbol === wantedSym);
-    const fallbackMeta = matchedMeta ?? symbols[0];
-    const stratId = typeof p.strategy_id === 'string' && p.strategy_id.trim() ? p.strategy_id.trim() : undefined;
-    const targetMeta = strategies.find(s => s.strategy_id === stratId) ?? activeStrategy;
-    const nestedParams =
-      typeof p.params === 'object' && p.params !== null ? (p.params as Record<string, unknown>) : {};
-    const instObj =
-      typeof p.instrument === 'object' && p.instrument !== null ? (p.instrument as Record<string, unknown>) : {};
-
-    setDraft(prev => {
-      const nextExec = typeof p.exec_timeframe_minutes === 'number' ? p.exec_timeframe_minutes : prev.exec_timeframe_minutes;
-      const nextStrat = stratId ?? prev.strategy_id;
-      const strOr = (val: unknown, fallback: string) => (typeof val === 'string' && val.trim() ? val : fallback);
-      const mergedDyn: Record<string, unknown> = {
-        ...(targetMeta?.default_params ?? {}),
-        ...p,
-        ...nestedParams,
-        exec_timeframe_minutes: nextExec,
-      };
-      if (nextStrat === 'divergence_reversal') {
-        const divVal = Number(mergedDyn.divergence_timeframe_minutes ?? nextExec);
-        mergedDyn.divergence_timeframe_minutes = Math.max(nextExec, Number.isFinite(divVal) ? divVal : nextExec);
-      }
-      const tickOverride =
-        typeof p.tick_size === 'string' && p.tick_size
-          ? p.tick_size
-          : typeof instObj.tick_size === 'number' || typeof instObj.tick_size === 'string'
-          ? String(instObj.tick_size)
-          : '';
-      return {
-        ...prev,
-        name: strOr(p.name, prev.name),
-        symbol: matchedMeta ? matchedMeta.symbol : (wantedSym || fallbackMeta?.symbol || prev.symbol),
-        start: strOr(p.start, fallbackMeta?.start ?? prev.start),
-        end: strOr(p.end, fallbackMeta?.end ?? prev.end),
-        strategy_id: nextStrat,
-        exec_timeframe_minutes: nextExec,
-        divergence_timeframe_minutes: Number(mergedDyn.divergence_timeframe_minutes ?? prev.divergence_timeframe_minutes),
-        dynamic_params: mergedDyn,
-        tick_size:
-          tickOverride ||
-          (matchedMeta
-            ? (DEFAULT_TICK_BY_SYMBOL[matchedMeta.symbol] ?? prev.tick_size)
-            : prev.tick_size),
-        point_value: strOr(p.point_value, prev.point_value),
-        risk_per_trade: strOr(p.risk_per_trade, prev.risk_per_trade),
-        max_daily_loss: strOr(p.max_daily_loss, prev.max_daily_loss),
-        max_trades_per_day: strOr(p.max_trades_per_day, prev.max_trades_per_day),
-        hypothesis_id: guided.hypothesisId ?? (typeof p.hypothesis_id === 'string' ? p.hypothesis_id : null) ?? prev.hypothesis_id,
-        submitted_by: prev.submitted_by || getRememberedAuthor(),
-      };
-    });
+    applyPrefillMap(p, guided.hypothesisId ?? (typeof p.hypothesis_id === 'string' ? p.hypothesis_id : null));
     setAppliedGuideKey(key);
-    setChecked(null);
-    setError(null);
-    setDone(null);
   }, [guided, symbols, strategies, activeStrategy, appliedGuideKey]);
+
+  useEffect(() => {
+    if (!reuseTrigger || reuseTrigger.seq <= appliedReuseSeq) return;
+    if (strategies.length === 0) return;
+    applyPrefillMap(reuseTrigger.prefill);
+    setAppliedReuseSeq(reuseTrigger.seq);
+  }, [reuseTrigger, appliedReuseSeq, strategies]);
 
   const selectedMeta = symbols.find(s => s.symbol === draft.symbol);
   const selectedSourcesLabel = formatSymbolSources(selectedMeta);
-
-  const hydrateKlines = async () => {
-    const targetSym = (hydSymbol.trim() || draft.symbol).toUpperCase();
-    if (!targetSym) return;
-    setHydBusy(true);
-    setHydErr(null);
-    setHydDone(null);
-    try {
-      const res = await apiFetch('/api/research/intraday-specs/hydrate-klines', {
-        method: 'POST',
-        ...jsonBody({ symbol: targetSym, timeframe_minutes: hydTf, lookback_days: hydDays }),
-      });
-      if (!res.ok) {
-        const ref = readRefusal(res.status, await res.json().catch(() => null));
-        setHydErr(runRefusalText(t, ref));
-        return;
-      }
-      const data = await res.json();
-      const cov = (data.coverage ?? {}) as { rows?: number; start?: string; end?: string };
-      setHydDone(
-        t('intraday.form.hydrateDone', {
-          symbol: targetSym,
-          tf: hydTf,
-          rows: Number(cov.rows ?? 0).toLocaleString(),
-          start: cov.start ?? '--',
-          end: cov.end ?? '--',
-        }),
-      );
-      if (hydTf >= 15) {
-        setDraft(prev => ({
-          ...prev,
-          symbol: targetSym,
-          exec_timeframe_minutes: hydTf,
-        }));
-      } else {
-        setDraft(prev => ({ ...prev, symbol: targetSym }));
-      }
-      onHydrated();
-    } catch (exc) {
-      setHydErr(String(exc instanceof Error ? exc.message : exc));
-    } finally {
-      setHydBusy(false);
-    }
-  };
 
   const send = async (dryRun: boolean) => {
     setBusy(dryRun ? 'check' : 'propose');
@@ -418,7 +437,6 @@ const IntradayFormView: React.FC<{
         setChecked(data.report as RunChecks);
         return;
       }
-      setRememberedAuthor(draft.submitted_by);
       const created = data.record as RunRecord;
       setDone(t('intraday.form.proposed', { id: created.record_id }));
       setChecked(null);
@@ -444,7 +462,7 @@ const IntradayFormView: React.FC<{
   const standardFields = schemaFields.filter(f => f.type !== 'rule_builder');
 
   return (
-    <div className="space-y-4 border-b border-line pb-5">
+    <div className="space-y-4">
       {guided && guided.target === 'intraday_spec' && (
         <div className="sf-notice" data-tone="warn">
           <span className="min-w-0 break-words">
@@ -458,182 +476,132 @@ const IntradayFormView: React.FC<{
         <ErrorNotice>{t('intraday.form.noSymbols')}</ErrorNotice>
       ) : (
         <>
-          <div className="grid gap-4 md:grid-cols-4">
-            <Field
-              label={t('intraday.form.symbol')}
-              hint={
-                selectedSourcesLabel
-                  ? t('intraday.form.coverageMulti', { sources: selectedSourcesLabel })
-                  : selectedMeta
-                  ? t('intraday.form.coverageHint', {
-                      start: selectedMeta.start,
-                      end: selectedMeta.end,
-                      bars: typeof selectedMeta.bars === 'number' ? selectedMeta.bars.toLocaleString() : '--',
-                    })
-                  : undefined
-              }
-            >
-              <select
-                className="sf-field font-semibold"
-                value={draft.symbol}
-                onChange={e => {
-                  const sym = e.target.value;
-                  const m = symbols.find(s => s.symbol === sym);
-                  setDraft(prev => ({
-                    ...prev,
-                    symbol: sym,
-                    tick_size: DEFAULT_TICK_BY_SYMBOL[sym] ?? prev.tick_size,
-                    start: m?.start ?? prev.start,
-                    end: m?.end ?? prev.end,
-                  }));
-                  setChecked(null);
-                }}
+          <div className="rounded border border-line bg-inset/40 p-3 space-y-3">
+            <div className="text-[13px] font-semibold text-ink">{t('intraday.form.step1Title')}</div>
+            <div className="grid gap-4 md:grid-cols-3">
+              <Field
+                label={t('intraday.form.symbol')}
+                hint={
+                  selectedSourcesLabel
+                    ? t('intraday.form.coverageMulti', { sources: selectedSourcesLabel })
+                    : selectedMeta
+                    ? t('intraday.form.coverageHint', {
+                        start: selectedMeta.start,
+                        end: selectedMeta.end,
+                        bars: typeof selectedMeta.bars === 'number' ? selectedMeta.bars.toLocaleString() : '--',
+                      })
+                    : undefined
+                }
               >
-                {symbols.map(s => (
-                  <option key={s.symbol} value={s.symbol}>{s.symbol}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label={t('intraday.form.strategy')} hint={activeStrategy?.description}>
-              <select
-                className="sf-field"
-                value={draft.strategy_id}
-                onChange={e => {
-                  const nextId = e.target.value as IntradayStrategyId;
-                  const nextStrat = strategies.find(s => s.strategy_id === nextId);
-                  setDraft(prev => ({
-                    ...prev,
-                    strategy_id: nextId,
-                    dynamic_params: {
-                      ...(nextStrat?.default_params ?? {}),
-                      exec_timeframe_minutes: prev.exec_timeframe_minutes,
-                    },
-                  }));
-                  setChecked(null);
-                  setError(null);
-                  setDone(null);
-                }}
-              >
-                {strategies.map(s => (
-                  <option key={s.strategy_id} value={s.strategy_id}>{s.name}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label={t('intraday.form.execTf')}>
-              <select
-                className="sf-field"
-                value={draft.exec_timeframe_minutes}
-                onChange={e => {
-                  const nextExec = Number(e.target.value);
-                  setDraft(prev => {
-                    const prevInds = Array.isArray(prev.dynamic_params.indicators)
-                      ? (prev.dynamic_params.indicators as GenericIndicatorSlot[])
-                      : null;
-                    const scaledInds = prevInds
-                      ? prevInds.map(ind => {
-                          const rawTf = Number(ind.tf || nextExec);
-                          const validTf =
-                            rawTf < nextExec || rawTf % nextExec !== 0
-                              ? Math.max(nextExec, Math.ceil(rawTf / nextExec) * nextExec)
-                              : rawTf;
-                          return { ...ind, tf: validTf };
-                        })
-                      : undefined;
-                    return {
+                <select
+                  className="sf-field font-semibold"
+                  value={draft.symbol}
+                  onChange={e => {
+                    const sym = e.target.value;
+                    const m = symbols.find(s => s.symbol === sym);
+                    setDraft(prev => ({
                       ...prev,
-                      exec_timeframe_minutes: nextExec,
-                      divergence_timeframe_minutes: Math.max(prev.divergence_timeframe_minutes, nextExec),
+                      symbol: sym,
+                      tick_size: DEFAULT_TICK_BY_SYMBOL[sym] ?? prev.tick_size,
+                      start: m?.start ?? prev.start,
+                      end: m?.end ?? prev.end,
+                    }));
+                    setChecked(null);
+                  }}
+                >
+                  {symbols.map(s => (
+                    <option key={s.symbol} value={s.symbol}>{s.symbol}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={t('intraday.form.strategy')} hint={activeStrategy?.description}>
+                <select
+                  className="sf-field"
+                  value={draft.strategy_id}
+                  onChange={e => {
+                    const nextId = e.target.value as IntradayStrategyId;
+                    const nextStrat = strategies.find(s => s.strategy_id === nextId);
+                    setDraft(prev => ({
+                      ...prev,
+                      strategy_id: nextId,
                       dynamic_params: {
-                        ...prev.dynamic_params,
-                        exec_timeframe_minutes: nextExec,
-                        ...(scaledInds ? { indicators: scaledInds } : {}),
+                        ...(nextStrat?.default_params ?? {}),
+                        exec_timeframe_minutes: prev.exec_timeframe_minutes,
                       },
-                    };
-                  });
-                  setChecked(null);
-                  setError(null);
-                  setDone(null);
-                }}
-              >
-                <option value={1}>{t('intraday.form.tf1')}</option>
-                <option value={5}>{t('intraday.form.tf5')}</option>
-                <option value={15}>{t('intraday.form.tf15')}</option>
-                <option value={60}>{t('intraday.form.tf60')}</option>
-                <option value={240}>{t('intraday.form.tf240')}</option>
-              </select>
-            </Field>
-            <Field label={t('intraday.form.name')}>
-              <input className="sf-field" value={draft.name} onChange={e => set('name', e.target.value)} />
-            </Field>
-          </div>
-
-          <div className="grid gap-4 md:grid-cols-4">
-            <Field label={t('intraday.form.start')}>
-              <input type="date" className="sf-field" value={draft.start} onChange={e => set('start', e.target.value)} />
-            </Field>
-            <Field label={t('intraday.form.end')}>
-              <input type="date" className="sf-field" value={draft.end} onChange={e => set('end', e.target.value)} />
-            </Field>
-            <Field label={t('intraday.form.hypothesis')}>
-              <select className="sf-field" value={draft.hypothesis_id} onChange={e => set('hypothesis_id', e.target.value)}>
-                <option value="">{t('intraday.form.hypothesisNone')}</option>
-                {hypotheses.map(h => (
-                  <option key={h.hypothesis_id} value={h.hypothesis_id}>
-                    {h.hypothesis_id} · {h.statement.slice(0, 36)}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <Field label={t('intraday.form.submitter')}>
-              <input
-                className="sf-field"
-                placeholder={t('intraday.form.submitterPlaceholder')}
-                value={draft.submitted_by}
-                onChange={e => set('submitted_by', e.target.value)}
-              />
-            </Field>
-          </div>
-
-          <div className="rounded border border-line bg-inset/40 p-3 space-y-2">
-            <div className="text-[12px] font-medium text-ink-2">{t('intraday.form.hydrateTitle')}</div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                className="sf-field w-44 font-code uppercase"
-                placeholder={t('intraday.form.hydrateSymbolPlaceholder')}
-                value={hydSymbol}
-                onChange={e => setHydSymbol(e.target.value.toUpperCase())}
-              />
-              <select
-                className="sf-field w-28"
-                value={hydTf}
-                onChange={e => setHydTf(Number(e.target.value) as 1 | 15 | 60 | 240)}
-              >
-                <option value={1}>1m</option>
-                <option value={15}>15m</option>
-                <option value={60}>1h</option>
-                <option value={240}>4h</option>
-              </select>
-              <select
-                className="sf-field w-28"
-                value={hydDays}
-                onChange={e => setHydDays(Number(e.target.value))}
-              >
-                <option value={14}>14d</option>
-                <option value={30}>30d</option>
-                <option value={60}>60d</option>
-                <option value={90}>90d</option>
-              </select>
-              <button
-                type="button"
-                className="sf-btn sf-btn-secondary"
-                disabled={hydBusy || !(hydSymbol.trim() || draft.symbol)}
-                onClick={() => void hydrateKlines()}
-              >
-                {hydBusy ? t('intraday.form.hydrating') : t('intraday.form.hydrateBtn')}
-              </button>
+                    }));
+                    setChecked(null);
+                    setError(null);
+                    setDone(null);
+                  }}
+                >
+                  {strategies.map(s => (
+                    <option key={s.strategy_id} value={s.strategy_id}>{s.name}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label={t('intraday.form.execTf')}>
+                <select
+                  className="sf-field"
+                  value={draft.exec_timeframe_minutes}
+                  onChange={e => {
+                    const nextExec = Number(e.target.value);
+                    setDraft(prev => {
+                      const prevInds = Array.isArray(prev.dynamic_params.indicators)
+                        ? (prev.dynamic_params.indicators as GenericIndicatorSlot[])
+                        : null;
+                      const scaledInds = prevInds
+                        ? prevInds.map(ind => {
+                            const rawTf = Number(ind.tf || nextExec);
+                            const validTf =
+                              rawTf < nextExec || rawTf % nextExec !== 0
+                                ? Math.max(nextExec, Math.ceil(rawTf / nextExec) * nextExec)
+                                : rawTf;
+                            return { ...ind, tf: validTf };
+                          })
+                        : undefined;
+                      return {
+                        ...prev,
+                        exec_timeframe_minutes: nextExec,
+                        divergence_timeframe_minutes: Math.max(prev.divergence_timeframe_minutes, nextExec),
+                        dynamic_params: {
+                          ...prev.dynamic_params,
+                          exec_timeframe_minutes: nextExec,
+                          ...(scaledInds ? { indicators: scaledInds } : {}),
+                        },
+                      };
+                    });
+                    setChecked(null);
+                    setError(null);
+                    setDone(null);
+                  }}
+                >
+                  <option value={1}>{t('intraday.form.tf1')}</option>
+                  <option value={5}>{t('intraday.form.tf5')}</option>
+                  <option value={15}>{t('intraday.form.tf15')}</option>
+                  <option value={60}>{t('intraday.form.tf60')}</option>
+                  <option value={240}>{t('intraday.form.tf240')}</option>
+                </select>
+              </Field>
             </div>
-            {hydErr && <ErrorNotice>{hydErr}</ErrorNotice>}
-            {hydDone && <p className="m-0 text-[12px] text-up">{hydDone}</p>}
+
+            <div className="grid gap-4 md:grid-cols-3">
+              <Field label={t('intraday.form.start')}>
+                <input type="date" className="sf-field" value={draft.start} onChange={e => set('start', e.target.value)} />
+              </Field>
+              <Field label={t('intraday.form.end')}>
+                <input type="date" className="sf-field" value={draft.end} onChange={e => set('end', e.target.value)} />
+              </Field>
+              <Field label={t('intraday.form.hypothesis')}>
+                <select className="sf-field" value={draft.hypothesis_id} onChange={e => set('hypothesis_id', e.target.value)}>
+                  <option value="">{t('intraday.form.hypothesisNone')}</option>
+                  {hypotheses.map(h => (
+                    <option key={h.hypothesis_id} value={h.hypothesis_id}>
+                      {h.hypothesis_id} · {h.statement.slice(0, 36)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
           </div>
 
           {draft.strategy_id === 'generic_strategy' && sequenceModels.length > 0 && (
@@ -775,25 +743,51 @@ const IntradayFormView: React.FC<{
             })}
           </div>
 
-          <div className="rounded border border-line p-3 space-y-2">
+          <div className="rounded border border-line p-3 space-y-3">
             <div className="text-[13px] font-semibold text-ink">{t('intraday.form.riskTitle')}</div>
-            <div className="grid gap-3 md:grid-cols-5">
-              <Field label={t('intraday.form.tickSize')}>
-                <input className="sf-field" value={draft.tick_size} onChange={e => set('tick_size', e.target.value)} />
+            <div className="grid gap-3 md:grid-cols-4">
+              <Field label={t('intraday.form.initialEquity')}>
+                <input type="number" min={100} className="sf-field" value={draft.initial_equity} onChange={e => set('initial_equity', e.target.value)} />
               </Field>
-              <Field label={t('intraday.form.pointValue')}>
-                <input className="sf-field" value={draft.point_value} onChange={e => set('point_value', e.target.value)} />
+              <Field label={t('intraday.form.maxLeverage')}>
+                <input type="number" step="0.5" min={0.5} max={50} className="sf-field" value={draft.max_leverage} onChange={e => set('max_leverage', e.target.value)} />
               </Field>
               <Field label={t('intraday.form.riskPerTrade')}>
-                <input className="sf-field" value={draft.risk_per_trade} onChange={e => set('risk_per_trade', e.target.value)} />
+                <input type="number" min={1} className="sf-field" value={draft.risk_per_trade} onChange={e => set('risk_per_trade', e.target.value)} />
               </Field>
               <Field label={t('intraday.form.maxDailyLoss')}>
-                <input className="sf-field" value={draft.max_daily_loss} onChange={e => set('max_daily_loss', e.target.value)} />
+                <input type="number" min={1} className="sf-field" value={draft.max_daily_loss} onChange={e => set('max_daily_loss', e.target.value)} />
               </Field>
               <Field label={t('intraday.form.maxTrades')}>
-                <input className="sf-field" value={draft.max_trades_per_day} onChange={e => set('max_trades_per_day', e.target.value)} />
+                <input type="number" min={1} className="sf-field" value={draft.max_trades_per_day} onChange={e => set('max_trades_per_day', e.target.value)} />
+              </Field>
+              <Field label={t('intraday.form.commissionBps')}>
+                <input type="number" step="0.5" min={0} className="sf-field" value={draft.commission_bps} onChange={e => set('commission_bps', e.target.value)} />
+              </Field>
+              <Field label={t('intraday.form.slippageBps')}>
+                <input type="number" step="0.5" min={0} className="sf-field" value={draft.slippage_bps} onChange={e => set('slippage_bps', e.target.value)} />
+              </Field>
+              <Field label={t('intraday.form.fundingBps')}>
+                <input type="number" step="0.5" min={0} className="sf-field" value={draft.funding_bps_per_8h} onChange={e => set('funding_bps_per_8h', e.target.value)} />
               </Field>
             </div>
+            <details className="pt-1">
+              <summary className="cursor-pointer text-[12px] text-ink-3 select-none">{t('intraday.form.advancedContract')}</summary>
+              <div className="mt-2 grid gap-3 md:grid-cols-4">
+                <Field label={t('intraday.form.tickSize')}>
+                  <input className="sf-field" value={draft.tick_size} onChange={e => set('tick_size', e.target.value)} />
+                </Field>
+                <Field label={t('intraday.form.pointValue')}>
+                  <input className="sf-field" value={draft.point_value} onChange={e => set('point_value', e.target.value)} />
+                </Field>
+                <Field label={t('intraday.form.slippageTicks')}>
+                  <input className="sf-field" value={draft.slippage_ticks} onChange={e => set('slippage_ticks', e.target.value)} />
+                </Field>
+                <Field label={t('intraday.form.openingAvoid')}>
+                  <input type="number" min={0} className="sf-field" value={draft.opening_avoidance_minutes} onChange={e => set('opening_avoidance_minutes', e.target.value)} />
+                </Field>
+              </div>
+            </details>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -827,8 +821,9 @@ const IntradayFormView: React.FC<{
 
 const IntradayNextStepGuide: React.FC<{
   record: RunRecord<IntradaySpec>;
-  onOpenHoldout?: (recordId: string) => void;
-}> = ({ record, onOpenHoldout }) => {
+  liveStrategyIds?: ReadonlySet<string>;
+  onReuseRecord: (record: RunRecord<IntradaySpec>, overrides: Record<string, unknown>) => void;
+}> = ({ record, liveStrategyIds, onReuseRecord }) => {
   const { t } = useI18n();
   const s = (record.summary ?? {}) as IntradaySummary;
   const spec = record.spec;
@@ -845,6 +840,7 @@ const IntradayNextStepGuide: React.FC<{
   const nextDiv = divTf >= 60 ? 15 : divTf >= 15 ? 5 : 1;
   const positive = trades >= 4 && pnl > 0 && (pf === null || pf > 1.0);
   const tone = positive ? 'up' : trades === 0 || trades <= 3 ? 'warn' : 'tide';
+  const isLive = !!liveStrategyIds?.has(record.record_id) || !!liveStrategyIds?.has(spec.strategy_id);
 
   const diagnosis =
     trades === 0
@@ -856,25 +852,6 @@ const IntradayNextStepGuide: React.FC<{
       : positive
       ? t('intraday.guide.diagPositive', { trades, pf: pf ?? '--', pnl })
       : t('intraday.guide.diagNegative', { trades, pnl, comm });
-
-  const prefillOnPage = (overrides: Record<string, unknown>, rationale: string) => {
-    saveGuidedWorkflow({
-      ideaText: record.name,
-      hypothesisId: record.hypothesis_id ?? null,
-      statement: record.name,
-      direction: typeof params.trade_direction === 'string' ? params.trade_direction : 'both',
-      target: 'intraday_spec',
-      rationale,
-      missingItems: [],
-      suggestions: [],
-      prefill: buildIntradayPrefillFromRecord(record, `${record.name} · ${t('intraday.guide.variantTag')}`, overrides),
-      mode: 'rule_fallback',
-      model: null,
-      updatedAt: new Date().toISOString(),
-      sourceRecord: { id: record.record_id, stage: 'intraday', verdict: `PnL ${pnl}` },
-    });
-    document.getElementById('intraday-form-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
 
   const retestLabel =
     spec.strategy_id === 'divergence_reversal' && trades <= 3 && divTf > nextDiv
@@ -888,20 +865,16 @@ const IntradayNextStepGuide: React.FC<{
       ? {
           exec_timeframe_minutes: Math.min(spec.exec_timeframe_minutes, nextDiv),
           divergence_timeframe_minutes: nextDiv,
-          name: `${record.name} · div${nextDiv}m`,
         }
       : positive && triggerMode === 'trade'
-      ? { trigger_mode: 'close', name: `${record.name} · ${t('intraday.guide.closeCheckTag')}` }
-      : {
-          trigger_mode: triggerMode === 'trade' ? 'close' : 'trade',
-          name: `${record.name} · ${t('intraday.guide.variantTag')}`,
-        };
+      ? { trigger_mode: 'close' }
+      : { trigger_mode: triggerMode === 'trade' ? 'close' : 'trade' };
 
   const actionsList: NextStepAction[] = [
     {
       label: retestLabel,
       primary: true,
-      onClick: () => prefillOnPage(retestOverrides, diagnosis),
+      onClick: () => onReuseRecord(record, retestOverrides),
     },
     {
       label: t('intraday.guide.toHypothesis'),
@@ -990,16 +963,10 @@ const IntradayNextStepGuide: React.FC<{
           '#/research/discovery',
         ),
     },
-    ...(onOpenHoldout
-      ? [
-          {
-            label: t('intraday.guide.toHoldout'),
-            onClick: () => onOpenHoldout(record.record_id),
-          },
-        ]
-      : []),
     {
       label: t('intraday.guide.toIncubation'),
+      disabled: !isLive,
+      disabledReason: t('intraday.guide.notLiveHint'),
       onClick: () => {
         window.location.hash = '#/models/strategies';
       },
@@ -1019,11 +986,13 @@ const IntradayNextStepGuide: React.FC<{
 
 export const IntradaySpecSection: React.FC<{
   guided?: GuidedWorkflowState | null;
-  onOpenHoldout?: (recordId: string) => void;
-}> = ({ guided, onOpenHoldout }) => {
+  embedded?: boolean;
+  liveStrategyIds?: ReadonlySet<string>;
+}> = ({ guided, embedded = false, liveStrategyIds }) => {
   const { t } = useI18n();
   const { data: view, error, refresh } = useIntradaySpecs();
   const [open, setOpen] = useState(() => guided?.target === 'intraday_spec');
+  const [reuseTrigger, setReuseTrigger] = useState<{ seq: number; prefill: Record<string, unknown> } | null>(null);
 
   useEffect(() => {
     if (guided?.target === 'intraday_spec') setOpen(true);
@@ -1036,49 +1005,81 @@ export const IntradaySpecSection: React.FC<{
     return () => window.clearInterval(timer);
   }, [running, refresh]);
 
+  const triggerReuse = (record: RunRecord<IntradaySpec>, overrides: Record<string, unknown> = {}) => {
+    const prefill = buildIntradayPrefillFromRecord(record, '', overrides);
+    setReuseTrigger(prev => ({ seq: (prev?.seq ?? 0) + 1, prefill }));
+    setOpen(true);
+    document.getElementById('intraday-form-anchor')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const intradayViews: RunViews = {
-    summary: record => <IntradaySummaryView record={record as RunRecord<IntradaySpec>} />,
+    summary: record => (
+      <IntradaySummaryView
+        record={record as RunRecord<IntradaySpec>}
+        onReuse={r => triggerReuse(r)}
+      />
+    ),
     result: result => <IntradayResultDetail result={result} />,
     resultLabel: { show: t('intraday.section.showTrades'), hide: t('intraday.section.hideTrades') },
-    nextStep: record => <IntradayNextStepGuide record={record as RunRecord<IntradaySpec>} onOpenHoldout={onOpenHoldout} />,
+    nextStep: record => (
+      <IntradayNextStepGuide
+        record={record as RunRecord<IntradaySpec>}
+        liveStrategyIds={liveStrategyIds}
+        onReuseRecord={(r, over) => triggerReuse(r, over)}
+      />
+    ),
   };
+
+  const body = (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Tag tone="warn">{t('intraday.section.badge')}</Tag>
+          <span>{t('intraday.section.scopeNote')}</span>
+        </div>
+        <button type="button" className="sf-btn sf-btn-secondary shrink-0" onClick={() => setOpen(v => !v)}>
+          {open ? t('intraday.section.close') : t('intraday.section.open')}
+        </button>
+      </div>
+      {open && (
+        <div className="space-y-4 border-t border-b border-line py-4">
+          <RunCostNotice view={view} />
+          <IntradayFormView
+            view={view}
+            onProposed={() => void refresh()}
+            guided={guided}
+            reuseTrigger={reuseTrigger}
+          />
+        </div>
+      )}
+      <div className="space-y-2">
+        <h4 className="sf-subhead">{t('intraday.section.recordsTitle')}</h4>
+        <RunRecordList
+          view={view}
+          error={error}
+          describe={r => describeIntradaySpec(t, r.spec as IntradaySpec)}
+          actions={actions}
+          onChanged={() => void refresh()}
+          views={intradayViews}
+          quickApprove
+          archivable
+        />
+      </div>
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div id="intraday-form-anchor" className="min-w-0">
+        {body}
+      </div>
+    );
+  }
 
   return (
     <div id="intraday-form-anchor">
-      <Panel
-        title={t('intraday.section.title')}
-        meta={t('intraday.section.meta')}
-        actions={
-          <button type="button" className="sf-btn sf-btn-secondary" onClick={() => setOpen(v => !v)}>
-            {open ? t('intraday.section.close') : t('intraday.section.open')}
-          </button>
-        }
-      >
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
-            <Tag tone="warn">{t('intraday.section.badge')}</Tag>
-            <span>{t('intraday.section.scopeNote')}</span>
-          </div>
-          {open && (
-            <>
-              <RunCostNotice view={view} />
-              <IntradayFormView view={view} onProposed={() => void refresh()} onHydrated={() => void refresh()} guided={guided} />
-            </>
-          )}
-          <div className="space-y-2">
-            <h4 className="sf-subhead">{t('intraday.section.recordsTitle')}</h4>
-            <RunRecordList
-              view={view}
-              error={error}
-              describe={r => describeIntradaySpec(t, r.spec as IntradaySpec)}
-              actions={actions}
-              onChanged={() => void refresh()}
-              views={intradayViews}
-              quickApprove
-              archivable
-            />
-          </div>
-        </div>
+      <Panel title={t('intraday.section.title')} meta={t('intraday.section.meta')}>
+        {body}
       </Panel>
     </div>
   );

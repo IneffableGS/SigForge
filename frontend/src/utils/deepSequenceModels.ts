@@ -135,7 +135,7 @@ export function buildDeepSequenceBody(d: DeepSequenceDraft, dryRun: boolean) {
     lr: d.lr,
     seed: Number.isFinite(seedNum) ? Math.max(0, Math.round(seedNum)) : 42,
     hypothesis_id: d.hypothesis_id || null,
-    submitted_by: d.submitted_by.trim(),
+    submitted_by: d.submitted_by.trim() || 'owner',
     dry_run: dryRun,
   };
 }
@@ -146,5 +146,5 @@ export function canCheckSequence(d: DeepSequenceDraft): boolean {
 }
 
 export function canProposeSequence(d: DeepSequenceDraft): boolean {
-  return canCheckSequence(d) && !!d.submitted_by.trim();
+  return canCheckSequence(d);
 }

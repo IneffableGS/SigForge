@@ -20,7 +20,8 @@ describe('deepSequenceModels helpers', () => {
 
     d.submitted_by = '';
     expect(canCheckSequence(d)).toBe(true);
-    expect(canProposeSequence(d)).toBe(false);
+    expect(canProposeSequence(d)).toBe(true);
+    expect(buildDeepSequenceBody(d, false).submitted_by).toBe('owner');
 
     d.end = '2026-10-01';
     expect(canCheckSequence(d)).toBe(false);

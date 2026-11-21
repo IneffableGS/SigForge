@@ -3,8 +3,8 @@ import { defineMessages } from '../define';
 // TradingView-aligned technical indicator engine panel (separate from layer2_factor cross-sectional panels).
 export default defineMessages(
   {
-    title: '市场技术指标引擎（TradingView ta.* · {count} 项）',
-    meta: '单品种因果 OHLCV 技术指标目录与即时验算，独立于横截面研究因子（layer2_factor）。',
+    title: '市场技术指标引擎',
+    meta: '共 {count} 项单品种因果 OHLCV 技术指标与即时验算，独立于横截面研究因子（layer2_factor）。',
     open: '展开指标目录',
     close: '收起指标目录',
     badge: '单品种时间序列',
@@ -30,15 +30,15 @@ export default defineMessages(
       select: '选择',
       id: '指标 ID',
       tv: 'TradingView 函数',
+      meaning: '指标含义',
       category: '类别',
       params: '默认参数',
       outputs: '输出序列',
-      warmup: '预热要求',
     },
   },
   {
-    title: 'Market Technical Indicators Engine (TradingView ta.* · {count})',
-    meta: 'Single-asset causal OHLCV indicator catalog & evaluation, strictly separate from cross-sectional factors (layer2_factor).',
+    title: 'Market Technical Indicators Engine',
+    meta: '{count} single-asset causal OHLCV indicators & live evaluation, separate from cross-sectional factors (layer2_factor).',
     open: 'Open indicator catalog',
     close: 'Close indicator catalog',
     badge: 'Single-Asset Time Series',
@@ -64,10 +64,10 @@ export default defineMessages(
       select: 'Pick',
       id: 'Indicator ID',
       tv: 'TradingView',
+      meaning: 'Meaning',
       category: 'Category',
       params: 'Default params',
       outputs: 'Outputs',
-      warmup: 'Warmup',
     },
   },
 );

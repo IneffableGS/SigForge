@@ -67,7 +67,7 @@ describe('what an idea can be tested with', () => {
 });
 
 describe('the hypothesis form', () => {
-  it('needs the three texts, the author, a data family, the two fit answers and a path the fit offers', () => {
+  it('needs the three texts, a data family, the two fit answers and a path the fit offers', () => {
     expect(can(draft())).toBe(true);
     expect(can(emptyHypothesisDraft)).toBe(false);
     expect(can(draft({ statement: '  ' }))).toBe(false);
@@ -75,7 +75,8 @@ describe('the hypothesis form', () => {
     expect(can(draft({ falsification: '' }))).toBe(false);
     expect(can(draft({ families: [] }))).toBe(false);
     expect(can(draft({ plan: [] }))).toBe(false);
-    expect(can(draft({ createdBy: ' ' }))).toBe(false);
+    expect(can(draft({ createdBy: ' ' }))).toBe(true);
+    expect(buildHypothesisBody(draft({ createdBy: ' ' }), fitOf(view, draft())).created_by).toBe('owner');
     expect(can(draft({ frequency: '' }))).toBe(false);
     expect(can(draft({ literature: [] }))).toBe(true); // an own idea needs no source
     expect(can(draft({ shape: 'single_asset_timing' }))).toBe(false); // neither picked path is offered any more
@@ -155,7 +156,6 @@ describe('missingHypothesisFields', () => {
       'frequency',
       'shape',
       'families',
-      'createdBy',
     ]);
     const partial = draft({ plan: [] });
     expect(missingHypothesisFields(partial, fitOf(view, partial))).toEqual(['plan']);

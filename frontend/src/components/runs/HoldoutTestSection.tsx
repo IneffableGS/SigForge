@@ -5,7 +5,6 @@ import { useI18n } from '../../i18n';
 import { useHoldoutTests } from '../../hooks/useResearchObjects';
 import { apiFetch } from '../../utils/api';
 import { readRefusal } from '../../utils/factorProposals';
-import { getRememberedAuthor, setRememberedAuthor } from '../../utils/guidedWorkflow';
 import {
   buildHoldoutBody,
   canCheckHoldout,
@@ -106,7 +105,7 @@ export const HoldoutTestSection: React.FC<{
   const [open, setOpen] = useState(false);
   const targets = view?.form?.targets ?? [];
   const availableSymbols = view?.form?.available_symbols ?? [];
-  const [draft, setDraft] = useState<HoldoutDraft>(() => emptyHoldoutDraft(null, getRememberedAuthor()));
+  const [draft, setDraft] = useState<HoldoutDraft>(() => emptyHoldoutDraft(null, 'owner'));
   const [busy, setBusy] = useState<'check' | 'propose' | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [checked, setChecked] = useState<Record<string, unknown> | null>(null);
@@ -117,7 +116,7 @@ export const HoldoutTestSection: React.FC<{
       setOpen(true);
       const found = targets.find(x => x.record_id === externalTargetId) ?? null;
       if (found) {
-        setDraft(emptyHoldoutDraft(found, draft.submitted_by || getRememberedAuthor()));
+        setDraft(emptyHoldoutDraft(found, 'owner'));
         setChecked(null);
         setFormError(null);
         setDone(null);
@@ -128,7 +127,7 @@ export const HoldoutTestSection: React.FC<{
 
   useEffect(() => {
     if (!draft.target_record_id && targets.length > 0) {
-      setDraft(emptyHoldoutDraft(targets[0], getRememberedAuthor()));
+      setDraft(emptyHoldoutDraft(targets[0], 'owner'));
     }
   }, [targets, draft.target_record_id]);
 
@@ -146,14 +145,13 @@ export const HoldoutTestSection: React.FC<{
 
   const selectTarget = (rid: string) => {
     const found = targets.find(x => x.record_id === rid) ?? null;
-    setDraft(emptyHoldoutDraft(found, draft.submitted_by || getRememberedAuthor()));
+    setDraft(emptyHoldoutDraft(found, 'owner'));
     setChecked(null);
     setFormError(null);
     setDone(null);
   };
 
   const set = <K extends keyof HoldoutDraft>(k: K, v: HoldoutDraft[K]) => {
-    if (k === 'submitted_by') setRememberedAuthor(String(v));
     setDraft(prev => ({ ...prev, [k]: v }));
     setChecked(null);
     setFormError(null);
@@ -255,7 +253,7 @@ export const HoldoutTestSection: React.FC<{
                 </p>
               )}
 
-              <div className="grid gap-3 md:grid-cols-4">
+              <div className="grid gap-3 md:grid-cols-3">
                 {draft.target_kind === 'intraday_spec' && (
                   <label className="block space-y-1 text-[13px]">
                     <span className="text-ink-3">{t('backtests.holdout.form.symbol')}</span>
@@ -278,11 +276,6 @@ export const HoldoutTestSection: React.FC<{
                 <label className="block space-y-1 text-[13px]">
                   <span className="text-ink-3">{t('backtests.holdout.form.end')}</span>
                   <input className="sf-field" type="date" value={draft.end} onChange={e => set('end', e.target.value)} />
-                </label>
-
-                <label className="block space-y-1 text-[13px]">
-                  <span className="text-ink-3">{t('backtests.holdout.form.submittedBy')}</span>
-                  <input className="sf-field" value={draft.submitted_by} onChange={e => set('submitted_by', e.target.value)} />
                 </label>
               </div>
 

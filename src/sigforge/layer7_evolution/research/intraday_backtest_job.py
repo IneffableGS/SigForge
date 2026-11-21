@@ -43,6 +43,8 @@ DEFAULT_INSTRUMENT = {
     "commission_per_unit": 0.0,
     "commission_bps": 4.0,
     "slippage_ticks": 1.0,
+    "slippage_bps": 0.0,
+    "funding_bps_per_8h": 0.0,
     "session_open_utc_minutes": None,
     "session_close_utc_minutes": None,
     "opening_avoidance_minutes": 0,
@@ -55,6 +57,7 @@ DEFAULT_RISK = {
     "daily_profit_target": None,
     "max_trades_per_day": 5,
     "max_total_position": 25.0,
+    "max_leverage": None,
     "slippage_limit_ticks": 8.0,
 }
 
@@ -95,6 +98,8 @@ def _normalize_instrument(symbol: str, raw: Mapping[str, Any] | None) -> dict[st
         "commission_per_unit": spec.commission_per_unit,
         "commission_bps": spec.commission_bps,
         "slippage_ticks": spec.slippage_ticks,
+        "slippage_bps": spec.slippage_bps,
+        "funding_bps_per_8h": spec.funding_bps_per_8h,
         "session_open_utc_minutes": spec.session_open_utc_minutes,
         "session_close_utc_minutes": spec.session_close_utc_minutes,
         "opening_avoidance_minutes": spec.opening_avoidance_minutes,
@@ -108,6 +113,9 @@ def _normalize_risk(raw: Mapping[str, Any] | None) -> dict[str, Any]:
         if unknown:
             raise SpecError("RISK", f"unknown risk fields: {sorted(unknown)}")
         data.update(raw)
+        if data.get("max_leverage") is not None and "max_total_position" not in raw:
+            # Leverage-capped notional sizing should not be artificially throttled by a 25-unit count cap on low-priced assets.
+            data["max_total_position"] = 1_000_000_000.0
     try:
         cfg = AccountRiskConfig(**data)
     except (TypeError, ValueError) as exc:
@@ -120,6 +128,7 @@ def _normalize_risk(raw: Mapping[str, Any] | None) -> dict[str, Any]:
         "daily_profit_target": cfg.daily_profit_target,
         "max_trades_per_day": cfg.max_trades_per_day,
         "max_total_position": cfg.max_total_position,
+        "max_leverage": cfg.max_leverage,
         "slippage_limit_ticks": cfg.slippage_limit_ticks,
     }
 

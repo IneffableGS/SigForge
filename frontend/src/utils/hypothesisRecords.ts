@@ -160,12 +160,12 @@ const sourceRows = (d: HypothesisDraft) => d.otherSources.filter(s => s.note.tri
 const sourceOk = (s: { note: string; url: string }) => s.note.trim() !== '' && (s.url.trim() === '' || /^https?:\/\//.test(s.url.trim()));
 
 /**
- * Every required part is filled: the three texts, the author, a data family, the two fit questions, sources that
+ * Every required part is filled: the three texts, a data family, the two fit questions, sources that
  * are a note with an optional http(s) link, and a validation path when the fit offers one. An idea no path can
  * take is recorded with an empty plan.
  */
 export function canRecord(d: HypothesisDraft, fit: Fit | null): boolean {
-  if (![d.statement, d.mechanism, d.falsification, d.createdBy].every(v => v.trim() !== '')) return false;
+  if (![d.statement, d.mechanism, d.falsification].every(v => v.trim() !== '')) return false;
   if (d.families.length === 0 || !fit || !sourceRows(d).every(sourceOk)) return false;
   if (!(DIRECTIONS_BY_KIND[d.kind] as readonly string[]).includes(d.direction)) return false;
   return fit.paths.length === 0 || allowedPlan(d, fit).length > 0;
@@ -180,8 +180,7 @@ export type MissingHypothesisField =
   | 'shape'
   | 'families'
   | 'plan'
-  | 'otherSources'
-  | 'createdBy';
+  | 'otherSources';
 
 /** Required or invalid fields still keeping the draft from being submitted. */
 export function missingHypothesisFields(d: HypothesisDraft, fit: Fit | null): MissingHypothesisField[] {
@@ -195,7 +194,6 @@ export function missingHypothesisFields(d: HypothesisDraft, fit: Fit | null): Mi
   if (d.families.length === 0) missing.push('families');
   if (fit && fit.paths.length > 0 && allowedPlan(d, fit).length === 0) missing.push('plan');
   if (!sourceRows(d).every(sourceOk)) missing.push('otherSources');
-  if (d.createdBy.trim() === '') missing.push('createdBy');
   return missing;
 }
 
@@ -220,7 +218,7 @@ export function buildHypothesisBody(d: HypothesisDraft, fit: Fit | null): Record
     falsification: d.falsification.trim(),
     plan: allowedPlan(d, fit),
     supersedes: d.supersedes.trim() || null,
-    created_by: d.createdBy.trim(),
+    created_by: d.createdBy.trim() || 'owner',
     source: 'human',
   };
 }

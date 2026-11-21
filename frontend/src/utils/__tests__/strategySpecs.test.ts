@@ -48,8 +48,9 @@ describe('the strategy spec form', () => {
     expect(canCheckSpec(draft({ signalSource: 'model_experiment', experiment: 'MX-20261111-01' }))).toBe(true);
     expect(canCheckSpec(draft({ rule: 'trend_sign', factor: '' }))).toBe(true);
     expect(canCheckSpec(draft({ rule: 'trend_sign', lookbacks: [] }))).toBe(false);
-    expect(canProposeSpec(draft({ submittedBy: '' }))).toBe(false);
+    expect(canProposeSpec(draft({ submittedBy: '' }))).toBe(true);
     expect(canProposeSpec(draft())).toBe(true);
+    expect(buildSpecBody(draft({ submittedBy: '' }), form, true).submitted_by).toBe('owner');
   });
 
   it('builds a quantile book and never sends the cost or the statistics', () => {

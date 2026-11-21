@@ -4,7 +4,7 @@ import { useHypothesisRecords, useStrategySpecs } from '../../hooks/useResearchO
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { apiFetch } from '../../utils/api';
 import { readRefusal } from '../../utils/factorProposals';
-import { getRememberedAuthor, jumpGuidedWorkflow, saveGuidedWorkflow } from '../../utils/guidedWorkflow';
+import { jumpGuidedWorkflow, saveGuidedWorkflow } from '../../utils/guidedWorkflow';
 import { openHypotheses, toggle } from '../../utils/hypothesisRecords';
 import { NO_DATA, num, pct } from '../../utils/researchObjects';
 import { anyBusy, type RunChecks, type RunRecord } from '../../utils/runRecords';
@@ -142,13 +142,6 @@ const SpecForm: React.FC<{
     const syms = Array.isArray(p.symbols)
       ? p.symbols.map(s => String(s).trim().toUpperCase()).filter(Boolean)
       : [];
-    const rememberName = (() => {
-      try {
-        return window.localStorage?.getItem('sigforge.last_author.v1') ?? '';
-      } catch {
-        return '';
-      }
-    })();
     setDraft(prev => ({
       ...prev,
       name: typeof p.name === 'string' && p.name.trim() ? p.name : prev.name,
@@ -163,7 +156,6 @@ const SpecForm: React.FC<{
       factor: typeof p.factor === 'string' ? p.factor : prev.factor,
       experiment: typeof p.experiment === 'string' ? p.experiment : prev.experiment,
       hypothesisId: guided.hypothesisId ?? prev.hypothesisId,
-      submittedBy: prev.submittedBy || rememberName || getRememberedAuthor(),
     }));
     if (syms.length > 0) setCustomCoinsOpen(true);
     setAppliedGuideKey(key);
@@ -403,32 +395,16 @@ const SpecForm: React.FC<{
         <p className="m-0 text-[12px] text-ink-4">
           {t('specs.form.windowHint', { floor, ceiling: form?.window.last_complete_monday ?? null, weeks: form?.window.min_weeks ?? null })}
         </p>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-          <Field label={t('specs.form.hypothesis')}>
-            <select className="sf-field" value={draft.hypothesisId} onChange={e => set('hypothesisId', e.target.value)}>
-              <option value="">{t('specs.form.hypothesisNone')}</option>
-              {hypotheses.map(h => (
-                <option key={h.hypothesis_id} value={h.hypothesis_id}>
-                  {h.hypothesis_id} · {h.statement.slice(0, 60)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t('specs.form.submitter')}>
-            <input
-              className="sf-field"
-              value={draft.submittedBy}
-              onChange={e => {
-                set('submittedBy', e.target.value);
-                try {
-                  if (e.target.value.trim()) window.localStorage?.setItem('sigforge.last_author.v1', e.target.value.trim());
-                } catch {
-                  // ignore
-                }
-              }}
-            />
-          </Field>
-        </div>
+        <Field label={t('specs.form.hypothesis')}>
+          <select className="sf-field" value={draft.hypothesisId} onChange={e => set('hypothesisId', e.target.value)}>
+            <option value="">{t('specs.form.hypothesisNone')}</option>
+            {hypotheses.map(h => (
+              <option key={h.hypothesis_id} value={h.hypothesis_id}>
+                {h.hypothesis_id} · {h.statement.slice(0, 60)}
+              </option>
+            ))}
+          </select>
+        </Field>
 
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className="sf-btn sf-btn-secondary" disabled={!canCheckSpec(draft) || busy !== null || !view} onClick={() => void send(true)}>
@@ -479,13 +455,17 @@ const SpecForm: React.FC<{
   );
 };
 
-const StrategyNextStepGuide: React.FC<{ record: RunRecord<StrategySpec>; benchmark: number | null }> = ({
-  record,
-  benchmark,
-}) => {
+const StrategyNextStepGuide: React.FC<{
+  record: RunRecord<StrategySpec>;
+  benchmark: number | null;
+  liveStrategyIds?: ReadonlySet<string>;
+}> = ({ record, benchmark, liveStrategyIds }) => {
   const { t } = useI18n();
   const spec = record.spec;
   const s = record.summary;
+  const isLive =
+    !!liveStrategyIds?.has(record.record_id) ||
+    (spec.signal?.source === 'model_experiment' && !!liveStrategyIds?.has(spec.signal.record_id));
   const sharpe = s?.sharpe_annualized ?? null;
   const mean2x = s?.mean_weekly_2x_cost ?? null;
   const strong =
@@ -618,6 +598,8 @@ const StrategyNextStepGuide: React.FC<{ record: RunRecord<StrategySpec>; benchma
         },
         {
           label: t('specs.guide.toIncubation'),
+          disabled: !isLive,
+          disabledReason: t('specs.guide.notLiveHint'),
           onClick: () => {
             window.location.hash = '#/models/strategies';
           },
@@ -627,8 +609,12 @@ const StrategyNextStepGuide: React.FC<{ record: RunRecord<StrategySpec>; benchma
   );
 };
 
-/** The spec form (collapsed until asked for) and the specs started in the interface. */
-export const StrategySpecSection: React.FC<{ guided?: StrategyGuidedLike | null }> = ({ guided }) => {
+/** The spec form (collapsed until asked for) and the specs started in the interface, unified in one view. */
+export const StrategySpecSection: React.FC<{
+  guided?: StrategyGuidedLike | null;
+  embedded?: boolean;
+  liveStrategyIds?: ReadonlySet<string>;
+}> = ({ guided, embedded = false, liveStrategyIds }) => {
   const { t } = useI18n();
   const specs = useStrategySpecs();
   const [formOpen, setFormOpen] = useState(() => guided?.target === 'strategy_spec');
@@ -646,22 +632,21 @@ export const StrategySpecSection: React.FC<{ guided?: StrategyGuidedLike | null 
     return () => window.clearInterval(timer);
   }, [busy, refresh]);
 
-  return (
-    <div id="strategy-spec-anchor" className="space-y-6">
-      <Panel
-        title={t('specs.section.title')}
-        meta={t('specs.section.meta')}
-        badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
-        actions={
-          <button type="button" className="sf-btn sf-btn-secondary" aria-expanded={formOpen} onClick={() => setFormOpen(v => !v)}>
-            {formOpen ? t('specs.section.close') : t('specs.section.open')}
-          </button>
-        }
-        className="min-w-0"
-      >
-        {formOpen && <SpecForm view={view} onProposed={() => void refresh()} guided={guided} />}
-      </Panel>
-      <Panel title={t('specs.section.recordsTitle')} meta={t('specs.section.recordsMeta')} className="min-w-0">
+  const body = (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="m-0 text-[13px] text-ink-3">{t('specs.section.recordsMeta')}</p>
+        <button type="button" className="sf-btn sf-btn-secondary" aria-expanded={formOpen} onClick={() => setFormOpen(v => !v)}>
+          {formOpen ? t('specs.section.close') : t('specs.section.open')}
+        </button>
+      </div>
+      {formOpen && (
+        <div className="border-t border-line pt-4">
+          <SpecForm view={view} onProposed={() => void refresh()} guided={guided} />
+        </div>
+      )}
+      <div className="border-t border-line pt-4 space-y-2">
+        <h4 className="sf-subhead">{t('specs.section.recordsTitle')}</h4>
         <RunRecordList
           view={view}
           error={specs.error}
@@ -670,10 +655,35 @@ export const StrategySpecSection: React.FC<{ guided?: StrategyGuidedLike | null 
           onChanged={() => void refresh()}
           views={{
             nextStep: (record, benchmark) => (
-              <StrategyNextStepGuide record={record as RunRecord<StrategySpec>} benchmark={benchmark} />
+              <StrategyNextStepGuide
+                record={record as RunRecord<StrategySpec>}
+                benchmark={benchmark}
+                liveStrategyIds={liveStrategyIds}
+              />
             ),
           }}
         />
+      </div>
+    </div>
+  );
+
+  if (embedded) {
+    return (
+      <div id="strategy-spec-anchor" className="min-w-0">
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <div id="strategy-spec-anchor">
+      <Panel
+        title={t('specs.section.title')}
+        meta={t('specs.section.meta')}
+        badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
+        className="min-w-0"
+      >
+        {body}
       </Panel>
     </div>
   );

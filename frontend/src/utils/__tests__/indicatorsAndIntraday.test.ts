@@ -32,22 +32,33 @@ describe('TradingView math overlay helpers', () => {
 });
 
 describe('intraday strategy spec builders', () => {
-  it('validates readiness and builds divergence reversal payload with preset zones', () => {
+  it('validates readiness, auto-generates name/owner, and builds leverage-aware realistic payload', () => {
     const d = {
       ...emptyIntradayDraft(),
       symbol: 'btcusdt',
       start: '2025-01-01',
       end: '2025-01-07',
       preset_resistance_text: '95000-95500; 98000-98500',
-      submitted_by: 'owner',
     };
     expect(canCheckIntradaySpec(d)).toBe(true);
     expect(canProposeIntradaySpec(d)).toBe(true);
 
     const body = buildIntradayBody(d, false);
     expect(body.symbol).toBe('BTCUSDT');
+    expect(body.name).toBe('BTCUSDT · divergence_reversal · 5m');
+    expect(body.submitted_by).toBe('owner');
     expect(body.strategy_id).toBe('divergence_reversal');
     expect(body.dry_run).toBe(false);
+    expect(body.instrument).toMatchObject({
+      commission_bps: 4.0,
+      slippage_bps: 2.0,
+      funding_bps_per_8h: 1.0,
+    });
+    expect(body.risk).toMatchObject({
+      initial_equity: 100000,
+      max_leverage: 3,
+      risk_per_trade: 500,
+    });
     expect(body.params).toMatchObject({
       trigger_mode: 'trade',
       tp1_position_ratio: 0.5,

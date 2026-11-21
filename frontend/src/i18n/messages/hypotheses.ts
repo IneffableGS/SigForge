@@ -44,7 +44,7 @@ export default defineMessages(
       authorHint: '如实填写；记录里会留下。',
       requiredBadge: '必填',
       optionalBadge: '选填',
-      requiredGuide: '带“必填”标记的共有 9 项：类型、预期方向、陈述、机制、证伪条件、调仓频率、决策形态、需要的数据、验证计划（当有可选路径时）、作者；其余为选填。',
+      requiredGuide: '带“必填”标记的共有 8 项：类型、预期方向、陈述、机制、证伪条件、调仓频率、决策形态、需要的数据、验证计划（当有可选路径时）；其余为选填。',
       missingPrefix: '还缺以下必填或合法项：{fields}',
       missingSeparator: '、',
       missingLabel: {
@@ -65,7 +65,7 @@ export default defineMessages(
         factorDesc: '回答“哪些合约相对强弱更好”，同时给一篮子合约排名，买一头卖一头；预期方向选「做多高值 / 做空高值 / 不预设」，随后去「因子探索 / 因子库」提案并初筛。',
         strategyTitle: '策略假设（具体择时与买卖规则）',
         strategyDesc: '回答“何时进出场、怎么止损止盈与调仓”，形成可回测或可执行的交易规则；预期方向选「多空都做 / 只做多 / 只做空 / 不预设」，随后去「策略与实盘」建策略并回测。',
-        howTo: '录入步骤：① 选类型与方向 → ② 填陈述、机制、证伪条件 → ③ 回答「怎么交易」两题以确定验证路径 → ④ 勾需要的数据与验证计划 → ⑤ 填作者并点击「录入」。',
+        howTo: '录入步骤：① 选类型与方向 → ② 填陈述、机制、证伪条件 → ③ 回答「怎么交易」两题以确定验证路径 → ④ 勾需要的数据与验证计划 → ⑤ 点击「录入」。',
       },
       assist: {
         title: '智能策略想法拆解（复制想法 → 自动填表 + 缺失体检与建议）',
@@ -92,7 +92,7 @@ export default defineMessages(
       },
       record: '录入',
       recording: '录入中…',
-      needMore: '陈述、机制、证伪条件、作者都要填；要回答调仓频率和决策形态，至少选一种数据；有可选的路径时至少选一条；其他出处每条都要有说明，链接以 http 开头。',
+      needMore: '陈述、机制、证伪条件都要填；要回答调仓频率和决策形态，至少选一种数据；有可选的路径时至少选一条；其他出处每条都要有说明，链接以 http 开头。',
       recorded: '已录入 {id}。提交后不能修改；要改就放弃它，另录一条并注明承接。',
       refused: '没有录入：{what}',
       requestFailed: '请求失败：{error}',
@@ -163,6 +163,7 @@ export default defineMessages(
       waitsFor: '等待：{missing}',
       supersedes: '承接 {id}',
       by: '{by} · {at}',
+      recordedAt: '记录于 {at}',
       noLinks: '尚未量化',
       link: {
         factor_proposal: '因子提案',
@@ -173,6 +174,7 @@ export default defineMessages(
       },
       dropped: '已放弃的假设（{n} 条）',
       dropReason: '{by} 于 {at} 放弃：{reason}',
+      dropReasonAt: '已于 {at} 放弃：{reason}',
       carryNext: '带入下一步 →',
     },
     drop: {
@@ -258,7 +260,7 @@ export default defineMessages(
       authorHint: 'As it is; the record keeps it.',
       requiredBadge: 'Required',
       optionalBadge: 'Optional',
-      requiredGuide: 'Fields marked Required (kind, direction, statement, mechanism, falsification, frequency, shape, data needed, validation plan when offered, author) must be completed before recording; the rest are optional.',
+      requiredGuide: 'Fields marked Required (kind, direction, statement, mechanism, falsification, frequency, shape, data needed, validation plan when offered) must be completed before recording; the rest are optional.',
       missingPrefix: 'Still missing or invalid: {fields}',
       missingSeparator: ', ',
       missingLabel: {
@@ -279,7 +281,7 @@ export default defineMessages(
         factorDesc: 'Asks which contracts outperform each other: ranks a basket simultaneously and buys one tail while shorting the other. Direction uses "Long high / Short high / Not stated", then feeds Factor Discovery & Library proposals.',
         strategyTitle: 'Strategy hypothesis (tradable timing / event rule)',
         strategyDesc: 'Asks when to enter, exit, size stops/targets and rebalance a rule. Direction uses "Long and short / Long only / Short only / Not stated", then feeds Strategies & Incubation backtests.',
-        howTo: 'How to record: 1. Pick kind & direction -> 2. Fill statement, mechanism & falsification -> 3. Answer the two "How the idea trades" questions -> 4. Check data needed & validation plan -> 5. Enter author and click Record.',
+        howTo: 'How to record: 1. Pick kind & direction -> 2. Fill statement, mechanism & falsification -> 3. Answer the two "How the idea trades" questions -> 4. Check data needed & validation plan -> 5. Click Record.',
       },
       assist: {
         title: 'Smart Idea Parser (Paste idea -> Auto-fill & Completeness Audit)',
@@ -306,7 +308,7 @@ export default defineMessages(
       },
       record: 'Record',
       recording: 'Recording…',
-      needMore: 'The statement, the mechanism, the falsification condition and the author are required; answer how often it trades and what it decides on, pick at least one data family and, when a path is offered, at least one path; every other source needs a note, and a link starts with http.',
+      needMore: 'The statement, the mechanism and the falsification condition are required; answer how often it trades and what it decides on, pick at least one data family and, when a path is offered, at least one path; every other source needs a note, and a link starts with http.',
       recorded: 'Recorded {id}. It cannot be edited; to change it, drop it and record a new one that supersedes it.',
       refused: 'Not recorded: {what}',
       requestFailed: 'Request failed: {error}',
@@ -377,6 +379,7 @@ export default defineMessages(
       waitsFor: 'Waits for: {missing}',
       supersedes: 'supersedes {id}',
       by: '{by} · {at}',
+      recordedAt: 'Recorded {at}',
       noLinks: 'not quantified yet',
       link: {
         factor_proposal: 'Factor proposal',
@@ -387,6 +390,7 @@ export default defineMessages(
       },
       dropped: 'Dropped hypotheses ({n})',
       dropReason: 'Dropped by {by} on {at}: {reason}',
+      dropReasonAt: 'Dropped on {at}: {reason}',
       carryNext: 'Next step ->',
     },
     drop: {

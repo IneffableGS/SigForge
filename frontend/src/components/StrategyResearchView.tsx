@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
@@ -7,7 +7,6 @@ import { CHART } from '../theme/chartPalette';
 import { apiFetch } from '../utils/api';
 import { IndicatorCatalogPanel } from './indicators/IndicatorCatalogPanel';
 import { GuidedWorkflowBanner } from './proposals/GuidedWorkflowBanner';
-import { HoldoutTestSection } from './runs/HoldoutTestSection';
 import { IntradaySpecSection } from './runs/IntradaySpecSection';
 import { ModelShowcasePanel } from './runs/ModelShowcasePanel';
 import { StrategySpecSection } from './runs/StrategySpecSection';
@@ -44,7 +43,6 @@ import { Legend, LineChart } from './market/charts';
 import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
-import { StageLine } from './ui/StageLine';
 import { Tag } from './ui/Tag';
 
 // Strategy construction and backtests (#/models/backtests[/<strategy>]): every declared strategy spec with its
@@ -533,14 +531,34 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
   const tiers = useTierViews();
   const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
   useEffect(() => subscribeGuidedWorkflow(setGuided), []);
+  const [workbenchTab, setWorkbenchTab] = useState<'intraday' | 'weekly'>(() =>
+    guided?.target === 'strategy_spec' ? 'weekly' : 'intraday',
+  );
+  useEffect(() => {
+    if (guided?.target === 'strategy_spec') setWorkbenchTab('weekly');
+    else if (guided?.target === 'intraday_spec') setWorkbenchTab('intraday');
+  }, [guided]);
   const [legacyOpen, setLegacyOpen] = useState(() => strategyId !== null);
   useEffect(() => {
     if (strategyId !== null) setLegacyOpen(true);
   }, [strategyId]);
-  const [holdoutReq, setHoldoutReq] = useState<{ seq: number; targetId: string | null }>({ seq: 0, targetId: null });
   const rows = table.data?.strategies ?? [];
   const counts = table.data ? strategyCounts(rows) : null;
   const anyTierMissing = tiers.done && TIER_ENVS.some(env => !tiers.views[env]);
+  const liveStrategyIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of rows) {
+      const envs = r.scope?.environments ?? [];
+      if (envs.some(e => e === 'mainnet' || e === 'live')) {
+        set.add(r.strategy_id);
+        if (r.scope?.sleeve_id) set.add(r.scope.sleeve_id);
+      }
+    }
+    for (const m of tiers.views.mainnet?.strategies ?? []) {
+      set.add(m.id);
+    }
+    return set;
+  }, [rows, tiers.views.mainnet]);
   const reloadAll = () => {
     void table.refresh();
     void detail.refresh();
@@ -552,7 +570,6 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
     <div className="space-y-7">
       <ScreenHead
         title={t('backtests.title')}
-        lede={t('backtests.lede')}
         actions={
           <button type="button" onClick={reloadAll} disabled={loading} className="sf-btn sf-btn-secondary">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
@@ -560,7 +577,6 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
           </button>
         }
       >
-        <StageLine stage={t('backtests.stage.name')} input={t('backtests.stage.input')} output={t('backtests.stage.output')} />
         {table.error && <Notice tone="down">{t('backtests.errorLine', { error: table.error })}</Notice>}
         {table.loading && !table.data && <p className="text-[14px] text-ink-3">{t('common.research.reading')}</p>}
         <Readout label={t('backtests.title')}>
@@ -572,46 +588,46 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
         </Readout>
       </ScreenHead>
 
-      <Panel title={t('backtests.guide.title')} meta={t('backtests.guide.meta')} className="min-w-0">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 text-[12px] leading-relaxed text-ink-3">
-          <div className="rounded border border-border-1 bg-surface-2/40 p-3 space-y-1">
-            <div className="font-semibold text-ink">{t('backtests.guide.factorTitle')}</div>
-            <p className="m-0">{t('backtests.guide.factorDesc')}</p>
-          </div>
-          <div className="rounded border border-border-1 bg-surface-2/40 p-3 space-y-1">
-            <div className="font-semibold text-ink">{t('backtests.guide.intradayTitle')}</div>
-            <p className="m-0">{t('backtests.guide.intradayDesc')}</p>
-          </div>
-          <div className="rounded border border-border-1 bg-surface-2/40 p-3 space-y-1">
-            <div className="font-semibold text-ink">{t('backtests.guide.modelTitle')}</div>
-            <p className="m-0">{t('backtests.guide.modelDesc')}</p>
-          </div>
-        </div>
-      </Panel>
-
       <GuidedWorkflowBanner
         state={guided}
         expectedTargets={['intraday_spec', 'strategy_spec']}
         onClear={() => clearGuidedWorkflow()}
       />
 
-      {guided?.target === 'intraday_spec' ? (
-        <>
-          <IntradaySpecSection
-            guided={guided}
-            onOpenHoldout={id => setHoldoutReq(s => ({ seq: s.seq + 1, targetId: id }))}
-          />
-          <StrategySpecSection guided={guided} />
-        </>
-      ) : (
-        <>
-          <StrategySpecSection guided={guided} />
-          <IntradaySpecSection
-            guided={guided}
-            onOpenHoldout={id => setHoldoutReq(s => ({ seq: s.seq + 1, targetId: id }))}
-          />
-        </>
-      )}
+      <Panel
+        title={workbenchTab === 'intraday' ? t('intraday.section.title') : t('specs.section.title')}
+        meta={workbenchTab === 'intraday' ? t('intraday.section.meta') : t('specs.section.meta')}
+        badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
+        actions={
+          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('backtests.workbench.tabsLabel')}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workbenchTab === 'intraday'}
+              className={`sf-btn sf-btn-sm ${workbenchTab === 'intraday' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+              onClick={() => setWorkbenchTab('intraday')}
+            >
+              {t('backtests.workbench.tabIntraday')}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workbenchTab === 'weekly'}
+              className={`sf-btn sf-btn-sm ${workbenchTab === 'weekly' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+              onClick={() => setWorkbenchTab('weekly')}
+            >
+              {t('backtests.workbench.tabWeekly')}
+            </button>
+          </div>
+        }
+        className="min-w-0"
+      >
+        {workbenchTab === 'intraday' ? (
+          <IntradaySpecSection embedded guided={guided} liveStrategyIds={liveStrategyIds} />
+        ) : (
+          <StrategySpecSection embedded guided={guided} liveStrategyIds={liveStrategyIds} />
+        )}
+      </Panel>
 
       <IndicatorCatalogPanel />
 
@@ -672,11 +688,6 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
           </div>
         )}
       </Panel>
-
-      <HoldoutTestSection
-        externalOpenSignal={holdoutReq.seq}
-        externalTargetId={holdoutReq.targetId}
-      />
     </div>
   );
 };

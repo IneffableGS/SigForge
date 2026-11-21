@@ -202,13 +202,14 @@ export default defineMessages(
     },
     list: {
       title: '提案列表',
-      meta: '最新的在前。待批准的提案由所有者批准、拒绝，也可以由提交人撤回。',
+      meta: '最新的在前。待批准的提案可执行批准入库、拒绝或撤回操作。',
       empty: '还没有提案。',
       col: {
         proposal: '提案',
         entry: '条目与表达式',
         status: '状态',
         by: '提交人',
+        submittedAt: '提交时间',
         similar: '最相似',
         decision: '决定',
       },
@@ -443,13 +444,14 @@ export default defineMessages(
     },
     list: {
       title: 'Proposal List',
-      meta: 'Newest first. A pending proposal is approved or declined by the owner, or withdrawn by its submitter.',
+      meta: 'Newest first. Pending proposals can be approved into the library, declined, or withdrawn.',
       empty: 'No proposal yet.',
       col: {
         proposal: 'Proposal',
         entry: 'Entry and expression',
         status: 'Status',
         by: 'Submitted by',
+        submittedAt: 'Submitted',
         similar: 'Most similar',
         decision: 'Decision',
       },
