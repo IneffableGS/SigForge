@@ -228,7 +228,7 @@ def _model_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
 
 def _mining_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
     try:
-        spec = fm.check_spec(payload, today=today)
+        spec = fm.check_spec(payload, today=today, data_dir=data_dir)
     except fm.SpecError as exc:
         raise RecordError(422, exc.code, str(exc)) from exc
     panel = wrd.panel_factor_ids(data_dir)
@@ -237,12 +237,23 @@ def _mining_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today:
                   "note": "the checks read the protocol only; no return is read before the run"}
 
 
+def _llm_is_configured() -> bool:
+    try:
+        from sigforge.intelligence.llm_client import llm_configured
+
+        return bool(llm_configured())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _mining_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
     space = fm.search_space()
     return {
         "protocol": fm.PROTOCOL, "searchers": list(fm.SEARCHERS), "budgets": list(fm.BUDGETS),
+        "generations": list(fm.GENERATIONS_CHOICES), "llm_configured": _llm_is_configured(),
         "placebo_repeats": list(fm.PLACEBO_REPEATS), "max_seed": fm.MAX_SEED, "expression_set": fm.EXPRESSION_SET,
-        "fields": list(fm.FIELDS), "windows": list(fm.WINDOWS), "space_size": len(space),
+        "fields": list(fm.FIELDS), "v2_fields": list(fm.available_v2_fields(data_dir)),
+        "windows": list(fm.WINDOWS), "space_size": len(space),
         "space_sha256": fm.space_sha256(space), "examples": space[:: max(1, len(space) // 6)][:6],
         "controls": list(fm.LIBRARY_CONTROLS),
         "window": {"start": wd.PRICE_START.isoformat(), "end": wbj.last_complete_monday(today).isoformat(),

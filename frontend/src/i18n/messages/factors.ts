@@ -27,8 +27,8 @@ export default defineMessages(
       derivative_metrics: '衍生品指标',
     },
     direction: {
-      long: '做多高值',
-      short: '做多低值',
+      long: '高值做多 / 低值做空（正向）',
+      short: '低值做多 / 高值做空（反向）',
     },
     retired: {
       tag: '停筛',
@@ -254,8 +254,8 @@ export default defineMessages(
       derivative_metrics: 'Derivative metrics',
     },
     direction: {
-      long: 'Long the high end',
-      short: 'Long the low end',
+      long: 'Long high / short low (positive)',
+      short: 'Long low / short high (negative)',
     },
     retired: {
       tag: 'Retired',

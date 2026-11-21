@@ -2,6 +2,8 @@
 // of the form. A protocol chooses a budget, a seed and the number of placebo repeats; everything else is fixed.
 import type { RunSummary, RunView } from './runRecords';
 
+export type MiningSearcher = 'genetic' | 'llm_guided' | 'random';
+
 export interface MiningSpec {
   protocol: string;
   searcher: string;
@@ -13,6 +15,8 @@ export interface MiningSpec {
   budget: number;
   seed: number;
   placebo_repeats: number;
+  generations?: number;
+  prompt?: string;
   universe: string;
   start: string;
   end: string;
@@ -23,10 +27,13 @@ export interface MiningForm {
   protocol: string;
   searchers: string[];
   budgets: number[];
+  generations?: number[];
+  llm_configured?: boolean;
   placebo_repeats: number[];
   max_seed: number;
   expression_set: string;
   fields: string[];
+  v2_fields?: string[];
   windows: number[];
   space_size: number;
   space_sha256: string;
@@ -42,6 +49,7 @@ export type MiningRunView = RunView<MiningSpec, MiningForm>;
 
 export interface MiningSummary {
   verdict?: string | null;
+  searcher?: string | null;
   scored?: number | null;
   effective?: number | null;
   best_t?: number | null;
@@ -61,12 +69,29 @@ export interface MiningCandidate {
   lookback_days: number;
   library_correlation: number | null;
   p_against_placebo_best?: number | null;
+  rationale?: string;
   excluded?: string;
   backtest?: RunSummary;
 }
 
+export interface MiningEvolutionStep {
+  generation: number;
+  evaluated: number;
+  best_train_fitness: number | null;
+  best_expression: string;
+}
+
+export interface MiningLlmMeta {
+  configured: boolean;
+  model: string | null;
+  rounds: { round: number; proposed: number; accepted: number; syntax_errors: number; best_train_fitness: number | null }[];
+  fallback: boolean;
+  reason: string | null;
+}
+
 export interface MiningResult {
   verdict: string;
+  searcher?: string;
   weeks: { total: number; direction_setting: number; evaluation: number; first_evaluation_week: string | null };
   counts: { space: number; drawn: number; scored: number; not_scored: number; effective: number; survivor_backtests: number };
   best: MiningCandidate | null;
@@ -75,18 +100,33 @@ export interface MiningResult {
   top: MiningCandidate[];
   survivors: MiningCandidate[];
   controls_used: string[];
+  evolution?: MiningEvolutionStep[];
+  llm?: MiningLlmMeta;
 }
 
 export interface MiningDraft {
   name: string;
+  searcher: MiningSearcher;
   budget: number;
+  generations: number;
+  prompt: string;
   seed: string;
   placeboRepeats: number;
   hypothesisId: string;
   submittedBy: string;
 }
 
-export const emptyMiningDraft: MiningDraft = { name: '', budget: 50, seed: '0', placeboRepeats: 20, hypothesisId: '', submittedBy: '' };
+export const emptyMiningDraft: MiningDraft = {
+  name: '',
+  searcher: 'genetic',
+  budget: 50,
+  generations: 4,
+  prompt: '',
+  seed: '0',
+  placeboRepeats: 20,
+  hypothesisId: '',
+  submittedBy: '',
+};
 
 /** A whole number from 0 to `max`, or null when the text is anything else. */
 export function miningSeed(text: string, max: number): number | null {
@@ -98,17 +138,25 @@ export function miningSeed(text: string, max: number): number | null {
 export const canCheckMining = (d: MiningDraft, form: MiningForm | null): boolean =>
   d.name.trim().length > 0 && miningSeed(d.seed, form?.max_seed ?? 999) !== null;
 
-export const canProposeMining = (d: MiningDraft, form: MiningForm | null): boolean => canCheckMining(d, form) && d.submittedBy.trim().length > 0;
+export const canProposeMining = (d: MiningDraft, form: MiningForm | null): boolean => canCheckMining(d, form);
 
-/** The POST body: only the three things a protocol may choose, plus who and why. */
-export function buildMiningBody(d: MiningDraft, form: MiningForm | null, dryRun: boolean): Record<string, unknown> {
+/** The POST body: searcher mode plus the protocol choices and who/why. */
+export function buildMiningBody(
+  d: MiningDraft,
+  form: MiningForm | null,
+  dryRun: boolean,
+  defaultSubmitter = 'owner',
+): Record<string, unknown> {
   return {
     name: d.name.trim(),
+    searcher: d.searcher,
     budget: d.budget,
+    ...(d.searcher === 'genetic' ? { generations: d.generations } : {}),
+    ...(d.searcher === 'llm_guided' ? { prompt: d.prompt.trim() } : {}),
     seed: miningSeed(d.seed, form?.max_seed ?? 999) ?? 0,
     placebo_repeats: d.placeboRepeats,
     hypothesis_id: d.hypothesisId.trim() || null,
-    submitted_by: d.submittedBy.trim(),
+    submitted_by: d.submittedBy.trim() || defaultSubmitter,
     dry_run: dryRun,
   };
 }

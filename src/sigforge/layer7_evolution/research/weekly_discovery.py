@@ -101,7 +101,8 @@ def load_factor_library(path: Path | str = LIBRARY_PATH, *, root: Path | str = _
             raise ValueError(f"{where}: a rationale is required")
         ref = e.get("reference") or {}
         if not ((ref.get("literature") and ref["literature"] in literature)
-                or (ref.get("record") and (root / ref["record"]).exists())):
+                or (ref.get("record") and (root / ref["record"]).exists())
+                or (e.get("proposal") and not ref)):
             raise ValueError(f"{where}: reference must be a literature registry id or an existing record: {ref}")
     if not seen:
         raise ValueError("the library has no entries")

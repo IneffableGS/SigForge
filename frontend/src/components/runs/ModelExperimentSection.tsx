@@ -149,7 +149,11 @@ const ModelForm: React.FC<{
     setDone(null);
     setChecked(null);
     try {
-      const res = await apiFetch('/api/research/model-experiments', { method: 'POST', ...jsonBody(buildModelBody(draft, form, dryRun)) });
+      const author = getRememberedAuthor() || 'owner';
+      const res = await apiFetch('/api/research/model-experiments', {
+        method: 'POST',
+        ...jsonBody(buildModelBody(draft, form, dryRun, author)),
+      });
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) {
         setError(t('mxruns.form.refused', { what: runRefusalText(t, readRefusal(res.status, body)) }));
@@ -239,9 +243,6 @@ const ModelForm: React.FC<{
                 </option>
               ))}
             </select>
-          </Field>
-          <Field label={t('mxruns.form.submitter')}>
-            <input className="sf-field" value={draft.submittedBy} onChange={e => set('submittedBy', e.target.value)} />
           </Field>
         </div>
 
@@ -424,11 +425,14 @@ const ModelNextStepGuide: React.FC<{ record: RunRecord<ModelExperimentSpec>; ben
   );
 };
 
-/** The experiment form (collapsed until asked for) and the experiments started in the interface. */
+type StatusFilter = 'all' | 'pending' | 'running' | 'done';
+
+/** Unified composite-factor model experiments panel: inline creation drawer + filtered run records. */
 export const ModelExperimentSection: React.FC<{ guided?: GuidedWorkflowState | null }> = ({ guided }) => {
   const { t } = useI18n();
   const experiments = useModelExperimentRuns();
   const [formOpen, setFormOpen] = useState(() => guided?.target === 'model_experiment');
+  const [filter, setFilter] = useState<StatusFilter>('all');
   const view = experiments.data;
   const refresh = experiments.refresh;
   const busy = anyBusy(view);
@@ -443,34 +447,91 @@ export const ModelExperimentSection: React.FC<{ guided?: GuidedWorkflowState | n
     return () => window.clearInterval(timer);
   }, [busy, refresh]);
 
+  const records = view?.records ?? [];
+  const pendingCount = records.filter(r => r.state === 'PROPOSED').length;
+  const runningCount = records.filter(r => r.state === 'QUEUED' || r.state === 'RUNNING').length;
+  const doneCount = records.filter(r => r.state === 'DONE').length;
+
+  const filteredRecords = records.filter(r => {
+    if (filter === 'pending') return r.state === 'PROPOSED';
+    if (filter === 'running') return r.state === 'QUEUED' || r.state === 'RUNNING';
+    if (filter === 'done') return r.state === 'DONE';
+    return true;
+  });
+
+  const filteredView = view ? { ...view, records: filteredRecords } : null;
+
   return (
-    <div id="model-exp-form-anchor" className="space-y-6">
+    <div id="model-exp-form-anchor">
       <Panel
         title={t('mxruns.section.title')}
         meta={t('mxruns.section.meta')}
         badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
         actions={
-          <button type="button" className="sf-btn sf-btn-secondary" aria-expanded={formOpen} onClick={() => setFormOpen(v => !v)}>
+          <button
+            type="button"
+            className={`sf-btn ${formOpen ? 'sf-btn-secondary' : 'sf-btn-action'}`}
+            aria-expanded={formOpen}
+            onClick={() => setFormOpen(v => !v)}
+          >
             {formOpen ? t('mxruns.section.close') : t('mxruns.section.open')}
           </button>
         }
         className="min-w-0"
       >
-        {formOpen && <ModelForm view={view} onProposed={() => void refresh()} guided={guided} />}
-      </Panel>
-      <Panel title={t('mxruns.section.recordsTitle')} meta={t('mxruns.section.recordsMeta')} className="min-w-0">
-        <RunRecordList
-          view={view}
-          error={experiments.error}
-          describe={record => describeModelSpec(t, record.spec as ModelExperimentSpec)}
-          actions={actions}
-          onChanged={() => void refresh()}
-          views={{
-            nextStep: (record, benchmark) => (
-              <ModelNextStepGuide record={record as RunRecord<ModelExperimentSpec>} benchmark={benchmark} />
-            ),
-          }}
-        />
+        <div className="space-y-5">
+          {formOpen && (
+            <div className="rounded-lg border border-border-1 bg-inset/60 p-4">
+              <ModelForm
+                view={view}
+                onProposed={() => {
+                  setFormOpen(false);
+                  void refresh();
+                }}
+                guided={guided}
+              />
+            </div>
+          )}
+
+          {records.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ['all', t('mxruns.section.filterAll', { n: records.length })],
+                  ['pending', t('mxruns.section.filterPending', { n: pendingCount })],
+                  ['running', t('mxruns.section.filterRunning', { n: runningCount })],
+                  ['done', t('mxruns.section.filterDone', { n: doneCount })],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`sf-btn sf-btn-sm ${filter === key ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+                  onClick={() => setFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {records.length > 0 && filteredRecords.length === 0 ? (
+            <p className="sf-empty text-left">{t('mxruns.section.filterEmpty')}</p>
+          ) : (
+            <RunRecordList
+              view={filteredView}
+              error={experiments.error}
+              describe={record => describeModelSpec(t, record.spec as ModelExperimentSpec)}
+              actions={actions}
+              onChanged={() => void refresh()}
+              views={{
+                nextStep: (record, benchmark) => (
+                  <ModelNextStepGuide record={record as RunRecord<ModelExperimentSpec>} benchmark={benchmark} />
+                ),
+              }}
+            />
+          )}
+        </div>
       </Panel>
     </div>
   );

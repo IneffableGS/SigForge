@@ -403,6 +403,9 @@ class MiningRunBody(BaseModel):
     budget: int = Field(description="how many expressions are drawn and scored: 50, 100 or 200")
     seed: int = 0
     placebo_repeats: int = 20
+    searcher: str = Field(default="random", description="random | genetic | llm_guided")
+    generations: int | None = Field(default=None, description="GP evolution generations (2..8)")
+    prompt: str = Field(default="", description="optional research theme for llm_guided mining")
     hypothesis_id: str | None = None
     submitted_by: str = ""
     dry_run: bool = Field(default=False, description="check only: nothing is saved")

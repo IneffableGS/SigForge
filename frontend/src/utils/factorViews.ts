@@ -104,3 +104,13 @@ export const passedCount = (entries: readonly Pick<FactorEntry, 'passed'>[]): nu
 
 /** "2026-11-08" -> "11-08". */
 export const monthDay = (day: string | null | undefined): string => (day ? day.slice(5, 10) : '--');
+
+export type LedgerCategory = 'discovery' | 'mining' | 'strategy' | 'unit';
+
+/** Bucket a ledger batch by origin so the trajectory panel can filter by source. */
+export function ledgerCategory(b: Pick<LedgerBatch, 'kind' | 'unit_id'>): LedgerCategory {
+  if (b.unit_id.startsWith('MR-')) return 'mining';
+  if (b.kind === 'discovery') return 'discovery';
+  if (b.kind === 'unit') return 'unit';
+  return 'strategy';
+}

@@ -14,14 +14,22 @@ export const FactorProposalSection: React.FC<{
   proposals: ReadState<FactorProposals>;
   onLibraryChanged: () => void;
   prefill?: ProposalPrefill | null;
-}> = ({ proposals, onLibraryChanged, prefill }) => {
+  existingEntryIds?: ReadonlySet<string>;
+  existingFactorIds?: ReadonlySet<string>;
+}> = ({ proposals, onLibraryChanged, prefill, existingEntryIds, existingFactorIds }) => {
   const { t } = useI18n();
   const data = proposals.data;
   return (
     <div id="factor-proposal-form" className="space-y-7">
       {proposals.error && <ErrorNotice>{t('proposals.readFailed', { error: proposals.error })}</ErrorNotice>}
       {data?.detail && <ErrorNotice>{t('proposals.storeUnreadable', { detail: data.detail })}</ErrorNotice>}
-      <ProposalForm data={data} onSubmitted={() => void proposals.refresh()} prefill={prefill} />
+      <ProposalForm
+        data={data}
+        onSubmitted={() => void proposals.refresh()}
+        prefill={prefill}
+        existingEntryIds={existingEntryIds}
+        existingFactorIds={existingFactorIds}
+      />
       {data && (
         <ProposalTable
           proposals={data.proposals}

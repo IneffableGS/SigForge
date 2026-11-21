@@ -149,10 +149,15 @@ export function canCheckModel(d: ModelDraft, form: ModelExperimentForm | null): 
 }
 
 export const canProposeModel = (d: ModelDraft, form: ModelExperimentForm | null): boolean =>
-  canCheckModel(d, form) && d.submittedBy.trim().length > 0;
+  canCheckModel(d, form);
 
 /** The POST body. Only what a spec may choose is sent: the walk-forward protocol and the cost are fixed. */
-export function buildModelBody(d: ModelDraft, form: ModelExperimentForm | null, dryRun: boolean): Record<string, unknown> {
+export function buildModelBody(
+  d: ModelDraft,
+  form: ModelExperimentForm | null,
+  dryRun: boolean,
+  defaultSubmitter = 'owner',
+): Record<string, unknown> {
   const model =
     d.family === 'ridge'
       ? { family: 'ridge', alpha: d.alpha }
@@ -164,7 +169,7 @@ export function buildModelBody(d: ModelDraft, form: ModelExperimentForm | null, 
     seed: parseSeed(d.seed, form?.models.max_seed ?? 999) ?? 0,
     per_leg: d.perLeg,
     hypothesis_id: d.hypothesisId.trim() || null,
-    submitted_by: d.submittedBy.trim(),
+    submitted_by: d.submittedBy.trim() || defaultSubmitter,
     dry_run: dryRun,
   };
 }

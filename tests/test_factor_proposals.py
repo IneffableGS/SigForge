@@ -113,10 +113,10 @@ def test_a_proposal_becomes_the_entry_its_expression_parses_to(env):
     ({"factor_id": "oi_chg_28d"}, "FACTOR_ID"), ({"factor_id": "ret_28d"}, "FACTOR_ID"), ({"factor_id": "x_OI"}, "FACTOR_ID"),
     ({"direction": "both"}, "DIRECTION"), ({"direction": None}, "DIRECTION"),
     ({"rationale": "  "}, "RATIONALE"), ({"rationale": None}, "RATIONALE"),
-    ({"reference": {}}, "REFERENCE"), ({"reference": {"literature": "no-such-paper"}}, "REFERENCE"),
+    ({"reference": {"literature": "no-such-paper"}}, "REFERENCE"),
     ({"reference": {"literature": "liu-tsyvinski-wu-2022", "record": "config/x.json"}}, "REFERENCE"),
     ({"reference": {"record": "config/research/discovery/no-such-file.json"}}, "REFERENCE"),
-    ({"reference": {"record": "../outside.json"}}, "REFERENCE"), ({"reference": None}, "REFERENCE"),
+    ({"reference": {"record": "../outside.json"}}, "REFERENCE"),
     ({"expression": "close.real"}, "NOT_ALLOWED"), ({"expression": "delay(close, 0)"}, "BAD_ARGUMENT"),
     ({"expression": "open"}, "UNKNOWN_NAME"), ({"expression": ""}, "SYNTAX"), ({"expression": None}, "SYNTAX"),
     ({"expression": "close", "expression_set": "v9"}, "UNKNOWN_SET"),
@@ -134,6 +134,17 @@ def test_a_proposal_with_a_static_problem_is_refused_and_not_saved(env, over, co
 def test_a_source_may_be_a_file_in_the_repository(env):
     proposal = _submit(env, reference={"record": "config/research/discovery/2026-11-04-batch-b5.json"})
     assert proposal["entry"]["reference"] == {"record": "config/research/discovery/2026-11-04-batch-b5.json"}
+
+
+def test_a_proposal_without_reference_succeeds_and_approves_into_library(env):
+    data, root = env
+    proposal = _submit(env, reference={})
+    assert proposal["entry"]["reference"] == {}
+    approved = _approve(env, proposal)
+    assert approved["status"] == fp.STATUS_APPROVED
+    library = wd.load_factor_library(root / wd.LIBRARY_PATH, root=root)
+    assert library["entries"][-1]["id"] == "OICHG-28D-1W"
+    assert library["entries"][-1]["reference"] == {}
 
 
 def test_several_problems_are_reported_together_and_the_expression_is_still_described(env):

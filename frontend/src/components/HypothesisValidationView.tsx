@@ -15,12 +15,11 @@ import {
   type WorkflowHypothesis,
 } from '../utils/researchObjects';
 import { unitProgress, unitStateLabel, unitTone } from '../utils/screening';
-import { PROGRAMME_START, liveHypotheses, splitTests } from '../utils/validationViews';
+import { liveHypotheses, recordedHypotheses, uiConfirmatoryTests } from '../utils/validationViews';
 import { HypothesisSection } from './hypotheses/HypothesisSection';
 import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
-import { StageLine } from './ui/StageLine';
 import { Tag, type TagTone } from './ui/Tag';
 
 // Hypotheses & validation (#/research/validation): the hypothesis form and records, the hypothesis table, the
@@ -56,8 +55,8 @@ export const HypothesisValidationView: React.FC<{}> = () => {
   const screening = useScreening();
   const registries = useResearchRegistries();
 
-  const hypotheses = liveHypotheses(wf.data?.hypotheses ?? null);
-  const tests = splitTests(registries.tests.items);
+  const hypotheses = recordedHypotheses(liveHypotheses(wf.data?.hypotheses ?? null));
+  const tests = uiConfirmatoryTests(registries.tests.items);
   const units = screening.data?.units ?? null;
   const waiting = units ? units.filter(u => u.state === 'WAITING').length : null;
   const withdrawn = units ? units.filter(u => u.state === 'WITHDRAWN').length : null;
@@ -125,7 +124,6 @@ export const HypothesisValidationView: React.FC<{}> = () => {
     <div className="space-y-7">
       <ScreenHead
         title={t('validation.title')}
-        lede={t('validation.lede')}
         actions={
           <button type="button" onClick={reload} disabled={loading} className="sf-btn sf-btn-secondary">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
@@ -133,7 +131,6 @@ export const HypothesisValidationView: React.FC<{}> = () => {
           </button>
         }
       >
-        <StageLine stage={t('validation.stage.name')} input={t('validation.stage.input')} output={t('validation.stage.output')} />
         {(wf.error || screening.error) && (
           <div className="sf-notice flex-col gap-1" data-tone="down" role="alert">
             {wf.error && (
@@ -155,7 +152,7 @@ export const HypothesisValidationView: React.FC<{}> = () => {
           <ReadoutItem label={t('validation.rail.withdrawn')} value={withdrawn ?? NO_DATA} note={t('validation.rail.withdrawnNote')} />
           <ReadoutItem
             label={t('validation.rail.tests')}
-            value={registries.tests.source === null && registries.tests.items.length === 0 ? NO_DATA : registries.tests.items.length}
+            value={registries.tests.source === null && registries.tests.items.length === 0 ? NO_DATA : tests.length}
             note={t('validation.rail.testsNote')}
           />
           <ReadoutItem
@@ -279,16 +276,18 @@ export const HypothesisValidationView: React.FC<{}> = () => {
       <Panel title={t('validation.tests.title')} meta={t('validation.tests.meta')} className="min-w-0">
         <div className="space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h4 className="sf-subhead">{t('validation.programme.testsTitle', { n: tests.current.length })}</h4>
+            <h4 className="sf-subhead">{t('validation.programme.testsTitle', { n: tests.length })}</h4>
             <span className="text-[13px] text-ink-3">{t('validation.programme.testsNote')}</span>
           </div>
-          {registries.tests.items.length === 0 && (
+          {registries.tests.detail ? (
             <p className="text-[13px] text-ink-3">
               {t('validation.programme.unavailable', { detail: registries.tests.detail ?? registries.tests.source })}
             </p>
-          )}
+          ) : tests.length === 0 ? (
+            <p className="text-[13px] text-ink-3">{t('validation.programme.empty')}</p>
+          ) : null}
           <ul className="sf-rows">
-            {tests.current.map((test: ConfirmatoryTest) => (
+            {tests.map((test: ConfirmatoryTest) => (
               <li key={test.unit_id} className="py-3 first:pt-0 text-xs space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-code font-semibold text-ink break-all">{test.unit_id}</span>
@@ -339,11 +338,6 @@ export const HypothesisValidationView: React.FC<{}> = () => {
               </li>
             ))}
           </ul>
-          {tests.earlier > 0 && (
-            <p className="text-[13px] text-ink-3">
-              {t('validation.programme.earlier', { n: tests.earlier, since: PROGRAMME_START, total: registries.tests.items.length })}
-            </p>
-          )}
         </div>
       </Panel>
     </div>

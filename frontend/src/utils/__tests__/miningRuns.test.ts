@@ -11,15 +11,29 @@ describe('the mining form', () => {
     expect(canCheckMining(draft({ name: ' ' }), form)).toBe(false);
     expect(canCheckMining(draft({ seed: 'abc' }), form)).toBe(false);
     expect(canCheckMining(draft({ seed: '1000' }), form)).toBe(false);
-    expect(canProposeMining(draft({ submittedBy: '' }), form)).toBe(false);
+    expect(canProposeMining(draft({ submittedBy: '' }), form)).toBe(true);
     expect(canProposeMining(draft(), form)).toBe(true);
     expect(miningSeed(' 12 ', 999)).toBe(12);
     expect(miningSeed('-1', 999)).toBeNull();
   });
 
-  it('sends only what a protocol may choose', () => {
-    const body = buildMiningBody(draft({ budget: 100, seed: '5', placeboRepeats: 50, hypothesisId: ' HY-1 ' }), form, true);
-    expect(body).toEqual({ name: 'price templates', budget: 100, seed: 5, placebo_repeats: 50, hypothesis_id: 'HY-1', submitted_by: 'owner', dry_run: true });
+  it('sends searcher mode and protocol choices with defaulted submitter', () => {
+    const body = buildMiningBody(draft({ budget: 100, seed: '5', placeboRepeats: 50, hypothesisId: ' HY-1 ', submittedBy: '' }), form, true, 'Lyn');
+    expect(body).toEqual({
+      name: 'price templates',
+      searcher: 'genetic',
+      generations: 4,
+      budget: 100,
+      seed: 5,
+      placebo_repeats: 50,
+      hypothesis_id: 'HY-1',
+      submitted_by: 'Lyn',
+      dry_run: true,
+    });
+    const llmBody = buildMiningBody(draft({ searcher: 'llm_guided', prompt: ' volume divergence ' }), form, false);
+    expect(llmBody.searcher).toBe('llm_guided');
+    expect(llmBody.prompt).toBe('volume divergence');
+    expect(llmBody.generations).toBeUndefined();
     for (const fixed of ['fields', 'windows', 'start', 'end', 'survivors', 'controls', 'correlation_cap']) {
       expect(Object.keys(body)).not.toContain(fixed);
     }

@@ -4,6 +4,7 @@ import { useHypothesisRecords, useMiningRuns } from '../../hooks/useResearchObje
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { apiFetch } from '../../utils/api';
 import { expressionSets, languageOf, readRefusal, type FactorProposals } from '../../utils/factorProposals';
+import { getRememberedAuthor } from '../../utils/guidedWorkflow';
 import { openHypotheses } from '../../utils/hypothesisRecords';
 import {
   buildMiningBody,
@@ -15,6 +16,7 @@ import {
   type MiningDraft,
   type MiningResult,
   type MiningRunView,
+  type MiningSearcher,
   type MiningSpec,
   type MiningSummary,
 } from '../../utils/miningRuns';
@@ -40,8 +42,22 @@ const actions: RunActions = {
   detail: id => apiFetch(`/api/research/mining-runs/${encodeURIComponent(id)}`),
 };
 
+const searcherLabel = (t: TFunction, searcher?: string | null): string => {
+  if (searcher === 'genetic') return t('mining.form.searcherGenetic');
+  if (searcher === 'llm_guided') return t('mining.form.searcherLlm');
+  return t('mining.form.searcherRandom');
+};
+
 const describeMining = (t: TFunction, spec: MiningSpec): string =>
-  t('mining.describe', { budget: spec.budget, seed: spec.seed, repeats: spec.placebo_repeats, size: spec.space_size, start: spec.start, end: spec.end });
+  t('mining.describe', {
+    engine: searcherLabel(t, spec.searcher),
+    budget: spec.budget,
+    seed: spec.seed,
+    repeats: spec.placebo_repeats,
+    size: spec.space_size,
+    start: spec.start,
+    end: spec.end,
+  });
 
 const MiningSummaryView: React.FC<{ summary: MiningSummary }> = ({ summary: s }) => {
   const { t } = useI18n();
@@ -70,7 +86,7 @@ const MiningSummaryView: React.FC<{ summary: MiningSummary }> = ({ summary: s })
 const CandidateTable: React.FC<{
   rows: MiningCandidate[];
   withBacktest?: boolean;
-  onUseExpression?: (expression: string, direction: 'long' | 'short') => void;
+  onUseExpression?: (expression: string, direction: 'long' | 'short', rationale?: string) => void;
 }> = ({ rows, withBacktest, onUseExpression }) => {
   const { t } = useI18n();
   const excluded = (reason: string | undefined) =>
@@ -94,6 +110,7 @@ const CandidateTable: React.FC<{
             <tr key={row.expression}>
               <td className="min-w-[18rem] align-top">
                 <Code>{row.expression}</Code>
+                {row.rationale && <div className="mt-1 text-[12px] text-ink-3">{row.rationale}</div>}
               </td>
               <td className="whitespace-nowrap align-top">{t(row.direction === 'short' ? 'mining.result.short' : 'mining.result.long')}</td>
               <td className="align-top">{num(row.t, 2)}</td>
@@ -116,7 +133,7 @@ const CandidateTable: React.FC<{
                   <button
                     type="button"
                     className="sf-btn sf-btn-secondary sf-btn-sm"
-                    onClick={() => onUseExpression(row.expression, row.direction === 'short' ? 'short' : 'long')}
+                    onClick={() => onUseExpression(row.expression, row.direction === 'short' ? 'short' : 'long', row.rationale)}
                   >
                     {t('mining.result.proposeAction')}
                   </button>
@@ -132,11 +149,14 @@ const CandidateTable: React.FC<{
 
 const EvidencePackage: React.FC<{
   result: MiningResult;
-  onUseExpression?: (expression: string, direction: 'long' | 'short') => void;
+  onUseExpression?: (expression: string, direction: 'long' | 'short', rationale?: string) => void;
 }> = ({ result: r, onUseExpression }) => {
   const { t } = useI18n();
   return (
     <div className="space-y-3 text-[13px] leading-relaxed text-ink-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Tag tone="tide">{searcherLabel(t, r.searcher)}</Tag>
+      </div>
       <p className="m-0">
         {t('mining.result.counts', { space: r.counts.space, drawn: r.counts.drawn, scored: r.counts.scored, notScored: r.counts.not_scored, effective: r.counts.effective })}
       </p>
@@ -145,6 +165,29 @@ const EvidencePackage: React.FC<{
         {t('mining.result.placebo', { repeats: r.placebo.repeats, median: num(r.placebo.best_t_median, 2), p95: num(r.placebo.best_t_p95, 2), max: num(r.placebo.best_t_max, 2) })}
       </p>
       <p className="m-0 text-ink-3">{t('mining.result.controls', { controls: r.controls_used.join(', ') || NO_DATA })}</p>
+      {r.llm && (
+        <div className="rounded border border-border-1 bg-inset p-3 space-y-1">
+          <p className="m-0 font-medium text-ink">{t('mining.result.llmTitle', { model: r.llm.model ?? 'fallback' })}</p>
+          {r.llm.fallback && r.llm.reason && (
+            <p className="m-0 text-[12px] text-warn">{t('mining.result.llmFallback', { reason: r.llm.reason })}</p>
+          )}
+          {r.llm.rounds.map(rd => (
+            <p key={rd.round} className="m-0 text-[12px] text-ink-3">
+              {t('mining.result.llmRound', { round: rd.round, proposed: rd.proposed, accepted: rd.accepted, errors: rd.syntax_errors })}
+            </p>
+          ))}
+        </div>
+      )}
+      {r.evolution && r.evolution.length > 0 && (
+        <div className="rounded border border-border-1 bg-inset p-3 space-y-1">
+          <p className="m-0 font-medium text-ink">{t('mining.result.evolutionTitle')}</p>
+          {r.evolution.map(ev => (
+            <p key={ev.generation} className="m-0 font-code text-[12px] text-ink-3">
+              {t('mining.result.evolutionRow', { gen: ev.generation, n: ev.evaluated, fit: num(ev.best_train_fitness, 2), expr: ev.best_expression })}
+            </p>
+          ))}
+        </div>
+      )}
       <h4 className="sf-subhead">{t('mining.result.survivorsTitle')}</h4>
       {r.survivors.length === 0 ? <p className="m-0 text-ink-3">{t('mining.result.noSurvivors')}</p> : <CandidateTable rows={r.survivors} withBacktest onUseExpression={onUseExpression} />}
       <h4 className="sf-subhead">{t('mining.result.topTitle')}</h4>
@@ -181,7 +224,11 @@ const MiningForm: React.FC<{ view: MiningRunView | null; onProposed: () => void 
     setDone(null);
     setChecked(null);
     try {
-      const res = await apiFetch('/api/research/mining-runs', { method: 'POST', ...jsonBody(buildMiningBody(draft, form, dryRun)) });
+      const author = getRememberedAuthor() || 'owner';
+      const res = await apiFetch('/api/research/mining-runs', {
+        method: 'POST',
+        ...jsonBody(buildMiningBody(draft, form, dryRun, author)),
+      });
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) {
         setError(t('mining.form.refused', { what: runRefusalText(t, readRefusal(res.status, body)) }));
@@ -202,12 +249,44 @@ const MiningForm: React.FC<{ view: MiningRunView | null; onProposed: () => void 
     }
   };
 
+  const activeSet = draft.searcher === 'random' ? (form?.expression_set ?? 'v1') : 'v2';
+  const activeFields = draft.searcher === 'random' ? form?.fields : (form?.v2_fields ?? form?.fields);
+
   return (
     <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="min-w-0 space-y-4">
+        <Field label={t('mining.form.searcher')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              className="sf-field"
+              value={draft.searcher}
+              onChange={e => set('searcher', e.target.value as MiningSearcher)}
+            >
+              <option value="genetic">{t('mining.form.searcherGenetic')}</option>
+              <option value="llm_guided">{t('mining.form.searcherLlm')}</option>
+              <option value="random">{t('mining.form.searcherRandom')}</option>
+            </select>
+            {draft.searcher === 'llm_guided' && (
+              <Tag tone={form?.llm_configured ? 'up' : 'warn'}>
+                {form?.llm_configured ? t('mining.form.llmReady') : t('mining.form.llmFallbackHint')}
+              </Tag>
+            )}
+          </div>
+        </Field>
         <Field label={t('mining.form.name')} hint={t('mining.form.nameHint')}>
           <input className="sf-field" value={draft.name} onChange={e => set('name', e.target.value)} />
         </Field>
+        {draft.searcher === 'llm_guided' && (
+          <Field label={t('mining.form.prompt')}>
+            <textarea
+              className="sf-field text-[13px]"
+              rows={2}
+              placeholder={t('mining.form.promptPlaceholder')}
+              value={draft.prompt}
+              onChange={e => set('prompt', e.target.value)}
+            />
+          </Field>
+        )}
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <Field label={t('mining.form.budget')}>
             <select className="sf-field" value={String(draft.budget)} onChange={e => set('budget', Number(e.target.value))}>
@@ -227,11 +306,19 @@ const MiningForm: React.FC<{ view: MiningRunView | null; onProposed: () => void 
               ))}
             </select>
           </Field>
+          {draft.searcher === 'genetic' && (
+            <Field label={t('mining.form.generations')}>
+              <select className="sf-field" value={String(draft.generations)} onChange={e => set('generations', Number(e.target.value))}>
+                {(form?.generations ?? [3, 4, 6]).map(n => (
+                  <option key={n} value={String(n)}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label={t('mining.form.seed', { max: form?.max_seed ?? null })}>
             <input className="sf-field font-code" inputMode="numeric" value={draft.seed} onChange={e => set('seed', e.target.value)} />
-          </Field>
-          <Field label={t('mining.form.submitter')}>
-            <input className="sf-field" value={draft.submittedBy} onChange={e => set('submittedBy', e.target.value)} />
           </Field>
         </div>
         <Field label={t('mining.form.hypothesis')}>
@@ -280,8 +367,8 @@ const MiningForm: React.FC<{ view: MiningRunView | null; onProposed: () => void 
         <p className="m-0">
           {t('mining.protocol.space', {
             size: form?.space_size ?? null,
-            set: form?.expression_set ?? null,
-            fields: form?.fields.join(', ') ?? null,
+            set: activeSet,
+            fields: activeFields?.join(', ') ?? null,
             windows: form?.windows.join(' / ') ?? null,
           })}
         </p>
@@ -317,7 +404,7 @@ const MiningForm: React.FC<{ view: MiningRunView | null; onProposed: () => void 
 /** The mining form (collapsed until asked for) and the runs. */
 export const MiningSection: React.FC<{
   proposals?: FactorProposals | null;
-  onUseExpression?: (expression: string, direction: 'long' | 'short') => void;
+  onUseExpression?: (expression: string, direction: 'long' | 'short', rationale?: string) => void;
 }> = ({ proposals = null, onUseExpression }) => {
   const { t } = useI18n();
   const mining = useMiningRuns();

@@ -6,6 +6,7 @@ import {
   familyCounts,
   hexToRgba,
   latestNoise,
+  ledgerCategory,
   ledgerPoints,
   monthDay,
   panelFactorCount,
@@ -126,5 +127,12 @@ describe('ledger chart inputs', () => {
   it('writes a short day', () => {
     expect(monthDay('2026-11-08')).toBe('11-08');
     expect(monthDay(null)).toBe('--');
+  });
+
+  it('classifies ledger batches by origin', () => {
+    expect(ledgerCategory(batch({ unit_id: 'MR-20261121-01', kind: 'strategy' }))).toBe('mining');
+    expect(ledgerCategory(batch({ unit_id: 'DISCOVERY-B2', kind: 'discovery' }))).toBe('discovery');
+    expect(ledgerCategory(batch({ unit_id: 'H-FUND-4H', kind: 'unit' }))).toBe('unit');
+    expect(ledgerCategory(batch({ unit_id: 'MX-20261121-01', kind: 'strategy' }))).toBe('strategy');
   });
 });

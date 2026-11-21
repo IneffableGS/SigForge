@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ConfirmatoryTest } from '../../hooks/useResearchRegistries';
 import type { WorkflowHypothesis } from '../researchObjects';
-import { PROGRAMME_START, liveHypotheses, splitTests } from '../validationViews';
+import { PROGRAMME_START, liveHypotheses, recordedHypotheses, splitTests, uiConfirmatoryTests } from '../validationViews';
 
 const test = (unit_id: string, evaluated: string | null): ConfirmatoryTest => ({
   unit_id,
@@ -66,5 +66,24 @@ describe('the hypothesis table', () => {
   it('keeps an unread table unread', () => {
     expect(liveHypotheses(null)).toBeNull();
     expect(liveHypotheses([])).toEqual([]);
+  });
+
+  it('filters to recorded hypothesis records only', () => {
+    const list = [
+      { ...hypothesis('HY-20261118-02', 'strategy', 'NO_PATH'), recorded: true },
+      { ...hypothesis('MOM-28D-1W', 'factor', 'SCREENED') },
+      { ...hypothesis('HY-20261118-03', 'strategy', 'QUANTIFIED'), recorded: true },
+    ];
+    expect(recordedHypotheses(list)?.map(h => h.id)).toEqual(['HY-20261118-02', 'HY-20261118-03']);
+    expect(recordedHypotheses(null)).toBeNull();
+  });
+
+  it('keeps only UI-initiated confirmatory holdout tests', () => {
+    const rows: ConfirmatoryTest[] = [
+      { ...test('S4-NEWPERP-FADE', '2026-11-05'), evidence_ref: 'config/research/incubation/x.json' },
+      { ...test('H-XSEC-4H', '2026-08-27'), evidence_ref: 'docs/research/x.md' },
+      { ...test('HT-20261121-01', '2026-11-21'), evidence_ref: 'data/research/runs/HT-20261121-01/result.json' },
+    ];
+    expect(uiConfirmatoryTests(rows).map(t => t.unit_id)).toEqual(['HT-20261121-01']);
   });
 });

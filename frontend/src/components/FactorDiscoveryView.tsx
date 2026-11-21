@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
 import { useExplorationLedger, useFactorCatalog, useFactorProposals } from '../hooks/useResearchObjects';
@@ -13,7 +13,7 @@ import {
   subscribeGuidedWorkflow,
   type GuidedWorkflowState,
 } from '../utils/guidedWorkflow';
-import { latestNoise, ledgerPoints, monthDay, passedCount, screenedInQuarter } from '../utils/factorViews';
+import { latestNoise, ledgerCategory, ledgerPoints, monthDay, passedCount, screenedInQuarter, type LedgerCategory } from '../utils/factorViews';
 import { NO_DATA, factorHref, isoDay, num, shortHash, type LedgerBatch } from '../utils/researchObjects';
 import {
   bestScreenResult,
@@ -32,7 +32,6 @@ import { LineChart } from './market/charts';
 import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
-import { StageLine } from './ui/StageLine';
 import { Tag, type TagTone } from './ui/Tag';
 
 // Factor discovery (#/research/discovery): how factors are screened. The iteration trajectory
@@ -41,7 +40,7 @@ import { Tag, type TagTone } from './ui/Tag';
 // preregistration (API key, the typed candidate id and the approver); a missing value is "--".
 
 const LEVEL_TAG: Record<'ok' | 'warn' | 'bad' | 'missing', TagTone> = { ok: 'up', warn: 'warn', bad: 'down', missing: 'neutral' };
-const KINDS = ['discovery', 'unit', 'strategy'];
+const KIND_KEYS = ['discovery', 'mining', 'unit', 'strategy'];
 
 type Action = 'preregister' | 'decline';
 
@@ -123,81 +122,153 @@ const Notice: React.FC<{ children: React.ReactNode }> = ({ children }) => (
 
 const Trajectory: React.FC<{ batches: LedgerBatch[]; samplePeriods: number | null; total: number }> = ({ batches, samplePeriods, total }) => {
   const { t } = useI18n();
+  const [expanded, setExpanded] = useState(false);
+  const [category, setCategory] = useState<'all' | LedgerCategory>('all');
+
+  const counts = useMemo(() => {
+    const c: Record<LedgerCategory, number> = { discovery: 0, mining: 0, strategy: 0, unit: 0 };
+    for (const b of batches) c[ledgerCategory(b)] += 1;
+    return c;
+  }, [batches]);
+
+  const filtered = useMemo(
+    () => (category === 'all' ? batches : batches.filter(b => ledgerCategory(b) === category)),
+    [batches, category],
+  );
+
   const cumulativePoints = ledgerPoints(batches, b => b.cumulative);
   const noisePoints = ledgerPoints(batches, b => b.noise_benchmark_sharpe);
   const noise = latestNoise(batches);
   const dayOf = (idx: number) => monthDay(batches[Math.round(idx) - 1]?.first_day);
+
   return (
-    <Panel title={t('discovery.trajectory.title')} meta={t('discovery.trajectory.meta')} badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}>
-      <div className="grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-2">
-        <div className="sf-table-scroll min-w-0">
-          <table className="sf-table">
-            <thead>
-              <tr>
-                <th>{t('discovery.trajectory.col.day')}</th>
-                <th>{t('discovery.trajectory.col.batch')}</th>
-                <th>{t('discovery.trajectory.col.kind')}</th>
-                <th>{t('discovery.trajectory.col.spec')}</th>
-                <th className="num">{t('discovery.trajectory.col.trials')}</th>
-                <th className="num">{t('discovery.trajectory.col.cumulative')}</th>
-                <th className="num">{t('discovery.trajectory.col.noise')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {batches.map(b => (
-                <tr key={b.unit_id}>
-                  <td>{monthDay(b.first_day)}</td>
-                  <td className="text-ink">{b.unit_id}</td>
-                  <td className="text-ink-3">{KINDS.includes(b.kind) ? t(`discovery.trajectory.kind.${b.kind}` as MessageKey) : b.kind}</td>
-                  <td className="text-ink-4">{shortHash(b.spec_sha256, 8)}</td>
-                  <td className="num">{b.trials}</td>
-                  <td className="num">{b.cumulative}</td>
-                  <td className="num">{num(b.noise_benchmark_sharpe, 2)}</td>
-                </tr>
-              ))}
-              {!batches.length && (
-                <tr>
-                  <td colSpan={7} className="text-ink-3">
-                    {t('discovery.trajectory.empty')}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className="min-w-0 space-y-4">
-          <div className="space-y-2">
-            <p className="sf-subhead">{t('discovery.trajectory.cumulativeChart')}</p>
-            <LineChart
-              series={[{ key: 'cumulative', label: t('discovery.trajectory.cumulativeChart'), color: CHART.ma50, points: cumulativePoints }]}
-              height={180}
-              yFormat={v => v.toFixed(0)}
-              xFormat={dayOf}
-              ariaLabel={t('discovery.trajectory.cumulativeAria')}
-            />
+    <Panel
+      title={t('discovery.trajectory.title')}
+      meta={t('discovery.trajectory.meta')}
+      badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
+      actions={
+        <button type="button" className="sf-btn sf-btn-secondary" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>
+          {expanded ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />}
+          <span>{expanded ? t('discovery.trajectory.hideDetails') : t('discovery.trajectory.showDetails')}</span>
+        </button>
+      }
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded border border-border-1 bg-inset px-3 py-2">
+            <div className="text-[12px] text-ink-4">{t('discovery.trajectory.kpiTrials')}</div>
+            <div className="font-code text-[18px] font-semibold text-ink tabular-nums">{total}</div>
           </div>
-          {noisePoints.length > 0 ? (
-            <div className="space-y-2">
-              <p className="sf-subhead">{t('discovery.trajectory.noiseChart')}</p>
-              <LineChart
-                series={[{ key: 'noise', label: t('discovery.trajectory.noiseChart'), color: CHART.ma20, points: noisePoints }]}
-                height={160}
-                yFormat={v => v.toFixed(1)}
-                xFormat={dayOf}
-                ariaLabel={t('discovery.trajectory.noiseAria')}
-              />
-            </div>
-          ) : (
-            batches.length > 0 && <p className="text-[13px] text-ink-3">{t('discovery.trajectory.noNoise')}</p>
-          )}
-          {batches.length > 0 && (
-            <p className="text-[13px] text-ink-3">
-              {noise !== null && samplePeriods !== null
-                ? t('discovery.trajectory.caption', { trials: total, periods: samplePeriods, value: noise.toFixed(2) })
-                : t('discovery.trajectory.captionNoSample', { trials: total })}
-            </p>
-          )}
+          <div className="rounded border border-border-1 bg-inset px-3 py-2">
+            <div className="text-[12px] text-ink-4">{t('discovery.trajectory.kpiBatches')}</div>
+            <div className="font-code text-[18px] font-semibold text-ink tabular-nums">{batches.length}</div>
+          </div>
+          <div className="rounded border border-border-1 bg-inset px-3 py-2">
+            <div className="text-[12px] text-ink-4">{t('discovery.trajectory.kpiNoise')}</div>
+            <div className="font-code text-[18px] font-semibold text-ink tabular-nums">{noise !== null ? noise.toFixed(2) : NO_DATA}</div>
+          </div>
+          <div className="rounded border border-border-1 bg-inset px-3 py-2">
+            <div className="text-[12px] text-ink-4">{t('discovery.trajectory.kpiSample')}</div>
+            <div className="font-code text-[18px] font-semibold text-ink tabular-nums">{samplePeriods ?? NO_DATA}</div>
+          </div>
         </div>
+        {batches.length > 0 && (
+          <p className="m-0 text-[13px] text-ink-3">
+            {noise !== null && samplePeriods !== null
+              ? t('discovery.trajectory.caption', { trials: total, periods: samplePeriods, value: noise.toFixed(2) })
+              : t('discovery.trajectory.captionNoSample', { trials: total })}
+          </p>
+        )}
+        {expanded && (
+          <div className="space-y-4 border-t border-line pt-4">
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  ['all', t('discovery.trajectory.filterAll', { n: batches.length })],
+                  ['discovery', t('discovery.trajectory.filterDiscovery', { n: counts.discovery })],
+                  ['mining', t('discovery.trajectory.filterMining', { n: counts.mining })],
+                  ['strategy', t('discovery.trajectory.filterStrategy', { n: counts.strategy })],
+                  ['unit', t('discovery.trajectory.filterUnit', { n: counts.unit })],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={`sf-btn sf-btn-sm ${category === key ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+                  onClick={() => setCategory(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-2">
+              <div className="sf-table-scroll min-w-0 max-h-96 overflow-y-auto">
+                <table className="sf-table">
+                  <thead>
+                    <tr>
+                      <th>{t('discovery.trajectory.col.day')}</th>
+                      <th>{t('discovery.trajectory.col.batch')}</th>
+                      <th>{t('discovery.trajectory.col.kind')}</th>
+                      <th>{t('discovery.trajectory.col.spec')}</th>
+                      <th className="num">{t('discovery.trajectory.col.trials')}</th>
+                      <th className="num">{t('discovery.trajectory.col.cumulative')}</th>
+                      <th className="num">{t('discovery.trajectory.col.noise')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map(b => {
+                      const cat = ledgerCategory(b);
+                      return (
+                        <tr key={b.unit_id}>
+                          <td>{monthDay(b.first_day)}</td>
+                          <td className="text-ink">{b.unit_id}</td>
+                          <td className="text-ink-3">{KIND_KEYS.includes(cat) ? t(`discovery.trajectory.kind.${cat}` as MessageKey) : b.kind}</td>
+                          <td className="text-ink-4">{shortHash(b.spec_sha256, 8)}</td>
+                          <td className="num">{b.trials}</td>
+                          <td className="num">{b.cumulative}</td>
+                          <td className="num">{num(b.noise_benchmark_sharpe, 2)}</td>
+                        </tr>
+                      );
+                    })}
+                    {!filtered.length && (
+                      <tr>
+                        <td colSpan={7} className="text-ink-3">
+                          {t('discovery.trajectory.empty')}
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="min-w-0 space-y-4">
+                <div className="space-y-2">
+                  <p className="sf-subhead">{t('discovery.trajectory.cumulativeChart')}</p>
+                  <LineChart
+                    series={[{ key: 'cumulative', label: t('discovery.trajectory.cumulativeChart'), color: CHART.ma50, points: cumulativePoints }]}
+                    height={180}
+                    yFormat={v => v.toFixed(0)}
+                    xFormat={dayOf}
+                    ariaLabel={t('discovery.trajectory.cumulativeAria')}
+                  />
+                </div>
+                {noisePoints.length > 0 ? (
+                  <div className="space-y-2">
+                    <p className="sf-subhead">{t('discovery.trajectory.noiseChart')}</p>
+                    <LineChart
+                      series={[{ key: 'noise', label: t('discovery.trajectory.noiseChart'), color: CHART.ma20, points: noisePoints }]}
+                      height={160}
+                      yFormat={v => v.toFixed(1)}
+                      xFormat={dayOf}
+                      ariaLabel={t('discovery.trajectory.noiseAria')}
+                    />
+                  </div>
+                ) : (
+                  batches.length > 0 && <p className="text-[13px] text-ink-3">{t('discovery.trajectory.noNoise')}</p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </Panel>
   );
@@ -234,6 +305,18 @@ export const FactorDiscoveryView: React.FC = () => {
   const l = ledger.data;
   const entries = catalog.data?.entries ?? null;
   const entryIds = new Set((entries ?? []).map(e => e.id));
+  const existingEntryIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const e of entries ?? []) ids.add(e.id);
+    for (const p of proposals.data?.proposals ?? []) ids.add(p.entry.id);
+    return ids;
+  }, [entries, proposals.data?.proposals]);
+  const existingFactorIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const e of entries ?? []) ids.add(e.factor);
+    for (const p of proposals.data?.proposals ?? []) ids.add(p.entry.factor);
+    return ids;
+  }, [entries, proposals.data?.proposals]);
   const data = screening.data;
   const candidates = data?.candidates ?? [];
   const pending = data ? candidates.filter(c => c.status === 'PENDING_PREREGISTRATION').length : null;
@@ -255,7 +338,6 @@ export const FactorDiscoveryView: React.FC = () => {
     <div className="space-y-7">
       <ScreenHead
         title={t('discovery.title')}
-        lede={t('discovery.lede')}
         actions={
           <button type="button" onClick={refreshAll} disabled={loading} className="sf-btn sf-btn-secondary">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
@@ -263,7 +345,6 @@ export const FactorDiscoveryView: React.FC = () => {
           </button>
         }
       >
-        <StageLine stage={t('discovery.stage.name')} input={t('discovery.stage.input')} output={t('discovery.stage.output')} />
         {errors.map(([what, error]) => (
           <Notice key={what}>{t('discovery.errorLine', { what, error })}</Notice>
         ))}
@@ -388,7 +469,7 @@ export const FactorDiscoveryView: React.FC = () => {
       )}
 
       {data && (
-        <Panel className="min-w-0" title={t('screening.candidates.title')} meta={t('screening.candidates.rule', { rule: data.candidate_rule ?? '--' })}>
+        <Panel className="min-w-0" title={t('screening.candidates.title')} meta={t('screening.candidates.ruleText')}>
           <div className="sf-table-scroll">
             <table className="sf-table">
               <thead>
@@ -483,6 +564,8 @@ export const FactorDiscoveryView: React.FC = () => {
       <FactorProposalSection
         proposals={proposals}
         prefill={proposalPrefill}
+        existingEntryIds={existingEntryIds}
+        existingFactorIds={existingFactorIds}
         onLibraryChanged={() => {
           void catalog.refresh();
         }}
@@ -490,8 +573,8 @@ export const FactorDiscoveryView: React.FC = () => {
 
       <MiningSection
         proposals={proposals.data}
-        onUseExpression={(expression, direction) => {
-          setProposalPrefill({ expression, direction, nonce: Date.now() });
+        onUseExpression={(expression, direction, rationale) => {
+          setProposalPrefill({ expression, direction, rationale, nonce: Date.now() });
           document.getElementById('factor-proposal-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }}
       />

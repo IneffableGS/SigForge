@@ -60,7 +60,8 @@ def test_the_protocol_records_everything_that_is_fixed():
 
 
 @pytest.mark.parametrize("over", [
-    {"budget": 500}, {"budget": 51}, {"placebo_repeats": 5}, {"seed": -3}, {"seed": 2.0}, {"searcher": "genetic"},
+    {"budget": 500}, {"budget": 51}, {"placebo_repeats": 5}, {"seed": -3}, {"seed": 2.0},
+    {"searcher": "unknown_searcher"}, {"searcher": "genetic", "generations": 1}, {"searcher": "genetic", "generations": 99},
     {"fields": ["close", "funding"]}, {"windows": [3]}, {"start": "2024-01-01"}, {"end": "2030-01-01"},
     {"survivors": 50}, {"correlation_cap": 0.99}, {"controls": []},
 ])
@@ -198,3 +199,56 @@ def test_a_changed_search_space_refuses_to_run_an_approved_protocol(data_dir, mo
     done = ra.approve(KIND, data_dir, rid, confirm=rid, approved_by="IneffableGS", now=NOW, start=run_now)
     assert done["run"]["state"] == "FAILED" and "search space changed" in done["run"]["error"]
     assert _ledger(data_dir) == [] and runs.result(data_dir, rid) is None
+
+
+def test_genetic_mining_evolves_v2_expressions_within_budget(data_dir):  # noqa: F811
+    record = ra.submit(KIND, data_dir, payload(name="gp v2 search", searcher="genetic", generations=3, seed=7), now=NOW)
+    rid = record["record_id"]
+    assert record["spec"]["searcher"] == "genetic" and record["spec"]["expression_set"] == "v2"
+    assert record["spec"]["generations"] == 3
+
+    done = ra.approve(KIND, data_dir, rid, confirm=rid, approved_by="IneffableGS", now=NOW, start=run_now)
+    assert done["run"]["state"] == "DONE", runs.log_tail(data_dir, rid)
+    result = ra.detail(KIND, data_dir, rid)["result"]
+    assert result["searcher"] == "genetic"
+    assert result["counts"]["drawn"] == 50 and result["counts"]["scored"] > 20
+    assert len(result["evolution"]) >= 2
+    assert all(step["best_expression"] for step in result["evolution"])
+
+
+def test_llm_guided_mining_iterates_with_feedback_and_falls_back_cleanly(data_dir, monkeypatch):  # noqa: F811
+    spec = fm.check_spec(payload(searcher="llm_guided", prompt="volume divergence"), today=TODAY, data_dir=data_dir)
+    assert spec["searcher"] == "llm_guided" and spec["expression_set"] == "v2"
+
+    class _FakeClient:
+        model = "fake-quant-llm"
+
+        def __init__(self):
+            self.prompts = []
+
+        async def chat(self, *, system, user, max_tokens=2500, temperature=0.4):
+            self.prompts.append(user)
+            if len(self.prompts) == 1:
+                return json.dumps([
+                    {"expression": "ts_corr(close, quote_volume, 14)", "rationale": "volume-price correlation"},
+                    {"expression": "invalid_fn(close, 7)", "rationale": "bad syntax test"},
+                    {"expression": "cs_zscore(close / delay(close, 7) - 1)", "rationale": "z-scored 7d momentum"},
+                ])
+            return json.dumps([
+                {"expression": "ts_decay_linear(close / delay(close, 14) - 1, 7)", "rationale": "decayed momentum"},
+            ])
+
+    client = _FakeClient()
+    result, records, log = fm.run_spec(data_dir, "MR-LLM-01", "llm test", spec, "a" * 64, chat_client=client)
+    assert result["searcher"] == "llm_guided" and result["llm"]["model"] == "fake-quant-llm"
+    assert not result["llm"]["fallback"] and len(result["llm"]["rounds"]) == 3
+    assert any("AVOID SYNTAX" in p for p in client.prompts[1:])
+    assert any(r.get("rationale") == "volume-price correlation" for r in log)
+    assert result["counts"]["drawn"] == 50 and len(records) == 1
+
+    # Fallback when no LLM API key is configured
+    import sigforge.intelligence.llm_client as lc
+
+    monkeypatch.setattr(lc, "llm_configured", lambda: False)
+    fb_result, _, _ = fm.run_spec(data_dir, "MR-LLM-02", "llm fallback", spec, "b" * 64)
+    assert fb_result["llm"]["fallback"] is True and fb_result["counts"]["drawn"] == 50

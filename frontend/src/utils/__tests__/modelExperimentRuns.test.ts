@@ -45,7 +45,7 @@ describe('the model experiment form', () => {
     expect(canCheckModel(draft({ panel: ['ret_7d'], fromCloses: ['ret_84d'] }), form)).toBe(true);
     expect(canCheckModel(draft({ seed: '1.5' }), form)).toBe(false);
     expect(canCheckModel(draft({ seed: '1000' }), form)).toBe(false);
-    expect(canProposeModel(draft({ submittedBy: ' ' }), form)).toBe(false);
+    expect(canProposeModel(draft({ submittedBy: ' ' }), form)).toBe(true);
     expect(canProposeModel(draft(), form)).toBe(true);
     expect(featureCount(draft({ funding: ['funding_7d'] }))).toBe(3);
   });
@@ -86,8 +86,8 @@ describe('the model experiment form', () => {
     expect(parseSeed('', 999)).toBeNull();
   });
 
-  it('sends only what a spec may choose', () => {
-    const ridge = buildModelBody(draft({ seed: '7', hypothesisId: ' HY-1 ' }), form, true);
+  it('sends only what a spec may choose and defaults submitter when blank', () => {
+    const ridge = buildModelBody(draft({ seed: '7', hypothesisId: ' HY-1 ', submittedBy: '' }), form, true, 'Lyn');
     expect(ridge).toEqual({
       name: 'ridge on price factors',
       features: { panel: ['ret_7d', 'ret_28d'], funding: [], from_closes: [], feature_sets: [] },
@@ -95,7 +95,7 @@ describe('the model experiment form', () => {
       seed: 7,
       per_leg: 10,
       hypothesis_id: 'HY-1',
-      submitted_by: 'owner',
+      submitted_by: 'Lyn',
       dry_run: true,
     });
     for (const fixed of ['walk_forward', 'oos_start', 'retrain_every_weeks', 'cost_bps_per_side', 'num_leaves']) {

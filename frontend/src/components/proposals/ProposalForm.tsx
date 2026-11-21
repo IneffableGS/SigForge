@@ -9,6 +9,7 @@ import {
   canSubmit,
   emptyDraft,
   expressionSets,
+  generateProposalIds,
   languageOf,
   pendingSubmission,
   readRefusal,
@@ -17,6 +18,7 @@ import {
   type Proposal,
   type ValidationReport,
 } from '../../utils/factorProposals';
+import { getRememberedAuthor } from '../../utils/guidedWorkflow';
 import { openHypotheses } from '../../utils/hypothesisRecords';
 import { Panel } from '../ui/Panel';
 import { Tag } from '../ui/Tag';
@@ -48,28 +50,46 @@ export const ProposalForm: React.FC<{
   data: FactorProposals | null;
   onSubmitted: (p: Proposal) => void;
   prefill?: ProposalPrefill | null;
-}> = ({ data, onSubmitted, prefill }) => {
+  existingEntryIds?: ReadonlySet<string>;
+  existingFactorIds?: ReadonlySet<string>;
+}> = ({ data, onSubmitted, prefill, existingEntryIds, existingFactorIds }) => {
   const { t } = useI18n();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [manualIds, setManualIds] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [report, setReport] = useState<ValidationReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(prev => ({ ...prev, [key]: value }));
 
+  const setExpression = (expr: string) => {
+    setDraft(prev => {
+      if (manualIds) return { ...prev, expression: expr };
+      const ids = generateProposalIds(expr, existingEntryIds, existingFactorIds);
+      return { ...prev, expression: expr, entryId: ids.entryId, factorId: ids.factorId };
+    });
+  };
+
   useEffect(() => {
     if (!prefill) return;
-    setDraft(prev => ({
-      ...prev,
-      expression: prefill.expression || prev.expression,
-      direction: prefill.direction,
-      rationale: prefill.rationale ?? prev.rationale,
-      hypothesisId: prefill.hypothesisId ?? prev.hypothesisId,
-      submittedBy: prefill.submittedBy ?? prev.submittedBy,
-    }));
+    setManualIds(false);
+    setDraft(prev => {
+      const expr = prefill.expression || prev.expression;
+      const ids = generateProposalIds(expr, existingEntryIds, existingFactorIds);
+      return {
+        ...prev,
+        expression: expr,
+        entryId: ids.entryId,
+        factorId: ids.factorId,
+        direction: prefill.direction,
+        rationale: prefill.rationale ?? prev.rationale,
+        hypothesisId: prefill.hypothesisId ?? prev.hypothesisId,
+        submittedBy: prefill.submittedBy ?? prev.submittedBy,
+      };
+    });
     setReport(null);
     setError(null);
-  }, [prefill]);
+  }, [prefill, existingEntryIds, existingFactorIds]);
 
   const sets = expressionSets(data);
   const expressionSet = sets.includes('v2') ? 'v2' : (sets[sets.length - 1] ?? 'v1');
@@ -84,9 +104,10 @@ export const ProposalForm: React.FC<{
     setDone(null);
     if (dryRun) setReport(null);
     try {
+      const defaultAuthor = getRememberedAuthor() || 'owner';
       const res = await apiFetch('/api/research/factor-proposals', {
         method: 'POST',
-        ...jsonBody(buildBody(draft, expressionSet, dryRun)),
+        ...jsonBody(buildBody(draft, expressionSet, dryRun, defaultAuthor)),
       });
       const body: unknown = await res.json().catch(() => null);
       if (!res.ok) {
@@ -101,6 +122,7 @@ export const ProposalForm: React.FC<{
       } else if (ok.proposal) {
         setDone(ok.proposal.proposal_id);
         setReport(null);
+        setManualIds(false);
         setDraft(emptyDraft);
         onSubmitted(ok.proposal);
       }
@@ -115,13 +137,42 @@ export const ProposalForm: React.FC<{
     <Panel title={t('proposals.form.title')} meta={t('proposals.form.meta')} badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>} className="min-w-0">
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            <Field label={t('proposals.form.entryId')} hint={t('proposals.form.entryIdHint')}>
-              <input className="sf-field font-code" value={draft.entryId} onChange={e => set('entryId', e.target.value)} />
-            </Field>
-            <Field label={t('proposals.form.factorId')} hint={t('proposals.form.factorIdHint')}>
-              <input className="sf-field font-code" placeholder="x_" value={draft.factorId} onChange={e => set('factorId', e.target.value)} />
-            </Field>
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <Field label={t('proposals.form.entryId')} hint={t('proposals.form.entryIdHint')}>
+                <input
+                  className="sf-field font-code"
+                  value={draft.entryId}
+                  onChange={e => {
+                    setManualIds(true);
+                    set('entryId', e.target.value);
+                  }}
+                />
+              </Field>
+              <Field label={t('proposals.form.factorId')} hint={t('proposals.form.factorIdHint')}>
+                <input
+                  className="sf-field font-code"
+                  placeholder="x_"
+                  value={draft.factorId}
+                  onChange={e => {
+                    setManualIds(true);
+                    set('factorId', e.target.value);
+                  }}
+                />
+              </Field>
+            </div>
+            <button
+              type="button"
+              className="sf-btn sf-btn-quiet sf-btn-sm"
+              disabled={!draft.expression.trim()}
+              onClick={() => {
+                setManualIds(false);
+                const ids = generateProposalIds(draft.expression, existingEntryIds, existingFactorIds);
+                setDraft(prev => ({ ...prev, entryId: ids.entryId, factorId: ids.factorId }));
+              }}
+            >
+              {t('proposals.form.regenerateIds')}
+            </button>
           </div>
           <Field label={t('proposals.form.expressionSet')} hint={t('proposals.form.expressionSetHint')}>
             <div className="flex flex-wrap items-center gap-2 py-1 text-[13px] text-ink-2">
@@ -135,10 +186,10 @@ export const ProposalForm: React.FC<{
               rows={4}
               spellCheck={false}
               value={draft.expression}
-              onChange={e => set('expression', e.target.value)}
+              onChange={e => setExpression(e.target.value)}
             />
           </Field>
-          <Field label={t('proposals.form.direction')}>
+          <Field label={t('proposals.form.direction')} hint={t('proposals.form.directionHint')}>
             <select className="sf-field" value={draft.direction} onChange={e => set('direction', e.target.value === 'short' ? 'short' : 'long')}>
               <option value="long">{t('factors.direction.long')}</option>
               <option value="short">{t('factors.direction.short')}</option>
@@ -147,33 +198,16 @@ export const ProposalForm: React.FC<{
           <Field label={t('proposals.form.rationale')} hint={t('proposals.form.rationaleHint')}>
             <textarea className="sf-field" rows={2} value={draft.rationale} onChange={e => set('rationale', e.target.value)} />
           </Field>
-          <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
-            <legend className="p-0 text-[13px] text-ink-2">{t('proposals.form.source')}</legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-[14px] text-ink-2">
-              <label className="inline-flex items-center gap-2">
-                <input type="radio" name="proposal-source" checked={draft.sourceKind === 'literature'} onChange={() => set('sourceKind', 'literature')} />
-                {t('proposals.form.sourceLiterature')}
-              </label>
-              <label className="inline-flex items-center gap-2">
-                <input type="radio" name="proposal-source" checked={draft.sourceKind === 'record'} onChange={() => set('sourceKind', 'record')} />
-                {t('proposals.form.sourceRecord')}
-              </label>
-            </div>
-            {draft.sourceKind === 'literature' ? (
-              <>
-                <select className="sf-field" value={draft.literature} onChange={e => set('literature', e.target.value)} disabled={!literature.length}>
-                  <option value="">{literature.length ? t('proposals.form.literaturePick') : t('proposals.form.literatureNone')}</option>
-                  {literature.map(p => (
-                    <option key={p.paper_id} value={p.paper_id}>
-                      {p.title} ({p.paper_id})
-                    </option>
-                  ))}
-                </select>
-              </>
-            ) : (
-              <input className="sf-field font-code" placeholder={t('proposals.form.recordPlaceholder')} value={draft.record} onChange={e => set('record', e.target.value)} />
-            )}
-          </fieldset>
+          <Field label={t('proposals.form.source')}>
+            <select className="sf-field" value={draft.literature} onChange={e => set('literature', e.target.value)} disabled={!literature.length}>
+              <option value="">{literature.length ? t('proposals.form.literaturePick') : t('proposals.form.literatureNone')}</option>
+              {literature.map(p => (
+                <option key={p.paper_id} value={p.paper_id}>
+                  {p.title} ({p.paper_id})
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label={t('proposals.form.hypothesis')} hint={t('proposals.form.hypothesisHint')}>
             <select className="sf-field" value={draft.hypothesisId} onChange={e => set('hypothesisId', e.target.value)}>
               <option value="">{t('proposals.form.hypothesisNone')}</option>
@@ -183,9 +217,6 @@ export const ProposalForm: React.FC<{
                 </option>
               ))}
             </select>
-          </Field>
-          <Field label={t('proposals.form.submitter')} hint={t('proposals.form.submitterHint')}>
-            <input className="sf-field" value={draft.submittedBy} onChange={e => set('submittedBy', e.target.value)} />
           </Field>
 
           <div className="flex flex-wrap items-center gap-2">

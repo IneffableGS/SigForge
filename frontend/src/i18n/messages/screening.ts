@@ -36,7 +36,7 @@ export default defineMessages(
       httpError: 'HTTP {status}：{detail}',
     },
     candidates: {
-      title: '待预注册候选（自动发现到此为止，预注册由你决定）',
+      title: '待预注册候选',
       col: {
         candidate: '候选',
         status: '状态',
@@ -52,6 +52,7 @@ export default defineMessages(
       decline: '不预注册',
       empty: '暂无候选：通过事先固定门槛的初筛结果会出现在这里',
       rule: '门槛：{rule}',
+      ruleText: '入围门槛：筛选状态正常、扣费后净收益置信下限 > 0 bps，且过拟合校正夏普置信度（DSR）≥ 95%；通过仅代表进入待预注册候选',
       preregistered: '已预注册：{list}',
       preregisteredItem: '{unit}（{start} 起，{by} 批准）',
     },
@@ -116,7 +117,7 @@ export default defineMessages(
       httpError: 'HTTP {status}: {detail}',
     },
     candidates: {
-      title: 'Candidates Pending Preregistration (auto-discovery stops here; preregistration is your decision)',
+      title: 'Candidates Pending Preregistration',
       col: {
         candidate: 'Candidate',
         status: 'Status',
@@ -132,6 +133,7 @@ export default defineMessages(
       decline: 'Do not preregister',
       empty: 'No candidates: screen results that pass the pre-fixed thresholds appear here',
       rule: 'Threshold: {rule}',
+      ruleText: 'Threshold: screen status is OK, net-of-cost bootstrap lower bound > 0 bps, and Deflated Sharpe Probability (DSR) >= 95%; passing only promotes to candidate pending preregistration',
       preregistered: 'Preregistered: {list}',
       preregisteredItem: '{unit} (from {start}, approved by {by})',
     },

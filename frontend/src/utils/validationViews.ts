@@ -30,3 +30,17 @@ export function liveHypotheses(list: readonly WorkflowHypothesis[] | null): Work
   if (!list) return null;
   return list.filter(h => !(h.kind === 'unit' && (h.stage ?? '').replace(' ', '_') === 'WITHDRAWN'));
 }
+
+/** Recorded hypothesis records only (HY-*), excluding items synthesized from the factor library, specs or units. */
+export function recordedHypotheses(list: readonly WorkflowHypothesis[] | null): WorkflowHypothesis[] | null {
+  if (!list) return null;
+  return list.filter(h => h.recorded === true);
+}
+
+/** Confirmatory tests initiated in the UI (excluding legacy historical register entries under docs/ or config/). */
+export function uiConfirmatoryTests(items: readonly ConfirmatoryTest[]): ConfirmatoryTest[] {
+  return items.filter(t => {
+    const ref = typeof t.evidence_ref === 'string' ? t.evidence_ref : '';
+    return ref.startsWith('data/') || t.unit_id.startsWith('HT-');
+  });
+}

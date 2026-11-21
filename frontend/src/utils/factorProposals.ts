@@ -245,12 +245,12 @@ const filled = (v: string) => v.trim().length > 0;
 /** The one source the draft names: the chosen kind's value, trimmed (empty when not given). */
 export const draftSource = (d: Draft): string => (d.sourceKind === 'literature' ? d.literature : d.record).trim();
 
-/** Everything the check needs: the entry, the expression and a source. The submitter is not needed to check. */
+/** Everything the check and submit need: entry id, factor id, expression, rationale. Source & submitter are optional. */
 export function canCheck(d: Draft): boolean {
-  return filled(d.entryId) && filled(d.factorId) && filled(d.expression) && filled(d.rationale) && draftSource(d).length > 0;
+  return filled(d.entryId) && filled(d.factorId) && filled(d.expression) && filled(d.rationale);
 }
 
-export const canSubmit = (d: Draft): boolean => canCheck(d) && filled(d.submittedBy);
+export const canSubmit = (d: Draft): boolean => canCheck(d);
 
 export interface ProposalBody {
   entry_id: string;
@@ -259,15 +259,26 @@ export interface ProposalBody {
   expression_set: string;
   direction: 'long' | 'short';
   rationale: string;
-  reference: { literature: string | null; record: string | null };
+  reference: { literature?: string | null; record?: string | null };
   submitted_by: string;
   hypothesis_id: string | null;
   dry_run: boolean;
 }
 
-/** The POST body: trimmed, exactly one of literature / record set, the other null. */
-export function buildBody(d: Draft, expressionSet: string, dryRun: boolean): ProposalBody {
-  const source = draftSource(d);
+/** The POST body: trimmed; reference is empty when no literature is chosen; submitter falls back to defaultAuthor. */
+export function buildBody(
+  d: Draft,
+  expressionSet: string,
+  dryRun: boolean,
+  defaultSubmitter = 'owner',
+): ProposalBody {
+  const lit = d.literature.trim();
+  const rec = d.sourceKind === 'record' ? d.record.trim() : '';
+  const reference: ProposalBody['reference'] = lit
+    ? { literature: lit, record: null }
+    : rec
+    ? { literature: null, record: rec }
+    : {};
   return {
     entry_id: d.entryId.trim(),
     factor_id: d.factorId.trim(),
@@ -275,11 +286,79 @@ export function buildBody(d: Draft, expressionSet: string, dryRun: boolean): Pro
     expression_set: expressionSet,
     direction: d.direction,
     rationale: d.rationale.trim(),
-    reference: d.sourceKind === 'literature' ? { literature: source, record: null } : { literature: null, record: source },
-    submitted_by: d.submittedBy.trim(),
+    reference,
+    submitted_by: d.submittedBy.trim() || defaultSubmitter,
     hypothesis_id: d.hypothesisId.trim() || null,
     dry_run: dryRun,
   };
+}
+
+function fnv1aHex4(input: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return (h & 0xffff).toString(16).padStart(4, '0');
+}
+
+function semanticToken(expr: string): string {
+  const lower = expr.toLowerCase();
+  if (lower.includes('funding')) return 'FUND';
+  if (lower.includes('oi_value') || /\boi\b/.test(lower)) return 'OI';
+  if (lower.includes('taker_ratio')) return 'TAKER';
+  if (lower.includes('long_short') || lower.includes('toptrader_ls')) return 'POS';
+  if (lower.includes('ts_corr') || lower.includes('ts_cov') || lower.includes('ts_beta')) return 'CORR';
+  if (lower.includes('ts_skew')) return 'SKEW';
+  if (lower.includes('ts_std') || lower.includes('ts_resid_std')) return 'VOL';
+  if (lower.includes('quote_volume') || lower.includes('volume') || lower.includes('vwap')) return 'LIQ';
+  if (lower.includes('high') || lower.includes('low') || lower.includes('open')) return 'BAR';
+  if (lower.includes('close')) return 'PRICE';
+  return 'EXPR';
+}
+
+function maxWindowFromExpr(expr: string): number {
+  const matches = [...expr.matchAll(/,\s*(\d{1,3})\b/g)];
+  let best = 0;
+  for (const m of matches) {
+    const n = Number(m[1]);
+    if (n >= 1 && n <= 365 && n > best) best = n;
+  }
+  return best > 0 ? best : 7;
+}
+
+/**
+ * Deterministic ID generator for factor proposals:
+ * - `factorId`: `x_<token>_<window>d_<hash4>` (unique against `existingFactorIds`, appending `_2`, `_3` if needed)
+ * - `entryId`: `<TOKEN>-<WINDOW>D-1W-<SEQ2>` (first unused two-digit suffix against `existingEntryIds`)
+ */
+export function generateProposalIds(
+  expression: string,
+  existingEntryIds?: ReadonlySet<string>,
+  existingFactorIds?: ReadonlySet<string>,
+): { entryId: string; factorId: string } {
+  const norm = expression.trim().replace(/\s+/g, ' ');
+  if (!norm) return { entryId: '', factorId: '' };
+  const token = semanticToken(norm);
+  const win = maxWindowFromExpr(norm);
+  const hash4 = fnv1aHex4(norm);
+
+  const baseFactor = `x_${token.toLowerCase()}_${win}d_${hash4}`;
+  let factorId = baseFactor;
+  let fIdx = 2;
+  while (existingFactorIds?.has(factorId)) {
+    factorId = `${baseFactor}_${fIdx}`;
+    fIdx += 1;
+  }
+
+  const prefix = `${token}-${win}D-1W`;
+  let seq = 1;
+  let entryId = `${prefix}-01`;
+  while (existingEntryIds?.has(entryId) && seq < 999) {
+    seq += 1;
+    entryId = `${prefix}-${String(seq).padStart(2, '0')}`;
+  }
+  return { entryId, factorId };
 }
 
 // --- decisions -------------------------------------------------------------------------------------------

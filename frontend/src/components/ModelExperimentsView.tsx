@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
+import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
 import { useModelExperiments } from '../hooks/useResearchObjects';
@@ -25,13 +25,10 @@ import {
   experimentCounts,
   type SpecEntry,
 } from '../utils/strategyViews';
-import { FrozenModelRegistry } from './AIModelRegistryView';
 import { ModelExperimentSection } from './runs/ModelExperimentSection';
 import { ModelShowcasePanel, showcaseFromExperiment } from './runs/ModelShowcasePanel';
-import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
-import { StageLine } from './ui/StageLine';
 import { Tag } from './ui/Tag';
 
 // Model experiments (#/models/experiments): the model specs the research scripts ran once, one panel per
@@ -186,7 +183,6 @@ const VolatilityPanel: React.FC<{ vol: ModelExperiments['volatility'] }> = ({ vo
 export const ModelExperimentsView: React.FC<{}> = () => {
   const { t } = useI18n();
   const { data, error, loading, refresh } = useModelExperiments();
-  const [frozenOpen, setFrozenOpen] = useState(false);
   const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
   useEffect(() => subscribeGuidedWorkflow(setGuided), []);
   const counts = data ? experimentCounts(data.experiments) : null;
@@ -195,7 +191,6 @@ export const ModelExperimentsView: React.FC<{}> = () => {
     <div className="space-y-7">
       <ScreenHead
         title={t('experiments.title')}
-        lede={t('experiments.lede')}
         actions={
           <button type="button" onClick={() => void refresh()} disabled={loading} className="sf-btn sf-btn-secondary">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
@@ -203,7 +198,6 @@ export const ModelExperimentsView: React.FC<{}> = () => {
           </button>
         }
       >
-        <StageLine stage={t('experiments.stage.name')} input={t('experiments.stage.input')} output={t('experiments.stage.output')} />
         {error && <Notice tone="down">{t('experiments.errorLine', { error })}</Notice>}
         {loading && !data && <p className="text-[14px] text-ink-3">{t('common.research.reading')}</p>}
         <Readout label={t('experiments.title')}>
@@ -232,12 +226,6 @@ export const ModelExperimentsView: React.FC<{}> = () => {
             tone={data ? undefined : 'muted'}
             note={t('experiments.rail.volatilityNote')}
           />
-          <ReadoutItem
-            label={t('experiments.rail.frozen')}
-            value={t('experiments.rail.frozenValue')}
-            tone="warn"
-            note={t('experiments.rail.frozenNote')}
-          />
         </Readout>
       </ScreenHead>
 
@@ -257,38 +245,6 @@ export const ModelExperimentsView: React.FC<{}> = () => {
       {data?.experiments.map(exp => <ExperimentPanel key={exp.strategy_id} exp={exp} />)}
 
       {data && <VolatilityPanel vol={data.volatility} />}
-
-      <Panel title={t('experiments.frozen.title')} meta={t('experiments.frozen.meta')} badge={<Tag tone="warn">{t('common.research.frozen')}</Tag>}>
-        <button
-          type="button"
-          className="sf-btn sf-btn-secondary"
-          aria-expanded={frozenOpen}
-          onClick={() => setFrozenOpen(o => !o)}
-        >
-          {frozenOpen ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />}
-          <span>{frozenOpen ? t('experiments.frozen.close') : t('experiments.frozen.open')}</span>
-        </button>
-        {frozenOpen && (
-          <div className="mt-6">
-            <FrozenModelRegistry />
-          </div>
-        )}
-      </Panel>
-
-      <Panel title={t('experiments.missing.title')}>
-        <ul className="sf-rows">
-          <li className="py-3 first:pt-0 space-y-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <Tag tone="tide">{t('app.models.sequence')}</Tag>
-                <span className="text-[14px] text-ink">{t('experiments.missing.train.what')}</span>
-              </div>
-              <Go to="#/models/sequence">{t('experiments.missing.train.cta')}</Go>
-            </div>
-            <p className="text-[13px] text-ink-3">{t('experiments.missing.train.practice')}</p>
-          </li>
-        </ul>
-      </Panel>
     </div>
   );
 };

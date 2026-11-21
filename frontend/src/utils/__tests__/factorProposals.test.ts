@@ -7,6 +7,7 @@ import {
   costFigures,
   decisionReady,
   emptyDraft,
+  generateProposalIds,
   groupBy,
   isKnownCode,
   pendingProposals,
@@ -44,45 +45,56 @@ const report = (rows: { factor: string; correlation: number | null }[]): Validat
 });
 
 describe('draft readiness', () => {
-  it('checks without a submitter but submits only with one', () => {
-    expect(canCheck(draft())).toBe(true);
-    expect(canSubmit(draft())).toBe(false);
+  it('checks and submits without a submitter or literature source', () => {
+    expect(canCheck(draft({ literature: '' }))).toBe(true);
+    expect(canSubmit(draft({ literature: '' }))).toBe(true);
     expect(canSubmit(draft({ submittedBy: ' Lin ' }))).toBe(true);
   });
 
-  it('needs a source of the chosen kind', () => {
-    expect(canCheck(draft({ literature: '  ' }))).toBe(false);
-    expect(canCheck(draft({ sourceKind: 'record', record: 'docs/research/x.md' }))).toBe(true);
-    expect(canCheck(draft({ sourceKind: 'record', record: '' }))).toBe(false);
-  });
-
-  it('needs every other field', () => {
+  it('needs entryId, factorId, expression and rationale', () => {
     for (const key of ['entryId', 'factorId', 'expression', 'rationale'] as const) {
       expect(canCheck(draft({ [key]: '   ' }))).toBe(false);
     }
   });
 });
 
+describe('generateProposalIds', () => {
+  it('generates rule-based entryId and factorId and avoids collisions', () => {
+    const ids = generateProposalIds('ts_corr(close, quote_volume, 28)');
+    expect(ids.entryId).toBe('CORR-28D-1W-01');
+    expect(ids.factorId).toMatch(/^x_corr_28d_[0-9a-f]{4}$/);
+
+    const next = generateProposalIds(
+      'ts_corr(close, quote_volume, 28)',
+      new Set(['CORR-28D-1W-01']),
+      new Set([ids.factorId]),
+    );
+    expect(next.entryId).toBe('CORR-28D-1W-02');
+    expect(next.factorId).toBe(`${ids.factorId}_2`);
+    expect(generateProposalIds('   ')).toEqual({ entryId: '', factorId: '' });
+  });
+});
+
 describe('buildBody', () => {
-  it('trims and sets exactly one source', () => {
-    const body = buildBody(draft({ submittedBy: ' Lin ', record: 'ignored.md' }), 'v1', true);
+  it('trims and omits empty source while defaulting submitter', () => {
+    const body = buildBody(draft({ literature: '', submittedBy: '' }), 'v2', true, 'Lyn');
     expect(body.expression).toBe('delta(close, 7)');
     expect(body.rationale).toBe('momentum');
+    expect(body.submitted_by).toBe('Lyn');
+    expect(body.reference).toEqual({});
+    expect(body.dry_run).toBe(true);
+    expect(body.expression_set).toBe('v2');
+  });
+
+  it('sets literature reference when chosen', () => {
+    const body = buildBody(draft({ submittedBy: ' Lin ', record: 'ignored.md' }), 'v1', true);
     expect(body.submitted_by).toBe('Lin');
     expect(body.reference).toEqual({ literature: 'paper-1', record: null });
-    expect(body.dry_run).toBe(true);
-    expect(body.expression_set).toBe('v1');
   });
 
   it('names the hypothesis it quantifies only when one is picked', () => {
     expect(buildBody(draft(), 'v1', false).hypothesis_id).toBeNull();
     expect(buildBody(draft({ hypothesisId: ' HY-20261111-01 ' }), 'v1', false).hypothesis_id).toBe('HY-20261111-01');
-  });
-
-  it('uses the record when that kind is chosen', () => {
-    const body = buildBody(draft({ sourceKind: 'record', record: ' docs/a.md ' }), 'v1', false);
-    expect(body.reference).toEqual({ literature: null, record: 'docs/a.md' });
-    expect(body.dry_run).toBe(false);
   });
 });
 

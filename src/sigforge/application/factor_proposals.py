@@ -158,8 +158,10 @@ def _text(value: Any, limit: int = MAX_TEXT_CHARS) -> str:
 def _reference(payload: Mapping[str, Any], root: Path) -> tuple[dict[str, str] | None, dict[str, str] | None]:
     ref = payload.get("reference") if isinstance(payload.get("reference"), Mapping) else {}
     paper, record = _text(ref.get("literature"), 120), _text(ref.get("record"), 200)
-    if bool(paper) == bool(record):
-        return None, fpv.problem("REFERENCE", "give one source: a literature registry id or a file in the repository")
+    if not paper and not record:
+        return {}, None
+    if paper and record:
+        return None, fpv.problem("REFERENCE", "give at most one source: a literature registry id or a file in the repository")
     if paper:
         if paper not in paper_titles(Path(root)):
             return None, fpv.problem("REFERENCE", f"{paper!r} is not in the literature registry")
