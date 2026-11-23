@@ -248,7 +248,6 @@ const EntryDetail: React.FC<{ entry: FactorEntry; detail: ReadState<FactorDetail
     : [];
   const exprRows: [React.ReactNode, React.ReactNode][] = expr
     ? [
-        [t('factors.expr.operatorSet'), <Code>{expr.expression_set}</Code>],
         [t('factors.expr.hash'), <Code>{shortHash(expr.sha256)}</Code>],
         [
           t('factors.expr.families'),

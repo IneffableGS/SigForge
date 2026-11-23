@@ -3,10 +3,11 @@ import { useSigForge } from '../../context/SigForgeContext';
 import { useAccountStream } from '../../hooks/useAccountStream';
 import { summarizeFills, type StreamFill, type StreamOrder } from '../../utils/executionStream';
 import { formatUsdt, isNum } from '../../utils/math';
-import { useI18n } from '../../i18n';
+import { useI18n, type MessageKey } from '../../i18n';
 import { Readout, ReadoutItem } from '../ui/Readout';
 import { Tag, TagTone } from '../ui/Tag';
 
+const KNOWN_STATUSES = new Set(['FILLED', 'PARTIALLY_FILLED', 'ERROR', 'SKIPPED', 'REJECTED', 'EXPIRED']);
 const statusTone = (s: string): TagTone =>
   s === 'FILLED' ? 'up' : s === 'PARTIALLY_FILLED' || s === 'OPEN' || s === 'NEW' ? 'warn' : s === 'SKIPPED' ? 'neutral' : 'down';
 
@@ -99,7 +100,9 @@ export const ExecutionStreamSection: React.FC = () => {
                         )}
                       </td>
                       <td>
-                        <Tag tone={statusTone(o.status)}>{o.status}</Tag>
+                        <Tag tone={statusTone(o.status)}>
+                          {KNOWN_STATUSES.has(o.status) ? t(`execSections.stream.statusLabel.${o.status}` as MessageKey) : o.status}
+                        </Tag>
                         {/* Why an order failed or was skipped stays visible under its status */}
                         {o.detail && <span className="block mt-1 text-[12px] text-ink-3 break-words max-w-[36rem]">{o.detail}</span>}
                       </td>

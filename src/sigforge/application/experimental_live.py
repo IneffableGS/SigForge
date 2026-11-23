@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.application.sleeves import parse_sleeves
+from sigforge.layer5_execution.risk.leverage_engine import ABSOLUTE_MAX_LEVERAGE, VenueLeverageBracket
 
 # HG-UNATTENDED-1105 (CHG-2026-11-022): the 2026-11-05 scope supersedes the 2026-11-04 one (kept as the record).
 SCOPE_PATH = Path("docs/governance/2026-11-05-experimental-live-unattended-scope.json")
@@ -103,6 +104,8 @@ class ExperimentalScope:
     sleeves: tuple[Any, ...] = ()
     # HG-EXP-KILL-1110 (CHG-2026-11-064): the backend Kill Switch new risk obeys; None = the scope names none
     kill_switch: KillSwitchSpec | None = None
+    # Dynamic weekly rebalance ceiling (up to 37x when explicitly enabled in scope)
+    max_symbol_leverage: int | None = None
 
     def is_expired(self, now: datetime) -> bool:
         return now.astimezone(timezone.utc) >= self.expires_at
@@ -241,7 +244,8 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
             risk_multiplier=float(raw.get("risk_multiplier", 1.0)),
             sleeves=parse_sleeves(raw.get("sleeves")),
             margin_buffer=float(raw.get("margin_buffer", 1.2)),
-            kill_switch=parse_kill_switch(raw.get("kill_switch")))
+            kill_switch=parse_kill_switch(raw.get("kill_switch")),
+            max_symbol_leverage=_opt(raw, "max_symbol_leverage", int))
     except (KeyError, TypeError, ValueError) as exc:
         raise ExperimentalLiveError("SCOPE_MALFORMED", str(exc)) from exc
     if not scope.approved_by.strip():
@@ -250,8 +254,15 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
         raise ExperimentalLiveError("SCOPE_EXPIRED", scope.expires_at.isoformat())
     if environment not in scope.environments:
         raise ExperimentalLiveError("ENVIRONMENT_NOT_IN_SCOPE", environment)
-    if scope.margin_type != "ISOLATED" or not 1 <= scope.symbol_leverage <= 3:
-        raise ExperimentalLiveError("SCOPE_UNSAFE", "isolated margin and leverage <= 3 required")
+    eff_lev_cap = min(
+        ABSOLUTE_MAX_LEVERAGE,
+        scope.max_symbol_leverage if scope.max_symbol_leverage is not None else 3,
+    )
+    if scope.margin_type != "ISOLATED" or eff_lev_cap < 1 or not 1 <= scope.symbol_leverage <= eff_lev_cap:
+        raise ExperimentalLiveError(
+            "SCOPE_UNSAFE",
+            f"isolated margin and leverage 1..{eff_lev_cap} required",
+        )
     return scope
 
 
@@ -478,6 +489,29 @@ class ExperimentalFuturesClient:
 
     def set_leverage(self, symbol: str, leverage: int) -> None:
         self._call("POST", "/fapi/v1/leverage", {"symbol": symbol, "leverage": leverage})
+
+    def leverage_brackets(self, symbol: str | None = None) -> dict[str, tuple[VenueLeverageBracket, ...]]:
+        """Query Binance notional & leverage brackets (``/fapi/v1/leverageBracket``)."""
+        raw = self._call("GET", "/fapi/v1/leverageBracket", {"symbol": symbol} if symbol else None)
+        rows = raw if isinstance(raw, list) else ([raw] if isinstance(raw, dict) else [])
+        out: dict[str, tuple[VenueLeverageBracket, ...]] = {}
+        for row in rows:
+            sym = str(row.get("symbol") or "").strip().upper()
+            brackets: list[VenueLeverageBracket] = []
+            for b in row.get("brackets") or []:
+                brackets.append(
+                    VenueLeverageBracket(
+                        bracket_id=int(b.get("bracket") or 1),
+                        notional_floor=Decimal(str(b.get("notionalFloor") or "0")),
+                        notional_cap=Decimal(str(b.get("notionalCap") or "0")),
+                        max_leverage=max(1, int(b.get("initialLeverage") or 1)),
+                        maint_margin_rate=Decimal(str(b.get("maintMarginRatio") or "0.005")),
+                        maint_amount=Decimal(str(b.get("cum") or "0")),
+                    )
+                )
+            if sym and brackets:
+                out[sym] = tuple(sorted(brackets, key=lambda x: x.notional_floor))
+        return out
 
     def create_exit_order(self, *, symbol: str, kind: str, side: str, trigger_price: str,
                           client_algo_id: str) -> dict[str, Any]:
@@ -749,11 +783,11 @@ def plan_twap_slices(
 def execute_plan(client: ExperimentalFuturesClient, plan: RebalancePlan, *, scope: ExperimentalScope,
                  state_dir: Path | str, plan_id: str = "",
                  leverage: Mapping[str, int] | None = None,
+                 max_leverage: int | None = None,
                  twap_slices: int = 1,
                  twap_interval_sec: float = 0.0,
                  step_sizes: Mapping[str, Decimal] | None = None) -> list[dict[str, Any]]:
-    """``leverage``: a strategy's own isolated leverage per symbol it opens (CHG-2026-11-038), within 1..3;
-    the scope's ``symbol_leverage`` elsewhere. Optional ``twap_slices > 1`` splits non-trivial orders evenly."""
+    """``leverage``: per-symbol isolated leverage bounded by ``cap`` (1..3 legacy or 1..37 dynamic)."""
     state = Path(state_dir)
     state.mkdir(parents=True, exist_ok=True)
     increases = any(o.purpose == "increase" for o in plan.orders)
@@ -764,9 +798,13 @@ def execute_plan(client: ExperimentalFuturesClient, plan: RebalancePlan, *, scop
         if reading.blocks_new_risk:
             raise ExperimentalLiveError("KILL_SWITCH", f"backend Kill Switch {reading.state}: {reading.detail}")
     lev = {sym: int((leverage or {}).get(sym, scope.symbol_leverage)) for sym in plan.opens}
-    unsafe = {s: v for s, v in lev.items() if not 1 <= v <= 3}
+    lev_cap = min(
+        ABSOLUTE_MAX_LEVERAGE,
+        max_leverage if max_leverage is not None else (scope.max_symbol_leverage if scope.max_symbol_leverage is not None else 3),
+    )
+    unsafe = {s: v for s, v in lev.items() if not 1 <= v <= lev_cap}
     if unsafe:
-        raise ExperimentalLiveError("LEVERAGE_UNSAFE", f"isolated leverage 1..3 only: {unsafe}")
+        raise ExperimentalLiveError("LEVERAGE_UNSAFE", f"isolated leverage 1..{lev_cap} only: {unsafe}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     tag = (plan_id or stamp)[:16]
     for sym in plan.opens:

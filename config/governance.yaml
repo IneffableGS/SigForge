@@ -63,6 +63,22 @@ exceptions:
     approver: "IneffableGS"
     paths:
       - "config/soak_demo/sigforge.yaml"
+  - check_id: frozen_zone_integrity
+    approved_id: "HG-WEEKLY-DYN-1123-FZ"
+    reason: "Owner authorized L5 spine refactor (Option B, 2026-11-23) for dynamic weekly rebalance: dynamic portfolio construction, 1x..37x constrained leverage optimizer, risk-budget OMS sizing, and independent lifecycle risk monitor."
+    approved_at: "2026-11-23T06:27:00Z"
+    approver: "Owner"
+    paths:
+      - "src/sigforge/layer5_execution/risk/leverage_engine.py"
+      - "src/sigforge/layer5_execution/risk/limits.py"
+      - "src/sigforge/layer5_execution/risk/rules.py"
+      - "src/sigforge/layer5_execution/risk/engine.py"
+      - "src/sigforge/layer5_execution/portfolio/engine.py"
+      - "src/sigforge/layer5_execution/oms.py"
+      - "src/sigforge/layer5_execution/pipeline.py"
+      - "src/sigforge/layer5_execution/protector.py"
+      - "config/small_live/sigforge_risk.yaml"
+      - "config/soak_demo/sigforge_risk.yaml"
 live_profiles:
   - "small_live"
 thresholds:

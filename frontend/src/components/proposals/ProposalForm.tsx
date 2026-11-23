@@ -174,12 +174,6 @@ export const ProposalForm: React.FC<{
               {t('proposals.form.regenerateIds')}
             </button>
           </div>
-          <Field label={t('proposals.form.expressionSet')} hint={t('proposals.form.expressionSetHint')}>
-            <div className="flex flex-wrap items-center gap-2 py-1 text-[13px] text-ink-2">
-              <Tag tone="neutral">{expressionSet}</Tag>
-              <span>{t('proposals.form.expressionSetUnified')}</span>
-            </div>
-          </Field>
           <Field label={t('proposals.form.expression')} hint={t('proposals.form.expressionHint')}>
             <textarea
               className="sf-field font-code text-[13px]"

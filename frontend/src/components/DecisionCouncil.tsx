@@ -24,7 +24,6 @@ import {
   coverageTone,
   fetchTargetCouncilOverview,
   fetchTargetSelection,
-  formatLagSeconds,
   formatSignedPct,
   formatUsdCompact,
   prepareTargetBacktest,
@@ -808,45 +807,6 @@ export const DecisionCouncil: React.FC = () => {
               </table>
             </div>
           )}
-        </Panel>
-      )}
-
-      {/* Provenance & Evidence Audit Table */}
-      {finalist && (
-        <Panel
-          title={t('council.provenanceTitle', { symbol: finalist.symbol })}
-          meta={t('council.provenanceMeta', { sha: finalist.evidence_bundle_sha256 })}
-        >
-          <div className="sf-table-scroll">
-            <table className="sf-table">
-              <thead>
-                <tr>
-                  <th>{t('council.colSource')}</th>
-                  <th>{t('council.colDomain')}</th>
-                  <th>{t('council.colCov')}</th>
-                  <th>{t('council.colFetchedAt')}</th>
-                  <th className="num">{t('council.colLag')}</th>
-                  <th>{t('council.colDetail')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {finalist.provenance.map(row => (
-                  <tr key={`${row.source}:${row.domain}`}>
-                    <td className="font-code text-xs text-ink">{row.source}</td>
-                    <td className="text-xs text-ink-3">{row.domain}</td>
-                    <td>
-                      <Tag tone={coverageTone(row.coverage)}>
-                        {t(`council.coverage.${row.coverage}` as MessageKey)}
-                      </Tag>
-                    </td>
-                    <td className="font-code text-xs text-ink-3">{formatTsShort(row.fetched_at_utc)}</td>
-                    <td className="num tabular-nums text-xs text-ink-3">{formatLagSeconds(row.lag_sec)}</td>
-                    <td className="text-xs text-ink-2">{row.detail}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </Panel>
       )}
     </div>

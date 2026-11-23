@@ -6,7 +6,9 @@ and never emit formal evidence or alter locked studies.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import math
 from collections.abc import Mapping
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -25,6 +27,18 @@ from sigforge.layer7_evolution.research.intraday_backtest import (
     load_minute_klines_db,
     minute_klines_symbols,
     run_backtest,
+)
+from sigforge.layer7_evolution.research.intraday_param_catalog import (
+    CONFIGURABLE_SCHEMA,
+    DIVERGENCE_SCHEMA,
+    GENERIC_RULE_BUILDER_SUBKEYS,
+    GENERIC_SCHEMA,
+    INSTRUMENT_SCHEMA,
+    MA_CROSS_SCHEMA,
+    RISK_SCHEMA,
+    SPEC_CORE_SCHEMA,
+    STRATEGY_VERSIONS,
+    resolve_symbol_instrument_profile,
 )
 from sigforge.layer7_evolution.research.intraday_strategies import (
     STRATEGY_METADATA,
@@ -65,9 +79,51 @@ DEFAULT_RISK = {
 class SpecError(ValueError):
     """Validation failure on an intraday strategy spec; ``code`` is stable."""
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: str, *, issues: list[dict[str, Any]] | None = None) -> None:
         super().__init__(message)
         self.code = code
+        self.issues: list[dict[str, Any]] = list(issues or [])
+
+
+def _issue(field: str, scope: str, step: int, code: str, message: str) -> dict[str, Any]:
+    return {"field": field, "scope": scope, "step": step, "code": code, "message": message}
+
+
+def _strategy_param_schema(strategy_id: str) -> list[dict[str, Any]]:
+    return {
+        "divergence_reversal": DIVERGENCE_SCHEMA,
+        "generic_strategy": GENERIC_SCHEMA,
+        "configurable_ta_rule": CONFIGURABLE_SCHEMA,
+        "ma_crossover_intraday": MA_CROSS_SCHEMA,
+    }.get(strategy_id, [])
+
+
+def _is_field_applicable(field: Mapping[str, Any], flat_values: Mapping[str, Any]) -> bool:
+    deps = field.get("depends_on")
+    if not isinstance(deps, Mapping) or not deps:
+        return True
+    for dep_key, expected in deps.items():
+        actual = flat_values.get(dep_key)
+        if isinstance(expected, (list, tuple, set)):
+            if actual not in expected:
+                return False
+        elif actual != expected:
+            return False
+    return True
+
+
+def _values_equal(a: Any, b: Any) -> bool:
+    if isinstance(a, bool) or isinstance(b, bool):
+        return bool(a) is bool(b) and type(a) is type(b)
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return math.isclose(float(a), float(b), rel_tol=1e-9, abs_tol=1e-9)
+    if isinstance(a, (list, tuple)) and isinstance(b, (list, tuple)):
+        return len(a) == len(b) and all(_values_equal(x, y) for x, y in zip(a, b, strict=True))
+    if isinstance(a, Mapping) and isinstance(b, Mapping):
+        return set(a) == set(b) and all(_values_equal(a[k], b[k]) for k in a)
+    if a is None or b is None:
+        return a is None and b is None
+    return str(a).strip() == str(b).strip()
 
 
 def _day(value: Any, what: str) -> date:
@@ -137,6 +193,7 @@ def available_symbol_coverages(data_dir: Path | str) -> dict[str, dict[str, Any]
     """Merge ``minute_klines.db`` and ``timeframe_klines.db`` coverages per symbol."""
     m1 = minute_klines_symbols(data_dir)
     tfs = timeframe_klines_symbols(data_dir)
+    inspected_at = datetime.now(timezone.utc).isoformat()
     out: dict[str, dict[str, Any]] = {}
     for sym in sorted(set(m1) | set(tfs)):
         tf_map: dict[str, dict[str, Any]] = {}
@@ -148,6 +205,8 @@ def available_symbol_coverages(data_dir: Path | str) -> dict[str, dict[str, Any]
             tf_map[str(tf_val)] = dict(tfs[sym][tf_val])
             sources.append(f"{tf_val}m")
         primary = m1.get(sym) or tfs[sym][min(tfs[sym])]
+        ver_payload = json.dumps({"symbol": sym, "timeframes": tf_map}, sort_keys=True)
+        data_version = hashlib.sha256(ver_payload.encode("utf-8")).hexdigest()[:12]
         out[sym] = {
             "symbol": sym,
             "bars": int(primary["bars"]),
@@ -157,6 +216,14 @@ def available_symbol_coverages(data_dir: Path | str) -> dict[str, dict[str, Any]
             "end": str(primary["end"]),
             "sources": sources,
             "timeframes": tf_map,
+            "data_version": data_version,
+            "inspected_at": inspected_at,
+            "capabilities": {
+                "has_taker_buy_volume": False,
+                "has_spread": False,
+                "has_session_tags": False,
+            },
+            "instrument_profile": resolve_symbol_instrument_profile(sym),
         }
     return out
 
@@ -176,9 +243,11 @@ def _pick_source_for_window(
         sym_start = date.fromisoformat(str(meta["start"]))
         sym_end = min(date.fromisoformat(str(meta["end"])), yesterday)
         if start < sym_start:
-            raise SpecError("WINDOW", f"start {start.isoformat()} is before coverage start {sym_start.isoformat()}")
+            msg = f"start {start.isoformat()} is before coverage start {sym_start.isoformat()}"
+            raise SpecError("WINDOW", msg, issues=[_issue("start", "spec", 1, "WINDOW", msg)])
         if end > sym_end:
-            raise SpecError("WINDOW", f"end {end.isoformat()} is after {sym_end.isoformat()}")
+            msg = f"end {end.isoformat()} is after {sym_end.isoformat()}"
+            raise SpecError("WINDOW", msg, issues=[_issue("end", "spec", 1, "WINDOW", msg)])
         return "1m", 1
 
     eligible: list[tuple[int, date, date]] = []
@@ -194,11 +263,11 @@ def _pick_source_for_window(
                 )
 
     if not eligible:
-        raise SpecError(
-            "TIMEFRAME",
+        msg = (
             f"symbol {meta.get('symbol')} has no compatible kline store for {exec_tf}m (available: {list(meta.get('sources') or [])}); "
-            "hydrate 1m for <=5m strategies or native >=15m bars",
+            "hydrate 1m for <=5m strategies or native >=15m bars"
         )
+        raise SpecError("TIMEFRAME", msg, issues=[_issue("exec_timeframe_minutes", "spec", 2, "TIMEFRAME", msg)])
 
     for src_tf, s_d, e_d in eligible:
         if start >= s_d and end <= e_d:
@@ -206,14 +275,130 @@ def _pick_source_for_window(
 
     best_tf, best_s, best_e = eligible[0]
     if start < best_s:
-        raise SpecError(
-            "WINDOW",
-            f"start {start.isoformat()} is before {meta.get('symbol')} ({best_tf}m) coverage start {best_s.isoformat()}",
-        )
-    raise SpecError(
-        "WINDOW",
-        f"end {end.isoformat()} is after {meta.get('symbol')} ({best_tf}m) coverage end {best_e.isoformat()}",
-    )
+        msg = f"start {start.isoformat()} is before {meta.get('symbol')} ({best_tf}m) coverage start {best_s.isoformat()}"
+        raise SpecError("WINDOW", msg, issues=[_issue("start", "spec", 1, "WINDOW", msg)])
+    msg = f"end {end.isoformat()} is after {meta.get('symbol')} ({best_tf}m) coverage end {best_e.isoformat()}"
+    raise SpecError("WINDOW", msg, issues=[_issue("end", "spec", 1, "WINDOW", msg)])
+
+
+def _validate_strict_confirmation(
+    *,
+    payload: Mapping[str, Any],
+    spec: Mapping[str, Any],
+    meta: Mapping[str, Any],
+    raw_params: Mapping[str, Any],
+    raw_instrument: Mapping[str, Any] | None,
+    raw_risk: Mapping[str, Any] | None,
+) -> None:
+    issues: list[dict[str, Any]] = []
+    strategy_id = str(spec["strategy_id"])
+    params = spec["params"]
+    instrument = spec["instrument"]
+    risk = spec["risk"]
+    flat_values: dict[str, Any] = {
+        **params,
+        **instrument,
+        **risk,
+        "symbol": spec["symbol"],
+        "strategy_id": strategy_id,
+        "exec_timeframe_minutes": spec["exec_timeframe_minutes"],
+        "start": spec["start"],
+        "end": spec["end"],
+        "name": str(payload.get("name") or "").strip(),
+        "submitted_by": str(payload.get("submitted_by") or "").strip(),
+        "hypothesis_id": str(payload.get("hypothesis_id") or "").strip(),
+    }
+
+    if not flat_values["name"]:
+        issues.append(_issue("name", "spec", 1, "NAME", "必须填写规格名称 (name)"))
+    if not flat_values["submitted_by"]:
+        issues.append(_issue("submitted_by", "spec", 1, "SUBMITTED_BY", "必须填写提出人/确认人 (submitted_by)"))
+    if not isinstance(payload.get("params"), Mapping):
+        issues.append(_issue("params", "params", 3, "PARAMS", "严格确认模式下必须显式提供完整的 params 参数对象"))
+    if not isinstance(raw_instrument, Mapping):
+        issues.append(_issue("instrument", "instrument", 7, "INSTRUMENT", "严格确认模式下必须显式提供完整的 instrument 参数对象"))
+    if not isinstance(raw_risk, Mapping):
+        issues.append(_issue("risk", "risk", 6, "RISK", "严格确认模式下必须显式提供完整的 risk 参数对象"))
+
+    strat_schema = _strategy_param_schema(strategy_id)
+    for field in strat_schema:
+        key = field["key"]
+        if not _is_field_applicable(field, flat_values):
+            continue
+        if field.get("type") == "rule_builder":
+            for subk in GENERIC_RULE_BUILDER_SUBKEYS:
+                if subk not in raw_params:
+                    issues.append(_issue(subk, "params", int(field["step"]), "MISSING_PARAM", f"缺少通用规则必填字段: {subk}"))
+        elif key not in raw_params:
+            issues.append(_issue(key, "params", int(field["step"]), "MISSING_PARAM", f"缺少策略参数: {field['label']} ({key})"))
+
+    if isinstance(raw_instrument, Mapping):
+        for field in INSTRUMENT_SCHEMA:
+            key = field["key"]
+            if _is_field_applicable(field, flat_values) and key not in raw_instrument:
+                issues.append(_issue(key, "instrument", int(field["step"]), "MISSING_PARAM", f"缺少合约执行参数: {field['label']} ({key})"))
+
+    if isinstance(raw_risk, Mapping):
+        for field in RISK_SCHEMA:
+            key = field["key"]
+            if _is_field_applicable(field, flat_values) and key not in raw_risk:
+                issues.append(_issue(key, "risk", int(field["step"]), "MISSING_PARAM", f"缺少风险控制参数: {field['label']} ({key})"))
+
+    confirmation = payload.get("confirmation")
+    if not isinstance(confirmation, Mapping):
+        issues.append(_issue("confirmation", "spec", 8, "UNCONFIRMED", "缺少人工确认快照 (confirmation)"))
+    else:
+        if not str(confirmation.get("confirmed_by") or "").strip():
+            issues.append(_issue("confirmed_by", "spec", 8, "UNCONFIRMED", "缺少确认人签名 (confirmed_by)"))
+        if not str(confirmation.get("confirmed_at") or "").strip():
+            issues.append(_issue("confirmed_at", "spec", 8, "UNCONFIRMED", "缺少确认时间戳 (confirmed_at)"))
+
+        expected_auto = confirmation.get("expected_auto")
+        if isinstance(expected_auto, Mapping):
+            if "bar_source" in expected_auto and expected_auto["bar_source"] != spec["bar_source"]:
+                issues.append(_issue("bar_source", "spec", 1, "AUTO_DRIFT", f"数据源已变化: 确认={expected_auto['bar_source']} 实际={spec['bar_source']}"))
+            if "data_version" in expected_auto and expected_auto["data_version"] != spec["data_version"]:
+                issues.append(_issue("data_version", "spec", 1, "AUTO_DRIFT", f"数据版本已变化: 确认={expected_auto['data_version']} 实际={spec['data_version']}"))
+            if "strategy_version" in expected_auto and expected_auto["strategy_version"] != spec["strategy_version"]:
+                issues.append(_issue("strategy_version", "spec", 1, "AUTO_DRIFT", f"策略版本已变化: 确认={expected_auto['strategy_version']} 实际={spec['strategy_version']}"))
+
+        manual_conf = confirmation.get("manual") if isinstance(confirmation.get("manual"), Mapping) else {}
+        rec_conf = confirmation.get("recommended") if isinstance(confirmation.get("recommended"), Mapping) else {}
+        profile = meta.get("instrument_profile") if isinstance(meta.get("instrument_profile"), Mapping) else resolve_symbol_instrument_profile(str(spec["symbol"]))
+        auto_resolved = bool(profile.get("auto_resolved"))
+
+        for field in [*SPEC_CORE_SCHEMA, *strat_schema, *INSTRUMENT_SCHEMA, *RISK_SCHEMA]:
+            key = field["key"]
+            if not _is_field_applicable(field, flat_values):
+                continue
+            pclass = str(field["param_class"])
+            canonical_val = flat_values.get(key)
+
+            # Opening avoidance > 0 turns session_open_utc_minutes into a mandatory manual confirmation
+            if key == "session_open_utc_minutes" and int(instrument.get("opening_avoidance_minutes") or 0) > 0:
+                pclass = "manual"
+            if field["scope"] == "instrument" and key in ("tick_size", "point_value", "qty_step", "min_qty"):
+                if not auto_resolved or not _values_equal(canonical_val, profile.get(key)):
+                    pclass = "manual"
+
+            if pclass == "manual":
+                entry = manual_conf.get(key)
+                if not isinstance(entry, Mapping) or entry.get("confirmed") is not True:
+                    issues.append(_issue(key, field["scope"], int(field["step"]), "UNCONFIRMED_MANUAL", f"人工参数「{field['label']}」尚未确认"))
+                elif not _values_equal(entry.get("value"), canonical_val):
+                    issues.append(_issue(key, field["scope"], int(field["step"]), "CONFIRM_MISMATCH", f"人工参数「{field['label']}」确认值与提交值不一致"))
+            elif pclass == "recommended":
+                entry = rec_conf.get(key)
+                if not isinstance(entry, Mapping) or entry.get("confirmed") is not True:
+                    issues.append(_issue(key, field["scope"], int(field["step"]), "UNCONFIRMED_RECOMMENDED", f"推荐参数「{field['label']}」尚未确认接受或修改"))
+                elif entry.get("status") not in ("accepted", "modified"):
+                    issues.append(_issue(key, field["scope"], int(field["step"]), "UNCONFIRMED_RECOMMENDED", f"推荐参数「{field['label']}」缺少有效确认状态"))
+                elif not _values_equal(entry.get("value"), canonical_val):
+                    issues.append(_issue(key, field["scope"], int(field["step"]), "CONFIRM_MISMATCH", f"推荐参数「{field['label']}」确认值与提交值不一致"))
+
+    if issues:
+        msg = issues[0]["message"] + (f"（另有 {len(issues) - 1} 项待处理）" if len(issues) > 1 else "")
+        raise SpecError(issues[0]["code"], msg, issues=issues)
 
 
 def check_spec(
@@ -226,60 +411,128 @@ def check_spec(
     symbol = str(payload.get("symbol") or "").strip().upper()
     if not symbol or symbol not in symbols_meta:
         avail = ", ".join(sorted(symbols_meta)) or "(none)"
-        raise SpecError("SYMBOL", f"symbol {symbol!r} has no local klines (1m or 15m/1h/4h); available: {avail}")
+        msg = f"symbol {symbol!r} has no local klines (1m or 15m/1h/4h); available: {avail}"
+        raise SpecError("SYMBOL", msg, issues=[_issue("symbol", "spec", 1, "SYMBOL", msg)])
 
     strategy_id = str(payload.get("strategy_id") or "").strip()
     if strategy_id not in STRATEGY_METADATA:
-        raise SpecError("STRATEGY", f"strategy_id must be one of {', '.join(STRATEGY_METADATA)}")
+        msg = f"strategy_id must be one of {', '.join(STRATEGY_METADATA)}"
+        raise SpecError("STRATEGY", msg, issues=[_issue("strategy_id", "spec", 1, "STRATEGY", msg)])
 
     exec_tf = int(payload.get("exec_timeframe_minutes") or 5)
     if exec_tf not in ALLOWED_EXEC_TIMEFRAMES:
-        raise SpecError("TIMEFRAME", f"exec_timeframe_minutes must be one of {ALLOWED_EXEC_TIMEFRAMES}")
+        msg = f"exec_timeframe_minutes must be one of {ALLOWED_EXEC_TIMEFRAMES}"
+        raise SpecError("TIMEFRAME", msg, issues=[_issue("exec_timeframe_minutes", "spec", 2, "TIMEFRAME", msg)])
 
     start, end = _day(payload.get("start"), "start"), _day(payload.get("end"), "end")
     if (end - start).days < 1:
-        raise SpecError("WINDOW", "window must span at least 2 days (start < end)")
+        msg = "window must span at least 2 days (start < end)"
+        raise SpecError("WINDOW", msg, issues=[_issue("start", "spec", 1, "WINDOW", msg)])
 
     meta = symbols_meta[symbol]
     bar_source, _ = _pick_source_for_window(meta, exec_tf, start, end, today)
 
-    raw_params = dict(payload.get("params") if isinstance(payload.get("params"), Mapping) else {})
+    raw_params_input = payload.get("params") if isinstance(payload.get("params"), Mapping) else {}
+    raw_params = dict(raw_params_input)
     raw_params["exec_timeframe_minutes"] = exec_tf
     try:
         params = normalize_strategy_params(strategy_id, raw_params)
     except (TypeError, ValueError) as exc:
-        raise SpecError("PARAMS", str(exc)) from exc
+        raise SpecError("PARAMS", str(exc), issues=[_issue("params", "params", 3, "PARAMS", str(exc))]) from exc
+
+    caps = meta.get("capabilities") if isinstance(meta.get("capabilities"), Mapping) else {"has_taker_buy_volume": False}
     if strategy_id == "divergence_reversal":
         div_tf = int(params.get("divergence_timeframe_minutes") or exec_tf)
-        if div_tf < exec_tf:
-            raise SpecError(
-                "PARAMS",
-                f"divergence_timeframe_minutes ({div_tf}m) cannot be shorter than exec_timeframe_minutes ({exec_tf}m)",
+        if div_tf < exec_tf or div_tf % exec_tf != 0:
+            msg = (
+                f"divergence_timeframe_minutes ({div_tf}m) must be >= exec_timeframe_minutes ({exec_tf}m) "
+                "and an integer multiple of it"
             )
+            raise SpecError("PARAMS", msg, issues=[_issue("divergence_timeframe_minutes", "params", 2, "PARAMS", msg)])
+        if (params.get("enable_orderflow_confirm") or params.get("require_orderflow_confirm")) and not caps.get("has_taker_buy_volume", False):
+            msg = "当前本地 OHLCV 数据源不含 taker_buy_volume（主动买卖成交量），无法启用订单流确认"
+            raise SpecError("DATA_CAPABILITY", msg, issues=[_issue("enable_orderflow_confirm", "params", 4, "DATA_CAPABILITY", msg)])
     elif strategy_id == "configurable_ta_rule":
         htf_mode = str(params.get("htf_filter_mode") or "none")
         htf_tf = int(params.get("htf_timeframe_minutes") or exec_tf)
-        if htf_mode != "none" and htf_tf < exec_tf:
-            raise SpecError(
-                "PARAMS",
-                f"htf_timeframe_minutes ({htf_tf}m) cannot be shorter than exec_timeframe_minutes ({exec_tf}m)",
+        if htf_mode != "none" and (htf_tf < exec_tf or htf_tf % exec_tf != 0):
+            msg = (
+                f"htf_timeframe_minutes ({htf_tf}m) must be >= exec_timeframe_minutes ({exec_tf}m) "
+                "and an integer multiple of it"
             )
+            raise SpecError("PARAMS", msg, issues=[_issue("htf_timeframe_minutes", "params", 2, "PARAMS", msg)])
+    elif strategy_id == "generic_strategy":
+        td = str(params.get("trade_direction") or "both")
+        has_long = bool(params.get("long_entry_rules")) or bool(str(params.get("long_entry_expr") or "").strip())
+        has_short = bool(params.get("short_entry_rules")) or bool(str(params.get("short_entry_expr") or "").strip())
+        if td in ("both", "long_only") and not has_long:
+            msg = "交易方向允许做多时，必须至少配置一条做多入场规则或做多安全表达式"
+            raise SpecError("PARAMS", msg, issues=[_issue("indicators", "params", 3, "PARAMS", msg)])
+        if td in ("both", "short_only") and not has_short:
+            msg = "交易方向允许做空时，必须至少配置一条做空入场规则或做空安全表达式"
+            raise SpecError("PARAMS", msg, issues=[_issue("indicators", "params", 3, "PARAMS", msg)])
 
-    instrument = _normalize_instrument(symbol, payload.get("instrument") if isinstance(payload.get("instrument"), Mapping) else None)
-    risk = _normalize_risk(payload.get("risk") if isinstance(payload.get("risk"), Mapping) else None)
+    raw_instrument_input = payload.get("instrument") if isinstance(payload.get("instrument"), Mapping) else None
+    raw_risk_input = payload.get("risk") if isinstance(payload.get("risk"), Mapping) else None
+    instrument = _normalize_instrument(symbol, raw_instrument_input)
+    risk = _normalize_risk(raw_risk_input)
 
-    return {
+    if int(instrument.get("opening_avoidance_minutes") or 0) > 0 and instrument.get("session_open_utc_minutes") is None:
+        msg = "设置开盘禁交易时长 (>0) 时必须同时指定交易时段开盘时刻 (session_open_utc_minutes)"
+        raise SpecError("INSTRUMENT", msg, issues=[_issue("session_open_utc_minutes", "instrument", 4, "INSTRUMENT", msg)])
+    if instrument.get("session_open_utc_minutes") is not None and not (0 <= int(instrument["session_open_utc_minutes"]) <= 1439):
+        msg = "session_open_utc_minutes 必须在 0..1439 之间"
+        raise SpecError("INSTRUMENT", msg, issues=[_issue("session_open_utc_minutes", "instrument", 4, "INSTRUMENT", msg)])
+    if instrument.get("session_close_utc_minutes") is not None and not (0 <= int(instrument["session_close_utc_minutes"]) <= 1439):
+        msg = "session_close_utc_minutes 必须在 0..1439 之间"
+        raise SpecError("INSTRUMENT", msg, issues=[_issue("session_close_utc_minutes", "instrument", 4, "INSTRUMENT", msg)])
+
+    slip_lim = risk.get("slippage_limit_ticks")
+    if slip_lim is not None and float(instrument.get("slippage_ticks") or 0.0) > float(slip_lim):
+        msg = f"单边固定滑点 ({instrument['slippage_ticks']} ticks) 超过了滑点门禁上限 ({slip_lim} ticks)，将导致全部交易被拦截"
+        raise SpecError("RISK", msg, issues=[_issue("slippage_ticks", "instrument", 7, "RISK", msg)])
+
+    if risk.get("risk_is_fraction"):
+        if not (0.0 < float(risk["risk_per_trade"]) <= 0.25):
+            msg = "开启按权益比例定仓 (risk_is_fraction=True) 时，risk_per_trade 必须在 (0, 0.25] 之间"
+            raise SpecError("RISK", msg, issues=[_issue("risk_per_trade", "risk", 6, "RISK", msg)])
+    else:
+        if float(risk["risk_per_trade"]) >= float(risk["initial_equity"]):
+            msg = "单笔风险预算必须严格小于初始账户权益"
+            raise SpecError("RISK", msg, issues=[_issue("risk_per_trade", "risk", 6, "RISK", msg)])
+        if float(risk["risk_per_trade"]) > float(risk["max_daily_loss"]):
+            msg = "单笔风险预算不得大于当日最大亏损熔断线"
+            raise SpecError("RISK", msg, issues=[_issue("risk_per_trade", "risk", 6, "RISK", msg)])
+    if risk.get("daily_profit_target") is not None and float(risk["daily_profit_target"]) <= 0:
+        msg = "启用当日盈利目标时必须大于 0"
+        raise SpecError("RISK", msg, issues=[_issue("daily_profit_target", "risk", 6, "RISK", msg)])
+
+    spec = {
         "engine": ENGINE,
         "symbol": symbol,
         "strategy_id": strategy_id,
+        "strategy_version": STRATEGY_VERSIONS.get(strategy_id, f"{strategy_id}/1.0"),
         "exec_timeframe_minutes": exec_tf,
         "bar_source": bar_source,
+        "data_version": str(meta.get("data_version") or "legacy"),
         "start": start.isoformat(),
         "end": end.isoformat(),
         "params": params,
         "instrument": instrument,
         "risk": risk,
     }
+
+    if payload.get("strict_confirm"):
+        _validate_strict_confirmation(
+            payload=payload,
+            spec=spec,
+            meta=meta,
+            raw_params=raw_params_input,
+            raw_instrument=raw_instrument_input,
+            raw_risk=raw_risk_input,
+        )
+
+    return spec
 
 
 def _date_bounds_ms(start_day: str, end_day: str) -> tuple[int, int]:
@@ -386,12 +639,32 @@ def run_spec(
     report = run_backtest(exec_series, strategy, instrument=instrument, risk_config=risk_cfg)
     trade_rows = [t.to_dict() for t in report.trades]
     summary = dict(report.summary)
+    strategy_version = str(spec.get("strategy_version") or STRATEGY_VERSIONS.get(str(spec["strategy_id"]), "unknown"))
+    data_version = str(spec.get("data_version") or "unknown")
+    config_snapshot = {
+        "engine": spec["engine"],
+        "strategy_id": spec["strategy_id"],
+        "strategy_version": strategy_version,
+        "symbol": spec["symbol"],
+        "bar_source": spec.get("bar_source"),
+        "data_version": data_version,
+        "exec_timeframe_minutes": exec_tf,
+        "start": spec["start"],
+        "end": spec["end"],
+        "spec_sha256": spec_sha256,
+        "params": dict(spec.get("params") or {}),
+        "instrument": dict(spec.get("instrument") or {}),
+        "risk": dict(spec.get("risk") or {}),
+    }
     result = {
         "record_id": record_id,
         "kind": "intraday_spec",
         "name": name,
         "spec": dict(spec),
         "spec_sha256": spec_sha256,
+        "strategy_version": strategy_version,
+        "data_version": data_version,
+        "config_snapshot": config_snapshot,
         "evaluated_at": now.isoformat(),
         "stat_kind": "EXPLORATORY",
         "symbol": report.symbol,

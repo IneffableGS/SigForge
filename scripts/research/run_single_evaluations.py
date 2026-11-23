@@ -53,6 +53,7 @@ UNITS = (  # (evaluate script, lock)
 )
 DISCOVERED_SCRIPT = "scripts/research/discovered_units_evaluate.py"  # per-unit locks in data/research/preregistrations
 LATER_WITHDRAWALS = {"H-TAKER-4H": "UNIT-WITHDRAWAL-2026-11-04"}
+RETIRED_WAITING_UNITS = frozenset({"H-OICONF-4H", "H-FUND-4H", "H-HLPOS-24H", "H-LOWVOL-1W"})
 ORIGINAL_LOCKS = (  # preregistrations the amendment builds on; their files must stay unchanged
     "docs/audits/2026-10-26-h-xrev-4h-preregistration-lock.json",
     "docs/audits/2026-10-26-h-newinfo-family-preregistration-lock.json",
@@ -68,7 +69,8 @@ def run_frozen(script: str, data_dir: Path) -> list[dict]:
         out = Path(tmp) / "result.json"
         module.main(["--data-dir", str(data_dir), "--out", str(out)])
         result = json.loads(out.read_text(encoding="utf-8"))
-    return result if isinstance(result, list) else [result]
+    rows = result if isinstance(result, list) else [result]
+    return [r for r in rows if r.get("unit_id") not in RETIRED_WAITING_UNITS]
 
 
 def main(argv: list[str] | None = None) -> int:

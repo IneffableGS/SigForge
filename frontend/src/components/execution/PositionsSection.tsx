@@ -4,6 +4,7 @@ import { useSigForge } from '../../context/SigForgeContext';
 import { useTraderStatus } from '../../hooks/useTraderStatus';
 import { formatPercent, formatUsdt, isNum } from '../../utils/math';
 import {
+  baseSymbol,
   closeReady,
   closeTraderPosition,
   flattenReady,
@@ -130,7 +131,7 @@ export const PositionsSection: React.FC = () => {
   const handleClose = async (row: Row) => {
     setBusyId(row.id);
     setResult(null);
-    const r = await closeTraderPosition(environment, row.symbol, typed, operator.trim());
+    const r = await closeTraderPosition(environment, row.symbol, typed, operator.trim() || 'owner');
     setResult(describe(row.symbol, r));
     if (r.ok || r.excluded) refreshAfterTrade();
     setBusyId(null);
@@ -293,6 +294,7 @@ export const PositionsSection: React.FC = () => {
                 const busy = busyId === row.id;
                 const qtyText = row.qty === null ? '--' : `${row.qty}`;
                 const code = venueSymbol(row.symbol);
+                const base = baseSymbol(row.symbol);
                 return (
                   <React.Fragment key={row.id}>
                     <tr data-current={confirming ? '' : undefined}>
@@ -335,15 +337,14 @@ export const PositionsSection: React.FC = () => {
                               {t('execSections.pos.traderConfirm', { symbol: code, side: row.side, qty: qtyText, env: envName })}
                             </span>
                             {mainnet && <span className="font-semibold text-down">{t('execSections.pos.realMoney')}</span>}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            <div className="max-w-sm">
                               <input
                                 className="sf-field font-code"
                                 value={typed}
                                 onChange={e => setTyped(e.target.value)}
-                                placeholder={t('execSections.pos.typeSymbol', { code })}
-                                aria-label={t('execSections.pos.typeSymbol', { code })}
+                                placeholder={t('execSections.pos.typeSymbol', { code: base })}
+                                aria-label={t('execSections.pos.typeSymbol', { code: base })}
                               />
-                              {operatorField}
                             </div>
                             <span className="flex flex-wrap items-center justify-end gap-2">
                               <button type="button" onClick={() => openConfirm(null)} disabled={busy} className="sf-btn sf-btn-secondary sf-btn-sm">
@@ -352,7 +353,7 @@ export const PositionsSection: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => void handleClose(row)}
-                                disabled={busy || !closeReady(row.symbol, typed, operator)}
+                                disabled={busy || !closeReady(row.symbol, typed)}
                                 className="sf-btn sf-btn-danger sf-btn-sm"
                               >
                                 {busy ? t('execSections.pos.closing') : t('execSections.pos.confirmBtn')}

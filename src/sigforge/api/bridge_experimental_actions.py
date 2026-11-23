@@ -51,12 +51,24 @@ Reason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)
 class CloseBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     confirm: str
+    operator: str = "owner"
+    reason: Reason | None = None
+
+
+class FlattenBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirm: str
     operator: Operator
     reason: Reason | None = None
 
 
-class FlattenBody(CloseBody):
-    pass
+def _base_symbol(symbol: str) -> str:
+    return symbol[:-4] if symbol.endswith("USDT") and len(symbol) > 4 else symbol
+
+
+def _confirm_matches_symbol(confirm: str, symbol: str) -> bool:
+    typed = confirm.strip().upper().replace("/", "")
+    return bool(typed) and typed in (symbol, _base_symbol(symbol))
 
 
 def run_trader(args: list[str], *, timeout: float) -> tuple[int, str, str]:
@@ -109,10 +121,11 @@ async def experimental_close_position(request: Request, env: str, symbol: str, b
     env = _env(env)
     if not _SYMBOL.match(symbol):
         raise HTTPException(status_code=422, detail=f"INVALID_SYMBOL: {symbol!r}")
-    if body.confirm.strip() != symbol:
-        raise HTTPException(status_code=422, detail=f"CONFIRMATION_MISMATCH: retype {symbol} to close it")
+    if not _confirm_matches_symbol(body.confirm, symbol):
+        raise HTTPException(status_code=422, detail=f"CONFIRMATION_MISMATCH: retype {_base_symbol(symbol)} or {symbol} to close it")
+    operator = body.operator.strip()[:64] or "owner"
     args = ["close", "--symbol", symbol, "--env", env, "--data-dir", str(_data_dir(request)),
-            "--operator", body.operator]
+            "--operator", operator]
     if body.reason:
         args += ["--reason", body.reason]
     if env == "mainnet":

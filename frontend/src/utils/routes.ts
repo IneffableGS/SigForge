@@ -1,4 +1,4 @@
-export type Workbench = 'workflow' | 'trading' | 'research' | 'models' | 'governance' | 'data-layers' | 'settings';
+export type Workbench = 'workflow' | 'trading' | 'research' | 'models' | 'governance' | 'settings';
 
 export interface AppRoute {
   tab: Workbench;
@@ -13,7 +13,6 @@ export const DEFAULT_SUB: Record<Workbench, string | null> = {
   research: 'validation',
   governance: 'audit',
   models: 'backtests',
-  'data-layers': null,
   settings: null,
 };
 
@@ -24,7 +23,6 @@ export const SUBS: Record<Workbench, readonly string[]> = {
   research: ['validation', 'discovery', 'experiments', 'factors'],
   governance: ['audit', 'alerts', 'evidence', 'usage'],
   models: ['backtests', 'sequence', 'strategies'],
-  'data-layers': [],
   settings: [],
 };
 
@@ -36,6 +34,7 @@ const LEGACY: Record<string, AppRoute> = {
   audit: { tab: 'governance', sub: 'audit' },
   scorecard: { tab: 'research', sub: 'validation' },
   radar: { tab: 'workflow', sub: null },
+  'data-layers': { tab: 'workflow', sub: null },
 };
 
 /** Pages that moved to another workbench: the old `#/<tab>/<sub>` lands on the new place. */

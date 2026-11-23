@@ -256,11 +256,14 @@ class Protector:
             return False
         price = self.exchange.fetch_ticker_price(position.symbol)
         liq = position.liquidation_price
-        warn = self.liquidation_warn_pct
+        eff_warn = min(
+            self.liquidation_warn_pct,
+            Decimal("0.20") / Decimal(max(1, position.leverage)),
+        )
         danger = (
-            price <= liq * (Decimal("1") + warn)
+            price <= liq * (Decimal("1") + eff_warn)
             if position.side == "long"
-            else price >= liq * (Decimal("1") - warn)
+            else price >= liq * (Decimal("1") - eff_warn)
         )
         if not danger:
             return False

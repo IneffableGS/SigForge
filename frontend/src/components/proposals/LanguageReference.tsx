@@ -28,7 +28,7 @@ export const LanguageReference: React.FC<{ language: ProposalLanguage | null }> 
 
   return (
     <div className="min-w-0 space-y-4 text-[13px]">
-      <p className="text-ink-3">{t('proposals.reference.meta', { set: language.expression_set })}</p>
+      <p className="text-ink-3">{t('proposals.reference.meta')}</p>
 
       <section className="space-y-2">
         <p className="sf-subhead">{t('proposals.reference.fields')}</p>

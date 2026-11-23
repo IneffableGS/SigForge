@@ -25,6 +25,12 @@ export interface TraderActionResult {
 /** `SOL/USDT` / `solusdt` -> `SOLUSDT` (the venue code the trader and the route use). */
 export const venueSymbol = (symbol: string): string => symbol.replace('/', '').trim().toUpperCase();
 
+/** `SOL/USDT` / `SOLUSDT` -> `SOL` (the base coin name accepted for single-input close confirmation). */
+export const baseSymbol = (symbol: string): string => {
+  const code = venueSymbol(symbol);
+  return code.endsWith('USDT') && code.length > 4 ? code.slice(0, -4) : code;
+};
+
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
 /** One response of either route -> what the page shows. FastAPI 422 details may be a string or a list. */
@@ -56,14 +62,15 @@ async function post(request: Promise<Response>): Promise<TraderActionResult> {
   }
 }
 
-/** Close one contract the trader owns: `confirm` is what the operator typed (must equal the contract). */
-export function closeTraderPosition(env: TraderEnv, symbol: string, confirm: string, operator: string, reason?: string) {
+/** Close one contract the trader owns: `confirm` accepts the base coin name (e.g. `BTC`) or full symbol. */
+export function closeTraderPosition(env: TraderEnv, symbol: string, confirm: string, operator: string = 'owner', reason?: string) {
   const code = venueSymbol(symbol);
+  const op = operator.trim() || 'owner';
   return post(
     apiFetch(`/api/experimental/${env}/positions/${encodeURIComponent(code)}/close`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirm, operator, ...(reason ? { reason } : {}) }),
+      body: JSON.stringify({ confirm, operator: op, ...(reason ? { reason } : {}) }),
     }),
   );
 }
@@ -79,9 +86,12 @@ export function flattenTrader(env: TraderEnv, confirm: string, operator: string,
   );
 }
 
-/** The close button is armed only when the typed confirmation matches and an operator is named. */
-export const closeReady = (symbol: string, typed: string, operator: string): boolean =>
-  typed.trim() === venueSymbol(symbol) && operator.trim().length > 0;
+/** The close button is armed when the user enters the coin base name (e.g. `BTC`) or contract symbol. */
+export const closeReady = (symbol: string, typed: string, operator: string = 'owner'): boolean => {
+  const norm = typed.trim().toUpperCase().replace('/', '');
+  if (!norm || operator.trim().length === 0) return false;
+  return norm === baseSymbol(symbol) || norm === venueSymbol(symbol);
+};
 
 export const flattenReady = (typed: string, operator: string): boolean =>
   typed.trim() === FLATTEN_CONFIRMATION && operator.trim().length > 0;

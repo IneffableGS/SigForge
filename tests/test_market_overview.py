@@ -282,6 +282,13 @@ def test_liquidations_route_batches_by_venue_and_reports_a_refused_batch(client,
     assert again["long_usd"] == 30.0
     assert client.get("/api/market/liquidations?hours=25").status_code == 422
 
+    # Once both venues are cached, a subsequent expired-TTL Coinalyze 429 reuses the cached snapshot silently.
+    for key, (_, cached_payload) in list(bridge_market._LIQ_CACHE.items()):
+        bridge_market._LIQ_CACHE[key] = (0.0, cached_payload)
+    monkeypatch.setattr(bridge_market, "_coinalyze_get", _coinalyze_stub(calls, fail_second=True))
+    stale_ok = client.get("/api/market/liquidations?hours=24").json()
+    assert stale_ok["error"] is None and stale_ok["long_usd"] == 30.0
+
 
 def test_liquidations_route_without_the_index_contract_fails_closed(client, monkeypatch):
     def no_contract(data_dir):

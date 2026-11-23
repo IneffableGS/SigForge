@@ -328,5 +328,18 @@ def test_intraday_spec_lifecycle_with_hypothesis_link(data_dir):
     assert (runs.run_dir(data_dir, rec["record_id"]) / "trades.jsonl").is_file()
     assert len(_ledger(data_dir)) == 1
     assert hyp["hypothesis_id"] in rh.links(data_dir)
+
+    # Enriched view form exposes wizard steps, schemas, teaching examples & symbol capabilities
+    view = ra.view("intraday_spec", data_dir)
+    assert len(view["form"]["wizard_steps"]) == 8
+    assert len(view["form"]["instrument_schema"]) == 12
+    assert len(view["form"]["risk_schema"]) == 9
+    assert len(view["form"]["teaching_examples"]) >= 2
+
+    # strict_confirm=True without confirmation is refused with 422 and validation_issues
+    with pytest.raises(RecordError) as strict_err:
+        ra.submit("intraday_spec", data_dir, {**req, "strict_confirm": True}, now=NOW)
+    assert strict_err.value.status == 422
+    assert isinstance((strict_err.value.report or {}).get("validation_issues"), list)
     db_file.unlink(missing_ok=True)
 

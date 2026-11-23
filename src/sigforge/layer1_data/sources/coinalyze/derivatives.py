@@ -33,6 +33,9 @@ class CoinalyzeDerivativesSource:
 
     source_id = "coinalyze_derivatives"
     data_kind = DataKind.DERIVATIVES
+    CACHE_TTL_S = 900.0
+    _cache: dict[str, tuple[float, dict]] = {}
+    _hold_until: float = 0.0
 
     def __init__(self, api_key: str = "", *, exchange_code: str = "A") -> None:
         self._client = CoinalyzeClient(api_key)
@@ -47,6 +50,20 @@ class CoinalyzeDerivativesSource:
             }
 
         symbol = coinalyze_binance_symbol(query.symbol, exchange_code=self._exchange_code)
+        now_mono = time.monotonic()
+        cached = self._cache.get(symbol)
+        if cached is not None and cached[0] > now_mono:
+            return dict(cached[1])
+        if now_mono < type(self)._hold_until:
+            if cached is not None:
+                return dict(cached[1])
+            return {
+                "status": "fetch_failed",
+                "source": self.source_id,
+                "errors": [f"rate_limit_hold:{type(self)._hold_until - now_mono:.0f}s"],
+                "coinalyze_symbol": symbol,
+            }
+
         now = int(time.time())
         start = now - 86_400
         errors: list[str] = []
@@ -70,9 +87,18 @@ class CoinalyzeDerivativesSource:
                 if isinstance(history, list):
                     long_liq, short_liq = _sum_liquidation_history(history)
         except Exception as exc:  # noqa: BLE001
+            resp = getattr(exc, "response", None)
+            if getattr(resp, "status_code", None) == 429:
+                try:
+                    retry_after = float(resp.headers.get("Retry-After") or 60.0)
+                except (TypeError, ValueError):
+                    retry_after = 60.0
+                type(self)._hold_until = time.monotonic() + retry_after
             errors.append(f"liquidation-history:{exc}")
 
         if long_liq is None and short_liq is None:
+            if cached is not None:
+                return dict(cached[1])
             return {
                 "status": "fetch_failed",
                 "source": self.source_id,
@@ -81,7 +107,7 @@ class CoinalyzeDerivativesSource:
             }
 
         status = "partial" if errors else "available"
-        return build_liquidation_payload(
+        result = build_liquidation_payload(
             source=self.source_id,
             long_usd=long_liq,
             short_usd=short_liq,
@@ -89,3 +115,5 @@ class CoinalyzeDerivativesSource:
             errors=errors or None,
             extra={"coinalyze_symbol": symbol},
         )
+        self._cache[symbol] = (time.monotonic() + self.CACHE_TTL_S, result)
+        return dict(result)

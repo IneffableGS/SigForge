@@ -65,17 +65,23 @@ def test_mainnet_passes_confirm_live_only_after_the_operator_retyped_the_contrac
     calls, _ = runner
     client = _client(tmp_path)
     assert client.post("/api/experimental/mainnet/positions/SOLUSDT/close",
-                       json={"confirm": "SOL", "operator": "IneffableGS"}).status_code == 422
+                       json={"confirm": "ETH", "operator": "IneffableGS"}).status_code == 422
     assert calls == []
-    assert _close(client, env="mainnet").status_code == 200
+    assert client.post("/api/experimental/mainnet/positions/SOLUSDT/close",
+                       json={"confirm": "sol"}).status_code == 200
     assert "--confirm-live" in calls[0]
+    assert calls[0][calls[0].index("--operator") + 1] == "owner"
+    assert _close(client, env="mainnet").status_code == 200
+    assert "--confirm-live" in calls[1]
 
 
 @pytest.mark.parametrize("path, body", [
-    ("/api/experimental/demo/positions/SOLUSDT/close", {"confirm": "SOLUSDT", "operator": "  "}),
+    ("/api/experimental/demo/positions/SOLUSDT/close", {"confirm": "", "operator": "x"}),
+    ("/api/experimental/demo/positions/SOLUSDT/close", {"confirm": "BTC"}),
     ("/api/experimental/demo/positions/solusdt/close", {"confirm": "solusdt", "operator": "x"}),
     ("/api/experimental/demo/positions/SOL-USDT/close", {"confirm": "SOL-USDT", "operator": "x"}),
     ("/api/experimental/demo/flatten", {"confirm": "flatten", "operator": "x"}),
+    ("/api/experimental/demo/flatten", {"confirm": "FLATTEN", "operator": "  "}),
 ])
 def test_bad_input_is_refused_before_the_trader_runs(tmp_path, runner, path, body):
     assert _client(tmp_path).post(path, json=body).status_code == 422

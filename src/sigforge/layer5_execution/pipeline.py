@@ -1468,3 +1468,38 @@ class ExecutionPipeline:
             )
             self._record_spine_verdict(verdict)
         self.audit.log_rejection(approval_id, reason, trace_id=trace_id)
+
+    def execute_weekly_rebalance_plan(
+        self,
+        plan,
+        *,
+        auto_confirm: bool = False,
+        trace_id: str | None = None,
+    ):
+        """Step 9 weekly rebalance seam: routes all orders exclusively via _execute_via_policy_spine."""
+        from sigforge.application.weekly_rebalance_spine import execute_weekly_rebalance_via_spine
+
+        return execute_weekly_rebalance_via_spine(
+            plan,
+            self,
+            trace_id=trace_id,
+            auto_confirm=auto_confirm,
+        )
+
+    def run_lifecycle_risk_monitor(
+        self,
+        snapshot,
+        limits: RiskLimits | None = None,
+        *,
+        trace_id: str | None = None,
+    ):
+        """Step 11 independent continuous post-trade risk check + de-risk execution via policy spine."""
+        from sigforge.application.weekly_rebalance_spine import (
+            enact_lifecycle_risk_actions,
+            evaluate_post_trade_lifecycle_risk,
+        )
+
+        active_limits = limits or self.risk_engine._limits
+        decision = evaluate_post_trade_lifecycle_risk(snapshot, active_limits)
+        orders = enact_lifecycle_risk_actions(decision, snapshot, self, trace_id=trace_id)
+        return decision, orders

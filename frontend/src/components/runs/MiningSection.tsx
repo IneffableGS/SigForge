@@ -249,7 +249,6 @@ const MiningForm: React.FC<{ view: MiningRunView | null; onProposed: () => void 
     }
   };
 
-  const activeSet = draft.searcher === 'random' ? (form?.expression_set ?? 'v1') : 'v2';
   const activeFields = draft.searcher === 'random' ? form?.fields : (form?.v2_fields ?? form?.fields);
 
   return (
@@ -367,7 +366,6 @@ const MiningForm: React.FC<{ view: MiningRunView | null; onProposed: () => void 
         <p className="m-0">
           {t('mining.protocol.space', {
             size: form?.space_size ?? null,
-            set: activeSet,
             fields: activeFields?.join(', ') ?? null,
             windows: form?.windows.join(' / ') ?? null,
           })}
@@ -412,11 +410,9 @@ export const MiningSection: React.FC<{
   const [opsOpen, setOpsOpen] = useState(false);
   const view = mining.data;
   const sets = expressionSets(proposals);
-  const defaultSet = sets.includes('v2')
+  const unifiedSet = sets.includes('v2')
     ? 'v2'
-    : (view?.form?.expression_set && sets.includes(view.form.expression_set) ? view.form.expression_set : (sets[0] ?? 'v1'));
-  const [opSet, setOpSet] = useState<string>(defaultSet);
-  const activeOpSet = sets.includes(opSet) ? opSet : defaultSet;
+    : (view?.form?.expression_set && sets.includes(view.form.expression_set) ? view.form.expression_set : (sets[sets.length - 1] ?? 'v1'));
   const refresh = mining.refresh;
   const busy = anyBusy(view);
 
@@ -472,21 +468,10 @@ export const MiningSection: React.FC<{
         <p className="m-0 text-[13px] leading-relaxed text-ink-3">{t('mining.section.operatorsIntro')}</p>
         {opsOpen && (
           <div className="mt-4 space-y-3 rounded border border-border-1 bg-surface-2/40 p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[12px] text-ink-3">
-                {t('mining.section.operatorsMiningNote', { set: view?.form?.expression_set ?? 'v1' })}
-              </span>
-              {sets.length > 1 && (
-                <div className="sf-seg" role="group" aria-label={t('mining.section.operatorsActiveSet')}>
-                  {sets.map(s => (
-                    <button key={s} type="button" aria-pressed={activeOpSet === s} onClick={() => setOpSet(s)}>
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="text-[12px] text-ink-3">
+              {t('mining.section.operatorsMiningNote')}
             </div>
-            <LanguageReference language={languageOf(proposals, activeOpSet)} />
+            <LanguageReference language={languageOf(proposals, unifiedSet)} />
           </div>
         )}
         {formOpen && (

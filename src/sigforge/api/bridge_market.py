@@ -41,7 +41,8 @@ _CACHE = TtlCache()
 FAST_TTL_S = 30.0  # heatmap / funding (the bridge's own 5 s fapi cache sits under it)
 RATIO_TTL_S = 300.0  # /futures/data ratios refresh every period (>= 5 min)
 OPTIONS_TTL_S = 300.0
-LIQUIDATION_TTL_S = 900.0  # Coinalyze hourly buckets; ~40 symbols a minute per key, shared with the analysis stack
+LIQUIDATION_TTL_S = 1800.0  # Coinalyze hourly buckets; 30-min cache stays well below ~40 symbols/min key budget
+COINALYZE_MAX_BASES = 18  # 18 * 2 venues = 36 symbols/refresh (< 40 symbols/min Coinalyze free limit)
 FEAR_GREED_TTL_S = 3600.0  # the index updates once a day
 
 
@@ -200,7 +201,7 @@ async def bridge_market_liquidations(request: Request, hours: int = Query(24, ge
         return _empty_liquidations(error="COINALYZE_API_KEY is not configured", source="coinalyze:no-key")
     data_dir = workspace_data_dir(request)
     try:
-        bases = await run_in_threadpool(_crypto20_bases, data_dir)
+        bases = (await run_in_threadpool(_crypto20_bases, data_dir))[:COINALYZE_MAX_BASES]
     except Exception as exc:  # noqa: BLE001 - IndexContractError and an unreadable contract alike
         return _empty_liquidations(error=f"Crypto 20 index contract unavailable: {exc}", source="coinalyze:no-universe")
 
@@ -233,9 +234,10 @@ async def bridge_market_liquidations(request: Request, hours: int = Query(24, ge
                         venue_blocks.extend(answer if isinstance(answer, list) else [])
                     hit = (time.monotonic() + LIQUIDATION_TTL_S, {"blocks": venue_blocks, "at": _now_ms()})
                     _LIQ_CACHE[key] = hit
-                except Exception as exc:  # noqa: BLE001 - this venue is reported missing, the others still count
-                    errors.append(f"{venue}: {_error(exc)}")
-                    continue
+                except Exception as exc:  # noqa: BLE001 - serve stale cache on 429/transient failure when available
+                    if hit is None:
+                        errors.append(f"{venue}: {_error(exc)}")
+                        continue
             blocks.extend(hit[1]["blocks"])
             fetched[venue] = hit[1]["at"]
 

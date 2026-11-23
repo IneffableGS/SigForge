@@ -6,9 +6,29 @@ max_drawdown_pct: 0.10
 max_open_positions: 3
 approval_timeout_sec: 600
 price_drift_pct: 0.005
-# Contract/leverage limits
+# Legacy single-trade contract/leverage limits (unchanged for non-weekly paths)
 max_leverage: 3
 liquidation_buffer_pct: 0.2
+# Dynamic weekly rebalance risk contract (opportunity- & risk-driven sizing, 1x..37x leverage)
+weekly_rebalance:
+  enabled: true
+  system_max_leverage: 37
+  max_risk_per_trade_pct: 0.015
+  max_portfolio_risk_budget_pct: 0.06
+  max_portfolio_gross_leverage: 3.0
+  min_free_margin_buffer_pct: 0.30
+  max_single_margin_pct: 0.35
+  max_correlated_cluster_pct: 0.50
+  max_pairwise_correlation: 0.75
+  max_open_positions: null
+  max_stop_loss_pct: 0.10
+  liquidation_buffer_pct: 0.20
+  de_risk_margin_utilization_pct: 0.70
+  emergency_margin_utilization_pct: 0.85
+  max_weekly_drawdown_pct: 0.08
+  taker_fee_bps: 5.0
+  slippage_bps: 5.0
+  funding_cost_weekly_bps: 10.0
 # Phase 3D — absolute notional hard cap (account-level HALT if exceeded)
 max_notional_hard_cap_usdt: 5000
 # Phase 3F ? Protector protective-stop escalation threshold (consecutive misses before HALT)

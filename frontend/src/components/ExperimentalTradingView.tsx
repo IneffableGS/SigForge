@@ -170,7 +170,11 @@ const RunDetail: React.FC<{ env: string; run: UnattendedRun; orders: OrderRow[] 
   );
 };
 
-export const ExperimentalTradingView: React.FC = () => {
+export interface ExperimentalTradingViewProps {
+  mode?: 'results' | 'operations' | 'all';
+}
+
+export const ExperimentalTradingView: React.FC<ExperimentalTradingViewProps> = ({ mode = 'all' }) => {
   const { t } = useI18n();
   const { environment } = useSigForge();
   const env: 'demo' | 'mainnet' = environment === 'mainnet' ? 'mainnet' : 'demo';
@@ -219,6 +223,8 @@ export const ExperimentalTradingView: React.FC = () => {
   const stream = streamHealth(account?.account_events ?? null, loadedAt);
   const routes = routeHealth(view?.routes);
   const pct = (v: number | null) => (v === null ? '--' : `${v > 0 ? '+' : ''}${v.toFixed(0)}%`);
+  const showOps = mode === 'operations' || mode === 'all';
+  const showResults = mode === 'results' || mode === 'all';
 
   return (
     <div className="space-y-7">
@@ -229,6 +235,7 @@ export const ExperimentalTradingView: React.FC = () => {
         </div>
       )}
 
+      {showOps && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
         <Panel title={t('experimental.stream.title')}>
           <dl className="sf-kv text-xs">
@@ -257,7 +264,9 @@ export const ExperimentalTradingView: React.FC = () => {
           <p className="text-[13px] text-ink-4 pt-4">{t('experimental.scope.readOnly')}</p>
         </Panel>
       </div>
+      )}
 
+      {showOps && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
         <div className="lg:col-span-2 min-w-0">
           <Panel title={t('experimental.exits.title', { at: time(view?.exits?.set_at) })}>
@@ -297,7 +306,9 @@ export const ExperimentalTradingView: React.FC = () => {
           <p className="text-[13px] text-ink-4 pt-4">{t('experimental.routes.note')}</p>
         </Panel>
       </div>
+      )}
 
+      {showResults && (
       <Panel title={`${t('experimental.s4.title')}${view?.s4?.stopped ? t('experimental.s4.stopped') : ''}`}>
         <div className="sf-table-scroll">
           <table className="sf-table">
@@ -325,7 +336,9 @@ export const ExperimentalTradingView: React.FC = () => {
           })}
         </div>
       </Panel>
+      )}
 
+      {showResults && (
       <Panel title={t('experimental.runs.title')}>
         <div className="sf-table-scroll">
           <table className="sf-table">
@@ -376,6 +389,7 @@ export const ExperimentalTradingView: React.FC = () => {
           </table>
         </div>
       </Panel>
+      )}
     </div>
   );
 };

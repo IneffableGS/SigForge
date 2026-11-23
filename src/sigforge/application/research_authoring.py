@@ -43,6 +43,7 @@ from sigforge.layer7_evolution.research import factor_mining as fm
 from sigforge.layer7_evolution.research import holdout_test_job as htj
 from sigforge.layer7_evolution.research import intraday_backtest as ib
 from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
+from sigforge.layer7_evolution.research import intraday_param_catalog as ipc
 from sigforge.layer7_evolution.research import intraday_strategies as istrat
 from sigforge.layer7_evolution.research import model_experiment_job as mxj
 from sigforge.layer7_evolution.research import weekly_backtest as wb
@@ -272,10 +273,19 @@ def _intraday_check(data_dir: Path, payload: Mapping[str, Any], root: Path, toda
         if seq_id:
             ibj._load_sequence_signals(data_dir, seq_id)
     except ibj.SpecError as exc:
-        raise RecordError(422, exc.code, str(exc)) from exc
+        report = {"validation_issues": exc.issues} if exc.issues else None
+        raise RecordError(422, exc.code, str(exc), report=report) from exc
     coverage = ibj.coverage_check(data_dir, spec)
-    return spec, {"coverage": coverage,
-                  "note": "the checks read the spec and bar coverage only; no return is read before the run"}
+    conf_snap = payload.get("confirmation") if isinstance(payload.get("confirmation"), Mapping) else None
+    return spec, {
+        "coverage": coverage,
+        "validation_passed": True,
+        "strict_confirm": bool(payload.get("strict_confirm")),
+        "strategy_version": spec.get("strategy_version"),
+        "data_version": spec.get("data_version"),
+        "confirmation_snapshot": dict(conf_snap) if conf_snap is not None else None,
+        "note": "the checks read the spec and bar coverage only; no return is read before the run",
+    }
 
 
 def _intraday_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
@@ -285,6 +295,13 @@ def _intraday_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
     cat = ind_cat.catalog_view()["indicators"]
     return {
         "engine": ibj.ENGINE,
+        "param_catalog_version": ipc.PARAM_CATALOG_VERSION,
+        "wizard_steps": list(ipc.WIZARD_STEPS),
+        "spec_core_schema": list(ipc.SPEC_CORE_SCHEMA),
+        "instrument_schema": list(ipc.INSTRUMENT_SCHEMA),
+        "risk_schema": list(ipc.RISK_SCHEMA),
+        "teaching_examples": ipc.build_teaching_examples(),
+        "form_generated_at": datetime.now(timezone.utc).isoformat(),
         "symbols": list(symbols_meta.values()),
         "strategies": list(istrat.STRATEGY_METADATA.values()),
         "sequence_models": done_sequence_models(data_dir),

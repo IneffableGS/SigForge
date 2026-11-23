@@ -121,6 +121,32 @@ class DivergenceReversalParams:
             raise ValueError("tp1_position_ratio must be in [0, 1]")
         if len(self.tier_multipliers) != 3 or min(self.tier_multipliers) <= 0:
             raise ValueError("tier_multipliers must contain 3 positive floats")
+        if self.macd_fast < 1 or self.macd_slow <= self.macd_fast or self.macd_signal < 1:
+            raise ValueError("must have 1 <= macd_fast < macd_slow and macd_signal >= 1")
+        if self.rsi_period < 2 or not (0.0 < self.rsi_oversold < self.rsi_overbought < 100.0):
+            raise ValueError("must have rsi_period >= 2 and 0 < rsi_oversold < rsi_overbought < 100")
+        if (
+            self.pivot_left < 1
+            or self.pivot_right < 1
+            or self.min_bars_between < 1
+            or self.max_bars_between <= self.min_bars_between
+            or self.max_divergence_minutes < 0
+        ):
+            raise ValueError("invalid swing pivot or divergence separation bounds")
+        if (
+            self.sr_lookback_h1 < 2
+            or self.sr_lookback_d1 < 1
+            or self.sr_swing_left < 1
+            or self.sr_swing_right < 1
+            or self.atr_period < 1
+            or self.atr_tolerance_mult <= 0
+            or self.vp_lookback_h1 < 12
+        ):
+            raise ValueError("invalid S/R lookback, ATR, or Volume Profile window bounds")
+        if self.order_expiry_bars < 0 or self.reentry_cooldown_bars < 0 or self.extreme_signal_position <= 0:
+            raise ValueError("order_expiry_bars, reentry_cooldown_bars >= 0 and extreme_signal_position > 0 required")
+        if not (0.0 <= self.orderflow_delta_threshold <= 1.0):
+            raise ValueError("orderflow_delta_threshold must be in [0, 1]")
 
 
 class DivergenceReversalStrategy(IntradayStrategy):
@@ -457,12 +483,26 @@ class DivergenceReversalStrategy(IntradayStrategy):
                 else:
                     extreme_hook = (m1 >= s2 and m2 < m1 and (m1 - m2) > abs(m1 - m0) and near_cross)
 
+        has_of_data = (
+            div_series.taker_buy_volume is not None
+            and idx2 < len(div_series.taker_buy_volume)
+            and bool(np.isfinite(div_series.taker_buy_volume[idx2]))
+        )
         orderflow_ok = True
-        if p.enable_orderflow_confirm and div_series.taker_buy_volume is not None and np.isfinite(div_series.taker_buy_volume[idx2]):
-            tot_v = max(float(div_series.volume[idx2]), 1e-12)
-            tbv = float(div_series.taker_buy_volume[idx2])
-            delta_ratio = (2.0 * tbv - tot_v) / tot_v
-            orderflow_ok = delta_ratio <= -p.orderflow_delta_threshold if side == "short" else delta_ratio >= p.orderflow_delta_threshold
+        if p.enable_orderflow_confirm:
+            if has_of_data:
+                assert div_series.taker_buy_volume is not None
+                tot_v = max(float(div_series.volume[idx2]), 1e-12)
+                tbv = float(div_series.taker_buy_volume[idx2])
+                delta_ratio = (2.0 * tbv - tot_v) / tot_v
+                orderflow_ok = (
+                    delta_ratio <= -p.orderflow_delta_threshold
+                    if side == "short"
+                    else delta_ratio >= p.orderflow_delta_threshold
+                )
+            elif p.require_orderflow_confirm:
+                # Fail-closed: missing taker_buy_volume must not silently pass hard orderflow confirmation.
+                orderflow_ok = False
 
         confirm_count = 1 + int(rsi_div) + int(vol_div)
         mult = float(p.tier_multipliers[confirm_count - 1])
@@ -474,6 +514,7 @@ class DivergenceReversalStrategy(IntradayStrategy):
             "volume_divergence": vol_div,
             "extreme_hook": extreme_hook,
             "orderflow_confirmed": orderflow_ok,
+            "orderflow_data_available": has_of_data,
             "confirm_count": confirm_count,
             "size_multiplier": mult,
         }

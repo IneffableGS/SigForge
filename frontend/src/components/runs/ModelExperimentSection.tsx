@@ -194,7 +194,7 @@ const ModelForm: React.FC<{
                 <label key={fs.name} className="flex items-start gap-2 text-[14px] text-ink-2">
                   <input type="checkbox" className="mt-1" checked={draft.featureSets.includes(fs.name)} onChange={() => set('featureSets', toggle(draft.featureSets, fs.name))} />
                   <span className="min-w-0">
-                    <code className="font-code text-[13px]">{fs.name}</code> {t('mxruns.form.featureSetCount', { n: fs.features, set: fs.expression_set })}
+                    <code className="font-code text-[13px]">{fs.name}</code> {t('mxruns.form.featureSetCount', { n: fs.features })}
                     <span className="block text-[12px] text-ink-4">{isDescribedFeatureSet(fs.name) ? t(`mxruns.form.featureSetNotes.${fs.name}`) : fs.description}</span>
                   </span>
                 </label>

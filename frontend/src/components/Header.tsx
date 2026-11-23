@@ -70,7 +70,6 @@ const WORKBENCH_ICONS: Record<Workbench, LucideIcon> = {
   research: BookOpen,
   models: Cpu,
   governance: ShieldCheck,
-  'data-layers': Layers,
   settings: Bell,
 };
 

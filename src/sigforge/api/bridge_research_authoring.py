@@ -238,6 +238,14 @@ class IntradaySpecBody(BaseModel):
     hypothesis_id: str | None = None
     submitted_by: str = ""
     dry_run: bool = Field(default=False, description="check only: nothing is saved")
+    strict_confirm: bool = Field(
+        default=False,
+        description="when True, enforces explicit parameter presence and human confirmation snapshot",
+    )
+    confirmation: dict[str, Any] | None = Field(
+        default=None,
+        description="explicit human confirmation snapshot for manual and recommended parameters",
+    )
 
 
 class HydrateKlinesBody(BaseModel):

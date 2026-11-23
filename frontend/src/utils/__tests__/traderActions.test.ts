@@ -1,19 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { closeReady, flattenReady, parseTraderAction, venueSymbol } from '../traderActions';
+import { baseSymbol, closeReady, flattenReady, parseTraderAction, venueSymbol } from '../traderActions';
 
-describe('venueSymbol', () => {
-  it('turns the page symbol into the venue code', () => {
+describe('venueSymbol / baseSymbol', () => {
+  it('turns the page symbol into the venue code and base coin name', () => {
     expect(venueSymbol('SOL/USDT')).toBe('SOLUSDT');
     expect(venueSymbol(' 1000pepe/usdt ')).toBe('1000PEPEUSDT');
+    expect(baseSymbol('BTC/USDT')).toBe('BTC');
+    expect(baseSymbol('SOLUSDT')).toBe('SOL');
   });
 });
 
 describe('closeReady / flattenReady', () => {
-  it('arms close only for the exact contract and a named operator', () => {
+  it('arms close when the base coin name or contract symbol matches', () => {
+    expect(closeReady('BTC/USDT', 'BTC')).toBe(true);
+    expect(closeReady('BTC/USDT', 'btc')).toBe(true);
+    expect(closeReady('SOL/USDT', 'SOL', 'IneffableGS')).toBe(true);
     expect(closeReady('SOL/USDT', 'SOLUSDT', 'IneffableGS')).toBe(true);
-    expect(closeReady('SOL/USDT', 'SOL', 'IneffableGS')).toBe(false);
-    expect(closeReady('SOL/USDT', 'solusdt', 'IneffableGS')).toBe(false);
+    expect(closeReady('SOL/USDT', 'sol/usdt')).toBe(true);
+    expect(closeReady('SOL/USDT', 'ETH')).toBe(false);
+    expect(closeReady('SOL/USDT', '')).toBe(false);
     expect(closeReady('SOL/USDT', 'SOLUSDT', '  ')).toBe(false);
   });
 

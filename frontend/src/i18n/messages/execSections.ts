@@ -89,6 +89,14 @@ export default defineMessages(
       noFills: '没有成交记录。',
       loading: '读取中...',
       error: '读取失败：{error}',
+      statusLabel: {
+        FILLED: '已成交 (FILLED)',
+        PARTIALLY_FILLED: '部分成交 (PARTIALLY_FILLED)',
+        ERROR: '失败 (ERROR)',
+        SKIPPED: '已跳过 (SKIPPED)',
+        REJECTED: '已拒绝 (REJECTED)',
+        EXPIRED: '已过期 (EXPIRED)',
+      },
     },
   },
   {
@@ -178,6 +186,14 @@ export default defineMessages(
       noFills: 'No fills recorded.',
       loading: 'Loading...',
       error: 'Read failed: {error}',
+      statusLabel: {
+        FILLED: 'FILLED',
+        PARTIALLY_FILLED: 'PARTIALLY_FILLED',
+        ERROR: 'ERROR',
+        SKIPPED: 'SKIPPED',
+        REJECTED: 'REJECTED',
+        EXPIRED: 'EXPIRED',
+      },
     },
   },
 );

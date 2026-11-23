@@ -53,7 +53,6 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
       { id: 'usage', labelKey: 'app.governance.usage' },
     ],
   },
-  { id: 'data-layers', labelKey: 'header.nav.dataLayers', subs: [] },
   { id: 'settings', labelKey: 'header.nav.settings', subs: [] },
 ];
 

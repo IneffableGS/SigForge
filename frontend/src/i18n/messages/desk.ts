@@ -4,8 +4,12 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: '实盘与模拟运行',
-    lede: '实验交易器在签字风险包络内运行的策略：每周一按差额自动调仓、调仓后设置周内退出、定时监控止损。当前视图严格锁定为顶部所选环境（Demo / 主网隔离），不混显跨环境数据。',
+    lede: '专注展示各策略在当前环境执行后的实盘/模拟结果、归因与实测成本；账户余额、持仓、平仓、止损条件单、自动化监控与熔断状态已统一收口至「OMS 执行台」。',
     refresh: '重新读取',
+    ops: {
+      title: '实盘风控与运行健康',
+      meta: '实验交易器的逐仓强平缓冲、监控进程健康度与无人值守开关状态（只读）。',
+    },
     env: { demo: '模拟盘（Binance Demo）', mainnet: '主网' },
     envShort: { demo: '模拟盘', mainnet: '主网' },
     detailLink: '订单、成交与调仓明细',
@@ -262,8 +266,12 @@ export default defineMessages(
   },
   {
     title: 'Live & Paper Desk',
-    lede: 'The strategies the experimental trader runs inside the signed risk envelope: an automatic rebalance by differences every Monday, exits inside the week set after it, and a scheduled stop-loss monitor. Strictly locked to the active Demo or Mainnet environment.',
+    lede: 'Dedicated to post-execution strategy results, attribution, and measured execution costs in the active environment. Account balances, positions, close/flatten controls, protective exits, and runtime monitors live on the OMS Desk.',
     refresh: 'Re-read',
+    ops: {
+      title: 'Live Risk & Runtime Health',
+      meta: 'Isolated liquidation buffer, monitor process health, and unattended switch state of the experimental trader (read-only).',
+    },
     env: { demo: 'Demo (Binance Demo)', mainnet: 'Mainnet' },
     envShort: { demo: 'demo', mainnet: 'mainnet' },
     detailLink: 'Orders, fills and rebalance detail',

@@ -11,7 +11,12 @@ from sigforge.layer5_execution.risk.risk_budget_sizing import (
     RiskBudgetSizingInputs,
     risk_budget_position_size,
 )
-from sigforge.layer5_execution.risk.leverage_engine import safe_max_leverage
+from sigforge.layer5_execution.risk.leverage_engine import (
+    ABSOLUTE_MAX_LEVERAGE,
+    safe_max_leverage,
+    strict_stop_liquidation_max_leverage,
+)
+from sigforge.layer5_execution.risk.rules import is_dynamic_weekly_intent
 
 
 # Governance assumptions for the leverage constraint (documented sources):
@@ -129,30 +134,63 @@ class PortfolioEngine:
             return PortfolioSizingResult(method="rejected")
         leverage = intent.leverage
         leverage_cap: int | None = None
-        if pre is not None and "leverage_cap" in pre.constraints:
-            leverage_cap = int(pre.constraints["leverage_cap"])
+        constraints = pre.constraints if pre is not None else {}
+        src_meta = intent.strategy_source if isinstance(intent.strategy_source, dict) else {}
+        if "leverage_cap" in constraints:
+            leverage_cap = int(constraints["leverage_cap"])
             leverage = min(leverage, leverage_cap)
-        theoretical_safe = safe_max_leverage(
-            stop_distance_pct=exit_.stop_loss_pct,
-            maintenance_margin_rate=_MAINTENANCE_MARGIN_RATE,
-            liquidation_buffer_pct=_LIQUIDATION_BUFFER_PCT,
+        mmr = Decimal(
+            str(
+                constraints.get("maintenance_margin_rate")
+                or src_meta.get("maint_margin_rate")
+                or _MAINTENANCE_MARGIN_RATE
+            )
         )
-        safe_int = int(theoretical_safe)
-        if safe_int < 1:
-            safe_int = 1
-        leverage = min(leverage, safe_int)
+        liq_buf = Decimal(
+            str(constraints.get("liquidation_buffer_pct") or _LIQUIDATION_BUFFER_PCT)
+        )
+        venue_cap_raw = constraints.get("venue_max_leverage") or src_meta.get("venue_max_leverage")
+        if is_dynamic_weekly_intent(intent):
+            safe_int = strict_stop_liquidation_max_leverage(
+                stop_distance_pct=exit_.stop_loss_pct,
+                maintenance_margin_rate=mmr,
+                liquidation_buffer_pct=liq_buf,
+            )
+            safe_int = max(1, min(safe_int if safe_int > 0 else 1, ABSOLUTE_MAX_LEVERAGE))
+            if venue_cap_raw is not None:
+                safe_int = min(safe_int, max(1, int(venue_cap_raw)))
+        else:
+            theoretical_safe = safe_max_leverage(
+                stop_distance_pct=exit_.stop_loss_pct,
+                maintenance_margin_rate=mmr,
+                liquidation_buffer_pct=liq_buf,
+            )
+            safe_int = max(1, int(theoretical_safe))
+        leverage = max(1, min(leverage, safe_int))
         leverage_cap = leverage
         price = context.current_price
         quote_id: str | None = None
         if execution_quote_v0 and execution_quote is not None:
             price = execution_quote.price
             quote_id = execution_quote.quote_id
+
+        def _opt_dec(key: str) -> Decimal | None:
+            val = src_meta.get(key)
+            return Decimal(str(val)) if val is not None else None
+
+        max_pos_usdt = _opt_dec("target_notional_usdt")
         result = risk_budget_position_size(
             RiskBudgetSizingInputs(
                 equity_usdt=context.equity_usdt,
                 risk_budget_pct=entry.risk_budget_pct,
                 stop_distance_pct=exit_.stop_loss_pct,
                 price=price,
+                volatility=None if is_dynamic_weekly_intent(intent) else _opt_dec("volatility"),
+                liquidity_usdt=_opt_dec("liquidity_usdt"),
+                max_position_usdt=max_pos_usdt,
+                max_loss_usdt=_opt_dec("max_loss_usdt"),
+                max_portfolio_exposure_usdt=_opt_dec("max_portfolio_exposure_usdt"),
+                current_portfolio_exposure_usdt=_opt_dec("current_portfolio_exposure_usdt") or Decimal("0"),
                 allowed_leverage=leverage,
             )
         )

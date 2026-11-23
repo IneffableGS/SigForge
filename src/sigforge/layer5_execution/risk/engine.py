@@ -12,9 +12,11 @@ from sigforge.layer5_execution.risk.exposure import calculate_exposure
 from sigforge.layer5_execution.risk.limits import RiskLimits
 from sigforge.layer5_execution.risk.routing import requires_approval
 from sigforge.layer5_execution.risk.rules import (
+    evaluate_dynamic_weekly_pre_rules,
     evaluate_post_rules,
     evaluate_pre_rules,
     evaluate_trading_state_rules,
+    is_dynamic_weekly_intent,
 )
 
 _OPENS_NEW_RISK = (
@@ -121,33 +123,38 @@ class RiskEngine:
         if intent.symbol in context.pending_approval_symbols:
             reasons.append(f"{intent.symbol} 已有待确认信号")
 
-        if intent.entry is not None:
-            size_pct = float(intent.entry.size_pct_equity) * int(intent.leverage)
-            if size_pct > limits.max_position_pct:
+        dynamic_weekly = is_dynamic_weekly_intent(intent) and limits.dynamic_weekly.enabled
+        if dynamic_weekly:
+            for hit in evaluate_dynamic_weekly_pre_rules(intent, context, limits):
+                reasons.append(f"[{hit.rule_id}] {hit.narrative}")
+        else:
+            if intent.entry is not None:
+                size_pct = float(intent.entry.size_pct_equity) * int(intent.leverage)
+                if size_pct > limits.max_position_pct:
+                    reasons.append(
+                        f"仓位 {size_pct:.2%} 超过上限 {limits.max_position_pct:.2%}"
+                    )
+
+            if float(intent.exit.stop_loss_pct) > limits.max_risk_per_trade_pct * 2:
+                reasons.append("止损幅度超过风控允许范围")
+
+            if intent.leverage > limits.max_leverage:
                 reasons.append(
-                    f"仓位 {size_pct:.2%} 超过上限 {limits.max_position_pct:.2%}"
+                    f"杠杆 {intent.leverage}x 超过上限 {limits.max_leverage}x"
                 )
 
-        if float(intent.exit.stop_loss_pct) > limits.max_risk_per_trade_pct * 2:
-            reasons.append("止损幅度超过风控允许范围")
-
-        if intent.leverage > limits.max_leverage:
-            reasons.append(
-                f"杠杆 {intent.leverage}x 超过上限 {limits.max_leverage}x"
-            )
-
-        if intent.leverage > 1:
-            liquidation_move = Decimal("1") / Decimal(intent.leverage)
-            buffer = Decimal("1") - Decimal(str(limits.liquidation_buffer_pct))
-            max_sl = liquidation_move * buffer
-            if intent.exit.stop_loss_pct > max_sl:
-                reasons.append(
-                    f"止损距离 {float(intent.exit.stop_loss_pct):.2%} "
-                    f"超过强平安全边界 {float(max_sl):.2%}（杠杆 {intent.leverage}x）"
-                )
+            if intent.leverage > 1:
+                liquidation_move = Decimal("1") / Decimal(intent.leverage)
+                buffer = Decimal("1") - Decimal(str(limits.liquidation_buffer_pct))
+                max_sl = liquidation_move * buffer
+                if intent.exit.stop_loss_pct > max_sl:
+                    reasons.append(
+                        f"止损距离 {float(intent.exit.stop_loss_pct):.2%} "
+                        f"超过强平安全边界 {float(max_sl):.2%}（杠杆 {intent.leverage}x）"
+                    )
 
         if intent.intent_type in _OPENS_NEW_RISK:
-            if context.open_position_count >= limits.max_open_positions:
+            if not dynamic_weekly and context.open_position_count >= limits.max_open_positions:
                 reasons.append(
                     f"持仓数 {context.open_position_count} 已达上限 {limits.max_open_positions}"
                 )
@@ -198,15 +205,29 @@ class RiskEngine:
                     )
 
         if sizing is not None:
-            size_pct = sizing.target_size_pct
-            if size_pct is None and sizing.authorized_quantity is not None:
-                if context.equity_usdt > 0 and context.current_price > 0:
-                    size_pct = (
-                        sizing.authorized_quantity * context.current_price
-                    ) / context.equity_usdt
-            if size_pct is not None and float(size_pct) > limits.max_position_pct:
-                reasons.append(
-                    f"sizing 仓位 {float(size_pct):.2%} 超过上限 {limits.max_position_pct:.2%}"
-                )
+            if is_dynamic_weekly_intent(intent) and limits.dynamic_weekly.enabled:
+                dyn = limits.dynamic_weekly
+                risk_pct = sizing.target_size_pct
+                if risk_pct is not None and float(risk_pct) > dyn.max_risk_per_trade_pct:
+                    reasons.append(
+                        f"sizing 风险预算 {float(risk_pct):.2%} 超过上限 {dyn.max_risk_per_trade_pct:.2%}"
+                    )
+                if sizing.notional is not None and context.equity_usdt > 0 and intent.leverage > 0:
+                    margin_pct = float(sizing.notional / (context.equity_usdt * Decimal(intent.leverage)))
+                    if margin_pct > dyn.max_single_margin_pct:
+                        reasons.append(
+                            f"sizing 保证金占比 {margin_pct:.2%} 超过上限 {dyn.max_single_margin_pct:.2%}"
+                        )
+            else:
+                size_pct = sizing.target_size_pct
+                if size_pct is None and sizing.authorized_quantity is not None:
+                    if context.equity_usdt > 0 and context.current_price > 0:
+                        size_pct = (
+                            sizing.authorized_quantity * context.current_price
+                        ) / context.equity_usdt
+                if size_pct is not None and float(size_pct) > limits.max_position_pct:
+                    reasons.append(
+                        f"sizing 仓位 {float(size_pct):.2%} 超过上限 {limits.max_position_pct:.2%}"
+                    )
 
         return RiskCheckResult(passed=len(reasons) == 0, reasons=reasons, phase="post")

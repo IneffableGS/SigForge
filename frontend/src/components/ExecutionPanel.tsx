@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { formatUsdt } from '../utils/math';
-import { useRiskLimits } from '../hooks/useRiskLimits';
 import { Check, X, AlertOctagon, Clock, RefreshCw, Copy, Settings } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { accountStatusKey, positionModeLabelKey } from '../utils/approval';
@@ -12,21 +11,18 @@ import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
 import { PositionsSection } from './execution/PositionsSection';
 import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
+import { LiveDeskOpsPanels } from './execution/LiveDeskOpsPanels';
 
 export const ExecutionPanel: React.FC = () => {
   const {
     environment,
     safetyState,
-    positions,
-    positionsReadable,
     binanceAccount,
     syncBinanceAccount,
     userAccountEquity,
     userAccountEquityOrigin,
     setUserAccountEquity,
   } = useSigForge();
-  const riskLimits = useRiskLimits();
-  const limits = riskLimits.limits;
   const { t, formatTime } = useI18n();
   const mainnet = environment === 'mainnet';
   // The sizing capital shown when the account does not authenticate: set by the operator, or the last
@@ -35,8 +31,6 @@ export const ExecutionPanel: React.FC = () => {
   const staleCapital = userAccountEquity !== null && userAccountEquityOrigin?.kind === 'account';
   // The IP whitelist steps apply only when Binance refused the key (-2015) or named the rejected IP; a network
   // failure (URLError, timeout) is not fixed by whitelisting anything.
-  // Positions are unknown (not zero) while their source is unread: unauthenticated mainnet, demo status missing.
-  const positionsKnown = positionsReadable;
   const ipRejected =
     binanceAccount?.authError?.code === -2015 || !!(binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp);
 
@@ -277,6 +271,17 @@ export const ExecutionPanel: React.FC = () => {
                 : t('execAccount.stat.setupRequired')
             }
           />
+          <ReadoutItem
+            label={t('execDesk.sizing.killSwitch')}
+            tone={safetyState === 'HALTED' ? 'down' : safetyState === 'NORMAL' ? 'up' : 'muted'}
+            value={
+              safetyState === 'HALTED'
+                ? t('execDesk.sizing.killHalted')
+                : safetyState === 'NORMAL'
+                  ? t('execDesk.sizing.killNormal')
+                  : t('execDesk.sizing.killUnknown')
+            }
+          />
         </Readout>
 
         {/* Diagnostic banner when Binance auth failed (for example -2015) */}
@@ -342,85 +347,6 @@ export const ExecutionPanel: React.FC = () => {
           </div>
         )}
 
-        {/* Live-chain risk limits: one ruled line under the account readout */}
-        <section className="space-y-3" aria-label={t('execDesk.sizing.title')}>
-          {limits ? null : riskLimits.error === null ? (
-            <p className="text-[13px] text-ink-3">{t('execDesk.sizing.loading')}</p>
-          ) : (
-            <p className="sf-notice" data-tone="warn">
-              {riskLimits.error === 'HTTP 404'
-                ? t('execDesk.sizing.unavailableOld')
-                : t('execDesk.sizing.unavailable', { error: riskLimits.error ?? '--' })}
-            </p>
-          )}
-          <dl className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-3 m-0">
-            <div className="min-w-0">
-              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.maxPos')}</dt>
-              <dd className="m-0 font-semibold text-ink tabular-nums break-words">
-                {limits ? t('execDesk.sizing.maxPosValue', { pct: (limits.maxPositionPct * 100).toFixed(1) }) : '--'}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.notionalCap')}</dt>
-              <dd className="m-0 font-semibold text-ink tabular-nums break-words">
-                {limits?.maxNotionalHardCapUsdt != null ? `${formatUsdt(limits.maxNotionalHardCapUsdt, 0)} USDT` : '--'}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.maxLev')}</dt>
-              <dd className="m-0 font-semibold text-ink tabular-nums">{limits ? `${limits.maxLeverage}x` : '--'}</dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.active')}</dt>
-              <dd className="m-0 font-semibold text-ink tabular-nums">
-                {!positionsKnown
-                  ? '--'
-                  : limits
-                  ? t('execDesk.sizing.activeValue', { n: positions.length, max: limits.maxOpenPositions })
-                  : positions.length}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.dailyLossCap')}</dt>
-              <dd className="m-0 font-semibold text-ink tabular-nums">
-                {limits ? `${(limits.maxDailyLossPct * 100).toFixed(1)}%` : '--'}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.drawdownCap')}</dt>
-              <dd className="m-0 font-semibold text-ink tabular-nums">
-                {limits ? `${(limits.maxDrawdownPct * 100).toFixed(1)}%` : '--'}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.killSwitch')}</dt>
-              <dd
-                className={`m-0 font-semibold ${
-                  safetyState === 'HALTED' ? 'text-down' : safetyState === 'NORMAL' ? 'text-up' : 'text-ink-3'
-                }`}
-              >
-                {safetyState === 'HALTED'
-                  ? t('execDesk.sizing.killHalted')
-                  : safetyState === 'NORMAL'
-                    ? t('execDesk.sizing.killNormal')
-                    : t('execDesk.sizing.killUnknown')}
-              </dd>
-            </div>
-            <div className="min-w-0">
-              <dt className="text-[13px] text-ink-4">{t('execDesk.sizing.configSource')}</dt>
-              <dd className="m-0 font-code text-[12px] text-ink-3 truncate" title={riskLimits.configFile ?? undefined}>
-                {riskLimits.configFile ?? '--'}
-              </dd>
-            </div>
-          </dl>
-          <details className="border-t border-line pt-3 text-[13px] text-ink-3">
-            <summary className="cursor-pointer select-none font-medium text-ink-2 hover:text-ink">
-              {t('execDesk.sizing.boundaryTitle')}
-            </summary>
-            <p className="mt-2 leading-relaxed text-ink-3 m-0">{t('execDesk.sizing.boundaryDetail')}</p>
-          </details>
-        </section>
-
       </ScreenHead>
 
       {/* Positions of the account this environment trades on */}
@@ -428,6 +354,9 @@ export const ExecutionPanel: React.FC = () => {
 
       {/* What execution produced: order outcomes and fills from the real records */}
       <ExecutionStreamSection />
+
+      {/* Live risk limits, protective exits, scope, stops, and runtime monitors */}
+      <LiveDeskOpsPanels />
 
       {/* Binance connection and IP diagnostic modal */}
       {showApiConfigModal && (

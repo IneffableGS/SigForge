@@ -5,14 +5,11 @@ import { useSigForge } from '../context/SigForgeContext';
 import { useStrategyDesk } from '../hooks/useStrategyDesk';
 import { fmt, verdictLabel } from '../utils/experimental';
 import {
-  automationLoop,
   ladderCriteria,
-  stopMechanisms,
   strategyState,
   type StrategyDetail,
 } from '../utils/strategyDesk';
 import { useI18n, type MessageKey } from '../i18n';
-import { CliCommand } from './ui/CliCommand';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag, type TagTone } from './ui/Tag';
@@ -20,12 +17,11 @@ import { Go } from './ui/Go';
 import { ExperimentalTradingView } from './ExperimentalTradingView';
 import { strategyHref } from '../utils/researchObjects';
 
-// 策略运行台（#/models/strategies）：实验交易器在签字风险包络内运行的策略。严格随顶部环境锁定 Demo/Mainnet 数据隔离。
+// 策略实盘结果（#/models/strategies）：专注展示策略执行后的实盘/模拟结果、归因与成本；OMS 持仓、风控与监控收口在 OMS 页。
 
 const time = (iso: string | null | undefined) => (iso ? `${iso.replace('T', ' ').slice(0, 16)} UTC` : '--');
 const STATE_TONE: Record<string, TagTone> = { in_force: 'up', scheduled: 'neutral', strategy_stopped: 'down', account_stopped: 'down' };
 const VERDICT_TONE: Record<string, TagTone> = { PROMOTABLE: 'up', OBSERVING: 'neutral', DEMOTE: 'warn', STOPPED: 'down' };
-const resultTone = (r: string): TagTone => (r === 'OK' || r === 'ok' ? 'neutral' : r === 'FAILED' || r === 'failed' ? 'down' : 'warn');
 const pctText = (v: number | null | undefined, d = 2) => (typeof v === 'number' && Number.isFinite(v) ? (v * 100).toFixed(d) : '--');
 
 const RiskLine: React.FC<{ s: StrategyDetail; env: string }> = ({ s, env }) => {
@@ -88,22 +84,10 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
   const account = desk.accounts.find(a => a.env === env) ?? null;
   const strategies = (desk.view?.strategies ?? []) as StrategyDetail[];
   const status = account?.status ?? null;
-  const liqRisk = desk.view?.liquidation_risk ?? account?.liquidation_risk ?? null;
   const drift = desk.view?.rebalance_drift ?? null;
   const toStop = status && Number.isFinite(status.pnl_usdt) && Number.isFinite(status.stop_at_usdt) ? status.pnl_usdt - status.stop_at_usdt : null;
   const inForce = strategies.filter(s => strategyState(s, account).state === 'in_force').length;
   const run = account?.last_unattended_run ?? status?.last_unattended_run ?? null;
-  const failures = account?.monitor_health?.consecutive_failures ?? null;
-  const loop = automationLoop(env, account, desk.view);
-  const stops = stopMechanisms(account, desk.scope, strategies, desk.loadedAt);
-
-  const unattendedValue = account?.stop_unattended_file
-    ? t('desk.rail.unattendedBroken')
-    : env === 'demo' || desk.scope?.mainnet_unattended === true
-    ? t('desk.rail.unattendedOn')
-    : desk.scope?.mainnet_unattended === false
-    ? t('desk.rail.unattendedOff')
-    : '--';
 
   return (
     <div className="space-y-7">
@@ -145,31 +129,6 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
             value={run ? run.result : '--'}
             tone={!run ? 'muted' : run.result === 'OK' ? undefined : 'warn'}
             note={run ? time(run.at) : undefined}
-          />
-          <ReadoutItem
-            label={t('desk.rail.monitor')}
-            value={failures === null ? '--' : failures === 0 ? t('desk.rail.monitorOk') : t('desk.rail.monitorFailing', { n: failures })}
-            tone={failures === null ? 'muted' : failures === 0 ? undefined : 'warn'}
-            note={account?.monitor_health?.last_ok_at ? time(account.monitor_health.last_ok_at) : undefined}
-          />
-          <ReadoutItem
-            label={t('desk.rail.unattended')}
-            value={unattendedValue}
-            tone={account?.stop_unattended_file ? 'down' : undefined}
-            note={desk.scope?.expires_at ? t('desk.rail.expires', { date: desk.scope.expires_at.slice(0, 10) }) : undefined}
-          />
-          <ReadoutItem
-            label={t('desk.rail.marginLiq')}
-            value={liqRisk?.min_liq_distance_pct != null ? `${liqRisk.min_liq_distance_pct.toFixed(1)}%` : '--'}
-            tone={!liqRisk ? 'muted' : liqRisk.risk_level === 'critical' ? 'down' : liqRisk.risk_level === 'elevated' ? 'warn' : 'up'}
-            note={
-              liqRisk
-                ? t('desk.rail.marginLiqNote', {
-                    util: liqRisk.margin_utilization_pct != null ? `${liqRisk.margin_utilization_pct.toFixed(1)}%` : '--',
-                    lev: liqRisk.scope_leverage,
-                  })
-                : undefined
-            }
           />
           <ReadoutItem
             label={t('desk.rail.drift')}
@@ -283,107 +242,8 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
         <p className="text-[13px] text-ink-3 pt-3 leading-relaxed m-0">{t('experimental.strategies.noS3')}</p>
       </Panel>
 
-      {/* Stream health, signed scope, protective exits, listing events, rebalance plan book */}
-      <ExperimentalTradingView />
-
-      {/* The automation loop with the last observed run of each step */}
-      <Panel title={t('desk.loop.title')} meta={t('desk.loop.meta')}>
-        <div className="sf-table-scroll">
-          <table className="sf-table">
-            <thead>
-              <tr>
-                <th>{t('desk.loop.col.step')}</th>
-                <th>{t('desk.loop.col.what')}</th>
-                <th>{t('desk.loop.col.schedule')}</th>
-                <th>{t('desk.loop.col.last')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loop.filter(step => step.id !== 'ladder').map((step, i) => (
-                <tr key={step.id}>
-                  <td className="whitespace-nowrap font-semibold text-ink">
-                    <span className="text-ink-4 tabular-nums mr-1.5">{i + 1}</span>
-                    {t(`desk.loop.${step.id}.name` as MessageKey)}
-                  </td>
-                  <td className="text-[13px] text-ink-2 min-w-[20rem] max-w-[46rem] whitespace-normal">{t(`desk.loop.${step.id}.what` as MessageKey)}</td>
-                  <td className="text-[13px] text-ink-3 whitespace-nowrap">{t(`desk.loop.${step.id}.schedule` as MessageKey)}</td>
-                  <td className="text-[13px] whitespace-nowrap">
-                    {!step.applies ? (
-                      <span className="text-ink-4">{t('desk.loop.notApplicable')}</span>
-                    ) : (
-                      <>
-                        <span className="text-ink-2">{time(step.lastAt)}</span>
-                        {step.result && (
-                          <Tag className="ml-2" tone={resultTone(step.result)}>
-                            {step.result}
-                          </Tag>
-                        )}
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-
-      {/* Every way the strategies stop, and its state now */}
-      <Panel title={t('desk.stops.title')} meta={t('desk.stops.meta')}>
-        <div className="sf-table-scroll">
-          <table className="sf-table">
-            <thead>
-              <tr>
-                <th>{t('desk.stops.col.mechanism')}</th>
-                <th>{t('desk.stops.col.trigger')}</th>
-                <th>{t('desk.stops.col.effect')}</th>
-                <th>{t('desk.stops.col.now')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {stops.map(m => {
-                const valueKey = `desk.stops.${m.id}.value` as MessageKey;
-                const hasValue = m.id === 'account_stop' || m.id === 'unattended_breaker' || m.id === 'scope_expiry';
-                return (
-                  <tr key={m.id}>
-                    <td className="font-semibold text-ink whitespace-nowrap">{t(`desk.stops.${m.id}.name` as MessageKey)}</td>
-                    <td className="text-[13px] text-ink-2 min-w-[14rem] whitespace-normal">{t(`desk.stops.${m.id}.trigger` as MessageKey)}</td>
-                    <td className="text-[13px] text-ink-2 min-w-[16rem] whitespace-normal">{t(`desk.stops.${m.id}.effect` as MessageKey)}</td>
-                    <td className="text-[13px] whitespace-nowrap">
-                      {m.engaged === null ? (
-                        <span className="text-ink-4">--</span>
-                      ) : (
-                        <Tag tone={m.engaged ? 'down' : 'neutral'}>{m.engaged ? t('desk.stops.engaged') : t('desk.stops.clear')}</Tag>
-                      )}
-                      {m.value !== null && (
-                        <span className="ml-2 text-ink-3 tabular-nums">
-                          {hasValue
-                            ? t(valueKey, { v: m.value })
-                            : m.id === 'kill_switch'
-                              ? t(`desk.stops.kill_switch.state.${m.value}` as MessageKey)
-                              : String(m.value)}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="mt-5 space-y-3">
-          <div className="sf-notice" data-tone="warn">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span className="min-w-0">{t('desk.stops.killSwitch')}</span>
-          </div>
-          <div className="space-y-1.5">
-            <div className="text-[13px] text-ink-3">{t('desk.stops.flattenCli')}</div>
-            <CliCommand
-              command={`python scripts/ops/experimental_trader.py flatten --env ${env}${env === 'mainnet' ? ' --confirm-live' : ''}`}
-            />
-          </div>
-        </div>
-      </Panel>
+      {/* Post-execution strategy runs and listing events */}
+      <ExperimentalTradingView mode="results" />
     </div>
   );
 };

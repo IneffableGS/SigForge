@@ -745,9 +745,14 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
     books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd)
     books, halted = apply_sleeve_stops(data, sd, args.env, scope, client, books)
     targets = net_targets(books)
-    if not targets:  # same guard as unattended-rebalance: an empty book would close every own position
-        print("REFUSED: BOOK_EMPTY - no book targets (stale or missing daily bars?); no plan saved", file=sys.stderr)
-        return 2
+    if not targets:
+        stale = stale_book_data(data, now)
+        if stale:
+            print(f"REFUSED: DATA_UNAVAILABLE - {stale}; no plan saved", file=sys.stderr)
+            return 2
+        if not getattr(args, "allow_empty_book", False):  # legacy S1/S2 guard: explicit opt-in needed to flatten all
+            print("REFUSED: BOOK_EMPTY - no book targets (pass --allow-empty-book if no qualified opportunities); no plan saved", file=sys.stderr)
+            return 2
     plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=strategy_ownership(sd, scope)["S1"][0])
     violations = _envelope_violations(client, plan, scope)  # free margin, per-run caps, prices
     if violations:
@@ -1524,7 +1529,9 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
         books, halted = apply_sleeve_stops(data, sd, args.env, scope, client, books)
         targets = net_targets(books)
         if not targets:
-            raise xl.ExperimentalLiveError("BOOK_EMPTY", "no book targets; an empty book would close every position")
+            if not getattr(args, "allow_empty_book", False):
+                raise xl.ExperimentalLiveError("BOOK_EMPTY", "no book targets; an empty book would close every position")
+            run["empty_book_reason"] = "NO_QUALIFIED_OPPORTUNITIES"
         plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=own)
         if scope.warning_loss_usdt is not None and s1_start is not None:
             pnl = xl.experiment_pnl(client, start_ms=s1_start, own_symbols=own)
@@ -1642,6 +1649,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="approve: sleep seconds between TWAP child slices when --twap-slices > 1")
     parser.add_argument("--threshold-pct", type=float, default=15.0,
                         help="drift-check: gross notional drift % threshold (default 15.0)")
+    parser.add_argument("--allow-empty-book", action="store_true",
+                        help="plan/unattended-rebalance: allow 0-position target book when data is healthy but no opportunities qualify")
     args = parser.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")

@@ -8,7 +8,6 @@ import { AuditTrail } from './components/AuditTrail';
 import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
-import { MarketOverviewView } from './components/MarketOverviewView';
 import { SystemHomeView } from './components/SystemHomeView';
 import { PageGrid, Ruler } from './components/ui/PageGrid';
 import { AlertsView } from './components/AlertsView';
@@ -20,7 +19,6 @@ import { ModelExperimentsView } from './components/ModelExperimentsView';
 import { SequenceModelsView } from './components/SequenceModelsView';
 import { StrategyResearchView } from './components/StrategyResearchView';
 import { IncubationSuiteView } from './components/IncubationSuiteView';
-import { formatUsdt, isNum } from './utils/math';
 import { useI18n } from './i18n';
 import { BackToTopButton } from './components/ui/BackToTopButton';
 import { SubNav } from './components/ui/SubNav';
@@ -36,8 +34,6 @@ import {
 import {
   Brain,
   Sliders,
-  Award,
-  Terminal,
   BarChart3,
   Bell,
   ScanSearch,
@@ -47,9 +43,9 @@ import {
   Sigma,
   FlaskConical,
   LineChart,
+  Award,
+  Terminal,
 } from 'lucide-react';
-import { Panel } from './components/ui/Panel';
-import { Tag } from './components/ui/Tag';
 
 const MainAppContent: React.FC = () => {
   const [route, setRoute] = useHashRoute();
@@ -65,8 +61,6 @@ const MainAppContent: React.FC = () => {
   const setModelsSubTab = (sub: ModelsSub) => setRoute({ tab: 'models', sub });
 
   const {
-    positions,
-    positionsReadable,
     showPipelineModal,
     setShowPipelineModal,
     environment,
@@ -101,67 +95,7 @@ const MainAppContent: React.FC = () => {
               onSelect={setTradingSubTab}
             />
 
-            {tradingSubTab === 'cockpit' && (
-              <div className="space-y-7">
-                {/* Top: Candlestick & Volume chart with indicators */}
-                <CandleChart />
-
-                {/* Positions (OMS truth: the mainnet account, or the experimental trader's demo account): one wide section, one row each */}
-                <Panel
-                  title={t(environment === 'mainnet' ? 'app.positions.titleMainnet' : 'app.positions.titleDemo')}
-                  badge={<Tag>{!positionsReadable ? '--' : t('app.positions.openCount', { n: positions.length })}</Tag>}
-                  actions={
-                    <button
-                      type="button"
-                      onClick={() => setTradingSubTab('execution')}
-                      className="sf-btn sf-btn-secondary"
-                    >
-                      <span>{t('app.positions.openDesk')}</span>
-                    </button>
-                  }
-                >
-                  {positions.length === 0 || !positionsReadable ? (
-                    <p className="sf-empty text-left">
-                      {!positionsReadable ? t('app.positions.unreadable') : t('app.positions.empty')}
-                    </p>
-                  ) : (
-                    <ul className="sf-rows text-xs">
-                      {positions.map(pos => (
-                        <li
-                          key={pos.id}
-                          className="py-3 first:pt-0 grid grid-cols-2 md:grid-cols-[minmax(0,1.2fr)_minmax(0,2.4fr)_minmax(0,1fr)_auto] items-baseline gap-x-6 gap-y-1"
-                        >
-                          <div className="flex flex-wrap items-center gap-2 min-w-0">
-                            <span className="font-semibold text-ink">{pos.symbol}</span>
-                            <Tag tone={pos.side === 'LONG' ? 'up' : 'down'}>
-                              {pos.side} {isNum(pos.leverage) ? `${pos.leverage}x` : '--'}
-                            </Tag>
-                          </div>
-                          <div className="text-[13px] text-ink-3 tabular-nums">
-                            {t('app.positions.size', { size: formatUsdt(pos.sizeUsdt), price: formatUsdt(pos.entryPrice) })}
-                          </div>
-                          <div
-                            className={`font-semibold tabular-nums ${
-                              !isNum(pos.unrealizedPnlUsdt) ? 'text-ink-4' : pos.unrealizedPnlUsdt >= 0 ? 'text-up' : 'text-down'
-                            }`}
-                          >
-                            {formatUsdt(pos.unrealizedPnlUsdt)}
-                          </div>
-                          <button
-                            type="button"
-                            // Closing needs the OMS page's confirmation step; the cockpit only links there.
-                            onClick={() => setTradingSubTab('execution')}
-                            className="justify-self-start md:justify-self-end text-[13px] text-ink-3 underline hover:text-down transition-colors"
-                          >
-                            {t('app.positions.close')}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Panel>
-              </div>
-            )}
+            {tradingSubTab === 'cockpit' && <CandleChart />}
 
             {tradingSubTab === 'execution' && <ExecutionPanel />}
 
@@ -227,7 +161,6 @@ const MainAppContent: React.FC = () => {
             {modelsSubTab === 'strategies' && <IncubationSuiteView />}
           </div>
         )}
-        {activeTab === 'data-layers' && <MarketOverviewView />}
 
         {/* ========================================================================= */}
         {/* WORKBENCH 4: GOVERNANCE & AUDIT CENTER                                    */}

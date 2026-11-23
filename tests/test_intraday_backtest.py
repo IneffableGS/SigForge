@@ -757,3 +757,301 @@ def test_intraday_max_leverage_slippage_bps_and_funding_accrual():
     assert tr.net_pnl == pytest.approx(-2.50)
     assert rep.summary["total_slippage"] == pytest.approx(2.0)
     assert rep.summary["total_funding"] == pytest.approx(0.50)
+
+
+def test_all_intraday_schemas_match_dataclasses_and_have_7part_docs():
+    from dataclasses import fields as dc_fields
+
+    from sigforge.layer7_evolution.research.generic_intraday_strategy import GenericDeclarativeParams
+    from sigforge.layer7_evolution.research.intraday_param_catalog import (
+        CONFIGURABLE_SCHEMA,
+        DIVERGENCE_SCHEMA,
+        GENERIC_RULE_BUILDER_SUBKEYS,
+        GENERIC_SCHEMA,
+        INSTRUMENT_SCHEMA,
+        MA_CROSS_SCHEMA,
+        RISK_SCHEMA,
+        SPEC_CORE_SCHEMA,
+        build_teaching_examples,
+    )
+    from sigforge.layer7_evolution.research.intraday_strategies import ConfigurableTAParams, MACrossoverParams
+
+    assert {f["key"] for f in DIVERGENCE_SCHEMA} | {"exec_timeframe_minutes"} == {
+        f.name for f in dc_fields(DivergenceReversalParams)
+    }
+    generic_keys: set[str] = {"exec_timeframe_minutes"}
+    for f in GENERIC_SCHEMA:
+        if f.get("covers_keys"):
+            generic_keys.update(f["covers_keys"])
+        else:
+            generic_keys.add(f["key"])
+    assert generic_keys == {f.name for f in dc_fields(GenericDeclarativeParams)}
+    assert {f["key"] for f in CONFIGURABLE_SCHEMA} | {"exec_timeframe_minutes"} == {
+        f.name for f in dc_fields(ConfigurableTAParams)
+    }
+    assert {f["key"] for f in MA_CROSS_SCHEMA} | {"exec_timeframe_minutes"} == {
+        f.name for f in dc_fields(MACrossoverParams)
+    }
+    assert {f["key"] for f in INSTRUMENT_SCHEMA} | {"symbol"} == {f.name for f in dc_fields(InstrumentSpec)}
+    assert {f["key"] for f in RISK_SCHEMA} == {f.name for f in dc_fields(AccountRiskConfig)}
+    assert len(GENERIC_RULE_BUILDER_SUBKEYS) == 9
+
+    doc_keys = ("what", "role", "why", "range_hint", "effect_up_down", "relations", "pitfalls")
+    for schema in (
+        SPEC_CORE_SCHEMA,
+        DIVERGENCE_SCHEMA,
+        GENERIC_SCHEMA,
+        CONFIGURABLE_SCHEMA,
+        MA_CROSS_SCHEMA,
+        INSTRUMENT_SCHEMA,
+        RISK_SCHEMA,
+    ):
+        for item in schema:
+            assert item["param_class"] in ("auto", "manual", "recommended")
+            assert 1 <= int(item["step"]) <= 8
+            doc = item.get("doc")
+            assert isinstance(doc, dict), item["key"]
+            for dk in doc_keys:
+                assert isinstance(doc.get(dk), str) and doc[dk].strip(), (item["key"], dk)
+            if item["param_class"] == "recommended":
+                assert "recommended_value" in item and str(item.get("recommended_reason") or "").strip(), item["key"]
+
+    examples = build_teaching_examples()
+    assert len(examples) >= 2
+    assert examples[0]["strategy_id"] == "divergence_reversal"
+
+
+def test_ma_crossover_tp_atr_mult_passes_through_and_executes():
+    spec = check_spec(
+        {
+            "symbol": "BTCUSDT",
+            "strategy_id": "ma_crossover_intraday",
+            "exec_timeframe_minutes": 5,
+            "start": "2024-01-01",
+            "end": "2024-01-03",
+            "params": {
+                "fast_length": 5,
+                "slow_length": 15,
+                "tp1_atr_mult": 1.25,
+                "tp2_atr_mult": 2.75,
+                "allow_short": False,
+            },
+        },
+        symbols_meta={"BTCUSDT": {"symbol": "BTCUSDT", "start": "2024-01-01", "end": "2024-01-05", "bars": 5000}},
+        today=date(2024, 1, 10),
+    )
+    assert spec["params"]["tp1_atr_mult"] == pytest.approx(1.25)
+    assert spec["params"]["tp2_atr_mult"] == pytest.approx(2.75)
+    assert spec["params"]["allow_short"] is False
+    strat = build_strategy("ma_crossover_intraday", spec["params"])
+    assert strat.params.tp1_atr_mult == pytest.approx(1.25)
+    assert strat.params.tp2_atr_mult == pytest.approx(2.75)
+
+
+def _build_strict_confirmation(payload: dict, meta: dict) -> dict:
+    from sigforge.layer7_evolution.research.intraday_param_catalog import (
+        CONFIGURABLE_SCHEMA,
+        DIVERGENCE_SCHEMA,
+        GENERIC_SCHEMA,
+        INSTRUMENT_SCHEMA,
+        MA_CROSS_SCHEMA,
+        RISK_SCHEMA,
+        SPEC_CORE_SCHEMA,
+        STRATEGY_VERSIONS,
+    )
+
+    strat_map = {
+        "divergence_reversal": DIVERGENCE_SCHEMA,
+        "generic_strategy": GENERIC_SCHEMA,
+        "configurable_ta_rule": CONFIGURABLE_SCHEMA,
+        "ma_crossover_intraday": MA_CROSS_SCHEMA,
+    }
+    sid = payload["strategy_id"]
+    flat = {
+        **payload["params"],
+        **payload["instrument"],
+        **payload["risk"],
+        "symbol": payload["symbol"],
+        "strategy_id": sid,
+        "exec_timeframe_minutes": payload["exec_timeframe_minutes"],
+        "start": payload["start"],
+        "end": payload["end"],
+        "name": payload["name"],
+        "submitted_by": payload["submitted_by"],
+        "hypothesis_id": payload.get("hypothesis_id") or "",
+    }
+    manual: dict[str, dict] = {}
+    recommended: dict[str, dict] = {}
+    prof = meta.get("instrument_profile") or {}
+    for field in [*SPEC_CORE_SCHEMA, *strat_map[sid], *INSTRUMENT_SCHEMA, *RISK_SCHEMA]:
+        deps = field.get("depends_on")
+        if deps:
+            ok = True
+            for dk, exp in deps.items():
+                actual = flat.get(dk)
+                if isinstance(exp, (list, tuple, set)):
+                    if actual not in exp:
+                        ok = False
+                elif actual != exp:
+                    ok = False
+            if not ok:
+                continue
+        k = field["key"]
+        pclass = field["param_class"]
+        if k == "session_open_utc_minutes" and int(payload["instrument"].get("opening_avoidance_minutes") or 0) > 0:
+            pclass = "manual"
+        if field["scope"] == "instrument" and k in ("tick_size", "point_value", "qty_step", "min_qty"):
+            if not prof.get("auto_resolved") or flat[k] != prof.get(k):
+                pclass = "manual"
+        if pclass == "manual":
+            manual[k] = {"confirmed": True, "value": flat[k], "confirmed_at": "2024-01-10T00:00:00Z"}
+        elif pclass == "recommended":
+            rec_val = field.get("recommended_value", field["default"])
+            recommended[k] = {
+                "confirmed": True,
+                "status": "accepted" if flat[k] == rec_val else "modified",
+                "recommended_value": rec_val,
+                "value": flat[k],
+                "confirmed_at": "2024-01-10T00:00:00Z",
+            }
+    return {
+        "confirmed_by": payload["submitted_by"],
+        "confirmed_at": "2024-01-10T00:00:00Z",
+        "expected_auto": {
+            "strategy_version": STRATEGY_VERSIONS[sid],
+            "data_version": meta["data_version"],
+        },
+        "manual": manual,
+        "recommended": recommended,
+    }
+
+
+def _seed_btcusdt_db(data_dir: Path, days: int = 6) -> dict:
+    from contextlib import closing
+
+    from sigforge.layer7_evolution.research.intraday_backtest_job import available_symbol_coverages
+
+    db_file = data_dir / "research" / "studies" / "minute_klines.db"
+    db_file.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(db_file)) as con, con:
+        con.executescript(MINUTE_SCHEMA)
+        base_ts = 1_704_067_200_000  # 2024-01-01 00:00 UTC
+        n = days * 1440
+        rows = []
+        for k in range(n):
+            px = 42000.0 + 350.0 * float(np.sin(k / 140.0)) + 0.02 * k
+            rows.append(("BTCUSDT", base_ts + k * MINUTE_MS, px - 1.0, px + 5.0, px - 5.0, px, 25.0, px * 25.0))
+        con.executemany("INSERT INTO klines_1m VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+    return available_symbol_coverages(data_dir)
+
+
+def test_strict_confirmation_gate_and_cross_field_validations(tmp_path: Path):
+    from copy import deepcopy
+    from sigforge.layer7_evolution.research.intraday_param_catalog import build_teaching_examples
+
+    data_dir = tmp_path / "data"
+    covs = _seed_btcusdt_db(data_dir, days=6)
+    ex = build_teaching_examples()[0]
+    base_payload = {
+        **deepcopy(ex["payload"]),
+        "start": "2024-01-01",
+        "end": "2024-01-05",
+        "hypothesis_id": None,
+        "submitted_by": "owner",
+        "strict_confirm": True,
+    }
+    base_payload["confirmation"] = _build_strict_confirmation(base_payload, covs["BTCUSDT"])
+
+    # Valid strict payload succeeds
+    ok_spec = check_spec(base_payload, symbols_meta=covs, today=date(2024, 1, 10))
+    assert ok_spec["strategy_version"] == "divergence_reversal/2.0"
+
+    # 1. Omitted param under strict_confirm fails
+    missing_p = deepcopy(base_payload)
+    del missing_p["params"]["macd_fast"]
+    with pytest.raises(SpecError) as err1:
+        check_spec(missing_p, symbols_meta=covs, today=date(2024, 1, 10))
+    assert any(i["code"] == "MISSING_PARAM" for i in err1.value.issues)
+
+    # 2. Unconfirmed manual param fails
+    unconf_m = deepcopy(base_payload)
+    unconf_m["confirmation"]["manual"]["trigger_mode"]["confirmed"] = False
+    with pytest.raises(SpecError) as err2:
+        check_spec(unconf_m, symbols_meta=covs, today=date(2024, 1, 10))
+    assert err2.value.code == "UNCONFIRMED_MANUAL"
+
+    # 3. Unconfirmed recommended param fails
+    unconf_r = deepcopy(base_payload)
+    del unconf_r["confirmation"]["recommended"]["fib_entry_ratio"]
+    with pytest.raises(SpecError) as err3:
+        check_spec(unconf_r, symbols_meta=covs, today=date(2024, 1, 10))
+    assert err3.value.code == "UNCONFIRMED_RECOMMENDED"
+
+    # 4. opening_avoidance_minutes > 0 without session_open_utc_minutes fails
+    bad_open = deepcopy(base_payload)
+    bad_open["instrument"]["opening_avoidance_minutes"] = 15
+    with pytest.raises(SpecError) as err4:
+        check_spec(bad_open, symbols_meta=covs, today=date(2024, 1, 10))
+    assert err4.value.code == "INSTRUMENT"
+
+    # 5. slippage_ticks > slippage_limit_ticks fails
+    bad_slip = deepcopy(base_payload)
+    bad_slip["instrument"]["slippage_ticks"] = 12.0
+    bad_slip["risk"]["slippage_limit_ticks"] = 8.0
+    with pytest.raises(SpecError) as err5:
+        check_spec(bad_slip, symbols_meta=covs, today=date(2024, 1, 10))
+    assert err5.value.code == "RISK"
+
+    # 6. enable_orderflow_confirm=True on local DB without taker_buy_volume fails
+    bad_of = deepcopy(base_payload)
+    bad_of["params"]["enable_orderflow_confirm"] = True
+    with pytest.raises(SpecError) as err6:
+        check_spec(bad_of, symbols_meta=covs, today=date(2024, 1, 10))
+    assert err6.value.code == "DATA_CAPABILITY"
+
+    # 7. divergence_timeframe_minutes not divisible by exec_timeframe_minutes fails
+    bad_div = deepcopy(base_payload)
+    bad_div["exec_timeframe_minutes"] = 15
+    bad_div["params"]["exec_timeframe_minutes"] = 15
+    bad_div["params"]["divergence_timeframe_minutes"] = 20
+    with pytest.raises(SpecError) as err7:
+        check_spec(bad_div, symbols_meta=covs, today=date(2024, 1, 10))
+    assert err7.value.code == "PARAMS"
+
+    # 8. risk_is_fraction=True with risk_per_trade > 0.25 fails
+    bad_frac = deepcopy(base_payload)
+    bad_frac["risk"]["risk_is_fraction"] = True
+    bad_frac["risk"]["risk_per_trade"] = 0.5
+    with pytest.raises(SpecError) as err8:
+        check_spec(bad_frac, symbols_meta=covs, today=date(2024, 1, 10))
+    assert err8.value.code == "RISK"
+
+
+def test_teaching_example_strict_check_run_and_snapshot_parity(tmp_path: Path):
+    from copy import deepcopy
+    from sigforge.layer7_evolution.research.intraday_param_catalog import build_teaching_examples
+
+    data_dir = tmp_path / "data"
+    covs = _seed_btcusdt_db(data_dir, days=6)
+    ex = build_teaching_examples()[0]
+    payload = {
+        **deepcopy(ex["payload"]),
+        "start": "2024-01-01",
+        "end": "2024-01-05",
+        "hypothesis_id": None,
+        "submitted_by": "researcher",
+        "strict_confirm": True,
+    }
+    payload["confirmation"] = _build_strict_confirmation(payload, covs["BTCUSDT"])
+    spec = check_spec(payload, symbols_meta=covs, today=date(2024, 1, 10))
+    res, recs, _ = run_spec(data_dir, "IS-TEACH-01", payload["name"], spec, "deadbeef" * 8)
+
+    assert len(recs) == 1
+    assert res["strategy_version"] == "divergence_reversal/2.0"
+    assert res["data_version"] == covs["BTCUSDT"]["data_version"]
+    snap = res["config_snapshot"]
+    assert snap["params"] == spec["params"]
+    assert snap["instrument"] == spec["instrument"]
+    assert snap["risk"] == spec["risk"]
+    assert snap["strategy_version"] == "divergence_reversal/2.0"
+    assert snap["data_version"] == covs["BTCUSDT"]["data_version"]

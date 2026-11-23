@@ -22,6 +22,7 @@ from sigforge.layer5_execution.position_ops import (
 )
 from sigforge.layer5_execution.risk.engine import RiskEngine
 from sigforge.layer5_execution.risk.routing import requires_approval
+from sigforge.layer5_execution.risk.rules import is_dynamic_weekly_intent
 from sigforge.layer5_execution.risk.sizing import compute_order_amount
 
 if TYPE_CHECKING:
@@ -605,13 +606,21 @@ class OrderManagementSystem:
         if intent.entry.price is not None:
             price = intent.entry.price
 
-        amount = compute_order_amount(
-            context.equity_usdt,
-            intent.entry.size_pct_equity,
-            price,
-            intent.leverage,
-            notional_usdt=intent.entry.notional_usdt,
-        )
+        if (
+            sizing is not None
+            and sizing.authorized_quantity is not None
+            and sizing.authorized_quantity > 0
+            and intent.entry.risk_budget_pct is not None
+        ):
+            amount = sizing.authorized_quantity
+        else:
+            amount = compute_order_amount(
+                context.equity_usdt,
+                intent.entry.size_pct_equity,
+                price,
+                intent.leverage,
+                notional_usdt=intent.entry.notional_usdt,
+            )
         if intent.entry.notional_usdt is not None:
             # Fixed-notional pilot orders: round UP to the venue step so
             # precision truncation never drops the order below minNotional.
@@ -620,7 +629,7 @@ class OrderManagementSystem:
             amount = self.exchange.amount_to_precision(intent.symbol, amount)
         price = self.exchange.price_to_precision(intent.symbol, price)
 
-        if intent.leverage > 1:
+        if intent.leverage > 1 or is_dynamic_weekly_intent(intent):
             self.exchange.set_leverage(intent.symbol, intent.leverage)
 
         client_order_id = f"{intent.intent_id}_entry"
@@ -806,7 +815,13 @@ class OrderManagementSystem:
     ) -> OrderResult:
         if position is None:
             return OrderResult(success=False, message="无可减仓仓位")
-        amount = self.exchange.amount_to_precision(intent.symbol, reduce_amount(position))
+        src = intent.strategy_source if isinstance(intent.strategy_source, dict) else {}
+        explicit_qty = src.get("reduce_quantity")
+        if explicit_qty is not None and Decimal(str(explicit_qty)) > 0:
+            raw_amount = min(position.size, Decimal(str(explicit_qty)))
+        else:
+            raw_amount = reduce_amount(position)
+        amount = self.exchange.amount_to_precision(intent.symbol, raw_amount)
         if amount <= 0:
             return OrderResult(success=False, message="减仓数量无效")
         return self._submit_exit_order(
