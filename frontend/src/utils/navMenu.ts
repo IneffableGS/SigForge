@@ -39,7 +39,6 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
     labelKey: 'header.nav.models',
     subs: [
       { id: 'backtests', labelKey: 'app.models.backtests' },
-      { id: 'sequence', labelKey: 'app.models.sequence' },
       { id: 'strategies', labelKey: 'app.models.strategies' },
     ],
   },
@@ -50,7 +49,6 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
       { id: 'audit', labelKey: 'app.governance.audit' },
       { id: 'alerts', labelKey: 'app.governance.alerts' },
       { id: 'evidence', labelKey: 'app.governance.evidence' },
-      { id: 'usage', labelKey: 'app.governance.usage' },
     ],
   },
   { id: 'settings', labelKey: 'header.nav.settings', subs: [] },

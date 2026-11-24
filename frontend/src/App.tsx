@@ -11,12 +11,10 @@ import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { SystemHomeView } from './components/SystemHomeView';
 import { PageGrid, Ruler } from './components/ui/PageGrid';
 import { AlertsView } from './components/AlertsView';
-import { DataUsageRegistryView } from './components/DataUsageRegistryView';
 import { FactorLibraryView } from './components/FactorLibraryView';
 import { FactorDiscoveryView } from './components/FactorDiscoveryView';
 import { HypothesisValidationView } from './components/HypothesisValidationView';
 import { ModelExperimentsView } from './components/ModelExperimentsView';
-import { SequenceModelsView } from './components/SequenceModelsView';
 import { StrategyResearchView } from './components/StrategyResearchView';
 import { IncubationSuiteView } from './components/IncubationSuiteView';
 import { useI18n } from './i18n';
@@ -39,7 +37,6 @@ import {
   ScanSearch,
   Bot,
   Cpu,
-  Database,
   Sigma,
   FlaskConical,
   LineChart,
@@ -141,7 +138,6 @@ const MainAppContent: React.FC = () => {
             <SubNav<ModelsSub>
               items={[
                   { id: 'backtests', label: t('app.models.backtests'), icon: LineChart },
-                  { id: 'sequence', label: t('app.models.sequence'), icon: Cpu },
                   {
                     id: 'strategies',
                     label: t(environment === 'mainnet' ? 'app.models.strategiesMainnet' : 'app.models.strategiesDemo'),
@@ -157,7 +153,6 @@ const MainAppContent: React.FC = () => {
                 onSelect={id => setRoute({ tab: 'models', sub: 'backtests', ...(id ? { item: id } : {}) })}
               />
             )}
-            {modelsSubTab === 'sequence' && <SequenceModelsView />}
             {modelsSubTab === 'strategies' && <IncubationSuiteView />}
           </div>
         )}
@@ -172,7 +167,6 @@ const MainAppContent: React.FC = () => {
                   { id: 'audit', label: t('app.governance.audit'), icon: Terminal },
                   { id: 'alerts', label: t('app.governance.alerts'), icon: Bell },
                   { id: 'evidence', label: t('app.governance.evidence'), icon: Award },
-                  { id: 'usage', label: t('app.governance.usage'), icon: Database },
               ]}
               active={governanceSubTab}
               onSelect={setGovernanceSubTab}
@@ -181,7 +175,6 @@ const MainAppContent: React.FC = () => {
             {governanceSubTab === 'audit' && <AuditTrail />}
             {governanceSubTab === 'alerts' && <AlertsView />}
             {governanceSubTab === 'evidence' && <ResearchEvidenceView />}
-            {governanceSubTab === 'usage' && <DataUsageRegistryView />}
           </div>
         )}
 

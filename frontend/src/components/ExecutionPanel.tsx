@@ -11,7 +11,7 @@ import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
 import { PositionsSection } from './execution/PositionsSection';
 import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
-import { LiveDeskOpsPanels } from './execution/LiveDeskOpsPanels';
+import { LiveDeskOpsPanels, OmsRuntimeHealthReadout } from './execution/LiveDeskOpsPanels';
 
 export const ExecutionPanel: React.FC = () => {
   const {
@@ -283,6 +283,8 @@ export const ExecutionPanel: React.FC = () => {
             }
           />
         </Readout>
+
+        <OmsRuntimeHealthReadout />
 
         {/* Diagnostic banner when Binance auth failed (for example -2015) */}
         {!binanceAccount?.authenticated && (

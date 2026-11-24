@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Check, ChevronDown, ChevronUp, Info } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronUp, Info, RotateCcw } from 'lucide-react';
 
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import {
@@ -8,9 +8,7 @@ import {
   parseZones,
   valuesRoughlyEqual,
   type IntradaySymbolCoverage,
-  type ManualConfirmationEntry,
   type ParamSchemaField,
-  type RecommendedConfirmationEntry,
   type ValidationIssue,
 } from '../../utils/intradaySpecs';
 import { Tag } from '../ui/Tag';
@@ -32,15 +30,11 @@ interface Props {
   rawText?: string;
   allValues: Record<string, unknown>;
   symbolMeta?: IntradaySymbolCoverage | null;
-  manualEntry?: ManualConfirmationEntry;
-  recommendedEntry?: RecommendedConfirmationEntry;
   issues: ValidationIssue[];
   disabled?: boolean;
   capabilityNote?: string;
   onChangeValue: (val: unknown, rawText?: string) => void;
-  onConfirmManual: (confirmed: boolean) => void;
-  onAcceptRecommended: () => void;
-  onConfirmModifiedRecommended: () => void;
+  onRestoreRecommended?: () => void;
 }
 
 export const IntradayParamField: React.FC<Props> = ({
@@ -49,15 +43,11 @@ export const IntradayParamField: React.FC<Props> = ({
   rawText,
   allValues,
   symbolMeta,
-  manualEntry,
-  recommendedEntry,
   issues,
   disabled = false,
   capabilityNote,
   onChangeValue,
-  onConfirmManual,
-  onAcceptRecommended,
-  onConfirmModifiedRecommended,
+  onRestoreRecommended,
 }) => {
   const { t } = useI18n();
   const [showDoc, setShowDoc] = useState(false);
@@ -69,18 +59,8 @@ export const IntradayParamField: React.FC<Props> = ({
     : tfScope;
   const hasIssues = issues.length > 0;
 
-  const manualConfirmed =
-    effClass === 'manual' &&
-    Boolean(manualEntry?.confirmed) &&
-    valuesRoughlyEqual(manualEntry?.value, value);
-
   const recVal = field.recommended_value ?? field.default;
   const isAtRecommended = valuesRoughlyEqual(value, recVal);
-  const recConfirmed =
-    effClass === 'recommended' &&
-    Boolean(recommendedEntry?.confirmed) &&
-    (recommendedEntry?.status === 'accepted' || recommendedEntry?.status === 'modified') &&
-    valuesRoughlyEqual(recommendedEntry?.value, value);
 
   const autoSourceText =
     field.scope === 'instrument' && symbolMeta?.instrument_profile?.auto_resolved
@@ -276,8 +256,12 @@ export const IntradayParamField: React.FC<Props> = ({
     }
 
     const isNum = field.type === 'int' || field.type === 'float';
+    const isOptionalStep3Num = isNum && (field.step ?? 2) === 3;
     const inputType = field.type === 'date' ? 'date' : isNum ? 'number' : 'text';
     const textVal = rawText !== undefined ? rawText : value === null || value === undefined ? '' : String(value);
+    const placeholderText = isOptionalStep3Num
+      ? t('intraday.field.optionalDefaultPlaceholder', { val: String(recVal ?? '') })
+      : undefined;
     return (
       <input
         type={inputType}
@@ -285,13 +269,14 @@ export const IntradayParamField: React.FC<Props> = ({
         min={field.min}
         max={field.max}
         step={field.step_inc ?? field.stepSize ?? (field.type === 'int' ? 1 : 'any')}
+        placeholder={placeholderText}
         className={`sf-field ${isNum ? 'font-code' : ''}`}
         value={textVal}
         onChange={e => {
           const raw = e.target.value;
           if (isNum) {
             if (raw.trim() === '') {
-              onChangeValue(Number.NaN, raw);
+              onChangeValue(isOptionalStep3Num ? '' : Number.NaN, raw);
             } else {
               const n = Number(raw);
               onChangeValue(field.type === 'int' ? Math.round(n) : n, raw);
@@ -311,36 +296,19 @@ export const IntradayParamField: React.FC<Props> = ({
           ? 'border-down/70 bg-down/5'
           : effClass === 'auto'
           ? 'border-tide/40 bg-inset/40'
-          : (effClass === 'manual' && manualConfirmed) || (effClass === 'recommended' && recConfirmed)
-          ? 'border-line bg-bg'
-          : 'border-warn/60 bg-warn/5'
+          : 'border-line bg-bg'
       }`}
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[13px] font-semibold text-ink">{field.label}</span>
-            <code className="text-[11px] font-code text-ink-4">{field.key}</code>
             {field.unit && <span className="text-[11px] text-ink-3">({field.unit})</span>}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {tfLabel && <Tag tone="neutral">{tfLabel}</Tag>}
           {effClass === 'auto' && <Tag tone="tide">{t('intraday.paramClass.auto')}</Tag>}
-          {effClass === 'manual' && (
-            <Tag tone={manualConfirmed ? 'up' : 'warn'}>
-              {manualConfirmed ? t('intraday.paramClass.manualConfirmed') : t('intraday.paramClass.manual')}
-            </Tag>
-          )}
-          {effClass === 'recommended' && (
-            <Tag tone={recConfirmed ? 'up' : 'sim'}>
-              {recConfirmed
-                ? recommendedEntry?.status === 'modified'
-                  ? t('intraday.paramClass.recModified')
-                  : t('intraday.paramClass.recAccepted')
-                : t('intraday.paramClass.recommended')}
-            </Tag>
-          )}
         </div>
       </div>
 
@@ -358,32 +326,17 @@ export const IntradayParamField: React.FC<Props> = ({
               {t('intraday.paramClass.recommendedVal')}{' '}
               <strong className="font-code text-ink">{formatDisplayVal(recVal, t)}</strong>
             </span>
-            <div className="flex flex-wrap gap-1.5">
-              {!isAtRecommended || !recConfirmed ? (
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={onAcceptRecommended}
-                  className="sf-btn sf-btn-secondary py-0.5 px-2 text-[11px]"
-                >
-                  <Check className="w-3 h-3" aria-hidden="true" />
-                  <span>
-                    {isAtRecommended ? t('intraday.paramClass.acceptRec') : t('intraday.paramClass.restoreAcceptRec')}
-                  </span>
-                </button>
-              ) : null}
-              {!isAtRecommended && !recConfirmed && (
-                <button
-                  type="button"
-                  disabled={disabled || hasIssues}
-                  onClick={onConfirmModifiedRecommended}
-                  className="sf-btn sf-btn-action py-0.5 px-2 text-[11px]"
-                >
-                  <Check className="w-3 h-3" aria-hidden="true" />
-                  <span>{t('intraday.paramClass.confirmModified')}</span>
-                </button>
-              )}
-            </div>
+            {!isAtRecommended && onRestoreRecommended && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={onRestoreRecommended}
+                className="sf-btn sf-btn-secondary py-0.5 px-2 text-[11px]"
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                <span>{t('intraday.paramClass.restoreRec')}</span>
+              </button>
+            )}
           </div>
           {field.recommended_reason && (
             <div className="text-[11px] text-ink-3">
@@ -395,24 +348,7 @@ export const IntradayParamField: React.FC<Props> = ({
 
       <div>{renderControl()}</div>
 
-      {effClass === 'manual' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-          <span className="text-[11px] text-ink-3">{field.help}</span>
-          <label className="inline-flex items-center gap-1.5 rounded border border-line bg-inset px-2.5 py-1 text-[12px] font-medium text-ink cursor-pointer select-none">
-            <input
-              type="checkbox"
-              disabled={disabled || hasIssues}
-              checked={manualConfirmed}
-              onChange={e => onConfirmManual(e.target.checked)}
-            />
-            <span>
-              {manualConfirmed ? t('intraday.paramClass.confirmedManual') : t('intraday.paramClass.confirmManual')}
-            </span>
-          </label>
-        </div>
-      )}
-
-      {effClass !== 'manual' && field.help && <div className="text-[11px] text-ink-3">{field.help}</div>}
+      {field.help && <div className="text-[11px] text-ink-3">{field.help}</div>}
 
       {capabilityNote && (
         <div className="rounded border border-warn/60 bg-warn/10 px-2.5 py-1.5 text-[12px] text-ink">

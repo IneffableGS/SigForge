@@ -48,7 +48,7 @@ def _evaluate_catalyst(bundle: dict[str, Any], items: list[EvidenceItem]) -> Sea
     st = bundle.get("struct") or {}
     vol_surge = float(st.get("volume_surge_ratio_24h") or 1.0)
     pings = int(st.get("volume_ping_count") or 0)
-    att_item = next((i for i in items if i.label == "舆情与关注度"), None)
+    att_item = next((i for i in items if i.label in ("新闻舆情与全市场注意力", "舆情与关注度")), None)
     ann_item = next((i for i in items if i.label == "Binance 近期上线/公告事件"), None)
 
     score = 38.0
@@ -60,16 +60,32 @@ def _evaluate_catalyst(bundle: dict[str, Any], items: list[EvidenceItem]) -> Sea
         score += 4.0
 
     cov = "PARTIAL"
-    conf = 0.62
+    conf = 0.65
+    h24 = 0.0
+    h72 = 0.0
+    rank_trades = 0.0
+    has_social = False
     if att_item:
         val = att_item.value or {}
-        score += min(10.0, float(val.get("headlines_24h") or 0) * 4.0)
+        h24 = float(val.get("headlines_24h") or 0)
+        h72 = float(val.get("headlines_72h") or 0)
+        rank_trades = float(val.get("rank_trade_count_pct") or 0.0)
+        score += min(10.0, h24 * 4.0)
         if val.get("trending_rank"):
+            has_social = True
             score += max(3.0, 12.0 - float(val["trending_rank"]))
         if val.get("wiki_surge_ratio") and float(val["wiki_surge_ratio"]) >= 1.3:
+            has_social = True
             score += 5.0
-        cov = "FULL"
-        conf = 0.78
+        if h72 > 0:
+            has_social = True
+        if rank_trades >= 85.0:
+            score += 6.0
+        elif rank_trades >= 65.0:
+            score += 3.0
+        if has_social or val.get("news_db_status") == "FULL":
+            cov = "FULL"
+            conf = 0.78 if has_social else 0.72
     if ann_item:
         score += 7.0
         cov = "FULL"
@@ -77,12 +93,22 @@ def _evaluate_catalyst(bundle: dict[str, Any], items: list[EvidenceItem]) -> Sea
 
     support_ids = _pick_ids(items, "support") or [i.evidence_id for i in items[:1]]
     obj_ids: list[str] = []
+    risks: list[str] = []
     if vol_surge < 1.1 and pings == 0:
         obj_ids.extend(i.evidence_id for i in items[:1])
-    rationale = (
-        f"24h 量能相对72h基线倍数为 {vol_surge:.2f}x（1m买盘脉冲 {pings} 次）"
-        + (f"，叠加{'热搜/新闻催化' if att_item else 'Binance 公告事件'}。" if (att_item or ann_item) else "，主要靠现货/合约成交放大驱动。")
-    )
+    if h72 > 0 and h24 == 0:
+        risks.append("直指新闻仅存在于24~72h窗口，近24h暂无新增事件延续")
+
+    cat_parts = [f"24h 量能相对72h基线 {vol_surge:.2f}x（1m买盘脉冲 {pings} 次）"]
+    if rank_trades > 0:
+        cat_parts.append(f"全市场成交笔数 P{rank_trades:.0f} 分位")
+    if ann_item:
+        cat_parts.append("叠加 Binance 公告事件")
+    elif has_social:
+        cat_parts.append("叠加外部新闻/热搜催化" if h24 > 0 else "含24~72h旧闻关注（近24h主要靠盘面成交驱动）")
+    else:
+        cat_parts.append("外部RSS未直接点名该币，主要由盘面成交与关注度分位驱动")
+
     return SeatAssessment(
         seat_id="catalyst",
         name=SEAT_META["catalyst"]["name"],
@@ -93,20 +119,31 @@ def _evaluate_catalyst(bundle: dict[str, Any], items: list[EvidenceItem]) -> Sea
         confidence=round(min(0.95, conf), 2),
         coverage=cov,
         method="deterministic",
-        rationale=rationale,
+        rationale="，".join(cat_parts) + "。",
         support_evidence=_ev_refs(items, support_ids),
         objection_evidence=_ev_refs(items, obj_ids),
+        risks=risks,
         cited_evidence_ids=[i.evidence_id for i in items],
-        signals={"vol_surge": vol_surge, "volume_pings": pings, "has_social_news": bool(att_item)},
+        signals={
+            "vol_surge": vol_surge,
+            "volume_pings": pings,
+            "has_social_news": has_social,
+            "rank_trade_count_pct": rank_trades,
+        },
     )
 
 
 def _recommend_archetype(st: dict[str, Any]) -> tuple[str, int, int, str]:
     divs = st.get("recent_divergences") or []
+    align = str(st.get("divergence_alignment") or "")
     adx = float(st.get("adx_14_1h") or 18.0)
     atr_exp = float(st.get("atr_expansion_ratio") or 1.0)
+    if divs and "conflict" in align:
+        if adx >= 24.0 and atr_exp >= 1.15:
+            return "generic_strategy", 5, 60, "1h与15m背离方向存在冲突，趋势动能占优，改配通用多周期趋势过滤规则"
+        return "generic_strategy", 15, 60, "1h与15m背离方向冲突（大级别与次级反抽反向），改配15m/60m通用位置过滤规则"
     if divs and adx < 32.0:
-        return "divergence_reversal", 5, 60, "5m/1h 多周期背离与 S/R 反转结构清晰，适配大背离反转或带背离规则"
+        return "divergence_reversal", 5, 60, "5m/1h 多周期背离方向一致且 S/R 反转结构清晰，适配大背离反转或带背离规则"
     if adx >= 25.0 and atr_exp >= 1.15:
         return "generic_strategy", 5, 60, "ADX 与波动率同步扩张，趋势结构较连贯，适配通用规则动量/SuperTrend突破"
     return "generic_strategy", 15, 60, "呈中低波震荡或宽幅切换结构，适合通用多周期 RSI/布林带均值回归规则"
@@ -119,9 +156,9 @@ def _evaluate_structure(bundle: dict[str, Any], items: list[EvidenceItem]) -> Se
     adx = float(st.get("adx_14_1h") or 15.0)
     wick = float(st.get("wick_ratio_24h") or 0.5)
     divs = st.get("recent_divergences") or []
+    align = str(st.get("divergence_alignment") or "")
 
     score = 42.0
-    # Volatilitysweet spot: enough room to cover 4-8 bps taker fees, not chaotic chaos
     if 0.6 <= atr_pct <= 4.5:
         score += 18.0
     elif 0.35 <= atr_pct < 0.6:
@@ -132,14 +169,24 @@ def _evaluate_structure(bundle: dict[str, Any], items: list[EvidenceItem]) -> Se
     elif adx >= 18.0:
         score += 6.0
     if divs:
-        score += min(14.0, len(divs) * 7.0)
+        if "conflict" in align:
+            score -= 6.0
+        else:
+            score += min(14.0, len(divs) * 7.0)
     if wick >= 0.68:
         score -= 14.0
 
     arch, exec_tf, htf, arch_reason = _recommend_archetype(st)
     support_ids = _pick_ids(items, "support") or [i.evidence_id for i in items[:2]]
-    risks = [f"24h平均影线占比 {wick:.1%} 偏高，易出现假突破扫损"] if wick >= 0.62 else []
+    risks: list[str] = []
+    if wick >= 0.62:
+        risks.append(f"24h平均影线占比 {wick:.1%} ≥警戒线0.62，易出现假突破扫损")
+    if "conflict" in align:
+        risks.append("跨周期背离方向冲突（1h与15m反向），回测前需确认主趋势还是次级反抽")
     conf = 0.84 if int(st.get("bars_1h") or 0) >= 100 else 0.65
+    if "conflict" in align:
+        conf = max(0.55, conf - 0.10)
+    atr_state = "扩张" if atr_exp >= 1.15 else ("收缩" if atr_exp <= 0.85 else "平稳")
     return SeatAssessment(
         seat_id="structure",
         name=SEAT_META["structure"]["name"],
@@ -150,17 +197,27 @@ def _evaluate_structure(bundle: dict[str, Any], items: list[EvidenceItem]) -> Se
         confidence=round(conf, 2),
         coverage="FULL" if int(st.get("bars_1h") or 0) >= 90 else "PARTIAL",
         method="deterministic",
-        rationale=f"1h ATR={atr_pct:.2f}%（扩张 {atr_exp:.2f}x），ADX={adx:.1f}。{arch_reason}。",
+        rationale=f"1h ATR={atr_pct:.2f}%（较72h中位数{atr_state} {atr_exp:.2f}x），ADX={adx:.1f}。{arch_reason}。",
         support_evidence=_ev_refs(items, support_ids),
         objection_evidence=_ev_refs(items, [i.evidence_id for i in items if i.polarity == "objection"]),
         risks=risks,
         cited_evidence_ids=[i.evidence_id for i in items],
-        signals={"archetype": arch, "exec_tf": exec_tf, "htf": htf, "atr_pct_1h": atr_pct, "adx_14_1h": adx, "divergences": divs},
+        signals={
+            "archetype": arch,
+            "exec_tf": exec_tf,
+            "htf": htf,
+            "atr_pct_1h": atr_pct,
+            "adx_14_1h": adx,
+            "divergences": divs,
+            "divergence_alignment": align or "none",
+        },
     )
 
 
 def _evaluate_derivatives(bundle: dict[str, Any], items: list[EvidenceItem]) -> SeatAssessment:
-    oi_item = next((i for i in items if i.label == "持仓量与资金费率结构"), None)
+    oi_item = next(
+        (i for i in items if i.label in ("持仓量四象限归因与资金费率分布", "持仓量与资金费率结构")), None
+    )
     ratio_item = next((i for i in items if i.label == "多空比与主动成交失衡"), None)
     liq_item = next((i for i in items if i.label == "24h 合约清算清洗"), None)
 
@@ -169,8 +226,12 @@ def _evaluate_derivatives(bundle: dict[str, Any], items: list[EvidenceItem]) -> 
     liq_val = (liq_item.value if liq_item else {}) or {}
 
     oi_chg = oi_val.get("oi_chg_24h_pct")
-    funding_bps = abs(float(oi_val.get("funding_bps") or 0.0))
+    oi_attr = oi_val.get("oi_attribution") or ""
+    signed_funding_bps = float(oi_val.get("funding_bps") or 0.0)
+    abs_funding_bps = abs(signed_funding_bps)
     taker = rat_val.get("taker_ratio")
+    top_pos = rat_val.get("top_pos_ls")
+    ls_notes = rat_val.get("divergence_notes") or []
     total_liq = float(liq_val.get("total_usd") or 0.0)
 
     score = 45.0
@@ -179,25 +240,28 @@ def _evaluate_derivatives(bundle: dict[str, Any], items: list[EvidenceItem]) -> 
     if taker is not None:
         imb = abs(float(taker) - 1.0)
         score += min(14.0, imb * 45.0)
-    if funding_bps >= 1.5:
-        score += min(10.0, funding_bps * 1.5)
+    if abs_funding_bps >= 1.5:
+        score += min(10.0, abs_funding_bps * 1.5)
     if total_liq >= 500_000:
         score += min(12.0, math.log10(max(total_liq, 1.0) / 100_000.0) * 6.0)
 
     has_cov = sum(1 for v in (oi_chg, taker, total_liq if liq_item else None) if v is not None)
     cov = "FULL" if has_cov >= 2 and liq_item else ("PARTIAL" if has_cov >= 1 else "UNAVAILABLE")
-    conf = 0.85 if cov == "FULL" else (0.68 if cov == "PARTIAL" else 0.0)
+    conf = 0.85 if cov == "FULL" else (0.72 if (cov == "PARTIAL" and top_pos is not None) else (0.68 if cov == "PARTIAL" else 0.0))
     if cov == "UNAVAILABLE":
         score_out: float | None = None
         rationale = "缺少 OI / 主动成交与清算数据源覆盖。"
     else:
         score_out = round(_clamp(score), 2)
+        oi_note = f"（{oi_attr}）" if oi_attr else ""
         rationale = (
-            f"OI 24h变动 {oi_chg if oi_chg is not None else '--'}%，Taker 买/卖比 {taker if taker is not None else '--'}，"
-            f"费率绝对值 {funding_bps:.2f} bps"
+            f"OI 24h变动 {oi_chg if oi_chg is not None else '--'}%{oi_note}，Taker 买/卖比 {taker if taker is not None else '--'}，"
+            f"有符号费率 {signed_funding_bps:+.2f} bps"
             + (f"，24h清算 ${total_liq / 1e6:.2f}M。" if liq_item else "（暂无 Coinalyze 爆仓记录）。")
         )
     support_ids = _pick_ids(items, "support") or [i.evidence_id for i in items[:1]]
+    risks = [str(n) for n in ls_notes]
+    obj_ids = [ratio_item.evidence_id] if (ratio_item and ls_notes) else []
     return SeatAssessment(
         seat_id="derivatives",
         name=SEAT_META["derivatives"]["name"],
@@ -210,9 +274,17 @@ def _evaluate_derivatives(bundle: dict[str, Any], items: list[EvidenceItem]) -> 
         method="deterministic",
         rationale=rationale,
         support_evidence=_ev_refs(items, support_ids),
-        objection_evidence=[],
+        objection_evidence=_ev_refs(items, obj_ids),
+        risks=risks,
         cited_evidence_ids=[i.evidence_id for i in items],
-        signals={"oi_chg_24h_pct": oi_chg, "taker_ratio": taker, "total_liq_usd": total_liq if liq_item else None},
+        signals={
+            "oi_chg_24h_pct": oi_chg,
+            "oi_regime": oi_val.get("oi_regime"),
+            "funding_bps": signed_funding_bps,
+            "taker_ratio": taker,
+            "top_pos_ls": top_pos,
+            "total_liq_usd": total_liq if liq_item else None,
+        },
     )
 
 
@@ -240,6 +312,9 @@ def _evaluate_onchain_whale(bundle: dict[str, Any], items: list[EvidenceItem]) -
     w_shift = abs(float(whale.get("net_shift_24h_usd") or 0.0))
     s_ratio = float(smart.get("net_ratio") or 0.0)
     w_ratio = float(whale.get("net_ratio") or 0.0)
+    s_pct = smart.get("pct_rank_7d")
+    cross_consistent = val.get("cross_exchange_consistent", True)
+    cross_note = str(val.get("cross_note") or "")
     lag = float(hl_item.lag_sec or 0.0)
 
     score = 48.0 + min(26.0, max(s_shift, w_shift) / 100_000.0 * 5.0) + min(16.0, max(abs(s_ratio), abs(w_ratio)) * 22.0)
@@ -250,6 +325,10 @@ def _evaluate_onchain_whale(bundle: dict[str, Any], items: list[EvidenceItem]) -
     if s_ratio * w_ratio < -0.05:
         obj_ids.append(hl_item.evidence_id)
         risks.append("Smart 聪明钱与大资金 Whale 队列净持仓方向明显分歧")
+    if cross_consistent is False and cross_note:
+        obj_ids.append(hl_item.evidence_id)
+        risks.append(cross_note)
+    pct_txt = f"（7日第{s_pct:.0f}分位）" if s_pct is not None else ""
     return SeatAssessment(
         seat_id="onchain_whale",
         name=SEAT_META["onchain_whale"]["name"],
@@ -260,12 +339,12 @@ def _evaluate_onchain_whale(bundle: dict[str, Any], items: list[EvidenceItem]) -
         confidence=round(0.80 * freshness, 2),
         coverage=cov,
         method="deterministic",
-        rationale=f"Hyperliquid Smart 净敞口比 {s_ratio:+.2f}（24h绝对变化 ${s_shift:,.0f}），Whale 净敞口比 {w_ratio:+.2f}。",
+        rationale=f"Hyperliquid Smart 净敞口比 {s_ratio:+.2f}{pct_txt}（24h绝对变化 ${s_shift:,.0f}），Whale 净敞口比 {w_ratio:+.2f}。",
         support_evidence=_ev_refs(items, [hl_item.evidence_id]) if hl_item.polarity == "support" else [],
         objection_evidence=_ev_refs(items, obj_ids),
         risks=risks,
         cited_evidence_ids=[hl_item.evidence_id],
-        signals={"smart_net_ratio": s_ratio, "whale_net_ratio": w_ratio, "lag_sec": lag},
+        signals={"smart_net_ratio": s_ratio, "whale_net_ratio": w_ratio, "pct_rank_7d": s_pct, "lag_sec": lag},
     )
 
 
@@ -273,9 +352,10 @@ def _evaluate_feasibility(bundle: dict[str, Any], items: list[EvidenceItem]) -> 
     book = bundle.get("book") or {}
     qv = float(bundle.get("quote_volume_24h") or 0.0)
     cov_1m = bundle.get("minute_coverage") or {}
-    spread = float(book.get("spread_bps") or 99.0)
-    depth = float(book.get("depth_10_usdt") or 0.0)
-    slip = book.get("est_slippage_10k_bps")
+    spread = float(book.get("worst_spread_bps") or book.get("spread_bps") or 99.0)
+    depth = float(book.get("worst_depth_10_usdt") or book.get("depth_10_usdt") or 0.0)
+    cv_pct = book.get("depth_cv_pct")
+    slip = book.get("worst_est_slippage_10k_bps") or book.get("est_slippage_10k_bps")
 
     score = 52.0
     if spread <= 2.5:
@@ -292,12 +372,18 @@ def _evaluate_feasibility(bundle: dict[str, Any], items: list[EvidenceItem]) -> 
         score += 8.0
     if not cov_1m.get("needs_hydration"):
         score += 8.0
+    if cv_pct is not None and float(cv_pct) >= 35.0:
+        score -= 5.0
 
     risks: list[str] = []
     if slip is None or float(slip) > 8.0:
         risks.append(f"1万U市价冲击估算滑点 {slip if slip is not None else '>前10档深度'} bps 偏高")
+    if cv_pct is not None and float(cv_pct) >= 35.0:
+        risks.append(f"多次盘口采样深度波动偏大（CV={float(cv_pct):.1f}%）")
     if cov_1m.get("needs_hydration"):
         risks.append("本地分钟库尚无最新完整1m数据，带入回测时将自动从 Binance Data Vision 拉取补齐")
+    elif cov_1m.get("completeness_pct") is not None and float(cov_1m["completeness_pct"]) < 98.0:
+        risks.append(f"1m历史库完整度 {float(cov_1m['completeness_pct']):.1f}%（缺口 {cov_1m.get('missing_bars', 0)} 根）")
     support_ids = _pick_ids(items, "support") or [i.evidence_id for i in items[:1]]
     return SeatAssessment(
         seat_id="feasibility",
@@ -310,14 +396,15 @@ def _evaluate_feasibility(bundle: dict[str, Any], items: list[EvidenceItem]) -> 
         coverage="FULL",
         method="deterministic",
         rationale=(
-            f"BBO点差 {spread:.2f} bps，前10档单边深度 ${depth:,.0f}；"
-            f"{'1m历史库已就绪' if not cov_1m.get('needs_hydration') else '支持一键从 Binance Data Vision 补齐1m历史'}。"
+            f"最差BBO点差 {spread:.2f} bps，前10档最差单边深度 ${depth:,.0f}"
+            + (f"（深度CV={float(cv_pct):.1f}%）" if cv_pct is not None else "")
+            + f"；{'1m历史库已就绪' if not cov_1m.get('needs_hydration') else '支持一键从 Binance Data Vision 补齐1m历史'}。"
         ),
         support_evidence=_ev_refs(items, support_ids),
         objection_evidence=[],
         risks=risks,
         cited_evidence_ids=[i.evidence_id for i in items],
-        signals={"spread_bps": spread, "depth_10_usdt": depth, "needs_1m_hydration": bool(cov_1m.get("needs_hydration"))},
+        signals={"spread_bps": spread, "depth_10_usdt": depth, "depth_cv_pct": cv_pct, "needs_1m_hydration": bool(cov_1m.get("needs_hydration"))},
     )
 
 
@@ -327,6 +414,7 @@ def _evaluate_risk_critique(bundle: dict[str, Any], items: list[EvidenceItem]) -
     wick = float(st.get("wick_ratio_24h") or 0.0)
     atr_pct = float(st.get("atr_pct_1h") or 0.0)
     lag = float(st.get("latest_lag_sec") or 0.0)
+    align = str(st.get("divergence_alignment") or "")
 
     safety_score = 86.0
     risks: list[str] = []
@@ -334,6 +422,9 @@ def _evaluate_risk_critique(bundle: dict[str, Any], items: list[EvidenceItem]) -
         if it.polarity == "objection":
             risks.append(it.summary)
             safety_score -= 14.0 if it.label == "高影线插针噪音预警" else 11.0
+    if "conflict" in align:
+        safety_score -= 4.0
+        risks.append("多周期背离方向冲突（1h与15m反向），回测参数需配合高周期过滤")
     if atr_pct >= 6.5:
         safety_score -= 20.0
         risks.append(f"极端小时波动率 (ATR={atr_pct:.2f}%)，日内回测对滑点极其敏感")
@@ -362,9 +453,9 @@ def _evaluate_risk_critique(bundle: dict[str, Any], items: list[EvidenceItem]) -
         coverage="FULL",
         method="deterministic",
         rationale=(
-            f"风险等级 {risk_level}（安全性分 {safety_score:.1f}）：发现 {len(risks)} 项反向/结构风险提示。"
+            f"风险等级 {risk_level}（安全性分 {safety_score:.1f}）：发现 {len(risks)} 项反向/结构风险提示（影线阈值为 警戒0.62/预警0.72/否决0.88）。"
             if risks
-            else "风险等级 LOW：微结构噪音、费率拥挤与时效均处于可研究区间，未见否决硬伤。"
+            else "风险等级 LOW：微结构噪音（<0.62警戒线）、费率分布与时效均处于可研究区间，未见否决硬伤。"
         ),
         support_evidence=[],
         objection_evidence=_ev_refs(items, _pick_ids(items, "objection")),
@@ -474,6 +565,10 @@ def _arbitrate_finalist(bundle: dict[str, Any], raw_seats: list[SeatAssessment])
         disagreement_penalty = min(12.0, round(disagreement_penalty + 3.0, 2))
         conflict_notes.append(f"技术结构分 ({str_score:.0f}) 与衍生品资金流分 ({der_score:.0f}) 出现明显背离")
 
+    str_sigs = by_id["structure"].signals
+    if "conflict" in str(str_sigs.get("divergence_alignment") or ""):
+        conflict_notes.append("1h 与 15m 背离方向冲突（大级别 vs 次级反抽），需高周期位置过滤")
+
     hype_cap_applied = False
     adjusted = base_composite - disagreement_penalty
     if cat_score >= 82.0 and (str_score < 45.0 or fea_score < 50.0):
@@ -487,7 +582,6 @@ def _arbitrate_finalist(bundle: dict[str, Any], raw_seats: list[SeatAssessment])
         conflict_notes.append("风险反证席触发 CRITICAL 硬伤否决，禁止推荐为头号回测标的")
 
     composite_score = round(_clamp(adjusted), 2)
-    str_sigs = by_id["structure"].signals
     support_summary = [ev["summary"] for s in seats for ev in s.support_evidence[:2]][:6]
     objection_summary = [ev["summary"] for s in seats for ev in s.objection_evidence[:2]][:6]
     risks = list(dict.fromkeys([r for s in seats for r in s.risks]))[:8]

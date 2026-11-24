@@ -9,6 +9,7 @@ import {
   computeGateState,
   EMPTY_CONFIRMATION_STATE,
   emptyIntradayDraft,
+  extractDraftValues,
   formatSymbolSources,
   getEffectiveParamClass,
   isFieldApplicable,
@@ -266,7 +267,7 @@ describe('intraday strategy spec builders', () => {
           scope: 'params',
           label: 'Div TF',
           group: 'timeframe',
-          step: 2,
+          step: 1,
           param_class: 'manual',
           type: 'select',
           default: 5,
@@ -276,7 +277,7 @@ describe('intraday strategy spec builders', () => {
           scope: 'params',
           label: 'Trigger',
           group: 'entry',
-          step: 5,
+          step: 3,
           param_class: 'manual',
           type: 'select',
           default: 'close',
@@ -286,7 +287,7 @@ describe('intraday strategy spec builders', () => {
           scope: 'params',
           label: 'Fib Entry',
           group: 'entry',
-          step: 5,
+          step: 3,
           param_class: 'recommended',
           type: 'float',
           default: 0.236,
@@ -297,7 +298,7 @@ describe('intraday strategy spec builders', () => {
           scope: 'params',
           label: 'Orderflow',
           group: 'filter',
-          step: 4,
+          step: 2,
           param_class: 'manual',
           type: 'bool',
           default: false,
@@ -323,7 +324,7 @@ describe('intraday strategy spec builders', () => {
             symbol: 'BTCUSDT',
             auto_resolved: true,
             source: 'binance_usdt_perp_catalog',
-            catalog_version: '2026-11-23.1',
+            catalog_version: '2026-11-23.2',
             tick_size: 0.1,
             point_value: 1,
             qty_step: 0.001,
@@ -338,20 +339,19 @@ describe('intraday strategy spec builders', () => {
       spec_core_schema: [
         { key: 'symbol', scope: 'spec', label: 'Symbol', group: 'scope', step: 1, param_class: 'manual', type: 'select', default: '' },
         { key: 'name', scope: 'spec', label: 'Name', group: 'scope', step: 1, param_class: 'recommended', type: 'text', default: '', recommended_value: '' },
-        { key: 'submitted_by', scope: 'spec', label: 'Submitter', group: 'scope', step: 1, param_class: 'manual', type: 'text', default: '' },
       ],
       instrument_schema: [
         tickField,
-        { key: 'slippage_ticks', scope: 'instrument', label: 'SlipTicks', group: 'cost', step: 7, param_class: 'recommended', type: 'float', default: 0, recommended_value: 0 },
-        { key: 'opening_avoidance_minutes', scope: 'instrument', label: 'OpenAvoid', group: 'session', step: 4, param_class: 'manual', type: 'int', default: 0 },
-        { key: 'session_open_utc_minutes', scope: 'instrument', label: 'SessOpen', group: 'session', step: 4, param_class: 'recommended', type: 'optional_int', default: null, recommended_value: null },
+        { key: 'slippage_ticks', scope: 'instrument', label: 'SlipTicks', group: 'cost', step: 3, param_class: 'recommended', type: 'float', default: 0, recommended_value: 0 },
+        { key: 'opening_avoidance_minutes', scope: 'instrument', label: 'OpenAvoid', group: 'session', step: 2, param_class: 'manual', type: 'int', default: 0 },
+        { key: 'session_open_utc_minutes', scope: 'instrument', label: 'SessOpen', group: 'session', step: 2, param_class: 'recommended', type: 'optional_int', default: null, recommended_value: null },
       ],
       risk_schema: [
-        { key: 'slippage_limit_ticks', scope: 'risk', label: 'SlipLim', group: 'cost_gate', step: 7, param_class: 'manual', type: 'optional_float', default: 8, recommended_value: 8 },
+        { key: 'slippage_limit_ticks', scope: 'risk', label: 'SlipLim', group: 'cost_gate', step: 3, param_class: 'manual', type: 'optional_float', default: 8, recommended_value: 8 },
       ],
     };
 
-    // Unconfigured: missing name/submitter + cross-field issues
+    // Unconfigured: missing name + cross-field issues
     const badDraft = {
       ...emptyIntradayDraft(),
       symbol: 'BTCUSDT',
@@ -370,55 +370,135 @@ describe('intraday strategy spec builders', () => {
     expect(issueFields).toContain('session_open_utc_minutes');
     expect(issueFields).toContain('slippage_ticks');
     expect(issueFields).toContain('enable_orderflow_confirm');
+    expect(issueFields).not.toContain('submitted_by');
     expect(
       computeGateState(badDraft, form, strategyMeta, EMPTY_CONFIRMATION_STATE, { backendChecked: false }).state,
     ).toBe('unconfigured');
 
-    // Valid values, but unconfirmed -> pending_confirmation
+    // Valid values without per-field confirmation clicks -> validated immediately -> ready after backend check
     const cleanDraft = {
       ...emptyIntradayDraft(),
       name: 'BTC strict test',
-      submitted_by: 'owner',
+      submitted_by: '',
       symbol: 'BTCUSDT',
       start: '2025-01-02',
       end: '2025-01-08',
       dynamic_params: { ...strategyMeta.default_params },
     };
-    const pendingGate = computeGateState(cleanDraft, form, strategyMeta, EMPTY_CONFIRMATION_STATE, {
+    const valGate = computeGateState(cleanDraft, form, strategyMeta, EMPTY_CONFIRMATION_STATE, {
       backendChecked: false,
     });
-    expect(pendingGate.state).toBe('pending_confirmation');
-    expect(pendingGate.blockingIssues).toHaveLength(0);
-
-    // Confirm every manual & recommended item -> validated -> backendChecked => ready
-    const conf: ConfirmationState = {
-      manual: {
-        symbol: { confirmed: true, value: 'BTCUSDT' },
-        submitted_by: { confirmed: true, value: 'owner' },
-        divergence_timeframe_minutes: { confirmed: true, value: 5 },
-        trigger_mode: { confirmed: true, value: 'close' },
-        enable_orderflow_confirm: { confirmed: true, value: false },
-        opening_avoidance_minutes: { confirmed: true, value: 0 },
-        slippage_limit_ticks: { confirmed: true, value: 8 },
-      },
-      recommended: {
-        name: { confirmed: true, status: 'modified', recommended_value: '', value: 'BTC strict test' },
-        fib_entry_ratio: { confirmed: true, status: 'accepted', recommended_value: 0.236, value: 0.236 },
-        slippage_ticks: { confirmed: true, status: 'accepted', recommended_value: 0, value: 0 },
-        session_open_utc_minutes: { confirmed: true, status: 'accepted', recommended_value: null, value: null },
-      },
-    };
-    const valGate = computeGateState(cleanDraft, form, strategyMeta, conf, { backendChecked: false });
     expect(valGate.state).toBe('validated');
+    expect(valGate.blockingIssues).toHaveLength(0);
     expect(valGate.unconfirmedKeys).toHaveLength(0);
 
+    const conf: ConfirmationState = {
+      manual: {},
+      recommended: {},
+    };
     const readyGate = computeGateState(cleanDraft, form, strategyMeta, conf, { backendChecked: true });
     expect(readyGate.state).toBe('ready');
 
     const strictBody = buildStrictIntradayBody(cleanDraft, form, strategyMeta, conf, true);
     expect(strictBody.strict_confirm).toBe(true);
+    expect(strictBody.submitted_by).toBe('owner');
     expect(strictBody.confirmation.confirmed_by).toBe('owner');
     expect(strictBody.confirmation.expected_auto.data_version).toBe('dataver12345');
     expect(strictBody.confirmation.manual.trigger_mode.confirmed).toBe(true);
+    expect(strictBody.confirmation.recommended.fib_entry_ratio.confirmed).toBe(true);
+  });
+
+  it('auto-defaults cleared Step 3 fields and infers recommended param_class when backend omits param_class', () => {
+    const legacyField: ParamSchemaField = {
+      key: 'fib_tp1_ratio',
+      scope: 'params',
+      label: 'Fib TP1',
+      group: 'risk_exit',
+      step: 3,
+      type: 'float',
+      default: 0.382,
+      recommended_value: 0.382,
+    };
+    expect(getEffectiveParamClass(legacyField, null, {})).toBe('recommended');
+
+    const strategyMeta: IntradayStrategyMeta = {
+      strategy_id: 'divergence_reversal',
+      name: 'Div',
+      description: 'Divergence reversal strategy',
+      param_schema: [
+        legacyField,
+        {
+          key: 'fib_tp2_ratio',
+          scope: 'params',
+          label: 'Fib TP2',
+          group: 'risk_exit',
+          step: 3,
+          param_class: 'recommended',
+          type: 'float',
+          default: 0.66,
+          recommended_value: 0.66,
+        },
+      ],
+      default_params: { exec_timeframe_minutes: 5, fib_tp1_ratio: 0.382, fib_tp2_ratio: 0.66 },
+    };
+    const symbolMeta = {
+      symbol: 'BTCUSDT',
+      start: '2025-01-01',
+      end: '2025-01-10',
+      start_ts: 0,
+      end_ts: 0,
+      bars: 1000,
+      instrument_profile: {
+        symbol: 'BTCUSDT',
+        auto_resolved: true,
+        source: 'catalog',
+        catalog_version: '1',
+        tick_size: 0.1,
+        point_value: 1,
+        qty_step: 0.001,
+        min_qty: 0.001,
+      },
+    };
+    const clearedStep3Draft = {
+      ...emptyIntradayDraft(),
+      name: 'Optional Step 3',
+      symbol: 'BTCUSDT',
+      start: '2025-01-02',
+      end: '2025-01-08',
+      tick_size: '',
+      point_value: '',
+      qty_step: '',
+      min_qty: '',
+      commission_bps: '',
+      slippage_bps: '',
+      funding_bps_per_8h: '',
+      initial_equity: '',
+      risk_per_trade: '',
+      max_daily_loss: '',
+      max_trades_per_day: '',
+      max_total_position: '',
+      dynamic_params: { fib_tp1_ratio: '', fib_tp2_ratio: '' },
+    };
+    const extracted = extractDraftValues(clearedStep3Draft, strategyMeta, symbolMeta);
+    expect(extracted.instrument.tick_size).toBe(0.1);
+    expect(extracted.instrument.commission_bps).toBe(4);
+    expect(extracted.risk.initial_equity).toBe(10000);
+    expect(extracted.risk.max_trades_per_day).toBe(6);
+    expect(extracted.params.fib_tp1_ratio).toBe(0.382);
+    expect(extracted.params.fib_tp2_ratio).toBe(0.66);
+
+    const form: IntradayForm = {
+      engine: 'intraday_backtest/1',
+      symbols: [symbolMeta],
+      strategies: [strategyMeta],
+      exec_timeframes: [1, 5, 15, 60, 240],
+      default_instrument: {},
+      default_risk: {},
+      spec_core_schema: [],
+      instrument_schema: [],
+      risk_schema: [],
+    };
+    const issues = validateDraftLocally(clearedStep3Draft, form, strategyMeta, EMPTY_CONFIRMATION_STATE);
+    expect(issues.filter(i => i.step === 3)).toHaveLength(0);
   });
 });

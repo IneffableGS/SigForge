@@ -21,8 +21,8 @@ export const SUBS: Record<Workbench, readonly string[]> = {
   workflow: [],
   trading: ['cockpit', 'execution', 'council'],
   research: ['validation', 'discovery', 'experiments', 'factors'],
-  governance: ['audit', 'alerts', 'evidence', 'usage'],
-  models: ['backtests', 'sequence', 'strategies'],
+  governance: ['audit', 'alerts', 'evidence'],
+  models: ['backtests', 'strategies'],
   settings: [],
 };
 
@@ -41,6 +41,7 @@ const LEGACY: Record<string, AppRoute> = {
 const MOVED: Record<string, AppRoute> = {
   'research/overview': { tab: 'workflow', sub: null },
   'research/literature': { tab: 'research', sub: 'factors' },
+  'models/sequence': { tab: 'models', sub: 'backtests' },
   'models/runs': { tab: 'models', sub: 'strategies' },
   'models/attribution': { tab: 'models', sub: 'strategies' },
   'models/channels': { tab: 'trading', sub: 'execution' },
@@ -57,6 +58,7 @@ const MOVED: Record<string, AppRoute> = {
   'models/experiments': { tab: 'research', sub: 'experiments' },
   'models/evaluation': { tab: 'research', sub: 'experiments' },
   'research/evidence': { tab: 'governance', sub: 'evidence' },
+  'governance/usage': { tab: 'governance', sub: 'evidence' },
   'governance/simulation': { tab: 'trading', sub: 'execution' },
 };
 
@@ -106,5 +108,5 @@ export function normalizeRoute(r: AppRoute): AppRoute {
 
 export type TradingSub = 'cockpit' | 'execution' | 'council';
 export type ResearchSub = 'validation' | 'discovery' | 'experiments' | 'factors';
-export type ModelsSub = 'backtests' | 'sequence' | 'strategies';
-export type GovernanceSub = 'audit' | 'alerts' | 'evidence' | 'usage';
+export type ModelsSub = 'backtests' | 'strategies';
+export type GovernanceSub = 'audit' | 'alerts' | 'evidence';

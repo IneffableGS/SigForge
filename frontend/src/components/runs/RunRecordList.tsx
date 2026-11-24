@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { readRefusal, type Refusal } from '../../utils/factorProposals';
@@ -35,6 +36,7 @@ export interface RunActions {
   retry: (id: string, body: OwnerBody) => Promise<Response>;
   detail: (id: string) => Promise<Response>;
   archive?: (id: string, body: { archived: boolean; by: string; note: string }) => Promise<Response>;
+  delete?: (id: string) => Promise<Response>;
 }
 
 /** A refusal in words: the label of its code when the page has one, then the backend's own wording. */
@@ -209,11 +211,49 @@ const RecordRow: React.FC<{
   views?: RunViews;
   quickApprove?: boolean;
   archivable?: boolean;
-}> = ({ record, benchmark, describe, actions, onChanged, views, quickApprove = false, archivable = false }) => {
+  collapsible?: boolean;
+  expanded?: boolean;
+  onToggleExpand?: () => void;
+}> = ({
+  record,
+  benchmark,
+  describe,
+  actions,
+  onChanged,
+  views,
+  quickApprove = false,
+  archivable = false,
+  collapsible = false,
+  expanded = true,
+  onToggleExpand,
+}) => {
   const { t } = useI18n();
   const [action, setAction] = useState<RunAction | null>(null);
   const [quickBusy, setQuickBusy] = useState(false);
   const [archiveBusy, setArchiveBusy] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
+  const handleDelete = async () => {
+    if (!actions.delete || deleteBusy) return;
+    if (typeof window !== 'undefined' && !window.confirm(t('runs.list.deleteConfirm', { id: record.record_id }))) {
+      return;
+    }
+    setDeleteBusy(true);
+    setDeleteErr(null);
+    try {
+      const res = await actions.delete(record.record_id);
+      if (!res.ok) {
+        const text = await res.text();
+        setDeleteErr(t('runs.list.deleteFailed', { error: `${res.status} ${text}`.trim() }));
+        return;
+      }
+      onChanged();
+    } catch (e) {
+      setDeleteErr(t('runs.list.deleteFailed', { error: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
   const [quickError, setQuickError] = useState<string | null>(null);
   const [result, setResult] = useState<RunResult | null>(null);
   const [resultError, setResultError] = useState<string | null>(null);
@@ -281,99 +321,153 @@ const RecordRow: React.FC<{
     }
   };
 
+  const bodyVisible = !collapsible || expanded;
+
   return (
-    <li className="space-y-2 py-4 first:pt-0">
+    <li className="space-y-2 py-3 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <code className="font-code font-semibold text-ink">{record.record_id}</code>
-          <span className="min-w-0 break-words text-ink">{record.name}</span>
-          <Tag tone={stateTone(record.state)}>{isRunState(record.state) ? t(`runs.state.${record.state}` as MessageKey) : record.state}</Tag>
-          {record.archived && <Tag tone="neutral">{t('runs.list.archivedBadge')}</Tag>}
-        </div>
-        {archivable && actions.archive && (
+        {collapsible ? (
           <button
             type="button"
-            className="sf-btn sf-btn-secondary py-0.5 px-2 text-[12px]"
-            disabled={archiveBusy}
-            onClick={() => void toggleArchive()}
+            className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1 text-left hover:text-tide transition-colors"
+            onClick={onToggleExpand}
+            aria-expanded={bodyVisible}
           >
-            {record.archived ? t('runs.list.restore') : t('runs.list.archive')}
+            {bodyVisible ? (
+              <ChevronDown className="w-4 h-4 shrink-0 text-ink-3" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="w-4 h-4 shrink-0 text-ink-3" aria-hidden="true" />
+            )}
+            <code className="font-code font-semibold text-ink">{record.record_id}</code>
+            <span className="min-w-0 truncate text-ink">{record.name}</span>
+            <Tag tone={stateTone(record.state)}>{isRunState(record.state) ? t(`runs.state.${record.state}` as MessageKey) : record.state}</Tag>
+            {record.archived && <Tag tone="neutral">{t('runs.list.archivedBadge')}</Tag>}
+            <span className="text-[11px] font-code text-ink-4">{isoMinute(record.submitted_at)}</span>
           </button>
+        ) : (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <code className="font-code font-semibold text-ink">{record.record_id}</code>
+            <span className="min-w-0 break-words text-ink">{record.name}</span>
+            <Tag tone={stateTone(record.state)}>{isRunState(record.state) ? t(`runs.state.${record.state}` as MessageKey) : record.state}</Tag>
+            {record.archived && <Tag tone="neutral">{t('runs.list.archivedBadge')}</Tag>}
+          </div>
         )}
-      </div>
-      <div className="text-[13px] text-ink-2">{describe(record)}</div>
-      <p className="m-0 text-[12px] text-ink-4">
-        {t('runs.list.submittedAt', { at: isoMinute(record.submitted_at) })}
-        {record.decided_at ? ` · ${t('runs.list.decidedAt', { at: isoMinute(record.decided_at) })}` : ''}
-        {record.hypothesis_id && (
-          <>
-            {' · '}
-            <a href="#/research/validation" className="text-tide hover:underline">
-              {t('runs.list.hypothesis', { id: record.hypothesis_id })}
-            </a>
-          </>
-        )}
-        {` · ${t('runs.list.hash', { sha: record.spec_sha256.slice(0, 12) })}`}
-      </p>
-      {record.decision_note && <p className="m-0 text-[13px] text-ink-3">{t('runs.list.note', { note: record.decision_note })}</p>}
-      {isBusy(record.state) && <p className="m-0 text-[13px] text-ink-3">{t('runs.list.running')}</p>}
-      {record.state === 'FAILED' && (
-        <div className="space-y-1">
-          <ErrorNotice>{t('runs.list.failed', { error: record.run?.error ?? NO_DATA })}</ErrorNotice>
-          {!record.run?.has_result && <p className="m-0 text-[13px] text-ink-3">{t('runs.list.failedNoResult')}</p>}
-          {record.log_tail && record.log_tail.length > 0 && (
-            <details>
-              <summary className="cursor-pointer text-[13px] text-ink-3">{t('runs.list.log')}</summary>
-              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all font-code text-[12px] text-ink-3">{record.log_tail.join('\n')}</pre>
-            </details>
-          )}
-        </div>
-      )}
-      {record.state === 'DONE' && (
-        <div className="space-y-2">
-          {record.summary && (views?.summary ? views.summary(record) : <RunSummaryFacts summary={record.summary} benchmark={benchmark} />)}
-          {record.summary && (
-            <button type="button" className="sf-btn sf-btn-secondary" onClick={() => void toggleResult()}>
-              {result ? (views?.resultLabel?.hide ?? t('runs.list.resultHide')) : (views?.resultLabel?.show ?? t('runs.list.result'))}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {collapsible && (
+            <button
+              type="button"
+              className="sf-btn sf-btn-secondary py-0.5 px-2 text-[12px]"
+              onClick={onToggleExpand}
+            >
+              {bodyVisible ? t('runs.list.collapse') : t('runs.list.expand')}
             </button>
           )}
-          {resultError && <ErrorNotice>{t('runs.list.resultFailed', { error: resultError })}</ErrorNotice>}
-          {result && (views?.result ? views.result(result) : <PerYear result={result} />)}
-          {views?.nextStep?.(record, benchmark)}
+          {archivable && actions.archive && (
+            <button
+              type="button"
+              className="sf-btn sf-btn-secondary py-0.5 px-2 text-[12px]"
+              disabled={archiveBusy}
+              onClick={e => {
+                e.stopPropagation();
+                void toggleArchive();
+              }}
+            >
+              {record.archived ? t('runs.list.restore') : t('runs.list.archive')}
+            </button>
+          )}
+          {actions.delete && record.state !== 'QUEUED' && record.state !== 'RUNNING' && (
+            <button
+              type="button"
+              className="sf-btn sf-btn-secondary py-0.5 px-2 text-[12px] text-[var(--sf-down)]"
+              disabled={deleteBusy}
+              onClick={e => {
+                e.stopPropagation();
+                void handleDelete();
+              }}
+            >
+              {deleteBusy ? t('runs.list.deleting') : t('runs.list.delete')}
+            </button>
+          )}
+          {deleteErr && <span className="text-[11px] text-[var(--sf-down)]">{deleteErr}</span>}
         </div>
-      )}
-      {offered.length > 0 && action === null && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-2">
-            {offered.map(a => {
-              const direct = quickApprove && (a === 'approve' || a === 'retry');
-              return (
-                <button
-                  key={a}
-                  type="button"
-                  disabled={quickBusy}
-                  className={`sf-btn ${a === 'approve' || a === 'retry' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
-                  onClick={() => (direct ? void runQuickAction(a) : setAction(a))}
-                >
-                  {direct && quickBusy ? t('runs.owner.working') : t(`runs.owner.${a}` as MessageKey)}
+      </div>
+      {bodyVisible && (
+        <div className="space-y-2 pl-0">
+          <div className="text-[13px] text-ink-2">{describe(record)}</div>
+          <p className="m-0 text-[12px] text-ink-4">
+            {t('runs.list.submittedAt', { at: isoMinute(record.submitted_at) })}
+            {record.decided_at ? ` · ${t('runs.list.decidedAt', { at: isoMinute(record.decided_at) })}` : ''}
+            {record.hypothesis_id && (
+              <>
+                {' · '}
+                <a href="#/research/validation" className="text-tide hover:underline">
+                  {t('runs.list.hypothesis', { id: record.hypothesis_id })}
+                </a>
+              </>
+            )}
+            {` · ${t('runs.list.hash', { sha: record.spec_sha256.slice(0, 12) })}`}
+          </p>
+          {record.decision_note && <p className="m-0 text-[13px] text-ink-3">{t('runs.list.note', { note: record.decision_note })}</p>}
+          {isBusy(record.state) && <p className="m-0 text-[13px] text-ink-3">{t('runs.list.running')}</p>}
+          {record.state === 'FAILED' && (
+            <div className="space-y-1">
+              <ErrorNotice>{t('runs.list.failed', { error: record.run?.error ?? NO_DATA })}</ErrorNotice>
+              {!record.run?.has_result && <p className="m-0 text-[13px] text-ink-3">{t('runs.list.failedNoResult')}</p>}
+              {record.log_tail && record.log_tail.length > 0 && (
+                <details>
+                  <summary className="cursor-pointer text-[13px] text-ink-3">{t('runs.list.log')}</summary>
+                  <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all font-code text-[12px] text-ink-3">{record.log_tail.join('\n')}</pre>
+                </details>
+              )}
+            </div>
+          )}
+          {record.state === 'DONE' && (
+            <div className="space-y-2">
+              {record.summary && (views?.summary ? views.summary(record) : <RunSummaryFacts summary={record.summary} benchmark={benchmark} />)}
+              {record.summary && (
+                <button type="button" className="sf-btn sf-btn-secondary" onClick={() => void toggleResult()}>
+                  {result ? (views?.resultLabel?.hide ?? t('runs.list.resultHide')) : (views?.resultLabel?.show ?? t('runs.list.result'))}
                 </button>
-              );
-            })}
-          </div>
-          {quickError && <ErrorNotice>{quickError}</ErrorNotice>}
+              )}
+              {resultError && <ErrorNotice>{t('runs.list.resultFailed', { error: resultError })}</ErrorNotice>}
+              {result && (views?.result ? views.result(result) : <PerYear result={result} />)}
+              {views?.nextStep?.(record, benchmark)}
+            </div>
+          )}
+          {offered.length > 0 && action === null && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
+                {offered.map(a => {
+                  const direct = quickApprove && (a === 'approve' || a === 'retry');
+                  return (
+                    <button
+                      key={a}
+                      type="button"
+                      disabled={quickBusy}
+                      className={`sf-btn ${a === 'approve' || a === 'retry' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+                      onClick={() => (direct ? void runQuickAction(a) : setAction(a))}
+                    >
+                      {direct && quickBusy ? t('runs.owner.working') : t(`runs.owner.${a}` as MessageKey)}
+                    </button>
+                  );
+                })}
+              </div>
+              {quickError && <ErrorNotice>{quickError}</ErrorNotice>}
+            </div>
+          )}
+          {action !== null && (
+            <OwnerControl
+              record={record}
+              action={action}
+              actions={actions}
+              onCancel={() => setAction(null)}
+              onDone={() => {
+                setAction(null);
+                onChanged();
+              }}
+            />
+          )}
         </div>
-      )}
-      {action !== null && (
-        <OwnerControl
-          record={record}
-          action={action}
-          actions={actions}
-          onCancel={() => setAction(null)}
-          onDone={() => {
-            setAction(null);
-            onChanged();
-          }}
-        />
       )}
     </li>
   );
@@ -388,26 +482,54 @@ export const RunRecordList: React.FC<{
   views?: RunViews;
   quickApprove?: boolean;
   archivable?: boolean;
-}> = ({ view, error, describe, actions, onChanged, views, quickApprove = false, archivable = false }) => {
+  collapsible?: boolean;
+}> = ({ view, error, describe, actions, onChanged, views, quickApprove = false, archivable = false, collapsible = false }) => {
   const { t } = useI18n();
   const [showArchived, setShowArchived] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
   const unreadable = error ?? view?.detail ?? null;
   if (unreadable) return <ErrorNotice>{t('runs.list.unreadable', { detail: unreadable })}</ErrorNotice>;
   if (!view) return <p className="sf-empty">{NO_DATA}</p>;
   if (view.records.length === 0) return <p className="sf-empty">{t('runs.list.empty')}</p>;
   const archivedCount = archivable ? view.records.filter(r => r.archived).length : 0;
   const visible = archivable && !showArchived ? view.records.filter(r => !r.archived) : view.records;
+  const allExpanded = collapsible && visible.length > 0 && visible.every(r => expandedIds.has(r.record_id));
+  const toggleOne = (id: string) => {
+    setExpandedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+  const toggleAll = () => {
+    setExpandedIds(prev => {
+      if (visible.every(r => prev.has(r.record_id))) return new Set();
+      return new Set(visible.map(r => r.record_id));
+    });
+  };
   return (
     <div className="space-y-2">
-      {archivable && archivedCount > 0 && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            className="sf-btn sf-btn-secondary py-1 px-2.5 text-[12px]"
-            onClick={() => setShowArchived(v => !v)}
-          >
-            {showArchived ? t('runs.list.hideArchived') : t('runs.list.showArchived', { n: archivedCount })}
-          </button>
+      {((archivable && archivedCount > 0) || (collapsible && visible.length > 0)) && (
+        <div className="flex flex-wrap justify-end gap-2">
+          {collapsible && visible.length > 0 && (
+            <button
+              type="button"
+              className="sf-btn sf-btn-secondary py-1 px-2.5 text-[12px]"
+              onClick={toggleAll}
+            >
+              {allExpanded ? t('runs.list.collapseAll') : t('runs.list.expandAll')}
+            </button>
+          )}
+          {archivable && archivedCount > 0 && (
+            <button
+              type="button"
+              className="sf-btn sf-btn-secondary py-1 px-2.5 text-[12px]"
+              onClick={() => setShowArchived(v => !v)}
+            >
+              {showArchived ? t('runs.list.hideArchived') : t('runs.list.showArchived', { n: archivedCount })}
+            </button>
+          )}
         </div>
       )}
       {visible.length === 0 ? (
@@ -425,6 +547,9 @@ export const RunRecordList: React.FC<{
               views={views}
               quickApprove={quickApprove}
               archivable={archivable}
+              collapsible={collapsible}
+              expanded={expandedIds.has(record.record_id)}
+              onToggleExpand={() => toggleOne(record.record_id)}
             />
           ))}
         </ul>

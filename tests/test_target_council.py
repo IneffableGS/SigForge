@@ -539,3 +539,91 @@ def test_fastapi_bridge_and_backtest_handoff_compile_valid_intraday_spec(tmp_pat
     )
     assert check_report["spec"]["symbol"] == "GOODUSDT"
     assert check_report["coverage"]["bars_1m"] > 0
+
+
+def test_ambiguous_english_ticker_matching_in_news():
+    from sigforge.application.target_discovery.collectors import _match_symbol_in_title
+
+    assert _match_symbol_in_title("Crypto market pump continues today", "PUMPUSDT", "PUMP") is False
+    assert _match_symbol_in_title("Near term resistance slows rally", "NEARUSDT", "NEAR") is False
+    assert _match_symbol_in_title("$PUMP token rallies on Binance futures", "PUMPUSDT", "PUMP") is True
+    assert _match_symbol_in_title("Pump.fun launches new perpetual market", "PUMPUSDT", "PUMP") is True
+    assert _match_symbol_in_title("PUMP token surge on futures volume", "PUMPUSDT", "PUMP") is True
+
+
+def test_cross_tf_divergence_conflict_penalizes_structure_and_switches_archetype():
+    from sigforge.application.target_discovery.council_seats import _evaluate_structure, _recommend_archetype
+
+    aligned_struct = {
+        "bars_1h": 120,
+        "atr_pct_1h": 1.6,
+        "atr_expansion_ratio": 1.25,
+        "adx_14_1h": 22.0,
+        "wick_ratio_24h": 0.45,
+        "recent_divergences": ["1h MACD bearish(1)", "15m MACD bearish"],
+        "divergence_alignment": "aligned_bearish",
+    }
+    conflicted_struct = {
+        **aligned_struct,
+        "recent_divergences": ["1h MACD bearish(1)", "15m MACD bullish"],
+        "divergence_alignment": "cross_tf_conflict",
+    }
+
+    arch_a, _, _, _ = _recommend_archetype(aligned_struct)
+    arch_c, _, _, _ = _recommend_archetype(conflicted_struct)
+    assert arch_a == "divergence_reversal"
+    assert arch_c == "generic_strategy"
+
+    ev_ok = [EvidenceItem("E03", "structure", "波动率", "ok", "src", AS_OF.isoformat(), polarity="support")]
+    seat_aligned = _evaluate_structure({"struct": aligned_struct}, ev_ok)
+    seat_conflict = _evaluate_structure({"struct": conflicted_struct}, ev_ok)
+    assert float(seat_conflict.score or 0.0) < float(seat_aligned.score or 0.0)
+    assert any("冲突" in r for r in seat_conflict.risks)
+
+
+def test_oi_four_quadrant_attribution():
+    from sigforge.application.target_discovery.collectors import _classify_oi_regime
+
+    assert _classify_oi_regime(6.5, 4.2, 1.12, 1.5)[0] == "long_buildup"
+    assert _classify_oi_regime(6.5, -3.8, 0.90, -2.0)[0] == "short_buildup"
+    assert _classify_oi_regime(-5.0, 2.8, 1.05, -1.0)[0] == "short_covering"
+    assert _classify_oi_regime(-5.0, -4.1, 0.85, 0.5)[0] == "long_unwinding"
+
+
+def test_minute_coverage_integrity_metrics(tmp_path):
+    db_dir = tmp_path / "research" / "studies"
+    db_dir.mkdir(parents=True, exist_ok=True)
+    ts0 = int(datetime(2026, 11, 17, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    with sqlite3.connect(db_dir / "minute_klines.db") as conn:
+        conn.executescript(
+            """
+            CREATE TABLE klines_1m (
+                symbol TEXT, ts INTEGER, open REAL, high REAL, low REAL, close REAL,
+                volume REAL, quote_volume REAL, taker_buy_volume REAL,
+                PRIMARY KEY (symbol, ts)
+            );
+            CREATE TABLE files (
+                symbol TEXT, period TEXT, sha256 TEXT, rows INTEGER, stored INTEGER, malformed INTEGER,
+                PRIMARY KEY (symbol, period)
+            );
+            """
+        )
+        # 10 consecutive timestamps minus 2 gaps => expected 12, actual 10, missing 2
+        indices = [0, 1, 2, 3, 4, 5, 6, 7, 10, 11]
+        conn.executemany(
+            "INSERT INTO klines_1m VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [("TESTUSDT", ts0 + i * 60_000, 1.0, 1.1, 0.9, 1.05, 100.0, 105.0, 55.0) for i in indices],
+        )
+        conn.execute(
+            "INSERT INTO files VALUES (?, ?, ?, ?, ?, ?)",
+            ("TESTUSDT", "2026-11-17", "a" * 64, 13, 10, 3),
+        )
+    cov = symbol_minute_coverage("TESTUSDT", tmp_path, now=datetime(2026, 11, 18, 12, 0, tzinfo=timezone.utc))
+    assert cov["rows"] == 10
+    assert cov["expected_bars"] == 12
+    assert cov["missing_bars"] == 2
+    assert cov["completeness_pct"] == round(10 / 12 * 100.0, 2)
+    assert cov["files_count"] == 1
+    assert cov["sha256_verified_files"] == 1
+    assert cov["malformed_dropped"] == 3
+    assert cov["has_taker_buy_volume"] is True

@@ -103,7 +103,13 @@ _FUNDING_INFO_TTL_SEC = 300.0
 # Public endpoints every open tab polls every few seconds: one upstream request per TTL for all
 # tabs (sigforge.api.binance_rate_guard; the 2026-11-09 IP ban). Weights: 24hr ticker 40,
 # premiumIndex 10, klines 1-10.
-_FAPI_TTL_SEC = {"/fapi/v1/ticker/24hr": 5.0, "/fapi/v1/premiumIndex": 5.0, "/fapi/v1/klines": 5.0}
+_FAPI_TTL_SEC = {
+    "/fapi/v1/ticker/24hr": 5.0,
+    "/fapi/v1/premiumIndex": 5.0,
+    "/fapi/v1/klines": 5.0,
+    "/futures/data/openInterestHist": 60.0,
+    "/fapi/v1/openInterest": 60.0,
+}
 _FAPI_CACHE = TtlCache()
 # A kline page asked with ``endTime`` whose newest possible bar has closed never changes: one upstream
 # request per hour for it, however far back the charts scroll.
@@ -290,6 +296,69 @@ async def bridge_binance_tickers(symbols: str | None = None) -> dict[str, Any]:
             _market_error(premium_res) if isinstance(premium_res, Exception) else "premiumIndex payload is not a list"
         )
     return payload
+
+
+@router.get("/binance/open-interest")
+async def bridge_binance_open_interest(symbol: str = "BTCUSDT") -> dict[str, Any]:
+    """Current USD-M perpetual open interest in USD and 24h delta from Binance public endpoints."""
+    from sigforge.api import binance_market_contracts as mc
+
+    clean = mc.clean_symbol(symbol) or "BTCUSDT"
+    oi_usd: float | None = None
+    oi_contracts: float | None = None
+    delta_24h: float | None = None
+    hist_error: str | None = None
+    try:
+        hist = await _fapi_get("/futures/data/openInterestHist", {"symbol": clean, "period": "1h", "limit": 25})
+        if isinstance(hist, list) and hist:
+            rows = sorted(
+                (r for r in hist if isinstance(r, dict)),
+                key=lambda r: int(r.get("timestamp") or 0),
+            )
+            if rows:
+                latest = rows[-1]
+                oi_usd = mc.to_float(latest.get("sumOpenInterestValue"))
+                oi_contracts = mc.to_float(latest.get("sumOpenInterest"))
+                if len(rows) >= 2 and oi_usd is not None:
+                    first_usd = mc.to_float(rows[0].get("sumOpenInterestValue"))
+                    if first_usd is not None and first_usd > 0:
+                        delta_24h = (oi_usd - first_usd) / first_usd
+    except Exception as exc:
+        hist_error = _market_error(exc)
+
+    if oi_usd is None:
+        try:
+            cur, prem = await asyncio.gather(
+                _fapi_get("/fapi/v1/openInterest", {"symbol": clean}),
+                _fapi_get("/fapi/v1/premiumIndex", {"symbol": clean}),
+                return_exceptions=True,
+            )
+            contracts = mc.to_float(cur.get("openInterest")) if isinstance(cur, dict) else None
+            mark = mc.to_float(prem.get("markPrice")) if isinstance(prem, dict) else None
+            if contracts is not None:
+                oi_contracts = contracts
+                if mark is not None and mark > 0:
+                    oi_usd = contracts * mark
+        except Exception as exc:
+            if hist_error is None:
+                hist_error = _market_error(exc)
+
+    if oi_usd is None and hist_error:
+        return {
+            "symbol": clean,
+            "openInterestUsd": None,
+            "openInterestContracts": None,
+            "openInterestDelta24h": None,
+            "error": hist_error,
+            "source": "binance-fapi:error",
+        }
+    return {
+        "symbol": clean,
+        "openInterestUsd": oi_usd,
+        "openInterestContracts": oi_contracts,
+        "openInterestDelta24h": delta_24h,
+        "source": "binance-fapi-public",
+    }
 
 
 @router.get("/binance/account")

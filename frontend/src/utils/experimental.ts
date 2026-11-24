@@ -92,16 +92,74 @@ export interface UnattendedRun {
   orders?: number;
   /** One-sided notional of the plan's orders (USDT). */
   notional_usdt?: number;
+  realized_pnl_usdt?: number | null;
+  fee_usdt?: number | null;
+  net_pnl_usdt?: number | null;
+  is_close_event?: boolean;
+  close_symbols?: string[];
   result: 'OK' | 'FAILED' | 'STOPPED' | string;
   error?: string;
   notes?: string[];
 }
 
-/** The orders a rebalance plan sent: client order ids are `<prefix>-<plan id>-<i>` (the trader's ledger). */
+/** The orders a rebalance plan or close batch sent: client order ids are `<prefix>-<plan id>-<i>`. */
 export function planOrders<T extends { client_order_id: string }>(orders: T[], planId: string | null | undefined): T[] {
   if (!planId) return [];
-  const suffix = new RegExp(`-${planId.replace(/[^0-9A-Za-z]/g, '')}-\\d+$`);
+  const escaped = planId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const suffix = new RegExp(`-${escaped}-\\d+$`);
   return orders.filter((o) => suffix.test(o.client_order_id ?? '')).reverse();
+}
+
+export function mergeRunsWithCloseEvents(runs: UnattendedRun[], orders: OrderRow[]): UnattendedRun[] {
+  const knownPlanIds = new Set(runs.map(r => r.plan_id).filter((id): id is string => Boolean(id)));
+  const sumOrders = (rows: OrderRow[]) => {
+    const withPnl = rows.filter(o => typeof o.realized_pnl_usdt === 'number' && Number.isFinite(o.realized_pnl_usdt));
+    if (!withPnl.length) return { pnl: null as number | null, fee: null as number | null, net: null as number | null };
+    const pnl = withPnl.reduce((a, o) => a + (o.realized_pnl_usdt ?? 0), 0);
+    const fee = withPnl.reduce((a, o) => a + (o.fee_usdt ?? 0), 0);
+    const net = withPnl.reduce((a, o) => a + (o.net_pnl_usdt ?? ((o.realized_pnl_usdt ?? 0) - (o.fee_usdt ?? 0))), 0);
+    return { pnl, fee, net };
+  };
+
+  const enrichedRuns: UnattendedRun[] = runs.map(r => {
+    if (r.realized_pnl_usdt !== undefined) return r;
+    const matched = planOrders(orders, r.plan_id);
+    const { pnl, fee, net } = sumOrders(matched);
+    return pnl === null ? r : { ...r, realized_pnl_usdt: pnl, fee_usdt: fee, net_pnl_usdt: net };
+  });
+
+  const extraGroups = new Map<string, OrderRow[]>();
+  for (const o of orders) {
+    const m = /^[a-z]+-(.+)-\d+$/i.exec(o.client_order_id ?? '');
+    if (!m) continue;
+    const batchId = m[1];
+    if (knownPlanIds.has(batchId)) continue;
+    const arr = extraGroups.get(batchId) ?? [];
+    arr.push(o);
+    extraGroups.set(batchId, arr);
+  }
+
+  const extraRuns: UnattendedRun[] = [];
+  for (const [batchId, group] of extraGroups.entries()) {
+    const sorted = [...group].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const notional = group.reduce((a, o) => a + (typeof o.notional_usdt === 'number' ? o.notional_usdt : 0), 0);
+    const { pnl, fee, net } = sumOrders(group);
+    extraRuns.push({
+      at: sorted[0]?.at ?? '',
+      plan_id: batchId,
+      orders: group.length,
+      executed: group.filter(o => o.outcome === 'FILLED').length,
+      notional_usdt: notional,
+      realized_pnl_usdt: pnl,
+      fee_usdt: fee,
+      net_pnl_usdt: net,
+      is_close_event: true,
+      close_symbols: Array.from(new Set(group.map(o => o.symbol).filter(Boolean))),
+      result: group.some(o => o.outcome === 'ERROR') ? 'FAILED' : 'OK',
+    });
+  }
+
+  return [...enrichedRuns, ...extraRuns].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
 export interface RunNote {
@@ -232,6 +290,9 @@ export interface OrderRow {
   detail: string | null;
   executed_qty: string | null;
   avg_price: string | null;
+  realized_pnl_usdt?: number | null;
+  fee_usdt?: number | null;
+  net_pnl_usdt?: number | null;
 }
 
 export interface FillRow {

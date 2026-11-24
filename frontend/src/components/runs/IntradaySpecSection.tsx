@@ -1,5 +1,14 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Lock, ShieldCheck } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { useHypothesisRecords, useIntradaySpecs } from '../../hooks/useResearchObjects';
@@ -10,9 +19,9 @@ import { jumpGuidedWorkflow, type GuidedWorkflowState } from '../../utils/guided
 import { openHypotheses } from '../../utils/hypothesisRecords';
 import {
   allWizardSchemaFields,
+  buildAutoConfirmationState,
   buildStrictIntradayBody,
   computeGateState,
-  EMPTY_CONFIRMATION_STATE,
   emptyIntradayDraft,
   extractDraftValues,
   formatSymbolSources,
@@ -20,7 +29,7 @@ import {
   getEffectiveParamClass,
   isFieldApplicable,
   valuesRoughlyEqual,
-  type ConfirmationState,
+  type BinanceFuturesSymbol,
   type GenericIndicatorSlot,
   type GenericRuleClause,
   type IntradayDraft,
@@ -29,6 +38,7 @@ import {
   type IntradayStrategyId,
   type IntradayStrategyMeta,
   type IntradaySummary,
+  type IntradaySymbolCoverage,
   type IntradayTradeRow,
   type ParamSchemaField,
   type TeachingExample,
@@ -52,13 +62,9 @@ const POLL_MS = 3000;
 
 const STEP_IDS = [
   { step: 1, id: 'scope_data' },
-  { step: 2, id: 'timeframes' },
-  { step: 3, id: 'indicators_signal' },
-  { step: 4, id: 'filters_location' },
-  { step: 5, id: 'entry_exit' },
-  { step: 6, id: 'sizing_risk' },
-  { step: 7, id: 'costs_execution' },
-  { step: 8, id: 'review_launch' },
+  { step: 2, id: 'signals_filters' },
+  { step: 3, id: 'exit_risk_cost' },
+  { step: 4, id: 'review_launch' },
 ] as const;
 
 const GATE_TONES: Record<WorkflowGateState, TagTone> = {
@@ -344,9 +350,10 @@ const IntradayResultDetail: React.FC<{ result: RunResult }> = ({ result }) => {
 const IntradayFormView: React.FC<{
   view: IntradaySpecView | null;
   onProposed: () => void;
+  onRefreshData: () => Promise<void> | void;
   guided?: GuidedWorkflowState | null;
   reuseTrigger?: { seq: number; prefill: Record<string, unknown> } | null;
-}> = ({ view, onProposed, guided, reuseTrigger }) => {
+}> = ({ view, onProposed, onRefreshData, guided, reuseTrigger }) => {
   const { t } = useI18n();
   const form = view?.form ?? null;
   const symbols = form?.symbols ?? [];
@@ -359,14 +366,14 @@ const IntradayFormView: React.FC<{
     title: t(`intraday.wizard.steps.step${s.step}Title` as MessageKey),
     subtitle: t(`intraday.wizard.steps.step${s.step}Sub` as MessageKey),
   }));
-  const wizardSteps = form?.wizard_steps && form.wizard_steps.length > 0 ? form.wizard_steps : fallbackSteps;
+  const wizardSteps = form?.wizard_steps && form.wizard_steps.length === 4 ? form.wizard_steps : fallbackSteps;
   const teachingExamples = form?.teaching_examples ?? [];
   const hypotheses = openHypotheses(useHypothesisRecords().data);
 
   const [currentStep, setCurrentStep] = useState<number>(1);
+  const [editClassPanel, setEditClassPanel] = useState<'manual' | 'recommended' | null>(null);
   const [draft, setDraft] = useState<IntradayDraft>(() => emptyIntradayDraft());
   const [rawTexts, setRawTexts] = useState<Record<string, string>>({});
-  const [confirmations, setConfirmations] = useState<ConfirmationState>(EMPTY_CONFIRMATION_STATE);
   const [appliedGuideKey, setAppliedGuideKey] = useState<string | null>(null);
   const [appliedReuseSeq, setAppliedReuseSeq] = useState<number>(0);
   const [busy, setBusy] = useState<'check' | 'propose' | null>(null);
@@ -375,8 +382,109 @@ const IntradayFormView: React.FC<{
   const [checked, setChecked] = useState<RunChecks | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
+  const [binanceSymbols, setBinanceSymbols] = useState<BinanceFuturesSymbol[]>([]);
+  const [binanceSource, setBinanceSource] = useState<string>('catalog_fallback');
+  const [symbolSearch, setSymbolSearch] = useState<string>('');
+  const [symbolFilterMode, setSymbolFilterMode] = useState<'all' | 'hydrated'>('all');
+  const [syncLookbackDays, setSyncLookbackDays] = useState<number>(90);
+  const [syncTfChoice, setSyncTfChoice] = useState<number>(1);
+  const [syncBusy, setSyncBusy] = useState<boolean>(false);
+  const [backfillBusy, setBackfillBusy] = useState<boolean>(false);
+  const [syncNotice, setSyncNotice] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+
+  const loadBinanceSymbols = useCallback(async (refreshRemote = false) => {
+    try {
+      const res = refreshRemote
+        ? await apiFetch('/api/research/intraday-specs/binance-symbols?refresh=true')
+        : await apiFetch('/api/research/intraday-specs/binance-symbols');
+      if (!res.ok) return;
+      const payload = (await res.json()) as { source?: string; symbols?: BinanceFuturesSymbol[] };
+      if (Array.isArray(payload.symbols)) {
+        setBinanceSymbols(payload.symbols);
+        setBinanceSource(payload.source || 'binance_fapi_live');
+      }
+    } catch {
+      // Fallback to form.catalog_symbols + form.symbols
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBinanceSymbols(false);
+  }, [loadBinanceSymbols]);
+
+  const mergedContracts: BinanceFuturesSymbol[] = useMemo(() => {
+    if (binanceSymbols.length > 0) return binanceSymbols;
+    const bySym = new Map<string, BinanceFuturesSymbol>();
+    for (const item of form?.catalog_symbols ?? []) {
+      bySym.set(item.symbol, item);
+    }
+    for (const s of symbols) {
+      const prev = bySym.get(s.symbol);
+      bySym.set(s.symbol, {
+        symbol: s.symbol,
+        base_asset: prev?.base_asset ?? (s.symbol.endsWith('USDT') ? s.symbol.slice(0, -4) : s.symbol),
+        quote_asset: prev?.quote_asset ?? 'USDT',
+        tick_size: s.instrument_profile?.tick_size ?? prev?.tick_size ?? null,
+        point_value: s.instrument_profile?.point_value ?? prev?.point_value ?? 1.0,
+        qty_step: s.instrument_profile?.qty_step ?? prev?.qty_step ?? null,
+        min_qty: s.instrument_profile?.min_qty ?? prev?.min_qty ?? null,
+        hydrated: true,
+        has_taker_buy_volume: Boolean(s.capabilities?.has_taker_buy_volume),
+        local_start: s.start,
+        local_end: s.end,
+        local_sources: s.sources ?? [],
+      });
+    }
+    return Array.from(bySym.values()).sort((a, b) => {
+      if (a.hydrated !== b.hydrated) return a.hydrated ? -1 : 1;
+      return a.symbol.localeCompare(b.symbol);
+    });
+  }, [binanceSymbols, form?.catalog_symbols, symbols]);
+
+  const filteredContracts = useMemo(() => {
+    const q = symbolSearch.trim().toUpperCase();
+    return mergedContracts.filter(c => {
+      if (symbolFilterMode === 'hydrated' && !c.hydrated) return false;
+      if (q && !c.symbol.includes(q) && !c.base_asset.toUpperCase().includes(q)) return false;
+      return true;
+    });
+  }, [mergedContracts, symbolSearch, symbolFilterMode]);
+
   const activeStrategy = strategies.find(s => s.strategy_id === draft.strategy_id) ?? strategies[0];
   const selectedMeta = symbols.find(s => s.symbol === draft.symbol);
+  const selectedContract = mergedContracts.find(c => c.symbol === draft.symbol) ?? null;
+
+  const effectiveSymbolMeta: IntradaySymbolCoverage | null = useMemo(() => {
+    if (selectedMeta) return selectedMeta;
+    if (!selectedContract) return null;
+    return {
+      symbol: selectedContract.symbol,
+      start: selectedContract.local_start ?? '',
+      end: selectedContract.local_end ?? '',
+      start_ts: 0,
+      end_ts: 0,
+      bars: 0,
+      instrument_profile: {
+        symbol: selectedContract.symbol,
+        auto_resolved: selectedContract.tick_size !== null,
+        source: 'binance_fapi_exchange_info',
+        catalog_version: form?.param_catalog_version ?? '1',
+        tick_size: selectedContract.tick_size,
+        point_value: selectedContract.point_value ?? 1.0,
+        qty_step: selectedContract.qty_step,
+        min_qty: selectedContract.min_qty,
+      },
+    };
+  }, [selectedMeta, selectedContract, form?.param_catalog_version]);
+
+  useEffect(() => {
+    setSyncTfChoice(draft.exec_timeframe_minutes < 15 ? 1 : draft.exec_timeframe_minutes);
+  }, [draft.exec_timeframe_minutes]);
+
+  useEffect(() => {
+    if (currentStep !== 4) setEditClassPanel(null);
+  }, [currentStep]);
 
   const clearValidationState = () => {
     setChecked(null);
@@ -385,20 +493,19 @@ const IntradayFormView: React.FC<{
     setDone(null);
   };
 
-  const resetConfirmations = (keys?: string[]) => {
-    if (!keys) {
-      setConfirmations(EMPTY_CONFIRMATION_STATE);
-      return;
-    }
-    setConfirmations(prev => {
-      const nextManual = { ...prev.manual };
-      const nextRec = { ...prev.recommended };
-      for (const k of keys) {
-        delete nextManual[k];
-        delete nextRec[k];
-      }
-      return { manual: nextManual, recommended: nextRec };
+  const updateInlineField = (key: keyof IntradayDraft, val: string) => {
+    clearValidationState();
+    setRawTexts(prev => {
+      if (!(String(key) in prev)) return prev;
+      const copy = { ...prev };
+      delete copy[String(key)];
+      return copy;
     });
+    setDraft(prev => ({ ...prev, [key]: val }));
+  };
+
+  const resetConfirmations = (_keys?: string[]) => {
+    // Parameter confirmations are captured automatically on submit.
   };
 
   const applyPrefillMap = (p: Record<string, unknown>, hypothesisOverride?: string | null) => {
@@ -537,7 +644,7 @@ const IntradayFormView: React.FC<{
 
   useEffect(() => {
     if (!guided || guided.target !== 'intraday_spec') return;
-    if (symbols.length === 0 || strategies.length === 0) return;
+    if (strategies.length === 0) return;
     const p = guided.prefill ?? {};
     const wantedSym = typeof p.symbol === 'string' ? p.symbol.toUpperCase() : '';
     const key = `${guided.updatedAt}:${guided.hypothesisId ?? ''}:${wantedSym}`;
@@ -556,19 +663,129 @@ const IntradayFormView: React.FC<{
   }, [reuseTrigger, appliedReuseSeq, strategies]);
 
   const { flat: allValues, instrument: instVals, risk: riskVals } = useMemo(
-    () => extractDraftValues(draft, activeStrategy),
-    [draft, activeStrategy],
+    () => extractDraftValues(draft, activeStrategy, effectiveSymbolMeta),
+    [draft, activeStrategy, effectiveSymbolMeta],
+  );
+
+  const autoConfirmations = useMemo(
+    () => buildAutoConfirmationState(draft, form, activeStrategy),
+    [draft, form, activeStrategy],
   );
 
   const gate = useMemo(
     () =>
-      computeGateState(draft, form, activeStrategy, confirmations, {
+      computeGateState(draft, form, activeStrategy, autoConfirmations, {
         backendChecked: checked !== null,
       }),
-    [draft, form, activeStrategy, confirmations, checked],
+    [draft, form, activeStrategy, autoConfirmations, checked],
   );
 
   const allFields = useMemo(() => allWizardSchemaFields(form, activeStrategy), [form, activeStrategy]);
+  const fieldLabelMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const f of allFields) m.set(f.key, f.label);
+    return m;
+  }, [allFields]);
+
+  const handleSelectSymbol = (symRaw: string) => {
+    clearValidationState();
+    setSyncNotice(null);
+    setSyncError(null);
+    const sym = symRaw.trim().toUpperCase();
+    const localM = symbols.find(s => s.symbol === sym);
+    const binM = mergedContracts.find(s => s.symbol === sym);
+    const prof = localM?.instrument_profile;
+    const tick = prof?.tick_size ?? binM?.tick_size ?? null;
+    const pv = prof?.point_value ?? binM?.point_value ?? 1.0;
+    const step = prof?.qty_step ?? binM?.qty_step ?? null;
+    const minQ = prof?.min_qty ?? binM?.min_qty ?? null;
+    setDraft(prev => ({
+      ...prev,
+      symbol: sym,
+      start: localM?.start ?? prev.start,
+      end: localM?.end ?? prev.end,
+      tick_size: tick != null ? String(tick) : prev.tick_size,
+      point_value: pv != null ? String(pv) : prev.point_value,
+      qty_step: step != null ? String(step) : prev.qty_step,
+      min_qty: minQ != null ? String(minQ) : prev.min_qty,
+    }));
+  };
+
+  const handleHydrateSymbol = async (targetSym: string, tfMinutes: number, lookbackDays: number) => {
+    const sym = targetSym.trim().toUpperCase();
+    if (!sym) return;
+    setSyncBusy(true);
+    setSyncNotice(null);
+    setSyncError(null);
+    try {
+      const res = await apiFetch('/api/research/intraday-specs/hydrate-klines', {
+        method: 'POST',
+        ...jsonBody({
+          symbol: sym,
+          timeframe_minutes: tfMinutes,
+          lookback_days: Math.max(14, Math.min(1095, Math.round(lookbackDays))),
+          force_refresh: false,
+        }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(String((payload as { detail?: { message?: string } })?.detail?.message || res.statusText));
+      }
+      await Promise.resolve(onRefreshData());
+      await loadBinanceSymbols(false);
+      const cov = (payload as { coverage?: { first?: string; last?: string; start?: string; end?: string } }).coverage;
+      const firstDate = cov?.first ?? cov?.start;
+      const lastDate = cov?.last ?? cov?.end;
+      if (firstDate && lastDate) {
+        setDraft(prev => ({ ...prev, start: firstDate, end: lastDate }));
+      }
+      setSyncNotice(t('intraday.wizard.syncSuccess', { symbol: sym, end: lastDate || '--' }));
+    } catch (exc) {
+      setSyncError(exc instanceof Error ? exc.message : String(exc));
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  const handleBackfillOrderflow = async (meta: IntradaySymbolCoverage) => {
+    setBackfillBusy(true);
+    setSyncNotice(null);
+    setSyncError(null);
+    try {
+      const startMs = Date.parse(meta.start);
+      const endMs = Date.parse(meta.end);
+      const spanDays =
+        Number.isFinite(startMs) && Number.isFinite(endMs)
+          ? Math.max(14, Math.min(1095, Math.ceil((endMs - startMs) / 86_400_000) + 7))
+          : 180;
+      const tfKeys = Object.keys(meta.timeframes ?? {})
+        .map(k => Number(k))
+        .filter(n => n === 1 || n === 15 || n === 60 || n === 240);
+      const tfsToRefresh = tfKeys.length > 0 ? tfKeys : [1];
+      for (const tf of tfsToRefresh) {
+        const res = await apiFetch('/api/research/intraday-specs/hydrate-klines', {
+          method: 'POST',
+          ...jsonBody({
+            symbol: meta.symbol,
+            timeframe_minutes: tf,
+            lookback_days: spanDays,
+            force_refresh: true,
+          }),
+        });
+        if (!res.ok) {
+          const payload = await res.json().catch(() => ({}));
+          throw new Error(String((payload as { detail?: { message?: string } })?.detail?.message || res.statusText));
+        }
+      }
+      await Promise.resolve(onRefreshData());
+      await loadBinanceSymbols(false);
+      setSyncNotice(t('intraday.wizard.backfillOrderflowDone', { symbol: meta.symbol }));
+    } catch (exc) {
+      setSyncError(exc instanceof Error ? exc.message : String(exc));
+    } finally {
+      setBackfillBusy(false);
+    }
+  };
 
   const updateFieldValue = (field: ParamSchemaField, nextVal: unknown, rawText?: string) => {
     clearValidationState();
@@ -584,20 +801,7 @@ const IntradayFormView: React.FC<{
 
     if (field.scope === 'spec') {
       if (field.key === 'symbol') {
-        const sym = String(nextVal);
-        const m = symbols.find(s => s.symbol === sym);
-        const prof = m?.instrument_profile;
-        setDraft(prev => ({
-          ...prev,
-          symbol: sym,
-          start: m?.start ?? prev.start,
-          end: m?.end ?? prev.end,
-          tick_size: prof?.tick_size != null ? String(prof.tick_size) : '',
-          point_value: prof?.point_value != null ? String(prof.point_value) : prev.point_value,
-          qty_step: prof?.qty_step != null ? String(prof.qty_step) : '',
-          min_qty: prof?.min_qty != null ? String(prof.min_qty) : '',
-        }));
-        resetConfirmations(['symbol', 'start', 'end', 'tick_size', 'point_value', 'qty_step', 'min_qty']);
+        handleSelectSymbol(String(nextVal));
         return;
       }
       if (field.key === 'strategy_id') {
@@ -647,23 +851,15 @@ const IntradayFormView: React.FC<{
             },
           };
         });
-        resetConfirmations([
-          'exec_timeframe_minutes',
-          'divergence_timeframe_minutes',
-          'htf_timeframe_minutes',
-          'indicators',
-        ]);
         return;
       }
       setDraft(prev => ({ ...prev, [field.key]: nextVal }));
-      resetConfirmations([field.key]);
       return;
     }
 
     if (field.scope === 'instrument' || field.scope === 'risk') {
       if (field.key === 'risk_is_fraction') {
         setDraft(prev => ({ ...prev, risk_is_fraction: Boolean(nextVal) }));
-        resetConfirmations(['risk_is_fraction', 'risk_per_trade']);
         return;
       }
       const strVal =
@@ -673,7 +869,6 @@ const IntradayFormView: React.FC<{
           ? ''
           : String(nextVal);
       setDraft(prev => ({ ...prev, [field.key]: strVal }));
-      resetConfirmations([field.key]);
       return;
     }
 
@@ -681,142 +876,64 @@ const IntradayFormView: React.FC<{
       ...prev,
       dynamic_params: { ...(activeStrategy?.default_params ?? {}), ...prev.dynamic_params, [field.key]: nextVal },
     }));
-    resetConfirmations([field.key]);
   };
 
-  const confirmManualField = (field: ParamSchemaField, confirmed: boolean) => {
-    clearValidationState();
-    const val = allValues[field.key];
-    setConfirmations(prev => ({
-      ...prev,
-      manual: {
-        ...prev.manual,
-        [field.key]: {
-          confirmed,
-          value: val,
-          confirmed_at: new Date().toISOString(),
-        },
-      },
-    }));
-  };
-
-  const acceptRecommendedField = (field: ParamSchemaField) => {
+  const restoreRecommendedField = (field: ParamSchemaField) => {
     const recVal = field.recommended_value ?? field.default;
-    const currentVal = allValues[field.key];
-    if (!valuesRoughlyEqual(currentVal, recVal)) {
-      const textOverride =
-        field.type === 'zones'
-          ? formatZonesText(recVal)
-          : recVal === null || recVal === undefined
-          ? ''
-          : String(recVal);
-      updateFieldValue(field, recVal, textOverride);
-    } else {
-      clearValidationState();
+    const textOverride =
+      field.type === 'zones'
+        ? formatZonesText(recVal)
+        : recVal === null || recVal === undefined
+        ? ''
+        : String(recVal);
+    updateFieldValue(field, recVal, textOverride);
+  };
+
+  const parseBackendIssues = (rawErr: unknown) => {
+    const detailObj = rawErr && typeof rawErr === 'object' ? (rawErr as { detail?: unknown }).detail : null;
+    const reportObj =
+      detailObj && typeof detailObj === 'object'
+        ? (detailObj as { report?: { validation_issues?: ValidationIssue[] } }).report
+        : null;
+    if (Array.isArray(reportObj?.validation_issues)) {
+      setBackendIssues(reportObj.validation_issues);
     }
-    setConfirmations(prev => ({
-      ...prev,
-      recommended: {
-        ...prev.recommended,
-        [field.key]: {
-          confirmed: true,
-          status: 'accepted',
-          recommended_value: recVal,
-          value: recVal,
-          confirmed_at: new Date().toISOString(),
-        },
-      },
-    }));
   };
 
-  const confirmModifiedRecommendedField = (field: ParamSchemaField) => {
-    clearValidationState();
-    const recVal = field.recommended_value ?? field.default;
-    const currentVal = allValues[field.key];
-    const same = valuesRoughlyEqual(currentVal, recVal);
-    setConfirmations(prev => ({
-      ...prev,
-      recommended: {
-        ...prev.recommended,
-        [field.key]: {
-          confirmed: true,
-          status: same ? 'accepted' : 'modified',
-          recommended_value: recVal,
-          value: currentVal,
-          confirmed_at: new Date().toISOString(),
-        },
-      },
-    }));
-  };
-
-  const acceptAllRecommendedInStep = (stepFields: ParamSchemaField[]) => {
-    clearValidationState();
-    const nowIso = new Date().toISOString();
-    const nextRecs: ConfirmationState['recommended'] = { ...confirmations.recommended };
-    for (const f of stepFields) {
-      const eff = getEffectiveParamClass(f, selectedMeta, allValues);
-      if (eff !== 'recommended') continue;
-      const recVal = f.recommended_value ?? f.default;
-      const curVal = allValues[f.key];
-      const same = valuesRoughlyEqual(curVal, recVal);
-      nextRecs[f.key] = {
-        confirmed: true,
-        status: same ? 'accepted' : 'modified',
-        recommended_value: recVal,
-        value: curVal,
-        confirmed_at: nowIso,
-      };
-    }
-    setConfirmations(prev => ({ ...prev, recommended: nextRecs }));
-  };
-
-  const confirmAllManualInStep = (stepFields: ParamSchemaField[]) => {
-    clearValidationState();
-    const nowIso = new Date().toISOString();
-    const nextMan: ConfirmationState['manual'] = { ...confirmations.manual };
-    for (const f of stepFields) {
-      const eff = getEffectiveParamClass(f, selectedMeta, allValues);
-      if (eff !== 'manual') continue;
-      nextMan[f.key] = {
-        confirmed: true,
-        value: allValues[f.key],
-        confirmed_at: nowIso,
-      };
-    }
-    setConfirmations(prev => ({ ...prev, manual: nextMan }));
-  };
-
-  const send = async (dryRun: boolean) => {
-    setBusy(dryRun ? 'check' : 'propose');
+  const submitWithPreflight = async () => {
+    setBusy('check');
     setError(null);
     setBackendIssues([]);
     setDone(null);
     try {
-      const body = buildStrictIntradayBody(draft, form, activeStrategy, confirmations, dryRun);
-      const res = await apiFetch('/api/research/intraday-specs', {
+      const checkBody = buildStrictIntradayBody(draft, form, activeStrategy, autoConfirmations, true);
+      const checkRes = await apiFetch('/api/research/intraday-specs', {
         method: 'POST',
-        ...jsonBody(body),
+        ...jsonBody(checkBody),
       });
-      if (!res.ok) {
-        const rawErr = await res.json().catch(() => null);
-        const ref = readRefusal(res.status, rawErr);
-        const detailObj = rawErr && typeof rawErr === 'object' ? (rawErr as { detail?: unknown }).detail : null;
-        const reportObj =
-          detailObj && typeof detailObj === 'object'
-            ? (detailObj as { report?: { validation_issues?: ValidationIssue[] } }).report
-            : null;
-        if (Array.isArray(reportObj?.validation_issues)) {
-          setBackendIssues(reportObj.validation_issues);
-        }
-        setError(runRefusalText(t, ref));
+      if (!checkRes.ok) {
+        const rawErr = await checkRes.json().catch(() => null);
+        parseBackendIssues(rawErr);
+        setError(runRefusalText(t, readRefusal(checkRes.status, rawErr)));
         return;
       }
-      const data = await res.json();
-      if (dryRun) {
-        setChecked(data.report as RunChecks);
+      const checkData = await checkRes.json();
+      setChecked(checkData.report as RunChecks);
+
+      setBusy('propose');
+      const proposeBody = buildStrictIntradayBody(draft, form, activeStrategy, autoConfirmations, false);
+      const proposeRes = await apiFetch('/api/research/intraday-specs', {
+        method: 'POST',
+        ...jsonBody(proposeBody),
+      });
+      if (!proposeRes.ok) {
+        const rawErr = await proposeRes.json().catch(() => null);
+        parseBackendIssues(rawErr);
+        setError(runRefusalText(t, readRefusal(proposeRes.status, rawErr)));
         return;
       }
-      const created = data.record as RunRecord;
+      const proposeData = await proposeRes.json();
+      const created = proposeData.record as RunRecord;
       setDone(t('intraday.form.proposed', { id: created.record_id }));
       setChecked(null);
       onProposed();
@@ -831,7 +948,7 @@ const IntradayFormView: React.FC<{
     if (field.key === 'symbol') {
       return {
         ...field,
-        options: symbols.map(s => ({ value: s.symbol, label: s.symbol })),
+        options: mergedContracts.map(s => ({ value: s.symbol, label: s.symbol })),
       };
     }
     if (field.key === 'strategy_id') {
@@ -875,68 +992,29 @@ const IntradayFormView: React.FC<{
   const stepFields = useMemo(
     () =>
       allFields
-        .filter(f => (f.step ?? 3) === currentStep && isFieldApplicable(f, allValues))
+        .filter(f => (f.step ?? 2) === currentStep && isFieldApplicable(f, allValues))
+        .filter(f => f.key !== 'symbol')
         .map(buildFieldWithDynamicOptions),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allFields, currentStep, allValues, symbols, strategies, hypotheses, sequenceModels],
+    [allFields, currentStep, allValues, mergedContracts, strategies, hypotheses, sequenceModels],
   );
 
-  const stepStatus = gate.stepStatusByStep[currentStep];
-  const stepHasIssues = (stepStatus?.issues.length ?? 0) > 0;
-  const stepRecommendedPending = stepFields.filter(f => {
-    if (getEffectiveParamClass(f, selectedMeta, allValues) !== 'recommended') return false;
-    const e = confirmations.recommended[f.key];
-    return !(e?.confirmed && valuesRoughlyEqual(e.value, allValues[f.key]));
-  }).length;
-  const stepManualPending = stepFields.filter(f => {
-    if (getEffectiveParamClass(f, selectedMeta, allValues) !== 'manual') return false;
-    const e = confirmations.manual[f.key];
-    return !(e?.confirmed && valuesRoughlyEqual(e.value, allValues[f.key]));
-  }).length;
-
-  const canBackendCheck = gate.blockingIssues.length === 0 && gate.unconfirmedKeys.length === 0;
-  const strictBodyPreview = useMemo(() => {
-    if (currentStep !== 8) return null;
-    return buildStrictIntradayBody(draft, form, activeStrategy, confirmations, true);
-  }, [currentStep, draft, form, activeStrategy, confirmations]);
+  const canBackendCheck = gate.blockingIssues.length === 0;
 
   const rtCostBps = 2.0 * (Number(instVals.commission_bps || 0) + Number(instVals.slippage_bps || 0));
 
   const renderFieldCard = (field: ParamSchemaField) => {
     if (field.type === 'rule_builder') {
-      const ruleConfirmed =
-        Boolean(confirmations.manual[field.key]?.confirmed) &&
-        valuesRoughlyEqual(confirmations.manual[field.key]?.value, allValues[field.key]);
       const ruleIssues = gate.blockingIssues.filter(i => i.field === field.key);
       return (
         <div
           key={field.key}
           className={`md:col-span-2 rounded border p-3 space-y-3 ${
-            ruleIssues.length > 0
-              ? 'border-down/70 bg-down/5'
-              : ruleConfirmed
-              ? 'border-line bg-bg'
-              : 'border-warn/60 bg-warn/5'
+            ruleIssues.length > 0 ? 'border-down/70 bg-down/5' : 'border-line bg-bg'
           }`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[13px] font-semibold text-ink">{field.label}</span>
-              <Tag tone={ruleConfirmed ? 'up' : 'warn'}>
-                {ruleConfirmed ? t('intraday.paramClass.manualConfirmed') : t('intraday.paramClass.manual')}
-              </Tag>
-            </div>
-            <label className="inline-flex items-center gap-1.5 rounded border border-line bg-inset px-2.5 py-1 text-[12px] font-medium text-ink cursor-pointer">
-              <input
-                type="checkbox"
-                disabled={ruleIssues.length > 0}
-                checked={ruleConfirmed}
-                onChange={e => confirmManualField(field, e.target.checked)}
-              />
-              <span>
-                {ruleConfirmed ? t('intraday.wizard.ruleConfirmed') : t('intraday.wizard.ruleConfirm')}
-              </span>
-            </label>
+            <span className="text-[13px] font-semibold text-ink">{field.label}</span>
           </div>
           {field.doc && (
             <p className="m-0 text-[12px] text-ink-3">
@@ -953,7 +1031,6 @@ const IntradayFormView: React.FC<{
                 ...prev,
                 dynamic_params: { ...(activeStrategy?.default_params ?? {}), ...prev.dynamic_params, ...patch },
               }));
-              resetConfirmations([field.key]);
             }}
           />
           {ruleIssues.map((iss, idx) => (
@@ -979,15 +1056,11 @@ const IntradayFormView: React.FC<{
         value={allValues[field.key]}
         rawText={rawTexts[field.key]}
         allValues={allValues}
-        symbolMeta={selectedMeta}
-        manualEntry={confirmations.manual[field.key]}
-        recommendedEntry={confirmations.recommended[field.key]}
+        symbolMeta={effectiveSymbolMeta}
         issues={fieldIssues}
         capabilityNote={capabilityNote}
         onChangeValue={(v, raw) => updateFieldValue(field, v, raw)}
-        onConfirmManual={ok => confirmManualField(field, ok)}
-        onAcceptRecommended={() => acceptRecommendedField(field)}
-        onConfirmModifiedRecommended={() => confirmModifiedRecommendedField(field)}
+        onRestoreRecommended={() => restoreRecommendedField(field)}
       />
     );
   };
@@ -995,20 +1068,12 @@ const IntradayFormView: React.FC<{
   if (!form) {
     return <p className="m-0 text-[13px] text-ink-3">{t('common.research.reading')}</p>;
   }
-  if (symbols.length === 0) {
+  if (mergedContracts.length === 0) {
     return <ErrorNotice>{t('intraday.form.noSymbols')}</ErrorNotice>;
   }
 
   return (
     <div className="space-y-4">
-      {guided && guided.target === 'intraday_spec' && (
-        <div className="sf-notice" data-tone="warn">
-          <span className="min-w-0 break-words">
-            {t('intraday.form.guidedBanner', { id: guided.sourceRecord?.id ?? guided.hypothesisId ?? '--' })}
-          </span>
-        </div>
-      )}
-
       <IntradayTeachingDrawer
         examples={teachingExamples}
         onLoadExample={(ex: TeachingExample) => {
@@ -1037,15 +1102,11 @@ const IntradayFormView: React.FC<{
             </span>
             <span>
               {t('intraday.wizard.countManual')}
-              <strong className={gate.manualConfirmed === gate.manualTotal ? 'text-up' : 'text-warn'}>
-                {gate.manualConfirmed}/{gate.manualTotal}
-              </strong>
+              <strong className="text-ink">{gate.manualTotal}</strong>
             </span>
             <span>
               {t('intraday.wizard.countRec')}
-              <strong className={gate.recommendedConfirmed === gate.recommendedTotal ? 'text-up' : 'text-sim'}>
-                {gate.recommendedConfirmed}/{gate.recommendedTotal}
-              </strong>
+              <strong className="text-ink">{gate.recommendedTotal}</strong>
             </span>
             <span>
               {t('intraday.wizard.countIssues')}
@@ -1056,20 +1117,17 @@ const IntradayFormView: React.FC<{
           </div>
         </div>
 
-        <div className="grid gap-1.5 sm:grid-cols-4 lg:grid-cols-8">
+        <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
           {wizardSteps.map(ws => {
             const st = gate.stepStatusByStep[ws.step];
             const isActive = ws.step === currentStep;
             const errCnt = st?.issues.length ?? 0;
-            const pendingCnt =
-              (st ? st.manualTotal - st.manualConfirmed : 0) +
-              (st ? st.recommendedTotal - st.recommendedConfirmed : 0);
             return (
               <button
                 key={ws.step}
                 type="button"
                 onClick={() => setCurrentStep(ws.step)}
-                className={`text-left rounded border px-2 py-1.5 transition-colors ${
+                className={`text-left rounded border px-2.5 py-2 transition-colors ${
                   isActive
                     ? 'border-tide bg-tide/10 text-ink'
                     : errCnt > 0
@@ -1083,13 +1141,11 @@ const IntradayFormView: React.FC<{
                   <span>{t('intraday.wizard.stepPrefix', { n: ws.step })}</span>
                   {errCnt > 0 ? (
                     <span className="text-down">{t('intraday.wizard.stepErr', { n: errCnt })}</span>
-                  ) : pendingCnt > 0 ? (
-                    <span className="text-warn">{t('intraday.wizard.stepPending', { n: pendingCnt })}</span>
                   ) : (
                     <span className="text-up">✓</span>
                   )}
                 </div>
-                <div className="truncate text-[11px] mt-0.5">{ws.title}</div>
+                <div className="truncate text-[12px] mt-0.5">{ws.title}</div>
               </button>
             );
           })}
@@ -1098,6 +1154,7 @@ const IntradayFormView: React.FC<{
 
       {(() => {
         const metaStep = wizardSteps.find(w => w.step === currentStep) ?? fallbackSteps[currentStep - 1];
+        const hydratedCount = mergedContracts.filter(c => c.hydrated).length;
         return (
           <div className="rounded border border-line bg-bg p-4 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2 border-b border-line pb-2.5">
@@ -1107,110 +1164,233 @@ const IntradayFormView: React.FC<{
                 </h4>
                 <p className="m-0 text-[12px] text-ink-3">{metaStep.subtitle}</p>
               </div>
-              {currentStep < 8 && (
-                <div className="flex flex-wrap gap-2">
-                  {stepRecommendedPending > 0 && (
-                    <button
-                      type="button"
-                      className="sf-btn sf-btn-secondary py-1 px-2.5 text-[12px]"
-                      onClick={() => acceptAllRecommendedInStep(stepFields)}
-                    >
-                      {t('intraday.wizard.acceptStepRecommended')} ({stepRecommendedPending})
-                    </button>
-                  )}
-                  {stepManualPending > 0 && (
-                    <button
-                      type="button"
-                      disabled={stepHasIssues}
-                      className="sf-btn sf-btn-secondary py-1 px-2.5 text-[12px]"
-                      onClick={() => confirmAllManualInStep(stepFields)}
-                    >
-                      {t('intraday.wizard.confirmStepManual')} ({stepManualPending})
-                    </button>
-                  )}
-                </div>
-              )}
             </div>
 
-            {currentStep === 1 && selectedMeta && (
-              <div className="rounded border border-tide/40 bg-inset/40 p-3 space-y-2 text-[12px]">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-semibold text-ink">
-                    <span>{t('intraday.wizard.autoCardTitle', { symbol: selectedMeta.symbol })}</span>
-                    <Tag tone="tide">{t('intraday.paramClass.auto')}</Tag>
+            {currentStep === 1 && (
+              <div className="space-y-3">
+                {/* Searchable Binance USDT-M Perpetual Selector */}
+                <div className="rounded border border-line bg-inset/40 p-3 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[13px] font-semibold text-ink">{t('intraday.form.symbol')}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Tag tone={binanceSource === 'binance_fapi_live' ? 'up' : 'neutral'}>
+                        {binanceSource === 'binance_fapi_live'
+                          ? t('intraday.wizard.binanceSourceLive', { n: mergedContracts.length })
+                          : t('intraday.wizard.binanceSourceFallback', { n: mergedContracts.length })}
+                      </Tag>
+                      <button
+                        type="button"
+                        onClick={() => void loadBinanceSymbols(true)}
+                        className="sf-btn sf-btn-quiet py-0.5 px-2 text-[11px]"
+                      >
+                        <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
-                  {selectedMeta.data_version && (
-                    <code className="text-[11px] font-code text-ink-3">
-                      {t('intraday.wizard.dataVer', { ver: selectedMeta.data_version })}
-                    </code>
+
+                  <div className="grid gap-2 md:grid-cols-2">
+                    <div className="relative">
+                      <Search
+                        className="w-3.5 h-3.5 text-ink-4 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="text"
+                        className="sf-field pl-8"
+                        placeholder={t('intraday.wizard.binanceSearchPlaceholder')}
+                        value={symbolSearch}
+                        onChange={e => setSymbolSearch(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setSymbolFilterMode('all')}
+                        className={`sf-btn py-1 px-2.5 text-[11px] ${
+                          symbolFilterMode === 'all' ? 'sf-btn-primary' : 'sf-btn-secondary'
+                        }`}
+                      >
+                        {t('intraday.wizard.binanceFilterAll', { n: mergedContracts.length })}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSymbolFilterMode('hydrated')}
+                        className={`sf-btn py-1 px-2.5 text-[11px] ${
+                          symbolFilterMode === 'hydrated' ? 'sf-btn-primary' : 'sf-btn-secondary'
+                        }`}
+                      >
+                        {t('intraday.wizard.binanceFilterHydrated', { n: hydratedCount })}
+                      </button>
+                    </div>
+                  </div>
+
+                  <select
+                    className="sf-field"
+                    value={draft.symbol}
+                    onChange={e => handleSelectSymbol(e.target.value)}
+                  >
+                    {filteredContracts.map(c => (
+                      <option key={c.symbol} value={c.symbol}>
+                        {c.hydrated
+                          ? `${c.symbol} · ${t('intraday.wizard.binanceSyncedTag', {
+                              start: c.local_start ?? '--',
+                              end: c.local_end ?? '--',
+                            })}`
+                          : `${c.symbol} · ${t('intraday.wizard.binanceNotSyncedTag')}`}
+                      </option>
+                    ))}
+                  </select>
+
+                  {selectedContract && !selectedMeta && (
+                    <div className="rounded border border-warn/60 bg-warn/10 p-3 space-y-2 text-[12px]">
+                      <div className="font-semibold text-ink">
+                        {t('intraday.wizard.syncCardTitle', { symbol: selectedContract.symbol })}
+                      </div>
+                      <p className="m-0 text-ink-2">{t('intraday.wizard.syncCardDesc')}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex items-center gap-1.5">
+                          <span className="text-ink-3">{t('intraday.wizard.syncLookbackLabel')}</span>
+                          <select
+                            className="sf-field py-1 px-2 text-[12px]"
+                            value={syncLookbackDays}
+                            onChange={e => setSyncLookbackDays(Number(e.target.value))}
+                          >
+                            {[30, 60, 90, 180].map(d => (
+                              <option key={d} value={d}>
+                                {t('intraday.wizard.syncLookbackDays', { d })}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <select
+                          className="sf-field py-1 px-2 text-[12px]"
+                          value={syncTfChoice}
+                          onChange={e => setSyncTfChoice(Number(e.target.value))}
+                        >
+                          <option value={1}>{t('intraday.wizard.syncTf1m')}</option>
+                          {[15, 60, 240].map(tf => (
+                            <option key={tf} value={tf}>
+                              {t('intraday.wizard.syncTfNative', { tf })}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={syncBusy}
+                          onClick={() => void handleHydrateSymbol(selectedContract.symbol, syncTfChoice, syncLookbackDays)}
+                          className="sf-btn sf-btn-primary py-1 px-3 text-[12px]"
+                        >
+                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>{syncBusy ? t('intraday.wizard.syncingBtn') : t('intraday.wizard.syncBtn')}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {syncNotice && (
+                    <div className="rounded border border-up/50 bg-up/10 px-2.5 py-1.5 text-[12px] text-up font-medium">
+                      {syncNotice}
+                    </div>
+                  )}
+                  {syncError && <ErrorNotice>{syncError}</ErrorNotice>}
+                </div>
+
+                {/* System Auto-Resolved Capability Card */}
+                {selectedMeta && (
+                  <div className="rounded border border-tide/40 bg-inset/40 p-3 space-y-2 text-[12px]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 font-semibold text-ink">
+                        <span>{t('intraday.wizard.autoCardTitle', { symbol: selectedMeta.symbol })}</span>
+                        <Tag tone="tide">{t('intraday.paramClass.auto')}</Tag>
+                      </div>
+                      {selectedMeta.data_version && (
+                        <code className="text-[11px] font-code text-ink-3">
+                          {t('intraday.wizard.dataVer', { ver: selectedMeta.data_version })}
+                        </code>
+                      )}
+                    </div>
+                    <div className="grid gap-2 md:grid-cols-3 text-ink-2">
+                      <div>
+                        {t('intraday.wizard.availSources')}
+                        <strong>{formatSymbolSources(selectedMeta) ?? '--'}</strong>
+                      </div>
+                      <div>
+                        {t('intraday.wizard.dateWindow')}
+                        <strong>
+                          {selectedMeta.start} ~ {selectedMeta.end}
+                        </strong>
+                      </div>
+                      <div>
+                        {t('intraday.wizard.strategyVer')}
+                        <strong>{activeStrategy?.version ?? `${draft.strategy_id}/2.0`}</strong>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                      <span>{t('intraday.wizard.capabilitiesLabel')}</span>
+                      <Tag tone={selectedMeta.capabilities?.has_taker_buy_volume ? 'up' : 'warn'}>
+                        {t('intraday.wizard.capOrderflow', {
+                          val: selectedMeta.capabilities?.has_taker_buy_volume
+                            ? t('intraday.wizard.capAvailable')
+                            : t('intraday.wizard.capMissing'),
+                        })}
+                      </Tag>
+                      {!selectedMeta.capabilities?.has_taker_buy_volume && (
+                        <button
+                          type="button"
+                          disabled={backfillBusy}
+                          onClick={() => void handleBackfillOrderflow(selectedMeta)}
+                          className="sf-btn sf-btn-secondary py-0.5 px-2 text-[11px]"
+                        >
+                          <RefreshCw className={`w-3 h-3 ${backfillBusy ? 'animate-spin' : ''}`} aria-hidden="true" />
+                          <span>
+                            {backfillBusy
+                              ? t('intraday.wizard.backfillOrderflowBusy')
+                              : t('intraday.wizard.backfillOrderflowBtn')}
+                          </span>
+                        </button>
+                      )}
+                      <Tag tone={selectedMeta.capabilities?.has_spread ? 'up' : 'neutral'}>
+                        {t('intraday.wizard.capSpread', {
+                          val: selectedMeta.capabilities?.has_spread
+                            ? t('intraday.wizard.capAvailable')
+                            : t('intraday.wizard.capFixedSlippage'),
+                        })}
+                      </Tag>
+                      <Tag tone={selectedMeta.instrument_profile?.auto_resolved ? 'tide' : 'warn'}>
+                        {t('intraday.wizard.capProfile', {
+                          val: selectedMeta.instrument_profile?.auto_resolved
+                            ? t('intraday.wizard.capAutoProfile', {
+                                source: selectedMeta.instrument_profile.source,
+                                tick: String(selectedMeta.instrument_profile.tick_size ?? '--'),
+                              })
+                            : t('intraday.wizard.capUnknownProfile'),
+                        })}
+                      </Tag>
+                    </div>
+                  </div>
+                )}
+
+                {/* Multi-Timeframe Overview */}
+                <div className="rounded border border-line bg-inset/40 p-3 space-y-1.5 text-[12px] text-ink-2">
+                  <div className="font-semibold text-ink">{t('intraday.wizard.mtfTitle')}</div>
+                  {draft.strategy_id === 'divergence_reversal' ? (
+                    <ul className="m-0 pl-4 space-y-1">
+                      <li>{t('intraday.wizard.mtfDivD1H1')}</li>
+                      <li>
+                        {t('intraday.wizard.mtfDivTf', {
+                          tf: String(allValues.divergence_timeframe_minutes ?? 5),
+                        })}
+                      </li>
+                      <li>{t('intraday.wizard.mtfDivExec', { tf: draft.exec_timeframe_minutes })}</li>
+                    </ul>
+                  ) : (
+                    <p className="m-0">{t('intraday.wizard.mtfGeneric', { tf: draft.exec_timeframe_minutes })}</p>
                   )}
                 </div>
-                <div className="grid gap-2 md:grid-cols-3 text-ink-2">
-                  <div>
-                    {t('intraday.wizard.availSources')}
-                    <strong>{formatSymbolSources(selectedMeta) ?? '--'}</strong>
-                  </div>
-                  <div>
-                    {t('intraday.wizard.dateWindow')}
-                    <strong>
-                      {selectedMeta.start} ~ {selectedMeta.end}
-                    </strong>
-                  </div>
-                  <div>
-                    {t('intraday.wizard.strategyVer')}
-                    <strong>{activeStrategy?.version ?? `${draft.strategy_id}/2.0`}</strong>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  <span>{t('intraday.wizard.capabilitiesLabel')}</span>
-                  <Tag tone={selectedMeta.capabilities?.has_taker_buy_volume ? 'up' : 'warn'}>
-                    {t('intraday.wizard.capOrderflow', {
-                      val: selectedMeta.capabilities?.has_taker_buy_volume
-                        ? t('intraday.wizard.capAvailable')
-                        : t('intraday.wizard.capMissing'),
-                    })}
-                  </Tag>
-                  <Tag tone={selectedMeta.capabilities?.has_spread ? 'up' : 'neutral'}>
-                    {t('intraday.wizard.capSpread', {
-                      val: selectedMeta.capabilities?.has_spread
-                        ? t('intraday.wizard.capAvailable')
-                        : t('intraday.wizard.capFixedSlippage'),
-                    })}
-                  </Tag>
-                  <Tag tone={selectedMeta.instrument_profile?.auto_resolved ? 'tide' : 'warn'}>
-                    {t('intraday.wizard.capProfile', {
-                      val: selectedMeta.instrument_profile?.auto_resolved
-                        ? t('intraday.wizard.capAutoProfile', {
-                            source: selectedMeta.instrument_profile.source,
-                            tick: String(selectedMeta.instrument_profile.tick_size ?? '--'),
-                          })
-                        : t('intraday.wizard.capUnknownProfile'),
-                    })}
-                  </Tag>
-                </div>
               </div>
             )}
 
-            {currentStep === 2 && (
-              <div className="rounded border border-line bg-inset/40 p-3 space-y-1.5 text-[12px] text-ink-2">
-                <div className="font-semibold text-ink">{t('intraday.wizard.mtfTitle')}</div>
-                {draft.strategy_id === 'divergence_reversal' ? (
-                  <ul className="m-0 pl-4 space-y-1">
-                    <li>{t('intraday.wizard.mtfDivD1H1')}</li>
-                    <li>
-                      {t('intraday.wizard.mtfDivTf', {
-                        tf: String(allValues.divergence_timeframe_minutes ?? 5),
-                      })}
-                    </li>
-                    <li>{t('intraday.wizard.mtfDivExec', { tf: draft.exec_timeframe_minutes })}</li>
-                  </ul>
-                ) : (
-                  <p className="m-0">{t('intraday.wizard.mtfGeneric', { tf: draft.exec_timeframe_minutes })}</p>
-                )}
-              </div>
-            )}
-
-            {currentStep === 3 && draft.strategy_id === 'generic_strategy' && sequenceModels.length > 0 && (
+            {currentStep === 2 && draft.strategy_id === 'generic_strategy' && sequenceModels.length > 0 && (
               <div className="rounded border border-tide/40 bg-inset/40 p-3 flex flex-wrap items-center justify-between gap-2 text-[12px]">
                 <span className="text-ink-2">{t('intraday.form.sequenceHint')}</span>
                 {!!allValues.sequence_model_id && (
@@ -1238,7 +1418,6 @@ const IntradayFormView: React.FC<{
                             : [...curS, { left: 'ml_signal', op: '<', right: -0.4, offset_atr: 0, offset_pct: 0 }],
                         },
                       }));
-                      resetConfirmations(['indicators']);
                       clearValidationState();
                     }}
                   >
@@ -1248,72 +1427,167 @@ const IntradayFormView: React.FC<{
               </div>
             )}
 
-            {currentStep === 6 && (
-              <div className="rounded border border-line bg-inset/40 p-3 text-[12px] text-ink-2 flex flex-wrap gap-4 tabular-nums">
-                <span>
-                  {t('intraday.wizard.riskSummary1R')}
-                  <strong>
-                    {riskVals.risk_is_fraction
-                      ? t('intraday.wizard.riskFractionVal', {
+            {currentStep === 3 && (
+              <div className="space-y-2.5">
+                <div className="rounded border border-line bg-inset/40 p-3 text-[12px] text-ink-2 flex flex-wrap items-center gap-x-5 gap-y-2.5 tabular-nums">
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>{t('intraday.wizard.riskSummaryEquity')}</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min={100}
+                      className="sf-field !py-0.5 !px-1.5 w-24 text-[12px] font-code"
+                      value={draft.initial_equity}
+                      onChange={e => updateInlineField('initial_equity', e.target.value)}
+                    />
+                  </label>
+                  <div className="inline-flex flex-wrap items-center gap-1.5">
+                    <span>{t('intraday.wizard.riskSummary1R')}</span>
+                    <select
+                      className="sf-field !py-0.5 !px-1.5 w-auto text-[12px]"
+                      value={draft.risk_is_fraction ? 'fraction' : 'fixed'}
+                      onChange={e => {
+                        clearValidationState();
+                        const frac = e.target.value === 'fraction';
+                        setRawTexts(prev => {
+                          if (!('risk_per_trade' in prev)) return prev;
+                          const copy = { ...prev };
+                          delete copy.risk_per_trade;
+                          return copy;
+                        });
+                        setDraft(prev => ({
+                          ...prev,
+                          risk_is_fraction: frac,
+                          risk_per_trade: frac
+                            ? Number(prev.risk_per_trade) > 1
+                              ? '0.01'
+                              : prev.risk_per_trade
+                            : Number(prev.risk_per_trade) <= 1 && Number(prev.risk_per_trade) > 0
+                              ? String(Math.round(Number(prev.initial_equity || 10000) * Number(prev.risk_per_trade)))
+                              : prev.risk_per_trade,
+                        }));
+                      }}
+                    >
+                      <option value="fixed">{t('intraday.wizard.riskModeFixed')}</option>
+                      <option value="fraction">{t('intraday.wizard.riskModeFraction')}</option>
+                    </select>
+                    <input
+                      type="number"
+                      step="any"
+                      min={0}
+                      className="sf-field !py-0.5 !px-1.5 w-20 text-[12px] font-code"
+                      value={draft.risk_per_trade}
+                      onChange={e => updateInlineField('risk_per_trade', e.target.value)}
+                    />
+                    {Boolean(riskVals.risk_is_fraction) && (
+                      <strong className="text-ink-3 font-normal">
+                        {t('intraday.wizard.riskFractionVal', {
                           pct: (Number(riskVals.risk_per_trade || 0) * 100).toFixed(2),
                           usd: (Number(riskVals.initial_equity || 0) * Number(riskVals.risk_per_trade || 0)).toFixed(0),
-                        })
-                      : `$${Number(riskVals.risk_per_trade || 0).toLocaleString()}`}
-                  </strong>
-                </span>
-                <span>
-                  {t('intraday.wizard.riskSummaryDaily')}
-                  <strong>${Number(riskVals.max_daily_loss || 0).toLocaleString()}</strong>
-                  {!riskVals.risk_is_fraction && Number(riskVals.risk_per_trade) > 0 && (
-                    <span className="text-ink-3">
-                      {t('intraday.wizard.riskDailyR', {
-                        r: (Number(riskVals.max_daily_loss) / Number(riskVals.risk_per_trade)).toFixed(1),
+                        })}
+                      </strong>
+                    )}
+                  </div>
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>{t('intraday.wizard.riskSummaryDaily')}</span>
+                    <input
+                      type="number"
+                      step="any"
+                      min={1}
+                      className="sf-field !py-0.5 !px-1.5 w-24 text-[12px] font-code"
+                      value={draft.max_daily_loss}
+                      onChange={e => updateInlineField('max_daily_loss', e.target.value)}
+                    />
+                    {!riskVals.risk_is_fraction && Number(riskVals.risk_per_trade) > 0 && (
+                      <span className="text-ink-3">
+                        {t('intraday.wizard.riskDailyR', {
+                          r: (Number(riskVals.max_daily_loss || 0) / Number(riskVals.risk_per_trade)).toFixed(1),
+                        })}
+                      </span>
+                    )}
+                  </label>
+                  <label className="inline-flex items-center gap-1.5">
+                    <span>{t('intraday.wizard.riskSummaryLev')}</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={0.5}
+                      className="sf-field !py-0.5 !px-1.5 w-16 text-[12px] font-code"
+                      value={draft.max_leverage}
+                      placeholder={t('intraday.wizard.costNoLimit')}
+                      onChange={e => updateInlineField('max_leverage', e.target.value)}
+                    />
+                    <strong className="text-ink font-semibold">
+                      {riskVals.max_leverage != null
+                        ? t('intraday.wizard.riskLevVal', {
+                            cap: (Number(riskVals.initial_equity || 0) * Number(riskVals.max_leverage)).toLocaleString(),
+                            lev: String(riskVals.max_leverage),
+                          })
+                        : t('intraday.wizard.riskNoLev')}
+                    </strong>
+                  </label>
+                </div>
+                <div className="rounded border border-line bg-inset/40 p-3 text-[12px] text-ink-2 flex flex-wrap items-center gap-x-5 gap-y-2.5 tabular-nums">
+                  <div className="inline-flex flex-wrap items-center gap-2">
+                    <span>{t('intraday.wizard.costSummaryRt')}</span>
+                    <strong className={rtCostBps > 0 ? 'text-ink' : 'text-warn'}>
+                      {t('intraday.wizard.costRtVal', {
+                        bps: rtCostBps.toFixed(1),
+                        pct: (rtCostBps / 100).toFixed(3),
                       })}
-                    </span>
-                  )}
-                </span>
-                <span>
-                  {t('intraday.wizard.riskSummaryLev')}
-                  <strong>
-                    {riskVals.max_leverage != null
-                      ? t('intraday.wizard.riskLevVal', {
-                          cap: (Number(riskVals.initial_equity || 0) * Number(riskVals.max_leverage)).toLocaleString(),
-                          lev: String(riskVals.max_leverage),
-                        })
-                      : t('intraday.wizard.riskNoLev')}
-                  </strong>
-                </span>
+                    </strong>
+                    <label className="inline-flex items-center gap-1 text-ink-3">
+                      <span>{t('intraday.wizard.costFeeSide')}</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        className="sf-field !py-0.5 !px-1.5 w-16 text-[12px] font-code text-ink"
+                        value={draft.commission_bps}
+                        onChange={e => updateInlineField('commission_bps', e.target.value)}
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1 text-ink-3">
+                      <span>{t('intraday.wizard.costSlipSide')}</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        className="sf-field !py-0.5 !px-1.5 w-16 text-[12px] font-code text-ink"
+                        value={draft.slippage_bps}
+                        onChange={e => updateInlineField('slippage_bps', e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="inline-flex flex-wrap items-center gap-1.5">
+                    <span>{t('intraday.wizard.costSummaryFixed')}</span>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      className="sf-field !py-0.5 !px-1.5 w-16 text-[12px] font-code"
+                      value={draft.slippage_ticks}
+                      onChange={e => updateInlineField('slippage_ticks', e.target.value)}
+                    />
+                    <span className="text-ink-3">{t('intraday.wizard.costGatePrefix')}</span>
+                    <input
+                      type="number"
+                      step="1"
+                      min={0}
+                      className="sf-field !py-0.5 !px-1.5 w-16 text-[12px] font-code"
+                      value={draft.slippage_limit_ticks}
+                      placeholder={t('intraday.wizard.costNoLimit')}
+                      onChange={e => updateInlineField('slippage_limit_ticks', e.target.value)}
+                    />
+                    <span className="text-ink-3">)</span>
+                  </div>
+                </div>
               </div>
             )}
 
-            {currentStep === 7 && (
-              <div className="rounded border border-line bg-inset/40 p-3 text-[12px] text-ink-2 flex flex-wrap gap-4 tabular-nums">
-                <span>
-                  {t('intraday.wizard.costSummaryRt')}
-                  <strong className={rtCostBps > 0 ? 'text-ink' : 'text-warn'}>
-                    {t('intraday.wizard.costRtVal', {
-                      bps: rtCostBps.toFixed(1),
-                      pct: (rtCostBps / 100).toFixed(3),
-                    })}
-                  </strong>
-                </span>
-                <span>
-                  {t('intraday.wizard.costSummaryFixed')}
-                  <strong>{String(instVals.slippage_ticks ?? 0)} ticks</strong>{' '}
-                  {t('intraday.wizard.costGatePrefix')}
-                  <strong>
-                    {riskVals.slippage_limit_ticks != null
-                      ? `${riskVals.slippage_limit_ticks} ticks`
-                      : t('intraday.wizard.costNoLimit')}
-                  </strong>
-                  )
-                </span>
-              </div>
-            )}
+            {currentStep < 4 && <div className="grid gap-3 md:grid-cols-2">{stepFields.map(renderFieldCard)}</div>}
 
-            {currentStep < 8 && <div className="grid gap-3 md:grid-cols-2">{stepFields.map(renderFieldCard)}</div>}
-
-            {currentStep === 8 && (
+            {currentStep === 4 && (
               <div className="space-y-4">
                 {gate.blockingIssues.length > 0 && (
                   <div className="rounded border border-down/60 bg-down/5 p-3 space-y-1.5 text-[12px]">
@@ -1327,7 +1601,7 @@ const IntradayFormView: React.FC<{
                           <span>
                             {t('intraday.wizard.issueLoc', {
                               step: iss.step,
-                              field: iss.field,
+                              field: fieldLabelMap.get(iss.field) ?? iss.field,
                               msg: iss.message,
                             })}
                           </span>
@@ -1344,34 +1618,7 @@ const IntradayFormView: React.FC<{
                   </div>
                 )}
 
-                {gate.unconfirmedKeys.length > 0 && (
-                  <div className="rounded border border-warn/60 bg-warn/5 p-3 space-y-1.5 text-[12px]">
-                    <div className="flex items-center gap-1.5 font-semibold text-ink">
-                      <Lock className="w-4 h-4 text-warn shrink-0" />
-                      <span>{t('intraday.wizard.unconfirmedTitle', { n: gate.unconfirmedKeys.length })}</span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {allFields
-                        .filter(f => gate.unconfirmedKeys.includes(f.key))
-                        .map(f => (
-                          <button
-                            key={f.key}
-                            type="button"
-                            onClick={() => setCurrentStep(f.step ?? 1)}
-                            className="rounded border border-warn/50 bg-bg px-2 py-0.5 text-[11px] hover:border-tide"
-                          >
-                            {t('intraday.wizard.unconfirmedChip', {
-                              step: f.step ?? 1,
-                              label: f.label,
-                              key: f.key,
-                            })}
-                          </button>
-                        ))}
-                    </div>
-                  </div>
-                )}
-
-                {gate.blockingIssues.length === 0 && gate.unconfirmedKeys.length === 0 && (
+                {gate.blockingIssues.length === 0 && (
                   <div className="rounded border border-up/50 bg-up/5 p-3 flex items-center gap-2 text-[12px] text-ink">
                     <CheckCircle2 className="w-4 h-4 text-up shrink-0" />
                     <span>
@@ -1392,112 +1639,115 @@ const IntradayFormView: React.FC<{
                     </div>
                     <div className="max-h-56 overflow-auto space-y-1">
                       <div>
-                        <code>symbol</code>: <strong>{selectedMeta?.symbol ?? '--'}</strong> (
-                        {selectedMeta?.sources?.join('/')})
+                        <span>{t('intraday.form.symbol')}: </span>
+                        <strong>{selectedMeta?.symbol ?? draft.symbol ?? '--'}</strong> (
+                        {selectedMeta?.sources?.join('/') || '--'})
                       </div>
                       <div>
-                        <code>data_version</code>: <strong>{selectedMeta?.data_version ?? '--'}</strong>
-                      </div>
-                      <div>
-                        <code>strategy_version</code>:{' '}
-                        <strong>{activeStrategy?.version ?? `${draft.strategy_id}/2.0`}</strong>
+                        <span>{t('intraday.wizard.strategyVer')} </span>
+                        <strong>{activeStrategy?.name ?? draft.strategy_id}</strong>
                       </div>
                       {allFields
                         .filter(
                           f =>
                             isFieldApplicable(f, allValues) &&
-                            getEffectiveParamClass(f, selectedMeta, allValues) === 'auto',
+                            getEffectiveParamClass(f, effectiveSymbolMeta, allValues) === 'auto',
                         )
                         .map(f => (
                           <div key={f.key} className="border-t border-line/40 pt-1">
-                            <code>{f.key}</code> = <strong>{JSON.stringify(allValues[f.key])}</strong>
+                            <span>{f.label}: </span>
+                            <strong>{JSON.stringify(allValues[f.key])}</strong>
                           </div>
                         ))}
                     </div>
                   </div>
 
                   <div className="rounded border border-line bg-inset/40 p-3 space-y-1.5">
-                    <div className="font-semibold text-ink flex items-center justify-between">
+                    <div className="font-semibold text-ink flex items-center justify-between gap-2">
                       <span>{t('intraday.wizard.auditManual')}</span>
-                      <Tag tone={gate.manualConfirmed === gate.manualTotal ? 'up' : 'warn'}>
-                        {gate.manualConfirmed}/{gate.manualTotal}
-                      </Tag>
+                      <div className="flex items-center gap-1.5">
+                        <Tag tone="up">{t('intraday.wizard.itemCount', { n: gate.manualTotal })}</Tag>
+                        <button
+                          type="button"
+                          className="text-[11px] font-medium text-tide hover:underline"
+                          onClick={() => setEditClassPanel(p => (p === 'manual' ? null : 'manual'))}
+                        >
+                          {t('intraday.wizard.editManualCard')}
+                        </button>
+                      </div>
                     </div>
                     <div className="max-h-56 overflow-auto space-y-1">
                       {allFields
                         .filter(
                           f =>
                             isFieldApplicable(f, allValues) &&
-                            getEffectiveParamClass(f, selectedMeta, allValues) === 'manual',
+                            getEffectiveParamClass(f, effectiveSymbolMeta, allValues) === 'manual',
                         )
-                        .map(f => {
-                          const ok =
-                            Boolean(confirmations.manual[f.key]?.confirmed) &&
-                            valuesRoughlyEqual(confirmations.manual[f.key]?.value, allValues[f.key]);
-                          return (
-                            <div
-                              key={f.key}
-                              className="flex items-center justify-between gap-2 border-t border-line/40 pt-1"
+                        .map(f => (
+                          <div
+                            key={f.key}
+                            className="flex items-center justify-between gap-2 border-t border-line/40 pt-1"
+                          >
+                            <span className="truncate">
+                              {f.label}:{' '}
+                              <strong>
+                                {f.type === 'rule_builder'
+                                  ? t('intraday.wizard.auditIndicatorsCount', {
+                                      n: (allValues.indicators as unknown[])?.length ?? 0,
+                                    })
+                                  : JSON.stringify(allValues[f.key])}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              className="text-[11px] shrink-0 text-tide hover:underline"
+                              onClick={() => setEditClassPanel('manual')}
                             >
-                              <span className="truncate">
-                                <code>{f.key}</code>:{' '}
-                                <strong>
-                                  {f.type === 'rule_builder'
-                                    ? t('intraday.wizard.auditIndicatorsCount', {
-                                        n: (allValues.indicators as unknown[])?.length ?? 0,
-                                      })
-                                    : JSON.stringify(allValues[f.key])}
-                                </strong>
-                              </span>
-                              <button
-                                type="button"
-                                className={`text-[11px] shrink-0 ${ok ? 'text-up' : 'text-warn underline'}`}
-                                onClick={() => setCurrentStep(f.step ?? 1)}
-                              >
-                                {ok ? t('intraday.wizard.auditConfirmed') : t('intraday.wizard.auditGoConfirm')}
-                              </button>
-                            </div>
-                          );
-                        })}
+                              {t('intraday.wizard.auditGoConfirm')}
+                            </button>
+                          </div>
+                        ))}
                     </div>
                   </div>
 
                   <div className="rounded border border-line bg-inset/40 p-3 space-y-1.5">
-                    <div className="font-semibold text-ink flex items-center justify-between">
+                    <div className="font-semibold text-ink flex items-center justify-between gap-2">
                       <span>{t('intraday.wizard.auditRec')}</span>
-                      <Tag tone={gate.recommendedConfirmed === gate.recommendedTotal ? 'up' : 'sim'}>
-                        {gate.recommendedConfirmed}/{gate.recommendedTotal}
-                      </Tag>
+                      <div className="flex items-center gap-1.5">
+                        <Tag tone="sim">{t('intraday.wizard.itemCount', { n: gate.recommendedTotal })}</Tag>
+                        <button
+                          type="button"
+                          className="text-[11px] font-medium text-tide hover:underline"
+                          onClick={() => setEditClassPanel(p => (p === 'recommended' ? null : 'recommended'))}
+                        >
+                          {t('intraday.wizard.editRecCard')}
+                        </button>
+                      </div>
                     </div>
                     <div className="max-h-56 overflow-auto space-y-1">
                       {allFields
                         .filter(
                           f =>
                             isFieldApplicable(f, allValues) &&
-                            getEffectiveParamClass(f, selectedMeta, allValues) === 'recommended',
+                            getEffectiveParamClass(f, effectiveSymbolMeta, allValues) === 'recommended',
                         )
                         .map(f => {
-                          const entry = confirmations.recommended[f.key];
-                          const ok =
-                            Boolean(entry?.confirmed) && valuesRoughlyEqual(entry?.value, allValues[f.key]);
+                          const recVal = f.recommended_value ?? f.default;
+                          const isSame = valuesRoughlyEqual(recVal, allValues[f.key]);
                           return (
                             <div
                               key={f.key}
                               className="flex items-center justify-between gap-2 border-t border-line/40 pt-1"
                             >
                               <span className="truncate">
-                                <code>{f.key}</code>: <strong>{JSON.stringify(allValues[f.key])}</strong>
+                                {f.label}: <strong>{JSON.stringify(allValues[f.key])}</strong>
                               </span>
                               <button
                                 type="button"
-                                className={`text-[11px] shrink-0 ${ok ? 'text-up' : 'text-sim underline'}`}
-                                onClick={() => setCurrentStep(f.step ?? 1)}
+                                className={`text-[11px] shrink-0 ${isSame ? 'text-up' : 'text-sim underline'}`}
+                                onClick={() => setEditClassPanel('recommended')}
                               >
-                                {ok
-                                  ? entry?.status === 'modified'
-                                    ? t('intraday.wizard.auditModified')
-                                    : t('intraday.wizard.auditAccepted')
-                                  : t('intraday.wizard.auditPending')}
+                                {isSame ? t('intraday.wizard.auditAccepted') : t('intraday.wizard.auditModified')}
                               </button>
                             </div>
                           );
@@ -1506,42 +1756,69 @@ const IntradayFormView: React.FC<{
                   </div>
                 </div>
 
-                {strictBodyPreview && (
-                  <details className="rounded border border-line bg-inset/40 p-2.5">
-                    <summary className="cursor-pointer text-[12px] font-semibold text-ink-2 select-none">
-                      {t('intraday.wizard.jsonPreview')}
-                    </summary>
-                    <pre className="mt-2 max-h-60 overflow-auto text-[11px] font-code text-ink-2">
-                      {JSON.stringify(strictBodyPreview, null, 2)}
-                    </pre>
-                  </details>
+                {editClassPanel !== null && (
+                  <div className="rounded border border-tide/50 bg-inset/30 p-3 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+                      <span className="text-[13px] font-semibold text-ink">
+                        {editClassPanel === 'manual'
+                          ? t('intraday.wizard.inlineManualTitle')
+                          : t('intraday.wizard.inlineRecTitle')}
+                      </span>
+                      <button
+                        type="button"
+                        className="sf-btn sf-btn-secondary py-0.5 px-2.5 text-[12px]"
+                        onClick={() => setEditClassPanel(null)}
+                      >
+                        {t('intraday.wizard.closeInlineEditor')}
+                      </button>
+                    </div>
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {allFields
+                        .filter(
+                          f =>
+                            isFieldApplicable(f, allValues) &&
+                            getEffectiveParamClass(f, effectiveSymbolMeta, allValues) === editClassPanel,
+                        )
+                        .map(f => {
+                          const hydratedField = buildFieldWithDynamicOptions(f);
+                          if (hydratedField.key === 'symbol') {
+                            return (
+                              <div key={f.key} className="rounded border border-line bg-bg p-3 flex items-center justify-between gap-2">
+                                <div className="text-[13px]">
+                                  <span className="font-semibold text-ink">{f.label}: </span>
+                                  <strong className="font-code">{draft.symbol || '--'}</strong>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="sf-btn sf-btn-secondary py-1 px-2 text-[12px]"
+                                  onClick={() => setCurrentStep(1)}
+                                >
+                                  {t('intraday.wizard.jumpOriginalStep', { step: 1 })}
+                                </button>
+                              </div>
+                            );
+                          }
+                          return renderFieldCard(hydratedField);
+                        })}
+                    </div>
+                  </div>
                 )}
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
-                    className="sf-btn sf-btn-secondary"
-                    disabled={busy !== null || !canBackendCheck}
-                    onClick={() => void send(true)}
-                  >
-                    <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                    <span>
-                      {busy === 'check' ? t('intraday.wizard.backendChecking') : t('intraday.wizard.backendCheck')}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
                     className="sf-btn sf-btn-action"
-                    disabled={busy !== null || !canBackendCheck || checked === null}
-                    onClick={() => void send(false)}
+                    disabled={busy !== null || !canBackendCheck}
+                    onClick={() => void submitWithPreflight()}
                   >
-                    {busy === 'propose' ? t('intraday.wizard.submitting') : t('intraday.wizard.submitReady')}
+                    {busy === 'check'
+                      ? t('intraday.wizard.backendChecking')
+                      : busy === 'propose'
+                      ? t('intraday.wizard.submitting')
+                      : t('intraday.wizard.submitReady')}
                   </button>
                   {!canBackendCheck && (
                     <span className="text-[12px] text-warn">{t('intraday.wizard.needClearBeforeCheck')}</span>
-                  )}
-                  {canBackendCheck && checked === null && (
-                    <span className="text-[12px] text-ink-3">{t('intraday.wizard.needCheckBeforeSubmit')}</span>
                   )}
                 </div>
               </div>
@@ -1579,7 +1856,13 @@ const IntradayFormView: React.FC<{
         <div className="rounded border border-down/50 bg-down/5 p-2.5 text-[12px] space-y-1">
           {backendIssues.map((iss, i) => (
             <div key={i} className="flex items-center justify-between gap-2">
-              <span>{t('intraday.wizard.issueLoc', { step: iss.step, field: iss.field, msg: iss.message })}</span>
+              <span>
+                {t('intraday.wizard.issueLoc', {
+                  step: iss.step,
+                  field: fieldLabelMap.get(iss.field) ?? iss.field,
+                  msg: iss.message,
+                })}
+              </span>
               <button
                 type="button"
                 className="sf-btn sf-btn-secondary py-0.5 px-2 text-[11px]"
@@ -1778,10 +2061,12 @@ export const IntradaySpecSection: React.FC<{
   guided?: GuidedWorkflowState | null;
   embedded?: boolean;
   liveStrategyIds?: ReadonlySet<string>;
-}> = ({ guided, embedded = false, liveStrategyIds }) => {
+  panelActions?: React.ReactNode;
+}> = ({ guided, embedded = false, liveStrategyIds, panelActions }) => {
   const { t } = useI18n();
   const { data: view, error, refresh } = useIntradaySpecs();
   const [open, setOpen] = useState(() => guided?.target === 'intraday_spec');
+  const [recordsOpen, setRecordsOpen] = useState(true);
   const [reuseTrigger, setReuseTrigger] = useState<{ seq: number; prefill: Record<string, unknown> } | null>(null);
 
   useEffect(() => {
@@ -1832,18 +2117,46 @@ export const IntradaySpecSection: React.FC<{
         </button>
       </div>
       {open && (
-        <div className="space-y-4 border-t border-b border-line py-4">
+        <div className="space-y-4 border-t border-line pt-4">
           <RunCostNotice view={view} />
           <IntradayFormView
             view={view}
             onProposed={() => void refresh()}
+            onRefreshData={() => refresh()}
             guided={guided}
             reuseTrigger={reuseTrigger}
           />
         </div>
       )}
-      <div className="space-y-2">
-        <h4 className="sf-subhead">{t('intraday.section.recordsTitle')}</h4>
+    </div>
+  );
+
+  const recordsPanel = (
+    <Panel
+      title={t('intraday.section.recordsTitle')}
+      meta={t('intraday.section.recordsMeta')}
+      actions={
+        <button
+          type="button"
+          className="sf-btn sf-btn-secondary sf-btn-sm inline-flex items-center gap-1.5"
+          onClick={() => setRecordsOpen(v => !v)}
+          aria-expanded={recordsOpen}
+        >
+          {recordsOpen ? (
+            <ChevronDown className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+          )}
+          <span>
+            {t(recordsOpen ? 'intraday.section.recordsToggleHide' : 'intraday.section.recordsToggleShow', {
+              n: view?.records.length ?? 0,
+            })}
+          </span>
+        </button>
+      }
+      className="min-w-0"
+    >
+      {recordsOpen && (
         <RunRecordList
           view={view}
           error={error}
@@ -1853,24 +2166,37 @@ export const IntradaySpecSection: React.FC<{
           views={intradayViews}
           quickApprove
           archivable
+          collapsible
         />
-      </div>
-    </div>
+      )}
+    </Panel>
   );
 
-  if (embedded) {
+  if (embedded && !panelActions) {
     return (
-      <div id="intraday-form-anchor" className="min-w-0">
-        {body}
+      <div className="space-y-6">
+        <div id="intraday-form-anchor" className="min-w-0">
+          {body}
+        </div>
+        {recordsPanel}
       </div>
     );
   }
 
   return (
-    <div id="intraday-form-anchor">
-      <Panel title={t('intraday.section.title')} meta={t('intraday.section.meta')}>
-        {body}
-      </Panel>
+    <div className="space-y-6">
+      <div id="intraday-form-anchor">
+        <Panel
+          title={t('intraday.section.title')}
+          meta={t('intraday.section.meta')}
+          badge={panelActions ? <Tag tone="sim">{t('common.research.exploratory')}</Tag> : undefined}
+          actions={panelActions}
+          className="min-w-0"
+        >
+          {body}
+        </Panel>
+      </div>
+      {recordsPanel}
     </div>
   );
 };

@@ -37,8 +37,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/research/validation')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/research/factors')).toEqual({ tab: 'research', sub: 'factors' });
     expect(parseRoute('#/trading/execution')).toEqual({ tab: 'trading', sub: 'execution' });
-    expect(parseRoute('#/models/sequence')).toEqual({ tab: 'models', sub: 'sequence' });
-    expect(parseRoute('#/governance/usage')).toEqual({ tab: 'governance', sub: 'usage' });
+    expect(parseRoute('#/models/sequence')).toEqual({ tab: 'models', sub: 'backtests' });
+    expect(parseRoute('#/governance/usage')).toEqual({ tab: 'governance', sub: 'evidence' });
   });
 
   it('falls back to default sub for invalid sub', () => {

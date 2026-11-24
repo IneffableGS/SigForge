@@ -41,6 +41,7 @@ const actions: RunActions = {
   withdraw: (id, body) => apiFetch(`/api/research/model-experiments/${encodeURIComponent(id)}/withdraw`, { method: 'POST', ...jsonBody(body) }),
   retry: (id, body) => apiFetch(`/api/research/model-experiments/${encodeURIComponent(id)}/retry`, { method: 'POST', ...jsonBody(body) }),
   detail: id => apiFetch(`/api/research/model-experiments/${encodeURIComponent(id)}`),
+  delete: id => apiFetch(`/api/research/model-experiments/${encodeURIComponent(id)}/delete`, { method: 'POST', ...jsonBody({ by: 'owner' }) }),
 };
 
 /** What an experiment is, in the reader's language. */

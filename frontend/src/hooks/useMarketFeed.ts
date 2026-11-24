@@ -306,8 +306,36 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
     void loadOlder(MAX_FULL_HISTORY_PAGES);
   }, [klineHistory.loadingOlder, klineHistory.loadingAll, klineHistory.complete, loadOlder]);
 
+  const fetchBinanceOpenInterest = useCallback(async (sym: MarketSymbol) => {
+    const clean = sym.replace('/', '').toUpperCase();
+    try {
+      const res = await apiFetch(`/api/binance/open-interest?symbol=${clean}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const oiUsd = numOrNull(data?.openInterestUsd);
+      const oiDelta = numOrNull(data?.openInterestDelta24h);
+      if (oiUsd === null && oiDelta === null) return;
+      setMarketSnapshots(prev => {
+        const cur = prev[sym];
+        if (!cur) return prev;
+        return {
+          ...prev,
+          [sym]: {
+            ...cur,
+            openInterestUsd: oiUsd ?? cur.openInterestUsd,
+            openInterestDelta24h: oiDelta ?? cur.openInterestDelta24h,
+          },
+        };
+      });
+    } catch {
+      // ignore transient OI fetch errors; price/kline polling stays unaffected
+    }
+  }, []);
+
   usePolling(syncBinanceAccount, 4000);
   usePolling(fetchBinanceTickers, 3000);
+  const pollOpenInterest = useCallback(() => fetchBinanceOpenInterest(selectedSymbol), [fetchBinanceOpenInterest, selectedSymbol]);
+  usePolling(pollOpenInterest, 30000);
 
   // On symbol/timeframe change: bars of the previous timeframe must not be shown under the new one.
   useEffect(() => {

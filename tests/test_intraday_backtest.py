@@ -1055,3 +1055,93 @@ def test_teaching_example_strict_check_run_and_snapshot_parity(tmp_path: Path):
     assert snap["risk"] == spec["risk"]
     assert snap["strategy_version"] == "divergence_reversal/2.0"
     assert snap["data_version"] == covs["BTCUSDT"]["data_version"]
+
+
+def test_taker_buy_volume_migration_and_orderflow_capability(tmp_path: Path):
+    import io
+    import zipfile
+    from contextlib import closing
+    from sigforge.layer1_data.sources import vision_minute_klines as vm
+    from sigforge.layer1_data.sources import vision_timeframe_klines as vtf
+    from sigforge.layer7_evolution.research.intraday_backtest import load_minute_klines_db
+    from sigforge.layer7_evolution.research.intraday_backtest_job import available_symbol_coverages
+    from sigforge.layer7_evolution.research.intraday_param_catalog import (
+        build_teaching_examples,
+        fetch_binance_usdt_perp_symbols,
+        resolve_symbol_instrument_profile,
+    )
+
+    # 1. Data Vision & REST parsers preserve taker_buy_volume when include_taker_buy=True
+    t0 = 1_704_067_200_000
+    csv_buf = io.BytesIO()
+    with zipfile.ZipFile(csv_buf, "w") as zf:
+        zf.writestr(
+            "SOLUSDT-1m-2024-01-01.csv",
+            "open_time,open,high,low,close,volume,close_time,quote_volume,count,taker_buy_volume,taker_buy_quote_volume,ignore\n"
+            f"{t0},100.0,102.0,99.0,101.0,50.0,{t0 + 59_999},5050.0,12,35.0,3535.0,0\n",
+        )
+    parsed_v = vm.parse_klines_1m(csv_buf.getvalue(), "SOLUSDT", include_taker_buy=True)
+    assert len(parsed_v) == 1
+    assert parsed_v[0][-1] == 35.0
+    assert vm.well_formed(parsed_v[0]) is True
+
+    parsed_r = vm.parse_rest_klines_1m(
+        [[t0 + 60_000, "101.0", "103.0", "100.5", "102.0", "40.0", t0 + 119_999, "4080.0", 10, "24.0", "2448.0", "0"]],
+        "SOLUSDT",
+        include_taker_buy=True,
+    )
+    assert parsed_r[0][-1] == 24.0
+    assert vm.well_formed(parsed_r[0]) is True
+
+    # 2. Existing 8-column minute_klines.db migrates idempotently and enables orderflow capability
+    data_dir = tmp_path / "data"
+    covs_before = _seed_btcusdt_db(data_dir, days=3)
+    assert covs_before["BTCUSDT"]["capabilities"]["has_taker_buy_volume"] is False
+
+    db_file = data_dir / "research" / "studies" / "minute_klines.db"
+    with closing(sqlite3.connect(db_file)) as con, con:
+        assert vm.ensure_taker_buy_column(con) is True
+        assert vm.ensure_taker_buy_column(con) is False
+        con.execute("UPDATE klines_1m SET taker_buy_volume = volume * 0.62 WHERE symbol = 'BTCUSDT'")
+
+    covs_after = available_symbol_coverages(data_dir)
+    assert covs_after["BTCUSDT"]["capabilities"]["has_taker_buy_volume"] is True
+    assert covs_after["BTCUSDT"]["data_version"] != covs_before["BTCUSDT"]["data_version"]
+
+    series_1m = load_minute_klines_db(data_dir, "BTCUSDT")
+    assert series_1m.taker_buy_volume is not None
+    assert float(series_1m.taker_buy_volume[0]) == pytest.approx(25.0 * 0.62)
+
+    # Orderflow confirm succeeds without error once taker_buy_volume exists
+    ex = build_teaching_examples()[0]
+    payload = {
+        **ex["payload"],
+        "start": "2024-01-01",
+        "end": "2024-01-03",
+        "submitted_by": "",
+    }
+    payload["params"] = {**payload["params"], "enable_orderflow_confirm": True, "require_orderflow_confirm": True}
+    spec = check_spec(payload, symbols_meta=covs_after, today=date(2024, 1, 10))
+    assert spec["params"]["enable_orderflow_confirm"] is True
+
+    # 3. timeframe_klines.db preserves taker_buy_volume too
+    tf_db = vtf.timeframe_klines_db_path(data_dir)
+    tf_db.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(tf_db)) as con, con:
+        con.executescript(vtf.SCHEMA)
+        rows_15m = [
+            ("AVAXUSDT", 15, t0 + i * 900_000, 35.0, 35.5, 34.5, 35.2, 100.0, 3520.0, 61.0)
+            for i in range(40)
+        ]
+        con.executemany(vtf.INSERT_SQL, rows_15m)
+    tf_series = vtf.load_timeframe_klines_db(data_dir, "AVAXUSDT", 15)
+    assert tf_series.taker_buy_volume is not None
+    assert float(tf_series.taker_buy_volume[0]) == pytest.approx(61.0)
+    covs_tf = available_symbol_coverages(data_dir)
+    assert covs_tf["AVAXUSDT"]["capabilities"]["has_taker_buy_volume"] is True
+
+    # 4. Catalog / Binance symbols helper always resolves a valid contract list even offline
+    contracts, source = fetch_binance_usdt_perp_symbols(force=False)
+    assert len(contracts) >= 10
+    assert source in ("binance_fapi_live", "catalog_fallback")
+    assert resolve_symbol_instrument_profile("BTCUSDT")["auto_resolved"] is True

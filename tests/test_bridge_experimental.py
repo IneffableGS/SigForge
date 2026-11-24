@@ -292,3 +292,36 @@ def test_the_overview_names_the_kill_switch_the_trader_obeys_and_its_last_readin
     strat_body = client.get("/api/experimental/demo/strategies").json()
     assert strat_body["liquidation_risk"]["positions_count"] == 1
     assert "rebalance_drift" in strat_body
+
+
+def test_orders_and_runs_include_realized_pnl_and_net_pnl(tmp_path):
+    client, data_dir = _client(tmp_path)
+    _seed(data_dir)
+    sd = data_dir / "experimental_live" / "mainnet"
+    sd.mkdir(parents=True, exist_ok=True)
+    _lines(sd / "ledger.jsonl", [{
+        "at": "2026-11-11T00:00:00+00:00",
+        "client_order_id": "sfx-planpnl-0",
+        "order": {"symbol": "ETHUSDT", "side": "SELL", "quantity": "1.0"},
+        "ack": {"orderId": 777, "status": "FILLED", "executedQty": "1.0", "avgPrice": "3000"},
+    }])
+    _lines(sd / "unattended_runs.jsonl", [{
+        "plan_id": "planpnl",
+        "at": "2026-11-11T00:00:00+00:00",
+        "orders_submitted": 1,
+        "outcomes": [{"client_order_id": "sfx-planpnl-0", "symbol": "ETHUSDT", "status": "FILLED"}],
+    }])
+    _fills_db(data_dir / "account_events" / "mainnet" / "account_events.db", [
+        ("ETHUSDT", "901", "777", "sfx-planpnl-0", "SELL", "1.0", "3000", "1.2", "USDT", "18.7", 1_794_355_200_000),
+    ])
+    orders = client.get("/api/experimental/mainnet/orders").json()["orders"]
+    order_row = next(o for o in orders if o["client_order_id"] == "sfx-planpnl-0")
+    assert order_row["realized_pnl_usdt"] == pytest.approx(18.7)
+    assert order_row["fee_usdt"] == pytest.approx(1.2)
+    assert order_row["net_pnl_usdt"] == pytest.approx(17.5)
+
+    runs_body = client.get("/api/experimental/mainnet/runs").json()
+    run_row = next(r for r in runs_body["runs"] if r["plan_id"] == "planpnl")
+    assert run_row["realized_pnl_usdt"] == pytest.approx(18.7)
+    assert run_row["fee_usdt"] == pytest.approx(1.2)
+    assert run_row["net_pnl_usdt"] == pytest.approx(17.5)

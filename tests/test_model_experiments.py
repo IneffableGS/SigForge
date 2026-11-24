@@ -155,3 +155,26 @@ def test_a_refused_spec_stores_nothing(data_dir):  # noqa: F811
                                                  "max_depth": 6, "min_child_samples": 200}), now=NOW)
     assert refused.value.status == 422 and refused.value.code == "MODEL"
     assert not (data_dir / MODEL_EXPERIMENTS.relpath).exists() and not (data_dir / LEDGER).exists()
+
+
+def test_delete_record_removes_non_running_and_refuses_running(data_dir, short_oos):  # noqa: F811
+    rec = ra.submit(KIND, data_dir, payload(), now=NOW)
+    rid = rec["record_id"]
+    deleted = ra.delete_record(KIND, data_dir, rid, by="owner", now=NOW)
+    assert deleted["deleted"] is True and deleted["record_id"] == rid
+    assert ra.view(KIND, data_dir, now=NOW)["records"] == []
+
+    rec2 = ra.submit(KIND, data_dir, payload(seed=7), now=NOW)
+    rid2 = rec2["record_id"]
+    ra.approve(
+        KIND,
+        data_dir,
+        rid2,
+        confirm=rid2,
+        approved_by="IneffableGS",
+        now=NOW,
+        start=lambda d, k, r, **_kw: runs.write_status(runs.run_dir(d, r), state=runs.QUEUED, kind=k),
+    )
+    with pytest.raises(RecordError) as busy:
+        ra.delete_record(KIND, data_dir, rid2, by="owner", now=NOW)
+    assert busy.value.status == 409 and busy.value.code == "ACTIVE_RUN"

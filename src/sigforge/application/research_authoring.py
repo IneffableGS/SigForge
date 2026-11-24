@@ -293,6 +293,20 @@ def _intraday_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
 
     symbols_meta = ibj.available_symbol_coverages(data_dir)
     cat = ind_cat.catalog_view()["indicators"]
+    catalog_symbols = [
+        {
+            "symbol": sym,
+            "base_asset": sym[:-4] if sym.endswith("USDT") else sym,
+            "quote_asset": "USDT" if sym.endswith("USDT") else "",
+            **prof,
+            "hydrated": sym in symbols_meta,
+            "has_taker_buy_volume": bool((symbols_meta.get(sym) or {}).get("capabilities", {}).get("has_taker_buy_volume")),
+            "local_start": (symbols_meta.get(sym) or {}).get("start"),
+            "local_end": (symbols_meta.get(sym) or {}).get("end"),
+            "local_sources": list((symbols_meta.get(sym) or {}).get("sources") or []),
+        }
+        for sym, prof in sorted(ipc.BINANCE_USDT_PERP_CATALOG.items())
+    ]
     return {
         "engine": ibj.ENGINE,
         "param_catalog_version": ipc.PARAM_CATALOG_VERSION,
@@ -303,6 +317,7 @@ def _intraday_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
         "teaching_examples": ipc.build_teaching_examples(),
         "form_generated_at": datetime.now(timezone.utc).isoformat(),
         "symbols": list(symbols_meta.values()),
+        "catalog_symbols": catalog_symbols,
         "strategies": list(istrat.STRATEGY_METADATA.values()),
         "sequence_models": done_sequence_models(data_dir),
         "indicator_catalog": [
@@ -522,7 +537,10 @@ def submit(kind_name: str, data_dir: Path | str, payload: Mapping[str, Any], *, 
     kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
     submitted_by = text(payload.get("submitted_by"), MAX_NAME_CHARS)
     if not submitted_by:
-        raise RecordError(422, "SUBMITTED_BY", "the submitter's name is required")
+        if kind_name == "intraday_spec":
+            submitted_by = "owner"
+        else:
+            raise RecordError(422, "SUBMITTED_BY", "the submitter's name is required")
     hypothesis_id = require_open(data_dir, payload.get("hypothesis_id"))
     with kind.store.lock:
         spec, report, name = _draft(kind, data_dir, payload, _root(root), now)
@@ -651,6 +669,28 @@ def archive(
         ]
         kind.store.write(data_dir, store, now)
     return {"ok": True, "record_id": record_id, "archived": bool(archived)}
+
+
+def delete_record(
+    kind_name: str,
+    data_dir: Path | str,
+    record_id: str,
+    *,
+    by: str = "",
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Delete a non-running record from its JSON store."""
+    del by
+    kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
+    with kind.store.lock:
+        store = kind.store.read(data_dir)
+        record = kind.store.find(store, record_id)
+        run = runs.status(data_dir, record_id) if record.get("status") == APPROVED else None
+        if effective_state(record, run) in (runs.QUEUED, runs.RUNNING):
+            raise RecordError(409, "ACTIVE_RUN", f"{record_id} is currently queued or running and cannot be deleted")
+        store[kind.store.key] = [r for r in store.get(kind.store.key, []) if r.get("record_id") != record_id]
+        kind.store.write(data_dir, store, now)
+    return {"ok": True, "record_id": record_id, "deleted": True}
 
 
 # --- the read model --------------------------------------------------------------------------------------------------

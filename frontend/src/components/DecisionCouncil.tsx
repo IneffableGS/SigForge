@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronUp,
   Database,
+  Layers,
   Radar,
   RefreshCw,
   ShieldAlert,
@@ -13,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 
+import { useSigForge } from '../context/SigForgeContext';
 import { useI18n, type MessageKey } from '../i18n';
 import { ErrorNotice } from './proposals/shared';
 import { Panel, ScreenHead } from './ui/Panel';
@@ -48,6 +50,7 @@ const ARCHETYPE_KEYS = new Set([
 
 export const DecisionCouncil: React.FC = () => {
   const { t } = useI18n();
+  const { setShowPipelineModal, runAnalysis } = useSigForge();
 
   const [overview, setOverview] = useState<TargetCouncilOverview | null>(null);
   const [activeRun, setActiveRun] = useState<TargetSelectionRun | null>(null);
@@ -127,6 +130,7 @@ export const DecisionCouncil: React.FC = () => {
     setIsScanning(true);
     setErrorMsg(null);
     setHandoffNotice(null);
+    void runAnalysis(undefined, true);
     try {
       const run = await runTargetDiscovery({
         mode: llmAvailable ? mode : 'deterministic',
@@ -233,6 +237,17 @@ export const DecisionCouncil: React.FC = () => {
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span>{t('council.refreshBtn')}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowPipelineModal(true)}
+              className="sf-btn sf-btn-quiet sf-btn-sm"
+              title={t('header.hudTitle')}
+              aria-label={t('header.hudTitle')}
+            >
+              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('header.hudTitle')}</span>
             </button>
 
             <button

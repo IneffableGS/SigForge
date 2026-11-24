@@ -30,10 +30,19 @@ CREATE TABLE IF NOT EXISTS files (
     PRIMARY KEY (symbol, period));
 """
 MINUTE_MS = 60_000
-Row = tuple  # (symbol, open time in ms, open, high, low, close, volume, quote_volume)
+Row = tuple  # (symbol, open time in ms, open, high, low, close, volume, quote_volume[, taker_buy_volume])
 
 
-def parse_klines_1m(zip_bytes: bytes, symbol: str) -> list[Row]:
+def ensure_taker_buy_column(db: sqlite3.Connection) -> bool:
+    """Idempotently add ``taker_buy_volume REAL`` to an existing ``klines_1m`` table."""
+    cols = {str(r[1]) for r in db.execute("PRAGMA table_info(klines_1m)").fetchall()}
+    if "taker_buy_volume" not in cols:
+        db.execute("ALTER TABLE klines_1m ADD COLUMN taker_buy_volume REAL")
+        return True
+    return False
+
+
+def parse_klines_1m(zip_bytes: bytes, symbol: str, *, include_taker_buy: bool = False) -> list[Row]:
     """Every bar of a Data Vision 1m kline file; files before 2022 have no header row."""
     with zipfile.ZipFile(io.BytesIO(zip_bytes)) as z:
         with z.open(z.namelist()[0]) as fh:
@@ -45,16 +54,26 @@ def parse_klines_1m(zip_bytes: bytes, symbol: str) -> list[Row]:
         stamp = int(r[0])
         if stamp >= 10 ** 14:  # microseconds
             stamp //= 1000
-        out.append((symbol, stamp, float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]), float(r[7])))
+        base = (symbol, stamp, float(r[1]), float(r[2]), float(r[3]), float(r[4]), float(r[5]), float(r[7]))
+        if include_taker_buy:
+            tbv_raw = str(r[9]).strip() if len(r) > 9 and r[9] is not None else ""
+            tbv = float(tbv_raw) if tbv_raw != "" else None
+            out.append((*base, tbv))
+        else:
+            out.append(base)
     return out
 
 
 def well_formed(row: Row) -> bool:
-    _, stamp, open_, high, low, close, volume, quote = row
+    _, stamp, open_, high, low, close, volume, quote = row[:8]
     if stamp % MINUTE_MS or not all(math.isfinite(v) for v in (open_, high, low, close, volume, quote)):
         return False
     if min(open_, high, low, close) <= 0 or volume < 0 or quote < 0:
         return False
+    if len(row) >= 9 and row[8] is not None:
+        tbv = row[8]
+        if not math.isfinite(tbv) or tbv < 0:
+            return False
     return low <= min(open_, close) and max(open_, close) <= high
 
 
@@ -87,7 +106,12 @@ def daily_kline_1m_url(symbol: str, day: date) -> str:
     return f"{DAILY_1M_BASE}/{symbol}/1m/{symbol}-1m-{day.isoformat()}.zip"
 
 
-def parse_rest_klines_1m(raw_rows: Sequence[Sequence[object]], symbol: str) -> list[Row]:
+def parse_rest_klines_1m(
+    raw_rows: Sequence[Sequence[object]],
+    symbol: str,
+    *,
+    include_taker_buy: bool = False,
+) -> list[Row]:
     """Parse ``/fapi/v1/klines`` array rows into ``Row`` tuples."""
     out: list[Row] = []
     for r in raw_rows:
@@ -96,18 +120,22 @@ def parse_rest_klines_1m(raw_rows: Sequence[Sequence[object]], symbol: str) -> l
         stamp = int(r[0])  # type: ignore[arg-type]
         if stamp >= 10**14:
             stamp //= 1000
-        out.append(
-            (
-                symbol,
-                stamp,
-                float(r[1]),  # type: ignore[arg-type]
-                float(r[2]),  # type: ignore[arg-type]
-                float(r[3]),  # type: ignore[arg-type]
-                float(r[4]),  # type: ignore[arg-type]
-                float(r[5]),  # type: ignore[arg-type]
-                float(r[7]),  # type: ignore[arg-type]
-            )
+        base = (
+            symbol,
+            stamp,
+            float(r[1]),  # type: ignore[arg-type]
+            float(r[2]),  # type: ignore[arg-type]
+            float(r[3]),  # type: ignore[arg-type]
+            float(r[4]),  # type: ignore[arg-type]
+            float(r[5]),  # type: ignore[arg-type]
+            float(r[7]),  # type: ignore[arg-type]
         )
+        if include_taker_buy:
+            tbv_raw = str(r[9]).strip() if len(r) > 9 and r[9] is not None else ""
+            tbv = float(tbv_raw) if tbv_raw != "" else None
+            out.append((*base, tbv))
+        else:
+            out.append(base)
     return out
 
 

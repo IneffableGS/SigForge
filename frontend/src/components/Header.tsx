@@ -36,12 +36,9 @@ const LiveRiskRules: React.FC = () => {
 import {
   ShieldAlert,
   ShieldCheck,
-  Play,
-  RotateCcw,
   BarChart3,
   BookOpen,
   Cpu,
-  Layers,
   Bell,
   Workflow,
   Brain,
@@ -94,17 +91,12 @@ const SUB_ICONS: Record<string, LucideIcon> = {
 
 export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveTab }) => {
   const {
-    selectedSymbol,
     environment,
     setEnvironment,
     safetyState,
     engageKillSwitch,
     resumeTrading,
-    runAnalysis,
-    isAnalyzing,
-    setShowPipelineModal,
     backendConnected,
-    certificationRecord,
     binanceAccount,
   } = useSigForge();
   const { t } = useI18n();
@@ -135,8 +127,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
     { id: 'demo', label: t('header.envDemo') },
     { id: 'mainnet', label: t('header.envMainnet') },
   ];
-  // The trading cockpit and its sub-views (same grouping as the nav highlight below).
-  const onTradingCockpit = ['trading', 'overview', 'council', 'execution'].includes(activeTab);
   // Status line values carry their semantic colour; mainnet turns the whole environment item red.
   const envTone = environment === 'mainnet' ? 'text-down' : environment === 'demo' ? 'text-warn' : 'text-ink';
   const safetyTone = safetyState === 'NORMAL' ? 'text-up' : safetyState === 'HALTED' ? 'text-down' : 'text-warn';
@@ -267,12 +257,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
                   {accountValue}
                 </Bracketed>
               </button>
-
-              <span className="sf-chrome-item hidden xl:inline-flex" title={t('header.candidateTitle')}>
-                <Bracketed label={t('header.candidate')} tone="text-warn">
-                  {certificationRecord?.status ?? 'NONE'}
-                </Bracketed>
-              </span>
 
               <LanguageSwitcher />
 
@@ -434,31 +418,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
                 </div>
               )}
             </div>
-            {/* Analysis actions act on the cockpit's symbol, so they live only on the trading cockpit. */}
-            {onTradingCockpit && (
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => runAnalysis(undefined, true)}
-                disabled={isAnalyzing}
-                className="sf-btn sf-btn-primary sf-btn-sm"
-                title={t('header.runTitle', { symbol: selectedSymbol })}
-                aria-label={t('header.run')}
-              >
-                {isAnalyzing ? <RotateCcw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Play className="w-3.5 h-3.5 fill-current" aria-hidden="true" />}
-                <span className="hidden min-[1440px]:inline">{isAnalyzing ? t('header.analyzing') : t('header.run')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowPipelineModal(true)}
-                className="sf-btn sf-btn-secondary sf-btn-sm w-8 px-0"
-                title={t('header.hudTitle')}
-                aria-label={t('header.hudTitle')}
-              >
-                <Layers className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            )}
           </div>
         </div>
         {/* The ruler under the header: the page grid's column ticks (DESIGN.md "Background Grid") */}

@@ -10,19 +10,37 @@ from sigforge.layer1_data.sources.symbols import binance_futures_symbol
 FAPI_BASE = "https://fapi.binance.com"
 
 
-async def _fetch_ratio(path: str, symbol: str) -> float | None:
+async def _fetch_ratio_series(path: str, symbol: str, *, limit: int = 24) -> list[float]:
     url = f"{FAPI_BASE}/futures/data/{path}"
-    params = {"symbol": symbol, "period": "1h", "limit": 1}
+    params = {"symbol": symbol, "period": "1h", "limit": limit}
     async with httpx.AsyncClient(verify=shared_ssl_context(), timeout=15.0) as client:
         resp = await client.get(url, params=params)
         resp.raise_for_status()
         rows = resp.json()
-    if not rows:
-        return None
-    row = rows[0]
-    if path == "takerlongshortRatio":
-        return float(row.get("buySellRatio", 0) or 0) or None
-    return float(row.get("longShortRatio", 0) or 0) or None
+    if not isinstance(rows, list) or not rows:
+        return []
+    ordered = sorted(
+        (r for r in rows if isinstance(r, dict)),
+        key=lambda r: int(r.get("timestamp", 0) or 0),
+    )
+    key = "buySellRatio" if path == "takerlongshortRatio" else "longShortRatio"
+    out: list[float] = []
+    for row in ordered:
+        val = float(row.get(key, 0) or 0)
+        if val > 0:
+            out.append(val)
+    return out
+
+
+async def _fetch_ratio(path: str, symbol: str) -> float | None:
+    series = await _fetch_ratio_series(path, symbol, limit=1)
+    return series[-1] if series else None
+
+
+def _series_latest_and_mean(series: list[float]) -> tuple[float | None, float | None]:
+    if not series:
+        return None, None
+    return series[-1], round(sum(series) / len(series), 4)
 
 
 class BinanceDerivativesSource:
@@ -33,35 +51,35 @@ class BinanceDerivativesSource:
 
     async def fetch(self, query: DataQuery) -> dict:
         symbol = binance_futures_symbol(query.symbol)
-        long_short = None
-        top_ratio = None
-        taker_ratio = None
+        series_map: dict[str, list[float]] = {}
         errors: list[str] = []
 
         for path in (
             "globalLongShortAccountRatio",
             "topLongShortAccountRatio",
+            "topLongShortPositionRatio",
             "takerlongshortRatio",
         ):
             try:
-                val = await _fetch_ratio(path, symbol)
-                if path == "globalLongShortAccountRatio":
-                    long_short = val
-                elif path == "topLongShortAccountRatio":
-                    top_ratio = val
-                else:
-                    taker_ratio = val
+                series_map[path] = await _fetch_ratio_series(path, symbol, limit=24)
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"{path}:{exc}")
+                series_map[path] = []
 
-        if long_short is None and top_ratio is None and taker_ratio is None:
+        long_short, long_short_24h = _series_latest_and_mean(series_map["globalLongShortAccountRatio"])
+        top_ratio, top_ratio_24h = _series_latest_and_mean(series_map["topLongShortAccountRatio"])
+        top_pos_ratio, top_pos_ratio_24h = _series_latest_and_mean(series_map["topLongShortPositionRatio"])
+        taker_ratio, taker_ratio_24h = _series_latest_and_mean(series_map["takerlongshortRatio"])
+        sample_hours = max((len(v) for v in series_map.values()), default=0)
+
+        if long_short is None and top_ratio is None and top_pos_ratio is None and taker_ratio is None:
             return {
                 "status": "fetch_failed",
                 "source": self.source_id,
                 "errors": errors,
             }
 
-        heatmap = derive_liquidation_heatmap_bias(long_short_ratio=long_short or top_ratio)
+        heatmap = derive_liquidation_heatmap_bias(long_short_ratio=long_short or top_pos_ratio or top_ratio)
         if errors:
             status = "partial"
         elif heatmap is not None:
@@ -71,8 +89,15 @@ class BinanceDerivativesSource:
         return {
             "status": status,
             "long_short_ratio": long_short,
+            "long_short_ratio_24h_mean": long_short_24h,
             "top_trader_long_short_ratio": top_ratio,
+            "top_trader_long_short_ratio_24h_mean": top_ratio_24h,
+            "top_trader_position_long_short_ratio": top_pos_ratio,
+            "top_trader_position_long_short_ratio_24h_mean": top_pos_ratio_24h,
             "taker_buy_sell_ratio": taker_ratio,
+            "taker_buy_sell_ratio_24h_mean": taker_ratio_24h,
+            "period": "1h",
+            "sample_hours": sample_hours,
             "liquidation_24h_usd": None,
             "liquidation_long_usd": None,
             "liquidation_short_usd": None,

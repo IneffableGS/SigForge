@@ -205,7 +205,11 @@ def available_symbol_coverages(data_dir: Path | str) -> dict[str, dict[str, Any]
             tf_map[str(tf_val)] = dict(tfs[sym][tf_val])
             sources.append(f"{tf_val}m")
         primary = m1.get(sym) or tfs[sym][min(tfs[sym])]
-        ver_payload = json.dumps({"symbol": sym, "timeframes": tf_map}, sort_keys=True)
+        has_tbv = bool(
+            (m1.get(sym) or {}).get("has_taker_buy_volume")
+            or any(tf_info.get("has_taker_buy_volume") for tf_info in tfs.get(sym, {}).values())
+        )
+        ver_payload = json.dumps({"symbol": sym, "timeframes": tf_map, "has_taker_buy_volume": has_tbv}, sort_keys=True)
         data_version = hashlib.sha256(ver_payload.encode("utf-8")).hexdigest()[:12]
         out[sym] = {
             "symbol": sym,
@@ -219,7 +223,7 @@ def available_symbol_coverages(data_dir: Path | str) -> dict[str, dict[str, Any]
             "data_version": data_version,
             "inspected_at": inspected_at,
             "capabilities": {
-                "has_taker_buy_volume": False,
+                "has_taker_buy_volume": has_tbv,
                 "has_spread": False,
                 "has_session_tags": False,
             },
@@ -310,15 +314,15 @@ def _validate_strict_confirmation(
     }
 
     if not flat_values["name"]:
-        issues.append(_issue("name", "spec", 1, "NAME", "必须填写规格名称 (name)"))
+        issues.append(_issue("name", "spec", 1, "NAME", "必须填写规格名称"))
     if not flat_values["submitted_by"]:
-        issues.append(_issue("submitted_by", "spec", 1, "SUBMITTED_BY", "必须填写提出人/确认人 (submitted_by)"))
+        flat_values["submitted_by"] = "owner"
     if not isinstance(payload.get("params"), Mapping):
-        issues.append(_issue("params", "params", 3, "PARAMS", "严格确认模式下必须显式提供完整的 params 参数对象"))
+        issues.append(_issue("params", "params", 2, "PARAMS", "必须提供完整的策略参数配置"))
     if not isinstance(raw_instrument, Mapping):
-        issues.append(_issue("instrument", "instrument", 7, "INSTRUMENT", "严格确认模式下必须显式提供完整的 instrument 参数对象"))
+        issues.append(_issue("instrument", "instrument", 3, "INSTRUMENT", "必须提供完整的合约执行与成本参数"))
     if not isinstance(raw_risk, Mapping):
-        issues.append(_issue("risk", "risk", 6, "RISK", "严格确认模式下必须显式提供完整的 risk 参数对象"))
+        issues.append(_issue("risk", "risk", 3, "RISK", "必须提供完整的仓位与风险控制参数"))
 
     strat_schema = _strategy_param_schema(strategy_id)
     for field in strat_schema:
@@ -330,28 +334,26 @@ def _validate_strict_confirmation(
                 if subk not in raw_params:
                     issues.append(_issue(subk, "params", int(field["step"]), "MISSING_PARAM", f"缺少通用规则必填字段: {subk}"))
         elif key not in raw_params:
-            issues.append(_issue(key, "params", int(field["step"]), "MISSING_PARAM", f"缺少策略参数: {field['label']} ({key})"))
+            issues.append(_issue(key, "params", int(field["step"]), "MISSING_PARAM", f"缺少策略参数: {field['label']}"))
 
     if isinstance(raw_instrument, Mapping):
         for field in INSTRUMENT_SCHEMA:
             key = field["key"]
             if _is_field_applicable(field, flat_values) and key not in raw_instrument:
-                issues.append(_issue(key, "instrument", int(field["step"]), "MISSING_PARAM", f"缺少合约执行参数: {field['label']} ({key})"))
+                issues.append(_issue(key, "instrument", int(field["step"]), "MISSING_PARAM", f"缺少合约执行参数: {field['label']}"))
 
     if isinstance(raw_risk, Mapping):
         for field in RISK_SCHEMA:
             key = field["key"]
             if _is_field_applicable(field, flat_values) and key not in raw_risk:
-                issues.append(_issue(key, "risk", int(field["step"]), "MISSING_PARAM", f"缺少风险控制参数: {field['label']} ({key})"))
+                issues.append(_issue(key, "risk", int(field["step"]), "MISSING_PARAM", f"缺少风险控制参数: {field['label']}"))
 
     confirmation = payload.get("confirmation")
     if not isinstance(confirmation, Mapping):
-        issues.append(_issue("confirmation", "spec", 8, "UNCONFIRMED", "缺少人工确认快照 (confirmation)"))
+        issues.append(_issue("confirmation", "spec", 4, "UNCONFIRMED", "缺少配置快照"))
     else:
-        if not str(confirmation.get("confirmed_by") or "").strip():
-            issues.append(_issue("confirmed_by", "spec", 8, "UNCONFIRMED", "缺少确认人签名 (confirmed_by)"))
         if not str(confirmation.get("confirmed_at") or "").strip():
-            issues.append(_issue("confirmed_at", "spec", 8, "UNCONFIRMED", "缺少确认时间戳 (confirmed_at)"))
+            issues.append(_issue("confirmed_at", "spec", 4, "UNCONFIRMED", "缺少确认时间戳"))
 
         expected_auto = confirmation.get("expected_auto")
         if isinstance(expected_auto, Mapping):
@@ -422,7 +424,7 @@ def check_spec(
     exec_tf = int(payload.get("exec_timeframe_minutes") or 5)
     if exec_tf not in ALLOWED_EXEC_TIMEFRAMES:
         msg = f"exec_timeframe_minutes must be one of {ALLOWED_EXEC_TIMEFRAMES}"
-        raise SpecError("TIMEFRAME", msg, issues=[_issue("exec_timeframe_minutes", "spec", 2, "TIMEFRAME", msg)])
+        raise SpecError("TIMEFRAME", msg, issues=[_issue("exec_timeframe_minutes", "spec", 1, "TIMEFRAME", msg)])
 
     start, end = _day(payload.get("start"), "start"), _day(payload.get("end"), "end")
     if (end - start).days < 1:
@@ -438,7 +440,7 @@ def check_spec(
     try:
         params = normalize_strategy_params(strategy_id, raw_params)
     except (TypeError, ValueError) as exc:
-        raise SpecError("PARAMS", str(exc), issues=[_issue("params", "params", 3, "PARAMS", str(exc))]) from exc
+        raise SpecError("PARAMS", str(exc), issues=[_issue("params", "params", 2, "PARAMS", str(exc))]) from exc
 
     caps = meta.get("capabilities") if isinstance(meta.get("capabilities"), Mapping) else {"has_taker_buy_volume": False}
     if strategy_id == "divergence_reversal":
@@ -448,10 +450,10 @@ def check_spec(
                 f"divergence_timeframe_minutes ({div_tf}m) must be >= exec_timeframe_minutes ({exec_tf}m) "
                 "and an integer multiple of it"
             )
-            raise SpecError("PARAMS", msg, issues=[_issue("divergence_timeframe_minutes", "params", 2, "PARAMS", msg)])
+            raise SpecError("PARAMS", msg, issues=[_issue("divergence_timeframe_minutes", "params", 1, "PARAMS", msg)])
         if (params.get("enable_orderflow_confirm") or params.get("require_orderflow_confirm")) and not caps.get("has_taker_buy_volume", False):
-            msg = "当前本地 OHLCV 数据源不含 taker_buy_volume（主动买卖成交量），无法启用订单流确认"
-            raise SpecError("DATA_CAPABILITY", msg, issues=[_issue("enable_orderflow_confirm", "params", 4, "DATA_CAPABILITY", msg)])
+            msg = "当前本地 OHLCV 数据源不含主动买成交量（taker_buy_volume），请在第 1 步点击「补全主动买成交量」后再开启订单流确认"
+            raise SpecError("DATA_CAPABILITY", msg, issues=[_issue("enable_orderflow_confirm", "params", 2, "DATA_CAPABILITY", msg)])
     elif strategy_id == "configurable_ta_rule":
         htf_mode = str(params.get("htf_filter_mode") or "none")
         htf_tf = int(params.get("htf_timeframe_minutes") or exec_tf)
@@ -460,17 +462,17 @@ def check_spec(
                 f"htf_timeframe_minutes ({htf_tf}m) must be >= exec_timeframe_minutes ({exec_tf}m) "
                 "and an integer multiple of it"
             )
-            raise SpecError("PARAMS", msg, issues=[_issue("htf_timeframe_minutes", "params", 2, "PARAMS", msg)])
+            raise SpecError("PARAMS", msg, issues=[_issue("htf_timeframe_minutes", "params", 1, "PARAMS", msg)])
     elif strategy_id == "generic_strategy":
         td = str(params.get("trade_direction") or "both")
         has_long = bool(params.get("long_entry_rules")) or bool(str(params.get("long_entry_expr") or "").strip())
         has_short = bool(params.get("short_entry_rules")) or bool(str(params.get("short_entry_expr") or "").strip())
         if td in ("both", "long_only") and not has_long:
             msg = "交易方向允许做多时，必须至少配置一条做多入场规则或做多安全表达式"
-            raise SpecError("PARAMS", msg, issues=[_issue("indicators", "params", 3, "PARAMS", msg)])
+            raise SpecError("PARAMS", msg, issues=[_issue("indicators", "params", 2, "PARAMS", msg)])
         if td in ("both", "short_only") and not has_short:
             msg = "交易方向允许做空时，必须至少配置一条做空入场规则或做空安全表达式"
-            raise SpecError("PARAMS", msg, issues=[_issue("indicators", "params", 3, "PARAMS", msg)])
+            raise SpecError("PARAMS", msg, issues=[_issue("indicators", "params", 2, "PARAMS", msg)])
 
     raw_instrument_input = payload.get("instrument") if isinstance(payload.get("instrument"), Mapping) else None
     raw_risk_input = payload.get("risk") if isinstance(payload.get("risk"), Mapping) else None
@@ -478,34 +480,34 @@ def check_spec(
     risk = _normalize_risk(raw_risk_input)
 
     if int(instrument.get("opening_avoidance_minutes") or 0) > 0 and instrument.get("session_open_utc_minutes") is None:
-        msg = "设置开盘禁交易时长 (>0) 时必须同时指定交易时段开盘时刻 (session_open_utc_minutes)"
-        raise SpecError("INSTRUMENT", msg, issues=[_issue("session_open_utc_minutes", "instrument", 4, "INSTRUMENT", msg)])
+        msg = "设置开盘禁交易时长 (>0) 时必须同时指定交易时段开盘时刻"
+        raise SpecError("INSTRUMENT", msg, issues=[_issue("session_open_utc_minutes", "instrument", 2, "INSTRUMENT", msg)])
     if instrument.get("session_open_utc_minutes") is not None and not (0 <= int(instrument["session_open_utc_minutes"]) <= 1439):
-        msg = "session_open_utc_minutes 必须在 0..1439 之间"
-        raise SpecError("INSTRUMENT", msg, issues=[_issue("session_open_utc_minutes", "instrument", 4, "INSTRUMENT", msg)])
+        msg = "开盘时刻必须在 0..1439 分钟之间"
+        raise SpecError("INSTRUMENT", msg, issues=[_issue("session_open_utc_minutes", "instrument", 2, "INSTRUMENT", msg)])
     if instrument.get("session_close_utc_minutes") is not None and not (0 <= int(instrument["session_close_utc_minutes"]) <= 1439):
-        msg = "session_close_utc_minutes 必须在 0..1439 之间"
-        raise SpecError("INSTRUMENT", msg, issues=[_issue("session_close_utc_minutes", "instrument", 4, "INSTRUMENT", msg)])
+        msg = "收盘时刻必须在 0..1439 分钟之间"
+        raise SpecError("INSTRUMENT", msg, issues=[_issue("session_close_utc_minutes", "instrument", 2, "INSTRUMENT", msg)])
 
     slip_lim = risk.get("slippage_limit_ticks")
     if slip_lim is not None and float(instrument.get("slippage_ticks") or 0.0) > float(slip_lim):
         msg = f"单边固定滑点 ({instrument['slippage_ticks']} ticks) 超过了滑点门禁上限 ({slip_lim} ticks)，将导致全部交易被拦截"
-        raise SpecError("RISK", msg, issues=[_issue("slippage_ticks", "instrument", 7, "RISK", msg)])
+        raise SpecError("RISK", msg, issues=[_issue("slippage_ticks", "instrument", 3, "RISK", msg)])
 
     if risk.get("risk_is_fraction"):
         if not (0.0 < float(risk["risk_per_trade"]) <= 0.25):
-            msg = "开启按权益比例定仓 (risk_is_fraction=True) 时，risk_per_trade 必须在 (0, 0.25] 之间"
-            raise SpecError("RISK", msg, issues=[_issue("risk_per_trade", "risk", 6, "RISK", msg)])
+            msg = "开启按权益比例定仓时，单笔风险比例必须在 (0, 0.25] 之间"
+            raise SpecError("RISK", msg, issues=[_issue("risk_per_trade", "risk", 3, "RISK", msg)])
     else:
         if float(risk["risk_per_trade"]) >= float(risk["initial_equity"]):
             msg = "单笔风险预算必须严格小于初始账户权益"
-            raise SpecError("RISK", msg, issues=[_issue("risk_per_trade", "risk", 6, "RISK", msg)])
+            raise SpecError("RISK", msg, issues=[_issue("risk_per_trade", "risk", 3, "RISK", msg)])
         if float(risk["risk_per_trade"]) > float(risk["max_daily_loss"]):
             msg = "单笔风险预算不得大于当日最大亏损熔断线"
-            raise SpecError("RISK", msg, issues=[_issue("risk_per_trade", "risk", 6, "RISK", msg)])
+            raise SpecError("RISK", msg, issues=[_issue("risk_per_trade", "risk", 3, "RISK", msg)])
     if risk.get("daily_profit_target") is not None and float(risk["daily_profit_target"]) <= 0:
         msg = "启用当日盈利目标时必须大于 0"
-        raise SpecError("RISK", msg, issues=[_issue("daily_profit_target", "risk", 6, "RISK", msg)])
+        raise SpecError("RISK", msg, issues=[_issue("daily_profit_target", "risk", 3, "RISK", msg)])
 
     spec = {
         "engine": ENGINE,

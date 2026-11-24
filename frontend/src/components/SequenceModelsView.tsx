@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
@@ -209,7 +209,22 @@ const SequenceResultDetail: React.FC<{ result: RunResult }> = ({ result }) => {
   );
 };
 
-export const SequenceModelsView: React.FC<{}> = () => {
+interface BinanceContractOption {
+  symbol: string;
+  hydrated?: boolean;
+  local_start?: string | null;
+  local_end?: string | null;
+}
+
+function defaultIsoSpan(): { start: string; end: string } {
+  const now = new Date();
+  return {
+    start: new Date(now.getTime() - 60 * 86_400_000).toISOString().slice(0, 10),
+    end: now.toISOString().slice(0, 10),
+  };
+}
+
+export const SequenceModelsView: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { t } = useI18n();
   const { data: view, error, loading, refresh } = useDeepSequenceRuns();
   const hypotheses = openHypotheses(useHypothesisRecords().data);
@@ -222,16 +237,47 @@ export const SequenceModelsView: React.FC<{}> = () => {
   const [formErr, setFormErr] = useState<string | null>(null);
   const [checked, setChecked] = useState<RunChecks | null>(null);
   const [done, setDone] = useState<string | null>(null);
-
-  const [hydSym, setHydSym] = useState('');
-  const [hydTf, setHydTf] = useState<1 | 15 | 60 | 240>(15);
-  const [hydDays, setHydDays] = useState(45);
-  const [hydBusy, setHydBusy] = useState(false);
-  const [hydErr, setHydErr] = useState<string | null>(null);
-  const [hydDone, setHydDone] = useState<string | null>(null);
+  const [binanceSymbols, setBinanceSymbols] = useState<BinanceContractOption[]>([]);
+  const [symSearch, setSymSearch] = useState('');
 
   const form = view?.form ?? null;
-  const symbols = form?.symbols ?? [];
+  const symbols = useMemo(() => form?.symbols ?? [], [form?.symbols]);
+
+  const loadBinanceSymbols = useCallback(async () => {
+    try {
+      const res = await apiFetch('/api/research/intraday-specs/binance-symbols');
+      if (!res.ok) return;
+      const payload = (await res.json()) as { symbols?: BinanceContractOption[] };
+      if (Array.isArray(payload.symbols)) setBinanceSymbols(payload.symbols);
+    } catch {
+      // Fallback to local hydrated symbols from useDeepSequenceRuns
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadBinanceSymbols();
+  }, [loadBinanceSymbols]);
+
+  const contractOptions = useMemo(() => {
+    const bySym = new Map<string, { symbol: string; hydrated: boolean; start?: string; end?: string }>();
+    for (const s of symbols) {
+      bySym.set(s.symbol, { symbol: s.symbol, hydrated: true, start: s.start, end: s.end });
+    }
+    for (const c of binanceSymbols) {
+      if (!bySym.has(c.symbol)) {
+        bySym.set(c.symbol, {
+          symbol: c.symbol,
+          hydrated: Boolean(c.hydrated),
+          start: c.local_start ?? undefined,
+          end: c.local_end ?? undefined,
+        });
+      }
+    }
+    const q = symSearch.trim().toUpperCase();
+    return Array.from(bySym.values())
+      .filter(item => !q || item.symbol.includes(q) || item.symbol === draft.symbol)
+      .sort((a, b) => (a.hydrated !== b.hydrated ? (a.hydrated ? -1 : 1) : a.symbol.localeCompare(b.symbol)));
+  }, [symbols, binanceSymbols, symSearch, draft.symbol]);
 
   useEffect(() => {
     if (symbols.length > 0 && !draft.symbol) {
@@ -254,55 +300,48 @@ export const SequenceModelsView: React.FC<{}> = () => {
     setDone(null);
   };
 
-  const hydrate = async () => {
-    const sym = (hydSym.trim() || draft.symbol).toUpperCase();
-    if (!sym) return;
-    setHydBusy(true);
-    setHydErr(null);
-    setHydDone(null);
-    try {
-      const res = await apiFetch('/api/research/intraday-specs/hydrate-klines', {
-        method: 'POST',
-        ...jsonBody({ symbol: sym, timeframe_minutes: hydTf, lookback_days: hydDays }),
-      });
-      if (!res.ok) {
-        setHydErr(runRefusalText(t, readRefusal(res.status, await res.json().catch(() => null))));
-        return;
-      }
-      const b = await res.json();
-      const c = (b.coverage ?? {}) as { rows?: number; start?: string; end?: string };
-      setHydDone(
-        t('sequence.hydrate.done', {
-          symbol: sym,
-          tf: hydTf,
-          rows: Number(c.rows ?? 0).toLocaleString(),
-          start: c.start ?? '--',
-          end: c.end ?? '--',
-        }),
-      );
-      setDraft(prev => ({
-        ...prev,
-        symbol: sym,
-        ...(hydTf >= 15 ? { timeframe_minutes: hydTf } : {}),
-        start: c.start ?? prev.start,
-        end: c.end ?? prev.end,
-      }));
-      void refresh();
-    } catch (exc) {
-      setHydErr(String(exc instanceof Error ? exc.message : exc));
-    } finally {
-      setHydBusy(false);
-    }
-  };
-
   const submitSpec = async (dryRun: boolean) => {
     setBusy(dryRun ? 'check' : 'propose');
     setFormErr(null);
     setDone(null);
     try {
+      let effectiveDraft = draft;
+      if (effectiveDraft.symbol && !symbols.some(s => s.symbol === effectiveDraft.symbol)) {
+        const startMs = Date.parse(effectiveDraft.start);
+        const endMs = Date.parse(effectiveDraft.end);
+        const lookbackDays =
+          Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+            ? Math.max(45, Math.min(365, Math.ceil((endMs - startMs) / 86_400_000) + 14))
+            : 60;
+        const hRes = await apiFetch('/api/research/intraday-specs/hydrate-klines', {
+          method: 'POST',
+          ...jsonBody({
+            symbol: effectiveDraft.symbol,
+            timeframe_minutes: effectiveDraft.timeframe_minutes,
+            lookback_days: lookbackDays,
+            force_refresh: false,
+          }),
+        });
+        if (!hRes.ok) {
+          setFormErr(runRefusalText(t, readRefusal(hRes.status, await hRes.json().catch(() => null))));
+          return;
+        }
+        const hPayload = (await hRes.json().catch(() => ({}))) as { coverage?: { start?: string; end?: string } };
+        const covStart = hPayload.coverage?.start;
+        const covEnd = hPayload.coverage?.end;
+        if (covStart && covEnd) {
+          effectiveDraft = {
+            ...effectiveDraft,
+            start: !effectiveDraft.start || covStart > effectiveDraft.start ? covStart : effectiveDraft.start,
+            end: !effectiveDraft.end || covEnd < effectiveDraft.end ? covEnd : effectiveDraft.end,
+          };
+          setDraft(effectiveDraft);
+        }
+        await Promise.all([refresh(), loadBinanceSymbols()]);
+      }
       const res = await apiFetch('/api/research/deep-sequences', {
         method: 'POST',
-        ...jsonBody(buildDeepSequenceBody(draft, dryRun)),
+        ...jsonBody(buildDeepSequenceBody(effectiveDraft, dryRun)),
       });
       if (!res.ok) {
         setFormErr(runRefusalText(t, readRefusal(res.status, await res.json().catch(() => null))));
@@ -334,60 +373,48 @@ export const SequenceModelsView: React.FC<{}> = () => {
 
   const cov = (checked?.coverage as Record<string, unknown> | undefined) ?? undefined;
 
-  return (
-    <div className="space-y-7">
-      <ScreenHead
-        title={t('sequence.title')}
-        lede={t('sequence.lede')}
-        actions={
-          <button type="button" onClick={() => void refresh()} disabled={loading} className="sf-btn sf-btn-secondary">
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
-            <span>{t('common.research.reload')}</span>
-          </button>
-        }
-      >
-        <StageLine stage={t('sequence.stage.name')} input={t('sequence.stage.input')} output={t('sequence.stage.output')} />
-        <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
+  const summaryBand = (
+    <>
+      <StageLine stage={t('sequence.stage.name')} input={t('sequence.stage.input')} output={t('sequence.stage.output')} />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Tag tone="warn">{t('sequence.boundaryBadge')}</Tag>
           <span>{t('sequence.boundaryText')}</span>
         </div>
-        <Readout>
-          <ReadoutItem lead label={t('sequence.rail.runs')} value={records.length} note={t('sequence.rail.runsNote')} />
-          <ReadoutItem label={t('sequence.rail.completed')} value={doneCount} note={t('sequence.rail.completedNote')} />
-          <ReadoutItem label={t('sequence.rail.trials')} value={view?.cost.trials_now ?? NO_DATA} note={t('sequence.rail.trialsNote')} />
-          <ReadoutItem label={t('sequence.rail.compute')} value={t('sequence.rail.computeValue')} note={t('sequence.rail.computeNote')} />
-        </Readout>
-      </ScreenHead>
+        {embedded && (
+          <button type="button" onClick={() => void refresh()} disabled={loading} className="sf-btn sf-btn-secondary py-1 px-2.5 text-[12px]">
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+            <span>{t('common.research.reload')}</span>
+          </button>
+        )}
+      </div>
+      <Readout>
+        <ReadoutItem lead label={t('sequence.rail.runs')} value={records.length} note={t('sequence.rail.runsNote')} />
+        <ReadoutItem label={t('sequence.rail.completed')} value={doneCount} note={t('sequence.rail.completedNote')} />
+        <ReadoutItem label={t('sequence.rail.trials')} value={view?.cost.trials_now ?? NO_DATA} note={t('sequence.rail.trialsNote')} />
+        <ReadoutItem label={t('sequence.rail.compute')} value={t('sequence.rail.computeValue')} note={t('sequence.rail.computeNote')} />
+      </Readout>
+    </>
+  );
 
-      <Panel title={t('sequence.hydrate.title')}>
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              className="sf-field w-56 font-code uppercase"
-              placeholder={t('sequence.hydrate.placeholder')}
-              value={hydSym}
-              onChange={e => setHydSym(e.target.value.toUpperCase())}
-            />
-            <select className="sf-field w-28" value={hydTf} onChange={e => setHydTf(Number(e.target.value) as 1 | 15 | 60 | 240)}>
-              <option value={15}>15m</option>
-              <option value={60}>1h</option>
-              <option value={240}>4h</option>
-              <option value={1}>1m</option>
-            </select>
-            <select className="sf-field w-28" value={hydDays} onChange={e => setHydDays(Number(e.target.value))}>
-              <option value={30}>30d</option>
-              <option value={45}>45d</option>
-              <option value={60}>60d</option>
-              <option value={90}>90d</option>
-            </select>
-            <button type="button" className="sf-btn sf-btn-secondary" disabled={hydBusy || !(hydSym.trim() || draft.symbol)} onClick={() => void hydrate()}>
-              {hydBusy ? t('sequence.hydrate.busy') : t('sequence.hydrate.btn')}
+  return (
+    <div className={embedded ? 'space-y-5' : 'space-y-7'}>
+      {embedded ? (
+        <div className="space-y-4">{summaryBand}</div>
+      ) : (
+        <ScreenHead
+          title={t('sequence.title')}
+          lede={t('sequence.lede')}
+          actions={
+            <button type="button" onClick={() => void refresh()} disabled={loading} className="sf-btn sf-btn-secondary">
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+              <span>{t('common.research.reload')}</span>
             </button>
-          </div>
-          {hydErr && <ErrorNotice>{hydErr}</ErrorNotice>}
-          {hydDone && <p className="m-0 text-[13px] text-up">{hydDone}</p>}
-        </div>
-      </Panel>
+          }
+        >
+          {summaryBand}
+        </ScreenHead>
+      )}
 
       <Panel
         title={t('sequence.form.title')}
@@ -404,18 +431,33 @@ export const SequenceModelsView: React.FC<{}> = () => {
             <div className="grid gap-3 md:grid-cols-4">
               <label className="block space-y-1 text-[13px]">
                 <span className="text-ink-3">{t('sequence.form.symbol')}</span>
+                <input
+                  type="text"
+                  className="sf-field mb-1 text-[12px] uppercase"
+                  placeholder={t('sequence.form.symbolSearch')}
+                  value={symSearch}
+                  onChange={e => setSymSearch(e.target.value.toUpperCase())}
+                />
                 <select
                   className="sf-field font-semibold"
                   value={draft.symbol}
                   onChange={e => {
                     const sym = e.target.value;
-                    const meta = symbols.find(s => s.symbol === sym);
-                    setDraft(prev => ({ ...prev, symbol: sym, start: meta?.start ?? prev.start, end: meta?.end ?? prev.end }));
+                    const opt = contractOptions.find(s => s.symbol === sym);
+                    const span = defaultIsoSpan();
+                    setDraft(prev => ({
+                      ...prev,
+                      symbol: sym,
+                      start: opt?.start ?? span.start,
+                      end: opt?.end ?? span.end,
+                    }));
                     setChecked(null);
                   }}
                 >
-                  {symbols.map(s => (
-                    <option key={s.symbol} value={s.symbol}>{s.symbol}</option>
+                  {contractOptions.map(s => (
+                    <option key={s.symbol} value={s.symbol}>
+                      {`${s.symbol} (${s.hydrated ? t('sequence.form.symbolSyncedSuffix') : t('sequence.form.symbolAutoSyncSuffix')})`}
+                    </option>
                   ))}
                 </select>
               </label>

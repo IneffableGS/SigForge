@@ -474,3 +474,37 @@ def test_leverage_brackets_static_table_no_network(client, monkeypatch):
     assert btc["table"] == mc.BINANCE_OFFICIAL_MAX_LEVERAGE
     assert btc["source"] == "static-official-table"
     assert btc["synced"] is False and btc["brackets"] is None and btc["syncError"].startswith("NO_CREDENTIALS")
+
+
+def test_open_interest_returns_usd_and_delta_with_fallback(client, monkeypatch):
+    async def hist_fetch(path, params=None):
+        if path == "/futures/data/openInterestHist":
+            return [
+                {"symbol": "BTCUSDT", "sumOpenInterest": "90000", "sumOpenInterestValue": "8000000000", "timestamp": 1000},
+                {"symbol": "BTCUSDT", "sumOpenInterest": "95000", "sumOpenInterestValue": "8800000000", "timestamp": 2000},
+            ]
+        raise AssertionError(f"unexpected path {path}")
+
+    monkeypatch.setattr(bridge, "_fapi_get", hist_fetch)
+    body = client.get("/api/binance/open-interest?symbol=BTC/USDT").json()
+    assert body["symbol"] == "BTCUSDT"
+    assert body["openInterestUsd"] == pytest.approx(8800000000.0)
+    assert body["openInterestContracts"] == pytest.approx(95000.0)
+    assert body["openInterestDelta24h"] == pytest.approx(0.10)
+    assert body["source"] == "binance-fapi-public"
+
+    async def fallback_fetch(path, params=None):
+        if path == "/futures/data/openInterestHist":
+            raise RuntimeError("hist disabled")
+        if path == "/fapi/v1/openInterest":
+            return {"symbol": "ETHUSDT", "openInterest": "1200000"}
+        if path == "/fapi/v1/premiumIndex":
+            return {"symbol": "ETHUSDT", "markPrice": "3000"}
+        raise AssertionError(f"unexpected path {path}")
+
+    monkeypatch.setattr(bridge, "_fapi_get", fallback_fetch)
+    fb = client.get("/api/binance/open-interest?symbol=ETHUSDT").json()
+    assert fb["symbol"] == "ETHUSDT"
+    assert fb["openInterestUsd"] == pytest.approx(3_600_000_000.0)
+    assert fb["openInterestDelta24h"] is None
+    assert fb["source"] == "binance-fapi-public"

@@ -5,7 +5,7 @@
 export const OVERVIEW_LINKS = {
   primary: '#/trading/cockpit',
   secondary: '#/governance/audit',
-  data: '#/governance/usage',
+  data: '#/governance/evidence',
   research: '#/research/validation',
   portfolio: '#/models/strategies',
   execution: '#/models/strategies',

@@ -398,6 +398,8 @@ def minute_klines_symbols(data_dir: Path | str) -> dict[str, dict[str, Any]]:
                     file_counts[str(fsym)] = int(fcnt)
         except sqlite3.OperationalError:
             pass
+        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(klines_1m)").fetchall()}
+        has_tbv_col = "taker_buy_volume" in cols
         for (sym,) in sym_rows:
             min_row = con.execute(
                 "SELECT ts FROM klines_1m WHERE symbol = ? ORDER BY ts ASC LIMIT 1", (sym,)
@@ -411,6 +413,17 @@ def minute_klines_symbols(data_dir: Path | str) -> dict[str, dict[str, Any]]:
             cnt = file_counts.get(str(sym))
             if cnt is None:
                 cnt = int(con.execute("SELECT COUNT(*) FROM klines_1m WHERE symbol = ?", (sym,)).fetchone()[0])
+            has_tbv = False
+            if has_tbv_col:
+                head_ok = con.execute(
+                    "SELECT taker_buy_volume IS NOT NULL FROM klines_1m WHERE symbol = ? ORDER BY ts ASC LIMIT 1",
+                    (sym,),
+                ).fetchone()
+                tail_ok = con.execute(
+                    "SELECT taker_buy_volume IS NOT NULL FROM klines_1m WHERE symbol = ? ORDER BY ts DESC LIMIT 1",
+                    (sym,),
+                ).fetchone()
+                has_tbv = bool(head_ok and head_ok[0] and tail_ok and tail_ok[0])
             out[str(sym)] = {
                 "symbol": str(sym),
                 "bars": cnt,
@@ -418,6 +431,7 @@ def minute_klines_symbols(data_dir: Path | str) -> dict[str, dict[str, Any]]:
                 "end_ts": max_ts,
                 "start": datetime.fromtimestamp(min_ts / 1000, tz=timezone.utc).date().isoformat(),
                 "end": datetime.fromtimestamp(max_ts / 1000, tz=timezone.utc).date().isoformat(),
+                "has_taker_buy_volume": has_tbv,
             }
     return out
 
@@ -441,15 +455,22 @@ def load_minute_klines_db(
     if end_ts is not None:
         clauses.append("ts <= ?")
         params.append(int(end_ts))
-    sql = (
-        f"SELECT ts, open, high, low, close, volume, quote_volume "
-        f"FROM klines_1m WHERE {' AND '.join(clauses)} ORDER BY ts ASC"
-    )
     with closing(sqlite3.connect(db_path)) as con, con:
+        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(klines_1m)").fetchall()}
+        has_tbv_col = "taker_buy_volume" in cols
+        sel_cols = (
+            "ts, open, high, low, close, volume, quote_volume, taker_buy_volume"
+            if has_tbv_col
+            else "ts, open, high, low, close, volume, quote_volume"
+        )
+        sql = f"SELECT {sel_cols} FROM klines_1m WHERE {' AND '.join(clauses)} ORDER BY ts ASC"
         rows = con.execute(sql, params).fetchall()
     if not rows:
         raise ValueError(f"no 1m bars found for symbol={symbol!r} in {db_path}")
     arr = np.asarray(rows, dtype=np.float64)
+    tbv = None
+    if has_tbv_col and any(r[7] is not None for r in rows):
+        tbv = arr[:, 7]
     return OHLCVSeries(
         ts=arr[:, 0].astype(np.int64),
         open=arr[:, 1],
@@ -459,6 +480,7 @@ def load_minute_klines_db(
         volume=arr[:, 5],
         timeframe_minutes=1,
         quote_volume=arr[:, 6],
+        taker_buy_volume=tbv,
     )
 
 

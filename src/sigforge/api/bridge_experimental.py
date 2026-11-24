@@ -111,7 +111,55 @@ def _scope() -> dict[str, Any] | None:
     return None if raw is None else {k: raw.get(k) for k in _SCOPE_FIELDS} | {"path": SCOPE_PATH.as_posix()}
 
 
-def _order_row(row: dict[str, Any]) -> dict[str, Any]:
+def _fill_metrics_by_order(sd: Path, ae: Path) -> dict[str, dict[str, Any]]:
+    """Aggregate realized PnL, USDT fees and avg fill price per ``client_order_id`` from ``account_events.db``."""
+    db = ae / "account_events.db"
+    if not db.exists():
+        return {}
+    ledger = _jsonl(sd / "ledger.jsonl")
+    by_order_id = {
+        str((r.get("ack") or {}).get("orderId")): str(r.get("client_order_id") or "")
+        for r in ledger
+        if isinstance(r, dict) and r.get("ack")
+    }
+    try:
+        with closing(sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True)) as conn:
+            rows = conn.execute(
+                "SELECT order_id, client_order_id, qty, price, commission, commission_asset, realized_pnl FROM fills"
+            ).fetchall()
+    except sqlite3.Error:
+        return {}
+
+    agg: dict[str, dict[str, float]] = {}
+    for oid, raw_cid, qty_raw, px_raw, comm_raw, comm_asset, pnl_raw in rows:
+        cid = str(raw_cid or "") or by_order_id.get(str(oid or ""), "")
+        if not cid:
+            continue
+        bucket = agg.setdefault(cid, {"pnl": 0.0, "fee": 0.0, "qty": 0.0, "notional": 0.0, "fills": 0.0})
+        q = _num(qty_raw)
+        p = _num(px_raw)
+        bucket["pnl"] += _num(pnl_raw)
+        if str(comm_asset or "").upper() == "USDT":
+            bucket["fee"] += _num(comm_raw)
+        if q > 0 and p > 0:
+            bucket["qty"] += q
+            bucket["notional"] += q * p
+        bucket["fills"] += 1.0
+
+    out: dict[str, dict[str, Any]] = {}
+    for cid, b in agg.items():
+        pnl = round(b["pnl"], 6)
+        fee = round(b["fee"], 6)
+        out[cid] = {
+            "realized_pnl_usdt": pnl,
+            "fee_usdt": fee,
+            "net_pnl_usdt": round(pnl - fee, 6),
+            "avg_fill_price": f"{b['notional'] / b['qty']:.6g}" if b["qty"] > 0 else None,
+        }
+    return out
+
+
+def _order_row(row: dict[str, Any], fill_map: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
     order = row.get("order") or {}
     ack = row.get("ack") or {}
     if row.get("error"):
@@ -120,11 +168,18 @@ def _order_row(row: dict[str, Any]) -> dict[str, Any]:
         outcome, detail = "SKIPPED", row["skipped"]
     else:
         outcome, detail = str(ack.get("status") or "UNKNOWN"), None
+    cid = str(row.get("client_order_id") or "")
+    fm = (fill_map or {}).get(cid)
+    raw_avg = ack.get("avgPrice") or None
+    avg_price = fm["avg_fill_price"] if ((not raw_avg or _num(raw_avg) == 0.0) and fm and fm.get("avg_fill_price")) else raw_avg
     return {"at": row.get("at"), "client_order_id": row.get("client_order_id"), "symbol": order.get("symbol"),
             "side": order.get("side"), "quantity": order.get("quantity"), "purpose": order.get("purpose"),
             "notional_usdt": order.get("notional_usdt"), "reduce_only": order.get("reduce_only"),
             "outcome": outcome, "detail": detail, "executed_qty": ack.get("executedQty"),
-            "avg_price": ack.get("avgPrice") or None, "exchange_order_id": ack.get("orderId")}
+            "avg_price": avg_price, "exchange_order_id": ack.get("orderId"),
+            "realized_pnl_usdt": fm["realized_pnl_usdt"] if fm else None,
+            "fee_usdt": fm["fee_usdt"] if fm else None,
+            "net_pnl_usdt": fm["net_pnl_usdt"] if fm else None}
 
 
 def _liquidation_risk(
@@ -259,14 +314,34 @@ async def experimental_overview(request: Request) -> dict[str, Any]:
 
 @router.get("/experimental/{env}/orders")
 async def experimental_orders(request: Request, env: str, limit: int = Query(200, ge=1, le=2000)) -> dict[str, Any]:
-    rows = _jsonl(_data_dir(request) / "experimental_live" / _env(env) / "ledger.jsonl")
-    return _base(env=env, orders=[_order_row(r) for r in reversed(rows)][:limit], total=len(rows))
+    data, e = _data_dir(request), _env(env)
+    sd, ae = data / "experimental_live" / e, data / "account_events" / e
+    rows = _jsonl(sd / "ledger.jsonl")
+    fill_map = _fill_metrics_by_order(sd, ae)
+    return _base(env=e, orders=[_order_row(r, fill_map) for r in reversed(rows)][:limit], total=len(rows))
 
 
 @router.get("/experimental/{env}/runs")
 async def experimental_runs(request: Request, env: str, limit: int = Query(100, ge=1, le=2000)) -> dict[str, Any]:
-    rows = _jsonl(_data_dir(request) / "experimental_live" / _env(env) / "unattended_runs.jsonl")
-    return _base(env=env, runs=list(reversed(rows))[:limit], total=len(rows))
+    data, e = _data_dir(request), _env(env)
+    sd, ae = data / "experimental_live" / e, data / "account_events" / e
+    rows = _jsonl(sd / "unattended_runs.jsonl")
+    fill_map = _fill_metrics_by_order(sd, ae)
+    enriched: list[dict[str, Any]] = []
+    for r in reversed(rows):
+        entry = dict(r)
+        plan_id = entry.get("plan_id")
+        if plan_id and fill_map:
+            pat = re.compile(rf"-{re.escape(str(plan_id))}-\d+$")
+            matched = [fm for cid, fm in fill_map.items() if pat.search(cid)]
+            if matched:
+                pnl = round(sum(float(m["realized_pnl_usdt"]) for m in matched), 6)
+                fee = round(sum(float(m["fee_usdt"]) for m in matched), 6)
+                entry["realized_pnl_usdt"] = pnl
+                entry["fee_usdt"] = fee
+                entry["net_pnl_usdt"] = round(pnl - fee, 6)
+        enriched.append(entry)
+    return _base(env=e, runs=enriched[:limit], total=len(rows))
 
 
 _PLAN_ID = re.compile(r"[0-9A-Za-z_-]{1,40}")

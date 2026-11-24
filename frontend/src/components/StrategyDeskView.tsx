@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
 
 import { useSigForge } from '../context/SigForgeContext';
 import { useStrategyDesk } from '../hooks/useStrategyDesk';
@@ -76,11 +76,15 @@ const RiskLine: React.FC<{ s: StrategyDetail; env: string }> = ({ s, env }) => {
   );
 };
 
-export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOpenDetail: _onOpenDetail }) => {
+export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void; embedded?: boolean }> = ({
+  onOpenDetail: _onOpenDetail,
+  embedded = false,
+}) => {
   const { t } = useI18n();
   const { environment } = useSigForge();
   const env: 'demo' | 'mainnet' = environment === 'mainnet' ? 'mainnet' : 'demo';
   const desk = useStrategyDesk(env);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const account = desk.accounts.find(a => a.env === env) ?? null;
   const strategies = (desk.view?.strategies ?? []) as StrategyDetail[];
   const status = account?.status ?? null;
@@ -89,161 +93,226 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void }> = ({ onOp
   const inForce = strategies.filter(s => strategyState(s, account).state === 'in_force').length;
   const run = account?.last_unattended_run ?? status?.last_unattended_run ?? null;
 
+  const kpiReadout = (
+    <div className="space-y-3">
+      {desk.error && (
+        <div className="sf-notice" data-tone="down" role="alert">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="break-all min-w-0">{t('desk.error', { error: desk.error })}</span>
+        </div>
+      )}
+      <Readout label={t('app.models.strategies')}>
+        <ReadoutItem
+          lead
+          label={t('desk.rail.pnl')}
+          value={status ? fmt(status.pnl_usdt) : '--'}
+          tone={!status ? 'muted' : status.pnl_usdt > 0 ? 'up' : status.pnl_usdt < 0 ? 'down' : undefined}
+          note={status ? t('desk.rail.pnlNote', { stop: fmt(status.stop_at_usdt, 0), left: fmt(toStop) }) : undefined}
+        />
+        <ReadoutItem
+          label={t('desk.rail.inForce')}
+          value={desk.view ? inForce : '--'}
+          tone={desk.view ? undefined : 'muted'}
+          note={desk.view ? t('desk.rail.inForceNote', { n: strategies.length }) : undefined}
+        />
+        <ReadoutItem
+          label={t('desk.rail.lastRebalance')}
+          value={run ? run.result : '--'}
+          tone={!run ? 'muted' : run.result === 'OK' ? undefined : 'warn'}
+          note={run ? time(run.at) : undefined}
+        />
+        <ReadoutItem
+          label={t('desk.rail.drift')}
+          value={drift?.has_targets ? `${drift.gross_drift_pct.toFixed(1)}%` : '--'}
+          tone={!drift?.has_targets ? 'muted' : drift.threshold_breached ? 'warn' : undefined}
+          note={
+            drift?.has_targets
+              ? t('desk.rail.driftNote', { thresh: drift.threshold_pct.toFixed(0), diff: fmt(drift.total_abs_diff_usdt, 0) })
+              : undefined
+          }
+        />
+      </Readout>
+    </div>
+  );
+
   return (
-    <div className="space-y-7">
-      <ScreenHead
-        title={env === 'mainnet' ? t('app.models.strategiesMainnet') : t('app.models.strategiesDemo')}
-        lede={t('desk.lede')}
-        actions={
-          <>
-            <Tag tone={env === 'mainnet' ? 'down' : 'warn'}>{t(`desk.env.${env}`)}</Tag>
+    <div className="space-y-6">
+      {embedded ? (
+        <Panel
+          title={t('app.models.desk')}
+          actions={
             <button type="button" onClick={desk.refresh} disabled={desk.loading} className="sf-btn sf-btn-secondary">
               <RefreshCw className={`w-3.5 h-3.5 ${desk.loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
               <span>{t('desk.refresh')}</span>
             </button>
-          </>
-        }
-      >
-        {desk.error && (
-          <div className="sf-notice" data-tone="down" role="alert">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span className="break-all min-w-0">{t('desk.error', { error: desk.error })}</span>
-          </div>
-        )}
-        <Readout label={env === 'mainnet' ? t('app.models.strategiesMainnet') : t('app.models.strategiesDemo')}>
-          <ReadoutItem
-            lead
-            label={t('desk.rail.pnl')}
-            value={status ? fmt(status.pnl_usdt) : '--'}
-            tone={!status ? 'muted' : status.pnl_usdt > 0 ? 'up' : status.pnl_usdt < 0 ? 'down' : undefined}
-            note={status ? t('desk.rail.pnlNote', { stop: fmt(status.stop_at_usdt, 0), left: fmt(toStop) }) : undefined}
-          />
-          <ReadoutItem
-            label={t('desk.rail.inForce')}
-            value={desk.view ? inForce : '--'}
-            tone={desk.view ? undefined : 'muted'}
-            note={desk.view ? t('desk.rail.inForceNote', { n: strategies.length }) : undefined}
-          />
-          <ReadoutItem
-            label={t('desk.rail.lastRebalance')}
-            value={run ? run.result : '--'}
-            tone={!run ? 'muted' : run.result === 'OK' ? undefined : 'warn'}
-            note={run ? time(run.at) : undefined}
-          />
-          <ReadoutItem
-            label={t('desk.rail.drift')}
-            value={drift?.has_targets ? `${drift.gross_drift_pct.toFixed(1)}%` : '--'}
-            tone={!drift?.has_targets ? 'muted' : drift.threshold_breached ? 'warn' : undefined}
-            note={
-              drift?.has_targets
-                ? t('desk.rail.driftNote', { thresh: drift.threshold_pct.toFixed(0), diff: fmt(drift.total_abs_diff_usdt, 0) })
-                : undefined
-            }
-          />
-        </Readout>
-      </ScreenHead>
+          }
+        >
+          {kpiReadout}
+        </Panel>
+      ) : (
+        <ScreenHead
+          title={t('app.models.strategies')}
+          lede={t('desk.lede')}
+          actions={
+            <>
+              <Tag tone={env === 'mainnet' ? 'down' : 'warn'}>{t(`desk.env.${env}`)}</Tag>
+              <button type="button" onClick={desk.refresh} disabled={desk.loading} className="sf-btn sf-btn-secondary">
+                <RefreshCw className={`w-3.5 h-3.5 ${desk.loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+                <span>{t('desk.refresh')}</span>
+              </button>
+            </>
+          }
+        >
+          {kpiReadout}
+        </ScreenHead>
+      )}
 
-      {/* One row per strategy: identity and research basis, the ladder, the run */}
+      {/* Concise Strategy Performance Table */}
       <Panel title={t('desk.strategies.title')} meta={t('desk.strategies.meta')}>
         {!strategies.length ? (
           <p className="sf-empty text-left">{t('desk.strategies.empty')}</p>
         ) : (
-          <ul className="sf-rows">
-            {strategies.map(s => {
-              const st = strategyState(s, account);
-              const criteria = ladderCriteria(s.ladder).filter(c => c.key !== 'weeks' && c.key !== 'events');
-              const cost = s.ladder?.cost ?? null;
-              const verdict = s.ladder?.verdict ?? null;
-              return (
-                <li key={s.id} className="py-5 first:pt-0 grid grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.2fr)_minmax(0,0.9fr)] gap-x-8 gap-y-4">
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <code className="font-code text-[13px] font-semibold text-ink break-all">{s.rule}</code>
-                      {s.kind && <span className="text-[13px] text-ink-3">{t(`desk.strategies.kind.${s.kind}` as MessageKey)}</span>}
-                    </div>
-                    <div className="text-[13px] text-ink-3">{t('desk.strategies.equity', { equity: fmt(s.equity_usdt, 0), stop: fmt(s.stop_usdt, 0) })}</div>
-                    {s.expectation && (
-                      <div className="text-[13px] text-ink-3 [overflow-wrap:anywhere]">
-                        {typeof s.expectation.event_return === 'number'
-                          ? t('desk.strategies.expectationEvent', {
-                              mean: pctText(s.expectation.event_return, 2),
-                              std: pctText(s.expectation.event_std, 1),
-                              source: s.expectation.source ?? '--',
-                            })
-                          : t('desk.strategies.expectation', {
-                              mean: pctText(s.expectation.weekly_return, 3),
-                              std: pctText(s.expectation.weekly_std, 2),
-                              source: s.expectation.source ?? '--',
-                            })}
-                      </div>
-                    )}
-                    {s.evidence && (
-                      <div className="text-[13px] text-ink-4 [overflow-wrap:anywhere]">
-                        {t('desk.strategies.evidence')}
-                        <code className="font-code">{s.evidence}</code>
-                      </div>
-                    )}
-                    <RiskLine s={s} env={env} />
-                    <div className="text-[13px]">
-                      <Go to={strategyHref(s.rule)}>{t('desk.strategies.researchEvidence')}</Go>
-                    </div>
-                  </div>
-
-                  <div className="min-w-0 space-y-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="sf-subhead">{t('desk.strategies.ladder')}</h4>
-                      <Tag tone={env === 'mainnet' ? 'down' : 'warn'}>
-                        {env === 'demo' ? t('desk.strategies.modeDemo') : t('desk.strategies.modeMainnet')}
-                      </Tag>
-                      {verdict && <Tag tone={VERDICT_TONE[verdict] ?? 'neutral'}>{verdictLabel(verdict)}</Tag>}
-                    </div>
-                    {criteria.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {criteria.map(c => (
-                          <Tag key={c.key} tone={c.met ? 'up' : 'neutral'}>
-                            {t(`desk.strategies.criteria.${c.key}` as MessageKey)}
-                            {' · '}
-                            {c.met ? t('desk.strategies.met') : t('desk.strategies.notMet')}
-                          </Tag>
-                        ))}
-                      </div>
-                    )}
-                    {cost && (
-                      <div className="text-[13px] text-ink-3">
-                        {t('desk.strategies.cost', {
-                          fee: fmt(cost.fee_bps_per_side ?? null, 1),
-                          slip: fmt(cost.slippage_bps_per_side ?? null, 1),
-                          orders: cost.orders ?? null,
-                          notional: fmt(cost.notional_usdt ?? null, 0),
-                        })}
-                      </div>
-                    )}
-                    {!criteria.length && !cost && <div className="text-[13px] text-ink-4">--</div>}
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5">
-                    <Tag tone={STATE_TONE[st.state]}>
-                      {t(`desk.strategies.state.${st.state}` as MessageKey, { date: s.active_from ?? null })}
-                    </Tag>
-                    <dl className="sf-kv text-[13px]">
-                      <dt>{t('desk.strategies.virtual')}</dt>
-                      <dd className="tabular-nums">{s.virtual ? `${fmt(s.virtual.cum_pnl_usdt)} USDT` : '--'}</dd>
-                      <dt>{t('desk.strategies.gross')}</dt>
-                      <dd className="tabular-nums">{s.virtual ? `${fmt(s.virtual.gross_usdt)} USDT` : '--'}</dd>
-                      <dt>{t('desk.strategies.lastAt')}</dt>
-                      <dd>{time(s.virtual?.last_at)}</dd>
-                    </dl>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="sf-table-scroll">
+            <table className="sf-table">
+              <thead>
+                <tr>
+                  <th>{t('desk.strategies.colStrategy')}</th>
+                  <th>{t('desk.strategies.colStatus')}</th>
+                  <th className="num">{t('desk.strategies.colPnl')}</th>
+                  <th className="num">{t('desk.strategies.colExposure')}</th>
+                  <th>{t('desk.strategies.colCost')}</th>
+                  <th>{t('desk.strategies.colLastAt')}</th>
+                  <th className="w-20" />
+                </tr>
+              </thead>
+              <tbody>
+                {strategies.map(s => {
+                  const st = strategyState(s, account);
+                  const criteria = ladderCriteria(s.ladder).filter(c => c.key !== 'weeks' && c.key !== 'events');
+                  const cost = s.ladder?.cost ?? null;
+                  const verdict = s.ladder?.verdict ?? null;
+                  const cumPnl = s.virtual?.cum_pnl_usdt;
+                  const pnlTone =
+                    typeof cumPnl === 'number' && Number.isFinite(cumPnl)
+                      ? cumPnl > 0
+                        ? 'text-up'
+                        : cumPnl < 0
+                        ? 'text-down'
+                        : 'text-ink-2'
+                      : 'text-ink-4';
+                  const isOpen = Boolean(expanded[s.id]);
+                  return (
+                    <React.Fragment key={s.id}>
+                      <tr>
+                        <td>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <code className="font-code text-[13px] font-semibold text-ink">{s.rule}</code>
+                            {s.kind && <span className="text-[12px] text-ink-3">{t(`desk.strategies.kind.${s.kind}` as MessageKey)}</span>}
+                          </div>
+                          <div className="text-[12px] text-ink-4">
+                            {t('desk.strategies.equity', { equity: fmt(s.equity_usdt, 0), stop: fmt(s.stop_usdt, 0) })}
+                          </div>
+                        </td>
+                        <td>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Tag tone={STATE_TONE[st.state]}>
+                              {t(`desk.strategies.state.${st.state}` as MessageKey, { date: s.active_from ?? null })}
+                            </Tag>
+                            {verdict && <Tag tone={VERDICT_TONE[verdict] ?? 'neutral'}>{verdictLabel(verdict)}</Tag>}
+                          </div>
+                        </td>
+                        <td className={`num font-semibold ${pnlTone}`}>
+                          {s.virtual ? `${fmt(s.virtual.cum_pnl_usdt)} USDT` : '--'}
+                        </td>
+                        <td className="num text-ink-2">
+                          {s.virtual ? `${fmt(s.virtual.gross_usdt)} USDT` : '--'}
+                        </td>
+                        <td className="text-[12px] text-ink-3">
+                          {cost ? (
+                            <span>
+                              {t('desk.strategies.cost', {
+                                fee: fmt(cost.fee_bps_per_side ?? null, 1),
+                                slip: fmt(cost.slippage_bps_per_side ?? null, 1),
+                                orders: cost.orders ?? null,
+                                notional: fmt(cost.notional_usdt ?? null, 0),
+                              })}
+                            </span>
+                          ) : (
+                            '--'
+                          )}
+                        </td>
+                        <td className="text-[12px] text-ink-3 whitespace-nowrap">{time(s.virtual?.last_at)}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="sf-btn sf-btn-secondary py-0.5 px-2 text-[12px] inline-flex items-center gap-1"
+                            onClick={() => setExpanded(p => ({ ...p, [s.id]: !isOpen }))}
+                            aria-expanded={isOpen}
+                          >
+                            {isOpen ? (
+                              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                            <span>{t(isOpen ? 'desk.strategies.detailsHide' : 'desk.strategies.detailsShow')}</span>
+                          </button>
+                        </td>
+                      </tr>
+                      {isOpen && (
+                        <tr>
+                          <td colSpan={7} className="bg-inset/40 px-4 py-3">
+                            <div className="space-y-2 text-[13px]">
+                              {criteria.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {criteria.map(c => (
+                                    <Tag key={c.key} tone={c.met ? 'up' : 'neutral'}>
+                                      {t(`desk.strategies.criteria.${c.key}` as MessageKey)}
+                                      {' · '}
+                                      {c.met ? t('desk.strategies.met') : t('desk.strategies.notMet')}
+                                    </Tag>
+                                  ))}
+                                </div>
+                              )}
+                              {s.expectation && (
+                                <div className="text-ink-3 [overflow-wrap:anywhere]">
+                                  {typeof s.expectation.event_return === 'number'
+                                    ? t('desk.strategies.expectationEvent', {
+                                        mean: pctText(s.expectation.event_return, 2),
+                                        std: pctText(s.expectation.event_std, 1),
+                                        source: s.expectation.source ?? '--',
+                                      })
+                                    : t('desk.strategies.expectation', {
+                                        mean: pctText(s.expectation.weekly_return, 3),
+                                        std: pctText(s.expectation.weekly_std, 2),
+                                        source: s.expectation.source ?? '--',
+                                      })}
+                                </div>
+                              )}
+                              {s.evidence && (
+                                <div className="text-ink-4 [overflow-wrap:anywhere]">
+                                  {t('desk.strategies.evidence')}
+                                  <code className="font-code">{s.evidence}</code>
+                                </div>
+                              )}
+                              <RiskLine s={s} env={env} />
+                              <div>
+                                <Go to={strategyHref(s.rule)}>{t('desk.strategies.researchEvidence')}</Go>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
-        <p className="text-[13px] text-ink-3 pt-3 leading-relaxed m-0">{t('experimental.strategies.noS3')}</p>
       </Panel>
 
-      {/* Post-execution strategy runs and listing events */}
-      <ExperimentalTradingView mode="results" />
+      {/* Post-execution strategy runs */}
+      <ExperimentalTradingView mode="results" hideEmptyS4 />
     </div>
   );
 };

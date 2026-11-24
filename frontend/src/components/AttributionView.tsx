@@ -20,7 +20,7 @@ const tone = (v: number | null | undefined): ReadoutTone | undefined =>
 const cellTone = (v: number) => (v > 0 ? 'text-up' : v < 0 ? 'text-down' : 'text-ink-3');
 const qty = (v: number) => (v === 0 ? '--' : v.toLocaleString('en-US', { maximumFractionDigits: 6 }));
 
-export const AttributionView: React.FC = () => {
+export const AttributionView: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
   const { t, formatDateTime } = useI18n();
   const { environment } = useSigForge();
   const env: 'demo' | 'mainnet' = environment === 'mainnet' ? 'mainnet' : 'demo';
@@ -49,43 +49,63 @@ export const AttributionView: React.FC = () => {
   const totals = data?.totals ?? null;
   const day = (ms: number | null | undefined) => (typeof ms === 'number' ? formatDateTime(ms, false) : '--');
 
+  const summaryContent = (
+    <>
+      {error && (
+        <div className="sf-notice" data-tone="down" role="alert">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <span className="break-all min-w-0">{t('attribution.requestFailed', { error })}</span>
+        </div>
+      )}
+      <Readout label={t('attribution.title')}>
+        <ReadoutItem lead label={t('attribution.rail.realized')} value={signed(totals?.realized_pnl_usdt)} tone={tone(totals?.realized_pnl_usdt)} />
+        <ReadoutItem
+          label={t('attribution.rail.fees')}
+          value={totals ? formatUsdt(totals.fees_usdt, 4) : '--'}
+          note={totals && totals.other_fee_fills > 0 ? t('attribution.rail.feesOther', { n: totals.other_fee_fills }) : undefined}
+        />
+        <ReadoutItem label={t('attribution.rail.net')} value={signed(totals?.net_usdt)} tone={tone(totals?.net_usdt)} />
+        <ReadoutItem
+          label={t('attribution.rail.fills')}
+          value={totals ? totals.fills : '--'}
+          note={data?.sinceMs ? t('attribution.rail.period', { from: day(data.sinceMs), to: day(data.untilMs) }) : undefined}
+        />
+        <ReadoutItem label={t('attribution.rail.notional')} value={totals ? formatUsdt(totals.notional_usdt) : '--'} />
+      </Readout>
+    </>
+  );
+
   return (
-    <div className="space-y-7">
-      <ScreenHead
-        title={t('attribution.title')}
-        lede={t('attribution.lede')}
-        actions={
-          <>
-            <Tag tone={env === 'mainnet' ? 'down' : 'warn'}>{t(`attribution.env.${env}`)}</Tag>
+    <div className="space-y-6">
+      {embedded ? (
+        <Panel
+          title={t('attribution.title')}
+          actions={
             <button type="button" onClick={() => void load()} disabled={loading} className="sf-btn sf-btn-secondary">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
               <span>{loading ? t('attribution.loading') : t('attribution.refresh')}</span>
             </button>
-          </>
-        }
-      >
-        {error && (
-          <div className="sf-notice" data-tone="down" role="alert">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span className="break-all min-w-0">{t('attribution.requestFailed', { error })}</span>
-          </div>
-        )}
-        <Readout label={t('attribution.title')}>
-          <ReadoutItem lead label={t('attribution.rail.realized')} value={signed(totals?.realized_pnl_usdt)} tone={tone(totals?.realized_pnl_usdt)} />
-          <ReadoutItem
-            label={t('attribution.rail.fees')}
-            value={totals ? formatUsdt(totals.fees_usdt, 4) : '--'}
-            note={totals && totals.other_fee_fills > 0 ? t('attribution.rail.feesOther', { n: totals.other_fee_fills }) : undefined}
-          />
-          <ReadoutItem label={t('attribution.rail.net')} value={signed(totals?.net_usdt)} tone={tone(totals?.net_usdt)} />
-          <ReadoutItem
-            label={t('attribution.rail.fills')}
-            value={totals ? totals.fills : '--'}
-            note={data?.sinceMs ? t('attribution.rail.period', { from: day(data.sinceMs), to: day(data.untilMs) }) : undefined}
-          />
-          <ReadoutItem label={t('attribution.rail.notional')} value={totals ? formatUsdt(totals.notional_usdt) : '--'} />
-        </Readout>
-      </ScreenHead>
+          }
+        >
+          {summaryContent}
+        </Panel>
+      ) : (
+        <ScreenHead
+          title={t('attribution.title')}
+          lede={t('attribution.lede')}
+          actions={
+            <>
+              <Tag tone={env === 'mainnet' ? 'down' : 'warn'}>{t(`attribution.env.${env}`)}</Tag>
+              <button type="button" onClick={() => void load()} disabled={loading} className="sf-btn sf-btn-secondary">
+                <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+                <span>{loading ? t('attribution.loading') : t('attribution.refresh')}</span>
+              </button>
+            </>
+          }
+        >
+          {summaryContent}
+        </ScreenHead>
+      )}
 
       {data && !totals && !error ? (
         <p className="sf-empty text-left">{t('attribution.empty')}</p>
@@ -171,14 +191,16 @@ export const AttributionView: React.FC = () => {
         </>
       )}
 
-      <Panel title={t('attribution.notes.title')}>
-        <ul className="sf-rows text-[13px] text-ink-2 leading-relaxed">
-          <li className="py-2.5 first:pt-0">{t('attribution.notes.realized')}</li>
-          <li className="py-2.5">{t('attribution.notes.sleeves')}</li>
-          <li className="py-2.5">{t('attribution.notes.source')}</li>
-          <li className="py-2.5 text-ink-3">{t('attribution.notes.production')}</li>
-        </ul>
-      </Panel>
+      {!embedded && (
+        <Panel title={t('attribution.notes.title')}>
+          <ul className="sf-rows text-[13px] text-ink-2 leading-relaxed">
+            <li className="py-2.5 first:pt-0">{t('attribution.notes.realized')}</li>
+            <li className="py-2.5">{t('attribution.notes.sleeves')}</li>
+            <li className="py-2.5">{t('attribution.notes.source')}</li>
+            <li className="py-2.5 text-ink-3">{t('attribution.notes.production')}</li>
+          </ul>
+        </Panel>
+      )}
     </div>
   );
 };

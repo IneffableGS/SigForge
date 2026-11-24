@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS klines_tf (
     close REAL,
     volume REAL,
     quote_volume REAL,
+    taker_buy_volume REAL,
     PRIMARY KEY (symbol, timeframe_minutes, ts)
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS tf_files (
@@ -58,9 +59,9 @@ CREATE TABLE IF NOT EXISTS tf_files (
 """
 
 INSERT_SQL = (
-    "INSERT OR IGNORE INTO klines_tf "
-    "(symbol, timeframe_minutes, ts, open, high, low, close, volume, quote_volume) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT OR REPLACE INTO klines_tf "
+    "(symbol, timeframe_minutes, ts, open, high, low, close, volume, quote_volume, taker_buy_volume) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 UPSERT_FILE_SQL = (
     "INSERT OR REPLACE INTO tf_files "
@@ -73,12 +74,25 @@ def timeframe_klines_db_path(data_dir: Path | str) -> Path:
     return Path(data_dir) / STUDIES_RELDIR / TF_STORE
 
 
+def ensure_taker_buy_column(db: sqlite3.Connection) -> bool:
+    """Idempotently add ``taker_buy_volume REAL`` to an existing ``klines_tf`` table."""
+    cols = {str(r[1]) for r in db.execute("PRAGMA table_info(klines_tf)").fetchall()}
+    if "taker_buy_volume" not in cols:
+        db.execute("ALTER TABLE klines_tf ADD COLUMN taker_buy_volume REAL")
+        return True
+    return False
+
+
 def well_formed_tf(row: vm.Row, step_ms: int) -> bool:
-    _, stamp, open_, high, low, close, volume, quote = row
+    _, stamp, open_, high, low, close, volume, quote = row[:8]
     if stamp % step_ms or not all(math.isfinite(v) for v in (open_, high, low, close, volume, quote)):
         return False
     if min(open_, high, low, close) <= 0 or volume < 0 or quote < 0:
         return False
+    if len(row) >= 9 and row[8] is not None:
+        tbv = row[8]
+        if not math.isfinite(tbv) or tbv < 0:
+            return False
     return low <= min(open_, close) and max(open_, close) <= high
 
 
@@ -102,11 +116,23 @@ def timeframe_klines_symbols(data_dir: Path | str) -> dict[str, dict[int, dict[s
         ).fetchone()
         if not has_table:
             return {}
-        pairs = con.execute(
-            "SELECT symbol, timeframe_minutes, COUNT(*), MIN(ts), MAX(ts) "
-            "FROM klines_tf GROUP BY symbol, timeframe_minutes ORDER BY symbol, timeframe_minutes"
-        ).fetchall()
-        for sym, tf, cnt, min_ts, max_ts in pairs:
+        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(klines_tf)").fetchall()}
+        has_tbv_col = "taker_buy_volume" in cols
+        if has_tbv_col:
+            pairs = con.execute(
+                "SELECT symbol, timeframe_minutes, COUNT(*), MIN(ts), MAX(ts), "
+                "SUM(CASE WHEN taker_buy_volume IS NOT NULL THEN 1 ELSE 0 END) "
+                "FROM klines_tf GROUP BY symbol, timeframe_minutes ORDER BY symbol, timeframe_minutes"
+            ).fetchall()
+        else:
+            pairs = [
+                (*row, 0)
+                for row in con.execute(
+                    "SELECT symbol, timeframe_minutes, COUNT(*), MIN(ts), MAX(ts) "
+                    "FROM klines_tf GROUP BY symbol, timeframe_minutes ORDER BY symbol, timeframe_minutes"
+                ).fetchall()
+            ]
+        for sym, tf, cnt, min_ts, max_ts, tbv_cnt in pairs:
             if not cnt or min_ts is None or max_ts is None:
                 continue
             tf_int = int(tf)
@@ -119,6 +145,7 @@ def timeframe_klines_symbols(data_dir: Path | str) -> dict[str, dict[int, dict[s
                 "end_ts": int(max_ts),
                 "start": datetime.fromtimestamp(int(min_ts) / 1000.0, tz=timezone.utc).date().isoformat(),
                 "end": datetime.fromtimestamp(int(max_ts) / 1000.0, tz=timezone.utc).date().isoformat(),
+                "has_taker_buy_volume": bool(int(tbv_cnt or 0) >= int(cnt)),
             }
     return out
 
@@ -187,15 +214,22 @@ def load_timeframe_klines_db(
     if end_ts is not None:
         clauses.append("ts <= ?")
         params.append(int(end_ts))
-    sql = (
-        f"SELECT ts, open, high, low, close, volume, quote_volume "
-        f"FROM klines_tf WHERE {' AND '.join(clauses)} ORDER BY ts ASC"
-    )
     with closing(sqlite3.connect(f"file:{db_path.as_posix()}?mode=ro", uri=True)) as con:
+        cols = {str(r[1]) for r in con.execute("PRAGMA table_info(klines_tf)").fetchall()}
+        has_tbv_col = "taker_buy_volume" in cols
+        sel_cols = (
+            "ts, open, high, low, close, volume, quote_volume, taker_buy_volume"
+            if has_tbv_col
+            else "ts, open, high, low, close, volume, quote_volume"
+        )
+        sql = f"SELECT {sel_cols} FROM klines_tf WHERE {' AND '.join(clauses)} ORDER BY ts ASC"
         rows = con.execute(sql, params).fetchall()
     if not rows:
         raise ValueError(f"no {tf}m bars found for symbol={sym!r} in {db_path}")
     arr = np.asarray(rows, dtype=np.float64)
+    tbv = None
+    if has_tbv_col and any(r[7] is not None for r in rows):
+        tbv = arr[:, 7]
     return OHLCVSeries(
         ts=arr[:, 0].astype(np.int64),
         open=arr[:, 1],
@@ -205,6 +239,7 @@ def load_timeframe_klines_db(
         volume=arr[:, 5],
         timeframe_minutes=tf,
         quote_volume=arr[:, 6],
+        taker_buy_volume=tbv,
     )
 
 
@@ -259,7 +294,7 @@ def _download_vision_zip(client: httpx.Client, symbol: str, url: str) -> tuple[s
     actual = hashlib.sha256(content).hexdigest().lower()
     if actual != expected:
         return "error", f"sha256 mismatch {actual[:12]} != {expected[:12]}", None
-    return "ok", actual, vm.parse_klines_1m(content, symbol)
+    return "ok", actual, vm.parse_klines_1m(content, symbol, include_taker_buy=True)
 
 
 def _fetch_rest_range(
@@ -283,7 +318,7 @@ def _fetch_rest_range(
             return f"REST HTTP {code}: {str(data)[:160]}", out
         if not data:
             break
-        batch = vm.parse_rest_klines_1m(data, symbol)
+        batch = vm.parse_rest_klines_1m(data, symbol, include_taker_buy=True)
         out.extend(batch)
         last_ts = max(r[1] for r in batch)
         if last_ts < cur_ms or len(batch) < 1500:
@@ -302,7 +337,7 @@ def _store_tf_rows(
     rows: list[vm.Row],
 ) -> tuple[int, int]:
     good = [
-        (r[0], tf, r[1], r[2], r[3], r[4], r[5], r[6], r[7])
+        (r[0], tf, r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8] if len(r) >= 9 else None)
         for r in rows
         if well_formed_tf(r, step_ms)
     ]
@@ -345,8 +380,9 @@ def hydrate_symbol_timeframe_klines(
     end_date: date | None = None,
     now: datetime | None = None,
     http_client: httpx.Client | None = None,
+    force_refresh: bool = False,
 ) -> dict[str, Any]:
-    """Download SHA-256 verified Vision archives + chunked REST fallback for 15m/1h/4h bars."""
+    """Download SHA-256 verified Vision archives + chunked REST fallback (including taker_buy_volume) for 15m/1h/4h bars."""
     sym = str(symbol or "").strip().upper()
     tf = int(timeframe_minutes)
     if not sym:
@@ -371,15 +407,20 @@ def hydrate_symbol_timeframe_klines(
     db.execute("PRAGMA journal_mode = WAL")
     db.execute("PRAGMA synchronous = NORMAL")
     db.executescript(SCHEMA)
+    ensure_taker_buy_column(db)
     db.commit()
 
-    recorded = {
-        row[0]: int(row[1] or 0)
-        for row in db.execute(
-            "SELECT period, stored FROM tf_files WHERE symbol = ? AND timeframe_minutes = ?",
-            (sym, tf),
-        ).fetchall()
-    }
+    recorded = (
+        {}
+        if force_refresh
+        else {
+            row[0]: int(row[1] or 0)
+            for row in db.execute(
+                "SELECT period, stored FROM tf_files WHERE symbol = ? AND timeframe_minutes = ?",
+                (sym, tf),
+            ).fetchall()
+        }
+    )
 
     own_client = http_client is None
     client = http_client or httpx.Client(verify=shared_ssl_context(), timeout=45.0, follow_redirects=True)

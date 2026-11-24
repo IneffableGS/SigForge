@@ -9,12 +9,11 @@ import {
   exitState,
   fmt,
   levelMovePct,
+  mergeRunsWithCloseEvents,
   outcomeTone,
   planBook,
   planOrders,
-  routeHealth,
   runError,
-  streamHealth,
   type ExperimentalAccount,
   type OrderRow,
   type RebalancePlan,
@@ -29,6 +28,11 @@ import { Tag, type TagTone } from './ui/Tag';
 // 策略自动化调仓计划、止盈止损保护与事件专项监控（只读，嵌入策略运行页；持仓操作与原始订单/成交汇总收口在 OMS）。
 
 const RESULT_CODES = ['OK', 'FAILED', 'STOPPED', 'DISABLED'];
+const KNOWN_ORDER_OUTCOMES = new Set(['FILLED', 'PARTIALLY_FILLED', 'ERROR', 'SKIPPED', 'REJECTED', 'EXPIRED']);
+const signedPnl = (v: number | null | undefined) =>
+  typeof v === 'number' && Number.isFinite(v) ? `${v > 0 ? '+' : ''}${v.toFixed(4)}` : '--';
+const pnlTone = (v: number | null | undefined) =>
+  typeof v !== 'number' || !Number.isFinite(v) ? 'text-ink-4' : v > 0 ? 'text-up' : v < 0 ? 'text-down' : 'text-ink-3';
 
 const LEVEL_TONE: Record<Level, TagTone> = { ok: 'up', warn: 'warn', bad: 'down', missing: 'neutral' };
 
@@ -138,14 +142,14 @@ const RunDetail: React.FC<{ env: string; run: UnattendedRun; orders: OrderRow[] 
           </div>
         </div>
       )}
-      {run.plan_id && <PlanBook env={env} planId={run.plan_id} />}
+      {run.plan_id && !run.is_close_event && <PlanBook env={env} planId={run.plan_id} />}
       {run.plan_id && (
         <div className="border-t border-line pt-4">
           <h4 className="sf-subhead mb-1">{t('experimental.runs.detail.planOrders')}</h4>
           {orders.length ? (
             <div className="sf-table-scroll">
               <table className="sf-table">
-                <thead><tr><th>{t('experimental.orders.col.symbol')}</th><th>{t('experimental.orders.col.side')}</th><th className="num">{t('experimental.orders.col.qty')}</th><th className="num">{t('experimental.orders.col.notional')}</th><th>{t('experimental.orders.col.purpose')}</th><th>{t('experimental.orders.col.result')}</th><th className="num">{t('experimental.orders.col.avgPrice')}</th></tr></thead>
+                <thead><tr><th>{t('experimental.orders.col.symbol')}</th><th>{t('experimental.orders.col.side')}</th><th className="num">{t('experimental.orders.col.qty')}</th><th className="num">{t('experimental.orders.col.notional')}</th><th>{t('experimental.orders.col.purpose')}</th><th>{t('experimental.orders.col.result')}</th><th className="num">{t('experimental.orders.col.avgPrice')}</th><th className="num">{t('experimental.orders.col.realizedPnl')}</th><th className="num">{t('experimental.orders.col.netPnl')}</th></tr></thead>
                 <tbody>
                   {orders.map((o) => (
                     <tr key={o.client_order_id} title={o.detail ?? ''}>
@@ -154,8 +158,10 @@ const RunDetail: React.FC<{ env: string; run: UnattendedRun; orders: OrderRow[] 
                       <td className="num">{o.quantity}</td>
                       <td className="num">{fmt(o.notional_usdt)}</td>
                       <td>{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}</td>
-                      <td><Badge level={outcomeTone(o.outcome)}>{o.outcome}</Badge></td>
+                      <td><Badge level={outcomeTone(o.outcome)}>{KNOWN_ORDER_OUTCOMES.has(o.outcome) ? t(`execSections.stream.statusLabel.${o.outcome}` as MessageKey) : o.outcome}</Badge></td>
                       <td className="num">{o.avg_price ?? '--'}</td>
+                      <td className={`num tabular-nums ${pnlTone(o.realized_pnl_usdt)}`}>{signedPnl(o.realized_pnl_usdt)}</td>
+                      <td className={`num tabular-nums font-medium ${pnlTone(o.net_pnl_usdt)}`}>{signedPnl(o.net_pnl_usdt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -172,9 +178,13 @@ const RunDetail: React.FC<{ env: string; run: UnattendedRun; orders: OrderRow[] 
 
 export interface ExperimentalTradingViewProps {
   mode?: 'results' | 'operations' | 'all';
+  hideEmptyS4?: boolean;
 }
 
-export const ExperimentalTradingView: React.FC<ExperimentalTradingViewProps> = ({ mode = 'all' }) => {
+export const ExperimentalTradingView: React.FC<ExperimentalTradingViewProps> = ({
+  mode = 'all',
+  hideEmptyS4 = false,
+}) => {
   const { t } = useI18n();
   const { environment } = useSigForge();
   const env: 'demo' | 'mainnet' = environment === 'mainnet' ? 'mainnet' : 'demo';
@@ -220,8 +230,6 @@ export const ExperimentalTradingView: React.FC<ExperimentalTradingViewProps> = (
   }, [load]);
 
   const account = accounts.find((a) => a.env === env) ?? null;
-  const stream = streamHealth(account?.account_events ?? null, loadedAt);
-  const routes = routeHealth(view?.routes);
   const pct = (v: number | null) => (v === null ? '--' : `${v > 0 ? '+' : ''}${v.toFixed(0)}%`);
   const showOps = mode === 'operations' || mode === 'all';
   const showResults = mode === 'results' || mode === 'all';
@@ -236,79 +244,36 @@ export const ExperimentalTradingView: React.FC<ExperimentalTradingViewProps> = (
       )}
 
       {showOps && (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-7">
-        <Panel title={t('experimental.stream.title')}>
-          <dl className="sf-kv text-xs">
-            <dt>{t('experimental.stream.status')}</dt><dd><Badge level={stream.level}>{stream.label}</Badge></dd>
-            <dt>{t('experimental.stream.fills')}</dt>
-            <dd>
-              {account?.account_events
-                ? `${account.account_events.fills_by_source?.stream ?? 0} / ${account.account_events.fills_by_source?.rest_backfill ?? 0}`
-                : '--'}
-            </dd>
-            <dt>{t('experimental.stream.reconnects')}</dt><dd>{account?.account_events?.reconnects ?? '--'}</dd>
-            <dt>{t('experimental.stream.lastError')}</dt><dd className="min-w-0 [overflow-wrap:anywhere]">{account?.account_events?.last_error ?? '--'}</dd>
-            <dt>{t('experimental.stream.updatedAt')}</dt><dd>{time(account?.account_events?.updated_at)}</dd>
-          </dl>
-        </Panel>
-        <Panel title={t('experimental.scope.title')}>
-          <dl className="sf-kv text-xs">
-            <dt>{t('experimental.scope.exception')}</dt><dd className="[overflow-wrap:anywhere]">{String(scope?.exception_id ?? '--')}</dd>
-            <dt>{t('experimental.scope.expires')}</dt><dd>{String(scope?.expires_at ?? '--').slice(0, 10)}</dd>
-            <dt>{t('experimental.scope.caps')}</dt>
-            <dd>{scope ? `${scope.gross_cap_usdt} / ${scope.per_symbol_cap_usdt} USDT` : '--'}</dd>
-            <dt>{t('experimental.scope.marginLev')}</dt><dd>{scope ? `${scope.margin_type} / ${scope.symbol_leverage}x` : '--'}</dd>
-            <dt>{t('experimental.scope.approval')}</dt>
-            <dd>{scope ? (scope.mainnet_requires_owner_approval_per_rebalance ? t('experimental.scope.approvalYes') : t('experimental.scope.approvalNo')) : '--'}</dd>
-          </dl>
-          <p className="text-[13px] text-ink-4 pt-4">{t('experimental.scope.readOnly')}</p>
-        </Panel>
-      </div>
-      )}
-
-      {showOps && (
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-7">
-        <div className="lg:col-span-2 min-w-0">
-          <Panel title={t('experimental.exits.title', { at: time(view?.exits?.set_at) })}>
-            <div className="sf-table-scroll">
-              <table className="sf-table">
-                <thead><tr><th>{t('experimental.exits.col.symbol')}</th><th className="num">{t('experimental.exits.col.entry')}</th><th className="num">{t('experimental.exits.col.stop')}</th><th className="num">{t('experimental.exits.col.take')}</th><th className="num">{t('experimental.exits.col.notional')}</th><th>{t('experimental.exits.col.mode')}</th><th>{t('experimental.exits.col.state')}</th></tr></thead>
-                <tbody>
-                  {(view?.exits?.levels ?? []).map((lv) => {
-                    const st = exitState(lv.state);
-                    return (
-                      <tr key={lv.symbol}>
-                        <td>{lv.symbol}</td>
-                        <td className="num">{lv.entry ?? '--'}</td>
-                        <td className="num">{lv.stop ? `${lv.stop.toPrecision(6)} (${pct(levelMovePct(lv.entry, lv.stop))})` : '--'}</td>
-                        <td className="num">{lv.take ? `${lv.take.toPrecision(6)} (${pct(levelMovePct(lv.entry, lv.take))})` : '--'}</td>
-                        <td className="num">{fmt(lv.notional_usdt)}</td>
-                        <td>{exitModeLabel(lv.mode)}</td>
-                        <td><Badge level={st.level}>{st.label}</Badge></td>
-                      </tr>
-                    );
-                  })}
-                  {!view?.exits?.levels?.length && <tr><td colSpan={7} className="sf-empty">{t('experimental.exits.empty')}</td></tr>}
-                </tbody>
-              </table>
-            </div>
-            {Object.keys(view?.exits?.orders_failed ?? {}).length > 0 && (
-              <div className="text-[13px] text-warn pt-3">{t('experimental.exits.ordersFailed', { symbols: Object.keys(view?.exits?.orders_failed ?? {}).join(', ') })}</div>
-            )}
-          </Panel>
+      <Panel title={t('experimental.exits.title', { at: time(view?.exits?.set_at) })}>
+        <div className="sf-table-scroll">
+          <table className="sf-table">
+            <thead><tr><th>{t('experimental.exits.col.symbol')}</th><th className="num">{t('experimental.exits.col.entry')}</th><th className="num">{t('experimental.exits.col.stop')}</th><th className="num">{t('experimental.exits.col.take')}</th><th className="num">{t('experimental.exits.col.notional')}</th><th>{t('experimental.exits.col.mode')}</th><th>{t('experimental.exits.col.state')}</th></tr></thead>
+            <tbody>
+              {(view?.exits?.levels ?? []).map((lv) => {
+                const st = exitState(lv.state);
+                return (
+                  <tr key={lv.symbol}>
+                    <td>{lv.symbol}</td>
+                    <td className="num">{lv.entry ?? '--'}</td>
+                    <td className="num">{lv.stop ? `${lv.stop.toPrecision(6)} (${pct(levelMovePct(lv.entry, lv.stop))})` : '--'}</td>
+                    <td className="num">{lv.take ? `${lv.take.toPrecision(6)} (${pct(levelMovePct(lv.entry, lv.take))})` : '--'}</td>
+                    <td className="num">{fmt(lv.notional_usdt)}</td>
+                    <td>{exitModeLabel(lv.mode)}</td>
+                    <td><Badge level={st.level}>{st.label}</Badge></td>
+                  </tr>
+                );
+              })}
+              {!view?.exits?.levels?.length && <tr><td colSpan={7} className="sf-empty">{t('experimental.exits.empty')}</td></tr>}
+            </tbody>
+          </table>
         </div>
-        <Panel title={t('experimental.routes.title')}>
-          <dl className="sf-kv text-xs">
-            <dt>{t('experimental.routes.status')}</dt><dd><Badge level={routes.level}>{routes.label}</Badge></dd>
-            <dt>{t('experimental.routes.direct')}</dt><dd>{view ? `${view.routes.direct_ok} / ${view.routes.direct_fail}` : '--'}</dd>
-            <dt>{t('experimental.routes.proxy')}</dt><dd>{view ? `${view.routes.fallback_ok} / ${view.routes.fallback_fail}` : '--'}</dd>
-          </dl>
-          <p className="text-[13px] text-ink-4 pt-4">{t('experimental.routes.note')}</p>
-        </Panel>
-      </div>
+        {Object.keys(view?.exits?.orders_failed ?? {}).length > 0 && (
+          <div className="text-[13px] text-warn pt-3">{t('experimental.exits.ordersFailed', { symbols: Object.keys(view?.exits?.orders_failed ?? {}).join(', ') })}</div>
+        )}
+      </Panel>
       )}
 
-      {showResults && (
+      {showResults && (!hideEmptyS4 || (view?.s4?.events?.length ?? 0) > 0 || Boolean(view?.s4?.last_run)) && (
       <Panel title={`${t('experimental.s4.title')}${view?.s4?.stopped ? t('experimental.s4.stopped') : ''}`}>
         <div className="sf-table-scroll">
           <table className="sf-table">
@@ -342,49 +307,61 @@ export const ExperimentalTradingView: React.FC<ExperimentalTradingViewProps> = (
       <Panel title={t('experimental.runs.title')}>
         <div className="sf-table-scroll">
           <table className="sf-table">
-            <thead><tr><th className="w-6" /><th>{t('experimental.runs.col.time')}</th><th>{t('experimental.runs.col.result')}</th><th className="num">{t('experimental.runs.col.orders')}</th><th className="num">{t('experimental.runs.col.executed')}</th><th className="num">{t('experimental.runs.col.notional')}</th><th>{t('experimental.runs.col.plan')}</th></tr></thead>
+            <thead><tr><th className="w-6" /><th>{t('experimental.runs.col.time')}</th><th>{t('experimental.runs.col.result')}</th><th className="num">{t('experimental.runs.col.orders')}</th><th className="num">{t('experimental.runs.col.executed')}</th><th className="num">{t('experimental.runs.col.notional')}</th><th className="num">{t('experimental.runs.col.realizedPnl')}</th><th className="num">{t('experimental.runs.col.netPnl')}</th><th>{t('experimental.runs.col.plan')}</th></tr></thead>
             <tbody>
-              {runs.map((r, i) => {
-                const key = `${r.at}-${r.plan_id ?? ''}`;
-                const isOpen = openRuns[key] ?? i === 0; // the newest run is open until it is collapsed
-                const toggle = () => setOpenRuns((prev) => ({ ...prev, [key]: !isOpen }));
-                return (
-                  <React.Fragment key={key}>
-                    <tr className="cursor-pointer hover:bg-hover" onClick={toggle}>
-                      <td>
-                        <button
-                          type="button"
-                          aria-expanded={isOpen}
-                          aria-label={isOpen ? t('experimental.runs.collapse') : t('experimental.runs.expand')}
-                          onClick={(e) => { e.stopPropagation(); toggle(); }}
-                          className="p-0.5 rounded text-ink-4 hover:text-ink"
-                        >
-                          {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                        </button>
-                      </td>
-                      <td>{time(r.at)}</td>
-                      <td>
-                        <Badge level={r.result === 'OK' ? 'ok' : r.result === 'STOPPED' ? 'warn' : 'bad'}>{resultLabel(r.result)}</Badge>
-                      </td>
-                      <td className="num">{r.orders ?? '--'}</td>
-                      <td className="num">{r.executed ?? '--'}</td>
-                      <td className="num">{fmt(r.notional_usdt ?? null)}</td>
-                      <td className="truncate max-w-md">{r.error ? runError(r.error).code ?? r.error : r.plan_id ?? '--'}</td>
-                    </tr>
-                    {isOpen && (
-                      <tr>
-                        <td />
-                        <td colSpan={6} className="py-3 pr-2">
-                          <div className="sf-well">
-                            <RunDetail env={env} run={r} orders={planOrders(orders, r.plan_id)} />
-                          </div>
+              {(() => {
+                const mergedRuns = mergeRunsWithCloseEvents(runs, orders);
+                if (!mergedRuns.length) {
+                  return <tr><td colSpan={9} className="sf-empty">{t('experimental.runs.empty')}</td></tr>;
+                }
+                return mergedRuns.map((r, i) => {
+                  const key = `${r.at}-${r.plan_id ?? ''}-${i}`;
+                  const isOpen = openRuns[key] ?? i === 0;
+                  const toggle = () => setOpenRuns((prev) => ({ ...prev, [key]: !isOpen }));
+                  const planSummary = r.error
+                    ? runError(r.error).code ?? r.error
+                    : r.is_close_event
+                    ? t('experimental.runs.closeEvent', { symbols: (r.close_symbols ?? []).join(', ') || (r.plan_id ?? '--') })
+                    : r.plan_id ?? '--';
+                  return (
+                    <React.Fragment key={key}>
+                      <tr className="cursor-pointer hover:bg-hover" onClick={toggle}>
+                        <td>
+                          <button
+                            type="button"
+                            aria-expanded={isOpen}
+                            aria-label={isOpen ? t('experimental.runs.collapse') : t('experimental.runs.expand')}
+                            onClick={(e) => { e.stopPropagation(); toggle(); }}
+                            className="p-0.5 rounded text-ink-4 hover:text-ink"
+                          >
+                            {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                          </button>
                         </td>
+                        <td>{time(r.at)}</td>
+                        <td>
+                          <Badge level={r.result === 'OK' ? 'ok' : r.result === 'STOPPED' ? 'warn' : 'bad'}>{resultLabel(r.result)}</Badge>
+                        </td>
+                        <td className="num">{r.orders ?? '--'}</td>
+                        <td className="num">{r.executed ?? '--'}</td>
+                        <td className="num">{fmt(r.notional_usdt ?? null)}</td>
+                        <td className={`num tabular-nums ${pnlTone(r.realized_pnl_usdt)}`}>{signedPnl(r.realized_pnl_usdt)}</td>
+                        <td className={`num tabular-nums font-semibold ${pnlTone(r.net_pnl_usdt)}`}>{signedPnl(r.net_pnl_usdt)}</td>
+                        <td className="truncate max-w-md">{planSummary}</td>
                       </tr>
-                    )}
-                  </React.Fragment>
-                );
-              })}
-              {!runs.length && <tr><td colSpan={7} className="sf-empty">{t('experimental.runs.empty')}</td></tr>}
+                      {isOpen && (
+                        <tr>
+                          <td />
+                          <td colSpan={8} className="py-3 pr-2">
+                            <div className="sf-well">
+                              <RunDetail env={env} run={r} orders={planOrders(orders, r.plan_id)} />
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                });
+              })()}
             </tbody>
           </table>
         </div>

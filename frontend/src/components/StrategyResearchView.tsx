@@ -6,12 +6,11 @@ import { useStrategyDetail, useStrategyTable } from '../hooks/useResearchObjects
 import { CHART } from '../theme/chartPalette';
 import { apiFetch } from '../utils/api';
 import { IndicatorCatalogPanel } from './indicators/IndicatorCatalogPanel';
-import { GuidedWorkflowBanner } from './proposals/GuidedWorkflowBanner';
 import { IntradaySpecSection } from './runs/IntradaySpecSection';
 import { ModelShowcasePanel } from './runs/ModelShowcasePanel';
 import { StrategySpecSection } from './runs/StrategySpecSection';
+import { SequenceModelsView } from './SequenceModelsView';
 import {
-  clearGuidedWorkflow,
   loadGuidedWorkflow,
   subscribeGuidedWorkflow,
   type GuidedWorkflowState,
@@ -531,7 +530,7 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
   const tiers = useTierViews();
   const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
   useEffect(() => subscribeGuidedWorkflow(setGuided), []);
-  const [workbenchTab, setWorkbenchTab] = useState<'intraday' | 'weekly'>(() =>
+  const [workbenchTab, setWorkbenchTab] = useState<'intraday' | 'weekly' | 'sequence'>(() =>
     guided?.target === 'strategy_spec' ? 'weekly' : 'intraday',
   );
   useEffect(() => {
@@ -542,7 +541,7 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
   useEffect(() => {
     if (strategyId !== null) setLegacyOpen(true);
   }, [strategyId]);
-  const rows = table.data?.strategies ?? [];
+  const rows = (table.data?.strategies ?? []).filter(r => r.strategy_id !== 'S1-DYNEXIT');
   const counts = table.data ? strategyCounts(rows) : null;
   const anyTierMissing = tiers.done && TIER_ENVS.some(env => !tiers.views[env]);
   const liveStrategyIds = useMemo(() => {
@@ -565,6 +564,37 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
   };
   const loading = table.loading || detail.loading;
   const detailNotFound = strategyId !== null && detail.error === 'HTTP 404';
+  const workbenchTabs = (
+    <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('backtests.workbench.tabsLabel')}>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={workbenchTab === 'intraday'}
+        className={`sf-btn sf-btn-sm ${workbenchTab === 'intraday' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+        onClick={() => setWorkbenchTab('intraday')}
+      >
+        {t('backtests.workbench.tabIntraday')}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={workbenchTab === 'weekly'}
+        className={`sf-btn sf-btn-sm ${workbenchTab === 'weekly' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+        onClick={() => setWorkbenchTab('weekly')}
+      >
+        {t('backtests.workbench.tabWeekly')}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={workbenchTab === 'sequence'}
+        className={`sf-btn sf-btn-sm ${workbenchTab === 'sequence' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+        onClick={() => setWorkbenchTab('sequence')}
+      >
+        {t('backtests.workbench.tabSequence')}
+      </button>
+    </div>
+  );
 
   return (
     <div className="space-y-7">
@@ -588,46 +618,23 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
         </Readout>
       </ScreenHead>
 
-      <GuidedWorkflowBanner
-        state={guided}
-        expectedTargets={['intraday_spec', 'strategy_spec']}
-        onClear={() => clearGuidedWorkflow()}
-      />
-
-      <Panel
-        title={workbenchTab === 'intraday' ? t('intraday.section.title') : t('specs.section.title')}
-        meta={workbenchTab === 'intraday' ? t('intraday.section.meta') : t('specs.section.meta')}
-        badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
-        actions={
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('backtests.workbench.tabsLabel')}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={workbenchTab === 'intraday'}
-              className={`sf-btn sf-btn-sm ${workbenchTab === 'intraday' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
-              onClick={() => setWorkbenchTab('intraday')}
-            >
-              {t('backtests.workbench.tabIntraday')}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={workbenchTab === 'weekly'}
-              className={`sf-btn sf-btn-sm ${workbenchTab === 'weekly' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
-              onClick={() => setWorkbenchTab('weekly')}
-            >
-              {t('backtests.workbench.tabWeekly')}
-            </button>
-          </div>
-        }
-        className="min-w-0"
-      >
-        {workbenchTab === 'intraday' ? (
-          <IntradaySpecSection embedded guided={guided} liveStrategyIds={liveStrategyIds} />
-        ) : (
-          <StrategySpecSection embedded guided={guided} liveStrategyIds={liveStrategyIds} />
-        )}
-      </Panel>
+      {workbenchTab === 'intraday' ? (
+        <IntradaySpecSection guided={guided} liveStrategyIds={liveStrategyIds} panelActions={workbenchTabs} />
+      ) : (
+        <Panel
+          title={workbenchTab === 'sequence' ? t('sequence.title') : t('specs.section.title')}
+          meta={workbenchTab === 'sequence' ? t('sequence.lede') : t('specs.section.meta')}
+          badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
+          actions={workbenchTabs}
+          className="min-w-0"
+        >
+          {workbenchTab === 'sequence' ? (
+            <SequenceModelsView embedded />
+          ) : (
+            <StrategySpecSection embedded guided={guided} liveStrategyIds={liveStrategyIds} />
+          )}
+        </Panel>
+      )}
 
       <IndicatorCatalogPanel />
 

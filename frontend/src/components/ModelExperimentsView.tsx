@@ -113,71 +113,6 @@ const ExperimentPanel: React.FC<{ exp: ModelExperiment }> = ({ exp }) => (
   <ModelShowcasePanel data={showcaseFromExperiment(exp)} />
 );
 
-// --- volatility model ------------------------------------------------------------------------------------
-
-const VOLATILITY_KEYS = [
-  'symbols',
-  'har_beats_naive_qlike',
-  'har_beats_naive_mse',
-  'dm_mse_significant_better',
-  'har_beats_monthly_qlike',
-  'har_beats_monthly_mse',
-  'dm_mse_significant_better_vs_monthly',
-  'median_qlike_har',
-  'median_qlike_naive',
-  'median_qlike_monthly',
-  'median_mse_log_har',
-  'median_mse_log_naive',
-  'median_mse_log_monthly',
-];
-
-const VolatilityPanel: React.FC<{ vol: ModelExperiments['volatility'] }> = ({ vol }) => {
-  const { t } = useI18n();
-  if (!vol) {
-    return (
-      <Panel title={t('experiments.volatility.title')} meta={t('experiments.volatility.meta')}>
-        <p className="sf-empty text-left">{t('experiments.volatility.none')}</p>
-      </Panel>
-    );
-  }
-  const summary = vol.summary ?? {};
-  const symbols = summary.symbols;
-  const keys = Object.keys(summary);
-  const ordered = [...VOLATILITY_KEYS.filter(k => k in summary), ...keys.filter(k => !VOLATILITY_KEYS.includes(k))];
-  const label = (k: string) => (VOLATILITY_KEYS.includes(k) ? t(`experiments.volatility.keys.${k}` as MessageKey) : k);
-  const value = (k: string) => {
-    const v = summary[k];
-    if (!isNum(v)) return NO_DATA;
-    if (k === 'symbols') return String(v);
-    // Counts out of the symbols; the medians are plain figures.
-    if (Number.isInteger(v) && !k.startsWith('median') && isNum(symbols)) return t('experiments.volatility.of', { n: v, total: symbols });
-    return v.toFixed(3);
-  };
-  const notWired = (vol.kind ?? '').includes('not wired into sizing');
-  return (
-    <Panel title={t('experiments.volatility.title')} meta={t('experiments.volatility.meta')} badge={notWired ? <Tag tone="warn">{t('experiments.volatility.notWired')}</Tag> : undefined}>
-      <div className="grid grid-cols-1 gap-x-8 gap-y-5 lg:grid-cols-2">
-        <Facts
-          rows={[
-            [t('experiments.volatility.file'), <Code key="f">{vol.file}</Code>],
-            [t('experiments.volatility.generated'), isoMinute(vol.generated_at)],
-            [t('experiments.volatility.kind'), vol.kind ? <Code>{vol.kind}</Code> : NO_DATA],
-          ]}
-        />
-        <div className="space-y-2">
-          <p className="sf-subhead">{t('experiments.volatility.summary')}</p>
-          {ordered.length ? (
-            <Facts rows={ordered.map(k => [label(k), <span key={k} className="tabular-nums">{value(k)}</span>])} />
-          ) : (
-            <p className="text-[13px] text-ink-4">{NO_DATA}</p>
-          )}
-        </div>
-      </div>
-      {notWired && <p className="mt-4 text-[13px] text-ink-3">{t('experiments.volatility.notWiredNote')}</p>}
-    </Panel>
-  );
-};
-
 // --- page --------------------------------------------------------------------------------------------------
 
 export const ModelExperimentsView: React.FC<{}> = () => {
@@ -185,7 +120,8 @@ export const ModelExperimentsView: React.FC<{}> = () => {
   const { data, error, loading, refresh } = useModelExperiments();
   const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
   useEffect(() => subscribeGuidedWorkflow(setGuided), []);
-  const counts = data ? experimentCounts(data.experiments) : null;
+  const visibleExperiments = (data?.experiments ?? []).filter(exp => exp.strategy_id !== 'S1-DYNEXIT');
+  const counts = data ? experimentCounts(visibleExperiments) : null;
 
   return (
     <div className="space-y-7">
@@ -220,12 +156,6 @@ export const ModelExperimentsView: React.FC<{}> = () => {
             tone={counts ? undefined : 'muted'}
             note={t('experiments.rail.enteredNote')}
           />
-          <ReadoutItem
-            label={t('experiments.rail.volatility')}
-            value={data ? (data.volatility ? t('experiments.rail.volatilityHas') : t('experiments.rail.volatilityNone')) : NO_DATA}
-            tone={data ? undefined : 'muted'}
-            note={t('experiments.rail.volatilityNote')}
-          />
         </Readout>
       </ScreenHead>
 
@@ -237,14 +167,12 @@ export const ModelExperimentsView: React.FC<{}> = () => {
 
       <ModelExperimentSection guided={guided} />
 
-      {data && data.experiments.length === 0 && (
+      {data && visibleExperiments.length === 0 && (
         <Panel>
           <p className="sf-empty text-left">{t('experiments.noExperiments')}</p>
         </Panel>
       )}
-      {data?.experiments.map(exp => <ExperimentPanel key={exp.strategy_id} exp={exp} />)}
-
-      {data && <VolatilityPanel vol={data.volatility} />}
+      {visibleExperiments.map(exp => <ExperimentPanel key={exp.strategy_id} exp={exp} />)}
     </div>
   );
 };

@@ -3,9 +3,10 @@ import { defineMessages } from '../define';
 // 实盘运行（#/models/strategies）：实验交易器在签字风险包络内运行的策略（只读）。
 export default defineMessages(
   {
-    title: '实盘与模拟运行',
-    lede: '专注展示各策略在当前环境执行后的实盘/模拟结果、归因与实测成本；账户余额、持仓、平仓、止损条件单、自动化监控与熔断状态已统一收口至「OMS 执行台」。',
+    title: '策略绩效',
+    lede: '专注展示策略在当前环境执行后的净盈亏、实测交易成本与执行验收结果；账户保证金、实时持仓与平仓风控统一收口于 OMS 页面。',
     refresh: '重新读取',
+    gotoOms: '前往 OMS 管理持仓',
     ops: {
       title: '实盘风控与运行健康',
       meta: '实验交易器的逐仓强平缓冲、监控进程健康度与无人值守开关状态（只读）。',
@@ -34,8 +35,16 @@ export default defineMessages(
       driftNote: '阈值 {thresh}% · 偏离额 {diff} USDT',
     },
     strategies: {
-      title: '策略（模拟盘 / 实盘双态管理）',
-      meta: '每个策略各自的本金配额、停止线以及模拟盘/实盘运行校验。虚拟累计盈亏是按策略目标归因的估算，不是真实盈亏；账户的真实盈亏看上面的读数条。',
+      title: '策略实盘绩效明细',
+      meta: '按策略统计累计虚拟归因盈亏、当前总敞口、实测双边滑点与手续费成本，点击「详情」可展开风控与研究依据。',
+      colStrategy: '策略',
+      colStatus: '运行状态',
+      colPnl: '累计盈亏',
+      colExposure: '当前敞口',
+      colCost: '实测成本 / 验收',
+      colLastAt: '最近记账',
+      detailsShow: '详情',
+      detailsHide: '收起',
       empty: '读不到策略（实验交易接口需要 API key，或签字范围没有为这个环境声明策略）。',
       kind: { weekly_book: '周度调仓组合', event: '事件型' },
       state: {
@@ -265,9 +274,10 @@ export default defineMessages(
     },
   },
   {
-    title: 'Live & Paper Desk',
-    lede: 'Dedicated to post-execution strategy results, attribution, and measured execution costs in the active environment. Account balances, positions, close/flatten controls, protective exits, and runtime monitors live on the OMS Desk.',
+    title: 'Strategy Performance',
+    lede: 'Post-execution net PnL, measured trading costs, and execution checks in the active environment; account margins, live positions, and flatten controls live on OMS.',
     refresh: 'Re-read',
+    gotoOms: 'Manage Positions in OMS',
     ops: {
       title: 'Live Risk & Runtime Health',
       meta: 'Isolated liquidation buffer, monitor process health, and unattended switch state of the experimental trader (read-only).',
@@ -296,8 +306,16 @@ export default defineMessages(
       driftNote: 'Threshold {thresh}% · Diff {diff} USDT',
     },
     strategies: {
-      title: 'Strategies (Paper & Live Dual-Mode)',
-      meta: "Each strategy's own capital allocation, stop line, and paper/live execution check. Virtual cumulative PnL is an attribution estimate from target weights; real account PnL is on the readout above.",
+      title: 'Strategy Performance Breakdown',
+      meta: 'Cumulative attributed PnL, gross exposure, measured commission/slippage, and verdict per strategy. Expand "Details" to inspect risk limits and research evidence.',
+      colStrategy: 'Strategy',
+      colStatus: 'State',
+      colPnl: 'Cum. PnL',
+      colExposure: 'Exposure',
+      colCost: 'Measured Cost & Check',
+      colLastAt: 'Last Booked',
+      detailsShow: 'Details',
+      detailsHide: 'Hide',
       empty: 'No strategies to read (the experimental trading reads need the API key, or the signed scope declares none for this environment).',
       kind: { weekly_book: 'Weekly book', event: 'Event' },
       state: {

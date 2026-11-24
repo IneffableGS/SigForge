@@ -135,6 +135,23 @@ export interface IntradaySymbolCoverage extends MinuteSymbolMeta {
   instrument_profile?: SymbolInstrumentProfile;
 }
 
+export interface BinanceFuturesSymbol {
+  symbol: string;
+  base_asset: string;
+  quote_asset: string;
+  tick_size: number | null;
+  point_value: number | null;
+  qty_step: number | null;
+  min_qty: number | null;
+  min_notional?: number;
+  onboard_date?: string | null;
+  hydrated: boolean;
+  has_taker_buy_volume: boolean;
+  local_start?: string | null;
+  local_end?: string | null;
+  local_sources?: string[];
+}
+
 export function formatSymbolSources(meta?: Partial<IntradaySymbolCoverage> | null): string | null {
   if (!meta) return null;
   if (meta.timeframes && typeof meta.timeframes === 'object') {
@@ -197,6 +214,7 @@ export interface IntradayForm {
   teaching_examples?: TeachingExample[];
   form_generated_at?: string;
   symbols: IntradaySymbolCoverage[];
+  catalog_symbols?: BinanceFuturesSymbol[];
   strategies: IntradayStrategyMeta[];
   indicator_catalog?: IndicatorCatalogEntry[];
   sequence_models?: SequenceModelOption[];
@@ -567,9 +585,11 @@ export function buildParamsFromSchema(
     } else if (field?.type === 'tier_triple' && Array.isArray(rawVal) && rawVal.length === 3) {
       out[k] = rawVal.map(v => Number(v));
     } else if (field?.type === 'int') {
+      if (rawVal === '' || rawVal === null || rawVal === undefined) continue;
       const n = Number(rawVal);
       if (Number.isFinite(n)) out[k] = Math.round(n);
     } else if (field?.type === 'float') {
+      if (rawVal === '' || rawVal === null || rawVal === undefined) continue;
       const n = Number(rawVal);
       if (Number.isFinite(n)) out[k] = n;
     } else if (rawVal !== undefined) {
@@ -624,12 +644,44 @@ export function valuesRoughlyEqual(a: unknown, b: unknown): boolean {
   return String(a).trim() === String(b).trim();
 }
 
+const INFERRED_AUTO_KEYS = new Set(['symbol_meta']);
+const INFERRED_MANUAL_KEYS = new Set([
+  'name',
+  'symbol',
+  'strategy_id',
+  'exec_timeframe_minutes',
+  'divergence_timeframe_minutes',
+  'htf_timeframe_minutes',
+  'start',
+  'end',
+  'hypothesis_id',
+  'submitted_by',
+  'trade_direction',
+  'indicators',
+  'long_entry_rules',
+  'short_entry_rules',
+  'initial_equity',
+  'risk_is_fraction',
+  'risk_per_trade',
+  'max_daily_loss',
+  'max_trades_per_day',
+  'max_leverage',
+  'max_total_position',
+  'commission_bps',
+  'slippage_bps',
+]);
+
 export function getEffectiveParamClass(
   field: ParamSchemaField,
   symbolMeta?: IntradaySymbolCoverage | null,
   allValues?: Record<string, unknown>,
 ): ParamClass {
-  const base = field.param_class ?? 'manual';
+  const inferredBase: ParamClass = INFERRED_AUTO_KEYS.has(field.key)
+    ? 'auto'
+    : INFERRED_MANUAL_KEYS.has(field.key)
+    ? 'manual'
+    : 'recommended';
+  const base: ParamClass = field.param_class ?? inferredBase;
   if (field.key === 'session_open_utc_minutes' && allValues) {
     const avoid = Number(allValues.opening_avoidance_minutes ?? 0);
     if (Number.isFinite(avoid) && avoid > 0) return 'manual';
@@ -649,6 +701,27 @@ export function getEffectiveParamClass(
   return base;
 }
 
+const STEP3_INSTRUMENT_DEFAULTS: Record<string, number> = {
+  tick_size: 0.01,
+  point_value: 1,
+  qty_step: 0.001,
+  min_qty: 0.001,
+  commission_per_unit: 0,
+  commission_bps: 4,
+  slippage_ticks: 0,
+  slippage_bps: 2,
+  funding_bps_per_8h: 1,
+  opening_avoidance_minutes: 0,
+};
+
+const STEP3_RISK_DEFAULTS: Record<string, number> = {
+  initial_equity: 10000,
+  risk_per_trade: 100,
+  max_daily_loss: 500,
+  max_trades_per_day: 6,
+  max_total_position: 100000,
+};
+
 function parseOptionalNumber(raw: string, integer: boolean): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -657,9 +730,9 @@ function parseOptionalNumber(raw: string, integer: boolean): number | null {
   return integer ? Math.round(n) : n;
 }
 
-function parseRequiredNumber(raw: string, integer: boolean): number {
+function parseNumberWithFallback(raw: string, fallback: number, integer: boolean): number {
   const trimmed = raw.trim();
-  if (!trimmed) return Number.NaN;
+  if (!trimmed) return fallback;
   const n = Number(trimmed);
   if (!Number.isFinite(n)) return Number.NaN;
   return integer ? Math.round(n) : n;
@@ -668,6 +741,7 @@ function parseRequiredNumber(raw: string, integer: boolean): number {
 export function extractDraftValues(
   d: IntradayDraft,
   strategyMeta?: IntradayStrategyMeta,
+  symbolMeta?: IntradaySymbolCoverage | null,
 ): {
   spec: Record<string, unknown>;
   params: Record<string, unknown>;
@@ -683,30 +757,32 @@ export function extractDraftValues(
     ? buildParamsFromSchema(strategyMeta, dynMerged, d.exec_timeframe_minutes)
     : { ...dynMerged, exec_timeframe_minutes: d.exec_timeframe_minutes };
 
+  const prof = symbolMeta?.instrument_profile;
   const instrument: Record<string, unknown> = {
-    tick_size: parseRequiredNumber(d.tick_size, false),
-    point_value: parseRequiredNumber(d.point_value, false),
-    qty_step: parseRequiredNumber(d.qty_step, false),
-    min_qty: parseRequiredNumber(d.min_qty, false),
-    commission_per_unit: parseRequiredNumber(d.commission_per_unit, false),
-    commission_bps: parseRequiredNumber(d.commission_bps, false),
-    slippage_ticks: parseRequiredNumber(d.slippage_ticks, false),
-    slippage_bps: parseRequiredNumber(d.slippage_bps, false),
-    funding_bps_per_8h: parseRequiredNumber(d.funding_bps_per_8h, false),
-    opening_avoidance_minutes: parseRequiredNumber(d.opening_avoidance_minutes, true),
+    tick_size: parseNumberWithFallback(d.tick_size, Number(prof?.tick_size ?? STEP3_INSTRUMENT_DEFAULTS.tick_size), false),
+    point_value: parseNumberWithFallback(d.point_value, Number(prof?.point_value ?? STEP3_INSTRUMENT_DEFAULTS.point_value), false),
+    qty_step: parseNumberWithFallback(d.qty_step, Number(prof?.qty_step ?? STEP3_INSTRUMENT_DEFAULTS.qty_step), false),
+    min_qty: parseNumberWithFallback(d.min_qty, Number(prof?.min_qty ?? STEP3_INSTRUMENT_DEFAULTS.min_qty), false),
+    commission_per_unit: parseNumberWithFallback(d.commission_per_unit, STEP3_INSTRUMENT_DEFAULTS.commission_per_unit, false),
+    commission_bps: parseNumberWithFallback(d.commission_bps, STEP3_INSTRUMENT_DEFAULTS.commission_bps, false),
+    slippage_ticks: parseNumberWithFallback(d.slippage_ticks, STEP3_INSTRUMENT_DEFAULTS.slippage_ticks, false),
+    slippage_bps: parseNumberWithFallback(d.slippage_bps, STEP3_INSTRUMENT_DEFAULTS.slippage_bps, false),
+    funding_bps_per_8h: parseNumberWithFallback(d.funding_bps_per_8h, STEP3_INSTRUMENT_DEFAULTS.funding_bps_per_8h, false),
+    opening_avoidance_minutes: parseNumberWithFallback(d.opening_avoidance_minutes, STEP3_INSTRUMENT_DEFAULTS.opening_avoidance_minutes, true),
     session_open_utc_minutes: parseOptionalNumber(d.session_open_utc_minutes, true),
     session_close_utc_minutes: parseOptionalNumber(d.session_close_utc_minutes, true),
   };
 
+  const rptFallback = d.risk_is_fraction ? 0.01 : STEP3_RISK_DEFAULTS.risk_per_trade;
   const risk: Record<string, unknown> = {
-    initial_equity: parseRequiredNumber(d.initial_equity, false),
+    initial_equity: parseNumberWithFallback(d.initial_equity, STEP3_RISK_DEFAULTS.initial_equity, false),
     risk_is_fraction: Boolean(d.risk_is_fraction),
-    risk_per_trade: parseRequiredNumber(d.risk_per_trade, false),
-    max_daily_loss: parseRequiredNumber(d.max_daily_loss, false),
+    risk_per_trade: parseNumberWithFallback(d.risk_per_trade, rptFallback, false),
+    max_daily_loss: parseNumberWithFallback(d.max_daily_loss, STEP3_RISK_DEFAULTS.max_daily_loss, false),
     daily_profit_target: parseOptionalNumber(d.daily_profit_target, false),
-    max_trades_per_day: parseRequiredNumber(d.max_trades_per_day, true),
+    max_trades_per_day: parseNumberWithFallback(d.max_trades_per_day, STEP3_RISK_DEFAULTS.max_trades_per_day, true),
     max_leverage: parseOptionalNumber(d.max_leverage, false),
-    max_total_position: parseRequiredNumber(d.max_total_position, false),
+    max_total_position: parseNumberWithFallback(d.max_total_position, STEP3_RISK_DEFAULTS.max_total_position, false),
     slippage_limit_ticks: parseOptionalNumber(d.slippage_limit_ticks, false),
   };
 
@@ -753,12 +829,22 @@ export function validateDraftLocally(
     issues.push({ field, scope, step, code, message });
   };
 
-  const { spec, params, instrument, risk, flat } = extractDraftValues(draft, strategyMeta);
-  const symbolMeta = form?.symbols.find(s => s.symbol === spec.symbol);
+  const symbolMeta = form?.symbols.find(s => s.symbol === draft.symbol.trim().toUpperCase());
+  const { spec, params, instrument, risk, flat } = extractDraftValues(draft, strategyMeta, symbolMeta);
   const execTf = Number(spec.exec_timeframe_minutes || 5);
+  const fields = allWizardSchemaFields(form, strategyMeta);
+  const labelFor = (key: string) => fields.find(f => f.key === key)?.label ?? key;
 
-  if (!spec.symbol || !symbolMeta) {
+  if (!spec.symbol) {
     push('symbol', 'spec', 1, 'SYMBOL', translate('intraday.validate.symbolMissing'));
+  } else if (!symbolMeta) {
+    push(
+      'symbol',
+      'spec',
+      1,
+      'HYDRATE_REQUIRED',
+      translate('intraday.validate.symbolNotHydrated', { symbol: String(spec.symbol) }),
+    );
   }
   if (!spec.start || !spec.end || String(spec.start) >= String(spec.end)) {
     push('start', 'spec', 1, 'WINDOW', translate('intraday.validate.windowInvalid'));
@@ -777,7 +863,7 @@ export function validateDraftLocally(
       push(
         'exec_timeframe_minutes',
         'spec',
-        2,
+        1,
         'TIMEFRAME',
         translate('intraday.validate.tfIncompatible', {
           sources: symbolMeta.sources?.join('/') || '--',
@@ -803,9 +889,6 @@ export function validateDraftLocally(
   if (!spec.name) {
     push('name', 'spec', 1, 'NAME', translate('intraday.validate.nameMissing'));
   }
-  if (!spec.submitted_by) {
-    push('submitted_by', 'spec', 1, 'SUBMITTED_BY', translate('intraday.validate.submitterMissing'));
-  }
 
   // Strategy-specific semantic & dependency checks
   if (draft.strategy_id === 'divergence_reversal') {
@@ -814,28 +897,28 @@ export function validateDraftLocally(
       push(
         'divergence_timeframe_minutes',
         'params',
-        2,
+        1,
         'TIMEFRAME',
         translate('intraday.validate.divTfInvalid', { divTf, execTf }),
       );
     }
     if (Number(params.macd_fast) >= Number(params.macd_slow)) {
-      push('macd_fast', 'params', 3, 'PARAMS', translate('intraday.validate.macdOrder'));
+      push('macd_fast', 'params', 2, 'PARAMS', translate('intraday.validate.macdOrder'));
     }
     if (Number(params.rsi_oversold) >= Number(params.rsi_overbought)) {
-      push('rsi_oversold', 'params', 3, 'PARAMS', translate('intraday.validate.rsiOrder'));
+      push('rsi_oversold', 'params', 2, 'PARAMS', translate('intraday.validate.rsiOrder'));
     }
     if (Number(params.min_bars_between) >= Number(params.max_bars_between)) {
-      push('min_bars_between', 'params', 3, 'PARAMS', translate('intraday.validate.divBarsOrder'));
+      push('min_bars_between', 'params', 2, 'PARAMS', translate('intraday.validate.divBarsOrder'));
     }
     if (Number(params.fib_tp1_ratio) >= Number(params.fib_tp2_ratio)) {
-      push('fib_tp1_ratio', 'params', 5, 'PARAMS', translate('intraday.validate.fibTpOrder'));
+      push('fib_tp1_ratio', 'params', 3, 'PARAMS', translate('intraday.validate.fibTpOrder'));
     }
     if (
       (params.enable_orderflow_confirm || params.require_orderflow_confirm) &&
       !(symbolMeta?.capabilities?.has_taker_buy_volume ?? false)
     ) {
-      push('enable_orderflow_confirm', 'params', 4, 'DATA_CAPABILITY', translate('intraday.validate.orderflowMissing'));
+      push('enable_orderflow_confirm', 'params', 2, 'DATA_CAPABILITY', translate('intraday.validate.orderflowMissing'));
     }
   } else if (draft.strategy_id === 'configurable_ta_rule') {
     const htfMode = String(params.htf_filter_mode ?? 'none');
@@ -844,23 +927,23 @@ export function validateDraftLocally(
       push(
         'htf_timeframe_minutes',
         'params',
-        2,
+        1,
         'TIMEFRAME',
         translate('intraday.validate.htfInvalid', { htfTf, execTf }),
       );
     }
     if (Number(params.fast_length) >= Number(params.slow_length)) {
-      push('fast_length', 'params', 3, 'PARAMS', translate('intraday.validate.fastSlowOrder'));
+      push('fast_length', 'params', 2, 'PARAMS', translate('intraday.validate.fastSlowOrder'));
     }
     if (Number(params.tp1_rr) >= Number(params.tp2_rr)) {
-      push('tp1_rr', 'params', 5, 'PARAMS', translate('intraday.validate.tpRrOrder'));
+      push('tp1_rr', 'params', 3, 'PARAMS', translate('intraday.validate.tpRrOrder'));
     }
   } else if (draft.strategy_id === 'ma_crossover_intraday') {
     if (Number(params.fast_length) >= Number(params.slow_length)) {
-      push('fast_length', 'params', 3, 'PARAMS', translate('intraday.validate.fastSlowOrder'));
+      push('fast_length', 'params', 2, 'PARAMS', translate('intraday.validate.fastSlowOrder'));
     }
     if (Number(params.tp1_atr_mult) >= Number(params.tp2_atr_mult)) {
-      push('tp1_atr_mult', 'params', 5, 'PARAMS', translate('intraday.validate.tpAtrOrder'));
+      push('tp1_atr_mult', 'params', 3, 'PARAMS', translate('intraday.validate.tpAtrOrder'));
     }
   } else if (draft.strategy_id === 'generic_strategy') {
     const inds = Array.isArray(params.indicators) ? (params.indicators as GenericIndicatorSlot[]) : [];
@@ -870,7 +953,7 @@ export function validateDraftLocally(
         push(
           'indicators',
           'params',
-          3,
+          2,
           'TIMEFRAME',
           translate('intraday.validate.indTfInvalid', {
             alias: ind.alias || ind.name,
@@ -889,22 +972,22 @@ export function validateDraftLocally(
       (Array.isArray(params.short_entry_rules) && params.short_entry_rules.length > 0) ||
       Boolean(String(params.short_entry_expr ?? '').trim());
     if ((td === 'both' || td === 'long_only') && !hasLong) {
-      push('indicators', 'params', 3, 'PARAMS', translate('intraday.validate.longRulesEmpty'));
+      push('indicators', 'params', 2, 'PARAMS', translate('intraday.validate.longRulesEmpty'));
     }
     if ((td === 'both' || td === 'short_only') && !hasShort) {
-      push('indicators', 'params', 3, 'PARAMS', translate('intraday.validate.shortRulesEmpty'));
+      push('indicators', 'params', 2, 'PARAMS', translate('intraday.validate.shortRulesEmpty'));
     }
   }
 
   // Instrument & session invariants
   const avoidMin = Number(instrument.opening_avoidance_minutes);
   if (!Number.isFinite(avoidMin) || avoidMin < 0) {
-    push('opening_avoidance_minutes', 'instrument', 4, 'INSTRUMENT', translate('intraday.validate.openingNeg'));
+    push('opening_avoidance_minutes', 'instrument', 2, 'INSTRUMENT', translate('intraday.validate.openingNeg'));
   } else if (avoidMin > 0 && instrument.session_open_utc_minutes === null) {
     push(
       'session_open_utc_minutes',
       'instrument',
-      4,
+      2,
       'INSTRUMENT',
       translate('intraday.validate.openingNeedsOpen'),
     );
@@ -915,7 +998,7 @@ export function validateDraftLocally(
       Number(instrument.session_open_utc_minutes) < 0 ||
       Number(instrument.session_open_utc_minutes) > 1439)
   ) {
-    push('session_open_utc_minutes', 'instrument', 4, 'INSTRUMENT', translate('intraday.validate.sessionOpenRange'));
+    push('session_open_utc_minutes', 'instrument', 2, 'INSTRUMENT', translate('intraday.validate.sessionOpenRange'));
   }
   if (
     instrument.session_close_utc_minutes !== null &&
@@ -923,13 +1006,13 @@ export function validateDraftLocally(
       Number(instrument.session_close_utc_minutes) < 0 ||
       Number(instrument.session_close_utc_minutes) > 1439)
   ) {
-    push('session_close_utc_minutes', 'instrument', 4, 'INSTRUMENT', translate('intraday.validate.sessionCloseRange'));
+    push('session_close_utc_minutes', 'instrument', 2, 'INSTRUMENT', translate('intraday.validate.sessionCloseRange'));
   }
 
   for (const key of ['tick_size', 'point_value'] as const) {
     const val = Number(instrument[key]);
     if (!Number.isFinite(val) || val <= 0) {
-      push(key, 'instrument', 7, 'INSTRUMENT', translate('intraday.validate.mustBePositive', { key }));
+      push(key, 'instrument', 3, 'INSTRUMENT', translate('intraday.validate.mustBePositive', { key: labelFor(key) }));
     }
   }
   for (const key of [
@@ -943,7 +1026,7 @@ export function validateDraftLocally(
   ] as const) {
     const val = Number(instrument[key]);
     if (!Number.isFinite(val) || val < 0) {
-      push(key, 'instrument', 7, 'INSTRUMENT', translate('intraday.validate.mustBeNonNeg', { key }));
+      push(key, 'instrument', 3, 'INSTRUMENT', translate('intraday.validate.mustBeNonNeg', { key: labelFor(key) }));
     }
   }
 
@@ -954,50 +1037,50 @@ export function validateDraftLocally(
   const mtd = Number(risk.max_trades_per_day);
   const mtp = Number(risk.max_total_position);
   if (!Number.isFinite(eq) || eq < 100) {
-    push('initial_equity', 'risk', 6, 'RISK', translate('intraday.validate.equityMin'));
+    push('initial_equity', 'risk', 3, 'RISK', translate('intraday.validate.equityMin'));
   }
   if (!Number.isFinite(rpt) || rpt <= 0) {
-    push('risk_per_trade', 'risk', 6, 'RISK', translate('intraday.validate.riskPos'));
+    push('risk_per_trade', 'risk', 3, 'RISK', translate('intraday.validate.riskPos'));
   } else if (risk.risk_is_fraction) {
     if (rpt > 0.25) {
-      push('risk_per_trade', 'risk', 6, 'RISK', translate('intraday.validate.riskFracMax'));
+      push('risk_per_trade', 'risk', 3, 'RISK', translate('intraday.validate.riskFracMax'));
     }
   } else {
     if (Number.isFinite(eq) && rpt >= eq) {
-      push('risk_per_trade', 'risk', 6, 'RISK', translate('intraday.validate.riskLtEquity'));
+      push('risk_per_trade', 'risk', 3, 'RISK', translate('intraday.validate.riskLtEquity'));
     }
     if (Number.isFinite(mdl) && rpt > mdl) {
-      push('risk_per_trade', 'risk', 6, 'RISK', translate('intraday.validate.riskLeDaily'));
+      push('risk_per_trade', 'risk', 3, 'RISK', translate('intraday.validate.riskLeDaily'));
     }
   }
   if (!Number.isFinite(mdl) || mdl <= 0) {
-    push('max_daily_loss', 'risk', 6, 'RISK', translate('intraday.validate.dailyLossPos'));
+    push('max_daily_loss', 'risk', 3, 'RISK', translate('intraday.validate.dailyLossPos'));
   }
   if (!Number.isFinite(mtd) || mtd < 1) {
-    push('max_trades_per_day', 'risk', 6, 'RISK', translate('intraday.validate.maxTradesMin'));
+    push('max_trades_per_day', 'risk', 3, 'RISK', translate('intraday.validate.maxTradesMin'));
   }
   if (!Number.isFinite(mtp) || mtp <= 0) {
-    push('max_total_position', 'risk', 6, 'RISK', translate('intraday.validate.maxPosPos'));
+    push('max_total_position', 'risk', 3, 'RISK', translate('intraday.validate.maxPosPos'));
   }
   if (
     risk.daily_profit_target !== null &&
     (!Number.isFinite(Number(risk.daily_profit_target)) || Number(risk.daily_profit_target) <= 0)
   ) {
-    push('daily_profit_target', 'risk', 6, 'RISK', translate('intraday.validate.dailyProfitPos'));
+    push('daily_profit_target', 'risk', 3, 'RISK', translate('intraday.validate.dailyProfitPos'));
   }
   if (risk.max_leverage !== null && (!Number.isFinite(Number(risk.max_leverage)) || Number(risk.max_leverage) <= 0)) {
-    push('max_leverage', 'risk', 6, 'RISK', translate('intraday.validate.maxLevPos'));
+    push('max_leverage', 'risk', 3, 'RISK', translate('intraday.validate.maxLevPos'));
   }
   if (risk.slippage_limit_ticks !== null) {
     const lim = Number(risk.slippage_limit_ticks);
     const slipT = Number(instrument.slippage_ticks);
     if (!Number.isFinite(lim) || lim < 0) {
-      push('slippage_limit_ticks', 'risk', 7, 'RISK', translate('intraday.validate.slipLimitNonNeg'));
+      push('slippage_limit_ticks', 'risk', 3, 'RISK', translate('intraday.validate.slipLimitNonNeg'));
     } else if (Number.isFinite(slipT) && slipT > lim) {
       push(
         'slippage_ticks',
         'instrument',
-        7,
+        3,
         'RISK',
         translate('intraday.validate.slipExceedsLimit', { slip: slipT, limit: lim }),
       );
@@ -1005,7 +1088,6 @@ export function validateDraftLocally(
   }
 
   // Generic numeric field min/max checks from schema
-  const fields = allWizardSchemaFields(form, strategyMeta);
   for (const field of fields) {
     if (!isFieldApplicable(field, flat)) continue;
     const val = flat[field.key];
@@ -1015,7 +1097,7 @@ export function validateDraftLocally(
         push(
           field.key,
           field.scope ?? 'params',
-          field.step ?? 3,
+          field.step ?? 2,
           'INVALID_NUM',
           translate('intraday.validate.invalidNum', { label: field.label }),
         );
@@ -1025,7 +1107,7 @@ export function validateDraftLocally(
         push(
           field.key,
           field.scope ?? 'params',
-          field.step ?? 3,
+          field.step ?? 2,
           'RANGE',
           translate('intraday.validate.belowMin', { label: field.label, min: field.min }),
         );
@@ -1034,7 +1116,7 @@ export function validateDraftLocally(
         push(
           field.key,
           field.scope ?? 'params',
-          field.step ?? 3,
+          field.step ?? 2,
           'RANGE',
           translate('intraday.validate.aboveMax', { label: field.label, max: field.max }),
         );
@@ -1044,7 +1126,7 @@ export function validateDraftLocally(
         push(
           field.key,
           field.scope ?? 'params',
-          field.step ?? 6,
+          field.step ?? 3,
           'RANGE',
           translate('intraday.validate.tierTriplePos', { label: field.label }),
         );
@@ -1052,9 +1134,44 @@ export function validateDraftLocally(
     }
   }
 
-  // Silence unused warning if confirmations isn't inspected directly here (confirmation status is audited in computeGateState)
   void confirmations;
   return issues;
+}
+
+export function buildAutoConfirmationState(
+  draft: IntradayDraft,
+  form: IntradayForm | null | undefined,
+  strategyMeta: IntradayStrategyMeta | undefined,
+): ConfirmationState {
+  const symbolMeta = form?.symbols.find(s => s.symbol === draft.symbol.trim().toUpperCase());
+  const { flat } = extractDraftValues(draft, strategyMeta, symbolMeta);
+  const fields = allWizardSchemaFields(form, strategyMeta);
+  const nowIso = new Date().toISOString();
+  const manual: Record<string, ManualConfirmationEntry> = {};
+  const recommended: Record<string, RecommendedConfirmationEntry> = {};
+
+  for (const field of fields) {
+    if (!isFieldApplicable(field, flat)) continue;
+    const effClass = getEffectiveParamClass(field, symbolMeta, flat);
+    if (effClass === 'manual') {
+      manual[field.key] = {
+        confirmed: true,
+        value: flat[field.key],
+        confirmed_at: nowIso,
+      };
+    } else if (effClass === 'recommended') {
+      const recVal = field.recommended_value ?? field.default;
+      const same = valuesRoughlyEqual(flat[field.key], recVal);
+      recommended[field.key] = {
+        confirmed: true,
+        status: same ? 'accepted' : 'modified',
+        recommended_value: recVal,
+        value: flat[field.key],
+        confirmed_at: nowIso,
+      };
+    }
+  }
+  return { manual, recommended };
 }
 
 export function computeGateState(
@@ -1067,20 +1184,17 @@ export function computeGateState(
     submittedState?: 'PROPOSED' | 'QUEUED' | 'RUNNING' | 'DONE' | 'FAILED' | null;
   },
 ): GateEvaluation {
-  const { spec, flat } = extractDraftValues(draft, strategyMeta);
-  const symbolMeta = form?.symbols.find(s => s.symbol === spec.symbol);
+  const symbolMeta = form?.symbols.find(s => s.symbol === draft.symbol.trim().toUpperCase());
+  const { spec, flat } = extractDraftValues(draft, strategyMeta, symbolMeta);
   const blockingIssues = validateDraftLocally(draft, form, strategyMeta, confirmations);
   const fields = allWizardSchemaFields(form, strategyMeta);
 
   let autoCount = 0;
   let manualTotal = 0;
-  let manualConfirmed = 0;
   let recommendedTotal = 0;
-  let recommendedConfirmed = 0;
-  const unconfirmedKeys: string[] = [];
 
   const stepStatusByStep: Record<number, StepGateStatus> = {};
-  for (let s = 1; s <= 8; s++) {
+  for (let s = 1; s <= 4; s++) {
     stepStatusByStep[s] = {
       step: s,
       issues: [],
@@ -1094,17 +1208,17 @@ export function computeGateState(
   }
 
   for (const iss of blockingIssues) {
-    const bucket = stepStatusByStep[iss.step] ?? stepStatusByStep[1];
+    const clampedStep = Math.min(4, Math.max(1, Number(iss.step) || 1));
+    const bucket = stepStatusByStep[clampedStep];
     bucket.issues.push(iss);
     bucket.complete = false;
   }
 
   for (const field of fields) {
     if (!isFieldApplicable(field, flat)) continue;
-    const stepNo = field.step ?? 3;
-    const bucket = stepStatusByStep[stepNo] ?? stepStatusByStep[3];
+    const stepNo = Math.min(4, Math.max(1, Number(field.step) || 2));
+    const bucket = stepStatusByStep[stepNo];
     const effClass = getEffectiveParamClass(field, symbolMeta, flat);
-    const val = flat[field.key];
 
     if (effClass === 'auto') {
       autoCount += 1;
@@ -1112,37 +1226,18 @@ export function computeGateState(
     } else if (effClass === 'manual') {
       manualTotal += 1;
       bucket.manualTotal += 1;
-      const entry = confirmations.manual[field.key];
-      const ok = Boolean(entry?.confirmed) && valuesRoughlyEqual(entry?.value, val);
-      if (ok) {
-        manualConfirmed += 1;
-        bucket.manualConfirmed += 1;
-      } else {
-        unconfirmedKeys.push(field.key);
-        bucket.complete = false;
-      }
+      bucket.manualConfirmed += 1;
     } else {
       recommendedTotal += 1;
       bucket.recommendedTotal += 1;
-      const entry = confirmations.recommended[field.key];
-      const ok =
-        Boolean(entry?.confirmed) &&
-        (entry?.status === 'accepted' || entry?.status === 'modified') &&
-        valuesRoughlyEqual(entry?.value, val);
-      if (ok) {
-        recommendedConfirmed += 1;
-        bucket.recommendedConfirmed += 1;
-      } else {
-        unconfirmedKeys.push(field.key);
-        bucket.complete = false;
-      }
+      bucket.recommendedConfirmed += 1;
     }
   }
 
   // Step 1 also reflects auto data-source items
   stepStatusByStep[1].autoCount += symbolMeta ? 3 : 0;
   autoCount += symbolMeta ? 3 : 0;
-  stepStatusByStep[8].complete = blockingIssues.length === 0 && unconfirmedKeys.length === 0 && opts.backendChecked;
+  stepStatusByStep[4].complete = blockingIssues.length === 0 && opts.backendChecked;
 
   let state: WorkflowGateState;
   if (opts.submittedState === 'RUNNING' || opts.submittedState === 'QUEUED') {
@@ -1153,8 +1248,6 @@ export function computeGateState(
     state = 'failed';
   } else if (blockingIssues.length > 0) {
     state = 'unconfigured';
-  } else if (unconfirmedKeys.length > 0) {
-    state = 'pending_confirmation';
   } else if (opts.submittedState === 'PROPOSED' || opts.backendChecked) {
     state = 'ready';
   } else {
@@ -1165,11 +1258,11 @@ export function computeGateState(
     state,
     autoCount,
     manualTotal,
-    manualConfirmed,
+    manualConfirmed: manualTotal,
     recommendedTotal,
-    recommendedConfirmed,
+    recommendedConfirmed: recommendedTotal,
     blockingIssues,
-    unconfirmedKeys,
+    unconfirmedKeys: [],
     stepStatusByStep,
   };
 }
@@ -1181,10 +1274,11 @@ export function buildStrictIntradayBody(
   confirmations: ConfirmationState,
   dryRun: boolean,
 ) {
-  const { spec, params, instrument, risk, flat } = extractDraftValues(d, strategyMeta);
-  const symbolMeta = form?.symbols.find(s => s.symbol === spec.symbol);
+  const symbolMeta = form?.symbols.find(s => s.symbol === d.symbol.trim().toUpperCase());
+  const { spec, params, instrument, risk, flat } = extractDraftValues(d, strategyMeta, symbolMeta);
   const fields = allWizardSchemaFields(form, strategyMeta);
   const nowIso = new Date().toISOString();
+  const submitter = String(spec.submitted_by || '').trim() || 'owner';
 
   const manualOut: Record<string, { confirmed: boolean; value: unknown; confirmed_at?: string }> = {};
   const recommendedOut: Record<
@@ -1198,20 +1292,17 @@ export function buildStrictIntradayBody(
     if (effClass === 'manual') {
       const entry = confirmations.manual[field.key];
       manualOut[field.key] = {
-        confirmed: Boolean(entry?.confirmed) && valuesRoughlyEqual(entry?.value, flat[field.key]),
+        confirmed: true,
         value: flat[field.key],
         confirmed_at: entry?.confirmed_at ?? nowIso,
       };
     } else if (effClass === 'recommended') {
       const entry = confirmations.recommended[field.key];
       const recVal = field.recommended_value ?? field.default;
-      const status =
-        entry?.confirmed && valuesRoughlyEqual(entry?.value, flat[field.key])
-          ? entry.status
-          : 'pending';
+      const same = valuesRoughlyEqual(flat[field.key], recVal);
       recommendedOut[field.key] = {
-        confirmed: Boolean(entry?.confirmed) && valuesRoughlyEqual(entry?.value, flat[field.key]),
-        status,
+        confirmed: true,
+        status: same ? 'accepted' : 'modified',
         recommended_value: recVal,
         value: flat[field.key],
         confirmed_at: entry?.confirmed_at ?? nowIso,
@@ -1236,11 +1327,11 @@ export function buildStrictIntradayBody(
     instrument,
     risk,
     hypothesis_id: d.hypothesis_id ? d.hypothesis_id : null,
-    submitted_by: String(spec.submitted_by),
+    submitted_by: submitter,
     dry_run: dryRun,
     strict_confirm: true,
     confirmation: {
-      confirmed_by: String(spec.submitted_by),
+      confirmed_by: submitter,
       confirmed_at: nowIso,
       expected_auto: expectedAuto,
       manual: manualOut,

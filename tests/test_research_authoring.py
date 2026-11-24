@@ -329,12 +329,22 @@ def test_intraday_spec_lifecycle_with_hypothesis_link(data_dir):
     assert len(_ledger(data_dir)) == 1
     assert hyp["hypothesis_id"] in rh.links(data_dir)
 
-    # Enriched view form exposes wizard steps, schemas, teaching examples & symbol capabilities
+    # Empty submitted_by defaults cleanly to 'owner' for intraday_spec without raising SUBMITTED_BY
+    rec_anon = ra.submit(
+        "intraday_spec",
+        data_dir,
+        {k: v for k, v in req.items() if k != "submitted_by"} | {"name": "Anon Default 15m", "exec_timeframe_minutes": 15},
+        now=NOW,
+    )
+    assert rec_anon["submitted_by"] == "owner"
+
+    # Enriched view form exposes 4 wizard steps, schemas, teaching examples & symbol capabilities
     view = ra.view("intraday_spec", data_dir)
-    assert len(view["form"]["wizard_steps"]) == 8
+    assert len(view["form"]["wizard_steps"]) == 4
     assert len(view["form"]["instrument_schema"]) == 12
     assert len(view["form"]["risk_schema"]) == 9
     assert len(view["form"]["teaching_examples"]) >= 2
+    assert len(view["form"]["catalog_symbols"]) >= 10
 
     # strict_confirm=True without confirmation is refused with 422 and validation_issues
     with pytest.raises(RecordError) as strict_err:

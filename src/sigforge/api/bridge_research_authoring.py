@@ -28,7 +28,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
@@ -132,6 +132,10 @@ class DecisionBody(BaseModel):
 class WithdrawBody(BaseModel):
     by: str = Field(description="who withdraws the proposal")
     note: str = ""
+
+
+class DeleteRecordBody(BaseModel):
+    by: str = ""
 
 
 class StrategySpecBody(BaseModel):
@@ -252,12 +256,71 @@ class HydrateKlinesBody(BaseModel):
     symbol: str = Field(min_length=3, max_length=30, description="Binance USDT perpetual symbol, e.g. SOLUSDT")
     timeframe_minutes: int = Field(default=15, description="1 (minute_klines.db) or 15, 60, 240 (timeframe_klines.db)")
     lookback_days: int = Field(default=180, ge=14, le=1095)
+    force_refresh: bool = Field(
+        default=False,
+        description="re-download existing periods to backfill columns such as taker_buy_volume",
+    )
 
 
 class ArchiveBody(BaseModel):
     archived: bool = Field(default=True)
     by: str = Field(default="")
     note: str = Field(default="")
+
+
+@router.get("/research/intraday-specs/binance-symbols")
+async def bridge_intraday_binance_symbols(
+    request: Request,
+    refresh: bool = Query(default=False, description="bypass 10-minute exchangeInfo cache"),
+) -> dict[str, Any]:
+    """List active Binance USDT-M perpetual contracts merged with local kline coverage status."""
+    from sigforge.layer7_evolution.research.intraday_backtest_job import available_symbol_coverages
+    from sigforge.layer7_evolution.research.intraday_param_catalog import fetch_binance_usdt_perp_symbols
+
+    def _load() -> dict[str, Any]:
+        contracts, source = fetch_binance_usdt_perp_symbols(force=refresh)
+        coverages = available_symbol_coverages(_data(request))
+        merged: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for item in contracts:
+            sym = str(item["symbol"]).upper()
+            seen.add(sym)
+            cov = coverages.get(sym)
+            caps = cov.get("capabilities") if isinstance(cov, dict) else None
+            merged.append({
+                **item,
+                "hydrated": bool(cov),
+                "has_taker_buy_volume": bool(caps.get("has_taker_buy_volume")) if isinstance(caps, dict) else False,
+                "local_start": cov.get("start") if isinstance(cov, dict) else None,
+                "local_end": cov.get("end") if isinstance(cov, dict) else None,
+                "local_sources": list(cov.get("sources") or []) if isinstance(cov, dict) else [],
+            })
+        for sym, cov in sorted(coverages.items()):
+            if sym in seen:
+                continue
+            prof = cov.get("instrument_profile") or {}
+            caps = cov.get("capabilities") or {}
+            merged.append({
+                "symbol": sym,
+                "base_asset": sym[:-4] if sym.endswith("USDT") else sym,
+                "quote_asset": "USDT" if sym.endswith("USDT") else "",
+                "tick_size": prof.get("tick_size"),
+                "point_value": prof.get("point_value") or 1.0,
+                "qty_step": prof.get("qty_step"),
+                "min_qty": prof.get("min_qty"),
+                "min_notional": 5.0,
+                "onboard_date": None,
+                "hydrated": True,
+                "has_taker_buy_volume": bool(caps.get("has_taker_buy_volume")),
+                "local_start": cov.get("start"),
+                "local_end": cov.get("end"),
+                "local_sources": list(cov.get("sources") or []),
+            })
+        # Put already-hydrated contracts first, then alphabetical
+        merged.sort(key=lambda r: (0 if r["hydrated"] else 1, r["symbol"]))
+        return {"source": source, "count": len(merged), "symbols": merged}
+
+    return await run_in_threadpool(_load)
 
 
 @router.post("/research/intraday-specs/hydrate-klines")
@@ -274,6 +337,7 @@ async def bridge_intraday_hydrate_klines(request: Request, body: HydrateKlinesBo
             sym,
             data_dir=_data(request),
             lookback_days=body.lookback_days,
+            force_refresh=body.force_refresh,
         )
         return {"ok": True, "bar_source": "1m", **res}
     if tf in TF_INTERVALS:
@@ -283,6 +347,7 @@ async def bridge_intraday_hydrate_klines(request: Request, body: HydrateKlinesBo
             tf,
             data_dir=_data(request),
             lookback_days=body.lookback_days,
+            force_refresh=body.force_refresh,
         )
         return {"ok": True, "bar_source": TF_INTERVALS[tf], **res}
     raise HTTPException(
@@ -404,6 +469,19 @@ async def bridge_model_experiment_withdraw(request: Request, record_id: str, bod
 async def bridge_model_experiment_retry(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
     """Owner starts a training again that failed without writing a result."""
     return await _owner(request, "model_experiment", record_id, body, ra.retry)
+
+
+@router.post("/research/model-experiments/{record_id}/delete")
+async def bridge_model_experiment_delete(
+    request: Request, record_id: str, body: DeleteRecordBody | None = None
+) -> dict[str, Any]:
+    """Delete a non-running model experiment record."""
+    try:
+        return await run_in_threadpool(
+            ra.delete_record, "model_experiment", _data(request), record_id, by=(body.by if body else "")
+        )
+    except RecordError as exc:
+        raise _refused(exc) from exc
 
 
 class MiningRunBody(BaseModel):

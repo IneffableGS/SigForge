@@ -9,6 +9,7 @@ export default defineMessages(
       tabsLabel: '策略回测模式切换',
       tabIntraday: '多周期日内与通用规则',
       tabWeekly: '周度多币组合',
+      tabSequence: '时序深度学习信号',
     },
     stage: {
       name: '阶段 ⑤',
@@ -199,6 +200,7 @@ export default defineMessages(
       tabsLabel: 'Strategy backtest workbench tabs',
       tabIntraday: 'Intraday & Custom Rules',
       tabWeekly: 'Weekly Portfolio',
+      tabSequence: 'Deep Sequence Signals',
     },
     stage: {
       name: 'Stage 5',
