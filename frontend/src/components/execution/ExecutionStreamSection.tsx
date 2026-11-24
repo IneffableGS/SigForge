@@ -35,9 +35,6 @@ export const ExecutionStreamSection: React.FC = () => {
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <h3 id="exec-stream-title">{t('execSections.stream.title')}</h3>
           </div>
-          <p className="sf-panel-meta">
-            {t('execSections.stream.metaAccount', { account: t(`execSections.stream.source.${source}`) })}
-          </p>
         </div>
       </div>
 

@@ -45,7 +45,7 @@ export default defineMessages(
     rules: {
       title: '提醒规则',
       notWired:
-        '这些开关和聚合窗口目前只保存在 notifications/config.json，后端通知派发器不读取它们：是否发送由通知策略的 P0–P3 分级和去重决定（每条事件的级别与原因见「告警记录」页）。',
+        '这些开关和聚合窗口目前只保存在本地通知配置中，后端通知派发器不读取它们：是否发送由通知策略的分级和去重决定（每条事件的级别与原因见「告警记录」页）。',
       frequency: '聚合窗口（分钟）',
       frequencyDesc: '同类告警在窗口内只保留一条聚合摘要。',
       dedup: '启用去重聚合',
@@ -127,7 +127,7 @@ export default defineMessages(
     rules: {
       title: 'Reminder Rules',
       notWired:
-        'These switches and the aggregation window are only stored in notifications/config.json; the backend dispatcher does not read them: delivery is decided by the notification policy’s P0–P3 levels and dedup (each event’s level and reason are on the Alerts page).',
+        'These switches and the aggregation window are only stored in the local notification config; the backend dispatcher does not read them: delivery is decided by the notification policy’s levels and dedup (each event’s level and reason are on the Alerts page).',
       frequency: 'Aggregation window (minutes)',
       frequencyDesc: 'Within the window, alerts of one kind collapse into one digest.',
       dedup: 'Enable dedup aggregation',

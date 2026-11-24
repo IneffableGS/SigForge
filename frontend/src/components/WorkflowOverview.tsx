@@ -53,10 +53,10 @@ const DataPanel: React.FC = () => {
           <Database className="w-4 h-4" strokeWidth={1.8} />
         </div>
         <div
-          className="sf-ov-wide absolute -translate-x-1/2 sf-ov-xs font-code text-ink-4"
+          className="sf-ov-wide absolute -translate-x-1/2 sf-ov-xs text-ink-4"
           style={{ left: pctX(ring.x), top: pctY(ring.y + ring.r + 6) }}
         >
-          daily_bars.db
+          {t('overview.data.panel.hub')}
         </div>
         {DATA_LOOP.map((n) => (
           <div
@@ -65,7 +65,6 @@ const DataPanel: React.FC = () => {
             style={{ left: pctX(n.x), top: pctY(n.y) }}
           >
             <div className="sf-ov-sm font-semibold text-ink whitespace-nowrap">{t(`overview.data.panel.${n.key}` as MessageKey)}</div>
-            <div className="sf-ov-wide sf-ov-xs font-code text-ink-4 whitespace-nowrap">{n.script}</div>
           </div>
         ))}
       </div>
@@ -182,8 +181,8 @@ const ExecutionPanel: React.FC = () => {
             ))}
           </ul>
         </div>
-        <div className="sf-ov-wide sf-ov-xs font-code text-ink-4 [overflow-wrap:anywhere]">
-          plans/&lt;id&gt;.json → ledger.jsonl → {t('overview.execution.panel.receipt')}
+        <div className="sf-ov-wide sf-ov-xs text-ink-4 [overflow-wrap:anywhere]">
+          {t('overview.execution.panel.chain')}
         </div>
       </div>
     </div>

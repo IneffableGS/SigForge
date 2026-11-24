@@ -145,7 +145,6 @@ export const ProposalTable: React.FC<{ proposals: Proposal[]; cost: ProposalCost
                 <th>{t('proposals.list.col.status')}</th>
                 <th>{t('proposals.list.col.submittedAt')}</th>
                 <th>{t('proposals.list.col.similar')}</th>
-                <th>{t('proposals.list.col.decision')}</th>
               </tr>
             </thead>
             <tbody>
@@ -163,38 +162,37 @@ export const ProposalTable: React.FC<{ proposals: Proposal[]; cost: ProposalCost
                         </div>
                       </td>
                       <td>
-                        <Tag tone={statusTone(p.status)}>{statusText(t, p.status)}</Tag>
+                        <div className="space-y-2">
+                          <Tag tone={statusTone(p.status)}>{statusText(t, p.status)}</Tag>
+                          {pending && (
+                            <span className="flex flex-wrap gap-2">
+                              <button type="button" className="sf-btn sf-btn-action sf-btn-sm" onClick={() => setActing({ id: p.proposal_id, kind: 'approve' })}>
+                                {t('proposals.list.approve')}
+                              </button>
+                              <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => setActing({ id: p.proposal_id, kind: 'decline' })}>
+                                {t('proposals.list.decline')}
+                              </button>
+                              <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => setActing({ id: p.proposal_id, kind: 'withdraw' })}>
+                                {t('proposals.list.withdraw')}
+                              </button>
+                            </span>
+                          )}
+                          {!pending && p.decided_at && (
+                            <span className="block break-words text-[12px] text-ink-3">
+                              {isoDay(p.decided_at)}
+                              {p.decision_note && <span className="block text-ink-4">{p.decision_note}</span>}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="text-[12px] text-ink-4 whitespace-nowrap">{isoDay(p.submitted_at)}</td>
                       <td className="min-w-[8rem] break-words">
                         {top ? t('proposals.list.similarValue', { factor: top.entries[0] ?? top.factor, corr: num(top.correlation, 2) }) : NO_DATA}
                       </td>
-                      <td className="min-w-[12rem]">
-                        {pending ? (
-                          <span className="flex flex-wrap gap-2">
-                            <button type="button" className="sf-btn sf-btn-action sf-btn-sm" onClick={() => setActing({ id: p.proposal_id, kind: 'approve' })}>
-                              {t('proposals.list.approve')}
-                            </button>
-                            <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => setActing({ id: p.proposal_id, kind: 'decline' })}>
-                              {t('proposals.list.decline')}
-                            </button>
-                            <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => setActing({ id: p.proposal_id, kind: 'withdraw' })}>
-                              {t('proposals.list.withdraw')}
-                            </button>
-                          </span>
-                        ) : p.decided_at ? (
-                          <span className="break-words text-ink-3">
-                            {isoDay(p.decided_at)}
-                            {p.decision_note && <span className="block text-[12px] text-ink-4">{p.decision_note}</span>}
-                          </span>
-                        ) : (
-                          NO_DATA
-                        )}
-                      </td>
                     </tr>
                     {acting?.id === p.proposal_id && (
                       <tr>
-                        <td colSpan={6}>
+                        <td colSpan={5}>
                           <DecisionBox
                             proposal={p}
                             kind={acting.kind}
@@ -214,7 +212,7 @@ export const ProposalTable: React.FC<{ proposals: Proposal[]; cost: ProposalCost
               })}
               {!proposals.length && (
                 <tr>
-                  <td colSpan={6} className="text-ink-3">
+                  <td colSpan={5} className="text-ink-3">
                     {t('proposals.list.empty')}
                   </td>
                 </tr>

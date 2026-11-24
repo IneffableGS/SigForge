@@ -126,7 +126,7 @@ export const HypothesisValidationView: React.FC<{}> = () => {
 
       <HypothesisSection onChanged={() => void wf.refresh()} />
 
-      <Panel title={t('validation.hypotheses.title')} meta={t('validation.hypotheses.meta')} className="min-w-0">
+      <Panel title={t('validation.hypotheses.title')} className="min-w-0">
         <div className="sf-table-scroll">
           <table className="sf-table">
             <thead>

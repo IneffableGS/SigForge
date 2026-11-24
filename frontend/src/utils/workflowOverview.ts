@@ -1,6 +1,6 @@
-// Fixed content of the workflow overview (#/workflow): where each link goes and which real
-// scripts the data illustration names. Kept apart from the view so tests can check every link
-// lands on an existing route.
+// Fixed content of the workflow overview (#/workflow): where each link goes and the layout of
+// the data-loop illustration. Kept apart from the view so tests can check every link lands on
+// an existing route. Script names stay for layout tests only and are not shown in the UI.
 
 export const OVERVIEW_LINKS = {
   primary: '#/trading/cockpit',

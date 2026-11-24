@@ -890,7 +890,7 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
         {formOpen && <HypothesisForm view={view} onRecorded={changed} guided={guided} />}
       </Panel>
 
-      <Panel title={t('hypotheses.list.title')} meta={t('hypotheses.list.meta')} className="min-w-0">
+      <Panel title={t('hypotheses.list.title')} className="min-w-0">
         {unreadable && <ErrorNotice>{t('hypotheses.list.unreadable', { detail: unreadable })}</ErrorNotice>}
         {view && !unreadable && live.length === 0 && dropped.length === 0 && <p className="sf-empty">{t('hypotheses.list.empty')}</p>}
         {live.length > 0 && (

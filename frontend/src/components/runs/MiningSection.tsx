@@ -451,8 +451,6 @@ export const MiningSection: React.FC<{
     <>
       <Panel
         title={t('mining.section.title')}
-        meta={t('mining.section.meta')}
-        badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
         actions={
           <div className="flex flex-wrap gap-2">
             <button type="button" className="sf-btn sf-btn-quiet" aria-expanded={opsOpen} onClick={() => setOpsOpen(v => !v)}>
@@ -465,7 +463,6 @@ export const MiningSection: React.FC<{
         }
         className="min-w-0"
       >
-        <p className="m-0 text-[13px] leading-relaxed text-ink-3">{t('mining.section.operatorsIntro')}</p>
         {opsOpen && (
           <div className="mt-4 space-y-3 rounded border border-border-1 bg-surface-2/40 p-3.5">
             <div className="text-[12px] text-ink-3">

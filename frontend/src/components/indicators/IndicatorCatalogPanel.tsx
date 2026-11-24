@@ -83,7 +83,6 @@ export const IndicatorCatalogPanel: React.FC = () => {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-2">
           <Tag tone="up">{t('indicators.badge')}</Tag>
-          <span>{t('indicators.defaultDistinction')}</span>
         </div>
 
         {cat.error && <ErrorNotice>{t('indicators.loadFailed', { error: cat.error })}</ErrorNotice>}

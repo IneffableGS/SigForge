@@ -390,15 +390,12 @@ export const ResearchEvidenceView: React.FC = () => {
                 <option key={h.id} value={h.id}>{`${h.id}, ${h.name}`}</option>
               ))}
             </select>
-            <Tag tone="warn" className="font-code">NOT_WIRED</Tag>
+            <Tag tone="warn">{t('evidence.claim.notWiredBadge')}</Tag>
           </div>
         }
       >
         <div className="space-y-1.5 text-[13px] text-ink-3 leading-relaxed">
           <p>{t('evidence.claim.notWired')}</p>
-          <code className="block font-code text-[13px] text-ink-2 break-all">
-            {`sf alpha claim assess --hypothesis ${selectedHypothesis || '<id>'} --help`}
-          </code>
         </div>
 
         {/* Real-market factor panel evidence table */}

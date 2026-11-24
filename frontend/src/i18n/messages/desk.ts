@@ -92,7 +92,7 @@ export default defineMessages(
     },
     loop: {
       title: '自动化运行机制',
-      meta: '实验交易器由 Windows 计划任务驱动（登记脚本 scripts/ops/register_experimental_*_task.ps1）。右列是后端读到的最近一次运行；计划任务本身是否启用，以这个时间为准。',
+      meta: '实验交易器由 Windows 计划任务驱动。',
       col: { step: '步骤', what: '做什么', schedule: '登记的计划', last: '最近一次' },
       notApplicable: '本环境不运行',
       rebalance: {
@@ -128,7 +128,6 @@ export default defineMessages(
     },
     stops: {
       title: '停止与平仓',
-      meta: '让策略停下来的全部方式和它们此刻的状态。这里没有按钮：平仓和恢复都由所有者在终端执行。',
       col: { mechanism: '机制', trigger: '触发', effect: '效果', now: '此刻' },
       engaged: '已触发',
       clear: '未触发',
@@ -167,12 +166,10 @@ export default defineMessages(
       },
       kill_switch: {
         name: '后端 Kill Switch',
-        trigger: ':3000 页头按下 Kill Switch，或交易运行时的安全状态不是正常；读不到也算',
+        trigger: '页头按下 Kill Switch，或交易运行时的安全状态不是正常；读不到也算',
         effect: '调仓整次不动、事件策略不入场、拒绝加仓；止损、到期平仓、事件风险平仓、交易所条件单和 flatten 照常',
         state: { normal: '正常', stopped: '停止中', unreadable: '读不到' },
       },
-      killSwitch: '页头的 Kill Switch（:3000，交易运行时 data/soak_demo 的那份）同时停止实验交易器开新仓，平仓照常；恢复只经 Kill Switch 本身。上表“此刻”是交易器最近一次读到的状态。:3001 研究界面的 Kill Switch 按的是另一份存储，不控制实验交易器。',
-      flattenCli: '全部平仓（所有者在终端执行）：',
     },
     compare: {
       title: '与 Binance 交易机器人的能力对照',
@@ -363,7 +360,7 @@ export default defineMessages(
     },
     loop: {
       title: 'How the automation runs',
-      meta: 'The experimental trader is driven by Windows scheduled tasks (registered by scripts/ops/register_experimental_*_task.ps1). The right column is the last run the backend read; whether a task is enabled is judged by that time.',
+      meta: 'The experimental trader is driven by Windows scheduled tasks.',
       col: { step: 'Step', what: 'What it does', schedule: 'Registered schedule', last: 'Last run' },
       notApplicable: 'Not run in this environment',
       rebalance: {
@@ -399,7 +396,6 @@ export default defineMessages(
     },
     stops: {
       title: 'Stopping and flattening',
-      meta: 'Every way the strategies stop and its state now. No buttons here: flattening and resuming are the owner\'s terminal commands.',
       col: { mechanism: 'Mechanism', trigger: 'Trigger', effect: 'Effect', now: 'Now' },
       engaged: 'Engaged',
       clear: 'Not engaged',
@@ -438,12 +434,10 @@ export default defineMessages(
       },
       kill_switch: {
         name: 'Backend Kill Switch',
-        trigger: 'The :3000 header Kill Switch, or any trading-runtime safety state but normal; an unreadable store counts too',
+        trigger: 'The header Kill Switch, or any trading-runtime safety state but normal; an unreadable store counts too',
         effect: 'The rebalance stands still, the event strategy enters nothing, no increase; stops, expiry closes, event-risk closes, exchange exits and flatten go on',
         state: { normal: 'Normal', stopped: 'Stopped', unreadable: 'Unreadable' },
       },
-      killSwitch: "The header Kill Switch (:3000, the trading runtime's data/soak_demo store) also stops the experimental trader's new risk; closing goes on, and resuming is the Kill Switch's own. 'Now' above is what the trader last read. The :3001 research UI's Kill Switch acts on another store and does not control the trader.",
-      flattenCli: 'Flatten everything (the owner runs it in the terminal):',
     },
     compare: {
       title: 'Capabilities compared with the Binance trading bots',

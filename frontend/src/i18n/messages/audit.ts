@@ -3,7 +3,7 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: '审计记录',
-    subtitle: '以人类可读摘要呈现后端持久化的事件总线与决策账本；点击任意一条即可展开完整结构化字段与原始报文。',
+    subtitle: '以人类可读摘要呈现后端持久化的事件总线与决策账本；点击任意一条即可展开明细。',
     tab: {
       events: '事件总线',
       decisions: '决策账本',
@@ -14,8 +14,8 @@ export default defineMessages(
     },
     readout: {
       store: '数据账本',
-      storeEvents: '事件总线 (sigforge_events.db)',
-      storeDecisions: '决策账本 (sigforge_decision_ledger.db)',
+      storeEvents: '事件总线',
+      storeDecisions: '决策账本',
       total: '累计记录',
       span: '覆盖时段',
       integrity: '记录属性',
@@ -46,7 +46,7 @@ export default defineMessages(
       reason: '说明/原因',
       record: '记录编号',
       structured: '结构化关键字段',
-      rawPayload: '原始 JSON 报文',
+      rawPayload: '原始内容',
       noStructured: '无额外结构化字段',
       traceMeta: '追踪链路标识',
     },
@@ -71,7 +71,7 @@ export default defineMessages(
   },
   {
     title: 'Audit Log',
-    subtitle: 'Human-readable timeline of persisted backend events and the decision ledger. Click any row to inspect structured fields and raw payload.',
+    subtitle: 'Human-readable timeline of persisted backend events and the decision ledger. Click any row to inspect details.',
     tab: {
       events: 'Event bus',
       decisions: 'Decision ledger',
@@ -82,8 +82,8 @@ export default defineMessages(
     },
     readout: {
       store: 'Ledger store',
-      storeEvents: 'Event bus (sigforge_events.db)',
-      storeDecisions: 'Decision ledger (sigforge_decision_ledger.db)',
+      storeEvents: 'Event bus',
+      storeDecisions: 'Decision ledger',
       total: 'Total records',
       span: 'Time span',
       integrity: 'Persistence',
@@ -114,7 +114,7 @@ export default defineMessages(
       reason: 'Detail / Reason',
       record: 'Record ID',
       structured: 'Structured fields',
-      rawPayload: 'Raw JSON payload',
+      rawPayload: 'Raw content',
       noStructured: 'No additional structured fields',
       traceMeta: 'Trace metadata',
     },

@@ -9,7 +9,6 @@ import {
   Layers,
   Radar,
   RefreshCw,
-  ShieldAlert,
   Sparkles,
   XCircle,
 } from 'lucide-react';
@@ -335,14 +334,6 @@ export const DecisionCouncil: React.FC = () => {
         </Readout>
       </ScreenHead>
 
-      {/* Strict Governance Boundary Banner */}
-      <div className="sf-notice" data-tone="warn">
-        <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-        <span className="min-w-0 break-words">
-          {t('council.governanceBanner')}
-        </span>
-      </div>
-
       {errorMsg && <ErrorNotice>{errorMsg}</ErrorNotice>}
 
       {handoffNotice && (
@@ -557,7 +548,6 @@ export const DecisionCouncil: React.FC = () => {
                 <div className="space-y-1 max-w-2xl">
                   <div className="text-sm font-semibold text-ink">{t('council.handoffTitle')}</div>
                   <p className="text-xs text-ink-3">{t('council.handoffDesc')}</p>
-                  <p className="text-[12px] text-warn">{t('council.biasNotice', { msg: activeRun.selection_bias_warning })}</p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
@@ -699,7 +689,6 @@ export const DecisionCouncil: React.FC = () => {
       {activeRun && activeRun.finalists.length > 0 && (
         <Panel
           title={t('council.finalistsTitle', { n: activeRun.finalists.length })}
-          meta={t('council.finalistsMeta')}
         >
           <div className="sf-table-scroll">
             <table className="sf-table">
@@ -782,7 +771,7 @@ export const DecisionCouncil: React.FC = () => {
         </Panel>
       )}
 
-      {/* Stage-2 Hard Gate Rejection Ledger */}
+      {/* Hard Gate Rejection Ledger */}
       {activeRun && (
         <Panel
           title={t('council.rejectedTitle', { n: activeRun.rejected.length })}
@@ -797,7 +786,6 @@ export const DecisionCouncil: React.FC = () => {
                   <tr>
                     <th>{t('council.colSymbol')}</th>
                     <th className="num">{t('council.colQuoteVol')}</th>
-                    <th>{t('council.colRejCodes')}</th>
                     <th>{t('council.colRejReasons')}</th>
                   </tr>
                 </thead>
@@ -806,15 +794,6 @@ export const DecisionCouncil: React.FC = () => {
                     <tr key={rej.symbol}>
                       <td className="font-semibold text-ink">{rej.symbol}</td>
                       <td className="num tabular-nums text-ink-3">{formatUsdCompact(rej.quote_volume_24h)}</td>
-                      <td>
-                        <div className="flex flex-wrap gap-1">
-                          {rej.rejection_codes.map(code => (
-                            <Tag key={code} tone={code === 'RANK_CUTOFF' ? 'neutral' : 'down'}>
-                              {code}
-                            </Tag>
-                          ))}
-                        </div>
-                      </td>
                       <td className="text-xs text-ink-2">{rej.rejection_reasons.join('; ')}</td>
                     </tr>
                   ))}

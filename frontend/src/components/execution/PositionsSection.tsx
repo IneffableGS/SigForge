@@ -53,7 +53,7 @@ interface Row {
  */
 export const PositionsSection: React.FC = () => {
   const { positions, environment, binanceAccount, syncBinanceAccount } = useSigForge();
-  const { t, formatDateTime } = useI18n();
+  const { t } = useI18n();
   const mainnet = environment === 'mainnet';
   const demoStatus = useTraderStatus(environment === 'demo' ? 'demo' : null);
 
@@ -185,10 +185,6 @@ export const PositionsSection: React.FC = () => {
             <h3 id="exec-positions-title">{title}</h3>
             <Tag tone={mainnet ? 'down' : 'neutral'}>{environment}</Tag>
           </div>
-          <p className="sf-panel-meta">
-            {mainnet ? t('execSections.pos.metaMainnet') : t('execSections.pos.metaDemo')}
-            {environment === 'demo' && demoStatus.at && <> {t('execSections.pos.statusAt', { time: formatDateTime(demoStatus.at) })}</>}
-          </p>
         </div>
         <div className="sf-panel-actions">
           <button

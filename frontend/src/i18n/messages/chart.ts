@@ -32,7 +32,7 @@ export default defineMessages(
     noCandles: '{symbol} {tf} 暂无 K 线数据',
     pickAnother: '请选择其他周期；没有真实 K 线时不绘制图表。',
     loading: '正在从后端加载 {symbol} {tf} K 线...',
-    noChartYet: '收到真实 K 线之前不绘制图表（GET /api/binance/klines）。',
+    noChartYet: '收到真实 K 线之前不绘制图表。',
     readout: {
       o: '开：',
       h: '高：',
@@ -99,7 +99,7 @@ export default defineMessages(
     noCandles: 'No {symbol} {tf} candles available',
     pickAnother: 'Pick another interval; nothing is drawn without real bars.',
     loading: 'Loading {symbol} {tf} candles from the backend...',
-    noChartYet: 'No chart is drawn until real bars arrive (GET /api/binance/klines).',
+    noChartYet: 'No chart is drawn until real bars arrive.',
     readout: {
       o: 'O: ',
       h: 'H: ',

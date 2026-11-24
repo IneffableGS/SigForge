@@ -4,11 +4,6 @@ export default defineMessages(
   {
     title: '因子库',
     lede: '库里的每个条目是一个因子假设：一个因子、一个方向、一个持有期，加上它的依据和出处。新想法只能通过增加条目进入，不能临时筛。',
-    stage: {
-      name: '阶段 ①②③',
-      input: '研究池的日线、资金费与衍生品指标（只用时点之前的数据）',
-      output: '因子面板，以及每个条目同一口径的探索卡',
-    },
     errorLine: '因子库读取失败：{error}',
     rail: {
       entries: '入库条目',
@@ -68,7 +63,7 @@ export default defineMessages(
       title: '因子表',
       meta: '最近一次初筛：{batch}。每侧取 {quantile}，加权 {weighting}，往返成本 {cost} bps，按实际换手扣成本。点一行看详情。',
       metaNone: '还没有初筛记录。点一行看详情。',
-      rule: '入选规则（固定）：{rule}',
+      rule: '入选规则（固定）：状态为 OK，自助下限 > 0，且折算 Sharpe 概率 ≥ 0.95；通过后仅成为预注册候选。',
       col: {
         entry: '条目',
         reference: '出处',
@@ -86,9 +81,7 @@ export default defineMessages(
       },
       notPassed: '未通过固定规则',
       empty: '因子库里没有条目。',
-      unlisted: '只在面板里、没有库条目的因子（不能初筛）：',
     },
-    pick: '点上面的一行，在这里看它的输入、过程和输出。',
     unknownEntry: '因子库里没有条目 {id}。',
     detail: {
       subtitle: '一个因子假设：输入、过程、输出',
@@ -231,11 +224,6 @@ export default defineMessages(
   {
     title: 'Factor Library',
     lede: 'Each entry is a factor hypothesis: one factor, one direction and one holding period, with its rationale and source. New ideas enter only by adding an entry; there is no ad-hoc screening.',
-    stage: {
-      name: 'Stages 1, 2, 3',
-      input: 'research-universe daily bars, funding and derivative metrics (point-in-time data only)',
-      output: 'the factor panels and one exploration card per entry on the same footing',
-    },
     errorLine: 'Reading the factor library failed: {error}',
     rail: {
       entries: 'Library entries',
@@ -295,7 +283,7 @@ export default defineMessages(
       title: 'Factor Table',
       meta: 'Latest screen: {batch}. Each side takes {quantile}, weighting {weighting}, round-trip cost {cost} bps, charged on actual turnover. Click a row for details.',
       metaNone: 'No screen is recorded yet. Click a row for details.',
-      rule: 'Selection rule (fixed): {rule}',
+      rule: 'Selection rule (fixed): status is OK, bootstrap lower bound > 0, and deflated Sharpe probability ≥ 0.95; passing only makes a candidate for preregistration.',
       col: {
         entry: 'Entry',
         reference: 'Source',
@@ -313,9 +301,7 @@ export default defineMessages(
       },
       notPassed: 'Did not pass the fixed rule',
       empty: 'The library has no entries.',
-      unlisted: 'Factors only in the panel, without a library entry (cannot be screened):',
     },
-    pick: 'Pick a row above to see its input, process and output here.',
     unknownEntry: 'The library has no entry {id}.',
     detail: {
       subtitle: 'One factor hypothesis: input, process, output',

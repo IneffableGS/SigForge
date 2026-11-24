@@ -5,13 +5,10 @@ export default defineMessages(
   {
     section: {
       title: '自动因子挖掘',
-      meta: '支持遗传规划进化（GP）、LLM 语义假设迭代与随机基线对比；所有候选均经过库内因子正交残差、前 1/3 定方向、后 2/3 检验、置换安慰剂与 CSCV 过拟合检验。',
       open: '新建挖掘运行',
       close: '收起',
       operatorsOpen: '查看算子集',
       operatorsClose: '收起算子集',
-      operatorsIntro:
-        '算子集是组合候选因子表达式的“积木词表”，规定了允许使用的行情/衍生品字段、时间窗口与截面函数、算术运算符和嵌套上限。GP 进化与 LLM 语义挖掘均基于完整统一算子集进行符号组合与进化。',
       operatorsActiveSet: '算子集',
       operatorsMiningNote: '当前展示全量统一算子集（覆盖日线价量/衍生品/相关性/回归/截面函数），可在下方查看完整签名与物理含义。',
       recordsTitle: '挖掘运行',
@@ -100,13 +97,10 @@ export default defineMessages(
   {
     section: {
       title: 'Automated factor mining',
-      meta: 'Supports Genetic Programming evolution (GP), LLM-guided iterative discovery, and random baseline; every candidate is orthogonalized against library controls and tested via permutation placebo & CSCV.',
       open: 'New mining run',
       close: 'Close',
       operatorsOpen: 'Operator set',
       operatorsClose: 'Hide operator set',
-      operatorsIntro:
-        'An operator set is the constrained vocabulary used to build candidate factor expressions: allowed market/derivative fields, rolling & cross-sectional functions, arithmetic operators, and complexity limits. GP evolution and LLM mining search the unified operator set.',
       operatorsActiveSet: 'Operator set',
       operatorsMiningNote: 'Showing the unified operator set (price/volume, derivatives, correlation, regression, and cross-sectional functions); inspect all signatures below.',
       recordsTitle: 'Mining runs',

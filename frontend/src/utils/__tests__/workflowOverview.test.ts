@@ -15,13 +15,13 @@ describe('workflow overview', () => {
     }
   });
 
-  it('places the data loop inside the reference panel and names a script for every step', () => {
+  it('places the data loop inside the reference panel', () => {
     for (const n of DATA_LOOP) {
       expect(n.x).toBeGreaterThan(0);
       expect(n.x).toBeLessThan(PANEL_W);
       expect(n.y).toBeGreaterThan(0);
       expect(n.y).toBeLessThan(PANEL_H);
-      expect(n.script).toMatch(/\.py$/);
+      expect(n.key).toBeTruthy();
     }
     expect(pctX(260)).toBe('50%');
     expect(pctY(160)).toBe('50%');

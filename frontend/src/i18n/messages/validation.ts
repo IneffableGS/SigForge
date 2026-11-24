@@ -25,7 +25,6 @@ export default defineMessages(
     what: { workflow: '假设总表', screening: '验证单元' },
     hypotheses: {
       title: '假设总表',
-      meta: '一行一个已登记的假设记录。“量化为”一列链接到把它落成数字的对象；还没有的显示 --。已放弃的假设不列入。',
       col: { statement: '假设', kind: '类型', prior: '先验出处', quantified: '量化为', stage: '走到', verdict: '最近的结论' },
       kind: { factor: '因子', strategy: '策略', unit: '验证单元' },
       empty: '后端没有返回假设。',
@@ -144,7 +143,6 @@ export default defineMessages(
     what: { workflow: 'The hypothesis table', screening: 'The validation units' },
     hypotheses: {
       title: 'Hypothesis table',
-      meta: 'One recorded hypothesis per row. "Quantified as" links to what turned it into numbers; nothing yet reads --. Dropped hypotheses are not listed.',
       col: { statement: 'Hypothesis', kind: 'Kind', prior: 'Prior source', quantified: 'Quantified as', stage: 'Stage', verdict: 'Latest verdict' },
       kind: { factor: 'Factor', strategy: 'Strategy', unit: 'Validation unit' },
       empty: 'The backend returned no hypotheses.',

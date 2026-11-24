@@ -64,8 +64,10 @@ export const IntradayParamField: React.FC<Props> = ({
 
   const autoSourceText =
     field.scope === 'instrument' && symbolMeta?.instrument_profile?.auto_resolved
-      ? `${symbolMeta.instrument_profile.source} · v${symbolMeta.instrument_profile.catalog_version}`
-      : field.auto_source || t('intraday.paramClass.autoDefaultSource');
+      ? t('intraday.paramClass.autoCatalogSource')
+      : field.auto_source
+        ? t('intraday.paramClass.autoResolved')
+        : t('intraday.paramClass.autoDefaultSource');
 
   const renderControl = () => {
     if (field.type === 'select') {

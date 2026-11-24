@@ -42,7 +42,7 @@ export default defineMessages(
     },
     chosen: '选中',
     experiment: {
-      meta: '规格 {spec}，哈希 {hash}，评估于 {at}（UTC），只运行一次。',
+      meta: '评估于 {at}（UTC）',
       input: '输入 · 数据集',
       process: '过程 · 特征与重训',
       output: '输出 · 判定',
@@ -73,8 +73,6 @@ export default defineMessages(
       chosenTrial: '选中的试验',
       decision: '判定',
       rule: '判定规则',
-      correlation: '与其他策略周收益的相关',
-      correlationItem: '{id} {r}（{weeks} 周）',
       spec: '规格',
     },
     col: {
@@ -113,7 +111,6 @@ export default defineMessages(
       yearlyTitle: '分年度样本外周均净收益',
       yearlyWeeks: '{year}（{n} 周）',
       hyperparams: '关键超参数',
-      showRawSpec: '查看完整原始规格字段',
       modelFamily: '模型族',
     },
     volatility: {
@@ -153,7 +150,7 @@ export default defineMessages(
       title: '边界说明',
       train: {
         what: '单品种高频时序深度网络已独立迁出至「策略与实盘 → 时序深度学习」。',
-        practice: '本页保留周度横截面多因子模型（岭回归与深度 ≤ 3 的 GBDT，约 3 万行样本下树深越深过拟合越严重），不在此混入深度时序模型；若需训练 GRU / LSTM / Causal TCN 单品种走势序列预测并作为 ml_signal 接入策略规则，请使用独立工作区：',
+        practice: '本页保留周度横截面多因子模型（岭回归与深度 ≤ 3 的 GBDT，约 3 万行样本下树深越深过拟合越严重），不在此混入深度时序模型；若需训练 GRU / LSTM / 因果 TCN 单品种走势序列预测并作为序列信号接入策略规则，请使用独立工作区：',
         cta: '打开时序深度学习工作区',
       },
     },
@@ -198,7 +195,7 @@ export default defineMessages(
     },
     chosen: 'chosen',
     experiment: {
-      meta: 'Spec {spec}, hash {hash}, evaluated {at} (UTC), run once.',
+      meta: 'Evaluated {at} (UTC)',
       input: 'Input · dataset',
       process: 'Process · features and retraining',
       output: 'Output · decision',
@@ -229,8 +226,6 @@ export default defineMessages(
       chosenTrial: 'Chosen trial',
       decision: 'Decision',
       rule: 'Decision rule',
-      correlation: 'Correlation with other strategies (weekly)',
-      correlationItem: '{id} {r} ({weeks} weeks)',
       spec: 'Spec',
     },
     col: {
@@ -269,7 +264,6 @@ export default defineMessages(
       yearlyTitle: 'OOS Weekly Mean Net by Year',
       yearlyWeeks: '{year} ({n} wks)',
       hyperparams: 'Hyperparameters',
-      showRawSpec: 'Inspect full raw spec fields',
       modelFamily: 'Family',
     },
     volatility: {
@@ -309,7 +303,7 @@ export default defineMessages(
       title: 'Scope note',
       train: {
         what: 'Single-asset deep sequence models now live in Strategies & Incubation -> Sequence Models (DL).',
-        practice: 'Cross-sectional weekly factor experiments intentionally stay on Ridge and shallow GBDT (depth <= 3, ~30k rows where deeper trees overfit). To train CPU PyTorch GRU / LSTM / Causal TCN forecasters and pipe OOS ml_signal into intraday strategies, use the dedicated workbench:',
+        practice: 'Cross-sectional weekly factor experiments intentionally stay on Ridge and shallow GBDT (depth <= 3, ~30k rows where deeper trees overfit). To train GRU / LSTM / causal TCN forecasters and pipe OOS sequence signals into intraday strategies, use the dedicated workbench:',
         cta: 'Open Sequence Models Workbench',
       },
     },

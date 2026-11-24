@@ -190,7 +190,7 @@ export default defineMessages(
         fail: '未通过 (FAIL)',
         insufficient: '样本不足 (INSUFFICIENT)',
       },
-      registeredNotice: '已不可逆写入工作区确认性检验登记 (confirmatory_tests_ui.jsonl) 与数据使用登记 (data_usage_ui.jsonl)。',
+      registeredNotice: '已不可逆写入工作区确认性检验登记与数据使用登记。',
     },
   },
   {
@@ -381,7 +381,7 @@ export default defineMessages(
         fail: 'FAIL',
         insufficient: 'INSUFFICIENT_SAMPLE',
       },
-      registeredNotice: 'Permanently logged in confirmatory_tests_ui.jsonl and data_usage_ui.jsonl.',
+      registeredNotice: 'Permanently logged in the workspace confirmatory-test and data-usage registries.',
     },
   },
 );

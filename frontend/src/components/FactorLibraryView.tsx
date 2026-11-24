@@ -42,7 +42,6 @@ import { NextStepGuide } from './proposals/NextStepGuide';
 import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
-import { StageLine } from './ui/StageLine';
 import { Tag } from './ui/Tag';
 import { jumpGuidedWorkflow } from '../utils/guidedWorkflow';
 
@@ -90,22 +89,20 @@ const ExploratoryTag: React.FC = () => {
   return <Tag tone="sim">{t('common.research.exploratory')}</Tag>;
 };
 
-/** The source of an entry: a link to the literature library, or the research record it rests on. */
+/** Paper source only: a link to the literature library. Non-paper records are not shown here. */
 const Reference: React.FC<{ entry: FactorEntry }> = ({ entry }) => {
   const lit = entry.reference?.literature;
-  if (lit) {
-    return (
-      <>
-        <Go to="#/research/literature" arrow={false} wrap>
-          {entry.reference_title ?? lit}
-        </Go>
-        <div className="text-[12px] text-ink-4">
-          <Code>{lit}</Code>
-        </div>
-      </>
-    );
-  }
-  return entry.reference?.record ? <Code>{entry.reference.record}</Code> : <span className="text-ink-4">{NO_DATA}</span>;
+  if (!lit) return <span className="text-ink-4">{NO_DATA}</span>;
+  return (
+    <>
+      <Go to="#/research/literature" arrow={false} wrap>
+        {entry.reference_title ?? lit}
+      </Go>
+      <div className="text-[12px] text-ink-4">
+        <Code>{lit}</Code>
+      </div>
+    </>
+  );
 };
 
 const StatusCell: React.FC<{ entry: FactorEntry }> = ({ entry }) => {
@@ -138,7 +135,7 @@ const FactorTable: React.FC<{ catalog: FactorCatalog; selected: string | null; o
       })
     : t('factors.table.metaNone');
   return (
-    <Panel title={t('factors.table.title')} meta={meta} badge={<ExploratoryTag />}>
+    <Panel title={t('factors.table.title')} meta={meta}>
       <div className="sf-table-scroll">
         <table className="sf-table">
           <thead>
@@ -204,21 +201,7 @@ const FactorTable: React.FC<{ catalog: FactorCatalog; selected: string | null; o
         </table>
       </div>
       {catalog.selection_rule && (
-        <p className="pt-3 text-[13px] text-ink-3 break-words">
-          {t('factors.table.rule', { rule: catalog.selection_rule })}
-        </p>
-      )}
-      {!!catalog.unlisted_factors.length && (
-        <div className="pt-3 text-[13px] text-ink-3">
-          <p>{t('factors.table.unlisted')}</p>
-          <ul className="m-0 mt-1 list-none space-y-0.5 p-0">
-            {catalog.unlisted_factors.map(f => (
-              <li key={f.factor_id} className="break-words">
-                <Code>{f.factor_id}</Code> <span className="text-ink-4">{f.formula}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
+        <p className="pt-3 text-[13px] text-ink-3 break-words">{t('factors.table.rule')}</p>
       )}
     </Panel>
   );
@@ -776,7 +759,6 @@ export const FactorLibraryView: React.FC<{ entryId: string | null; onSelect: (id
           </button>
         }
       >
-        <StageLine stage={t('factors.stage.name')} input={t('factors.stage.input')} output={t('factors.stage.output')} />
         {catalog.error && <Notice tone="down">{t('factors.errorLine', { error: catalog.error })}</Notice>}
         {catalog.loading && !data && <p className="text-[14px] text-ink-3">{t('common.research.reading')}</p>}
         <Readout label={t('factors.title')}>
@@ -830,8 +812,8 @@ export const FactorLibraryView: React.FC<{ entryId: string | null; onSelect: (id
           }}
         />
       )}
-      {data && !entry && (
-        <div className="sf-empty">{entryId ? t('factors.unknownEntry', { id: entryId }) : t('factors.pick')}</div>
+      {data && !entry && entryId && (
+        <div className="sf-empty">{t('factors.unknownEntry', { id: entryId })}</div>
       )}
 
       {data && <CorrelationMatrix catalog={data} />}

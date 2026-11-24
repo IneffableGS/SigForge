@@ -153,7 +153,6 @@ export default defineMessages(
     },
     list: {
       title: '录入的假设',
-      meta: '最新的在前。一条假设被量化成什么，从带有它编号的提案、规格和实验里读出。',
       empty: '还没有录入假设。',
       unreadable: '假设记录读不到（{detail}）。',
       col: { id: '编号', statement: '假设', plan: '验证计划', links: '量化为', stage: '状态', action: '操作' },
@@ -369,7 +368,6 @@ export default defineMessages(
     },
     list: {
       title: 'Recorded hypotheses',
-      meta: 'Newest first. What a hypothesis was turned into is read from the proposals, specs and experiments that carry its id.',
       empty: 'No hypothesis has been recorded.',
       unreadable: 'The hypothesis records could not be read ({detail}).',
       col: { id: 'Id', statement: 'Hypothesis', plan: 'Validation plan', links: 'Quantified as', stage: 'State', action: 'Action' },

@@ -21,7 +21,6 @@ import {
 import { getRememberedAuthor } from '../../utils/guidedWorkflow';
 import { openHypotheses } from '../../utils/hypothesisRecords';
 import { Panel } from '../ui/Panel';
-import { Tag } from '../ui/Tag';
 import { LanguageReference } from './LanguageReference';
 import { ValidationReportView } from './ValidationReportView';
 import { ErrorNotice, jsonBody, refusalText } from './shared';
@@ -134,7 +133,7 @@ export const ProposalForm: React.FC<{
   };
 
   return (
-    <Panel title={t('proposals.form.title')} meta={t('proposals.form.meta')} badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>} className="min-w-0">
+    <Panel title={t('proposals.form.title')} meta={t('proposals.form.meta')} className="min-w-0">
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="min-w-0 space-y-4">
           <div className="space-y-2">

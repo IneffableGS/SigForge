@@ -1322,7 +1322,7 @@ const IntradayFormView: React.FC<{
                       </div>
                       <div>
                         {t('intraday.wizard.strategyVer')}
-                        <strong>{activeStrategy?.version ?? `${draft.strategy_id}/2.0`}</strong>
+                        <strong>{activeStrategy?.name ?? draft.strategy_id}</strong>
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px]">
@@ -2188,8 +2188,6 @@ export const IntradaySpecSection: React.FC<{
       <div id="intraday-form-anchor">
         <Panel
           title={t('intraday.section.title')}
-          meta={t('intraday.section.meta')}
-          badge={panelActions ? <Tag tone="sim">{t('common.research.exploratory')}</Tag> : undefined}
           actions={panelActions}
           className="min-w-0"
         >

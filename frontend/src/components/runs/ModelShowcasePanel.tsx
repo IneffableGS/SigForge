@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, Layers, TrendingUp } from 'lucide-react';
+import { Layers, TrendingUp } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../../i18n';
 import { CHART } from '../../theme/chartPalette';
@@ -12,7 +12,6 @@ import {
   isoMinute,
   num,
   pct,
-  shortHash,
   signClass,
   signed,
   summaryMean,
@@ -25,7 +24,6 @@ import {
   cumulativeSeries,
   importanceBars,
   retrainSummary,
-  specEntries,
 } from '../../utils/strategyViews';
 import { Legend, LineChart } from '../market/charts';
 import { Panel } from '../ui/Panel';
@@ -136,7 +134,6 @@ export const ModelShowcasePanel: React.FC<{ data: ModelShowcaseData }> = ({ data
   const { t } = useI18n();
   const initial = data.trials.find(x => x.trial === data.chosen_trial)?.trial ?? data.trials[0]?.trial ?? null;
   const [picked, setPicked] = useState<string | null>(initial);
-  const [rawOpen, setRawOpen] = useState(false);
 
   const activeTrial = data.trials.find(x => x.trial === picked) ?? data.trials[0] ?? null;
   const headlineTrial = data.trials.find(x => x.trial === data.chosen_trial) ?? activeTrial;
@@ -163,22 +160,17 @@ export const ModelShowcasePanel: React.FC<{ data: ModelShowcaseData }> = ({ data
 
   const bars = activeTrial?.importance_gain ? importanceBars(activeTrial.importance_gain) : [];
   const retrain = activeTrial?.retrainings ? retrainSummary(activeTrial.retrainings) : null;
-  const corr = activeTrial?.correlation ? Object.entries(activeTrial.correlation) : [];
   const perYearEntries = activeTrial?.per_year_net ? Object.entries(activeTrial.per_year_net) : [];
-  const rawSpecList = specEntries(data.specFields);
 
   return (
     <Panel
       title={`${data.strategy_id}${data.name ? ` · ${data.name}` : ''}`}
       meta={t('experiments.experiment.meta', {
-        spec: data.spec ?? NO_DATA,
-        hash: shortHash(data.spec_sha256),
         at: isoMinute(data.evaluated_at),
       })}
       badge={
         <div className="flex flex-wrap items-center gap-2">
           <ModelDecisionTag decision={data.decision} />
-          {data.nature === 'exploratory' && <Tag tone="sim">{t('common.research.exploratory')}</Tag>}
           {data.nature === 'holdout' && <Tag>{t('experiments.nature.holdout')}</Tag>}
           {data.spec_matches === false && <Tag tone="warn">{t('common.research.specMismatch')}</Tag>}
         </div>
@@ -476,33 +468,7 @@ export const ModelShowcasePanel: React.FC<{ data: ModelShowcaseData }> = ({ data
                   })}
                 </p>
               )}
-
-              {corr.length > 0 && (
-                <p className="text-[12px] text-ink-4 m-0">
-                  {t('experiments.experiment.correlation')}:{' '}
-                  {corr.map(([id, v]) => t('experiments.experiment.correlationItem', { id, r: signed(v.correlation, 2), weeks: v.weeks ?? NO_DATA })).join('; ')}
-                </p>
-              )}
             </div>
-          </div>
-        )}
-
-        {/* 5. Collapsible Complete Spec Fields */}
-        {rawSpecList.length > 0 && (
-          <div className="border-t border-line pt-3">
-            <button
-              type="button"
-              onClick={() => setRawOpen(v => !v)}
-              className="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-3 hover:text-ink"
-            >
-              {rawOpen ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />}
-              <span>{t('experiments.showcase.showRawSpec')}</span>
-            </button>
-            {rawOpen && (
-              <pre className="mt-2 p-3 bg-inset border border-line font-code text-[12px] text-ink-2 whitespace-pre-wrap [overflow-wrap:anywhere]">
-                {JSON.stringify(data.specFields, null, 2)}
-              </pre>
-            )}
           </div>
         )}
       </div>

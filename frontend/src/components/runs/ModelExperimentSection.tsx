@@ -27,7 +27,6 @@ import { anyBusy, type RunChecks, type RunRecord } from '../../utils/runRecords'
 import { NextStepGuide } from '../proposals/NextStepGuide';
 import { ErrorNotice, jsonBody } from '../proposals/shared';
 import { Panel } from '../ui/Panel';
-import { Tag } from '../ui/Tag';
 import { RunCostNotice, RunRecordList, runRefusalText, type RunActions } from './RunRecordList';
 
 // Model experiments started in the interface: features and a whitelisted model on the fixed walk-forward protocol,
@@ -467,7 +466,6 @@ export const ModelExperimentSection: React.FC<{ guided?: GuidedWorkflowState | n
       <Panel
         title={t('mxruns.section.title')}
         meta={t('mxruns.section.meta')}
-        badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
         actions={
           <button
             type="button"

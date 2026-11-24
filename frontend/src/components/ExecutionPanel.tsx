@@ -117,7 +117,7 @@ export const ExecutionPanel: React.FC = () => {
       {/* Binance live account and execution truth */}
       <ScreenHead
         title={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : 'execAccount.titleDemo')}
-        lede={t(environment === 'mainnet' ? 'execAccount.subtitleMainnet' : 'execAccount.subtitleDemo')}
+        lede={environment === 'mainnet' ? t('execAccount.subtitleMainnet') : undefined}
         badge={
           <>
             <Tag

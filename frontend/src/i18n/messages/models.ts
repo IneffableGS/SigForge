@@ -5,7 +5,7 @@ export default defineMessages(
     toStrategy: '在册运行的策略（S1 / S2 / S4，见实盘运行）都是签字范围里的冻结规则，不读取这里的任何预测模型；没有方向合格模型时，预测层的输出只进交易台的分析管线，作为建议，不下单。',
     registry: {
       title: '已登记的预测模型（{registered}/{configured}）',
-      meta: '读自运行中的预测层（与 sf doctor 相同的检查）：配置了哪些模型、实际注册了哪些、没注册的原因。',
+      meta: '读自运行中的预测层：配置了哪些模型、实际注册了哪些、没注册的原因。',
       col: {
         model: '模型',
         kind: '类型',
@@ -125,7 +125,7 @@ export default defineMessages(
     toStrategy: 'The strategies in force (S1 / S2 / S4, see the Incubation Desk) are frozen rules of the signed scope and read none of the forecast models here; with no direction-qualified model, the forecast layer only feeds the trading desk\'s analysis pipeline, as advice that places no order.',
     registry: {
       title: 'Registered Forecast Models ({registered}/{configured})',
-      meta: 'Read from the running forecast layer (the same check as sf doctor): which models are configured, which are actually registered, and why the rest are not.',
+      meta: 'Read from the running forecast layer: which models are configured, which are actually registered, and why the rest are not.',
       col: {
         model: 'Model',
         kind: 'Kind',

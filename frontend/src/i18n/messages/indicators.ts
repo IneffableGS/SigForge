@@ -4,14 +4,12 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: '市场技术指标引擎',
-    meta: '共 {count} 项单品种因果 OHLCV 技术指标与即时验算，独立于横截面研究因子（layer2_factor）。',
+    meta: '共 {count} 项单品种因果技术指标与即时验算，独立于横截面研究因子。',
     open: '展开指标目录',
     close: '收起指标目录',
     badge: '单品种时间序列',
-    defaultDistinction:
-      'TradingView ta.* 因果指标库：含 SMA/EMA 20·50、MACD(12,26,9)、RSI(14)、BB、ATR、SuperTrend、Ichimoku、VWAP、Volume Profile、Fractal Pivots。',
     loadFailed: '指标目录加载失败：{error}',
-    needKey: '需要 API key 才能调用即时计算接口（POST /api/indicators/compute）。',
+    needKey: '需要 API key 才能调用即时计算接口。',
     evaluate: '验算已选 ({n})',
     evaluating: '计算中…',
     resultTitle: '{symbol} · {tf}m · 最近 {bars} 根 K 线最新指标读数',
@@ -38,14 +36,12 @@ export default defineMessages(
   },
   {
     title: 'Market Technical Indicators Engine',
-    meta: '{count} single-asset causal OHLCV indicators & live evaluation, separate from cross-sectional factors (layer2_factor).',
+    meta: '{count} single-asset causal indicators & live evaluation, separate from cross-sectional research factors.',
     open: 'Open indicator catalog',
     close: 'Close indicator catalog',
     badge: 'Single-Asset Time Series',
-    defaultDistinction:
-      'TradingView ta.* causal library: SMA/EMA 20 & 50, MACD(12,26,9), RSI(14), BB, ATR, SuperTrend, Ichimoku, VWAP, Volume Profile, Fractal Pivots.',
     loadFailed: 'Failed to load indicator catalog: {error}',
-    needKey: 'An API key is required to evaluate indicators (POST /api/indicators/compute).',
+    needKey: 'An API key is required to evaluate indicators.',
     evaluate: 'Compute selected ({n})',
     evaluating: 'Computing…',
     resultTitle: '{symbol} · {tf}m · Latest values over last {bars} bars',

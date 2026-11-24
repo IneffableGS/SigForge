@@ -1,12 +1,11 @@
 import React from 'react';
-import { AlertTriangle, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 
 import { useSigForge } from '../../context/SigForgeContext';
 import { useStrategyDesk } from '../../hooks/useStrategyDesk';
 import { automationLoop, stopMechanisms, type StrategyDetail } from '../../utils/strategyDesk';
 import { useI18n, type MessageKey } from '../../i18n';
 import { ExperimentalTradingView } from '../ExperimentalTradingView';
-import { CliCommand } from '../ui/CliCommand';
 import { Panel } from '../ui/Panel';
 import { Readout, ReadoutItem } from '../ui/Readout';
 import { Tag, type TagTone } from '../ui/Tag';
@@ -130,7 +129,6 @@ export const LiveDeskOpsPanels: React.FC = () => {
           <div className="border-t border-line pt-5 space-y-4">
             <div>
               <h4 className="m-0 text-[13px] font-semibold text-ink">{t('desk.stops.title')}</h4>
-              <p className="m-0 mt-1 text-[12px] text-ink-3">{t('desk.stops.meta')}</p>
             </div>
             <div className="sf-table-scroll">
               <table className="sf-table">
@@ -172,18 +170,6 @@ export const LiveDeskOpsPanels: React.FC = () => {
                   })}
                 </tbody>
               </table>
-            </div>
-            <div className="space-y-3">
-              <div className="sf-notice" data-tone="warn">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span className="min-w-0">{t('desk.stops.killSwitch')}</span>
-              </div>
-              <div className="space-y-1.5">
-                <div className="text-[13px] text-ink-3">{t('desk.stops.flattenCli')}</div>
-                <CliCommand
-                  command={`python scripts/ops/experimental_trader.py flatten --env ${env}${env === 'mainnet' ? ' --confirm-live' : ''}`}
-                />
-              </div>
             </div>
           </div>
         </div>

@@ -144,8 +144,6 @@ const Trajectory: React.FC<{ batches: LedgerBatch[]; samplePeriods: number | nul
   return (
     <Panel
       title={t('discovery.trajectory.title')}
-      meta={t('discovery.trajectory.meta')}
-      badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
       actions={
         <button type="button" className="sf-btn sf-btn-secondary" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>
           {expanded ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -172,13 +170,6 @@ const Trajectory: React.FC<{ batches: LedgerBatch[]; samplePeriods: number | nul
             <div className="font-code text-[18px] font-semibold text-ink tabular-nums">{samplePeriods ?? NO_DATA}</div>
           </div>
         </div>
-        {batches.length > 0 && (
-          <p className="m-0 text-[13px] text-ink-3">
-            {noise !== null && samplePeriods !== null
-              ? t('discovery.trajectory.caption', { trials: total, periods: samplePeriods, value: noise.toFixed(2) })
-              : t('discovery.trajectory.captionNoSample', { trials: total })}
-          </p>
-        )}
         {expanded && (
           <div className="space-y-4 border-t border-line pt-4">
             <div className="flex flex-wrap gap-1.5">
@@ -395,7 +386,6 @@ export const FactorDiscoveryView: React.FC = () => {
           className="min-w-0"
           title={t('discovery.batches.title')}
           meta={t('discovery.batches.meta')}
-          badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
         >
           <p className="pb-3 text-[13px] text-ink-3">{weeklyOutcomeText(data.weekly_discovery)}</p>
           <div className="sf-table-scroll">

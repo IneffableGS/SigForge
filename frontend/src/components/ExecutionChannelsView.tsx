@@ -31,27 +31,27 @@ export const ExecutionChannelsView: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     const failures: string[] = [];
-    const read = async (path: string, request: Promise<Response>) => {
+    const read = async (label: string, request: Promise<Response>) => {
       try {
         const res = await request;
         if (!res.ok) {
-          failures.push(`${path}: HTTP ${res.status}`);
+          failures.push(`${label}: HTTP ${res.status}`);
           return null;
         }
         return await res.json();
       } catch (e) {
-        failures.push(`${path}: ${e instanceof Error ? e.message : String(e)}`);
+        failures.push(`${label}: ${e instanceof Error ? e.message : String(e)}`);
         return null;
       }
     };
     const [governance, limits, overview] = await Promise.all([
-      read('/api/governance/status', apiFetch('/api/governance/status')),
-      read('/api/execution/risk-limits', apiFetch('/api/execution/risk-limits')),
-      read('/api/experimental/overview', apiFetch('/api/experimental/overview')),
+      read(t('channels.read.governance'), apiFetch('/api/governance/status')),
+      read(t('channels.read.limits'), apiFetch('/api/execution/risk-limits')),
+      read(t('channels.read.overview'), apiFetch('/api/experimental/overview')),
     ]);
     setReads({ governance, limits, overview, failures });
     setLoading(false);
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load();

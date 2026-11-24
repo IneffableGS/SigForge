@@ -30,7 +30,6 @@ export default defineMessages(
     },
     trajectory: {
       title: '多重检验与过拟合预算',
-      meta: '记录所有探索试验的累计成本：随着探索次数增加，纯靠随机运气的最高预期 Sharpe（噪声门槛）同步上升。',
       showDetails: '展开明细与曲线',
       hideDetails: '收起明细',
       kpiTrials: '累计试验数',
@@ -62,9 +61,6 @@ export default defineMessages(
       cumulativeAria: '累计试验数',
       noiseChart: '噪声基准（年化 Sharpe）',
       noiseAria: '噪声基准',
-      caption:
-        '噪声基准 = 在 {trials} 次独立试验、{periods} 期样本、收益正态且真实 Sharpe 为 0 的假设下，预期的最大年化 Sharpe（函数 expected_maximum_sharpe）。现在是 {value}：一个因子的多空要明显高于它，才谈得上不是运气。',
-      captionNoSample: '累计 {trials} 次试验。没有记录样本长度，噪声基准无法计算。',
       noNoise: '没有任何一批记录了每周发现的样本长度，所以算不出噪声基准，这里不画这张图。',
     },
     batches: {
@@ -102,7 +98,6 @@ export default defineMessages(
     },
     trajectory: {
       title: 'Multiple-Testing & Overfit Budget',
-      meta: 'Cumulative cost of all exploratory trials: as trials grow, the maximum annualized Sharpe achievable by pure noise rises too.',
       showDetails: 'Show details & charts',
       hideDetails: 'Hide details',
       kpiTrials: 'Cumulative trials',
@@ -134,9 +129,6 @@ export default defineMessages(
       cumulativeAria: 'Cumulative trials',
       noiseChart: 'Noise benchmark (annualized Sharpe)',
       noiseAria: 'Noise benchmark',
-      caption:
-        'Noise benchmark = the expected maximum annualized Sharpe under {trials} independent trials, a {periods}-period sample, normal returns and a true Sharpe of 0 (function expected_maximum_sharpe). It is {value} now: a factor\'s long-short must clearly beat it before it is more than luck.',
-      captionNoSample: '{trials} trials in total. No sample length is recorded, so the noise benchmark cannot be computed.',
       noNoise: 'No batch recorded the sample length of a weekly discovery run, so the noise benchmark cannot be computed and its chart is not drawn.',
     },
     batches: {
