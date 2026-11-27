@@ -385,6 +385,7 @@ const IntradayFormView: React.FC<{
   const [binanceSymbols, setBinanceSymbols] = useState<BinanceFuturesSymbol[]>([]);
   const [binanceSource, setBinanceSource] = useState<string>('catalog_fallback');
   const [symbolSearch, setSymbolSearch] = useState<string>('');
+  const searchSeeded = React.useRef(false);
   const [symbolFilterMode, setSymbolFilterMode] = useState<'all' | 'hydrated'>('all');
   const [syncLookbackDays, setSyncLookbackDays] = useState<number>(90);
   const [syncTfChoice, setSyncTfChoice] = useState<number>(1);
@@ -710,6 +711,19 @@ const IntradayFormView: React.FC<{
       min_qty: minQ != null ? String(minQ) : prev.min_qty,
     }));
   };
+
+  useEffect(() => {
+    if (searchSeeded.current || !draft.symbol) return;
+    setSymbolSearch(draft.symbol);
+    searchSeeded.current = true;
+  }, [draft.symbol]);
+
+  useEffect(() => {
+    const q = symbolSearch.trim().toUpperCase();
+    if (!q || filteredContracts.length !== 1) return;
+    const only = filteredContracts[0]?.symbol;
+    if (only && only !== draft.symbol) handleSelectSymbol(only);
+  }, [symbolSearch, filteredContracts, draft.symbol]);
 
   const handleHydrateSymbol = async (targetSym: string, tfMinutes: number, lookbackDays: number) => {
     const sym = targetSym.trim().toUpperCase();
@@ -1224,22 +1238,41 @@ const IntradayFormView: React.FC<{
                     </div>
                   </div>
 
-                  <select
-                    className="sf-field"
-                    value={draft.symbol}
-                    onChange={e => handleSelectSymbol(e.target.value)}
-                  >
-                    {filteredContracts.map(c => (
-                      <option key={c.symbol} value={c.symbol}>
-                        {c.hydrated
-                          ? `${c.symbol} · ${t('intraday.wizard.binanceSyncedTag', {
-                              start: c.local_start ?? '--',
-                              end: c.local_end ?? '--',
-                            })}`
-                          : `${c.symbol} · ${t('intraday.wizard.binanceNotSyncedTag')}`}
-                      </option>
-                    ))}
-                  </select>
+                  {symbolSearch.trim().toUpperCase() !== '' &&
+                    symbolSearch.trim().toUpperCase() !== draft.symbol &&
+                    filteredContracts.length > 0 && (
+                    <ul
+                      className="m-0 max-h-40 list-none space-y-0.5 overflow-y-auto p-0"
+                      role="listbox"
+                      aria-label={t('intraday.form.symbol')}
+                    >
+                      {filteredContracts.map(c => (
+                        <li key={c.symbol}>
+                          <button
+                            type="button"
+                            role="option"
+                            aria-selected={c.symbol === draft.symbol}
+                            className={`w-full rounded px-2 py-1.5 text-left text-[12px] ${
+                              c.symbol === draft.symbol
+                                ? 'bg-tide/10 font-semibold text-ink'
+                                : 'text-ink-2 hover:bg-inset'
+                            }`}
+                            onClick={() => {
+                              handleSelectSymbol(c.symbol);
+                              setSymbolSearch(c.symbol);
+                            }}
+                          >
+                            {c.hydrated
+                              ? `${c.symbol} · ${t('intraday.wizard.binanceSyncedTag', {
+                                  start: c.local_start ?? '--',
+                                  end: c.local_end ?? '--',
+                                })}`
+                              : `${c.symbol} · ${t('intraday.wizard.binanceNotSyncedTag')}`}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
 
                   {selectedContract && !selectedMeta && (
                     <div className="rounded border border-warn/60 bg-warn/10 p-3 space-y-2 text-[12px]">
@@ -1896,7 +1929,8 @@ const IntradayNextStepGuide: React.FC<{
   record: RunRecord<IntradaySpec>;
   liveStrategyIds?: ReadonlySet<string>;
   onReuseRecord: (record: RunRecord<IntradaySpec>, overrides: Record<string, unknown>) => void;
-}> = ({ record, liveStrategyIds, onReuseRecord }) => {
+  inline?: boolean;
+}> = ({ record, liveStrategyIds, onReuseRecord, inline = false }) => {
   const { t } = useI18n();
   const s = (record.summary ?? {}) as IntradaySummary;
   const spec = record.spec;
@@ -2053,6 +2087,7 @@ const IntradayNextStepGuide: React.FC<{
       diagnosis={diagnosis}
       note={t('intraday.guide.note')}
       actions={actionsList}
+      inline={inline}
     />
   );
 };
@@ -2068,6 +2103,14 @@ export const IntradaySpecSection: React.FC<{
   const [open, setOpen] = useState(() => guided?.target === 'intraday_spec');
   const [recordsOpen, setRecordsOpen] = useState(true);
   const [reuseTrigger, setReuseTrigger] = useState<{ seq: number; prefill: Record<string, unknown> } | null>(null);
+  const [expandAll, setExpandAll] = useState<{ allExpanded: boolean; toggle: () => void } | null>(null);
+  const onExpandAll = useCallback((api: { allExpanded: boolean; toggle: () => void } | null) => {
+    setExpandAll(prev => {
+      if (api === null) return prev === null ? prev : null;
+      if (prev && prev.allExpanded === api.allExpanded && prev.toggle === api.toggle) return prev;
+      return api;
+    });
+  }, []);
 
   useEffect(() => {
     if (guided?.target === 'intraday_spec') setOpen(true);
@@ -2136,23 +2179,34 @@ export const IntradaySpecSection: React.FC<{
       title={t('intraday.section.recordsTitle')}
       meta={t('intraday.section.recordsMeta')}
       actions={
-        <button
-          type="button"
-          className="sf-btn sf-btn-secondary sf-btn-sm inline-flex items-center gap-1.5"
-          onClick={() => setRecordsOpen(v => !v)}
-          aria-expanded={recordsOpen}
-        >
-          {recordsOpen ? (
-            <ChevronDown className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
-          ) : (
-            <ChevronRight className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            className="sf-btn sf-btn-secondary sf-btn-sm inline-flex items-center gap-1.5"
+            onClick={() => setRecordsOpen(v => !v)}
+            aria-expanded={recordsOpen}
+          >
+            {recordsOpen ? (
+              <ChevronDown className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+            )}
+            <span>
+              {t(recordsOpen ? 'intraday.section.recordsToggleHide' : 'intraday.section.recordsToggleShow', {
+                n: view?.records.length ?? 0,
+              })}
+            </span>
+          </button>
+          {recordsOpen && expandAll && (
+            <button
+              type="button"
+              className="sf-btn sf-btn-secondary py-1 px-2.5 text-[12px]"
+              onClick={expandAll.toggle}
+            >
+              {expandAll.allExpanded ? t('runs.list.collapseAll') : t('runs.list.expandAll')}
+            </button>
           )}
-          <span>
-            {t(recordsOpen ? 'intraday.section.recordsToggleHide' : 'intraday.section.recordsToggleShow', {
-              n: view?.records.length ?? 0,
-            })}
-          </span>
-        </button>
+        </div>
       }
       className="min-w-0"
     >
@@ -2167,6 +2221,7 @@ export const IntradaySpecSection: React.FC<{
           quickApprove
           archivable
           collapsible
+          onExpandAll={onExpandAll}
         />
       )}
     </Panel>

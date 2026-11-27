@@ -197,7 +197,7 @@ export const SettingsChannelCenter: React.FC = () => {
   ];
 
   return (
-    <div className="space-y-7 min-w-0">
+    <div className="space-y-6 min-w-0">
       <ScreenHead
         title={t('settings.title')}
         lede={t('settings.subtitle')}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
@@ -322,6 +322,7 @@ const RecordRow: React.FC<{
   };
 
   const bodyVisible = !collapsible || expanded;
+  const guide = record.state === 'DONE' ? (views?.nextStep?.(record, benchmark) ?? null) : null;
 
   return (
     <li className="space-y-2 py-3 first:pt-0">
@@ -353,15 +354,6 @@ const RecordRow: React.FC<{
           </div>
         )}
         <div className="flex items-center gap-1.5 shrink-0">
-          {collapsible && (
-            <button
-              type="button"
-              className="sf-btn sf-btn-secondary py-0.5 px-2 text-[12px]"
-              onClick={onToggleExpand}
-            >
-              {bodyVisible ? t('runs.list.collapse') : t('runs.list.expand')}
-            </button>
-          )}
           {archivable && actions.archive && (
             <button
               type="button"
@@ -424,14 +416,18 @@ const RecordRow: React.FC<{
           {record.state === 'DONE' && (
             <div className="space-y-2">
               {record.summary && (views?.summary ? views.summary(record) : <RunSummaryFacts summary={record.summary} benchmark={benchmark} />)}
-              {record.summary && (
-                <button type="button" className="sf-btn sf-btn-secondary" onClick={() => void toggleResult()}>
-                  {result ? (views?.resultLabel?.hide ?? t('runs.list.resultHide')) : (views?.resultLabel?.show ?? t('runs.list.result'))}
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {record.summary && (
+                  <button type="button" className="sf-btn sf-btn-secondary" onClick={() => void toggleResult()}>
+                    {result ? (views?.resultLabel?.hide ?? t('runs.list.resultHide')) : (views?.resultLabel?.show ?? t('runs.list.result'))}
+                  </button>
+                )}
+                {React.isValidElement(guide)
+                  ? React.cloneElement(guide as React.ReactElement<{ inline?: boolean }>, { inline: true })
+                  : guide}
+              </div>
               {resultError && <ErrorNotice>{t('runs.list.resultFailed', { error: resultError })}</ErrorNotice>}
               {result && (views?.result ? views.result(result) : <PerYear result={result} />)}
-              {views?.nextStep?.(record, benchmark)}
             </div>
           )}
           {offered.length > 0 && action === null && (
@@ -483,17 +479,33 @@ export const RunRecordList: React.FC<{
   quickApprove?: boolean;
   archivable?: boolean;
   collapsible?: boolean;
-}> = ({ view, error, describe, actions, onChanged, views, quickApprove = false, archivable = false, collapsible = false }) => {
+  /** Place「全部展开」outside the list. Called with null when the control is not available. */
+  onExpandAll?: (api: { allExpanded: boolean; toggle: () => void } | null) => void;
+}> = ({ view, error, describe, actions, onChanged, views, quickApprove = false, archivable = false, collapsible = false, onExpandAll }) => {
   const { t } = useI18n();
   const [showArchived, setShowArchived] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const records = view?.records ?? [];
+  const archivedCount = archivable ? records.filter(r => r.archived).length : 0;
+  const visible = archivable && !showArchived ? records.filter(r => !r.archived) : records;
+  const visibleKey = visible.map(r => r.record_id).join('\0');
+  const allExpanded = collapsible && visible.length > 0 && visible.every(r => expandedIds.has(r.record_id));
+  const toggleAll = useCallback(() => {
+    const ids = visibleKey ? visibleKey.split('\0') : [];
+    setExpandedIds(prev => (ids.length > 0 && ids.every(id => prev.has(id)) ? new Set() : new Set(ids)));
+  }, [visibleKey]);
+  useEffect(() => {
+    if (!onExpandAll) return;
+    if (!collapsible || visible.length === 0) {
+      onExpandAll(null);
+      return;
+    }
+    onExpandAll({ allExpanded, toggle: toggleAll });
+  }, [onExpandAll, collapsible, visible.length, allExpanded, toggleAll]);
   const unreadable = error ?? view?.detail ?? null;
   if (unreadable) return <ErrorNotice>{t('runs.list.unreadable', { detail: unreadable })}</ErrorNotice>;
   if (!view) return <p className="sf-empty">{NO_DATA}</p>;
   if (view.records.length === 0) return <p className="sf-empty">{t('runs.list.empty')}</p>;
-  const archivedCount = archivable ? view.records.filter(r => r.archived).length : 0;
-  const visible = archivable && !showArchived ? view.records.filter(r => !r.archived) : view.records;
-  const allExpanded = collapsible && visible.length > 0 && visible.every(r => expandedIds.has(r.record_id));
   const toggleOne = (id: string) => {
     setExpandedIds(prev => {
       const next = new Set(prev);
@@ -502,17 +514,12 @@ export const RunRecordList: React.FC<{
       return next;
     });
   };
-  const toggleAll = () => {
-    setExpandedIds(prev => {
-      if (visible.every(r => prev.has(r.record_id))) return new Set();
-      return new Set(visible.map(r => r.record_id));
-    });
-  };
+  const showInlineExpand = collapsible && visible.length > 0 && !onExpandAll;
   return (
     <div className="space-y-2">
-      {((archivable && archivedCount > 0) || (collapsible && visible.length > 0)) && (
+      {((archivable && archivedCount > 0) || showInlineExpand) && (
         <div className="flex flex-wrap justify-end gap-2">
-          {collapsible && visible.length > 0 && (
+          {showInlineExpand && (
             <button
               type="button"
               className="sf-btn sf-btn-secondary py-1 px-2.5 text-[12px]"

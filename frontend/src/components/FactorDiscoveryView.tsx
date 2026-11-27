@@ -327,7 +327,7 @@ export const FactorDiscoveryView: React.FC = () => {
   if (catalog.error) errors.push([t('discovery.what.catalog'), catalog.error]);
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ScreenHead
         title={t('discovery.title')}
         actions={

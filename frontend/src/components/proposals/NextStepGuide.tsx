@@ -21,23 +21,24 @@ export const NextStepGuide: React.FC<{
   diagnosis: string;
   note?: string;
   actions: readonly NextStepAction[];
-}> = ({ badge, tone = 'tide', diagnosis, note, actions }) => {
+  /** Sit the trigger on the same row as a sibling control; the opened guide wraps to the next line. */
+  inline?: boolean;
+}> = ({ badge, tone = 'tide', diagnosis, note, actions, inline = false }) => {
   const [open, setOpen] = useState(false);
   if (!actions.length) return null;
-  return (
-    <div className="space-y-2 text-[13px]">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(v => !v)}
-        className="sf-btn sf-btn-secondary sf-btn-sm inline-flex items-center gap-1.5"
-      >
-        <span>{badge}</span>
-        <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-      </button>
-
-      {open && (
-        <div className="rounded border border-tide/35 bg-tide/5 p-3 space-y-2">
+  const trigger = (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={() => setOpen(v => !v)}
+      className="sf-btn sf-btn-secondary sf-btn-sm inline-flex items-center gap-1.5"
+    >
+      <span>{badge}</span>
+      <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+    </button>
+  );
+  const panel = open ? (
+    <div className={`rounded border border-tide/35 bg-tide/5 p-3 space-y-2 text-[13px] ${inline ? 'basis-full' : ''}`}>
           <div className="flex flex-wrap items-start gap-2">
             <Tag tone={tone} className="shrink-0">
               {badge}
@@ -69,7 +70,19 @@ export const NextStepGuide: React.FC<{
             ))}
           </div>
         </div>
-      )}
+  ) : null;
+  if (inline) {
+    return (
+      <>
+        {trigger}
+        {panel}
+      </>
+    );
+  }
+  return (
+    <div className="space-y-2 text-[13px]">
+      {trigger}
+      {panel}
     </div>
   );
 };

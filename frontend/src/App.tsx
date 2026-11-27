@@ -9,7 +9,6 @@ import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { SystemHomeView } from './components/SystemHomeView';
-import { PageGrid, Ruler } from './components/ui/PageGrid';
 import { AlertsView } from './components/AlertsView';
 import { FactorLibraryView } from './components/FactorLibraryView';
 import { FactorDiscoveryView } from './components/FactorDiscoveryView';
@@ -29,21 +28,6 @@ import {
   type GovernanceSub,
   type ModelsSub,
 } from './utils/routes';
-import {
-  Brain,
-  Sliders,
-  BarChart3,
-  Bell,
-  ScanSearch,
-  Bot,
-  Cpu,
-  Sigma,
-  FlaskConical,
-  LineChart,
-  Award,
-  Terminal,
-} from 'lucide-react';
-
 const MainAppContent: React.FC = () => {
   const [route, setRoute] = useHashRoute();
   const { t } = useI18n();
@@ -64,16 +48,15 @@ const MainAppContent: React.FC = () => {
   } = useSigForge();
 
   return (
-    <div className="relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col">
-      {/* The page grid behind every view (DESIGN.md "Background Grid") */}
-      <PageGrid />
+    <div className="relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col px-[var(--page-gutter)]">
+      <div className="mx-auto flex w-full max-w-[1480px] min-h-screen flex-1 flex-col border-x border-line">
       <Header
         activeTab={activeTab}
         activeSub={route.sub}
         setActiveTab={(tab: string) => setRoute(parseRoute('#/' + tab))}
       />
 
-      <main className="flex-1 max-w-[1480px] w-full mx-auto px-[var(--page-gutter)] pt-8 pb-16 space-y-7">
+      <main className="flex-1 w-full pt-6 pb-12 space-y-6">
         {/* Unified home overview: orientation guide, live research mainline, and collapsible system diagram */}
         {activeTab === 'workflow' && <SystemHomeView />}
 
@@ -81,12 +64,12 @@ const MainAppContent: React.FC = () => {
         {/* WORKBENCH 1: TRADING & OMS COCKPIT                                        */}
         {/* ========================================================================= */}
         {activeTab === 'trading' && (
-          <div className="space-y-7">
+          <div className="space-y-6">
             <SubNav<TradingSub>
               items={[
-                  { id: 'cockpit', label: t('app.trading.cockpit'), icon: BarChart3 },
-                  { id: 'execution', label: t('app.trading.execution'), icon: Sliders },
-                  { id: 'council', label: t('app.trading.council'), icon: Brain },
+                  { id: 'cockpit', label: t('app.trading.cockpit') },
+                  { id: 'execution', label: t('app.trading.execution') },
+                  { id: 'council', label: t('app.trading.council') },
               ]}
               active={tradingSubTab}
               onSelect={setTradingSubTab}
@@ -106,13 +89,13 @@ const MainAppContent: React.FC = () => {
         {/* WORKBENCH 2: FACTOR RESEARCH                                              */}
         {/* ========================================================================= */}
         {activeTab === 'research' && (
-          <div className="space-y-7">
+          <div className="space-y-6">
             <SubNav<ResearchSub>
               items={[
-                  { id: 'validation', label: t('app.research.validation'), icon: FlaskConical },
-                  { id: 'discovery', label: t('app.research.discovery'), icon: ScanSearch },
-                  { id: 'experiments', label: t('app.research.experiments'), icon: Cpu },
-                  { id: 'factors', label: t('app.research.factors'), icon: Sigma },
+                  { id: 'validation', label: t('app.research.validation') },
+                  { id: 'discovery', label: t('app.research.discovery') },
+                  { id: 'experiments', label: t('app.research.experiments') },
+                  { id: 'factors', label: t('app.research.factors') },
               ]}
               active={researchSubTab}
               onSelect={setResearchSubTab}
@@ -134,14 +117,13 @@ const MainAppContent: React.FC = () => {
         {/* WORKBENCH 3: STRATEGIES & INCUBATION                                      */}
         {/* ========================================================================= */}
         {activeTab === 'models' && (
-          <div className="space-y-7">
+          <div className="space-y-6">
             <SubNav<ModelsSub>
               items={[
-                  { id: 'backtests', label: t('app.models.backtests'), icon: LineChart },
+                  { id: 'backtests', label: t('app.models.backtests') },
                   {
                     id: 'strategies',
                     label: t(environment === 'mainnet' ? 'app.models.strategiesMainnet' : 'app.models.strategiesDemo'),
-                    icon: Bot,
                   },
               ]}
               active={modelsSubTab}
@@ -161,12 +143,12 @@ const MainAppContent: React.FC = () => {
         {/* WORKBENCH 4: GOVERNANCE & AUDIT CENTER                                    */}
         {/* ========================================================================= */}
         {activeTab === 'governance' && (
-          <div className="space-y-7">
+          <div className="space-y-6">
             <SubNav<GovernanceSub>
               items={[
-                  { id: 'audit', label: t('app.governance.audit'), icon: Terminal },
-                  { id: 'alerts', label: t('app.governance.alerts'), icon: Bell },
-                  { id: 'evidence', label: t('app.governance.evidence'), icon: Award },
+                  { id: 'audit', label: t('app.governance.audit') },
+                  { id: 'alerts', label: t('app.governance.alerts') },
+                  { id: 'evidence', label: t('app.governance.evidence') },
               ]}
               active={governanceSubTab}
               onSelect={setGovernanceSubTab}
@@ -184,15 +166,14 @@ const MainAppContent: React.FC = () => {
         {activeTab === 'settings' && <SettingsChannelCenter />}
       </main>
 
-      {/* Footer */}
-      <footer className="relative py-6 text-xs text-ink-4">
-        <Ruler edge="top" />
-        <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] flex flex-wrap items-baseline gap-x-8 gap-y-1">
+      <footer className="border-t border-line py-6 text-xs text-ink-4">
+        <div className="px-[var(--space-section)] flex flex-wrap items-baseline gap-x-8 gap-y-1">
           <span className="font-semibold text-ink-2">SigForge Alpha OS</span>
           <span>{t('app.footer.workbenches')}</span>
           <span className="text-ink-3">{t('app.footer.tagline')}</span>
         </div>
       </footer>
+      </div>
 
       {/* Global Cognition Pipeline Modal */}
       <CognitionPipelineModal

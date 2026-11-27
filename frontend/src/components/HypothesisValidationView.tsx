@@ -8,7 +8,7 @@ import { HypothesisSection } from './hypotheses/HypothesisSection';
  * and how far each idea has gone.
  */
 export const HypothesisValidationView: React.FC = () => (
-  <div className="space-y-7">
+  <div className="space-y-6">
     <HypothesisSection onChanged={() => undefined} />
   </div>
 );

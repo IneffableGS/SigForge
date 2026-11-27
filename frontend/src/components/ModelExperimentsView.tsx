@@ -124,7 +124,7 @@ export const ModelExperimentsView: React.FC<{}> = () => {
   const counts = data ? experimentCounts(visibleExperiments) : null;
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ScreenHead
         title={t('experiments.title')}
         actions={

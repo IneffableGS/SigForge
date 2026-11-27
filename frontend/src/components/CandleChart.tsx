@@ -9,7 +9,7 @@ import { LightweightKlineChart } from './charts/LightweightKlineChart';
 import { useI18n } from '../i18n';
 import { CHART } from '../theme/chartPalette';
 import { Readout, ReadoutItem } from './ui/Readout';
-import { CornerMarks } from './ui/CornerMarks';
+import { CrosshairCorners } from './ui/CrosshairCorners';
 import { Tag } from './ui/Tag';
 import { klineFreshness } from '../utils/klineFreshness';
 import { councilSymbolOptions } from '../utils/councilSymbols';
@@ -94,7 +94,7 @@ export const CandleChart: React.FC = () => {
 
   return (
     <section className="sf-panel relative p-0" aria-label={chartSymbol}>
-      <CornerMarks />
+      <CrosshairCorners />
       <div className="overflow-hidden">
       {/* The price is what this panel is about: one readout rail, then the controls on one line */}
       <div className="px-6 pt-5 pb-4 space-y-4">

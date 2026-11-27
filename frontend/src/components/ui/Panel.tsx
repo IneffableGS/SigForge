@@ -1,9 +1,9 @@
 import React, { useId } from 'react';
 
-import { CornerMarks } from './CornerMarks';
+import { CrosshairCorners } from './CrosshairCorners';
 
 /**
- * The one container recipe (DESIGN.md "Cards"): a white panel with a hairline and a soft shadow.
+ * The one container recipe: a white module ruled top and bottom. The page rails are its sides.
  * Its head is the panel title (Newsreader, via the global h3 rule), one optional line under it and the
  * panel's own actions on the right. Inside a panel, group with hairlines (`sf-rows`) or a borderless
  * inset well (`sf-well`), never another bordered box.
@@ -18,18 +18,20 @@ export const Panel: React.FC<{
   step?: number;
   className?: string;
   id?: string;
-  /** Static crop marks. For a large section, not for a card inside a marked parent. */
+  /** Keep actions on their own row under the title, so they do not slide up beside a shorter title. */
+  actionsBelow?: boolean;
+  /** Static crosshairs on a page module. Off only when this panel sits inside one that already has them. */
   marks?: boolean;
   children?: React.ReactNode;
-}> = ({ title, meta, badge, actions, step, className = '', id, marks = false, children }) => {
+}> = ({ title, meta, badge, actions, step, className = '', id, actionsBelow = false, marks = true, children }) => {
   const headingId = useId();
   const hasHead = title != null || actions != null;
   return (
     <section id={id} className={`sf-panel ${marks ? 'relative' : ''} ${className}`} aria-labelledby={title != null ? headingId : undefined}>
-      {marks && <CornerMarks />}
+      {marks && <CrosshairCorners />}
       {hasHead && (
-        <div className="sf-panel-head">
-          <div className="min-w-0">
+        <div className={`sf-panel-head${actionsBelow ? ' is-actions-below' : ''}`}>
+          <div className={`min-w-0 ${actionsBelow ? 'w-full' : ''}`}>
             {title != null && (
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 {step != null && (
@@ -52,7 +54,7 @@ export const Panel: React.FC<{
 /**
  * A screen's lead panel: the screen title (h2, Newsreader), one line of what the screen is for and the
  * screen's actions on the right; under a hairline, its children (usually the readout rail). It is a white
- * panel like every other, so the page grid shows only between panels (DESIGN.md "Background Grid").
+ * module like every other, so the gray ground shows only between modules.
  */
 export const ScreenHead: React.FC<{
   title: React.ReactNode;
@@ -61,14 +63,14 @@ export const ScreenHead: React.FC<{
   badge?: React.ReactNode;
   actions?: React.ReactNode;
   className?: string;
-  /** Static crop marks. On for the screen's lead block. */
+  /** Static crosshairs. On for the screen's lead block. */
   marks?: boolean;
   children?: React.ReactNode;
 }> = ({ title, lede, badge, actions, className = '', marks = true, children }) => {
   const headingId = useId();
   return (
     <section className={`sf-panel ${marks ? 'relative' : ''} ${className}`} aria-labelledby={headingId}>
-      {marks && <CornerMarks />}
+      {marks && <CrosshairCorners />}
       <header className="sf-screen-head">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">

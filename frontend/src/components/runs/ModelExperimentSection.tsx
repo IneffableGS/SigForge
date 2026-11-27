@@ -302,9 +302,10 @@ const ModelForm: React.FC<{
   );
 };
 
-const ModelNextStepGuide: React.FC<{ record: RunRecord<ModelExperimentSpec>; benchmark: number | null }> = ({
+const ModelNextStepGuide: React.FC<{ record: RunRecord<ModelExperimentSpec>; benchmark: number | null; inline?: boolean }> = ({
   record,
   benchmark,
+  inline = false,
 }) => {
   const { t } = useI18n();
   const spec = record.spec;
@@ -324,6 +325,7 @@ const ModelNextStepGuide: React.FC<{ record: RunRecord<ModelExperimentSpec>; ben
       tone={beatsBench ? 'up' : 'warn'}
       diagnosis={diagnosis}
       note={t('mxruns.guide.note')}
+      inline={inline}
       actions={[
         {
           label: t('mxruns.guide.toStrategy'),

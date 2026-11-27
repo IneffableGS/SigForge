@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Sparkles, X } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 
 import { useI18n } from '../../i18n';
 import type { GuidedTarget, GuidedWorkflowState } from '../../utils/guidedWorkflow';
@@ -17,10 +17,7 @@ export const GuidedWorkflowBanner: React.FC<{
     <div className="rounded-lg border border-tide/40 bg-tide/5 p-4 space-y-2.5 text-[13px]" role="region" aria-label={t('app.guided.badge')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Tag tone="tide">
-            <Sparkles className="w-3 h-3 mr-1 inline" aria-hidden="true" />
-            {t('app.guided.badge')}
-          </Tag>
+          <Tag tone="tide">{t('app.guided.badge')}</Tag>
           <span className="font-semibold text-ink">{state.statement || state.rationale}</span>
         </div>
         <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={onClear}>

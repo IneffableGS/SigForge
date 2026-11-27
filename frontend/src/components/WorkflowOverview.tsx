@@ -1,8 +1,8 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Activity, ChevronDown, Database, Layers, ScanSearch, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { Activity, ChevronDown, Database } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
-import { CornerMarks } from './ui/CornerMarks';
+import { CrosshairCorners } from './ui/CrosshairCorners';
 import { SimBadge } from './ui/SimBadge';
 import { DATA_LOOP, OVERVIEW_LINKS, PANEL_H, PANEL_W, pctX, pctY } from '../utils/workflowOverview';
 
@@ -14,7 +14,6 @@ type CardId = 'data' | 'research' | 'portfolio' | 'execution';
 interface CardSpec {
   id: CardId;
   stage: number;
-  icon: LucideIcon;
   span: 'row' | 'half';
   mirror?: boolean;
   Panel: React.FC;
@@ -191,10 +190,10 @@ const ExecutionPanel: React.FC = () => {
 };
 
 const CARDS: CardSpec[] = [
-  { id: 'data', stage: 1, icon: Database, span: 'row', Panel: DataPanel },
-  { id: 'research', stage: 2, icon: ScanSearch, span: 'half', Panel: ResearchPanel },
-  { id: 'portfolio', stage: 3, icon: Layers, span: 'half', Panel: PortfolioPanel },
-  { id: 'execution', stage: 4, icon: ShieldCheck, span: 'row', mirror: true, Panel: ExecutionPanel },
+  { id: 'data', stage: 1, span: 'row', Panel: DataPanel },
+  { id: 'research', stage: 2, span: 'half', Panel: ResearchPanel },
+  { id: 'portfolio', stage: 3, span: 'half', Panel: PortfolioPanel },
+  { id: 'execution', stage: 4, span: 'row', mirror: true, Panel: ExecutionPanel },
 ];
 
 /**
@@ -279,9 +278,7 @@ export const WorkflowOverview: React.FC = () => {
 
       <div className="sf-ov-bento">
         <div className="sf-ov-grid">
-          {CARDS.map((c) => {
-            const Icon = c.icon;
-            return (
+          {CARDS.map((c) => (
               <article
                 key={c.id}
                 aria-labelledby={`sf-ov-${c.id}`}
@@ -289,12 +286,11 @@ export const WorkflowOverview: React.FC = () => {
                 data-mirror={c.mirror ? '' : undefined}
                 className="group relative sf-ov-card border border-line rounded-xl p-7"
               >
-                <CornerMarks interactive />
+                <CrosshairCorners interactive />
                 <div className="sf-ov-card-in">
                   <c.Panel />
                   <div className="min-w-0">
-                    <h2 id={`sf-ov-${c.id}`} className="flex items-center gap-2.5">
-                      <Icon className="w-4 h-4 text-ink-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                    <h2 id={`sf-ov-${c.id}`}>
                       {t(`overview.${c.id}.title` as MessageKey)}
                     </h2>
                     <p className="mt-2 max-w-[72ch] text-xs leading-6 text-ink-3">{t(`overview.${c.id}.desc` as MessageKey)}</p>
@@ -315,8 +311,7 @@ export const WorkflowOverview: React.FC = () => {
                   </div>
                 </div>
               </article>
-            );
-          })}
+          ))}
         </div>
       </div>
     </section>

@@ -344,7 +344,6 @@ const HypothesisForm: React.FC<{
       <div className="min-w-0 space-y-3 rounded-lg border border-tide/35 bg-tide/5 p-4 lg:col-span-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-[14px] font-semibold text-ink">
-            <Sparkles className="w-4 h-4 text-tide shrink-0" aria-hidden="true" />
             <span>{t('hypotheses.form.assist.title')}</span>
           </div>
           {assistResult && (

@@ -24,7 +24,7 @@ export const DataUsageRegistryView: React.FC<{}> = () => {
   );
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ScreenHead
         title={t('validation.usage.title')}
         lede={t('validation.usage.lede')}

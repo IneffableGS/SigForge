@@ -72,7 +72,7 @@ export const ExecutionChannelsView: React.FC = () => {
   const loadedAt = Date.now();
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ScreenHead
         title={t('channels.title')}
         lede={t('channels.lede')}

@@ -257,7 +257,7 @@ export const ExperimentalTradingView: React.FC<ExperimentalTradingViewProps> = (
   const showResults = mode === 'results' || mode === 'all';
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       {error && (
         <div className="sf-notice flex items-center gap-2" data-tone="down">
           <AlertTriangle className="w-4 h-4 shrink-0" />

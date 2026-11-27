@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -46,6 +46,103 @@ const ARCHETYPE_KEYS = new Set([
   'generic_strategy',
 ]);
 
+const VerdictBody: React.FC<{
+  finalist: TargetFinalist;
+  archetypeLabel: (arch: string | null | undefined) => string;
+  createHypothesis: boolean;
+  setCreateHypothesis: (value: boolean) => void;
+  isPreparing: boolean;
+  onPrepare: () => void;
+}> = ({ finalist, archetypeLabel, createHypothesis, setCreateHypothesis, isPreparing, onPrepare }) => {
+  const { t } = useI18n();
+  return (
+    <div className="space-y-5">
+      <div className="sf-well flex flex-wrap items-center gap-3 text-xs">
+        <span className="text-ink-3">{t('council.archetypeLabel')}:</span>
+        <span className="font-semibold text-ink">
+          {t('council.archetypeVal', {
+            arch: archetypeLabel(finalist.recommended_archetype),
+            exec: finalist.suggested_exec_tf,
+            htf: finalist.suggested_htf,
+          })}
+        </span>
+      </div>
+      {finalist.conflict_notes.length > 0 && (
+        <div className="border-l-2 border-warn pl-3 py-1 space-y-1">
+          <div className="text-xs font-semibold text-warn">{t('council.conflictTitle')}</div>
+          <ul className="space-y-0.5 text-xs text-ink-2">
+            {finalist.conflict_notes.map((note, idx) => (
+              <li key={idx}>• {note}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div>
+          <h4 className="sf-subhead text-up">{t('council.supportHead')}</h4>
+          <ul className="mt-2 space-y-1.5 text-xs text-ink-2">
+            {finalist.support_summary.map((item, idx) => (
+              <li key={idx} className="flex items-start gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-up shrink-0 mt-0.5" aria-hidden="true" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div>
+          <h4 className="sf-subhead text-warn">{t('council.objectionHead')}</h4>
+          {finalist.objection_summary.length === 0 ? (
+            <p className="mt-2 text-xs text-ink-4">{t('council.noObjections')}</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5 text-xs text-ink-2">
+              {finalist.objection_summary.map((item, idx) => (
+                <li key={idx} className="flex items-start gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div>
+          <h4 className="sf-subhead text-down">{t('council.riskHead')}</h4>
+          {finalist.risks.length === 0 ? (
+            <p className="mt-2 text-xs text-ink-4">{t('council.noRisks')}</p>
+          ) : (
+            <ul className="mt-2 space-y-1.5 text-xs text-ink-2">
+              {finalist.risks.map((item, idx) => (
+                <li key={idx} className="flex items-start gap-1.5">
+                  <XCircle className="w-3.5 h-3.5 text-down shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+      <div className="pt-4 border-t border-hair space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <div className="text-sm font-semibold text-ink">{t('council.handoffTitle')}</div>
+            <p className="text-xs text-ink-3">{t('council.handoffDesc')}</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-1.5 text-xs text-ink-2 cursor-pointer">
+              <input type="checkbox" checked={createHypothesis} onChange={e => setCreateHypothesis(e.target.checked)} />
+              <span>{t('council.createHypLabel')}</span>
+            </label>
+            <button type="button" disabled={isPreparing} onClick={onPrepare} className="sf-btn sf-btn-primary">
+              <Sparkles className={`w-4 h-4 ${isPreparing ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>{isPreparing ? t('council.hydratingBtn') : t('council.handoffBtn')}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const DecisionCouncil: React.FC = () => {
   const { t } = useI18n();
   const { setShowPipelineModal, runAnalysis } = useSigForge();
@@ -55,6 +152,8 @@ export const DecisionCouncil: React.FC = () => {
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
   const [expandedSeats, setExpandedSeats] = useState<Record<string, boolean>>({});
+  const [expandedRunId, setExpandedRunId] = useState<string | null>(null);
+  const expandSeeded = useRef(false);
 
   // Discovery parameters
   const [mode, setMode] = useState<DiscoveryMode>('deterministic');
@@ -78,6 +177,10 @@ export const DecisionCouncil: React.FC = () => {
     try {
       const data = await fetchTargetCouncilOverview();
       setOverview(data);
+      if (!expandSeeded.current) {
+        expandSeeded.current = true;
+        setExpandedRunId(data.latest?.selection_id ?? data.runs[0]?.selection_id ?? null);
+      }
       const defs = data.form_defaults.defaults;
       setMode(defs.mode);
       setScanLimit(defs.scan_limit);
@@ -140,6 +243,7 @@ export const DecisionCouncil: React.FC = () => {
         min_top10_depth_usdt: overview?.form_defaults.defaults.min_top10_depth_usdt ?? 25_000,
       });
       setActiveRun(run);
+      setExpandedRunId(run.selection_id);
       setSelectedSymbol(null);
       setExpandedSymbol(null);
       setExpandedSeats({});
@@ -422,18 +526,83 @@ export const DecisionCouncil: React.FC = () => {
               </thead>
               <tbody>
                 {overview.runs.map(run => {
-                  const selected = activeRun?.selection_id === run.selection_id;
+                  const open = expandedRunId === run.selection_id;
+                  const showVerdict = open && activeRun?.selection_id === run.selection_id && finalist;
                   return (
-                    <tr
-                      key={run.selection_id}
-                      className={`cursor-pointer ${selected ? 'bg-tide/5' : ''}`}
-                      onClick={() => void handleSelectRun(run.selection_id)}
-                    >
-                      <td className="font-semibold text-ink">{run.selection_id}</td>
-                      <td>{run.winner_symbol ?? '--'}</td>
-                      <td className="whitespace-nowrap text-ink-3">{formatTsShort(run.created_at_utc)}</td>
-                      <td>{t(`council.status.${run.winner_status}` as MessageKey)}</td>
-                    </tr>
+                    <React.Fragment key={run.selection_id}>
+                      <tr
+                        className={`cursor-pointer ${open ? 'bg-tide/5' : ''}`}
+                        onClick={() => {
+                          if (open) {
+                            setExpandedRunId(null);
+                            return;
+                          }
+                          setExpandedRunId(run.selection_id);
+                          void handleSelectRun(run.selection_id);
+                        }}
+                      >
+                        <td className="font-semibold text-ink">
+                          <span className="inline-flex items-center gap-1.5">
+                            {open ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+                            )}
+                            {run.selection_id}
+                          </span>
+                        </td>
+                        <td>{run.winner_symbol ?? '--'}</td>
+                        <td className="whitespace-nowrap text-ink-3">{formatTsShort(run.created_at_utc)}</td>
+                        <td>{t(`council.status.${run.winner_status}` as MessageKey)}</td>
+                      </tr>
+                      {showVerdict && finalist && (
+                        <tr>
+                          <td colSpan={4} className="bg-inset/30">
+                            <div className="space-y-4 py-2">
+                              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                <h4 className="sf-subhead m-0">{t('council.verdictTitle', { symbol: finalist.symbol })}</h4>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Tag tone="tide">{t('council.rankBadge', { n: finalist.rank })}</Tag>
+                                  {finalist.risk_veto ? (
+                                    <Tag tone="down">{t('council.vetoBadge')}</Tag>
+                                  ) : activeRun?.winner_symbol === finalist.symbol ? (
+                                    <Tag tone="up">{t('council.winnerBadge')}</Tag>
+                                  ) : (
+                                    <Tag tone="neutral">{t('council.runnerUpBadge')}</Tag>
+                                  )}
+                                  <Tag tone={riskLevelTone(finalist.risk_level)}>
+                                    {t(`council.riskLevel.${finalist.risk_level}` as MessageKey)}
+                                  </Tag>
+                                  {finalist.hype_cap_applied && <Tag tone="warn">{t('council.hypeCapBadge')}</Tag>}
+                                </div>
+                              </div>
+                              <p className="m-0 text-[12px] text-ink-4">
+                                {t('council.verdictMeta', {
+                                  id: activeRun?.selection_id ?? run.selection_id,
+                                  asOf: formatTsShort(activeRun?.as_of_utc),
+                                  sha: shortSha(finalist.evidence_bundle_sha256),
+                                })}
+                              </p>
+                              <VerdictBody
+                                finalist={finalist}
+                                archetypeLabel={archetypeLabel}
+                                createHypothesis={createHypothesis}
+                                setCreateHypothesis={setCreateHypothesis}
+                                isPreparing={isPreparing}
+                                onPrepare={() => void handlePrepareBacktest(finalist.symbol)}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      {open && !showVerdict && (
+                        <tr>
+                          <td colSpan={4}>
+                            <p className="sf-empty">{t(activeRun?.selection_id === run.selection_id ? 'council.emptyState' : 'council.historyLoading')}</p>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
@@ -442,153 +611,8 @@ export const DecisionCouncil: React.FC = () => {
         )}
       </Panel>
 
-      {!activeRun && !isLoading && (
-        <Panel>
-          <p className="sf-empty">{t('council.emptyState')}</p>
-        </Panel>
-      )}
-
-      {/* Selected Candidate Verdict & Handoff Panel */}
-      {activeRun && finalist && (
-        <Panel
-          title={t('council.verdictTitle', { symbol: finalist.symbol })}
-          marks
-          meta={t('council.verdictMeta', {
-            id: activeRun.selection_id,
-            asOf: formatTsShort(activeRun.as_of_utc),
-            sha: shortSha(finalist.evidence_bundle_sha256),
-          })}
-          badge={
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Tag tone="tide">{t('council.rankBadge', { n: finalist.rank })}</Tag>
-              {finalist.risk_veto ? (
-                <Tag tone="down">{t('council.vetoBadge')}</Tag>
-              ) : activeRun.winner_symbol === finalist.symbol ? (
-                <Tag tone="up">{t('council.winnerBadge')}</Tag>
-              ) : (
-                <Tag tone="neutral">{t('council.runnerUpBadge')}</Tag>
-              )}
-              <Tag tone={riskLevelTone(finalist.risk_level)}>
-                {t(`council.riskLevel.${finalist.risk_level}` as MessageKey)}
-              </Tag>
-              {finalist.hype_cap_applied && (
-                <Tag tone="warn">{t('council.hypeCapBadge')}</Tag>
-              )}
-            </div>
-          }
-        >
-          <div className="space-y-5">
-            {/* Archetype + 1m Coverage summary strip */}
-            <div className="sf-well flex flex-wrap items-center gap-3 text-xs">
-              <span className="text-ink-3">{t('council.archetypeLabel')}:</span>
-              <span className="font-semibold text-ink">
-                {t('council.archetypeVal', {
-                  arch: archetypeLabel(finalist.recommended_archetype),
-                  exec: finalist.suggested_exec_tf,
-                  htf: finalist.suggested_htf,
-                })}
-              </span>
-            </div>
-
-            {/* Conflict arbitration alerts */}
-            {finalist.conflict_notes.length > 0 && (
-              <div className="border-l-2 border-warn pl-3 py-1 space-y-1">
-                <div className="text-xs font-semibold text-warn flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{t('council.conflictTitle')}</span>
-                </div>
-                <ul className="space-y-0.5 text-xs text-ink-2">
-                  {finalist.conflict_notes.map((note, idx) => (
-                    <li key={idx}>• {note}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {/* Support vs Objection + Risks */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div>
-                <h4 className="sf-subhead text-up">{t('council.supportHead')}</h4>
-                <ul className="mt-2 space-y-1.5 text-xs text-ink-2">
-                  {finalist.support_summary.map((item, idx) => (
-                    <li key={idx} className="flex items-start gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-up shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div>
-                <h4 className="sf-subhead text-warn">{t('council.objectionHead')}</h4>
-                {finalist.objection_summary.length === 0 ? (
-                  <p className="mt-2 text-xs text-ink-4">{t('council.noObjections')}</p>
-                ) : (
-                  <ul className="mt-2 space-y-1.5 text-xs text-ink-2">
-                    {finalist.objection_summary.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5">
-                        <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              <div>
-                <h4 className="sf-subhead text-down">{t('council.riskHead')}</h4>
-                {finalist.risks.length === 0 ? (
-                  <p className="mt-2 text-xs text-ink-4">{t('council.noRisks')}</p>
-                ) : (
-                  <ul className="mt-2 space-y-1.5 text-xs text-ink-2">
-                    {finalist.risks.map((item, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5">
-                        <XCircle className="w-3.5 h-3.5 text-down shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-
-            {/* Handoff Bar to Multi-Timeframe Intraday Strategy Backtest */}
-            <div className="pt-4 border-t border-hair space-y-3">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1 max-w-2xl">
-                  <div className="text-sm font-semibold text-ink">{t('council.handoffTitle')}</div>
-                  <p className="text-xs text-ink-3">{t('council.handoffDesc')}</p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                  <label className="flex items-center gap-1.5 text-xs text-ink-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={createHypothesis}
-                      onChange={e => setCreateHypothesis(e.target.checked)}
-                    />
-                    <span>{t('council.createHypLabel')}</span>
-                  </label>
-
-                  <button
-                    type="button"
-                    disabled={isPreparing}
-                    onClick={() => void handlePrepareBacktest(finalist.symbol)}
-                    className="sf-btn sf-btn-primary"
-                  >
-                    <Sparkles className={`w-4 h-4 ${isPreparing ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    <span>{isPreparing ? t('council.hydratingBtn') : t('council.handoffBtn')}</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </Panel>
-      )}
-
       {/* Finalist Ranking Table */}
-      {activeRun && activeRun.finalists.length > 0 && (
+      {expandedRunId && activeRun?.selection_id === expandedRunId && activeRun.finalists.length > 0 && (
         <Panel
           title={t('council.finalistsTitle', { n: activeRun.finalists.length })}
           marks
@@ -689,7 +713,7 @@ export const DecisionCouncil: React.FC = () => {
       )}
 
       {/* Hard Gate Rejection Ledger */}
-      {activeRun && (
+      {expandedRunId && activeRun?.selection_id === expandedRunId && (
         <Panel
           title={t('council.rejectedTitle', { n: activeRun.rejected.length })}
           meta={t('council.rejectedMeta')}

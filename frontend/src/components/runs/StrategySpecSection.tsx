@@ -459,7 +459,8 @@ const StrategyNextStepGuide: React.FC<{
   record: RunRecord<StrategySpec>;
   benchmark: number | null;
   liveStrategyIds?: ReadonlySet<string>;
-}> = ({ record, benchmark, liveStrategyIds }) => {
+  inline?: boolean;
+}> = ({ record, benchmark, liveStrategyIds, inline = false }) => {
   const { t } = useI18n();
   const spec = record.spec;
   const s = record.summary;
@@ -496,6 +497,7 @@ const StrategyNextStepGuide: React.FC<{
       tone={tone}
       diagnosis={diagnosis}
       note={t('specs.guide.note')}
+      inline={inline}
       actions={[
         {
           label: t('specs.guide.cloneVariant'),

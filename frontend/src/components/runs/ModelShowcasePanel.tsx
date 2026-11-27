@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Layers, TrendingUp } from 'lucide-react';
+import { TrendingUp } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../../i18n';
 import { CHART } from '../../theme/chartPalette';
@@ -241,10 +241,7 @@ export const ModelShowcasePanel: React.FC<{ data: ModelShowcaseData }> = ({ data
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <div className="border border-line p-4 space-y-3.5 bg-surface/60">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Layers className="w-4 h-4 text-tide" aria-hidden="true" />
-                <h4 className="sf-subhead m-0">{t('experiments.showcase.blueprintTitle')}</h4>
-              </div>
+              <h4 className="sf-subhead m-0">{t('experiments.showcase.blueprintTitle')}</h4>
               <span className="text-[12px] text-ink-4">{t('experiments.showcase.featuresCount', { n: allFeats.length })}</span>
             </div>
 

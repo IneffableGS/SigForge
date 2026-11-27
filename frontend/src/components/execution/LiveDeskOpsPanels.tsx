@@ -81,7 +81,7 @@ export const LiveDeskOpsPanels: React.FC = () => {
   const stops = stopMechanisms(account, desk.scope, strategies, desk.loadedAt);
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ExperimentalTradingView mode="operations" />
 
       <Panel title={`${t('desk.loop.title')} · ${t('desk.stops.title')}`} meta={t('desk.loop.meta')}>

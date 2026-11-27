@@ -129,7 +129,7 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
   );
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ScreenHead
         title={t('backtests.title')}
         actions={
@@ -156,8 +156,9 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
         <Panel
           title={workbenchTab === 'sequence' ? t('sequence.title') : t('specs.section.title')}
           meta={workbenchTab === 'sequence' ? t('sequence.lede') : t('specs.section.meta')}
-          badge={<Tag tone="sim">{t('common.research.exploratory')}</Tag>}
+          badge={workbenchTab === 'sequence' ? undefined : <Tag tone="sim">{t('common.research.exploratory')}</Tag>}
           actions={workbenchTabs}
+          actionsBelow={workbenchTab === 'sequence'}
           className="min-w-0"
           marks
         >

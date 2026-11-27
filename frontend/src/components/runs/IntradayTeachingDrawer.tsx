@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, ChevronDown, ChevronUp, PlayCircle } from 'lucide-react';
+import { ChevronDown, ChevronUp, PlayCircle } from 'lucide-react';
 
 import { useI18n } from '../../i18n';
 import type { TeachingExample } from '../../utils/intradaySpecs';
@@ -22,7 +22,6 @@ export const IntradayTeachingDrawer: React.FC<Props> = ({ examples, onLoadExampl
     <div className="rounded border border-tide/40 bg-inset/30 p-3 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <BookOpen className="w-4 h-4 text-tide shrink-0" aria-hidden="true" />
           <span className="text-[13px] font-semibold text-ink">{t('intraday.teaching.title')}</span>
           <Tag tone="tide">{t('intraday.teaching.badge')}</Tag>
         </div>

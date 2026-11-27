@@ -4,10 +4,13 @@ import { useAccountStream } from '../../hooks/useAccountStream';
 import { summarizeFills, type StreamFill, type StreamOrder } from '../../utils/executionStream';
 import { formatUsdt, isNum } from '../../utils/math';
 import { useI18n, type MessageKey } from '../../i18n';
+import { CrosshairCorners } from '../ui/CrosshairCorners';
 import { Readout, ReadoutItem } from '../ui/Readout';
 import { Tag, TagTone } from '../ui/Tag';
 
 const KNOWN_STATUSES = new Set(['FILLED', 'PARTIALLY_FILLED', 'ERROR', 'SKIPPED', 'REJECTED', 'EXPIRED']);
+/** A failed or rejected order keeps its status label only. The venue text and error code stay off the row. */
+const FAILURE_STATUSES = new Set(['ERROR', 'REJECTED']);
 const statusTone = (s: string): TagTone =>
   s === 'FILLED' ? 'up' : s === 'PARTIALLY_FILLED' || s === 'OPEN' || s === 'NEW' ? 'warn' : s === 'SKIPPED' ? 'neutral' : 'down';
 
@@ -44,7 +47,8 @@ export const ExecutionStreamSection: React.FC = () => {
   const num = (v: number | null) => (isNum(v) ? String(v) : '--');
 
   return (
-    <section className="sf-panel space-y-5" aria-labelledby="exec-stream-title">
+    <section className="sf-panel relative space-y-5" aria-labelledby="exec-stream-title">
+      <CrosshairCorners />
       <div className="sf-panel-head !mb-0">
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -152,7 +156,9 @@ export const ExecutionStreamSection: React.FC = () => {
                         <Tag tone={statusTone(o.status)}>
                           {KNOWN_STATUSES.has(o.status) ? t(`execSections.stream.statusLabel.${o.status}` as MessageKey) : o.status}
                         </Tag>
-                        {o.detail && <span className="block mt-1 text-[12px] text-ink-3 break-words max-w-[36rem]">{o.detail}</span>}
+                        {o.detail && !FAILURE_STATUSES.has(o.status) && (
+                          <span className="block mt-1 text-[12px] text-ink-3 break-words max-w-[36rem]">{o.detail}</span>
+                        )}
                       </td>
                     </tr>
                   );

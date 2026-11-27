@@ -71,7 +71,7 @@ export const LiteratureLibraryView: React.FC = () => {
   const topics = useMemo(() => Object.keys(summary?.by_topic ?? {}), [summary]);
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <section className="sf-panel space-y-5">
         <div className="sf-notice" data-tone="warn">
           <span>{t('literature.priorNotEvidence')}{disclaimer ? ` ${disclaimer}` : ''}</span>
@@ -114,7 +114,7 @@ export const LiteratureLibraryView: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-5">
-        <Panel className="min-w-0 lg:col-span-3">
+        <Panel className="min-w-0 lg:col-span-3" marks={false}>
           <div className="sf-rows">
             {shown.map((p) => (
               <button
@@ -144,7 +144,7 @@ export const LiteratureLibraryView: React.FC = () => {
 
         <div className="min-w-0 lg:col-span-2">
           {selected ? (
-            <Panel className="space-y-3 text-xs text-ink-2" title={selected.title}>
+            <Panel className="space-y-3 text-xs text-ink-2" title={selected.title} marks={false}>
               <div>{formatCitation(selected)}</div>
               {selected.url && (
                 <a href={selected.url} target="_blank" rel="noreferrer" className="inline-flex break-all text-tide hover:underline">

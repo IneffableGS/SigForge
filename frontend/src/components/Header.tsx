@@ -14,7 +14,6 @@ import type { Workbench } from '../utils/routes';
 import { useI18n } from '../i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Bracketed } from './ui/Bracketed';
-import { Ruler } from './ui/PageGrid';
 import { useRiskLimits } from '../hooks/useRiskLimits';
 
 /** The live chain's limits, read when the mainnet confirmation opens ("--" when unavailable). */
@@ -35,24 +34,7 @@ const LiveRiskRules: React.FC = () => {
 };
 import {
   ShieldAlert,
-  ShieldCheck,
-  BarChart3,
-  BookOpen,
-  Cpu,
-  Bell,
-  Workflow,
-  Brain,
-  Sliders,
-  Sigma,
-  ScanSearch,
-  FlaskConical,
-  Award,
-  LineChart,
-  Bot,
-  Activity,
-  Terminal,
   ChevronDown,
-  type LucideIcon,
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -60,34 +42,6 @@ interface HeaderProps {
   activeSub?: string | null;
   setActiveTab: (tab: string) => void;
 }
-
-const WORKBENCH_ICONS: Record<Workbench, LucideIcon> = {
-  workflow: Workflow,
-  trading: BarChart3,
-  research: BookOpen,
-  models: Cpu,
-  governance: ShieldCheck,
-  settings: Bell,
-};
-
-const SUB_ICONS: Record<string, LucideIcon> = {
-  cockpit: BarChart3,
-  council: Brain,
-  execution: Sliders,
-  overview: Workflow,
-  factors: Sigma,
-  discovery: ScanSearch,
-  validation: FlaskConical,
-  evidence: Award,
-  literature: BookOpen,
-  experiments: Cpu,
-  backtests: LineChart,
-  strategies: Bot,
-  runs: Activity,
-  attribution: BarChart3,
-  audit: Terminal,
-  alerts: Bell,
-};
 
 export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveTab }) => {
   const {
@@ -199,10 +153,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
       <header className="sticky top-0 z-40">
         {/* Horizon band: identity, environment, risk weather and the controls that act on the whole system */}
         <div className="sf-horizon" data-weather={weather}>
-          {/* Status line, after the owner's reference header (gaki-portfolio.vercel.app): plain uppercase
-              mono items, values in brackets, a dotted box on hover. At xl the identity sits in the first
-              third of the page grid and the status items spread across the other two. */}
-          <div className="sf-status-line max-w-[1480px] mx-auto px-[var(--page-gutter)] pt-4 pb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          {/* Status line: plain uppercase mono items, values in brackets, a dotted box on hover. */}
+          <div className="sf-status-line px-[var(--space-section)] pt-8 pb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <div className="flex items-center min-w-0 shrink-0">
               <span className="sf-chrome-item font-display text-[19px] leading-4 font-semibold tracking-[-0.01em] normal-case">SigForge</span>
               <span className="sf-chrome-item text-ink-4">Alpha OS</span>
@@ -291,11 +243,10 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
           </div>
 
           {/* Workbench navigation and analysis actions, still on the horizon */}
-          <div className="max-w-[1480px] mx-auto px-[var(--page-gutter)] h-12 flex items-center gap-3">
+          <div className="px-[var(--space-section)] h-12 flex items-center gap-3">
             <div ref={navWrapRef} className="relative flex items-center min-w-0 flex-1">
               <nav aria-label="SigForge" className="sf-scroll-fade flex items-center gap-0.5 overflow-x-auto -mx-1 px-1 min-w-0">
                 {navItems.map(tab => {
-                  const Icon = WORKBENCH_ICONS[tab.id];
                   const hasSubs = tab.subs.length > 0;
                   const isTabActive = isWorkbenchActive(tab.id, activeTab);
                   const isExpanded = openMenu === tab.id;
@@ -340,9 +291,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
                             });
                           }
                         }}
-                        className={`flex items-center gap-1 min-h-8 ${hasSubs ? 'pl-2.5 pr-1' : 'px-2.5'} text-[13px] font-medium whitespace-nowrap`}
+                        className={`flex items-center min-h-8 ${hasSubs ? 'pl-2.5 pr-1' : 'px-2.5'} text-[13px] font-medium whitespace-nowrap`}
                       >
-                        <Icon className={`w-4 h-4 shrink-0 ${isTabActive ? 'text-tide' : ''}`} strokeWidth={1.8} aria-hidden="true" />
                         <span>{labelText}</span>
                       </button>
                       {hasSubs && (
@@ -383,11 +333,10 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
                     if (e.pointerType === 'mouse') scheduler.onLeave();
                   }}
                   style={{ left: menuLeft }}
-                  className="sf-nav-dropdown absolute top-full z-50 pt-1.5 max-w-[calc(100vw-2*var(--page-gutter))]"
+                  className="sf-nav-dropdown absolute top-full z-50 pt-1.5 max-w-[calc(100vw-2rem)]"
                 >
                   <div className="min-w-[216px] w-[228px] rounded-xl bg-surface-raised ring-1 ring-line-strong shadow-lg p-1.5">
                     {activeDropdown.subs.map(sub => {
-                      const SubIcon = SUB_ICONS[sub.id] ?? WORKBENCH_ICONS[activeDropdown.id];
                       const active = isSubPageActive(activeDropdown.id, sub.id, activeTab, activeSub);
                       const subLabelKey =
                         activeDropdown.id === 'models' && sub.id === 'strategies'
@@ -409,7 +358,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
                               : 'text-ink-2 font-medium hover:bg-hover hover:text-ink'
                           }`}
                         >
-                          <SubIcon className={`w-4 h-4 shrink-0 ${active ? 'text-tide' : 'text-ink-3'}`} strokeWidth={1.8} aria-hidden="true" />
                           <span className="truncate">{t(subLabelKey)}</span>
                         </button>
                       );
@@ -420,8 +368,6 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
             </div>
           </div>
         </div>
-        {/* The ruler under the header: the page grid's column ticks (DESIGN.md "Background Grid") */}
-        <Ruler edge="bottom" />
       </header>
 
       {/* Confirmation modal for mainnet live (decision records: ADR-0002, ADR-0205) */}

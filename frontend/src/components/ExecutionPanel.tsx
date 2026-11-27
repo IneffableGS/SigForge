@@ -112,7 +112,7 @@ export const ExecutionPanel: React.FC = () => {
   };
 
   return (
-    <div className="space-y-7 min-w-0">
+    <div className="space-y-6 min-w-0">
       {/* Binance live account and execution truth */}
       <ScreenHead
         title={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : 'execAccount.titleDemo')}
@@ -366,7 +366,7 @@ export const ExecutionPanel: React.FC = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="exec-api-title"
-            className="sf-panel max-w-2xl w-full max-h-[90vh] overflow-y-auto min-w-0"
+            className="sf-panel border border-line max-w-2xl w-full max-h-[90vh] overflow-y-auto min-w-0"
           >
             {/* Modal header */}
             <div className="sf-panel-head">

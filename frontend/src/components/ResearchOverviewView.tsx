@@ -65,7 +65,7 @@ export const ResearchOverviewView: React.FC<{}> = () => {
     : STAGE_ORDER.map(id => ({ id, counts: {} as ResearchWorkflow['stages'][number]['counts'] }));
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ScreenHead
         title={t('flow.title')}
         lede={t('flow.lede')}
@@ -144,7 +144,7 @@ export const ResearchOverviewView: React.FC<{}> = () => {
         </div>
       </Panel>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-7 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         <Panel title={t('flow.base.title')} meta={t('flow.base.meta')} className="min-w-0">
           <div className="space-y-2 text-[13px] text-ink-2 leading-relaxed">
             <p>{t('flow.base.body', baseParams(workflow))}</p>
@@ -159,7 +159,7 @@ export const ResearchOverviewView: React.FC<{}> = () => {
         </Panel>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-7 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         <Panel title={t('flow.exits.title')} meta={t('flow.exits.meta')} className="min-w-0">
           <div className="sf-rows">
             <div className="py-3 first:pt-0 space-y-1.5 text-[13px] text-ink-2 leading-relaxed">

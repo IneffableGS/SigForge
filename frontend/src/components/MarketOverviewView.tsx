@@ -52,7 +52,7 @@ export const MarketOverviewView: React.FC = () => {
   const ratio = options.data?.ratio ?? null;
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ScreenHead
         title={t('market.title')}
         lede={t('market.subtitle')}

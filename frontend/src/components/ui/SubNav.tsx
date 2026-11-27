@@ -1,10 +1,8 @@
 import React from 'react';
-import type { LucideIcon } from 'lucide-react';
 
 export interface SubNavItem<T extends string> {
   id: T;
   label: string;
-  icon: LucideIcon;
 }
 
 /**
@@ -23,9 +21,8 @@ export function SubNav<T extends string>({
   label?: string;
 }) {
   return (
-    <nav aria-label={label} className="sf-scroll-fade flex items-end gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
+    <nav aria-label={label} className="sf-scroll-fade flex items-end gap-1 overflow-x-auto overflow-y-hidden border-b border-line px-[var(--space-section)]">
       {items.map(item => {
-        const Icon = item.icon;
         const isActive = item.id === active;
         return (
           <button
@@ -33,11 +30,10 @@ export function SubNav<T extends string>({
             type="button"
             aria-current={isActive ? 'page' : undefined}
             onClick={() => onSelect(item.id)}
-            className={`relative flex items-center gap-1.5 min-h-10 px-3 text-[14px] whitespace-nowrap transition-colors ${
+            className={`relative flex items-center min-h-10 px-3 text-[14px] whitespace-nowrap transition-colors ${
               isActive ? 'text-ink font-semibold' : 'text-ink-3 font-medium hover:text-ink'
             }`}
           >
-            <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-tide' : ''}`} strokeWidth={1.8} aria-hidden="true" />
             <span>{item.label}</span>
             <span
               aria-hidden="true"

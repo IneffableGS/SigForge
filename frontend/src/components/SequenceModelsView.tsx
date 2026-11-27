@@ -398,7 +398,7 @@ export const SequenceModelsView: React.FC<{ embedded?: boolean }> = ({ embedded 
   );
 
   return (
-    <div className={embedded ? 'space-y-5' : 'space-y-7'}>
+    <div className={embedded ? 'space-y-5' : 'space-y-6'}>
       {embedded ? (
         <div className="space-y-4">{summaryBand}</div>
       ) : (
@@ -419,6 +419,7 @@ export const SequenceModelsView: React.FC<{ embedded?: boolean }> = ({ embedded 
       <Panel
         title={t('sequence.form.title')}
         meta={t('sequence.form.meta')}
+        marks={!embedded}
         actions={
           <button type="button" className="sf-btn sf-btn-secondary" onClick={() => setOpen(v => !v)}>
             {open ? t('sequence.form.close') : t('sequence.form.open')}
@@ -596,7 +597,7 @@ export const SequenceModelsView: React.FC<{ embedded?: boolean }> = ({ embedded 
         )}
       </Panel>
 
-      <Panel title={t('sequence.list.title')} meta={t('sequence.list.meta')}>
+      <Panel title={t('sequence.list.title')} meta={t('sequence.list.meta')} marks={!embedded}>
         <RunRecordList
           view={view}
           error={error}

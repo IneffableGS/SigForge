@@ -150,7 +150,7 @@ export const ResearchEvidenceView: React.FC = () => {
   );
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ScreenHead title={t('evidence.title')} lede={t('evidence.subtitle')}>
         <Readout label={t('evidence.title')}
           action={
@@ -201,9 +201,9 @@ export const ResearchEvidenceView: React.FC = () => {
       </ScreenHead>
 
       {/* Grid: Datasets & Research Runs */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-7 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
         {/* Datasets with PIT Fingerprints */}
-        <Panel className="min-w-0" title={t('evidence.datasets.title')} meta={t('evidence.datasets.count', { n: datasets.length })} marks>
+        <Panel className="min-w-0" title={t('evidence.datasets.title')} meta={t('evidence.datasets.count', { n: datasets.length })}>
           <div className="sf-rows">
             {datasets.length === 0 && <p className="sf-empty">{t('evidence.empty.datasets')}</p>}
             {datasets.map(ds => (
@@ -297,7 +297,7 @@ export const ResearchEvidenceView: React.FC = () => {
         </Panel>
 
         {/* Reproducible Research Runs */}
-        <Panel className="min-w-0" title={t('evidence.runs.title')} meta={t('evidence.runs.count', { n: researchRuns.length })} marks>
+        <Panel className="min-w-0" title={t('evidence.runs.title')} meta={t('evidence.runs.count', { n: researchRuns.length })}>
           <div className="sf-rows">
             {researchRuns.length === 0 && <p className="sf-empty">{t('evidence.empty.runs')}</p>}
             {researchRuns.map(run => {

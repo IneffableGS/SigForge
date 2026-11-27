@@ -20,7 +20,7 @@ export const FactorProposalSection: React.FC<{
   const { t } = useI18n();
   const data = proposals.data;
   return (
-    <div id="factor-proposal-form" className="space-y-7">
+    <div id="factor-proposal-form" className="space-y-6">
       {proposals.error && <ErrorNotice>{t('proposals.readFailed', { error: proposals.error })}</ErrorNotice>}
       {data?.detail && <ErrorNotice>{t('proposals.storeUnreadable', { detail: data.detail })}</ErrorNotice>}
       <ProposalForm

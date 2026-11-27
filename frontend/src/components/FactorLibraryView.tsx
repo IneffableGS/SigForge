@@ -748,7 +748,7 @@ export const FactorLibraryView: React.FC<{ entryId: string | null; onSelect: (id
   };
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <ScreenHead
         title={t('factors.title')}
         lede={t('factors.lede')}

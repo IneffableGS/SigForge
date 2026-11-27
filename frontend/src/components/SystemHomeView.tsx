@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronRight, Compass, Cpu, FlaskConical, PlayCircle } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { useI18n } from '../i18n';
 import { ResearchOverviewView } from './ResearchOverviewView';
 import { WorkflowOverview } from './WorkflowOverview';
-import { CornerMarks } from './ui/CornerMarks';
+import { CrosshairCorners } from './ui/CrosshairCorners';
 import { Go } from './ui/Go';
 import { Panel } from './ui/Panel';
 import { Tag } from './ui/Tag';
@@ -26,7 +26,6 @@ export const SystemHomeView: React.FC = () => {
       desc: t('app.home.step1Desc'),
       to: '#/research/validation',
       cta: t('app.home.step1Cta'),
-      icon: FlaskConical,
     },
     {
       step: '02',
@@ -35,7 +34,6 @@ export const SystemHomeView: React.FC = () => {
       desc: t('app.home.step2Desc'),
       to: '#/models/backtests',
       cta: t('app.home.step2Cta'),
-      icon: Cpu,
     },
     {
       step: '03',
@@ -44,31 +42,25 @@ export const SystemHomeView: React.FC = () => {
       desc: t('app.home.step3Desc'),
       to: '#/trading/cockpit',
       cta: t('app.home.step3Cta'),
-      icon: PlayCircle,
     },
   ];
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <Panel
         title={t('app.home.guideTitle')}
         meta={t('app.home.guideMeta')}
-        badge={<Tag tone="tide"><Compass className="w-3 h-3 mr-1 inline" aria-hidden="true" />{t('app.home.guideBadge')}</Tag>}
+        badge={<Tag tone="tide">{t('app.home.guideBadge')}</Tag>}
         className="min-w-0"
         marks
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {cards.map(c => {
-            const Icon = c.icon;
-            return (
+          {cards.map(c => (
               <div key={c.step} className="group relative flex flex-col justify-between rounded-lg border border-border-1 bg-surface-2/40 p-4 space-y-3">
-                <CornerMarks interactive />
+                <CrosshairCorners interactive />
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-code text-[12px] text-ink-4">
-                      <Icon className="w-3.5 h-3.5 text-tide" aria-hidden="true" />
-                      STEP {c.step}
-                    </span>
+                    <span className="font-code text-[12px] text-ink-4">STEP {c.step}</span>
                     <Tag>{c.badge}</Tag>
                   </div>
                   <h3 className="m-0 text-[14px] font-semibold text-ink">{c.title}</h3>
@@ -78,8 +70,7 @@ export const SystemHomeView: React.FC = () => {
                   <Go to={c.to}>{c.cta}</Go>
                 </div>
               </div>
-            );
-          })}
+          ))}
         </div>
       </Panel>
 

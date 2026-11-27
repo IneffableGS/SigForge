@@ -34,7 +34,7 @@ export const FrozenModelRegistry: React.FC = () => {
   const day = (ms: number | null) => utcDay(ms) ?? NO_DATA;
 
   return (
-    <div className="space-y-7">
+    <div className="space-y-6">
       <p className="sf-notice !text-[13px]">{t('models.toStrategy')}</p>
 
       {/* Registered forecast models: what the running forecast layer actually holds */}
