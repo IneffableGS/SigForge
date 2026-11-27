@@ -12,7 +12,6 @@ import { Tag } from './ui/Tag';
 import { PositionsSection } from './execution/PositionsSection';
 import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
 import { LiveDeskOpsPanels, OmsRuntimeHealthReadout } from './execution/LiveDeskOpsPanels';
-
 export const ExecutionPanel: React.FC = () => {
   const {
     environment,

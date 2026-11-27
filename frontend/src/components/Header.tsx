@@ -202,7 +202,7 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
           {/* Status line, after the owner's reference header (gaki-portfolio.vercel.app): plain uppercase
               mono items, values in brackets, a dotted box on hover. At xl the identity sits in the first
               third of the page grid and the status items spread across the other two. */}
-          <div className="sf-status-line max-w-[1480px] mx-auto px-[var(--page-gutter)] py-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div className="sf-status-line max-w-[1480px] mx-auto px-[var(--page-gutter)] pt-4 pb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <div className="flex items-center min-w-0 shrink-0">
               <span className="sf-chrome-item font-display text-[19px] leading-4 font-semibold tracking-[-0.01em] normal-case">SigForge</span>
               <span className="sf-chrome-item text-ink-4">Alpha OS</span>

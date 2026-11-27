@@ -144,6 +144,7 @@ const Trajectory: React.FC<{ batches: LedgerBatch[]; samplePeriods: number | nul
   return (
     <Panel
       title={t('discovery.trajectory.title')}
+      marks
       actions={
         <button type="button" className="sf-btn sf-btn-secondary" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>
           {expanded ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />}

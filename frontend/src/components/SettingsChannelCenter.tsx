@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, Lock, Mail, Plus, RefreshCw, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, Mail, Plus, RefreshCw, Trash2 } from 'lucide-react';
 
 import { useSigForge } from '../context/SigForgeContext';
 import { apiFetch } from '../utils/api';
@@ -7,7 +7,6 @@ import { useI18n } from '../i18n';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
-import { CommandConsole } from './CommandConsole';
 
 // Settings: the e-mail channel (GET/POST /api/notifications/config, POST /api/notifications/test), the
 // stored reminder rules and connection diagnostics. The Feishu section is gone from the page; a POST
@@ -95,7 +94,8 @@ export const SettingsChannelCenter: React.FC = () => {
       .then(res => res.json())
       .then(data => {
         if (data?.smtp) {
-          setSmtp({ ...DEFAULT_SMTP, ...data.smtp });
+          const incoming = { ...DEFAULT_SMTP, ...data.smtp };
+          setSmtp({ ...incoming, auth_pass: '' });
           setRecipients(cleanRecipients(data.smtp.recipient_emails ?? []));
         }
         if (data?.rules) {
@@ -131,7 +131,9 @@ export const SettingsChannelCenter: React.FC = () => {
         setSaveState({ ok: false, error: typeof updated?.detail === 'string' ? updated.detail : `HTTP ${res.status}` });
         return;
       }
-      setSmtp({ ...DEFAULT_SMTP, ...updated.smtp });
+      const saved = { ...DEFAULT_SMTP, ...updated.smtp };
+      setShowPassword(false);
+      setSmtp({ ...saved, auth_pass: '' });
       setRecipients(cleanRecipients(updated.smtp.recipient_emails ?? []));
       if (updated.rules) setRules({ ...DEFAULT_RULES, ...updated.rules });
       setUpdatedAt(typeof updated.last_updated_utc === 'string' ? updated.last_updated_utc : null);
@@ -229,6 +231,7 @@ export const SettingsChannelCenter: React.FC = () => {
       <Panel
         title={t('settings.smtp.title')}
         meta={t('settings.smtp.meta')}
+        marks
         actions={
           <label className="flex items-center cursor-pointer gap-2">
             <span className="text-[13px] text-ink-3">{smtp.enabled ? t('settings.active') : t('settings.disabled')}</span>
@@ -278,6 +281,9 @@ export const SettingsChannelCenter: React.FC = () => {
                   <input
                     id="smtp-pass"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    autoCapitalize="off"
+                    spellCheck={false}
                     value={smtp.auth_pass}
                     onChange={e => setSmtp({ ...smtp, auth_pass: e.target.value })}
                     className="sf-field pr-9"
@@ -343,7 +349,6 @@ export const SettingsChannelCenter: React.FC = () => {
                 <span>{t('settings.smtp.addRecipient')}</span>
               </button>
             </form>
-            <p className="text-[12px] text-ink-4">{t('settings.smtp.recipientsHint')}</p>
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <span className="text-[13px] text-ink-3 min-w-0">{t('settings.smtp.testHint')}</span>
               <button type="button" onClick={handleTest} disabled={testing} className="sf-btn sf-btn-secondary">
@@ -459,7 +464,7 @@ export const SettingsChannelCenter: React.FC = () => {
       </Panel>
 
       {/* Connection diagnostics */}
-      <Panel title={t('settings.diag.title')}>
+      <Panel title={t('settings.diag.title')} marks>
         <div className="space-y-4">
           <Readout
             label={t('settings.diag.title')}
@@ -489,18 +494,8 @@ export const SettingsChannelCenter: React.FC = () => {
               tone={backendConnected ? undefined : 'down'}
             />
           </Readout>
-          {/* Where secrets live, not a status: no pass colour (DESIGN.md: The Bound-Indicator Rule). */}
-          <div className="sf-notice">
-            <Lock className="w-4 h-4 text-ink-3 shrink-0 mt-0.5" aria-hidden="true" />
-            <span className="min-w-0">
-              {t('settings.diag.credential')} <span className="text-ink-2">{t('settings.diag.encrypted')}</span>
-            </span>
-          </div>
         </div>
       </Panel>
-
-      {/* The interactive CLI lives here, beside the channels and diagnostics it reports into (moved from the cockpit, 2026-11-10) */}
-      <CommandConsole />
     </div>
   );
 };

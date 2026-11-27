@@ -9,6 +9,7 @@ import { LightweightKlineChart } from './charts/LightweightKlineChart';
 import { useI18n } from '../i18n';
 import { CHART } from '../theme/chartPalette';
 import { Readout, ReadoutItem } from './ui/Readout';
+import { CornerMarks } from './ui/CornerMarks';
 import { Tag } from './ui/Tag';
 import { klineFreshness } from '../utils/klineFreshness';
 import { councilSymbolOptions } from '../utils/councilSymbols';
@@ -92,7 +93,9 @@ export const CandleChart: React.FC = () => {
   const historyBusy = klineHistory.loadingOlder || klineHistory.loadingAll;
 
   return (
-    <section className="sf-panel p-0 overflow-hidden" aria-label={chartSymbol}>
+    <section className="sf-panel relative p-0" aria-label={chartSymbol}>
+      <CornerMarks />
+      <div className="overflow-hidden">
       {/* The price is what this panel is about: one readout rail, then the controls on one line */}
       <div className="px-6 pt-5 pb-4 space-y-4">
         <Readout label={chartSymbol}>
@@ -557,6 +560,7 @@ export const CandleChart: React.FC = () => {
 
         </div>
       )}
+      </div>
     </section>
   );
 };

@@ -2,6 +2,7 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { Activity, ChevronDown, Database, Layers, ScanSearch, ShieldCheck, type LucideIcon } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
+import { CornerMarks } from './ui/CornerMarks';
 import { SimBadge } from './ui/SimBadge';
 import { DATA_LOOP, OVERVIEW_LINKS, PANEL_H, PANEL_W, pctX, pctY } from '../utils/workflowOverview';
 
@@ -286,8 +287,9 @@ export const WorkflowOverview: React.FC = () => {
                 aria-labelledby={`sf-ov-${c.id}`}
                 data-span={c.span}
                 data-mirror={c.mirror ? '' : undefined}
-                className="sf-ov-card border border-line rounded-xl p-7"
+                className="group relative sf-ov-card border border-line rounded-xl p-7"
               >
+                <CornerMarks interactive />
                 <div className="sf-ov-card-in">
                   <c.Panel />
                   <div className="min-w-0">

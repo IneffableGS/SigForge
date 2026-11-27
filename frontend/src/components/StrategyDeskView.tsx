@@ -140,6 +140,7 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void; embedded?: 
       {embedded ? (
         <Panel
           title={t('app.models.desk')}
+          marks
           badge={<Tag tone={env === 'mainnet' ? 'down' : 'warn'}>{env === 'mainnet' ? t('header.envMainnet') : t('header.envDemo')}</Tag>}
           actions={
             <>
@@ -175,7 +176,7 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void; embedded?: 
       )}
 
       {/* Concise Strategy Performance Table */}
-      <Panel title={t('desk.strategies.title')} meta={t('desk.strategies.meta')}>
+      <Panel title={t('desk.strategies.title')} meta={t('desk.strategies.meta')} marks>
         {!strategies.length ? (
           <p className="sf-empty text-left">{t('desk.strategies.empty')}</p>
         ) : (

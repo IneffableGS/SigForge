@@ -135,7 +135,7 @@ const FactorTable: React.FC<{ catalog: FactorCatalog; selected: string | null; o
       })
     : t('factors.table.metaNone');
   return (
-    <Panel title={t('factors.table.title')} meta={meta}>
+    <Panel title={t('factors.table.title')} meta={meta} marks>
       <div className="sf-table-scroll">
         <table className="sf-table">
           <thead>
@@ -314,7 +314,7 @@ const EntryDetail: React.FC<{ entry: FactorEntry; detail: ReadState<FactorDetail
     : [];
 
   return (
-    <Panel title={entry.id} meta={t('factors.detail.subtitle')} badge={<ExploratoryTag />}>
+    <Panel title={entry.id} meta={t('factors.detail.subtitle')} badge={<ExploratoryTag />} marks>
       <div className="space-y-6">
         {detail.error && <Notice tone="down">{t('factors.detail.readFailed', { error: detail.error })}</Notice>}
         {entry.in_panel === false && !entry.retired && <Notice tone="warn">{t('factors.expr.waitingPanel')}</Notice>}

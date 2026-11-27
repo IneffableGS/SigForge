@@ -2190,6 +2190,7 @@ export const IntradaySpecSection: React.FC<{
           title={t('intraday.section.title')}
           actions={panelActions}
           className="min-w-0"
+          marks
         >
           {body}
         </Panel>

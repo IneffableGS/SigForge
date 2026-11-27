@@ -898,6 +898,7 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
 
       <Panel
         title={t('hypotheses.list.title')}
+        marks
         badge={
           <>
             {stageCounts.OPEN > 0 && <Tag>{t('hypotheses.list.metaOpen', { n: stageCounts.OPEN })}</Tag>}

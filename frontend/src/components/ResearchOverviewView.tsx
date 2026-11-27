@@ -97,7 +97,7 @@ export const ResearchOverviewView: React.FC<{}> = () => {
         </Readout>
       </ScreenHead>
 
-      <Panel title={t('flow.stages.title')} meta={t('flow.stages.meta')} className="min-w-0">
+      <Panel title={t('flow.stages.title')} meta={t('flow.stages.meta')} className="min-w-0" marks>
         <div className="sf-table-scroll">
           <table className="sf-table">
             <thead>

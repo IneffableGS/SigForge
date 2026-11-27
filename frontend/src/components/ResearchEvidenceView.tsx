@@ -203,7 +203,7 @@ export const ResearchEvidenceView: React.FC = () => {
       {/* Grid: Datasets & Research Runs */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-7 items-start">
         {/* Datasets with PIT Fingerprints */}
-        <Panel className="min-w-0" title={t('evidence.datasets.title')} meta={t('evidence.datasets.count', { n: datasets.length })}>
+        <Panel className="min-w-0" title={t('evidence.datasets.title')} meta={t('evidence.datasets.count', { n: datasets.length })} marks>
           <div className="sf-rows">
             {datasets.length === 0 && <p className="sf-empty">{t('evidence.empty.datasets')}</p>}
             {datasets.map(ds => (
@@ -297,7 +297,7 @@ export const ResearchEvidenceView: React.FC = () => {
         </Panel>
 
         {/* Reproducible Research Runs */}
-        <Panel className="min-w-0" title={t('evidence.runs.title')} meta={t('evidence.runs.count', { n: researchRuns.length })}>
+        <Panel className="min-w-0" title={t('evidence.runs.title')} meta={t('evidence.runs.count', { n: researchRuns.length })} marks>
           <div className="sf-rows">
             {researchRuns.length === 0 && <p className="sf-empty">{t('evidence.empty.runs')}</p>}
             {researchRuns.map(run => {

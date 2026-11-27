@@ -23,7 +23,7 @@ export function SubNav<T extends string>({
   label?: string;
 }) {
   return (
-    <nav aria-label={label} className="sf-scroll-fade flex items-end gap-1 overflow-x-auto border-b border-line">
+    <nav aria-label={label} className="sf-scroll-fade flex items-end gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       {items.map(item => {
         const Icon = item.icon;
         const isActive = item.id === active;

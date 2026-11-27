@@ -210,7 +210,7 @@ const StoreLog: React.FC<{ stream: AuditStream }> = ({ stream }) => {
         </div>
       )}
 
-      <Panel>
+      <Panel marks>
         <div className="sf-table-scroll">
           <table className="sf-table">
             <thead>

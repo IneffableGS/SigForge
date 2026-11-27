@@ -452,6 +452,7 @@ export const DecisionCouncil: React.FC = () => {
       {activeRun && finalist && (
         <Panel
           title={t('council.verdictTitle', { symbol: finalist.symbol })}
+          marks
           meta={t('council.verdictMeta', {
             id: activeRun.selection_id,
             asOf: formatTsShort(activeRun.as_of_utc),
@@ -590,6 +591,7 @@ export const DecisionCouncil: React.FC = () => {
       {activeRun && activeRun.finalists.length > 0 && (
         <Panel
           title={t('council.finalistsTitle', { n: activeRun.finalists.length })}
+          marks
         >
           <div className="sf-table-scroll">
             <table className="sf-table">

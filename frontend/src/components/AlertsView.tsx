@@ -89,7 +89,7 @@ export const AlertsView: React.FC = () => {
         </div>
       )}
 
-      <Panel>
+      <Panel marks>
         <div className="sf-table-scroll">
           <table className="sf-table">
             <thead>

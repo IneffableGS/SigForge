@@ -466,6 +466,7 @@ export const ModelExperimentSection: React.FC<{ guided?: GuidedWorkflowState | n
       <Panel
         title={t('mxruns.section.title')}
         meta={t('mxruns.section.meta')}
+        marks
         actions={
           <button
             type="button"

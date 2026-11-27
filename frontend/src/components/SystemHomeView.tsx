@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Compass, Cpu, FlaskConical, PlayCircle } fro
 import { useI18n } from '../i18n';
 import { ResearchOverviewView } from './ResearchOverviewView';
 import { WorkflowOverview } from './WorkflowOverview';
+import { CornerMarks } from './ui/CornerMarks';
 import { Go } from './ui/Go';
 import { Panel } from './ui/Panel';
 import { Tag } from './ui/Tag';
@@ -54,12 +55,14 @@ export const SystemHomeView: React.FC = () => {
         meta={t('app.home.guideMeta')}
         badge={<Tag tone="tide"><Compass className="w-3 h-3 mr-1 inline" aria-hidden="true" />{t('app.home.guideBadge')}</Tag>}
         className="min-w-0"
+        marks
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {cards.map(c => {
             const Icon = c.icon;
             return (
-              <div key={c.step} className="flex flex-col justify-between rounded-lg border border-border-1 bg-surface-2/40 p-4 space-y-3">
+              <div key={c.step} className="group relative flex flex-col justify-between rounded-lg border border-border-1 bg-surface-2/40 p-4 space-y-3">
+                <CornerMarks interactive />
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 font-code text-[12px] text-ink-4">
@@ -97,6 +100,7 @@ export const SystemHomeView: React.FC = () => {
           </button>
         }
         className="min-w-0"
+        marks
       >
         {diagramOpen && <WorkflowOverview />}
       </Panel>
