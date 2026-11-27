@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, Info, Lock, Mail, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, Lock, Mail, Plus, RefreshCw, Trash2 } from 'lucide-react';
 
 import { useSigForge } from '../context/SigForgeContext';
 import { apiFetch } from '../utils/api';
@@ -57,6 +57,21 @@ const DEFAULT_RULES: RulesConfig = {
 
 type RuleKey = 'notify_on_kill_switch' | 'notify_on_gate_violation' | 'notify_on_execution' | 'notify_on_model_falsification';
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function cleanRecipients(values: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+  for (const raw of values) {
+    const email = raw.trim();
+    const key = email.toLowerCase();
+    if (!email || seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push(email);
+  }
+  return cleaned;
+}
+
 export const SettingsChannelCenter: React.FC = () => {
   const { backendConnected, safetyState, binanceAccount } = useSigForge();
   const { t, formatTime } = useI18n();
@@ -65,7 +80,8 @@ export const SettingsChannelCenter: React.FC = () => {
   const [rules, setRules] = useState<RulesConfig>(DEFAULT_RULES);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [recipientInput, setRecipientInput] = useState('');
+  const [recipients, setRecipients] = useState<string[]>([]);
+  const [draftRecipient, setDraftRecipient] = useState('');
   const [windowInput, setWindowInput] = useState<string>('5');
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -80,7 +96,7 @@ export const SettingsChannelCenter: React.FC = () => {
       .then(data => {
         if (data?.smtp) {
           setSmtp({ ...DEFAULT_SMTP, ...data.smtp });
-          setRecipientInput((data.smtp.recipient_emails ?? []).join(', '));
+          setRecipients(cleanRecipients(data.smtp.recipient_emails ?? []));
         }
         if (data?.rules) {
           setRules({ ...DEFAULT_RULES, ...data.rules });
@@ -92,7 +108,14 @@ export const SettingsChannelCenter: React.FC = () => {
       .catch(err => console.warn('Failed to fetch notification config:', err));
   }, []);
 
-  const recipients = recipientInput.split(',').map(e => e.trim()).filter(Boolean);
+  const savedRecipients = cleanRecipients(recipients);
+
+  const addRecipient = () => {
+    const email = draftRecipient.trim();
+    if (!EMAIL_RE.test(email)) return;
+    setRecipients(cleanRecipients([...recipients, email]));
+    setDraftRecipient('');
+  };
 
   const handleSave = async () => {
     setSaveState(null);
@@ -101,7 +124,7 @@ export const SettingsChannelCenter: React.FC = () => {
       const res = await apiFetch('/api/notifications/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ smtp: { ...smtp, recipient_emails: recipients }, rules }),
+        body: JSON.stringify({ smtp: { ...smtp, recipient_emails: savedRecipients }, rules }),
       });
       const updated = await res.json().catch(() => null);
       if (!res.ok || !updated?.smtp) {
@@ -109,6 +132,7 @@ export const SettingsChannelCenter: React.FC = () => {
         return;
       }
       setSmtp({ ...DEFAULT_SMTP, ...updated.smtp });
+      setRecipients(cleanRecipients(updated.smtp.recipient_emails ?? []));
       if (updated.rules) setRules({ ...DEFAULT_RULES, ...updated.rules });
       setUpdatedAt(typeof updated.last_updated_utc === 'string' ? updated.last_updated_utc : null);
       setSaveState({ ok: true });
@@ -175,28 +199,18 @@ export const SettingsChannelCenter: React.FC = () => {
       <ScreenHead
         title={t('settings.title')}
         lede={t('settings.subtitle')}
-        actions={
-          <>
-            {saveState?.ok && <Tag tone="up">{t('settings.saved')}</Tag>}
-            <button onClick={handleSave} className="sf-btn sf-btn-primary">
-              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
-              <span>{t('settings.save')}</span>
-            </button>
-          </>
-        }
       >
         <Readout label={t('settings.title')}>
           <ReadoutItem
             lead
             label={t('settings.readout.email')}
             value={loaded ? (smtp.enabled ? t('settings.active') : t('settings.disabled')) : '--'}
-            note={t('settings.readout.emailNote', { n: recipients.length })}
+            note={t('settings.readout.emailNote', { n: savedRecipients.length })}
             tone={loaded && smtp.enabled ? 'up' : 'muted'}
           />
           <ReadoutItem
             label={t('settings.readout.window')}
             value={t('settings.readout.windowValue', { n: rules.aggregation_window_minutes ?? 5 })}
-            note={t('settings.readout.windowNote')}
           />
           <ReadoutItem
             label={t('settings.diag.policy')}
@@ -209,12 +223,6 @@ export const SettingsChannelCenter: React.FC = () => {
             value={updatedAt ? updatedAt.replace('T', ' ').slice(0, 19) : '--'}
           />
         </Readout>
-        {saveState && !saveState.ok && (
-          <div className="sf-notice" data-tone="down" role="alert">
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <span className="break-words min-w-0">{t('settings.saveFailed', { error: saveState.error ?? '--' })}</span>
-          </div>
-        )}
       </ScreenHead>
 
       {/* E-mail channel: server on the left, recipients and the connection test on the right */}
@@ -290,21 +298,55 @@ export const SettingsChannelCenter: React.FC = () => {
 
           <section className="min-w-0 space-y-4 lg:border-l lg:border-line lg:pl-10">
             <h4 className="sf-subhead">{t('settings.smtp.recipientsTitle')}</h4>
-            <div>
-              <label className="sf-label" htmlFor="smtp-recipients">{t('settings.smtp.recipients')}</label>
-              <textarea
-                id="smtp-recipients"
-                rows={3}
-                value={recipientInput}
-                onChange={e => setRecipientInput(e.target.value)}
-                placeholder="alice@example.com, bob@example.com"
+            {recipients.length === 0 ? (
+              <p className="text-[13px] text-ink-3">{t('settings.smtp.noRecipients')}</p>
+            ) : (
+              <ul className="sf-rows">
+                {recipients.map((email, index) => (
+                  <li key={`${email}:${index}`} className="flex items-center gap-2 py-2">
+                    <input
+                      type="email"
+                      value={email}
+                      aria-label={t('settings.smtp.recipientsTitle')}
+                      onChange={e => setRecipients(recipients.map((item, i) => (i === index ? e.target.value : item)))}
+                      className="sf-field"
+                    />
+                    <button
+                      type="button"
+                      aria-label={t('settings.smtp.removeRecipient')}
+                      onClick={() => setRecipients(recipients.filter((_, i) => i !== index))}
+                      className="p-1.5 rounded text-ink-4 hover:text-down shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <form
+              className="flex items-center gap-2"
+              onSubmit={e => {
+                e.preventDefault();
+                addRecipient();
+              }}
+            >
+              <input
+                type="email"
+                value={draftRecipient}
+                onChange={e => setDraftRecipient(e.target.value)}
+                placeholder={t('settings.smtp.recipientPlaceholder')}
+                aria-label={t('settings.smtp.addRecipient')}
                 className="sf-field"
               />
-              <p className="text-[12px] text-ink-4 mt-1">{t('settings.smtp.recipientsHint')}</p>
-            </div>
+              <button type="submit" className="sf-btn sf-btn-secondary shrink-0" disabled={!EMAIL_RE.test(draftRecipient.trim())}>
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>{t('settings.smtp.addRecipient')}</span>
+              </button>
+            </form>
+            <p className="text-[12px] text-ink-4">{t('settings.smtp.recipientsHint')}</p>
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <span className="text-[13px] text-ink-3 min-w-0">{t('settings.smtp.testHint')}</span>
-              <button onClick={handleTest} disabled={testing} className="sf-btn sf-btn-secondary">
+              <button type="button" onClick={handleTest} disabled={testing} className="sf-btn sf-btn-secondary">
                 <Mail className="w-4 h-4" aria-hidden="true" />
                 <span>{testing ? t('settings.smtp.sending') : t('settings.smtp.test')}</span>
               </button>
@@ -324,15 +366,9 @@ export const SettingsChannelCenter: React.FC = () => {
             )}
           </section>
         </div>
-      </Panel>
 
-      {/* Reminder rules: stored settings, with the fact that the dispatcher does not read them */}
-      <Panel title={t('settings.rules.title')}>
-        <div className="sf-notice mb-6" data-tone="warn">
-          <Info className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <span className="min-w-0">{t('settings.rules.notWired')}</span>
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-7">
+        <div className="mt-7 pt-7 border-t border-line grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-7">
+          <h4 className="sf-subhead lg:col-span-2">{t('settings.rules.title')}</h4>
           <section className="min-w-0 space-y-4">
             <div>
               <h4 className="sf-subhead">{t('settings.rules.frequency')}</h4>
@@ -405,6 +441,20 @@ export const SettingsChannelCenter: React.FC = () => {
               ))}
             </div>
           </section>
+        </div>
+
+        {saveState && !saveState.ok && (
+          <div className="sf-notice mt-6" data-tone="down" role="alert">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <span className="break-words min-w-0">{t('settings.saveFailed', { error: saveState.error ?? '--' })}</span>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center justify-end gap-3 mt-6 pt-5 border-t border-line">
+          {saveState?.ok && <Tag tone="up">{t('settings.saved')}</Tag>}
+          <button type="button" onClick={handleSave} className="sf-btn sf-btn-primary">
+            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+            <span>{t('settings.save')}</span>
+          </button>
         </div>
       </Panel>
 

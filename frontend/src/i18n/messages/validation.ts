@@ -1,9 +1,9 @@
 import { defineMessages } from '../define';
 
-// 假设与验证（#/research/validation）：在检验哪些想法、各自走到哪一步、本轮方案做过哪些确认性检验。
+// 研究假设（#/research/validation）：写下可证伪的想法和准备走的路径，并看到每条走到哪一步。检验在对应的路径页进行。
 export default defineMessages(
   {
-    title: '假设与验证',
+    title: '研究假设',
     otherSource: '非论文：{text}',
     lede: '在这里写下想法和验证计划，再看每个想法走到了哪一步。验证单元一经预注册就上锁，只评估一次。',
     stage: {
@@ -121,7 +121,7 @@ export default defineMessages(
     },
   },
   {
-    title: 'Hypotheses & Validation',
+    title: 'Hypotheses',
     otherSource: 'not a paper: {text}',
     lede: 'Write an idea and its validation plan down here, then see how far each idea has come. A validation unit is locked once preregistered and evaluated only once.',
     stage: {

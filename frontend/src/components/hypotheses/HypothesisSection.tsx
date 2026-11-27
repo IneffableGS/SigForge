@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronDown, Sparkles } from 'lucide-react';
+import { ChevronDown, RefreshCw, Sparkles } from 'lucide-react';
 
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
 import { useHypothesisRecords } from '../../hooks/useResearchObjects';
@@ -814,7 +814,7 @@ const LinkList: React.FC<{ record: HypothesisRecord }> = ({ record }) => {
   );
 };
 
-/** The form (collapsed until asked for) and the recorded hypotheses. `onChanged` lets the page re-read its table. */
+/** The form (collapsed until asked for) and the recorded hypotheses. `onChanged` lets the page re-read anything else it shows. */
 export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChanged }) => {
   const { t } = useI18n();
   const records = useHypothesisRecords();
@@ -827,6 +827,12 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
   const [deleting, setDeleting] = useState<HypothesisRecord | null>(null);
   const view = records.data;
   const live = (view?.hypotheses ?? []).filter(h => h.status !== 'DROPPED');
+  const stageCounts = { OPEN: 0, QUANTIFIED: 0, NO_PATH: 0 };
+  for (const h of live) {
+    if (h.stage === 'QUANTIFIED') stageCounts.QUANTIFIED += 1;
+    else if (h.stage === 'NO_PATH') stageCounts.NO_PATH += 1;
+    else if (h.stage === 'OPEN') stageCounts.OPEN += 1;
+  }
   const dropped = (view?.hypotheses ?? []).filter(h => h.status === 'DROPPED');
   const changed = () => {
     void records.refresh();
@@ -890,7 +896,23 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
         {formOpen && <HypothesisForm view={view} onRecorded={changed} guided={guided} />}
       </Panel>
 
-      <Panel title={t('hypotheses.list.title')} className="min-w-0">
+      <Panel
+        title={t('hypotheses.list.title')}
+        badge={
+          <>
+            {stageCounts.OPEN > 0 && <Tag>{t('hypotheses.list.metaOpen', { n: stageCounts.OPEN })}</Tag>}
+            {stageCounts.QUANTIFIED > 0 && <Tag tone="sim">{t('hypotheses.list.metaQuantified', { n: stageCounts.QUANTIFIED })}</Tag>}
+            {stageCounts.NO_PATH > 0 && <Tag tone="warn">{t('hypotheses.list.metaNoPath', { n: stageCounts.NO_PATH })}</Tag>}
+          </>
+        }
+        actions={
+          <button type="button" className="sf-btn sf-btn-secondary" onClick={() => void records.refresh()} disabled={records.loading}>
+            <RefreshCw className={`h-3.5 w-3.5 ${records.loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+            {records.loading ? t('common.research.reading') : t('common.research.reload')}
+          </button>
+        }
+        className="min-w-0"
+      >
         {unreadable && <ErrorNotice>{t('hypotheses.list.unreadable', { detail: unreadable })}</ErrorNotice>}
         {view && !unreadable && live.length === 0 && dropped.length === 0 && <p className="sf-empty">{t('hypotheses.list.empty')}</p>}
         {live.length > 0 && (
@@ -898,7 +920,6 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
             <table className="sf-table">
               <thead>
                 <tr>
-                  <th>{t('hypotheses.list.col.id')}</th>
                   <th>{t('hypotheses.list.col.statement')}</th>
                   <th>{t('hypotheses.list.col.plan')}</th>
                   <th>{t('hypotheses.list.col.links')}</th>
@@ -909,16 +930,19 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
               <tbody>
                 {live.map(h => (
                   <tr key={h.hypothesis_id}>
-                    <td className="whitespace-nowrap align-top font-code text-ink">{h.hypothesis_id}</td>
                     <td className="min-w-[16rem] align-top">
                       <p className="m-0 text-ink">{h.statement}</p>
-                      <p className="m-0 text-[13px] text-ink-3">{t('hypotheses.list.falsification', { text: h.falsification })}</p>
+                      {h.falsification.trim() !== '' && (
+                        <p className="m-0 text-[13px] text-ink-3">{t('hypotheses.list.falsification', { text: h.falsification })}</p>
+                      )}
                       {h.other_sources.length > 0 && (
                         <p className="m-0 break-words text-[12px] text-ink-4">
                           {t('hypotheses.list.otherSources', { text: h.other_sources.map(s => (s.url ? `${s.note} (${s.url})` : s.note)).join('; ') })}
                         </p>
                       )}
                       <p className="m-0 text-[12px] text-ink-4">
+                        {h.hypothesis_id}
+                        {' · '}
                         {t('hypotheses.list.recordedAt', { at: isoDay(h.created_at) })}
                         {h.supersedes ? ` · ${t('hypotheses.list.supersedes', { id: h.supersedes })}` : ''}
                       </p>

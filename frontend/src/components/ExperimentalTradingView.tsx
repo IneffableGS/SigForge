@@ -36,8 +36,8 @@ const pnlTone = (v: number | null | undefined) =>
 
 const LEVEL_TONE: Record<Level, TagTone> = { ok: 'up', warn: 'warn', bad: 'down', missing: 'neutral' };
 
-const Badge: React.FC<{ level: Level; children: React.ReactNode }> = ({ level, children }) => (
-  <Tag tone={LEVEL_TONE[level]}>{children}</Tag>
+const Badge: React.FC<{ level: Level; className?: string; children: React.ReactNode }> = ({ level, className, children }) => (
+  <Tag tone={LEVEL_TONE[level]} className={className}>{children}</Tag>
 );
 
 const time = (iso: string | null | undefined) => (iso ? iso.replace('T', ' ').slice(0, 19) : '--');
@@ -69,44 +69,64 @@ const PlanBook: React.FC<{ env: string; planId: string }> = ({ env, planId }) =>
   if (failure) return <div className="text-ink-4">{t('experimental.runs.detail.bookMissing', { reason: failure })}</div>;
   if (!plan) return <div className="text-ink-4">{t('experimental.runs.detail.bookLoading')}</div>;
   const rows = planBook(plan);
+  const bookCols = '@[40rem]:grid-cols-[minmax(7.5rem,9.5rem)_minmax(5.75rem,7.5rem)_minmax(0,1.6fr)_minmax(0,1fr)]';
+  const field = (label: string, value: React.ReactNode, align: 'left' | 'right' = 'left') => (
+    <div className={`min-w-0 ${align === 'right' ? '@[40rem]:text-right' : ''}`}>
+      <div className="text-[12px] leading-5 text-ink-4 @[40rem]:sr-only">{label}</div>
+      <div className="[overflow-wrap:anywhere]">{value}</div>
+    </div>
+  );
   return (
-    <div>
+    <div className="@container min-w-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-1">
         <h4 className="sf-subhead">{t('experimental.runs.detail.book', { n: rows.length })}</h4>
-        <span className="text-[13px] text-ink-4">
+        <span className="text-[13px] text-ink-4 [overflow-wrap:anywhere]">
           {t('experimental.runs.detail.planTimes', { created: time(plan.created_at), expires: time(plan.expires_at) })}
         </span>
       </div>
-      <div className="sf-table-scroll">
-        <table className="sf-table">
-          <thead><tr><th>{t('experimental.runs.detail.bookCol.symbol')}</th><th className="num">{t('experimental.runs.detail.bookCol.target')}</th><th>{t('experimental.runs.detail.bookCol.action')}</th><th>{t('experimental.runs.detail.bookCol.status')}</th></tr></thead>
-          <tbody>
-            {rows.map((r) => {
-              const dir = signedUsdt(r.target);
-              return (
-                <tr key={r.symbol}>
-                  <td>{r.symbol}</td>
-                  <td className={`num ${dir === 'long' ? 'text-up' : dir === 'short' ? 'text-down' : 'text-ink-4'}`}>
-                    {t(`experimental.runs.detail.${dir}`, { v: Math.abs(r.target).toFixed(2) })}
-                  </td>
-                  <td>
-                    {r.orders.length
-                      ? r.orders.map((o, i) => (
-                          <span key={i} className="mr-3">
-                            <span className={o.side === 'BUY' ? 'text-up' : 'text-down'}>{o.side}</span>{' '}
-                            {o.quantity}，{fmt(o.notional_usdt)} USDT，{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}
-                          </span>
-                        ))
-                      : '--'}
-                  </td>
-                  <td className={r.status === 'skipped' ? 'text-warn' : 'text-ink-3'}>
-                    {r.status === 'skipped' ? r.note : t(`experimental.runs.detail.status.${r.status}`)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className={`hidden gap-x-4 text-[12px] text-ink-4 pb-1 border-b border-line @[40rem]:grid ${bookCols}`}>
+        <span>{t('experimental.runs.detail.bookCol.symbol')}</span>
+        <span className="text-right">{t('experimental.runs.detail.bookCol.target')}</span>
+        <span>{t('experimental.runs.detail.bookCol.action')}</span>
+        <span>{t('experimental.runs.detail.bookCol.status')}</span>
+      </div>
+      <div className="sf-rows">
+        {rows.map((r) => {
+          const dir = signedUsdt(r.target);
+          return (
+            <div key={r.symbol} className={`grid grid-cols-1 gap-x-4 gap-y-1 py-2 text-[14px] ${bookCols}`}>
+              {field(t('experimental.runs.detail.bookCol.symbol'), <span className="text-ink">{r.symbol}</span>)}
+              {field(
+                t('experimental.runs.detail.bookCol.target'),
+                <span className={`tabular-nums ${dir === 'long' ? 'text-up' : dir === 'short' ? 'text-down' : 'text-ink-4'}`}>
+                  {t(`experimental.runs.detail.${dir}`, { v: Math.abs(r.target).toFixed(2) })}
+                </span>,
+                'right',
+              )}
+              {field(
+                t('experimental.runs.detail.bookCol.action'),
+                r.orders.length ? (
+                  <span className="flex flex-wrap gap-x-3 gap-y-1">
+                    {r.orders.map((o, i) => (
+                      <span key={i}>
+                        <span className={o.side === 'BUY' ? 'text-up' : 'text-down'}>{o.side}</span>{' '}
+                        {o.quantity}，{fmt(o.notional_usdt)} USDT，{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}
+                      </span>
+                    ))}
+                  </span>
+                ) : (
+                  '--'
+                ),
+              )}
+              {field(
+                t('experimental.runs.detail.bookCol.status'),
+                <span className={r.status === 'skipped' ? 'text-warn' : 'text-ink-3'}>
+                  {r.status === 'skipped' ? r.note : t(`experimental.runs.detail.status.${r.status}`)}
+                </span>,
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -147,26 +167,27 @@ const RunDetail: React.FC<{ env: string; run: UnattendedRun; orders: OrderRow[] 
         <div className="border-t border-line pt-4">
           <h4 className="sf-subhead mb-1">{t('experimental.runs.detail.planOrders')}</h4>
           {orders.length ? (
-            <div className="sf-table-scroll">
-              <table className="sf-table">
-                <thead><tr><th>{t('experimental.orders.col.symbol')}</th><th>{t('experimental.orders.col.side')}</th><th className="num">{t('experimental.orders.col.qty')}</th><th className="num">{t('experimental.orders.col.notional')}</th><th>{t('experimental.orders.col.purpose')}</th><th>{t('experimental.orders.col.result')}</th><th className="num">{t('experimental.orders.col.avgPrice')}</th><th className="num">{t('experimental.orders.col.realizedPnl')}</th><th className="num">{t('experimental.orders.col.netPnl')}</th></tr></thead>
-                <tbody>
-                  {orders.map((o) => (
-                    <tr key={o.client_order_id} title={o.detail ?? ''}>
-                      <td>{o.symbol}</td>
-                      <td className={o.side === 'BUY' ? 'text-up' : 'text-down'}>{o.side}</td>
-                      <td className="num">{o.quantity}</td>
-                      <td className="num">{fmt(o.notional_usdt)}</td>
-                      <td>{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}</td>
-                      <td><Badge level={outcomeTone(o.outcome)}>{KNOWN_ORDER_OUTCOMES.has(o.outcome) ? t(`execSections.stream.statusLabel.${o.outcome}` as MessageKey) : o.outcome}</Badge></td>
-                      <td className="num">{o.avg_price ?? '--'}</td>
-                      <td className={`num tabular-nums ${pnlTone(o.realized_pnl_usdt)}`}>{signedPnl(o.realized_pnl_usdt)}</td>
-                      <td className={`num tabular-nums font-medium ${pnlTone(o.net_pnl_usdt)}`}>{signedPnl(o.net_pnl_usdt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <ul className="sf-rows min-w-0">
+              {orders.map((o) => (
+                <li key={o.client_order_id} title={o.detail ?? ''} className="py-2 min-w-0">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="font-medium text-ink">{o.symbol}</span>
+                    <span className={o.side === 'BUY' ? 'text-up' : 'text-down'}>{o.side}</span>
+                    <span className="text-ink-3">{t('experimental.orders.col.qty')} <span className="tabular-nums text-ink-2">{o.quantity}</span></span>
+                    <span className="text-ink-3">{t('experimental.orders.col.notional')} <span className="tabular-nums text-ink-2">{fmt(o.notional_usdt)}</span></span>
+                    <span className="text-ink-3">{o.purpose === 'reduce' ? t('experimental.orders.reduce') : t('experimental.orders.add')}</span>
+                    <Badge level={outcomeTone(o.outcome)} className="whitespace-nowrap shrink-0">
+                      {KNOWN_ORDER_OUTCOMES.has(o.outcome) ? t(`execSections.stream.statusLabel.${o.outcome}` as MessageKey) : o.outcome}
+                    </Badge>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+                    <span className="text-ink-4">{t('experimental.orders.col.avgPrice')} <span className="tabular-nums text-ink-2">{o.avg_price ?? '--'}</span></span>
+                    <span className="text-ink-4">{t('experimental.orders.col.realizedPnl')} <span className={`tabular-nums ${pnlTone(o.realized_pnl_usdt)}`}>{signedPnl(o.realized_pnl_usdt)}</span></span>
+                    <span className="text-ink-4">{t('experimental.orders.col.netPnl')} <span className={`tabular-nums font-medium ${pnlTone(o.net_pnl_usdt)}`}>{signedPnl(o.net_pnl_usdt)}</span></span>
+                  </div>
+                </li>
+              ))}
+            </ul>
           ) : (
             <div className="text-ink-4">{t('experimental.runs.detail.noPlanOrders')}</div>
           )}
@@ -230,6 +251,7 @@ export const ExperimentalTradingView: React.FC<ExperimentalTradingViewProps> = (
   }, [load]);
 
   const account = accounts.find((a) => a.env === env) ?? null;
+  const mergedRuns = mergeRunsWithCloseEvents(runs, orders);
   const pct = (v: number | null) => (v === null ? '--' : `${v > 0 ? '+' : ''}${v.toFixed(0)}%`);
   const showOps = mode === 'operations' || mode === 'all';
   const showResults = mode === 'results' || mode === 'all';
@@ -305,66 +327,73 @@ export const ExperimentalTradingView: React.FC<ExperimentalTradingViewProps> = (
 
       {showResults && (
       <Panel title={t('experimental.runs.title')}>
-        <div className="sf-table-scroll">
-          <table className="sf-table">
-            <thead><tr><th className="w-6" /><th>{t('experimental.runs.col.time')}</th><th>{t('experimental.runs.col.result')}</th><th className="num">{t('experimental.runs.col.orders')}</th><th className="num">{t('experimental.runs.col.executed')}</th><th className="num">{t('experimental.runs.col.notional')}</th><th className="num">{t('experimental.runs.col.realizedPnl')}</th><th className="num">{t('experimental.runs.col.netPnl')}</th><th>{t('experimental.runs.col.plan')}</th></tr></thead>
-            <tbody>
-              {(() => {
-                const mergedRuns = mergeRunsWithCloseEvents(runs, orders);
-                if (!mergedRuns.length) {
-                  return <tr><td colSpan={9} className="sf-empty">{t('experimental.runs.empty')}</td></tr>;
-                }
-                return mergedRuns.map((r, i) => {
-                  const key = `${r.at}-${r.plan_id ?? ''}-${i}`;
-                  const isOpen = openRuns[key] ?? i === 0;
-                  const toggle = () => setOpenRuns((prev) => ({ ...prev, [key]: !isOpen }));
-                  const planSummary = r.error
-                    ? runError(r.error).code ?? r.error
-                    : r.is_close_event
-                    ? t('experimental.runs.closeEvent', { symbols: (r.close_symbols ?? []).join(', ') || (r.plan_id ?? '--') })
-                    : r.plan_id ?? '--';
-                  return (
-                    <React.Fragment key={key}>
-                      <tr className="cursor-pointer hover:bg-hover" onClick={toggle}>
-                        <td>
-                          <button
-                            type="button"
-                            aria-expanded={isOpen}
-                            aria-label={isOpen ? t('experimental.runs.collapse') : t('experimental.runs.expand')}
-                            onClick={(e) => { e.stopPropagation(); toggle(); }}
-                            className="p-0.5 rounded text-ink-4 hover:text-ink"
-                          >
-                            {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-                          </button>
-                        </td>
-                        <td>{time(r.at)}</td>
-                        <td>
-                          <Badge level={r.result === 'OK' ? 'ok' : r.result === 'STOPPED' ? 'warn' : 'bad'}>{resultLabel(r.result)}</Badge>
-                        </td>
-                        <td className="num">{r.orders ?? '--'}</td>
-                        <td className="num">{r.executed ?? '--'}</td>
-                        <td className="num">{fmt(r.notional_usdt ?? null)}</td>
-                        <td className={`num tabular-nums ${pnlTone(r.realized_pnl_usdt)}`}>{signedPnl(r.realized_pnl_usdt)}</td>
-                        <td className={`num tabular-nums font-semibold ${pnlTone(r.net_pnl_usdt)}`}>{signedPnl(r.net_pnl_usdt)}</td>
-                        <td className="truncate max-w-md">{planSummary}</td>
-                      </tr>
-                      {isOpen && (
-                        <tr>
-                          <td />
-                          <td colSpan={8} className="py-3 pr-2">
-                            <div className="sf-well">
-                              <RunDetail env={env} run={r} orders={planOrders(orders, r.plan_id)} />
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </React.Fragment>
-                  );
-                });
-              })()}
-            </tbody>
-          </table>
-        </div>
+        {mergedRuns.length === 0 ? (
+          <p className="sf-empty">{t('experimental.runs.empty')}</p>
+        ) : (
+          <div className="sf-rows min-w-0">
+            {mergedRuns.map((r, i) => {
+              const key = `${r.at}-${r.plan_id ?? ''}-${i}`;
+              const isOpen = openRuns[key] ?? i === 0;
+              const toggle = () => setOpenRuns((prev) => ({ ...prev, [key]: !isOpen }));
+              const planSummary = r.error
+                ? runError(r.error).code ?? r.error
+                : r.is_close_event
+                ? t('experimental.runs.closeEvent', { symbols: (r.close_symbols ?? []).join(', ') || (r.plan_id ?? '--') })
+                : r.plan_id ?? '--';
+              const metrics: { label: string; value: React.ReactNode }[] = [
+                { label: t('experimental.runs.col.orders'), value: r.orders ?? '--' },
+                { label: t('experimental.runs.col.executed'), value: r.executed ?? '--' },
+                { label: t('experimental.runs.col.notional'), value: fmt(r.notional_usdt ?? null) },
+                { label: t('experimental.runs.col.realizedPnl'), value: <span className={pnlTone(r.realized_pnl_usdt)}>{signedPnl(r.realized_pnl_usdt)}</span> },
+                { label: t('experimental.runs.col.netPnl'), value: <span className={`font-semibold ${pnlTone(r.net_pnl_usdt)}`}>{signedPnl(r.net_pnl_usdt)}</span> },
+              ];
+              return (
+                <div key={key} className="py-3 min-w-0">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={toggle}
+                    className="w-full min-w-0 text-left"
+                  >
+                    <span className="sr-only">{isOpen ? t('experimental.runs.collapse') : t('experimental.runs.expand')}</span>
+                    <span className="flex items-start gap-2 min-w-0">
+                      <span className="mt-0.5 shrink-0 text-ink-4" aria-hidden>
+                        {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="text-ink-4">{t('experimental.runs.col.time')} <span className="tabular-nums text-ink">{time(r.at)}</span></span>
+                          <Badge level={r.result === 'OK' ? 'ok' : r.result === 'STOPPED' ? 'warn' : 'bad'} className="whitespace-nowrap shrink-0">
+                            {resultLabel(r.result)}
+                          </Badge>
+                          <span className="min-w-0 text-[13px] text-ink-3 [overflow-wrap:anywhere]">
+                            {t('experimental.runs.col.plan')} {planSummary}
+                          </span>
+                        </span>
+                        <span
+                          className="mt-2 grid gap-x-5 gap-y-2"
+                          style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 10.75rem), 1fr))' }}
+                        >
+                          {metrics.map((m) => (
+                            <span key={m.label} className="min-w-0">
+                              <span className="block text-[13px] leading-5 text-ink-4">{m.label}</span>
+                              <span className="mt-0.5 block tabular-nums text-ink">{m.value}</span>
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="sf-well mt-3 min-w-0">
+                      <RunDetail env={env} run={r} orders={planOrders(orders, r.plan_id)} />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Panel>
       )}
     </div>

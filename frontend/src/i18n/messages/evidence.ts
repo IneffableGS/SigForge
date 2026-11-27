@@ -3,7 +3,7 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     title: '研究认证与证据链',
-    subtitle: '出口 B 上有什么：规范的数据集与研究运行、声明闸门、所选假设的证据链、分层认证标准与认证决定；只显示后端存有的记录。确认性检验与数据使用登记在“假设与验证”页。',
+    subtitle: '出口 B 上有什么：规范的数据集与研究运行、声明闸门、所选假设的证据链、分层认证标准与认证决定；只显示后端存有的记录。',
     stage: {
       name: '出口 B · 认证',
       input: '通过研究门槛的验证单元及其证据链',
@@ -125,7 +125,7 @@ export default defineMessages(
   },
   {
     title: 'Research Certification & Evidence',
-    subtitle: 'What sits on exit B: canonical datasets and research runs, the claim gate, the evidence chain of the selected hypothesis, the layered certification standard and the certification decisions; only records the backend holds are shown. The confirmatory test and data usage registers are on the Hypotheses & Validation page.',
+    subtitle: 'What sits on exit B: canonical datasets and research runs, the claim gate, the evidence chain of the selected hypothesis, the layered certification standard and the certification decisions; only records the backend holds are shown.',
     stage: {
       name: 'Exit B · Certification',
       input: 'validation units that clear the research bar, with their evidence chains',

@@ -30,7 +30,7 @@ export default defineMessages(
         input: '论文库的先验、已有研究记录、被否定和被放弃的想法',
         output: '假设记录、因子假设（因子库条目）、策略假设（模拟/实盘策略规格）',
         now: '录入的假设 {recorded} · 因子假设 {factors} · 策略规格 {specs} · 待批准因子提案 {proposals}',
-        go: '假设与验证',
+        go: '研究假设',
       },
       factor: {
         name: '② 因子生成',
@@ -84,7 +84,7 @@ export default defineMessages(
       title: '回到假设',
       meta: '主线不是单向的：被否定和被放弃的想法不删除，是下一个假设的先验。',
       body: '未通过初筛的因子 {factors} · 未入选实盘的策略 {strategies} · 已撤回的验证单元 {units} · 已放弃的假设 {dropped}',
-      go: '假设与验证',
+      go: '研究假设',
     },
     exits: {
       title: '两个出口',
@@ -189,7 +189,7 @@ export default defineMessages(
         input: 'Priors from the literature library, earlier research records, refuted and dropped ideas',
         output: 'Hypothesis records, factor hypotheses (factor library entries), strategy hypotheses (incubation specs)',
         now: 'Recorded hypotheses {recorded} · factor hypotheses {factors} · strategy specs {specs} · factor proposals awaiting approval {proposals}',
-        go: 'Hypotheses & Validation',
+        go: 'Hypotheses',
       },
       factor: {
         name: '2. Factor generation',
@@ -243,7 +243,7 @@ export default defineMessages(
       title: 'Back to the hypothesis',
       meta: 'The main line is not one-way: refuted and dropped ideas are kept and are the priors of the next hypothesis.',
       body: 'Factors that did not pass the screen {factors} · strategies not entered {strategies} · withdrawn validation units {units} · dropped hypotheses {dropped}',
-      go: 'Hypotheses & Validation',
+      go: 'Hypotheses',
     },
     exits: {
       title: 'Two exits',

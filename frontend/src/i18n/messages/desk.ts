@@ -128,7 +128,7 @@ export default defineMessages(
     },
     stops: {
       title: '停止与平仓',
-      col: { mechanism: '机制', trigger: '触发', effect: '效果', now: '此刻' },
+      col: { mechanism: '机制', trigger: '触发', effect: '效果', now: '此刻', detail: '说明' },
       engaged: '已触发',
       clear: '未触发',
       stop_file: {
@@ -154,7 +154,7 @@ export default defineMessages(
         value: '上限 {v} 次',
       },
       s4_stop: {
-        name: '事件策略停止（STOP_S4）',
+        name: '事件策略停止',
         trigger: '事件策略达到自己的停止线',
         effect: '只平掉事件策略的合约，周度组合继续',
       },
@@ -396,7 +396,7 @@ export default defineMessages(
     },
     stops: {
       title: 'Stopping and flattening',
-      col: { mechanism: 'Mechanism', trigger: 'Trigger', effect: 'Effect', now: 'Now' },
+      col: { mechanism: 'Mechanism', trigger: 'Trigger', effect: 'Effect', now: 'Now', detail: 'Detail' },
       engaged: 'Engaged',
       clear: 'Not engaged',
       stop_file: {
@@ -422,7 +422,7 @@ export default defineMessages(
         value: 'limit {v}',
       },
       s4_stop: {
-        name: 'Event strategy stop (STOP_S4)',
+        name: 'Event strategy stop',
         trigger: 'The event strategy reaches its own stop line',
         effect: "Closes only the event strategy's contracts; the weekly book goes on",
       },

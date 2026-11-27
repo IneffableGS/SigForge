@@ -8,10 +8,9 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { ExperimentalTradingView } from '../ExperimentalTradingView';
 import { Panel } from '../ui/Panel';
 import { Readout, ReadoutItem } from '../ui/Readout';
-import { Tag, type TagTone } from '../ui/Tag';
+import { Tag } from '../ui/Tag';
 
 const time = (iso: string | null | undefined) => (iso ? `${iso.replace('T', ' ').slice(0, 16)} UTC` : '--');
-const resultTone = (r: string): TagTone => (r === 'OK' || r === 'ok' ? 'neutral' : r === 'FAILED' || r === 'failed' ? 'down' : 'warn');
 
 export const OmsRuntimeHealthReadout: React.FC = () => {
   const { t } = useI18n();
@@ -106,18 +105,11 @@ export const LiveDeskOpsPanels: React.FC = () => {
                     </td>
                     <td className="text-[13px] text-ink-2 min-w-[20rem] max-w-[46rem] whitespace-normal">{t(`desk.loop.${step.id}.what` as MessageKey)}</td>
                     <td className="text-[13px] text-ink-3 whitespace-nowrap">{t(`desk.loop.${step.id}.schedule` as MessageKey)}</td>
-                    <td className="text-[13px] whitespace-nowrap">
+                    <td className="text-[13px] text-ink-2 whitespace-nowrap">
                       {!step.applies ? (
                         <span className="text-ink-4">{t('desk.loop.notApplicable')}</span>
                       ) : (
-                        <>
-                          <span className="text-ink-2">{time(step.lastAt)}</span>
-                          {step.result && (
-                            <Tag className="ml-2" tone={resultTone(step.result)}>
-                              {step.result}
-                            </Tag>
-                          )}
-                        </>
+                        time(step.lastAt)
                       )}
                     </td>
                   </tr>
@@ -138,12 +130,21 @@ export const LiveDeskOpsPanels: React.FC = () => {
                     <th>{t('desk.stops.col.trigger')}</th>
                     <th>{t('desk.stops.col.effect')}</th>
                     <th>{t('desk.stops.col.now')}</th>
+                    <th>{t('desk.stops.col.detail')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {stops.map(m => {
                     const valueKey = `desk.stops.${m.id}.value` as MessageKey;
                     const hasValue = m.id === 'account_stop' || m.id === 'unattended_breaker' || m.id === 'scope_expiry';
+                    const detail =
+                      m.value === null
+                        ? null
+                        : hasValue
+                          ? t(valueKey, { v: m.value })
+                          : m.id === 'kill_switch'
+                            ? t(`desk.stops.kill_switch.state.${m.value}` as MessageKey)
+                            : String(m.value);
                     return (
                       <tr key={m.id}>
                         <td className="font-semibold text-ink whitespace-nowrap">{t(`desk.stops.${m.id}.name` as MessageKey)}</td>
@@ -155,15 +156,9 @@ export const LiveDeskOpsPanels: React.FC = () => {
                           ) : (
                             <Tag tone={m.engaged ? 'down' : 'neutral'}>{m.engaged ? t('desk.stops.engaged') : t('desk.stops.clear')}</Tag>
                           )}
-                          {m.value !== null && (
-                            <span className="ml-2 text-ink-3 tabular-nums">
-                              {hasValue
-                                ? t(valueKey, { v: m.value })
-                                : m.id === 'kill_switch'
-                                  ? t(`desk.stops.kill_switch.state.${m.value}` as MessageKey)
-                                  : String(m.value)}
-                            </span>
-                          )}
+                        </td>
+                        <td className="text-[13px] text-ink-3 tabular-nums whitespace-nowrap">
+                          {detail ?? <span className="text-ink-4">--</span>}
                         </td>
                       </tr>
                     );

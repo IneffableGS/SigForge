@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Database,
   Layers,
   Radar,
   RefreshCw,
@@ -54,6 +53,7 @@ export const DecisionCouncil: React.FC = () => {
   const [overview, setOverview] = useState<TargetCouncilOverview | null>(null);
   const [activeRun, setActiveRun] = useState<TargetSelectionRun | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
+  const [expandedSymbol, setExpandedSymbol] = useState<string | null>(null);
   const [expandedSeats, setExpandedSeats] = useState<Record<string, boolean>>({});
 
   // Discovery parameters
@@ -106,12 +106,12 @@ export const DecisionCouncil: React.FC = () => {
   );
 
   const llmAvailable = overview?.form_defaults.environment.llm_available ?? false;
-  const env = overview?.form_defaults.environment;
 
   const handleSelectRun = async (selectionId: string) => {
     setErrorMsg(null);
     setHandoffNotice(null);
     setSelectedSymbol(null);
+    setExpandedSymbol(null);
     const cached = overview?.runs.find(r => r.selection_id === selectionId);
     if (cached) {
       setActiveRun(cached);
@@ -141,6 +141,7 @@ export const DecisionCouncil: React.FC = () => {
       });
       setActiveRun(run);
       setSelectedSymbol(null);
+      setExpandedSymbol(null);
       setExpandedSeats({});
       setOverview(prev =>
         prev
@@ -198,36 +199,98 @@ export const DecisionCouncil: React.FC = () => {
   const shortSha = (sha: string | undefined) => (sha ? sha.slice(0, 10) : '--');
   const formatTsShort = (iso: string | null | undefined) => (iso ? iso.replace('T', ' ').slice(0, 19) : '--');
 
+  const renderSeats = (candidate: TargetFinalist) => (
+    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      {candidate.seats.map(seat => {
+        const expandedKey = `${candidate.symbol}:${seat.seat_id}`;
+        const isOpen = Boolean(expandedSeats[expandedKey]);
+        const citedSet = new Set(seat.cited_evidence_ids);
+        const citedItems = candidate.evidence_items.filter(ev => citedSet.has(ev.evidence_id));
+        return (
+          <div key={seat.seat_id} className="sf-well flex flex-col justify-between gap-3">
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm text-ink">{seat.name}</div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Tag tone={coverageTone(seat.coverage)}>
+                    {t(`council.coverage.${seat.coverage}` as MessageKey)}
+                  </Tag>
+                  <Tag tone={seatScoreTone(seat.score, seat.veto, seat.coverage)}>
+                    {seat.score !== null ? seat.score.toFixed(1) : t('council.seatScoreNa')}
+                  </Tag>
+                </div>
+              </div>
+              <dl className="grid grid-cols-3 gap-2 text-[12px]">
+                <div>
+                  <dt className="text-ink-4">{t('council.seatWeightLabel')}</dt>
+                  <dd className="font-semibold text-ink-2 tabular-nums">
+                    {(seat.effective_weight * 100).toFixed(0)}% / {(seat.base_weight * 100).toFixed(0)}%
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-4">{t('council.seatConfLabel')}</dt>
+                  <dd className="font-semibold text-ink-2 tabular-nums">{Math.round(seat.confidence * 100)}%</dd>
+                </div>
+                <div>
+                  <dt className="text-ink-4">{t('council.kpi.evalMode')}</dt>
+                  <dd className="font-medium text-sim">
+                    {seat.method === 'deterministic+llm' ? t('council.seatMethodLlm') : t('council.seatMethodDet')}
+                  </dd>
+                </div>
+              </dl>
+              <p className="text-xs text-ink-2 leading-relaxed">{seat.rationale}</p>
+              {seat.fallback_note && <p className="text-[12px] text-warn break-words">{seat.fallback_note}</p>}
+              {seat.risks.length > 0 && (
+                <ul className="space-y-1 text-[12px] text-down">
+                  {seat.risks.slice(0, 2).map((r, rIdx) => (
+                    <li key={rIdx}>• {r}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            {citedItems.length > 0 && (
+              <div className="pt-2 border-t border-hair">
+                <button
+                  type="button"
+                  onClick={() => setExpandedSeats(prev => ({ ...prev, [expandedKey]: !prev[expandedKey] }))}
+                  aria-expanded={isOpen}
+                  className="sf-btn sf-btn-quiet sf-btn-sm w-full justify-between"
+                >
+                  <span>{t('council.seatEvidenceToggle', { n: citedItems.length })}</span>
+                  {isOpen ? (
+                    <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                </button>
+                {isOpen && (
+                  <ul className="mt-2 space-y-1.5 text-[12px]">
+                    {citedItems.map(ev => (
+                      <li key={ev.evidence_id} className="text-ink-2 break-words">
+                        <span className="font-medium text-ink">{ev.label}: </span>
+                        <span>{ev.summary}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       {/* Header + Readout Rail */}
       <ScreenHead
         title={t('council.title')}
         lede={t('council.subtitle')}
-        badge={
-          activeRun ? (
-            <Tag tone={activeRun.winner ? 'tide' : 'warn'}>{activeRun.selection_id}</Tag>
-          ) : null
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label={t('council.runSelector')}
-              value={activeRun?.selection_id ?? ''}
-              onChange={e => e.target.value && void handleSelectRun(e.target.value)}
-              className="sf-field text-xs min-w-[200px]"
-              disabled={!overview || overview.runs.length === 0}
-            >
-              {(!overview || overview.runs.length === 0) && (
-                <option value="">{t('council.noRunsYet')}</option>
-              )}
-              {overview?.runs.map(r => (
-                <option key={r.selection_id} value={r.selection_id}>
-                  {`${r.selection_id} · ${r.winner_symbol ?? r.winner_status} · ${formatTsShort(r.created_at_utc)}`}
-                </option>
-              ))}
-            </select>
-
             <button
               type="button"
               onClick={() => void loadOverview()}
@@ -323,10 +386,10 @@ export const DecisionCouncil: React.FC = () => {
             value={
               activeRun
                 ? activeRun.actual_mode === 'dual_llm'
-                  ? t('council.kpi.modeDual', { model: activeRun.llm_model ?? 'LLM' })
+                  ? t('council.kpi.modeDual')
                   : t('council.kpi.modeDet')
                 : mode === 'dual_llm' && llmAvailable
-                  ? t('council.kpi.modeDual', { model: 'LLM' })
+                  ? t('council.kpi.modeDual')
                   : t('council.kpi.modeDet')
             }
             tone="sim"
@@ -343,78 +406,38 @@ export const DecisionCouncil: React.FC = () => {
         </div>
       )}
 
-      {/* Discovery Controls & Source Health Strip */}
-      <Panel title={t('council.controlsTitle')}>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <label className="block">
-            <span className="block text-[12px] text-ink-3 mb-1">{t('council.modeLabel')}</span>
-            <select
-              value={llmAvailable ? mode : 'deterministic'}
-              onChange={e => setMode(e.target.value as DiscoveryMode)}
-              className="sf-field w-full text-xs"
-            >
-              <option value="deterministic">{t('council.modeDeterministic')}</option>
-              <option value="dual_llm" disabled={!llmAvailable}>
-                {llmAvailable ? t('council.modeDualLlm') : t('council.modeLlmUnavailable')}
-              </option>
-            </select>
-          </label>
-
-          <label className="block">
-            <span className="block text-[12px] text-ink-3 mb-1">{t('council.scanLimitLabel')}</span>
-            <input
-              type="number"
-              min={5}
-              max={60}
-              value={scanLimit}
-              onChange={e => setScanLimit(Number(e.target.value) || 30)}
-              className="sf-field w-full text-xs tabular-nums"
-            />
-          </label>
-
-          <label className="block">
-            <span className="block text-[12px] text-ink-3 mb-1">{t('council.finalistLimitLabel')}</span>
-            <input
-              type="number"
-              min={1}
-              max={8}
-              value={finalistLimit}
-              onChange={e => setFinalistLimit(Number(e.target.value) || 6)}
-              className="sf-field w-full text-xs tabular-nums"
-            />
-          </label>
-
-          <label className="block">
-            <span className="block text-[12px] text-ink-3 mb-1">{t('council.minVolLabel')}</span>
-            <input
-              type="number"
-              min={0}
-              step={5}
-              value={minVolM}
-              onChange={e => setMinVolM(Number(e.target.value) || 0)}
-              className="sf-field w-full text-xs tabular-nums"
-            />
-          </label>
-        </div>
-
-        {env && (
-          <div className="mt-4 pt-3 border-t border-hair flex flex-wrap items-center gap-2 text-xs text-ink-3">
-            <span className="font-medium text-ink-2">{t('council.sourcesTitle')}</span>
-            <Tag tone={env.llm_available ? 'up' : 'neutral'}>
-              {t('council.srcLlm')}: {env.llm_available ? t('council.srcReady') : t('council.srcMissing')}
-            </Tag>
-            <Tag tone={env.coinalyze_configured ? 'up' : 'neutral'}>
-              {t('council.srcCoinalyze')}: {env.coinalyze_configured ? t('council.srcReady') : t('council.srcMissing')}
-            </Tag>
-            <Tag tone={env.hyperliquid.available && env.hyperliquid.snapshots > 0 ? 'up' : 'neutral'}>
-              {t('council.srcHyperliquid', { n: env.hyperliquid.snapshots })}
-            </Tag>
-            <Tag tone={env.announcements_db ? 'up' : 'neutral'}>
-              {t('council.srcAnnouncements')}: {env.announcements_db ? t('council.srcReady') : t('council.srcMissing')}
-            </Tag>
-            <Tag tone={env.news_archive_db || env.free_sources_db ? 'up' : 'neutral'}>
-              {t('council.srcNews')}: {env.news_archive_db || env.free_sources_db ? t('council.srcReady') : t('council.srcMissing')}
-            </Tag>
+      <Panel title={t('council.historyTitle')} meta={t('council.historyMeta')}>
+        {!overview || overview.runs.length === 0 ? (
+          <p className="sf-empty text-left">{isLoading ? t('council.historyLoading') : t('council.historyEmpty')}</p>
+        ) : (
+          <div className="sf-table-scroll">
+            <table className="sf-table">
+              <thead>
+                <tr>
+                  <th>{t('council.colHistoryId')}</th>
+                  <th>{t('council.colHistorySymbol')}</th>
+                  <th>{t('council.colHistoryWhen')}</th>
+                  <th>{t('council.colHistoryStatus')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {overview.runs.map(run => {
+                  const selected = activeRun?.selection_id === run.selection_id;
+                  return (
+                    <tr
+                      key={run.selection_id}
+                      className={`cursor-pointer ${selected ? 'bg-tide/5' : ''}`}
+                      onClick={() => void handleSelectRun(run.selection_id)}
+                    >
+                      <td className="font-semibold text-ink">{run.selection_id}</td>
+                      <td>{run.winner_symbol ?? '--'}</td>
+                      <td className="whitespace-nowrap text-ink-3">{formatTsShort(run.created_at_utc)}</td>
+                      <td>{t(`council.status.${run.winner_status}` as MessageKey)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </Panel>
@@ -455,29 +478,15 @@ export const DecisionCouncil: React.FC = () => {
         >
           <div className="space-y-5">
             {/* Archetype + 1m Coverage summary strip */}
-            <div className="sf-well flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-3 text-xs">
-                <span className="text-ink-3">{t('council.archetypeLabel')}:</span>
-                <span className="font-semibold text-ink">
-                  {t('council.archetypeVal', {
-                    arch: archetypeLabel(finalist.recommended_archetype),
-                    exec: finalist.suggested_exec_tf,
-                    htf: finalist.suggested_htf,
-                  })}
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-xs">
-                <Database className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
-                <span className={finalist.minute_coverage.needs_hydration ? 'text-warn font-medium' : 'text-up font-medium'}>
-                  {finalist.minute_coverage.needs_hydration
-                    ? t('council.minuteNeedsHydration', { rows: finalist.minute_coverage.rows.toLocaleString() })
-                    : t('council.minuteReady', {
-                        rows: finalist.minute_coverage.rows.toLocaleString(),
-                        first: finalist.minute_coverage.first ?? '--',
-                        last: finalist.minute_coverage.last ?? '--',
-                      })}
-                </span>
-              </div>
+            <div className="sf-well flex flex-wrap items-center gap-3 text-xs">
+              <span className="text-ink-3">{t('council.archetypeLabel')}:</span>
+              <span className="font-semibold text-ink">
+                {t('council.archetypeVal', {
+                  arch: archetypeLabel(finalist.recommended_archetype),
+                  exec: finalist.suggested_exec_tf,
+                  htf: finalist.suggested_htf,
+                })}
+              </span>
             </div>
 
             {/* Conflict arbitration alerts */}
@@ -577,114 +586,6 @@ export const DecisionCouncil: React.FC = () => {
         </Panel>
       )}
 
-      {/* 6-Seat Blind Critique Cards */}
-      {finalist && (
-        <Panel
-          title={t('council.seatsTitle', { symbol: finalist.symbol })}
-          meta={t('council.seatsMeta')}
-        >
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {finalist.seats.map(seat => {
-              const expandedKey = `${finalist.symbol}:${seat.seat_id}`;
-              const isOpen = Boolean(expandedSeats[expandedKey]);
-              const citedSet = new Set(seat.cited_evidence_ids);
-              const citedItems = finalist.evidence_items.filter(ev => citedSet.has(ev.evidence_id));
-
-              return (
-                <div key={seat.seat_id} className="sf-well flex flex-col justify-between gap-3">
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-semibold text-sm text-ink">{seat.name}</div>
-                        <div className="text-[12px] text-ink-4 font-code">{seat.seat_id}</div>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <Tag tone={coverageTone(seat.coverage)}>
-                          {t(`council.coverage.${seat.coverage}` as MessageKey)}
-                        </Tag>
-                        <Tag tone={seatScoreTone(seat.score, seat.veto, seat.coverage)}>
-                          {seat.score !== null ? seat.score.toFixed(1) : t('council.seatScoreNa')}
-                        </Tag>
-                      </div>
-                    </div>
-
-                    <dl className="grid grid-cols-3 gap-2 text-[12px]">
-                      <div>
-                        <dt className="text-ink-4">{t('council.seatWeightLabel')}</dt>
-                        <dd className="font-semibold text-ink-2 tabular-nums">
-                          {(seat.effective_weight * 100).toFixed(0)}% / {(seat.base_weight * 100).toFixed(0)}%
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-ink-4">{t('council.seatConfLabel')}</dt>
-                        <dd className="font-semibold text-ink-2 tabular-nums">
-                          {Math.round(seat.confidence * 100)}%
-                        </dd>
-                      </div>
-                      <div>
-                        <dt className="text-ink-4">{t('council.kpi.evalMode')}</dt>
-                        <dd className="font-medium text-sim">
-                          {seat.method === 'deterministic+llm'
-                            ? t('council.seatMethodLlm')
-                            : t('council.seatMethodDet')}
-                        </dd>
-                      </div>
-                    </dl>
-
-                    <p className="text-xs text-ink-2 leading-relaxed">{seat.rationale}</p>
-
-                    {seat.fallback_note && (
-                      <p className="text-[12px] text-warn break-words">{seat.fallback_note}</p>
-                    )}
-
-                    {seat.risks.length > 0 && (
-                      <ul className="space-y-1 text-[12px] text-down">
-                        {seat.risks.slice(0, 2).map((r, rIdx) => (
-                          <li key={rIdx}>• {r}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  {citedItems.length > 0 && (
-                    <div className="pt-2 border-t border-hair">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedSeats(prev => ({ ...prev, [expandedKey]: !prev[expandedKey] }))
-                        }
-                        aria-expanded={isOpen}
-                        className="sf-btn sf-btn-quiet sf-btn-sm w-full justify-between"
-                      >
-                        <span>{t('council.seatEvidenceToggle', { n: citedItems.length })}</span>
-                        {isOpen ? (
-                          <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                        ) : (
-                          <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                        )}
-                      </button>
-
-                      {isOpen && (
-                        <ul className="mt-2 space-y-1.5 text-[12px]">
-                          {citedItems.map(ev => (
-                            <li key={ev.evidence_id} className="text-ink-2 break-words">
-                              <span className="font-code text-tide mr-1.5">[{ev.evidence_id}]</span>
-                              <span className="font-medium text-ink">{ev.label}: </span>
-                              <span>{ev.summary}</span>
-                              <span className="text-ink-4 ml-1">({ev.source})</span>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </Panel>
-      )}
-
       {/* Finalist Ranking Table */}
       {activeRun && activeRun.finalists.length > 0 && (
         <Panel
@@ -708,19 +609,30 @@ export const DecisionCouncil: React.FC = () => {
               <tbody>
                 {activeRun.finalists.map(row => {
                   const isCurrent = finalist?.symbol === row.symbol;
+                  const isOpen = expandedSymbol === row.symbol;
                   const chg = row.price_change_pct_24h;
                   return (
-                    <tr
-                      key={row.symbol}
-                      className={`cursor-pointer ${isCurrent ? 'bg-tide/5' : ''}`}
-                      onClick={() => setSelectedSymbol(row.symbol)}
-                    >
+                    <React.Fragment key={row.symbol}>
+                    <tr className={isCurrent ? 'bg-tide/5' : ''}>
                       <td className="tabular-nums font-semibold">{row.rank}</td>
-                      <td className="font-semibold text-ink">
-                        <div className="flex items-center gap-1.5">
+                      <td>
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1.5 font-semibold text-ink text-left"
+                          aria-expanded={isOpen}
+                          onClick={() => {
+                            setSelectedSymbol(row.symbol);
+                            setExpandedSymbol(prev => (prev === row.symbol ? null : row.symbol));
+                          }}
+                        >
+                          {isOpen ? (
+                            <ChevronUp className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5 text-ink-3" aria-hidden="true" />
+                          )}
                           <span>{row.symbol}</span>
                           {isCurrent && <Tag tone="tide">{t('council.activeRowBadge')}</Tag>}
-                        </div>
+                        </button>
                       </td>
                       <td className="num tabular-nums">
                         <span className="text-ink">${row.last_price ?? '--'}</span>{' '}
@@ -744,25 +656,28 @@ export const DecisionCouncil: React.FC = () => {
                       </td>
                       <td className="text-xs text-ink-2">{archetypeLabel(row.recommended_archetype)}</td>
                       <td>
-                        <div className="flex items-center gap-1.5" onClick={e => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={() => setSelectedSymbol(row.symbol)}
-                            className="sf-btn sf-btn-quiet sf-btn-sm"
-                          >
-                            {t('council.inspectBtn')}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isPreparing}
-                            onClick={() => void handlePrepareBacktest(row.symbol)}
-                            className="sf-btn sf-btn-primary sf-btn-sm"
-                          >
-                            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          disabled={isPreparing}
+                          onClick={() => void handlePrepareBacktest(row.symbol)}
+                          className="sf-btn sf-btn-primary sf-btn-sm"
+                          aria-label={t('council.handoffBtn')}
+                        >
+                          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
                       </td>
                     </tr>
+                    {isOpen && (
+                      <tr>
+                        <td colSpan={9} className="bg-inset/40 px-4 py-3">
+                          <div className="mb-3 text-[13px] font-semibold text-ink">
+                            {t('council.seatsTitle', { symbol: row.symbol })}
+                          </div>
+                          {renderSeats(row)}
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>

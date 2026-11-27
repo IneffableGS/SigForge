@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, ExternalLink, RefreshCw } from 'lucide-react';
 
 import { useSigForge } from '../context/SigForgeContext';
 import { useStrategyDesk } from '../hooks/useStrategyDesk';
@@ -140,11 +140,18 @@ export const StrategyDeskView: React.FC<{ onOpenDetail?: () => void; embedded?: 
       {embedded ? (
         <Panel
           title={t('app.models.desk')}
+          badge={<Tag tone={env === 'mainnet' ? 'down' : 'warn'}>{env === 'mainnet' ? t('header.envMainnet') : t('header.envDemo')}</Tag>}
           actions={
-            <button type="button" onClick={desk.refresh} disabled={desk.loading} className="sf-btn sf-btn-secondary">
-              <RefreshCw className={`w-3.5 h-3.5 ${desk.loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
-              <span>{t('desk.refresh')}</span>
-            </button>
+            <>
+              <a href="#/trading/execution" className="sf-btn sf-btn-secondary">
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{t('desk.gotoOms')}</span>
+              </a>
+              <button type="button" onClick={desk.refresh} disabled={desk.loading} className="sf-btn sf-btn-secondary">
+                <RefreshCw className={`w-3.5 h-3.5 ${desk.loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+                <span>{t('desk.refresh')}</span>
+              </button>
+            </>
           }
         >
           {kpiReadout}

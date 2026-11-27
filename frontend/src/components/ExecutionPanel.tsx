@@ -354,7 +354,7 @@ export const ExecutionPanel: React.FC = () => {
       {/* Positions of the account this environment trades on */}
       <PositionsSection />
 
-      {/* What execution produced: order outcomes and fills from the real records */}
+      {/* What execution produced: fills, plus orders that never filled */}
       <ExecutionStreamSection />
 
       {/* Live risk limits, protective exits, scope, stops, and runtime monitors */}

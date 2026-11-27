@@ -152,7 +152,10 @@ export default defineMessages(
       incubation: '先在模拟盘跑通执行与滑点成本，验证正常后按自定义风控额度直接转入实盘运行。',
     },
     list: {
-      title: '录入的假设',
+      title: '假设',
+      metaOpen: '在研 {n}',
+      metaQuantified: '已量化 {n}',
+      metaNoPath: '暂无路径 {n}',
       empty: '还没有录入假设。',
       unreadable: '假设记录读不到（{detail}）。',
       col: { id: '编号', statement: '假设', plan: '验证计划', links: '量化为', stage: '状态', action: '操作' },
@@ -367,7 +370,10 @@ export default defineMessages(
       incubation: 'Verify execution & slippage on Demo first, then transition directly into fixed-cap Live trading inside the signed risk envelope.',
     },
     list: {
-      title: 'Recorded hypotheses',
+      title: 'Hypotheses',
+      metaOpen: '{n} open',
+      metaQuantified: '{n} quantified',
+      metaNoPath: '{n} with no path',
       empty: 'No hypothesis has been recorded.',
       unreadable: 'The hypothesis records could not be read ({detail}).',
       col: { id: 'Id', statement: 'Hypothesis', plan: 'Validation plan', links: 'Quantified as', stage: 'State', action: 'Action' },

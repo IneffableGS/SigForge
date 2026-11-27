@@ -32,15 +32,14 @@ export const BackToTopButton: React.FC = () => {
       aria-hidden={!visible}
       tabIndex={visible ? 0 : -1}
       className={[
-        'fixed bottom-6 right-6 z-40 inline-flex items-center gap-1.5 px-3 py-2',
+        'fixed bottom-6 right-6 z-40 inline-flex items-center justify-center p-2',
         'border border-line bg-surface/95 backdrop-blur-sm text-[12px] font-medium text-ink shadow-sm',
         'hover:border-ink-3 hover:bg-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink',
         'transition-all duration-200',
         visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-2 pointer-events-none',
       ].join(' ')}
     >
-      <ArrowUp className="w-3.5 h-3.5 text-tide" aria-hidden="true" />
-      <span>{t('common.actions.backToTop')}</span>
+      <ArrowUp className="w-4 h-4 text-tide" aria-hidden="true" />
     </button>
   );
 };
