@@ -27,7 +27,12 @@ export const Panel: React.FC<{
   const headingId = useId();
   const hasHead = title != null || actions != null;
   return (
-    <section id={id} className={`sf-panel ${marks ? 'relative' : ''} ${className}`} aria-labelledby={title != null ? headingId : undefined}>
+    <section
+      id={id}
+      data-rail={marks ? '' : undefined}
+      className={`sf-panel ${marks ? 'relative' : ''} ${className}`}
+      aria-labelledby={title != null ? headingId : undefined}
+    >
       {marks && <CrosshairCorners />}
       {hasHead && (
         <div className={`sf-panel-head${actionsBelow ? ' is-actions-below' : ''}`}>
@@ -69,7 +74,11 @@ export const ScreenHead: React.FC<{
 }> = ({ title, lede, badge, actions, className = '', marks = true, children }) => {
   const headingId = useId();
   return (
-    <section className={`sf-panel ${marks ? 'relative' : ''} ${className}`} aria-labelledby={headingId}>
+    <section
+      data-rail={marks ? '' : undefined}
+      className={`sf-panel ${marks ? 'relative' : ''} ${className}`}
+      aria-labelledby={headingId}
+    >
       {marks && <CrosshairCorners />}
       <header className="sf-screen-head">
         <div className="min-w-0">

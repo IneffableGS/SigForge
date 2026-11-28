@@ -16,7 +16,7 @@ from typing import Any
 
 from decimal import Decimal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -298,18 +298,37 @@ async def bridge_binance_tickers(symbols: str | None = None) -> dict[str, Any]:
     return payload
 
 
+_OI_HIST_PERIODS = frozenset({"5m", "15m", "30m", "1h", "2h", "4h", "6h", "12h", "1d"})
+
+
 @router.get("/binance/open-interest")
-async def bridge_binance_open_interest(symbol: str = "BTCUSDT") -> dict[str, Any]:
-    """Current USD-M perpetual open interest in USD and 24h delta from Binance public endpoints."""
+async def bridge_binance_open_interest(
+    symbol: str = "BTCUSDT",
+    period: str = "1h",
+    limit: int = Query(25, ge=1, le=500),
+    include_history: bool = False,
+) -> dict[str, Any]:
+    """Current USD-M perpetual open interest in USD and 24h delta from Binance public endpoints.
+
+    Optional ``include_history=true`` also returns the hist series used for the chart OI pane
+    (``history``: ``[{t, oiUsd}]``, ``t`` is unix seconds). ``period`` must be a Binance
+    openInterestHist period; unknown values fall back to ``1h``.
+    """
     from sigforge.api import binance_market_contracts as mc
 
     clean = mc.clean_symbol(symbol) or "BTCUSDT"
+    hist_period = period if period in _OI_HIST_PERIODS else "1h"
+    hist_limit = 25 if not include_history else limit
     oi_usd: float | None = None
     oi_contracts: float | None = None
     delta_24h: float | None = None
+    history: list[dict[str, float | int]] = []
     hist_error: str | None = None
     try:
-        hist = await _fapi_get("/futures/data/openInterestHist", {"symbol": clean, "period": "1h", "limit": 25})
+        hist = await _fapi_get(
+            "/futures/data/openInterestHist",
+            {"symbol": clean, "period": hist_period, "limit": hist_limit},
+        )
         if isinstance(hist, list) and hist:
             rows = sorted(
                 (r for r in hist if isinstance(r, dict)),
@@ -323,6 +342,12 @@ async def bridge_binance_open_interest(symbol: str = "BTCUSDT") -> dict[str, Any
                     first_usd = mc.to_float(rows[0].get("sumOpenInterestValue"))
                     if first_usd is not None and first_usd > 0:
                         delta_24h = (oi_usd - first_usd) / first_usd
+                if include_history:
+                    for r in rows:
+                        ts_ms = int(r.get("timestamp") or 0)
+                        val = mc.to_float(r.get("sumOpenInterestValue"))
+                        if ts_ms > 0 and val is not None:
+                            history.append({"t": ts_ms // 1000, "oiUsd": val})
     except Exception as exc:
         hist_error = _market_error(exc)
 
@@ -344,7 +369,7 @@ async def bridge_binance_open_interest(symbol: str = "BTCUSDT") -> dict[str, Any
                 hist_error = _market_error(exc)
 
     if oi_usd is None and hist_error:
-        return {
+        body: dict[str, Any] = {
             "symbol": clean,
             "openInterestUsd": None,
             "openInterestContracts": None,
@@ -352,13 +377,21 @@ async def bridge_binance_open_interest(symbol: str = "BTCUSDT") -> dict[str, Any
             "error": hist_error,
             "source": "binance-fapi:error",
         }
-    return {
+        if include_history:
+            body["history"] = []
+            body["period"] = hist_period
+        return body
+    body = {
         "symbol": clean,
         "openInterestUsd": oi_usd,
         "openInterestContracts": oi_contracts,
         "openInterestDelta24h": delta_24h,
         "source": "binance-fapi-public",
     }
+    if include_history:
+        body["history"] = history
+        body["period"] = hist_period
+    return body
 
 
 @router.get("/binance/account")

@@ -229,3 +229,103 @@ export function calculateBB(
   }
   return { basis, upper, lower };
 }
+
+/** Volume-weighted average price. `anchor='day'` resets at each UTC day; `anchor='all'` is one cumulative series. */
+export function calculateVWAP(
+  highs: number[],
+  lows: number[],
+  closes: number[],
+  volumes: number[],
+  timesSec: number[],
+  anchor: 'day' | 'all' = 'day',
+): (number | undefined)[] {
+  const n = closes.length;
+  const out: (number | undefined)[] = Array(n).fill(undefined);
+  let cumPv = 0;
+  let cumVol = 0;
+  let dayKey = '';
+  for (let i = 0; i < n; i++) {
+    const t = timesSec[i];
+    const key = anchor === 'day' ? new Date(t * 1000).toISOString().slice(0, 10) : 'all';
+    if (anchor === 'day' && key !== dayKey) {
+      dayKey = key;
+      cumPv = 0;
+      cumVol = 0;
+    }
+    const vol = volumes[i];
+    if (!Number.isFinite(vol) || vol <= 0) {
+      out[i] = cumVol > 0 ? cumPv / cumVol : undefined;
+      continue;
+    }
+    const tp = (highs[i] + lows[i] + closes[i]) / 3;
+    cumPv += tp * vol;
+    cumVol += vol;
+    out[i] = cumVol > 0 ? cumPv / cumVol : undefined;
+  }
+  return out;
+}
+
+/** Wilder ATR. */
+export function calculateATR(
+  highs: number[],
+  lows: number[],
+  closes: number[],
+  period: number = 14,
+): (number | undefined)[] {
+  const n = closes.length;
+  const out: (number | undefined)[] = Array(n).fill(undefined);
+  if (n === 0 || period <= 0) return out;
+  const tr: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (i === 0) {
+      tr.push(highs[i] - lows[i]);
+      continue;
+    }
+    const hl = highs[i] - lows[i];
+    const hc = Math.abs(highs[i] - closes[i - 1]);
+    const lc = Math.abs(lows[i] - closes[i - 1]);
+    tr.push(Math.max(hl, hc, lc));
+  }
+  if (n <= period) return out;
+  let atr = tr.slice(1, period + 1).reduce((a, b) => a + b, 0) / period;
+  out[period] = atr;
+  for (let i = period + 1; i < n; i++) {
+    atr = (atr * (period - 1) + tr[i]) / period;
+    out[i] = atr;
+  }
+  return out;
+}
+
+/** Classic KDJ: RSV over `period`, then K/D smoothed with `signal` (default 3). J = 3K − 2D. */
+export function calculateKDJ(
+  highs: number[],
+  lows: number[],
+  closes: number[],
+  period: number = 9,
+  signal: number = 3,
+): { k: (number | undefined)[]; d: (number | undefined)[]; j: (number | undefined)[] } {
+  const n = closes.length;
+  const kArr: (number | undefined)[] = Array(n).fill(undefined);
+  const dArr: (number | undefined)[] = Array(n).fill(undefined);
+  const jArr: (number | undefined)[] = Array(n).fill(undefined);
+  if (n === 0 || period <= 0 || signal <= 0) return { k: kArr, d: dArr, j: jArr };
+  const alpha = 1 / signal;
+  let prevK: number | undefined;
+  let prevD: number | undefined;
+  for (let i = 0; i < n; i++) {
+    if (i < period - 1) continue;
+    const sliceH = highs.slice(i - period + 1, i + 1);
+    const sliceL = lows.slice(i - period + 1, i + 1);
+    const hh = Math.max(...sliceH);
+    const ll = Math.min(...sliceL);
+    const rsv = hh === ll ? 50 : ((closes[i] - ll) / (hh - ll)) * 100;
+    const k = prevK === undefined ? rsv : prevK * (1 - alpha) + rsv * alpha;
+    const d = prevD === undefined ? k : prevD * (1 - alpha) + k * alpha;
+    prevK = k;
+    prevD = d;
+    kArr[i] = k;
+    dArr[i] = d;
+    jArr[i] = 3 * k - 2 * d;
+  }
+  return { k: kArr, d: dArr, j: jArr };
+}

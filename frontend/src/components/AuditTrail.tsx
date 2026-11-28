@@ -167,18 +167,22 @@ const StoreLog: React.FC<{ stream: AuditStream; onStream: (stream: AuditStream) 
         }
       >
         <Readout
+          row
           label={t('audit.title')}
           action={
-            <button type="button" onClick={() => void refresh()} disabled={loading} className="sf-btn sf-btn-secondary">
+            <button type="button" onClick={() => void refresh()} disabled={loading} className="sf-btn sf-btn-secondary sf-btn-sm">
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
               <span>{t('audit.refresh')}</span>
             </button>
           }
         >
-          <ReadoutItem lead label={t('audit.readout.store')} value={storeLabel} note={data?.source ?? undefined} />
+          <ReadoutItem lead label={t('audit.readout.store')} value={storeLabel} />
           <ReadoutItem label={t('audit.readout.total')} value={String(totalAll)} />
-          <ReadoutItem label={t('audit.readout.span')} value={`${formatSpan(data?.firstTime)} → ${formatSpan(data?.lastTime)}`} />
-          <ReadoutItem label={t('audit.readout.integrity')} value={t('audit.readout.integrityValue')} note={t('audit.readout.integrityNote')} />
+          <ReadoutItem
+            label={t('audit.readout.span')}
+            value={`${formatSpan(data?.firstTime)} → ${formatSpan(data?.lastTime)}`}
+            title={`${formatSpan(data?.firstTime)} → ${formatSpan(data?.lastTime)}`}
+          />
         </Readout>
       </ScreenHead>
 

@@ -21,8 +21,10 @@ export const Readout: React.FC<{
   action?: React.ReactNode;
   label?: string;
   className?: string;
-}> = ({ children, action, label, className = '' }) => (
-  <div className={`sf-readout-bar ${className}`}>
+  /** Keep items and the action on one horizontal rail (no 2-column wrap). */
+  row?: boolean;
+}> = ({ children, action, label, className = '', row = false }) => (
+  <div className={`sf-readout-bar${row ? ' is-row' : ''} ${className}`.trim()}>
     <dl className="sf-readout" aria-label={label}>
       {children}
     </dl>

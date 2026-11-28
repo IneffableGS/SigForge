@@ -1,11 +1,11 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { TimeFrame, KlineBar, type MarketSymbol } from '../types';
-import { formatUsdt, formatPercent, formatCompactUsd, formatBps, formatCountdown, isNum } from '../utils/math';
+import { calculateSMA, formatUsdt, formatPercent, formatCompactUsd, formatBps, formatCountdown, isNum } from '../utils/math';
 import { fullHistoryAvailable } from '../utils/klineHistory';
 import { Clock, Activity, Sliders, ChevronDown, ChevronUp, History, PenTool, Sparkles } from 'lucide-react';
 import { TradingViewChartWidget } from './TradingViewChartWidget';
-import { LightweightKlineChart } from './charts/LightweightKlineChart';
+import { LightweightKlineChart, type OiHistPoint } from './charts/LightweightKlineChart';
 import { useI18n } from '../i18n';
 import { CHART } from '../theme/chartPalette';
 import { Readout, ReadoutItem } from './ui/Readout';
@@ -13,11 +13,33 @@ import { CrosshairCorners } from './ui/CrosshairCorners';
 import { Tag } from './ui/Tag';
 import { klineFreshness } from '../utils/klineFreshness';
 import { councilSymbolOptions } from '../utils/councilSymbols';
+import { apiFetch } from '../utils/api';
 
 // Indicators use the shared industry-standard implementations in utils/math (computed in
 // LightweightKlineChart): RSI = Wilder smoothing; MACD: DIF = EMA(fast) - EMA(slow), DEA = EMA(signal)
 // of DIF, histogram = DIF - DEA (not x2); EMAs are SMA-seeded and warm-up bars are undefined.
 type ChartEngine = 'lw' | 'tradingview';
+
+const OI_PERIOD_BY_TF: Record<TimeFrame, string> = {
+  '1s': '5m',
+  '1m': '5m',
+  '5m': '5m',
+  '15m': '15m',
+  '1h': '1h',
+  '4h': '4h',
+  '1d': '1d',
+  '1w': '1d',
+  '1M': '1d',
+  '6M': '1d',
+  '12M': '1d',
+};
+
+function togglePane<T extends string>(set: Set<T>, key: T): Set<T> {
+  const next = new Set(set);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  return next;
+}
 
 export const CandleChart: React.FC = () => {
   const {
@@ -72,28 +94,80 @@ export const CandleChart: React.FC = () => {
   const isXrp = chartSymbol === 'XRP/USDT';
   const decimals = isDoge ? 4 : isXrp ? 3 : 1;
 
-  // Sub-panel Indicators Mode & Adjustable Parameters
-  const [subIndicatorMode, setSubIndicatorMode] = useState<'rsi' | 'macd' | 'both'>('both');
+  // Sub-panel / overlay indicators & adjustable parameters
+  const [subPanes, setSubPanes] = useState<Set<'rsi' | 'macd' | 'atr' | 'kdj' | 'oi'>>(
+    () => new Set(['macd', 'rsi']),
+  );
   const [maMode, setMaMode] = useState<'sma' | 'ema'>('sma');
-  const [showBB, setShowBB] = useState<boolean>(false);
-  const [showIndicatorSettings, setShowIndicatorSettings] = useState<boolean>(false);
+  const [showVwap, setShowVwap] = useState(false);
+  const [showBB, setShowBB] = useState(false);
+  const [showIndicatorSettings, setShowIndicatorSettings] = useState(false);
+  const [oiHistory, setOiHistory] = useState<OiHistPoint[]>([]);
 
-  // Adjustable RSI Parameters
-  const [rsiPeriod, setRsiPeriod] = useState<number>(14);
-  const [rsiOverbought, setRsiOverbought] = useState<number>(70);
-  const [rsiOversold, setRsiOversold] = useState<number>(30);
+  const [rsiPeriod, setRsiPeriod] = useState(14);
+  const [rsiOverbought, setRsiOverbought] = useState(70);
+  const [rsiOversold, setRsiOversold] = useState(30);
+  const [macdFast, setMacdFast] = useState(12);
+  const [macdSlow, setMacdSlow] = useState(26);
+  const [macdSignal, setMacdSignal] = useState(9);
+  const [bbPeriod, setBbPeriod] = useState(20);
+  const [bbMult, setBbMult] = useState(2);
+  const [atrPeriod, setAtrPeriod] = useState(14);
+  const [kdjPeriod, setKdjPeriod] = useState(9);
+  const [kdjSignal, setKdjSignal] = useState(3);
+  const [vwapAnchor, setVwapAnchor] = useState<'day' | 'all'>('day');
+  const [oiSmooth, setOiSmooth] = useState(1);
 
-  // Adjustable MACD Parameters
-  const [macdFast, setMacdFast] = useState<number>(12);
-  const [macdSlow, setMacdSlow] = useState<number>(26);
-  const [macdSignal, setMacdSignal] = useState<number>(9);
+  const showRsi = subPanes.has('rsi');
+  const showMacd = subPanes.has('macd');
+  const showAtr = subPanes.has('atr');
+  const showKdj = subPanes.has('kdj');
+  const showOi = subPanes.has('oi');
+
+  useEffect(() => {
+    if (!showOi || chartEngine !== 'lw') {
+      setOiHistory([]);
+      return;
+    }
+    const clean = chartSymbol.replace('/', '').toUpperCase();
+    const period = OI_PERIOD_BY_TF[selectedTimeframe] ?? '1h';
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await apiFetch(
+          `/api/binance/open-interest?symbol=${encodeURIComponent(clean)}&period=${period}&limit=500&include_history=true`,
+        );
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        const rows = Array.isArray(data?.history) ? data.history : [];
+        const pts: OiHistPoint[] = rows
+          .map((r: { t?: unknown; oiUsd?: unknown }) => ({
+            t: typeof r.t === 'number' ? r.t : Number(r.t),
+            oiUsd: typeof r.oiUsd === 'number' ? r.oiUsd : Number(r.oiUsd),
+          }))
+          .filter((p: OiHistPoint) => Number.isFinite(p.t) && Number.isFinite(p.oiUsd));
+        if (!cancelled) setOiHistory(pts);
+      } catch {
+        if (!cancelled) setOiHistory([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showOi, chartEngine, chartSymbol, selectedTimeframe]);
+
+  const oiSeries = useMemo(() => {
+    if (oiSmooth <= 1 || oiHistory.length === 0) return oiHistory;
+    const smoothed = calculateSMA(oiHistory.map(p => p.oiUsd), oiSmooth);
+    return oiHistory.map((p, i) => ({ t: p.t, oiUsd: smoothed[i] ?? p.oiUsd }));
+  }, [oiHistory, oiSmooth]);
 
   const activeBar = hoveredBar || klines[klines.length - 1];
   const showFullHistory = fullHistoryAvailable(selectedTimeframe) && !klineHistory.complete;
   const historyBusy = klineHistory.loadingOlder || klineHistory.loadingAll;
 
   return (
-    <section className="sf-panel relative p-0" aria-label={chartSymbol}>
+    <section className="sf-panel relative p-0" data-rail="" aria-label={chartSymbol}>
       <CrosshairCorners />
       <div className="overflow-hidden">
       {/* The price is what this panel is about: one readout rail, then the controls on one line */}
@@ -119,7 +193,7 @@ export const CandleChart: React.FC = () => {
               </>
             }
             note={
-              <span className="flex flex-wrap gap-x-4 gap-y-0.5 tabular-nums">
+              <span className="flex flex-wrap gap-x-4 gap-y-1.5 tabular-nums">
                 <span>{t('chart.mark', { price: formatUsdt(currentSnapshot?.markPrice, decimals) })}</span>
                 <span>{t('chart.index', { price: formatUsdt(currentSnapshot?.indexPrice, decimals) })}</span>
                 <span>
@@ -363,73 +437,66 @@ export const CandleChart: React.FC = () => {
         <LightweightKlineChart
           bars={klines}
           decimals={decimals}
-          subMode={subIndicatorMode}
+          showRsi={showRsi}
+          showMacd={showMacd}
+          showAtr={showAtr}
+          showKdj={showKdj}
+          showOi={showOi}
+          showVwap={showVwap}
+          showBB={showBB}
           rsiPeriod={rsiPeriod}
           rsiBands={[rsiOversold, rsiOverbought]}
           macd={[macdFast, macdSlow, macdSignal]}
           maMode={maMode}
-          showBB={showBB}
+          bbPeriod={bbPeriod}
+          bbMult={bbMult}
+          atrPeriod={atrPeriod}
+          kdjPeriod={kdjPeriod}
+          kdjSignal={kdjSignal}
+          vwapAnchor={vwapAnchor}
+          oiHistory={oiSeries}
           onHoverBar={setHoveredBar}
           onReachStart={loadOlderKlines}
           fitAllToken={klineHistory.fitAllToken}
         />
       </div>
 
-      {/* Sub-Panel Indicator Header & Switcher */}
       <div className="border-t border-line px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-ink-4 text-[13px]">
-            {t('chart.sub.label')}
-          </span>
+          <span className="text-ink-4 text-[13px]">{t('chart.sub.label')}</span>
           <div className="sf-seg">
-            <button
-              type="button"
-              onClick={() => setSubIndicatorMode('both')}
-              aria-pressed={subIndicatorMode === 'both'}
-            >
-              {t('chart.sub.both')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubIndicatorMode('macd')}
-              aria-pressed={subIndicatorMode === 'macd'}
-            >
-              {t('chart.sub.macd')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubIndicatorMode('rsi')}
-              aria-pressed={subIndicatorMode === 'rsi'}
-            >
-              {t('chart.sub.rsi')}
-            </button>
+            {([
+              ['macd', t('chart.sub.macd')],
+              ['rsi', t('chart.sub.rsi')],
+              ['atr', t('chart.sub.atr')],
+              ['kdj', t('chart.sub.kdj')],
+              ['oi', t('chart.sub.oi')],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setSubPanes(prev => togglePane(prev, key))}
+                aria-pressed={subPanes.has(key)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-
           <div className="sf-seg">
-            <button
-              type="button"
-              onClick={() => setMaMode('sma')}
-              aria-pressed={maMode === 'sma'}
-            >
+            <button type="button" onClick={() => setMaMode('sma')} aria-pressed={maMode === 'sma'}>
               SMA 20/50
             </button>
-            <button
-              type="button"
-              onClick={() => setMaMode('ema')}
-              aria-pressed={maMode === 'ema'}
-            >
+            <button type="button" onClick={() => setMaMode('ema')} aria-pressed={maMode === 'ema'}>
               EMA 20/50
             </button>
-            <button
-              type="button"
-              onClick={() => setShowBB(v => !v)}
-              aria-pressed={showBB}
-            >
-              BB(20,2)
+            <button type="button" onClick={() => setShowVwap(v => !v)} aria-pressed={showVwap}>
+              {t('chart.sub.vwap')}
+            </button>
+            <button type="button" onClick={() => setShowBB(v => !v)} aria-pressed={showBB}>
+              {t('chart.sub.boll')}
             </button>
           </div>
         </div>
-
         <button
           type="button"
           onClick={() => setShowIndicatorSettings(!showIndicatorSettings)}
@@ -443,117 +510,94 @@ export const CandleChart: React.FC = () => {
         </button>
       </div>
 
-      {/* Indicator settings: two groups side by side, ruled apart, no inner boxes */}
       {showIndicatorSettings && (
-        <div className="px-6 py-4 bg-inset border-t border-line grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5 text-xs">
-          {/* RSI Settings */}
+        <div className="px-6 py-4 bg-inset border-t border-line grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-x-8 gap-y-6 text-xs">
           <div role="group" aria-label={t('chart.sub.rsiTitle')} className="min-w-0 space-y-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h4 className="sf-subhead">
-                {t('chart.sub.rsiTitle')}
-              </h4>
-              <button
-                type="button"
-                onClick={() => {
-                  setRsiPeriod(14);
-                  setRsiOverbought(70);
-                  setRsiOversold(30);
-                }}
-                className="text-[13px] text-ink-3 hover:text-ink underline"
-              >
+              <h4 className="sf-subhead">{t('chart.sub.rsiTitle')}</h4>
+              <button type="button" onClick={() => { setRsiPeriod(14); setRsiOverbought(70); setRsiOversold(30); }} className="text-[13px] text-ink-3 hover:text-ink underline">
                 {t('chart.sub.resetDefaults')}
               </button>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <label className="min-w-0">
-                <span className="sf-label">{t('chart.sub.period')}</span>
-                <input
-                  type="number"
-                  min="2"
-                  max="50"
-                  value={rsiPeriod}
-                  onChange={e => setRsiPeriod(Math.max(2, Math.min(50, parseInt(e.target.value) || 14)))}
-                  className="sf-field tabular-nums font-semibold"
-                />
-              </label>
-              <label className="min-w-0">
-                <span className="sf-label">{t('chart.sub.overbought')}</span>
-                <input
-                  type="number"
-                  min="50"
-                  max="95"
-                  value={rsiOverbought}
-                  onChange={e => setRsiOverbought(Math.max(50, Math.min(95, parseInt(e.target.value) || 70)))}
-                  className="sf-field tabular-nums font-semibold"
-                />
-              </label>
-              <label className="min-w-0">
-                <span className="sf-label">{t('chart.sub.oversold')}</span>
-                <input
-                  type="number"
-                  min="5"
-                  max="50"
-                  value={rsiOversold}
-                  onChange={e => setRsiOversold(Math.max(5, Math.min(50, parseInt(e.target.value) || 30)))}
-                  className="sf-field tabular-nums font-semibold"
-                />
-              </label>
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.period')}</span>
+                <input type="number" min={2} max={50} value={rsiPeriod} onChange={e => setRsiPeriod(Math.max(2, Math.min(50, parseInt(e.target.value) || 14)))} className="sf-field tabular-nums font-semibold" /></label>
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.overbought')}</span>
+                <input type="number" min={50} max={95} value={rsiOverbought} onChange={e => setRsiOverbought(Math.max(50, Math.min(95, parseInt(e.target.value) || 70)))} className="sf-field tabular-nums font-semibold" /></label>
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.oversold')}</span>
+                <input type="number" min={5} max={50} value={rsiOversold} onChange={e => setRsiOversold(Math.max(5, Math.min(50, parseInt(e.target.value) || 30)))} className="sf-field tabular-nums font-semibold" /></label>
             </div>
           </div>
 
-          {/* MACD Settings */}
-          <div role="group" aria-label={t('chart.sub.macdTitle')} className="min-w-0 space-y-3 md:pl-8 md:border-l border-line">
+          <div role="group" aria-label={t('chart.sub.macdTitle')} className="min-w-0 space-y-3">
             <div className="flex items-baseline justify-between gap-3">
-              <h4 className="sf-subhead">
-                {t('chart.sub.macdTitle')}
-              </h4>
-              <button
-                type="button"
-                onClick={() => {
-                  setMacdFast(12);
-                  setMacdSlow(26);
-                  setMacdSignal(9);
-                }}
-                className="text-[13px] text-ink-3 hover:text-ink underline"
-              >
-                {t('chart.sub.resetDefaults')}
-              </button>
+              <h4 className="sf-subhead">{t('chart.sub.macdTitle')}</h4>
+              <button type="button" onClick={() => { setMacdFast(12); setMacdSlow(26); setMacdSignal(9); }} className="text-[13px] text-ink-3 hover:text-ink underline">{t('chart.sub.resetDefaults')}</button>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <label className="min-w-0">
-                <span className="sf-label">{t('chart.sub.fast')}</span>
-                <input
-                  type="number"
-                  min="3"
-                  max="50"
-                  value={macdFast}
-                  onChange={e => setMacdFast(Math.max(3, Math.min(50, parseInt(e.target.value) || 12)))}
-                  className="sf-field tabular-nums font-semibold"
-                />
-              </label>
-              <label className="min-w-0">
-                <span className="sf-label">{t('chart.sub.slow')}</span>
-                <input
-                  type="number"
-                  min="5"
-                  max="100"
-                  value={macdSlow}
-                  onChange={e => setMacdSlow(Math.max(5, Math.min(100, parseInt(e.target.value) || 26)))}
-                  className="sf-field tabular-nums font-semibold"
-                />
-              </label>
-              <label className="min-w-0">
-                <span className="sf-label">{t('chart.sub.signal')}</span>
-                <input
-                  type="number"
-                  min="2"
-                  max="30"
-                  value={macdSignal}
-                  onChange={e => setMacdSignal(Math.max(2, Math.min(30, parseInt(e.target.value) || 9)))}
-                  className="sf-field tabular-nums font-semibold"
-                />
-              </label>
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.fast')}</span>
+                <input type="number" min={3} max={50} value={macdFast} onChange={e => setMacdFast(Math.max(3, Math.min(50, parseInt(e.target.value) || 12)))} className="sf-field tabular-nums font-semibold" /></label>
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.slow')}</span>
+                <input type="number" min={5} max={100} value={macdSlow} onChange={e => setMacdSlow(Math.max(5, Math.min(100, parseInt(e.target.value) || 26)))} className="sf-field tabular-nums font-semibold" /></label>
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.signal')}</span>
+                <input type="number" min={2} max={30} value={macdSignal} onChange={e => setMacdSignal(Math.max(2, Math.min(30, parseInt(e.target.value) || 9)))} className="sf-field tabular-nums font-semibold" /></label>
             </div>
+          </div>
+
+          <div role="group" aria-label={t('chart.sub.bollTitle')} className="min-w-0 space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h4 className="sf-subhead">{t('chart.sub.bollTitle')}</h4>
+              <button type="button" onClick={() => { setBbPeriod(20); setBbMult(2); }} className="text-[13px] text-ink-3 hover:text-ink underline">{t('chart.sub.resetDefaults')}</button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.period')}</span>
+                <input type="number" min={5} max={100} value={bbPeriod} onChange={e => setBbPeriod(Math.max(5, Math.min(100, parseInt(e.target.value) || 20)))} className="sf-field tabular-nums font-semibold" /></label>
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.bbMult')}</span>
+                <input type="number" min={0.5} max={5} step={0.1} value={bbMult} onChange={e => setBbMult(Math.max(0.5, Math.min(5, parseFloat(e.target.value) || 2)))} className="sf-field tabular-nums font-semibold" /></label>
+            </div>
+          </div>
+
+          <div role="group" aria-label={t('chart.sub.atrTitle')} className="min-w-0 space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h4 className="sf-subhead">{t('chart.sub.atrTitle')}</h4>
+              <button type="button" onClick={() => setAtrPeriod(14)} className="text-[13px] text-ink-3 hover:text-ink underline">{t('chart.sub.resetDefaults')}</button>
+            </div>
+            <label className="min-w-0 block max-w-[8rem]"><span className="sf-label">{t('chart.sub.period')}</span>
+              <input type="number" min={2} max={100} value={atrPeriod} onChange={e => setAtrPeriod(Math.max(2, Math.min(100, parseInt(e.target.value) || 14)))} className="sf-field tabular-nums font-semibold" /></label>
+          </div>
+
+          <div role="group" aria-label={t('chart.sub.kdjTitle')} className="min-w-0 space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h4 className="sf-subhead">{t('chart.sub.kdjTitle')}</h4>
+              <button type="button" onClick={() => { setKdjPeriod(9); setKdjSignal(3); }} className="text-[13px] text-ink-3 hover:text-ink underline">{t('chart.sub.resetDefaults')}</button>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.kdjPeriod')}</span>
+                <input type="number" min={2} max={50} value={kdjPeriod} onChange={e => setKdjPeriod(Math.max(2, Math.min(50, parseInt(e.target.value) || 9)))} className="sf-field tabular-nums font-semibold" /></label>
+              <label className="min-w-0"><span className="sf-label">{t('chart.sub.kdjSmooth')}</span>
+                <input type="number" min={2} max={20} value={kdjSignal} onChange={e => setKdjSignal(Math.max(2, Math.min(20, parseInt(e.target.value) || 3)))} className="sf-field tabular-nums font-semibold" /></label>
+            </div>
+          </div>
+
+          <div role="group" aria-label={t('chart.sub.vwapTitle')} className="min-w-0 space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h4 className="sf-subhead">{t('chart.sub.vwapTitle')}</h4>
+              <button type="button" onClick={() => setVwapAnchor('day')} className="text-[13px] text-ink-3 hover:text-ink underline">{t('chart.sub.resetDefaults')}</button>
+            </div>
+            <div className="sf-seg">
+              <button type="button" onClick={() => setVwapAnchor('day')} aria-pressed={vwapAnchor === 'day'}>{t('chart.sub.vwapDay')}</button>
+              <button type="button" onClick={() => setVwapAnchor('all')} aria-pressed={vwapAnchor === 'all'}>{t('chart.sub.vwapAll')}</button>
+            </div>
+          </div>
+
+          <div role="group" aria-label={t('chart.sub.oiTitle')} className="min-w-0 space-y-3">
+            <div className="flex items-baseline justify-between gap-3">
+              <h4 className="sf-subhead">{t('chart.sub.oiTitle')}</h4>
+              <button type="button" onClick={() => setOiSmooth(1)} className="text-[13px] text-ink-3 hover:text-ink underline">{t('chart.sub.resetDefaults')}</button>
+            </div>
+            <label className="min-w-0 block max-w-[8rem]"><span className="sf-label">{t('chart.sub.oiSmooth')}</span>
+              <input type="number" min={1} max={30} value={oiSmooth} onChange={e => setOiSmooth(Math.max(1, Math.min(30, parseInt(e.target.value) || 1)))} className="sf-field tabular-nums font-semibold" /></label>
+            <p className="m-0 text-[12px] text-ink-4">{t('chart.sub.oiHint')}</p>
           </div>
         </div>
       )}

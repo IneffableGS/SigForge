@@ -15,22 +15,46 @@ import {
   type Time,
 } from 'lightweight-charts';
 import type { KlineBar } from '../../types';
-import { calculateBB, calculateEMA, calculateMACD, calculateRSI, calculateSMA } from '../../utils/math';
+import {
+  calculateATR,
+  calculateBB,
+  calculateEMA,
+  calculateKDJ,
+  calculateMACD,
+  calculateRSI,
+  calculateSMA,
+  calculateVWAP,
+} from '../../utils/math';
 import { normalizeBars, toCandles, toLine, toVolume, type NormalizedBar } from './klineAdapter';
 import { formatLocalCrosshairTime, formatLocalTickMark } from './chartTime';
 import { CHART } from '../../theme/chartPalette';
 
+export type OiHistPoint = { t: number; oiUsd: number };
+
 export interface LightweightKlineChartProps {
   bars: KlineBar[];
   decimals: number;
-  subMode: 'rsi' | 'macd' | 'both';
+  showRsi?: boolean;
+  showMacd?: boolean;
+  showAtr?: boolean;
+  showKdj?: boolean;
+  showOi?: boolean;
+  showVwap?: boolean;
+  showBB?: boolean;
   rsiPeriod: number;
   /** [oversold, overbought] */
   rsiBands: [number, number];
   /** [fast, slow, signal] */
   macd: [number, number, number];
   maMode?: 'sma' | 'ema';
-  showBB?: boolean;
+  bbPeriod?: number;
+  bbMult?: number;
+  atrPeriod?: number;
+  kdjPeriod?: number;
+  kdjSignal?: number;
+  vwapAnchor?: 'day' | 'all';
+  /** Open-interest hist aligned by unix seconds (from Binance openInterestHist). */
+  oiHistory?: OiHistPoint[];
   /** Optional crosshair readout: the bar under the cursor, or null when the cursor leaves. */
   onHoverBar?: (bar: KlineBar | null) => void;
   /** Called while the view reaches the oldest loaded bars (the caller loads the page before them). */
@@ -44,7 +68,7 @@ const DOWN = CHART.down;
 const UP_VOL = CHART.upVolume;
 const DOWN_VOL = CHART.downVolume;
 const MAIN_HEIGHT = 380;
-const SUB_HEIGHT = 120;
+const SUB_HEIGHT = 110;
 /** Bars shown when a new data set arrives; the rest of the loaded history is a scroll or zoom away. */
 const INITIAL_VISIBLE_BARS = 200;
 /** Within this many bars of the oldest loaded one, the view asks for the page before it. */
@@ -55,29 +79,46 @@ interface SeriesRefs {
   volume: ISeriesApi<'Histogram'>;
   ma20: ISeriesApi<'Line'>;
   ma50: ISeriesApi<'Line'>;
+  vwap: ISeriesApi<'Line'>;
   bbUpper: ISeriesApi<'Line'>;
+  bbMid: ISeriesApi<'Line'>;
   bbLower: ISeriesApi<'Line'>;
   rsi: ISeriesApi<'Line'> | null;
   dif: ISeriesApi<'Line'> | null;
   dea: ISeriesApi<'Line'> | null;
   hist: ISeriesApi<'Histogram'> | null;
+  atr: ISeriesApi<'Line'> | null;
+  kLine: ISeriesApi<'Line'> | null;
+  dLine: ISeriesApi<'Line'> | null;
+  jLine: ISeriesApi<'Line'> | null;
+  oi: ISeriesApi<'Line'> | null;
 }
 
 /**
  * K-line chart on TradingView lightweight-charts (Apache-2.0).
- * Pane 0: candles + volume (overlay scale) + MA20/MA50; then RSI and/or MACD panes
- * in that order depending on `subMode`. Indicators come from utils/math on the
- * normalized (sorted, de-duplicated) bar sequence so they align with the candles.
+ * Pane 0: candles + volume + MA + optional VWAP/BOLL; then optional RSI / MACD / ATR / KDJ / OI panes.
  */
 export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   bars,
   decimals,
-  subMode,
+  showRsi = false,
+  showMacd = false,
+  showAtr = false,
+  showKdj = false,
+  showOi = false,
+  showVwap = false,
+  showBB = false,
   rsiPeriod,
   rsiBands,
   macd,
   maMode = 'sma',
-  showBB = false,
+  bbPeriod = 20,
+  bbMult = 2,
+  atrPeriod = 14,
+  kdjPeriod = 9,
+  kdjSignal = 3,
+  vwapAnchor = 'day',
+  oiHistory = [],
   onHoverBar,
   onReachStart,
   fitAllToken = 0,
@@ -92,13 +133,12 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   const reachStartRef = useRef(onReachStart);
   reachStartRef.current = onReachStart;
 
-  const showRsi = subMode === 'rsi' || subMode === 'both';
-  const showMacd = subMode === 'macd' || subMode === 'both';
-  const height = MAIN_HEIGHT + SUB_HEIGHT * ((showRsi ? 1 : 0) + (showMacd ? 1 : 0));
+  const subCount = (showRsi ? 1 : 0) + (showMacd ? 1 : 0) + (showAtr ? 1 : 0) + (showKdj ? 1 : 0) + (showOi ? 1 : 0);
+  const height = MAIN_HEIGHT + SUB_HEIGHT * Math.max(subCount, 0);
 
   const normalized = useMemo(() => normalizeBars(bars), [bars]);
+  const layoutKey = `${showRsi}-${showMacd}-${showAtr}-${showKdj}-${showOi}`;
 
-  // (Re)build the chart whenever the pane layout changes; dispose on unmount.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -118,7 +158,6 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
         horzLines: { color: CHART.grid },
       },
       rightPriceScale: { borderColor: CHART.axis },
-      // Axis and crosshair in local time, matching the CandleChart readout (library default is UTC).
       localization: { timeFormatter: formatLocalCrosshairTime },
       timeScale: {
         borderColor: CHART.axis,
@@ -156,7 +195,9 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     const lineOpts = { lineWidth: 1 as const, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
     const ma20 = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.ma20 }, 0);
     const ma50 = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.ma50 }, 0);
+    const vwap = chart.addSeries(LineSeries, { ...lineOpts, color: '#7c3aed', lineWidth: 2 }, 0);
     const bbUpper = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.label, lineStyle: LineStyle.Dashed }, 0);
+    const bbMid = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.midline, lineStyle: LineStyle.Dotted }, 0);
     const bbLower = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.label, lineStyle: LineStyle.Dashed }, 0);
 
     let paneIndex = 0;
@@ -184,11 +225,37 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
       dif = chart.addSeries(LineSeries, { color: CHART.dif, lineWidth: 2, priceLineVisible: false }, paneIndex);
       dea = chart.addSeries(LineSeries, { color: CHART.dea, lineWidth: 1, priceLineVisible: false }, paneIndex);
     }
+    let atr: ISeriesApi<'Line'> | null = null;
+    if (showAtr) {
+      paneIndex += 1;
+      atr = chart.addSeries(LineSeries, { color: CHART.ma20, lineWidth: 2, priceLineVisible: false }, paneIndex);
+    }
+    let kLine: ISeriesApi<'Line'> | null = null;
+    let dLine: ISeriesApi<'Line'> | null = null;
+    let jLine: ISeriesApi<'Line'> | null = null;
+    if (showKdj) {
+      paneIndex += 1;
+      kLine = chart.addSeries(LineSeries, { color: CHART.dif, lineWidth: 2, priceLineVisible: false }, paneIndex);
+      dLine = chart.addSeries(LineSeries, { color: CHART.dea, lineWidth: 1, priceLineVisible: false }, paneIndex);
+      jLine = chart.addSeries(LineSeries, { color: CHART.down, lineWidth: 1, priceLineVisible: false }, paneIndex);
+    }
+    let oi: ISeriesApi<'Line'> | null = null;
+    if (showOi) {
+      paneIndex += 1;
+      oi = chart.addSeries(
+        LineSeries,
+        { color: '#0e7490', lineWidth: 2, priceLineVisible: false, priceFormat: { type: 'volume' } },
+        paneIndex,
+      );
+    }
 
     const panes = chart.panes();
     panes.forEach((pane, i) => pane.setStretchFactor(i === 0 ? MAIN_HEIGHT : SUB_HEIGHT));
 
-    seriesRef.current = { candles, volume, ma20, ma50, bbUpper, bbLower, rsi, dif, dea, hist };
+    seriesRef.current = {
+      candles, volume, ma20, ma50, vwap, bbUpper, bbMid, bbLower,
+      rsi, dif, dea, hist, atr, kLine, dLine, jLine, oi,
+    };
     fitKeyRef.current = null;
 
     const onCrosshair = (param: MouseEventParams<Time>) => {
@@ -202,7 +269,6 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     };
     chart.subscribeCrosshairMove(onCrosshair);
 
-    // Scrolled or zoomed out to the oldest loaded bars: ask for the page before them.
     const onRange = (range: LogicalRange | null) => {
       if (range && range.from < START_EDGE_BARS) reachStartRef.current?.();
     };
@@ -222,9 +288,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
       chartRef.current = null;
       seriesRef.current = null;
     };
-  }, [height, showRsi, showMacd]);
+  }, [height, layoutKey, showRsi, showMacd, showAtr, showKdj, showOi]);
 
-  // Candle price precision follows the symbol's display decimals.
   useEffect(() => {
     const s = seriesRef.current;
     if (!s) return;
@@ -233,16 +298,18 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     s.candles.applyOptions({ priceFormat: fmt });
     s.ma20.applyOptions({ priceFormat: fmt });
     s.ma50.applyOptions({ priceFormat: fmt });
+    s.vwap.applyOptions({ priceFormat: fmt });
     s.bbUpper.applyOptions({ priceFormat: fmt });
+    s.bbMid.applyOptions({ priceFormat: fmt });
     s.bbLower.applyOptions({ priceFormat: fmt });
     const macdPrecision = decimals + 2;
     const macdFmt = { type: 'price' as const, precision: macdPrecision, minMove: Math.pow(10, -macdPrecision) };
     s.dif?.applyOptions({ priceFormat: macdFmt });
     s.dea?.applyOptions({ priceFormat: macdFmt });
     s.hist?.applyOptions({ priceFormat: macdFmt });
-  }, [decimals, showRsi, showMacd]);
+    s.atr?.applyOptions({ priceFormat: fmt });
+  }, [decimals, layoutKey]);
 
-  // Series data.
   const [macdFast, macdSlow, macdSignal] = macd;
   useEffect(() => {
     const s = seriesRef.current;
@@ -251,54 +318,87 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     barsByTimeRef.current = new Map(normalized.map(b => [b.time as number, b]));
     const times = normalized.map(b => b.time);
     const closes = normalized.map(b => b.close);
+    const highs = normalized.map(b => b.high);
+    const lows = normalized.map(b => b.low);
+    const volumes = normalized.map(b => b.volume);
+    const timesSec = normalized.map(b => b.time as number);
     const ma20Vals = maMode === 'ema' ? calculateEMA(closes, 20) : calculateSMA(closes, 20);
     const ma50Vals = maMode === 'ema' ? calculateEMA(closes, 50) : calculateSMA(closes, 50);
     s.candles.setData(toCandles(normalized));
     s.volume.setData(toVolume(normalized, UP_VOL, DOWN_VOL));
     s.ma20.setData(toLine(times, normalized.map((b, i) => (maMode === 'sma' ? b.ma20 ?? ma20Vals[i] : ma20Vals[i]))));
     s.ma50.setData(toLine(times, normalized.map((b, i) => (maMode === 'sma' ? b.ma50 ?? ma50Vals[i] : ma50Vals[i]))));
+
+    if (showVwap) {
+      s.vwap.setData(toLine(times, calculateVWAP(highs, lows, closes, volumes, timesSec, vwapAnchor)));
+    } else {
+      s.vwap.setData([]);
+    }
+
     if (showBB) {
-      const bands = calculateBB(closes, 20, 2.0);
+      const bands = calculateBB(closes, bbPeriod, bbMult);
       s.bbUpper.setData(toLine(times, bands.upper));
+      s.bbMid.setData(toLine(times, bands.basis));
       s.bbLower.setData(toLine(times, bands.lower));
     } else {
       s.bbUpper.setData([]);
+      s.bbMid.setData([]);
       s.bbLower.setData([]);
     }
+
     if (s.rsi) s.rsi.setData(toLine(times, calculateRSI(closes, rsiPeriod)));
     if (s.dif && s.dea && s.hist) {
       const m = calculateMACD(closes, macdFast, macdSlow, macdSignal);
       s.dif.setData(toLine(times, m.macd));
       s.dea.setData(toLine(times, m.signal));
-      s.hist.setData(
-        toLine(times, m.hist).map(p => ({ ...p, color: p.value >= 0 ? UP : DOWN })),
-      );
+      s.hist.setData(toLine(times, m.hist).map(p => ({ ...p, color: p.value >= 0 ? UP : DOWN })));
     }
-    // A new data set (first load, other symbol or timeframe) shows its newest INITIAL_VISIBLE_BARS; a live
-    // update or an older page keeps the operator's own view.
+    if (s.atr) s.atr.setData(toLine(times, calculateATR(highs, lows, closes, atrPeriod)));
+    if (s.kLine && s.dLine && s.jLine) {
+      const kdj = calculateKDJ(highs, lows, closes, kdjPeriod, kdjSignal);
+      s.kLine.setData(toLine(times, kdj.k));
+      s.dLine.setData(toLine(times, kdj.d));
+      s.jLine.setData(toLine(times, kdj.j));
+    }
+    if (s.oi) {
+      // Align OI hist onto the candle timeline by nearest earlier sample (step hold).
+      if (oiHistory.length === 0 || normalized.length === 0) {
+        s.oi.setData([]);
+      } else {
+        const sorted = [...oiHistory].sort((a, b) => a.t - b.t);
+        let j = 0;
+        const vals: (number | undefined)[] = [];
+        for (const t of timesSec) {
+          while (j + 1 < sorted.length && sorted[j + 1].t <= t) j += 1;
+          vals.push(sorted[j].t <= t ? sorted[j].oiUsd : undefined);
+        }
+        s.oi.setData(toLine(times, vals));
+      }
+    }
+
     if (normalized.length > 1) {
       const first = normalized[0].time as number;
       const last = normalized[normalized.length - 1].time as number;
       const interval = (normalized[1].time as number) - first;
       const timeScale = chartRef.current?.timeScale();
-      // A new data set: first load, another timeframe, or no overlap with what was shown.
       const isNewSet = !prevSet || prevSet.interval !== interval || prevSet.last < first;
       fitKeyRef.current = { interval, last };
-      // (The time scale is anchored to the newest bar, so older bars put in front leave the view where it is.)
       if (timeScale && isNewSet) {
         const n = normalized.length;
         if (n > INITIAL_VISIBLE_BARS) timeScale.setVisibleLogicalRange({ from: n - INITIAL_VISIBLE_BARS, to: n + 2 });
         else timeScale.fitContent();
       }
     }
-  }, [normalized, rsiPeriod, macdFast, macdSlow, macdSignal, showRsi, showMacd, maMode, showBB]);
+  }, [
+    normalized, rsiPeriod, macdFast, macdSlow, macdSignal, maMode,
+    showVwap, showBB, bbPeriod, bbMult, atrPeriod, kdjPeriod, kdjSignal, vwapAnchor,
+    oiHistory, layoutKey,
+  ]);
 
-  // "Since listing" finished: the whole loaded history in view.
   useEffect(() => {
     if (fitAllToken > 0) chartRef.current?.timeScale().fitContent();
   }, [fitAllToken]);
 
-  // RSI band price lines (oversold / overbought) plus the neutral 50 line.
   const [rsiLow, rsiHigh] = rsiBands;
   useEffect(() => {
     const rsi = seriesRef.current?.rsi;
@@ -309,10 +409,9 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
       rsi.createPriceLine({ price: 50, color: CHART.midline, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' }),
     ];
     return () => {
-      // The chart may already be disposed if the layout changed in the same commit.
       if (seriesRef.current?.rsi === rsi) lines.forEach(l => rsi.removePriceLine(l));
     };
-  }, [rsiLow, rsiHigh, showRsi, showMacd]);
+  }, [rsiLow, rsiHigh, layoutKey]);
 
-  return <div ref={containerRef} className="w-full sf-chart-ground" style={{ height }} />;
+  return <div ref={containerRef} className="w-full sf-chart-ground" style={{ height: Math.max(height, MAIN_HEIGHT) }} />;
 };

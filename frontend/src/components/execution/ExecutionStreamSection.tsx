@@ -47,7 +47,7 @@ export const ExecutionStreamSection: React.FC = () => {
   const num = (v: number | null) => (isNum(v) ? String(v) : '--');
 
   return (
-    <section className="sf-panel relative space-y-5" aria-labelledby="exec-stream-title">
+    <section className="sf-panel relative space-y-5" data-rail="" aria-labelledby="exec-stream-title">
       <CrosshairCorners />
       <div className="sf-panel-head !mb-0">
         <div className="min-w-0">

@@ -559,6 +559,9 @@ th {
   }
   .sf-readout-item {
     min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-xs);
     padding-left: var(--space-md);
     border-left: 1px solid var(--color-line);
   }
@@ -582,16 +585,56 @@ th {
       border-left: 0;
     }
   }
+  /* One horizontal rail: store / totals / span / action stay on a single line. */
+  .sf-readout-bar.is-row {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: var(--space-md);
+  }
+  .sf-readout-bar.is-row .sf-readout {
+    flex: 1 1 auto;
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    column-gap: var(--space-lg);
+    row-gap: 0;
+    overflow-x: auto;
+  }
+  .sf-readout-bar.is-row .sf-readout-item,
+  .sf-readout-bar.is-row .sf-readout-item:nth-child(odd) {
+    padding-left: var(--space-lg);
+    border-left: 1px solid var(--color-line);
+  }
+  .sf-readout-bar.is-row .sf-readout-item:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .sf-readout-bar.is-row .sf-readout-value {
+    font-size: 1.125rem;
+    line-height: 1.3;
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+  .sf-readout-bar.is-row .sf-readout-item[data-lead] .sf-readout-value {
+    font-size: 1.375rem;
+    line-height: 1.2;
+    letter-spacing: 0;
+  }
+  .sf-readout-bar.is-row .sf-readout-action {
+    flex: 0 0 auto;
+    align-self: flex-end;
+    padding-bottom: 2px;
+  }
   .sf-readout-label {
     font-size: 13px;
     line-height: 1.4;
     color: var(--color-ink-4);
   }
   .sf-readout-value {
-    margin: var(--space-2xs) 0 0;
+    margin: 0;
     font-family: var(--font-display);
     font-size: 1.375rem;
-    line-height: 1.2;
+    line-height: 1.25;
     font-weight: 500;
     color: var(--color-ink);
     font-variant-numeric: lining-nums tabular-nums;
@@ -599,13 +642,13 @@ th {
   }
   .sf-readout-item[data-lead] .sf-readout-value {
     font-size: 2rem;
-    line-height: 1.1;
+    line-height: 1.15;
     letter-spacing: -0.015em;
   }
   .sf-readout-note {
-    margin: var(--space-2xs) 0 0;
+    margin: 0;
     font-size: 13px;
-    line-height: 1.45;
+    line-height: 1.5;
     color: var(--color-ink-4);
   }
   .sf-readout-action {

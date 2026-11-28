@@ -5,9 +5,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
-  Layers,
-  Radar,
-  RefreshCw,
   Sparkles,
   XCircle,
 } from 'lucide-react';
@@ -232,6 +229,7 @@ export const DecisionCouncil: React.FC = () => {
     setIsScanning(true);
     setErrorMsg(null);
     setHandoffNotice(null);
+    setShowPipelineModal(true);
     void runAnalysis(undefined, true);
     try {
       const run = await runTargetDiscovery({
@@ -394,36 +392,23 @@ export const DecisionCouncil: React.FC = () => {
         title={t('council.title')}
         lede={t('council.subtitle')}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void loadOverview()}
-              disabled={isLoading || isScanning}
-              className="sf-btn sf-btn-quiet sf-btn-sm"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
-              <span>{t('council.refreshBtn')}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShowPipelineModal(true)}
-              className="sf-btn sf-btn-quiet sf-btn-sm"
-              title={t('header.hudTitle')}
-              aria-label={t('header.hudTitle')}
-            >
-              <Layers className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>{t('header.hudTitle')}</span>
-            </button>
-
+          <div className="inline-flex items-stretch overflow-hidden rounded-[2px]">
             <button
               type="button"
               onClick={() => void handleRunDiscovery()}
               disabled={isScanning}
-              className="sf-btn sf-btn-primary sf-btn-sm"
+              className="sf-btn sf-btn-primary sf-btn-sm !rounded-none"
             >
-              <Radar className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} aria-hidden="true" />
-              <span>{isScanning ? t('council.scanningBtn') : t('council.scanBtn')}</span>
+              {isScanning ? t('council.scanningBtn') : t('council.scanBtn')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowPipelineModal(true)}
+              className="sf-btn sf-btn-primary sf-btn-sm !rounded-none border-l border-white/35 px-3"
+              title={t('header.hudTitle')}
+              aria-label={t('council.pipelineShort')}
+            >
+              {t('council.pipelineShort')}
             </button>
           </div>
         }
@@ -484,19 +469,6 @@ export const DecisionCouncil: React.FC = () => {
                   })
                 : undefined
             }
-          />
-          <ReadoutItem
-            label={t('council.kpi.evalMode')}
-            value={
-              activeRun
-                ? activeRun.actual_mode === 'dual_llm'
-                  ? t('council.kpi.modeDual')
-                  : t('council.kpi.modeDet')
-                : mode === 'dual_llm' && llmAvailable
-                  ? t('council.kpi.modeDual')
-                  : t('council.kpi.modeDet')
-            }
-            tone="sim"
           />
         </Readout>
       </ScreenHead>

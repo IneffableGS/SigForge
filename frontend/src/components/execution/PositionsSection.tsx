@@ -179,7 +179,7 @@ export const PositionsSection: React.FC = () => {
   );
 
   return (
-    <section id="oms-truth-active-positions" className="sf-panel relative scroll-mt-24 space-y-5" aria-labelledby="exec-positions-title">
+    <section id="oms-truth-active-positions" className="sf-panel relative scroll-mt-24 space-y-5" data-rail="" aria-labelledby="exec-positions-title">
       <CrosshairCorners />
       <div className="sf-panel-head !mb-0">
         <div className="min-w-0">
