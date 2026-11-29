@@ -9,18 +9,22 @@
     "目前是小额实盘的自动交易，我需要系统可以自动交易，不需要人工进行审核通过。但是必要的阻断、告警、熔断、风险管控机制是要有的。",
     "主网 ① 乙 ② 默认 ③ 5 分钟 ④ 每次",
     "1、可以改为按目标波动率配仓。",
-    "按你的建议执行即可。（资金阶梯：⑤ S2 趋势跟踪先进第 0 级模拟盘）"
+    "按你的建议执行即可。（资金阶梯：⑤ S2 趋势跟踪先进第 0 级模拟盘）",
+    "1、自动触发时间改为每周一早上 09:15（本机时间UTC+8） 2、选币池改为决策合议中的30个交易对。 3、杠杆不再是固定3倍，允许每个交易对都有各自的杠杆倍数，杠杆倍数尽量大"
   ],
   "environments": [
     "demo",
     "mainnet"
   ],
   "rule": "H-LOWVOL-1W",
+  "universe_source": "target_council_30",
   "venue": "binance_usdm",
   "equity_usdt": 120.0,
   "gross_cap_usdt": 110.0,
   "per_symbol_cap_usdt": 100.0,
   "symbol_leverage": 3,
+  "dynamic_leverage": true,
+  "max_symbol_leverage": 37,
   "margin_type": "ISOLATED",
   "excluded_symbols": [
     "BTCUSDT"
@@ -130,6 +134,12 @@
       "decision": "CHG-2026-11-064",
       "owner_words": "按建议批准",
       "change": "HG-EXP-KILL-1110 (docs/governance/2026-11-10-experimental-kill-switch-proposal.md), every item as recommended: new risk obeys the backend Kill Switch, read only from data/soak_demo/sigforge.db (the :8000 / :3000 trading runtime's store; option B, item 2). Any state but normal, the kill switch on, a flatten in progress or a store that cannot be read (item 4) refuses new risk (increases, opens, event entries) and keeps the weekly rebalance still (item 3); closing never reads it. A stop is alerted once (P0) and its end once, never counted by the circuit breaker (item 5); resuming is the Kill Switch's own (item 6). The two closing gaps of section 4.2 are fixed with it (item 7); security_boundary requires this field and the check (item 8). New field kill_switch; bypasses gains the Kill Switch clause."
+    },
+    {
+      "at": "2026-11-29",
+      "decision": "CHG-2026-11-070",
+      "owner_words": "1、自动触发时间改为每周一早上 09:15（本机时间UTC+8） 2、选币池改为决策合议中的30个交易对。 3、杠杆不再是固定3倍，允许每个交易对都有各自的杠杆倍数，杠杆倍数尽量大",
+      "change": "Weekly rebalance updated per owner authorization: (1) Monday schedule 08:45 -> 09:15 local time (UTC+8); (2) universe_source set to target_council_30 (the 30 scanned hotspots of the latest Research Target Council run, with daily closes fetched from Binance Futures public klines when not cached locally); (3) per-symbol dynamic isolated leverage enabled (dynamic_leverage: true, max_symbol_leverage: 37, keeping symbol_leverage: 3 as fallback), sized per contract via leverage_engine.optimize_symbol_leverage to maximize safe leverage within Binance /fapi/v1/leverageBracket, volatility, liquidation buffer, and the 37x system ceiling."
     }
   ],
   "sleeves": [

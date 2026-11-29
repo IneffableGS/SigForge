@@ -70,7 +70,7 @@ export const OmsRuntimeHealthReadout: React.FC = () => {
   );
 };
 
-export const LiveDeskOpsPanels: React.FC = () => {
+export const OmsAutomationAndStopsPanel: React.FC = () => {
   const { t } = useI18n();
   const { environment } = useSigForge();
   const env: 'demo' | 'mainnet' = environment === 'mainnet' ? 'mainnet' : 'demo';
@@ -81,94 +81,99 @@ export const LiveDeskOpsPanels: React.FC = () => {
   const stops = stopMechanisms(account, desk.scope, strategies, desk.loadedAt);
 
   return (
-    <div className="space-y-6">
-      <ExperimentalTradingView mode="operations" />
+    <Panel title={`${t('desk.loop.title')} · ${t('desk.stops.title')}`} meta={t('desk.loop.meta')}>
+      <div className="space-y-6">
+        <div className="sf-table-scroll">
+          <table className="sf-table">
+            <thead>
+              <tr>
+                <th>{t('desk.loop.col.step')}</th>
+                <th>{t('desk.loop.col.what')}</th>
+                <th>{t('desk.loop.col.schedule')}</th>
+                <th>{t('desk.loop.col.last')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loop.filter(step => step.id !== 'ladder').map((step, i) => (
+                <tr key={step.id}>
+                  <td className="whitespace-nowrap font-semibold text-ink">
+                    <span className="text-ink-4 tabular-nums mr-1.5">{i + 1}</span>
+                    {t(`desk.loop.${step.id}.name` as MessageKey)}
+                  </td>
+                  <td className="text-[13px] text-ink-2 min-w-[20rem] max-w-[46rem] whitespace-normal">{t(`desk.loop.${step.id}.what` as MessageKey)}</td>
+                  <td className="text-[13px] text-ink-3 whitespace-nowrap">{t(`desk.loop.${step.id}.schedule` as MessageKey)}</td>
+                  <td className="text-[13px] text-ink-2 whitespace-nowrap">
+                    {!step.applies ? (
+                      <span className="text-ink-4">{t('desk.loop.notApplicable')}</span>
+                    ) : (
+                      time(step.lastAt)
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
 
-      <Panel title={`${t('desk.loop.title')} · ${t('desk.stops.title')}`} meta={t('desk.loop.meta')}>
-        <div className="space-y-6">
+        <div className="border-t border-line pt-5 space-y-4">
+          <div>
+            <h4 className="m-0 text-[13px] font-semibold text-ink">{t('desk.stops.title')}</h4>
+          </div>
           <div className="sf-table-scroll">
             <table className="sf-table">
               <thead>
                 <tr>
-                  <th>{t('desk.loop.col.step')}</th>
-                  <th>{t('desk.loop.col.what')}</th>
-                  <th>{t('desk.loop.col.schedule')}</th>
-                  <th>{t('desk.loop.col.last')}</th>
+                  <th>{t('desk.stops.col.mechanism')}</th>
+                  <th>{t('desk.stops.col.trigger')}</th>
+                  <th>{t('desk.stops.col.effect')}</th>
+                  <th>{t('desk.stops.col.now')}</th>
+                  <th>{t('desk.stops.col.detail')}</th>
                 </tr>
               </thead>
               <tbody>
-                {loop.filter(step => step.id !== 'ladder').map((step, i) => (
-                  <tr key={step.id}>
-                    <td className="whitespace-nowrap font-semibold text-ink">
-                      <span className="text-ink-4 tabular-nums mr-1.5">{i + 1}</span>
-                      {t(`desk.loop.${step.id}.name` as MessageKey)}
-                    </td>
-                    <td className="text-[13px] text-ink-2 min-w-[20rem] max-w-[46rem] whitespace-normal">{t(`desk.loop.${step.id}.what` as MessageKey)}</td>
-                    <td className="text-[13px] text-ink-3 whitespace-nowrap">{t(`desk.loop.${step.id}.schedule` as MessageKey)}</td>
-                    <td className="text-[13px] text-ink-2 whitespace-nowrap">
-                      {!step.applies ? (
-                        <span className="text-ink-4">{t('desk.loop.notApplicable')}</span>
-                      ) : (
-                        time(step.lastAt)
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {stops.map(m => {
+                  const valueKey = `desk.stops.${m.id}.value` as MessageKey;
+                  const hasValue = m.id === 'account_stop' || m.id === 'unattended_breaker' || m.id === 'scope_expiry';
+                  const detail =
+                    m.value === null
+                      ? null
+                      : hasValue
+                        ? t(valueKey, { v: m.value })
+                        : m.id === 'kill_switch'
+                          ? t(`desk.stops.kill_switch.state.${m.value}` as MessageKey)
+                          : String(m.value);
+                  return (
+                    <tr key={m.id}>
+                      <td className="font-semibold text-ink whitespace-nowrap">{t(`desk.stops.${m.id}.name` as MessageKey)}</td>
+                      <td className="text-[13px] text-ink-2 min-w-[14rem] whitespace-normal">{t(`desk.stops.${m.id}.trigger` as MessageKey)}</td>
+                      <td className="text-[13px] text-ink-2 min-w-[16rem] whitespace-normal">{t(`desk.stops.${m.id}.effect` as MessageKey)}</td>
+                      <td className="text-[13px] whitespace-nowrap">
+                        {m.engaged === null ? (
+                          <span className="text-ink-4">--</span>
+                        ) : (
+                          <Tag tone={m.engaged ? 'down' : 'neutral'}>{m.engaged ? t('desk.stops.engaged') : t('desk.stops.clear')}</Tag>
+                        )}
+                      </td>
+                      <td className="text-[13px] text-ink-3 tabular-nums whitespace-nowrap">
+                        {detail ?? <span className="text-ink-4">--</span>}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-
-          <div className="border-t border-line pt-5 space-y-4">
-            <div>
-              <h4 className="m-0 text-[13px] font-semibold text-ink">{t('desk.stops.title')}</h4>
-            </div>
-            <div className="sf-table-scroll">
-              <table className="sf-table">
-                <thead>
-                  <tr>
-                    <th>{t('desk.stops.col.mechanism')}</th>
-                    <th>{t('desk.stops.col.trigger')}</th>
-                    <th>{t('desk.stops.col.effect')}</th>
-                    <th>{t('desk.stops.col.now')}</th>
-                    <th>{t('desk.stops.col.detail')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stops.map(m => {
-                    const valueKey = `desk.stops.${m.id}.value` as MessageKey;
-                    const hasValue = m.id === 'account_stop' || m.id === 'unattended_breaker' || m.id === 'scope_expiry';
-                    const detail =
-                      m.value === null
-                        ? null
-                        : hasValue
-                          ? t(valueKey, { v: m.value })
-                          : m.id === 'kill_switch'
-                            ? t(`desk.stops.kill_switch.state.${m.value}` as MessageKey)
-                            : String(m.value);
-                    return (
-                      <tr key={m.id}>
-                        <td className="font-semibold text-ink whitespace-nowrap">{t(`desk.stops.${m.id}.name` as MessageKey)}</td>
-                        <td className="text-[13px] text-ink-2 min-w-[14rem] whitespace-normal">{t(`desk.stops.${m.id}.trigger` as MessageKey)}</td>
-                        <td className="text-[13px] text-ink-2 min-w-[16rem] whitespace-normal">{t(`desk.stops.${m.id}.effect` as MessageKey)}</td>
-                        <td className="text-[13px] whitespace-nowrap">
-                          {m.engaged === null ? (
-                            <span className="text-ink-4">--</span>
-                          ) : (
-                            <Tag tone={m.engaged ? 'down' : 'neutral'}>{m.engaged ? t('desk.stops.engaged') : t('desk.stops.clear')}</Tag>
-                          )}
-                        </td>
-                        <td className="text-[13px] text-ink-3 tabular-nums whitespace-nowrap">
-                          {detail ?? <span className="text-ink-4">--</span>}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
         </div>
-      </Panel>
+      </div>
+    </Panel>
+  );
+};
+
+export const LiveDeskOpsPanels: React.FC = () => {
+  return (
+    <div className="space-y-6">
+      <ExperimentalTradingView mode="operations" />
+      <OmsAutomationAndStopsPanel />
     </div>
   );
 };

@@ -23,10 +23,21 @@ _LOAD_SCOPE = xl.load_scope  # the signed scope as written (the autouse fixture 
 @pytest.fixture(autouse=True)
 def _single_book_unless_a_test_declares_strategies(monkeypatch):
     """The signed scope declares S1 and S2 for demo (CHG-2026-11-032); the tests of the single book keep it single.
-    It names the trading runtime's Kill Switch store too (CHG-2026-11-064): a test that wants one points it at a
-    temporary store (``_kill_switch``), the others run without, so no test reads the runtime's real store."""
+    It names the trading runtime's Kill Switch store too (CHG-2026-11-064) and target_council_30 + dynamic_leverage
+    (CHG-2026-11-070): tests that exercise those read ``_LOAD_SCOPE`` or override explicitly."""
     real = xl.load_scope
-    monkeypatch.setattr(xl, "load_scope", lambda *a, **kw: replace(real(*a, **kw), sleeves=(), kill_switch=None))
+    monkeypatch.setattr(
+        xl,
+        "load_scope",
+        lambda *a, **kw: replace(
+            real(*a, **kw),
+            sleeves=(),
+            kill_switch=None,
+            universe_source="crypto_index_20",
+            dynamic_leverage=False,
+            max_symbol_leverage=None,
+        ),
+    )
 
 
 def _scope(**over):
@@ -1859,7 +1870,7 @@ def test_the_signed_scope_names_the_trading_runtimes_kill_switch_and_fails_close
     raw = json.loads((ROOT / xl.SCOPE_PATH).read_text(encoding="utf-8"))
     assert raw["kill_switch"]["store"] == "data/soak_demo/sigforge.db"
     assert raw["kill_switch"]["on_unreadable"] == "no_new_risk"
-    assert raw["amendments"][-1]["decision"] == "CHG-2026-11-064"
+    assert any(a["decision"] == "CHG-2026-11-064" for a in raw["amendments"])
     assert "Kill Switch" in raw["bypasses"]
     scope = _LOAD_SCOPE(now=NOW, environment="mainnet")
     assert scope.kill_switch == xl.KillSwitchSpec(store="data/soak_demo/sigforge.db")
@@ -2141,3 +2152,108 @@ def test_sleeves_drift_leg_exits_both_and_twap_slicer(tmp_path):
     assert len(children) == 3
     assert [Decimal(c.quantity) for c in children] == [Decimal("0.004"), Decimal("0.003"), Decimal("0.003")]
     assert sum(Decimal(c.quantity) for c in children) == Decimal("0.010")
+
+
+def test_signed_scope_target_council_universe_and_dynamic_leverage(tmp_path, monkeypatch):
+    """Owner 2026-11-29 (CHG-2026-11-070): target_council_30 universe + per-symbol dynamic leverage up to 37x."""
+    raw_scope = _LOAD_SCOPE(now=NOW, environment="demo")
+    assert raw_scope.universe_source == "target_council_30"
+    assert raw_scope.dynamic_leverage is True
+    assert raw_scope.max_symbol_leverage == 37
+
+    cli = _cli()
+    data = tmp_path / "data"
+    # Write a 30-symbol Target Council run (6 finalists + 24 rejected)
+    symbols = [f"COIN{i}USDT" for i in range(1, 31)]
+    runs_path = data / "research" / "target_selections" / "runs.json"
+    runs_path.parent.mkdir(parents=True, exist_ok=True)
+    runs_path.write_text(
+        json.dumps(
+            {
+                "runs": [
+                    {
+                        "selection_id": "CD-20261129-01",
+                        "created_at_utc": "2026-11-29T00:00:00+00:00",
+                        "parameters": {"scan_limit": 30},
+                        "finalists": [{"symbol": s} for s in symbols[:6]],
+                        "rejected": [{"symbol": s} for s in symbols[6:]],
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    loaded_syms, sel_id = cli.target_council_symbols(data)
+    assert sel_id == "CD-20261129-01" and len(loaded_syms) == 30 and loaded_syms[0] == "COIN1USDT"
+    assert cli.stale_book_data(data, NOW, scope=raw_scope) is None
+
+    # Build a synthetic venue supporting leverageBracket and daily klines with varying volatilities
+    class DynamicVenue(FakeVenue):
+        def __init__(self):
+            super().__init__(balance=500.0)
+            self.marks = {s: 10.0 for s in symbols}
+            self.brackets = {
+                s: [
+                    {
+                        "bracket": 1,
+                        "initialLeverage": 50 if i <= 10 else (20 if i <= 20 else 10),
+                        "notionalFloor": 0,
+                        "notionalCap": 50000,
+                        "maintMarginRatio": 0.005,
+                        "cum": 0,
+                    }
+                ]
+                for i, s in enumerate(symbols, start=1)
+            }
+
+        def __call__(self, method, url, headers):
+            parsed = urllib.parse.urlparse(url)
+            q = dict(urllib.parse.parse_qsl(parsed.query))
+            if method == "GET" and parsed.path == "/fapi/v1/leverageBracket":
+                return 200, json.dumps([{"symbol": s, "brackets": b} for s, b in self.brackets.items()])
+            if method == "GET" and parsed.path == "/fapi/v1/klines":
+                sym = q["symbol"]
+                idx = int(sym.replace("COIN", "").replace("USDT", ""))
+                # Lower idx = calmer daily moves (~0.5%), higher idx = wilder moves (~6%)
+                step = 0.005 + (idx - 1) * 0.002
+                rows = []
+                price = 10.0
+                for d_back in range(40, 0, -1):
+                    day_dt = NOW - timedelta(days=d_back)
+                    open_ms = int(datetime(day_dt.year, day_dt.month, day_dt.day, tzinfo=timezone.utc).timestamp() * 1000)
+                    close_ms = open_ms + 86_400_000 - 1
+                    price = price * (1.0 + step if d_back % 2 == 0 else 1.0 - step * 0.9)
+                    rows.append([open_ms, str(price), str(price), str(price), str(round(price, 6)), "100", close_ms])
+                return 200, json.dumps(rows)
+            return super().__call__(method, url, headers)
+
+    venue = DynamicVenue()
+    sd = data / "experimental_live" / "demo"
+    sd.mkdir(parents=True, exist_ok=True)
+    (sd / "status.json").write_text(json.dumps({"at": (NOW - timedelta(minutes=5)).isoformat()}), encoding="utf-8")
+
+    monkeypatch.setattr(
+        cli.xl,
+        "load_scope",
+        lambda *a, **kw: replace(_LOAD_SCOPE(*a, **kw), sleeves=(), kill_switch=None),
+    )
+    monkeypatch.setattr(cli, "make_client", lambda env, confirm_live: xl.ExperimentalFuturesClient(
+        api_key="k", api_secret="s", base_url="https://demo-fapi.binance.com",
+        request=venue, clock_ms=lambda: int(NOW.timestamp() * 1000),
+    ))
+    monkeypatch.setattr(cli, "send_alert", lambda *a, **kw: None)
+    monkeypatch.setattr(cli, "send_summary", lambda *a, **kw: None)
+    monkeypatch.setattr(cli, "utcnow", lambda: NOW)
+
+    assert cli.main(["unattended-rebalance", "--env", "demo", "--data-dir", str(data)]) == 0
+    lev_posts = {q["symbol"]: int(q["leverage"]) for p, q in venue.posts if p == "/fapi/v1/leverage"}
+    assert len(lev_posts) >= 2
+    # Calmer symbols get higher leverage (up to 37x), wilder symbols get lower leverage (<= bracket & vol cap)
+    assert max(lev_posts.values()) > 3
+    assert all(1 <= v <= 37 for v in lev_posts.values())
+    assert len(set(lev_posts.values())) >= 2  # per-symbol differentiated leverage, not flat 3x
+    plan_file = sd / "plans" / "202611090100.json"
+    plan_doc = json.loads(plan_file.read_text(encoding="utf-8"))
+    assert plan_doc["universe_source"] == "target_council_30"
+    assert plan_doc["council_selection_id"] == "CD-20261129-01"
+    assert plan_doc["symbol_leverages"] == lev_posts

@@ -1,22 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
-import { formatUsdt } from '../utils/math';
-import { Check, X, AlertOctagon, Clock, RefreshCw, Copy, Settings } from 'lucide-react';
+import { useStrategyDesk } from '../hooks/useStrategyDesk';
+import { useTraderStatus } from '../hooks/useTraderStatus';
+import { formatUsdt, isNum } from '../utils/math';
+import { Check, X, AlertOctagon, Clock, RefreshCw, Copy, Settings, ChevronDown, ChevronUp, CandlestickChart } from 'lucide-react';
 import { apiFetch } from '../utils/api';
 import { accountStatusKey, positionModeLabelKey } from '../utils/approval';
 import { useI18n } from '../i18n';
+import type { MarketSymbol } from '../types';
 import { SimBadge } from './ui/SimBadge';
-import { ScreenHead } from './ui/Panel';
+import { CrosshairCorners } from './ui/CrosshairCorners';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
+import { CandleChart } from './CandleChart';
+import { ExperimentalTradingView } from './ExperimentalTradingView';
 import { PositionsSection } from './execution/PositionsSection';
 import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
-import { LiveDeskOpsPanels, OmsRuntimeHealthReadout } from './execution/LiveDeskOpsPanels';
+import { OmsAutomationAndStopsPanel } from './execution/LiveDeskOpsPanels';
+
+type DeskBottomTab = 'positions' | 'exits' | 'stream' | 'ops';
+
+const CHART_COLLAPSE_KEY = 'sigforge_desk_chart_collapsed';
+
 export const ExecutionPanel: React.FC = () => {
   const {
     environment,
     safetyState,
     binanceAccount,
+    positions,
+    selectedSymbol,
+    setSelectedSymbol,
     syncBinanceAccount,
     userAccountEquity,
     userAccountEquityOrigin,
@@ -24,6 +37,33 @@ export const ExecutionPanel: React.FC = () => {
   } = useSigForge();
   const { t, formatTime } = useI18n();
   const mainnet = environment === 'mainnet';
+  const env: 'demo' | 'mainnet' = mainnet ? 'mainnet' : 'demo';
+  const desk = useStrategyDesk(env);
+  const demoStatus = useTraderStatus(environment === 'demo' ? 'demo' : null);
+
+  const account = desk.accounts.find(a => a.env === env) ?? null;
+  const liqRisk = desk.view?.liquidation_risk ?? account?.liquidation_risk ?? null;
+  const failures = account?.monitor_health?.consecutive_failures ?? null;
+  const activeExitsCount = (desk.view?.exits?.levels ?? []).filter(lv => lv.state === 'open' || lv.state === 'monitor_only').length;
+
+  const openPositionsCount = mainnet
+    ? binanceAccount?.authenticated
+      ? positions.length
+      : null
+    : demoStatus.loaded && !demoStatus.error
+      ? demoStatus.positions.length
+      : null;
+
+  const totalUnrealizedPnl = mainnet
+    ? binanceAccount?.authenticated && positions.length > 0
+      ? positions.reduce((acc, p) => acc + (isNum(p.unrealizedPnlUsdt) ? p.unrealizedPnlUsdt : 0), 0)
+      : binanceAccount?.authenticated
+        ? 0
+        : null
+    : demoStatus.loaded && !demoStatus.error
+      ? demoStatus.positions.reduce((acc, p) => acc + (isNum(p.unrealized_usdt) ? p.unrealized_usdt : 0), 0)
+      : null;
+
   // The sizing capital shown when the account does not authenticate: set by the operator, or the last
   // wallet balance read before it stopped (stale, real), never presented as the other.
   const manualCapital = userAccountEquity !== null && userAccountEquityOrigin?.kind === 'manual';
@@ -32,6 +72,39 @@ export const ExecutionPanel: React.FC = () => {
   // failure (URLError, timeout) is not fixed by whitelisting anything.
   const ipRejected =
     binanceAccount?.authError?.code === -2015 || !!(binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp);
+
+  const [activeBottomTab, setActiveBottomTab] = useState<DeskBottomTab>('positions');
+  const [chartCollapsed, setChartCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(CHART_COLLAPSE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const chartWrapRef = useRef<HTMLDivElement>(null);
+
+  const toggleChartCollapsed = () => {
+    setChartCollapsed(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem(CHART_COLLAPSE_KEY, next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
+
+  const handleInspectSymbol = (sym: string) => {
+    setSelectedSymbol(sym as MarketSymbol);
+    if (chartCollapsed) {
+      setChartCollapsed(false);
+      try {
+        localStorage.setItem(CHART_COLLAPSE_KEY, '0');
+      } catch {}
+    }
+    window.requestAnimationFrame(() => {
+      chartWrapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
 
   const [isSyncingBinance, setIsSyncingBinance] = useState<boolean>(false);
   const [isEditingEquity, setIsEditingEquity] = useState<boolean>(false);
@@ -112,13 +185,15 @@ export const ExecutionPanel: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 min-w-0">
-      {/* Binance live account and execution truth */}
-      <ScreenHead
-        title={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : 'execAccount.titleDemo')}
-        lede={environment === 'mainnet' ? t('execAccount.subtitleMainnet') : undefined}
-        badge={
-          <>
+    <div className="space-y-5 min-w-0">
+      {/* 1. Compact account & risk status strip */}
+      <section className="sf-panel relative px-5 py-4 space-y-3" data-rail="" aria-label={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : 'execAccount.titleDemo')}>
+        <CrosshairCorners />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h2 className="m-0 text-[15px] font-semibold text-ink">
+              {t(environment === 'mainnet' ? 'execAccount.titleMainnet' : 'execAccount.titleDemo')}
+            </h2>
             <Tag
               tone={binanceAccount?.authenticated ? 'up' : binanceAccount?.hasApiKey ? 'warn' : 'neutral'}
               title={binanceAccount && !binanceAccount.authenticated ? binanceAccount.authError?.message || binanceAccount.reason || undefined : undefined}
@@ -137,29 +212,42 @@ export const ExecutionPanel: React.FC = () => {
                 {t(positionModeLabelKey(binanceAccount.positionMode))}
               </Tag>
             )}
-          </>
-        }
-        actions={
-          <>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
+              onClick={toggleChartCollapsed}
+              aria-expanded={!chartCollapsed}
+              className="sf-btn sf-btn-secondary sf-btn-sm"
+            >
+              <CandlestickChart className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{chartCollapsed ? t('execSections.deskTabs.showChart') : t('execSections.deskTabs.hideChart')}</span>
+              {chartCollapsed ? <ChevronDown className="w-3 h-3" aria-hidden="true" /> : <ChevronUp className="w-3 h-3" aria-hidden="true" />}
+            </button>
+            <button
+              type="button"
               onClick={() => setShowApiConfigModal(true)}
-              className="sf-btn sf-btn-secondary"
+              className="sf-btn sf-btn-secondary sf-btn-sm"
               title={t('execAccount.apiTitle')}
             >
-              <Settings className="w-4 h-4" aria-hidden="true" />
+              <Settings className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{t('execAccount.api')}</span>
             </button>
             <button
-              onClick={handleManualSync}
+              type="button"
+              onClick={() => {
+                void handleManualSync();
+                desk.refresh();
+              }}
               disabled={isSyncingBinance}
-              className="sf-btn sf-btn-secondary"
+              className="sf-btn sf-btn-secondary sf-btn-sm"
             >
-              <RefreshCw className={`w-4 h-4 ${isSyncingBinance ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncingBinance || desk.loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
               <span>{isSyncingBinance ? t('execAccount.syncing') : t('execAccount.sync')}</span>
             </button>
-          </>
-        }
-      >
+          </div>
+        </div>
+
         {/* Sync toast feedback */}
         {syncToast && (
           <div
@@ -188,7 +276,7 @@ export const ExecutionPanel: React.FC = () => {
           </div>
         )}
 
-        {/* Real account figures */}
+        {/* Unified compact 6-item account & risk bar */}
         <Readout label={t(environment === 'mainnet' ? 'execAccount.titleMainnet' : 'execAccount.titleDemo')}>
           <ReadoutItem
             lead
@@ -255,20 +343,10 @@ export const ExecutionPanel: React.FC = () => {
             note={!binanceAccount?.authenticated ? t('execAccount.stat.notAuthed') : mainnet ? t('execAccount.stat.ready') : t('execAccount.stat.mainnetRef')}
           />
           <ReadoutItem
-            label={t('execAccount.stat.positions')}
-            value={binanceAccount?.authenticated ? t('execAccount.stat.open', { n: binanceAccount.positions.length }) : '--'}
-            note={!binanceAccount?.authenticated ? t('execAccount.stat.notAuthed') : mainnet ? t('execAccount.stat.netCount') : t('execAccount.stat.mainnetRef')}
-          />
-          <ReadoutItem
-            label={t('execAccount.stat.permission')}
-            tone={binanceAccount?.authenticated ? 'up' : 'warn'}
-            value={
-              binanceAccount?.authenticated
-                ? t('execAccount.stat.readOnly')
-                : binanceAccount?.hasApiKey
-                ? t('execAccount.stat.readFailed')
-                : t('execAccount.stat.setupRequired')
-            }
+            label={t('execSections.pos.unrealized')}
+            tone={totalUnrealizedPnl === null ? 'muted' : totalUnrealizedPnl > 0 ? 'up' : totalUnrealizedPnl < 0 ? 'down' : undefined}
+            value={totalUnrealizedPnl === null ? '--' : `${totalUnrealizedPnl > 0 ? '+' : ''}${formatUsdt(totalUnrealizedPnl)}`}
+            note={openPositionsCount === null ? t('execAccount.stat.notAuthed') : t('execAccount.stat.open', { n: openPositionsCount })}
           />
           <ReadoutItem
             label={t('execDesk.sizing.killSwitch')}
@@ -281,9 +359,26 @@ export const ExecutionPanel: React.FC = () => {
                   : t('execDesk.sizing.killUnknown')
             }
           />
+          <ReadoutItem
+            label={t('desk.rail.monitor')}
+            value={failures === null ? '--' : failures === 0 ? t('desk.rail.monitorOk') : t('desk.rail.monitorFailing', { n: failures })}
+            tone={failures === null ? 'muted' : failures === 0 ? 'up' : 'warn'}
+            note={account?.monitor_health?.last_ok_at ? `${account.monitor_health.last_ok_at.replace('T', ' ').slice(0, 16)} UTC` : undefined}
+          />
+          <ReadoutItem
+            label={t('desk.rail.marginLiq')}
+            value={liqRisk?.min_liq_distance_pct != null ? `${liqRisk.min_liq_distance_pct.toFixed(1)}%` : '--'}
+            tone={!liqRisk ? 'muted' : liqRisk.risk_level === 'critical' ? 'down' : liqRisk.risk_level === 'elevated' ? 'warn' : 'up'}
+            note={
+              liqRisk
+                ? t('desk.rail.marginLiqNote', {
+                    util: liqRisk.margin_utilization_pct != null ? `${liqRisk.margin_utilization_pct.toFixed(1)}%` : '--',
+                    lev: liqRisk.scope_leverage,
+                  })
+                : undefined
+            }
+          />
         </Readout>
-
-        <OmsRuntimeHealthReadout />
 
         {/* Diagnostic banner when Binance auth failed (for example -2015) */}
         {!binanceAccount?.authenticated && (
@@ -347,17 +442,85 @@ export const ExecutionPanel: React.FC = () => {
             </div>
           </div>
         )}
+      </section>
 
-      </ScreenHead>
+      {/* 2. Linked & collapsible K-line chart */}
+      <div ref={chartWrapRef} className="scroll-mt-20">
+        {chartCollapsed ? (
+          <div className="sf-panel px-5 py-3 flex flex-wrap items-center justify-between gap-3">
+            <span className="inline-flex items-center gap-2 text-xs text-ink-3">
+              <CandlestickChart className="w-4 h-4 text-ink-4 shrink-0" aria-hidden="true" />
+              <span>{t('execSections.deskTabs.chartCollapsedHint', { symbol: selectedSymbol })}</span>
+            </span>
+            <button type="button" onClick={toggleChartCollapsed} className="sf-btn sf-btn-secondary sf-btn-sm">
+              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{t('execSections.deskTabs.showChart')}</span>
+            </button>
+          </div>
+        ) : (
+          <CandleChart />
+        )}
+      </div>
 
-      {/* Positions of the account this environment trades on */}
-      <PositionsSection />
+      {/* 3. Standard exchange bottom tabs (Positions / Protective Exits / Fills & Orders / Risk & Ops) */}
+      <div className="space-y-4">
+        <div role="tablist" aria-label={t('execSections.deskTabs.label')} className="border-b border-line flex flex-wrap items-center gap-1">
+          {([
+            {
+              id: 'positions' as DeskBottomTab,
+              label: t('execSections.deskTabs.positions'),
+              count: openPositionsCount,
+            },
+            {
+              id: 'exits' as DeskBottomTab,
+              label: t('execSections.deskTabs.exits'),
+              count: activeExitsCount > 0 ? activeExitsCount : null,
+            },
+            {
+              id: 'stream' as DeskBottomTab,
+              label: t('execSections.deskTabs.stream'),
+              count: null,
+            },
+            {
+              id: 'ops' as DeskBottomTab,
+              label: t('execSections.deskTabs.ops'),
+              count: null,
+            },
+          ]).map(tab => {
+            const active = activeBottomTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setActiveBottomTab(tab.id)}
+                className={`px-4 py-2.5 text-[13px] font-semibold border-b-2 -mb-px transition-colors inline-flex items-center gap-2 cursor-pointer ${
+                  active
+                    ? 'border-ink text-ink'
+                    : 'border-transparent text-ink-3 hover:text-ink'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {tab.count !== null && (
+                  <span className={`px-1.5 py-0.5 text-[11px] rounded tabular-nums ${active ? 'bg-ink text-canvas' : 'bg-inset text-ink-3'}`}>
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
 
-      {/* What execution produced: fills, plus orders that never filled */}
-      <ExecutionStreamSection />
-
-      {/* Live risk limits, protective exits, scope, stops, and runtime monitors */}
-      <LiveDeskOpsPanels />
+        <div role="tabpanel">
+          {activeBottomTab === 'positions' && (
+            <PositionsSection activeSymbol={selectedSymbol} onSelectSymbol={handleInspectSymbol} />
+          )}
+          {activeBottomTab === 'exits' && <ExperimentalTradingView mode="operations" />}
+          {activeBottomTab === 'stream' && <ExecutionStreamSection />}
+          {activeBottomTab === 'ops' && <OmsAutomationAndStopsPanel />}
+        </div>
+      </div>
 
       {/* Binance connection and IP diagnostic modal */}
       {showApiConfigModal && (

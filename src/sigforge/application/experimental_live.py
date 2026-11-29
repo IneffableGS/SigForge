@@ -106,6 +106,9 @@ class ExperimentalScope:
     kill_switch: KillSwitchSpec | None = None
     # Dynamic weekly rebalance ceiling (up to 37x when explicitly enabled in scope)
     max_symbol_leverage: int | None = None
+    # Universe & per-symbol dynamic leverage mode (owner 2026-11-29, CHG-2026-11-070)
+    universe_source: str = "crypto_index_20"
+    dynamic_leverage: bool = False
 
     def is_expired(self, now: datetime) -> bool:
         return now.astimezone(timezone.utc) >= self.expires_at
@@ -245,7 +248,9 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
             sleeves=parse_sleeves(raw.get("sleeves")),
             margin_buffer=float(raw.get("margin_buffer", 1.2)),
             kill_switch=parse_kill_switch(raw.get("kill_switch")),
-            max_symbol_leverage=_opt(raw, "max_symbol_leverage", int))
+            max_symbol_leverage=_opt(raw, "max_symbol_leverage", int),
+            universe_source=str(raw.get("universe_source") or "crypto_index_20"),
+            dynamic_leverage=bool(raw.get("dynamic_leverage", False)))
     except (KeyError, TypeError, ValueError) as exc:
         raise ExperimentalLiveError("SCOPE_MALFORMED", str(exc)) from exc
     if not scope.approved_by.strip():
@@ -476,6 +481,27 @@ class ExperimentalFuturesClient:
         if not rows or len(rows) < 2:
             raise ExperimentalLiveError("KLINES_UNAVAILABLE", symbol)
         return float(rows[-2][4])
+
+    def daily_closes(self, symbol: str, *, limit: int = 100) -> dict[str, float]:
+        """Completed UTC daily closes keyed as ``YYYY-MM-DDT00:00:00+00:00`` (matching daily_bars.db)."""
+        rows = self._call("GET", "/fapi/v1/klines", {"symbol": symbol, "interval": "1d", "limit": max(2, int(limit))},
+                          signed=False)
+        if not rows:
+            return {}
+        now_ms = int(self._clock_ms()) + self._offset_ms
+        out: dict[str, float] = {}
+        for row in rows:
+            try:
+                open_ms = int(row[0])
+                close_px = float(row[4])
+                close_ms = int(row[6]) if len(row) > 6 else open_ms + 86_400_000 - 1
+            except (IndexError, TypeError, ValueError):
+                continue
+            if close_px <= 0 or close_ms >= now_ms:
+                continue
+            day = datetime.fromtimestamp(open_ms / 1000.0, tz=timezone.utc).date().isoformat()
+            out[f"{day}T00:00:00+00:00"] = close_px
+        return out
 
     def income(self, *, start_ms: int) -> list[dict[str, Any]]:
         return self._call("GET", "/fapi/v1/income", {"startTime": start_ms, "limit": 1000})
@@ -797,7 +823,14 @@ def execute_plan(client: ExperimentalFuturesClient, plan: RebalancePlan, *, scop
         reading = read_kill_switch(scope.kill_switch, now=datetime.now(timezone.utc))
         if reading.blocks_new_risk:
             raise ExperimentalLiveError("KILL_SWITCH", f"backend Kill Switch {reading.state}: {reading.detail}")
-    lev = {sym: int((leverage or {}).get(sym, scope.symbol_leverage)) for sym in plan.opens}
+    lev_symbols = list(plan.opens)
+    if leverage:
+        seen = set(lev_symbols)
+        for o in plan.orders:
+            if o.purpose == "increase" and o.symbol in leverage and o.symbol not in seen:
+                lev_symbols.append(o.symbol)
+                seen.add(o.symbol)
+    lev = {sym: int((leverage or {}).get(sym, scope.symbol_leverage)) for sym in lev_symbols}
     lev_cap = min(
         ABSOLUTE_MAX_LEVERAGE,
         max_leverage if max_leverage is not None else (scope.max_symbol_leverage if scope.max_symbol_leverage is not None else 3),
@@ -807,8 +840,10 @@ def execute_plan(client: ExperimentalFuturesClient, plan: RebalancePlan, *, scop
         raise ExperimentalLiveError("LEVERAGE_UNSAFE", f"isolated leverage 1..{lev_cap} only: {unsafe}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S")
     tag = (plan_id or stamp)[:16]
-    for sym in plan.opens:
-        client.set_margin_type(sym, scope.margin_type)
+    opens_set = set(plan.opens)
+    for sym in lev_symbols:
+        if sym in opens_set:
+            client.set_margin_type(sym, scope.margin_type)
         client.set_leverage(sym, lev[sym])
     expanded: list[tuple[str, OrderPlan]] = []
     for i, order in enumerate(plan.orders):

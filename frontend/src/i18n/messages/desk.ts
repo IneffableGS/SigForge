@@ -98,7 +98,7 @@ export default defineMessages(
       rebalance: {
         name: '周度调仓',
         what: '计算目标组合，与持仓求差额；先减仓后加仓，市价单（MARKET），数量向下取整到步长，低于最小下单额的增量跳过；任何一笔失败即停止本次计划，不重试。',
-        schedule: '每周一 08:45（本机时间）',
+        schedule: '每周一 09:15（本机时间）',
       },
       exits: {
         name: '周内退出',
@@ -366,7 +366,7 @@ export default defineMessages(
       rebalance: {
         name: 'Weekly rebalance',
         what: 'Computes the target book and trades the differences to the positions: reductions before increases, MARKET orders, quantities rounded down to the step, increases below the venue minimum skipped; any failed order stops the plan, with no retry.',
-        schedule: 'Mondays 08:45 (local time)',
+        schedule: 'Mondays 09:15 (local time)',
       },
       exits: {
         name: 'Exits inside the week',

@@ -1,7 +1,6 @@
 import React from 'react';
 import { SigForgeProvider, useSigForge } from './context/SigForgeContext';
 import { Header } from './components/Header';
-import { CandleChart } from './components/CandleChart';
 import { DecisionCouncil } from './components/DecisionCouncil';
 import { ExecutionPanel } from './components/ExecutionPanel';
 import { AuditTrail } from './components/AuditTrail';
@@ -71,16 +70,13 @@ const MainAppContent: React.FC = () => {
             <SubNav<TradingSub>
               items={[
                   { id: 'cockpit', label: t('app.trading.cockpit') },
-                  { id: 'execution', label: t('app.trading.execution') },
                   { id: 'council', label: t('app.trading.council') },
               ]}
               active={tradingSubTab}
               onSelect={setTradingSubTab}
             />
 
-            {tradingSubTab === 'cockpit' && <CandleChart />}
-
-            {tradingSubTab === 'execution' && <ExecutionPanel />}
+            {tradingSubTab === 'cockpit' && <ExecutionPanel />}
 
             {tradingSubTab === 'council' && (
               <DecisionCouncil />

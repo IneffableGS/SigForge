@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertOctagon, Check, X } from 'lucide-react';
+import { AlertOctagon, CandlestickChart, Check, X } from 'lucide-react';
 import { useSigForge } from '../../context/SigForgeContext';
 import { useTraderStatus } from '../../hooks/useTraderStatus';
 import { formatPercent, formatUsdt, isNum } from '../../utils/math';
@@ -52,7 +52,12 @@ interface Row {
  * - demo: the experimental trader's rows on the Binance Demo account (its status file); closing goes through it too.
  * Every close asks again on the row: the contract retyped and the operator named.
  */
-export const PositionsSection: React.FC = () => {
+export interface PositionsSectionProps {
+  activeSymbol?: string;
+  onSelectSymbol?: (symbol: string) => void;
+}
+
+export const PositionsSection: React.FC<PositionsSectionProps> = ({ activeSymbol, onSelectSymbol }) => {
   const { positions, environment, binanceAccount, syncBinanceAccount } = useSigForge();
   const { t } = useI18n();
   const mainnet = environment === 'mainnet';
@@ -293,10 +298,26 @@ export const PositionsSection: React.FC = () => {
                 const qtyText = row.qty === null ? '--' : `${row.qty}`;
                 const code = venueSymbol(row.symbol);
                 const base = baseSymbol(row.symbol);
+                const isCharted = Boolean(activeSymbol && venueSymbol(activeSymbol) === code);
                 return (
                   <React.Fragment key={row.id}>
-                    <tr data-current={confirming ? '' : undefined}>
-                      <td className="font-semibold text-ink">{row.symbol}</td>
+                    <tr data-current={confirming || isCharted ? '' : undefined}>
+                      <td className="font-semibold text-ink">
+                        {onSelectSymbol ? (
+                          <button
+                            type="button"
+                            onClick={() => onSelectSymbol(row.symbol)}
+                            title={t('execSections.pos.inspectChart', { symbol: row.symbol })}
+                            className="inline-flex items-center gap-1.5 text-left font-semibold text-ink hover:text-tide transition-colors cursor-pointer"
+                          >
+                            <CandlestickChart className={`w-3.5 h-3.5 shrink-0 ${isCharted ? 'text-tide' : 'text-ink-4'}`} aria-hidden="true" />
+                            <span>{row.symbol}</span>
+                            {isCharted && <Tag tone="neutral">{t('execSections.pos.charting')}</Tag>}
+                          </button>
+                        ) : (
+                          row.symbol
+                        )}
+                      </td>
                       <td>
                         <Tag tone={row.side === 'LONG' ? 'up' : 'down'}>
                           {row.side} {row.leverage === null ? '' : `${row.leverage}x`}

@@ -5,7 +5,7 @@ describe('normalizeRoute', () => {
   it('maps a legacy id entering as a tab to its workbench/sub', () => {
     expect(normalizeRoute({ tab: 'execution' as Workbench, sub: null })).toEqual({
       tab: 'trading',
-      sub: 'execution',
+      sub: 'cockpit',
     });
   });
 
@@ -36,7 +36,7 @@ describe('parseRoute', () => {
   it('parses valid tab/sub', () => {
     expect(parseRoute('#/research/validation')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/research/factors')).toEqual({ tab: 'research', sub: 'factors' });
-    expect(parseRoute('#/trading/execution')).toEqual({ tab: 'trading', sub: 'execution' });
+    expect(parseRoute('#/trading/execution')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/models/sequence')).toEqual({ tab: 'models', sub: 'backtests' });
     expect(parseRoute('#/governance/usage')).toEqual({ tab: 'governance', sub: 'evidence' });
   });
@@ -59,8 +59,8 @@ describe('parseRoute', () => {
   it('maps legacy tab ids', () => {
     expect(parseRoute('#/overview')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/council')).toEqual({ tab: 'trading', sub: 'council' });
-    expect(parseRoute('#/execution')).toEqual({ tab: 'trading', sub: 'execution' });
-    expect(parseRoute('#/simulation')).toEqual({ tab: 'trading', sub: 'execution' });
+    expect(parseRoute('#/execution')).toEqual({ tab: 'trading', sub: 'cockpit' });
+    expect(parseRoute('#/simulation')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/audit')).toEqual({ tab: 'governance', sub: 'audit' });
     expect(parseRoute('#/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
     expect(parseRoute('#/radar')).toEqual({ tab: 'workflow', sub: null });
@@ -71,12 +71,12 @@ describe('parseRoute', () => {
     expect(parseRoute('#/research/attribution')).toEqual({ tab: 'models', sub: 'strategies' });
     expect(parseRoute('#/models/runs')).toEqual({ tab: 'models', sub: 'strategies' });
     expect(parseRoute('#/models/attribution')).toEqual({ tab: 'models', sub: 'strategies' });
-    expect(parseRoute('#/models/channels')).toEqual({ tab: 'trading', sub: 'execution' });
-    expect(parseRoute('#/trading/channels')).toEqual({ tab: 'trading', sub: 'execution' });
+    expect(parseRoute('#/models/channels')).toEqual({ tab: 'trading', sub: 'cockpit' });
+    expect(parseRoute('#/trading/channels')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/research/overview')).toEqual({ tab: 'workflow', sub: null });
     expect(parseRoute('#/research/literature')).toEqual({ tab: 'research', sub: 'factors' });
     expect(parseRoute('#/governance/scorecard')).toEqual({ tab: 'research', sub: 'validation' });
-    expect(parseRoute('#/governance/simulation')).toEqual({ tab: 'trading', sub: 'execution' });
+    expect(parseRoute('#/governance/simulation')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/governance')).toEqual({ tab: 'governance', sub: 'audit' });
     expect(parseRoute('#/trading/scanner')).toEqual({ tab: 'trading', sub: 'cockpit' });
     expect(parseRoute('#/research/radar')).toEqual({ tab: 'workflow', sub: null });

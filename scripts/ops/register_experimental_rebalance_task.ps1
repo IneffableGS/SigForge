@@ -3,7 +3,7 @@
 #   powershell -ExecutionPolicy Bypass -File D:\SigForge\scripts\ops\register_experimental_rebalance_task.ps1                         # demo
 #   powershell -ExecutionPolicy Bypass -File D:\SigForge\scripts\ops\register_experimental_rebalance_task.ps1 -Environment mainnet    # mainnet
 #
-# Every Monday 08:45 local time (after SigForge-Crypto-Index 08:10):
+# Every Monday 09:15 local time (UTC+8, owner 2026-11-29; shares trade_lock safely with 09:15 S4 daily task):
 # scripts/ops/experimental_trader.py unattended-rebalance. demo: HG-EXEC-INFRA-1105 decision 4; mainnet:
 # HG-UNATTENDED-1105 (refused by the trader until the owner's first attended mainnet rebalance). Any failure
 # is a P0 e-mail and no retry; two in a row switch unattended runs off (STOP_UNATTENDED). A run missed
@@ -19,7 +19,7 @@ $Action = New-ScheduledTaskAction `
     -Execute "conhost.exe" `
     -Argument ('--headless powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -Environment {1}' -f $Launcher, $Environment) `
     -WorkingDirectory $RepoRoot
-$Trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At "08:45"
+$Trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At "09:15"
 
 $Settings = New-ScheduledTaskSettingsSet `
     -AllowStartIfOnBatteries `
@@ -40,4 +40,4 @@ Register-ScheduledTask -TaskName $TaskName -Action $Action -Trigger $Trigger -Se
     -Description "SigForge: unattended weekly rebalance of the experimental trader ($Environment); failure -> P0 e-mail, no retry" `
     | Out-Null
 
-Write-Host "Registered scheduled task: $TaskName (Mondays 08:45, $Environment)"
+Write-Host "Registered scheduled task: $TaskName (Mondays 09:15, $Environment)"

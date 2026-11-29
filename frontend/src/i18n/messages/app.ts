@@ -3,7 +3,7 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     trading: {
-      cockpit: '合约',
+      cockpit: '合约与持仓',
       council: '决策合议',
       execution: 'OMS',
     },
@@ -88,7 +88,7 @@ export default defineMessages(
   },
   {
     trading: {
-      cockpit: 'Contracts',
+      cockpit: 'Contracts & OMS',
       council: 'Decision Council',
       execution: 'OMS',
     },

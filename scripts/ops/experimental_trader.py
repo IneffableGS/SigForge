@@ -58,6 +58,7 @@ import time
 from contextlib import closing
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -215,25 +216,74 @@ def _second_route():
     return xl.proxy_request(url) if url else None
 
 
-def _book_inputs(data: Path, now: datetime) -> tuple[list[str], dict[str, str], dict[str, dict[str, float]]]:
-    """This month's crypto 20 members, their perpetual codes and the daily closes (keyed like the bars)."""
+def _load_daily_bars_db(data: Path) -> dict[str, dict[str, float]]:
+    closes: dict[str, dict[str, float]] = {}
+    db = data / DAILY_BARS_RELPATH
+    if not db.exists():
+        return closes
+    with sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True) as conn:
+        for sym, day, close in conn.execute("SELECT symbol, day, close FROM daily_bars"):
+            if close:
+                closes.setdefault(sym, {})[f"{day}T00:00:00+00:00"] = float(close)
+    return closes
+
+
+def target_council_symbols(data: Path) -> tuple[list[str], str | None]:
+    """The 30 scanned contracts from the latest Research Target Council run (finalists + rejected, deduplicated)."""
+    from sigforge.application.target_discovery import store as td_store
+
+    runs = td_store.list_runs(data, limit=1)
+    if not runs:
+        return [], None
+    latest = runs[0]
+    limit = int((latest.get("parameters") or {}).get("scan_limit") or 30)
+    seen: set[str] = set()
+    out: list[str] = []
+    for bucket in ("finalists", "rejected"):
+        for row in latest.get(bucket) or []:
+            raw = str((row or {}).get("symbol") or "").replace("/", "").split(":")[0].strip().upper()
+            if raw and raw not in seen:
+                seen.add(raw)
+                out.append(raw)
+                if len(out) >= limit:
+                    return out, str(latest.get("selection_id") or "") or None
+    return out, str(latest.get("selection_id") or "") or None
+
+
+def _book_inputs(data: Path, now: datetime, *, scope: xl.ExperimentalScope | None = None,
+                 client=None) -> tuple[list[str], dict[str, str], dict[str, dict[str, float]]]:
+    """Universe members, their perpetual codes, and daily closes (Crypto 20 or Target Council 30)."""
+    if scope is not None and scope.universe_source == "target_council_30":
+        members, _ = target_council_symbols(data)
+        perp = {s: s for s in members}
+        closes = _load_daily_bars_db(data)
+        needed_key = _stamp_key(now.date() - timedelta(days=1))
+        if client is not None and hasattr(client, "daily_closes"):
+            for sym in members:
+                existing = closes.get(sym) or {}
+                if needed_key not in existing or len(existing) < 90:
+                    try:
+                        fetched = client.daily_closes(sym, limit=100)
+                        if fetched:
+                            closes.setdefault(sym, {}).update(fetched)
+                    except Exception:  # noqa: BLE001 - one bad/new contract must not break the other 29
+                        continue
+        return members, perp, closes
+
     from sigforge.layer0_universe.crypto_index import CONTRACT_RELPATH, load_index_contract, month_view
 
     contract = load_index_contract(data / CONTRACT_RELPATH)
     members = list(month_view(contract, now).members)
     perp = {s: contract.perp_symbols.get(s, s) for s in members}
-    closes: dict[str, dict[str, float]] = {}
-    db = data / DAILY_BARS_RELPATH
-    with sqlite3.connect(f"file:{db.as_posix()}?mode=ro", uri=True) as conn:
-        for sym, day, close in conn.execute("SELECT symbol, day, close FROM daily_bars"):
-            if close:
-                closes.setdefault(sym, {})[f"{day}T00:00:00+00:00"] = float(close)
+    closes = _load_daily_bars_db(data)
     return members, perp, closes
 
 
 def book_targets(data: Path, now: datetime, scope: xl.ExperimentalScope,
-                 min_notional: dict[str, float]) -> dict[str, float]:
-    members, perp, closes = _book_inputs(data, now)
+                 min_notional: dict[str, float], *,
+                 inputs: tuple[list[str], dict[str, str], dict[str, dict[str, float]]] | None = None,
+                 client=None) -> dict[str, float]:
+    members, perp, closes = inputs or _book_inputs(data, now, scope=scope, client=client)
     spec = BookSpec(equity_usdt=scope.equity_usdt, gross_leverage=scope.gross_cap_usdt / scope.equity_usdt,
                     symbol_leverage=scope.symbol_leverage, excluded=tuple(scope.excluded_symbols))
     mins = {s: min_notional.get(perp[s], spec.default_min_notional_usdt) for s in members}
@@ -245,9 +295,12 @@ def _stamp_key(d: date) -> str:
     return f"{d.isoformat()}T00:00:00+00:00"
 
 
-def trend_targets(data: Path, now: datetime, spec: sl.SleeveSpec, min_notional: dict[str, float]) -> dict[str, float]:
-    """S2-TSMOM-VT-1W on this month's crypto 20 members (application/trend_book)."""
-    members, perp, closes = _book_inputs(data, now)
+def trend_targets(data: Path, now: datetime, spec: sl.SleeveSpec, min_notional: dict[str, float], *,
+                  scope: xl.ExperimentalScope | None = None,
+                  inputs: tuple[list[str], dict[str, str], dict[str, dict[str, float]]] | None = None,
+                  client=None) -> dict[str, float]:
+    """S2-TSMOM-VT-1W on the active universe (application/trend_book)."""
+    members, perp, closes = inputs or _book_inputs(data, now, scope=scope, client=client)
     tspec = TrendSpec(equity_usdt=spec.equity_usdt, target_annual_vol=spec.target_annual_vol or 0.25,
                       risk_multiplier=spec.risk_multiplier, max_gross_usdt=spec.max_gross_usdt or 2 * spec.equity_usdt,
                       excluded=tuple(spec.excluded_symbols))
@@ -281,11 +334,17 @@ def effective_scope(env: str, now: datetime, *, allow_expired: bool = False) -> 
 
 
 def strategy_books(data: Path, now: datetime, scope: xl.ExperimentalScope, env: str, min_notional: dict[str, float],
-                   sd: Path) -> dict[str, dict[str, float]]:
+                   sd: Path, *, client=None,
+                   inputs: tuple[list[str], dict[str, str], dict[str, dict[str, float]]] | None = None
+                   ) -> dict[str, dict[str, float]]:
     """Each strategy's book without the contracts the event-risk guard excludes."""
+    use_inputs = scope.universe_source == "target_council_30"
+    shared_inputs = inputs if inputs is not None else (_book_inputs(data, now, scope=scope, client=client) if use_inputs else None)
     specs = multi_sleeves(scope, env)
     if not specs:
-        return {"S1": without_event_risk(data, sd, now, book_targets(data, now, scope, min_notional))}
+        target_map = (book_targets(data, now, scope, min_notional, inputs=shared_inputs)
+                      if use_inputs else book_targets(data, now, scope, min_notional))
+        return {"S1": without_event_risk(data, sd, now, target_map)}
     books = {}
     for spec in specs:
         if spec.needs_demo_promotion(env):
@@ -297,13 +356,113 @@ def strategy_books(data: Path, now: datetime, scope: xl.ExperimentalScope, env: 
                 continue
         if spec.rule == "H-LOWVOL-1W":
             s1 = replace(scope, equity_usdt=spec.equity_usdt, gross_cap_usdt=spec.gross_cap_usdt or scope.gross_cap_usdt)
-            book = book_targets(data, now, s1, min_notional)
+            book = (book_targets(data, now, s1, min_notional, inputs=shared_inputs)
+                    if use_inputs else book_targets(data, now, s1, min_notional))
         elif spec.rule == "S2-TSMOM-VT-1W":
-            book = trend_targets(data, now, spec, min_notional)
+            book = (trend_targets(data, now, spec, min_notional, scope=scope, inputs=shared_inputs)
+                    if use_inputs else trend_targets(data, now, spec, min_notional))
         else:
             raise xl.ExperimentalLiveError("SLEEVE_RULE_UNKNOWN", spec.rule)
         books[spec.id] = without_event_risk(data, sd, now, book)
     return books
+
+
+def compute_dynamic_leverages(
+    client,
+    plan: xl.RebalancePlan,
+    *,
+    scope: xl.ExperimentalScope,
+    closes: dict[str, dict[str, float]],
+    now: datetime,
+) -> tuple[dict[str, int], dict[str, dict[str, Any]]]:
+    """Per-symbol maximum safe isolated leverage (1x..37x) via Frozen Zone ``optimize_symbol_leverage``."""
+    if not scope.dynamic_leverage:
+        return {}, {}
+    from sigforge.layer5_execution.risk.leverage_engine import (
+        ABSOLUTE_MAX_LEVERAGE,
+        DynamicLeverageInputs,
+        optimize_symbol_leverage,
+        resolve_binance_bracket,
+    )
+
+    system_cap = min(ABSOLUTE_MAX_LEVERAGE, scope.max_symbol_leverage or ABSOLUTE_MAX_LEVERAGE)
+    try:
+        brackets = client.leverage_brackets() if hasattr(client, "leverage_brackets") else {}
+    except Exception:  # noqa: BLE001 - degrade safely to scope default if bracket query fails
+        brackets = {}
+    marks = client.marks()
+    try:
+        free_margin = float(client.available_balance_usdt())
+    except Exception:  # noqa: BLE001
+        free_margin = float(scope.equity_usdt)
+
+    symbols = sorted(set(plan.opens) | {o.symbol for o in plan.orders if o.purpose == "increase"} | set(plan.targets_usdt))
+    leverages: dict[str, int] = {}
+    details: dict[str, dict[str, Any]] = {}
+    for sym in symbols:
+        target_val = float(plan.targets_usdt.get(sym, 0.0))
+        notional = abs(target_val)
+        if notional <= 0:
+            order_match = next((o for o in plan.orders if o.symbol == sym and o.purpose == "increase"), None)
+            if order_match is None:
+                continue
+            notional = abs(float(order_match.notional_usdt))
+            side = "LONG" if order_match.side == "BUY" else "SHORT"
+        else:
+            side = "LONG" if target_val >= 0 else "SHORT"
+        mark = float(marks.get(sym) or 0.0)
+        if mark <= 0:
+            leverages[sym] = scope.symbol_leverage
+            details[sym] = {"leverage": scope.symbol_leverage, "binding": "NO_MARK_FALLBACK"}
+            continue
+        vol_w = lx.weekly_sigma(closes.get(sym, {}), now.date()) or 0.15
+        stop_dist = max(0.015, min(0.08, vol_w * 0.32))
+        stop_px = mark * (1.0 - stop_dist) if side == "LONG" else mark * (1.0 + stop_dist)
+        sym_brackets = brackets.get(sym, ())
+        if not brackets and hasattr(client, "leverage_brackets"):
+            # Venue bracket call failed or returned empty: stay at safe default leverage
+            leverages[sym] = scope.symbol_leverage
+            details[sym] = {"leverage": scope.symbol_leverage, "binding": "BRACKETS_UNAVAILABLE_FALLBACK"}
+            continue
+        dec = optimize_symbol_leverage(
+            DynamicLeverageInputs(
+                symbol=sym,
+                side=side,  # type: ignore[arg-type]
+                equity_usdt=Decimal(str(max(scope.equity_usdt, 1.0))),
+                free_margin_usdt=Decimal(str(max(free_margin, notional))),
+                position_notional_usdt=Decimal(str(notional)),
+                entry_price=Decimal(str(mark)),
+                stop_price=Decimal(str(stop_px)),
+                max_loss_usdt=Decimal(str(max(scope.cumulative_stop_usdt, notional * stop_dist * 1.1))),
+                volatility_weekly_pct=Decimal(str(vol_w)),
+                liquidity_score=Decimal("0.90"),
+                venue_brackets=sym_brackets,
+                system_max_leverage=system_cap,
+                liquidation_buffer_pct=Decimal("0.15"),
+            )
+        )
+        if dec.feasible and dec.leverage >= 1:
+            chosen = int(dec.leverage)
+            binding = dec.binding_constraint
+            bracket_max = dec.matched_bracket.max_leverage
+        else:
+            bracket = resolve_binance_bracket(
+                Decimal(str(notional)),
+                sym_brackets,
+                default_max_leverage=scope.symbol_leverage,
+            )
+            vol_cap = max(1, int(1.60 / max(vol_w, 0.01)))
+            chosen = max(1, min(bracket.max_leverage, system_cap, vol_cap))
+            binding = f"FALLBACK:{dec.binding_constraint}"
+            bracket_max = bracket.max_leverage
+        leverages[sym] = chosen
+        details[sym] = {
+            "leverage": chosen,
+            "bracket_max": bracket_max,
+            "binding": binding,
+            "weekly_vol": round(vol_w, 4),
+        }
+    return leverages, details
 
 
 def exit_spec_for(scope: xl.ExperimentalScope, env: str) -> lx.LegExitSpec | None:
@@ -315,9 +474,12 @@ def exit_spec_for(scope: xl.ExperimentalScope, env: str) -> lx.LegExitSpec | Non
     return None
 
 
-def leg_sigmas(data: Path, now: datetime, symbols) -> dict[str, float]:
-    """Weekly volatility (28-day daily volatility x sqrt 7, the crypto index daily bars) of the given perpetuals."""
-    members, perp, closes = _book_inputs(data, now)
+def leg_sigmas(data: Path, now: datetime, symbols, *,
+               scope: xl.ExperimentalScope | None = None,
+               inputs: tuple[list[str], dict[str, str], dict[str, dict[str, float]]] | None = None,
+               client=None) -> dict[str, float]:
+    """Weekly volatility (28-day daily volatility x sqrt 7) of the given perpetuals."""
+    members, perp, closes = inputs or _book_inputs(data, now, scope=scope, client=client)
     member_of = {perp.get(m, m): m for m in members}
     out = {}
     for sym in symbols:
@@ -328,14 +490,17 @@ def leg_sigmas(data: Path, now: datetime, symbols) -> dict[str, float]:
 
 
 def set_leg_exits(data: Path, sd: Path, env: str, scope: xl.ExperimentalScope, client, books, now: datetime,
-                  plan_id: str) -> None:
+                  plan_id: str, *,
+                  inputs: tuple[list[str], dict[str, str], dict[str, dict[str, float]]] | None = None) -> None:
     """After a rebalance: the week's levels for S1's positions of the leg (replacing last week's); placed on the
     venue where the exits are exchange-side."""
     spec = exit_spec_for(scope, env)
     if spec is None or not books:
         return
     s1 = dict(books.get("S1") or {})
-    sigmas = leg_sigmas(data, now, [s for s, n in s1.items() if spec.holds(float(n))])
+    syms = [s for s, n in s1.items() if spec.holds(float(n))]
+    sigmas = (leg_sigmas(data, now, syms, scope=scope, inputs=inputs, client=client)
+              if scope.universe_source == "target_council_30" else leg_sigmas(data, now, syms))
     state = lx.set_levels(s1, client.marks(), sigmas, spec, at=now, plan_id=plan_id)
     if spec.exchange_side(env):
         state = place_exchange_exits(data, sd, env, scope, client, state, tag=f"x{plan_id[2:]}", now=now,
@@ -441,7 +606,9 @@ def cmd_set_exits(args, data: Path, now: datetime) -> int:
     marks = client.marks()
     book = {s: q * marks[s] for s, q in _net_held(client).items() if s in s1_own and q and s in marks}
     old = _read_json(sd / lx.STATE_FILE) or {}
-    sigmas = leg_sigmas(data, now, [s for s, n in book.items() if spec.holds(n)])
+    syms = [s for s, n in book.items() if spec.holds(n)]
+    sigmas = (leg_sigmas(data, now, syms, scope=scope, client=client)
+              if scope.universe_source == "target_council_30" else leg_sigmas(data, now, syms))
     plan_id = now.strftime("%Y%m%d%H%M")
     state = lx.set_levels(book, marks, sigmas, spec, at=now, plan_id=plan_id)
     if args.dry_run:  # what would be placed; nothing cancelled or sent
@@ -653,7 +820,10 @@ def owner_confirms(plan_id: str, *, env: str, stdin=sys.stdin) -> bool:
 
 def save_plan(sd: Path, plan: xl.RebalancePlan, *, env: str, now: datetime, scope: xl.ExperimentalScope,
               unattended: bool = False, sleeve_targets: dict[str, dict[str, float]] | None = None,
-              halted: set[str] = frozenset()) -> dict[str, Any]:
+              halted: set[str] = frozenset(),
+              symbol_leverages: dict[str, int] | None = None,
+              leverage_details: dict[str, dict[str, Any]] | None = None,
+              council_selection_id: str | None = None) -> dict[str, Any]:
     plan_id = now.strftime("%Y%m%d%H%M")
     body = {"plan_id": plan_id, "env": env, "created_at": now.isoformat(),
             "expires_at": (now + timedelta(minutes=scope.plan_ttl_minutes)).isoformat(),
@@ -663,6 +833,14 @@ def save_plan(sd: Path, plan: xl.RebalancePlan, *, env: str, now: datetime, scop
         body["unattended"] = True
     if sleeve_targets is not None:
         body["sleeve_targets"], body["sleeves_halted"] = sleeve_targets, sorted(halted)
+    if scope.universe_source != "crypto_index_20":
+        body["universe_source"] = scope.universe_source
+    if council_selection_id:
+        body["council_selection_id"] = council_selection_id
+    if symbol_leverages:
+        body["symbol_leverages"] = dict(symbol_leverages)
+    if leverage_details:
+        body["leverage_details"] = dict(leverage_details)
     (sd / "plans").mkdir(parents=True, exist_ok=True)
     (sd / "plans" / f"{plan_id}.json").write_text(json.dumps(body, indent=2), encoding="utf-8")
     return body
@@ -727,7 +905,7 @@ def _new_risk_blockers(data: Path, sd: Path, now: datetime, scope: xl.Experiment
     silence = _monitor_silence(sd, now, scope)
     if silence:
         out.append(f"MONITOR_NOT_RUNNING: {silence}")
-    stale = stale_book_data(data, now)
+    stale = stale_book_data(data, now, scope=scope)
     if stale:
         out.append(f"BOOK_DATA_STALE: {stale}")
     return out + kill_switch_blockers(data, sd, sd.name, now, scope)
@@ -742,11 +920,15 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
         return 2
     client = make_client(args.env, confirm_live=args.confirm_live)
     filters = client.filters()
-    books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd)
+    shared_inputs = _book_inputs(data, now, scope=scope, client=client) if (
+        scope.universe_source == "target_council_30" or scope.dynamic_leverage
+    ) else None
+    books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd,
+                           client=client, inputs=shared_inputs)
     books, halted = apply_sleeve_stops(data, sd, args.env, scope, client, books)
     targets = net_targets(books)
     if not targets:
-        stale = stale_book_data(data, now)
+        stale = stale_book_data(data, now, scope=scope)
         if stale:
             print(f"REFUSED: DATA_UNAVAILABLE - {stale}; no plan saved", file=sys.stderr)
             return 2
@@ -754,12 +936,17 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
             print("REFUSED: BOOK_EMPTY - no book targets (pass --allow-empty-book if no qualified opportunities); no plan saved", file=sys.stderr)
             return 2
     plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=strategy_ownership(sd, scope)["S1"][0])
-    violations = _envelope_violations(client, plan, scope)  # free margin, per-run caps, prices
+    symbol_leverages, leverage_details = compute_dynamic_leverages(
+        client, plan, scope=scope, closes=shared_inputs[2] if shared_inputs else {}, now=now)
+    violations = _envelope_violations(client, plan, scope, leverage=symbol_leverages or None)  # free margin, per-run caps, prices
     if violations:
         print(f"REFUSED: {'; '.join(violations)}; no plan saved", file=sys.stderr)
         return 2
+    sel_id = target_council_symbols(data)[1] if scope.universe_source == "target_council_30" else None
     body = save_plan(sd, plan, env=args.env, now=now, scope=scope,
-                     sleeve_targets=books if multi_sleeves(scope, args.env) else None, halted=halted)
+                     sleeve_targets=books if multi_sleeves(scope, args.env) else None, halted=halted,
+                     symbol_leverages=symbol_leverages or None, leverage_details=leverage_details or None,
+                     council_selection_id=sel_id)
     print(json.dumps(body, indent=2, ensure_ascii=False))
     return 0
 
@@ -774,9 +961,11 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
     client = make_client(args.env, confirm_live=args.confirm_live)
     plan = xl.RebalancePlan(orders=tuple(xl.OrderPlan(**o) for o in body["orders"]), notes=tuple(body["notes"]),
                             hedge=body["hedge"], opens=tuple(body["opens"]), targets_usdt=body["targets_usdt"])
+    plan_leverages = {str(k): int(v) for k, v in (body.get("symbol_leverages") or {}).items()} or None
     # prices and free margin move between the plan and the approval: checked again before any order
     silence = _monitor_silence(sd, now, scope)
-    violations = ([f"MONITOR_NOT_RUNNING: {silence}"] if silence else []) + _envelope_violations(client, plan, scope)
+    violations = ([f"MONITOR_NOT_RUNNING: {silence}"] if silence else []) + _envelope_violations(
+        client, plan, scope, leverage=plan_leverages)
     if client.hedge_mode() != bool(plan.hedge):  # orders carry the plan's position sides
         violations.append(f"POSITION_MODE_CHANGED: planned in {'hedge' if plan.hedge else 'one-way'} mode; "
                           "plan again")
@@ -806,6 +995,8 @@ def cmd_approve(args, data: Path, now: datetime) -> int:
                 scope=scope,
                 state_dir=sd,
                 plan_id=args.plan_id,
+                leverage=plan_leverages,
+                max_leverage=scope.max_symbol_leverage if plan_leverages else None,
                 twap_slices=twap_slices,
                 twap_interval_sec=twap_interval,
                 step_sizes=step_sizes,
@@ -1382,8 +1573,13 @@ def lagging_members(data: Path, now: datetime, needed: date) -> list[str]:
     return [m for m in members if not newest.get(m) or date.fromisoformat(newest[m]) < needed]
 
 
-def stale_book_data(data: Path, now: datetime) -> str | None:
-    """Why the book's daily bars are not ready for a rebalance on ``now`` (``None``: every member has yesterday's)."""
+def stale_book_data(data: Path, now: datetime, *, scope: xl.ExperimentalScope | None = None) -> str | None:
+    """Why the book's daily bars are not ready for a rebalance on ``now`` (``None``: ready)."""
+    if scope is not None and scope.universe_source == "target_council_30":
+        syms, _sel = target_council_symbols(data)
+        if len(syms) < 5:
+            return f"target council universe has only {len(syms)} symbols (need >= 5); run Target Council first"
+        return None
     needed = now.date() - timedelta(days=1)
     newest = newest_book_day(data)
     if newest is None or newest < needed:
@@ -1395,7 +1591,8 @@ def stale_book_data(data: Path, now: datetime) -> str | None:
     return None
 
 
-def wait_for_book_data(data: Path, minutes: float, *, now=None, sleep=None, monotonic=None) -> bool:
+def wait_for_book_data(data: Path, minutes: float, *, now=None, sleep=None, monotonic=None,
+                       scope: xl.ExperimentalScope | None = None) -> bool:
     """Wait up to ``minutes`` for the book's daily bars (a machine waking from sleep starts every missed task at once,
     the rebalance with the index refresh). Places nothing and holds no lock; the run checks the bars again after it.
     True when they are ready; an unreadable store or contract (being rewritten) counts as not ready."""
@@ -1403,7 +1600,7 @@ def wait_for_book_data(data: Path, minutes: float, *, now=None, sleep=None, mono
     deadline = monotonic() + minutes * 60
     while True:
         try:
-            if stale_book_data(data, now()) is None:
+            if stale_book_data(data, now(), scope=scope) is None:
                 return True
         except Exception:  # noqa: BLE001 - not ready yet; the run's own check reports what is wrong
             pass
@@ -1468,10 +1665,11 @@ def _monitor_silence(sd: Path, now: datetime, scope: xl.ExperimentalScope) -> st
     return None if age <= limit else f"last monitor status {age} ago (limit {limit})"
 
 
-def _envelope_violations(client, plan: xl.RebalancePlan, scope: xl.ExperimentalScope) -> list[str]:
+def _envelope_violations(client, plan: xl.RebalancePlan, scope: xl.ExperimentalScope, *,
+                         leverage: dict[str, int] | None = None) -> list[str]:
     """Per-run caps, free margin and price sanity (HG-UNATTENDED-1105 section 4)."""
     out = xl.run_limit_violations(plan, scope)
-    need = xl.required_margin_usdt(plan, scope) * scope.margin_buffer
+    need = xl.required_margin_usdt(plan, scope, leverage=leverage) * scope.margin_buffer
     if need > 0:
         free = client.available_balance_usdt()
         if free < need:
@@ -1520,12 +1718,16 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
         silence = _monitor_silence(sd, now, scope)
         if silence:
             raise xl.ExperimentalLiveError("MONITOR_NOT_RUNNING", silence)
-        stale = stale_book_data(data, now)
+        stale = stale_book_data(data, now, scope=scope)
         if stale:
             raise xl.ExperimentalLiveError("BOOK_DATA_STALE", stale)
         client = make_client(args.env, confirm_live=args.confirm_live)
         filters = client.filters()
-        books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd)
+        shared_inputs = _book_inputs(data, now, scope=scope, client=client) if (
+            scope.universe_source == "target_council_30" or scope.dynamic_leverage
+        ) else None
+        books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd,
+                               client=client, inputs=shared_inputs)
         books, halted = apply_sleeve_stops(data, sd, args.env, scope, client, books)
         targets = net_targets(books)
         if not targets:
@@ -1540,25 +1742,33 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
                 send_alert(data, args.env, "warning_line", "亏损预警线：本次只减仓",
                            f"累计盈亏 {pnl:.2f} USDT，达到预警线 -{scope.warning_loss_usdt:g} USDT，本次调仓只执行减仓。"
                            f"累计亏损 {scope.cumulative_stop_usdt:g} USDT 时会全部平仓。")
-        violations = _envelope_violations(client, plan, scope)
+        symbol_leverages, leverage_details = compute_dynamic_leverages(
+            client, plan, scope=scope, closes=shared_inputs[2] if shared_inputs else {}, now=now)
+        violations = _envelope_violations(client, plan, scope, leverage=symbol_leverages or None)
         if violations:
             raise xl.ExperimentalLiveError(violations[0].split(":")[0], "; ".join(violations))
         multi = bool(multi_sleeves(scope, args.env))
+        sel_id = target_council_symbols(data)[1] if scope.universe_source == "target_council_30" else None
         run["plan_id"] = save_plan(sd, plan, env=args.env, now=now, scope=scope, unattended=True,
-                                   sleeve_targets=books if multi else None, halted=halted)["plan_id"]
+                                   sleeve_targets=books if multi else None, halted=halted,
+                                   symbol_leverages=symbol_leverages or None,
+                                   leverage_details=leverage_details or None,
+                                   council_selection_id=sel_id)["plan_id"]
         old = None
         if exchange_exits_active(scope, args.env):  # no closePosition order may survive into the new book
             old = _read_json(sd / lx.STATE_FILE) or {}
             cancel_exchange_exits(client, set(own) | {o.symbol for o in plan.orders} | set(old.get("levels") or {}))
         try:
             try:
-                acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"])
+                acks = xl.execute_plan(client, plan, scope=scope, state_dir=sd, plan_id=run["plan_id"],
+                                       leverage=symbol_leverages or None,
+                                       max_leverage=scope.max_symbol_leverage if symbol_leverages else None)
             except Exception:
                 if old is not None:
                     restore_exits(data, sd, args.env, scope, client, old, now)
                 raise
             record_sleeves(sd, client, books, now, halted)  # the single book is attributed as S1 too
-            set_leg_exits(data, sd, args.env, scope, client, books, now, run["plan_id"])
+            set_leg_exits(data, sd, args.env, scope, client, books, now, run["plan_id"], inputs=shared_inputs)
         finally:
             own_after, start_after = ledger_ownership(sd)
             save_state(sd, {"own_symbols": sorted(own_after), "start_ms": start_after, "last_plan_id": run["plan_id"]})
@@ -1669,7 +1879,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "monitor":
         return cmd_monitor(args, data, now)
     if args.command == "unattended-rebalance":
-        if args.wait_for_data_minutes > 0 and not wait_for_book_data(data, args.wait_for_data_minutes):
+        wait_scope = None
+        try:
+            wait_scope = effective_scope(args.env, now)
+        except Exception:  # noqa: BLE001
+            pass
+        if args.wait_for_data_minutes > 0 and not wait_for_book_data(data, args.wait_for_data_minutes, scope=wait_scope):
             print(f"daily bars still not ready after {args.wait_for_data_minutes:g} minutes", file=sys.stderr)
         return cmd_unattended_rebalance(args, data, utcnow())  # the run starts when the wait ends
     if args.command == "event-sleeve":
