@@ -484,9 +484,23 @@ class GenericDeclarativeStrategy(IntradayStrategy):
     def _compute_slot(self, series: OHLCVSeries, slot: Mapping[str, Any], htf_cache: dict[int, OHLCVSeries]) -> np.ndarray:
         tf = int(slot["tf"])
         if tf not in htf_cache:
-            htf_cache[tf] = series if tf == series.timeframe_minutes else resample_ohlcv(series, tf)
+            if tf == series.timeframe_minutes:
+                htf_cache[tf] = series
+            elif getattr(self, "research_clock", None) == "phase2_single_contract":
+                from sigforge.indicators.bar_integrity import strict_resample_ohlcv
+
+                htf_cache[tf] = strict_resample_ohlcv(series, tf).series
+            else:
+                htf_cache[tf] = resample_ohlcv(series, tf)
         sub = htf_cache[tf]
         name = str(slot["name"])
+        if getattr(self, "research_clock", None) == "phase2_single_contract":
+            from sigforge.layer7_evolution.research.research_input_manifest import PHASE2_ADMITTED_INDICATORS
+
+            if name not in PHASE2_ADMITTED_INDICATORS:
+                raise ValueError(f"indicator {name} is not admitted on phase2_single_contract")
+        if getattr(self, "research_clock", None) == "phase2_single_contract" and len(sub) == 0:
+            return np.full(len(series), np.nan, dtype=np.float64)
         params = dict(slot.get("params") or {})
         output = str(slot["output"])
 
@@ -627,6 +641,8 @@ class GenericDeclarativeStrategy(IntradayStrategy):
         self._short_exit = self._eval_rule_list(p.short_exit_rules, p.short_exit_expr, ev, self._atr, n, "any")
         self._last_exit_bar_by_side = {}
         self._seq = 0
+        if getattr(self, "research_clock", None) == "phase2_single_contract":
+            self._phase2_consumed_series = dict(htf_cache)
 
     def _align_external(self, ts: np.ndarray, key: str) -> np.ndarray:
         out = np.full(len(ts), np.nan, dtype=np.float64)

@@ -59,7 +59,9 @@ def _seed_tf_bars(data_dir: Path, symbol: str, tf_minutes: int, n_bars: int, *, 
         hi = max(px, nxt) * 1.003
         lo = min(px, nxt) * 0.997
         vol = 5000.0 * (1.0 + 0.5 * abs(np.sin(i / 5.0)))
-        rows.append((symbol, tf_minutes, ts, px, hi, lo, nxt, vol, vol * nxt))
+        # Tenth column is taker_buy_volume. NULL leaves it absent; the loader
+        # then keeps taker_buy_volume off the series instead of inventing flow.
+        rows.append((symbol, tf_minutes, ts, px, hi, lo, nxt, vol, vol * nxt, None))
         px = nxt
 
     with sqlite3.connect(str(db_path)) as db:

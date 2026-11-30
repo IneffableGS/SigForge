@@ -511,8 +511,13 @@ def test_measured_path_marks_measured(stores):
         source_spec=SourceSpec.for_factor("funding_rate"),
         factor_store=panel, window_returns=RETURNS,
     )
-    payload = evaluation.by_kind("alpha_validation")[0]["payload"]
-    assert payload["measurement_source"] == "measured"  # default stays measured
+    rows = [
+        r["payload"]
+        for r in evaluation.by_kind("alpha_validation")
+        if r["payload"].get("hypothesis_id") == "T21"
+    ]
+    assert len(rows) == 1
+    assert rows[0]["measurement_source"] == "measured"  # ics is None stays measured
 
 
 def test_injected_empty_ics_is_valid_no_ic_points(stores):

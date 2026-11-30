@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import json
 
@@ -33,7 +33,8 @@ from tests.conftest import make_paper_trading_context
 
 
 def _now() -> datetime:
-    return datetime(2026, 11, 23, 8, 0, tzinfo=timezone.utc)
+    """Same wall clock the risk engine uses for TradeIntent expiry."""
+    return datetime.now(timezone.utc)
 
 
 def _limits(**weekly_overrides) -> RiskLimits:
@@ -125,9 +126,10 @@ def _snapshot(
     positions: tuple[ExistingPositionInput, ...] = (),
     brackets: dict[str, tuple[VenueLeverageBracket, ...]] | None = None,
     corr: dict[str, dict[str, float]] | None = None,
+    as_of: datetime | None = None,
 ) -> AccountMarketSnapshot:
     return AccountMarketSnapshot(
-        as_of_utc=_now(),
+        as_of_utc=as_of or _now(),
         equity_usdt=Decimal(equity),
         free_margin_usdt=Decimal(free_margin),
         data_healthy=data_healthy,
@@ -464,6 +466,56 @@ def test_10_end_to_end_policy_spine_execution_reconcile_and_independent_lifecycl
     assert decision.status == "DE_RISK_TRIGGERED"
     assert any(a.action == "DE_RISK_REDUCE" for a in decision.actions)
     assert all(o.success for o in life_orders)
+
+
+def test_expired_trade_intent_is_still_rejected(tmp_path) -> None:
+    """A snapshot older than the 24h intent window is refused by the live risk clock."""
+    ex = FakeExchange(
+        balance=Decimal("1000"),
+        prices={"BTC/USDT": Decimal("50000"), "ETH/USDT": Decimal("3000")},
+    )
+    repo = Repository(tmp_path / "weekly-expired.db")
+    limits = _limits()
+    pipe = ExecutionPipeline(
+        ex,
+        repo,
+        limits,
+        audit_dir=tmp_path / "audit-expired",
+        risk_guard_v0=True,
+        mode="paper",
+        trading_context=make_paper_trading_context(),
+    )
+    brackets = {
+        "BTC/USDT": (VenueLeverageBracket(1, Decimal("0"), Decimal("500000"), 125, Decimal("0.004")),),
+        "ETH/USDT": (VenueLeverageBracket(1, Decimal("0"), Decimal("500000"), 50, Decimal("0.005")),),
+    }
+    stale = datetime.now(timezone.utc) - timedelta(hours=48)
+    plan = plan_dynamic_weekly_rebalance(
+        snapshot=_snapshot(
+            equity="1000",
+            free_margin="1000",
+            prices={"BTC/USDT": Decimal("50000"), "ETH/USDT": Decimal("3000")},
+            brackets=brackets,
+            as_of=stale,
+        ),
+        limits=limits,
+        candidates=[
+            _cand("BTC/USDT", council_score=90.0, stop_loss_pct=0.015, volatility_weekly_pct=0.04, entry_price=50000.0),
+            _cand("ETH/USDT", side="SHORT", council_score=86.0, stop_loss_pct=0.025, volatility_weekly_pct=0.08, entry_price=3000.0),
+        ],
+    )
+    assert plan.status == "READY"
+    assert len(plan.orders) == 2
+    assert plan.as_of_utc == stale
+
+    exec_report, _recon = execute_and_reconcile_weekly_rebalance(plan, pipe, auto_confirm=True)
+    assert exec_report.executed_count == 0
+    assert exec_report.all_succeeded is False
+    assert exec_report.rejected_messages == (
+        "BTC/USDT: TradeIntent 已过期",
+        "ETH/USDT: TradeIntent 已过期",
+    )
+    assert repo.count_open_positions() == 0
 
 
 def test_experimental_client_leverage_brackets_and_dynamic_execute_plan(tmp_path) -> None:

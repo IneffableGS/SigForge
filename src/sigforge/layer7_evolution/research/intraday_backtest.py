@@ -150,6 +150,7 @@ class OpenPosition:
     exit_commission: float = 0.0
     exit_slippage_cost: float = 0.0
     funding_paid: float = 0.0
+    partial_fills: list[dict[str, Any]] = field(default_factory=list)
     tag: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -711,7 +712,7 @@ def _manage_position_on_bar(
             r_multiple=r_mult,
             bars_held=max(1, bar_idx - pos.entry_bar),
             tag=pos.tag,
-            metadata=dict(pos.metadata),
+            metadata=_position_accounting_metadata(pos),
             funding_paid=pos.funding_paid,
         )
 
@@ -749,11 +750,31 @@ def _manage_position_on_bar(
                 return None, finalize_trade(tp1_raw, "tp1", pos.remaining_qty, True)
 
             tp1_fill_px = _apply_slippage(tp1_raw, pos.side, is_entry=False, instrument=instrument)
-            pos.realized_gross_pnl += _close_slice_pnl(pos.side, pos.entry_price, tp1_fill_px, close_qty, pv)
-            pos.exit_commission += _one_side_fee(tp1_fill_px, close_qty, instrument)
-            pos.exit_slippage_cost += abs(tp1_fill_px - tp1_raw) * close_qty * pv
+            gross_slice = _close_slice_pnl(pos.side, pos.entry_price, tp1_fill_px, close_qty, pv)
+            comm_slice = _one_side_fee(tp1_fill_px, close_qty, instrument)
+            slip_slice = abs(tp1_fill_px - tp1_raw) * close_qty * pv
+            pos.realized_gross_pnl += gross_slice
+            pos.exit_commission += comm_slice
+            pos.exit_slippage_cost += slip_slice
             pos.remaining_qty = round(pos.remaining_qty - close_qty, 8)
             pos.tp1_filled = True
+            pos.partial_fills.append(
+                {
+                    "kind": "PARTIAL_CLOSE",
+                    "reason": "tp1",
+                    "bar_index": bar_idx,
+                    "ts": ts,
+                    "time_basis": "BAR_OPEN_TIME_PROXY",
+                    "trigger_time_status": "NOT_RECONSTRUCTED_FROM_OHLC",
+                    "qty": close_qty,
+                    "price": tp1_fill_px,
+                    "gross_pnl": gross_slice,
+                    "exit_commission": comm_slice,
+                    "exit_slippage": slip_slice,
+                    "remaining_qty": pos.remaining_qty,
+                    "economic_status": "REALIZED_ON_OPEN_POSITION",
+                }
+            )
             if pos.move_to_breakeven_on_tp1:
                 pos.stop_loss = pos.breakeven_price
                 pos.breakeven_armed = True
@@ -774,6 +795,460 @@ def _manage_position_on_bar(
     return pos, None
 
 
+def _position_accounting_metadata(pos: OpenPosition) -> dict[str, Any]:
+    meta = dict(pos.metadata)
+    meta["entry_commission"] = pos.entry_commission
+    meta["entry_slippage_cost"] = pos.entry_slippage_cost
+    meta["partial_fills"] = [dict(row) for row in pos.partial_fills]
+    return meta
+
+
+def _stamp_phase2_trade(trade: IntradayTrade, *, protective: bool) -> None:
+    trade.metadata["time_basis"] = "BAR_OPEN_TIME_PROXY"
+    trade.metadata["holding_start_ts"] = trade.entry_ts
+    trade.metadata["holding_end_ts"] = trade.exit_ts
+    if protective:
+        trade.metadata["trigger_time_status"] = "NOT_RECONSTRUCTED_FROM_OHLC"
+        trade.metadata["stop_tp_priority"] = "SIMULATION_CONVENTION"
+    else:
+        trade.metadata["trigger_time_status"] = "NOT_APPLICABLE"
+
+
+def _phase2_exit_trade(
+    pos: OpenPosition,
+    *,
+    bar_idx: int,
+    ts: int,
+    raw_exit: float,
+    reason: str,
+    instrument: InstrumentSpec,
+    trade_id: int,
+) -> IntradayTrade:
+    exit_px = _apply_slippage(raw_exit, pos.side, is_entry=False, instrument=instrument)
+    qty = pos.remaining_qty
+    pv = instrument.point_value
+    slip_exit = abs(exit_px - raw_exit) * qty * pv
+    comm_exit = _one_side_fee(exit_px, qty, instrument)
+    gross = pos.realized_gross_pnl + _close_slice_pnl(pos.side, pos.entry_price, exit_px, qty, pv)
+    total_comm = pos.entry_commission + pos.exit_commission + comm_exit
+    total_slip = pos.entry_slippage_cost + pos.exit_slippage_cost + slip_exit
+    net = gross - total_comm - pos.funding_paid
+    trade = IntradayTrade(
+        trade_id=trade_id,
+        order_id=pos.order_id,
+        side=pos.side,
+        entry_ts=pos.entry_ts,
+        exit_ts=ts,
+        entry_bar=pos.entry_bar,
+        exit_bar=bar_idx,
+        entry_price=pos.entry_price,
+        exit_price=exit_px,
+        qty=pos.initial_qty,
+        initial_stop=pos.initial_stop,
+        tp1_price=pos.tp1_price,
+        tp2_price=pos.tp2_price,
+        tp1_filled=pos.tp1_filled,
+        exit_reason=reason,
+        gross_pnl=gross,
+        commission_paid=total_comm,
+        slippage_paid=total_slip,
+        net_pnl=net,
+        r_multiple=(net / pos.risk_amount_1r) if pos.risk_amount_1r > 0 else 0.0,
+        bars_held=max(1, bar_idx - pos.entry_bar),
+        tag=pos.tag,
+        metadata=_position_accounting_metadata(pos),
+        funding_paid=pos.funding_paid,
+    )
+    _stamp_phase2_trade(trade, protective=False)
+    return trade
+
+
+def _run_phase2_single_contract(
+    series: OHLCVSeries,
+    strategy: IntradayStrategy,
+    *,
+    instrument: InstrumentSpec | None,
+    risk_config: AccountRiskConfig | None,
+    equity_sample_stride: int,
+    research_clock: str,
+) -> BacktestReport:
+    """Open fills, then stop/take-profit, then the bar-close decision.
+
+    A market fill at this bar's open is an effective position for this bar's
+    stop and take-profit check. Stop-before-target remains a simulation rule.
+    Bar-open timestamps are ``BAR_OPEN_TIME_PROXY``, not exchange match times.
+    """
+    if research_clock != "phase2_single_contract":
+        raise ValueError(f"unknown research_clock {research_clock!r}")
+    from sigforge.layer7_evolution.research.generic_intraday_strategy import GenericDeclarativeStrategy
+
+    if type(strategy) is not GenericDeclarativeStrategy:
+        raise ValueError("phase2_single_contract admits GenericDeclarativeStrategy only")
+    if str(strategy.params.sequence_model_id or "").strip() or strategy._external_signals.get("ml_signal"):
+        raise ValueError("phase2_single_contract rejects sequence_model_id and ml_signal")
+    if strategy.params.entry_order_mode != "market":
+        raise ValueError("phase2_single_contract accepts market signal orders only")
+    inst = instrument or InstrumentSpec()
+    if inst.funding_bps_per_8h > 0:
+        raise ValueError("phase2 funding_bps_per_8h > 0 is NOT_MODELED")
+    risk = risk_config or AccountRiskConfig()
+    n = len(series)
+    if n == 0:
+        raise ValueError("OHLCVSeries must not be empty")
+    for column in ("open", "high", "low", "close", "volume"):
+        if not np.all(np.isfinite(getattr(series, column))):
+            raise ValueError("NON_FINITE OHLCV value")
+    had_clock = hasattr(strategy, "research_clock")
+    previous_clock = getattr(strategy, "research_clock", None)
+    try:
+        strategy.research_clock = "phase2_single_contract"  # type: ignore[attr-defined]
+    except Exception:
+        had_clock = True
+        previous_clock = getattr(strategy, "research_clock", None)
+
+    def restore_clock() -> None:
+        if had_clock:
+            strategy.research_clock = previous_clock  # type: ignore[attr-defined]
+        elif hasattr(strategy, "research_clock"):
+            delattr(strategy, "research_clock")
+
+    try:
+        strategy.prepare(series, inst)
+    except Exception:
+        restore_clock()
+        raise
+
+    open_pos: OpenPosition | None = None
+    pending: dict[str, PendingOrder] = {}
+    pending_exit: dict[str, Any] | None = None
+    trades: list[IntradayTrade] = []
+    equity_points: list[dict[str, Any]] = []
+    daily_rows: list[dict[str, Any]] = []
+    events: list[str] = []
+    blocked_counts: dict[str, int] = {
+        "opening_blackout": 0,
+        "spread_or_slippage_limit": 0,
+        "daily_halt": 0,
+        "position_open_conflict": 0,
+        "size_zero": 0,
+    }
+    realized_total_net = 0.0
+    curr_day = int(series.ts[0] // DAY_MS)
+    daily_realized = 0.0
+    daily_trades = 0
+    trade_seq = 0
+    pv = inst.point_value
+    trace: list[dict[str, Any]] = []
+
+    def flush_day(day_id: int) -> None:
+        dt_str = datetime.fromtimestamp((day_id * DAY_MS) / 1000, tz=timezone.utc).date().isoformat()
+        daily_rows.append({"date": dt_str, "utc_day": day_id, "net_pnl": round(daily_realized, 4), "trades": daily_trades})
+
+    def book(trade: IntradayTrade) -> None:
+        nonlocal trade_seq, realized_total_net, daily_realized, open_pos
+        trade_seq += 1
+        trades.append(trade)
+        realized_total_net += trade.net_pnl
+        daily_realized += trade.net_pnl
+        open_pos = None
+
+    for i in range(n):
+        ts = int(series.ts[i])
+        day_id = ts // DAY_MS
+        if day_id != curr_day:
+            flush_day(curr_day)
+            curr_day = day_id
+            daily_realized = 0.0
+            daily_trades = 0
+        o = float(series.open[i])
+        h = float(series.high[i])
+        lo = float(series.low[i])
+        c = float(series.close[i])
+        v = float(series.volume[i])
+        sess = str(series.session[i]) if series.session is not None else "regular"
+        in_blackout = is_in_opening_blackout(
+            ts,
+            session_open_utc_minutes=inst.session_open_utc_minutes,
+            avoidance_minutes=inst.opening_avoidance_minutes,
+        )
+        halt_reason = _check_daily_halt(daily_pnl=daily_realized, daily_trades=daily_trades, risk_config=risk)
+        spread_ok = True
+        if series.spread is not None and np.isfinite(series.spread[i]):
+            limit_ticks = risk.slippage_limit_ticks
+            if limit_ticks is not None and (float(series.spread[i]) / inst.tick_size) > limit_ticks:
+                spread_ok = False
+        if inst.slippage_ticks > (risk.slippage_limit_ticks or float("inf")):
+            spread_ok = False
+
+        if pending_exit is not None and int(pending_exit["submitted_bar"]) < i:
+            if open_pos is not None:
+                events.append(f"bar:{i}:open_fill:exit")
+                book(
+                    _phase2_exit_trade(
+                        open_pos,
+                        bar_idx=i,
+                        ts=ts,
+                        raw_exit=o,
+                        reason=str(pending_exit["reason"]),
+                        instrument=inst,
+                        trade_id=trade_seq + 1,
+                    )
+                )
+            pending_exit = None
+
+        expired_ids = [oid for oid, ord_ in pending.items() if ord_.expires_at_bar is not None and i > ord_.expires_at_bar]
+        for oid in expired_ids:
+            pending.pop(oid, None)
+        if open_pos is None and pending:
+            if halt_reason is not None:
+                blocked_counts["daily_halt"] += 1
+                pending.clear()
+            elif in_blackout:
+                blocked_counts["opening_blackout"] += 1
+            elif not spread_ok:
+                blocked_counts["spread_or_slippage_limit"] += 1
+            else:
+                for oid in list(pending.keys()):
+                    ord_ = pending[oid]
+                    if ord_.submitted_bar >= i:
+                        continue
+                    if ord_.order_type != "market":
+                        restore_clock()
+                        raise ValueError("phase2_single_contract accepts market signal orders only")
+                    raw_fill = _try_trigger_fill(ord_, bar_open=o, bar_high=h, bar_low=lo, bar_close=c, instrument=inst)
+                    if raw_fill is None:
+                        continue
+                    entry_px = _apply_slippage(raw_fill, ord_.side, is_entry=True, instrument=inst)
+                    qty = compute_risk_position_size(
+                        entry_price=entry_px,
+                        stop_loss=ord_.stop_loss,
+                        equity=risk.initial_equity + realized_total_net,
+                        instrument=inst,
+                        risk_config=risk,
+                        size_multiplier=ord_.size_multiplier,
+                        fixed_qty=ord_.fixed_qty,
+                    )
+                    pending.pop(oid, None)
+                    if qty <= 0:
+                        blocked_counts["size_zero"] += 1
+                        continue
+                    pending.clear()
+                    entry_comm = _one_side_fee(entry_px, qty, inst)
+                    entry_slip = abs(entry_px - raw_fill) * qty * pv
+                    tp1_eff, tp2_eff = ord_.tp1_price, ord_.tp2_price
+                    if ord_.side == "long":
+                        if tp1_eff is not None and tp1_eff <= entry_px:
+                            tp1_eff = None
+                        if tp2_eff is not None and tp2_eff <= entry_px:
+                            tp2_eff = None
+                    else:
+                        if tp1_eff is not None and tp1_eff >= entry_px:
+                            tp1_eff = None
+                        if tp2_eff is not None and tp2_eff >= entry_px:
+                            tp2_eff = None
+                    open_pos = OpenPosition(
+                        order_id=ord_.order_id,
+                        side=ord_.side,
+                        entry_bar=i,
+                        entry_ts=ts,
+                        entry_price=entry_px,
+                        initial_qty=qty,
+                        remaining_qty=qty,
+                        stop_loss=ord_.stop_loss,
+                        initial_stop=ord_.stop_loss,
+                        tp1_price=tp1_eff,
+                        tp2_price=tp2_eff,
+                        tp1_ratio=ord_.tp1_ratio,
+                        move_to_breakeven_on_tp1=ord_.move_to_breakeven_on_tp1,
+                        breakeven_price=breakeven_price_with_costs(side=ord_.side, entry_price=entry_px, instrument=inst),
+                        risk_amount_1r=max(1e-6, abs(entry_px - ord_.stop_loss) * qty * pv),
+                        entry_commission=entry_comm,
+                        entry_slippage_cost=entry_slip,
+                        tag=ord_.tag,
+                        metadata=dict(ord_.metadata),
+                    )
+                    daily_trades += 1
+                    events.append(f"bar:{i}:open_fill:entry")
+                    break
+
+        if open_pos is not None:
+            partials_before = len(open_pos.partial_fills)
+            open_pos, closed = _manage_position_on_bar(
+                open_pos,
+                bar_idx=i,
+                ts=ts,
+                bar_open=o,
+                bar_high=h,
+                bar_low=lo,
+                instrument=inst,
+                trade_counter=trade_seq + 1,
+            )
+            partials_now = (
+                closed.metadata.get("partial_fills", [])
+                if closed is not None
+                else open_pos.partial_fills
+            )
+            if len(partials_now) > partials_before:
+                events.append(f"bar:{i}:partial_close:tp1")
+            if closed is not None:
+                _stamp_phase2_trade(closed, protective=True)
+                events.append(f"bar:{i}:intrabar:{closed.exit_reason}")
+                book(closed)
+
+        unrealized = 0.0
+        if open_pos is not None:
+            unrealized = _close_slice_pnl(open_pos.side, open_pos.entry_price, c, open_pos.remaining_qty, pv)
+        equity_now = risk.initial_equity + realized_total_net + unrealized
+        halt_reason = _check_daily_halt(daily_pnl=daily_realized, daily_trades=daily_trades, risk_config=risk)
+        actions = strategy.on_bar(
+            StrategyContext(
+                bar_index=i,
+                ts=ts,
+                open=o,
+                high=h,
+                low=lo,
+                close=c,
+                volume=v,
+                session=sess,
+                in_opening_blackout=in_blackout,
+                daily=DailyRiskState(
+                    utc_day=day_id,
+                    realized_pnl=daily_realized,
+                    trades_opened=daily_trades,
+                    halted_reason=halt_reason,
+                ),
+                equity=equity_now,
+                open_position=open_pos,
+                pending_orders=tuple(pending.values()),
+                instrument=inst,
+                series=series,
+            )
+        )
+        if actions is not None:
+            for oid in actions.cancel_order_ids:
+                pending.pop(oid, None)
+            if open_pos is not None and actions.updated_stop_loss is not None:
+                if open_pos.side == "long" and actions.updated_stop_loss > open_pos.stop_loss:
+                    open_pos.stop_loss = float(actions.updated_stop_loss)
+                elif open_pos.side == "short" and actions.updated_stop_loss < open_pos.stop_loss:
+                    open_pos.stop_loss = float(actions.updated_stop_loss)
+            if open_pos is not None and actions.close_position_reason:
+                if pending_exit is None:
+                    pending_exit = {
+                        "reason": actions.close_position_reason,
+                        "submitted_bar": i,
+                        "order_id": f"exit-{open_pos.order_id}-{i}",
+                    }
+            for new_ord in actions.submit_orders:
+                if new_ord.order_type != "market":
+                    restore_clock()
+                    raise ValueError("phase2_single_contract accepts market signal orders only")
+                if open_pos is not None or pending_exit is not None:
+                    blocked_counts["position_open_conflict"] += 1
+                    continue
+                new_ord.submitted_bar = i
+                pending[new_ord.order_id] = new_ord
+        if i % max(1, equity_sample_stride) == 0 or i == n - 1:
+            equity_points.append({"ts": ts, "bar": i, "equity": round(risk.initial_equity + realized_total_net, 4)})
+        trace.append(
+            {
+                "open_ts": ts,
+                "close_ts": ts + series.timeframe_minutes * MINUTE_MS,
+                "position_side": None if open_pos is None else open_pos.side,
+                "realized_net": realized_total_net,
+                "halted_reason": halt_reason,
+                "closed_trade_count": len(trades),
+                "pending_entry_ids": [oid for oid in pending],
+                "pending_exit_reason": None if pending_exit is None else pending_exit["reason"],
+            }
+        )
+
+    flush_day(curr_day)
+    unfilled: list[dict[str, Any]] = [
+        {
+            "order_id": ord_.order_id,
+            "submitted_bar": ord_.submitted_bar,
+            "kind": "entry",
+            "reason": "SAMPLE_END_NO_NEXT_BAR",
+        }
+        for ord_ in pending.values()
+    ]
+    if pending_exit is not None:
+        unfilled.append(
+            {
+                "order_id": pending_exit["order_id"],
+                "submitted_bar": pending_exit["submitted_bar"],
+                "kind": "exit",
+                "reason": "SAMPLE_END_NO_NEXT_BAR",
+            }
+        )
+    unrealized_end = 0.0
+    if open_pos is None:
+        sample_position: dict[str, Any] = {"status": "FLAT", "unrealized_pnl": 0.0}
+    else:
+        last_close = float(series.close[-1])
+        unrealized_end = _close_slice_pnl(open_pos.side, open_pos.entry_price, last_close, open_pos.remaining_qty, pv)
+        partial_net = open_pos.realized_gross_pnl - open_pos.exit_commission - open_pos.funding_paid
+        sample_position = {
+            "status": "OPEN_AT_SAMPLE_END",
+            "time_basis": "BAR_OPEN_TIME_PROXY",
+            "holding_start_ts": open_pos.entry_ts,
+            "holding_end_ts": None,
+            "side": open_pos.side,
+            "initial_qty": open_pos.initial_qty,
+            "qty": open_pos.remaining_qty,
+            "entry_price": open_pos.entry_price,
+            "partial_fills": [dict(row) for row in open_pos.partial_fills],
+            "partial_realized_gross": round(open_pos.realized_gross_pnl, 4),
+            "partial_exit_commission": round(open_pos.exit_commission, 4),
+            "partial_exit_slippage": round(open_pos.exit_slippage_cost, 4),
+            "entry_commission_paid": round(open_pos.entry_commission, 4),
+            "entry_slippage_cost": round(open_pos.entry_slippage_cost, 4),
+            "partial_realized_net": round(partial_net, 4),
+            "partial_realized_net_excludes_entry_commission": True,
+            "mtm_price_source": "LAST_BAR_CLOSE",
+            "mtm_status": "MARK_TO_LAST_CLOSE_UNREALIZED",
+            "unrealized_pnl": unrealized_end,
+            "total_net_pnl_scope": "CLOSED_TRADES_ONLY",
+        }
+    ending_equity = risk.initial_equity + realized_total_net
+    summary = _summarize_backtest(
+        trades=trades,
+        equity_points=equity_points,
+        daily_rows=daily_rows,
+        initial_equity=risk.initial_equity,
+        ending_equity=ending_equity,
+        blocked_counts=blocked_counts,
+    )
+    summary["unrealized_pnl"] = round(unrealized_end, 4)
+    summary["position_status"] = sample_position["status"]
+    partial_fills = [dict(row) for trade in trades for row in trade.metadata.get("partial_fills", ())]
+    if open_pos is not None:
+        partial_fills.extend(dict(row) for row in open_pos.partial_fills)
+    restore_clock()
+    return BacktestReport(
+        strategy_id=strategy.strategy_id,
+        symbol=inst.symbol,
+        timeframe_minutes=series.timeframe_minutes,
+        bars=n,
+        start_ts=int(series.ts[0]),
+        end_ts=int(series.ts[-1]),
+        summary=summary,
+        trades=tuple(trades),
+        daily_pnl=tuple(daily_rows),
+        equity_curve=tuple(equity_points),
+        diagnostics={
+            "blocked_counts": blocked_counts,
+            "events": events,
+            "unfilled_orders": unfilled,
+            "sample_end_position": sample_position,
+            "partial_fills": partial_fills,
+            "research_trace": trace,
+            "research_clock": "phase2_single_contract",
+        },
+    )
+
+
 def run_backtest(
     series: OHLCVSeries,
     strategy: IntradayStrategy,
@@ -781,8 +1256,22 @@ def run_backtest(
     instrument: InstrumentSpec | None = None,
     risk_config: AccountRiskConfig | None = None,
     equity_sample_stride: int = 60,
+    research_clock: str | None = None,
 ) -> BacktestReport:
-    """Execute a causal bar-by-bar intraday simulation over ``series``."""
+    """Execute a causal bar-by-bar intraday simulation over ``series``.
+
+    The default clock is the historical intraday engine. ``phase2_single_contract``
+    is opt-in and does not change callers that omit ``research_clock``.
+    """
+    if research_clock is not None:
+        return _run_phase2_single_contract(
+            series,
+            strategy,
+            instrument=instrument,
+            risk_config=risk_config,
+            equity_sample_stride=equity_sample_stride,
+            research_clock=research_clock,
+        )
     inst = instrument or InstrumentSpec()
     risk = risk_config or AccountRiskConfig()
     n = len(series)

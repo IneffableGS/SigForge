@@ -14,10 +14,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from sigforge.indicators.bar_integrity import strict_resample_ohlcv
 from sigforge.indicators.series import DAY_MS, OHLCVSeries, resample_ohlcv
 from sigforge.layer1_data.sources.vision_timeframe_klines import (
     TF_INTERVALS,
     load_timeframe_klines_db,
+    timeframe_klines_db_path,
     timeframe_klines_symbols,
 )
 from sigforge.layer7_evolution.research.exploration_accounting import ExplorationRecord
@@ -25,6 +27,7 @@ from sigforge.layer7_evolution.research.intraday_backtest import (
     AccountRiskConfig,
     InstrumentSpec,
     load_minute_klines_db,
+    minute_klines_db_path,
     minute_klines_symbols,
     run_backtest,
 )
@@ -39,6 +42,12 @@ from sigforge.layer7_evolution.research.intraday_param_catalog import (
     SPEC_CORE_SCHEMA,
     STRATEGY_VERSIONS,
     resolve_symbol_instrument_profile,
+)
+from sigforge.layer7_evolution.research.research_input_manifest import (
+    PHASE2_ADMITTED_INDICATORS,
+    PHASE2_RESEARCH_CLOCK,
+    build_input_manifest,
+    file_sha256,
 )
 from sigforge.layer7_evolution.research.intraday_strategies import (
     STRATEGY_METADATA,
@@ -523,6 +532,13 @@ def check_spec(
         "instrument": instrument,
         "risk": risk,
     }
+    if "research_clock" in payload:
+        clock = payload.get("research_clock")
+        if clock != PHASE2_RESEARCH_CLOCK:
+            msg = "research_clock must be phase2_single_contract"
+            raise SpecError("CLOCK", msg, issues=[_issue("research_clock", "spec", 1, "CLOCK", msg)])
+        _reject_phase2_spec(spec)
+        spec["research_clock"] = PHASE2_RESEARCH_CLOCK
 
     if payload.get("strict_confirm"):
         _validate_strict_confirmation(
@@ -598,6 +614,70 @@ def coverage_check(data_dir: Path | str, spec: Mapping[str, Any]) -> dict[str, A
     }
 
 
+def _phase2_indicator_series(strategy: Any, spec: Mapping[str, Any]) -> list[dict[str, Any]]:
+    consumed = getattr(strategy, "_phase2_consumed_series", None)
+    if not isinstance(consumed, Mapping):
+        return []
+    aliases: dict[int, list[str]] = {}
+    for slot in (spec.get("params") or {}).get("indicators") or []:
+        if not isinstance(slot, Mapping):
+            continue
+        tf = int(slot.get("tf") or spec["exec_timeframe_minutes"])
+        alias = str(slot.get("alias") or "")
+        if alias:
+            aliases.setdefault(tf, []).append(alias)
+    rows: list[dict[str, Any]] = []
+    for tf in sorted(consumed):
+        series = consumed[tf]
+        rows.append(
+            {
+                "timeframe_minutes": int(tf),
+                "aliases": aliases.get(int(tf), []),
+                "ts": series.ts,
+                "open": series.open,
+                "high": series.high,
+                "low": series.low,
+                "close": series.close,
+                "volume": series.volume,
+            }
+        )
+    return rows
+
+
+def _phase2_store_path(data_dir: Path | str, series_override: bool, bar_source: str) -> Path | None:
+    if series_override:
+        return None
+    if bar_source == "1m":
+        path = minute_klines_db_path(data_dir)
+    elif bar_source.endswith("m") and bar_source[:-1].isdigit() and int(bar_source[:-1]) in TF_INTERVALS:
+        path = timeframe_klines_db_path(data_dir)
+    else:
+        return None
+    return path if path.is_file() else None
+
+
+def _reject_phase2_spec(spec: Mapping[str, Any]) -> None:
+    if str(spec.get("strategy_id")) != "generic_strategy":
+        raise SpecError("CLOCK", "phase2_single_contract admits generic_strategy only")
+    params = dict(spec.get("params") or {})
+    if str(params.get("sequence_model_id") or "").strip():
+        raise SpecError("CLOCK", "phase2_single_contract rejects sequence_model_id and ml_signal")
+    if params.get("entry_order_mode") not in (None, "market"):
+        raise SpecError("CLOCK", "phase2_single_contract accepts market signal orders only")
+    if "cost_bps_per_side" in spec or "cost_bps_per_side" in params:
+        raise SpecError("CLOCK", "phase2_single_contract does not accept weekly cost_bps_per_side")
+    from sigforge.layer7_evolution.research.generic_intraday_strategy import normalize_generic_params
+
+    normalized = normalize_generic_params(params)
+    for slot in normalized["indicators"]:
+        name = str(slot.get("name") or "")
+        if name not in PHASE2_ADMITTED_INDICATORS:
+            raise SpecError("INDICATOR", f"indicator {name} is not admitted on phase2_single_contract")
+    funding = float((spec.get("instrument") or {}).get("funding_bps_per_8h") or 0.0)
+    if funding > 0:
+        raise SpecError("COST", "phase2 funding_bps_per_8h > 0 is NOT_MODELED")
+
+
 def _load_sequence_signals(data_dir: Path | str, seq_model_id: str) -> dict[int, float]:
     from sigforge.application import research_runs as runs
 
@@ -626,19 +706,72 @@ def run_spec(
 
     if series_override is not None:
         raw_series = series_override
+        bar_source = f"{raw_series.timeframe_minutes}m"
     else:
-        raw_series, _, _ = load_ohlcv_for_spec(data_dir, spec)
+        raw_series, bar_source, _src_tf = load_ohlcv_for_spec(data_dir, spec)
 
     exec_tf = int(spec["exec_timeframe_minutes"])
-    exec_series = raw_series if raw_series.timeframe_minutes == exec_tf else resample_ohlcv(raw_series, exec_tf)
-    strategy = build_strategy(str(spec["strategy_id"]), spec.get("params"))
-    seq_id = str((spec.get("params") or {}).get("sequence_model_id") or "").strip()
-    if seq_id and hasattr(strategy, "attach_external_signals"):
-        strategy.attach_external_signals({"ml_signal": _load_sequence_signals(data_dir, seq_id)})
-    instrument = InstrumentSpec(**spec["instrument"])
-    risk_cfg = AccountRiskConfig(**spec["risk"])
-
-    report = run_backtest(exec_series, strategy, instrument=instrument, risk_config=risk_cfg)
+    research_clock = spec.get("research_clock")
+    phase2_manifest = None
+    if research_clock is not None and research_clock != PHASE2_RESEARCH_CLOCK:
+        raise SpecError("CLOCK", f"unsupported research_clock {research_clock!r}")
+    if research_clock == PHASE2_RESEARCH_CLOCK:
+        _reject_phase2_spec(spec)
+        checked = strict_resample_ohlcv(raw_series, exec_tf)
+        if len(checked.series) == 0:
+            raise SpecError("INTEGRITY", "phase2 research series has no complete buckets")
+        exec_series = checked.series
+        strategy = build_strategy(str(spec["strategy_id"]), spec.get("params"))
+        instrument = InstrumentSpec(**spec["instrument"])
+        risk_cfg = AccountRiskConfig(**spec["risk"])
+        report = run_backtest(
+            exec_series,
+            strategy,
+            instrument=instrument,
+            risk_config=risk_cfg,
+            research_clock=PHASE2_RESEARCH_CLOCK,
+        )
+        store = _phase2_store_path(data_dir, series_override is not None, bar_source)
+        phase2_manifest = build_input_manifest(
+            source_ts=raw_series.ts,
+            source_open=raw_series.open,
+            source_high=raw_series.high,
+            source_low=raw_series.low,
+            source_close=raw_series.close,
+            source_volume=raw_series.volume,
+            research_ts=exec_series.ts,
+            research_open=exec_series.open,
+            research_high=exec_series.high,
+            research_low=exec_series.low,
+            research_close=exec_series.close,
+            research_volume=exec_series.volume,
+            symbol=str(spec["symbol"]),
+            source_timeframe_minutes=raw_series.timeframe_minutes,
+            exec_timeframe_minutes=exec_tf,
+            start=str(spec["start"]),
+            end=str(spec["end"]),
+            buckets=checked.buckets,
+            dropped_incomplete=checked.dropped_incomplete,
+            commission_bps=instrument.commission_bps,
+            slippage_ticks=instrument.slippage_ticks,
+            store_path=None if store is None else str(store),
+            store_sha256=file_sha256(store),
+            record_id=record_id,
+            spec_sha256=spec_sha256,
+            research_clock=PHASE2_RESEARCH_CLOCK,
+            bar_source=bar_source,
+            series_override=series_override is not None,
+            indicator_series=_phase2_indicator_series(strategy, spec),
+        )
+    else:
+        exec_series = raw_series if raw_series.timeframe_minutes == exec_tf else resample_ohlcv(raw_series, exec_tf)
+        strategy = build_strategy(str(spec["strategy_id"]), spec.get("params"))
+        seq_id = str((spec.get("params") or {}).get("sequence_model_id") or "").strip()
+        if seq_id and hasattr(strategy, "attach_external_signals"):
+            strategy.attach_external_signals({"ml_signal": _load_sequence_signals(data_dir, seq_id)})
+        instrument = InstrumentSpec(**spec["instrument"])
+        risk_cfg = AccountRiskConfig(**spec["risk"])
+        report = run_backtest(exec_series, strategy, instrument=instrument, risk_config=risk_cfg)
     trade_rows = [t.to_dict() for t in report.trades]
     summary = dict(report.summary)
     strategy_version = str(spec.get("strategy_version") or STRATEGY_VERSIONS.get(str(spec["strategy_id"]), "unknown"))
@@ -658,6 +791,9 @@ def run_spec(
         "instrument": dict(spec.get("instrument") or {}),
         "risk": dict(spec.get("risk") or {}),
     }
+    if phase2_manifest is not None:
+        config_snapshot["research_clock"] = PHASE2_RESEARCH_CLOCK
+        config_snapshot["input_manifest"] = phase2_manifest
     result = {
         "record_id": record_id,
         "kind": "intraday_spec",
@@ -680,6 +816,8 @@ def run_spec(
         "trades_count": len(trade_rows),
         "diagnostics": dict(report.diagnostics),
     }
+    if phase2_manifest is not None:
+        result["authorizes_orders"] = False
 
     keys = (
         "trades",
