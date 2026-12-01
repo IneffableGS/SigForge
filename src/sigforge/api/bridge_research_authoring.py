@@ -152,8 +152,20 @@ class StrategySpecBody(BaseModel):
     dry_run: bool = Field(default=False, description="check only: nothing is saved")
 
 
-async def _propose(request: Request, kind: str, body: BaseModel) -> dict[str, Any]:
+def _authoring_payload(body: BaseModel) -> dict[str, Any]:
+    """Serialize a proposal without changing the existing field defaults.
+
+    ``research_clock`` is included only when the client set it. Pydantic still emits
+    the default ``None``, and ``check_spec`` treats a present key as an explicit clock.
+    """
     payload = body.model_dump(exclude={"dry_run"})
+    if "research_clock" not in body.model_fields_set:
+        payload.pop("research_clock", None)
+    return payload
+
+
+async def _propose(request: Request, kind: str, body: BaseModel) -> dict[str, Any]:
+    payload = _authoring_payload(body)
     try:
         if getattr(body, "dry_run", False):
             return {"dry_run": True, "report": await run_in_threadpool(ra.check, kind, _data(request), payload)}
@@ -249,6 +261,10 @@ class IntradaySpecBody(BaseModel):
     confirmation: dict[str, Any] | None = Field(
         default=None,
         description="explicit human confirmation snapshot for manual and recommended parameters",
+    )
+    research_clock: str | None = Field(
+        default=None,
+        description="omit this field to keep the legacy spec; the only admitted value is phase2_single_contract",
     )
 
 

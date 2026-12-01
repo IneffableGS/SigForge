@@ -742,4 +742,10 @@ def detail(kind_name: str, data_dir: Path | str, record_id: str) -> dict[str, An
     """One record with its full result (the weekly rows) and the tail of its log."""
     kind, data_dir = _kind(kind_name), Path(data_dir)
     record = kind.store.find(kind.store.read(data_dir), record_id)
-    return {**record_view(data_dir, record, with_result=True), "log_tail": runs.log_tail(data_dir, record_id, 40)}
+    body = {**record_view(data_dir, record, with_result=True), "log_tail": runs.log_tail(data_dir, record_id, 40)}
+    from sigforge.layer7_evolution.research.simulation_ledger import read_simulation_ledger
+
+    ledger = read_simulation_ledger(runs.run_dir(data_dir, record_id))
+    if ledger is not None:
+        body["simulation_ledger"] = ledger
+    return body

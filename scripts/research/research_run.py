@@ -158,6 +158,13 @@ def main(argv: list[str] | None = None) -> int:
         tmp = directory / "result.json.tmp"
         tmp.write_text(json.dumps(result, indent=2), encoding="utf-8")
         tmp.replace(out)
+        if args.kind == "intraday_spec":
+            try:
+                from sigforge.layer7_evolution.research.simulation_ledger import project_simulation_ledger
+
+                project_simulation_ledger(directory)
+            except Exception:
+                traceback.print_exc()
         trials = sum(item.tests_conducted for item in records)
         runs.write_status(directory, state=runs.DONE, finished_at=_now(), trials=trials)
         print(f"{args.record_id}: done, {len(records)} exploration record(s), {trials} trial(s); "
