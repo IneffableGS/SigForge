@@ -291,6 +291,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/binance/open-interest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Binance Open Interest
+         * @description Current USD-M perpetual open interest in USD and 24h delta from Binance public endpoints.
+         *
+         *     Optional ``include_history=true`` also returns the hist series used for the chart OI pane
+         *     (``history``: ``[{t, oiUsd}]``, ``t`` is unix seconds). ``period`` must be a Binance
+         *     openInterestHist period; unknown values fall back to ``1h``.
+         */
+        get: operations["bridge_binance_open_interest_api_binance_open_interest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/binance/order": {
         parameters: {
             query?: never;
@@ -1599,8 +1623,8 @@ export interface paths {
         /**
          * Bridge Research Confirmatory Tests
          * @description Every confirmatory test the project has run (``docs/registries/confirmatory_tests.json``, the DSR
-         *     number of trials of cert-v2), each with its two-stage holdout result when one exists. Verdicts are the
-         *     registry's own text; nothing here certifies anything.
+         *     number of trials of cert-v2, plus UI-initiated one-shot holdout registrations), each with its holdout
+         *     result when one exists.
          */
         get: operations["bridge_research_confirmatory_tests_api_research_confirmatory_tests_get"];
         put?: never;
@@ -1646,8 +1670,8 @@ export interface paths {
         };
         /**
          * Bridge Research Data Usage
-         * @description Every recorded use of a data window by research (``docs/registries/data_usage.json``,
-         *     CHG-2026-11-015): the basis for calling a holdout window unused.
+         * @description Every recorded use of a data window by research (``docs/registries/data_usage.json``, plus UI holdout
+         *     consumption records): the basis for calling a holdout window unused.
          */
         get: operations["bridge_research_data_usage_api_research_data_usage_get"];
         put?: never;
@@ -1690,6 +1714,130 @@ export interface paths {
         get: operations["bridge_research_datasets_api_research_datasets_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/deep-sequences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Deep Sequences
+         * @description Single-asset intraday PyTorch deep sequence experiments (newest first), form choices, budget, and cost.
+         */
+        get: operations["bridge_deep_sequences_api_research_deep_sequences_get"];
+        put?: never;
+        /**
+         * Bridge Deep Sequence Propose
+         * @description Check a sequence experiment spec (``dry_run``) or check and propose it.
+         */
+        post: operations["bridge_deep_sequence_propose_api_research_deep_sequences_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/deep-sequences/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Deep Sequence
+         * @description One deep sequence model run with full OOS metrics, fold table, curves, and log tail.
+         */
+        get: operations["bridge_deep_sequence_api_research_deep_sequences__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/deep-sequences/{record_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Deep Sequence Approve
+         * @description Owner approval: starts PyTorch purged walk-forward training in an isolated child process.
+         */
+        post: operations["bridge_deep_sequence_approve_api_research_deep_sequences__record_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/deep-sequences/{record_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Deep Sequence Decline
+         * @description Owner refusal of a proposed deep sequence experiment.
+         */
+        post: operations["bridge_deep_sequence_decline_api_research_deep_sequences__record_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/deep-sequences/{record_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Deep Sequence Retry
+         * @description Owner retries a failed deep sequence run without an existing result.
+         */
+        post: operations["bridge_deep_sequence_retry_api_research_deep_sequences__record_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/deep-sequences/{record_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Deep Sequence Withdraw
+         * @description Submitter withdraws a proposed deep sequence experiment.
+         */
+        post: operations["bridge_deep_sequence_withdraw_api_research_deep_sequences__record_id__withdraw_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1917,6 +2065,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/research/holdout-tests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Holdout Tests
+         * @description One-shot holdout verification runs (newest first), eligible targets, clean checks, and budget.
+         */
+        get: operations["bridge_holdout_tests_api_research_holdout_tests_get"];
+        put?: never;
+        /**
+         * Bridge Holdout Test Propose
+         * @description Check non-contamination (``dry_run``) or propose a one-shot holdout verification test.
+         */
+        post: operations["bridge_holdout_test_propose_api_research_holdout_tests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/holdout-tests/{record_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Holdout Test
+         * @description One holdout verification record with its full result and the tail of its log.
+         */
+        get: operations["bridge_holdout_test_api_research_holdout_tests__record_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/holdout-tests/{record_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Holdout Test Approve
+         * @description Owner approval: locks the spec and executes the one-shot holdout verification in a child process.
+         */
+        post: operations["bridge_holdout_test_approve_api_research_holdout_tests__record_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/holdout-tests/{record_id}/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Holdout Test Decline
+         * @description Owner refusal of a proposed holdout test.
+         */
+        post: operations["bridge_holdout_test_decline_api_research_holdout_tests__record_id__decline_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/holdout-tests/{record_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Holdout Test Retry
+         * @description Owner retries a holdout verification run that failed without writing a result.
+         */
+        post: operations["bridge_holdout_test_retry_api_research_holdout_tests__record_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/holdout-tests/{record_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Holdout Test Withdraw
+         * @description Submitter withdraws a proposed holdout test.
+         */
+        post: operations["bridge_holdout_test_withdraw_api_research_holdout_tests__record_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/research/hypotheses": {
         parameters: {
             query?: never;
@@ -1936,6 +2208,46 @@ export interface paths {
          */
         post: operations["bridge_hypothesis_record_api_research_hypotheses_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/hypotheses/assist": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Hypothesis Assist
+         * @description Parse a raw strategy or factor idea into hypothesis form fields, gap checks, and next-step draft.
+         */
+        post: operations["bridge_hypothesis_assist_api_research_hypotheses_assist_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/hypotheses/{hypothesis_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Bridge Hypothesis Delete
+         * @description Delete an unlinked hypothesis record after confirmation.
+         */
+        delete: operations["bridge_hypothesis_delete_api_research_hypotheses__hypothesis_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1985,6 +2297,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/research/intraday-specs/binance-symbols": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Intraday Binance Symbols
+         * @description List active Binance USDT-M perpetual contracts merged with local kline coverage status.
+         */
+        get: operations["bridge_intraday_binance_symbols_api_research_intraday_specs_binance_symbols_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/intraday-specs/hydrate-klines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Intraday Hydrate Klines
+         * @description Download SHA-256 verified 1m or native >=15m OHLCV bars for any Binance USDT perpetual.
+         */
+        post: operations["bridge_intraday_hydrate_klines_api_research_intraday_specs_hydrate_klines_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/research/intraday-specs/{record_id}": {
         parameters: {
             query?: never;
@@ -2019,6 +2371,26 @@ export interface paths {
          * @description Owner approval: starts the exploratory intraday backtest in a child process.
          */
         post: operations["bridge_intraday_spec_approve_api_research_intraday_specs__record_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/intraday-specs/{record_id}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Intraday Spec Archive
+         * @description Toggle UI archive visibility on an intraday spec without modifying exploration ledger records.
+         */
+        post: operations["bridge_intraday_spec_archive_api_research_intraday_specs__record_id__archive_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2333,6 +2705,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/research/model-experiments/{record_id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Model Experiment Delete
+         * @description Delete a non-running model experiment record.
+         */
+        post: operations["bridge_model_experiment_delete_api_research_model_experiments__record_id__delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/research/model-experiments/{record_id}/retry": {
         parameters: {
             query?: never;
@@ -2588,6 +2980,86 @@ export interface paths {
          * @description The submitter takes a proposed spec back (recorded).
          */
         post: operations["bridge_strategy_spec_withdraw_api_research_strategy_specs__record_id__withdraw_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/target-council": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Target Council Overview
+         * @description Offline-safe overview of past target council runs and local source readiness.
+         */
+        get: operations["bridge_target_council_overview_api_research_target_council_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/target-council/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Target Council Discover
+         * @description Run live multi-source discovery, deterministic gates, and blind 6-seat council selection.
+         */
+        post: operations["bridge_target_council_discover_api_research_target_council_discover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/target-council/{selection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Bridge Target Council Detail
+         * @description Return one immutable Research Target Council snapshot.
+         */
+        get: operations["bridge_target_council_detail_api_research_target_council__selection_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/research/target-council/{selection_id}/prepare-backtest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bridge Target Council Prepare Backtest
+         * @description Hydrate 1m Data Vision history for the chosen finalist and generate backtest/hypothesis prefills.
+         */
+        post: operations["bridge_target_council_prepare_backtest_api_research_target_council__selection_id__prepare_backtest_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3449,6 +3921,24 @@ export interface components {
              */
             timeframe: string;
         };
+        /** ArchiveBody */
+        ArchiveBody: {
+            /**
+             * Archived
+             * @default true
+             */
+            archived: boolean;
+            /**
+             * By
+             * @default
+             */
+            by: string;
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
         /** BriefRequest */
         BriefRequest: {
             /**
@@ -3486,7 +3976,10 @@ export interface components {
         CloseBody: {
             /** Confirm */
             confirm: string;
-            /** Operator */
+            /**
+             * Operator
+             * @default owner
+             */
             operator: string;
             /** Reason */
             reason?: string | null;
@@ -3517,6 +4010,138 @@ export interface components {
              * @default
              */
             note: string;
+        };
+        /** DeepSequenceBody */
+        DeepSequenceBody: {
+            /**
+             * Architecture
+             * @description gru | lstm | tcn
+             * @default gru
+             */
+            architecture: string;
+            /**
+             * Dropout
+             * @default 0.1
+             */
+            dropout: number;
+            /**
+             * Dry Run
+             * @description check only: nothing is saved
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * End
+             * @description YYYY-MM-DD
+             */
+            end: string;
+            /**
+             * Epochs
+             * @default 15
+             */
+            epochs: number;
+            /**
+             * Hidden Dim
+             * @default 32
+             */
+            hidden_dim: number;
+            /**
+             * Horizon Bars
+             * @default 3
+             */
+            horizon_bars: number;
+            /** Hypothesis Id */
+            hypothesis_id?: string | null;
+            /**
+             * Lr
+             * @default 0.001
+             */
+            lr: number;
+            /**
+             * N Folds
+             * @default 4
+             */
+            n_folds: number;
+            /** Name */
+            name: string;
+            /**
+             * Num Layers
+             * @default 1
+             */
+            num_layers: number;
+            /**
+             * Seed
+             * @default 0
+             */
+            seed: number;
+            /**
+             * Seq Len
+             * @default 32
+             */
+            seq_len: number;
+            /**
+             * Start
+             * @description YYYY-MM-DD
+             */
+            start: string;
+            /**
+             * Submitted By
+             * @default
+             */
+            submitted_by: string;
+            /**
+             * Symbol
+             * @description symbol present in minute_klines.db or timeframe_klines.db
+             */
+            symbol: string;
+            /**
+             * Timeframe Minutes
+             * @description 5, 15, 60, 240
+             * @default 15
+             */
+            timeframe_minutes: number;
+        };
+        /** DeleteRecordBody */
+        DeleteRecordBody: {
+            /**
+             * By
+             * @default
+             */
+            by: string;
+        };
+        /** DiscoverTargetsBody */
+        DiscoverTargetsBody: {
+            /**
+             * Finalist Limit
+             * @default 6
+             */
+            finalist_limit: number;
+            /**
+             * Max Spread Bps
+             * @default 15
+             */
+            max_spread_bps: number;
+            /**
+             * Min Quote Vol 24H
+             * @default 15000000
+             */
+            min_quote_vol_24h: number;
+            /**
+             * Min Top10 Depth Usdt
+             * @default 25000
+             */
+            min_top10_depth_usdt: number;
+            /**
+             * Mode
+             * @description deterministic | dual_llm
+             * @default deterministic
+             */
+            mode: string;
+            /**
+             * Scan Limit
+             * @default 30
+             */
+            scan_limit: number;
         };
         /**
          * DraftBody
@@ -3683,6 +4308,104 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HoldoutTestBody */
+        HoldoutTestBody: {
+            /**
+             * Dry Run
+             * @description check non-contamination only: nothing is saved
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * End
+             * @description YYYY-MM-DD holdout window end
+             */
+            end: string;
+            /** Hypothesis Id */
+            hypothesis_id?: string | null;
+            /**
+             * Isolation Mode
+             * @description forward_clean | strict_clean
+             * @default forward_clean
+             */
+            isolation_mode: string;
+            /**
+             * Min Trades
+             * @default 5
+             */
+            min_trades: number;
+            /**
+             * Min Weeks
+             * @default 4
+             */
+            min_weeks: number;
+            /** Name */
+            name: string;
+            /**
+             * Start
+             * @description YYYY-MM-DD holdout window start
+             */
+            start: string;
+            /**
+             * Submitted By
+             * @default
+             */
+            submitted_by: string;
+            /**
+             * Symbol
+             * @description optional unseen Crypto Top 20 symbol for intraday_spec holdout
+             */
+            symbol?: string | null;
+            /**
+             * Target Kind
+             * @description intraday_spec | strategy_spec
+             */
+            target_kind: string;
+            /**
+             * Target Record Id
+             * @description record id of the exploratory spec to verify on holdout
+             */
+            target_record_id: string;
+        };
+        /** HydrateKlinesBody */
+        HydrateKlinesBody: {
+            /**
+             * Force Refresh
+             * @description re-download existing periods to backfill columns such as taker_buy_volume
+             * @default false
+             */
+            force_refresh: boolean;
+            /**
+             * Lookback Days
+             * @default 180
+             */
+            lookback_days: number;
+            /**
+             * Symbol
+             * @description Binance USDT perpetual symbol, e.g. SOLUSDT
+             */
+            symbol: string;
+            /**
+             * Timeframe Minutes
+             * @description 1 (minute_klines.db) or 15, 60, 240 (timeframe_klines.db)
+             * @default 15
+             */
+            timeframe_minutes: number;
+        };
+        /** HypothesisAssistBody */
+        HypothesisAssistBody: {
+            /**
+             * Idea Text
+             * @description free-text strategy or factor idea
+             */
+            idea_text: string;
+            /**
+             * Locale
+             * @description zh or en
+             * @default zh
+             */
+            locale: string;
+        };
         /** HypothesisBody */
         HypothesisBody: {
             /** Created By */
@@ -3812,6 +4535,13 @@ export interface components {
         /** IntradaySpecBody */
         IntradaySpecBody: {
             /**
+             * Confirmation
+             * @description explicit human confirmation snapshot for manual and recommended parameters
+             */
+            confirmation?: {
+                [key: string]: unknown;
+            } | null;
+            /**
              * Dry Run
              * @description check only: nothing is saved
              * @default false
@@ -3824,7 +4554,7 @@ export interface components {
             end: string;
             /**
              * Exec Timeframe Minutes
-             * @description execution bar minutes: 1, 5, 15, 60
+             * @description execution bar minutes: 1, 5, 15, 60, 240
              * @default 5
              */
             exec_timeframe_minutes: number;
@@ -3840,6 +4570,11 @@ export interface components {
             params?: {
                 [key: string]: unknown;
             };
+            /**
+             * Research Clock
+             * @description omit this field to keep the legacy spec; the only admitted value is phase2_single_contract
+             */
+            research_clock?: string | null;
             /** Risk */
             risk?: {
                 [key: string]: unknown;
@@ -3851,9 +4586,15 @@ export interface components {
             start: string;
             /**
              * Strategy Id
-             * @description divergence_reversal | ma_crossover_intraday
+             * @description generic_strategy | divergence_reversal | configurable_ta_rule | ma_crossover_intraday
              */
             strategy_id: string;
+            /**
+             * Strict Confirm
+             * @description when True, enforces explicit parameter presence and human confirmation snapshot
+             * @default false
+             */
+            strict_confirm: boolean;
             /**
              * Submitted By
              * @default
@@ -3861,7 +4602,7 @@ export interface components {
             submitted_by: string;
             /**
              * Symbol
-             * @description symbol present in minute_klines.db, e.g. BTCUSDT
+             * @description symbol present in minute_klines.db or timeframe_klines.db, e.g. BTCUSDT
              */
             symbol: string;
         };
@@ -3917,6 +4658,11 @@ export interface components {
              * @default false
              */
             dry_run: boolean;
+            /**
+             * Generations
+             * @description GP evolution generations (2..8)
+             */
+            generations?: number | null;
             /** Hypothesis Id */
             hypothesis_id?: string | null;
             /** Name */
@@ -3926,6 +4672,18 @@ export interface components {
              * @default 20
              */
             placebo_repeats: number;
+            /**
+             * Prompt
+             * @description optional research theme for llm_guided mining
+             * @default
+             */
+            prompt: string;
+            /**
+             * Searcher
+             * @description random | genetic | llm_guided
+             * @default random
+             */
+            searcher: string;
             /**
              * Seed
              * @default 0
@@ -3983,6 +4741,32 @@ export interface components {
              * @default
              */
             submitted_by: string;
+        };
+        /** PrepareBacktestBody */
+        PrepareBacktestBody: {
+            /**
+             * Author
+             * @description Required if create_hypothesis is True
+             * @default
+             */
+            author: string;
+            /**
+             * Create Hypothesis
+             * @description Persist an HY-* hypothesis record alongside prefill
+             * @default false
+             */
+            create_hypothesis: boolean;
+            /**
+             * Hydrate
+             * @description Auto-download 1m Data Vision history if missing/stale
+             * @default true
+             */
+            hydrate: boolean;
+            /**
+             * Symbol
+             * @description Optional runner-up finalist symbol; defaults to winner
+             */
+            symbol?: string | null;
         };
         /** ProposalBody */
         ProposalBody: {
@@ -4190,6 +4974,11 @@ export interface components {
              * @default
              */
             submitted_by: string;
+            /**
+             * Symbols
+             * @description optional subset of symbols within the selected universe
+             */
+            symbols?: string[] | null;
             /**
              * Universe
              * @description u100 or index20
@@ -4706,6 +5495,42 @@ export interface operations {
         parameters: {
             query?: {
                 symbol?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_binance_open_interest_api_binance_open_interest_get: {
+        parameters: {
+            query?: {
+                symbol?: string;
+                period?: string;
+                limit?: number;
+                include_history?: boolean;
             };
             header?: never;
             path?: never;
@@ -6861,6 +7686,244 @@ export interface operations {
             };
         };
     };
+    bridge_deep_sequences_api_research_deep_sequences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_deep_sequence_propose_api_research_deep_sequences_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeepSequenceBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_deep_sequence_api_research_deep_sequences__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_deep_sequence_approve_api_research_deep_sequences__record_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_deep_sequence_decline_api_research_deep_sequences__record_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_deep_sequence_retry_api_research_deep_sequences__record_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_deep_sequence_withdraw_api_research_deep_sequences__record_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bridge_research_deflated_sharpe_api_research_deflated_sharpe_post: {
         parameters: {
             query?: never;
@@ -7246,6 +8309,244 @@ export interface operations {
             };
         };
     };
+    bridge_holdout_tests_api_research_holdout_tests_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    bridge_holdout_test_propose_api_research_holdout_tests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HoldoutTestBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_holdout_test_api_research_holdout_tests__record_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_holdout_test_approve_api_research_holdout_tests__record_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_holdout_test_decline_api_research_holdout_tests__record_id__decline_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_holdout_test_retry_api_research_holdout_tests__record_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_holdout_test_withdraw_api_research_holdout_tests__record_id__withdraw_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bridge_hypotheses_api_research_hypotheses_get: {
         parameters: {
             query?: never;
@@ -7280,6 +8581,74 @@ export interface operations {
                 "application/json": components["schemas"]["HypothesisBody"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_hypothesis_assist_api_research_hypotheses_assist_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HypothesisAssistBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_hypothesis_delete_api_research_hypotheses__hypothesis_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                hypothesis_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -7397,6 +8766,75 @@ export interface operations {
             };
         };
     };
+    bridge_intraday_binance_symbols_api_research_intraday_specs_binance_symbols_get: {
+        parameters: {
+            query?: {
+                /** @description bypass 10-minute exchangeInfo cache */
+                refresh?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_intraday_hydrate_klines_api_research_intraday_specs_hydrate_klines_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HydrateKlinesBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bridge_intraday_spec_api_research_intraday_specs__record_id__get: {
         parameters: {
             query?: never;
@@ -7442,6 +8880,43 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DecisionBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_intraday_spec_archive_api_research_intraday_specs__record_id__archive_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveBody"];
             };
         };
         responses: {
@@ -8035,6 +9510,43 @@ export interface operations {
             };
         };
     };
+    bridge_model_experiment_delete_api_research_model_experiments__record_id__delete_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                record_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["DeleteRecordBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     bridge_model_experiment_retry_api_research_model_experiments__record_id__retry_post: {
         parameters: {
             query?: never;
@@ -8443,6 +9955,144 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WithdrawBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_target_council_overview_api_research_target_council_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_target_council_discover_api_research_target_council_discover_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoverTargetsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_target_council_detail_api_research_target_council__selection_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                selection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bridge_target_council_prepare_backtest_api_research_target_council__selection_id__prepare_backtest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                selection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrepareBacktestBody"];
             };
         };
         responses: {

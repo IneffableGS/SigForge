@@ -164,12 +164,6 @@ def sync_minute_klines(
         (row[0], row[1]): int(row[2] or 0)
         for row in db.execute("SELECT symbol, period, stored FROM files").fetchall()
     }
-    ts_bounds = {
-        row[0]: (row[1], row[2], row[3])
-        for row in db.execute(
-            "SELECT symbol, COUNT(*), MIN(ts), MAX(ts) FROM klines_1m GROUP BY symbol"
-        ).fetchall()
-    }
 
     last_complete_month_day = date(end_date.year, end_date.month, 1) - timedelta(days=1)
     # If end_date IS the exact last day of its month, that month can be covered by daily files until monthly zip arrives.

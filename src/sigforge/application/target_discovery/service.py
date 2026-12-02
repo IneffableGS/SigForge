@@ -292,7 +292,7 @@ def build_backtest_handoff(
         "statement": f"{sym} 在高波动高关注度状态下，基于 {archetype} 多周期结构规则具备统计可交易优势。",
         "mechanism": support_txt or f"经六席位合议交叉验证（综合评分 {score_txt}），筛选为日内事件策略候选。",
         "falsification": (
-            f"在独立前瞻窗口或保留样本检验中净 Expectancy <= 0 R 或回撤超出风险门槛即证伪。"
+            "在独立前瞻窗口或保留样本检验中净 Expectancy <= 0 R 或回撤超出风险门槛即证伪。"
             + (f" 需重点监控风险：{risk_txt}" if risk_txt else "")
         ),
     }
@@ -360,7 +360,6 @@ async def discover_targets(
     else:
         winner_status = "SELECTED"
 
-    draft_id = ""
     run_payload = {
         "scorer_version": SCORER_VERSION,
         "research_only": True,

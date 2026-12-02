@@ -57,6 +57,27 @@
     "title": "AnalyzeRequest",
     "type": "object"
    },
+   "ArchiveBody": {
+    "properties": {
+     "archived": {
+      "default": true,
+      "title": "Archived",
+      "type": "boolean"
+     },
+     "by": {
+      "default": "",
+      "title": "By",
+      "type": "string"
+     },
+     "note": {
+      "default": "",
+      "title": "Note",
+      "type": "string"
+     }
+    },
+    "title": "ArchiveBody",
+    "type": "object"
+   },
    "BriefRequest": {
     "properties": {
      "mode": {
@@ -114,8 +135,7 @@
       "type": "string"
      },
      "operator": {
-      "maxLength": 64,
-      "minLength": 1,
+      "default": "owner",
       "title": "Operator",
       "type": "string"
      },
@@ -133,8 +153,7 @@
      }
     },
     "required": [
-     "confirm",
-     "operator"
+     "confirm"
     ],
     "title": "CloseBody",
     "type": "object"
@@ -190,6 +209,172 @@
      "approved_by"
     ],
     "title": "DecisionBody",
+    "type": "object"
+   },
+   "DeepSequenceBody": {
+    "properties": {
+     "architecture": {
+      "default": "gru",
+      "description": "gru | lstm | tcn",
+      "title": "Architecture",
+      "type": "string"
+     },
+     "dropout": {
+      "default": 0.1,
+      "title": "Dropout",
+      "type": "number"
+     },
+     "dry_run": {
+      "default": false,
+      "description": "check only: nothing is saved",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "end": {
+      "description": "YYYY-MM-DD",
+      "title": "End",
+      "type": "string"
+     },
+     "epochs": {
+      "default": 15,
+      "title": "Epochs",
+      "type": "integer"
+     },
+     "hidden_dim": {
+      "default": 32,
+      "title": "Hidden Dim",
+      "type": "integer"
+     },
+     "horizon_bars": {
+      "default": 3,
+      "title": "Horizon Bars",
+      "type": "integer"
+     },
+     "hypothesis_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hypothesis Id"
+     },
+     "lr": {
+      "default": 0.001,
+      "title": "Lr",
+      "type": "number"
+     },
+     "n_folds": {
+      "default": 4,
+      "title": "N Folds",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "num_layers": {
+      "default": 1,
+      "title": "Num Layers",
+      "type": "integer"
+     },
+     "seed": {
+      "default": 0,
+      "title": "Seed",
+      "type": "integer"
+     },
+     "seq_len": {
+      "default": 32,
+      "title": "Seq Len",
+      "type": "integer"
+     },
+     "start": {
+      "description": "YYYY-MM-DD",
+      "title": "Start",
+      "type": "string"
+     },
+     "submitted_by": {
+      "default": "",
+      "title": "Submitted By",
+      "type": "string"
+     },
+     "symbol": {
+      "description": "symbol present in minute_klines.db or timeframe_klines.db",
+      "title": "Symbol",
+      "type": "string"
+     },
+     "timeframe_minutes": {
+      "default": 15,
+      "description": "5, 15, 60, 240",
+      "title": "Timeframe Minutes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "symbol",
+     "start",
+     "end"
+    ],
+    "title": "DeepSequenceBody",
+    "type": "object"
+   },
+   "DeleteRecordBody": {
+    "properties": {
+     "by": {
+      "default": "",
+      "title": "By",
+      "type": "string"
+     }
+    },
+    "title": "DeleteRecordBody",
+    "type": "object"
+   },
+   "DiscoverTargetsBody": {
+    "properties": {
+     "finalist_limit": {
+      "default": 6,
+      "maximum": 8.0,
+      "minimum": 1.0,
+      "title": "Finalist Limit",
+      "type": "integer"
+     },
+     "max_spread_bps": {
+      "default": 15.0,
+      "exclusiveMinimum": 0.0,
+      "maximum": 500.0,
+      "title": "Max Spread Bps",
+      "type": "number"
+     },
+     "min_quote_vol_24h": {
+      "default": 15000000.0,
+      "minimum": 0.0,
+      "title": "Min Quote Vol 24H",
+      "type": "number"
+     },
+     "min_top10_depth_usdt": {
+      "default": 25000.0,
+      "minimum": 0.0,
+      "title": "Min Top10 Depth Usdt",
+      "type": "number"
+     },
+     "mode": {
+      "default": "deterministic",
+      "description": "deterministic | dual_llm",
+      "title": "Mode",
+      "type": "string"
+     },
+     "scan_limit": {
+      "default": 30,
+      "maximum": 60.0,
+      "minimum": 5.0,
+      "title": "Scan Limit",
+      "type": "integer"
+     }
+    },
+    "title": "DiscoverTargetsBody",
     "type": "object"
    },
    "DraftBody": {
@@ -458,6 +643,154 @@
     "title": "HTTPValidationError",
     "type": "object"
    },
+   "HoldoutTestBody": {
+    "properties": {
+     "dry_run": {
+      "default": false,
+      "description": "check non-contamination only: nothing is saved",
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "end": {
+      "description": "YYYY-MM-DD holdout window end",
+      "title": "End",
+      "type": "string"
+     },
+     "hypothesis_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hypothesis Id"
+     },
+     "isolation_mode": {
+      "default": "forward_clean",
+      "description": "forward_clean | strict_clean",
+      "title": "Isolation Mode",
+      "type": "string"
+     },
+     "min_trades": {
+      "default": 5,
+      "maximum": 500.0,
+      "minimum": 1.0,
+      "title": "Min Trades",
+      "type": "integer"
+     },
+     "min_weeks": {
+      "default": 4,
+      "maximum": 260.0,
+      "minimum": 2.0,
+      "title": "Min Weeks",
+      "type": "integer"
+     },
+     "name": {
+      "title": "Name",
+      "type": "string"
+     },
+     "start": {
+      "description": "YYYY-MM-DD holdout window start",
+      "title": "Start",
+      "type": "string"
+     },
+     "submitted_by": {
+      "default": "",
+      "title": "Submitted By",
+      "type": "string"
+     },
+     "symbol": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "optional unseen Crypto Top 20 symbol for intraday_spec holdout",
+      "title": "Symbol"
+     },
+     "target_kind": {
+      "description": "intraday_spec | strategy_spec",
+      "title": "Target Kind",
+      "type": "string"
+     },
+     "target_record_id": {
+      "description": "record id of the exploratory spec to verify on holdout",
+      "title": "Target Record Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "target_kind",
+     "target_record_id",
+     "start",
+     "end"
+    ],
+    "title": "HoldoutTestBody",
+    "type": "object"
+   },
+   "HydrateKlinesBody": {
+    "properties": {
+     "force_refresh": {
+      "default": false,
+      "description": "re-download existing periods to backfill columns such as taker_buy_volume",
+      "title": "Force Refresh",
+      "type": "boolean"
+     },
+     "lookback_days": {
+      "default": 180,
+      "maximum": 1095.0,
+      "minimum": 14.0,
+      "title": "Lookback Days",
+      "type": "integer"
+     },
+     "symbol": {
+      "description": "Binance USDT perpetual symbol, e.g. SOLUSDT",
+      "maxLength": 30,
+      "minLength": 3,
+      "title": "Symbol",
+      "type": "string"
+     },
+     "timeframe_minutes": {
+      "default": 15,
+      "description": "1 (minute_klines.db) or 15, 60, 240 (timeframe_klines.db)",
+      "title": "Timeframe Minutes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "symbol"
+    ],
+    "title": "HydrateKlinesBody",
+    "type": "object"
+   },
+   "HypothesisAssistBody": {
+    "properties": {
+     "idea_text": {
+      "description": "free-text strategy or factor idea",
+      "maxLength": 12000,
+      "minLength": 1,
+      "title": "Idea Text",
+      "type": "string"
+     },
+     "locale": {
+      "default": "zh",
+      "description": "zh or en",
+      "title": "Locale",
+      "type": "string"
+     }
+    },
+    "required": [
+     "idea_text"
+    ],
+    "title": "HypothesisAssistBody",
+    "type": "object"
+   },
    "HypothesisBody": {
     "properties": {
      "created_by": {
@@ -683,6 +1016,19 @@
    },
    "IntradaySpecBody": {
     "properties": {
+     "confirmation": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "explicit human confirmation snapshot for manual and recommended parameters",
+      "title": "Confirmation"
+     },
      "dry_run": {
       "default": false,
       "description": "check only: nothing is saved",
@@ -696,7 +1042,7 @@
      },
      "exec_timeframe_minutes": {
       "default": 5,
-      "description": "execution bar minutes: 1, 5, 15, 60",
+      "description": "execution bar minutes: 1, 5, 15, 60, 240",
       "title": "Exec Timeframe Minutes",
       "type": "integer"
      },
@@ -725,6 +1071,18 @@
       "title": "Params",
       "type": "object"
      },
+     "research_clock": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "omit this field to keep the legacy spec; the only admitted value is phase2_single_contract",
+      "title": "Research Clock"
+     },
      "risk": {
       "additionalProperties": true,
       "title": "Risk",
@@ -736,9 +1094,15 @@
       "type": "string"
      },
      "strategy_id": {
-      "description": "divergence_reversal | ma_crossover_intraday",
+      "description": "generic_strategy | divergence_reversal | configurable_ta_rule | ma_crossover_intraday",
       "title": "Strategy Id",
       "type": "string"
+     },
+     "strict_confirm": {
+      "default": false,
+      "description": "when True, enforces explicit parameter presence and human confirmation snapshot",
+      "title": "Strict Confirm",
+      "type": "boolean"
      },
      "submitted_by": {
       "default": "",
@@ -746,7 +1110,7 @@
       "type": "string"
      },
      "symbol": {
-      "description": "symbol present in minute_klines.db, e.g. BTCUSDT",
+      "description": "symbol present in minute_klines.db or timeframe_klines.db, e.g. BTCUSDT",
       "title": "Symbol",
       "type": "string"
      }
@@ -859,6 +1223,18 @@
       "title": "Dry Run",
       "type": "boolean"
      },
+     "generations": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "GP evolution generations (2..8)",
+      "title": "Generations"
+     },
      "hypothesis_id": {
       "anyOf": [
        {
@@ -878,6 +1254,18 @@
       "default": 20,
       "title": "Placebo Repeats",
       "type": "integer"
+     },
+     "prompt": {
+      "default": "",
+      "description": "optional research theme for llm_guided mining",
+      "title": "Prompt",
+      "type": "string"
+     },
+     "searcher": {
+      "default": "random",
+      "description": "random | genetic | llm_guided",
+      "title": "Searcher",
+      "type": "string"
      },
      "seed": {
       "default": 0,
@@ -971,6 +1359,42 @@
      "model"
     ],
     "title": "ModelExperimentBody",
+    "type": "object"
+   },
+   "PrepareBacktestBody": {
+    "properties": {
+     "author": {
+      "default": "",
+      "description": "Required if create_hypothesis is True",
+      "title": "Author",
+      "type": "string"
+     },
+     "create_hypothesis": {
+      "default": false,
+      "description": "Persist an HY-* hypothesis record alongside prefill",
+      "title": "Create Hypothesis",
+      "type": "boolean"
+     },
+     "hydrate": {
+      "default": true,
+      "description": "Auto-download 1m Data Vision history if missing/stale",
+      "title": "Hydrate",
+      "type": "boolean"
+     },
+     "symbol": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Optional runner-up finalist symbol; defaults to winner",
+      "title": "Symbol"
+     }
+    },
+    "title": "PrepareBacktestBody",
     "type": "object"
    },
    "ProposalBody": {
@@ -1346,6 +1770,21 @@
       "default": "",
       "title": "Submitted By",
       "type": "string"
+     },
+     "symbols": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "optional subset of symbols within the selected universe",
+      "title": "Symbols"
      },
      "universe": {
       "description": "u100 or index20",
@@ -2186,6 +2625,84 @@
      }
     },
     "summary": "Bridge Binance Leverage Brackets",
+    "tags": [
+     "frontend-bridge"
+    ]
+   }
+  },
+  "/api/binance/open-interest": {
+   "get": {
+    "description": "Current USD-M perpetual open interest in USD and 24h delta from Binance public endpoints.\n\nOptional ``include_history=true`` also returns the hist series used for the chart OI pane\n(``history``: ``[{t, oiUsd}]``, ``t`` is unix seconds). ``period`` must be a Binance\nopenInterestHist period; unknown values fall back to ``1h``.",
+    "operationId": "bridge_binance_open_interest_api_binance_open_interest_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "symbol",
+      "required": false,
+      "schema": {
+       "default": "BTCUSDT",
+       "title": "Symbol",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "period",
+      "required": false,
+      "schema": {
+       "default": "1h",
+       "title": "Period",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "include_history",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Include History",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Binance Open Interest Api Binance Open Interest Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Binance Open Interest",
     "tags": [
      "frontend-bridge"
     ]
@@ -4819,7 +5336,7 @@
   },
   "/api/research/confirmatory-tests": {
    "get": {
-    "description": "Every confirmatory test the project has run (``docs/registries/confirmatory_tests.json``, the DSR\nnumber of trials of cert-v2), each with its two-stage holdout result when one exists. Verdicts are the\nregistry's own text; nothing here certifies anything.",
+    "description": "Every confirmatory test the project has run (``docs/registries/confirmatory_tests.json``, the DSR\nnumber of trials of cert-v2, plus UI-initiated one-shot holdout registrations), each with its holdout\nresult when one exists.",
     "operationId": "bridge_research_confirmatory_tests_api_research_confirmatory_tests_get",
     "responses": {
      "200": {
@@ -4867,7 +5384,7 @@
   },
   "/api/research/data-usage": {
    "get": {
-    "description": "Every recorded use of a data window by research (``docs/registries/data_usage.json``,\nCHG-2026-11-015): the basis for calling a holdout window unused.",
+    "description": "Every recorded use of a data window by research (``docs/registries/data_usage.json``, plus UI holdout\nconsumption records): the basis for calling a holdout window unused.",
     "operationId": "bridge_research_data_usage_api_research_data_usage_get",
     "responses": {
      "200": {
@@ -4933,6 +5450,337 @@
     "summary": "Bridge Research Datasets",
     "tags": [
      "frontend-bridge-research"
+    ]
+   }
+  },
+  "/api/research/deep-sequences": {
+   "get": {
+    "description": "Single-asset intraday PyTorch deep sequence experiments (newest first), form choices, budget, and cost.",
+    "operationId": "bridge_deep_sequences_api_research_deep_sequences_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Deep Sequences Api Research Deep Sequences Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Deep Sequences",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   },
+   "post": {
+    "description": "Check a sequence experiment spec (``dry_run``) or check and propose it.",
+    "operationId": "bridge_deep_sequence_propose_api_research_deep_sequences_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeepSequenceBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Deep Sequence Propose Api Research Deep Sequences Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Deep Sequence Propose",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/deep-sequences/{record_id}": {
+   "get": {
+    "description": "One deep sequence model run with full OOS metrics, fold table, curves, and log tail.",
+    "operationId": "bridge_deep_sequence_api_research_deep_sequences__record_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Deep Sequence Api Research Deep Sequences  Record Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Deep Sequence",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/deep-sequences/{record_id}/approve": {
+   "post": {
+    "description": "Owner approval: starts PyTorch purged walk-forward training in an isolated child process.",
+    "operationId": "bridge_deep_sequence_approve_api_research_deep_sequences__record_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Deep Sequence Approve Api Research Deep Sequences  Record Id  Approve Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Deep Sequence Approve",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/deep-sequences/{record_id}/decline": {
+   "post": {
+    "description": "Owner refusal of a proposed deep sequence experiment.",
+    "operationId": "bridge_deep_sequence_decline_api_research_deep_sequences__record_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Deep Sequence Decline Api Research Deep Sequences  Record Id  Decline Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Deep Sequence Decline",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/deep-sequences/{record_id}/retry": {
+   "post": {
+    "description": "Owner retries a failed deep sequence run without an existing result.",
+    "operationId": "bridge_deep_sequence_retry_api_research_deep_sequences__record_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Deep Sequence Retry Api Research Deep Sequences  Record Id  Retry Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Deep Sequence Retry",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/deep-sequences/{record_id}/withdraw": {
+   "post": {
+    "description": "Submitter withdraws a proposed deep sequence experiment.",
+    "operationId": "bridge_deep_sequence_withdraw_api_research_deep_sequences__record_id__withdraw_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WithdrawBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Deep Sequence Withdraw Api Research Deep Sequences  Record Id  Withdraw Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Deep Sequence Withdraw",
+    "tags": [
+     "frontend-bridge-research-authoring"
     ]
    }
   },
@@ -5457,6 +6305,337 @@
     ]
    }
   },
+  "/api/research/holdout-tests": {
+   "get": {
+    "description": "One-shot holdout verification runs (newest first), eligible targets, clean checks, and budget.",
+    "operationId": "bridge_holdout_tests_api_research_holdout_tests_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Holdout Tests Api Research Holdout Tests Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Bridge Holdout Tests",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   },
+   "post": {
+    "description": "Check non-contamination (``dry_run``) or propose a one-shot holdout verification test.",
+    "operationId": "bridge_holdout_test_propose_api_research_holdout_tests_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HoldoutTestBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Holdout Test Propose Api Research Holdout Tests Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Holdout Test Propose",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/holdout-tests/{record_id}": {
+   "get": {
+    "description": "One holdout verification record with its full result and the tail of its log.",
+    "operationId": "bridge_holdout_test_api_research_holdout_tests__record_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Holdout Test Api Research Holdout Tests  Record Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Holdout Test",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/holdout-tests/{record_id}/approve": {
+   "post": {
+    "description": "Owner approval: locks the spec and executes the one-shot holdout verification in a child process.",
+    "operationId": "bridge_holdout_test_approve_api_research_holdout_tests__record_id__approve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Holdout Test Approve Api Research Holdout Tests  Record Id  Approve Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Holdout Test Approve",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/holdout-tests/{record_id}/decline": {
+   "post": {
+    "description": "Owner refusal of a proposed holdout test.",
+    "operationId": "bridge_holdout_test_decline_api_research_holdout_tests__record_id__decline_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Holdout Test Decline Api Research Holdout Tests  Record Id  Decline Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Holdout Test Decline",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/holdout-tests/{record_id}/retry": {
+   "post": {
+    "description": "Owner retries a holdout verification run that failed without writing a result.",
+    "operationId": "bridge_holdout_test_retry_api_research_holdout_tests__record_id__retry_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DecisionBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Holdout Test Retry Api Research Holdout Tests  Record Id  Retry Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Holdout Test Retry",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/holdout-tests/{record_id}/withdraw": {
+   "post": {
+    "description": "Submitter withdraws a proposed holdout test.",
+    "operationId": "bridge_holdout_test_withdraw_api_research_holdout_tests__record_id__withdraw_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WithdrawBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Holdout Test Withdraw Api Research Holdout Tests  Record Id  Withdraw Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Holdout Test Withdraw",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
   "/api/research/hypotheses": {
    "get": {
     "description": "Hypothesis records (newest first), their links, and the choices of the form.",
@@ -5518,6 +6697,95 @@
      }
     },
     "summary": "Bridge Hypothesis Record",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/hypotheses/assist": {
+   "post": {
+    "description": "Parse a raw strategy or factor idea into hypothesis form fields, gap checks, and next-step draft.",
+    "operationId": "bridge_hypothesis_assist_api_research_hypotheses_assist_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HypothesisAssistBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Hypothesis Assist Api Research Hypotheses Assist Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Hypothesis Assist",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/hypotheses/{hypothesis_id}": {
+   "delete": {
+    "description": "Delete an unlinked hypothesis record after confirmation.",
+    "operationId": "bridge_hypothesis_delete_api_research_hypotheses__hypothesis_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "hypothesis_id",
+      "required": true,
+      "schema": {
+       "title": "Hypothesis Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Hypothesis Delete Api Research Hypotheses  Hypothesis Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Hypothesis Delete",
     "tags": [
      "frontend-bridge-research-authoring"
     ]
@@ -5644,6 +6912,98 @@
     ]
    }
   },
+  "/api/research/intraday-specs/binance-symbols": {
+   "get": {
+    "description": "List active Binance USDT-M perpetual contracts merged with local kline coverage status.",
+    "operationId": "bridge_intraday_binance_symbols_api_research_intraday_specs_binance_symbols_get",
+    "parameters": [
+     {
+      "description": "bypass 10-minute exchangeInfo cache",
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "bypass 10-minute exchangeInfo cache",
+       "title": "Refresh",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Binance Symbols Api Research Intraday Specs Binance Symbols Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Intraday Binance Symbols",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/intraday-specs/hydrate-klines": {
+   "post": {
+    "description": "Download SHA-256 verified 1m or native >=15m OHLCV bars for any Binance USDT perpetual.",
+    "operationId": "bridge_intraday_hydrate_klines_api_research_intraday_specs_hydrate_klines_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HydrateKlinesBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Hydrate Klines Api Research Intraday Specs Hydrate Klines Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Intraday Hydrate Klines",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
   "/api/research/intraday-specs/{record_id}": {
    "get": {
     "description": "One intraday strategy spec with full summary, equity curve, trades preview, and run log tail.",
@@ -5739,6 +7099,61 @@
      }
     },
     "summary": "Bridge Intraday Spec Approve",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/intraday-specs/{record_id}/archive": {
+   "post": {
+    "description": "Toggle UI archive visibility on an intraday spec without modifying exploration ledger records.",
+    "operationId": "bridge_intraday_spec_archive_api_research_intraday_specs__record_id__archive_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ArchiveBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Intraday Spec Archive Api Research Intraday Specs  Record Id  Archive Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Intraday Spec Archive",
     "tags": [
      "frontend-bridge-research-authoring"
     ]
@@ -6530,6 +7945,68 @@
     ]
    }
   },
+  "/api/research/model-experiments/{record_id}/delete": {
+   "post": {
+    "description": "Delete a non-running model experiment record.",
+    "operationId": "bridge_model_experiment_delete_api_research_model_experiments__record_id__delete_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "record_id",
+      "required": true,
+      "schema": {
+       "title": "Record Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/DeleteRecordBody"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Model Experiment Delete Api Research Model Experiments  Record Id  Delete Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Model Experiment Delete",
+    "tags": [
+     "frontend-bridge-research-authoring"
+    ]
+   }
+  },
   "/api/research/model-experiments/{record_id}/retry": {
    "post": {
     "description": "Owner starts a training again that failed without writing a result.",
@@ -7108,6 +8585,198 @@
     "summary": "Bridge Strategy Spec Withdraw",
     "tags": [
      "frontend-bridge-research-authoring"
+    ]
+   }
+  },
+  "/api/research/target-council": {
+   "get": {
+    "description": "Offline-safe overview of past target council runs and local source readiness.",
+    "operationId": "bridge_target_council_overview_api_research_target_council_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Target Council Overview Api Research Target Council Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Target Council Overview",
+    "tags": [
+     "frontend-bridge-target-council"
+    ]
+   }
+  },
+  "/api/research/target-council/discover": {
+   "post": {
+    "description": "Run live multi-source discovery, deterministic gates, and blind 6-seat council selection.",
+    "operationId": "bridge_target_council_discover_api_research_target_council_discover_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DiscoverTargetsBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Target Council Discover Api Research Target Council Discover Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Target Council Discover",
+    "tags": [
+     "frontend-bridge-target-council"
+    ]
+   }
+  },
+  "/api/research/target-council/{selection_id}": {
+   "get": {
+    "description": "Return one immutable Research Target Council snapshot.",
+    "operationId": "bridge_target_council_detail_api_research_target_council__selection_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "selection_id",
+      "required": true,
+      "schema": {
+       "title": "Selection Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Target Council Detail Api Research Target Council  Selection Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Target Council Detail",
+    "tags": [
+     "frontend-bridge-target-council"
+    ]
+   }
+  },
+  "/api/research/target-council/{selection_id}/prepare-backtest": {
+   "post": {
+    "description": "Hydrate 1m Data Vision history for the chosen finalist and generate backtest/hypothesis prefills.",
+    "operationId": "bridge_target_council_prepare_backtest_api_research_target_council__selection_id__prepare_backtest_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "selection_id",
+      "required": true,
+      "schema": {
+       "title": "Selection Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PrepareBacktestBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bridge Target Council Prepare Backtest Api Research Target Council  Selection Id  Prepare Backtest Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Bridge Target Council Prepare Backtest",
+    "tags": [
+     "frontend-bridge-target-council"
     ]
    }
   },
