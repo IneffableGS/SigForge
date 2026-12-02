@@ -61,12 +61,18 @@ Chroma server, which SigForge never starts.
 | Scope | ONLY these chromadb 1.5.9 advisories; any other vulnerability still fails CI |
 | Reason | No fix version upstream (PyPI latest = 1.5.9); vulnerable HTTP server path is not used by SigForge (embedded client only, no server startup, no multi-tenant) |
 | Owner | IneffableGS (repo maintainer) |
-| Review / expiry | 2026-09-05 (30 days), or immediately when upstream releases a fixed chromadb version |
+| Review / expiry | 2027-01-31 (renewed 2026-12-03 via DG-5 / CHG-2026-12-006; aligned with `FREEZE-2026-11-05` `layer6_memory` removal), or immediately when upstream releases a fixed chromadb version |
 | CI control | `pip-audit --ignore-vuln PYSEC-2026-311 --ignore-vuln CVE-2026-45830 --ignore-vuln CVE-2026-45831 --ignore-vuln CVE-2026-45833` in the dependency-audit job |
+
+## 2026-12-03 Re-verification & Renewal (B-3 / DG-5 / CHG-2026-12-006)
+
+- **PyPI check (2026-12-03):** Installed and latest stable release on PyPI remains `chromadb 1.5.9`; upstream still has no fixed release for `PYSEC-2026-311` / `CVE-2026-45829`, `CVE-2026-45830`, `CVE-2026-45831`, or `CVE-2026-45833`.
+- **Exposure check (2026-12-03):** Usage remains strictly confined to the frozen `layer6_memory/chroma_store.py` embedded client (`PersistentClient` / `EphemeralClient`), imported by only 6 non-frozen files (`factory.py`, `factory_memory.py`, `admin_ops_commands.py`, `controlled_pipeline.py`, `reflection.py`, `layer7_evolution/service.py`) with `InMemoryMemoryStore` fallback; no `HttpClient` or Chroma FastAPI server exists in `src/`.
+- **Owner decision (DG-5):** Renew exemption review/expiry to `2027-01-31`, aligned with the scheduled `FREEZE-2026-11-05` removal of frozen `layer6_memory` (or lift earlier if upstream releases a patched version).
 
 ## Next Actions
 
 - [x] Review PYSEC-2026-311 upstream advisory and SigForge impacted usage (done above).
 - [x] Upgrade setuptools to >=83.0.0 via the `security` extra constraint.
-- [ ] Re-check upstream chromadb releases; lift all chromadb exemptions when a fixed version exists.
-- [ ] Re-run `pip-audit` after any dependency change and confirm no NEW advisories.
+- [x] Re-check upstream chromadb 1.5.9 status (2026-12-03) and renew exemption through `2027-01-31` under DG-5 (`CHG-2026-12-006`).
+- [ ] Re-check upstream chromadb releases or remove `chromadb` optional dependency together with frozen `layer6_memory` on/before `2027-01-31` (`E-1`), and re-run `pip-audit`.

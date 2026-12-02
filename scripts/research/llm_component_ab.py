@@ -32,6 +32,8 @@ import argparse
 import asyncio
 import json
 import math
+import time
+import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -84,18 +86,57 @@ async def _record(symbols: list[str], deep_profile: str, horizon_hours: int) -> 
     return rows
 
 
+def _urlopen_json(url: str, *, retries: int = 3) -> list:
+    for attempt in range(retries):
+        try:
+            with urllib.request.urlopen(url, timeout=20) as resp:
+                return json.loads(resp.read())
+        except OSError:
+            if attempt == retries - 1:
+                raise
+            time.sleep(1.5 * (attempt + 1))
+    return []
+
+
 def _close_at(symbol: str, at_ms: int) -> float | None:
     """Close of the 1h bar containing ``at_ms`` (public Binance Vision klines)."""
-    import urllib.request
-
     url = ("https://data-api.binance.vision/api/v3/klines?symbol=" + symbol.replace("/", "")
            + f"&interval=1h&startTime={at_ms - 3_600_000}&limit=2")
-    with urllib.request.urlopen(url, timeout=20) as resp:
-        bars = json.loads(resp.read())
+    bars = _urlopen_json(url)
     for bar in bars:
         if bar[0] <= at_ms < bar[0] + 3_600_000:
             return float(bar[4])
     return None
+
+
+_DEFAULT_CLOSE_AT = _close_at
+
+
+def _prefetch_1h_closes(rows: list[dict], now: datetime) -> dict[tuple[str, int], float]:
+    """Batch-fetch 1h bar closes for all due rows (avoids hundreds of single-row HTTP calls)."""
+    by_sym: dict[str, list[int]] = {}
+    for row in rows:
+        due = datetime.fromisoformat(row["recorded_at"]) + timedelta(hours=row["horizon_hours"])
+        if due > now or row["price"] is None or row["bar_ts_ms"] is None:
+            continue
+        by_sym.setdefault(row["symbol"], []).append(row["bar_ts_ms"] + row["horizon_hours"] * 3_600_000)
+    closes: dict[tuple[str, int], float] = {}
+    for sym, targets in sorted(by_sym.items()):
+        cur = min(targets) - 3_600_000
+        hi = max(targets) + 3_600_000
+        pair = sym.replace("/", "")
+        while cur <= hi:
+            bars = _urlopen_json(
+                f"https://data-api.binance.vision/api/v3/klines?symbol={pair}&interval=1h&startTime={cur}&limit=1000"
+            )
+            if not bars:
+                break
+            for bar in bars:
+                closes[(sym, int(bar[0]))] = float(bar[4])
+            cur = int(bars[-1][0]) + 3_600_000
+            if len(bars) < 1000:
+                break
+    return closes
 
 
 def _mcnemar_p(b: int, c: int) -> float | None:
@@ -113,12 +154,17 @@ def _evaluate(out: Path) -> dict:
 
     cost = PRODUCTION_CONSERVATIVE_TCA_BPS / 1e4  # all-in round trip per opened position
     now = datetime.now(timezone.utc)
+    prefetched = _prefetch_1h_closes(rows, now) if _close_at is _DEFAULT_CLOSE_AT else None
     scored = []
     for row in rows:
         due = datetime.fromisoformat(row["recorded_at"]) + timedelta(hours=row["horizon_hours"])
         if due > now or row["price"] is None or row["bar_ts_ms"] is None:
             continue
-        later = _close_at(row["symbol"], row["bar_ts_ms"] + row["horizon_hours"] * 3_600_000)
+        target_ms = row["bar_ts_ms"] + row["horizon_hours"] * 3_600_000
+        if prefetched is not None:
+            later = prefetched.get((row["symbol"], (target_ms // 3_600_000) * 3_600_000))
+        else:
+            later = _close_at(row["symbol"], target_ms)
         if later is None:
             continue
         realized = later / row["price"] - 1
