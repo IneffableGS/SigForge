@@ -89,7 +89,7 @@ export const IndicatorCatalogPanel: React.FC = () => {
 
         {open && (
           <div className="space-y-4 border-t border-line pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="space-y-3">
               <div className="flex flex-wrap gap-1.5">
                 {CATEGORY_KEYS.map(k => (
                   <button
@@ -105,13 +105,13 @@ export const IndicatorCatalogPanel: React.FC = () => {
               </div>
 
               {symbols.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 text-[13px]">
-                  <select className="sf-field min-w-[7rem]" value={activeSymbol} onChange={e => setSymbol(e.target.value)}>
+                <div className="flex flex-nowrap items-center gap-2 text-[13px]">
+                  <select className="sf-field shrink-0" style={{ width: '11.5rem' }} value={activeSymbol} onChange={e => setSymbol(e.target.value)}>
                     {symbols.map(s => (
                       <option key={s.symbol} value={s.symbol}>{s.symbol}</option>
                     ))}
                   </select>
-                  <select className="sf-field min-w-[5rem]" value={tf} onChange={e => setTf(Number(e.target.value))}>
+                  <select className="sf-field shrink-0" style={{ width: '5.5rem' }} value={tf} onChange={e => setTf(Number(e.target.value))}>
                     <option value={1}>1m</option>
                     <option value={5}>5m</option>
                     <option value={15}>15m</option>
@@ -119,7 +119,7 @@ export const IndicatorCatalogPanel: React.FC = () => {
                   </select>
                   <button
                     type="button"
-                    className="sf-btn sf-btn-action sf-btn-sm"
+                    className="sf-btn sf-btn-action sf-btn-sm shrink-0"
                     disabled={busy || selectedIds.length === 0}
                     onClick={() => void evaluate()}
                   >
@@ -165,7 +165,6 @@ export const IndicatorCatalogPanel: React.FC = () => {
                     <th>{t('indicators.col.id')}</th>
                     <th>{t('indicators.col.tv')}</th>
                     <th>{t('indicators.col.meaning')}</th>
-                    <th>{t('indicators.col.category')}</th>
                     <th>{t('indicators.col.params')}</th>
                     <th>{t('indicators.col.outputs')}</th>
                   </tr>
@@ -184,7 +183,6 @@ export const IndicatorCatalogPanel: React.FC = () => {
                       <td className="font-code font-semibold">{it.id}</td>
                       <td className="font-code text-ink-2">{it.tv_name}</td>
                       <td className="min-w-[14rem] text-[12px] text-ink-2">{it.description}</td>
-                      <td>{categoryLabel(it.category)}</td>
                       <td className="font-code text-[12px]">
                         {it.params.map(p => `${p.name}=${String(p.default)}`).join(', ') || '--'}
                       </td>

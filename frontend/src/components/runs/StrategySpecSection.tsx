@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useHypothesisRecords, useStrategySpecs } from '../../hooks/useResearchObjects';
 import { useI18n, type MessageKey, type TFunction } from '../../i18n';
@@ -616,7 +617,10 @@ export const StrategySpecSection: React.FC<{
   guided?: StrategyGuidedLike | null;
   embedded?: boolean;
   liveStrategyIds?: ReadonlySet<string>;
-}> = ({ guided, embedded = false, liveStrategyIds }) => {
+  /** The run list is portaled into the shared workbench ledger. */
+  ledger?: boolean;
+  recordsHost?: HTMLElement | null;
+}> = ({ guided, embedded = false, liveStrategyIds, ledger = false, recordsHost = null }) => {
   const { t } = useI18n();
   const specs = useStrategySpecs();
   const [formOpen, setFormOpen] = useState(() => guided?.target === 'strategy_spec');
@@ -634,6 +638,25 @@ export const StrategySpecSection: React.FC<{
     return () => window.clearInterval(timer);
   }, [busy, refresh]);
 
+  const recordsList = (
+    <RunRecordList
+      view={view}
+      error={specs.error}
+      describe={record => describeSpec(t, record.spec as StrategySpec)}
+      actions={actions}
+      onChanged={() => void refresh()}
+      views={{
+        nextStep: (record, benchmark) => (
+          <StrategyNextStepGuide
+            record={record as RunRecord<StrategySpec>}
+            benchmark={benchmark}
+            liveStrategyIds={liveStrategyIds}
+          />
+        ),
+      }}
+    />
+  );
+
   const body = (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -647,27 +670,36 @@ export const StrategySpecSection: React.FC<{
           <SpecForm view={view} onProposed={() => void refresh()} guided={guided} />
         </div>
       )}
-      <div className="border-t border-line pt-4 space-y-2">
-        <h4 className="sf-subhead">{t('specs.section.recordsTitle')}</h4>
-        <RunRecordList
-          view={view}
-          error={specs.error}
-          describe={record => describeSpec(t, record.spec as StrategySpec)}
-          actions={actions}
-          onChanged={() => void refresh()}
-          views={{
-            nextStep: (record, benchmark) => (
-              <StrategyNextStepGuide
-                record={record as RunRecord<StrategySpec>}
-                benchmark={benchmark}
-                liveStrategyIds={liveStrategyIds}
-              />
-            ),
-          }}
-        />
-      </div>
+      {!ledger && (
+        <div className="border-t border-line pt-4 space-y-2">
+          <h4 className="sf-subhead">{t('specs.section.recordsTitle')}</h4>
+          {recordsList}
+        </div>
+      )}
     </div>
   );
+
+  if (ledger) {
+    return (
+      <>
+        <div id="strategy-spec-anchor" className="min-w-0">
+          {body}
+        </div>
+        {recordsHost
+          ? createPortal(
+              <Panel
+                title={t('backtests.workbench.recordsTitle')}
+                meta={t('backtests.workbench.recordsMeta', { mode: t('backtests.workbench.tabWeekly') })}
+                className="min-w-0"
+              >
+                {recordsList}
+              </Panel>,
+              recordsHost,
+            )
+          : null}
+      </>
+    );
+  }
 
   if (embedded) {
     return (

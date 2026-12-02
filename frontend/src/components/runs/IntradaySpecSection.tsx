@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -2097,7 +2098,10 @@ export const IntradaySpecSection: React.FC<{
   embedded?: boolean;
   liveStrategyIds?: ReadonlySet<string>;
   panelActions?: React.ReactNode;
-}> = ({ guided, embedded = false, liveStrategyIds, panelActions }) => {
+  /** The run list is portaled into the shared workbench ledger. */
+  ledger?: boolean;
+  recordsHost?: HTMLElement | null;
+}> = ({ guided, embedded = false, liveStrategyIds, panelActions, ledger = false, recordsHost = null }) => {
   const { t } = useI18n();
   const { data: view, error, refresh } = useIntradaySpecs();
   const [open, setOpen] = useState(() => guided?.target === 'intraday_spec');
@@ -2174,10 +2178,15 @@ export const IntradaySpecSection: React.FC<{
     </div>
   );
 
+  const hosted = ledger;
   const recordsPanel = (
     <Panel
-      title={t('intraday.section.recordsTitle')}
-      meta={t('intraday.section.recordsMeta')}
+      title={hosted ? t('backtests.workbench.recordsTitle') : t('intraday.section.recordsTitle')}
+      meta={
+        hosted
+          ? t('backtests.workbench.recordsMeta', { mode: t('backtests.workbench.tabIntraday') })
+          : t('intraday.section.recordsMeta')
+      }
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
           <button
@@ -2226,6 +2235,17 @@ export const IntradaySpecSection: React.FC<{
       )}
     </Panel>
   );
+
+  if (hosted) {
+    return (
+      <>
+        <div id="intraday-form-anchor" className="min-w-0">
+          {body}
+        </div>
+        {recordsHost ? createPortal(recordsPanel, recordsHost) : null}
+      </>
+    );
+  }
 
   if (embedded && !panelActions) {
     return (

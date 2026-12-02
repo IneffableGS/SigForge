@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
@@ -224,7 +225,12 @@ function defaultIsoSpan(): { start: string; end: string } {
   };
 }
 
-export const SequenceModelsView: React.FC<{ embedded?: boolean }> = ({ embedded = false }) => {
+export const SequenceModelsView: React.FC<{
+  embedded?: boolean;
+  /** The run list is portaled into the shared workbench ledger. */
+  ledger?: boolean;
+  recordsHost?: HTMLElement | null;
+}> = ({ embedded = false, ledger = false, recordsHost = null }) => {
   const { t } = useI18n();
   const { data: view, error, loading, refresh } = useDeepSequenceRuns();
   const hypotheses = openHypotheses(useHypothesisRecords().data);
@@ -597,20 +603,44 @@ export const SequenceModelsView: React.FC<{ embedded?: boolean }> = ({ embedded 
         )}
       </Panel>
 
-      <Panel title={t('sequence.list.title')} meta={t('sequence.list.meta')} marks={!embedded}>
-        <RunRecordList
-          view={view}
-          error={error}
-          describe={r => {
-            const sp = r.spec as DeepSequenceSpec;
-            return `${sp.symbol} · ${sp.architecture.toUpperCase()} · ${sp.timeframe_minutes}m · seq=${sp.seq_len} · horizon=${sp.horizon_bars} · folds=${sp.n_folds} · ${sp.start} → ${sp.end}`;
-          }}
-          actions={actions}
-          onChanged={() => void refresh()}
-          views={seqViews}
-          quickApprove
-        />
-      </Panel>
+      {ledger ? (
+        recordsHost ? createPortal(
+          <Panel
+            title={t('backtests.workbench.recordsTitle')}
+            meta={t('backtests.workbench.recordsMeta', { mode: t('backtests.workbench.tabSequence') })}
+            className="min-w-0"
+          >
+            <RunRecordList
+              view={view}
+              error={error}
+              describe={r => {
+                const sp = r.spec as DeepSequenceSpec;
+                return `${sp.symbol} · ${sp.architecture.toUpperCase()} · ${sp.timeframe_minutes}m · seq=${sp.seq_len} · horizon=${sp.horizon_bars} · folds=${sp.n_folds} · ${sp.start} → ${sp.end}`;
+              }}
+              actions={actions}
+              onChanged={() => void refresh()}
+              views={seqViews}
+              quickApprove
+            />
+          </Panel>,
+          recordsHost,
+        ) : null
+      ) : (
+        <Panel title={t('sequence.list.title')} meta={t('sequence.list.meta')} marks={!embedded}>
+          <RunRecordList
+            view={view}
+            error={error}
+            describe={r => {
+              const sp = r.spec as DeepSequenceSpec;
+              return `${sp.symbol} · ${sp.architecture.toUpperCase()} · ${sp.timeframe_minutes}m · seq=${sp.seq_len} · horizon=${sp.horizon_bars} · folds=${sp.n_folds} · ${sp.start} → ${sp.end}`;
+            }}
+            actions={actions}
+            onChanged={() => void refresh()}
+            views={seqViews}
+            quickApprove
+          />
+        </Panel>
+      )}
     </div>
   );
 };

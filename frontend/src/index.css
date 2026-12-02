@@ -521,6 +521,18 @@ th {
     align-items: center;
     gap: var(--space-xs);
   }
+  /* Workbench tabs stay on the title row, same slot for every mode. */
+  .sf-tabs-inline > .sf-panel-head {
+    flex-wrap: nowrap;
+    align-items: flex-start;
+  }
+  .sf-tabs-inline > .sf-panel-head > .min-w-0 {
+    flex: 1 1 auto;
+  }
+  .sf-tabs-inline > .sf-panel-head > .sf-panel-actions {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
   /* A sub-head inside a panel: the text serif at 600, never a second display title. */
   .sf-subhead {
     font-family: var(--font-sans);

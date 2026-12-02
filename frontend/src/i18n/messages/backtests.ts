@@ -10,6 +10,8 @@ export default defineMessages(
       tabIntraday: '多周期日内与通用规则',
       tabWeekly: '周度多币组合',
       tabSequence: '时序深度学习信号',
+      recordsTitle: '运行记录',
+      recordsMeta: '多周期日内、周度多币组合、时序深度学习三份运行都留在这里，随上方构建方式切换。当前是{mode}。单条默认折叠，点开看明细、曲线与成交。',
     },
     stage: {
       name: '阶段 ⑤',
@@ -201,6 +203,8 @@ export default defineMessages(
       tabIntraday: 'Intraday & Custom Rules',
       tabWeekly: 'Weekly Portfolio',
       tabSequence: 'Deep Sequence Signals',
+      recordsTitle: 'Run records',
+      recordsMeta: 'Intraday rules, the weekly book, and deep-sequence runs all stay in this ledger and follow the workbench above. Showing {mode}. Each row starts collapsed; open one for the detail, the curve, and the fills.',
     },
     stage: {
       name: 'Stage 5',

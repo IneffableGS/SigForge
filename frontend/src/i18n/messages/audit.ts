@@ -31,10 +31,6 @@ export default defineMessages(
       summary: '核心内容摘要',
       source: '来源与追踪',
     },
-    actions: {
-      expand: '查看明细',
-      collapse: '收起明细',
-    },
     labels: {
       symbol: '标的',
       side: '方向',
@@ -98,10 +94,6 @@ export default defineMessages(
       kind: 'Event / Stage',
       summary: 'Key summary',
       source: 'Origin & trace',
-    },
-    actions: {
-      expand: 'Details',
-      collapse: 'Collapse',
     },
     labels: {
       symbol: 'Symbol',

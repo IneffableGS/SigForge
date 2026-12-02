@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { useI18n } from '../i18n';
@@ -96,8 +96,12 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
     void table.refresh();
   };
   const loading = table.loading;
+  const [recordsHost, setRecordsHost] = useState<HTMLDivElement | null>(null);
+  const bindRecordsHost = useCallback((node: HTMLDivElement | null) => {
+    setRecordsHost(prev => (prev === node ? prev : node));
+  }, []);
   const workbenchTabs = (
-    <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={t('backtests.workbench.tabsLabel')}>
+    <div className="flex flex-nowrap gap-1.5" role="tablist" aria-label={t('backtests.workbench.tabsLabel')}>
       <button
         type="button"
         role="tab"
@@ -144,31 +148,39 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
         <Readout label={t('backtests.title')}>
           <ReadoutItem lead label={t('backtests.rail.specs')} value={counts ? counts.specs : NO_DATA} tone={counts ? undefined : 'muted'} note={t('backtests.rail.specsNote')} />
           <ReadoutItem label={t('backtests.rail.entered')} value={counts ? counts.entered : NO_DATA} tone={counts ? undefined : 'muted'} note={t('backtests.rail.enteredNote')} />
-          <ReadoutItem label={t('backtests.rail.notEntered')} value={counts ? counts.notEntered : NO_DATA} tone={counts ? undefined : 'muted'} note={t('backtests.rail.notEnteredNote')} />
-          <ReadoutItem label={t('backtests.rail.exits')} value={counts ? counts.exitRules : NO_DATA} tone={counts ? undefined : 'muted'} note={t('backtests.rail.exitsNote')} />
           <ReadoutItem label={t('backtests.rail.inScope')} value={counts ? counts.inScope : NO_DATA} tone={counts ? undefined : 'muted'} note={t('backtests.rail.inScopeNote')} />
         </Readout>
       </ScreenHead>
 
-      {workbenchTab === 'intraday' ? (
-        <IntradaySpecSection guided={guided} liveStrategyIds={liveStrategyIds} panelActions={workbenchTabs} />
-      ) : (
-        <Panel
-          title={workbenchTab === 'sequence' ? t('sequence.title') : t('specs.section.title')}
-          meta={workbenchTab === 'sequence' ? t('sequence.lede') : t('specs.section.meta')}
-          badge={workbenchTab === 'sequence' ? undefined : <Tag tone="sim">{t('common.research.exploratory')}</Tag>}
-          actions={workbenchTabs}
-          actionsBelow={workbenchTab === 'sequence'}
-          className="min-w-0"
-          marks
-        >
-          {workbenchTab === 'sequence' ? (
-            <SequenceModelsView embedded />
-          ) : (
-            <StrategySpecSection embedded guided={guided} liveStrategyIds={liveStrategyIds} />
-          )}
-        </Panel>
-      )}
+      <Panel
+        title={
+          workbenchTab === 'sequence'
+            ? t('sequence.title')
+            : workbenchTab === 'weekly'
+              ? t('specs.section.title')
+              : t('intraday.section.title')
+        }
+        meta={
+          workbenchTab === 'sequence'
+            ? t('sequence.lede')
+            : workbenchTab === 'weekly'
+              ? t('specs.section.meta')
+              : undefined
+        }
+        badge={workbenchTab === 'weekly' ? <Tag tone="sim">{t('common.research.exploratory')}</Tag> : undefined}
+        actions={workbenchTabs}
+        className="sf-tabs-inline min-w-0"
+        marks
+      >
+        {workbenchTab === 'intraday' ? (
+          <IntradaySpecSection guided={guided} liveStrategyIds={liveStrategyIds} ledger recordsHost={recordsHost} />
+        ) : workbenchTab === 'sequence' ? (
+          <SequenceModelsView embedded ledger recordsHost={recordsHost} />
+        ) : (
+          <StrategySpecSection embedded guided={guided} liveStrategyIds={liveStrategyIds} ledger recordsHost={recordsHost} />
+        )}
+      </Panel>
+      <div ref={bindRecordsHost} />
 
       <IndicatorCatalogPanel />
     </div>

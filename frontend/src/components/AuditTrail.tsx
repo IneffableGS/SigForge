@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, RefreshCw, Search } from 'lucide-react';
+import { RefreshCw, Search } from 'lucide-react';
 
 import { useI18n, type TFunction } from '../i18n';
 import { readablePayload, useAuditLog, type AuditItem, type AuditScope, type AuditStream } from '../hooks/useAuditLog';
@@ -275,26 +275,11 @@ const StoreLog: React.FC<{ stream: AuditStream; onStream: (stream: AuditStream) 
                       </td>
                       <td className="whitespace-nowrap">
                         <div className="text-[13px] text-ink-2">{item.origin ?? '--'}</div>
-                        <div className="mt-1 flex items-center gap-2 text-[12px] text-ink-4">
-                          {item.correlationId && (
-                            <span className="font-code max-w-[8rem] truncate" title={item.correlationId}>
-                              {item.correlationId}
-                            </span>
-                          )}
-                          <span className="inline-flex items-center gap-0.5 text-tide font-medium">
-                            {isOpen ? (
-                              <>
-                                <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                                {t('audit.actions.collapse')}
-                              </>
-                            ) : (
-                              <>
-                                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-                                {t('audit.actions.expand')}
-                              </>
-                            )}
-                          </span>
-                        </div>
+                        {item.correlationId && (
+                          <div className="mt-1 font-code text-[12px] text-ink-4 max-w-[12rem] truncate" title={item.correlationId}>
+                            {item.correlationId}
+                          </div>
+                        )}
                       </td>
                     </tr>
                     {isOpen && (
