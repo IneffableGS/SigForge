@@ -87,6 +87,36 @@ def test_tradfi_index_and_premarket_perpetuals_are_not_crypto_members():
     assert "S000USDT" in month.members and not excluded & set(month.members) and len(month.members) == 100
 
 
+def test_tradfi_ticker_reuse_is_only_excluded_from_tradfi_launch_month():
+    # ANTUSDT traded as a crypto perpetual in 2022-2024 before Binance later reused the ticker for a TradFi equity
+    # perpetual. Point-in-time exclusion keeps ANTUSDT in 2024-05 and removes TradFi tickers from 2025-12 onward.
+    rows = [
+        ("S000USDT", "PERPETUAL", "COIN"),
+        ("ANTUSDT", "TRADIFI_PERPETUAL", "EQUITY"),
+        ("BTCDOMUSDT", "PERPETUAL", "INDEX"),
+    ]
+    cutoffs = ru.non_crypto_exclusion_months(rows)
+    assert cutoffs["ANTUSDT"] == ru.TRADIFI_PERPETUAL_START_MONTH == "2025-12"
+    assert cutoffs["BTCDOMUSDT"] is None
+    assert "S000USDT" not in cutoffs
+
+    days = _days(date(2024, 1, 1), date(2026, 2, 28))
+    volume, close, first_day = _market(110, first=date(2024, 1, 1), last=date(2026, 2, 28))
+    volume["ANTUSDT"] = {d: 5e9 for d in days}
+    close["ANTUSDT"] = {d: 10.0 + (k % 7) for k, d in enumerate(days)}
+    first_day["ANTUSDT"] = "2021-12-27"
+    volume["BTCDOMUSDT"] = {d: 5e9 for d in days}
+    close["BTCDOMUSDT"] = {d: 10.0 + (k % 7) for k, d in enumerate(days)}
+    first_day["BTCDOMUSDT"] = "2021-06-21"
+
+    hist = ru.build_research_history(["2024-05", "2025-11", "2025-12", "2026-01"],
+                                     volume, first_day, close, excluded_from_month=cutoffs)
+    by_month = {m.month: m.members for m in hist}
+    assert "ANTUSDT" in by_month["2024-05"] and "ANTUSDT" in by_month["2025-11"]
+    assert "ANTUSDT" not in by_month["2025-12"] and "ANTUSDT" not in by_month["2026-01"]
+    assert all("BTCDOMUSDT" not in m for m in by_month.values())
+
+
 def test_a_rebuild_reports_past_months_whose_membership_changed():
     old = {"2026-09": ["AUSDT", "BUSDT"], "2026-10": ["AUSDT", "BUSDT"], "2026-11": ["AUSDT", "BUSDT"]}
     new = {"2026-09": ["BUSDT", "AUSDT"], "2026-10": ["AUSDT", "CUSDT"], "2026-11": ["AUSDT", "CUSDT"]}

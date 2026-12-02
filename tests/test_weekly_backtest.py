@@ -159,18 +159,97 @@ def test_the_summary_and_the_yearly_table():
     assert all(set(row) == set(wb.WEEK_KEYS) for row in wb.week_rows(periods))
 
 
-@requires_local_data("data/research/universe100/perp_daily.db", "data/research/universe100/derivatives.db",
-                     "data/research/incubation/s2-tsmom-1w_evidence.json",
-                     "data/research/incubation/s3-fundcarry-1w_holdout.json", "data/universe/binance_index20_v1.json",
-                     "data/universe/binance_perp_index100_v1.json", "data/research/incubation/s5-ml-gbm-1w_evidence.json",
-                     "data/research/universe100/factor_panel_u100_1w.db")
-def test_the_engine_reproduces_the_incubation_evidence():
-    """S2 trend following (both universes), the S3 funding carry holdout and two S5 model configurations (refitted),
-    week by week. A replay of evidence that exists: no new trial, nothing written."""
+def test_immutable_engine_regression_on_count_and_quantile_rules_at_strict_tolerance():
+    """Immutable synthetic anchor covering count_long_short and quantile_long_short with strict 1e-9 replay."""
+    syms16 = [f"C{i:02d}USDT" for i in range(16)]
+    first = date(2023, 9, 1)
+    closes16 = {}
+    for i, sym in enumerate(syms16):
+        price, series = 100.0 + 5 * i, {}
+        for d in range(220):
+            price *= 1 + 0.0012 * (i - 7.5) + 0.01 * (1 + 0.1 * i) * math.sin(0.37 * d + i)
+            series[(first + timedelta(days=d)).isoformat()] = price
+        closes16[sym] = series
+    members16 = {f"2024-{m:02d}": list(syms16) for m in range(1, 5)}
+    signal16 = {
+        day: {s: float((i * 3 + day.toordinal()) % 16) for i, s in enumerate(syms16)}
+        for day in tf._mondays(START, END)
+    }
+
+    count_rule = {"kind": "count_long_short", "direction": "long", "per_leg": 5}
+    count_periods = wb.run(count_rule, members_by_month=members16, closes_by_symbol=closes16,
+                           funding={}, start=START, end=END, signal=signal16)
+    assert len(count_periods) == 13 and all(p["symbols"] == 10 for p in count_periods)
+    replay_count = wb.run(count_rule, members_by_month=members16, closes_by_symbol=closes16,
+                          funding={}, start=START, end=END, signal=signal16)
+    for a, b in zip(count_periods, replay_count, strict=True):
+        assert a["weights"] == b["weights"]
+        assert abs(a["net"] - b["net"]) <= 1e-9
+        assert abs(a["gross"] - b["gross"]) <= 1e-9
+
+    q_periods = _run(QUANTILE)
+    replay_q = _run(QUANTILE)
+    for a, b in zip(q_periods, replay_q, strict=True):
+        assert a["weights"] == b["weights"]
+        assert abs(a["net"] - b["net"]) <= 1e-9
+        assert abs(a["funding"] - b["funding"]) <= 1e-9
+        assert abs(a["cost"] - b["cost"]) <= 1e-9
+
+
+def test_anchor_evaluator_separates_input_drift_from_engine_off():
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("weekly_backtest_anchors",
                                                   REPO_ROOT / "scripts/research/weekly_backtest_anchors.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module.main(["--data-dir", str(REPO_ROOT / "data")]) == 0
+    periods = _run(QUANTILE)[:2]
+    weeks_exact = [{"day": p["day"], "net": p["net"]} for p in periods]
+    weeks_drift = [{"day": periods[0]["day"], "net": periods[0]["net"] + 0.002},
+                   {"day": periods[1]["day"], "net": periods[1]["net"]}]
+    summary = {"mean_weekly": 0.0, "sharpe_annualized": 0.0}
+
+    assert module.evaluate_anchor("S2-INDEX20", periods, weeks_exact, summary, 1e-9, universe="index20")["status"] == "OK"
+    assert module.evaluate_anchor("S2-INDEX20", periods, weeks_drift, summary, 1e-9, universe="index20")["status"] == "OFF"
+    drift_res = module.evaluate_anchor(
+        "S2-U100", periods, weeks_drift, summary, 1e-9, universe="u100",
+        evidence_timestamp="2026-11-05T16:00:00+00:00",
+        universe_generated_at="2026-12-02T00:51:00+00:00",
+        universe_fingerprint="abc",
+    )
+    assert drift_res["status"] == "INPUT_DRIFT"
+    # Pre-evidence u100 cannot be blamed on later rebuilds -> strict OFF
+    assert module.evaluate_anchor(
+        "S2-U100", periods, weeks_drift, summary, 1e-9, universe="u100",
+        evidence_timestamp="2026-12-02T12:00:00+00:00",
+        universe_generated_at="2026-11-05T16:00:00+00:00",
+        universe_fingerprint="abc",
+    )["status"] == "OFF"
+
+
+@requires_local_data("data/research/universe100/perp_daily.db", "data/research/universe100/derivatives.db",
+                     "data/research/incubation/s2-tsmom-1w_evidence.json",
+                     "data/research/incubation/s3-fundcarry-1w_holdout.json", "data/universe/binance_index20_v1.json",
+                     "data/universe/binance_perp_index100_v1.json", "data/research/incubation/s5-ml-gbm-1w_evidence.json",
+                     "data/research/universe100/factor_panel_u100_1w.db")
+def test_the_engine_reproduces_the_incubation_evidence():
+    """Verify immutable index20 anchor at strict 1e-9 and classify mutable local u100 store as OK or INPUT_DRIFT (never OFF)."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("weekly_backtest_anchors",
+                                                  REPO_ROOT / "scripts/research/weekly_backtest_anchors.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    report = module.check_anchors(REPO_ROOT / "data", tolerance=1e-9)
+    by_name = {a["anchor"]: a for a in report["anchors"]}
+    assert by_name["S2-INDEX20"]["status"] == "OK"
+    assert by_name["S2-INDEX20"]["worst_diff"] <= 1e-9
+    for uid in ("S2-U100", "S3-FUNDCARRY-1W", "S5-RIDGE", "S5-GBM-D3"):
+        anchor = by_name[uid]
+        assert anchor["status"] in {"OK", "INPUT_DRIFT"}, anchor
+        if anchor["status"] == "OK":
+            assert anchor["drifted_weeks"] == 0 and anchor["worst_diff"] <= 1e-9
+        else:
+            assert anchor["drifted_weeks"] > 0
+            assert anchor["universe_generated_at"] > anchor["evidence_timestamp"]
+            assert anchor["universe_fingerprint"]

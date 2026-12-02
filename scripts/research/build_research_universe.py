@@ -38,9 +38,10 @@ from sigforge.layer0_universe.crypto_index import load_index_contract
 from sigforge.layer0_universe.pit_membership import eligible_symbol
 from sigforge.layer0_universe.research_universe import (
     RESEARCH_CONTRACT_RELPATH,
+    TRADIFI_PERPETUAL_START_MONTH,
     build_research_history,
     changed_months,
-    non_crypto_symbols,
+    non_crypto_exclusion_months,
     research_members,
     write_research_contract,
 )
@@ -221,8 +222,10 @@ def main(argv: list[str] | None = None) -> int:
         (out / "integrity.json").write_text(json.dumps(integrity, indent=2), encoding="utf-8")
         print(integrity["refused"], file=sys.stderr)
         return 2
-    excluded = non_crypto_symbols(known) & set(listed)
+    excluded_from = {s: m for s, m in non_crypto_exclusion_months(known).items() if s in listed}
+    excluded = set(excluded_from)
     integrity["steps"]["classification"]["excluded_in_bucket"] = sorted(excluded)
+    integrity["steps"]["classification"]["tradifi_cutoff_month"] = TRADIFI_PERPETUAL_START_MONTH
 
     # 5. the research universe
     volume: dict[str, dict[str, float]] = {}
@@ -232,7 +235,7 @@ def main(argv: list[str] | None = None) -> int:
         close.setdefault(sym, {})[day] = c
     first_day = {s: f"{ms[0]}-01" for s, ms in listed.items()}
     history = build_research_history(months(FIRST_INDEX_MONTH, this_month), volume, first_day, close,
-                                     excluded=excluded)
+                                     excluded_from_month=excluded_from)
     previous, previous_error = {}, None
     if (data / RESEARCH_CONTRACT_RELPATH).exists():
         try:
