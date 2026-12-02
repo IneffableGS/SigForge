@@ -386,7 +386,7 @@ def strategy_books(data: Path, now: datetime, scope: xl.ExperimentalScope, env: 
                 send_alert(data, env, "sleeve_gated", f"策略 {spec.id} 本次不上{env}",
                            f"策略 {spec.id}（{spec.rule}）在模拟盘第 0 级的条件尚未满足：{why}。本次它的目标为空，其他策略照常。")
                 continue
-        if spec.rule == "H-LOWVOL-1W":
+        if spec.rule in {"H-LOWVOL-1W", "S1-COUNCIL-LOWVOL-1W"}:
             s1 = replace(scope, equity_usdt=spec.equity_usdt, gross_cap_usdt=spec.gross_cap_usdt or scope.gross_cap_usdt)
             book = (book_targets(data, now, s1, min_notional, inputs=shared_inputs)
                     if use_inputs else book_targets(data, now, s1, min_notional))

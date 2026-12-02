@@ -2266,3 +2266,46 @@ def test_signed_scope_target_council_universe_and_dynamic_leverage(tmp_path, mon
     assert plan_doc["universe_source"] == "target_council_30"
     assert plan_doc["council_selection_id"] == "CD-20261129-01"
     assert plan_doc["symbol_leverages"] == lev_posts
+
+
+def test_s1_decoupled_from_h_lowvol_1w_and_ladder_stays_observing_without_expectation(tmp_path, monkeypatch):
+    from sigforge.application import ladder as ld
+    from sigforge.application import sleeves as sl
+
+    cli = _cli()
+    raw = json.loads((ROOT / "docs/governance/2026-11-05-experimental-live-unattended-scope.json").read_text(encoding="utf-8"))
+    assert raw["rule"] == "S1-COUNCIL-LOWVOL-1W"
+    s1_raw = next(s for s in raw["sleeves"] if s["id"] == "S1")
+    assert s1_raw["rule"] == "S1-COUNCIL-LOWVOL-1W"
+    assert s1_raw["expectation"] is None
+
+    scope = _LOAD_SCOPE(now=NOW, environment="mainnet")
+    assert scope.rule == "S1-COUNCIL-LOWVOL-1W"
+    s1_spec = next(s for s in sl.for_environment(scope.sleeves, "mainnet") if s.id == "S1")
+    assert s1_spec.rule == "S1-COUNCIL-LOWVOL-1W"
+
+    called = {}
+
+    def fake_book_targets(data, now, s, min_notional, **kw):
+        called["rule"] = s.rule
+        called["gross_cap_usdt"] = s.gross_cap_usdt
+        return {"ETHUSDT": -55.0}
+
+    monkeypatch.setattr(cli, "book_targets", fake_book_targets)
+    monkeypatch.setattr(cli, "without_event_risk", lambda data, sd, now, target_map: dict(target_map))
+    one_s1 = replace(scope, sleeves=(s1_spec,))
+    books = cli.strategy_books(tmp_path, NOW, one_s1, "demo", {"ETHUSDT": 5.0}, tmp_path, inputs=(["ETHUSDT"], {}, {}))
+    assert books == {"S1": {"ETHUSDT": -55.0}}
+    assert called["gross_cap_usdt"] == s1_spec.gross_cap_usdt
+
+    rep = ld.verdict(
+        tier=1,
+        history=[{"pnl_usdt": 1.0}] * 5,
+        equity=120.0,
+        expectation=s1_raw["expectation"],
+        runs_failed=0,
+        cost={"fee_bps_per_side": 5.0, "slippage_bps_per_side": 0.0, "notional_usdt": 100.0, "orders": 2},
+        assumed_round_trip_bps=17.0,
+    )
+    assert rep["criteria"]["returns"] is False
+    assert rep["verdict"] == ld.OBSERVING

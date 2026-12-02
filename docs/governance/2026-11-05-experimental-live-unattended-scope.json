@@ -16,7 +16,7 @@
     "demo",
     "mainnet"
   ],
-  "rule": "H-LOWVOL-1W",
+  "rule": "S1-COUNCIL-LOWVOL-1W",
   "universe_source": "target_council_30",
   "venue": "binance_usdm",
   "equity_usdt": 120.0,
@@ -158,12 +158,26 @@
       "decision": "CHG-2026-11-077",
       "owner_words": "1、选币池增加一条规则：只选流动性好、振幅小、不易被庄家控盘的主流币。 2、调仓策略增加一条规则：日内振幅超10%时需将杠杆降至10倍及以下。",
       "change": "Council names still enter the Monday book only after a daily-bar gate (universe_quality): median 7-day quote volume >= 50M USDT, median 14-day (high-low)/close <= 8%, median wick share of that range <= 62%, and at least 90 completed daily bars. A name that cannot be measured is left out. These are liquidity, range and wick stand-ins; they do not observe a market maker's inventory. Separately, intraday_leverage_cap: if the last completed daily range or the forming day's range exceeds 10% of the close, that symbol's isolated leverage is at most 10; an unreadable range is capped the same way. symbol_leverage 3 remains the fallback when marks or brackets are missing."
+    },
+    {
+      "at": "2026-12-03",
+      "decision": "CHG-2026-12-004",
+      "owner_words": "DG-2: 将 S1 规则名改标为独立探索规则（与 H-LOWVOL-1W 脱钩并重设阶梯预期），保持 target_council_30 + universe_quality 现状，2027-01-31 到期前单独复核续签",
+      "change": "Decouple live sleeve S1 from preregistered H-LOWVOL-1W (which was never evaluated on target_council_30 + dynamic leverage and is withdrawn under UNIT-WITHDRAWAL-2026-12-03): top-level rule and S1 sleeve rule renamed to S1-COUNCIL-LOWVOL-1W; S1 expectation set to null (removing obsolete crypto_index_20 fixed-3x expectation so ladder returns criterion stays false / OBSERVING until re-measured under target_council_30 + universe_quality). target_council_30, universe_quality, dynamic_leverage (max 37x), intraday_leverage_cap, and expires_at (2027-01-31T23:59:59+00:00, coupled to security_boundary and FREEZE-2026-11-05) remain unchanged pending pre-expiry owner review.",
+      "previous": {
+        "rule": "H-LOWVOL-1W",
+        "expectation": {
+          "weekly_return": 0.00155,
+          "weekly_std": 0.036,
+          "source": "halved weekly mean and the weekly stdev of the S1 book at a constant 110 USDT, 2023-03..2026-10 (annual +16.1%, volatility 26%; CHG-2026-11-030), in sample"
+        }
+      }
     }
   ],
   "sleeves": [
     {
       "id": "S1",
-      "rule": "H-LOWVOL-1W",
+      "rule": "S1-COUNCIL-LOWVOL-1W",
       "environments": [
         "demo",
         "mainnet"
@@ -172,11 +186,7 @@
       "equity_usdt": 120.0,
       "gross_cap_usdt": 110.0,
       "stop_usdt": 30.0,
-      "expectation": {
-        "weekly_return": 0.00155,
-        "weekly_std": 0.036,
-        "source": "halved weekly mean and the weekly stdev of the S1 book at a constant 110 USDT, 2023-03..2026-10 (annual +16.1%, volatility 26%; CHG-2026-11-030), in sample"
-      },
+      "expectation": null,
       "exits": {
         "environments": [
           "demo",

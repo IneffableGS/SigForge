@@ -195,7 +195,8 @@ def test_each_strategy_carries_its_kind_evidence_expectation_and_risk_parameters
     assert (s1["kind"], s2["kind"], s4["kind"]) == ("weekly_book", "weekly_book", "event")
     assert s1["evidence"] is None  # the scope gives S1 no evidence path: missing, never invented
     assert s2["evidence"].startswith("config/research/incubation/")
-    assert s1["expectation"]["weekly_return"] == 0.00155 and "in sample" in s1["expectation"]["source"]
+    assert s1["rule"] == "S1-COUNCIL-LOWVOL-1W"
+    assert s1["expectation"] is None  # DG-2 (CHG-2026-12-004): obsolete crypto_index_20 expectation cleared
     assert s1["exits"]["legs"] == "short" and s1["exits"]["stop_sigma"] == 2.0
     assert s1["exits"]["exchange_environments"] == ["mainnet"]
     assert s2["exits"] is None and s2["target_annual_vol"] == 0.25 and s2["max_gross_usdt"] == 240.0
