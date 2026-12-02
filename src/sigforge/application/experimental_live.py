@@ -49,6 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from sigforge.application.sleeves import parse_sleeves
+from sigforge.application.universe_quality import DailyBar, parse_universe_quality
 from sigforge.layer5_execution.risk.leverage_engine import ABSOLUTE_MAX_LEVERAGE, VenueLeverageBracket
 
 # HG-UNATTENDED-1105 (CHG-2026-11-022): the 2026-11-05 scope supersedes the 2026-11-04 one (kept as the record).
@@ -109,6 +110,11 @@ class ExperimentalScope:
     # Universe & per-symbol dynamic leverage mode (owner 2026-11-29, CHG-2026-11-070)
     universe_source: str = "crypto_index_20"
     dynamic_leverage: bool = False
+    # Owner 2026-11-30: council names still have to pass liquidity, range and wick gates (None = no extra gate)
+    universe_quality: Any = None
+    # When the last completed or the forming daily range exceeds this, leverage is at most intraday_range_max_leverage
+    intraday_range_trigger: float | None = None
+    intraday_range_max_leverage: int | None = None
 
     def is_expired(self, now: datetime) -> bool:
         return now.astimezone(timezone.utc) >= self.expires_at
@@ -218,11 +224,28 @@ def _opt(raw: Mapping[str, Any], key: str, kind: type) -> Any:
     return None if raw.get(key) is None else kind(raw[key])
 
 
+def _parse_universe_quality(raw: Any) -> Any:
+    return parse_universe_quality(raw)
+
+
+def _intraday_cap(raw: Mapping[str, Any]) -> tuple[float | None, int | None]:
+    body = raw.get("intraday_leverage_cap")
+    if body is None:
+        return None, None
+    if not isinstance(body, Mapping):
+        raise ValueError("intraday_leverage_cap must be an object")
+    trigger, cap = float(body["range"]), int(body["max_leverage"])
+    if not 0 < trigger < 1 or not 1 <= cap <= ABSOLUTE_MAX_LEVERAGE:
+        raise ValueError(f"intraday_leverage_cap range {trigger} leverage {cap}")
+    return trigger, cap
+
+
 def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str,
                root: Path | str = _ROOT, allow_expired: bool = False) -> ExperimentalScope:
     """The signed scope. ``allow_expired``: for reduce-only paths only (closing never needs an unexpired scope)."""
     raw = _read_scope(path, Path(root))
     try:
+        range_trigger, range_cap = _intraday_cap(raw)
         scope = ExperimentalScope(
             exception_id=str(raw["exception_id"]), approved_by=str(raw["approved_by"]),
             approved_at=datetime.fromisoformat(raw["approved_at"]), expires_at=datetime.fromisoformat(raw["expires_at"]),
@@ -250,7 +273,10 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
             kill_switch=parse_kill_switch(raw.get("kill_switch")),
             max_symbol_leverage=_opt(raw, "max_symbol_leverage", int),
             universe_source=str(raw.get("universe_source") or "crypto_index_20"),
-            dynamic_leverage=bool(raw.get("dynamic_leverage", False)))
+            dynamic_leverage=bool(raw.get("dynamic_leverage", False)),
+            universe_quality=_parse_universe_quality(raw.get("universe_quality")),
+            intraday_range_trigger=range_trigger,
+            intraday_range_max_leverage=range_cap)
     except (KeyError, TypeError, ValueError) as exc:
         raise ExperimentalLiveError("SCOPE_MALFORMED", str(exc)) from exc
     if not scope.approved_by.strip():
@@ -263,6 +289,8 @@ def load_scope(path: Path | str = SCOPE_PATH, *, now: datetime, environment: str
         ABSOLUTE_MAX_LEVERAGE,
         scope.max_symbol_leverage if scope.max_symbol_leverage is not None else 3,
     )
+    if scope.intraday_range_max_leverage is not None and scope.intraday_range_max_leverage > eff_lev_cap:
+        raise ExperimentalLiveError("SCOPE_UNSAFE", "intraday leverage cap above the scope ceiling")
     if scope.margin_type != "ISOLATED" or eff_lev_cap < 1 or not 1 <= scope.symbol_leverage <= eff_lev_cap:
         raise ExperimentalLiveError(
             "SCOPE_UNSAFE",
@@ -501,6 +529,28 @@ class ExperimentalFuturesClient:
                 continue
             day = datetime.fromtimestamp(open_ms / 1000.0, tz=timezone.utc).date().isoformat()
             out[f"{day}T00:00:00+00:00"] = close_px
+        return out
+
+    def daily_ohlc(self, symbol: str, *, limit: int = 100) -> list[DailyBar]:
+        """UTC daily bars, newest last. The still-forming candle is included with ``complete=False``."""
+        rows = self._call("GET", "/fapi/v1/klines", {"symbol": symbol, "interval": "1d", "limit": max(2, int(limit))},
+                          signed=False)
+        now_ms = int(self._clock_ms()) + self._offset_ms
+        out: list[DailyBar] = []
+        for row in rows or []:
+            try:
+                open_ms = int(row[0])
+                close_ms = int(row[6]) if len(row) > 6 else open_ms + 86_400_000 - 1
+                bar = DailyBar(
+                    day=datetime.fromtimestamp(open_ms / 1000.0, tz=timezone.utc).date().isoformat(),
+                    open=float(row[1]), high=float(row[2]), low=float(row[3]), close=float(row[4]),
+                    quote_volume=float(row[7]) if len(row) > 7 else 0.0,
+                    complete=close_ms < now_ms,
+                )
+            except (IndexError, TypeError, ValueError):
+                continue
+            if bar.close > 0 and bar.high >= bar.low:
+                out.append(bar)
         return out
 
     def income(self, *, start_ms: int) -> list[dict[str, Any]]:

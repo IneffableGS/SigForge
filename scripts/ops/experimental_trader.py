@@ -70,6 +70,7 @@ from sigforge.application import leg_exits as lx
 from sigforge.application import sleeves as sl
 from sigforge.application.low_vol_book import BookSpec, book_notionals, target_legs, vol_28d_at
 from sigforge.application.trend_book import TrendSpec, trend_notionals
+from sigforge.application.universe_quality import apply_intraday_leverage_cap, eligible, intraday_ranges
 from sigforge.layer2_factor.portfolio_risk import vol_target_scale
 
 # HG-EXEC-INFRA-1105 decision 4: demo may always rebalance without the owner; mainnet only when the signed
@@ -251,24 +252,28 @@ def target_council_symbols(data: Path) -> tuple[list[str], str | None]:
 
 
 def _book_inputs(data: Path, now: datetime, *, scope: xl.ExperimentalScope | None = None,
-                 client=None) -> tuple[list[str], dict[str, str], dict[str, dict[str, float]]]:
+                 client=None, quality_notes: list[str] | None = None
+                 ) -> tuple[list[str], dict[str, str], dict[str, dict[str, float]]]:
     """Universe members, their perpetual codes, and daily closes (Crypto 20 or Target Council 30)."""
     if scope is not None and scope.universe_source == "target_council_30":
         members, _ = target_council_symbols(data)
-        perp = {s: s for s in members}
         closes = _load_daily_bars_db(data)
-        needed_key = _stamp_key(now.date() - timedelta(days=1))
-        if client is not None and hasattr(client, "daily_closes"):
-            for sym in members:
-                existing = closes.get(sym) or {}
-                if needed_key not in existing or len(existing) < 90:
-                    try:
-                        fetched = client.daily_closes(sym, limit=100)
-                        if fetched:
-                            closes.setdefault(sym, {}).update(fetched)
-                    except Exception:  # noqa: BLE001 - one bad/new contract must not break the other 29
-                        continue
-        return members, perp, closes
+        quality = scope.universe_quality
+        if quality is not None:
+            members = _apply_universe_quality(members, closes, quality, client, quality_notes)
+        else:
+            needed_key = _stamp_key(now.date() - timedelta(days=1))
+            if client is not None and hasattr(client, "daily_closes"):
+                for sym in members:
+                    existing = closes.get(sym) or {}
+                    if needed_key not in existing or len(existing) < 90:
+                        try:
+                            fetched = client.daily_closes(sym, limit=100)
+                            if fetched:
+                                closes.setdefault(sym, {}).update(fetched)
+                        except Exception:  # noqa: BLE001 - one bad/new contract must not break the other 29
+                            continue
+        return members, {s: s for s in members}, closes
 
     from sigforge.layer0_universe.crypto_index import CONTRACT_RELPATH, load_index_contract, month_view
 
@@ -277,6 +282,33 @@ def _book_inputs(data: Path, now: datetime, *, scope: xl.ExperimentalScope | Non
     perp = {s: contract.perp_symbols.get(s, s) for s in members}
     closes = _load_daily_bars_db(data)
     return members, perp, closes
+
+
+def _apply_universe_quality(members: list[str], closes: dict[str, dict[str, float]], quality, client,
+                            notes: list[str] | None) -> list[str]:
+    """Drop council names that fail the liquidity / range / wick gate. Missing bars fail closed."""
+    kept: list[str] = []
+    limit = max(120, int(quality.min_history_days) + 5)
+    for sym in members:
+        if client is None or not hasattr(client, "daily_ohlc"):
+            if notes is not None:
+                notes.append(f"{sym}: quality gate, daily bars unavailable")
+            continue
+        try:
+            bars = client.daily_ohlc(sym, limit=limit)
+        except Exception:  # noqa: BLE001 - one unreadable contract stays out; the rest of the pool continues
+            if notes is not None:
+                notes.append(f"{sym}: quality gate, klines failed")
+            continue
+        for bar in bars:
+            if bar.complete and bar.close > 0:
+                closes.setdefault(sym, {})[f"{bar.day}T00:00:00+00:00"] = bar.close
+        ok, why = eligible(bars, quality)
+        if ok:
+            kept.append(sym)
+        elif notes is not None:
+            notes.append(f"{sym}: {why}")
+    return kept
 
 
 def book_targets(data: Path, now: datetime, scope: xl.ExperimentalScope,
@@ -455,6 +487,16 @@ def compute_dynamic_leverages(
             chosen = max(1, min(bracket.max_leverage, system_cap, vol_cap))
             binding = f"FALLBACK:{dec.binding_constraint}"
             bracket_max = bracket.max_leverage
+        if scope.intraday_range_trigger is not None and scope.intraday_range_max_leverage is not None:
+            try:
+                bars = client.daily_ohlc(sym, limit=3) if hasattr(client, "daily_ohlc") else []
+            except Exception:  # noqa: BLE001 - an unreadable range is not a calm day
+                bars = []
+            chosen, cap_binding = apply_intraday_leverage_cap(
+                chosen, intraday_ranges(bars),
+                trigger=scope.intraday_range_trigger, cap=scope.intraday_range_max_leverage)
+            if cap_binding:
+                binding = cap_binding
         leverages[sym] = chosen
         details[sym] = {
             "leverage": chosen,
@@ -920,7 +962,8 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
         return 2
     client = make_client(args.env, confirm_live=args.confirm_live)
     filters = client.filters()
-    shared_inputs = _book_inputs(data, now, scope=scope, client=client) if (
+    quality_notes: list[str] = []
+    shared_inputs = _book_inputs(data, now, scope=scope, client=client, quality_notes=quality_notes) if (
         scope.universe_source == "target_council_30" or scope.dynamic_leverage
     ) else None
     books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd,
@@ -936,6 +979,8 @@ def cmd_plan(args, data: Path, now: datetime) -> int:
             print("REFUSED: BOOK_EMPTY - no book targets (pass --allow-empty-book if no qualified opportunities); no plan saved", file=sys.stderr)
             return 2
     plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=strategy_ownership(sd, scope)["S1"][0])
+    if quality_notes:
+        plan = replace(plan, notes=tuple(quality_notes) + tuple(plan.notes))
     symbol_leverages, leverage_details = compute_dynamic_leverages(
         client, plan, scope=scope, closes=shared_inputs[2] if shared_inputs else {}, now=now)
     violations = _envelope_violations(client, plan, scope, leverage=symbol_leverages or None)  # free margin, per-run caps, prices
@@ -1723,7 +1768,8 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
             raise xl.ExperimentalLiveError("BOOK_DATA_STALE", stale)
         client = make_client(args.env, confirm_live=args.confirm_live)
         filters = client.filters()
-        shared_inputs = _book_inputs(data, now, scope=scope, client=client) if (
+        quality_notes: list[str] = []
+        shared_inputs = _book_inputs(data, now, scope=scope, client=client, quality_notes=quality_notes) if (
             scope.universe_source == "target_council_30" or scope.dynamic_leverage
         ) else None
         books = strategy_books(data, now, scope, args.env, {s: f.min_notional for s, f in filters.items()}, sd,
@@ -1735,6 +1781,8 @@ def cmd_unattended_rebalance(args, data: Path, now: datetime) -> int:
                 raise xl.ExperimentalLiveError("BOOK_EMPTY", "no book targets; an empty book would close every position")
             run["empty_book_reason"] = "NO_QUALIFIED_OPPORTUNITIES"
         plan = xl.plan_rebalance(client, targets, scope=scope, own_symbols=own)
+        if quality_notes:
+            plan = replace(plan, notes=tuple(quality_notes) + tuple(plan.notes))
         if scope.warning_loss_usdt is not None and s1_start is not None:
             pnl = xl.experiment_pnl(client, start_ms=s1_start, own_symbols=own)
             if pnl <= -scope.warning_loss_usdt and any(o.purpose == "increase" for o in plan.orders):

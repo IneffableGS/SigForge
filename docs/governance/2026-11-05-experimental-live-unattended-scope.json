@@ -25,6 +25,18 @@
   "symbol_leverage": 3,
   "dynamic_leverage": true,
   "max_symbol_leverage": 37,
+  "universe_quality": {
+    "min_quote_volume_usdt": 50000000,
+    "max_median_daily_range": 0.08,
+    "max_median_wick_ratio": 0.62,
+    "lookback_days": 14,
+    "volume_days": 7,
+    "min_history_days": 90
+  },
+  "intraday_leverage_cap": {
+    "range": 0.1,
+    "max_leverage": 10
+  },
   "margin_type": "ISOLATED",
   "excluded_symbols": [
     "BTCUSDT"
@@ -140,6 +152,12 @@
       "decision": "CHG-2026-11-070",
       "owner_words": "1、自动触发时间改为每周一早上 09:15（本机时间UTC+8） 2、选币池改为决策合议中的30个交易对。 3、杠杆不再是固定3倍，允许每个交易对都有各自的杠杆倍数，杠杆倍数尽量大",
       "change": "Weekly rebalance updated per owner authorization: (1) Monday schedule 08:45 -> 09:15 local time (UTC+8); (2) universe_source set to target_council_30 (the 30 scanned hotspots of the latest Research Target Council run, with daily closes fetched from Binance Futures public klines when not cached locally); (3) per-symbol dynamic isolated leverage enabled (dynamic_leverage: true, max_symbol_leverage: 37, keeping symbol_leverage: 3 as fallback), sized per contract via leverage_engine.optimize_symbol_leverage to maximize safe leverage within Binance /fapi/v1/leverageBracket, volatility, liquidation buffer, and the 37x system ceiling."
+    },
+    {
+      "at": "2026-11-30",
+      "decision": "CHG-2026-11-077",
+      "owner_words": "1、选币池增加一条规则：只选流动性好、振幅小、不易被庄家控盘的主流币。 2、调仓策略增加一条规则：日内振幅超10%时需将杠杆降至10倍及以下。",
+      "change": "Council names still enter the Monday book only after a daily-bar gate (universe_quality): median 7-day quote volume >= 50M USDT, median 14-day (high-low)/close <= 8%, median wick share of that range <= 62%, and at least 90 completed daily bars. A name that cannot be measured is left out. These are liquidity, range and wick stand-ins; they do not observe a market maker's inventory. Separately, intraday_leverage_cap: if the last completed daily range or the forming day's range exceeds 10% of the close, that symbol's isolated leverage is at most 10; an unreadable range is capped the same way. symbol_leverage 3 remains the fallback when marks or brackets are missing."
     }
   ],
   "sleeves": [

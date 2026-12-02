@@ -2160,6 +2160,9 @@ def test_signed_scope_target_council_universe_and_dynamic_leverage(tmp_path, mon
     assert raw_scope.universe_source == "target_council_30"
     assert raw_scope.dynamic_leverage is True
     assert raw_scope.max_symbol_leverage == 37
+    assert raw_scope.universe_quality.min_quote_volume_usdt == 50_000_000
+    assert raw_scope.intraday_range_trigger == pytest.approx(0.10)
+    assert raw_scope.intraday_range_max_leverage == 10
 
     cli = _cli()
     data = tmp_path / "data"
@@ -2216,14 +2219,19 @@ def test_signed_scope_target_council_universe_and_dynamic_leverage(tmp_path, mon
                 idx = int(sym.replace("COIN", "").replace("USDT", ""))
                 # Lower idx = calmer daily moves (~0.5%), higher idx = wilder moves (~6%)
                 step = 0.005 + (idx - 1) * 0.002
+                quote = 80_000_000 if idx <= 12 else 1_000_000  # only the first 12 clear the 50M liquidity gate
                 rows = []
                 price = 10.0
-                for d_back in range(40, 0, -1):
+                for d_back in range(100, 0, -1):
                     day_dt = NOW - timedelta(days=d_back)
                     open_ms = int(datetime(day_dt.year, day_dt.month, day_dt.day, tzinfo=timezone.utc).timestamp() * 1000)
                     close_ms = open_ms + 86_400_000 - 1
                     price = price * (1.0 + step if d_back % 2 == 0 else 1.0 - step * 0.9)
-                    rows.append([open_ms, str(price), str(price), str(price), str(round(price, 6)), "100", close_ms])
+                    high = low = price
+                    if idx == 1 and d_back == 1:  # last completed day: 12% range, closes unchanged
+                        high, low = price * 1.06, price * 0.94
+                    px = str(round(price, 6))
+                    rows.append([open_ms, px, str(high), str(low), px, "100", close_ms, str(quote)])
                 return 200, json.dumps(rows)
             return super().__call__(method, url, headers)
 
@@ -2252,6 +2260,7 @@ def test_signed_scope_target_council_universe_and_dynamic_leverage(tmp_path, mon
     assert max(lev_posts.values()) > 3
     assert all(1 <= v <= 37 for v in lev_posts.values())
     assert len(set(lev_posts.values())) >= 2  # per-symbol differentiated leverage, not flat 3x
+    assert lev_posts["COIN1USDT"] <= 10  # last completed day ranged 12%, so the 10x cap binds
     plan_file = sd / "plans" / "202611090100.json"
     plan_doc = json.loads(plan_file.read_text(encoding="utf-8"))
     assert plan_doc["universe_source"] == "target_council_30"
