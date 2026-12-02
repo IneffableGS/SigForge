@@ -188,7 +188,11 @@
     },
     {
       "unit_id": "H-OICONF-4H / H-FUND-4H / H-HLPOS-24H",
-      "reason": "in evaluation; each adds one entry at its final verdict"
+      "reason": "withdrawn before verdict on 2026-12-03 (UNIT-WITHDRAWAL-2026-12-03, docs/research/2026-12-03-forward-units-withdrawal.md); silenced on 2026-11-23 before look 1"
+    },
+    {
+      "unit_id": "H-LOWVOL-1W",
+      "reason": "forward evaluation withdrawn before verdict on 2026-12-03 (UNIT-WITHDRAWAL-2026-12-03, docs/research/2026-12-03-forward-units-withdrawal.md); live S1 decoupled as exploratory rule S1-COUNCIL-LOWVOL-1W"
     },
     {
       "unit_id": "H-TAKER-4H",

@@ -51,21 +51,30 @@ def test_withdrawn_unit_row_and_no_file(tmp_path):
 
 def test_scheduler_runs_the_amended_script_and_lists_withdrawn_units(tmp_path, monkeypatch):
     module = _scheduler()
+    assert not hasattr(module, "RETIRED_WAITING_UNITS")
     assert [script for script, _ in module.UNITS] == ["scripts/research/amended_units_evaluate.py",
                                                        "scripts/research/low_vol_forward_evaluate.py"]
     calls = []
 
     def fake_run(script, data_dir):
         calls.append(script)
-        return [{"unit_id": "H-FUND-4H", "amendment": "UNIT-AMENDMENT-2026-11-04", "verdict": "EVIDENCE MISSING",
+        return [{"unit_id": "H-ACTIVE-4H", "amendment": "UNIT-AMENDMENT-2026-11-04", "verdict": "EVIDENCE MISSING",
                  "look": 0, "n_periods": 55, "next_look": 360}]
 
     monkeypatch.setattr(module, "run_frozen", fake_run)
     assert module.main(["--data-dir", str(tmp_path)]) == 0
     status = json.loads((tmp_path / "research/single_evaluations/status.json").read_text(encoding="utf-8"))
     states = {row["unit_id"]: row["state"] for row in status["units"]}
-    assert states == {"H-FUND-4H": STATE_WAITING, "H-XREV-4H": STATE_WITHDRAWN, "H-OFLOW-1H": STATE_WITHDRAWN,
-                      "H-TAKER-4H": STATE_WITHDRAWN}
+    assert states == {
+        "H-ACTIVE-4H": STATE_WAITING,
+        "H-XREV-4H": STATE_WITHDRAWN,
+        "H-OFLOW-1H": STATE_WITHDRAWN,
+        "H-TAKER-4H": STATE_WITHDRAWN,
+        "H-OICONF-4H": STATE_WITHDRAWN,
+        "H-FUND-4H": STATE_WITHDRAWN,
+        "H-HLPOS-24H": STATE_WITHDRAWN,
+        "H-LOWVOL-1W": STATE_WITHDRAWN,
+    }
     assert calls == ["scripts/research/amended_units_evaluate.py", "scripts/research/low_vol_forward_evaluate.py",
                      module.DISCOVERED_SCRIPT]
     assert {"finished_utc", "errors", "units"} <= set(status)
@@ -81,25 +90,33 @@ def test_lock_mismatch_marks_amended_units_invalid(tmp_path, monkeypatch, which)
     else:
         monkeypatch.setattr(module, "UNITS", (("scripts/research/amended_units_evaluate.py", str(bad)),))
     monkeypatch.setattr(module, "run_frozen", lambda script, data_dir: [
-        {"unit_id": "H-FUND-4H", "verdict": "EVIDENCE MISSING", "n_periods": 1, "next_look": 360}])
+        {"unit_id": "H-ACTIVE-4H", "verdict": "EVIDENCE MISSING", "n_periods": 1, "next_look": 360}])
     assert module.main(["--data-dir", str(tmp_path / "d")]) == 2
     status = json.loads((tmp_path / "d/research/single_evaluations/status.json").read_text(encoding="utf-8"))
-    assert {r["unit_id"]: r["state"] for r in status["units"]}["H-FUND-4H"] == "INVALID"
+    assert {r["unit_id"]: r["state"] for r in status["units"]}["H-ACTIVE-4H"] == "INVALID"
 
 
 def test_unit_withdrawn_after_its_holdout_replica_failed_is_never_recorded(tmp_path, monkeypatch):
-    # HO-TAKER-4H (two-stage batch 2) failed on 2020-2025 history; H-TAKER-4H's forward evaluation is withdrawn
+    # HO-TAKER-4H failed on 2020-2025 history; H-TAKER-4H and the 2026-12-03 retired waiting units are withdrawn
     module = _scheduler()
     monkeypatch.setattr(module, "run_frozen", lambda script, data_dir: [
         {"unit_id": "H-TAKER-4H", "verdict": "FAIL", "reason": "FUTILITY", "look": 2, "n_periods": 720},
-        {"unit_id": "H-FUND-4H", "verdict": "CONTINUE", "look": 1, "n_periods": 400, "next_look": 720}])
+        {"unit_id": "H-OICONF-4H", "verdict": "FAIL", "reason": "MOCK", "look": 1, "n_periods": 360},
+        {"unit_id": "H-FUND-4H", "verdict": "CONTINUE", "look": 1, "n_periods": 400, "next_look": 720},
+        {"unit_id": "H-HLPOS-24H", "verdict": "PASS", "look": 1, "n_periods": 60},
+        {"unit_id": "H-LOWVOL-1W", "verdict": "FAIL", "look": 1, "n_periods": 90},
+        {"unit_id": "H-ACTIVE-4H", "verdict": "CONTINUE", "look": 1, "n_periods": 400, "next_look": 720}])
     assert module.main(["--data-dir", str(tmp_path)]) == 0
     out = tmp_path / "research/single_evaluations"
-    assert not (out / "H-TAKER-4H.json").exists()
+    for uid in ("H-TAKER-4H", "H-OICONF-4H", "H-FUND-4H", "H-HLPOS-24H", "H-LOWVOL-1W"):
+        assert not (out / f"{uid}.json").exists()
     rows = {r["unit_id"]: r for r in json.loads((out / "status.json").read_text(encoding="utf-8"))["units"]}
     assert rows["H-TAKER-4H"] == {"unit_id": "H-TAKER-4H", "state": STATE_WITHDRAWN,
                                   "amendment": "UNIT-WITHDRAWAL-2026-11-04"}
-    assert rows["H-FUND-4H"]["state"] == STATE_WAITING
+    for uid in ("H-OICONF-4H", "H-FUND-4H", "H-HLPOS-24H", "H-LOWVOL-1W"):
+        assert rows[uid] == {"unit_id": uid, "state": STATE_WITHDRAWN,
+                             "amendment": "UNIT-WITHDRAWAL-2026-12-03"}
+    assert rows["H-ACTIVE-4H"]["state"] == STATE_WAITING
 
 
 def test_a_missing_lock_marks_only_its_units_invalid(tmp_path, monkeypatch):

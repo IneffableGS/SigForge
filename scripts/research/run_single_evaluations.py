@@ -13,11 +13,13 @@ the only script is the amended evaluator. The original preregistration locks are
 verified every run: the amendment rests on those files being unchanged, so a mismatch
 marks every amended unit INVALID. The two withdrawn units are listed as WITHDRAWN.
 
-``LATER_WITHDRAWALS`` are amended units withdrawn afterwards without touching the amendment's
-locked files: the amended evaluator still runs them, but their results are dropped here, never
-recorded, and they are listed as WITHDRAWN. H-TAKER-4H: its replica on unused 2020-2025 history
-failed (HO-TAKER-4H, docs/research/2026-11-04-holdout-batch-2-result.md). The other units keep
-their frozen boundaries (0.025 / 3 each); withdrawing a unit never re-allocates significance.
+``LATER_WITHDRAWALS`` are units withdrawn afterwards without touching the locked files: the
+frozen evaluators still run them, but their results are dropped here, never recorded, and they
+are listed as WITHDRAWN. H-TAKER-4H: its replica on unused 2020-2025 history failed
+(HO-TAKER-4H, docs/research/2026-11-04-holdout-batch-2-result.md). H-OICONF-4H, H-FUND-4H,
+H-HLPOS-24H, and H-LOWVOL-1W were formally withdrawn on 2026-12-03 before look 1
+(UNIT-WITHDRAWAL-2026-12-03, docs/research/2026-12-03-forward-units-withdrawal.md). Other units
+keep their frozen boundaries; withdrawing a unit never re-allocates significance.
 
 ``DISCOVERED_SCRIPT`` evaluates the units the owner preregistered from the weekly discovery
 (HG-UNIVERSE-DISCOVERY-1105; ``layer7_evolution.research.discovered_unit``): each has its own lock under
@@ -52,8 +54,13 @@ UNITS = (  # (evaluate script, lock)
     ("scripts/research/low_vol_forward_evaluate.py", "docs/audits/2026-11-04-h-lowvol-1w-preregistration-lock.json"),
 )
 DISCOVERED_SCRIPT = "scripts/research/discovered_units_evaluate.py"  # per-unit locks in data/research/preregistrations
-LATER_WITHDRAWALS = {"H-TAKER-4H": "UNIT-WITHDRAWAL-2026-11-04"}
-RETIRED_WAITING_UNITS = frozenset({"H-OICONF-4H", "H-FUND-4H", "H-HLPOS-24H", "H-LOWVOL-1W"})
+LATER_WITHDRAWALS = {
+    "H-TAKER-4H": "UNIT-WITHDRAWAL-2026-11-04",
+    "H-OICONF-4H": "UNIT-WITHDRAWAL-2026-12-03",
+    "H-FUND-4H": "UNIT-WITHDRAWAL-2026-12-03",
+    "H-HLPOS-24H": "UNIT-WITHDRAWAL-2026-12-03",
+    "H-LOWVOL-1W": "UNIT-WITHDRAWAL-2026-12-03",
+}
 ORIGINAL_LOCKS = (  # preregistrations the amendment builds on; their files must stay unchanged
     "docs/audits/2026-10-26-h-xrev-4h-preregistration-lock.json",
     "docs/audits/2026-10-26-h-newinfo-family-preregistration-lock.json",
@@ -69,8 +76,7 @@ def run_frozen(script: str, data_dir: Path) -> list[dict]:
         out = Path(tmp) / "result.json"
         module.main(["--data-dir", str(data_dir), "--out", str(out)])
         result = json.loads(out.read_text(encoding="utf-8"))
-    rows = result if isinstance(result, list) else [result]
-    return [r for r in rows if r.get("unit_id") not in RETIRED_WAITING_UNITS]
+    return result if isinstance(result, list) else [result]
 
 
 def main(argv: list[str] | None = None) -> int:
