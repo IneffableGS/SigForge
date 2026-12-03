@@ -119,3 +119,14 @@ def test_refusal_copy_present() -> None:
     # The refusal copy is in the message catalogue (8a0f0996) and utils/safety.ts exports it from there.
     assert MAINNET_EXTERNAL_ONLY in _read("i18n/messages/safety.ts")
     assert "MAINNET_EXTERNAL_ONLY = safetyMessages.zh.mainnetExternalOnly" in _read("utils/safety.ts")
+
+
+def test_backend_heartbeat_resets_on_unhealthy_response() -> None:
+    snapshot = _read(SNAPSHOT_HOOK)
+    assert "setBackendConnected(isHealthResponseOk(" in snapshot
+
+
+def test_settings_surfaces_unapplied_alert_rules_flag() -> None:
+    settings_view = _read("components/SettingsChannelCenter.tsx")
+    assert "parseRulesApplied(" in settings_view
+    assert "shouldShowUnappliedRulesNotice(" in settings_view

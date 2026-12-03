@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Eye, EyeOff, Mail, Plus, RefreshCw, Trash2
 
 import { useSigForge } from '../context/SigForgeContext';
 import { apiFetch } from '../utils/api';
+import { parseRulesApplied, shouldShowUnappliedRulesNotice } from '../utils/notificationSettings';
 import { useI18n } from '../i18n';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
@@ -88,6 +89,7 @@ export const SettingsChannelCenter: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [ping, setPing] = useState<{ ms: number | null; status: string; at: string | null }>({ ms: null, status: '--', at: null });
   const [pingLoading, setPingLoading] = useState(false);
+  const [rulesApplied, setRulesApplied] = useState<boolean | null>(null);
 
   useEffect(() => {
     apiFetch('/api/notifications/config')
@@ -102,6 +104,7 @@ export const SettingsChannelCenter: React.FC = () => {
           setRules({ ...DEFAULT_RULES, ...data.rules });
           if (data.rules.aggregation_window_minutes) setWindowInput(String(data.rules.aggregation_window_minutes));
         }
+        setRulesApplied(parseRulesApplied(data));
         setUpdatedAt(typeof data?.last_updated_utc === 'string' ? data.last_updated_utc : null);
         setLoaded(Boolean(data?.smtp));
       })
@@ -136,6 +139,7 @@ export const SettingsChannelCenter: React.FC = () => {
       setSmtp({ ...saved, auth_pass: '' });
       setRecipients(cleanRecipients(updated.smtp.recipient_emails ?? []));
       if (updated.rules) setRules({ ...DEFAULT_RULES, ...updated.rules });
+      setRulesApplied(parseRulesApplied(updated));
       setUpdatedAt(typeof updated.last_updated_utc === 'string' ? updated.last_updated_utc : null);
       setSaveState({ ok: true });
       window.setTimeout(() => setSaveState(null), 3000);
@@ -213,6 +217,8 @@ export const SettingsChannelCenter: React.FC = () => {
           <ReadoutItem
             label={t('settings.readout.window')}
             value={t('settings.readout.windowValue', { n: rules.aggregation_window_minutes ?? 5 })}
+            note={shouldShowUnappliedRulesNotice(rulesApplied) ? t('settings.rules.notAppliedShort') : undefined}
+            tone={shouldShowUnappliedRulesNotice(rulesApplied) ? 'muted' : undefined}
           />
           <ReadoutItem
             label={t('settings.diag.policy')}
@@ -374,6 +380,12 @@ export const SettingsChannelCenter: React.FC = () => {
 
         <div className="mt-7 pt-7 border-t border-line grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-7">
           <h4 className="sf-subhead lg:col-span-2">{t('settings.rules.title')}</h4>
+          {shouldShowUnappliedRulesNotice(rulesApplied) && (
+            <div className="sf-notice lg:col-span-2" data-tone="warn" role="note">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="min-w-0 leading-relaxed">{t('settings.rules.notAppliedNotice')}</div>
+            </div>
+          )}
           <section className="min-w-0 space-y-4">
             <div>
               <h4 className="sf-subhead">{t('settings.rules.frequency')}</h4>

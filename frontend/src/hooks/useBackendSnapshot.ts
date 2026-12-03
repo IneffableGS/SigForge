@@ -8,6 +8,7 @@ import type {
   ValidationEvidence,
 } from '../types';
 import { apiFetch } from '../utils/api';
+import { isHealthResponseOk } from '../utils/backendHealth';
 import { mapSafetyStatus, readKillSwitchStatus, type KillSwitchStatus } from '../utils/safety';
 import { usePolling } from './usePolling';
 
@@ -34,6 +35,7 @@ export function useBackendSnapshot() {
   const [killSwitchStatus, setKillSwitchStatus] = useState<KillSwitchStatus | null>(null);
   const safetyState: SafetyState = mapSafetyStatus(killSwitchStatus);
   const safetyReadSeq = useRef(0);
+  const snapshotReadSeq = useRef(0);
 
   // Safety state is owned by the backend; unreachable/non-OK/timed out => UNKNOWN.
   // Only the most recently started read may set the status, so a slow older read
@@ -50,6 +52,7 @@ export function useBackendSnapshot() {
   usePolling(refreshSafetyStatus, 5000);
 
   const refreshBackendData = useCallback(async () => {
+    const seq = ++snapshotReadSeq.current;
     try {
       const [hRes, certRes, govRes, dsRes, runsRes, evidRes, symRes, statsRes] = await Promise.all([
         apiFetch('/api/health', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
@@ -61,6 +64,7 @@ export function useBackendSnapshot() {
         apiFetch('/api/binance/symbols?limit=100', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
         apiFetch('/api/binance/symbols/stats', { signal: AbortSignal.timeout(SNAPSHOT_TIMEOUT_MS) }).catch(() => null),
       ]);
+      if (seq !== snapshotReadSeq.current) return;
 
       if (symRes && symRes.ok) {
         const data = await symRes.json();
@@ -77,9 +81,7 @@ export function useBackendSnapshot() {
         }
       }
 
-      if (hRes && hRes.ok) {
-        setBackendConnected(true);
-      }
+      setBackendConnected(isHealthResponseOk(hRes));
       if (certRes && certRes.ok) {
         const data = await certRes.json();
         // No certification record yet means "none", never `undefined`.
@@ -102,7 +104,7 @@ export function useBackendSnapshot() {
         setValidationEvidence(data.evidence || []);
       }
     } catch {
-      setBackendConnected(false);
+      if (seq === snapshotReadSeq.current) setBackendConnected(false);
     }
   }, []);
 

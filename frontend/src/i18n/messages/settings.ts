@@ -45,6 +45,9 @@ export default defineMessages(
     },
     rules: {
       title: '提醒规则',
+      notAppliedShort: '仅保存，未生效',
+      notAppliedNotice:
+        '以下提醒规则与聚合窗口仅保存至配置文件，当前后端通知调度器（NotificationDispatcher）尚未读取这些开关；实际是否发送由后端分级策略（P0–P3）与去重规则决定。',
       frequency: '聚合窗口（分钟）',
       frequencyDesc: '同类告警在窗口内只保留一条聚合摘要。',
       dedup: '启用去重聚合',
@@ -124,6 +127,9 @@ export default defineMessages(
     },
     rules: {
       title: 'Reminder Rules',
+      notAppliedShort: 'Stored only, not enforced',
+      notAppliedNotice:
+        'These reminder toggles and aggregation window are stored in the config file only; the backend NotificationDispatcher does not currently enforce them. Actual delivery is governed by the backend severity policy (P0–P3) and dedup rules.',
       frequency: 'Aggregation window (minutes)',
       frequencyDesc: 'Within the window, alerts of one kind collapse into one digest.',
       dedup: 'Enable dedup aggregation',
