@@ -148,8 +148,8 @@ export default defineMessages(
         note: '界面上发起的回测都是探索。保留样本的一次性检验要写确认性检验登记和数据使用登记，仍走预注册脚本和人工登记。',
       },
       deep_models: {
-        title: '深度模型',
-        note: '模型实验只允许岭回归和深度不超过 3 的梯度提升。样本约三万行，本仓库的证据是模型越复杂越差，所以不做序列网络。',
+        title: '深度序列模型（未纳入正式验证/生产）',
+        note: '周度因子面板模型实验仍限岭回归与深度不超过 3 的梯度提升；日内 PyTorch 序列模型（DS-*）仅用于探索回测，被单合约研究时钟（phase2_single_contract）显式拒绝，不进入认证或生产。',
       },
       factor_mining: {
         title: '自动因子挖掘',
@@ -307,8 +307,8 @@ export default defineMessages(
         note: 'Every backtest started in the interface is exploration. A one-time holdout test writes the confirmatory test register and the data usage register, and still goes through a preregistration script and manual registration.',
       },
       deep_models: {
-        title: 'Deep models',
-        note: 'Model experiments allow ridge regression and gradient boosting of depth 3 at most. The sample is about thirty thousand rows and the evidence in this repository is that more capacity does worse, so sequence networks are not built.',
+        title: 'Deep sequence models (excluded from formal validation/production)',
+        note: 'Weekly factor-panel model experiments remain capped at ridge regression and depth-3 gradient boosting. Intraday PyTorch sequence models (DS-*) exist for exploratory backtests only, are explicitly rejected by phase2_single_contract, and never enter certification or production.',
       },
       factor_mining: {
         title: 'Automated factor mining',

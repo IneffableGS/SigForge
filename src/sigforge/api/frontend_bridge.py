@@ -750,7 +750,7 @@ async def bridge_data_sources_health(request: Request) -> dict[str, Any]:
 @router.get("/observability/metrics")
 async def bridge_observability_metrics() -> dict[str, Any]:
     return {
-        "metrics": {"apiRequests": 0, "activeSymbols": 0, "lastAnalysisMs": 0},
+        "metrics": {"apiRequests": None, "activeSymbols": None, "lastAnalysisMs": None},
         "source": "frontend-bridge:not-wired",
     }
 

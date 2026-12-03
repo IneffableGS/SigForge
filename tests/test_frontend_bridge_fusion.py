@@ -201,3 +201,12 @@ def test_binance_order_stays_fail_closed(client):
     res = client.post("/api/binance/order")
     assert res.status_code == 403
     assert "TRADING_REQUIRES_AUTH" in res.json()["detail"]
+
+
+def test_observability_metrics_not_wired_returns_null_never_zero(client):
+    res = client.get("/api/observability/metrics")
+    assert res.status_code == 200
+    assert res.json() == {
+        "metrics": {"apiRequests": None, "activeSymbols": None, "lastAnalysisMs": None},
+        "source": "frontend-bridge:not-wired",
+    }

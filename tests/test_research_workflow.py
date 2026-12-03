@@ -42,6 +42,8 @@ def test_an_empty_data_dir_still_reports_all_six_stages(tmp_path):
                              "due_within_days": 30}
     assert [n["id"] for n in body["not_implemented"]] == [  # holdout_test_ui is now implemented
         "deep_models"]
+    deep_note = body["not_implemented"][0]["current_practice"]
+    assert "not built" not in deep_note and "exploratory only" in deep_note and "phase2_single_contract" in deep_note
     assert body["exits"]["certification"]["certified_candidates"] == 0
     assert all("tier" not in s for s in body["exits"]["incubation"]["in_scope"])
 

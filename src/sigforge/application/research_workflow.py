@@ -47,8 +47,9 @@ NOT_WIRED_INTO_SIZING = "not wired into sizing"
 # Built since HG-RESEARCH-AUTHORING-1111: weekly strategy specs, intraday event/indicator strategy specs,
 # model experiments (ridge, shallow gradient boosting), factor mining runs, and UI one-shot holdout tests.
 _NOT_IMPLEMENTED = (
-    ("deep_models", "model experiments offer ridge regression and gradient boosting of depth 3 at most; on about "
-                    "thirty thousand member-weeks deeper trees did worse, so sequence networks are not built"),
+    ("deep_models", "weekly factor-panel model experiments stay capped at ridge regression and depth-3 gradient "
+                    "boosting; intraday PyTorch sequence models (DS-*) are exploratory only, rejected by "
+                    "phase2_single_contract, and not wired into certification or production"),
 )
 STATUS_PROPOSED = "PROPOSED"
 
