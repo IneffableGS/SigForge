@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-> 单一事实来源：本文件是 SigForge 的 agent 指南；`AGENTS.md`（Codex 等）只引用本文件，不要在两处各写一份。
+> 职责分工：工程协作规范、保护边界与文档持续同步规则见 **[AGENTS.md](AGENTS.md)**；本文件负责 CLI 命令、运行环境、API/前端契约及详细开发约定，两处通过引用保持一致，不重复复制。
 > 默认用简体中文与用户沟通；代码、标识符、路径、命令输出保持原文。
 
 ## 项目

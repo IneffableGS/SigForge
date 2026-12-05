@@ -1,50 +1,84 @@
-# Product
+# Product — SigForge Alpha OS
 
 <!-- impeccable:product-schema 1 -->
 
-## Platform
+> **Verification Baseline**：Verified against local repository at HEAD `ccf7f9cb` (`integrated`, `2026-12-05`).
+> **Status Legend**：`IMPLEMENTED` | `PARTIALLY_IMPLEMENTED` | `PLANNED` | `DEPRECATED` | `NOT_VERIFIED`。
+> **工程规则与技术设计导航**：协作与保护边界见 [AGENTS.md](AGENTS.md)，系统技术架构见 [DESIGN.md](DESIGN.md)，CLI 与运行细节见 [CLAUDE.md](CLAUDE.md)。
 
-web
+---
 
-## Users
+## 1. 产品定位与核心目标
 
-One user: the owner of SigForge, operating it on a local single-user deployment. They keep the frontend open on a desktop or laptop screen for long sessions to watch markets and accounts, run research, review evidence, and give the human approvals the system requires. (Confirmed 2026-11-07.)
+- **Platform**：Web（本地单用户部署，桌面端浏览器长会话运行；Vite `:3000` 开发代理或后端 `:8000` 托管 `/ui/react/`；独立分析研究实例可运行于 `:3001` → `:8001`）。
+- **Users**：单一用户——SigForge 所有者（本地单机部署，用于持续观察行情与账户、发起受控研究、审阅证据、执行人工批准与风控操作；Confirmed 2026-11-07）。
+- **Product Purpose**：SigForge 是一个 **Crypto Alpha OS**，为所有者提供统一窗口以管理两条严格隔离的主线：
+  1. **Research（研究与验证）**：`data → replay → run → measurement → evidence → claim → qualification → certification`（当前方向 A“组合孵化”：`数据 → 因子/ML 研究 → 组合 → 签字风险包络下的执行 → 监控`）。
+  2. **Production（受控执行与监控）**：`authority → decision → intent → C06/C07/C08 → OMS → venue → truth`。
+- **核心产品原则**：
+  1. **Truth before comfort**：界面如实呈现状态，`UNKNOWN`、`INSUFFICIENT`、`NOT_RUN` 永不伪装为通过；缺失值显示 `--`；模拟/探索数据与实盘执行真相显著区分。
+  2. **Deliberate action**：研究结论永远不直接授权下单；浏览器端永远不能发起主网开仓或加仓（`POST /api/binance/order` 恒 403；OMS 页仅在二次确认后提供针对实验交易器自有持仓的只减仓/平仓操作）。
+  3. **Density with air**：面向全天盯盘与审阅的轻亮白底精密仪器风格（绿涨红跌，支持简体中文默认与英文切换；视觉 Token 见 [DESIGN.md](DESIGN.md) Part II）。
 
-## Product Purpose
+---
 
-SigForge is a crypto alpha operating system. The frontend is the owner's single window onto two separate tracks: research (data, replay, runs, measurement, evidence, claims, qualification, certification) and production (authority, decision, intent, risk checks, OMS, venue, truth). Success means the owner can read the true state of research, accounts and risk at a glance, and act deliberately, never by accident.
+## 2. 核心用户工作流
 
-## Positioning
+1. **市场与数据观测工作流**（`IMPLEMENTED`）：通过行情总览与数据健康矩阵查看 Binance 合约行情、本地 Data Vision 历史库（日线/分钟线/Funding/Metrics）覆盖情况与只读账户状态。
+2. **受控探索研究工作流**（`IMPLEMENTED`）：在研究工作台（Research & Hypothesis Lab）录入策略/因子假设（含频率、形态与数据适配预检）→ 提交策略规格 / 日内规格 / 模型实验 / 深度序列 / 因子挖掘 / Holdout 提案 → 系统执行不读未来收益的预检 → 所有者二次确认批准 → 后端单并发低优先级子进程运行一次 → 自动写入探索账本（`exploration_ledger.jsonl`）并展示结果。
+3. **分阶段资金组合孵化与监控工作流**（`IMPLEMENTED`，限时至 `2027-01-31`）：依据所有者签字的 `docs/governance/2026-11-05-experimental-live-unattended-scope.json` 与后端 Kill Switch，自动运行与监控三个孵化策略：
+   - **S1（`S1-COUNCIL-LOWVOL-1W`）**：demo + mainnet，tier 1，基于 `target_council_30` + `universe_quality` + 动态逐仓杠杆（≤37x，日内振幅 >10% 降至 ≤10x），已与撤回的前瞻单元 `H-LOWVOL-1W` 脱钩，阶梯预期重置为 `null`（`OBSERVING`）。
+   - **S2（`S2-TSMOM-VT-1W`）**：demo tier 0 + mainnet tier 1（自 `2026-11-16` 起受 demo 晋级门禁约束），25% 目标波动率趋势跟踪组合。
+   - **S4（`S4-NEWPERP-FADE`）**：mainnet only，tier 1，新永续合约事件做空 + `ALLUSDT` 2x 逐仓对冲（持有 21 天）。
+4. **治理、审计与风险控制工作流**（`IMPLEMENTED`）：查看治理检查状态、确认性检验登记、Kill Switch 开关与只减仓平仓操作、告警通知与审计日志。
 
-Research conclusions never authorize an order. Execution requires a persisted decision, valid production execution authorization, risk checks, an attempt, venue readiness and explicit human approval. The interface shows truth as truth: UNKNOWN, INSUFFICIENT and NOT_RUN never render as a pass, missing values show "--", and simulated or fixture data is always labelled as such.
+---
 
-## Operating Context
+## 3. 产品能力现状分级
 
-- Desktop browser on the owner's machine, served by Vite on :3000 (dev) or by the backend at /ui/react/; backend on :8000.
-- Five workbenches: Trading & OMS cockpit, Research & hypothesis lab, Models & compute, Governance & audit, Settings & channels, plus a market-data overview.
-- Interface languages: Simplified Chinese (default) and English, switchable at runtime.
-- Long viewing sessions: market panels poll every few seconds, alerts and audit logs accumulate over the day.
+### 3.1 当前已实现能力（`IMPLEMENTED`）
+- **五工作台前端与鉴权桥**：Trading & OMS Cockpit、Research & Hypothesis Lab、Models & Compute、Governance & Audit、Settings & Channels，以及市场数据总览（React 19 + Vite 6 + Tailwind 4 + `lightweight-charts`）。
+- **数据归档与本地研究库**：Binance USDⓈ-M 历史日线（925 符号）、历史 Funding（393 符号）、日频衍生品指标（217 符号）、20 合约 1m K 线（`minute_klines.db`）及 `index20`/`u100` 月度宇宙合同。
+- **研究探索闭环与防过拟合记账**：6 类 run-once 探索任务（周频策略、日内策略、ML 因子实验、深度序列、因子挖掘、Holdout）、强制人工审批、探索账本与确认性检验登记（当前累计 22 项）。
+- **周频多资产研究与 Phase 2–5 闭环**：周频 TSMOM / XSMOM / 资金费率套息 / 波动率目标组合回测；Phase 2 单合约研究时钟与输入指纹；Phase 3 只读模拟账本投影；Phase 4/5 固定与逐月 PIT `index20` 趋势对照。
+- **HAR-RV 波动率风险模型**：已实现且明确不在 Evidence Freeze 范围内，用于风险/波动率建模研究。
+- **受控执行与风控护栏**：Frozen Zone 生产执行链、后端 Kill Switch（实验交易器新风险强依赖其正常状态）、OMS 只减仓/一键平仓二次确认、治理门禁检查。
 
-## Capabilities and Constraints
+### 3.2 部分实现或存在明确限制的能力（`PARTIALLY_IMPLEMENTED`）
+- **多引擎统一指标与结果分析**：周频、日内、因子、深度序列四套探索引擎各自独立输出，缺少统一只读结果适配层；全仓缺少 Sortino 指标；日内引擎年化误用 `sqrt(252)` 且日收益以静态初始资金为分母；深度序列使用 `ddof=0` 与累加 MDD。
+- **成本语义与 Funding 精确建模**：`cost_semantics.py` 注册表尚未接入任何研究回测引擎；各引擎默认或硬编码假设成本；历史 Funding 虽含 39% 非 8h（4h/1h）结算记录，但研究引擎与校验多处硬编码 8h，且部分对齐路径存在缺失值静默填 `0.0`。
+- **统计验证工具集成**：PBO（CSCV）已有源码但尚未接入研究工作流；DSR 已接入因子筛选与认证标准，尚未接入 4 类工作台回测/模型 job；Purged CV 尚缺测试块之后的 Post-test Embargo；Bootstrap 存在多套重复实现。
+- **PIT 多合约历史宇宙**：仅具备月度成员快照与部分已下架合约日线，缺少官方逐日可交易状态时间线、精确下架时刻与完整改名映射表；本地 1m K 线仅覆盖当前 20 个存续永续合约（存在幸存者偏差）。
+- **实盘经济真相归因**：运行时库仅记录可空 `fee_usdt`，尚无交易所已实现资金费现金流适配器与每笔成交基准滑点记录。
 
-- Frontend is display and request layer only. Business logic, data semantics, API contracts and trading permissions belong to the backend and must not change for visual reasons.
-- Mainnet orders are never sent from the browser; only the backend `POST /trade` path with API key, authorization and HITL may place them.
-- Simulated (paper/demo) results must always be visibly distinguished from execution truth.
-- Up = green, down = red is the trading colour convention the owner reads by.
-- Stack: React 19, Vite 6, Tailwind CSS 4, lightweight-charts, lucide-react icons.
+### 3.3 规划中的能力（`PLANNED`）
+- **Research Core 正确性加固（Batch 1 方向）**：补齐 Sortino 与显式统计口径、全研究引擎接入 `cost_semantics`、解除 8h Funding 硬编码与静默填零、补齐 Feature/Label 三时间语义合同、新增外围只读 Backtest Result Adapter 与统一 `RunLineage`、补齐 Post-test Embargo 与 DSR/PBO 工作台诊断。
+- **Statistical Arbitrage 研究范式**：协整检验（ADF/KPSS/Engle-Granger/Johansen）、OLS 对冲比率、OU 过程与半衰期、价差 Z-score、滚动稳定性验证与双腿 Pair Portfolio 回测（当前完全缺失）。
+- **Financial AI 统一基线评估体系**：在遵守 Evidence Freeze 前提下完善非冻结 ML/序列基线的统一时间合同、基线对照与切片级血缘追踪。
 
-## Brand Commitments
+### 3.4 已废弃或冻结待移除的能力（`DEPRECATED`）
+依据 `FREEZE-2026-11-05`（`docs/governance/2026-11-05-evidence-freeze-decision.md`）与 `CHG-2026-12-006`，以下能力不再开发、不进入主线，排期至 `2027-01-31` 统一移除：
+- **单币 AI 方向分析与多 Agent 辩论管线**（`layer3_*`、`layer4_decision`、`layer6_memory`、`intelligence`、`research_advisory`、`plugins`、`layer2_graph`）：LLM 对照试验（484 条 / 242 组配对）已结案认定无显著正向增量。
+- **无资格外部/方向预测模型**（`kronos`、`chronos2`、`timesfm_runtime`、`timegpt`、`ml_direction`、`event_market`、`macro`、`regime_router`、`regime_engine_v3`）。
+- **未评估在线自适应与 Bandit**（`layer7_evolution/bandit`、`online_governance`、`alpha/{optimizer_run,decision_service}`）。
+- **Freqtrade 桥**（`freqtrade/`）及经典 Testnet（已退役）。
+- **已撤回前瞻单元**：`H-LOWVOL-1W`、`H-OICONF-4H`、`H-FUND-4H`、`H-HLPOS-24H`（`UNIT-WITHDRAWAL-2026-12-03`）及早先撤回的 `H-XREV-4H`、`H-OFLOW-1H`、`H-TAKER-4H`、`H-EXITINFO-1`。
 
-- Name: SigForge (product line "Alpha OS").
-- Visual reference pinned by the owner for the 2026-11 redesign: calm.com, translated for a professional trading terminal, light theme primary. Its pages, components and artwork are not to be copied.
+---
 
-## Evidence on Hand
+## 4. 当前产品限制与建议路线图
 
-All data shown comes from the backend at runtime. There are no customers, testimonials or benchmark claims to present, and none may be invented.
+- **关键产品限制**：
+  - 本地单机运行（非高可用托管集群），周一调仓与定时监控依赖本机接电源在线。
+  - 实验实盘授权范围与 Evidence Freeze 均于 **`2027-01-31`** 到期，到期前须经所有者人工复核续签或退出。
+  - 当前 HEAD（`ccf7f9cb`）在本次文档治理任务中未重跑全量测试（测试基线状态为 `HISTORICAL_ONLY` / `NOT_RUN`）。
+- **建议研究能力演进顺序**（仅为产品与研究路线建议，**不构成**代码开发、研究运行或交易授权）：
+  1. **先完善 Trend & Momentum 可信研究闭环**（修复指标/成本/Funding/Validation 合同并建立外围只读 Result Adapter）。
+  2. **再建立 Statistical Arbitrage 基础研究能力**（协整、价差与双腿回测）。
+  3. **最后持续完善 Financial AI 模型研究与统一评估体系**（严格隔离冻结模型）。
 
-## Product Principles
+---
 
-1. Truth before comfort: a calm surface must never soften a failing state, a missing value or a risk.
-2. Deliberate action: anything that touches money, authority or approval is explicit, labelled and hard to trigger by accident.
-3. Density with air: keep a trading terminal's information density while making long sessions restful to read.
-4. Research and production stay visibly separate.
+## 5. Evidence on Hand
+
+All live data shown in the UI comes from the local backend at runtime. There are no external customers, testimonials, or unverified benchmark claims, and none may be invented.

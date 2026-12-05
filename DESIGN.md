@@ -173,6 +173,165 @@ components:
     padding: "10px 16px 10px 36px"
 ---
 
+# SigForge — System Technical Design & True Architecture
+
+> **Verification Baseline**：Verified against local repository at HEAD `ccf7f9cb` (`integrated`, `2026-12-05`).
+> **Scope**：Part I 记录当前系统的真实技术架构、源码路径、入口调用链、数据/验证合同与已知技术债；Part II 完整保留 `2026-11-11` 确立的前端视觉设计系统规范。
+> **Status Legend**：`IMPLEMENTED` | `PARTIALLY_IMPLEMENTED` | `PLANNED` | `DEPRECATED` | `NOT_VERIFIED`。
+
+---
+
+## Part I. System Technical Design & True Architecture
+
+### 1. 总体架构与层次职责
+
+SigForge 是 Python 包 `sigforge`（`src/sigforge/`）+ React 前端（`frontend/`）构成的 Crypto Alpha OS，围绕 **Research（探索与受控验证）**、**Production（受控执行与风控）** 与 **Governance（静态边界与台账门禁）** 三条主线组织：
+
+```text
+接口层   src/sigforge/cli/ (sf)      src/sigforge/api/ (FastAPI + /api bridge)      frontend/ (React 19 + Vite 6)
+                │                                        │ ▲ HTTP /api/*
+                ▼                                        ▼ │
+组合根   src/sigforge/application/   factory.py 构建 SigForgeApp；用例服务、双研究入口、成本语义、实验交易器
+                ▼
+领域层   layer0_universe → layer1_data → layer2_{factor,forecast,graph🔒F}
+         → layer3_{research🔒F,scenario🔒F} → layer4_decision🔒F → layer5_execution🔒FZ
+         → layer6_memory🔒F → layer7_evolution (research / alpha / certification)
+         辅助域：research_data/  experiments/  pilot/  notifications/  plugins🔒F/  intelligence🔒F/
+                ▼
+基础层   contracts/ (Pydantic 领域合同与基础指标)   core/ (配置/事件总线/ccxt/secrets🔒FZ)   persistence/ (SQLite)
+治理层   governance/ (`python -m sigforge.governance check`，CI 强制执行)
+```
+
+> 注：`🔒FZ` 表示 Frozen Zone（CI 强制零 diff）；`🔒F` 表示 Evidence Freeze（`FREEZE-2026-11-05`，有效期至 `2027-01-31`，停止开发、不接入新主线）。
+
+**依赖与边界硬约束**（`IMPLEMENTED`，由 `config/governance.yaml` 强制检查）：
+- 单向依赖方向：接口层 → `application/` → 领域层 → 基础层；`contracts/` 严禁 import `layer*` 或 `application/`（`architecture_boundary` 为 `BLOCK`）。
+- 包循环上限：`import_cycle_ceiling.max_largest_scc_size = 3`（`HG-BATCH-1026D`），仅可降低、不可抬高。
+
+---
+
+### 2. 四种 Truth 边界与层次职责
+
+| Truth 类别 | 权威来源 | 严禁混淆的边界 | 当前状态 |
+|---|---|---|---|
+| **Research Truth** | 样本外验证结果、`ResearchResult`、`ResearchEvidence`、预注册评估 | 探索记账 `ExplorationRecord` 永不自动升格为正式 `ResearchEvidence` | `IMPLEMENTED` |
+| **Economic Truth** | 真实交易所成交回报（`execution_fills`）与 `EconomicSample`（`REAL_EXCHANGE_FILL`） | 模型假设成本（`CONSERVATIVE_MODEL`）与行情费率（`MARKET_DATA`）不得冒充已实现会计真相 | `PARTIALLY_IMPLEMENTED`（仅 `fee_usdt` 在库中存在；已实现资金费现金流与每笔滑点基准缺失） |
+| **Execution Feasibility** | `universe_quality` 流动性/振幅门禁、杠杆档位 `/fapi/v1/leverageBracket`、最小名义额 | 历史 K 线回测可行不等于实盘流动性与逐仓杠杆可行 | `PARTIALLY_IMPLEMENTED` |
+| **Execution Truth** | 生产授权链（`POST /trade` + Frozen Zone `layer5_execution`）或限时范围文件下的 `experimental_live.py` | **研究结论永远不直接授权下单**；`simulation_ledger.json` 不是生产 OMS 对账 | `IMPLEMENTED` |
+
+**L1–L4 核心层次真实状态**：
+- **L0 Universe & L1 DataHub**（`layer0_universe/`、`layer1_data/`、`research_data/`）：`IMPLEMENTED`。负责 Binance Data Vision 日/分钟 K 线、衍生品 Funding/Metrics 采集、PIT 宇宙月度成员合同（`binance_index20_v1.json`、`binance_perp_index100_v1.json`）及本地 SQLite 存储。
+- **L2 Factor & Forecast**（`layer2_factor/`、`layer2_forecast/`）：`PARTIALLY_IMPLEMENTED`。因子面板与筛选（`research_panels.py`、`portfolio_backtest.py`）和 HAR-RV 波动率模型（`volatility.py`）处于活跃主线；`layer2_forecast/models/{kronos,chronos2,timesfm_runtime,timegpt,ml_direction,event_market,macro}.py` 与 `regime_router.py` / `regime_engine_v3.py` 处于 **Evidence Freeze**（`DEPRECATED` / 冻结至 `2027-01-31`）。
+- **L3 Hypothesis / Research & L4 Council / Decision**（`layer3_research/`、`layer3_scenario/`、`layer4_decision/`）：**Evidence Freeze**（`DEPRECATED`，LLM 对照试验已于 `2026-12-03` 经 `CHG-2026-12-006` 正式结案为无显著正向增量，排入 `2027-01-31` 移出）。当前活跃的策略假设管理已迁至 `application/research_hypotheses.py` 与 `research_authoring.py`。
+
+---
+
+### 3. 核心模块规格卡（已核验源码）
+
+#### 3.1 Research Authoring（探索工作台入口）
+- **职责**：管理研究假设、策略规格、日内规格、模型实验、深度序列模型、因子挖掘与 Holdout 测试的“提议 → 无收益预检 → 人工批准 → 单次子进程运行 → 探索记账”生命周期。
+- **真实源码路径**：`src/sigforge/application/research_authoring.py`、`src/sigforge/application/research_runs.py`、`src/sigforge/application/research_records.py`、`src/sigforge/api/bridge_research_authoring.py`、`scripts/research/research_run.py`。
+- **主要入口**：HTTP `/api/research/*`（经 `bridge_research_authoring.py`）→ `research_authoring` → `research_runs.start()` → 子进程 `scripts/research/research_run.py <kind> --record-id <id>`。
+- **关键调用关系**：按 `kind` 分发至 `weekly_backtest_job`、`intraday_backtest_job`、`model_experiment_job`、`deep_sequence_job`、`factor_mining`、`holdout_test_job`；完成后先追加 `ExplorationRecord` 到 `data/research/discovery/exploration_ledger.jsonl`，再原子写入 `data/research/runs/<record_id>/result.json`；若为 `intraday_spec` 且含 `research_clock="phase2_single_contract"`，额外投影 `simulation_ledger.json`。
+- **输入与输出**：输入为 JSON spec（按 `spec_sha256` 去重）；输出为 `status.json`、`result.json`、`ExplorationRecord` 及可选的 `scores.json`/`trades.jsonl`/`signals.json`/`candidates.jsonl`。
+- **依赖合同**：`stat_kind="EXPLORATORY"`、`authorizes_orders=false`；`exploration_accounting.py` 硬编码拒绝正式证据字段名（`net_edge`/`ci_low`/`alpha`/`certified`/`candidate`/`strategy_authority`）。
+- **当前实现状态**：`IMPLEMENTED`。
+- **已知限制**：多数 job（除 Phase 2/4/5 外）缺少 `store_sha256`、`logical_dataset_hash`、`quality_report_hash`；未在 job 结果中接入 DSR 与 PBO 诊断。
+
+#### 3.2 Canonical Research Entry（受控证据入口）
+- **职责**：为受控研究与实盘经济测量提供 fail-closed 的规范对象链（`ResearchIntent → DatasetIdentity → ReplayManifest → ResearchRun → ResearchResult → ResearchEvidence → Qualification`）。
+- **真实源码路径**：`src/sigforge/application/canonical_research_entry.py`、`src/sigforge/application/research_foundation_run.py`、`src/sigforge/application/research_result_adapter.py`、`src/sigforge/application/research_result_evidence.py`、`src/sigforge/application/research_evidence_store.py`、`src/sigforge/application/research_qualification_adapter.py`。
+- **主要入口**：`canonical_research_entry.canonical_research_entry(intent, ...)`（由 `research_foundation_run.py`、`h03_measurement_pipeline.py` 等调用）。
+- **关键调用关系**：`resolve_research_requirement` → 数据采集 → `build_dataset_identity` → `ReplayManifest` → `produce_admission` → `build_canonical_research_run` → `ResearchRunStore` → `research_result_adapter` → `ResearchEvidenceStore`。
+- **输入与输出**：输入 `ResearchIntent` + `ResearchUnit(LOCKED)`；输出字节级可验证的 `ResearchRun`、`ResearchResult`、`ResearchEvidence`。
+- **依赖合同**：`contracts/{dataset_identity,replay_manifest,research_run,research_result,research_evidence,research_unit}.py`。
+- **当前实现状态**：`IMPLEMENTED`（服务于 H03 与真实成交经济样本平面）。
+- **已知限制**：与 `research_authoring` 存在两套并行运行/结果存储，身份不互通。**设计原则：保留双入口，严禁擅自合并或新增第三套 Research Entry**。
+
+#### 3.3 Experimental Live Trader（限时实验实盘孵化器）
+- **职责**：在所有者签字的限时范围文件（有效期至 `2027-01-31`）与后端 Kill Switch 约束下，自动执行 S1、S2、S4 三个组合孵化策略。
+- **真实源码路径**：`src/sigforge/application/experimental_live.py`、`src/sigforge/application/low_vol_book.py`、`src/sigforge/application/trend_book.py`、`src/sigforge/application/event_sleeve.py`、`scripts/ops/experimental_trader.py`。
+- **主要入口**：`scripts/ops/experimental_trader.py`（周一 09:15 调仓调度 S1/S2；每日 09:15 调度 S4）。
+- **关键调用关系**：读取 `docs/governance/2026-11-05-experimental-live-unattended-scope.json` → 只读校验 `data/soak_demo/sigforge.db` Kill Switch 状态 → S1（`S1-COUNCIL-LOWVOL-1W`）与 S2（`S2-TSMOM-VT-1W`）计算目标仓位并经 Frozen Zone `leverage_engine.optimize_symbol_leverage` 计算 1x–37x 动态逐仓杠杆（含 `universe_quality` 与 10% 日内振幅降杠杆至 ≤10x 规则）；S4（`S4-NEWPERP-FADE`）执行新永续做空 + `ALLUSDT` 2x 对冲（持有 21 天）。
+- **当前实现状态**：`IMPLEMENTED`（受范围文件与 Kill Switch 保护，不得擅自修改）。
+- **已知限制**：`experimental_live.py:1` 与 `low_vol_book.py:1` 文件头注释仍沿用旧名 `H-LOWVOL-1W`（运行时已通过 `CHG-2026-12-004` 正式更名为 `S1-COUNCIL-LOWVOL-1W`）。
+
+#### 3.4 Phase 2–5 已关闭研究接口（受保护历史合同）
+- **Phase 2**（`2026-11-30`，`CLOSED WITH CONDITIONS`，`CHG-2026-11-078`）：`research_input_manifest.py` 与 `intraday_backtest_job.py` 的 `phase2_single_contract` 研究时钟；仅接受 `GenericDeclarativeStrategy`，拒绝 `cost_bps_per_side` 与 `funding_bps_per_8h > 0`（标 `NOT_MODELED`）。
+- **Phase 3**（`2026-12-03`，`CLOSED — PASS WITH KNOWN LIMITATIONS`，`CHG-2026-12-003`）：`src/sigforge/layer7_evolution/research/simulation_ledger.py`，仅按 SHA-256 绑定投影 Phase 2 的 `result.json` + `trades.jsonl` 为只读 `simulation_ledger.json`，不接入 OMS。
+- **Phase 4 / Phase 5**（`2026-12-01`，`CLOSED — PASS WITH KNOWN LIMITATIONS`，`CHG-2026-12-003`）：`src/sigforge/layer7_evolution/research/index20_fixed_trend.py`（固定 2026-12 20 币）与 `index20_pit_trend.py`（逐月 `MONTHLY_INDEX20_PIT`），调用既有 `weekly_backtest.run`（`trend_sign` 28/84、`COST_BPS_PER_SIDE=8.5`），区分 5 种经济状态（`COMPLETE`/`FLAT_COST`/`FLAT`/`INCOMPLETE_EXIT`/`DATA_GAP`）。
+
+---
+
+### 4. 现有五套回测引擎对比
+
+**架构原则**：保留现有独立引擎与历史关闭接口；**当前不应通过新建 `UnifiedPortfolioBacktester` 或第三套统一回测框架来解决引擎差异**，应在外围通过纯只读 Result Adapter 统一结果与元数据视图。
+
+| 引擎 | 真实源码路径 | 输入与时间频率 | 收益与权益口径 | 成本与 Funding 处理 | 指标口径与已知问题 | 状态 |
+|---|---|---|---|---|---|---|
+| **Weekly** | `layer7_evolution/research/weekly_backtest.py` + `funding_carry.py` + `trend_following.py` | 日线收盘 + 月度成员表 + Funding 结算；周一调仓、周日收盘到下周日收盘 | 组合总敞口 1；复利计算 `total_return` 与 `max_drawdown` | 固定 `COST_BPS_PER_SIDE = 8.5`（`CALIBRATED`/`ASSUMED`，未接注册表）；读取真实 Funding 表，缺失时 `_funding_sum` 静默返回 `0.0` | `ddof=1`，`sqrt(52)` 年化，块自助 `p_positive`；无 Sortino/DSR；与 `funding_carry`/`trend_following` 存在部分重复汇总逻辑 | `IMPLEMENTED`（锚点受 `1e-9` 回归保护） |
+| **Intraday** | `layer7_evolution/research/intraday_backtest.py` + `intraday_backtest_job.py` | 单合约 `OHLCVSeries`（1m/5m/15m 等）+ `InstrumentSpec` + `AccountRiskConfig` | 逐 bar 事件驱动、绝对资金权益曲线（含 TP1/TP2/保本） | `InstrumentSpec` 默认 `commission_bps=0, slippage_bps=0, funding_bps_per_8h=0`（默认 `NOT_MODELED`）；非 0 时硬编码 8h 结算；Phase 2 拒绝 funding > 0 | `ddof=1`，但**错用 `sqrt(252.0)`** 年化 24/7 市场（L592）；日收益除以静态 `initial_equity`（L587）；无 Sortino/DSR | `PARTIALLY_IMPLEMENTED`（有已知指标缺陷） |
+| **Factor Portfolio** | `layer2_factor/portfolio_backtest.py` | `FactorPanelStore` 因子面板 + 指定 `horizon` forward returns；防重叠调仓 | 等权 Top-K 多头；复利权益曲线 `equity *= 1 + net` | 默认 `turnover_cost_bps = 5.0`（`HYPOTHETICAL`/`ASSUMED`，未接注册表）；无 Funding（`NOT_MODELED`） | `contracts/risk_metrics.sharpe`（`ddof=1`），`365*24` 小时年化；无 Sortino | `IMPLEMENTED` |
+| **Deep Sequence** | `layer7_evolution/research/deep_sequence_job.py` | 单合约 12 维因果 OHLCV/指标特征；PyTorch CPU GRU/LSTM/TCN expanding walk-forward（purge=`horizon+2`） | `pos = tanh(pred)`；非重叠 H-bar 步进；**简单累加 `np.cumsum`**（非复利） | 硬编码 `COST_BPS_PER_SIDE = 4.0`（`ASSUMED`，未接注册表）；无滑点与 Funding | **使用 `ddof=0`**（L510，`np.std` 默认值）；MDD 为累加百分点差 `peak - cum_1x`（L515-516）；无 Sortino/DSR | `PARTIALLY_IMPLEMENTED`（有已知指标缺陷） |
+| **PnL / Forecast Replay** | `application/pnl_backtest.py` | 单合约 `OHLCVBar` + `ForecastEngine` + 冻结的 L3/L4 `DecisionOrchestrator`；`step >= horizon` 防重叠 | `_position_return(action, bias, actual_return)`；复利权益曲线 | 默认 `fee_bps=4.0, slippage_bps=2.0`（`ASSUMED`）；无 Funding | `ddof=1`，365 天年化；依赖冻结管线 | `DEPRECATED`（不扩建） |
+
+---
+
+### 5. 数据模型、数据合同、时间语义与 PIT Universe
+
+- **本地数据资产**（`VERIFIED_LOCAL` at `2026-12-05`，详见 `docs/audits/2026-12-01-binance-historical-data-availability.md`）：
+  - `data/research/universe100/perp_daily.db`：925 符号日线 `daily_bars`（`2020-01-01`..`2026-12-03`）、`contract_types`（含 `PERPETUAL/COIN` 与 `TRADIFI_PERPETUAL/*`，由 `CHG-2026-12-007` 按 `2025-12` 分界过滤 TradFi 复用 ticker）。
+  - `data/research/universe100/derivatives.db`：`funding_rates` 871,473 行 / 393 符号（`2020-08-01`..`2026-12-05`）；`metrics_1d` 40,275 行 / 217 符号（`2025-10-27`..`2026-12-03`）。
+  - `data/research/studies/minute_klines.db`（~4.0 GB）：20 个当前 USDⓈ-M 永续的 1m K 线（`2020-12-01`..`2026-12-04`，存在幸存者偏差）。
+  - `data/universe/binance_index20_v1.json` 与 `binance_perp_index100_v1.json`：带 `fingerprint` 的月度成员合同。
+- **PIT Universe 限制**（`PARTIALLY_IMPLEMENTED`）：本地具备月度成员快照与部分下架合约日线（如 `LUNAUSDT`），但缺少全市场逐日官方 `TRADING/HALT/SETTLING` 状态时间线、精确下架时刻与完整改名映射表。
+- **Funding 周期合同缺陷**（`VERIFIED_LOCAL` + `VERIFIED_STATIC`）：本地 `derivatives.db` 实测 **39.0%** 结算间隔非 8h（`8h`: 530,595 条 / `4h`: 323,388 条 / `1h`: 16,699 条），但 `funding_rates` 表缺少 `funding_interval_hours` 列，且 `intraday_backtest.py:1324`、`research_data/canonical.py:34`、`validation.py:93,146`、`derivative_history.py:33`、`orderflow.py:306` 均硬编码或默认 8h。
+- **缺失值语义缺陷**（`VERIFIED_STATIC`）：`layer2_forecast/training/history_data.py:13-25`（`align_series_to_bars`）将缺失 Funding/OI 静默填 `0.0`；`weekly_backtest` 的 `_funding_sum` 在无记录时返回 `0.0`，无法区分真实零值、缺失值与不可用值。
+- **Feature / Label 时间语义**（`PARTIALLY_IMPLEMENTED`）：生产决策对象（`decision_artifact_v1.py:46-48`）具备 `as_of <= data_availability_timestamp <= created_at_utc`，Phase 2 具备 `AVAILABILITY_ASSUMED_AT_THEORETICAL_CLOSE`；但通用 Feature 与 Label 尚缺统一的 `observation_time` / `availability_time` / `effective_time` 机器校验合同。
+
+---
+
+### 6. 公共能力现状：指标、成本语义、Validation 与实验血缘
+
+- **风险与收益指标**（`contracts/risk_metrics.py`）：`sharpe`（`ddof=1`）、`max_drawdown`、`calmar` 为 `IMPLEMENTED`；**`sortino` 全仓缺失（`PLANNED`）**；跨引擎存在 `ddof=0/1`、`252/365` 年化、复利/累加 MDD 口径不统一问题。
+- **成本语义注册表**（`application/cost_semantics.py`）：`COST_SEMANTICS_REGISTRY`、`SOURCE_CLASSES`（5 类）、`PLANES`（4 平面）、NULL ≠ 0（`REASON_UNKNOWN_NOT_ZERO`）及防重复扣费（`REASON_DOUBLE_COUNTED`）已 `IMPLEMENTED`，但**目前仅 `cost_provenance.py` 与 `sample_cost_eligibility.py` 导入，0 个研究回测引擎接入**（`PARTIALLY_IMPLEMENTED`）。
+- **Validation 能力**（`PARTIALLY_IMPLEMENTED`）：
+  - `layer2_forecast/training/purged_cv.py`：仅实现前向 expanding walk-forward，`embargo_pct` 扣在测试点之前而非测试块之后（缺 K-fold Post-test Embargo）。
+  - `layer7_evolution/research/pbo.py`：CSCV PBO 算法已实现，但在 `src/sigforge/` 中 **0 调用方**。
+  - `layer7_evolution/research/deflated_sharpe.py`：已接入 `factor_screen.py`、`weekly_discovery.py`、`certification_standard.py`、`directional_claim.py` 与 `/api/research/deflated-sharpe`，但**未接入** `weekly_backtest_job` / `intraday_backtest_job` / `model_experiment_job` / `deep_sequence_job`。
+  - Bootstrap：全仓存在 **8 套重复实现**（`h03_statistical_inference.py`、`claim_stats.py`、`divergence_reversal.py`、`evaluator.py`、`funding_carry.py`、`listing_events.py`、`mean_reversion_cost_sensitivity.py`、`regime_mean_reversion.py`）。
+- **实验血缘与存储**（`PARTIALLY_IMPLEMENTED`）：`canonical_research_entry` 与 Phase 2/4/5 局部具备 `DatasetIdentity` / `ReplayManifest` / `ohlcv_canonical_sha256` / `store_sha256` / `inputs_sha256`；但 `research_authoring` 多数探索 job 仅存 `spec_sha256` 与 `ExplorationRecord.exploration_fingerprint`，缺少 `Store File Hash`、`Logical Dataset Hash` 与 `Quality Report Hash`。
+
+---
+
+### 7. 研究可信度的四个独立维度
+
+系统评估任何研究结果时，必须分别核验以下四个独立维度，**严禁将其压缩为单一未定义的可信度总分**：
+
+1. **Data Integrity（数据完整性）**：原始归档校验和、条形/时间戳连续性、缺失值非零语义、PIT 成员无未来回填、可变 Funding 结算周期准确表达。
+2. **Statistical Validity（统计有效性）**：无未来泄漏、Purge 与 Post-test Embargo 严格隔离、非重叠收益窗口、多重检验记账（Exploration Ledger / Confirmatory Registry）、DSR / PBO / 块自助置信区间。
+3. **Economic Validity（经济有效性）**：显式成本来源分类（`MEASURED` / `CALIBRATED` / `ASSUMED` / `HYPOTHETICAL` / `NOT_MODELED`）、2x 成本压力测试、换手与资金费扣减不重不漏、流动性与杠杆可行性。
+4. **Reproducibility（可复现性）**：源码版本、不可变规格哈希（`spec_sha256`）、存储/逻辑切片哈希、宇宙快照指纹与确定性随机种子绑定。
+
+---
+
+### 8. 研究范式能力矩阵与建议建设顺序
+
+| 研究范式 | 当前能力（已核验源码） | 主要缺口 | 状态 |
+|---|---|---|---|
+| **Trend & Momentum** | 周频 TSMOM（`trend_following.py`）、XSMOM 与 `weekly_backtest.py`、Volatility Targeting、Phase 4/5 固定与逐月 PIT `index20` 接口、S2 孵化运行 | 日内引擎年化 252→365 与静态分母修复、Sortino/DSR 接入、成本注册表绑定、全市场逐日 PIT 状态与可变 Funding 周期 | `PARTIALLY_IMPLEMENTED`（周频成熟，日内与合同待补齐） |
+| **Statistical Arbitrage** | 仅有单资产体制条件均值回归（`regime_mean_reversion.py`）与横截面多空反转；**无**协整价差能力 | 缺失 ADF/KPSS、Engle-Granger、Johansen、OLS Hedge Ratio、OU Process / Half-life、Spread Z-score、Rolling Stability 与双腿 Pair 回测 | `PLANNED`（核心 StatArb 能力尚未实现） |
+| **Financial AI** | 周频 ML 因子（`ml_factor.py` + `model_experiment_job.py`）、HAR-RV 波动率（`volatility.py`，豁免冻结）、PyTorch CPU Deep Sequence（`deep_sequence_job.py`）、`layer2_forecast/training/` 基础管线；外部基础模型（Kronos/Chronos/TimesFM/TimeGPT）与 `ml_direction` 处于 Evidence Freeze | Feature/Label 统一三时间语义合同、缺失值非零契约、Deep Sequence `ddof=0`/累加 MDD/固定 4 bps 成本修复、Post-test Embargo、统一基线对照与输入切片血缘 | `PARTIALLY_IMPLEMENTED`（非冻结研究基线可用，外部方向模型已冻结） |
+
+**建议研究能力建设顺序**（仅作为工程路线建议，不构成研究执行或交易授权）：
+1. **第一阶段**：先完善 **Trend & Momentum** 的可信研究闭环（补齐指标、成本语义、Funding/时间合同、Validation 接入、只读 Result Adapter 与 RunLineage）。
+2. **第二阶段**：再建立 **Statistical Arbitrage** 的基础研究能力（协整检验、价差与半衰期、双腿回测与滚动稳定性验证）。
+3. **第三阶段**：最后继续完善 **Financial AI** 的模型研究与统一评估体系（在遵守 Evidence Freeze 边界的前提下强化非冻结基线与 HAR-RV 风险模型）。
+
+---
+
+## Part II. Frontend Visual Design System（Preserved from 2026-11-11）
+
 # Design System: SigForge Alpha OS
 
 ## 1. Overview
