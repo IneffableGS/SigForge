@@ -39,6 +39,10 @@ from sigforge.layer7_evolution.research import weekly_backtest_job as wbj
 from sigforge.layer7_evolution.research import weekly_discovery as wd
 from sigforge.layer7_evolution.research import weekly_research_data as wrd
 from sigforge.layer7_evolution.research.exploration_accounting import ExplorationRecord
+from sigforge.layer7_evolution.research.validation_diagnostics import (
+    single_run_validation_diagnostics,
+    trial_count_from_ledger,
+)
 
 PROTOCOL = "ml_factor_walk_forward/1"
 FIRST_TRAINING_WEEK = date(2021, 1, 4)
@@ -221,7 +225,13 @@ def run_spec(data_dir: Path | str, record_id: str, name: str, spec: Mapping[str,
     result = {"record_id": record_id, "kind": "model_experiment", "name": name, "spec": dict(spec),
               "spec_sha256": spec_sha256, "evaluated_at": now.isoformat(), "stat_kind": "EXPLORATORY",
               "features": features, "weeks_with_rows": len(rows), "summary": summary, "per_year": wb.per_year(periods),
-              "weeks": wb.week_rows(periods), "last_model_importance": importance, "retrainings": log}
+              "weeks": wb.week_rows(periods), "last_model_importance": importance, "retrainings": log,
+              "validation_diagnostics": single_run_validation_diagnostics(
+                  [float(p["net"]) for p in periods],
+                  number_of_trials=trial_count_from_ledger(data_dir),
+                  purge_gap=7,
+                  post_test_embargo="NOT_APPLICABLE",
+              )}
     keys = ("weeks", "mean_weekly", "std_weekly", "sharpe_annualized", "mean_weekly_2x_cost", "p_positive_2x_cost",
             "rank_ic_mean")
     record = ExplorationRecord(

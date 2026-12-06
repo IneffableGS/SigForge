@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -749,3 +749,63 @@ def detail(kind_name: str, data_dir: Path | str, record_id: str) -> dict[str, An
     if ledger is not None:
         body["simulation_ledger"] = ledger
     return body
+
+
+def evaluate_pbo_for_records(
+    data_dir: Path | str,
+    record_ids: Sequence[str],
+    *,
+    n_blocks: int = 16,
+) -> dict[str, Any]:
+    """Read-only CSCV PBO diagnostic across completed exploratory records."""
+    from sigforge.layer7_evolution.research.validation_diagnostics import evaluate_multi_config_pbo
+
+    data_path = Path(data_dir)
+    weekly_maps: dict[str, dict[str, float]] = {}
+    fallback_series: dict[str, list[float]] = {}
+    for raw_id in record_ids:
+        rid = str(raw_id).strip()
+        if not rid:
+            continue
+        res = runs.result(data_path, rid)
+        if not isinstance(res, Mapping):
+            continue
+        weeks = res.get("weeks")
+        if isinstance(weeks, Sequence) and weeks:
+            by_day = {
+                str(w["day"]): float(w["net"])
+                for w in weeks
+                if isinstance(w, Mapping) and w.get("day") is not None and w.get("net") is not None
+            }
+            if by_day:
+                weekly_maps[rid] = by_day
+                continue
+        daily = res.get("daily_pnl")
+        init_eq = float((res.get("summary") or {}).get("initial_equity") or 0.0)
+        if isinstance(daily, Sequence) and daily and init_eq > 0.0:
+            rets: list[float] = []
+            running = init_eq
+            for row in daily:
+                if not isinstance(row, Mapping) or row.get("net_pnl") is None:
+                    continue
+                pnl = float(row["net_pnl"])
+                if running > 0.0:
+                    rets.append(pnl / running)
+                running += pnl
+            if rets:
+                fallback_series[rid] = rets
+
+    if len(weekly_maps) >= 2 and not fallback_series:
+        common_days = sorted(set.intersection(*(set(m) for m in weekly_maps.values())))
+        aligned = {
+            rid: [weekly_maps[rid][day] for day in common_days]
+            for rid in sorted(weekly_maps)
+        }
+        return evaluate_multi_config_pbo(aligned, n_blocks=n_blocks)
+
+    combined: dict[str, list[float]] = {
+        rid: [weekly_maps[rid][d] for d in sorted(weekly_maps[rid])]
+        for rid in weekly_maps
+    }
+    combined.update(fallback_series)
+    return evaluate_multi_config_pbo(combined, n_blocks=n_blocks)

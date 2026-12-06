@@ -28,6 +28,10 @@ from sigforge.contracts.risk_metrics import (
 from sigforge.indicators import OHLCVSeries, atr, dmi, ema, resample_ohlcv, rsi
 from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
 from sigforge.layer7_evolution.research.exploration_accounting import ExplorationRecord
+from sigforge.layer7_evolution.research.validation_diagnostics import (
+    single_run_validation_diagnostics,
+    trial_count_from_ledger,
+)
 from sigforge.layer7_evolution.research.weekly_discovery import quarter_of
 
 PROTOCOL = "intraday_sequence_wf/1"
@@ -580,6 +584,12 @@ def run_spec(
         "per_fold": fold_rows,
         "loss_curve": [{"epoch": i + 1, "loss": val} for i, val in enumerate(last_losses)],
         "equity_curve": equity_curve,
+        "validation_diagnostics": single_run_validation_diagnostics(
+            step_1x.tolist(),
+            number_of_trials=trial_count_from_ledger(data_dir),
+            purge_gap=horizon + 2,
+            post_test_embargo="NOT_APPLICABLE",
+        ),
     }
 
     record = ExplorationRecord(

@@ -44,15 +44,16 @@
 - **HAR-RV 波动率风险模型**：已实现且明确不在 Evidence Freeze 范围内，用于风险/波动率建模研究。
 - **受控执行与风控护栏**：Frozen Zone 生产执行链、后端 Kill Switch（实验交易器新风险强依赖其正常状态）、OMS 只减仓/一键平仓二次确认、治理门禁检查。
 - **探索指标、成本映射与外围只读结果适配（Batch 1）**：补齐 `Sortino`/`CAGR`/`MetricsSemantics`、修正日内 24/7（`365d`）与深度序列（`ddof=1`、复利 MDD）指标口径；通过 `ResearchCostBinding` 将研究引擎成本映射至单一成本注册表；通过 `ExploratoryResultEnvelope` 与 10 维 `RunLineage` 统一保留原始结果与四维独立可信度状态。
+- **统计验证诊断与后置禁运切分（Batch 3）**：在 `purged_cv.py` 补齐测试块后真正的 Post-test Embargo 与 `label_horizon` 强制校验；提供共享 `bootstrap.py` 原语；在 4 类探索工作台 job 中接入只读 DSR 诊断并通过 `research_authoring.evaluate_pbo_for_records` 接入多配置 CSCV PBO 诊断。
 
 ### 3.2 部分实现或存在明确限制的能力（`PARTIALLY_IMPLEMENTED`）
 - **Funding 精确周期与缺失值语义**：历史 Funding 虽含 39% 非 8h（4h/1h）结算记录，但研究引擎与校验多处硬编码 8h，且部分对齐路径存在缺失值静默填 `0.0`；Feature / Label 尚缺统一三时间语义合同，部分探索 job 尚缺 `quality_report_hash` 与输入切片哈希。
-- **统计验证工具集成**：PBO（CSCV）已有源码但尚未接入研究工作流；DSR 已接入因子筛选与认证标准，尚未接入 4 类工作台回测/模型 job；Purged CV 尚缺测试块之后的 Post-test Embargo；Bootstrap 存在多套重复实现。
+- **前端与高阶验证工作流**：CPCV 尚未实现，工作台 UI 尚待接入多配置 PBO 对比视图，历史 8 套已锁定自助实现继续各自独立保持原状。
 - **PIT 多合约历史宇宙**：仅具备月度成员快照与部分已下架合约日线，缺少官方逐日可交易状态时间线、精确下架时刻与完整改名映射表；本地 1m K 线仅覆盖当前 20 个存续永续合约（存在幸存者偏差）。
 - **实盘经济真相归因**：运行时库仅记录可空 `fee_usdt`，尚无交易所已实现资金费现金流适配器与每笔成交基准滑点记录。
 
 ### 3.3 规划中的能力（`PLANNED`）
-- **Research Core 后续加固（Batch 2 / Batch 3 方向）**：解除 8h Funding 硬编码与静默填零（涉及数据库 Schema 变更需 Human Gate）、补齐 Feature/Label 三时间语义合同、补齐 Post-test Embargo 与 DSR/PBO 工作台诊断。
+- **Research Core 后续加固（Batch 2 方向）**：解除 8h Funding 硬编码与静默填零（涉及数据库 Schema 变更需 Human Gate）、补齐 Feature/Label 三时间语义合同。
 - **Statistical Arbitrage 研究范式**：协整检验（ADF/KPSS/Engle-Granger/Johansen）、OLS 对冲比率、OU 过程与半衰期、价差 Z-score、滚动稳定性验证与双腿 Pair Portfolio 回测（当前完全缺失）。
 - **Financial AI 统一基线评估体系**：在遵守 Evidence Freeze 前提下完善非冻结 ML/序列基线的统一时间合同、基线对照与切片级血缘追踪。
 

@@ -23,6 +23,10 @@ from sigforge.layer1_data.sources.vision_timeframe_klines import (
     timeframe_klines_symbols,
 )
 from sigforge.layer7_evolution.research.exploration_accounting import ExplorationRecord
+from sigforge.layer7_evolution.research.validation_diagnostics import (
+    single_run_validation_diagnostics,
+    trial_count_from_ledger,
+)
 from sigforge.layer7_evolution.research.intraday_backtest import (
     AccountRiskConfig,
     InstrumentSpec,
@@ -794,6 +798,15 @@ def run_spec(
     if phase2_manifest is not None:
         config_snapshot["research_clock"] = PHASE2_RESEARCH_CLOCK
         config_snapshot["input_manifest"] = phase2_manifest
+    init_eq = float(summary.get("initial_equity") or 0.0)
+    daily_rets: list[float] = []
+    if init_eq > 0.0:
+        running_eq = init_eq
+        for row in report.daily_pnl:
+            pnl = float(row.get("net_pnl") or 0.0)
+            if running_eq > 0.0:
+                daily_rets.append(pnl / running_eq)
+            running_eq += pnl
     result = {
         "record_id": record_id,
         "kind": "intraday_spec",
@@ -815,6 +828,12 @@ def run_spec(
         "trades_preview": trade_rows[:50],
         "trades_count": len(trade_rows),
         "diagnostics": dict(report.diagnostics),
+        "validation_diagnostics": single_run_validation_diagnostics(
+            daily_rets,
+            number_of_trials=trial_count_from_ledger(data_dir),
+            purge_gap=None,
+            post_test_embargo="NOT_APPLICABLE",
+        ),
     }
     if phase2_manifest is not None:
         result["authorizes_orders"] = False

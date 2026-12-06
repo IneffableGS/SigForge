@@ -222,6 +222,22 @@ def _safe_float(val: Any) -> float | None:
         return None
 
 
+def _extract_validation_flags(
+    raw: Mapping[str, Any], *, legacy_dsr: bool = False
+) -> tuple[bool, bool]:
+    diag = raw.get("validation_diagnostics")
+    dsr_ok = legacy_dsr
+    pbo_ok = False
+    if isinstance(diag, Mapping):
+        dsr_block = diag.get("deflated_sharpe")
+        if isinstance(dsr_block, Mapping) and dsr_block.get("status") == "EVALUATED":
+            dsr_ok = True
+        pbo_block = diag.get("pbo")
+        if isinstance(pbo_block, Mapping) and pbo_block.get("status") == "EVALUATED":
+            pbo_ok = True
+    return dsr_ok, pbo_ok
+
+
 def _semantics_from_dict(raw: Mapping[str, Any]) -> MetricsSemantics:
     return MetricsSemantics(
         return_compounding=str(raw["return_compounding"]),
@@ -303,14 +319,21 @@ def adapt_weekly_result(
     )
 
     is_model = kind == "model_experiment"
+    dsr_ok, pbo_ok = _extract_validation_flags(
+        raw, legacy_dsr=summary.get("deflated_sharpe_probability") is not None
+    )
     val_proto = ValidationProtocolSummary(
         protocol=str(spec.get("protocol") or "weekly_exploration_bootstrap"),
         purge_gap=7 if is_model else None,
         post_test_embargo="NOT_IMPLEMENTED",
         bootstrap_used=summary.get("p_positive") is not None or summary.get("p_positive_2x_cost") is not None,
-        dsr_evaluated=summary.get("deflated_sharpe_probability") is not None,
-        pbo_evaluated=False,
-        notes="moving-block bootstrap evaluated; DSR and PBO not wired into authoring weekly job",
+        dsr_evaluated=dsr_ok,
+        pbo_evaluated=pbo_ok,
+        notes=(
+            "moving-block bootstrap evaluated; DSR diagnostic evaluated"
+            if dsr_ok
+            else "moving-block bootstrap evaluated; DSR and PBO not wired into legacy weekly run"
+        ),
     )
     credibility = ResearchCredibility(
         data_integrity="PARTIAL",
@@ -426,14 +449,19 @@ def adapt_intraday_result(
 
     has_manifest = bool(manifest)
     unmodeled = cost_binding.unmodeled_components()
+    dsr_ok, pbo_ok = _extract_validation_flags(raw)
     val_proto = ValidationProtocolSummary(
         protocol=str(cfg_snap.get("research_clock") or "single_asset_intraday_simulation"),
         purge_gap=None,
         post_test_embargo="NOT_APPLICABLE",
         bootstrap_used=False,
-        dsr_evaluated=False,
-        pbo_evaluated=False,
-        notes="in-sample/specified-window event simulation; no walk-forward or DSR/PBO",
+        dsr_evaluated=dsr_ok,
+        pbo_evaluated=pbo_ok,
+        notes=(
+            "in-sample/specified-window event simulation with DSR diagnostic"
+            if dsr_ok
+            else "in-sample/specified-window event simulation; no walk-forward or DSR/PBO"
+        ),
     )
     credibility = ResearchCredibility(
         data_integrity="VERIFIED" if has_manifest else "PARTIAL",
@@ -608,14 +636,19 @@ def adapt_deep_sequence_result(
         artifact_byte_hashes=art_hashes,
     )
     hz = int(spec.get("horizon_bars") or 3)
+    dsr_ok, pbo_ok = _extract_validation_flags(raw)
     val_proto = ValidationProtocolSummary(
         protocol=str(spec.get("protocol") or "intraday_sequence_wf/1"),
         purge_gap=hz + 2,
         post_test_embargo="NOT_IMPLEMENTED",
         bootstrap_used=False,
-        dsr_evaluated=False,
-        pbo_evaluated=False,
-        notes="chronological expanding walk-forward with purge_gap=horizon+2; no DSR/PBO",
+        dsr_evaluated=dsr_ok,
+        pbo_evaluated=pbo_ok,
+        notes=(
+            "chronological expanding walk-forward with purge_gap=horizon+2 and DSR diagnostic"
+            if dsr_ok
+            else "chronological expanding walk-forward with purge_gap=horizon+2; no DSR/PBO"
+        ),
     )
     credibility = ResearchCredibility(
         data_integrity="PARTIAL",
