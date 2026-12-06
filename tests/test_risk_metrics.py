@@ -1,5 +1,15 @@
 import math
-from sigforge.contracts.risk_metrics import sharpe, max_drawdown, calmar
+import pytest
+from sigforge.contracts.risk_metrics import (
+    MetricsSemantics,
+    cagr,
+    calmar,
+    downside_deviation,
+    max_drawdown,
+    max_drawdown_from_equity,
+    sharpe,
+    sortino,
+)
 
 
 def test_sharpe_known_series():
@@ -44,3 +54,52 @@ def test_calmar_uses_annualized_return_over_maxdd():
 
 def test_calmar_zero_dd_returns_none():
     assert calmar(annualized_return=0.10, max_dd=0.0) is None
+
+
+def test_downside_deviation_and_sortino():
+    rets = [0.04, -0.02, 0.02, -0.02]
+    # downside diffs below 0: [0, -0.02, 0, -0.02], sum sq = 0.0008, / 4 = 0.0002 -> sqrt = 0.0141421356
+    dd = downside_deviation(rets, mar=0.0, ddof=0)
+    assert dd == pytest.approx(math.sqrt(0.0002))
+    # mean = 0.005 -> sortino(periods_per_year=1) = 0.005 / sqrt(0.0002)
+    s1 = sortino(rets, periods_per_year=1)
+    assert s1 == pytest.approx(0.005 / math.sqrt(0.0002))
+    s365 = sortino(rets, periods_per_year=365)
+    assert s365 == pytest.approx(s1 * math.sqrt(365))
+
+
+def test_sortino_edge_cases():
+    assert sortino([0.01]) is None
+    assert sortino([0.01, 0.02, 0.03]) is None  # zero downside deviation
+    # With non-zero MAR, 0.01 < 0.02 creates downside
+    assert sortino([0.01, 0.03, 0.04], mar=0.02) is not None
+
+
+def test_cagr_and_max_drawdown_from_equity():
+    assert cagr([], periods_per_year=52) is None
+    assert cagr([-1.0, 0.1], periods_per_year=52) is None
+    # Two periods of +10%, annualized at 2 periods/year -> 1.21 - 1 = 0.21
+    assert cagr([0.10, 0.10], periods_per_year=2) == pytest.approx(0.21)
+    assert max_drawdown_from_equity([100.0]) == 0.0
+    assert max_drawdown_from_equity([100.0, 120.0, 90.0, 110.0]) == pytest.approx(0.25)
+
+
+def test_metrics_semantics_to_dict():
+    sem = MetricsSemantics(
+        return_compounding="compounded",
+        annualization_basis="calendar_365",
+        periods_per_year=365.0,
+        ddof=1,
+        risk_free_rate=0.0,
+        mdd_basis="equity_curve",
+        notes="crypto 24/7",
+    )
+    assert sem.to_dict() == {
+        "return_compounding": "compounded",
+        "annualization_basis": "calendar_365",
+        "periods_per_year": 365.0,
+        "ddof": 1,
+        "risk_free_rate": 0.0,
+        "mdd_basis": "equity_curve",
+        "notes": "crypto 24/7",
+    }

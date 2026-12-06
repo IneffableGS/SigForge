@@ -270,9 +270,9 @@ SigForge 是 Python 包 `sigforge`（`src/sigforge/`）+ React 前端（`fronten
 | 引擎 | 真实源码路径 | 输入与时间频率 | 收益与权益口径 | 成本与 Funding 处理 | 指标口径与已知问题 | 状态 |
 |---|---|---|---|---|---|---|
 | **Weekly** | `layer7_evolution/research/weekly_backtest.py` + `funding_carry.py` + `trend_following.py` | 日线收盘 + 月度成员表 + Funding 结算；周一调仓、周日收盘到下周日收盘 | 组合总敞口 1；复利计算 `total_return` 与 `max_drawdown` | 固定 `COST_BPS_PER_SIDE = 8.5`（`CALIBRATED`/`ASSUMED`，未接注册表）；读取真实 Funding 表，缺失时 `_funding_sum` 静默返回 `0.0` | `ddof=1`，`sqrt(52)` 年化，块自助 `p_positive`；无 Sortino/DSR；与 `funding_carry`/`trend_following` 存在部分重复汇总逻辑 | `IMPLEMENTED`（锚点受 `1e-9` 回归保护） |
-| **Intraday** | `layer7_evolution/research/intraday_backtest.py` + `intraday_backtest_job.py` | 单合约 `OHLCVSeries`（1m/5m/15m 等）+ `InstrumentSpec` + `AccountRiskConfig` | 逐 bar 事件驱动、绝对资金权益曲线（含 TP1/TP2/保本） | `InstrumentSpec` 默认 `commission_bps=0, slippage_bps=0, funding_bps_per_8h=0`（默认 `NOT_MODELED`）；非 0 时硬编码 8h 结算；Phase 2 拒绝 funding > 0 | `ddof=1`，但**错用 `sqrt(252.0)`** 年化 24/7 市场（L592）；日收益除以静态 `initial_equity`（L587）；无 Sortino/DSR | `PARTIALLY_IMPLEMENTED`（有已知指标缺陷） |
-| **Factor Portfolio** | `layer2_factor/portfolio_backtest.py` | `FactorPanelStore` 因子面板 + 指定 `horizon` forward returns；防重叠调仓 | 等权 Top-K 多头；复利权益曲线 `equity *= 1 + net` | 默认 `turnover_cost_bps = 5.0`（`HYPOTHETICAL`/`ASSUMED`，未接注册表）；无 Funding（`NOT_MODELED`） | `contracts/risk_metrics.sharpe`（`ddof=1`），`365*24` 小时年化；无 Sortino | `IMPLEMENTED` |
-| **Deep Sequence** | `layer7_evolution/research/deep_sequence_job.py` | 单合约 12 维因果 OHLCV/指标特征；PyTorch CPU GRU/LSTM/TCN expanding walk-forward（purge=`horizon+2`） | `pos = tanh(pred)`；非重叠 H-bar 步进；**简单累加 `np.cumsum`**（非复利） | 硬编码 `COST_BPS_PER_SIDE = 4.0`（`ASSUMED`，未接注册表）；无滑点与 Funding | **使用 `ddof=0`**（L510，`np.std` 默认值）；MDD 为累加百分点差 `peak - cum_1x`（L515-516）；无 Sortino/DSR | `PARTIALLY_IMPLEMENTED`（有已知指标缺陷） |
+| **Intraday** | `layer7_evolution/research/intraday_backtest.py` + `intraday_backtest_job.py` | 单合约 `OHLCVSeries`（1m/5m/15m 等）+ `InstrumentSpec` + `AccountRiskConfig` | 逐 bar 事件驱动、绝对资金权益曲线（含 TP1/TP2/保本）；日收益率按逐日起始权益复利 | `InstrumentSpec` 默认 `commission_bps=0, slippage_bps=0, funding_bps_per_8h=0`（经 `ResearchCostBinding` 标为 `NOT_MODELED`）；非 0 时硬编码 8h 结算；Phase 2 拒绝 funding > 0 | `ddof=1`，24/7 市场按 `365d` 年化（设置 `session_open_utc_minutes` 时按 `252d`），已补 `daily_sortino`/`cagr`/`metrics_semantics`；无 DSR/PBO | `IMPLEMENTED`（8h Funding 仍受限于数据合同） |
+| **Factor Portfolio** | `layer2_factor/portfolio_backtest.py` | `FactorPanelStore` 因子面板 + 指定 `horizon` forward returns；防重叠调仓 | 等权 Top-K 多头；复利权益曲线 `equity *= 1 + net` | 默认 `turnover_cost_bps = 5.0`（`HYPOTHETICAL`）；无 Funding（`NOT_MODELED`）；可经 `ResearchCostBinding` 显式映射 | `contracts/risk_metrics.sharpe`（`ddof=1`），`365*24` 小时年化；可由 `exploratory_result_adapter.py` 补充 Sortino/CAGR | `IMPLEMENTED` |
+| **Deep Sequence** | `layer7_evolution/research/deep_sequence_job.py` | 单合约 12 维因果 OHLCV/指标特征；PyTorch CPU GRU/LSTM/TCN expanding walk-forward（purge=`horizon+2`） | `pos = tanh(pred)`；非重叠 H-bar 步进；已改为复利权益曲线（保留 `additive_return_pct` 参考） | 硬编码 `COST_BPS_PER_SIDE = 4.0`（`ASSUMED`）；无滑点与 Funding（`NOT_MODELED`）；可经 `ResearchCostBinding` 显式映射 | 已修正为 `ddof=1` 与复利 MDD，已补 `sortino_annualized`/`cagr`/`metrics_semantics`；历史遗留结果由外围适配层按 `ddof=0` 保留原语义；无 DSR/PBO | `IMPLEMENTED` |
 | **PnL / Forecast Replay** | `application/pnl_backtest.py` | 单合约 `OHLCVBar` + `ForecastEngine` + 冻结的 L3/L4 `DecisionOrchestrator`；`step >= horizon` 防重叠 | `_position_return(action, bias, actual_return)`；复利权益曲线 | 默认 `fee_bps=4.0, slippage_bps=2.0`（`ASSUMED`）；无 Funding | `ddof=1`，365 天年化；依赖冻结管线 | `DEPRECATED`（不扩建） |
 
 ---
@@ -293,14 +293,14 @@ SigForge 是 Python 包 `sigforge`（`src/sigforge/`）+ React 前端（`fronten
 
 ### 6. 公共能力现状：指标、成本语义、Validation 与实验血缘
 
-- **风险与收益指标**（`contracts/risk_metrics.py`）：`sharpe`（`ddof=1`）、`max_drawdown`、`calmar` 为 `IMPLEMENTED`；**`sortino` 全仓缺失（`PLANNED`）**；跨引擎存在 `ddof=0/1`、`252/365` 年化、复利/累加 MDD 口径不统一问题。
-- **成本语义注册表**（`application/cost_semantics.py`）：`COST_SEMANTICS_REGISTRY`、`SOURCE_CLASSES`（5 类）、`PLANES`（4 平面）、NULL ≠ 0（`REASON_UNKNOWN_NOT_ZERO`）及防重复扣费（`REASON_DOUBLE_COUNTED`）已 `IMPLEMENTED`，但**目前仅 `cost_provenance.py` 与 `sample_cost_eligibility.py` 导入，0 个研究回测引擎接入**（`PARTIALLY_IMPLEMENTED`）。
+- **风险与收益指标**（`contracts/risk_metrics.py`）：`sharpe`（`ddof=1`）、`max_drawdown`、`max_drawdown_from_equity`、`calmar`、`downside_deviation`、`sortino`、`cagr` 与 `MetricsSemantics` 均已 `IMPLEMENTED`；`intraday_backtest.py` 与 `deep_sequence_job.py` 已接入显式统计元数据并修正 24/7 年化、起始权益分母、`ddof=1` 与复利 MDD。
+- **成本语义注册表**（`application/cost_semantics.py`）：除核心 `COST_SEMANTICS_REGISTRY` 外，已新增 `ResearchCostBinding` / `build_research_cost_binding()`（`MEASURED`/`CALIBRATED`/`ASSUMED`/`HYPOTHETICAL`/`NOT_MODELED`），将各探索引擎成本假设映射至单一注册表并保证未知成本为 `None`（永不视作 0）且防重复扣费；旧有 `pnl_backtest.py`（冻结链路）未接入（`PARTIALLY_IMPLEMENTED`）。
 - **Validation 能力**（`PARTIALLY_IMPLEMENTED`）：
   - `layer2_forecast/training/purged_cv.py`：仅实现前向 expanding walk-forward，`embargo_pct` 扣在测试点之前而非测试块之后（缺 K-fold Post-test Embargo）。
   - `layer7_evolution/research/pbo.py`：CSCV PBO 算法已实现，但在 `src/sigforge/` 中 **0 调用方**。
   - `layer7_evolution/research/deflated_sharpe.py`：已接入 `factor_screen.py`、`weekly_discovery.py`、`certification_standard.py`、`directional_claim.py` 与 `/api/research/deflated-sharpe`，但**未接入** `weekly_backtest_job` / `intraday_backtest_job` / `model_experiment_job` / `deep_sequence_job`。
   - Bootstrap：全仓存在 **8 套重复实现**（`h03_statistical_inference.py`、`claim_stats.py`、`divergence_reversal.py`、`evaluator.py`、`funding_carry.py`、`listing_events.py`、`mean_reversion_cost_sensitivity.py`、`regime_mean_reversion.py`）。
-- **实验血缘与存储**（`PARTIALLY_IMPLEMENTED`）：`canonical_research_entry` 与 Phase 2/4/5 局部具备 `DatasetIdentity` / `ReplayManifest` / `ohlcv_canonical_sha256` / `store_sha256` / `inputs_sha256`；但 `research_authoring` 多数探索 job 仅存 `spec_sha256` 与 `ExplorationRecord.exploration_fingerprint`，缺少 `Store File Hash`、`Logical Dataset Hash` 与 `Quality Report Hash`。
+- **实验血缘与外围结果适配**（`PARTIALLY_IMPLEMENTED`）：`canonical_research_entry` 与 Phase 2/4/5 局部具备 `DatasetIdentity` / `ReplayManifest` / `ohlcv_canonical_sha256` / `store_sha256` / `inputs_sha256`；新增外围只读适配层 `application/exploratory_result_adapter.py`（`ExploratoryResultEnvelope`、`RunLineage` 10 维槽位、`ValidationProtocolSummary`、4 维独立 `ResearchCredibility`），在不修改历史引擎公式的前提下统一投影四套活跃探索引擎并保留历史结果原始语义（各探索 job 尚未自动填充 `quality_report_hash` 与全部存储切片哈希）。
 
 ---
 
@@ -327,6 +327,20 @@ SigForge 是 Python 包 `sigforge`（`src/sigforge/`）+ React 前端（`fronten
 1. **第一阶段**：先完善 **Trend & Momentum** 的可信研究闭环（补齐指标、成本语义、Funding/时间合同、Validation 接入、只读 Result Adapter 与 RunLineage）。
 2. **第二阶段**：再建立 **Statistical Arbitrage** 的基础研究能力（协整检验、价差与半衰期、双腿回测与滚动稳定性验证）。
 3. **第三阶段**：最后继续完善 **Financial AI** 的模型研究与统一评估体系（在遵守 Evidence Freeze 边界的前提下强化非冻结基线与 HAR-RV 风险模型）。
+
+---
+
+### 9. 测试能力与已验证基线
+
+详见 [2026-12-06-batch0-test-baseline.md](docs/audits/2026-12-06-batch0-test-baseline.md)（HEAD `f1363aec`，`2026-12-06`，隔离串行执行：`PYTHONDONTWRITEBYTECODE=1`、`-B`、`-p no:cacheprovider`、`CI=1`、仓库外 `TEMP`/`TMP`、零真实研究库访问）：
+
+- **`CURRENTLY_VERIFIED`（共 36 个测试文件：283 passed, 0 failed, 0 skipped, 2 deselected）**：
+  - L1 `tests/governance`（21 files）：148 passed, 0 failed（39.29s）。
+  - L2 `tests/characterization`（4 files）：17 passed, 0 failed（43.56s）。
+  - L3 Research Core 安全子集（11 files，含 `test_weekly_backtest.py`、`test_index20_pit_trend.py`、`test_simulation_ledger.py`、`test_research_clock_api.py`、`test_cost_semantics.py`、`test_pbo.py`、`test_deflated_sharpe.py`、`test_embargo_semantics.py`、`test_purged_walkforward_and_neutralize.py`、`test_risk_metrics.py`、`test_portfolio_backtest.py`）：118 passed, 0 failed, 2 `READ_ONLY_ONLY` 用例 deselected（31.17s）。
+  - 治理检查 `python -B -m sigforge.governance check --format json`：exit `0`；整体 `verdict=PENDING`（仅因既定 `governance_state: P5_FAIL_CLOSED`），其余 9 项检查全部 `PASS`（Frozen Zone `violations=0`，`largest_scc_size=3 <= 3`）。
+- **Batch 1 工作树补充验证（`2026-12-06`）**：涵盖 `test_risk_metrics.py`、`test_metric_unification.py`、`test_cost_semantics.py`、`test_research_cost_binding.py`、`test_exploratory_result_adapter.py`、`test_intraday_backtest.py`、`test_deep_sequence_and_timeframe.py` 与 `test_phase2_{clock_preservation,manifest_accounting,research_clock}.py`（共 10 个文件）。
+- **`NOT_RUN` / `HISTORICAL_ONLY`**：上述被 `--deselect` 的 2 个 `READ_ONLY_ONLY` 本地研究库锚点测试（`test_the_engine_reproduces_the_incubation_evidence` 与 `test_local_history_replays_every_week_from_that_months_members`）及仓库其余约 1,210 个测试文件（含 L4 集成测试与 L5 全量套件）。
 
 ---
 

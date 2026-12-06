@@ -1,0 +1,676 @@
+"""Outer read-only result adapter & 10D RunLineage for exploratory backtest engines.
+
+Projects outputs of existing exploratory engines (``weekly_backtest/1``,
+``model_experiment/1``, ``intraday_backtest/1``, ``factor_portfolio_backtest/1``,
+``deep_sequence_torch/1``) into a common read-only envelope WITHOUT modifying
+historical engine formulas, WITHOUT hiding statistical differences, and WITHOUT
+creating a third Research Entry or ``UnifiedPortfolioBacktester``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from sigforge.application.cost_semantics import (
+    COST_STATUS_NOT_MODELED,
+    ResearchCostBinding,
+    build_research_cost_binding,
+)
+from sigforge.contracts.risk_metrics import (
+    MetricsSemantics,
+    cagr,
+    calmar,
+    max_drawdown,
+    max_drawdown_from_equity,
+    sharpe,
+    sortino,
+)
+from sigforge.core.canonical_json import canonical_json
+
+ENVELOPE_VERSION = "exploratory-result-envelope-v1"
+CREDIBILITY_STATES = ("VERIFIED", "PARTIAL", "NOT_VERIFIED")
+LINEAGE_SLOTS = (
+    "source_identity",
+    "source_file_hashes",
+    "store_file_hashes",
+    "query_spec_hash",
+    "logical_dataset_hash",
+    "schema_version",
+    "universe_snapshot",
+    "quality_report_hash",
+    "semantic_output_hash",
+    "artifact_byte_hashes",
+)
+
+
+@dataclass(frozen=True)
+class RunLineage:
+    """10-slot provenance contract for an exploratory research run."""
+
+    source_identity: str | None = None
+    source_file_hashes: dict[str, str] | None = None
+    store_file_hashes: dict[str, str] | None = None
+    query_spec_hash: str | None = None
+    logical_dataset_hash: str | None = None
+    schema_version: str | None = None
+    universe_snapshot: dict[str, Any] | None = None
+    quality_report_hash: str | None = None
+    semantic_output_hash: str = ""
+    artifact_byte_hashes: dict[str, str] | None = None
+
+    def completeness(self) -> dict[str, bool]:
+        return {slot: bool(getattr(self, slot)) for slot in LINEAGE_SLOTS}
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source_identity": self.source_identity,
+            "source_file_hashes": dict(self.source_file_hashes) if self.source_file_hashes else None,
+            "store_file_hashes": dict(self.store_file_hashes) if self.store_file_hashes else None,
+            "query_spec_hash": self.query_spec_hash,
+            "logical_dataset_hash": self.logical_dataset_hash,
+            "schema_version": self.schema_version,
+            "universe_snapshot": dict(self.universe_snapshot) if self.universe_snapshot else None,
+            "quality_report_hash": self.quality_report_hash,
+            "semantic_output_hash": self.semantic_output_hash,
+            "artifact_byte_hashes": dict(self.artifact_byte_hashes) if self.artifact_byte_hashes else None,
+            "completeness": self.completeness(),
+        }
+
+
+@dataclass(frozen=True)
+class ValidationProtocolSummary:
+    """Explicit record of what statistical validation was actually executed."""
+
+    protocol: str
+    purge_gap: int | None
+    post_test_embargo: str
+    bootstrap_used: bool
+    dsr_evaluated: bool
+    pbo_evaluated: bool
+    notes: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "protocol": self.protocol,
+            "purge_gap": self.purge_gap,
+            "post_test_embargo": self.post_test_embargo,
+            "bootstrap_used": self.bootstrap_used,
+            "dsr_evaluated": self.dsr_evaluated,
+            "pbo_evaluated": self.pbo_evaluated,
+            "notes": self.notes,
+        }
+
+
+@dataclass(frozen=True)
+class ResearchCredibility:
+    """Four independent credibility dimensions (never collapsed into one score)."""
+
+    data_integrity: str
+    statistical_validity: str
+    economic_validity: str
+    reproducibility: str
+    notes: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        for dim in ("data_integrity", "statistical_validity", "economic_validity", "reproducibility"):
+            val = getattr(self, dim)
+            if val not in CREDIBILITY_STATES:
+                raise ValueError(f"invalid credibility state for {dim}: {val!r}")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "data_integrity": self.data_integrity,
+            "statistical_validity": self.statistical_validity,
+            "economic_validity": self.economic_validity,
+            "reproducibility": self.reproducibility,
+            "notes": dict(self.notes),
+        }
+
+
+@dataclass(frozen=True)
+class ExploratoryResultEnvelope:
+    """Lossless outer read-only projection of an exploratory backtest result."""
+
+    engine_id: str
+    record_id: str | None
+    time_window: dict[str, str | None]
+    universe: str | None
+    metrics_semantics: MetricsSemantics
+    standardized_metrics: dict[str, float | int | None]
+    cost_binding: ResearchCostBinding
+    lineage: RunLineage
+    validation_protocol: ValidationProtocolSummary
+    credibility: ResearchCredibility
+    raw_result: dict[str, Any]
+    envelope_version: str = ENVELOPE_VERSION
+    stat_kind: str = "EXPLORATORY"
+    authorizes_orders: bool = False
+
+    def __post_init__(self) -> None:
+        if self.stat_kind != "EXPLORATORY":
+            raise ValueError(f"exploratory envelope must keep stat_kind='EXPLORATORY', got {self.stat_kind!r}")
+        if self.authorizes_orders is not False:
+            raise ValueError("exploratory envelope must never authorize orders (authorizes_orders=False)")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "envelope_version": self.envelope_version,
+            "engine_id": self.engine_id,
+            "record_id": self.record_id,
+            "stat_kind": self.stat_kind,
+            "authorizes_orders": self.authorizes_orders,
+            "time_window": dict(self.time_window),
+            "universe": self.universe,
+            "metrics_semantics": self.metrics_semantics.to_dict(),
+            "standardized_metrics": dict(self.standardized_metrics),
+            "cost_binding": self.cost_binding.to_payload(),
+            "lineage": self.lineage.to_dict(),
+            "validation_protocol": self.validation_protocol.to_dict(),
+            "credibility": self.credibility.to_dict(),
+            "raw_result": dict(self.raw_result),
+        }
+
+
+def _sha256_file(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _file_hashes(paths: Mapping[str, Path] | None) -> dict[str, str] | None:
+    if not paths:
+        return None
+    out: dict[str, str] = {}
+    for label, path in sorted(paths.items()):
+        digest = _sha256_file(Path(path))
+        if digest is not None:
+            out[str(label)] = digest
+    return out or None
+
+
+def _semantic_output_hash(engine_id: str, summary: Mapping[str, Any], raw: Mapping[str, Any]) -> str:
+    payload = {
+        "engine_id": engine_id,
+        "spec_sha256": raw.get("spec_sha256"),
+        "summary": {k: v for k, v in summary.items() if k not in ("evaluated_at", "generated_at")},
+    }
+    return hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
+
+
+def _to_plain_dict(obj: Any) -> dict[str, Any]:
+    if isinstance(obj, Mapping):
+        return dict(obj)
+    if hasattr(obj, "model_dump"):
+        return dict(obj.model_dump(mode="json"))
+    raise ValueError("UNSUPPORTED_EXPLORATORY_RESULT")
+
+
+def _safe_float(val: Any) -> float | None:
+    if val is None:
+        return None
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return None
+
+
+def _semantics_from_dict(raw: Mapping[str, Any]) -> MetricsSemantics:
+    return MetricsSemantics(
+        return_compounding=str(raw["return_compounding"]),
+        annualization_basis=str(raw["annualization_basis"]),
+        periods_per_year=_safe_float(raw.get("periods_per_year")),
+        ddof=int(raw["ddof"]),
+        risk_free_rate=float(raw.get("risk_free_rate", 0.0)),
+        mdd_basis=str(raw.get("mdd_basis", "compounded_period_returns")),
+        notes=str(raw.get("notes", "")),
+    )
+
+
+def adapt_weekly_result(
+    result: Mapping[str, Any],
+    *,
+    artifact_paths: Mapping[str, Path] | None = None,
+    store_paths: Mapping[str, Path] | None = None,
+    universe_fingerprint: str | None = None,
+) -> ExploratoryResultEnvelope:
+    raw = dict(result)
+    kind = str(raw.get("kind") or "strategy_spec")
+    spec = dict(raw.get("spec") or {})
+    engine_id = str(spec.get("engine") or ("model_experiment/1" if kind == "model_experiment" else "weekly_backtest/1"))
+    if engine_id not in ("weekly_backtest/1", "model_experiment/1"):
+        engine_id = "model_experiment/1" if kind == "model_experiment" else "weekly_backtest/1"
+    summary = dict(raw.get("summary") or {})
+    weeks: Sequence[Mapping[str, Any]] = raw.get("weeks") or ()
+    net_returns = [float(w["net"]) for w in weeks if isinstance(w, Mapping) and w.get("net") is not None]
+
+    ppy = 52.0
+    mdd_val = _safe_float(summary.get("max_drawdown"))
+    if mdd_val is None and net_returns:
+        mdd_val = max_drawdown(net_returns)
+    cagr_val = cagr(net_returns, periods_per_year=ppy) if net_returns else None
+    sortino_val = sortino(net_returns, periods_per_year=ppy) if net_returns else None
+    calmar_val = calmar(annualized_return=cagr_val, max_dd=mdd_val) if (cagr_val is not None and mdd_val is not None) else None
+    sharpe_val = _safe_float(summary.get("sharpe_annualized"))
+    if sharpe_val is None and net_returns:
+        sharpe_val = sharpe(net_returns, periods_per_year=ppy)
+
+    metrics_sem = MetricsSemantics(
+        return_compounding="compounded",
+        annualization_basis="weekly_52",
+        periods_per_year=ppy,
+        ddof=1,
+        risk_free_rate=0.0,
+        mdd_basis="compounded_period_returns",
+        notes="weekly Sunday-close to Sunday-close returns",
+    )
+    standardized = {
+        "sharpe_annualized": sharpe_val,
+        "sortino_annualized": sortino_val,
+        "cagr": cagr_val,
+        "calmar": calmar_val,
+        "total_return": _safe_float(summary.get("total_return")),
+        "max_drawdown": mdd_val,
+        "mean_period_return": _safe_float(summary.get("mean_weekly")),
+        "period_std": _safe_float(summary.get("std_weekly")),
+        "mean_turnover": _safe_float(summary.get("mean_turnover")),
+        "periods": len(net_returns) or summary.get("weeks"),
+    }
+
+    cost_cfg = dict(spec.get("book") or {}) if kind == "model_experiment" else spec
+    cost_binding = build_research_cost_binding(engine_id, cost_cfg)
+
+    store_hashes = _file_hashes(store_paths)
+    art_hashes = _file_hashes(artifact_paths)
+    uni_name = spec.get("universe")
+    uni_snap = {"universe": uni_name, "fingerprint": universe_fingerprint} if (uni_name or universe_fingerprint) else None
+    wf = dict(spec.get("walk_forward") or {})
+    lineage = RunLineage(
+        source_identity="universe100_weekly_stores",
+        store_file_hashes=store_hashes,
+        query_spec_hash=raw.get("spec_sha256"),
+        schema_version=engine_id,
+        universe_snapshot=uni_snap,
+        semantic_output_hash=_semantic_output_hash(engine_id, summary, raw),
+        artifact_byte_hashes=art_hashes,
+    )
+
+    is_model = kind == "model_experiment"
+    val_proto = ValidationProtocolSummary(
+        protocol=str(spec.get("protocol") or "weekly_exploration_bootstrap"),
+        purge_gap=7 if is_model else None,
+        post_test_embargo="NOT_IMPLEMENTED",
+        bootstrap_used=summary.get("p_positive") is not None or summary.get("p_positive_2x_cost") is not None,
+        dsr_evaluated=summary.get("deflated_sharpe_probability") is not None,
+        pbo_evaluated=False,
+        notes="moving-block bootstrap evaluated; DSR and PBO not wired into authoring weekly job",
+    )
+    credibility = ResearchCredibility(
+        data_integrity="PARTIAL",
+        statistical_validity="PARTIAL",
+        economic_validity="PARTIAL",
+        reproducibility="VERIFIED" if (raw.get("spec_sha256") and store_hashes) else "PARTIAL",
+        notes={
+            "data_integrity": "monthly PIT membership used; missing funding records zero-filled in legacy weekly_backtest",
+            "statistical_validity": "block bootstrap run; DSR/PBO not evaluated in job",
+            "economic_validity": "calibrated blended 8.5 bps/side + historical funding; 2x stress reported",
+            "reproducibility": "spec_sha256 + store hashes present" if (raw.get("spec_sha256") and store_hashes) else "store_file_hashes / logical_dataset_hash absent",
+        },
+    )
+    time_win = (
+        {"start": wf.get("oos_start"), "end": wf.get("oos_end")}
+        if is_model
+        else {"start": spec.get("start"), "end": spec.get("end")}
+    )
+    return ExploratoryResultEnvelope(
+        engine_id=engine_id,
+        record_id=raw.get("record_id"),
+        time_window=time_win,
+        universe=str(uni_name) if uni_name is not None else None,
+        metrics_semantics=metrics_sem,
+        standardized_metrics=standardized,
+        cost_binding=cost_binding,
+        lineage=lineage,
+        validation_protocol=val_proto,
+        credibility=credibility,
+        raw_result=raw,
+    )
+
+
+def adapt_intraday_result(
+    result: Mapping[str, Any],
+    *,
+    artifact_paths: Mapping[str, Path] | None = None,
+) -> ExploratoryResultEnvelope:
+    raw = dict(result)
+    spec = dict(raw.get("spec") or {})
+    summary = dict(raw.get("summary") or {})
+    engine_id = "intraday_backtest/1"
+
+    raw_sem = summary.get("metrics_semantics")
+    if isinstance(raw_sem, Mapping):
+        metrics_sem = _semantics_from_dict(raw_sem)
+        ann_days = float(metrics_sem.periods_per_year or 365.0)
+    else:
+        metrics_sem = MetricsSemantics(
+            return_compounding="static_initial_equity",
+            annualization_basis="trading_days_252",
+            periods_per_year=252.0,
+            ddof=1,
+            risk_free_rate=0.0,
+            mdd_basis="equity_curve",
+            notes="legacy intraday summary without metrics_semantics (preserved as-is)",
+        )
+        ann_days = 252.0
+
+    daily_rows: Sequence[Mapping[str, Any]] = raw.get("daily_pnl") or ()
+    init_eq = _safe_float(summary.get("initial_equity"))
+    daily_rets: list[float] = []
+    if init_eq and init_eq > 0 and daily_rows:
+        running = init_eq
+        for row in daily_rows:
+            if not isinstance(row, Mapping) or row.get("net_pnl") is None:
+                continue
+            pnl = float(row["net_pnl"])
+            if running > 0:
+                daily_rets.append(pnl / running)
+            running += pnl
+
+    mdd_pct = _safe_float(summary.get("max_drawdown_pct"))
+    mdd_frac = (mdd_pct / 100.0) if mdd_pct is not None else None
+    sortino_val = _safe_float(summary.get("daily_sortino"))
+    if sortino_val is None and daily_rets:
+        sortino_val = sortino(daily_rets, periods_per_year=ann_days)
+    cagr_val = _safe_float(summary.get("cagr"))
+    if cagr_val is None and daily_rets:
+        cagr_val = cagr(daily_rets, periods_per_year=ann_days)
+    calmar_val = calmar(annualized_return=cagr_val, max_dd=mdd_frac) if (cagr_val is not None and mdd_frac is not None) else None
+    total_ret_pct = _safe_float(summary.get("total_return_pct"))
+
+    standardized = {
+        "sharpe_annualized": _safe_float(summary.get("daily_sharpe")),
+        "sortino_annualized": sortino_val,
+        "cagr": cagr_val,
+        "calmar": calmar_val,
+        "total_return": (total_ret_pct / 100.0) if total_ret_pct is not None else None,
+        "max_drawdown": mdd_frac,
+        "win_rate": _safe_float(summary.get("win_rate")),
+        "profit_factor": _safe_float(summary.get("profit_factor")),
+        "trades": summary.get("trades"),
+        "periods": summary.get("trading_days"),
+    }
+
+    cost_binding = build_research_cost_binding(engine_id, spec)
+    cfg_snap = dict(raw.get("config_snapshot") or {})
+    manifest = dict(cfg_snap.get("input_manifest") or {})
+    origin = dict(manifest.get("origin") or {})
+    store_sha = origin.get("store_sha256")
+    art_hashes = _file_hashes(artifact_paths)
+    lineage = RunLineage(
+        source_identity=str(spec.get("bar_source") or cfg_snap.get("bar_source") or origin.get("bar_source") or "") or None,
+        store_file_hashes={"bar_store": str(store_sha)} if store_sha else None,
+        query_spec_hash=raw.get("spec_sha256"),
+        logical_dataset_hash=manifest.get("research_series_sha256") or manifest.get("source_slice_sha256"),
+        schema_version=manifest.get("fingerprint_algorithm") or str(raw.get("data_version") or "") or None,
+        universe_snapshot={"symbol": raw.get("symbol") or spec.get("symbol")} if (raw.get("symbol") or spec.get("symbol")) else None,
+        semantic_output_hash=_semantic_output_hash(engine_id, summary, raw),
+        artifact_byte_hashes=art_hashes,
+    )
+
+    has_manifest = bool(manifest)
+    unmodeled = cost_binding.unmodeled_components()
+    val_proto = ValidationProtocolSummary(
+        protocol=str(cfg_snap.get("research_clock") or "single_asset_intraday_simulation"),
+        purge_gap=None,
+        post_test_embargo="NOT_APPLICABLE",
+        bootstrap_used=False,
+        dsr_evaluated=False,
+        pbo_evaluated=False,
+        notes="in-sample/specified-window event simulation; no walk-forward or DSR/PBO",
+    )
+    credibility = ResearchCredibility(
+        data_integrity="VERIFIED" if has_manifest else "PARTIAL",
+        statistical_validity="PARTIAL",
+        economic_validity="PARTIAL" if len(unmodeled) < 6 else "NOT_VERIFIED",
+        reproducibility="VERIFIED" if (has_manifest and raw.get("spec_sha256")) else "PARTIAL",
+        notes={
+            "data_integrity": "input_manifest verified" if has_manifest else "no input_manifest attached",
+            "statistical_validity": "single-run summary without bootstrap/DSR/PBO",
+            "economic_validity": f"unmodeled cost components: {list(unmodeled)}",
+            "reproducibility": "spec_sha256 + input_manifest present" if has_manifest else "missing logical_dataset_hash / store_file_hashes",
+        },
+    )
+    return ExploratoryResultEnvelope(
+        engine_id=engine_id,
+        record_id=raw.get("record_id"),
+        time_window={"start": spec.get("start"), "end": spec.get("end")},
+        universe=str(raw.get("symbol") or spec.get("symbol") or "") or None,
+        metrics_semantics=metrics_sem,
+        standardized_metrics=standardized,
+        cost_binding=cost_binding,
+        lineage=lineage,
+        validation_protocol=val_proto,
+        credibility=credibility,
+        raw_result=raw,
+    )
+
+
+def adapt_factor_portfolio_result(
+    result: Any,
+    *,
+    spec: Mapping[str, Any] | None = None,
+) -> ExploratoryResultEnvelope:
+    raw = _to_plain_dict(result)
+    engine_id = "factor_portfolio_backtest/1"
+    cfg = dict(spec or {})
+    if "turnover_cost_bps" not in cfg and "turnover_cost_bps" in raw:
+        cfg["turnover_cost_bps"] = raw.get("turnover_cost_bps")
+
+    ppy = _safe_float(raw.get("periods_per_year"))
+    eq_curve_rows: Sequence[Mapping[str, Any]] = raw.get("equity_curve") or ()
+    eq_vals = [float(r["equity"]) for r in eq_curve_rows if isinstance(r, Mapping) and r.get("equity") is not None]
+    period_details: Sequence[Mapping[str, Any]] = raw.get("period_details") or ()
+    detail_nets = [float(r["net_return"]) for r in period_details if isinstance(r, Mapping) and r.get("net_return") is not None]
+
+    mdd_val = _safe_float(raw.get("max_drawdown"))
+    if mdd_val is None and eq_vals:
+        mdd_val = max_drawdown_from_equity(eq_vals)
+    sortino_val = sortino(detail_nets, periods_per_year=ppy) if (ppy and len(detail_nets) >= 2 and len(detail_nets) == raw.get("periods")) else None
+    cagr_val = cagr(detail_nets, periods_per_year=ppy) if (ppy and detail_nets and len(detail_nets) == raw.get("periods")) else None
+    calmar_val = calmar(annualized_return=cagr_val, max_dd=mdd_val) if (cagr_val is not None and mdd_val is not None) else None
+
+    metrics_sem = MetricsSemantics(
+        return_compounding="compounded",
+        annualization_basis="observed_spacing_365",
+        periods_per_year=ppy,
+        ddof=1,
+        risk_free_rate=0.0,
+        mdd_basis="equity_curve",
+        notes="non-overlapping top-k equal-weight factor portfolio",
+    )
+    standardized = {
+        "sharpe_annualized": _safe_float(raw.get("sharpe")),
+        "sortino_annualized": sortino_val,
+        "cagr": cagr_val,
+        "calmar": calmar_val,
+        "total_return": _safe_float(raw.get("total_return")),
+        "max_drawdown": mdd_val,
+        "mean_period_return": _safe_float(raw.get("mean_period_return")),
+        "mean_turnover": _safe_float(raw.get("mean_turnover")),
+        "periods": raw.get("periods"),
+    }
+    cost_binding = build_research_cost_binding(engine_id, cfg)
+    summary_slice = {k: v for k, v in raw.items() if k not in ("equity_curve", "period_details")}
+    lineage = RunLineage(
+        source_identity="FactorPanelStore",
+        query_spec_hash=raw.get("spec_sha256") or cfg.get("spec_sha256"),
+        schema_version=engine_id,
+        universe_snapshot={"profile": raw.get("profile"), "top_k": raw.get("top_k")} if raw.get("profile") is not None else None,
+        semantic_output_hash=_semantic_output_hash(engine_id, summary_slice, raw),
+    )
+    val_proto = ValidationProtocolSummary(
+        protocol="non_overlapping_panel_backtest",
+        purge_gap=None,
+        post_test_embargo="NOT_APPLICABLE",
+        bootstrap_used=False,
+        dsr_evaluated=False,
+        pbo_evaluated=False,
+        notes="enforces rebalance spacing >= horizon_hours; no bootstrap/DSR/PBO attached",
+    )
+    credibility = ResearchCredibility(
+        data_integrity="PARTIAL",
+        statistical_validity="PARTIAL",
+        economic_validity="PARTIAL",
+        reproducibility="PARTIAL",
+        notes={
+            "data_integrity": "FactorPanelStore lacks store/logical dataset hashes in result",
+            "statistical_validity": "no DSR/PBO attached to factor portfolio result",
+            "economic_validity": "hypothetical turnover cost only; funding NOT_MODELED",
+            "reproducibility": "semantic_output_hash computed; store/logical dataset hashes absent",
+        },
+    )
+    start_ts = str(eq_curve_rows[0]["ts"]) if eq_curve_rows and "ts" in eq_curve_rows[0] else None
+    end_ts = str(eq_curve_rows[-1]["ts"]) if eq_curve_rows and "ts" in eq_curve_rows[-1] else None
+    return ExploratoryResultEnvelope(
+        engine_id=engine_id,
+        record_id=raw.get("record_id"),
+        time_window={"start": start_ts, "end": end_ts, "window_days": str(raw.get("window_days")) if raw.get("window_days") is not None else None},
+        universe=str(raw.get("profile") or "") or None,
+        metrics_semantics=metrics_sem,
+        standardized_metrics=standardized,
+        cost_binding=cost_binding,
+        lineage=lineage,
+        validation_protocol=val_proto,
+        credibility=credibility,
+        raw_result=raw,
+    )
+
+
+def adapt_deep_sequence_result(
+    result: Mapping[str, Any],
+    *,
+    artifact_paths: Mapping[str, Path] | None = None,
+) -> ExploratoryResultEnvelope:
+    raw = dict(result)
+    spec = dict(raw.get("spec") or {})
+    summary = dict(raw.get("summary") or {})
+    engine_id = str(spec.get("engine") or "deep_sequence_torch/1")
+
+    raw_sem = summary.get("metrics_semantics")
+    if isinstance(raw_sem, Mapping):
+        metrics_sem = _semantics_from_dict(raw_sem)
+    else:
+        tf = int(spec.get("timeframe_minutes") or summary.get("timeframe_minutes") or 15)
+        hz = int(spec.get("horizon_bars") or 3)
+        ppy = (365.0 * 1440.0) / max(1, tf * hz)
+        metrics_sem = MetricsSemantics(
+            return_compounding="additive",
+            annualization_basis="crypto_24x7_bars",
+            periods_per_year=ppy,
+            ddof=0,
+            risk_free_rate=0.0,
+            mdd_basis="additive_cumsum_pct",
+            notes="legacy deep_sequence summary before Batch 1 ddof=1/compounded fix",
+        )
+
+    tot_ret_pct = _safe_float(summary.get("total_return_pct"))
+    mdd_pct = _safe_float(summary.get("max_drawdown_pct"))
+    cagr_val = _safe_float(summary.get("cagr"))
+    mdd_frac = (mdd_pct / 100.0) if mdd_pct is not None else None
+    calmar_val = calmar(annualized_return=cagr_val, max_dd=mdd_frac) if (cagr_val is not None and mdd_frac is not None) else None
+
+    standardized = {
+        "sharpe_annualized": _safe_float(summary.get("sharpe_annualized")),
+        "sortino_annualized": _safe_float(summary.get("sortino_annualized")),
+        "cagr": cagr_val,
+        "calmar": calmar_val,
+        "total_return": (tot_ret_pct / 100.0) if tot_ret_pct is not None else None,
+        "max_drawdown": mdd_frac,
+        "rank_ic": _safe_float(summary.get("rank_ic")),
+        "hit_rate": _safe_float(summary.get("hit_rate")),
+        "periods": summary.get("oos_steps"),
+    }
+    cost_binding = build_research_cost_binding(engine_id, spec)
+    art_hashes = _file_hashes(artifact_paths)
+    lineage = RunLineage(
+        source_identity=str(spec.get("bar_source") or "") or None,
+        query_spec_hash=raw.get("spec_sha256"),
+        schema_version=str(spec.get("protocol") or engine_id),
+        universe_snapshot={"symbol": summary.get("symbol") or spec.get("symbol")} if (summary.get("symbol") or spec.get("symbol")) else None,
+        semantic_output_hash=_semantic_output_hash(engine_id, summary, raw),
+        artifact_byte_hashes=art_hashes,
+    )
+    hz = int(spec.get("horizon_bars") or 3)
+    val_proto = ValidationProtocolSummary(
+        protocol=str(spec.get("protocol") or "intraday_sequence_wf/1"),
+        purge_gap=hz + 2,
+        post_test_embargo="NOT_IMPLEMENTED",
+        bootstrap_used=False,
+        dsr_evaluated=False,
+        pbo_evaluated=False,
+        notes="chronological expanding walk-forward with purge_gap=horizon+2; no DSR/PBO",
+    )
+    credibility = ResearchCredibility(
+        data_integrity="PARTIAL",
+        statistical_validity="PARTIAL",
+        economic_validity="PARTIAL",
+        reproducibility="PARTIAL",
+        notes={
+            "data_integrity": "missing store/logical dataset hashes",
+            "statistical_validity": "walk-forward purged; no bootstrap/DSR/PBO",
+            "economic_validity": "assumed per-side turnover fee only; slippage & funding NOT_MODELED",
+            "reproducibility": "spec_sha256 + seed present; store/logical dataset hashes absent",
+        },
+    )
+    return ExploratoryResultEnvelope(
+        engine_id=engine_id,
+        record_id=raw.get("record_id"),
+        time_window={"start": spec.get("start"), "end": spec.get("end")},
+        universe=str(summary.get("symbol") or spec.get("symbol") or "") or None,
+        metrics_semantics=metrics_sem,
+        standardized_metrics=standardized,
+        cost_binding=cost_binding,
+        lineage=lineage,
+        validation_protocol=val_proto,
+        credibility=credibility,
+        raw_result=raw,
+    )
+
+
+def adapt_exploratory_result(result: Any, **kwargs: Any) -> ExploratoryResultEnvelope:
+    """Dispatch an exploratory engine result into its outer read-only envelope."""
+    raw = _to_plain_dict(result)
+    kind = str(raw.get("kind") or "")
+    engine = str((raw.get("spec") or {}).get("engine") or "")
+    if kind in ("strategy_spec", "model_experiment") or engine in ("weekly_backtest/1", "model_experiment/1"):
+        return adapt_weekly_result(raw, **kwargs)
+    if kind == "intraday_spec" or engine == "intraday_backtest/1":
+        return adapt_intraday_result(raw, **kwargs)
+    if kind == "deep_sequence" or engine == "deep_sequence_torch/1":
+        return adapt_deep_sequence_result(raw, **kwargs)
+    if "turnover_cost_bps" in raw and "period_details" in raw:
+        return adapt_factor_portfolio_result(raw, **kwargs)
+    raise ValueError("UNSUPPORTED_EXPLORATORY_RESULT")
+
+
+__all__ = [
+    "CREDIBILITY_STATES",
+    "ENVELOPE_VERSION",
+    "LINEAGE_SLOTS",
+    "ExploratoryResultEnvelope",
+    "ResearchCredibility",
+    "RunLineage",
+    "ValidationProtocolSummary",
+    "adapt_deep_sequence_result",
+    "adapt_exploratory_result",
+    "adapt_factor_portfolio_result",
+    "adapt_intraday_result",
+    "adapt_weekly_result",
+]

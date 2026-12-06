@@ -19,6 +19,12 @@ from typing import Any
 
 import numpy as np
 
+from sigforge.contracts.risk_metrics import (
+    MetricsSemantics,
+    cagr as _cagr,
+    max_drawdown as _max_drawdown,
+    sortino as _sortino,
+)
 from sigforge.indicators import OHLCVSeries, atr, dmi, ema, resample_ohlcv, rsi
 from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
 from sigforge.layer7_evolution.research.exploration_accounting import ExplorationRecord
@@ -507,13 +513,17 @@ def run_spec(
     step_2x = pos_all * cat_y[steps] - turn * (2.0 * cost_1x)
 
     periods_per_year = (365.0 * 1440.0) / max(1, tf * horizon)
-    std_1x = float(np.std(step_1x)) if len(step_1x) > 1 else 0.0
+    std_1x = float(np.std(step_1x, ddof=1)) if len(step_1x) > 1 else 0.0
     sharpe = (float(np.mean(step_1x)) / std_1x * math.sqrt(periods_per_year)) if std_1x > 1e-12 else 0.0
+    sortino_val = _sortino(step_1x.tolist(), periods_per_year=periods_per_year)
+    cagr_val = _cagr(step_1x.tolist(), periods_per_year=periods_per_year)
 
-    cum_1x = np.cumsum(step_1x) * 100.0
-    cum_2x = np.cumsum(step_2x) * 100.0
-    peak = np.maximum.accumulate(np.concatenate([[0.0], cum_1x]))[1:]
-    max_dd = float(np.max(peak - cum_1x)) if len(cum_1x) else 0.0
+    eq_1x = np.cumprod(1.0 + step_1x) if len(step_1x) else np.array([], dtype=np.float64)
+    eq_2x = np.cumprod(1.0 + step_2x) if len(step_2x) else np.array([], dtype=np.float64)
+    cum_1x = (eq_1x - 1.0) * 100.0
+    cum_2x = (eq_2x - 1.0) * 100.0
+    max_dd = _max_drawdown(step_1x.tolist()) * 100.0 if len(step_1x) else 0.0
+    additive_1x_pct = float(np.sum(step_1x) * 100.0) if len(step_1x) else 0.0
 
     stride = max(1, len(steps) // 160)
     equity_curve = [
@@ -525,6 +535,16 @@ def run_spec(
         for i in range(0, len(steps), stride)
     ]
 
+    metrics_semantics = MetricsSemantics(
+        return_compounding="compounded",
+        annualization_basis="crypto_24x7_bars",
+        periods_per_year=periods_per_year,
+        ddof=1,
+        risk_free_rate=0.0,
+        mdd_basis="compounded_period_returns",
+        notes="non-overlapping H-bar tanh(pred) stepped returns",
+    )
+
     summary = {
         "architecture": spec["architecture"],
         "symbol": spec["symbol"],
@@ -535,10 +555,14 @@ def run_spec(
         "rank_ic": round(overall_ic, 4) if overall_ic is not None else None,
         "hit_rate": round(overall_hit, 4),
         "sharpe_annualized": round(sharpe, 3),
+        "sortino_annualized": round(sortino_val, 3) if sortino_val is not None else None,
+        "cagr": round(cagr_val, 6) if cagr_val is not None else None,
         "total_return_pct": round(float(cum_1x[-1]) if len(cum_1x) else 0.0, 3),
         "total_return_2x_pct": round(float(cum_2x[-1]) if len(cum_2x) else 0.0, 3),
+        "additive_return_pct": round(additive_1x_pct, 3),
         "max_drawdown_pct": round(max_dd, 3),
         "final_train_loss": last_losses[-1] if last_losses else None,
+        "metrics_semantics": metrics_semantics.to_dict(),
     }
 
     result = {

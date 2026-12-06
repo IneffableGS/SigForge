@@ -77,6 +77,7 @@ SigForge 是本地单用户 Crypto Alpha OS（Python 包 `sigforge` + React 前�
 - 改动外部接口（CLI 命令、HTTP 路由、GET 响应结构）必须同步更新 `tests/characterization/golden/`。
 - **禁止以历史测试冒充当前验证**：汇报测试状态必须明确区分 `CURRENTLY_VERIFIED` / `HISTORICAL_ONLY` / `NOT_RUN` / `BLOCKED`；未在当前 HEAD 运行的测试不得宣称通过。
 - 文档类任务以静态路径、调用链与一致性核验为主，不为纯文档修改盲目触发全量测试或有副作用的运行。
+- 隔离测试基线执行约定：默认串行执行，使用 `.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider`，设置 `PYTHONDONTWRITEBYTECODE=1`、`CI=1` 及仓库外 `TEMP`/`TMP`；禁止访问真实研究数据库时须显式 `--deselect` 标为 `READ_ONLY_ONLY` 的本地库用例（详见 `docs/audits/2026-12-06-batch0-test-baseline.md`）。
 
 ---
 

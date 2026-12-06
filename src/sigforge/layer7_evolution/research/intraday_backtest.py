@@ -23,6 +23,11 @@ from typing import Any
 
 import numpy as np
 
+from sigforge.contracts.risk_metrics import (
+    MetricsSemantics,
+    cagr as _cagr,
+    sortino as _sortino,
+)
 from sigforge.indicators.series import (
     DAY_MS,
     MINUTE_MS,
@@ -564,6 +569,7 @@ def _summarize_backtest(
     initial_equity: float,
     ending_equity: float,
     blocked_counts: Mapping[str, int],
+    annualization_days: float = 365.0,
 ) -> dict[str, Any]:
     n_trades = len(trades)
     if equity_points:
@@ -584,12 +590,33 @@ def _summarize_backtest(
     gross_loss = float(np.abs(np.sum(losses))) if len(losses) else 0.0
     profit_factor = (gross_profit / gross_loss) if gross_loss > 0 else (None if gross_profit == 0 else float("inf"))
 
-    daily_ret = np.array([d["net_pnl"] for d in daily_rows], dtype=np.float64) / initial_equity
+    daily_rets: list[float] = []
+    running_eq = float(initial_equity)
+    for d in daily_rows:
+        pnl = float(d["net_pnl"])
+        if running_eq > 0:
+            daily_rets.append(pnl / running_eq)
+        running_eq += pnl
+    daily_ret = np.array(daily_rets, dtype=np.float64)
     sharpe = None
     if len(daily_ret) >= 2:
         sd = float(np.std(daily_ret, ddof=1))
         if sd > 0:
-            sharpe = round(float(np.mean(daily_ret)) / sd * math.sqrt(252.0), 4)
+            sharpe = round(float(np.mean(daily_ret)) / sd * math.sqrt(annualization_days), 4)
+    daily_sortino = _sortino(daily_rets, periods_per_year=annualization_days)
+    cagr_val = _cagr(daily_rets, periods_per_year=annualization_days)
+    metrics_semantics = MetricsSemantics(
+        return_compounding="compounded",
+        annualization_basis="trading_days_252" if annualization_days == 252.0 else "calendar_365",
+        periods_per_year=float(annualization_days),
+        ddof=1,
+        risk_free_rate=0.0,
+        mdd_basis="equity_curve",
+        notes=(
+            "daily returns use start-of-day running equity; "
+            "365d for 24/7 crypto, 252d when session_open_utc_minutes is set"
+        ),
+    )
 
     exit_breakdown: dict[str, int] = {}
     for t in trades:
@@ -612,6 +639,10 @@ def _summarize_backtest(
         "max_drawdown_pct": round(max_dd_pct, 4),
         "max_drawdown_abs": round(max_dd_abs, 4),
         "daily_sharpe": sharpe,
+        "daily_sortino": round(daily_sortino, 4) if daily_sortino is not None else None,
+        "cagr": round(cagr_val, 6) if cagr_val is not None else None,
+        "annualization_days": float(annualization_days),
+        "metrics_semantics": metrics_semantics.to_dict(),
         "trading_days": len(daily_rows),
         "total_commission": round(float(sum(t.commission_paid for t in trades)), 4),
         "total_slippage": round(float(sum(t.slippage_paid for t in trades)), 4),
@@ -1219,6 +1250,7 @@ def _run_phase2_single_contract(
         initial_equity=risk.initial_equity,
         ending_equity=ending_equity,
         blocked_counts=blocked_counts,
+        annualization_days=252.0 if inst.session_open_utc_minutes is not None else 365.0,
     )
     summary["unrealized_pnl"] = round(unrealized_end, 4)
     summary["position_status"] = sample_position["status"]
@@ -1676,6 +1708,7 @@ def run_backtest(
         initial_equity=risk.initial_equity,
         ending_equity=ending_equity,
         blocked_counts=blocked_counts,
+        annualization_days=252.0 if inst.session_open_utc_minutes is not None else 365.0,
     )
     return BacktestReport(
         strategy_id=strategy.strategy_id,

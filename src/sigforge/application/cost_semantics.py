@@ -598,3 +598,312 @@ def economic_sample_cost_requirements() -> dict[str, Any]:
             if entry is None or entry.availability != AVAILABILITY_AVAILABLE
         ),
     }
+
+
+# ---------------------------------------------------------------------------
+# Batch 1: additive research-engine cost binding (reuses COST_SEMANTICS_REGISTRY)
+# ---------------------------------------------------------------------------
+
+COST_STATUS_MEASURED = "MEASURED"
+COST_STATUS_CALIBRATED = "CALIBRATED"
+COST_STATUS_ASSUMED = "ASSUMED"
+COST_STATUS_HYPOTHETICAL = "HYPOTHETICAL"
+COST_STATUS_NOT_MODELED = "NOT_MODELED"
+
+COST_STATUSES = (
+    COST_STATUS_MEASURED,
+    COST_STATUS_CALIBRATED,
+    COST_STATUS_ASSUMED,
+    COST_STATUS_HYPOTHETICAL,
+    COST_STATUS_NOT_MODELED,
+)
+
+RESEARCH_COST_COMPONENTS = (
+    "fee",
+    "slippage",
+    "spread",
+    "market_impact",
+    "funding",
+    "borrowing",
+)
+
+
+@dataclass(frozen=True)
+class ResearchCostItem:
+    """Explicit cost-status binding for one component of a research engine run."""
+
+    component: str
+    status: str
+    value_bps: float | None = None
+    registry_ref: str | None = None
+    source_class: str | None = None
+    notes: str = ""
+
+    def __post_init__(self) -> None:
+        if self.status not in COST_STATUSES:
+            raise ValueError(f"invalid cost status: {self.status!r}")
+        if self.status == COST_STATUS_NOT_MODELED and self.value_bps is not None:
+            raise ValueError("NOT_MODELED cost item must have value_bps=None, never 0.0")
+        if self.registry_ref is not None and lookup(self.registry_ref) is None:
+            raise ValueError(f"unregistered cost_semantics ref: {self.registry_ref!r}")
+        if self.source_class is not None and self.source_class not in SOURCE_CLASSES:
+            raise ValueError(f"invalid source_class: {self.source_class!r}")
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "component": self.component,
+            "status": self.status,
+            "value_bps": self.value_bps,
+            "registry_ref": self.registry_ref,
+            "source_class": self.source_class,
+            "notes": self.notes,
+        }
+
+
+@dataclass(frozen=True)
+class ResearchCostBinding:
+    """Anti-double-counting cost provenance binding for one exploratory engine."""
+
+    engine_id: str
+    items: tuple[ResearchCostItem, ...]
+    plane: str = PLANE_RESEARCH
+    registry_version: str = COST_SEMANTICS_VERSION
+    notes: str = ""
+
+    def __post_init__(self) -> None:
+        if self.plane not in PLANES:
+            raise ValueError(f"{REASON_PLANE_NOT_PERMITTED}:{self.plane}")
+        seen: set[str] = set()
+        active_refs: set[str] = set()
+        for item in self.items:
+            if item.component in seen:
+                raise ValueError(f"duplicate cost component: {item.component!r}")
+            seen.add(item.component)
+            if item.status != COST_STATUS_NOT_MODELED and item.registry_ref:
+                active_refs.add(item.registry_ref)
+        for ref in active_refs:
+            entry = lookup(ref)
+            if entry is not None and entry.all_in:
+                overlapping = [sub for sub in entry.sub_components if sub in active_refs]
+                if overlapping:
+                    raise ValueError(f"{REASON_DOUBLE_COUNTED}:{ref}:{sorted(overlapping)}")
+
+    def by_component(self) -> dict[str, ResearchCostItem]:
+        return {item.component: item for item in self.items}
+
+    def unmodeled_components(self) -> tuple[str, ...]:
+        return tuple(
+            item.component for item in self.items if item.status == COST_STATUS_NOT_MODELED
+        )
+
+    def to_payload(self) -> dict[str, Any]:
+        return {
+            "engine_id": self.engine_id,
+            "plane": self.plane,
+            "registry_version": self.registry_version,
+            "items": [item.to_payload() for item in self.items],
+            "unmodeled_components": list(self.unmodeled_components()),
+            "notes": self.notes,
+        }
+
+
+def _opt_nonneg_float(raw: Any) -> float | None:
+    if raw is None:
+        return None
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def build_research_cost_binding(
+    engine_id: str, config: Mapping[str, Any] | None = None
+) -> ResearchCostBinding:
+    """Map an exploratory engine's configuration into a registry-backed ResearchCostBinding."""
+    cfg = dict(config or {})
+    if engine_id in ("weekly_backtest/1", "model_experiment/1"):
+        per_side = _opt_nonneg_float(cfg.get("cost_bps_per_side"))
+        if per_side is None:
+            per_side = _opt_nonneg_float((cfg.get("book") or {}).get("cost_bps_per_side"))
+        if per_side is None:
+            per_side = 8.5
+        fee_item = ResearchCostItem(
+            component="fee",
+            status=COST_STATUS_CALIBRATED if per_side > 0 else COST_STATUS_NOT_MODELED,
+            value_bps=per_side if per_side > 0 else None,
+            registry_ref="taker_fee_assumption" if per_side > 0 else None,
+            source_class=SOURCE_CONSERVATIVE_MODEL if per_side > 0 else None,
+            notes="per-side blended turnover cost (fee+spread+slippage); weekly engine also reports 2x",
+        )
+        funding_item = ResearchCostItem(
+            component="funding",
+            status=COST_STATUS_CALIBRATED,
+            value_bps=None,
+            registry_ref="funding_rate",
+            source_class=SOURCE_MARKET_DATA,
+            notes="market-data historical funding_rates summed per week (missing symbol records treated as 0 in legacy weekly engine)",
+        )
+        return ResearchCostBinding(
+            engine_id=engine_id,
+            items=(
+                fee_item,
+                ResearchCostItem(
+                    component="slippage",
+                    status=COST_STATUS_NOT_MODELED,
+                    value_bps=None,
+                    notes="not separately itemized; blended inside cost_bps_per_side",
+                ),
+                ResearchCostItem(
+                    component="spread",
+                    status=COST_STATUS_NOT_MODELED,
+                    value_bps=None,
+                    notes="not separately itemized; blended inside cost_bps_per_side",
+                ),
+                ResearchCostItem(component="market_impact", status=COST_STATUS_NOT_MODELED),
+                funding_item,
+                ResearchCostItem(component="borrowing", status=COST_STATUS_NOT_MODELED),
+            ),
+            notes="weekly portfolio engine binds blended per-side cost + historical funding rates",
+        )
+
+    if engine_id == "intraday_backtest/1":
+        inst = dict(cfg.get("instrument") or cfg)
+        comm_bps = _opt_nonneg_float(inst.get("commission_bps")) or 0.0
+        comm_unit = _opt_nonneg_float(inst.get("commission_per_unit")) or 0.0
+        slip_bps = _opt_nonneg_float(inst.get("slippage_bps")) or 0.0
+        slip_ticks = _opt_nonneg_float(inst.get("slippage_ticks")) or 0.0
+        fund_8h = _opt_nonneg_float(inst.get("funding_bps_per_8h")) or 0.0
+
+        if comm_bps > 0:
+            fee_item = ResearchCostItem(
+                component="fee",
+                status=COST_STATUS_ASSUMED,
+                value_bps=comm_bps,
+                registry_ref="taker_fee_assumption",
+                source_class=SOURCE_CONSERVATIVE_MODEL,
+                notes="per-side commission_bps configured on InstrumentSpec",
+            )
+        elif comm_unit > 0:
+            fee_item = ResearchCostItem(
+                component="fee",
+                status=COST_STATUS_ASSUMED,
+                value_bps=None,
+                registry_ref="taker_fee_assumption",
+                source_class=SOURCE_CONSERVATIVE_MODEL,
+                notes=f"per-unit commission_per_unit={comm_unit} configured on InstrumentSpec",
+            )
+        else:
+            fee_item = ResearchCostItem(
+                component="fee",
+                status=COST_STATUS_NOT_MODELED,
+                value_bps=None,
+                notes="commission_bps and commission_per_unit are 0",
+            )
+
+        if slip_bps > 0:
+            slip_item = ResearchCostItem(
+                component="slippage",
+                status=COST_STATUS_ASSUMED,
+                value_bps=slip_bps,
+                registry_ref="spread_assumption",
+                source_class=SOURCE_CONSERVATIVE_MODEL,
+                notes="per-side slippage_bps configured on InstrumentSpec",
+            )
+        elif slip_ticks > 0:
+            slip_item = ResearchCostItem(
+                component="slippage",
+                status=COST_STATUS_ASSUMED,
+                value_bps=None,
+                registry_ref="spread_assumption",
+                source_class=SOURCE_CONSERVATIVE_MODEL,
+                notes=f"slippage_ticks={slip_ticks} configured on InstrumentSpec",
+            )
+        else:
+            slip_item = ResearchCostItem(
+                component="slippage",
+                status=COST_STATUS_NOT_MODELED,
+                value_bps=None,
+                notes="slippage_bps and slippage_ticks are 0",
+            )
+
+        if fund_8h > 0:
+            fund_item = ResearchCostItem(
+                component="funding",
+                status=COST_STATUS_ASSUMED,
+                value_bps=fund_8h,
+                registry_ref="funding_rate",
+                source_class=SOURCE_MARKET_DATA,
+                notes="constant funding_bps_per_8h assumption (hardcoded 8h boundary crossing)",
+            )
+        else:
+            fund_item = ResearchCostItem(
+                component="funding",
+                status=COST_STATUS_NOT_MODELED,
+                value_bps=None,
+                notes="funding_bps_per_8h is 0 or explicitly NOT_MODELED (Phase 2)",
+            )
+
+        return ResearchCostBinding(
+            engine_id=engine_id,
+            items=(
+                fee_item,
+                slip_item,
+                ResearchCostItem(component="spread", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="market_impact", status=COST_STATUS_NOT_MODELED),
+                fund_item,
+                ResearchCostItem(component="borrowing", status=COST_STATUS_NOT_MODELED),
+            ),
+            notes="intraday InstrumentSpec defaults zero components to NOT_MODELED (never treated as 0 measured cost)",
+        )
+
+    if engine_id == "factor_portfolio_backtest/1":
+        turn_bps = _opt_nonneg_float(cfg.get("turnover_cost_bps"))
+        if turn_bps is None:
+            turn_bps = 5.0
+        fee_item = ResearchCostItem(
+            component="fee",
+            status=COST_STATUS_HYPOTHETICAL if turn_bps > 0 else COST_STATUS_NOT_MODELED,
+            value_bps=turn_bps if turn_bps > 0 else None,
+            registry_ref="taker_fee_assumption" if turn_bps > 0 else None,
+            source_class=SOURCE_CONSERVATIVE_MODEL if turn_bps > 0 else None,
+            notes="turnover_cost_bps applied to set-symmetric-difference turnover",
+        )
+        return ResearchCostBinding(
+            engine_id=engine_id,
+            items=(
+                fee_item,
+                ResearchCostItem(component="slippage", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="spread", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="market_impact", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="funding", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="borrowing", status=COST_STATUS_NOT_MODELED),
+            ),
+            notes="factor portfolio backtest models turnover cost only",
+        )
+
+    if engine_id == "deep_sequence_torch/1":
+        per_side = _opt_nonneg_float(cfg.get("cost_bps_per_side"))
+        if per_side is None:
+            per_side = 4.0
+        fee_item = ResearchCostItem(
+            component="fee",
+            status=COST_STATUS_ASSUMED if per_side > 0 else COST_STATUS_NOT_MODELED,
+            value_bps=per_side if per_side > 0 else None,
+            registry_ref="taker_fee_assumption" if per_side > 0 else None,
+            source_class=SOURCE_CONSERVATIVE_MODEL if per_side > 0 else None,
+            notes="per-side turnover cost on tanh(pred) position changes (1x and 2x reported)",
+        )
+        return ResearchCostBinding(
+            engine_id=engine_id,
+            items=(
+                fee_item,
+                ResearchCostItem(component="slippage", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="spread", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="market_impact", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="funding", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="borrowing", status=COST_STATUS_NOT_MODELED),
+            ),
+            notes="deep sequence walk-forward models per-side turnover cost only",
+        )
+
+    raise ValueError(f"UNSUPPORTED_RESEARCH_COST_ENGINE:{engine_id}")
