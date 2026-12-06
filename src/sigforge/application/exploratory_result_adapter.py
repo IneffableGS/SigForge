@@ -707,6 +707,136 @@ def adapt_deep_sequence_result(
     )
 
 
+def adapt_stat_arb_result(
+    result: Mapping[str, Any],
+    *,
+    artifact_paths: Mapping[str, Path] | None = None,
+    store_paths: Mapping[str, Path] | None = None,
+) -> ExploratoryResultEnvelope:
+    raw = dict(result)
+    spec = dict(raw.get("spec") or {})
+    summary = dict(raw.get("summary") or {})
+    engine_id = str(spec.get("engine") or "stat_arb_pairs/1")
+
+    raw_sem = summary.get("metrics_semantics")
+    if isinstance(raw_sem, Mapping):
+        metrics_sem = _semantics_from_dict(raw_sem)
+    else:
+        bar_hours = _safe_float(spec.get("bar_hours")) or 24.0
+        ppy = (365.0 * 24.0) / max(1e-6, bar_hours)
+        metrics_sem = MetricsSemantics(
+            return_compounding="compounded",
+            annualization_basis="crypto_24x7_bars",
+            periods_per_year=ppy,
+            ddof=1,
+            risk_free_rate=0.0,
+            mdd_basis="compounded_period_returns",
+            notes="causal rolling OLS hedge ratio dual-leg pair spread simulation",
+        )
+
+    standardized = {
+        "sharpe_annualized": _safe_float(summary.get("sharpe_annualized")),
+        "sortino_annualized": _safe_float(summary.get("sortino_annualized")),
+        "cagr": _safe_float(summary.get("cagr")),
+        "calmar": _safe_float(summary.get("calmar")),
+        "total_return": _safe_float(summary.get("total_return")),
+        "max_drawdown": _safe_float(summary.get("max_drawdown")),
+        "mean_period_return": _safe_float(summary.get("mean_period_return")),
+        "period_std": _safe_float(summary.get("period_std")),
+        "mean_turnover": _safe_float(summary.get("mean_turnover")),
+        "periods": summary.get("periods"),
+        "trades": summary.get("trades"),
+    }
+
+    cost_binding = build_research_cost_binding(engine_id, spec)
+    store_hashes = _file_hashes(store_paths)
+    art_hashes = _file_hashes(artifact_paths)
+    funding_diag = raw.get("funding_diagnostics")
+    coint_diag = raw.get("cointegration_diagnostics")
+    quality_payload = {
+        "funding_diagnostics": dict(funding_diag) if isinstance(funding_diag, Mapping) else None,
+        "cointegration_diagnostics": dict(coint_diag) if isinstance(coint_diag, Mapping) else None,
+    }
+    quality_report_hash = (
+        hashlib.sha256(canonical_json(quality_payload).encode("utf-8")).hexdigest()
+        if (quality_payload["funding_diagnostics"] is not None or quality_payload["cointegration_diagnostics"] is not None)
+        else None
+    )
+    pair_label = "/".join(
+        p for p in (str(spec.get("symbol_y") or "").strip(), str(spec.get("symbol_x") or "").strip()) if p
+    ) or None
+    lineage = RunLineage(
+        source_identity="stat_arb_pair_series",
+        store_file_hashes=store_hashes,
+        query_spec_hash=raw.get("spec_sha256"),
+        schema_version=engine_id,
+        universe_snapshot={"pair": pair_label} if pair_label else None,
+        quality_report_hash=quality_report_hash,
+        semantic_output_hash=_semantic_output_hash(engine_id, summary, raw),
+        artifact_byte_hashes=art_hashes,
+    )
+
+    dsr_ok, pbo_ok = _extract_validation_flags(raw)
+    boot_ok = summary.get("p_positive") is not None or summary.get("p_positive_2x_cost") is not None
+    val_proto = ValidationProtocolSummary(
+        protocol="causal_rolling_pair_spread/1",
+        purge_gap=None,
+        post_test_embargo="NOT_APPLICABLE",
+        bootstrap_used=boot_ok,
+        dsr_evaluated=dsr_ok,
+        pbo_evaluated=pbo_ok,
+        notes=(
+            "causal walk-forward pair spread with moving-block bootstrap and DSR diagnostic"
+            if dsr_ok
+            else "causal walk-forward pair spread simulation"
+        ),
+    )
+    if isinstance(funding_diag, Mapping):
+        di_note = (
+            f"pair cointegration diagnostics attached; funding={funding_diag.get('status')} "
+            f"(coverage_ratio={funding_diag.get('coverage_ratio')}, "
+            f"silent_zero_fallback={funding_diag.get('has_silent_zero_fallback')})"
+        )
+    else:
+        di_note = "pair cointegration diagnostics attached; funding_diagnostics absent"
+    stat_note = (
+        "moving-block bootstrap and DSR evaluated; multi-config PBO evaluated via multi-run helper"
+        if dsr_ok
+        else "moving-block bootstrap evaluated; DSR not evaluated"
+    )
+    credibility = ResearchCredibility(
+        data_integrity="PARTIAL",
+        statistical_validity="PARTIAL",
+        economic_validity="PARTIAL",
+        reproducibility="VERIFIED" if (raw.get("spec_sha256") and store_hashes) else "PARTIAL",
+        notes={
+            "data_integrity": di_note,
+            "statistical_validity": stat_note,
+            "economic_validity": f"assumed per-side fee + optional funding; unmodeled={list(cost_binding.unmodeled_components())}",
+            "reproducibility": (
+                "spec_sha256 + store hashes present"
+                if (raw.get("spec_sha256") and store_hashes)
+                else "spec_sha256 + quality_report_hash present; store_file_hashes absent"
+            ),
+        },
+    )
+    start_ts = str(raw["start_ts_ms"]) if raw.get("start_ts_ms") is not None else None
+    end_ts = str(raw["end_ts_ms"]) if raw.get("end_ts_ms") is not None else None
+    return ExploratoryResultEnvelope(
+        engine_id=engine_id,
+        record_id=raw.get("record_id"),
+        time_window={"start": start_ts, "end": end_ts},
+        universe=pair_label,
+        metrics_semantics=metrics_sem,
+        standardized_metrics=standardized,
+        cost_binding=cost_binding,
+        lineage=lineage,
+        validation_protocol=val_proto,
+        credibility=credibility,
+        raw_result=raw,
+    )
+
+
 def adapt_exploratory_result(result: Any, **kwargs: Any) -> ExploratoryResultEnvelope:
     """Dispatch an exploratory engine result into its outer read-only envelope."""
     raw = _to_plain_dict(result)
@@ -718,6 +848,8 @@ def adapt_exploratory_result(result: Any, **kwargs: Any) -> ExploratoryResultEnv
         return adapt_intraday_result(raw, **kwargs)
     if kind == "deep_sequence" or engine == "deep_sequence_torch/1":
         return adapt_deep_sequence_result(raw, **kwargs)
+    if kind == "stat_arb_pair" or engine == "stat_arb_pairs/1":
+        return adapt_stat_arb_result(raw, **kwargs)
     if "turnover_cost_bps" in raw and "period_details" in raw:
         return adapt_factor_portfolio_result(raw, **kwargs)
     raise ValueError("UNSUPPORTED_EXPLORATORY_RESULT")
@@ -775,6 +907,7 @@ __all__ = [
     "adapt_exploratory_result",
     "adapt_factor_portfolio_result",
     "adapt_intraday_result",
+    "adapt_stat_arb_result",
     "adapt_weekly_result",
     "build_exploratory_closure_report",
 ]

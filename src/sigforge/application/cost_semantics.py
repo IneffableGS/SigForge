@@ -906,4 +906,46 @@ def build_research_cost_binding(
             notes="deep sequence walk-forward models per-side turnover cost only",
         )
 
+    if engine_id == "stat_arb_pairs/1":
+        per_side = _opt_nonneg_float(cfg.get("cost_bps_per_side"))
+        if per_side is None:
+            per_side = 8.5
+        fee_item = ResearchCostItem(
+            component="fee",
+            status=COST_STATUS_ASSUMED if per_side > 0 else COST_STATUS_NOT_MODELED,
+            value_bps=per_side if per_side > 0 else None,
+            registry_ref="taker_fee_assumption" if per_side > 0 else None,
+            source_class=SOURCE_CONSERVATIVE_MODEL if per_side > 0 else None,
+            notes="per-side turnover cost across both legs (1x and 2x reported)",
+        )
+        funding_item = (
+            ResearchCostItem(
+                component="funding",
+                status=COST_STATUS_CALIBRATED,
+                value_bps=None,
+                registry_ref="funding_rate",
+                source_class=SOURCE_MARKET_DATA,
+                notes="dual-leg funding settlements accrued over active spread windows",
+            )
+            if cfg.get("funding_modeled")
+            else ResearchCostItem(
+                component="funding",
+                status=COST_STATUS_NOT_MODELED,
+                value_bps=None,
+                notes="no funding series attached to pair backtest",
+            )
+        )
+        return ResearchCostBinding(
+            engine_id=engine_id,
+            items=(
+                fee_item,
+                ResearchCostItem(component="slippage", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="spread", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="market_impact", status=COST_STATUS_NOT_MODELED),
+                funding_item,
+                ResearchCostItem(component="borrowing", status=COST_STATUS_NOT_MODELED),
+            ),
+            notes="dual-leg pair spread engine models assumed per-side turnover fee and optional funding",
+        )
+
     raise ValueError(f"UNSUPPORTED_RESEARCH_COST_ENGINE:{engine_id}")
