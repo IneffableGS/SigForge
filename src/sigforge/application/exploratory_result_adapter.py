@@ -308,12 +308,19 @@ def adapt_weekly_result(
     uni_name = spec.get("universe")
     uni_snap = {"universe": uni_name, "fingerprint": universe_fingerprint} if (uni_name or universe_fingerprint) else None
     wf = dict(spec.get("walk_forward") or {})
+    funding_diag = raw.get("funding_diagnostics")
+    quality_report_hash = (
+        hashlib.sha256(canonical_json(dict(funding_diag)).encode("utf-8")).hexdigest()
+        if isinstance(funding_diag, Mapping)
+        else None
+    )
     lineage = RunLineage(
         source_identity="universe100_weekly_stores",
         store_file_hashes=store_hashes,
         query_spec_hash=raw.get("spec_sha256"),
         schema_version=engine_id,
         universe_snapshot=uni_snap,
+        quality_report_hash=quality_report_hash,
         semantic_output_hash=_semantic_output_hash(engine_id, summary, raw),
         artifact_byte_hashes=art_hashes,
     )
@@ -335,14 +342,29 @@ def adapt_weekly_result(
             else "moving-block bootstrap evaluated; DSR and PBO not wired into legacy weekly run"
         ),
     )
+    if isinstance(funding_diag, Mapping):
+        data_integrity_note = (
+            f"monthly PIT membership; funding coverage={funding_diag.get('status')} "
+            f"(coverage_ratio={funding_diag.get('coverage_ratio')}, "
+            f"silent_zero_fallback={funding_diag.get('has_silent_zero_fallback')}, "
+            f"intervals_hours={funding_diag.get('observed_intervals_hours')})"
+        )
+    else:
+        data_integrity_note = "monthly PIT membership used; missing funding records zero-filled in legacy weekly_backtest"
+    if dsr_ok and pbo_ok:
+        stat_note = "block bootstrap, DSR, and PBO evaluated"
+    elif dsr_ok:
+        stat_note = "block bootstrap and DSR diagnostic evaluated; multi-config PBO evaluated via application registry"
+    else:
+        stat_note = "block bootstrap run; DSR/PBO not evaluated in job"
     credibility = ResearchCredibility(
         data_integrity="PARTIAL",
         statistical_validity="PARTIAL",
         economic_validity="PARTIAL",
         reproducibility="VERIFIED" if (raw.get("spec_sha256") and store_hashes) else "PARTIAL",
         notes={
-            "data_integrity": "monthly PIT membership used; missing funding records zero-filled in legacy weekly_backtest",
-            "statistical_validity": "block bootstrap run; DSR/PBO not evaluated in job",
+            "data_integrity": data_integrity_note,
+            "statistical_validity": stat_note,
             "economic_validity": "calibrated blended 8.5 bps/side + historical funding; 2x stress reported",
             "reproducibility": "spec_sha256 + store hashes present" if (raw.get("spec_sha256") and store_hashes) else "store_file_hashes / logical_dataset_hash absent",
         },
@@ -470,7 +492,11 @@ def adapt_intraday_result(
         reproducibility="VERIFIED" if (has_manifest and raw.get("spec_sha256")) else "PARTIAL",
         notes={
             "data_integrity": "input_manifest verified" if has_manifest else "no input_manifest attached",
-            "statistical_validity": "single-run summary without bootstrap/DSR/PBO",
+            "statistical_validity": (
+                "DSR diagnostic evaluated; bootstrap and PBO evaluated via multi-run diagnostics"
+                if dsr_ok
+                else "single-run summary without bootstrap/DSR/PBO"
+            ),
             "economic_validity": f"unmodeled cost components: {list(unmodeled)}",
             "reproducibility": "spec_sha256 + input_manifest present" if has_manifest else "missing logical_dataset_hash / store_file_hashes",
         },
@@ -657,7 +683,11 @@ def adapt_deep_sequence_result(
         reproducibility="PARTIAL",
         notes={
             "data_integrity": "missing store/logical dataset hashes",
-            "statistical_validity": "walk-forward purged; no bootstrap/DSR/PBO",
+            "statistical_validity": (
+                "walk-forward purged with DSR diagnostic"
+                if dsr_ok
+                else "walk-forward purged; no bootstrap/DSR/PBO"
+            ),
             "economic_validity": "assumed per-side turnover fee only; slippage & funding NOT_MODELED",
             "reproducibility": "spec_sha256 + seed present; store/logical dataset hashes absent",
         },
@@ -693,6 +723,46 @@ def adapt_exploratory_result(result: Any, **kwargs: Any) -> ExploratoryResultEnv
     raise ValueError("UNSUPPORTED_EXPLORATORY_RESULT")
 
 
+def build_exploratory_closure_report(
+    envelope: ExploratoryResultEnvelope,
+    *,
+    replay_envelope: ExploratoryResultEnvelope | None = None,
+) -> dict[str, Any]:
+    """Build a read-only offline closure & reproducibility report for an exploratory envelope."""
+    required_metrics = ("sharpe_annualized", "sortino_annualized", "cagr", "max_drawdown")
+    metrics_complete = bool(envelope.metrics_semantics) and all(
+        envelope.standardized_metrics.get(name) is not None for name in required_metrics
+    )
+    funding_diag = envelope.raw_result.get("funding_diagnostics")
+    replay_match: bool | None = None
+    if replay_envelope is not None:
+        replay_match = (
+            envelope.lineage.semantic_output_hash == replay_envelope.lineage.semantic_output_hash
+            and envelope.lineage.quality_report_hash == replay_envelope.lineage.quality_report_hash
+            and envelope.standardized_metrics == replay_envelope.standardized_metrics
+        )
+    return {
+        "engine_id": envelope.engine_id,
+        "record_id": envelope.record_id,
+        "stat_kind": envelope.stat_kind,
+        "authorizes_orders": envelope.authorizes_orders,
+        "metrics_complete": metrics_complete,
+        "cost_binding_summary": {
+            "engine_id": envelope.cost_binding.engine_id,
+            "unmodeled_components": list(envelope.cost_binding.unmodeled_components()),
+        },
+        "funding_diagnostics": dict(funding_diag) if isinstance(funding_diag, Mapping) else None,
+        "validation_protocol": envelope.validation_protocol.to_dict(),
+        "lineage_completeness": {
+            "slots": envelope.lineage.completeness(),
+            "semantic_output_hash": envelope.lineage.semantic_output_hash,
+            "quality_report_hash": envelope.lineage.quality_report_hash,
+        },
+        "credibility": envelope.credibility.to_dict(),
+        "deterministic_replay_match": replay_match,
+    }
+
+
 __all__ = [
     "CREDIBILITY_STATES",
     "ENVELOPE_VERSION",
@@ -706,4 +776,5 @@ __all__ = [
     "adapt_factor_portfolio_result",
     "adapt_intraday_result",
     "adapt_weekly_result",
+    "build_exploratory_closure_report",
 ]

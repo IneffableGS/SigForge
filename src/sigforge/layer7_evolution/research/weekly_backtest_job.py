@@ -12,6 +12,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from sigforge.contracts.funding_semantics import summarize_book_funding_coverage
 from sigforge.layer7_evolution.research import weekly_backtest as wb
 from sigforge.layer7_evolution.research import weekly_discovery as wd
 from sigforge.layer7_evolution.research import weekly_research_data as wrd
@@ -182,7 +183,8 @@ def run_spec(data_dir: Path | str, record_id: str, name: str, spec: Mapping[str,
                   number_of_trials=trial_count_from_ledger(data_dir),
                   purge_gap=None,
                   post_test_embargo="NOT_APPLICABLE",
-              )}
+              ),
+              "funding_diagnostics": summarize_book_funding_coverage(periods, funding)}
     keys = ("weeks", "mean_weekly", "std_weekly", "sharpe_annualized", "mean_weekly_2x_cost", "p_positive_2x_cost")
     record = ExplorationRecord(
         exploration_id=f"{record_id}:{spec_sha256[:12]}", unit_id=record_id, utc_day=now.date().isoformat(),

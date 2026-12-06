@@ -45,17 +45,18 @@
 - **受控执行与风控护栏**：Frozen Zone 生产执行链、后端 Kill Switch（实验交易器新风险强依赖其正常状态）、OMS 只减仓/一键平仓二次确认、治理门禁检查。
 - **探索指标、成本映射与外围只读结果适配（Batch 1）**：补齐 `Sortino`/`CAGR`/`MetricsSemantics`、修正日内 24/7（`365d`）与深度序列（`ddof=1`、复利 MDD）指标口径；通过 `ResearchCostBinding` 将研究引擎成本映射至单一成本注册表；通过 `ExploratoryResultEnvelope` 与 10 维 `RunLineage` 统一保留原始结果与四维独立可信度状态。
 - **统计验证诊断与后置禁运切分（Batch 3）**：在 `purged_cv.py` 补齐测试块后真正的 Post-test Embargo 与 `label_horizon` 强制校验；提供共享 `bootstrap.py` 原语；在 4 类探索工作台 job 中接入只读 DSR 诊断并通过 `research_authoring.evaluate_pbo_for_records` 接入多配置 CSCV PBO 诊断。
+- **Funding 语义、三时间合同与 Trend/Momentum 离线收口（Batch 2 零库改部分 + Batch 4）**：新增只读合同 `contracts/funding_semantics.py`（区分 `OBSERVED` / `ZERO_RATE` / `MISSING` / `UNKNOWN_INTERVAL` / `MIXED_INTERVAL`）与 `contracts/feature_label_time.py`（三时间戳因果与 K-fold 隔离校验）；`history_data.align_series_to_bars_strict` 避免静默填零；周频/模型 job 附带 `funding_diagnostics` 并由 `exploratory_result_adapter.py` 计算 `quality_report_hash` 与 `build_exploratory_closure_report` 确定性重放报告，打通 Trend & Momentum 离线研究闭环。
 
 ### 3.2 部分实现或存在明确限制的能力（`PARTIALLY_IMPLEMENTED`）
-- **Funding 精确周期与缺失值语义**：历史 Funding 虽含 39% 非 8h（4h/1h）结算记录，但研究引擎与校验多处硬编码 8h，且部分对齐路径存在缺失值静默填 `0.0`；Feature / Label 尚缺统一三时间语义合同，部分探索 job 尚缺 `quality_report_hash` 与输入切片哈希。
-- **前端与高阶验证工作流**：CPCV 尚未实现，工作台 UI 尚待接入多配置 PBO 对比视图，历史 8 套已锁定自助实现继续各自独立保持原状。
+- **Funding 持久化表结构与 8h 历史合同**：历史 `derivatives.db` 实测含 39% 非 8h 结算记录，但 `funding_rates` 表尚未持久化 `funding_interval_hours` 列且 `research_data/canonical.py` 维持 8h 规范（二者修改需走 Human Gate）；`weekly_backtest` 锚点公式内 `_funding_sum` 保持 `0.0` 返回以维护 `1e-9` 保护边界，仅通过外围只读 `funding_diagnostics` 显式披露缺失与混合周期。
+- **前端与高阶验证工作流**：CPCV 尚未实现，工作台 UI 尚待接入多配置 PBO 与 `funding_diagnostics` 视图，历史 8 套已锁定自助实现继续各自独立保持原状。
 - **PIT 多合约历史宇宙**：仅具备月度成员快照与部分已下架合约日线，缺少官方逐日可交易状态时间线、精确下架时刻与完整改名映射表；本地 1m K 线仅覆盖当前 20 个存续永续合约（存在幸存者偏差）。
 - **实盘经济真相归因**：运行时库仅记录可空 `fee_usdt`，尚无交易所已实现资金费现金流适配器与每笔成交基准滑点记录。
 
 ### 3.3 规划中的能力（`PLANNED`）
-- **Research Core 后续加固（Batch 2 方向）**：解除 8h Funding 硬编码与静默填零（涉及数据库 Schema 变更需 Human Gate）、补齐 Feature/Label 三时间语义合同。
+- **公共 DB Schema 与规范数据合同迁移（需 Human Gate）**：经人工审批后在 `derivatives.db` 引入 `funding_interval_hours` 元数据列、并在独立预注册流程中扩展非 8h `research_data/canonical.py` 数据构建规则。
 - **Statistical Arbitrage 研究范式**：协整检验（ADF/KPSS/Engle-Granger/Johansen）、OLS 对冲比率、OU 过程与半衰期、价差 Z-score、滚动稳定性验证与双腿 Pair Portfolio 回测（当前完全缺失）。
-- **Financial AI 统一基线评估体系**：在遵守 Evidence Freeze 前提下完善非冻结 ML/序列基线的统一时间合同、基线对照与切片级血缘追踪。
+- **Financial AI 统一基线评估体系**：在遵守 Evidence Freeze 前提下完善非冻结 ML/序列基线的统一基线对照与切片级血缘追踪（基于已实现的 Batch 2 三时间合同）。
 
 ### 3.4 已废弃或冻结待移除的能力（`DEPRECATED`）
 依据 `FREEZE-2026-11-05`（`docs/governance/2026-11-05-evidence-freeze-decision.md`）与 `CHG-2026-12-006`，以下能力不再开发、不进入主线，排期至 `2027-01-31` 统一移除：

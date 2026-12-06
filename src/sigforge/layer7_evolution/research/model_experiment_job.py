@@ -29,6 +29,7 @@ from typing import Any
 
 import numpy as np
 
+from sigforge.contracts.funding_semantics import summarize_book_funding_coverage
 from sigforge.layer2_factor import feature_sets as fsets
 from sigforge.layer2_factor.research_panels import derivative_factors
 from sigforge.layer7_evolution.research import funding_carry as fc
@@ -231,7 +232,8 @@ def run_spec(data_dir: Path | str, record_id: str, name: str, spec: Mapping[str,
                   number_of_trials=trial_count_from_ledger(data_dir),
                   purge_gap=7,
                   post_test_embargo="NOT_APPLICABLE",
-              )}
+              ),
+              "funding_diagnostics": summarize_book_funding_coverage(periods, funding)}
     keys = ("weeks", "mean_weekly", "std_weekly", "sharpe_annualized", "mean_weekly_2x_cost", "p_positive_2x_cost",
             "rank_ic_mean")
     record = ExplorationRecord(

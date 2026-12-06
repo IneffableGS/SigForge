@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from sigforge.contracts.feature_label_time import FeatureLabelTimeRecord
 from sigforge.layer1_data.models import OHLCVBar
 from sigforge.layer2_forecast.training.extended_features import EXTENDED_FEATURE_NAMES, extract_extended_features
 from sigforge.layer2_forecast.training.labels import direction_label, forward_return
@@ -19,6 +20,25 @@ class TrainingRow:
     regime: str = "ranging"
     # Label horizon in bars: the label is realized at bar_index + horizon.
     horizon: int | None = None
+    feature_available_ts_ms: int | None = None
+    decision_ts_ms: int | None = None
+    label_realized_ts_ms: int | None = None
+
+
+def training_row_time_record(row: TrainingRow) -> FeatureLabelTimeRecord:
+    """Convert a ``TrainingRow`` into a three-clock ``FeatureLabelTimeRecord``."""
+    if (
+        row.feature_available_ts_ms is None
+        or row.decision_ts_ms is None
+        or row.label_realized_ts_ms is None
+    ):
+        raise ValueError("TrainingRow missing three-clock timestamp metadata")
+    return FeatureLabelTimeRecord(
+        feature_available_ts_ms=row.feature_available_ts_ms,
+        decision_ts_ms=row.decision_ts_ms,
+        label_realized_ts_ms=row.label_realized_ts_ms,
+        record_id=f"bar:{row.bar_index}",
+    )
 
 
 FeatureSet = Literal["ohlcv", "extended"]
@@ -65,6 +85,9 @@ def build_training_rows(
                 forward_return=fwd,
                 regime=detect_training_regime(window),
                 horizon=horizon,
+                feature_available_ts_ms=int(bars[i].timestamp),
+                decision_ts_ms=int(bars[i].timestamp),
+                label_realized_ts_ms=int(bars[i + horizon].timestamp),
             )
         )
     return rows
