@@ -11,6 +11,7 @@ and live order execution:
 """
 from __future__ import annotations
 
+import hashlib
 import math
 from collections.abc import Mapping
 from datetime import date, datetime, timezone
@@ -374,6 +375,68 @@ def _train_and_predict_fold(
     return preds, losses
 
 
+def _series_slice_sha256(series: OHLCVSeries, *, symbol: str, timeframe_minutes: int) -> str:
+    h = hashlib.sha256()
+    h.update(f"{symbol.strip().upper()}|{int(timeframe_minutes)}|{len(series)}|".encode())
+    h.update(np.ascontiguousarray(series.ts, dtype=np.int64).tobytes())
+    h.update(np.ascontiguousarray(series.open, dtype=np.float64).tobytes())
+    h.update(np.ascontiguousarray(series.high, dtype=np.float64).tobytes())
+    h.update(np.ascontiguousarray(series.low, dtype=np.float64).tobytes())
+    h.update(np.ascontiguousarray(series.close, dtype=np.float64).tobytes())
+    h.update(np.ascontiguousarray(series.volume, dtype=np.float64).tobytes())
+    return h.hexdigest()
+
+
+def _summarize_baseline_returns(
+    pos: np.ndarray, step_y: np.ndarray, *, cost_1x: float, periods_per_year: float
+) -> dict[str, float]:
+    if len(step_y) == 0:
+        return {"sharpe_annualized": 0.0, "total_return_pct": 0.0, "max_drawdown_pct": 0.0}
+    prev_p = np.concatenate([[0.0], pos[:-1]])
+    turn = np.abs(pos - prev_p)
+    rets = pos * step_y - turn * cost_1x
+    std = float(np.std(rets, ddof=1)) if len(rets) > 1 else 0.0
+    sr = (float(np.mean(rets)) / std * math.sqrt(periods_per_year)) if std > 1e-12 else 0.0
+    eq = np.cumprod(1.0 + rets)
+    tot_pct = float((eq[-1] - 1.0) * 100.0) if len(eq) else 0.0
+    mdd_pct = _max_drawdown(rets.tolist()) * 100.0 if len(rets) else 0.0
+    return {
+        "sharpe_annualized": round(sr, 3),
+        "total_return_pct": round(tot_pct, 3),
+        "max_drawdown_pct": round(mdd_pct, 3),
+    }
+
+
+def _evaluate_causal_baselines(
+    step_y: np.ndarray, *, cost_1x: float, periods_per_year: float, model_sharpe: float
+) -> dict[str, Any]:
+    always_long = _summarize_baseline_returns(
+        np.ones_like(step_y, dtype=np.float64),
+        step_y,
+        cost_1x=cost_1x,
+        periods_per_year=periods_per_year,
+    )
+    trailing_pos = np.zeros_like(step_y, dtype=np.float64)
+    if len(step_y) > 1:
+        trailing_pos[1:] = np.sign(step_y[:-1])
+    trailing_sign = _summarize_baseline_returns(
+        trailing_pos,
+        step_y,
+        cost_1x=cost_1x,
+        periods_per_year=periods_per_year,
+    )
+    zero_flat = {"sharpe_annualized": 0.0, "total_return_pct": 0.0, "max_drawdown_pct": 0.0}
+    return {
+        "always_long": always_long,
+        "trailing_sign": trailing_sign,
+        "zero_flat": zero_flat,
+        "excess_sharpe_vs_always_long": round(model_sharpe - always_long["sharpe_annualized"], 3),
+        "excess_sharpe_vs_trailing_sign": round(model_sharpe - trailing_sign["sharpe_annualized"], 3),
+        "beats_always_long": bool(model_sharpe > always_long["sharpe_annualized"]),
+        "beats_trailing_sign": bool(model_sharpe > trailing_sign["sharpe_annualized"]),
+    }
+
+
 def run_spec(
     data_dir: Path | str,
     record_id: str,
@@ -569,6 +632,23 @@ def run_spec(
         "metrics_semantics": metrics_semantics.to_dict(),
     }
 
+    input_lineage = {
+        "logical_dataset_hash": _series_slice_sha256(
+            series, symbol=str(spec["symbol"]), timeframe_minutes=tf
+        ),
+        "bars": int(len(series)),
+        "first_ts_ms": int(series.ts[0]) if len(series) else None,
+        "last_ts_ms": int(series.ts[-1]) if len(series) else None,
+        "bar_source": str(spec.get("bar_source") or ""),
+        "timeframe_minutes": tf,
+    }
+    baseline_comparison = _evaluate_causal_baselines(
+        cat_y[steps],
+        cost_1x=cost_1x,
+        periods_per_year=periods_per_year,
+        model_sharpe=round(sharpe, 3),
+    )
+
     result = {
         "record_id": record_id,
         "kind": "deep_sequence",
@@ -584,6 +664,8 @@ def run_spec(
         "per_fold": fold_rows,
         "loss_curve": [{"epoch": i + 1, "loss": val} for i, val in enumerate(last_losses)],
         "equity_curve": equity_curve,
+        "input_lineage": input_lineage,
+        "baseline_comparison": baseline_comparison,
         "validation_diagnostics": single_run_validation_diagnostics(
             step_1x.tolist(),
             number_of_trials=trial_count_from_ledger(data_dir),

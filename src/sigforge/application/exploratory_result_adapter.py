@@ -653,11 +653,25 @@ def adapt_deep_sequence_result(
     }
     cost_binding = build_research_cost_binding(engine_id, spec)
     art_hashes = _file_hashes(artifact_paths)
+    input_lineage = raw.get("input_lineage")
+    logical_hash = (
+        str(input_lineage.get("logical_dataset_hash") or "") or None
+        if isinstance(input_lineage, Mapping)
+        else None
+    )
+    baseline_cmp = raw.get("baseline_comparison")
+    quality_hash = (
+        hashlib.sha256(canonical_json(dict(baseline_cmp)).encode("utf-8")).hexdigest()
+        if isinstance(baseline_cmp, Mapping)
+        else None
+    )
     lineage = RunLineage(
         source_identity=str(spec.get("bar_source") or "") or None,
         query_spec_hash=raw.get("spec_sha256"),
+        logical_dataset_hash=logical_hash,
         schema_version=str(spec.get("protocol") or engine_id),
         universe_snapshot={"symbol": summary.get("symbol") or spec.get("symbol")} if (summary.get("symbol") or spec.get("symbol")) else None,
+        quality_report_hash=quality_hash,
         semantic_output_hash=_semantic_output_hash(engine_id, summary, raw),
         artifact_byte_hashes=art_hashes,
     )
@@ -676,20 +690,33 @@ def adapt_deep_sequence_result(
             else "chronological expanding walk-forward with purge_gap=horizon+2; no DSR/PBO"
         ),
     )
+    has_repro = bool(raw.get("spec_sha256") and logical_hash)
     credibility = ResearchCredibility(
         data_integrity="PARTIAL",
         statistical_validity="PARTIAL",
         economic_validity="PARTIAL",
-        reproducibility="PARTIAL",
+        reproducibility="VERIFIED" if has_repro else "PARTIAL",
         notes={
-            "data_integrity": "missing store/logical dataset hashes",
+            "data_integrity": (
+                "logical_dataset_hash present for OHLCV input slice; store_file_hashes absent"
+                if logical_hash
+                else "missing store/logical dataset hashes"
+            ),
             "statistical_validity": (
-                "walk-forward purged with DSR diagnostic"
-                if dsr_ok
-                else "walk-forward purged; no bootstrap/DSR/PBO"
+                "walk-forward purged with DSR diagnostic and causal baseline comparison"
+                if (dsr_ok and quality_hash)
+                else (
+                    "walk-forward purged with DSR diagnostic"
+                    if dsr_ok
+                    else "walk-forward purged; no bootstrap/DSR/PBO"
+                )
             ),
             "economic_validity": "assumed per-side turnover fee only; slippage & funding NOT_MODELED",
-            "reproducibility": "spec_sha256 + seed present; store/logical dataset hashes absent",
+            "reproducibility": (
+                "spec_sha256 + seed + logical_dataset_hash present"
+                if has_repro
+                else "spec_sha256 + seed present; store/logical dataset hashes absent"
+            ),
         },
     )
     return ExploratoryResultEnvelope(
