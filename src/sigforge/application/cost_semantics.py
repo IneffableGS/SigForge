@@ -950,4 +950,59 @@ def build_research_cost_binding(
             notes="dual-leg pair spread engine models assumed per-side turnover fee and optional funding",
         )
 
+    if engine_id in ("gianluca_wave_expectancy/1", "swing_trend_breakout/1"):
+        cost_cfg = dict(cfg.get("cost") or cfg)
+        mult = _opt_nonneg_float(cost_cfg.get("cost_multiplier")) or 1.0
+        entry_fee = (_opt_nonneg_float(cost_cfg.get("entry_fee_bps")) or 0.0) * mult
+        tp_fee = (_opt_nonneg_float(cost_cfg.get("tp_fee_bps")) or 0.0) * mult
+        sl_fee = (_opt_nonneg_float(cost_cfg.get("sl_fee_bps")) or 0.0) * mult
+        slip_bps = (_opt_nonneg_float(cost_cfg.get("slippage_bps")) or 0.0) * mult
+        max_fee = max(entry_fee, tp_fee, sl_fee)
+
+        fee_item = ResearchCostItem(
+            component="fee",
+            status=COST_STATUS_ASSUMED if max_fee > 0 else COST_STATUS_NOT_MODELED,
+            value_bps=entry_fee if max_fee > 0 else None,
+            registry_ref="taker_fee_assumption" if max_fee > 0 else None,
+            source_class=SOURCE_CONSERVATIVE_MODEL if max_fee > 0 else None,
+            notes=(
+                f"maker/taker split (entry={entry_fee:.2f}bps, tp_maker={tp_fee:.2f}bps, "
+                f"sl={sl_fee:.2f}bps, multiplier={mult:.2f}x); 1x and 2x stress reported"
+                if max_fee > 0
+                else "entry/tp/sl fees are 0"
+            ),
+        )
+        slip_item = ResearchCostItem(
+            component="slippage",
+            status=COST_STATUS_ASSUMED if slip_bps > 0 else COST_STATUS_NOT_MODELED,
+            value_bps=slip_bps if slip_bps > 0 else None,
+            registry_ref="spread_assumption" if slip_bps > 0 else None,
+            source_class=SOURCE_CONSERVATIVE_MODEL if slip_bps > 0 else None,
+            notes=(
+                f"per-side taker directional slippage={slip_bps:.2f}bps (strict-penetration maker TP=0bps at 1x, conservative stress at >1x)"
+                if slip_bps > 0
+                else "slippage_bps is 0"
+            ),
+        )
+        funding_item = ResearchCostItem(
+            component="funding",
+            status=COST_STATUS_CALIBRATED,
+            value_bps=None,
+            registry_ref="funding_rate",
+            source_class=SOURCE_MARKET_DATA,
+            notes="timestamp-exact historical funding_rates (1h/2h/4h/8h mixed intervals via funding_semantics)",
+        )
+        return ResearchCostBinding(
+            engine_id=engine_id,
+            items=(
+                fee_item,
+                slip_item,
+                ResearchCostItem(component="spread", status=COST_STATUS_NOT_MODELED),
+                ResearchCostItem(component="market_impact", status=COST_STATUS_NOT_MODELED),
+                funding_item,
+                ResearchCostItem(component="borrowing", status=COST_STATUS_NOT_MODELED),
+            ),
+            notes=f"{engine_id} binds maker/taker fees, directional slippage, and timestamp-exact historical funding",
+        )
+
     raise ValueError(f"UNSUPPORTED_RESEARCH_COST_ENGINE:{engine_id}")

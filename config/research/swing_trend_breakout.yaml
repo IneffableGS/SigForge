@@ -1,0 +1,112 @@
+# Swing Trend Breakout — Minimal Dual-Clock (4H Signal / 1H Execution) Exploratory Study Config
+# Pure EXPLORATORY research configuration (stat_kind="EXPLORATORY", authorizes_orders=False).
+# Subtraction refactor: zero BOCPD, zero Wave SM, zero UTC 00:00 VA, zero struct_high cap,
+# zero contracting volume filter, zero serial-loss sleep, zero 6-point Kelly.
+
+strategy:
+  symbols:
+    - BTCUSDT
+    - ETHUSDT
+    - SOLUSDT
+    - BNBUSDT
+    - XRPUSDT
+  signal_timeframe_minutes: 240
+  execution_timeframe_minutes: 60
+
+  # Core 4 strategy parameters (zero grid search)
+  trend_ema_len: 50
+  breakout_len: 20
+  atr_period: 14
+  stop_atr_mult: 1.5
+  trail_atr_mult: 2.5
+
+  # Default mode (overridden strictly by the 7 preset scenarios S0..S6)
+  volume_filter: none
+  volume_sma_window: 20
+  direction_mode: both
+  exit_mode: trailing_pure
+  partial_tp_r: 1.5
+  partial_tp_fraction: 0.50
+  fixed_tp_rr: 2.0
+
+  # Volatility safety valve & isolated leverage linkage
+  min_stop_pct: 0.015
+  max_stop_pct: 0.045
+  max_leverage: 15
+  leverage_safety_factor: 0.45
+
+  # Fixed 1R sizing & portfolio guardrails
+  initial_equity: 10000.0
+  risk_per_trade_pct: 0.02
+  max_concurrent_positions: 3
+  portfolio_risk_cap: 0.05
+  portfolio_risk_policy: scale_down
+  cooldown_4h_bars: 6
+
+  # Dual-track drawdown (S0..S4 full-horizon; S5..S6 enable 20% hard circuit breaker)
+  max_account_drawdown_pct: 0.20
+  enforce_drawdown_halt: false
+
+  # Bootstrap & deterministic seed
+  bootstrap_block_size: 5
+  bootstrap_n_boot: 500
+  seed: 42
+
+  cost:
+    entry_fee_bps: 5.0
+    tp_fee_bps: 2.0
+    sl_fee_bps: 5.0
+    liquidation_fee_bps: 50.0
+    slippage_bps: 2.0
+    tp_slippage_bps: 0.0
+    tp_requires_strict_penetration: true
+    cost_multiplier: 1.0
+
+venue_constraints:
+  BTCUSDT:
+    tick_size: 0.1
+    step_size: 0.001
+    min_qty: 0.001
+    min_notional: 100.0
+    maintenance_margin_rate: 0.004
+    maintenance_amount: 0.0
+  ETHUSDT:
+    tick_size: 0.01
+    step_size: 0.001
+    min_qty: 0.001
+    min_notional: 20.0
+    maintenance_margin_rate: 0.005
+    maintenance_amount: 0.0
+  SOLUSDT:
+    tick_size: 0.001
+    step_size: 0.01
+    min_qty: 0.01
+    min_notional: 5.0
+    maintenance_margin_rate: 0.005
+    maintenance_amount: 0.0
+  BNBUSDT:
+    tick_size: 0.01
+    step_size: 0.01
+    min_qty: 0.01
+    min_notional: 5.0
+    maintenance_margin_rate: 0.005
+    maintenance_amount: 0.0
+  XRPUSDT:
+    tick_size: 0.0001
+    step_size: 0.1
+    min_qty: 0.1
+    min_notional: 5.0
+    maintenance_margin_rate: 0.005
+    maintenance_amount: 0.0
+
+study:
+  is_start: "2021-01-01"
+  is_end: "2024-12-31"
+  oos_start: "2025-01-01"
+  oos_end: "2026-12-06"
+  pbo_n_blocks: 12
+  walk_forward_folds:
+    - ["2021-01-01", "2022-12-31", "2023-01-02", "2023-12-31"]
+    - ["2021-01-01", "2023-12-31", "2024-01-02", "2024-12-31"]
+    - ["2021-01-01", "2024-12-31", "2025-01-02", "2025-12-31"]
+    - ["2021-01-01", "2025-12-31", "2026-01-02", "2026-12-06"]

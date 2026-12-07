@@ -886,11 +886,273 @@ def adapt_stat_arb_result(
     )
 
 
+def adapt_gianluca_wave_expectancy_result(
+    result: Mapping[str, Any],
+    *,
+    artifact_paths: Mapping[str, Path] | None = None,
+    store_paths: Mapping[str, Path] | None = None,
+) -> ExploratoryResultEnvelope:
+    raw = dict(result)
+    spec = dict(raw.get("spec") or {})
+    summary = dict(raw.get("summary") or {})
+    engine_id = str(spec.get("engine") or raw.get("engine") or "gianluca_wave_expectancy/1")
+
+    raw_sem = summary.get("metrics_semantics")
+    if isinstance(raw_sem, Mapping):
+        metrics_sem = _semantics_from_dict(raw_sem)
+    else:
+        metrics_sem = MetricsSemantics(
+            return_compounding="compounded",
+            annualization_basis="crypto_daily_365",
+            periods_per_year=365.0,
+            ddof=1,
+            risk_free_rate=0.0,
+            mdd_basis="equity_curve",
+            notes="UTC daily mark-to-market compounded portfolio returns (24x7 crypto 365d)",
+        )
+
+    standardized = {
+        "sharpe_annualized": _safe_float(summary.get("sharpe_annualized")),
+        "sortino_annualized": _safe_float(summary.get("sortino_annualized")),
+        "cagr": _safe_float(summary.get("cagr")),
+        "calmar": _safe_float(summary.get("calmar")),
+        "total_return": _safe_float(summary.get("total_return")),
+        "max_drawdown": _safe_float(summary.get("max_drawdown")),
+        "win_rate": _safe_float(summary.get("win_rate")),
+        "expectancy_r": _safe_float(summary.get("expectancy_r")),
+        "trades": summary.get("trades"),
+        "periods": summary.get("periods"),
+        "liquidation_count": summary.get("liquidation_count"),
+    }
+
+    cost_binding = build_research_cost_binding(engine_id, spec)
+    store_hashes = _file_hashes(store_paths) or (
+        dict(raw["store_file_hashes"]) if isinstance(raw.get("store_file_hashes"), Mapping) else None
+    )
+    art_hashes = _file_hashes(artifact_paths)
+    funding_diag = raw.get("funding_diagnostics")
+    hygiene_diag = raw.get("data_hygiene")
+    quality_payload = {
+        "funding_diagnostics": dict(funding_diag) if isinstance(funding_diag, Mapping) else None,
+        "data_hygiene": dict(hygiene_diag) if isinstance(hygiene_diag, Mapping) else None,
+    }
+    quality_report_hash = (
+        hashlib.sha256(canonical_json(quality_payload).encode("utf-8")).hexdigest()
+        if any(v is not None for v in quality_payload.values())
+        else None
+    )
+    syms = list(raw.get("symbols_active") or spec.get("symbols") or [])
+    uni_snap = {
+        "symbols": syms,
+        "timeframe_minutes": spec.get("timeframe_minutes"),
+    }
+    lineage = RunLineage(
+        source_identity="minute_klines_resampled_with_derivatives_funding",
+        store_file_hashes=store_hashes,
+        query_spec_hash=raw.get("spec_sha256"),
+        schema_version=engine_id,
+        universe_snapshot=uni_snap,
+        quality_report_hash=quality_report_hash,
+        semantic_output_hash=_semantic_output_hash(engine_id, summary, raw),
+        artifact_byte_hashes=art_hashes,
+    )
+
+    dsr_ok, pbo_ok = _extract_validation_flags(raw)
+    boot_ok = summary.get("p_positive") is not None
+    val_proto = ValidationProtocolSummary(
+        protocol="causal_event_driven_expectancy_ablation/1",
+        purge_gap=24,
+        post_test_embargo="NOT_APPLICABLE",
+        bootstrap_used=boot_ok,
+        dsr_evaluated=dsr_ok,
+        pbo_evaluated=pbo_ok,
+        notes="strictly causal event-driven simulation with moving-block bootstrap and DSR/PBO diagnostics",
+    )
+    if isinstance(funding_diag, Mapping):
+        di_note = (
+            f"data_hygiene applied; funding={funding_diag.get('status')} "
+            f"(coverage_ratio={funding_diag.get('coverage_ratio')}, "
+            f"intervals_hours={funding_diag.get('observed_intervals_hours')})"
+        )
+    else:
+        di_note = "data_hygiene applied; funding_diagnostics absent"
+    credibility = ResearchCredibility(
+        data_integrity="PARTIAL",
+        statistical_validity="PARTIAL",
+        economic_validity="PARTIAL",
+        reproducibility="VERIFIED" if (raw.get("spec_sha256") and store_hashes) else "PARTIAL",
+        notes={
+            "data_integrity": di_note,
+            "statistical_validity": (
+                "moving-block bootstrap and DSR evaluated; multi-config CSCV PBO evaluated in ablation suite"
+                if dsr_ok
+                else "moving-block bootstrap evaluated; DSR not evaluated"
+            ),
+            "economic_validity": (
+                f"assumed maker/taker fees + directional slippage + timestamp-exact funding; "
+                f"unmodeled={list(cost_binding.unmodeled_components())}"
+            ),
+            "reproducibility": (
+                "spec_sha256 + store_file_hashes + quality_report_hash present"
+                if (raw.get("spec_sha256") and store_hashes)
+                else "spec_sha256 + quality_report_hash present; store_file_hashes absent"
+            ),
+        },
+    )
+    start_ts = str(raw["start_ts_ms"]) if raw.get("start_ts_ms") is not None else None
+    end_ts = str(raw["end_ts_ms"]) if raw.get("end_ts_ms") is not None else None
+    return ExploratoryResultEnvelope(
+        engine_id=engine_id,
+        record_id=raw.get("record_id"),
+        time_window={"start": start_ts, "end": end_ts},
+        universe=f"gianluca_wave_expectancy:{len(syms)}_perps",
+        metrics_semantics=metrics_sem,
+        standardized_metrics=standardized,
+        cost_binding=cost_binding,
+        lineage=lineage,
+        validation_protocol=val_proto,
+        credibility=credibility,
+        raw_result=raw,
+    )
+
+
+def adapt_swing_trend_breakout_result(
+    result: Mapping[str, Any],
+    *,
+    artifact_paths: Mapping[str, Path] | None = None,
+    store_paths: Mapping[str, Path] | None = None,
+) -> ExploratoryResultEnvelope:
+    raw = dict(result)
+    spec = dict(raw.get("spec") or {})
+    summary = dict(raw.get("summary") or {})
+    engine_id = str(spec.get("engine") or raw.get("engine") or "swing_trend_breakout/1")
+
+    raw_sem = summary.get("metrics_semantics")
+    if isinstance(raw_sem, Mapping):
+        metrics_sem = _semantics_from_dict(raw_sem)
+    else:
+        metrics_sem = MetricsSemantics(
+            return_compounding="compounded",
+            annualization_basis="crypto_daily_365",
+            periods_per_year=365.0,
+            ddof=1,
+            risk_free_rate=0.0,
+            mdd_basis="equity_curve",
+            notes="UTC daily mark-to-market compounded portfolio returns (24x7 crypto 365d, dual 4H/1H clock)",
+        )
+
+    standardized = {
+        "sharpe_annualized": _safe_float(summary.get("sharpe_annualized")),
+        "sortino_annualized": _safe_float(summary.get("sortino_annualized")),
+        "cagr": _safe_float(summary.get("cagr")),
+        "calmar": _safe_float(summary.get("calmar")),
+        "total_return": _safe_float(summary.get("total_return")),
+        "max_drawdown": _safe_float(summary.get("max_drawdown")),
+        "win_rate": _safe_float(summary.get("win_rate")),
+        "expectancy_r": _safe_float(summary.get("expectancy_r")),
+        "trades": summary.get("trades"),
+        "periods": summary.get("periods"),
+        "liquidation_count": summary.get("liquidation_count"),
+    }
+
+    cost_binding = build_research_cost_binding(engine_id, spec)
+    store_hashes = _file_hashes(store_paths) or (
+        dict(raw["store_file_hashes"]) if isinstance(raw.get("store_file_hashes"), Mapping) else None
+    )
+    art_hashes = _file_hashes(artifact_paths)
+    funding_diag = raw.get("funding_diagnostics")
+    hygiene_diag = raw.get("data_hygiene")
+    quality_payload = {
+        "funding_diagnostics": dict(funding_diag) if isinstance(funding_diag, Mapping) else None,
+        "data_hygiene": dict(hygiene_diag) if isinstance(hygiene_diag, Mapping) else None,
+    }
+    quality_report_hash = (
+        hashlib.sha256(canonical_json(quality_payload).encode("utf-8")).hexdigest()
+        if any(v is not None for v in quality_payload.values())
+        else None
+    )
+    syms = list(raw.get("symbols_active") or spec.get("symbols") or [])
+    uni_snap = {
+        "symbols": syms,
+        "signal_timeframe_minutes": spec.get("signal_timeframe_minutes"),
+        "execution_timeframe_minutes": spec.get("execution_timeframe_minutes"),
+        "exit_mode": spec.get("exit_mode"),
+    }
+    lineage = RunLineage(
+        source_identity="minute_klines_dual_clock_4h_1h_with_derivatives_funding",
+        store_file_hashes=store_hashes,
+        query_spec_hash=raw.get("spec_sha256"),
+        schema_version=engine_id,
+        universe_snapshot=uni_snap,
+        quality_report_hash=quality_report_hash,
+        semantic_output_hash=_semantic_output_hash(engine_id, summary, raw),
+        artifact_byte_hashes=art_hashes,
+    )
+
+    dsr_ok, pbo_ok = _extract_validation_flags(raw)
+    boot_ok = summary.get("p_positive") is not None
+    val_proto = ValidationProtocolSummary(
+        protocol="causal_dual_clock_swing_breakout_study/1",
+        purge_gap=24,
+        post_test_embargo="NOT_APPLICABLE",
+        bootstrap_used=boot_ok,
+        dsr_evaluated=dsr_ok,
+        pbo_evaluated=pbo_ok,
+        notes="strictly causal 4H-signal/1H-execution simulation with moving-block bootstrap and DSR/PBO diagnostics",
+    )
+    if isinstance(funding_diag, Mapping):
+        di_note = (
+            f"data_hygiene applied; funding={funding_diag.get('status')} "
+            f"(coverage_ratio={funding_diag.get('coverage_ratio')}, "
+            f"intervals_hours={funding_diag.get('observed_intervals_hours')})"
+        )
+    else:
+        di_note = "data_hygiene applied; funding_diagnostics absent"
+    credibility = ResearchCredibility(
+        data_integrity="PARTIAL",
+        statistical_validity="PARTIAL",
+        economic_validity="PARTIAL",
+        reproducibility="VERIFIED" if (raw.get("spec_sha256") and store_hashes) else "PARTIAL",
+        notes={
+            "data_integrity": di_note,
+            "statistical_validity": (
+                "moving-block bootstrap and DSR evaluated; 7-preset CSCV PBO evaluated in controlled study"
+                if dsr_ok
+                else "moving-block bootstrap evaluated; DSR not evaluated"
+            ),
+            "economic_validity": (
+                f"assumed maker/taker fees + directional slippage + timestamp-exact funding; "
+                f"unmodeled={list(cost_binding.unmodeled_components())}"
+            ),
+            "reproducibility": (
+                "spec_sha256 + store_file_hashes + quality_report_hash present"
+                if (raw.get("spec_sha256") and store_hashes)
+                else "spec_sha256 + quality_report_hash present; store_file_hashes absent"
+            ),
+        },
+    )
+    start_ts = str(raw["start_ts_ms"]) if raw.get("start_ts_ms") is not None else None
+    end_ts = str(raw["end_ts_ms"]) if raw.get("end_ts_ms") is not None else None
+    return ExploratoryResultEnvelope(
+        engine_id=engine_id,
+        record_id=raw.get("record_id"),
+        time_window={"start": start_ts, "end": end_ts},
+        universe=f"swing_trend_breakout:{len(syms)}_perps",
+        metrics_semantics=metrics_sem,
+        standardized_metrics=standardized,
+        cost_binding=cost_binding,
+        lineage=lineage,
+        validation_protocol=val_proto,
+        credibility=credibility,
+        raw_result=raw,
+    )
+
+
 def adapt_exploratory_result(result: Any, **kwargs: Any) -> ExploratoryResultEnvelope:
     """Dispatch an exploratory engine result into its outer read-only envelope."""
     raw = _to_plain_dict(result)
     kind = str(raw.get("kind") or "")
-    engine = str((raw.get("spec") or {}).get("engine") or "")
+    engine = str((raw.get("spec") or {}).get("engine") or raw.get("engine") or "")
     if kind in ("strategy_spec", "model_experiment") or engine in ("weekly_backtest/1", "model_experiment/1"):
         return adapt_weekly_result(raw, **kwargs)
     if kind == "intraday_spec" or engine == "intraday_backtest/1":
@@ -899,6 +1161,10 @@ def adapt_exploratory_result(result: Any, **kwargs: Any) -> ExploratoryResultEnv
         return adapt_deep_sequence_result(raw, **kwargs)
     if kind in ("stat_arb_pair", "stat_arb_portfolio") or engine in ("stat_arb_pairs/1", "stat_arb_portfolio/1"):
         return adapt_stat_arb_result(raw, **kwargs)
+    if kind == "gianluca_wave_expectancy" or engine == "gianluca_wave_expectancy/1":
+        return adapt_gianluca_wave_expectancy_result(raw, **kwargs)
+    if kind == "swing_trend_breakout" or engine == "swing_trend_breakout/1":
+        return adapt_swing_trend_breakout_result(raw, **kwargs)
     if "turnover_cost_bps" in raw and "period_details" in raw:
         return adapt_factor_portfolio_result(raw, **kwargs)
     raise ValueError("UNSUPPORTED_EXPLORATORY_RESULT")
@@ -955,8 +1221,10 @@ __all__ = [
     "adapt_deep_sequence_result",
     "adapt_exploratory_result",
     "adapt_factor_portfolio_result",
+    "adapt_gianluca_wave_expectancy_result",
     "adapt_intraday_result",
     "adapt_stat_arb_result",
+    "adapt_swing_trend_breakout_result",
     "adapt_weekly_result",
     "build_exploratory_closure_report",
 ]

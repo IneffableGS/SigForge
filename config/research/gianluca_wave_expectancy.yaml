@@ -1,0 +1,144 @@
+# Gianluca Wave Expectancy — Exploratory Research Configuration
+# Strictly EXPLORATORY (authorizes_orders: false). Never wired into S1/S2/S4 live books.
+
+study:
+  name: "gianluca_wave_expectancy_6y_ablation"
+  is_start: "2021-01-01"
+  is_end: "2024-12-31"
+  oos_start: "2025-01-01"
+  oos_end: "2026-12-06"
+  pbo_n_blocks: 12
+  walk_forward_folds:
+    - ["2021-01-01", "2022-12-31", "2023-01-02", "2023-12-31"]
+    - ["2021-01-01", "2023-12-31", "2024-01-02", "2024-12-31"]
+    - ["2021-01-01", "2024-12-31", "2025-01-02", "2025-12-31"]
+    - ["2021-01-01", "2025-12-31", "2026-01-02", "2026-12-06"]
+
+strategy:
+  symbols:
+    - "BTCUSDT"
+    - "ETHUSDT"
+    - "SOLUSDT"
+    - "BNBUSDT"
+    - "XRPUSDT"
+  timeframe_minutes: 60
+
+  # Module 1: Regime filter (ATR percentile + causal BOCPD)
+  atr_period: 14
+  atr_percentile_window: 200
+  enable_regime_filter: true
+  allowed_atr_pct_min: 0.0
+  allowed_atr_pct_max: 100.0
+  enable_bocpd: true
+  bocpd_observation: "log_return"
+  bocpd_hazard_lambda: 60.0
+  bocpd_max_run_length: 240
+  bocpd_prior_mu: 0.0
+  bocpd_prior_kappa: 1.0
+  bocpd_prior_alpha: 2.0
+  bocpd_prior_beta: 0.0001
+  bocpd_max_regime_age: 60
+
+  # Module 2: Causal Value Area & Structure
+  value_area_mode: "intraday_expanding"
+  value_area_bins: 24
+  value_area_pct: 0.70
+  min_intraday_bars: 6
+  min_prev_day_bars: 12
+  struct_lookback_bars: 24
+  struct_fallback_bars: 6
+
+  # Module 3: Causal Wave Exhaustion State Machine
+  enable_wave_exhaustion: true
+  k_atr: 2.0
+  exhaustion_leg_threshold: 3
+  exhaustion_momentum_leg: 2
+  exhaustion_momentum_ratio: 0.70
+  exhaustion_scale: 0.50
+
+  # Module 4: Entry, Stop Floor/Cap & Leverage
+  min_breakout_atr: 0.15
+  volume_filter_mode: "contracting"
+  volume_sma_window: 20
+  stop_buffer_atr: 0.20
+  min_stop_pct: 0.006
+  max_stop_pct: 0.045
+  reject_below_min_stop: false
+  rr: 2.0
+  max_leverage: 15
+  leverage_safety_factor: 0.45
+  allow_continuation_entries: true
+  macro_blackout_windows_ms: []
+
+  # Module 5: Serial Loss Filter + 6-Point Score + Causal Kelly
+  enable_serial_filter: true
+  serial_filter_scope: "per_symbol"
+  enable_scoring_kelly: true
+  include_wave_score_q6: true
+  min_quality_score: 0
+  main_session_utc_hours: [13, 21]
+  min_trades_for_kelly: 30
+  kelly_window_trades: null
+  kelly_fraction_scale: 0.25
+  base_risk_pct: 0.015
+  max_risk_per_trade_pct: 0.02
+
+  # Module 6: Multi-Symbol Portfolio Risk Guardrails & Circuit Breaker
+  initial_equity: 10000.0
+  max_concurrent_positions: 3
+  portfolio_risk_cap: 0.05
+  portfolio_risk_policy: "scale_down"
+  max_trades_per_day_per_symbol: 3
+  symbol_loss_cooldown_bars: 0
+  max_account_drawdown_pct: 0.20
+
+  bootstrap_block_size: 5
+  bootstrap_n_boot: 500
+  seed: 42
+
+cost:
+  entry_fee_bps: 5.0
+  tp_fee_bps: 2.0
+  sl_fee_bps: 5.0
+  liquidation_fee_bps: 50.0
+  slippage_bps: 2.0
+  tp_slippage_bps: 0.0
+  tp_requires_strict_penetration: true
+  cost_multiplier: 1.0
+
+venue_constraints:
+  BTCUSDT:
+    tick_size: 0.1
+    step_size: 0.001
+    min_qty: 0.001
+    min_notional: 100.0
+    maintenance_margin_rate: 0.004
+    maintenance_amount: 0.0
+  ETHUSDT:
+    tick_size: 0.01
+    step_size: 0.001
+    min_qty: 0.001
+    min_notional: 20.0
+    maintenance_margin_rate: 0.005
+    maintenance_amount: 0.0
+  SOLUSDT:
+    tick_size: 0.001
+    step_size: 0.01
+    min_qty: 0.01
+    min_notional: 5.0
+    maintenance_margin_rate: 0.005
+    maintenance_amount: 0.0
+  BNBUSDT:
+    tick_size: 0.01
+    step_size: 0.01
+    min_qty: 0.01
+    min_notional: 5.0
+    maintenance_margin_rate: 0.005
+    maintenance_amount: 0.0
+  XRPUSDT:
+    tick_size: 0.0001
+    step_size: 0.1
+    min_qty: 0.1
+    min_notional: 5.0
+    maintenance_margin_rate: 0.005
+    maintenance_amount: 0.0
