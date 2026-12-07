@@ -14,8 +14,11 @@ Strictly enforces ``FREEZE-2026-11-05`` (``docs/governance/2026-11-05-evidence-f
 from __future__ import annotations
 
 import hashlib
+import json
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -310,13 +313,435 @@ def compare_non_frozen_models(runs: Sequence[Mapping[str, Any]]) -> dict[str, An
     }
 
 
+# ---------------------------------------------------------------------------
+# Unified Non-Frozen Financial AI Evaluation & Lineage Primitives
+# ---------------------------------------------------------------------------
+
+
+def compute_probability_calibration(
+    y_true: Sequence[int | float],
+    y_prob: Sequence[float],
+    *,
+    n_bins: int = 10,
+) -> dict[str, Any]:
+    """Compute Brier score, LogLoss, and Expected Calibration Error (ECE).
+
+    Drops non-finite pairs explicitly and reports ``n_dropped`` (never silent).
+    """
+    if n_bins < 2:
+        raise ValueError("n_bins must be >= 2")
+    yt_raw = np.asarray(y_true, dtype=np.float64)
+    yp_raw = np.asarray(y_prob, dtype=np.float64)
+    if yt_raw.ndim != 1 or yp_raw.ndim != 1 or yt_raw.size != yp_raw.size:
+        raise ValueError("y_true and y_prob must be 1D sequences of equal length")
+
+    valid = np.isfinite(yt_raw) & np.isfinite(yp_raw)
+    n_total = int(yt_raw.size)
+    n_obs = int(np.sum(valid))
+    n_dropped = n_total - n_obs
+    if n_obs == 0:
+        return {
+            "status": "INSUFFICIENT_DATA",
+            "stat_kind": "EXPLORATORY",
+            "n_obs": 0,
+            "n_dropped": n_dropped,
+            "brier_score": None,
+            "log_loss": None,
+            "ece": None,
+            "positive_rate": None,
+            "mean_predicted_prob": None,
+            "reliability_bins": [],
+        }
+
+    yt = (yt_raw[valid] > 0.5).astype(np.float64)
+    yp = np.clip(yp_raw[valid], 0.0, 1.0)
+    brier = float(np.mean((yp - yt) ** 2))
+    eps = 1e-15
+    yp_safe = np.clip(yp, eps, 1.0 - eps)
+    ll = float(-np.mean(yt * np.log(yp_safe) + (1.0 - yt) * np.log(1.0 - yp_safe)))
+
+    edges = np.linspace(0.0, 1.0, int(n_bins) + 1)
+    ece = 0.0
+    bins_out: list[dict[str, Any]] = []
+    for idx in range(int(n_bins)):
+        lo, hi = float(edges[idx]), float(edges[idx + 1])
+        mask = (yp >= lo) & (yp < hi if idx < int(n_bins) - 1 else yp <= hi)
+        cnt = int(np.sum(mask))
+        if cnt == 0:
+            continue
+        avg_conf = float(np.mean(yp[mask]))
+        avg_acc = float(np.mean(yt[mask]))
+        ece += (cnt / n_obs) * abs(avg_conf - avg_acc)
+        bins_out.append(
+            {
+                "bin_low": round(lo, 6),
+                "bin_high": round(hi, 6),
+                "count": cnt,
+                "mean_predicted_prob": round(avg_conf, 6),
+                "empirical_positive_rate": round(avg_acc, 6),
+            }
+        )
+
+    return {
+        "status": "EVALUATED",
+        "stat_kind": "EXPLORATORY",
+        "n_obs": n_obs,
+        "n_dropped": n_dropped,
+        "brier_score": round(brier, 8),
+        "log_loss": round(ll, 8),
+        "ece": round(float(ece), 8),
+        "positive_rate": round(float(np.mean(yt)), 6),
+        "mean_predicted_prob": round(float(np.mean(yp)), 6),
+        "reliability_bins": bins_out,
+    }
+
+
+def _compare_row_payload(
+    ts_key: Any,
+    full_val: Any,
+    trunc_val: Any,
+    *,
+    atol: float,
+    rtol: float,
+    check_labels: bool,
+) -> list[dict[str, Any]]:
+    alerts: list[dict[str, Any]] = []
+    ts_str = str(ts_key)
+
+    if isinstance(full_val, Mapping) and isinstance(trunc_val, Mapping):
+        if "symbols" in trunc_val or "symbols" in full_val:
+            if list(trunc_val.get("symbols") or []) != list(full_val.get("symbols") or []):
+                alerts.append({"ts": ts_str, "field": "symbols", "reason": "SYMBOL_SET_MISMATCH", "max_abs_diff": None})
+                return alerts
+        if "X" in trunc_val or "X" in full_val:
+            xf = np.asarray(full_val.get("X"), dtype=np.float64)
+            xt = np.asarray(trunc_val.get("X"), dtype=np.float64)
+            if xf.shape != xt.shape or not np.allclose(xf, xt, rtol=rtol, atol=atol, equal_nan=True):
+                diff = float(np.nanmax(np.abs(xf - xt))) if xf.shape == xt.shape and xf.size else None
+                alerts.append({"ts": ts_str, "field": "X", "reason": "FEATURE_VALUE_DRIFT", "max_abs_diff": diff})
+        if check_labels and ("y" in trunc_val and "y" in full_val):
+            yf = np.asarray(full_val.get("y"), dtype=np.float64)
+            yt = np.asarray(trunc_val.get("y"), dtype=np.float64)
+            if yf.shape != yt.shape or not np.allclose(yf, yt, rtol=rtol, atol=atol, equal_nan=True):
+                diff = float(np.nanmax(np.abs(yf - yt))) if yf.shape == yt.shape and yf.size else None
+                alerts.append({"ts": ts_str, "field": "y", "reason": "LABEL_VALUE_DRIFT", "max_abs_diff": diff})
+        if "X" not in trunc_val and "symbols" not in trunc_val:
+            # Flat symbol -> numeric score mapping
+            if set(trunc_val.keys()) != set(full_val.keys()):
+                alerts.append({"ts": ts_str, "field": "keys", "reason": "KEY_SET_MISMATCH", "max_abs_diff": None})
+            else:
+                for k in sorted(trunc_val.keys(), key=str):
+                    vf = float(full_val[k]) if full_val[k] is not None else float("nan")
+                    vt = float(trunc_val[k]) if trunc_val[k] is not None else float("nan")
+                    if not np.isclose(vf, vt, rtol=rtol, atol=atol, equal_nan=True):
+                        diff = abs(vf - vt) if (math.isfinite(vf) and math.isfinite(vt)) else None
+                        alerts.append({"ts": ts_str, "field": str(k), "reason": "VALUE_DRIFT", "max_abs_diff": diff})
+        return alerts
+
+    af = np.asarray(full_val, dtype=np.float64)
+    at = np.asarray(trunc_val, dtype=np.float64)
+    if af.shape != at.shape or not np.allclose(af, at, rtol=rtol, atol=atol, equal_nan=True):
+        diff = float(np.nanmax(np.abs(af - at))) if af.shape == at.shape and af.size else None
+        alerts.append({"ts": ts_str, "field": "array", "reason": "ARRAY_VALUE_DRIFT", "max_abs_diff": diff})
+    return alerts
+
+
+def evaluate_truncation_invariance(
+    full_rows_by_ts: Mapping[Any, Any],
+    truncated_rows_by_ts: Mapping[Any, Any],
+    *,
+    cutoff_ts: Any,
+    compare_until_ts: Any | None = None,
+    check_labels: bool = False,
+    atol: float = 1e-12,
+    rtol: float = 1e-9,
+) -> dict[str, Any]:
+    """Verify that truncating future data at ``cutoff_ts`` does not alter past features/labels."""
+    alerts: list[dict[str, Any]] = []
+    checked = 0
+
+    for ts_key in sorted(truncated_rows_by_ts):
+        if compare_until_ts is not None:
+            if ts_key > compare_until_ts:
+                continue
+        elif ts_key >= cutoff_ts:
+            continue
+
+        checked += 1
+        if ts_key not in full_rows_by_ts:
+            alerts.append({"ts": str(ts_key), "field": "row", "reason": "MISSING_IN_FULL", "max_abs_diff": None})
+            continue
+        alerts.extend(
+            _compare_row_payload(
+                ts_key,
+                full_rows_by_ts[ts_key],
+                truncated_rows_by_ts[ts_key],
+                atol=atol,
+                rtol=rtol,
+                check_labels=check_labels,
+            )
+        )
+
+    if checked == 0:
+        status = "INSUFFICIENT_DATA"
+    elif alerts:
+        status = "LEAKAGE_DETECTED"
+    else:
+        status = "CLEAN"
+
+    return {
+        "status": status,
+        "stat_kind": "EXPLORATORY",
+        "cutoff_ts": str(cutoff_ts),
+        "compare_until_ts": str(compare_until_ts) if compare_until_ts is not None else None,
+        "timestamps_checked": checked,
+        "alert_count": len(alerts),
+        "truncation_leakage_alerts": alerts,
+    }
+
+
+def check_truncation_invariance(
+    builder: Callable[[Any], Mapping[Any, Any]],
+    *,
+    full_input: Any,
+    truncated_input: Any,
+    cutoff_ts: Any,
+    compare_until_ts: Any | None = None,
+    check_labels: bool = False,
+    atol: float = 1e-12,
+    rtol: float = 1e-9,
+) -> dict[str, Any]:
+    """Run ``builder`` on full vs truncated inputs and validate causal truncation invariance."""
+    full_rows = builder(full_input)
+    trunc_rows = builder(truncated_input)
+    return evaluate_truncation_invariance(
+        full_rows,
+        trunc_rows,
+        cutoff_ts=cutoff_ts,
+        compare_until_ts=compare_until_ts,
+        check_labels=check_labels,
+        atol=atol,
+        rtol=rtol,
+    )
+
+
+def _normalize_artifact_value(obj: Any) -> Any:
+    if isinstance(obj, bool) or obj is None or isinstance(obj, (str, int)):
+        return obj
+    if isinstance(obj, np.integer):
+        return int(obj)
+    if isinstance(obj, (float, np.floating)):
+        f = float(obj)
+        if not math.isfinite(f):
+            raise ValueError(f"non-finite value {f!r} not permitted in deterministic model artifact")
+        return round(f, 12)
+    if isinstance(obj, np.ndarray):
+        return [_normalize_artifact_value(v) for v in obj.tolist()]
+    if isinstance(obj, Mapping):
+        return {str(k): _normalize_artifact_value(v) for k, v in sorted(obj.items(), key=lambda kv: str(kv[0]))}
+    if isinstance(obj, (list, tuple)):
+        return [_normalize_artifact_value(v) for v in obj]
+    raise TypeError(f"unsupported artifact value type: {type(obj).__name__}")
+
+
+def persist_model_artifact(
+    artifact_dir: Path | str,
+    *,
+    model_name: str,
+    weights_or_params: Mapping[str, Any],
+    predictions: Mapping[str, Any] | Sequence[Any],
+    metadata: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Deterministically persist model weights/predictions and return ``artifact_sha256``."""
+    safe_name = "".join(ch if (ch.isalnum() or ch in ("-", "_")) else "_" for ch in str(model_name).strip())
+    if not safe_name:
+        raise ValueError("model_name must contain at least one alphanumeric character")
+
+    out_dir = Path(artifact_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema_version": "ai_model_artifact/1",
+        "stat_kind": "EXPLORATORY",
+        "authorizes_orders": False,
+        "freeze_policy": FREEZE_POLICY_ID,
+        "model_name": str(model_name),
+        "metadata": _normalize_artifact_value(metadata or {}),
+        "weights_or_params": _normalize_artifact_value(weights_or_params),
+        "predictions": _normalize_artifact_value(predictions),
+    }
+    raw_bytes = canonical_json(payload).encode("utf-8")
+    digest = hashlib.sha256(raw_bytes).hexdigest()
+
+    artifact_path = out_dir / f"{safe_name}.artifact.json"
+    tmp_path = out_dir / f"{safe_name}.artifact.json.tmp"
+    tmp_path.write_bytes(raw_bytes)
+    tmp_path.replace(artifact_path)
+
+    return {
+        "model_name": str(model_name),
+        "artifact_path": str(artifact_path),
+        "artifact_sha256": digest,
+        "bytes": len(raw_bytes),
+        "stat_kind": "EXPLORATORY",
+        "authorizes_orders": False,
+    }
+
+
+def verify_model_artifact(artifact_path: Path | str, expected_sha256: str) -> dict[str, Any]:
+    """Verify byte-level SHA-256 integrity and JSON validity of a persisted model artifact."""
+    path = Path(artifact_path)
+    if not path.is_file():
+        return {
+            "verified": False,
+            "expected_sha256": str(expected_sha256),
+            "actual_sha256": None,
+            "reason": "ARTIFACT_NOT_FOUND",
+        }
+    raw_bytes = path.read_bytes()
+    actual = hashlib.sha256(raw_bytes).hexdigest()
+    if actual != str(expected_sha256):
+        return {
+            "verified": False,
+            "expected_sha256": str(expected_sha256),
+            "actual_sha256": actual,
+            "reason": "SHA256_MISMATCH",
+        }
+    try:
+        parsed = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return {
+            "verified": False,
+            "expected_sha256": str(expected_sha256),
+            "actual_sha256": actual,
+            "reason": "INVALID_JSON",
+        }
+    if not isinstance(parsed, dict) or parsed.get("authorizes_orders") is not False:
+        return {
+            "verified": False,
+            "expected_sha256": str(expected_sha256),
+            "actual_sha256": actual,
+            "reason": "CONTRACT_VIOLATION",
+        }
+    return {
+        "verified": True,
+        "expected_sha256": str(expected_sha256),
+        "actual_sha256": actual,
+        "reason": "OK",
+        "model_name": parsed.get("model_name"),
+    }
+
+
+@dataclass(frozen=True)
+class SignalSmoothingConfig:
+    """Optional decoupled causal signal smoothing & turnover deadband configuration.
+
+    Defaults to ``enabled=False`` so existing unsmoothed model pipelines stay identical.
+    """
+
+    enabled: bool = False
+    ema_alpha: float = 1.0
+    min_weight_delta: float = 0.0
+    rebalance_buffer_band: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not (0.0 < float(self.ema_alpha) <= 1.0):
+            raise ValueError("ema_alpha must be in (0, 1]")
+        if float(self.min_weight_delta) < 0.0:
+            raise ValueError("min_weight_delta must be >= 0")
+        if float(self.rebalance_buffer_band) < 0.0:
+            raise ValueError("rebalance_buffer_band must be >= 0")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "enabled": bool(self.enabled),
+            "ema_alpha": float(self.ema_alpha),
+            "min_weight_delta": float(self.min_weight_delta),
+            "rebalance_buffer_band": float(self.rebalance_buffer_band),
+        }
+
+
+def apply_signal_smoothing(
+    scores_by_ts: Mapping[Any, Mapping[str, float]],
+    config: SignalSmoothingConfig | None = None,
+) -> dict[Any, dict[str, float]]:
+    """Apply strictly causal per-symbol EMA smoothing over chronological score snapshots."""
+    if config is None or not config.enabled or config.ema_alpha >= 1.0 - 1e-12:
+        return {ts: {str(s): float(v) for s, v in row.items()} for ts, row in scores_by_ts.items()}
+
+    alpha = float(config.ema_alpha)
+    prev_ema: dict[str, float] = {}
+    out: dict[Any, dict[str, float]] = {}
+    for ts in sorted(scores_by_ts):
+        row = scores_by_ts[ts]
+        smoothed: dict[str, float] = {}
+        for sym, raw_val in row.items():
+            s = str(sym)
+            v = float(raw_val)
+            if not math.isfinite(v):
+                continue
+            if s in prev_ema:
+                ema_val = alpha * v + (1.0 - alpha) * prev_ema[s]
+            else:
+                ema_val = v
+            prev_ema[s] = ema_val
+            smoothed[s] = ema_val
+        out[ts] = smoothed
+    return out
+
+
+def apply_turnover_buffer(
+    target_weights_by_ts: Mapping[Any, Mapping[str, float]],
+    config: SignalSmoothingConfig | None = None,
+) -> dict[Any, dict[str, float]]:
+    """Apply strictly causal deadband / turnover buffer on chronological target weights."""
+    if config is None or not config.enabled:
+        return {ts: {str(s): float(v) for s, v in row.items()} for ts, row in target_weights_by_ts.items()}
+
+    band = max(float(config.min_weight_delta), float(config.rebalance_buffer_band))
+    if band <= 0.0:
+        return {ts: {str(s): float(v) for s, v in row.items()} for ts, row in target_weights_by_ts.items()}
+
+    prev_w: dict[str, float] = {}
+    out: dict[Any, dict[str, float]] = {}
+    for ts in sorted(target_weights_by_ts):
+        target = {str(s): float(v) for s, v in target_weights_by_ts[ts].items() if math.isfinite(float(v))}
+        if not prev_w:
+            out[ts] = dict(target)
+            prev_w = dict(target)
+            continue
+        next_w: dict[str, float] = {}
+        for sym in sorted(set(target) | set(prev_w)):
+            t_val = target.get(sym, 0.0)
+            p_val = prev_w.get(sym, 0.0)
+            w_val = p_val if abs(t_val - p_val) < band else t_val
+            if abs(w_val) > 1e-12:
+                next_w[sym] = w_val
+        # Preserve target gross exposure if buffered weights exceed target gross
+        target_gross = sum(abs(v) for v in target.values())
+        next_gross = sum(abs(v) for v in next_w.values())
+        if target_gross > 1e-12 and next_gross > target_gross + 1e-12:
+            scale = target_gross / next_gross
+            next_w = {s: w * scale for s, w in next_w.items()}
+        out[ts] = next_w
+        prev_w = dict(next_w)
+    return out
+
+
 __all__ = [
     "FREEZE_POLICY_ID",
     "FROZEN_MODEL_FAMILIES",
     "NON_FROZEN_AI_FAMILIES",
+    "SignalSmoothingConfig",
     "TASK_RETURN_ALPHA",
     "TASK_RISK_VOLATILITY",
+    "apply_signal_smoothing",
+    "apply_turnover_buffer",
     "assert_non_frozen_model_family",
+    "check_truncation_invariance",
     "compare_non_frozen_models",
+    "compute_probability_calibration",
     "evaluate_har_rv_benchmark",
+    "evaluate_truncation_invariance",
+    "persist_model_artifact",
+    "verify_model_artifact",
 ]

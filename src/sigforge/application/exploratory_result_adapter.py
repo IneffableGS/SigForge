@@ -780,42 +780,64 @@ def adapt_stat_arb_result(
     art_hashes = _file_hashes(artifact_paths)
     funding_diag = raw.get("funding_diagnostics")
     coint_diag = raw.get("cointegration_diagnostics")
+    hygiene_diag = raw.get("data_hygiene")
     quality_payload = {
         "funding_diagnostics": dict(funding_diag) if isinstance(funding_diag, Mapping) else None,
         "cointegration_diagnostics": dict(coint_diag) if isinstance(coint_diag, Mapping) else None,
+        "data_hygiene": dict(hygiene_diag) if isinstance(hygiene_diag, Mapping) else None,
     }
     quality_report_hash = (
         hashlib.sha256(canonical_json(quality_payload).encode("utf-8")).hexdigest()
-        if (quality_payload["funding_diagnostics"] is not None or quality_payload["cointegration_diagnostics"] is not None)
+        if any(v is not None for v in quality_payload.values())
         else None
     )
     pair_label = "/".join(
         p for p in (str(spec.get("symbol_y") or "").strip(), str(spec.get("symbol_x") or "").strip()) if p
     ) or None
+    is_portfolio = str(raw.get("kind") or "") == "stat_arb_portfolio" or engine_id == "stat_arb_portfolio/1"
+    selected_pairs = raw.get("selected_pairs") if isinstance(raw.get("selected_pairs"), Sequence) else []
+    uni_snap: dict[str, Any] | None
+    if is_portfolio:
+        uni_snap = {
+            "mode": str(raw.get("mode") or spec.get("mode") or "static_warmup"),
+            "selected_pairs": list(selected_pairs),
+            "symbols_universe": list(raw.get("symbols_universe") or []),
+        }
+        universe_label = f"stat_arb_portfolio:{len(selected_pairs)}_pairs"
+    else:
+        uni_snap = {"pair": pair_label} if pair_label else None
+        universe_label = pair_label
     lineage = RunLineage(
-        source_identity="stat_arb_pair_series",
+        source_identity="stat_arb_portfolio_series" if is_portfolio else "stat_arb_pair_series",
         store_file_hashes=store_hashes,
         query_spec_hash=raw.get("spec_sha256"),
         schema_version=engine_id,
-        universe_snapshot={"pair": pair_label} if pair_label else None,
+        universe_snapshot=uni_snap,
         quality_report_hash=quality_report_hash,
         semantic_output_hash=_semantic_output_hash(engine_id, summary, raw),
         artifact_byte_hashes=art_hashes,
     )
 
     dsr_ok, pbo_ok = _extract_validation_flags(raw)
+    if not pbo_ok and isinstance(raw.get("pbo_diagnostics"), Mapping):
+        pbo_ok = raw["pbo_diagnostics"].get("status") == "EVALUATED"
     boot_ok = summary.get("p_positive") is not None or summary.get("p_positive_2x_cost") is not None
+    proto_name = (
+        "causal_rolling_walk_forward_stat_arb/1"
+        if (is_portfolio and str(raw.get("mode") or spec.get("mode") or "") == "rolling_walk_forward")
+        else ("causal_multi_pair_stat_arb/1" if is_portfolio else "causal_rolling_pair_spread/1")
+    )
     val_proto = ValidationProtocolSummary(
-        protocol="causal_rolling_pair_spread/1",
+        protocol=proto_name,
         purge_gap=None,
         post_test_embargo="NOT_APPLICABLE",
         bootstrap_used=boot_ok,
         dsr_evaluated=dsr_ok,
         pbo_evaluated=pbo_ok,
         notes=(
-            "causal walk-forward pair spread with moving-block bootstrap and DSR diagnostic"
+            "causal walk-forward stat-arb simulation with moving-block bootstrap and DSR diagnostic"
             if dsr_ok
-            else "causal walk-forward pair spread simulation"
+            else "causal walk-forward stat-arb simulation"
         ),
     )
     if isinstance(funding_diag, Mapping):
@@ -853,7 +875,7 @@ def adapt_stat_arb_result(
         engine_id=engine_id,
         record_id=raw.get("record_id"),
         time_window={"start": start_ts, "end": end_ts},
-        universe=pair_label,
+        universe=universe_label,
         metrics_semantics=metrics_sem,
         standardized_metrics=standardized,
         cost_binding=cost_binding,
@@ -875,7 +897,7 @@ def adapt_exploratory_result(result: Any, **kwargs: Any) -> ExploratoryResultEnv
         return adapt_intraday_result(raw, **kwargs)
     if kind == "deep_sequence" or engine == "deep_sequence_torch/1":
         return adapt_deep_sequence_result(raw, **kwargs)
-    if kind == "stat_arb_pair" or engine == "stat_arb_pairs/1":
+    if kind in ("stat_arb_pair", "stat_arb_portfolio") or engine in ("stat_arb_pairs/1", "stat_arb_portfolio/1"):
         return adapt_stat_arb_result(raw, **kwargs)
     if "turnover_cost_bps" in raw and "period_details" in raw:
         return adapt_factor_portfolio_result(raw, **kwargs)

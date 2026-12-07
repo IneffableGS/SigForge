@@ -30,6 +30,7 @@ from sigforge.application.research_records import (
     MAX_NAME_CHARS,
     MINING_RUNS,
     MODEL_EXPERIMENTS,
+    STAT_ARB_PORTFOLIOS,
     STRATEGY_SPECS,
     RecordError,
     RecordStore,
@@ -46,6 +47,7 @@ from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
 from sigforge.layer7_evolution.research import intraday_param_catalog as ipc
 from sigforge.layer7_evolution.research import intraday_strategies as istrat
 from sigforge.layer7_evolution.research import model_experiment_job as mxj
+from sigforge.layer7_evolution.research import stat_arb_portfolio_job as sapj
 from sigforge.layer7_evolution.research import weekly_backtest as wb
 from sigforge.layer7_evolution.research import weekly_backtest_job as wbj
 from sigforge.layer7_evolution.research import weekly_discovery as wd
@@ -466,6 +468,34 @@ def _holdout_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
     }
 
 
+def _stat_arb_portfolio_check(data_dir: Path, payload: Mapping[str, Any], root: Path, today: date) -> tuple[dict, dict]:
+    del root
+    try:
+        spec = sapj.check_spec(payload, today=today)
+    except sapj.SpecError as exc:
+        raise RecordError(422, exc.code, str(exc)) from exc
+    coverage = sapj.coverage_check(data_dir, spec)
+    return spec, {
+        "coverage": coverage,
+        "estimated_candidate_trials": sapj.estimated_trials(spec),
+        "note": "checks stat-arb spec and tradable bar coverage only; no return is read before the run",
+    }
+
+
+def _stat_arb_portfolio_form(data_dir: Path, root: Path, today: date) -> dict[str, Any]:
+    del root
+    return {
+        "engine": sapj.ENGINE,
+        "modes": list(sapj.MODES),
+        "allocation_methods": list(sapj.ALLOWED_ALLOCATIONS),
+        "min_symbols": sapj.MIN_SYMBOLS,
+        "max_symbols": sapj.MAX_SYMBOLS,
+        "available_u100_symbols": _universe_symbols(data_dir).get("u100", []),
+        "yesterday": (today - timedelta(days=1)).isoformat(),
+        "cost_bps_per_side": 8.5,
+    }
+
+
 KINDS: dict[str, Kind] = {
     "strategy_spec": Kind("strategy_spec", STRATEGY_SPECS, _strategy_check, _strategy_form, 12, False),
     "intraday_spec": Kind("intraday_spec", INTRADAY_SPECS, _intraday_check, _intraday_form, 24, False),
@@ -476,6 +506,8 @@ KINDS: dict[str, Kind] = {
                        trials=lambda spec: int(spec["budget"]) + fm.MAX_SURVIVORS),
     "holdout_test": Kind("holdout_test", HOLDOUT_TESTS, _holdout_check, _holdout_form, 12, False,
                          trials=lambda spec: 0),
+    "stat_arb_portfolio": Kind("stat_arb_portfolio", STAT_ARB_PORTFOLIOS, _stat_arb_portfolio_check,
+                               _stat_arb_portfolio_form, 12, False, trials=sapj.estimated_trials),
 }
 
 
@@ -791,6 +823,17 @@ def evaluate_pbo_for_records(
                         by_day[str(w["day"])] = fval
             if by_day:
                 weekly_maps[rid] = by_day
+                continue
+        periods = res.get("periods")
+        if isinstance(periods, Sequence) and periods:
+            p_rets: list[float] = []
+            for prow in periods:
+                if isinstance(prow, Mapping):
+                    fval = _finite_float(prow.get("net"))
+                    if fval is not None:
+                        p_rets.append(fval)
+            if p_rets:
+                fallback_series[rid] = p_rets
                 continue
         daily = res.get("daily_pnl")
         init_eq = _finite_float((res.get("summary") or {}).get("initial_equity")) or 0.0

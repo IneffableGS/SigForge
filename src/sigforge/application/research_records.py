@@ -99,6 +99,8 @@ MODEL_EXPERIMENTS = RecordStore(Path("research") / "model_experiments.json", "ex
 DEEP_SEQUENCE_MODELS = RecordStore(Path("research") / "deep_sequence_models.json", "experiments", "record_id", "DS")
 MINING_RUNS = RecordStore(Path("research") / "mining_runs.json", "runs", "record_id", "MR")
 HOLDOUT_TESTS = RecordStore(Path("research") / "holdout_tests.json", "holdout_tests", "record_id", "HO")
+STAT_ARB_PORTFOLIOS = RecordStore(Path("research") / "stat_arb_portfolios.json", "portfolios", "record_id", "SA")
 LINKED_STORES = (("strategy_spec", STRATEGY_SPECS), ("intraday_spec", INTRADAY_SPECS),
                  ("model_experiment", MODEL_EXPERIMENTS), ("deep_sequence", DEEP_SEQUENCE_MODELS),
-                 ("mining_run", MINING_RUNS), ("holdout_test", HOLDOUT_TESTS))
+                 ("mining_run", MINING_RUNS), ("holdout_test", HOLDOUT_TESTS),
+                 ("stat_arb_portfolio", STAT_ARB_PORTFOLIOS))

@@ -676,7 +676,78 @@ async def bridge_deep_sequence_retry(request: Request, record_id: str, body: Dec
     return await _owner(request, "deep_sequence", record_id, body, ra.retry)
 
 
-# --- read-only Phase 2 research diagnostics & benchmarks ----------------------------------------------------------
+class StatArbPortfolioBody(BaseModel):
+    name: str
+    mode: str = Field(default="rolling_walk_forward", description="rolling_walk_forward | static_warmup")
+    start: str = Field(description="YYYY-MM-DD")
+    end: str = Field(description="YYYY-MM-DD")
+    symbols: list[str] | None = Field(default=None, description="optional explicit list of 2..25 perpetual symbols")
+    universe_top_n: int = Field(default=15, ge=2, le=25)
+    train_window: int = Field(default=180, ge=30, le=1000)
+    test_window: int = Field(default=60, ge=5, le=365)
+    max_pairs: int = Field(default=5, ge=1, le=15)
+    max_half_life: float = Field(default=30.0, gt=0.0, le=365.0)
+    zscore_window: int = Field(default=20, ge=5, le=200)
+    entry_z: float = Field(default=2.0, gt=0.0, le=10.0)
+    exit_z: float = Field(default=0.5, ge=0.0, le=5.0)
+    stop_z: float = Field(default=3.5, gt=0.0, le=20.0)
+    breakdown_adf_window: int = Field(default=60, ge=20, le=365)
+    breakdown_check_every: int = Field(default=5, ge=0, le=60)
+    breakdown_significance: str = Field(default="10%", description="5% | 10%")
+    cooldown_bars: int = Field(default=10, ge=0, le=120)
+    use_log_prices: bool = Field(default=True)
+    allocation_method: str = Field(default="inverse_vol", description="inverse_vol | equal_weight")
+    max_weight_per_pair: float = Field(default=0.5, gt=0.0, le=1.0)
+    cost_bps_per_side: float = Field(default=8.5, ge=0.0, le=200.0)
+    seed: int = Field(default=0)
+    hypothesis_id: str | None = None
+    submitted_by: str = ""
+    dry_run: bool = Field(default=False, description="check only: nothing is saved")
+
+
+@router.get("/research/stat-arb-portfolios")
+async def bridge_stat_arb_portfolios(request: Request) -> dict[str, Any]:
+    """StatArb portfolio specs (newest first) with run state, form choices, budget, and trial cost."""
+    return await run_in_threadpool(ra.view, "stat_arb_portfolio", _data(request))
+
+
+@router.get("/research/stat-arb-portfolios/{record_id}")
+async def bridge_stat_arb_portfolio(request: Request, record_id: str) -> dict[str, Any]:
+    """One StatArb portfolio spec with full result, rolling windows, data hygiene, and log tail."""
+    return await _detail(request, "stat_arb_portfolio", record_id)
+
+
+@router.post("/research/stat-arb-portfolios")
+async def bridge_stat_arb_portfolio_propose(request: Request, body: StatArbPortfolioBody) -> dict[str, Any]:
+    """Check a StatArb portfolio spec (``dry_run``) or propose it (never reads returns)."""
+    return await _propose(request, "stat_arb_portfolio", body)
+
+
+@router.post("/research/stat-arb-portfolios/{record_id}/approve")
+async def bridge_stat_arb_portfolio_approve(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner approval: starts the one-shot offline StatArb portfolio run in a child process."""
+    return await _owner(request, "stat_arb_portfolio", record_id, body, ra.approve)
+
+
+@router.post("/research/stat-arb-portfolios/{record_id}/decline")
+async def bridge_stat_arb_portfolio_decline(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner refusal of a proposed StatArb portfolio spec."""
+    return await _owner(request, "stat_arb_portfolio", record_id, body, ra.decline)
+
+
+@router.post("/research/stat-arb-portfolios/{record_id}/withdraw")
+async def bridge_stat_arb_portfolio_withdraw(request: Request, record_id: str, body: WithdrawBody) -> dict[str, Any]:
+    """Submitter withdraws a proposed StatArb portfolio spec."""
+    return await _withdraw(request, "stat_arb_portfolio", record_id, body)
+
+
+@router.post("/research/stat-arb-portfolios/{record_id}/retry")
+async def bridge_stat_arb_portfolio_retry(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
+    """Owner retries a failed StatArb portfolio run that wrote no result."""
+    return await _owner(request, "stat_arb_portfolio", record_id, body, ra.retry)
+
+
+# --- read-only research diagnostics & benchmarks ------------------------------------------------------------------
 
 @router.get("/research/diagnostics/overview")
 async def bridge_research_diagnostics_overview(request: Request) -> dict[str, Any]:
@@ -701,6 +772,8 @@ async def bridge_research_stat_arb_screen(
     max_pairs: int = Query(default=5, ge=1, le=10),
     min_obs: int = Query(default=80, ge=20, le=1000),
     max_half_life: float = Query(default=30.0, gt=0.0, le=365.0),
+    max_symbols: int = Query(default=15, ge=2, le=25),
+    prefer_persisted: bool = Query(default=True),
 ) -> dict[str, Any]:
     """Read-only cointegration pair screening over local perp_daily.db closes (exploratory only)."""
     return await run_in_threadpool(
@@ -709,4 +782,6 @@ async def bridge_research_stat_arb_screen(
         max_pairs=max_pairs,
         min_obs=min_obs,
         max_half_life=max_half_life,
+        max_symbols=max_symbols,
+        prefer_persisted=prefer_persisted,
     )

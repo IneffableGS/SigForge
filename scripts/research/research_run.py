@@ -29,6 +29,7 @@ from sigforge.layer7_evolution.research import factor_mining as fm
 from sigforge.layer7_evolution.research import holdout_test_job as htj
 from sigforge.layer7_evolution.research import intraday_backtest_job as ibj
 from sigforge.layer7_evolution.research import model_experiment_job as mxj
+from sigforge.layer7_evolution.research import stat_arb_portfolio_job as sapj
 from sigforge.layer7_evolution.research import weekly_backtest_job as wbj
 from sigforge.layer7_evolution.research.exploration_accounting import append_exploration, exploration_summary
 
@@ -102,6 +103,12 @@ def _deep_sequence(data_dir: Path, record: dict, directory: Path) -> tuple[dict,
     return result, records
 
 
+def _stat_arb_portfolio(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    return sapj.run_spec(
+        data_dir, record["record_id"], record["name"], record["spec"], record["spec_sha256"]
+    )
+
+
 RUNNERS = {
     "strategy_spec": _strategy_spec,
     "intraday_spec": _intraday_spec,
@@ -109,6 +116,7 @@ RUNNERS = {
     "deep_sequence": _deep_sequence,
     "mining_run": _mining_run,
     "holdout_test": _holdout_test,
+    "stat_arb_portfolio": _stat_arb_portfolio,
 }
 
 

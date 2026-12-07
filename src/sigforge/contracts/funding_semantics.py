@@ -66,6 +66,7 @@ class FundingWindowSummary:
     inferred_interval_hours: float | None
     interval_status: FundingStatus
     missing_data_fallback_zero: bool
+    funding_interval_source: str = "inferred"
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -74,6 +75,7 @@ class FundingWindowSummary:
             "status": str(self.status),
             "inferred_interval_hours": self.inferred_interval_hours,
             "interval_status": str(self.interval_status),
+            "funding_interval_source": self.funding_interval_source,
             "missing_data_fallback_zero": self.missing_data_fallback_zero,
         }
 
@@ -193,6 +195,7 @@ def summarize_book_funding_coverage(
         "unknown_interval_slots": unknown_interval_slots,
         "mixed_interval_slots": mixed_interval_slots,
         "observed_intervals_hours": sorted(observed_intervals),
+        "funding_interval_source": "inferred",
         "coverage_ratio": coverage_ratio,
         "has_silent_zero_fallback": missing_slots > 0,
         "missing_symbols_sample": sorted(missing_symbols)[:10],

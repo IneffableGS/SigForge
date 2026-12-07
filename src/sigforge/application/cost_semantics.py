@@ -906,8 +906,10 @@ def build_research_cost_binding(
             notes="deep sequence walk-forward models per-side turnover cost only",
         )
 
-    if engine_id == "stat_arb_pairs/1":
+    if engine_id in ("stat_arb_pairs/1", "stat_arb_portfolio/1"):
         per_side = _opt_nonneg_float(cfg.get("cost_bps_per_side"))
+        if per_side is None:
+            per_side = _opt_nonneg_float((cfg.get("base_spec_kwargs") or {}).get("cost_bps_per_side"))
         if per_side is None:
             per_side = 8.5
         fee_item = ResearchCostItem(
