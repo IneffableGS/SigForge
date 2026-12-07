@@ -34,6 +34,7 @@ from starlette.concurrency import run_in_threadpool
 
 from sigforge.api.workspace import workspace_data_dir
 from sigforge.application import research_authoring as ra
+from sigforge.application import research_diagnostics_view as rdv
 from sigforge.application import research_hypotheses as rh
 from sigforge.application import research_hypothesis_assist as rha
 from sigforge.application.research_records import RecordError
@@ -673,3 +674,39 @@ async def bridge_deep_sequence_withdraw(request: Request, record_id: str, body: 
 async def bridge_deep_sequence_retry(request: Request, record_id: str, body: DecisionBody) -> dict[str, Any]:
     """Owner retries a failed deep sequence run without an existing result."""
     return await _owner(request, "deep_sequence", record_id, body, ra.retry)
+
+
+# --- read-only Phase 2 research diagnostics & benchmarks ----------------------------------------------------------
+
+@router.get("/research/diagnostics/overview")
+async def bridge_research_diagnostics_overview(request: Request) -> dict[str, Any]:
+    """Read-only overview of Funding Diagnostics, CSCV PBO, Non-Frozen AI Benchmark, and StatArb capabilities."""
+    return await run_in_threadpool(rdv.diagnostics_overview_view, _data(request))
+
+
+@router.get("/research/diagnostics/pbo")
+async def bridge_research_diagnostics_pbo(
+    request: Request,
+    record_ids: str = Query(default="", description="comma-separated exploratory record ids"),
+    n_blocks: int = Query(default=8, ge=2, le=32),
+) -> dict[str, Any]:
+    """Read-only multi-config CSCV PBO diagnostic over completed exploratory runs."""
+    ids = [part.strip() for part in record_ids.split(",") if part.strip()]
+    return await run_in_threadpool(rdv.pbo_diagnostics_view, _data(request), record_ids=ids, n_blocks=n_blocks)
+
+
+@router.get("/research/diagnostics/stat-arb/screen")
+async def bridge_research_stat_arb_screen(
+    request: Request,
+    max_pairs: int = Query(default=5, ge=1, le=10),
+    min_obs: int = Query(default=80, ge=20, le=1000),
+    max_half_life: float = Query(default=30.0, gt=0.0, le=365.0),
+) -> dict[str, Any]:
+    """Read-only cointegration pair screening over local perp_daily.db closes (exploratory only)."""
+    return await run_in_threadpool(
+        rdv.stat_arb_screen_view,
+        _data(request),
+        max_pairs=max_pairs,
+        min_obs=min_obs,
+        max_half_life=max_half_life,
+    )

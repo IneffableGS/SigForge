@@ -27,6 +27,7 @@ import {
 } from '../utils/strategyViews';
 import { ModelExperimentSection } from './runs/ModelExperimentSection';
 import { ModelShowcasePanel, showcaseFromExperiment } from './runs/ModelShowcasePanel';
+import { ResearchDiagnosticsPanel } from './runs/ResearchDiagnosticsPanel';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
@@ -166,6 +167,8 @@ export const ModelExperimentsView: React.FC<{}> = () => {
       />
 
       <ModelExperimentSection guided={guided} />
+
+      <ResearchDiagnosticsPanel initialTab="benchmark" />
 
       {data && visibleExperiments.length === 0 && (
         <Panel>

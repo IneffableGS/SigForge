@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import math
 from dataclasses import dataclass
 
@@ -145,6 +146,102 @@ def purged_kfold_splits(
                 purge_gap=eff_purge,
                 embargo_bars=eff_embargo,
                 label_horizon=int(label_horizon),
+            )
+        )
+    return splits
+
+
+@dataclass(frozen=True)
+class CPCVSplit:
+    """One Combinatorial Purged Cross-Validation (CPCV) split across K test groups."""
+
+    split_id: int
+    test_groups: tuple[int, ...]
+    train_indices: tuple[int, ...]
+    test_indices: tuple[int, ...]
+    purged_indices: tuple[int, ...]
+    embargoed_indices: tuple[int, ...]
+    purge_gap: int
+    embargo_bars: int
+    label_horizon: int
+    n_groups: int
+    k_test_groups: int
+
+
+def cpcv_path_count(n_groups: int, k_test_groups: int) -> int:
+    """Number of complete combinatorial backtest paths phi(N, k) = C(N - 1, k - 1)."""
+    if n_groups < 2 or not (1 <= k_test_groups < n_groups):
+        raise ValueError("INVALID_CPCV_GROUP_COUNTS")
+    return math.comb(n_groups - 1, k_test_groups - 1)
+
+
+def combinatorial_purged_cv_splits(
+    n_rows: int,
+    *,
+    n_groups: int = 6,
+    k_test_groups: int = 2,
+    label_horizon: int = 0,
+    purge_gap: int = 0,
+    embargo_bars: int = 0,
+    embargo_pct: float = 0.0,
+) -> list[CPCVSplit]:
+    """Generate all C(N, k) CPCV splits with per-boundary pre-test purge & post-test embargo."""
+    if n_groups < 2 or not (1 <= k_test_groups < n_groups):
+        raise ValueError("INVALID_CPCV_GROUP_COUNTS")
+    if n_rows < n_groups:
+        raise ValueError("FEWER_ROWS_THAN_GROUPS")
+    if label_horizon < 0 or purge_gap < 0 or embargo_bars < 0:
+        raise ValueError("NEGATIVE_PURGE_OR_EMBARGO")
+    if not (0.0 <= float(embargo_pct) < 1.0):
+        raise ValueError("EMBARGO_PCT_OUT_OF_RANGE")
+
+    eff_purge = effective_purge_gap(purge_gap, label_horizon)
+    eff_embargo = max(
+        int(embargo_bars),
+        int(math.ceil(n_rows * float(embargo_pct))) if float(embargo_pct) > 0.0 else 0,
+    )
+
+    base, rem = divmod(n_rows, n_groups)
+    bounds: list[tuple[int, int]] = []
+    cursor = 0
+    for g in range(n_groups):
+        size = base + (1 if g < rem else 0)
+        bounds.append((cursor, cursor + size))
+        cursor += size
+
+    splits: list[CPCVSplit] = []
+    for split_id, test_group_ids in enumerate(itertools.combinations(range(n_groups), k_test_groups)):
+        test_set: set[int] = set()
+        for g in test_group_ids:
+            g_start, g_end = bounds[g]
+            test_set.update(range(g_start, g_end))
+
+        purged_set: set[int] = set()
+        embargo_set: set[int] = set()
+        for g in test_group_ids:
+            g_start, g_end = bounds[g]
+            for idx in range(max(0, g_start - eff_purge), g_start):
+                if idx not in test_set:
+                    purged_set.add(idx)
+            for idx in range(g_end, min(n_rows, g_end + eff_embargo)):
+                if idx not in test_set:
+                    embargo_set.add(idx)
+
+        excluded = test_set | purged_set | embargo_set
+        train_indices = tuple(i for i in range(n_rows) if i not in excluded)
+        splits.append(
+            CPCVSplit(
+                split_id=split_id,
+                test_groups=tuple(test_group_ids),
+                train_indices=train_indices,
+                test_indices=tuple(sorted(test_set)),
+                purged_indices=tuple(sorted(purged_set)),
+                embargoed_indices=tuple(sorted(embargo_set)),
+                purge_gap=eff_purge,
+                embargo_bars=eff_embargo,
+                label_horizon=int(label_horizon),
+                n_groups=int(n_groups),
+                k_test_groups=int(k_test_groups),
             )
         )
     return splits

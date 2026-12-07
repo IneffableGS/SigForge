@@ -6,6 +6,7 @@ import { useStrategyTable } from '../hooks/useResearchObjects';
 import { apiFetch } from '../utils/api';
 import { IndicatorCatalogPanel } from './indicators/IndicatorCatalogPanel';
 import { IntradaySpecSection } from './runs/IntradaySpecSection';
+import { ResearchDiagnosticsPanel } from './runs/ResearchDiagnosticsPanel';
 import { StrategySpecSection } from './runs/StrategySpecSection';
 import { SequenceModelsView } from './SequenceModelsView';
 import {
@@ -181,6 +182,8 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
         )}
       </Panel>
       <div ref={bindRecordsHost} />
+
+      <ResearchDiagnosticsPanel />
 
       <IndicatorCatalogPanel />
     </div>
