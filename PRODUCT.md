@@ -39,7 +39,7 @@
 ### 3.1 当前已实现能力（`IMPLEMENTED`）
 - **五工作台前端与鉴权桥**：Trading & OMS Cockpit、Research & Hypothesis Lab、Models & Compute、Governance & Audit、Settings & Channels，以及市场数据总览（React 19 + Vite 6 + Tailwind 4 + `lightweight-charts`）。
 - **数据归档与本地研究库**：Binance USDⓈ-M 历史日线（925 符号）、历史 Funding（393 符号）、日频衍生品指标（217 符号）、20 合约 1m K 线（`minute_klines.db`）及 `index20`/`u100` 月度宇宙合同。
-- **研究探索闭环与防过拟合记账**：6 类 run-once 探索任务（周频策略、日内策略、ML 因子实验、深度序列、因子挖掘、Holdout）、强制人工审批、探索账本与确认性检验登记（当前累计 22 项）。
+- **研究探索闭环与防过拟合记账**：7 类 run-once 探索任务（周频策略、日内策略、ML 因子实验、深度序列、因子挖掘、Holdout、StatArb 多配对组合 `SA-`）、强制人工审批、探索账本与确认性检验登记（当前累计 22 项）。
 - **周频多资产研究与 Phase 2–5 闭环**：周频 TSMOM / XSMOM / 资金费率套息 / 波动率目标组合回测；Phase 2 单合约研究时钟与输入指纹；Phase 3 只读模拟账本投影；Phase 4/5 固定与逐月 PIT `index20` 趋势对照。
 - **HAR-RV 波动率风险模型**：已实现且明确不在 Evidence Freeze 范围内，用于风险/波动率建模研究。
 - **受控执行与风控护栏**：Frozen Zone 生产执行链、后端 Kill Switch（实验交易器新风险强依赖其正常状态）、OMS 只减仓/一键平仓二次确认、治理门禁检查。
@@ -48,7 +48,7 @@
 - **Funding 语义、三时间合同与 Trend/Momentum 离线收口（Batch 2 零库改部分 + Batch 4）**：新增只读合同 `contracts/funding_semantics.py`（区分 `OBSERVED` / `ZERO_RATE` / `MISSING` / `UNKNOWN_INTERVAL` / `MIXED_INTERVAL`）与 `contracts/feature_label_time.py`（三时间戳因果与 K-fold 隔离校验）；`history_data.align_series_to_bars_strict` 避免静默填零；周频/模型 job 附带 `funding_diagnostics` 并由 `exploratory_result_adapter.py` 计算 `quality_report_hash` 与 `build_exploratory_closure_report` 确定性重放报告，打通 Trend & Momentum 离线研究闭环。
 - **Statistical Arbitrage 离线研究基础能力（Batch 5）**：在 `layer7_evolution/research/cointegration.py` 与 `stat_arb_backtest.py` 实现 OLS 对冲比率、ADF、KPSS、Engle-Granger、Johansen、OU 半衰期、严格因果 Z-score、滚动稳定性评估及双腿归一化配对回测（`stat_arb_pairs/1`，含双腿 `funding_diagnostics`、DSR/块自助与 `adapt_stat_arb_result` 闭环投影）。
 - **非冻结 Financial AI 统一评估与基线对照（Batch 6）**：在严格遵守 `FREEZE-2026-11-05` 拒绝全部冻结模型家族前提下，新增 `layer7_evolution/research/ai_model_benchmark.py` 统一对比非冻结周频 ML 因子、PyTorch 深度序列与 HAR-RV 波动率风险模型（严格分离 `RETURN_ALPHA_FORECAST` 与 `RISK_VOLATILITY_FORECAST`），并在 `deep_sequence_job.py` 补齐 `input_lineage.logical_dataset_hash` 与因果基线对照（`always_long`/`trailing_sign`/`zero_flat`）。
-- **二期产品化扩展（CPCV、多配对组合与只读诊断工作台）**：在 `purged_cv.py` 补齐组合净化交叉验证（CPCV）；在 `stat_arb_portfolio.py` 提供热身期因果选对与逆波动率风险预算多配对组合；新增只读接口 `GET /api/research/diagnostics/{overview,pbo,stat-arb/screen}` 与前端工作台组件 `ResearchDiagnosticsPanel.tsx`（嵌入策略回测页与模型实验页），集中展示 CSCV PBO、Funding 覆盖诊断、Stat-Arb 协整筛查与非冻结 AI 基准对照（严格探索只读，不授权下单）。
+- **研究诊断、数据卫生与多范式收口能力**：在 `purged_cv.py` 补齐组合净化交叉验证（CPCV）；新增只读数据卫生层 `data_hygiene.py`（`tradable_mask` 显式剔除零量 bar、`ANTUSDT`/`NUUSDT` 及非加密合约）与 `funding_interval_source="inferred"` 诊断；在 `stat_arb_portfolio.py` / `stat_arb_portfolio_job.py` 补齐静态热身与滚动 Walk-Forward 再筛选、协整失效平仓与冷却期、全候选配对试次记账入 DSR，并接入人工审批一次性作者闭环（`/api/research/stat-arb-portfolios*`）；在 `ai_model_benchmark.py` 补齐非冻结 AI 概率校准（Brier/LogLoss/ECE）、截断不变性防泄漏校验、确定性 `artifact_sha256` 落盘验签与默认关闭的因果换手平滑；加固只读接口 `GET /api/research/diagnostics/{overview,pbo,stat-arb/screen}`（产物优先、受限缓存与截断披露）及前端 `ResearchDiagnosticsPanel.tsx`，真实离线基线归档于 `docs/research/2026-12-06-three-pillar-research-core-baseline.md`（严格探索只读，不授权下单）。
 
 ### 3.2 部分实现或存在明确限制的能力（`PARTIALLY_IMPLEMENTED`）
 - **Funding 持久化表结构与 8h 历史合同**：历史 `derivatives.db` 实测含 39% 非 8h 结算记录，但 `funding_rates` 表尚未持久化 `funding_interval_hours` 列且 `research_data/canonical.py` 维持 8h 规范（二者修改需走 Human Gate）；`weekly_backtest` 锚点公式内 `_funding_sum` 保持 `0.0` 返回以维护 `1e-9` 保护边界，仅通过外围只读 `funding_diagnostics` 显式披露缺失与混合周期。
