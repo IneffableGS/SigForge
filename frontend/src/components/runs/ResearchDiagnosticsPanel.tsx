@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 
+import { useI18n } from '../../i18n';
 import { NO_DATA, shortHash } from '../../utils/researchObjects';
 import {
   fetchResearchDiagnosticsOverview,
@@ -16,19 +17,19 @@ import { Tag, type TagTone } from '../ui/Tag';
 
 type DiagTab = 'pbo_funding' | 'stat_arb' | 'benchmark';
 
-const fmtNum = (val: number | null | undefined, digits = 3): string =>
+export const fmtNum = (val: number | null | undefined, digits = 3): string =>
   typeof val === 'number' && Number.isFinite(val) ? val.toFixed(digits) : NO_DATA;
 
-const fmtPct = (val: number | null | undefined, digits = 1): string =>
+export const fmtPct = (val: number | null | undefined, digits = 1): string =>
   typeof val === 'number' && Number.isFinite(val) ? `${(val * 100).toFixed(digits)}%` : NO_DATA;
 
-const fundingTone = (status: string | null | undefined): TagTone => {
+export const fundingTone = (status: string | null | undefined): TagTone => {
   if (status === 'COMPLETE') return 'up';
   if (status === 'PARTIAL_MISSING' || status === 'NO_FUNDING_DATA') return 'warn';
   return 'neutral';
 };
 
-const pboTone = (payload: PboDiagnosticsPayload | null | undefined): TagTone => {
+export const pboTone = (payload: PboDiagnosticsPayload | null | undefined): TagTone => {
   if (!payload || payload.status !== 'EVALUATED' || payload.pbo == null) return 'neutral';
   return payload.pbo < 0.5 ? 'up' : 'warn';
 };
@@ -41,11 +42,17 @@ const pboTone = (payload: PboDiagnosticsPayload | null | undefined): TagTone => 
  *
  * Strictly exploratory (authorizes_orders = false); missing values render as "--".
  */
-export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ initialTab = 'pbo_funding' }) => {
+export const ResearchDiagnosticsPanel: React.FC<{
+  initialTab?: DiagTab;
+  initialOverview?: ResearchDiagnosticsOverview | null;
+  initialPbo?: PboDiagnosticsPayload | null;
+  initialStatArb?: StatArbScreenPayload | null;
+}> = ({ initialTab = 'pbo_funding', initialOverview = null, initialPbo = null, initialStatArb = null }) => {
+  const { t } = useI18n();
   const [tab, setTab] = useState<DiagTab>(initialTab);
-  const [overview, setOverview] = useState<ResearchDiagnosticsOverview | null>(null);
-  const [pboDetail, setPboDetail] = useState<PboDiagnosticsPayload | null>(null);
-  const [statArb, setStatArb] = useState<StatArbScreenPayload | null>(null);
+  const [overview, setOverview] = useState<ResearchDiagnosticsOverview | null>(initialOverview);
+  const [pboDetail, setPboDetail] = useState<PboDiagnosticsPayload | null>(initialPbo);
+  const [statArb, setStatArb] = useState<StatArbScreenPayload | null>(initialStatArb);
   const [loading, setLoading] = useState(false);
   const [screening, setScreening] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,7 +97,7 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
   const riskModels = overview?.non_frozen_ai_benchmark.risk_volatility_models ?? [];
 
   const tabs = (
-    <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="研究诊断与基准视图">
+    <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={t('researchDiagnostics.tabsLabel')}>
       <button
         type="button"
         role="tab"
@@ -98,7 +105,7 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
         className={`sf-btn sf-btn-sm ${tab === 'pbo_funding' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
         onClick={() => setTab('pbo_funding')}
       >
-        PBO / Funding 诊断
+        {t('researchDiagnostics.tabPboFunding')}
       </button>
       <button
         type="button"
@@ -107,7 +114,7 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
         className={`sf-btn sf-btn-sm ${tab === 'stat_arb' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
         onClick={() => setTab('stat_arb')}
       >
-        Stat-Arb 协整筛查
+        {t('researchDiagnostics.tabStatArb')}
       </button>
       <button
         type="button"
@@ -116,14 +123,14 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
         className={`sf-btn sf-btn-sm ${tab === 'benchmark' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
         onClick={() => setTab('benchmark')}
       >
-        非冻结 AI 基准
+        {t('researchDiagnostics.tabBenchmark')}
       </button>
       <button
         type="button"
         onClick={() => void loadOverview()}
         disabled={loading}
         className="sf-btn sf-btn-sm sf-btn-secondary"
-        title="刷新只读诊断"
+        title={t('researchDiagnostics.refreshTitle')}
       >
         <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
       </button>
@@ -132,8 +139,8 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
 
   return (
     <Panel
-      title="研究诊断与多范式基准对照"
-      meta="只读探索视图：展示 CSCV PBO、Funding 覆盖诊断、Stat-Arb 协整筛查与非冻结 AI 基准（FREEZE-2026-11-05；不授权下单）。"
+      title={t('researchDiagnostics.title')}
+      meta={t('researchDiagnostics.meta')}
       badge={<Tag tone="sim">EXPLORATORY</Tag>}
       actions={tabs}
       className="sf-tabs-inline min-w-0"
@@ -141,52 +148,52 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
     >
       {error && (
         <div className="sf-notice mb-4" data-tone="down" role="alert">
-          <span className="min-w-0 break-words">诊断读取失败：{error}</span>
+          <span className="min-w-0 break-words">{t('researchDiagnostics.errorLine', { error })}</span>
         </div>
       )}
 
       {tab === 'pbo_funding' && (
         <div className="space-y-5">
-          <Readout label="CSCV PBO 与运行诊断">
+          <Readout label={t('researchDiagnostics.pbo.railLabel')}>
             <ReadoutItem
               lead
               label="CSCV PBO"
               value={activePbo?.status === 'EVALUATED' ? fmtPct(activePbo.pbo, 1) : NO_DATA}
               tone={activePbo?.status === 'EVALUATED' ? undefined : 'muted'}
-              note={activePbo ? `${activePbo.status} · ${activePbo.n_configs} 配置` : NO_DATA}
+              note={activePbo ? t('researchDiagnostics.pbo.pboNote', { status: activePbo.status, n: activePbo.n_configs }) : NO_DATA}
             />
             <ReadoutItem
-              label="对齐周期数"
+              label={t('researchDiagnostics.pbo.alignedPeriods')}
               value={activePbo?.aligned_periods ? activePbo.aligned_periods : NO_DATA}
               tone={activePbo?.aligned_periods ? undefined : 'muted'}
-              note={`分块 n_blocks=${activePbo?.n_blocks ?? NO_DATA}`}
+              note={t('researchDiagnostics.pbo.blocksNote', { n: activePbo?.n_blocks ?? NO_DATA })}
             />
             <ReadoutItem
-              label="已扫运行 / Funding 诊断"
+              label={t('researchDiagnostics.pbo.scannedRuns')}
               value={overview ? `${overview.completed_runs_scanned} / ${fundingRuns.length}` : NO_DATA}
               tone={overview ? undefined : 'muted'}
-              note={overview?.capabilities.cpcv_available ? 'CPCV & Post-test Embargo 就绪' : NO_DATA}
+              note={overview?.capabilities.cpcv_available ? t('researchDiagnostics.pbo.cpcvReady') : NO_DATA}
             />
           </Readout>
 
           <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
-            <span>PBO 状态：</span>
+            <span>{t('researchDiagnostics.pbo.statusLabel')}</span>
             <Tag tone={pboTone(activePbo)}>{activePbo?.status ?? NO_DATA}</Tag>
             {activePbo?.reason && <code className="font-code text-[12px] text-ink-4">{activePbo.reason}</code>}
           </div>
 
           {fundingRuns.length === 0 ? (
-            <p className="sf-empty text-left">当前工作区尚无附带 funding_diagnostics 的已完成周度或模型运行记录。</p>
+            <p className="sf-empty text-left">{t('researchDiagnostics.pbo.emptyFunding')}</p>
           ) : (
             <div className="overflow-x-auto border-t border-line pt-3">
               <table className="w-full text-left border-collapse text-[13px]">
                 <thead>
                   <tr className="border-b border-line text-ink-4 font-code text-[12px]">
-                    <th className="py-2 pr-3 font-normal">记录</th>
-                    <th className="py-2 pr-3 font-normal">Funding 状态</th>
-                    <th className="py-2 pr-3 font-normal">覆盖率</th>
-                    <th className="py-2 pr-3 font-normal">静默填零</th>
-                    <th className="py-2 pr-3 font-normal">观测周期 (h)</th>
+                    <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.pbo.colRecord')}</th>
+                    <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.pbo.colFundingStatus')}</th>
+                    <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.pbo.colCoverage')}</th>
+                    <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.pbo.colFallbackZero')}</th>
+                    <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.pbo.colIntervals')}</th>
                     <th className="py-2 font-normal">quality_report_hash</th>
                   </tr>
                 </thead>
@@ -226,8 +233,13 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="text-[13px] text-ink-3">
-              只读扫描本地 <code className="font-code text-[12px]">perp_daily.db</code>（Engle-Granger + KPSS + OU 半衰期 + 滚动稳定性；引擎{' '}
-              <code className="font-code text-[12px]">{overview?.capabilities.stat_arb_portfolio_engine ?? 'stat_arb_portfolio/1'}</code>）。
+              {t('researchDiagnostics.statArb.descPrefix')}{' '}
+              <code className="font-code text-[12px]">perp_daily.db</code>{' '}
+              {t('researchDiagnostics.statArb.descMid')}{' '}
+              <code className="font-code text-[12px]">
+                {overview?.capabilities.stat_arb_portfolio_engine ?? 'stat_arb_portfolio/1'}
+              </code>
+              {t('researchDiagnostics.statArb.descSuffix')}
             </div>
             <button
               type="button"
@@ -235,35 +247,37 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
               disabled={screening}
               className="sf-btn sf-btn-sm sf-btn-action"
             >
-              {screening ? '筛查中…' : '运行只读协整筛查'}
+              {screening ? t('researchDiagnostics.statArb.running') : t('researchDiagnostics.statArb.runAction')}
             </button>
           </div>
 
           {statArb && (
-            <Readout label="协整筛查摘要">
-              <ReadoutItem lead label="状态" value={statArb.status} />
-              <ReadoutItem label="扫描标的数" value={statArb.symbols_scanned} />
-              <ReadoutItem label="入选候选对" value={statArb.candidates.length} />
+            <Readout label={t('researchDiagnostics.statArb.railLabel')}>
+              <ReadoutItem lead label={t('researchDiagnostics.statArb.status')} value={statArb.status} />
+              <ReadoutItem label={t('researchDiagnostics.statArb.symbolsScanned')} value={statArb.symbols_scanned} />
+              <ReadoutItem label={t('researchDiagnostics.statArb.candidatesCount')} value={statArb.candidates.length} />
             </Readout>
           )}
 
           {!statArb ? (
-            <p className="sf-empty text-left">点击「运行只读协整筛查」按需扫描本地研究库（不会写入数据库或触发下单）。</p>
+            <p className="sf-empty text-left">{t('researchDiagnostics.statArb.promptEmpty')}</p>
           ) : statArb.candidates.length === 0 ? (
             <p className="sf-empty text-left">
-              状态 <code className="font-code text-[12px]">{statArb.status}</code>：当前窗口未检出满足 5% 协整与半衰期约束的候选对。
+              {t('researchDiagnostics.statArb.noCandidatesPrefix')}{' '}
+              <code className="font-code text-[12px]">{statArb.status}</code>
+              {t('researchDiagnostics.statArb.noCandidatesSuffix')}
             </p>
           ) : (
             <div className="overflow-x-auto border-t border-line pt-3">
               <table className="w-full text-left border-collapse text-[13px]">
                 <thead>
                   <tr className="border-b border-line text-ink-4 font-code text-[12px]">
-                    <th className="py-2 pr-3 font-normal">配对</th>
-                    <th className="py-2 pr-3 font-normal">OLS β</th>
-                    <th className="py-2 pr-3 font-normal">ADF t 值</th>
-                    <th className="py-2 pr-3 font-normal">OU 半衰期 (d)</th>
+                    <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.statArb.colPair')}</th>
+                    <th className="py-2 pr-3 font-normal">OLS beta</th>
+                    <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.statArb.colAdf')}</th>
+                    <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.statArb.colHalfLife')}</th>
                     <th className="py-2 pr-3 font-normal">KPSS</th>
-                    <th className="py-2 font-normal">滚动稳定性</th>
+                    <th className="py-2 font-normal">{t('researchDiagnostics.statArb.colRolling')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -295,30 +309,30 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
       {tab === 'benchmark' && (
         <div className="space-y-5">
           <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
-            <span>冻结策略：</span>
+            <span>{t('researchDiagnostics.benchmark.freezePolicyLabel')}</span>
             <Tag tone="tide">{overview?.freeze_policy ?? 'FREEZE-2026-11-05'}</Tag>
-            <span>允许家族：</span>
+            <span>{t('researchDiagnostics.benchmark.allowedFamiliesLabel')}</span>
             <code className="font-code text-[12px] text-ink-2">
               {(overview?.capabilities.non_frozen_ai_families ?? ['weekly_ml_factor', 'deep_sequence_torch', 'har_rv_volatility']).join(' · ')}
             </code>
           </div>
 
           <div className="border-t border-line pt-3">
-            <h4 className="text-[14px] font-medium text-ink mb-2">收益/因子模型（RETURN_ALPHA_FORECAST）</h4>
+            <h4 className="text-[14px] font-medium text-ink mb-2">{t('researchDiagnostics.benchmark.alphaHeading')}</h4>
             {alphaModels.length === 0 ? (
-              <p className="sf-empty text-left">尚无已完成的非冻结周频 ML 因子或深度序列运行结果。</p>
+              <p className="sf-empty text-left">{t('researchDiagnostics.benchmark.alphaEmpty')}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-[13px]">
                   <thead>
                     <tr className="border-b border-line text-ink-4 font-code text-[12px]">
-                      <th className="py-2 pr-3 font-normal">模型</th>
-                      <th className="py-2 pr-3 font-normal">家族</th>
+                      <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.benchmark.colModel')}</th>
+                      <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.benchmark.colFamily')}</th>
                       <th className="py-2 pr-3 font-normal">Rank IC</th>
-                      <th className="py-2 pr-3 font-normal">年化 Sharpe</th>
-                      <th className="py-2 pr-3 font-normal">总收益</th>
+                      <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.benchmark.colSharpe')}</th>
+                      <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.benchmark.colTotalReturn')}</th>
                       <th className="py-2 pr-3 font-normal">DSR</th>
-                      <th className="py-2 font-normal">优于朴素基线</th>
+                      <th className="py-2 font-normal">{t('researchDiagnostics.benchmark.colBeatsNaive')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -346,20 +360,20 @@ export const ResearchDiagnosticsPanel: React.FC<{ initialTab?: DiagTab }> = ({ i
           </div>
 
           <div className="border-t border-line pt-3">
-            <h4 className="text-[14px] font-medium text-ink mb-2">波动率风险模型（RISK_VOLATILITY_FORECAST，与收益指标严格隔离）</h4>
+            <h4 className="text-[14px] font-medium text-ink mb-2">{t('researchDiagnostics.benchmark.riskHeading')}</h4>
             {riskModels.length === 0 ? (
-              <p className="sf-empty text-left">尚无落盘的 HAR-RV 基准快照（离线可通过 ai_model_benchmark.evaluate_har_rv_benchmark 生成）。</p>
+              <p className="sf-empty text-left">{t('researchDiagnostics.benchmark.riskEmpty')}</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse text-[13px]">
                   <thead>
                     <tr className="border-b border-line text-ink-4 font-code text-[12px]">
-                      <th className="py-2 pr-3 font-normal">模型</th>
-                      <th className="py-2 pr-3 font-normal">OOS 期数</th>
+                      <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.benchmark.colModel')}</th>
+                      <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.benchmark.colOosPeriods')}</th>
                       <th className="py-2 pr-3 font-normal">QLIKE (HAR)</th>
                       <th className="py-2 pr-3 font-normal">QLIKE (Naive)</th>
-                      <th className="py-2 pr-3 font-normal">DM t 值</th>
-                      <th className="py-2 font-normal">三时间因果</th>
+                      <th className="py-2 pr-3 font-normal">{t('researchDiagnostics.benchmark.colDmStat')}</th>
+                      <th className="py-2 font-normal">{t('researchDiagnostics.benchmark.colTimeHygiene')}</th>
                     </tr>
                   </thead>
                   <tbody>

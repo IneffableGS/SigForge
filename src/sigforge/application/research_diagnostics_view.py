@@ -8,6 +8,8 @@ Zero writes, zero live network calls, zero order authorization (``stat_kind="EXP
 from __future__ import annotations
 
 import json
+import math
+import sqlite3
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -25,6 +27,19 @@ from sigforge.layer7_evolution.research.ai_model_benchmark import (
 
 MAX_SCAN_RUNS = 200
 MAX_SCREEN_SYMBOLS = 15
+
+
+def _sanitize_json_value(obj: Any) -> Any:
+    """Recursively replace non-finite floats (NaN/inf) with None for strict JSON compliance."""
+    if isinstance(obj, bool) or obj is None:
+        return obj
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _sanitize_json_value(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize_json_value(v) for v in obj]
+    return obj
 
 
 def _load_completed_runs(data_dir: Path) -> list[dict[str, Any]]:
@@ -97,7 +112,21 @@ def diagnostics_overview_view(data_dir: Path | str) -> dict[str, Any]:
     # Automatic read-only CSCV PBO over completed weekly strategy specs (if >=2)
     weekly_ids = pbo_candidates["strategy_spec"]
     if len(weekly_ids) >= 2:
-        pbo_summary = ra.evaluate_pbo_for_records(root, weekly_ids[:16], n_blocks=8)
+        try:
+            pbo_summary = ra.evaluate_pbo_for_records(root, weekly_ids[:16], n_blocks=8)
+        except Exception as exc:
+            pbo_summary = {
+                "status": "NOT_EVALUABLE",
+                "reason": str(exc),
+                "pbo": None,
+                "n_configs": len(weekly_ids),
+                "n_blocks": 8,
+                "config_ids": weekly_ids[:16],
+                "aligned_periods": 0,
+                "diagnostic_only": True,
+                "stat_kind": "EXPLORATORY",
+                "authorizes_orders": False,
+            }
     else:
         pbo_summary = {
             "status": "NOT_APPLICABLE",
@@ -114,22 +143,24 @@ def diagnostics_overview_view(data_dir: Path | str) -> dict[str, Any]:
 
     ai_benchmark = compare_non_frozen_models(ai_runs)
 
-    return {
-        "stat_kind": "EXPLORATORY",
-        "authorizes_orders": False,
-        "freeze_policy": FREEZE_POLICY_ID,
-        "completed_runs_scanned": len(completed),
-        "funding_diagnostics_runs": funding_runs,
-        "pbo_candidates": pbo_candidates,
-        "pbo_summary": pbo_summary,
-        "non_frozen_ai_benchmark": ai_benchmark,
-        "capabilities": {
-            "cpcv_available": True,
-            "stat_arb_pair_engine": sab.ENGINE,
-            "stat_arb_portfolio_engine": sap.ENGINE,
-            "non_frozen_ai_families": list(NON_FROZEN_AI_FAMILIES),
-        },
-    }
+    return _sanitize_json_value(
+        {
+            "stat_kind": "EXPLORATORY",
+            "authorizes_orders": False,
+            "freeze_policy": FREEZE_POLICY_ID,
+            "completed_runs_scanned": len(completed),
+            "funding_diagnostics_runs": funding_runs,
+            "pbo_candidates": pbo_candidates,
+            "pbo_summary": pbo_summary,
+            "non_frozen_ai_benchmark": ai_benchmark,
+            "capabilities": {
+                "cpcv_available": True,
+                "stat_arb_pair_engine": sab.ENGINE,
+                "stat_arb_portfolio_engine": sap.ENGINE,
+                "non_frozen_ai_families": list(NON_FROZEN_AI_FAMILIES),
+            },
+        }
+    )
 
 
 def pbo_diagnostics_view(
@@ -161,7 +192,22 @@ def pbo_diagnostics_view(
             "stat_kind": "EXPLORATORY",
             "authorizes_orders": False,
         }
-    return ra.evaluate_pbo_for_records(root, ids, n_blocks=max(2, int(n_blocks)))
+    try:
+        raw_pbo = ra.evaluate_pbo_for_records(root, ids, n_blocks=max(2, int(n_blocks)))
+    except Exception as exc:
+        raw_pbo = {
+            "status": "NOT_EVALUABLE",
+            "reason": str(exc),
+            "pbo": None,
+            "n_configs": len(ids),
+            "n_blocks": max(2, int(n_blocks)),
+            "config_ids": ids,
+            "aligned_periods": 0,
+            "diagnostic_only": True,
+            "stat_kind": "EXPLORATORY",
+            "authorizes_orders": False,
+        }
+    return _sanitize_json_value(raw_pbo)
 
 
 def stat_arb_screen_view(
@@ -183,7 +229,16 @@ def stat_arb_screen_view(
             "candidates": [],
         }
 
-    closes = wrd.load_closes(root)
+    try:
+        closes = wrd.load_closes(root)
+    except (sqlite3.Error, OSError):
+        return {
+            "status": "EMPTY_OR_UNREADABLE_STORE",
+            "stat_kind": "EXPLORATORY",
+            "authorizes_orders": False,
+            "symbols_scanned": 0,
+            "candidates": [],
+        }
     # Pick top MAX_SCREEN_SYMBOLS with longest daily histories for fast bounded read-only scan
     ranked = sorted(
         ((sym, day_map) for sym, day_map in closes.items() if len(day_map) >= min_obs),
@@ -218,15 +273,17 @@ def stat_arb_screen_view(
         min_obs=max(20, int(min_obs)),
         max_half_life=max(1.0, float(max_half_life)),
     )
-    return {
-        "status": "SCREENED",
-        "stat_kind": "EXPLORATORY",
-        "authorizes_orders": False,
-        "engine": sap.ENGINE,
-        "symbols_scanned": len(price_map),
-        "common_days": len(common_days),
-        "candidates": [c.to_dict() for c in candidates],
-    }
+    return _sanitize_json_value(
+        {
+            "status": "SCREENED",
+            "stat_kind": "EXPLORATORY",
+            "authorizes_orders": False,
+            "engine": sap.ENGINE,
+            "symbols_scanned": len(price_map),
+            "common_days": len(common_days),
+            "candidates": [c.to_dict() for c in candidates],
+        }
+    )
 
 
 __all__ = [

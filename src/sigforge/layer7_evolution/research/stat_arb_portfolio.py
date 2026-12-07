@@ -260,12 +260,18 @@ def run_multi_pair_portfolio(
     spec_defaults = dict(base_spec_kwargs or {})
     est_win = int(spec_defaults.get("estimation_window", 60))
     use_log = bool(spec_defaults.get("use_log_prices", False))
+    price_lookup = {str(sym).strip().upper(): vals for sym, vals in prices_by_symbol.items() if str(sym).strip()}
+    funding_lookup = {
+        str(sym).strip().upper(): vals
+        for sym, vals in (funding_by_symbol or {}).items()
+        if str(sym).strip()
+    }
 
     if pairs is None:
         # Strictly warmup-only screening to prevent lookahead selection bias
         warmup_prices = {
-            str(sym).strip().upper(): np.asarray(vals, dtype=np.float64)[:est_win]
-            for sym, vals in prices_by_symbol.items()
+            sym: np.asarray(vals, dtype=np.float64)[:est_win]
+            for sym, vals in price_lookup.items()
             if len(vals) >= ts.size
         }
         screened = screen_cointegrated_pairs(
@@ -310,26 +316,25 @@ def run_multi_pair_portfolio(
     pair_net_map: dict[str, list[float]] = {}
     pair_net2x_map: dict[str, list[float]] = {}
     warmup_vol_proxy: dict[str, list[float]] = {}
-    funding_map = funding_by_symbol or {}
 
     for sym_y, sym_x in selected_pairs:
         pid = f"{sym_y}/{sym_x}"
         pair_spec = PairBacktestSpec(symbol_y=sym_y, symbol_x=sym_x, **spec_defaults)
         res = run_pair_backtest(
             ts,
-            prices_by_symbol[sym_y],
-            prices_by_symbol[sym_x],
+            price_lookup[sym_y],
+            price_lookup[sym_x],
             pair_spec,
-            funding_y=funding_map.get(sym_y),
-            funding_x=funding_map.get(sym_x),
+            funding_y=funding_lookup.get(sym_y),
+            funding_x=funding_lookup.get(sym_x),
             number_of_trials=number_of_trials,
         )
         pair_results[pid] = res
         pair_net_map[pid] = [float(p["net"]) for p in res["periods"]]
         pair_net2x_map[pid] = [float(p["net_2x_cost"]) for p in res["periods"]]
         # Causal warmup spread-return proxy for inverse-vol weighting (no OOS leakage)
-        py_w = np.asarray(prices_by_symbol[sym_y], dtype=np.float64)[:est_win]
-        px_w = np.asarray(prices_by_symbol[sym_x], dtype=np.float64)[:est_win]
+        py_w = np.asarray(price_lookup[sym_y], dtype=np.float64)[:est_win]
+        px_w = np.asarray(price_lookup[sym_x], dtype=np.float64)[:est_win]
         spread_proxy_rets = 0.5 * (np.diff(py_w) / py_w[:-1] - np.diff(px_w) / px_w[:-1])
         warmup_vol_proxy[pid] = spread_proxy_rets.tolist()
 
