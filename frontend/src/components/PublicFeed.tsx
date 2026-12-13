@@ -13,6 +13,7 @@ const time = (t:number) => new Date(t).toISOString().slice(11,23);
 export default function PublicFeed() {
   const d = useI18n().locale === 'en' ? copy.en : copy.zh;
   const [source, setSource] = useState<Source>();
+  const [raw, setRaw] = useState(false);
   const [symbol, setSymbol] = useState<Contract>('BTCUSDT');
   const [frame, setFrame] = useState<ReturnType<typeof readFeed>>();
   useEffect(() => {
@@ -39,6 +40,7 @@ export default function PublicFeed() {
     void tick();
     return () => { active = false; window.clearTimeout(timer); window.clearTimeout(expire); };
   },[source,symbol]);
+  const prints = (raw ? frame?.raw : frame?.prints) ?? [];
   const depth = frame?.depth;
   const metrics = depth && bookMetrics(depth);
   const peak = depth ? Math.max(...[...depth.bids,...depth.asks].map(l => +l.qty)) : 1;
@@ -71,8 +73,13 @@ export default function PublicFeed() {
             <span className={i?'text-down':'text-up'}>{l.price}</span><span>{l.qty}</span>
           </div>)}
         </div>) : <p>{d.unavailable}</p>}
-        <div><h4>{d.tape} UTC</h4>
-          {frame.prints.length===0?'—':frame.prints.map(p => <div key={p.id} className="flex justify-between border-b border-line py-1">
+        <div>
+          <div className="flex flex-wrap gap-1">
+            <button className={button} aria-pressed={!raw} onClick={() => setRaw(false)}>{d.tape}</button>
+            <button className={button} aria-pressed={raw} onClick={() => setRaw(true)}>{d.raw}</button>
+          </div>
+          <h4>{raw ? d.tradeTime : d.eventTime} UTC</h4>
+          {prints.length===0?'—':prints.map(p => <div key={p.kind+p.id} title={'#'+p.id} className="flex justify-between border-b border-line py-1">
             <span>{time(p.E)}</span><span className={p.sell?'text-down':'text-up'}>{p.sell?'S':'B'} {p.price}</span><span>{p.qty}</span>
           </div>)}
         </div>

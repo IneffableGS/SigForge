@@ -10,6 +10,11 @@ function parse(patch = {}, now=E, status='RUNNING') {
 }
 it('expires each stream separately and preserves reported zero', () => {
   expect(parse().funding).toBe(0);
+  const tick = { ...print, e:'trade', t:84 };
+  expect(parse({raw_trades:[tick]}).raw[0].id).toBe(84);
+  expect(parse({raw_trades:[tick]}).prints[0].id).toBe(7);
+  expect(parse({raw_trades:[tick]},E+16000).raw).toHaveLength(0);
+  expect(() => parse({raw_trades:[print]})).toThrow();
   expect(parse({},E+6000).depth).toBeUndefined();
   expect(parse({},E+16000)).toMatchObject({prints:[],funding:null,interest:12});
   expect(parse({},E+31000).interest).toBeNull();

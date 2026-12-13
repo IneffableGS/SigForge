@@ -136,7 +136,7 @@ class Capture:
     def __init__(self, root):
         root.mkdir(parents=True, exist_ok=False)
         self.root, self.start, self.total = root, clock(), 0
-        self.state = {s: dict(status="SYNCING", trades=[]) for s in SYMBOLS}
+        self.state = {s: dict(status="SYNCING", trades=[], raw_trades=[]) for s in SYMBOLS}
         self.metrics = {s: Counter() for s in SYMBOLS}
         self.rows = {s: [] for s in SYMBOLS}
         self.bytes = Counter()
@@ -199,12 +199,21 @@ class Capture:
             if i <= self.trade_id.get(s, 0):
                 c["trade_overlap"] += 1
                 continue
-            if s in self.trade_id:
-                c["trade_missing_ids"] += i - self.trade_id[s] - 1
             if (min(qty(row["price"]), qty(row["qty"])) <= 0
                     or type(row["isBuyerMaker"]) is not bool):
                 raise ValueError("bad trade")
-            number(row["time"])
+            t = number(row["time"])
+            prints = self.state[s]["raw_trades"]
+            if prints and t < prints[0]["E"]:
+                raise ValueError("raw_trade_time_regression")
+            if s in self.trade_id:
+                gap = i - self.trade_id[s] - 1
+                c["trade_missing_ids"] += gap
+                if gap:
+                    prints.clear()
+            # REST supplies execution time only. Keep it separate from WS event time.
+            prints.insert(0, dict(s=s, e="trade", E=t, t=i, p=row["price"], q=row["qty"], m=row["isBuyerMaker"]))
+            del prints[10:]
             self.trade_id[s] = i
             c["trade_unique"] += 1
 

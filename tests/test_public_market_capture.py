@@ -51,6 +51,12 @@ def test_raw_trade_holes_and_aggregate_trade_identity(tmp_path):
         assert c.metrics[s]["trade_unique"] == 3
         assert c.metrics[s]["trade_overlap"] == 1
         assert c.metrics[s]["trade_missing_ids"] == 2
+        assert [p["t"] for p in c.state[s]["raw_trades"]] == [5]
+        c.poll(s, "trades", [raw(i) for i in range(6, 18)])
+        assert [p["t"] for p in c.state[s]["raw_trades"]] == list(range(17, 7, -1))
+        with pytest.raises(ValueError, match="regression"):
+            c.poll(s, "trades", [dict(raw(18), time=1600000000000)])
+        assert c.trade_id[s] == 17
         for a in (1, 1, 2, 6):
             c.market(s, dict(e="aggTrade", E=1700000000000+a, a=a, p="1", q="3", m=False))
         assert c.metrics[s]["agg_duplicate"] == c.metrics[s]["agg_break"] == 1

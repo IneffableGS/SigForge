@@ -13,7 +13,8 @@ export default defineMessages(
   "imbalance": "深度不平衡",
   "gaps": "原始逐笔缺号",
   "unavailable": "盘口未同步或已过期",
-  "tape": "聚合成交 · 主动方"
+  "tape": "聚合成交", "raw": "原始逐笔",
+  "tradeTime": "REST 成交时间 · 主动方", "eventTime": "WS 事件时间 · 主动方"
 },
 {
   "title": "Public feed \u00b7 read only",
@@ -27,6 +28,7 @@ export default defineMessages(
   "imbalance": "Imbalance",
   "gaps": "Raw trade ID gaps",
   "unavailable": "Depth unavailable or stale",
-  "tape": "Aggregate trades \u00b7 taker"
+  "tape": "Aggregate", "raw": "Raw trades",
+  "tradeTime": "REST trade time · taker", "eventTime": "WS event time · taker"
 }
 );
