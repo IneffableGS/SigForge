@@ -1,0 +1,165 @@
+{
+  "date": "2026-12-13",
+  "head": "1b76f2adca47ee98caa8424f1415bc29c29aec34",
+  "branch": "integrated",
+  "commit": "not committed",
+  "previous": "ed1f3690653bc7467fc423f380c5aeee2f35c7b4183902c6885b6652228ebf94",
+  "baseline_108": "cb10c9f4a806bd66a4f551ba612d577ce63896fe9a33cd5c38c50561590ee7f5",
+  "scope": "Windows offline fixtures only",
+  "commands": [
+    "CI=1 PYTHONDONTWRITEBYTECODE=1 TEMP=TMP=D:/SigForge-Intraday-20261213/tmp",
+    ".venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q --tb=short tests/test_intraday_dual_momentum.py tests/test_har_probability_benchmark.py tests/test_ai_benchmark_primitives.py tests/test_batch6_financial_ai_benchmark.py tests/test_intraday_backtest.py tests/test_research_hypotheses.py tests/test_bridge_research_authoring.py tests/test_pair_settlement_calendar.py tests/test_authority_restart_replay.py tests/test_authorized_decision_to_intent.py tests/test_production_execution_authorization.py tests/test_execution_paper_flow_integration.py tests/test_ops_remote_preflight.py tests/test_ops_sqlite_snapshot.py tests/test_batch5_stat_arb.py tests/test_stat_arb_causal_clock.py tests/test_research_comparability.py tests/test_research_integrity_iteration.py tests/test_phase2_research_clock.py tests/test_phase2_clock_preservation.py tests/characterization tests/governance",
+    ".venv/Scripts/python.exe -B -m sigforge.governance check",
+    ".venv/Scripts/python.exe -B tools/ops/remote_preflight.py --bundle ../SigForge-Intraday-20261213/ui/dist1",
+    "ruff check --no-cache --select E9,F <changed Python files>",
+    "frontend: VITE_SIGFORGE_API_KEY=single space, node node_modules/typescript/bin/tsc --noEmit",
+    "frontend: Vite JS build({envDir:false,build:{outDir:external_ui_dist1}})",
+    "frontend: npm run test -- --no-cache --maxWorkers=1 --minWorkers=1",
+    "python -B browser.py and python -B lifecycle.py (external isolated build)"
+  ],
+  "results": {
+    "pytest": "430 passed, 11 subtests, 2 warnings",
+    "python_full": "NOT_RUN",
+    "frontend": "379 passed, build warning",
+    "governance": "PENDING P5_FAIL_CLOSED",
+    "remote": "BLOCKED",
+    "real_market": "NOT_RUN"
+  },
+  "metadata_only_sha256": "50846816cc10bb9f1473afa66b2d6b5ca1a8f41042d21f311d05db09f9c12d8e",
+  "log_sha256": {
+    "reg2.txt": "19913c27024af5a36fc15e045475e91b6d5b028cc17e2288f8c7d9e72e5e2bc8",
+    "calendar.txt": "deefbd3c9d56757f7c1566a6ec8f09855cb34c6935d2587a95f83657a1028914",
+    "governance.txt": "561b086079c86c39fd6ff131c8f4d3262c4ac28468aa4d20d4cf9830a0171953",
+    "ui/build1.txt": "1d438f0041d7f0f478563e4e3f1a2a85f19c62bd0c06503d13f9c6b17863a749",
+    "ui/test1.txt": "4b2e7f627dd0183eee318b95be2b63efc638820da94475f20fb0250adfd475de",
+    "ui/tsc1.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ui/preflight.json": "d6664a00d225cf7294862c311f6259107e691f31d52cbde2663af509ef3e7c5c",
+    "ui/replay.txt": "7f213dd6bcdd4e3359fc9ee6a61cc00adbe689459152eca3b515e202e31f236c",
+    "ui/lifecycle.txt": "36ef549913a8f76a526728b79e3fe42743df3f6c939fe68b6262a72cfd2318ce",
+    "browser.py": "5d3a07e6b84ee175be2a9b0cc2113ba965852f50192c32c4e056cb22ca5f1807",
+    "lifecycle.py": "b489b74e611f66b7f22680814d576fda96024e17a64ff5f864c6e7bb0a58c51a"
+  },
+  "hash_mode": "sha256 LF except git -text; self excluded",
+  "changes": {
+    "DESIGN.md": {
+      "package": "knowledge",
+      "before": "6032bfea718caf9c2ca9703b5f007f5a448e96fa441f700f344dee18647c0681",
+      "after": "2a65649a0e46a80a28ac3ab5c0a6a5736d3b19cb5a67726c38d82d0caced6b6c"
+    },
+    "PRODUCT.md": {
+      "package": "knowledge",
+      "before": "b6ad4057c4c0a6b59f2810f1f4a55ec111fd26a8c7b9c522156d55cc71c2fca2",
+      "after": "7c34bebf7f2fa29ca97d0dde7cac3bbd000bc353e8a949e2e49e7f5be01588ab"
+    },
+    "docs/audits/2026-12-13-intraday.md": {
+      "package": "knowledge",
+      "before": null,
+      "after": "f42d47d5784ac94e1e8d971c37ed4021b4432a4a132194b6c3027f54f773039c"
+    },
+    "docs/governance/CHANGE-LEDGER.md": {
+      "package": "knowledge",
+      "before": "9f9dfd778a4ed5d002c574d5c5cab59144cc1fecb27f9b620dc8d07e5c37f9a7",
+      "after": "2f618542d4b31c3514592cb0d363e1d590391729fdb43b47cd9c644443ef6868"
+    },
+    "docs/system-knowledge/README.md": {
+      "package": "knowledge",
+      "before": "f541e3644c5add82e594ecf0aaccc92f9367ab49264f793cb7cb507f7cfa17ee",
+      "after": "96f836cd93c354da06a5ab2bae20a6c1e8cae98bddefad9579fcf7233f49ca3f"
+    },
+    "frontend/src/App.tsx": {
+      "package": "workbench",
+      "before": "0f5278c92e241633fcdaa0a2deb6cb06e18acae45c4142d7f46c946ca5ea9f55",
+      "after": "c3756905f1798cf6d56754305c98e72f42cfc6a3cff9128a53a059c9247b2a44"
+    },
+    "frontend/src/components/MarketTapeReplay.tsx": {
+      "package": "workbench",
+      "before": "c530ca86d4c7977de45ddb2bda425a50f91b5f6f60f754d3d17a9d6cd8396ee6",
+      "after": "7d2890579ef7fcf06310827c9251a73bcedd7734931db612f1706b6c448c3b81"
+    },
+    "frontend/src/i18n/messages/marketTape.ts": {
+      "package": "workbench",
+      "before": "750395bdf6a276170144da1148321c524a3fdfa12cf70687ca1eff6a8c186fff",
+      "after": "c9193fc6f64e7ef727d04f0947b0eafadc37fab3ae67894580988f5bb1c7dde4"
+    },
+    "frontend/src/utils/__tests__/marketTape.test.ts": {
+      "package": "workbench",
+      "before": "21d0a06ac15b5d3706e6d0acb85bb4bd95c97e2ff39cc42054d715a25e01bb5f",
+      "after": "622ff2d9d8d33c487a5b7e0cfc3fb0bf922d28ae831b7aa2c06fe9889a25d73e"
+    },
+    "frontend/src/utils/intradaySpecs.ts": {
+      "package": "momentum",
+      "before": "b482ef506790463626b2484658abc97399643d2aac36b703c9b0c5234edcc8d8",
+      "after": "80b4e0bf071d9f87bcb0c3a4af9edb369406411e91d8f64e1dc83c616646a229"
+    },
+    "frontend/src/utils/marketTape.ts": {
+      "package": "workbench",
+      "before": "fa15b2bea623e06dfe3ee8d0e1568dce386ba8204d191e7d2de65be9cbeb04af",
+      "after": "47e479f23b65e76015ebcc8e269c990e842aaf36c746bc76203d9b011eec908c"
+    },
+    "src/sigforge/application/research_comparison.py": {
+      "package": "funding",
+      "before": "20cd622be54d162f399f75ed0d1bc0e8b3454607bbff0bb96dc753c808ea0766",
+      "after": "6ac694fac40f2b61276e78ede352eb04480bf47cab19ff84468f5d32f9c7c669"
+    },
+    "src/sigforge/application/research_hypothesis_assist.py": {
+      "package": "momentum",
+      "before": "3311ff8e2ffe6753b43e21d138972cb8f011657cf9a9759774d5555d4cee7b3c",
+      "after": "c15384c8a98941a07d09cec9595c63bd2aaf52ca27690a6e084521cc5bbd4207"
+    },
+    "src/sigforge/layer7_evolution/research/ai_model_benchmark.py": {
+      "package": "forecast",
+      "before": "81af1ce3920b20d9ade90a2079c6bdd44544f0dc342105e4693fdf97002ca429",
+      "after": "a7e30e9570dd4873cfbca56b2bb2492c2615b1276cb251d70982094990a32ad7"
+    },
+    "src/sigforge/layer7_evolution/research/intraday_backtest_job.py": {
+      "package": "momentum",
+      "before": "cf4685de4a6c31e2f4747f391da0e945c567c94d400114ddabfca1242f1eb1f1",
+      "after": "90fdc7ee703ee9d3854c52958697efb36a634d28d6472e40e18de615f2268ac1"
+    },
+    "src/sigforge/layer7_evolution/research/intraday_param_catalog.py": {
+      "package": "momentum",
+      "before": "f50eb5779277fdad2ddd68837dbc7700d9b183e9d12335c95d50b6fa1f67e587",
+      "after": "ffc5d2e0d2e0cb479312e8cfb6d4f1a5c74491da699de565784d35c22c33e239"
+    },
+    "src/sigforge/layer7_evolution/research/intraday_strategies.py": {
+      "package": "momentum",
+      "before": "455fc640c6d8f41bd6a9df53fc336449baa2581b902972a97c4ace274ef48a4e",
+      "after": "d68ae40da036f1a2f2b0fdb86f30e1521ecfaeeab144e2506856bcdf094bdfc6"
+    },
+    "src/sigforge/layer7_evolution/research/stat_arb_backtest.py": {
+      "package": "funding",
+      "before": "b2b0031be10396d133ecab667add845e301969992b19e0372c918201a1b3dfc4",
+      "after": "786cea8c75ef3834d6138bb21e1b70d513ca61f88886dc6fb498c31f9cdce498"
+    },
+    "tests/test_authority_restart_replay.py": {
+      "package": "guards",
+      "before": null,
+      "after": "95266e60679bcbbd740afb169191182fcca5897f79f03bfb657a430bcf2a4946"
+    },
+    "tests/test_har_probability_benchmark.py": {
+      "package": "forecast",
+      "before": null,
+      "after": "154c2c9003be2eb3c66f091e13eab4e25e328cabc4c78b6b1e0f31070463bf7b"
+    },
+    "tests/test_intraday_dual_momentum.py": {
+      "package": "momentum",
+      "before": null,
+      "after": "af1c3a5e7c4e57459ab3ce47e6616ffb48d2cad7a81582f5e00ccec85185d972"
+    },
+    "tests/test_ops_remote_preflight.py": {
+      "package": "guards",
+      "before": "d1fdd7fec9fc274160fde1a2a57b44af1def66c9fab7fcd9e772908fe924bca0",
+      "after": "5a5f8b16c9e0dea0eedefe41c1600df9eef3bfbc95bc05fb44f610b87388a36d"
+    },
+    "tests/test_pair_settlement_calendar.py": {
+      "package": "funding",
+      "before": null,
+      "after": "5072c6cdada394779f022f3a4ebfc76b784cc461759b171a6fdc0bf5908c8692"
+    },
+    "tools/ops/remote_preflight.py": {
+      "package": "guards",
+      "before": "2ef5cb9cf16ba2ff2159578a76e5c04a8664732500b95ae1635bc88beae307dd",
+      "after": "5331e97cda7e1da9e61a6d573a42af8a45f6686a221b7244a3876c63316e4ef1"
+    }
+  }
+}

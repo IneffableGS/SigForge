@@ -1305,3 +1305,13 @@ Toast 只在真实动作返回结果后出现。
 ### 运维边界
 
 [离线恢复手册](docs/ops/offline-recovery.md)记录快照、摘要校验、不覆盖发布和匿名中间件分流检验。systemd 模板只演练合成恢复。未安装或启用服务。保留[远程部署硬条件](docs/ops/deployment-security-checklist.md)及 Demo、Testnet、Mainnet 的独立权限。
+
+### 2026-12-13 日内增量合同
+
+本节更新上文回放的“拒绝增量深度”限制。MarketTape 允许本地标准化 depthUpdate，必须先有 snapshot，pu 等于前序末号、U = pu + 1、u ≥ U。b/a 为绝对数量更新，零删除，每侧最多保留 1,000 档。bookTicker 令深度链失效，需新快照。断号或跨盘拒绝整份文件。显示档位的量差除以总量，价差除以中价再乘 10,000。该格式未保证兼容原始交易所流。App 按需加载研究与证据视图，失败可刷新。
+
+以下路径相对 src/sigforge。application/research_hypothesis_assist.py 提供预填，layer7_evolution/research 下 intraday_param_catalog.py → intraday_backtest_job.py → intraday_strategies.py 复用 configurable_ta_rule。dual_tsmom 在普通日内任务要求全区间完整桶和连续时钟。收盘相对 fast_length、slow_length 根之前价格的简单收益同正做多，同负做空，否则中性，再受已有过滤和风控约束。Phase 2 时钟不变。
+
+stat_arb_backtest.run_pair_backtest 可附两腿 settlement_calendar（按标的的 UTC 毫秒数组）。在 [首时点,末时点) 逐笔核验时间集合，未到期与观测零费率分开。application/research_comparison.py 对显式日历要求 schedule_rates_sha256，整段费率或时间变化将隔离比较，连部分相交但全段不同的样本也不合并。未提供日历沿用旧口径。摘要不能证明来源。
+
+ai_model_benchmark.evaluate_har_rv_benchmark 可传连续小时收盘 close_ts_ms。hourly_v2 输入摘要区分提供与假设时钟。probability_comparison 以未来 log RV 高于同跨度月基准为事件，两模型分别用已兑现、不重叠的最近至多 120 个折外误差估计概率。满 20 个后按 (超过阈值数 + 1)/(历史数 + 2) 先预测再更新，未产生评分保留 INSUFFICIENT_DATA。详见[阶段证据](docs/audits/2026-12-13-intraday.md)。
