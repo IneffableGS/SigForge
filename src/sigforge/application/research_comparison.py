@@ -64,7 +64,15 @@ def _contract(result: Mapping[str, Any]) -> tuple[str, int, tuple[Any, ...]]:
         return "daily_pnl", _DAY, (kind, engine, *identity)
     elif kind in ("stat_arb_pair", "stat_arb_portfolio"):
         if kind == "stat_arb_pair" and engine == "stat_arb_pairs/1":
-            identity = (spec["symbol_y"], spec["symbol_x"])
+            funding = result.get("funding_diagnostics", {})
+            schedule = funding.get("schedule_rates_sha256")
+            if funding.get("funding_interval_source") == "explicit_schedule":
+                if (spec["funding_modeled"] is not True or not isinstance(schedule, str)
+                        or len(schedule) != 64 or any(c not in "0123456789abcdef" for c in schedule)):
+                    raise PBOError("UNVERIFIED_SETTLEMENT_SCHEDULE")
+            elif schedule is not None:
+                raise PBOError("AMBIGUOUS_SETTLEMENT_SCHEDULE")
+            identity = (spec["symbol_y"], spec["symbol_x"], schedule or "unscheduled")
         elif (kind == "stat_arb_portfolio" and engine == "stat_arb_portfolio/1"
               and result["mode"] == spec["mode"] == "rolling_walk_forward"):
             if result.get("selection_policy") != "training_only/2":

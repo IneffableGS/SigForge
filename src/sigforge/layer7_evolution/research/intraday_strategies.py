@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from sigforge.indicators import (
+    MINUTE_MS,
     OHLCVSeries,
     align_higher_timeframe,
     atr,
@@ -180,6 +181,7 @@ class MACrossoverIntradayStrategy(IntradayStrategy):
 CONFIGURABLE_SIGNAL_KINDS = (
     "macd_divergence",
     "rsi_divergence",
+    "dual_tsmom",
     "ma_cross",
     "rsi_extremes",
     "bb_reversion",
@@ -291,6 +293,24 @@ class ConfigurableTAStrategy(IntradayStrategy):
             for ev in detect_divergences(h, lo, r, side="bearish", left=p.pivot_left, right=p.pivot_right):
                 if 0 <= ev.confirmed_index < n:
                     bear[ev.confirmed_index] = True
+        elif p.signal_kind == "dual_tsmom":
+            # First bar of agreement only. A flat horizon breaks agreement.
+            step = p.exec_timeframe_minutes * MINUTE_MS
+            if (series.timeframe_minutes != p.exec_timeframe_minutes or np.any(series.ts % step)
+                    or np.any(np.diff(series.ts) != step)):
+                raise ValueError("MOMENTUM_CLOCK")
+            if not np.all(np.isfinite(c) & (c > 0)):
+                raise ValueError("MOMENTUM_PRICE")
+            fast, slow = p.fast_length, p.slow_length
+            if any(type(k) is not int for k in (fast, slow)):
+                raise ValueError("MOMENTUM_LOOKBACK")
+            if n > slow:
+                short_base = c[slow - fast:-fast]
+                long_base = c[:-slow]
+                up = c[slow:] > np.maximum(short_base, long_base)
+                down = c[slow:] < np.minimum(short_base, long_base)
+                bull[slow:] = up & ~np.r_[False, up[:-1]]
+                bear[slow:] = down & ~np.r_[False, down[:-1]]
         elif p.signal_kind == "ma_cross":
             ma_fn = ema if p.ma_type == "ema" else (sma if p.ma_type == "sma" else hma)
             fast = ma_fn(c, p.fast_length)
@@ -435,7 +455,7 @@ STRATEGY_METADATA: dict[str, dict[str, Any]] = {
         "strategy_id": "configurable_ta_rule",
         "version": STRATEGY_VERSIONS["configurable_ta_rule"],
         "name": "预设多周期指标策略模板 (Configurable MTF TA)",
-        "description": "快捷组合 6 种经典 TradingView 信号模板（MACD/RSI背离、均线交叉、RSI极值、布林回归、SuperTrend翻转）+ 高周期趋势过滤。",
+        "description": "快捷组合 7 种信号模板（双窗口时序动量、MACD/RSI背离、均线交叉、RSI极值、布林回归、SuperTrend翻转）+ 高周期趋势过滤。",
         "default_params": asdict(ConfigurableTAParams()),
         "param_schema": CONFIGURABLE_SCHEMA,
     },

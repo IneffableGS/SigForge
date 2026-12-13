@@ -233,7 +233,8 @@ def _rule_based_assist(
     # Kind & shape heuristics
     has_divergence = any(k in lower for k in ("背离", "divergence", "macd", "钩头", "h2", "l2"))
     has_fib_or_sr = any(k in lower for k in ("斐波那契", "fib", "23.6", "38.2", "66", "支撑", "阻力", "volume profile", "poc", "hvn"))
-    has_ta_rule = any(
+    dual_momentum = any(k in lower for k in ("双窗口动量", "双窗口时序动量", "dual_tsmom"))
+    has_ta_rule = dual_momentum or any(
         k in lower
         for k in (
             "均线", "ema", "sma", "hma", "rsi", "布林", "bollinger", "supertrend",
@@ -385,6 +386,8 @@ def _rule_based_assist(
         ) or ("自定义" in raw or "任意" in raw or "组合" in raw)
         if has_divergence or has_fib_or_sr:
             strategy_id = "divergence_reversal"
+        elif dual_momentum:
+            strategy_id = "configurable_ta_rule"
         elif uses_custom_engine:
             strategy_id = "generic_strategy"
         elif any(k in lower for k in ("均线", "ma20", "ma50", "金叉", "死叉")) and not any(
@@ -397,7 +400,9 @@ def _rule_based_assist(
             strategy_id = "generic_strategy"
 
         signal_kind = "macd_divergence"
-        if "rsi" in lower and "背离" in lower:
+        if dual_momentum and strategy_id == "configurable_ta_rule":
+            signal_kind = "dual_tsmom"
+        elif "rsi" in lower and "背离" in lower:
             signal_kind = "rsi_divergence"
         elif "rsi" in lower and any(k in lower for k in ("超买", "超卖", "oversold", "overbought", "<", ">")):
             signal_kind = "rsi_extremes"
@@ -586,7 +591,7 @@ async def assist_hypothesis(
         "For `generic_strategy`, populate `prefill.indicators` ([{\"alias\",\"tf\",\"name\",\"params\",\"output\"}]) using registered indicators "
         "(sma,ema,rma,wma,vwma,dema,tema,hma,macd,rsi,stoch,stoch_rsi,cci,willr,mom,roc,mfi,atr,bb,kc,dc,supertrend,dmi,psar,ichimoku,obv,cmf,vwap,volume_profile,pivot,price,macd_divergence,rsi_divergence), "
         "`prefill.long_entry_rules` / `prefill.short_entry_rules` ([{\"left\",\"op\",\"right\"}]), plus entry_order_mode ('market'|'atr_breakout'|'pullback_pct'|'dynamic_fib_zone'), stop_mode ('atr'|'pct'|'swing_hl'), tp_mode ('rr'|'atr'|'pct'|'none').\n"
-        f"- configurable_ta_rule signal_kind: ['macd_divergence', 'rsi_divergence', 'ma_cross', 'rsi_extremes', 'bb_reversion', 'supertrend_flip']\n"
+        f"- configurable_ta_rule signal_kind: ['macd_divergence', 'rsi_divergence', 'ma_cross', 'dual_tsmom', 'rsi_extremes', 'bb_reversion', 'supertrend_flip']\n"
         f"- available minute symbols on disk: {minute_syms}\n"
         "- For target=='intraday_spec', prefill MUST use canonical keys only when known: "
         "symbol, strategy_id, exec_timeframe_minutes (int <= divergence_timeframe_minutes), "

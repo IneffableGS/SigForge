@@ -252,6 +252,7 @@ def run_pair_backtest(
     *,
     funding_y: Sequence[tuple[int, float]] | None = None,
     funding_x: Sequence[tuple[int, float]] | None = None,
+    settlement_calendar: Mapping[str, Sequence[int]] | None = None,
     number_of_trials: int | None = None,
     record_id: str | None = None,
     name: str | None = None,
@@ -267,6 +268,23 @@ def run_pair_backtest(
     funding_supplied = funding_y is not None or funding_x is not None
     fy_sorted = FundingIndex(funding_y if funding_y is not None else ())
     fx_sorted = FundingIndex(funding_x if funding_x is not None else ())
+
+    # Only an independently supplied schedule can distinguish no payment due
+    # from a missing observation. Never infer a venue schedule from its rates.
+    calendar_digest = None
+    not_due = 0
+    if settlement_calendar is not None:
+        if funding_y is None or funding_x is None or set(settlement_calendar) != {cfg.symbol_y, cfg.symbol_x}:
+            raise ValueError("CALENDAR_REQUIRES_BOTH_LEGS")
+        matched = {}
+        for symbol, index in ((cfg.symbol_y, fy_sorted), (cfg.symbol_x, fx_sorted)):
+            expected = FundingIndex([(t, 0.) for t in settlement_calendar[symbol]])
+            scheduled = expected.window(int(ts[0]), int(ts[-1]))
+            actual = index.window(int(ts[0]), int(ts[-1]))
+            if [t for t, _ in scheduled] != [t for t, _ in actual]:
+                raise ValueError(f"CALENDAR_MISMATCH:{symbol}")
+            matched[symbol] = actual
+        calendar_digest = hashlib.sha256(canonical_json(matched).encode()).hexdigest()
 
     warmup_end = max(cfg.estimation_window, cfg.zscore_window) - 1
     state = 0
@@ -383,6 +401,9 @@ def run_pair_backtest(
                     continue
                 fs = summarize_funding_window(settle, lo_ms, hi_ms)
                 if fs.status is FundingStatus.MISSING:
+                    if calendar_digest is not None:
+                        not_due += 1
+                        continue
                     missing_slots += 1
                     missing_symbols.add(sym)
                 elif fs.status is FundingStatus.ZERO_RATE:
@@ -492,6 +513,9 @@ def run_pair_backtest(
         missing_symbols=missing_symbols,
         funding_supplied=funding_supplied,
     )
+    if calendar_digest is not None:
+        funding_diag.update(funding_interval_source="explicit_schedule", not_due_slots=not_due,
+                            schedule_rates_sha256=calendar_digest)
     val_diag = single_run_validation_diagnostics(
         nets,
         number_of_trials=number_of_trials,

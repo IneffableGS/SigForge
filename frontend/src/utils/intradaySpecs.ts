@@ -283,6 +283,7 @@ export type IntradayStrategyId = string;
 export type ConfigurableSignalKind =
   | 'macd_divergence'
   | 'rsi_divergence'
+  | 'dual_tsmom'
   | 'ma_cross'
   | 'rsi_extremes'
   | 'bb_reversion'

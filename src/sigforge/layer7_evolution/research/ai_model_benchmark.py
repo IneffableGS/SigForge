@@ -16,8 +16,10 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+from collections import deque
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from numbers import Integral
 from pathlib import Path
 from typing import Any
 
@@ -68,11 +70,12 @@ def assert_non_frozen_model_family(family: str) -> str:
 
 
 def _closes_slice_sha256(
-    closes: np.ndarray, *, symbol: str, horizon: int, refit_every: int
+    closes: np.ndarray, *, symbol: str, horizon: int, refit_every: int, first_close: int, clock_source: str
 ) -> str:
     h = hashlib.sha256()
     h.update(f"har_rv|{symbol.strip().upper()}|{int(horizon)}|{int(refit_every)}|{closes.size}|".encode())
-    h.update(np.ascontiguousarray(closes, dtype=np.float64).tobytes())
+    h.update(f"hourly_v2|{first_close}|{clock_source}|".encode())
+    h.update(np.ascontiguousarray(closes, dtype="<f8").tobytes())
     return h.hexdigest()
 
 
@@ -90,17 +93,38 @@ def evaluate_har_rv_benchmark(
     closes_1h: Sequence[float],
     *,
     symbol: str = "SYNTH",
-    start_ts_ms: int = 1_672_531_200_000,
+    start_ts_ms: int | None = None,
+    close_ts_ms: Sequence[int] | None = None,
     horizon: int = har.DAY_H,
     refit_every: int = 24 * 30,
     record_id: str | None = None,
 ) -> dict[str, Any]:
-    """Run walk-forward HAR-RV volatility benchmark with three-clock hygiene & baseline checks."""
+    """Evaluate hourly close observations. Without timestamps the grid is an assumption."""
+    if any(type(v) is not int or v < 1 for v in (horizon, refit_every)):
+        raise ValueError("horizon and refit_every must be positive integer hours")
+    if start_ts_ms is not None and type(start_ts_ms) is not int:
+        raise ValueError("start_ts_ms must be an integer")
     arr = np.asarray(closes_1h, dtype=np.float64)
     if arr.ndim != 1 or arr.size < har.MONTH_H + horizon + 2:
         raise ValueError("insufficient 1h closes for HAR-RV walk-forward evaluation")
     if not np.all(np.isfinite(arr)) or np.any(arr <= 0.0):
         raise ValueError("closes_1h must be finite and strictly positive")
+
+    clock_source = "ASSUMED_HOURLY"
+    if close_ts_ms is not None:
+        if len(close_ts_ms) != arr.size or any(
+            not isinstance(ts, Integral) or isinstance(ts, bool) for ts in close_ts_ms
+        ):
+            raise ValueError("expected one integer close timestamp per observation")
+        first = int(close_ts_ms[0])
+        if (start_ts_ms is not None and start_ts_ms != first) or any(
+            int(ts) != first + i * MS_PER_HOUR for i, ts in enumerate(close_ts_ms)
+        ):
+            raise ValueError("inconsistent start or discontinuous 1h close timestamps")
+        start_ts_ms = first
+        clock_source = "SUPPLIED_HOURLY"
+    if start_ts_ms is None:
+        start_ts_ms = 1_672_531_200_000
 
     points = har.walk_forward(arr, horizon=horizon, refit_every=refit_every)
     metrics = har.evaluate(points)
@@ -126,7 +150,10 @@ def evaluate_har_rv_benchmark(
         "min_train": har.MIN_TRAIN,
     }
     spec_sha256 = hashlib.sha256(canonical_json(spec).encode("utf-8")).hexdigest()
-    logical_hash = _closes_slice_sha256(arr, symbol=spec["symbol"], horizon=horizon, refit_every=refit_every)
+    logical_hash = _closes_slice_sha256(
+        arr, symbol=spec["symbol"], horizon=horizon, refit_every=refit_every,
+        first_close=start_ts_ms, clock_source=clock_source,
+    )
 
     q_har = _finite_or_none(metrics.get("qlike_har"))
     q_naive = _finite_or_none(metrics.get("qlike_naive"))
@@ -147,11 +174,14 @@ def evaluate_har_rv_benchmark(
         "spec_sha256": spec_sha256,
         "input_lineage": {
             "logical_dataset_hash": logical_hash,
+            "clock_source": clock_source,
+            "hash_version": "hourly_v2",
             "bars": int(arr.size),
             "first_ts_ms": int(start_ts_ms),
             "last_ts_ms": int(start_ts_ms + (arr.size - 1) * MS_PER_HOUR),
         },
         "time_hygiene": time_hygiene.to_dict(),
+        "probability_comparison": _oos_risk_probabilities(points, horizon=horizon),
         "metrics": {k: _finite_or_none(v) if k != "n" else int(v) for k, v in metrics.items()},
         "baseline_comparison": {
             "qlike_har": q_har,
@@ -346,8 +376,9 @@ def compute_probability_calibration(
             "reliability_bins": [],
         }
 
-    yt = (yt_raw[valid] > 0.5).astype(np.float64)
-    yp = np.clip(yp_raw[valid], 0.0, 1.0)
+    yt, yp = yt_raw[valid], yp_raw[valid]
+    if np.any((yt != 0) & (yt != 1)) or np.any((yp < 0) | (yp > 1)):
+        raise ValueError("expected binary outcomes and probabilities in [0, 1]")
     brier = float(np.mean((yp - yt) ** 2))
     eps = 1e-15
     yp_safe = np.clip(yp, eps, 1.0 - eps)
@@ -386,6 +417,50 @@ def compute_probability_calibration(
         "positive_rate": round(float(np.mean(yt)), 6),
         "mean_predicted_prob": round(float(np.mean(yp)), 6),
         "reliability_bins": bins_out,
+    }
+
+
+def _oos_risk_probabilities(points: Sequence[har.WalkForwardPoint], *, horizon: int) -> dict[str, Any]:
+    """Score excess RV risk using each model's previously realized OOS errors.
+
+    The trailing month variance is scaled to the forecast horizon. Both models
+    score exactly the same label with Laplace smoothing of exceedance counts.
+    """
+    warmup, window = 20, 120
+    labels: list[int] = []
+    forecasts: dict[str, list[float]] = {"har": [], "naive": []}
+    errors: dict[str, deque[float]] = {key: deque(maxlen=window) for key in forecasts}
+    previous_end = None
+    for point in points:
+        if previous_end is not None and point.t < previous_end:
+            raise ValueError("overlapping or unordered OOS forecasts")
+        if not all(math.isfinite(v) for v in (point.log_rv_true, point.har, point.naive, point.monthly)):
+            raise ValueError("non-finite OOS forecast or outcome")
+        previous_end = point.t + horizon
+        if len(errors["har"]) >= warmup:
+            for key, history in errors.items():
+                threshold = point.monthly - getattr(point, key)
+                count = sum(e > threshold for e in history)
+                forecasts[key].append((1 + count) / (2 + len(history)))
+            labels.append(int(point.log_rv_true > point.monthly))
+        for key, history in errors.items():
+            history.append(point.log_rv_true - getattr(point, key))
+
+    skill = None
+    if labels:
+        y = np.asarray(labels)
+        brier = {key: float(np.mean((np.asarray(ps) - y) ** 2)) for key, ps in forecasts.items()}
+        skill = 1 - brier["har"] / brier["naive"]
+    return {
+        "status": "EVALUATED" if labels else "INSUFFICIENT_DATA",
+        "stat_kind": "EXPLORATORY",
+        "authorizes_orders": False,
+        "event": "FUTURE_RV_ABOVE_SCALED_TRAILING_MONTH_RV",
+        "method": "lagged_oos_log_rv_residuals_laplace/1",
+        "min_history": warmup,
+        "max_history": window,
+        "brier_skill_vs_naive": skill,
+        **{key: compute_probability_calibration(labels, ps) for key, ps in forecasts.items()},
     }
 
 

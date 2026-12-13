@@ -769,7 +769,16 @@ def run_spec(
             indicator_series=_phase2_indicator_series(strategy, spec),
         )
     else:
-        exec_series = raw_series if raw_series.timeframe_minutes == exec_tf else resample_ohlcv(raw_series, exec_tf)
+        if spec["strategy_id"] == "configurable_ta_rule" and spec.get("params", {}).get("signal_kind") == "dual_tsmom":
+            checked = strict_resample_ohlcv(raw_series, exec_tf)
+            start_ms, end_ms = _date_bounds_ms(spec["start"], spec["end"])
+            expected = (end_ms + 1 - start_ms) // (exec_tf * 60_000)
+            if (checked.dropped_incomplete or len(checked.series) != expected
+                    or not expected or checked.series.ts[0] != start_ms):
+                raise SpecError("INTEGRITY", "dual_tsmom requires complete execution buckets")
+            exec_series = checked.series
+        else:
+            exec_series = raw_series if raw_series.timeframe_minutes == exec_tf else resample_ohlcv(raw_series, exec_tf)
         strategy = build_strategy(str(spec["strategy_id"]), spec.get("params"))
         seq_id = str((spec.get("params") or {}).get("sequence_model_id") or "").strip()
         if seq_id and hasattr(strategy, "attach_external_signals"):
