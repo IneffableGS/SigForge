@@ -49,12 +49,17 @@ async def inspect_reads(routes: list[str]) -> dict:
     middleware = auth.APIKeyMiddleware(app=None)
     reads = [line.removeprefix("GET ") for line in routes if line.startswith("GET /api/")]
     counts = {"api_gets": len(reads), "anonymous_forwarded": 0, "unauthorized": 0, "unexpected": 0}
-    for path in reads:
+    # Retain the route template only, never a URL, query, or runtime request.
+    if len(set(reads)) != len(reads) or any("?" in p or "#" in p for p in reads):
+        raise ValueError("expected unique route templates without queries")
+    decisions = []
+    for path in sorted(reads):
         request = Request({"type": "http", "method": "GET", "path": path, "headers": []})
         response = await middleware.dispatch(request, forwarded)
         key = {204: "anonymous_forwarded", 401: "unauthorized"}.get(response.status_code, "unexpected")
         counts[key] += 1
-    return counts
+        decisions.append({"template": path, "middleware": key, "owner_review": "PENDING"})
+    return {**counts, "routes": decisions}
 
 
 def inspect_bundle(bundle: Path | None) -> dict:

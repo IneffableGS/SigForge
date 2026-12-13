@@ -66,6 +66,13 @@ class RemotePreflightTest(unittest.TestCase):
         self.assertEqual(result["unauthorized"], 3)
         self.assertEqual(result["unexpected"], 0)
 
+        self.assertEqual(len(result["routes"]), 4)
+        self.assertTrue(all(row["owner_review"] == "PENDING" for row in result["routes"]))
+        with self.assertRaises(ValueError):
+            asyncio.run(guard.inspect_reads(["GET /api/health", "GET /api/health"]))
+        with self.assertRaises(ValueError):
+            asyncio.run(guard.inspect_reads(["GET /api/health?test=fixture"]))
+
     def test_no_clean_scan_can_grant_remote_access(self):
         result = guard.report(self.bundle)
         self.assertEqual(result["verdict"], "BLOCKED")
