@@ -15,7 +15,7 @@ export default defineMessages(
     compare: '跨资产关联', pair: '对照合约', note: '按同期开盘时间配对最近 60 个单期收益。少于 10 对或零方差时不显示相关系数。仅作描述。',
     unsupported: '月线不参与固定间隔收益统计。', needPair: '等待另一份合约行情',
     receivedPair: '对照 K 线', tabs: '观察视图', overview: '市场结构', research: '研究进程',
-    execution: '账户订单与成交', replay: '历史盘口与成交回放', unavailable: '实时盘口、公共逐笔和新闻未接入。账户成交与历史文件独立展示。',
+    execution: '账户订单与成交', feed: '公共行情流', replay: '历史盘口与成交回放', unavailable: '公共行情流需连接本地采集器。聚合成交与账户成交独立展示，新闻未接入。',
     signals: '因子库', experiments: '模型实验', strategy: '策略研究', risk: '风险告警', evidence: '研究证据',
   },
   {
@@ -32,7 +32,7 @@ export default defineMessages(
     compare: 'Cross-asset association', pair: 'Compare with', note: 'Last 60 one-period returns paired by bar open. Correlation omitted below 10 pairs or at zero variance. Descriptive only.',
     unsupported: 'Calendar months are excluded from fixed-interval statistics.', needPair: 'Waiting for another contract',
     receivedPair: 'Comparison bars', tabs: 'Observation views', overview: 'Market structure', research: 'Research activity',
-    execution: 'Account orders and fills', replay: 'Historical book and trades', unavailable: 'No live depth, public tape or news feed. Account fills and historical files are shown separately.',
+    execution: 'Account orders and fills', feed: 'Public feed', replay: 'Historical book and trades', unavailable: 'Public feed requires a local collector. Aggregate trades are separate from account fills. News unavailable.',
     signals: 'Factors', experiments: 'Model experiments', strategy: 'Strategy research', risk: 'Risk alerts', evidence: 'Evidence',
   },
 );

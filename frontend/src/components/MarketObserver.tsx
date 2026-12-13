@@ -12,6 +12,7 @@ import { formatBps, formatCompactUsd, formatNum, formatPercent, isNum, NO_DATA }
 import { LightweightKlineChart } from './charts/LightweightKlineChart';
 import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
 import { MarketOverviewView } from './MarketOverviewView';
+import PublicFeed from './PublicFeed';
 import MarketTapeReplay from './MarketTapeReplay';
 import { ResearchOverviewView } from './ResearchOverviewView';
 import { Panel, ScreenHead } from './ui/Panel';
@@ -19,7 +20,7 @@ import { Readout, ReadoutItem } from './ui/Readout';
 
 const useLabels = () => useI18n().locale === 'en' ? observer.en : observer.zh;
 const frames: TimeFrame[] = ['1m', '5m', '15m', '1h', '4h', '1d', '1w'];
-const views = ['compare', 'overview', 'replay', 'research', 'execution'] as const;
+const views = ['compare', 'overview', 'feed', 'replay', 'research', 'execution'] as const;
 const empty: KlineBar[] = [];
 const decimals = (v?: number | null) => isNum(v) && v > 0 ? Math.min(8, Math.max(2, 5 - Math.floor(Math.log10(v)))) : 2;
 const price = (v?: number | null) => formatNum(v, decimals(v));
@@ -299,6 +300,7 @@ export default function MarketObserver() {
     {view === 'overview' && <MarketOverviewView />}
     {view === 'research' && <ResearchOverviewView />}
     {view === 'execution' && <ExecutionStreamSection />}
+    {view === 'feed' && <PublicFeed />}
     {view === 'replay' && <MarketTapeReplay />}
     <nav className={small + ' py-3 text-tide'}>
       <a href="#/research/factors">{d.signals}</a><a href="#/research/experiments">{d.experiments}</a>

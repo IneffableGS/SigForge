@@ -30,7 +30,7 @@ describe('Market observer display boundaries', () => {
     expect(html).toContain('后端快照不可用');
     expect(html).toContain('UNKNOWN');
     expect(html).toContain('暂无可用样本');
-    expect(html).toContain('实时盘口、公共逐笔和新闻未接入');
+    expect(html).toContain('公共行情流需连接本地采集器');
     expect(html).not.toContain('Chart mounted');
     expect(html).not.toContain('0.00%');
   });
