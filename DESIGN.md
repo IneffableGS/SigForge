@@ -1300,18 +1300,26 @@ Toast 只在真实动作返回结果后出现。
 
 `utils/marketObserver.ts` 仅使用有连续前后桶的固定周期收盘价。最近至多 120 个简单收益分 13 个对称箱。散点图按开盘毫秒内交取最近 60 对，样本不足 10 或零方差不报 Pearson。定格仅冻结主图。市场结构、研究进程和账户成交按需挂载原组件。实时连续深度、公共逐笔及新闻缺源时明确标为未接入。
 
-`components/MarketTapeReplay.tsx` 仅在浏览器内使用独立文件，页面标明未核实历史或模拟。UTF-8 JSONL，最多 2 MiB、5,000 条，单一大写合约。可用 stream/data 包装。每条有 e、E（事件 UTC 毫秒，非递减）、s。bookTicker 使用 u、b/B、a/A，snapshot 使用 lastUpdateId 及 bids/asks 的价量字符串二元组，trade 用 t，aggTrade 用 a，二者均有 p、q 和布尔 m。盘口与成交编号分别递增。拒绝增量深度、跨盘、乱序、重复、无效价量及混合成交类型。显示每侧前十档和最近十笔，m 为真表示主动卖。按事件时间推进，每 100 ms 合并绘制，可逐条定位，隐藏暂停，卸载释放。文件不上传、不写入行情或账户上下文，不能证明来源或完整性。
+`components/MarketTapeReplay.tsx` 仅在浏览器内使用独立文件，页面标明未核实历史或模拟。UTF-8 JSONL，最多 2 MiB、5,000 条，单一大写合约。可用 stream/data 包装。每条有 e、E（事件 UTC 毫秒，非递减）、s。bookTicker 使用 u、b/B、a/A，snapshot 使用 lastUpdateId 及 bids/asks 的价量字符串二元组，trade 用 t，aggTrade 用 a，二者均有 p、q 和布尔 m。盘口与成交编号分别递增。增量深度按下节连续性校验。拒绝跨盘、乱序、重复、无效价量及混合成交类型。显示每侧前十档和最近十笔，m 为真表示主动卖。按事件时间推进，每 100 ms 合并绘制，可逐条定位，隐藏暂停，卸载释放。文件不上传、不写入行情或账户上下文，不能证明来源或完整性。
 
 ### 运维边界
 
-[离线恢复手册](docs/ops/offline-recovery.md)记录快照、摘要校验、不覆盖发布和匿名中间件分流检验。systemd 模板只演练合成恢复。未安装或启用服务。保留[远程部署硬条件](docs/ops/deployment-security-checklist.md)及 Demo、Testnet、Mainnet 的独立权限。
+[离线恢复手册](docs/ops/offline-recovery.md)记录快照、摘要校验、不覆盖发布和匿名中间件分流检验。systemd 模板只演练合成恢复。未安装或启用 systemd 单元。保留[远程部署硬条件](docs/ops/deployment-security-checklist.md)及 Demo、Testnet、Mainnet 的独立权限。
 
 ### 2026-12-13 日内增量合同
 
-本节更新上文回放的“拒绝增量深度”限制。MarketTape 允许本地标准化 depthUpdate，必须先有 snapshot，pu 等于前序末号、U = pu + 1、u ≥ U。b/a 为绝对数量更新，零删除，每侧最多保留 1,000 档。bookTicker 令深度链失效，需新快照。断号或跨盘拒绝整份文件。显示档位的量差除以总量，价差除以中价再乘 10,000。该格式未保证兼容原始交易所流。App 按需加载研究与证据视图，失败可刷新。
+MarketTape 允许本地标准化 depthUpdate，必须先有 snapshot，pu 等于前序末号、U = pu + 1、u ≥ U。b/a 为绝对数量更新，零删除，每侧最多保留 1,000 档。bookTicker 令深度链失效，需新快照。断号或跨盘拒绝整份文件。显示档位的量差除以总量，价差除以中价再乘 10,000。该格式未保证兼容原始交易所流。App 按需加载研究与证据视图，失败可刷新。
 
 以下路径相对 src/sigforge。application/research_hypothesis_assist.py 提供预填，layer7_evolution/research 下 intraday_param_catalog.py → intraday_backtest_job.py → intraday_strategies.py 复用 configurable_ta_rule。dual_tsmom 在普通日内任务要求全区间完整桶和连续时钟。收盘相对 fast_length、slow_length 根之前价格的简单收益同正做多，同负做空，否则中性，再受已有过滤和风控约束。Phase 2 时钟不变。
 
 stat_arb_backtest.run_pair_backtest 可附两腿 settlement_calendar（按标的的 UTC 毫秒数组）。在 [首时点,末时点) 逐笔核验时间集合，未到期与观测零费率分开。application/research_comparison.py 对显式日历要求 schedule_rates_sha256，整段费率或时间变化将隔离比较，连部分相交但全段不同的样本也不合并。未提供日历沿用旧口径。摘要不能证明来源。
 
 ai_model_benchmark.evaluate_har_rv_benchmark 可传连续小时收盘 close_ts_ms。hourly_v2 输入摘要区分提供与假设时钟。probability_comparison 以未来 log RV 高于同跨度月基准为事件，两模型分别用已兑现、不重叠的最近至多 120 个折外误差估计概率。满 20 个后按 (超过阈值数 + 1)/(历史数 + 2) 先预测再更新，未产生评分保留 INSUFFICIENT_DATA。详见[阶段证据](docs/audits/2026-12-13-intraday.md)。
+
+### 实际运行增量 · 2026-12-13 · 66d1d642
+
+以本节及[运行验收](docs/audits/2026-12-13-runtime.md)界定当前实现。上述单机和无生产访问约束继续适用。
+
+- tools/ops/public_market_capture.py 直接读取限定公共源，REST 快照衔接缓冲增量，按原生 pu 与前一 u 验证后续链。覆盖损失、断链或跨盘使深度失效并重新同步。raw.jsonl 保留接收时钟及原始字段，回放摘录按事件时间排序，转换十档变化并合成局部 U = pu + 1，不能倒推交易所原始 U。live.json 原子替换，不入账户。MarketObserver → PublicFeed → utils/publicFeed.ts 约每 500 ms 串行读取用户选择的文件，隐藏时暂停读取，卸载清理。采集器与盘口 5 秒、资金费 10 秒、聚合与原始逐笔分别 15 秒、OI 30 秒分别失效。REST 逐笔以成交时间标注，缺号清空旧段，独立于按事件时钟展示的 WS 聚合成交。文件内容未经来源认证。
+- application/intraday_attribution.synchronized_cash 消费原日内任务结果及预选规格摘要。只支持双窗口默认时钟。日期、桶数、身份和终值须一致，分别投入各账户的初始资金，以每日已实现净损益合并计算日初权益收益。保留不同资产资金权重，不隐含每日再平衡或盘中净值。规格摘要不能证明快照完整性。
+- application/paper_portfolio_budget.PaperPortfolioBudget 仅演练。共享临时 SQLite 写事务预留名义与亏损预算，D7 和 attempt 仍属原链。未决不释放，凭成交和空仓、无遗留单核销。与 D7 文件不是一个原子事务。禁止接入生产。

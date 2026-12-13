@@ -100,7 +100,7 @@ Phase 0 发现文档与代码冲突时：登记差距，不偷偷改代码。
 
 ## 研究与运行边界提案
 
-- [0518 研究比较、只读观察与离线恢复](0518-research-observation-and-recovery.md) · Proposed，未授予新权限。
+- [0518 研究比较、只读观察与离线恢复](0518-research-observation-and-recovery.md) · Accepted，限研究比较、只读隔离与离线验证。
 
 ## 参考
 

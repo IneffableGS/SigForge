@@ -1,0 +1,286 @@
+{
+  "date": "2026-12-13",
+  "branch": "integrated",
+  "base": "1b76f2adca47ee98caa8424f1415bc29c29aec34",
+  "code_head": "66d1d642aa08134c19dd5ef3ee38eaec7c0238bc",
+  "commits": [
+    "f3d30847647e3ae153dfa307c321f4158b986798 fix(research): align PBO returns and derive DSR trial eligibility",
+    "df0647de92ff676acb2aadd0ab26e7a92f47d9d2 fix(research): enforce causal folds, settlement checks and economic cohorts",
+    "950740cb2c6b533ae108fa63f012094ac3e5473c feat(observer): add read-only market and local tape views",
+    "4e64b4572e6571586d9463f0c25830b53a709838 feat(ops): verify isolated snapshots and remote deployment prerequisites",
+    "4f5e4f143f06669b34acf31b6ba74fad45ab0efa docs: archive framework evidence and record research boundaries",
+    "9db654f7cb34be31bd1140d46b8dc5ecfe7e58ce feat(research): add dual momentum, explicit funding schedules and HAR probabilities",
+    "9661163de967c639f1d736d6dae027fcb10e2c6c feat(workbench): replay depth deltas and split research views",
+    "5f1256fc2fc884d64fa39c45f8ec898142772400 test(ops): cover authority recovery and inventory anonymous routes",
+    "a6baf78ac1bf9c1e91aa07d1b65f8b778c38b702 docs: record intraday verification and capability boundaries",
+    "d9ea1afcd5fc5e1ad876ba993815b3fbc5fcebb6 feat(market): capture isolated USD-M depth, aggregate trades, funding and OI",
+    "74cd098e33097130a539c2a8061d3aa5459e696e feat(observer): monitor expiring public snapshots through a local file handle",
+    "4cfa6d56d5cac88ddb941d7afbec663f82dce76f feat(paper): hold shared notional and loss budgets through reconciliation",
+    "4e46567ffce1561932315a0f80cd14084fc44c66 feat(research): reconcile synchronized intraday sleeve cash without rebalancing",
+    "77064ccb659fa40aeafa4eb5f966f80eb38fcf37 test: isolate cycle clocks and safety stores and respect withdrawn expectations",
+    "66d1d642aa08134c19dd5ef3ee38eaec7c0238bc feat(observer): distinguish raw trade time and aggregate event time across gaps"
+  ],
+  "prior": [
+    "2026-12-12-frameworks/local-baseline.json",
+    "2026-12-12-frameworks/source-verification.json",
+    "2026-12-13-verification.json",
+    "2026-12-13-intraday-verification.json"
+  ],
+  "preserved_wip": 18,
+  "except_design": "original bytes retained as prefix; stage only later hunks",
+  "external_root": "D:/SigForge-Run13",
+  "research": "PROPOSED_ONLY",
+  "trading": "NO_PRODUCTION",
+  "remote": "BLOCKED",
+  "governance": "PENDING P5_FAIL_CLOSED",
+  "captures": {
+    "feed": {
+      "bytes": 6942137,
+      "raw_sha256": "340954e215f541b974a33e5f1db822500606068bba68758e74b9c67294a2e9bc",
+      "state": "STOPPED"
+    },
+    "feed-window": {
+      "bytes": 5704885,
+      "raw_sha256": "32a0d1b4bdaccff585162ef5180bc670d71b3d59734a368205c61e12d5736a71",
+      "state": "INTERRUPTED"
+    },
+    "feed-deadline": {
+      "bytes": 4590607,
+      "raw_sha256": "32c436a2147e6bc1d08698fb300a60e84ddc4f15731e3ccc949434395ba66fd5",
+      "state": "STOPPED"
+    },
+    "feed2": {
+      "bytes": 6599349,
+      "raw_sha256": "7eba0a212ae10201d3f10dc2561bc2c42cb7c8dfe3f56b13c18a228304070a88",
+      "state": "STOPPED"
+    },
+    "feed3": {
+      "bytes": 12480035,
+      "raw_sha256": "52aec08f0aa0f2f3bff2eb7cf2e70cc6460a846b0e66c859ce82ad2a4c04c65b",
+      "state": "STOPPED"
+    }
+  },
+  "combined_capture_bytes": 36317013,
+  "quality": {
+    "feed": {
+      "sha256": "340954e215f541b974a33e5f1db822500606068bba68758e74b9c67294a2e9bc",
+      "contracts": {
+        "BTCUSDT": {
+          "depth": 335,
+          "raw_ids": 4490,
+          "id_gaps": 755,
+          "agg": 1716,
+          "matched": 1335,
+          "conflicts": 0,
+          "partial": 247,
+          "outside": 134,
+          "median_spread_bps": 0.020648337137789453,
+          "p95_receipt_age_ms": 852,
+          "max_receipt_age_ms": 1631,
+          "final_book_equal": true
+        },
+        "ETHUSDT": {
+          "depth": 331,
+          "raw_ids": 4918,
+          "id_gaps": 392,
+          "agg": 858,
+          "matched": 783,
+          "conflicts": 0,
+          "partial": 55,
+          "outside": 20,
+          "median_spread_bps": 0.06721265748765808,
+          "p95_receipt_age_ms": 963,
+          "max_receipt_age_ms": 5179,
+          "final_book_equal": true
+        }
+      }
+    },
+    "feed-deadline": {
+      "sha256": "32c436a2147e6bc1d08698fb300a60e84ddc4f15731e3ccc949434395ba66fd5",
+      "contracts": {
+        "BTCUSDT": {
+          "depth": 153,
+          "raw_ids": 2160,
+          "id_gaps": 0,
+          "agg": 495,
+          "matched": 453,
+          "conflicts": 0,
+          "partial": 0,
+          "outside": 42,
+          "median_spread_bps": 0.02066156257199263,
+          "p95_receipt_age_ms": 652,
+          "max_receipt_age_ms": 936,
+          "final_book_equal": true
+        },
+        "ETHUSDT": {
+          "depth": 151,
+          "raw_ids": 2469,
+          "id_gaps": 0,
+          "agg": 279,
+          "matched": 261,
+          "conflicts": 0,
+          "partial": 0,
+          "outside": 18,
+          "median_spread_bps": 0.06724881726142641,
+          "p95_receipt_age_ms": 666,
+          "max_receipt_age_ms": 1251,
+          "final_book_equal": true
+        }
+      }
+    },
+    "feed2": {
+      "sha256": "7eba0a212ae10201d3f10dc2561bc2c42cb7c8dfe3f56b13c18a228304070a88",
+      "contracts": {
+        "BTCUSDT": {
+          "depth": 214,
+          "raw_ids": 3730,
+          "id_gaps": 0,
+          "agg": 1001,
+          "matched": 978,
+          "conflicts": 0,
+          "partial": 0,
+          "outside": 23,
+          "median_spread_bps": 0.020661221057503277,
+          "p95_receipt_age_ms": 616,
+          "max_receipt_age_ms": 813,
+          "final_book_equal": true
+        },
+        "ETHUSDT": {
+          "depth": 217,
+          "raw_ids": 2815,
+          "id_gaps": 0,
+          "agg": 361,
+          "matched": 342,
+          "conflicts": 0,
+          "partial": 0,
+          "outside": 19,
+          "median_spread_bps": 0.06724022579267822,
+          "p95_receipt_age_ms": 619,
+          "max_receipt_age_ms": 1027,
+          "final_book_equal": true
+        }
+      }
+    },
+    "feed3": {
+      "sha256": "52aec08f0aa0f2f3bff2eb7cf2e70cc6460a846b0e66c859ce82ad2a4c04c65b",
+      "contracts": {
+        "BTCUSDT": {
+          "depth": 298,
+          "raw_ids": 9662,
+          "id_gaps": 1651,
+          "agg": 3542,
+          "matched": 2812,
+          "conflicts": 0,
+          "partial": 698,
+          "outside": 32,
+          "median_spread_bps": 0.020869659584547687,
+          "p95_receipt_age_ms": 614,
+          "max_receipt_age_ms": 1211,
+          "final_book_equal": true
+        },
+        "ETHUSDT": {
+          "depth": 254,
+          "raw_ids": 9620,
+          "id_gaps": 1220,
+          "agg": 1967,
+          "matched": 1785,
+          "conflicts": 0,
+          "partial": 171,
+          "outside": 11,
+          "median_spread_bps": 0.06759976880879068,
+          "p95_receipt_age_ms": 308,
+          "max_receipt_age_ms": 838,
+          "final_book_equal": true
+        }
+      }
+    }
+  },
+  "checks": {
+    "clean.log": {
+      "summary": "6 failed, 10352 passed, 152 skipped, 11 deselected, 37 warnings, 11 subtests passed in 1023.20s (0:17:03)",
+      "failures": [
+        "test_advance_with_boundary_override_and_resolution",
+        "test_the_report_gives_each_strategy_its_tier_criteria_and_verdict",
+        "test_the_daily_report_shows_the_ladder_and_asks_for_the_transfer_when_promotable",
+        "test_scheduler_runs_the_amended_script_and_lists_withdrawn_units",
+        "test_unit_withdrawn_after_its_holdout_replica_failed_is_never_recorded",
+        "test_experimental_client_leverage_brackets_and_dynamic_execute_plan"
+      ]
+    },
+    "delta.log": {
+      "summary": "29 passed, 1 warning in 7.46s",
+      "failures": []
+    },
+    "acceptance.log": {
+      "summary": "450 passed, 2 warnings, 11 subtests passed in 190.07s (0:03:10)",
+      "failures": []
+    },
+    "windows-dry.log": {
+      "summary": "8 passed in 29.31s",
+      "failures": []
+    }
+  },
+  "linux_full_head": "4e46567ffce1561932315a0f80cd14084fc44c66",
+  "linux_base": "Ubuntu Base 24.04.3 arm64 in offline chroot; Python 3.12.13; isolated PID, mount, net; no capabilities; uid 65534; CI=1; virtual memory 4GiB per process, CPU 0-3",
+  "commands": [
+    "rtk proxy .venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q --tb=short tests/test_intraday_dual_momentum.py tests/test_har_probability_benchmark.py tests/test_ai_benchmark_primitives.py tests/test_batch6_financial_ai_benchmark.py tests/test_intraday_backtest.py tests/test_research_hypotheses.py tests/test_bridge_research_authoring.py tests/test_pair_settlement_calendar.py tests/test_authority_restart_replay.py tests/test_authorized_decision_to_intent.py tests/test_production_execution_authorization.py tests/test_execution_paper_flow_integration.py tests/test_ops_remote_preflight.py tests/test_ops_sqlite_snapshot.py tests/test_batch5_stat_arb.py tests/test_stat_arb_causal_clock.py tests/test_research_comparability.py tests/test_research_integrity_iteration.py tests/test_phase2_research_clock.py tests/test_phase2_clock_preservation.py tests/characterization tests/governance tests/test_paper_portfolio_budget.py tests/test_public_market_capture.py tests/test_intraday_attribution.py tests/test_cycle_advance_boundary.py tests/test_ladder_report.py tests/test_weekly_rebalance_dynamic.py::test_experimental_client_leverage_brackets_and_dynamic_execute_plan",
+    "rtk proxy .venv/Scripts/python.exe -B -m sigforge.governance check",
+    "python -B -m pytest -p no:cacheprovider --tb=short -q --continue-on-collection-errors -rs -m \"not windows_only and not embedding_integration\"",
+    "python -B -m pytest -p no:cacheprovider --basetemp=/tmp/pytest66 -q --tb=short tests/test_cycle_advance_boundary.py tests/test_ladder_report.py tests/test_weekly_rebalance_dynamic.py tests/test_public_market_capture.py tests/test_intraday_attribution.py tests/test_paper_portfolio_budget.py",
+    "python -B tools/ops/sqlite_snapshot.py self-test (synthetic, Linux)",
+    "python -B /tmp/soak.py (standalone network namespace with loopback only, CPU 4-5)",
+    "frontend: node node_modules/typescript/bin/tsc --noEmit; Vite build({envDir:false,build:{outDir:external}}) with VITE_SIGFORGE_API_KEY set to a single space; npm run test -- --no-cache --maxWorkers=1 --minWorkers=1",
+    "python -B tools/ops/public_market_capture.py <new external directory> --seconds <90,45,40,58,80 respective runs>",
+    "research: snapshot.py, propose.py, verify.py, clocks.py (historical commands only; independent directory; never copy IDs to the main ledger)",
+    "PYTHONPATH=D:/SigForge python -B check_public.py feed feed-deadline feed2 feed3; node check_tape.cjs (esbuild frontend/src/utils/marketTape.ts --platform=node --bundle --format=cjs --outfile=tape.cjs)"
+  ],
+  "logs_sha256": {
+    "linux.log": "c14f6fd5f9b0e927b427b47ac6b13e29f733b3bf73c8ad34b232938df05265b1",
+    "retry.log": "21ba01f13c200f2b720a8717cde4adc5ddbffe380fbbf4543429505a008d66e0",
+    "clean.log": "1d8c2ff4f93ec5a560a89f2bd4c62006a60f40663fcff8c4aa7a3a1ed767f818",
+    "delta.log": "b19df423eee2d132755e4eb6bd5f4302b7165cc4388a0df32a5f234c5b38c514",
+    "windows-dry.log": "a7500b773c45a9f66ff4850335e610668a970b39f6d294cdfbee22ec4869ab3b",
+    "acceptance.log": "fb629b853e212b42ab4a126409d59c34cd8103029ecb5c145e3b298a5d9b9e1f",
+    "gov-final.log": "5c5fa47ecf5b0e0f0ec05419f2a23bb44a977056592b429842359454a41379f3",
+    "reg-final.log": "18867331841865481b89196e98ac72abba0fb18e53a76b131f39aba947b63ab5",
+    "fixture2.log": "ac0af402cf6dd2a8d00a4054d5779000f5b989fbbaef67f7ab74ab16cf20e58e",
+    "ui/tsc4.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ui/build4.txt": "e461d9d800484f52bc90d2c062133953c1021bff28f8cecb6f78e87df6d62006",
+    "ui/test4.txt": "3e72946fffd42926bf9e6d41e097f198c1dc554910b6e3e4be2f3cf2877586ba",
+    "standalone-tsc.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "standalone-build.log": "144e7d8d29c0ce9cdc0bc14b0b1415fc3605739e13d6b5a5be36c9096036877c",
+    "standalone-test.log": "e4ace11a3aa54c2ecc6971497d682c202400c517dca7ec3cdf51c0460e372cc6",
+    "research/protocol.json": "b12864a8f8bb2dc9665274d2d30eeef0724c374646916effc4a674d5e33d4758",
+    "research/coverage.json": "85025619e024fdcd88fc1584d77356bb74e34f82afd3b7b6d4893a10e0cc9ffa",
+    "research/review.csv": "5733403732891d87e0ebd7b7cc94893e686185a372fd732151a75da139f045ed",
+    "research/approvals.jsonl": "c0004509863c1b45868f69da139035e3cade3a938b7a487b137632fb6a333948",
+    "research/verification.json": "91dadc2124ee747604dc77253da5335efe9f910e57f5c4565db3549fbf6f318c",
+    "research/SHA256SUMS": "5e3f1916ebf1226a4814f77551635db87179962b1f3b6503ab4027d4202c1be9",
+    "research/synchronized-clocks.json": "7845ebe2d49515e4a4abed9010866d614d939c71ab29e4bca8bcba0c3114dc78",
+    "smoke.py": "1440e1afd3afa8ba6da2a115d224cdc7d8e5763b6e8ab713405ad76b9145c0b6",
+    "smoke.log": "76fae8fd41741b357dcc70060b9d79579ce6a08854916dd7a1d175104cf46996",
+    "tls.py": "231fc32f4cd979a3f295ccb13413d1588816a7a354835830cec3763f4c729e92",
+    "tls.log": "d5e1af73196f3ebc0c08f0414bd0776698c7ee3085a4c3d343941931be65227a",
+    "soak.py": "e2589b09d3a4f936eba29bd4fdee982c52dbad4b13ff66a8da17c81b5a4f97a2",
+    "soak.log": "c24fb0ebba004389a6d0bde794d4bd3750f2ed5de1bfb05c43cfec410dd874c0",
+    "browser.py": "9fb111e22f9909710c9432316c0e9c224d9a5c5723851b4b57ba7b02ccf42db7",
+    "browser.log": "5dd747bda1a220808e0469f0b4aacd48abc59a7428994e9171741d4727afab11",
+    "raw.py": "0801da3e08677bb9b879bb8b4160fcfaa2b97c838d51398edefb5f41d6463be1",
+    "raw.log": "2e359efa819270c8ae2c8f1ff4f3c0c571c3eac89fa0edc5a6c89b01ac0a76cf",
+    "heap.py": "05fd998ca1e6564b9d3ff1af9de383b6a0a82cbcbe0c8d9458444fad449031a7",
+    "heap.log": "687a77393bdc80dcab7aaf20550c1612a69438b9f00e1fada0e05e46ee412141",
+    "heap-native.py": "1cfef4f8e71b7ad777e2ab56f47cfd53540f1df93682745d075d940a54c9b442",
+    "native.log": "4d969941c202bc7e0ccc247de0e0ba08d0d24ef2a73b518b3d5c7d4dd4ef76a1",
+    "feed-summary.json": "d6348e1d23356efb37f77917a3a9826d630be06961a68dc1bbfbf1392c56a5c6",
+    "quality.json": "821b6fe277ec5464209b709b9e7f803cde5d2a31afe818cb701fd17e313ebce4",
+    "check_public.py": "5a3cbe5492d7154244228946c21cfca91cc4bf5fe3bb04a2ca3d9be002ea1beb",
+    "check_tape.cjs": "2ef7fd7fdc5f29979f330ab2a111ed3978dec26161ce6e093f7accd201922056",
+    "tape.log": "61e1515fc1bee42c50ce1553d957d9c8f919c93e31e704f377c4e08c01d375eb",
+    "retry.list": "ff0a1cb27ff87bf5540fc9fbe56ace3ee5f6656f96317384eae2618fd7949147",
+    "req.txt": "d44c2f1fcd6ed2886a932b21f352911f4315ab704a3a3dfeded40580e349cf87",
+    "SHA256SUMS": "30f23cec3a46679bcf21dbe0c0a0ab51440e9b2f5ac69b3ae1d4a7a71c0ffc69",
+    "uv.log": "59b3ae3157406f518998d80e0502119f624b9665f18f99f39926322047ad5370",
+    "extra2.log": "9b053e763af2871d9d17b3ecc8b22803721d4eb2f9ffe131f806fbaf3de7d471",
+    "more.log": "eaca9d877122671ff6e1435866a6e966356b0c1ef1b0a45a5f4562040dd8c02b"
+  }
+}
