@@ -1,0 +1,29 @@
+{
+  "fixture": "SYNTHETIC_CONTRACT_ONLY",
+  "python": "3.11.9",
+  "numpy": "2.4.6",
+  "source_sha256": "5ae609b00426bb10f80e5ecd2398ffbe3c0d001af94d35871f9354f9d6d95536",
+  "normal_key": {
+    "arr": 0.0,
+    "sharpe": 0.0,
+    "reward": 0.010000000000000002
+  },
+  "normal_key_larger_drawdown": {
+    "arr": 0.0,
+    "sharpe": 0.0,
+    "reward": 0.03
+  },
+  "trailing_space": {
+    "arr": 0.18,
+    "sharpe": 1.7999999999999998,
+    "reward": 0.415
+  },
+  "update_1": {
+    "actual": 0.5,
+    "gaussian_reference": 0.5
+  },
+  "update_2": {
+    "actual": 0.8333333333333334,
+    "gaussian_reference": 0.6666666666666666
+  }
+}

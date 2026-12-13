@@ -1,0 +1,28 @@
+{
+  "class": "SYNTHETIC_CONTRACT_ONLY",
+  "view_2019_weeks_2022_daily": {
+    "status": "EVALUATED",
+    "pbo": 1.0,
+    "n_combinations": 6,
+    "n_configs": 2,
+    "n_blocks": 4,
+    "diagnostic_only": true,
+    "stat_kind": "EXPLORATORY",
+    "authorizes_orders": false,
+    "config_ids": [
+      "ID-20220101-01",
+      "SP-20190101-01"
+    ],
+    "aligned_periods": 32
+  },
+  "tail_33rd_row_opposite_values_same_logits": true,
+  "theoretical_combinations_32_blocks": 601080390,
+  "strict_resample": {
+    "MISSING_BUCKETS": 0,
+    "INCOMPLETE_BUCKETS": 1,
+    "INCOMPLETE_EDGE_BUCKETS": 0,
+    "COMPLETE_BUCKETS": 2
+  },
+  "readable_at_exchange_inclusive_end": false,
+  "readable_at_theoretical_close": true
+}

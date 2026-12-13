@@ -1280,3 +1280,28 @@ Toast 只在真实动作返回结果后出现。
 它应当看起来像一套成熟的专业研究与交易操作系统，而不是一个套用了主题色的普通管理后台。
 
 **视觉服务于信息，信息服务于判断，判断必须建立在真实证据之上。**
+
+## 2026-12-13 研究、市场观察与恢复增量
+
+本节适用于 `1b76f2ad` 后本轮工作树，细化前文 §3.1 的统计能力与 Part II 的交易台。历史版本以[归档](docs/audits/2026-12-12-frameworks/README.md)为准。取舍和未决条件见 [ADR-0518](docs/adr/0518-research-observation-and-recovery.md)、[阶段验收](docs/audits/2026-12-13-iteration.md)。
+
+### 研究时序与经济样本
+
+- `research_authoring.evaluate_pbo_for_records` → `research_comparison.comparison_series` → `validation_diagnostics`。多配置 PBO 要求原生时钟、可比净收益、相同经济合同与共同 UTC 时间段。配置身份和成分不同。DSR 使用账本或当前可核试次及逐期近似标准误，缺来源不可评价。二者属于探索诊断，均不产生资格、认证或授权。
+- `stat_arb_portfolio_job` 固定起始 UTC 日历，按初训窗口的报价币成交量中位数排序，同量按代码。显式清单保持原选择。选后校验连续日历，缺口阻断整次请求。静态组合按预热段选对，滚动组合仅用 t 及以前的可交易性，暴露后缺下期估值即拒绝，不能提前避开。滚动结果附 `selection_policy=training_only/2`，旧结果不改写且不进入新比较。固定间隔须匹配 `bar_hours`。缺成交量时自动选池不成立。每日收盘价对应的可见时点、同价成交与样本终点未平仓成本仍须在独立真实模拟中验证。
+- `contracts/funding_semantics.FundingIndex` 按单次运行与合约索引，区间左闭右开。覆盖只指仓位窗口内观察到记录。相抵非零费率不代表零费率，空窗不证明无结算义务。`application/economic_lifecycle.py` 在聚合前核对同合约、方向、去重与时间分桶库存，同一 UTC 时间内不推定先后。既有 HG-13 成本绑定与缺失状态保持独立。
+- 时序工具见 `contracts/feature_label_time.py` 与 `layer2_forecast/training/purged_cv.py`。非连续测试块分别校验，规则行的后置隔离不短于标签跨度减一。组合切分全量物化前检查资源预算。CPCV 未替代现有 walk-forward。
+
+### 交易台 · 市场观察
+
+`frontend/src/App.tsx` 按 `utils/routes.ts`、`utils/navMenu.ts` 的 `#/trading/observe` 懒加载 `components/MarketObserver.tsx`。保留默认交易台。沿用 ScreenHead、Readout 和 Panel 的通栏、细线及留白。首行展示所选合约价格、标记、指数、基差、最近资金费、OI 和成交额。图表旁放列表广度，窄屏依次排列。方向除颜色外有文字、正负或位置。标识和紧密读数使用 font-code，图轴本地时间，时间读数 UTC。只在相邻有效报价变化时短暂着色，遵守减少动效偏好。
+
+`hooks/useMarketFeed.ts` 沿用可见页轮询。报价 3 秒、常规 K 线 5 秒（1m 为 3 秒）、OI 30 秒。切换合约及周期隔离旧请求。对照视图每 60 秒按需读取同源 90 根 K 线。接收时效阈值分别为行情和图表 15 秒、OI 和对照 75 秒。行情源 closeTime 与本机接收时间单列，接收新鲜不能证明标记、OI 或资金费源端无缓存。名称 `fundingRate8h` 沿用桥接历史字段，来源 lastFundingRate，不承诺固定 8 小时结算。后端可读不代表交易授权。
+
+`utils/marketObserver.ts` 仅使用有连续前后桶的固定周期收盘价。最近至多 120 个简单收益分 13 个对称箱。散点图按开盘毫秒内交取最近 60 对，样本不足 10 或零方差不报 Pearson。定格仅冻结主图。市场结构、研究进程和账户成交按需挂载原组件。实时连续深度、公共逐笔及新闻缺源时明确标为未接入。
+
+`components/MarketTapeReplay.tsx` 仅在浏览器内使用独立文件，页面标明未核实历史或模拟。UTF-8 JSONL，最多 2 MiB、5,000 条，单一大写合约。可用 stream/data 包装。每条有 e、E（事件 UTC 毫秒，非递减）、s。bookTicker 使用 u、b/B、a/A，snapshot 使用 lastUpdateId 及 bids/asks 的价量字符串二元组，trade 用 t，aggTrade 用 a，二者均有 p、q 和布尔 m。盘口与成交编号分别递增。拒绝增量深度、跨盘、乱序、重复、无效价量及混合成交类型。显示每侧前十档和最近十笔，m 为真表示主动卖。按事件时间推进，每 100 ms 合并绘制，可逐条定位，隐藏暂停，卸载释放。文件不上传、不写入行情或账户上下文，不能证明来源或完整性。
+
+### 运维边界
+
+[离线恢复手册](docs/ops/offline-recovery.md)记录快照、摘要校验、不覆盖发布和匿名中间件分流检验。systemd 模板只演练合成恢复。未安装或启用服务。保留[远程部署硬条件](docs/ops/deployment-security-checklist.md)及 Demo、Testnet、Mainnet 的独立权限。

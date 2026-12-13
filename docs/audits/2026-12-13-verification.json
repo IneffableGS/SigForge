@@ -1,0 +1,578 @@
+{
+  "date": "2026-12-13",
+  "branch": "integrated",
+  "head": "1b76f2adca47ee98caa8424f1415bc29c29aec34",
+  "commit": "not committed",
+  "scope": "Windows offline, synthetic / fixtures only. No new market, strategy, research or economic evidence.",
+  "governance": "PENDING / P5_FAIL_CLOSED",
+  "remote": "BLOCKED",
+  "all_python_tests": "NOT_RUN",
+  "protected_worktree": {
+    "initial_manifest": "2026-12-12-frameworks/local-baseline.json",
+    "prior_stage": "2026-12-12-frameworks/source-verification.json",
+    "exact_initial_file_hashes_verified": 40,
+    "wip_unchanged": 17,
+    "WIP_byte_prefix_preserved": [
+      "DESIGN.md"
+    ],
+    "P0_unchanged": 16
+  },
+  "commands": {
+    "environment": "CI=1 PYTHONDONTWRITEBYTECODE=1 PYTHONUTF8=1. Set TEMP and TMP outside repository. Use project venv. Serial execution.",
+    "P0": "python -B -m pytest -p no:cacheprovider -q tests/test_research_comparability.py tests/test_pbo.py tests/test_deflated_sharpe.py tests/test_validation_protocol.py tests/test_batch4_trend_momentum_closure.py tests/test_batch5_stat_arb.py tests/test_stat_arb_portfolio_and_diagnostics_api.py tests/test_stat_arb_rolling_walk_forward_and_authoring.py --tb=short",
+    "regression": "python -B -m pytest -p no:cacheprovider -q tests/test_stat_arb_causal_clock.py tests/test_research_integrity_iteration.py tests/test_batch2_funding_and_time_contracts.py tests/test_hg13_economic_lifecycle.py tests/test_economic_producer_gate.py tests/test_evaluation_evolution_research_intent.py tests/test_execution_truth_economic_sample_closure.py tests/test_execution_truth_to_economic_sample.py tests/test_hg01_evidence_boundary.py tests/test_measured_cost_readiness.py tests/test_sample_cost_eligibility.py tests/test_unknown_to_zero_risk_register.py tests/test_economic_evaluation_boundary.py tests/test_research_comparability.py tests/test_pbo.py tests/test_deflated_sharpe.py tests/test_validation_protocol.py tests/test_batch4_trend_momentum_closure.py tests/test_batch5_stat_arb.py tests/test_stat_arb_portfolio_and_diagnostics_api.py tests/test_stat_arb_rolling_walk_forward_and_authoring.py tests/test_ops_remote_preflight.py tests/test_ops_sqlite_snapshot.py tests/test_cpcv_time_isolation.py tests/test_embargo_semantics.py tests/test_purged_walkforward_and_neutralize.py tests/test_data_clock_semantics.py tests/test_research_clock_api.py tests/test_pit_membership.py tests/test_pit_momentum_regime.py tests/test_pit_price_panel.py tests/test_pit_regime_label_pipeline.py tests/test_canonical_cost_model.py tests/test_cost_provenance.py tests/test_cost_semantics.py tests/test_research_cost_binding.py tests/test_research_cost_independence.py tests/test_economic_truth_boundary_closure.py tests/test_economic_truth_separation.py tests/test_research_result_economic_adapter.py tests/test_research_to_evidence_economic_integration.py tests/test_research_universe.py tests/test_batch6_financial_ai_benchmark.py tests/test_bridge_research_authoring.py tests/test_deep_sequence_and_timeframe.py tests/test_exploratory_result_adapter.py tests/test_index20_pit_trend.py tests/test_index20_fixed_trend.py tests/test_intraday_backtest.py tests/test_research_authoring.py tests/test_simulation_ledger.py tests/test_weekly_backtest.py tests/test_swing_trend_breakout.py tests/test_model_experiments.py tests/test_phase2_research_clock.py tests/test_phase2_manifest_accounting.py tests/test_phase2_clock_preservation.py tests/test_risk_metrics.py tests/test_cpcv_and_econometrics.py tests/test_data_hygiene_and_funding_semantics.py tests/test_gianluca_wave_expectancy.py --deselect=tests/test_weekly_backtest.py::test_the_engine_reproduces_the_incubation_evidence --deselect=tests/test_index20_pit_trend.py::test_local_history_replays_every_week_from_that_months_members --deselect=tests/test_index20_fixed_trend.py::test_local_history_has_at_least_26_complete_sunday_weeks --tb=short",
+    "characterization": "python -B -m pytest -p no:cacheprovider -q tests/characterization tests/governance --tb=short",
+    "governance": "python -B -m sigforge.governance check",
+    "frontend": "cd frontend && npm run test -- --no-cache --maxWorkers=1 --minWorkers=1 && node node_modules/typescript/bin/tsc --noEmit",
+    "math": "python -I -B <external>/verify_math.py",
+    "funding": "python -I -B <external>/funding_bench.py",
+    "time": "python -B <external>/cv/oracle.py",
+    "recovery": "python -I -B tools/ops/sqlite_snapshot.py self-test",
+    "remote": "python -B tools/ops/remote_preflight.py --bundle <external>/ui/dist-final (expected 2)",
+    "browser": "From a Python environment with Playwright + installed Chromium, run browser.py, chart.py and lifecycle.py with ui/dist-final/ next to the scripts. Intercepted synthetic data only."
+  },
+  "math": {
+    "scope": "synthetic only",
+    "tail_changes_logits": true,
+    "dsr_cases": 96,
+    "dsr_max_error": 2.7755575615628914e-16,
+    "pbo_matrices": 72,
+    "logits": 2304,
+    "logit_max_error": 4.440892098500626e-16
+  },
+  "funding": {
+    "synthetic": true,
+    "rows": 10000,
+    "windows": 200,
+    "scan": {
+      "median_ms": 128.04609999875538,
+      "traced_peak_bytes": 20320
+    },
+    "build_and_index": {
+      "median_ms": 15.74570000229869,
+      "traced_peak_bytes": 774208
+    }
+  },
+  "snapshot": {
+    "scope": "SYNTHETIC_ONLY",
+    "host": "win32",
+    "python": "3.11.9",
+    "sqlite": "3.45.1",
+    "iterations": 20,
+    "snapshot_bytes": 5615616,
+    "digests": [
+      "9173cd2f8507eba02549be60f3a991e22e8a07ab0a0d07bac55b7f6617793c1a"
+    ],
+    "script_sha256": "49b107c2229aa5e558923fdbf312fbfda0b5bc0a13d2e36d7a6c65c877f4e699",
+    "fixture_and_backup_ms": {
+      "median": 281.5,
+      "p95": 344.0,
+      "max": 359.0
+    },
+    "recovery_and_readback_ms": {
+      "median": 109.0,
+      "p95": 125.0,
+      "max": 125.0
+    },
+    "wall_ms": {
+      "median": 531.864,
+      "p95": 646.121,
+      "max": 649.482
+    }
+  },
+  "bundle": {
+    "index-DewSiAM_.css": "9792aac84bbc3e717a48d2403ed802a2a5926bd259e03ad8adcb4bd2978b7647",
+    "index-DXHPP-4F.js": "287941706816144752b874f33223d24d583724c6c4fc5103c0224f69f47a41a2",
+    "MarketObserver-BehviC46.js": "7e7bd27c29dc83c9a192205acbba7607419084c9c394a0f5ea308d20447e5e95",
+    "index.html": "83ac1f5cd5884dded4074ec34d9ac6e14841aa23912f557d84fb17df665811ea"
+  },
+  "evidence_dir": "SigForge-Iteration-20261212",
+  "external_sha256": {
+    "baseline-target.txt": "f1e893707a2b9026ca73b9688fd4fdba4e1431cd068b5d6e8a14da732be2ca1c",
+    "p0-baseline.json": "ce95030bd3aeddef5e9f62b9e07540be8f115c4618bfe9945e83935d6361ae3e",
+    "math-after.json": "ce95030bd3aeddef5e9f62b9e07540be8f115c4618bfe9945e83935d6361ae3e",
+    "verify_math.py": "c8918ab6b3b79dcfdc1a5aae7c506a580f72283f9a833d0bbe4e7bc942f01028",
+    "funding_bench.py": "3992ff95c55af5757363f478732b2c10ca6296c4f7f6f438373beb5da6949758",
+    "funding.json": "f00d2d610da17484253f13f23dcd7955cda88434b3aef9f59d4b79834a7f0d01",
+    "cv/oracle.py": "3ad372966c51d23569e56329cba81bc7e476c4595d76a320792099d6b4cfd299",
+    "cv/oracle.txt": "e8cae44e994e504891d78b171d5b9cdd30c31843a407a045b3ce70e5f02a7885",
+    "cv/green.txt": "08c732cc0b306bacf40d9115d6a8fb7bafbd848ff62b0bfe5f46a8510a309f78",
+    "cv/red.txt": "8143ba0583942588e6047e3a74eecafefd951a6e5ec908f9131602ae22d29d92",
+    "red.txt": "1d85bea431c2e8fd61dc9fe783918b39d0d94b9ae208d026e7e96edf5d389ae2",
+    "red2.txt": "b94d485ac4281a45c749d541ccd86575df6fde2d590ad4970909e85716ef4aa3",
+    "red3.txt": "2f1ed80f24e975e070ac843a331291bef4f4f8e3ced2428bde63b1ca6c226f5d",
+    "finance1.txt": "2f21ded7264e879ade52b2152e94897bb1c18f832bd43040a79ac6e9b248632c",
+    "green2.txt": "d523609636b9ee3dd319f817a5451e9404b7319764c0f0f5771361d8f113f2c7",
+    "green3.txt": "9208aecf28699d48a0ffca10756233fb07f9514718c26ebe69bb7d94cfd0c5c6",
+    "regression.txt": "3483a7f5c76bcd14b5364a8a36f27943675c53f14c9636b07617e93b6c93ceec",
+    "final-regression.txt": "fd39914f488dc15b68ba034d73f70eb7462da13fcb01447cdb2e1e93cdfb7ab1",
+    "contracts-final.txt": "ce4f3503814e352e009fe10be7fb1826a5f2fe635927cfa8cb4f64b506cfbfb1",
+    "governance-final.txt": "c76dce13ecfe93d094cfad7974f3ff6d3191dd8a522308177ef12fe699ee92af",
+    "frontend-tests.txt": "dcebc0097c9893a76f745bffe8eaa9cb339cc215710e6afb51974108efdcc1c3",
+    "frontend-tsc.txt": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ops/benchmark-20.json": "640188b326005690076266e66cc6a9ae58a8356ab0294e2d5a459b50bead975d",
+    "ops/bundle-final-preflight.json": "52ccc8491515f852b8f26c9e5e1f71ebb44dbdfe8cd77589a2d30de8f00fde08",
+    "ops/confirm2-unit.txt": "0fefca966135a76bc02dad278bf4622d8ddbf439ab45c978f77c5a2ed4f6bf0f",
+    "browser.py": "eeaa55e1c9817d9ccac5c99afc334cdd18838a742857d07047edb68c074c22f1",
+    "chart.py": "ced3ec6f972b72b21b51577cc0f320e6453071e82a1b689b08acd3efcf11a364",
+    "lifecycle.py": "e1dc40d83f66281b981d659b3cd3587e144ad2ce619d3428475994e52f487b75",
+    "stress.py": "08dc3c4ebc1c3b18642ed733f71fce65506f2098256ac7c8ef0632493a9b5c3e",
+    "direct.py": "921ba59f797747c716afe231158108f866a2423ce763b1c2ceb84a8805ed05c8",
+    "heap.py": "415d2ffec1e3165491c7f0dd16f8cf643c571ee8e0fd8f8d85f1da1699cc4811",
+    "paths.py": "c0a33fcf13af345600faa2f67a07f9f68c5c710123670e93561935b4ed3d03f1",
+    "ui/browser-final.txt": "3fa07baf03adb3979814fcfe92dab256ffcfc91aae9fc3f3b7a0cf529510cdfd",
+    "ui/chart.txt": "fd492e7368feffba3a467a3914212d133765517045240e4ed82256a754a07886",
+    "ui/lifecycle.txt": "bde90e95d45bc15090091099296c7fe49d48547cca993349ede5a0da5ef725e1",
+    "ui/direct.txt": "da75ff5dc596169f7ae8206b28428e74ef882b9b55019f5c7d056a5f494681e2",
+    "ui/stress.txt": "3b691c894ceb0ba54c60e3b2338acf0c6d6c6e135e3b9d51eee613f4db9da5d4",
+    "ui/heap.txt": "d1ecd3704ff8931016ba3392b0c49985413bd9111f627ce027f7cd3166108b3f",
+    "ui/offline.png": "5cfe6160c4a9176d18c63a329fbf162037d5b529803076a4b26db3e1e349d4d0"
+  },
+  "file_identity": "SHA256 with Git line endings (LF unless -text), prior workspace to current. Manifest itself excluded.",
+  "files": {
+    "AGENTS.md": {
+      "package": "knowledge",
+      "base": "HEAD",
+      "before": "985bb8d66547bf3f463a2846711d36f3d9ea8539e52ad8836475447a211c9754",
+      "after": "07bf7ad550db5b40a14d46d3a50fba1e3cc60a92e3d1c60ff6c7496e0e924304"
+    },
+    "CLAUDE.md": {
+      "package": "knowledge",
+      "base": "HEAD",
+      "before": "c266aa01bac616ca68d3ce6a48100c72c572e7843a7a76d4f3ba012a00bb998c",
+      "after": "f72b823cf064d6e3c7a1414f3a8b0d4095779751c2bdc4914ccddf924185780a"
+    },
+    "DESIGN.md": {
+      "package": "knowledge",
+      "base": "WIP",
+      "before": "ecdbfa27c372c6aae65095d7bf252ce0f1713920f1fb0eda73f2e31c578b5b7b",
+      "after": "6032bfea718caf9c2ca9703b5f007f5a448e96fa441f700f344dee18647c0681"
+    },
+    "PRODUCT.md": {
+      "package": "knowledge",
+      "base": "P0",
+      "before": "e85483a89ac5ccb9d4258d9ece118322c614d35b8f7dd15de7b25a69c97c56d2",
+      "after": "b6ad4057c4c0a6b59f2810f1f4a55ec111fd26a8c7b9c522156d55cc71c2fca2"
+    },
+    "deploy/systemd/sigforge-offline-recovery.service": {
+      "package": "recovery",
+      "base": "new",
+      "before": null,
+      "after": "98e1725d51c3f479681d2666e2cb9a03d32181e6fb58a34fe1b3185a4a1440a8"
+    },
+    "docs/adr/0518-research-observation-and-recovery.md": {
+      "package": "knowledge",
+      "base": "new",
+      "before": null,
+      "after": "cbb88f82e78c70556dd36b79b66f4751dd52a7f8482957c6eecd343a87d05475"
+    },
+    "docs/adr/README.md": {
+      "package": "knowledge",
+      "base": "HEAD",
+      "before": "983c67dc8657bca06a6658a1598c1dcd75baa7fe780bc99e6eb3af320268fbe7",
+      "after": "a36d18f59d3ea681099296e46161c815c5c79a1b1df9a2ddb32f07ab002e7941"
+    },
+    "docs/audits/2026-12-12-frameworks/00-Executive-Summary.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "9f13c47c4a93baef4f282402513d5f27d2b743c747e68b68403c14aa2c9feeee"
+    },
+    "docs/audits/2026-12-12-frameworks/00-Roadmap.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "593a633d324f37173065916779251c0fcc3a027adc77a480c7f07ad7c6d52e3b"
+    },
+    "docs/audits/2026-12-12-frameworks/01-P0.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "4d8834eba9406582560a8735b2ecc8f395504a068df656840ccb41da34f8348d"
+    },
+    "docs/audits/2026-12-12-frameworks/02-Linux-Architecture.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "6ae43e5de093a19126accb882d274f25d5ea157117b7e6ef1f010e0967a14285"
+    },
+    "docs/audits/2026-12-12-frameworks/03-Workbench.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "79807ffc3815306346417ae151641d1ea466928cf7183d1f837ce3ec3c60e208"
+    },
+    "docs/audits/2026-12-12-frameworks/05-math.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "9d05301f44f23fdebb067668de6b2bd037bc4590d9095b2ad40ee6f8c4bcd624"
+    },
+    "docs/audits/2026-12-12-frameworks/Architecture.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "fff6007b747f1a3a239979b08dadc2e060b8e9a4e75f728a6eed72e74e7bc046"
+    },
+    "docs/audits/2026-12-12-frameworks/Baseline.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "a9f037266df9c206f36fd515f480bf115b2f6ab6f806354c011824751223650f"
+    },
+    "docs/audits/2026-12-12-frameworks/Benchmark.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "afc83daa8544431a2cafdd2185c6c65570e09fbc7fab15b8e62dc2ab07c371d7"
+    },
+    "docs/audits/2026-12-12-frameworks/Evidence.csv": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "a0831863446189a0965433433bc414b6103a92ddf6a143b69c65fb1f6659eb1b"
+    },
+    "docs/audits/2026-12-12-frameworks/FinceptTerminal.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "29dcfe99806b3b6a929421c90b1c61343fe67ed8711c2ba12c7d3b76bc98dc15"
+    },
+    "docs/audits/2026-12-12-frameworks/Lean.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "fead3fff9b9457e96685091976a4aaa96422bcf0b225c5fb0b659c64c95900d0"
+    },
+    "docs/audits/2026-12-12-frameworks/Matrix.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "0167a8ab7eef957d2187318721a0ff264bd1df7120d316a2474ea6ed72ce6ccf"
+    },
+    "docs/audits/2026-12-12-frameworks/Methods.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "826d15a577cf47d04e259e1630f9f9f17d0fe1e3192a45cf2fdd7f23d9c735c7"
+    },
+    "docs/audits/2026-12-12-frameworks/NautilusTrader.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "35bed6c8777e0f51a42055a1a52769c2438dd60fb56a7652de983ce505c7b375"
+    },
+    "docs/audits/2026-12-12-frameworks/Qlib.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "e808555a2120d9f54abe61299dd83c104cc305a028933247caefd350b1095102"
+    },
+    "docs/audits/2026-12-12-frameworks/RD-Agent.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "941fe98e4eb35695ff75abf3cc8336019609037b104dadb068de2f69312a9944"
+    },
+    "docs/audits/2026-12-12-frameworks/README.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "9aa7ea0ae74382de147ebb7e4f29f6022dc890772925da90e25abab360a2fb30"
+    },
+    "docs/audits/2026-12-12-frameworks/SigForge.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "87dbe5e0a70f6e0d6aa7c3a097c6b3164d951552dc501d0a5c4eb0802a79939c"
+    },
+    "docs/audits/2026-12-12-frameworks/VectorBT.md": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "4adfc3da56a3ffb7c5faad8d54dc2ae3880cb65d3d197e178c542b74f49ccead"
+    },
+    "docs/audits/2026-12-12-frameworks/benchmark-numba.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "eaebebeee7ec7add5d6590fad8902a6fc487cf40959d92191747bcb41d02f4de"
+    },
+    "docs/audits/2026-12-12-frameworks/benchmark-rust.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "023c274152ca842908e5c567baf0bb4cbac458e32112d13827393c5fcbd9c49b"
+    },
+    "docs/audits/2026-12-12-frameworks/benchmark-sigforge.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "9219cf8abb734a31584d83f105545b7975347431c8b9414cde4eec5f08ef1eeb"
+    },
+    "docs/audits/2026-12-12-frameworks/contract-probes.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "9b9d3bed7e8b5b77e638a5e5dcf8a0e61a98686b1b691d44bf9a6bac6f1d25de"
+    },
+    "docs/audits/2026-12-12-frameworks/diagnostic-view.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "9966c875d7c0844b5bcf2877f70152248446c33fcf4c49afa3d31369bcab6980"
+    },
+    "docs/audits/2026-12-12-frameworks/local-baseline.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "319c0bb77dc10cca80d3de824da0e4f2db26f9225a86a73f0666cd0c1707b0a9"
+    },
+    "docs/audits/2026-12-12-frameworks/manifest.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "b3041eb45ba9ae2449dfc8400cbcdd89bba080e603ac599ace724b45d9a853eb"
+    },
+    "docs/audits/2026-12-12-frameworks/rd-metric-probe.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "439e7f5f1f1d360c3ed526c2c69c3b2799b389de0a20229bcbbcd186e448e764"
+    },
+    "docs/audits/2026-12-12-frameworks/source-verification.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "6f763553aef80385d18afe5c4730afab33109532bdcf08863f394143059bcdd6"
+    },
+    "docs/audits/2026-12-12-frameworks/verification.json": {
+      "package": "archive",
+      "base": "new",
+      "before": null,
+      "after": "c8fcacf6277afe34f807d6f07e70790f31b6bd89aab3244ee16aeec7dffb930a"
+    },
+    "docs/audits/2026-12-13-iteration.md": {
+      "package": "knowledge",
+      "base": "new",
+      "before": null,
+      "after": "811f3b2193a4d4cde4f2bf562450edd1584b84f1aea5069aa11815aab24e76f1"
+    },
+    "docs/governance/CHANGE-LEDGER.md": {
+      "package": "knowledge",
+      "base": "HEAD",
+      "before": "dcce2e9912cba637d9ebfa90c2c6dc8176b6aae2d7e4df411daf8811aa5c91fd",
+      "after": "9f9dfd778a4ed5d002c574d5c5cab59144cc1fecb27f9b620dc8d07e5c37f9a7"
+    },
+    "docs/ops/offline-recovery.md": {
+      "package": "recovery",
+      "base": "new",
+      "before": null,
+      "after": "b1842415439a031be553294ee98b450a45d3037968df7c6846a18487e9534f3e"
+    },
+    "docs/system-knowledge/README.md": {
+      "package": "knowledge",
+      "base": "HEAD",
+      "before": "8e2ece1bcc54715ff78088680914b1558eb26448fff387e059d090fda14e0618",
+      "after": "f541e3644c5add82e594ecf0aaccc92f9367ab49264f793cb7cb507f7cfa17ee"
+    },
+    "frontend/src/App.tsx": {
+      "package": "observer",
+      "base": "HEAD",
+      "before": "5fa01e87a4642f3d5d470de3d6325f30d8e47fa5e2641a6881bb3da27c18c259",
+      "after": "0f5278c92e241633fcdaa0a2deb6cb06e18acae45c4142d7f46c946ca5ea9f55"
+    },
+    "frontend/src/components/MarketObserver.tsx": {
+      "package": "observer",
+      "base": "new",
+      "before": null,
+      "after": "62f933dcafc78b5c110316b51524facfc5cc69035dc165e0c140ce98e761ec5f"
+    },
+    "frontend/src/components/MarketTapeReplay.tsx": {
+      "package": "observer",
+      "base": "new",
+      "before": null,
+      "after": "c530ca86d4c7977de45ddb2bda425a50f91b5f6f60f754d3d17a9d6cd8396ee6"
+    },
+    "frontend/src/components/__tests__/MarketObserver.test.tsx": {
+      "package": "observer",
+      "base": "new",
+      "before": null,
+      "after": "9f369665deffae135207944be1967b28db25e4447641936d97f53517e1e1d0aa"
+    },
+    "frontend/src/hooks/useMarketFeed.ts": {
+      "package": "observer",
+      "base": "HEAD",
+      "before": "a8352f3f91bf61b4e8cfee69a340108fcdf57632182a0cec47c51eae080964f6",
+      "after": "e7df9e39d89a9d4d6cd6a9cbf675c93d83f057c62353cb4cba29992771c01225"
+    },
+    "frontend/src/i18n/messages/app.ts": {
+      "package": "observer",
+      "base": "HEAD",
+      "before": "7e283f2537f9c40834adfcd410f52b26e139452d166be73b39e0019bc8010379",
+      "after": "907e3bf49b76a6a53b8b7d6f636b382d1e50cc7a5e3c2aa531f754fe272266c2"
+    },
+    "frontend/src/i18n/messages/marketTape.ts": {
+      "package": "observer",
+      "base": "new",
+      "before": null,
+      "after": "750395bdf6a276170144da1148321c524a3fdfa12cf70687ca1eff6a8c186fff"
+    },
+    "frontend/src/i18n/messages/observer.ts": {
+      "package": "observer",
+      "base": "new",
+      "before": null,
+      "after": "4d4968e6e7cb86f9f974d8a3cab25bbc61678ffe2d6477bd4ed1ee3f441119b3"
+    },
+    "frontend/src/types/index.ts": {
+      "package": "observer",
+      "base": "HEAD",
+      "before": "6014bb81b7a4f8c3182defa69183ebfff69cf725b2bf366cdd1fe41494e6706e",
+      "after": "ecf8b8cb7d301693d174b3edb8512036e9fb1803fae772e18ccfee015e382a83"
+    },
+    "frontend/src/utils/__tests__/marketObserver.test.ts": {
+      "package": "observer",
+      "base": "new",
+      "before": null,
+      "after": "1fdae7064202b2dfbff97a5d4f022dbacdca9d8051de28e9b7b754d34f859156"
+    },
+    "frontend/src/utils/__tests__/marketTape.test.ts": {
+      "package": "observer",
+      "base": "new",
+      "before": null,
+      "after": "21d0a06ac15b5d3706e6d0acb85bb4bd95c97e2ff39cc42054d715a25e01bb5f"
+    },
+    "frontend/src/utils/klineFreshness.ts": {
+      "package": "observer",
+      "base": "HEAD",
+      "before": "25ea67a3bec536f43d7c56f0e3b05ee146dc91e96f63e2a07457898c56873561",
+      "after": "6e643f6bcc21d8aae98c628fb7e1195273a218b743b6c89bbafab05820fa4aa6"
+    },
+    "frontend/src/utils/marketObserver.ts": {
+      "package": "observer",
+      "base": "new",
+      "before": null,
+      "after": "bdf0b6b1d931655f0d71887d8fe5809b26e5cb350fb95d558725156ea2e2c5fb"
+    },
+    "frontend/src/utils/marketTape.ts": {
+      "package": "observer",
+      "base": "new",
+      "before": null,
+      "after": "fa15b2bea623e06dfe3ee8d0e1568dce386ba8204d191e7d2de65be9cbeb04af"
+    },
+    "frontend/src/utils/navMenu.ts": {
+      "package": "observer",
+      "base": "HEAD",
+      "before": "d359bcca29545bd95d4a2780a11304ca5e4df6d9b03dff881f05e84e1774cc36",
+      "after": "e99722197ad1fff945d7d94ca0b832c0128089f80e7a30ed2495d1872eec7b66"
+    },
+    "frontend/src/utils/routes.ts": {
+      "package": "observer",
+      "base": "HEAD",
+      "before": "67f666d82ba41fc68d8d3042095de475f20fa7a6c89a6bf2cb8689a7730ba178",
+      "after": "0b94b4cceac1bbfa01bdb419e4cebe7c3b68a633cdc14e2857e438a0b206f436"
+    },
+    "src/sigforge/application/economic_lifecycle.py": {
+      "package": "research",
+      "base": "HEAD",
+      "before": "8ef50eee7e82e208efedf38f4605d5f2a0eacfbc7760ac0863666f08765d2c8e",
+      "after": "f18e09ba00ae4cb8854d88816bee1d30f9c64add2f1be628499faa4a5dff61f8"
+    },
+    "src/sigforge/application/research_authoring.py": {
+      "package": "research",
+      "base": "P0",
+      "before": "b7bc9270f5abe5444958cf5e9796e1c003f244aca9f03f71fb0cc679dde027cd",
+      "after": "e0add81a42129737a8e46a0b3e31ba532d451230a279ae87583aeb1e297dfd7f"
+    },
+    "src/sigforge/application/research_comparison.py": {
+      "package": "research",
+      "base": "P0",
+      "before": "82dde19bb761248f4557fb9effa2d6fee3e51d22a539839a716f494d7c99310b",
+      "after": "20cd622be54d162f399f75ed0d1bc0e8b3454607bbff0bb96dc753c808ea0766"
+    },
+    "src/sigforge/contracts/feature_label_time.py": {
+      "package": "isolation",
+      "base": "HEAD",
+      "before": "3fad2ea92da163190bd645d445f7f557ac34cdf2bcc7d1d1911d35e72da26a6b",
+      "after": "2b65cbc75a1b14b9a10fe4c1b9862fb6e3596a61dfa906a4ef1840b808a84a4b"
+    },
+    "src/sigforge/contracts/funding_semantics.py": {
+      "package": "research",
+      "base": "HEAD",
+      "before": "d8d3174cb90de099c380507a68b02d4724bd90ad6611bdc762cec8319cd44180",
+      "after": "3cf6ebabc75169a9d90306ce04bee08018cec7ede59fc91d818bf5b8b207f042"
+    },
+    "src/sigforge/layer2_forecast/training/purged_cv.py": {
+      "package": "isolation",
+      "base": "HEAD",
+      "before": "f5dfebe675209cd1b8db4a61f7ca69b42985970324cb5982eace6846324a49c9",
+      "after": "cd5313f0c33170b835741c015d7e971db2ec8680ca25189a8a9015e733445919"
+    },
+    "src/sigforge/layer7_evolution/research/stat_arb_backtest.py": {
+      "package": "research",
+      "base": "P0",
+      "before": "284707613d530677fad5f18268b974df5c186a02aaae2e6d8597ea60878f9902",
+      "after": "b2b0031be10396d133ecab667add845e301969992b19e0372c918201a1b3dfc4"
+    },
+    "src/sigforge/layer7_evolution/research/stat_arb_portfolio.py": {
+      "package": "research",
+      "base": "P0",
+      "before": "ac47767dfdc0b73a123a10286fa54e27e3d4fb8bbad6856324c9ed02914f0e42",
+      "after": "d57298d2341b685a89ca045fad965d41e9cc27d49ec325caa403359b56d15a06"
+    },
+    "src/sigforge/layer7_evolution/research/stat_arb_portfolio_job.py": {
+      "package": "research",
+      "base": "HEAD",
+      "before": "aedb204a1f280957d24fb767441758c96a968d8da03be047a3b2f036c48f7c43",
+      "after": "fd86a73f8696ee69b4074668193a438afe7452b6975f4c4dbd49b982cd2244cb"
+    },
+    "src/sigforge/layer7_evolution/research/validation_diagnostics.py": {
+      "package": "research",
+      "base": "P0",
+      "before": "dbd31d35bc6d84788bfcfecbe2778a439f3623bef3689bde273bf0add724c1a8",
+      "after": "5423fb9c4bdd3256f6800bc100c983572e171e83337d6d0c58b5d21bc1209634"
+    },
+    "tests/test_cpcv_time_isolation.py": {
+      "package": "isolation",
+      "base": "new",
+      "before": null,
+      "after": "59e89153232c989d29c8fef23a0b5806ac1b987930e9ae750f76a2c966cbef02"
+    },
+    "tests/test_ops_remote_preflight.py": {
+      "package": "recovery",
+      "base": "new",
+      "before": null,
+      "after": "d1fdd7fec9fc274160fde1a2a57b44af1def66c9fab7fcd9e772908fe924bca0"
+    },
+    "tests/test_ops_sqlite_snapshot.py": {
+      "package": "recovery",
+      "base": "new",
+      "before": null,
+      "after": "8501a2616e4c010135e9eb32d30a34e8e7ab050f59a055af0495efa756e7846c"
+    },
+    "tests/test_research_integrity_iteration.py": {
+      "package": "research",
+      "base": "new",
+      "before": null,
+      "after": "a876cda0549c6d0a1bd5c7e190663a97bd561a7a8a1a37419f27013946276ed2"
+    },
+    "tests/test_stat_arb_causal_clock.py": {
+      "package": "research",
+      "base": "new",
+      "before": null,
+      "after": "22deb4979b21dc713e5496c832cfefc20c6ea0fb506e8a000a010f658cc09028"
+    },
+    "tools/ops/remote_preflight.py": {
+      "package": "recovery",
+      "base": "new",
+      "before": null,
+      "after": "2ef5cb9cf16ba2ff2159578a76e5c04a8664732500b95ae1635bc88beae307dd"
+    },
+    "tools/ops/sqlite_snapshot.py": {
+      "package": "recovery",
+      "base": "new",
+      "before": null,
+      "after": "49b107c2229aa5e558923fdbf312fbfda0b5bc0a13d2e36d7a6c65c877f4e699"
+    }
+  }
+}

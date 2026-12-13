@@ -1,0 +1,53 @@
+{
+  "python": "3.11.9",
+  "fixture": "SYNTHETIC_CONTRACT_ONLY",
+  "weekly_disjoint": {
+    "status": "NOT_APPLICABLE",
+    "reason": "SINGLE_CONFIG_OR_EMPTY",
+    "pbo": null,
+    "n_configs": 0,
+    "n_blocks": 4,
+    "diagnostic_only": true,
+    "stat_kind": "EXPLORATORY",
+    "authorizes_orders": false,
+    "config_ids": [
+      "X",
+      "Y"
+    ],
+    "aligned_periods": 0
+  },
+  "mixed_disjoint": {
+    "status": "EVALUATED",
+    "pbo": 0.3333333333333333,
+    "n_combinations": 6,
+    "n_configs": 2,
+    "n_blocks": 4,
+    "diagnostic_only": true,
+    "stat_kind": "EXPLORATORY",
+    "authorizes_orders": false,
+    "config_ids": [
+      "X",
+      "Z"
+    ],
+    "aligned_periods": 32
+  },
+  "missing_ledger_count": 1,
+  "net_zero_funding": {
+    "total_rate": 0.0,
+    "settlement_count": 2,
+    "status": "ZERO_RATE",
+    "inferred_interval_hours": 4.0,
+    "interval_status": "OBSERVED",
+    "funding_interval_source": "inferred",
+    "missing_data_fallback_zero": false
+  },
+  "empty_funding": {
+    "total_rate": null,
+    "settlement_count": 0,
+    "status": "MISSING",
+    "inferred_interval_hours": null,
+    "interval_status": "UNKNOWN_INTERVAL",
+    "funding_interval_source": "inferred",
+    "missing_data_fallback_zero": true
+  }
+}

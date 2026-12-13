@@ -98,6 +98,10 @@ Phase 0 发现文档与代码冲突时：登记差距，不偷偷改代码。
 - 0203 **细化** ADR-0008（拒绝 Swarm；保留 Orchestrator）
 - 0202 **扩展** ADR-0003 脊柱至 AlphaAssessment / Outcome 一级合同等
 
+## 研究与运行边界提案
+
+- [0518 研究比较、只读观察与离线恢复](0518-research-observation-and-recovery.md) · Proposed，未授予新权限。
+
 ## 参考
 
 - `SigForge_Evolution_Roadmap.md` §4

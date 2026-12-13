@@ -1,0 +1,54 @@
+{
+  "scope": "synthetic only",
+  "X+Y": {
+    "status": "NOT_EVALUABLE",
+    "reason": "MISSING_OR_MISMATCHED_RESULT:X",
+    "pbo": null,
+    "n_configs": 2,
+    "n_blocks": 4,
+    "config_ids": [
+      "X",
+      "Y"
+    ],
+    "aligned_periods": 0,
+    "diagnostic_only": true,
+    "stat_kind": "EXPLORATORY",
+    "authorizes_orders": false
+  },
+  "X+Z": {
+    "status": "NOT_EVALUABLE",
+    "reason": "MISSING_OR_MISMATCHED_RESULT:X",
+    "pbo": null,
+    "n_configs": 2,
+    "n_blocks": 4,
+    "config_ids": [
+      "X",
+      "Z"
+    ],
+    "aligned_periods": 0,
+    "diagnostic_only": true,
+    "stat_kind": "EXPLORATORY",
+    "authorizes_orders": false
+  },
+  "SP-20190101-01+ID-20220101-01": {
+    "status": "NOT_EVALUABLE",
+    "reason": "MISSING_OR_MISMATCHED_RESULT:SP-20190101-01",
+    "pbo": null,
+    "n_configs": 2,
+    "n_blocks": 4,
+    "config_ids": [
+      "SP-20190101-01",
+      "ID-20220101-01"
+    ],
+    "aligned_periods": 0,
+    "diagnostic_only": true,
+    "stat_kind": "EXPLORATORY",
+    "authorizes_orders": false
+  },
+  "tail_changes_logits": true,
+  "dsr_cases": 96,
+  "dsr_max_error": 2.7755575615628914e-16,
+  "pbo_matrices": 72,
+  "logits": 2304,
+  "logit_max_error": 4.440892098500626e-16
+}

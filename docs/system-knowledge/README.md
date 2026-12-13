@@ -28,3 +28,7 @@ Candidate/Certification/ fills/Authority/Decision/授权与准入链/下单条�
 
 缺实现 ≠ 架构要求。210/Claim/Qualification/Candidate/Certification 状态只约束
 Research→Certification 路；执行前提见 41 穷举。证据不足写 UNKNOWN。
+
+## 2026-12-13 增量入口
+
+上方旧版知识快照按各页日期使用。跨框架依据见[六框架及前期演进归档](../audits/2026-12-12-frameworks/README.md)，当前工作树、检验和已知缺口见[本轮阶段验收](../audits/2026-12-13-iteration.md)。运行边界见[恢复与部署前检](../ops/offline-recovery.md)，长期取舍见 [ADR-0518 提案](../adr/0518-research-observation-and-recovery.md)。能力状态以 [PRODUCT](../../PRODUCT.md) 和 [DESIGN](../../DESIGN.md) 的分项日期为准。

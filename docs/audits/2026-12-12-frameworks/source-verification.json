@@ -1,0 +1,49 @@
+{
+  "head": "1b76f2adca47ee98caa8424f1415bc29c29aec34",
+  "wip_unchanged": 18,
+  "audit_archive_matches": {
+    "00-Executive-Summary.md": "b8f6dbb42d977decd76f18739847d32f95dce313ad16921f87b13e32766d0e48",
+    "Architecture.md": "da41aa2d711e6210bed3396b2cd6f4a2b20046ce7724dfbeafa112699d4a1385",
+    "Baseline.md": "b8457feb220e3dcc1193ca462046289f98f12d5fac9625d9c2304d9502fab0d1",
+    "Benchmark.md": "c6811b8c1c2f812adcd210f8d7808d12de3b5d6abe27d2bb0675f62d05047205",
+    "FinceptTerminal.md": "f40549857a02f49c1b3894a493f0425d3edee9c45638c078b9ceca654f6f2336",
+    "Lean.md": "2b16b31f4ead24155c4a14d3ae17907cc342ae4893148db7292c1e4d3c32e41f",
+    "Matrix.md": "55680acc4f5f28140175b98c4eaa686caafda59810f52e8fc9f8007ca7c6e342",
+    "Methods.md": "6e92b7a616fb6dad3970bd5c3245f029303f46fc73d8e7b10627fc4a3aac4f60",
+    "NautilusTrader.md": "377d967cefb5b1c6c912df271b04257c0f1964d43182869ea1d54d10edf7c205",
+    "Qlib.md": "1587a874b3bd3a919828dcaa12fd5a14a800642e0969e7f0390a3651e4c6239a",
+    "RD-Agent.md": "d90be3f4018548cbc0c4d0da46afd667d352a2f955823c374bd8887845768936",
+    "SigForge.md": "a55ccb889f70336e2d5c4c97439be82a21856b0533024ae8c433e3ae7835c6f3",
+    "VectorBT.md": "3f0a5d440ebfdf4cb45a6982112d629ca285f48c8cc9705a24b2a7573f50e4fd"
+  },
+  "worktree_changes": {
+    "PRODUCT.md": "e85483a89ac5ccb9d4258d9ece118322c614d35b8f7dd15de7b25a69c97c56d2",
+    "src/sigforge/application/exploratory_result_adapter.py": "d63bac83c5f9e2547a26374a8b766a7f4b0b809584a400bf6465f0618388d3af",
+    "src/sigforge/application/research_authoring.py": "dd2e04f60956061faef3bc6172acaf17820cbcae74bdbd49c8445443c29e5625",
+    "src/sigforge/application/research_diagnostics_view.py": "09ce681530e9373e5a263013fa14ee3410a3fa7a8c47569ccfef36e63f108bad",
+    "src/sigforge/layer7_evolution/research/ai_model_benchmark.py": "81af1ce3920b20d9ade90a2079c6bdd44544f0dc342105e4693fdf97002ca429",
+    "src/sigforge/layer7_evolution/research/deep_sequence_job.py": "16392a9a4cb84bac33c46eeb4a2657ba50df66a667e5318621eba353a7b2f1e9",
+    "src/sigforge/layer7_evolution/research/deflated_sharpe.py": "fc16b02bd2c93f05c58bd39bc55f4abec0c032b3af9941c498dd608c9a3e9833",
+    "src/sigforge/layer7_evolution/research/exploration_accounting.py": "7b29f0fa159a8c52441adc75defd4a40125a4d6a23b5c1a20f5bc92b83b483dc",
+    "src/sigforge/layer7_evolution/research/intraday_backtest_job.py": "cf4685de4a6c31e2f4747f391da0e945c567c94d400114ddabfca1242f1eb1f1",
+    "src/sigforge/layer7_evolution/research/model_experiment_job.py": "af93611a9678116a4ef93fb17dfaf0fe8fa529a29c3b68ffe04870ca30235189",
+    "src/sigforge/layer7_evolution/research/pbo.py": "efbe8315eeff49c9465d8ac8b85c6d95a791246e2bc17a54f373f9214a75d95e",
+    "src/sigforge/layer7_evolution/research/stat_arb_backtest.py": "284707613d530677fad5f18268b974df5c186a02aaae2e6d8597ea60878f9902",
+    "src/sigforge/layer7_evolution/research/stat_arb_portfolio.py": "ac47767dfdc0b73a123a10286fa54e27e3d4fb8bbad6856324c9ed02914f0e42",
+    "src/sigforge/layer7_evolution/research/validation_diagnostics.py": "dbd31d35bc6d84788bfcfecbe2778a439f3623bef3689bde273bf0add724c1a8",
+    "src/sigforge/layer7_evolution/research/weekly_backtest_job.py": "4deeeed1967148fb5ee321e480ce877428e6b6ff0f5fe618a32492b270afb710",
+    "tests/test_batch4_trend_momentum_closure.py": "73fd0ebf04dfa590beda18749c5b18721568d00b7880c6cb14d090383c8d5c20",
+    "tests/test_batch5_stat_arb.py": "5b52d54beb00e0cecc2fa610a86ce412fcf901c348749744cf4d02b50279be6d",
+    "tests/test_batch6_financial_ai_benchmark.py": "4a8291eee6c6ccf6e54c37efaf53b970cb1380e432b7ad2906bc44b17dd6094f",
+    "tests/test_stat_arb_rolling_walk_forward_and_authoring.py": "6a723caacf53a2279349ed11483472b0b95831dc926d37c263fdfe7e4de11828",
+    "tests/test_validation_protocol.py": "eaa893cf3eb1c90d274d5fbbd5ee8c4b632921b142f5dbfa826ba094917a3016",
+    "src/sigforge/application/research_comparison.py": "82dde19bb761248f4557fb9effa2d6fee3e51d22a539839a716f494d7c99310b",
+    "tests/test_research_comparability.py": "4c9ba3a1f80304f45f124915827c19b015289a443e30c653428d093c96c616ba"
+  },
+  "head_F401": [
+    "src/sigforge/application/exploratory_result_adapter.py `sigforge.application.cost_semantics.COST_STATUS_NOT_MODELED` imported but unused",
+    "src/sigforge/application/research_authoring.py `sigforge.layer7_evolution.research.intraday_backtest` imported but unused",
+    "tests/test_stat_arb_rolling_walk_forward_and_authoring.py `pytest` imported but unused",
+    "tests/test_validation_protocol.py `pytest` imported but unused"
+  ]
+}

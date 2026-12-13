@@ -4,6 +4,7 @@
 
 > **Verification Baseline**：Verified against local repository at HEAD `ccf7f9cb` (`integrated`, `2026-12-05`).
 > **2026-12-12 局部更新**　基于 `1b76f2ad` 工作树修订目标定位与探索诊断说明。其余能力沿用上方历史核验基线。
+> **2026-12-13 增量**　市场观察与日内研究的[阶段验收](docs/audits/2026-12-13-iteration.md)和[滚动路线](#日内研究与运行路线)仅覆盖本轮核验的能力。
 > **Status Legend**：`IMPLEMENTED` | `PARTIALLY_IMPLEMENTED` | `PLANNED` | `DEPRECATED` | `NOT_VERIFIED`。
 > **工程规则与技术设计导航**：协作与保护边界见 [AGENTS.md](AGENTS.md)，系统技术架构见 [DESIGN.md](DESIGN.md)，CLI 与运行细节见 [CLAUDE.md](CLAUDE.md)。
 
@@ -88,3 +89,16 @@
 ## 5. Evidence on Hand
 
 All live data shown in the UI comes from the local backend at runtime. There are no external customers, testimonials, or unverified benchmark claims, and none may be invented.
+
+## 日内研究与运行路线
+
+2026-12-13，按依赖推进，前置条件和回退见[验收报告](docs/audits/2026-12-13-iteration.md)。
+
+|状态|用户能做什么|下一道门|
+|---|---|---|
+|IMPLEMENTED|在交易台选「市场观察」查看可用合约行情、资金费、OI、定格图表、关注列表广度、收益分布及同期相关性。可切换市场结构、研究进程和账户流，或选择独立的本地文件回放。原交易台默认入口不变|浏览器隔离测试仅验证显示行为，实源延迟及长时间稳定性未验证|
+|PARTIALLY_IMPLEMENTED|统计套利以统一训练日历选池，拒绝已选标的缺口。常规 KFold、CPCV 与三时钟隔离工具可离线验证。执行成交分组成经济样本前检查方向、时序、分量与可用持仓|优先验证独立数据版本、结算日历与跨引擎同口径成本，再做各研究方向的前推比较|
+|PARTIALLY_IMPLEMENTED|开发者可在无交易权限时演练合成库快照、恢复和匿名 GET 中间件前检|Linux 部署、会话鉴权和连续运行尚未验收，保持本地单用户|
+|PLANNED|连续公共深度与逐笔、具备来源时钟的事件情报、训练与搜索进度、可回查的预测校准和归因|先核实来源、授权和事件合同，缺数据保持不可用。AI 建议仍需研究审批和验证，不得获得授权|
+
+研究与运维可并行。Trend/Momentum 先验证分钟到小时执行时钟及净成本，StatArb 先复验可见成员和缺失结算，再比较候选组合。Financial AI 以折外预测校准、成本后增量和失败试次完整性作为进入联合发现的条件。未批准引入新的自动决策者。

@@ -1,0 +1,62 @@
+{
+  "source_baselines": {
+    "FinceptTerminal": {
+      "sha": "2ab7fe8463a52b2e51937cf69c38739901fdd92a",
+      "branch": "main",
+      "date": "2026-12-10T13:39:22+05:30",
+      "origin": "https://github.com/Fincept-Corporation/FinceptTerminal.git",
+      "tracked_changes": []
+    },
+    "Lean": {
+      "sha": "58c3d0e53eae4e39b51afab36c58bba6a5fdd680",
+      "branch": "master",
+      "date": "2026-12-08T16:54:21+02:00",
+      "origin": "https://github.com/QuantConnect/Lean.git",
+      "tracked_changes": []
+    },
+    "nautilus_trader": {
+      "sha": "163e3df71ddc28b79b516b57b68e852bf09eb025",
+      "branch": "develop",
+      "date": "2026-12-11T19:08:02+10:00",
+      "origin": "https://github.com/nautechsystems/nautilus_trader.git",
+      "tracked_changes": []
+    },
+    "qlib": {
+      "sha": "8a165037314818e6d6b93dc165841e5582063a74",
+      "branch": "main",
+      "date": "2026-12-07T13:07:10+08:00",
+      "origin": "https://github.com/microsoft/qlib.git",
+      "tracked_changes": []
+    },
+    "RD-Agent": {
+      "sha": "484776c211e4fbbeef03e0ec00d6bbee7362a4f4",
+      "branch": "main",
+      "date": "2026-09-23T19:05:10+08:00",
+      "origin": "https://github.com/microsoft/RD-Agent.git",
+      "tracked_changes": []
+    },
+    "vectorbt": {
+      "sha": "16eae937db92ce990db544af5ac9434b1b1f4226",
+      "branch": "master",
+      "date": "2026-11-28T13:55:13+01:00",
+      "origin": "https://github.com/polakowo/vectorbt.git",
+      "tracked_changes": []
+    },
+    "SigForge": {
+      "sha": "1b76f2adca47ee98caa8424f1415bc29c29aec34",
+      "branch": "integrated",
+      "date": "2026-12-07T23:03:52+08:00"
+    }
+  },
+  "sigforge_baseline_comparison": {
+    "head": true,
+    "branch": true,
+    "status": true,
+    "files": true,
+    "index_sha256": true
+  },
+  "checked_at": "2026-12-12T06:55:27.500788+00:00",
+  "references": 581,
+  "files": 282,
+  "errors": []
+}

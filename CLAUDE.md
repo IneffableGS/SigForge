@@ -105,3 +105,7 @@ cd frontend && npm test                             # vitest 单测
 - P5 连续性链已经 `P5_FAIL_CLOSED`，不得补录、重建或自动重开；新链必须先有人工批准记录，再执行 `scripts/p5_continuity_supervisor.py init`。
 - 不要 `git add .` / `git add -A` / `git commit -a`。
 - 不要删除或搬动被代码引用的 `docs/` 文件，除非同步修改读取它的代码。
+
+## 离线恢复与部署预检
+
+仓库根目录下使用虚拟环境 Python。将临时目录设在仓库外，运行 `python -I -B tools/ops/sqlite_snapshot.py self-test` 仅演练合成 SQLite 恢复。`python -B tools/ops/remote_preflight.py` 只测匿名请求在中间件的分流，附加 `--bundle <隔离构建目录>` 可扫描静态资产。预检固定阻断远程发布，退出码 2 不得替换为成功。详见[运维说明](docs/ops/offline-recovery.md)。跨阶段实施、停手和交接见 [AGENTS 第 7 节](AGENTS.md)。
