@@ -1,0 +1,28 @@
+[Unit]
+Description=SigForge isolated SQLite recovery check (synthetic inputs only)
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+WorkingDirectory=/opt/sigforge
+ExecStart=/usr/bin/python3 -I -B /opt/sigforge/tools/ops/sqlite_snapshot.py self-test --require-sandbox
+TimeoutStartSec=90
+Restart=no
+UMask=0077
+PrivateTmp=yes
+PrivateNetwork=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+CPUQuota=100%
+MemoryHigh=192M
+MemoryMax=256M
+TasksMax=16
+Environment=TZ=UTC
