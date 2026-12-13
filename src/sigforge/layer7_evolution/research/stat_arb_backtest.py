@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 
 from sigforge.contracts.funding_semantics import (
+    FundingIndex,
     FundingCoverageStatus,
     FundingStatus,
     summarize_funding_window,
@@ -116,13 +117,28 @@ class PairBacktestSpec:
         return hashlib.sha256(canonical_json(self.to_dict()).encode("utf-8")).hexdigest()
 
 
+def validate_bar_clock(timestamps_ms: Sequence[int], bar_hours: float) -> np.ndarray:
+    """Annualized fixed-grid metrics require an integer-ms, gap-free clock."""
+    raw = np.asarray(timestamps_ms)
+    step = float(bar_hours) * 3_600_000
+    if (raw.ndim != 1 or raw.dtype.kind not in "iu" or not step.is_integer()
+            or step <= 0 or np.any(raw > np.iinfo(np.int64).max)):
+        raise ValueError("INVALID_BAR_CLOCK")
+    ts = raw.astype(np.int64, copy=False)
+    if np.any(ts[1:] <= ts[:-1]):
+        raise ValueError("INVALID_BAR_CLOCK: timestamps_ms must be strictly increasing")
+    if np.any(np.diff(ts) != int(step)):
+        raise ValueError("BAR_CLOCK_MISMATCH: missing bar or wrong bar_hours")
+    return ts
+
+
 def _validate_inputs(
     timestamps_ms: Sequence[int],
     prices_y: Sequence[float],
     prices_x: Sequence[float],
     spec: PairBacktestSpec,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    ts = np.asarray(timestamps_ms, dtype=np.int64)
+    ts = validate_bar_clock(timestamps_ms, spec.bar_hours)
     py = np.asarray(prices_y, dtype=np.float64)
     px = np.asarray(prices_x, dtype=np.float64)
     if ts.ndim != 1 or py.ndim != 1 or px.ndim != 1:
@@ -132,8 +148,6 @@ def _validate_inputs(
     min_bars = max(spec.estimation_window, spec.zscore_window) + 5
     if ts.size < min_bars:
         raise ValueError(f"need at least {min_bars} aligned bars, got {ts.size}")
-    if np.any(ts[1:] <= ts[:-1]):
-        raise ValueError("timestamps_ms must be strictly increasing")
     if not (np.all(np.isfinite(py)) and np.all(np.isfinite(px))):
         raise ValueError("prices_y and prices_x must be finite")
     if np.any(py <= 0.0) or np.any(px <= 0.0):
@@ -251,8 +265,8 @@ def run_pair_backtest(
     series_y = np.log(py) if cfg.use_log_prices else py
     series_x = np.log(px) if cfg.use_log_prices else px
     funding_supplied = funding_y is not None or funding_x is not None
-    fy_sorted = sorted((int(t), float(r)) for t, r in (funding_y or ()))
-    fx_sorted = sorted((int(t), float(r)) for t, r in (funding_x or ()))
+    fy_sorted = FundingIndex(funding_y if funding_y is not None else ())
+    fx_sorted = FundingIndex(funding_x if funding_x is not None else ())
 
     warmup_end = max(cfg.estimation_window, cfg.zscore_window) - 1
     state = 0

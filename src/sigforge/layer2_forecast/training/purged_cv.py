@@ -4,6 +4,18 @@ import itertools
 import math
 from dataclasses import dataclass
 
+# Eager CPCV stores per-row indices for every combination. Bound row visits
+# before allocation (4M distinct int + tuple slots alone cost ~144 MB on CPython 64-bit).
+_MAX_CPCV_SPLIT_INDICES = 4_000_000
+
+
+def _effective_embargo(n_rows: int, label_horizon: int, embargo_bars: int, embargo_pct: float) -> int:
+    # The last held-out decision is test_end - 1. Its label must be
+    # observable by the first subsequent training decision.
+    if type(label_horizon) is not int or type(embargo_bars) is not int:
+        raise ValueError("LABEL_HORIZON_AND_EMBARGO_MUST_BE_INTEGERS")
+    return max(label_horizon - 1, embargo_bars, math.ceil(n_rows * float(embargo_pct)))
+
 
 def effective_purge_gap(
     purge_gap: int = 0,
@@ -96,9 +108,9 @@ def purged_kfold_splits(
 
     - Purge removes ``max(purge_gap, label_horizon)`` training samples immediately
       BEFORE ``test_start`` so training labels overlapping the test block do not leak.
-    - Embargo removes ``max(embargo_bars, ceil(n_rows * embargo_pct))`` training
-      samples immediately AFTER ``test_end`` so serial correlation after the test
-      block does not leak into post-test training folds.
+    - Embargo excludes ``max(label_horizon - 1, embargo_bars, ceil(n_rows * embargo_pct))``
+      rows starting at the exclusive test end. Assumes regular rows and labels
+      available at decision index + horizon. Validate irregular clocks separately.
     """
     if n_splits < 2:
         raise ValueError("N_SPLITS_LT_2")
@@ -110,10 +122,7 @@ def purged_kfold_splits(
         raise ValueError("EMBARGO_PCT_OUT_OF_RANGE")
 
     eff_purge = effective_purge_gap(purge_gap, label_horizon)
-    eff_embargo = max(
-        int(embargo_bars),
-        int(math.ceil(n_rows * float(embargo_pct))) if float(embargo_pct) > 0.0 else 0,
-    )
+    eff_embargo = _effective_embargo(n_rows, label_horizon, embargo_bars, embargo_pct)
 
     base, rem = divmod(n_rows, n_splits)
     splits: list[PurgedKFoldSplit] = []
@@ -185,7 +194,11 @@ def combinatorial_purged_cv_splits(
     embargo_bars: int = 0,
     embargo_pct: float = 0.0,
 ) -> list[CPCVSplit]:
-    """Generate all C(N, k) CPCV splits with per-boundary pre-test purge & post-test embargo."""
+    """Generate all C(N, k) splits with the same per-boundary rules as purged K-fold.
+
+    Reject oversized eager materializations before enumerating, never sample
+    a subset of combinations or silently shorten a path.
+    """
     if n_groups < 2 or not (1 <= k_test_groups < n_groups):
         raise ValueError("INVALID_CPCV_GROUP_COUNTS")
     if n_rows < n_groups:
@@ -195,11 +208,15 @@ def combinatorial_purged_cv_splits(
     if not (0.0 <= float(embargo_pct) < 1.0):
         raise ValueError("EMBARGO_PCT_OUT_OF_RANGE")
 
+    # C(N, k) >= N. Check this cheap lower bound before computing C(N, k).
+    if (
+        n_rows * n_groups > _MAX_CPCV_SPLIT_INDICES
+        or n_rows * math.comb(n_groups, k_test_groups) > _MAX_CPCV_SPLIT_INDICES
+    ):
+        raise ValueError("SPLIT_INDEX_BUDGET_EXCEEDED")
+
     eff_purge = effective_purge_gap(purge_gap, label_horizon)
-    eff_embargo = max(
-        int(embargo_bars),
-        int(math.ceil(n_rows * float(embargo_pct))) if float(embargo_pct) > 0.0 else 0,
-    )
+    eff_embargo = _effective_embargo(n_rows, label_horizon, embargo_bars, embargo_pct)
 
     base, rem = divmod(n_rows, n_groups)
     bounds: list[tuple[int, int]] = []

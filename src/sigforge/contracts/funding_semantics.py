@@ -8,11 +8,13 @@ without modifying historical DB schemas or backtest anchor arithmetic.
 from __future__ import annotations
 
 import bisect
+import math
 import statistics
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from enum import StrEnum
+from numbers import Integral, Real
 from typing import Any
 
 MS_PER_HOUR = 3_600_000
@@ -80,28 +82,39 @@ class FundingWindowSummary:
         }
 
 
+class FundingIndex:
+    """One validated, immutable-by-convention settlement sequence per symbol per run."""
+
+    def __init__(self, settlements: Sequence[tuple[int, float]]) -> None:
+        ordered = []
+        for ts, rate in settlements:
+            if not isinstance(ts, Integral) or isinstance(ts, bool):
+                raise ValueError("INVALID_FUNDING_TIMESTAMP")
+            if not isinstance(rate, Real) or isinstance(rate, bool) or not math.isfinite(rate):
+                raise ValueError("INVALID_FUNDING_RATE")
+            ordered.append((int(ts), float(rate)))
+        ordered.sort()
+        self._rows = tuple(ordered)
+        self._times = tuple(ts for ts, _ in ordered)
+        if any(a == b for a, b in zip(self._times, self._times[1:])):
+            raise ValueError("DUPLICATE_FUNDING_TIMESTAMP")
+
+    def window(self, lo_ms: int, hi_ms: int) -> tuple[tuple[int, float], ...]:
+        if any(not isinstance(x, Integral) or isinstance(x, bool) for x in (lo_ms, hi_ms)) or hi_ms <= lo_ms:
+            raise ValueError("INVALID_FUNDING_WINDOW")
+        start = bisect.bisect_left(self._times, lo_ms)
+        stop = bisect.bisect_left(self._times, hi_ms)
+        return self._rows[start:stop]
+
+
 def summarize_funding_window(
-    settlements: Sequence[tuple[int, float]],
+    settlements: Sequence[tuple[int, float]] | FundingIndex,
     lo_ms: int,
     hi_ms: int,
 ) -> FundingWindowSummary:
-    """Summarize funding observations for ``[lo_ms, hi_ms)`` without silent 0 imputation."""
-    if not settlements:
-        return FundingWindowSummary(
-            total_rate=None,
-            settlement_count=0,
-            status=FundingStatus.MISSING,
-            inferred_interval_hours=None,
-            interval_status=FundingStatus.UNKNOWN_INTERVAL,
-            missing_data_fallback_zero=True,
-        )
-
-    ordered = sorted((int(ts), float(rate)) for ts, rate in settlements)
-    times = [ts for ts, _ in ordered]
-    i = bisect.bisect_left(times, int(lo_ms))
-    j = bisect.bisect_left(times, int(hi_ms))
-    window_rows = ordered[i:j]
-
+    """Only describes observed rows in [lo, hi). Does not certify scheduled coverage."""
+    index = settlements if isinstance(settlements, FundingIndex) else FundingIndex(settlements)
+    window_rows = index.window(lo_ms, hi_ms)
     if not window_rows:
         return FundingWindowSummary(
             total_rate=None,
@@ -113,7 +126,9 @@ def summarize_funding_window(
         )
 
     total = sum(rate for _, rate in window_rows)
-    status = FundingStatus.ZERO_RATE if total == 0.0 else FundingStatus.OBSERVED
+    if not math.isfinite(total):
+        raise ValueError("NON_FINITE_FUNDING_TOTAL")
+    status = FundingStatus.OBSERVED if any(rate != 0 for _, rate in window_rows) else FundingStatus.ZERO_RATE
     interval_hours, interval_status = infer_funding_interval_hours([ts for ts, _ in window_rows])
     return FundingWindowSummary(
         total_rate=total,
@@ -141,6 +156,7 @@ def summarize_book_funding_coverage(
     observed_intervals: set[float] = set()
     missing_symbols: set[str] = set()
 
+    indexes: dict[str, FundingIndex] = {}
     for period in periods:
         day_raw = period.get("day")
         if day_raw is None:
@@ -156,7 +172,9 @@ def summarize_book_funding_coverage(
                 continue
             total_weight_slots += 1
             sym_key = str(sym)
-            summary = summarize_funding_window(funding_by_symbol.get(sym_key, ()), lo_ms, hi_ms)
+            if sym_key not in indexes:
+                indexes[sym_key] = FundingIndex(funding_by_symbol.get(sym_key, ()))
+            summary = summarize_funding_window(indexes[sym_key], lo_ms, hi_ms)
             if summary.status is FundingStatus.MISSING:
                 missing_slots += 1
                 missing_symbols.add(sym_key)
@@ -205,6 +223,7 @@ def summarize_book_funding_coverage(
 
 
 __all__ = [
+    "FundingIndex",
     "FundingCoverageStatus",
     "FundingStatus",
     "FundingWindowSummary",

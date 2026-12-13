@@ -67,6 +67,8 @@ def _contract(result: Mapping[str, Any]) -> tuple[str, int, tuple[Any, ...]]:
             identity = (spec["symbol_y"], spec["symbol_x"])
         elif (kind == "stat_arb_portfolio" and engine == "stat_arb_portfolio/1"
               and result["mode"] == spec["mode"] == "rolling_walk_forward"):
+            if result.get("selection_policy") != "training_only/2":
+                raise PBOError("UNVERIFIED_SELECTION_POLICY")
             identity = (result["symbols_universe"], spec["mode"], spec["train_window"], spec["test_window"])
         else:
             raise PBOError("UNSUPPORTED_PERIOD_CONTRACT")
@@ -95,6 +97,21 @@ def comparison_series(result: Mapping[str, Any]) -> tuple[tuple[Any, ...], dict[
     if [k for k in ("weeks", "daily_pnl", "periods") if k in result] != [shape]:
         raise PBOError("AMBIGUOUS_RETURN_SERIES")
     rows = result[shape]
+    summary = result.get("summary", {})
+    if shape in ("weeks", "periods") and shape in summary and summary[shape] != len(rows):
+        raise PBOError("SUMMARY_LENGTH_MISMATCH")
+    if shape == "daily_pnl":
+        spec = result["spec"]
+        actual = result.get("config_snapshot", {})
+        for field in ("symbol", "strategy_id", "engine", "exec_timeframe_minutes", "risk", "instrument",
+                      "params", "research_clock", "bar_source"):
+            if field in actual and actual[field] != spec.get(field):
+                raise PBOError("EFFECTIVE_SPEC_MISMATCH")
+        if actual.get("spec_sha256", result["spec_sha256"]) != result["spec_sha256"]:
+            raise PBOError("SNAPSHOT_HASH_MISMATCH")
+        for output, key in (("symbol", "symbol"), ("timeframe_minutes", "exec_timeframe_minutes")):
+            if output in result and result[output] != spec[key]:
+                raise PBOError("REPORTED_CLOCK_OR_SYMBOL_MISMATCH")
     if not isinstance(rows, list) or not rows:
         raise PBOError("EMPTY_RETURN_SERIES")
     daily = daily_net_returns(rows, result["summary"]["initial_equity"]) if shape == "daily_pnl" else None

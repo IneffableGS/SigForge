@@ -831,13 +831,37 @@ def evaluate_pbo_for_records(
             if result["kind"] in ("strategy_spec", "model_experiment", "intraday_spec"):
                 if spec_sha256(result["spec"]) != digest:
                     raise PBOError("SPEC_HASH_MISMATCH")
+            elif result["kind"] == "stat_arb_pair":
+                # PairBacktestSpec hashes its canonical parameters before the
+                # run adds funding_modeled. Deduplicate both encodings by native identity.
+                from sigforge.core.canonical_json import canonical_json
+
+                native = {k: v for k, v in result["spec"].items() if k != "funding_modeled"}
+                native_hash = hashlib.sha256(canonical_json(native).encode()).hexdigest()
+                if digest not in (native_hash, spec_sha256(result["spec"])):
+                    raise PBOError("SPEC_HASH_MISMATCH")
+                digest = native_hash
+            elif result["kind"] == "stat_arb_portfolio":
+                # The job replaces the engine digest with the author's request digest.
+                # Rebuild the effective parameters from the same source as run_spec.
+                store = STAT_ARB_PORTFOLIOS
+                request = store.find(store.read(data_dir), rid)
+                if digest != request["spec_sha256"] or digest != spec_sha256(request["spec"]):
+                    raise PBOError("SPEC_HASH_MISMATCH")
+                if request["spec"]["mode"] != "rolling_walk_forward":
+                    raise PBOError("UNSUPPORTED_PERIOD_CONTRACT")
+                effective = sapj.rolling_spec(request["spec"]).to_dict()
+                effective["funding_modeled"] = result["spec"]["funding_modeled"]
+                digest = spec_sha256(effective)
+                if digest != spec_sha256(result["spec"]):
+                    raise PBOError("EFFECTIVE_SPEC_MISMATCH")
             if digest in hashes:
                 raise PBOError("DUPLICATE_CONFIG")
             if contract is not None and key != contract:
                 raise PBOError("INCOMPATIBLE_RETURN_CONTRACT")
         except PBOError as exc:
             return unavailable_pbo(ids, n_blocks, f"{exc}:{rid}")
-        except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+        except (RecordError, KeyError, ValueError, TypeError, AttributeError, OverflowError):
             return unavailable_pbo(ids, n_blocks, f"INVALID_COMPARISON_INPUT:{rid}")
         contract = key
         hashes.add(digest)

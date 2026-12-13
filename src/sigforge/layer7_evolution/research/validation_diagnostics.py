@@ -59,10 +59,20 @@ def dsr_was_evaluated(diag: Any) -> bool:
     """A legacy EVALUATED flag alone cannot establish the origin of the trial count."""
     if not isinstance(diag, Mapping):
         return False
+    source = diag.get("trial_count_source")
+    if source not in (
+        "CALLER_DECLARED", "MAX_CALLER_AND_SCREENED_PAIRS",
+        "LEDGER_KIND_PLUS_CURRENT:strategy_spec", "LEDGER_KIND_PLUS_CURRENT:intraday_spec",
+        "LEDGER_KIND_PLUS_CURRENT:model_experiment", "LEDGER_KIND_PLUS_CURRENT:deep_sequence",
+    ):
+        return False
+    if (diag.get("diagnostic_only") is not True or diag.get("authorizes_orders") is not False
+            or diag.get("stat_kind") != "EXPLORATORY"):
+        return False
     trials = diag.get("number_of_trials")
     value = diag.get("deflated_sharpe_ratio")
     return (
-        diag.get("status") == "EVALUATED" and bool(diag.get("trial_count_source"))
+        diag.get("status") == "EVALUATED"
         and type(trials) is int and trials > 0
         and type(value) in (int, float) and 0 <= value <= 1
     )

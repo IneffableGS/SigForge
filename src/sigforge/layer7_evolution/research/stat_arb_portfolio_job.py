@@ -15,7 +15,7 @@ import math
 import sqlite3
 import statistics
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -190,23 +190,26 @@ def coverage_check(data_dir: Path | str, spec: Mapping[str, Any]) -> dict[str, A
     start_iso = str(spec["start"])
     end_iso = str(spec["end"])
     min_bars = int(spec["train_window"]) + 5
-    selected_syms = spec.get("symbols")
-    if isinstance(selected_syms, Sequence) and not isinstance(selected_syms, (str, bytes)):
-        candidates = [str(s).upper() for s in selected_syms]
-    else:
-        candidates = sorted(bars.closes)
-
-    eligible = [
-        sym
-        for sym in candidates
-        if sum(1 for d in bars.closes.get(sym, {}) if start_iso <= d <= end_iso) >= min_bars
-    ]
+    selected = _select_causal_symbols(
+        bars, start_iso=start_iso, end_iso=end_iso, train_window=int(spec["train_window"]),
+        explicit_symbols=spec.get("symbols"), top_n=int(spec["universe_top_n"]),
+    )
+    eligible = _covered_symbols(bars, selected, start_iso, end_iso)
     return {
-        "available": len(eligible) >= MIN_SYMBOLS,
+        "available": (len(eligible) == len(selected) >= MIN_SYMBOLS
+                      and (date.fromisoformat(end_iso) - date.fromisoformat(start_iso)).days + 1 >= min_bars),
         "eligible_symbols": len(eligible),
         "required_min_bars": min_bars,
         "data_hygiene": bars.hygiene.to_dict(),
     }
+
+
+def _covered_symbols(
+    bars: dh.TradableDailyBars, selected: Sequence[str], start: str, end: str,
+) -> list[str]:
+    # After selection only. Never promote a substitute using future survival.
+    required = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
+    return [s for s in selected if sum(start <= d <= end for d in bars.closes.get(s, {})) == required]
 
 
 def _select_causal_symbols(
@@ -219,22 +222,45 @@ def _select_causal_symbols(
     top_n: int,
 ) -> list[str]:
     if explicit_symbols:
-        return [str(s).strip().upper() for s in explicit_symbols if str(s).strip().upper() in bars.closes]
+        return [str(s).strip().upper() for s in explicit_symbols]
 
-    # Rank strictly by initial training-window median quote_volume (no OOS lookahead!)
-    ranked: list[tuple[float, int, str]] = []
+    start = date.fromisoformat(start_iso)
+    init_days = [(start + timedelta(days=i)).isoformat() for i in range(train_window)]
+    if init_days[-1] > end_iso:
+        return []
+    ranked: list[tuple[float, str]] = []
     for sym, day_map in bars.closes.items():
-        in_range = sorted(d for d in day_map if start_iso <= d <= end_iso)
-        if len(in_range) < train_window + 5:
+        if not all(d in day_map for d in init_days):
             continue
-        init_days = in_range[:train_window]
         qmap = bars.quote_volumes.get(sym) or {}
-        qvals = [qmap[d] for d in init_days if d in qmap and qmap[d] > 0.0]
-        med_qvol = statistics.median(qvals) if qvals else 0.0
-        ranked.append((med_qvol, len(in_range), sym))
+        volumes = [qmap.get(d) for d in init_days]
+        if not all(v is not None and math.isfinite(v) and v > 0 for v in volumes):
+            continue
+        ranked.append((-statistics.median(volumes), sym))
+    return [sym for _, sym in sorted(ranked)[:top_n]]
 
-    ranked.sort(key=lambda item: (-item[0], -item[1], item[2]))
-    return [sym for _, _, sym in ranked[:top_n]]
+
+def rolling_spec(spec: Mapping[str, Any]) -> sap.RollingWalkForwardSpec:
+    """Map author inputs to the actual parameters used by the rolling engine."""
+    return sap.RollingWalkForwardSpec(
+        train_window=int(spec["train_window"]),
+        test_window=int(spec["test_window"]),
+        max_pairs=int(spec["max_pairs"]),
+        max_half_life=float(spec["max_half_life"]),
+        zscore_window=int(spec["zscore_window"]),
+        entry_z=float(spec["entry_z"]),
+        exit_z=float(spec["exit_z"]),
+        stop_z=float(spec["stop_z"]),
+        breakdown_adf_window=int(spec["breakdown_adf_window"]),
+        breakdown_check_every=int(spec["breakdown_check_every"]),
+        breakdown_significance=str(spec["breakdown_significance"]),
+        cooldown_bars=int(spec["cooldown_bars"]),
+        use_log_prices=bool(spec["use_log_prices"]),
+        allocation_method=str(spec["allocation_method"]),
+        max_weight_per_pair=float(spec["max_weight_per_pair"]),
+        cost_bps_per_side=float(spec["cost_bps_per_side"]),
+        seed=int(spec["seed"]),
+    )
 
 
 def run_spec(
@@ -264,10 +290,12 @@ def run_spec(
     if len(symbols) < MIN_SYMBOLS:
         raise RuntimeError(f"insufficient tradable symbols ({len(symbols)}) in [{start_iso}, {end_iso}]")
 
+    if len(_covered_symbols(bars, symbols, start_iso, end_iso)) != len(symbols):
+        raise RuntimeError("INCOMPLETE_SELECTED_CALENDAR")
     common_days = sorted(
         set.intersection(*(set(d for d in bars.closes[s] if start_iso <= d <= end_iso) for s in symbols))
     )
-    if len(common_days) < train_window + 2:
+    if len(common_days) < train_window + 5:
         raise RuntimeError(
             f"insufficient common tradable days ({len(common_days)}) for train_window={train_window}"
         )
@@ -288,25 +316,7 @@ def run_spec(
 
     mode = str(spec.get("mode") or "rolling_walk_forward")
     if mode == "rolling_walk_forward":
-        rwf_spec = sap.RollingWalkForwardSpec(
-            train_window=train_window,
-            test_window=int(spec["test_window"]),
-            max_pairs=int(spec["max_pairs"]),
-            max_half_life=float(spec["max_half_life"]),
-            zscore_window=int(spec["zscore_window"]),
-            entry_z=float(spec["entry_z"]),
-            exit_z=float(spec["exit_z"]),
-            stop_z=float(spec["stop_z"]),
-            breakdown_adf_window=int(spec["breakdown_adf_window"]),
-            breakdown_check_every=int(spec["breakdown_check_every"]),
-            breakdown_significance=str(spec["breakdown_significance"]),
-            cooldown_bars=int(spec["cooldown_bars"]),
-            use_log_prices=bool(spec["use_log_prices"]),
-            allocation_method=str(spec["allocation_method"]),
-            max_weight_per_pair=float(spec["max_weight_per_pair"]),
-            cost_bps_per_side=float(spec["cost_bps_per_side"]),
-            seed=int(spec["seed"]),
-        )
+        rwf_spec = rolling_spec(spec)
         result = sap.run_rolling_walk_forward_portfolio(
             ts_ms,
             prices,

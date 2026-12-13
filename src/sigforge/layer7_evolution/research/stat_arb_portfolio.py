@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from sigforge.contracts.funding_semantics import (
+    FundingIndex,
     FundingCoverageStatus,
     FundingStatus,
     summarize_funding_window,
@@ -52,6 +53,7 @@ from sigforge.layer7_evolution.research.exploration_accounting import (
 from sigforge.layer7_evolution.research.stat_arb_backtest import (
     PairBacktestSpec,
     run_pair_backtest,
+    validate_bar_clock,
 )
 from sigforge.layer7_evolution.research.validation_diagnostics import (
     evaluate_multi_config_pbo,
@@ -485,11 +487,11 @@ def run_multi_pair_portfolio(
     ledger_path: Path | str | None = None,
 ) -> dict[str, Any]:
     """Run causal multi-pair stat-arb portfolio with warmup-only screening & risk budget."""
-    ts = np.asarray(timestamps_ms, dtype=np.int64)
+    spec_defaults = dict(base_spec_kwargs or {})
+    ts = validate_bar_clock(timestamps_ms, spec_defaults.get("bar_hours", 24.0))
     if ts.ndim != 1 or ts.size < 65:
         raise ValueError("timestamps_ms must be 1D with at least 65 bars")
 
-    spec_defaults = dict(base_spec_kwargs or {})
     est_win = int(spec_defaults.get("estimation_window", 60))
     use_log = bool(spec_defaults.get("use_log_prices", False))
     price_lookup = {str(sym).strip().upper(): np.asarray(vals, dtype=np.float64) for sym, vals in prices_by_symbol.items() if str(sym).strip()}
@@ -505,10 +507,10 @@ def run_multi_pair_portfolio(
         contract_types=contract_types,
         reuse_exclusions=KNOWN_SYMBOL_REUSE_EXCLUSIONS,
     )
-    fully_tradable_lookup = {
+    warmup_lookup = {
         sym: arr
         for sym, arr in price_lookup.items()
-        if arr.size >= ts.size and bool(np.all(tradable_masks[sym][: ts.size]))
+        if arr.size >= est_win and bool(np.all(tradable_masks[sym][:est_win]))
     }
 
     total_candidate_pairs_tested = 0
@@ -516,7 +518,7 @@ def run_multi_pair_portfolio(
         # Strictly warmup-only screening over hygiene-clean symbols to prevent lookahead selection bias
         warmup_prices = {
             sym: arr[:est_win]
-            for sym, arr in fully_tradable_lookup.items()
+            for sym, arr in warmup_lookup.items()
         }
         screened, total_candidate_pairs_tested = screen_cointegrated_pairs_with_accounting(
             warmup_prices,
@@ -531,7 +533,7 @@ def run_multi_pair_portfolio(
         selected_pairs = [
             (y, x)
             for y, x in raw_pairs
-            if y in fully_tradable_lookup and x in fully_tradable_lookup
+            if y in warmup_lookup and x in warmup_lookup
         ]
         total_candidate_pairs_tested = len(raw_pairs)
         screen_rows = []
@@ -595,11 +597,13 @@ def run_multi_pair_portfolio(
 
     for sym_y, sym_x in selected_pairs:
         pid = f"{sym_y}/{sym_x}"
+        if any(warmup_lookup[s].size != ts.size or not np.all(tradable_masks[s]) for s in (sym_y, sym_x)):
+            raise ValueError(f"INCOMPLETE_SELECTED_PAIR:{pid}")
         pair_spec = PairBacktestSpec(symbol_y=sym_y, symbol_x=sym_x, **spec_defaults)
         res = run_pair_backtest(
             ts,
-            fully_tradable_lookup[sym_y][: ts.size],
-            fully_tradable_lookup[sym_x][: ts.size],
+            warmup_lookup[sym_y][: ts.size],
+            warmup_lookup[sym_x][: ts.size],
             pair_spec,
             funding_y=funding_lookup.get(sym_y),
             funding_x=funding_lookup.get(sym_x),
@@ -609,8 +613,8 @@ def run_multi_pair_portfolio(
         pair_net_map[pid] = [float(p["net"]) for p in res["periods"]]
         pair_net2x_map[pid] = [float(p["net_2x_cost"]) for p in res["periods"]]
         # Causal warmup spread-return proxy for inverse-vol weighting (no OOS leakage)
-        py_w = fully_tradable_lookup[sym_y][:est_win]
-        px_w = fully_tradable_lookup[sym_x][:est_win]
+        py_w = warmup_lookup[sym_y][:est_win]
+        px_w = warmup_lookup[sym_x][:est_win]
         spread_proxy_rets = 0.5 * (np.diff(py_w) / py_w[:-1] - np.diff(px_w) / px_w[:-1])
         warmup_vol_proxy[pid] = spread_proxy_rets.tolist()
 
@@ -747,12 +751,10 @@ def run_rolling_walk_forward_portfolio(
             **{k: v for k, v in dict(spec).items() if k not in ("engine", "mode", "funding_modeled")}
         )
 
-    ts = np.asarray(timestamps_ms, dtype=np.int64)
+    ts = validate_bar_clock(timestamps_ms, cfg.bar_hours)
     n = int(ts.size)
     if ts.ndim != 1 or n < cfg.train_window + 2:
         raise ValueError(f"timestamps_ms must be 1D with at least {cfg.train_window + 2} bars")
-    if np.any(ts[1:] <= ts[:-1]):
-        raise ValueError("timestamps_ms must be strictly increasing")
 
     price_lookup = {
         str(sym).strip().upper(): np.asarray(vals, dtype=np.float64)
@@ -765,7 +767,7 @@ def run_rolling_walk_forward_portfolio(
 
     funding_supplied = funding_by_symbol is not None and len(funding_by_symbol) > 0
     funding_lookup = {
-        str(sym).strip().upper(): sorted((int(t), float(r)) for t, r in vals)
+        str(sym).strip().upper(): FundingIndex(vals)
         for sym, vals in (funding_by_symbol or {}).items()
         if str(sym).strip()
     }
@@ -895,12 +897,7 @@ def run_rolling_walk_forward_portfolio(
                 state = int(pinfo["state"])
                 cooldown = int(pinfo["cooldown"])
 
-                tradable_now = (
-                    bool(tradable_masks[sy][t])
-                    and bool(tradable_masks[sx][t])
-                    and bool(tradable_masks[sy][t + 1])
-                    and bool(tradable_masks[sx][t + 1])
-                )
+                tradable_now = bool(tradable_masks[sy][t]) and bool(tradable_masks[sx][t])
                 if not tradable_now:
                     if state != 0:
                         exit_reason_counts["non_tradable_bar"] += 1
@@ -984,7 +981,10 @@ def run_rolling_walk_forward_portfolio(
                     port_weights[sx] = port_weights.get(sx, 0.0) + wx
 
             # Portfolio bar return, turnover cost (1x & 2x), and funding settlement
-            all_syms = set(port_weights) | set(prev_port_weights)
+            all_syms = sorted(set(port_weights) | set(prev_port_weights))
+            for sym in all_syms:
+                if prev_port_weights.get(sym, 0.0) and not tradable_masks[sym][t]:
+                    raise ValueError(f"UNTRADABLE_HELD_POSITION:{sym}:{int(ts[t])}")
             turnover = sum(
                 abs(port_weights.get(s, 0.0) - prev_port_weights.get(s, 0.0)) for s in all_syms
             )
@@ -996,6 +996,9 @@ def run_rolling_walk_forward_portfolio(
             for sym, wt in sorted(port_weights.items()):
                 if abs(wt) <= 1e-12:
                     continue
+                mark = price_lookup[sym][t + 1]
+                if not np.isfinite(mark) or mark <= 0:
+                    raise ValueError(f"UNOBSERVABLE_POSITION_MARK:{sym}:{hi_ms}")
                 ret_sym = float(price_lookup[sym][t + 1] / price_lookup[sym][t] - 1.0)
                 gross += wt * ret_sym
                 total_slots += 1
@@ -1136,6 +1139,7 @@ def run_rolling_walk_forward_portfolio(
         "record_id": record_id,
         "kind": KIND,
         "mode": "rolling_walk_forward",
+        "selection_policy": "training_only/2",
         "name": name or f"Rolling StatArb ({cfg.train_window}/{cfg.test_window})",
         "stat_kind": "EXPLORATORY",
         "authorizes_orders": False,

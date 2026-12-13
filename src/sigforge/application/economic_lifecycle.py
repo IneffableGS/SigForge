@@ -156,15 +156,16 @@ def _decimal_or_none(value: object) -> Decimal | None:
         return None
     if isinstance(value, bool):
         return None
-    if isinstance(value, Decimal):
-        return value
     if isinstance(value, float):
         # runtime stores are TEXT columns; a float here means a caller bug
         raise ValueError("FLOAT_NOT_ALLOWED_FOR_FILL_VALUES")
     try:
-        return Decimal(str(value))
-    except Exception as exc:  # noqa: BLE001
+        parsed = Decimal(str(value))
+    except ArithmeticError as exc:
         raise ValueError("INVALID_DECIMAL") from exc
+    if not parsed.is_finite():
+        raise ValueError("NON_FINITE_FILL_VALUE")
+    return parsed
 
 
 def _canonical_ts(value: str) -> str:
@@ -192,7 +193,7 @@ def _aggregate_leg(
     fees = [fill.fee_usdt for fill in fills]
     fee = None if any(value is None for value in fees) else sum(fees, Decimal("0"))
     ordered_ids = sorted(fill.fill_id for fill in fills)
-    timestamps = sorted(fill.filled_at for fill in fills)
+    timestamps = sorted(_canonical_ts(fill.filled_at) for fill in fills)
     event_ts = timestamps[0] if role == "ENTRY" else timestamps[-1]
     event = EconomicExecutionEvent(
         event_role=role,
@@ -204,9 +205,9 @@ def _aggregate_leg(
         source_ref={"fill_id": ordered_ids[0], "source_kind": REAL_FILL_SOURCE_KIND},
     )
     reasons: list[str] = []
-    if total_qty <= 0:
+    if any(fill.amount <= 0 for fill in fills):
         reasons.append(REASON_INVALID_QTY)
-    if vwap <= 0:
+    if any(fill.price <= 0 for fill in fills):
         reasons.append(REASON_INVALID_PRICE)
     return event, fee, tuple(reasons)
 
@@ -224,10 +225,36 @@ def build_sample_from_fills(
     if not entry_fills:
         raise ValueError(REASON_MISSING_FILL)
     symbol = entry_fills[0].symbol
-    side = "long" if entry_fills[0].side == "buy" else "short"
+    entry_side = entry_fills[0].side
+    if entry_side not in ("buy", "sell"):
+        raise ValueError("INVALID_FILL_SIDE")
+    side = "long" if entry_side == "buy" else "short"
+    exit_side = "sell" if entry_side == "buy" else "buy"
+    seen: set[str] = set()
+    movements: dict[str, Decimal] = {}
+    for leg, expected_side in ((entry_fills, entry_side), (exit_fills, exit_side)):
+        for fill in leg:
+            if fill.symbol != symbol or fill.side != expected_side:
+                raise ValueError("INCONSISTENT_LIFECYCLE_LEG")
+            if fill.fill_id in seen:
+                raise ValueError("DUPLICATE_FILL_ID_IN_LIFECYCLE")
+            seen.add(fill.fill_id)
+            if any(v is not None and not v.is_finite() for v in (fill.amount, fill.price, fill.fee_usdt)):
+                raise ValueError("NON_FINITE_FILL_VALUE")
+            if fill.amount < 0 or fill.price < 0:
+                raise ValueError("NEGATIVE_FILL_VALUE")
+            timestamp = _canonical_ts(fill.filled_at)
+            delta = fill.amount if expected_side == entry_side else -fill.amount
+            movements[timestamp] = movements.get(timestamp, Decimal(0)) + delta
+    # The source cannot establish intra-timestamp ordering. Net each UTC bucket.
+    position = Decimal(0)
+    for timestamp in sorted(movements):
+        position += movements[timestamp]
+        if position < 0:
+            raise ValueError("EXIT_EXCEEDS_AVAILABLE_INVENTORY")
 
     entry_event, entry_fee, entry_reasons = _aggregate_leg(entry_fills, role="ENTRY")
-    exit_event, exit_fee, _exit_reasons = _aggregate_leg(exit_fills, role="EXIT")
+    exit_event, exit_fee, exit_reasons = _aggregate_leg(exit_fills, role="EXIT")
     if entry_event is None:
         raise ValueError("ENTRY_LEG_EMPTY")
 
@@ -251,9 +278,9 @@ def build_sample_from_fills(
     )
 
     # -- INVALID: the lifecycle can never become an economic sample -----------
-    if entry_reasons:
+    if entry_reasons or exit_reasons:
         return EconomicSample(
-            **common, state="INVALID", reason_code=entry_reasons[0]
+            **common, state="INVALID", reason_code=(entry_reasons or exit_reasons)[0]
         )
 
     # -- EXCLUDE: no exit leg at all ------------------------------------------
