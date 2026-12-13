@@ -45,7 +45,7 @@ function toUiSymbol(cleanSym: string): MarketSymbol {
 }
 
 function numOrNull(v: unknown): number | null {
-  const n = typeof v === 'string' ? parseFloat(v) : v;
+  const n = typeof v === 'string' && v.trim() ? Number(v) : v;
   return typeof n === 'number' && Number.isFinite(n) ? n : null;
 }
 
@@ -123,7 +123,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
       const defaults = defaultTickerSymbolsRef.current;
       const selected = selectedCleanRef.current;
       const query = defaults && !defaults.includes(selected) ? `symbols=${[...defaults, selected].join(',')}` : '';
-      const res = await apiFetch(`/api/binance/tickers?${query}`);
+      const res = await apiFetch(`/api/binance/tickers?${query}`, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) {
         setTickerFeed(prev => ({ ...prev, error: `HTTP ${res.status}` }));
         return;
@@ -146,7 +146,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
         Object.keys(tickers).forEach(cleanSym => {
           const info = tickers[cleanSym];
           const lastPrice = numOrNull(info?.lastPrice);
-          if (lastPrice === null) return;
+          if (lastPrice === null || lastPrice <= 0 || (info.symbol && info.symbol !== cleanSym)) return;
           const symKey = toUiSymbol(cleanSym);
           // Mark price only from premiumIndex; never the last trade standing in for it.
           const markPrice = numOrNull(info.markPrice);
@@ -156,6 +156,9 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
           next[symKey] = {
             ...base,
             lastPrice,
+            tickerPrice: lastPrice,
+            tickerCloseTime: numOrNull(info.closeTime),
+            quoteVolume24h: numOrNull(info.volume24hUsdt),
             markPrice,
             indexPrice,
             quotedAt: now,
@@ -190,6 +193,8 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
   const oldestBarsRef = useRef<KlineBar[]>([]);
   /** One paging run at a time (the chart reports its left edge on every scroll step). */
   const olderInFlightRef = useRef(false);
+  // A → B → A can leave a matching key on a response from the first A.
+  const generation = useRef(0);
   const [klineError, setKlineError] = useState<string | null>(null);
   const [klineHistory, setKlineHistory] = useState<KlineHistoryState>(emptyKlineHistory);
 
@@ -198,7 +203,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
       const clean = sym.replace('/', '');
       const query = `symbol=${clean}&interval=${tf}&limit=${limit}${endTime !== undefined ? `&endTime=${endTime}` : ''}`;
       try {
-        const res = await apiFetch(`/api/binance/klines?${query}`);
+        const res = await apiFetch(`/api/binance/klines?${query}`, { signal: AbortSignal.timeout(8000) });
         if (!res.ok) {
           // e.g. 422 INTERVAL_UNSUPPORTED for 1s
           let detail = `HTTP ${res.status}`;
@@ -212,6 +217,9 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
           return { bars: [], error: res.status === 422 ? translate('runtime.kline.unsupported', { tf, detail }) : detail };
         }
         const data = await res.json();
+        if ((data?.symbol && data.symbol !== clean) || (data?.interval && data.interval !== tf)) {
+          return { bars: [], error: translate('runtime.kline.noBars') };
+        }
         const bars = parseKlineRows(data?.klines);
         // An upstream failure arrives as 200 with no bars and the reason in detail / error.
         const reason = data?.detail || data?.error;
@@ -225,14 +233,15 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
   );
 
   /** Merges bars into the snapshot of `sym` unless the chart has moved to another symbol or interval. */
-  const applyKlines = useCallback((key: string, sym: MarketSymbol, bars: KlineBar[]) => {
+  const applyKlines = useCallback((epoch: number, sym: MarketSymbol, bars: KlineBar[], frame?: TimeFrame) => {
     if (bars.length === 0) return;
+    const received = frame ? { klineReceivedAt: Date.now(), klineInterval: frame } : {};
     setMarketSnapshots(prev => {
-      if (klineKeyRef.current !== key) return prev;
+      if (generation.current !== epoch) return prev;
       const current = prev[sym] ?? emptySnapshot(sym, bars[bars.length - 1].close, null);
       const merged = mergeKlines(current.klines, bars);
       oldestBarsRef.current = merged.slice(0, 1);
-      return { ...prev, [sym]: { ...current, lastPrice: merged[merged.length - 1].close, klines: merged } };
+      return { ...prev, [sym]: { ...current, ...received, lastPrice: merged[merged.length - 1].close, klines: merged } };
     });
   }, []);
 
@@ -243,14 +252,15 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
       const key = `${sym}|${tf}`;
       if (klineKeyRef.current !== key) return;
       const initial = loadedKeyRef.current !== key;
+      const epoch = generation.current;
       const page = await fetchKlinePage(sym, tf, initial ? HISTORY_PAGE_BARS : LIVE_REFRESH_BARS);
-      if (klineKeyRef.current !== key) return; // a newer symbol/timeframe was requested
+      if (generation.current !== epoch) return;
       if (page.error || page.bars.length === 0) {
         setKlineError(page.error ?? translate('runtime.kline.noBars'));
         return;
       }
       setKlineError(null);
-      applyKlines(key, sym, page.bars);
+      applyKlines(epoch, sym, page.bars, tf);
       if (initial) {
         loadedKeyRef.current = key;
         setKlineHistory(h => ({ ...h, complete: reachedListing(page.bars.length, HISTORY_PAGE_BARS) }));
@@ -266,6 +276,7 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
       const key = `${sym}|${tf}`;
       if (olderInFlightRef.current || loadedKeyRef.current !== key || oldestBarsRef.current.length === 0) return;
       olderInFlightRef.current = true;
+      const epoch = generation.current;
       const busy = maxPages > 1 ? 'loadingAll' : 'loadingOlder';
       setKlineHistory(h => ({ ...h, [busy]: true, error: null }));
       let result: Awaited<ReturnType<typeof pageBackToListing>>;
@@ -274,15 +285,15 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
           oldestBarsRef.current,
           async endTime => {
             const page = await fetchKlinePage(sym, tf, HISTORY_PAGE_BARS, endTime);
-            if (!page.error) applyKlines(key, sym, page.bars);
+            if (!page.error) applyKlines(epoch, sym, page.bars);
             return page;
           },
-          { maxPages, stillWanted: () => klineKeyRef.current === key },
+          { maxPages, stillWanted: () => generation.current === epoch },
         );
       } finally {
-        olderInFlightRef.current = false;
+        if (generation.current === epoch) olderInFlightRef.current = false;
       }
-      if (klineKeyRef.current !== key) return;
+      if (generation.current !== epoch) return;
       setKlineHistory(h => ({
         ...h,
         [busy]: false,
@@ -306,46 +317,58 @@ export function useMarketFeed(selectedSymbol: MarketSymbol, selectedTimeframe: T
     void loadOlder(MAX_FULL_HISTORY_PAGES);
   }, [klineHistory.loadingOlder, klineHistory.loadingAll, klineHistory.complete, loadOlder]);
 
+  const oiRequest = useRef(0);
   const fetchBinanceOpenInterest = useCallback(async (sym: MarketSymbol) => {
+    const request = ++oiRequest.current;
     const clean = sym.replace('/', '').toUpperCase();
     try {
-      const res = await apiFetch(`/api/binance/open-interest?symbol=${clean}`);
-      if (!res.ok) return;
+      const res = await apiFetch(`/api/binance/open-interest?symbol=${clean}`, { signal: AbortSignal.timeout(8000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       const oiUsd = numOrNull(data?.openInterestUsd);
       const oiDelta = numOrNull(data?.openInterestDelta24h);
-      if (oiUsd === null && oiDelta === null) return;
+      if ((oiUsd === null && oiDelta === null) || (data?.symbol && data.symbol !== clean)) throw new Error('OI unavailable');
+      const oiReceivedAt = Date.now();
       setMarketSnapshots(prev => {
         const cur = prev[sym];
-        if (!cur) return prev;
+        if (!cur || request !== oiRequest.current) return prev;
         return {
           ...prev,
           [sym]: {
             ...cur,
-            openInterestUsd: oiUsd ?? cur.openInterestUsd,
-            openInterestDelta24h: oiDelta ?? cur.openInterestDelta24h,
+            openInterestUsd: oiUsd,
+            openInterestDelta24h: oiDelta,
+            oiReceivedAt,
           },
         };
       });
     } catch {
-      // ignore transient OI fetch errors; price/kline polling stays unaffected
+      setMarketSnapshots(prev => !prev[sym] || request !== oiRequest.current ? prev : {
+        ...prev, [sym]: { ...prev[sym], openInterestUsd: null, openInterestDelta24h: null, oiReceivedAt: null },
+      });
     }
   }, []);
 
   usePolling(syncBinanceAccount, 4000);
   usePolling(fetchBinanceTickers, 3000);
-  const pollOpenInterest = useCallback(() => fetchBinanceOpenInterest(selectedSymbol), [fetchBinanceOpenInterest, selectedSymbol]);
+  // A fast OI response used to be discarded when it arrived before the first ticker or bar.
+  const hasSnapshot = !!marketSnapshots[selectedSymbol];
+  const pollOpenInterest = useCallback(async () => {
+    if (hasSnapshot) await fetchBinanceOpenInterest(selectedSymbol);
+  }, [fetchBinanceOpenInterest, selectedSymbol, hasSnapshot]);
   usePolling(pollOpenInterest, 30000);
 
   // On symbol/timeframe change: bars of the previous timeframe must not be shown under the new one.
   useEffect(() => {
     klineKeyRef.current = `${selectedSymbol}|${selectedTimeframe}`;
+    generation.current++;
+    olderInFlightRef.current = false;
     loadedKeyRef.current = '';
     oldestBarsRef.current = [];
     setKlineError(null);
     setKlineHistory(emptyKlineHistory);
     setMarketSnapshots(prev =>
-      prev[selectedSymbol] ? { ...prev, [selectedSymbol]: { ...prev[selectedSymbol], klines: [] } } : prev,
+      prev[selectedSymbol] ? { ...prev, [selectedSymbol]: { ...prev[selectedSymbol], klines: [], klineInterval: undefined, klineReceivedAt: undefined } } : prev,
     );
   }, [selectedSymbol, selectedTimeframe]);
 

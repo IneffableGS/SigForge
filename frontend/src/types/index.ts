@@ -103,6 +103,13 @@ export interface KlineBar {
 export interface MarketSnapshot {
   symbol: MarketSymbol;
   lastPrice: number;
+  /** Ticker-only values. lastPrice may be overwritten by a K-line close. */
+  tickerPrice?: number;
+  tickerCloseTime?: number | null;
+  quoteVolume24h?: number | null;
+  oiReceivedAt?: number | null;
+  klineReceivedAt?: number;
+  klineInterval?: TimeFrame;
   /** premiumIndex mark; null when the backend returned none (never the last trade). */
   markPrice: number | null;
   indexPrice: number | null;

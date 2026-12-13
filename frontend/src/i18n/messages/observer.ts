@@ -1,0 +1,38 @@
+import { defineMessages } from '../define';
+
+export default defineMessages(
+  {
+    title: '市场观察', lede: '只读 · 轮询时间为本机接收时间，源端可能有缓存。图轴使用本地时间。',
+    received: '已接收', stale: '已过期', missing: '未收到', failed: '读取失败', disconnected: '后端快照不可用', source: '行情源时间',
+    backend: '后端快照可读', safety: '安全状态', ticker: '最新价', candles: '价格与成交量',
+    mark: '标记价', index: '指数价', basis: '基差', funding: '最近资金费率', next: '下次结算',
+    oi: '持仓量', turnover: '24h 成交额', change: '24h 涨跌', range: '24h 区间',
+    breadth: '关注列表广度', advances: '涨', declines: '跌', flat: '平', pending: '暂无可用样本',
+    sample: '仅计源时间和本机接收均在 15 秒内且有 24h 涨跌的合约。横条按最大绝对涨跌缩放。',
+    timeframe: '周期', waiting: '等待有效 K 线', open: '开盘时间', freeze: '定格图表', resume: '返回最新',
+    frozen: '图表已定格，报价继续刷新', previous: '前一根', following: '后一根', latest: '末根可能尚未收盘',
+    distribution: '已收盘收益分布', bins: '近 120 个有效单期简单收益 · 对称等宽分箱，中央区间含零',
+    compare: '跨资产关联', pair: '对照合约', note: '按同期开盘时间配对最近 60 个单期收益。少于 10 对或零方差时不显示相关系数。仅作描述。',
+    unsupported: '月线不参与固定间隔收益统计。', needPair: '等待另一份合约行情',
+    receivedPair: '对照 K 线', tabs: '观察视图', overview: '市场结构', research: '研究进程',
+    execution: '账户订单与成交', replay: '历史盘口与成交回放', unavailable: '实时盘口、公共逐笔和新闻未接入。账户成交与历史文件独立展示。',
+    signals: '因子库', experiments: '模型实验', strategy: '策略研究', risk: '风险告警', evidence: '研究证据',
+  },
+  {
+    title: 'Market watch', lede: 'Read only · Poll times are local receipts and may include upstream caching. Chart axis in local time.',
+    received: 'Received', stale: 'Stale', missing: 'No receipt', failed: 'Read failed', disconnected: 'Backend snapshot unavailable', source: 'Ticker close time',
+    backend: 'Backend snapshot readable', safety: 'Safety', ticker: 'Last trade', candles: 'Price and volume',
+    mark: 'Mark', index: 'Index', basis: 'Basis', funding: 'Last funding rate', next: 'Next settlement',
+    oi: 'Open interest', turnover: '24h turnover', change: '24h change', range: '24h range',
+    breadth: 'Watchlist breadth', advances: 'Up', declines: 'Down', flat: 'Flat', pending: 'No usable samples',
+    sample: 'Both source and receipt must be within 15 seconds, with a known 24h change. Bars scale to the largest absolute move.',
+    timeframe: 'Interval', waiting: 'Waiting for valid bars', open: 'Open time', freeze: 'Freeze chart', resume: 'Resume chart',
+    frozen: 'Chart frozen, quotes still refresh', previous: 'Previous bar', following: 'Next bar', latest: 'Last bar may be forming',
+    distribution: 'Closed returns', bins: 'Last 120 qualifying simple returns · Equal bins, centered on zero',
+    compare: 'Cross-asset association', pair: 'Compare with', note: 'Last 60 one-period returns paired by bar open. Correlation omitted below 10 pairs or at zero variance. Descriptive only.',
+    unsupported: 'Calendar months are excluded from fixed-interval statistics.', needPair: 'Waiting for another contract',
+    receivedPair: 'Comparison bars', tabs: 'Observation views', overview: 'Market structure', research: 'Research activity',
+    execution: 'Account orders and fills', replay: 'Historical book and trades', unavailable: 'No live depth, public tape or news feed. Account fills and historical files are shown separately.',
+    signals: 'Factors', experiments: 'Model experiments', strategy: 'Strategy research', risk: 'Risk alerts', evidence: 'Evidence',
+  },
+);

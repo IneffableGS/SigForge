@@ -20,6 +20,7 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
     labelKey: 'header.nav.trading',
     subs: [
       { id: 'cockpit', labelKey: 'app.trading.cockpit' },
+      { id: 'observe', labelKey: 'app.trading.observe' },
       { id: 'council', labelKey: 'app.trading.council' },
     ],
   },

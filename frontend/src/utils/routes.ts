@@ -19,7 +19,7 @@ export const DEFAULT_SUB: Record<Workbench, string | null> = {
 // 2026-11-29: merged Contracts chart and OMS execution desk into unified cockpit view.
 export const SUBS: Record<Workbench, readonly string[]> = {
   workflow: [],
-  trading: ['cockpit', 'council'],
+  trading: ['cockpit', 'observe', 'council'],
   research: ['validation', 'discovery', 'experiments', 'factors'],
   governance: ['audit', 'alerts', 'evidence'],
   models: ['backtests', 'strategies'],
@@ -107,7 +107,7 @@ export function normalizeRoute(r: AppRoute): AppRoute {
   return parseRoute(formatRoute(r));
 }
 
-export type TradingSub = 'cockpit' | 'council';
+export type TradingSub = 'cockpit' | 'observe' | 'council';
 export type ResearchSub = 'validation' | 'discovery' | 'experiments' | 'factors';
 export type ModelsSub = 'backtests' | 'strategies';
 export type GovernanceSub = 'audit' | 'alerts' | 'evidence';

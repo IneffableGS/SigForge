@@ -1,9 +1,12 @@
 import { defineMessages } from '../define';
+import observer from './observer';
 
 export default defineMessages(
   {
     trading: {
       cockpit: '合约与持仓',
+      observe: '市场观察',
+      observer: observer.zh,
       council: '决策合议',
       execution: 'OMS',
     },
@@ -89,6 +92,8 @@ export default defineMessages(
   {
     trading: {
       cockpit: 'Contracts & OMS',
+      observe: 'Market watch',
+      observer: observer.en,
       council: 'Decision Council',
       execution: 'OMS',
     },

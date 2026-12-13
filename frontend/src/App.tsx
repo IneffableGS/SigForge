@@ -28,6 +28,8 @@ import {
   type GovernanceSub,
   type ModelsSub,
 } from './utils/routes';
+const MarketObserver = React.lazy(() => import('./components/MarketObserver'));
+
 const MainAppContent: React.FC = () => {
   const [route, setRoute] = useHashRoute();
   const { t } = useI18n();
@@ -70,6 +72,7 @@ const MainAppContent: React.FC = () => {
             <SubNav<TradingSub>
               items={[
                   { id: 'cockpit', label: t('app.trading.cockpit') },
+                  { id: 'observe', label: t('app.trading.observe') },
                   { id: 'council', label: t('app.trading.council') },
               ]}
               active={tradingSubTab}
@@ -77,6 +80,11 @@ const MainAppContent: React.FC = () => {
             />
 
             {tradingSubTab === 'cockpit' && <ExecutionPanel />}
+            {tradingSubTab === 'observe' && (
+              <React.Suspense fallback={<p className="sf-empty" role="status">{t('app.trading.observe')}…</p>}>
+                <MarketObserver key={environment} />
+              </React.Suspense>
+            )}
 
             {tradingSubTab === 'council' && (
               <DecisionCouncil />

@@ -7,7 +7,7 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const INTERVAL_MS: Record<string, number> = {
+export const INTERVAL_MS: Readonly<Record<string, number>> = {
   '1s': 1000,
   '1m': MINUTE,
   '3m': 3 * MINUTE,
