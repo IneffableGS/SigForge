@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import copy from '../i18n/messages/marketTape';
-import { frameAt, MAX_BYTES, parseTape, type TapeRow } from '../utils/marketTape';
+import { bookMetrics, frameAt, MAX_BYTES, parseTape, type TapeRow } from '../utils/marketTape';
 import { Panel } from './ui/Panel';
 
 const stamp = (ms: number) => new Date(ms).toISOString().replace('T',' ').slice(0,-1);
@@ -12,7 +12,7 @@ export default function MarketTapeReplay() {
   const t = locale === 'en' ? copy.en : copy.zh;
   const [rows, setRows] = useState<TapeRow[]>([]);
   const [index, setIndex] = useState(0);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'error' | 'broken' | null>(null);
   const [playing, setPlaying] = useState(false);
   const generation = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
@@ -20,7 +20,7 @@ export default function MarketTapeReplay() {
   async function select(file?: File) {
     const current = ++generation.current;
     setPlaying(false);
-    setError(false);
+    setError(null);
     setRows([]);
     setIndex(0);
     if (!file) return;
@@ -28,8 +28,10 @@ export default function MarketTapeReplay() {
       if (file.size > MAX_BYTES) throw Error('FILE_SIZE');
       const text = await file.text();
       if (current === generation.current) setRows(parseTape(text));
-    } catch {
-      if (current === generation.current) setError(true);
+    } catch (cause) {
+      if (current === generation.current) {
+        setError(cause instanceof Error && cause.message === 'BROKEN_DEPTH_CHAIN' ? 'broken' : 'error');
+      }
     }
   }
   const anchor = useRef(0);
@@ -53,6 +55,7 @@ export default function MarketTapeReplay() {
 
   const row = rows[index];
   const { book, prints } = frameAt(rows, row ? index : -1);
+  const metrics = book && bookMetrics(book);
   const max = book ? Math.max(...[...book.asks,...book.bids].map(l => Number(l.qty))) : 0;
   const ladder = (ask: boolean) => book && (ask ? [...book.asks].reverse() : book.bids).map(l => (
     <div key={book.id + ':' + l.price} className="relative flex justify-between gap-3 border-b border-line py-1">
@@ -72,7 +75,7 @@ export default function MarketTapeReplay() {
     <button type="button" className={button} onClick={()=>picker.current?.click()}>{t.open}</button>
     {row && <button type="button" className={button} onClick={()=>void select()}>{t.clear}</button>}
   </>}>
-    {error && <p role="alert" className="text-down">{t.error}</p>}
+    {error && <p role="alert" className="text-down">{t[error]}</p>}
     {!row ? <p className="text-sm text-ink-3">{t.hint}</p> : <>
       <div className="flex flex-wrap items-center gap-3 border-y border-line py-3">
         <strong className="text-warn">{t.offline}</strong>
@@ -93,6 +96,15 @@ export default function MarketTapeReplay() {
       <div className="grid gap-6 py-4 tabular-nums lg:grid-cols-2">
         <div className="min-w-0 overflow-x-auto">
           <h4>{t.book} · {t.price} / {t.size}</h4>
+          {metrics && <div className="flex flex-wrap items-center gap-x-4 py-2 text-sm">
+            <span>{t.relative} <b>{metrics.spreadBps.toFixed(3)} bp</b></span>
+            <span>{t.imbalance} <b>{(metrics.imbalance * 100).toFixed(2)}%</b></span>
+            <span className="relative h-1 min-w-24 flex-1 bg-line" aria-hidden>
+              <span className={'absolute inset-y-0 motion-safe:transition-[width] motion-safe:duration-100 ' +
+                (metrics.imbalance >= 0 ? 'left-1/2 bg-up' : 'right-1/2 bg-down')}
+                style={{width: Math.abs(metrics.imbalance) * 50 + '%'}} />
+            </span>
+          </div>}
           {!book ? t.empty : <div className="w-max min-w-full text-sm">
             <p className="font-code text-xs text-ink-3">{book.kind} #{book.id} · {stamp(book.E)} UTC</p>
             {ladder(true)}

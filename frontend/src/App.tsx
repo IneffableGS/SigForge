@@ -4,17 +4,10 @@ import { Header } from './components/Header';
 import { DecisionCouncil } from './components/DecisionCouncil';
 import { ExecutionPanel } from './components/ExecutionPanel';
 import { AuditTrail } from './components/AuditTrail';
-import { ResearchEvidenceView } from './components/ResearchEvidenceView';
 import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { SystemHomeView } from './components/SystemHomeView';
 import { AlertsView } from './components/AlertsView';
-import { FactorLibraryView } from './components/FactorLibraryView';
-import { FactorDiscoveryView } from './components/FactorDiscoveryView';
-import { HypothesisValidationView } from './components/HypothesisValidationView';
-import { ModelExperimentsView } from './components/ModelExperimentsView';
-import { StrategyResearchView } from './components/StrategyResearchView';
-import { IncubationSuiteView } from './components/IncubationSuiteView';
 import { useI18n } from './i18n';
 import { BackToTopButton } from './components/ui/BackToTopButton';
 import { useRailMarkSync } from './components/ui/CrosshairCorners';
@@ -28,6 +21,20 @@ import {
   type GovernanceSub,
   type ModelsSub,
 } from './utils/routes';
+const FactorLibraryView = React.lazy(() => import('./components/FactorLibraryView').then(m => ({ default: m.FactorLibraryView })));
+const FactorDiscoveryView = React.lazy(() => import('./components/FactorDiscoveryView').then(m => ({ default: m.FactorDiscoveryView })));
+const HypothesisValidationView = React.lazy(() => import('./components/HypothesisValidationView').then(m => ({ default: m.HypothesisValidationView })));
+const ModelExperimentsView = React.lazy(() => import('./components/ModelExperimentsView').then(m => ({ default: m.ModelExperimentsView })));
+const StrategyResearchView = React.lazy(() => import('./components/StrategyResearchView').then(m => ({ default: m.StrategyResearchView })));
+const IncubationSuiteView = React.lazy(() => import('./components/IncubationSuiteView').then(m => ({ default: m.IncubationSuiteView })));
+const ResearchEvidenceView = React.lazy(() => import('./components/ResearchEvidenceView').then(m => ({ default: m.ResearchEvidenceView })));
+
+class ViewBoundary extends React.Component<React.PropsWithChildren<{ fallback: React.ReactNode }>> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
+
 const MarketObserver = React.lazy(() => import('./components/MarketObserver'));
 
 const MainAppContent: React.FC = () => {
@@ -61,6 +68,14 @@ const MainAppContent: React.FC = () => {
       />
 
       <main className="flex-1 w-full pt-6 pb-12 space-y-6">
+        <ViewBoundary key={activeTab + '/' + route.sub} fallback={
+          <p className="sf-empty" role="alert">{t('common.status.unavailable')} ·{' '}
+            <button className="sf-btn sf-btn-secondary" onClick={() => window.location.reload()}>
+              {t('common.actions.refresh')}
+            </button>
+          </p>
+        }>
+          <React.Suspense fallback={<p className="sf-empty" role="status">{t('common.status.loading')}</p>}>
         {/* Unified home overview: orientation guide, live research mainline, and collapsible system diagram */}
         {activeTab === 'workflow' && <SystemHomeView />}
 
@@ -171,6 +186,8 @@ const MainAppContent: React.FC = () => {
         {/* WORKBENCH 5: SETTINGS & CHANNEL CENTER                                    */}
         {/* ========================================================================= */}
         {activeTab === 'settings' && <SettingsChannelCenter />}
+          </React.Suspense>
+        </ViewBoundary>
       </main>
 
       <footer className="border-t border-line py-6 text-xs text-ink-4">

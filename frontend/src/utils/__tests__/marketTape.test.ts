@@ -1,5 +1,5 @@
 import {expect, it} from 'vitest';
-import {parseTape, frameAt} from '../marketTape';
+import {parseTape, frameAt, bookMetrics} from '../marketTape';
 
 // Synthetic file inputs only. Never forwarded to a feed or an account.
 const E = 1700000000000;
@@ -34,4 +34,32 @@ it('bounds print history and never looks ahead when seeking', () => {
   const rows = parseTape(lines(...Array.from({length:22},(_,t)=>({...trade,e:'trade',t})),depth));
   expect(frameAt(rows,20).book).toBeUndefined();
   expect(frameAt(rows,20).prints.map(x=>x.id)).toEqual([20,19,18,17,16,15,14,13,12,11]);
+});
+
+const delta = {e:'depthUpdate', E:E+3, s:'X', pu:3, U:4, u:6, b:[['98.00','0'],['99','3']], a:[['100','1']]};
+it('updates absolute quantities, preserves prior frames and reports visible imbalance', () => {
+  const rows = parseTape(lines(depth,{...trade,E:E+2},delta,
+    {...delta,pu:6,U:7,u:7,b:[['99','0.0']],a:[]}));
+  expect(frameAt(rows,3).book?.bids).toEqual([{price:'97',qty:'3'}]);
+  expect(frameAt(rows,0).book?.bids[0].price).toBe('98');
+  const book = frameAt(rows,2).book!;
+  expect(book.bids).toEqual([{price:'99',qty:'3'},{price:'97',qty:'3'}]);
+  expect(book.asks).toEqual([{price:'100',qty:'1'}]);
+  expect(bookMetrics(book).spreadBps).toBeCloseTo(10000/99.5);
+  expect(bookMetrics(book).imbalance).toBeCloseTo(5/7);
+});
+it('promotes hidden snapshot levels after removal of the best bid', () => {
+  const bids = Array.from({length:11},(_,i)=>[String(98-i),'1']);
+  const events = parseTape(lines({...depth,bids},{...delta,b:[['98','0']]}));
+  expect(frameAt(events,1).book?.bids.at(-1)?.price).toBe('88');
+});
+it('requires an unbroken snapshot chain and rejects unsafe or ambiguous deltas', () => {
+  expect(()=>parseTape(lines(delta))).toThrow();
+  expect(()=>parseTape(lines({...quote,u:3},delta))).toThrow();
+  for (const patch of [
+    {pu:2}, {pu:'3'}, {U:5}, {U:7}, {u:3}, {U:4.5}, {u:Number.MAX_SAFE_INTEGER+1},
+    {b:[['100','1']]}, {a:[['100','0']]}, {b:[['98','1'],['98.0','0']]},
+    {a:[['100','-1']]}, {a:[['100','NaN']]}, {a:[['100',0]]},
+  ]) expect(()=>parseTape(lines(depth,{...delta,...patch}))).toThrow();
+  expect(()=>parseTape(lines(depth,delta,delta))).toThrow();
 });
