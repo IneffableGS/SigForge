@@ -142,7 +142,7 @@ def append_exploration(
     return path
 
 
-def _read_all(path: str | Path) -> list[dict[str, Any]]:
+def _read_all(path: str | Path, *, require_provenance: bool = False) -> list[dict[str, Any]]:
     ledger = Path(path)
     if not ledger.exists():
         return []
@@ -151,12 +151,38 @@ def _read_all(path: str | Path) -> list[dict[str, Any]]:
         if not line.strip():
             continue
         body = json.loads(line)
+        if not isinstance(body, dict):
+            raise ValueError("expected exploration record")
+        if require_provenance and (
+            body.get("kind") != "EXPLORATION" or not body.get("exploration_fingerprint")
+            or type(body.get("tests_conducted")) is not int
+            or not isinstance(body.get("parameters"), dict)
+            or not isinstance(body.get("exploration_id"), str)
+            or not isinstance(body.get("unit_id"), str)
+        ):
+            raise ValueError("missing trial provenance")
         body.pop("kind", None)
         record = ExplorationRecord(**body)
         if record.exploration_fingerprint != record._compute_fingerprint():
             raise ValueError(f"exploration record fingerprint mismatch: {line}")
         rows.append(record.to_dict())
     return rows
+
+
+def prior_trials_for_kind(ledger_path: Path, kind: str, record_id: str) -> int | None:
+    """Read one verified ledger snapshot. A retry after append has ambiguous provenance."""
+    seen: set[str] = set()
+    prior = 0
+    for row in _read_all(ledger_path, require_provenance=True):
+        params = row["parameters"]
+        if row["exploration_id"] in seen or record_id in (row["unit_id"], params.get("record_id")):
+            return None
+        seen.add(row["exploration_id"])
+        if not isinstance(params.get("kind"), str) or not params["kind"].strip():
+            return None
+        if params["kind"] == kind:
+            prior += row["tests_conducted"]  # FAILED is an attempt too.
+    return prior or None
 
 
 def exploration_summary(ledger_path: str | Path) -> dict[str, int | str | None]:

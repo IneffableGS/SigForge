@@ -24,6 +24,7 @@ from sigforge.layer1_data.sources.vision_timeframe_klines import (
 )
 from sigforge.layer7_evolution.research.exploration_accounting import ExplorationRecord
 from sigforge.layer7_evolution.research.validation_diagnostics import (
+    daily_net_returns,
     single_run_validation_diagnostics,
     trial_count_from_ledger,
 )
@@ -798,15 +799,10 @@ def run_spec(
     if phase2_manifest is not None:
         config_snapshot["research_clock"] = PHASE2_RESEARCH_CLOCK
         config_snapshot["input_manifest"] = phase2_manifest
-    init_eq = float(summary.get("initial_equity") or 0.0)
-    daily_rets: list[float] = []
-    if init_eq > 0.0:
-        running_eq = init_eq
-        for row in report.daily_pnl:
-            pnl = float(row.get("net_pnl") or 0.0)
-            if running_eq > 0.0:
-                daily_rets.append(pnl / running_eq)
-            running_eq += pnl
+    try:
+        daily_rets = daily_net_returns(report.daily_pnl, float(summary["initial_equity"]))
+    except (KeyError, TypeError, ValueError, OverflowError):
+        daily_rets = []  # Invalid account path. Keep the job, with DSR NOT_EVALUABLE.
     result = {
         "record_id": record_id,
         "kind": "intraday_spec",
@@ -830,7 +826,8 @@ def run_spec(
         "diagnostics": dict(report.diagnostics),
         "validation_diagnostics": single_run_validation_diagnostics(
             daily_rets,
-            number_of_trials=trial_count_from_ledger(data_dir),
+            number_of_trials=trial_count_from_ledger(data_dir, kind="intraday_spec", record_id=record_id),
+            trial_count_source="LEDGER_KIND_PLUS_CURRENT:intraday_spec",
             purge_gap=None,
             post_test_embargo="NOT_APPLICABLE",
         ),

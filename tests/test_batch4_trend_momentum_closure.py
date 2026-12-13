@@ -49,8 +49,8 @@ def test_weekly_trend_sign_offline_closure_and_deterministic_replay(tmp_path: Pa
     env2 = adapt_exploratory_result(res2, store_paths=store_paths)
     assert env1.authorizes_orders is False
     assert env1.lineage.quality_report_hash is not None
-    assert env1.validation_protocol.dsr_evaluated is True
-    assert "DSR diagnostic evaluated" in env1.credibility.notes["statistical_validity"]
+    assert env1.validation_protocol.dsr_evaluated is False
+    assert "DSR diagnostic evaluated" not in env1.credibility.notes["statistical_validity"]
 
     report = build_exploratory_closure_report(env1, replay_envelope=env2)
     assert report["authorizes_orders"] is False
@@ -100,7 +100,7 @@ def test_intraday_momentum_offline_closure_and_deterministic_replay(tmp_path: Pa
     env1 = adapt_exploratory_result(res1)
     env2 = adapt_exploratory_result(res2)
     assert env1.authorizes_orders is False
-    assert env1.validation_protocol.dsr_evaluated is True
+    assert env1.validation_protocol.dsr_evaluated is False
 
     report = build_exploratory_closure_report(env1, replay_envelope=env2)
     assert report["authorizes_orders"] is False
@@ -132,7 +132,7 @@ def test_multi_config_trend_pbo_and_model_funding_diagnostics(tmp_path: Path) ->
     for idx, lbs in enumerate(lookbacks_list, start=1):
         rid = f"SP-20230712-0{idx}"
         spec = {**base_spec, "rule": {"kind": "trend_sign", "lookbacks_days": lbs}}
-        res, _ = wbj.run_spec(data_dir, rid, f"trend {idx}", spec, str(idx) * 64, now=NOW)
+        res, _ = wbj.run_spec(data_dir, rid, f"trend {idx}", spec, ra.spec_sha256(spec), now=NOW)
         d = runs.run_dir(data_dir, rid)
         d.mkdir(parents=True, exist_ok=True)
         (d / "result.json").write_text(json.dumps(res), encoding="utf-8")

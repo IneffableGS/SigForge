@@ -399,7 +399,7 @@ def _build_exploration_record(
         description=f"stat_arb_portfolio ({mode}): {tests_conducted} candidate pair trial(s) screened",
         outcome="RECORDED",
         tests_conducted=max(1, int(tests_conducted)),
-        parameters=parameters,
+        parameters={**parameters, "kind": KIND},
         exploratory_stat={"stat_kind": "EXPLORATORY", **exploratory_stat},
         created_at_utc=f"{utc_day}T00:00:00+00:00",
     )
@@ -716,6 +716,7 @@ def run_multi_pair_portfolio(
         "validation_diagnostics": single_run_validation_diagnostics(
             port_nets,
             number_of_trials=effective_trials,
+            trial_count_source="MAX_CALLER_AND_SCREENED_PAIRS",
             purge_gap=None,
             post_test_embargo="NOT_APPLICABLE",
         ),
@@ -811,7 +812,6 @@ def run_rolling_walk_forward_portfolio(
     missing_symbols: set[str] = set()
 
     prev_port_weights: dict[str, float] = {}
-    pair_oos_contrib_by_pid: dict[str, list[float]] = {}
 
     w_idx = 0
     w_start = cfg.train_window
@@ -1022,21 +1022,6 @@ def run_rolling_walk_forward_portfolio(
             net_2x = gross + fund - 2.0 * cost
             win_nets.append(net)
 
-            # Track per-window pair contribution series for diagnostics
-            for pid, pinfo in active_specs.items():
-                pw = float(pair_weights.get(pid, 0.0))
-                st = bar_pair_states.get(pid, 0)
-                if st != 0 and pw > 0.0:
-                    beta = float(pinfo["beta"])
-                    denom = 1.0 + abs(beta)
-                    sy, sx = pinfo["symbol_y"], pinfo["symbol_x"]
-                    ry = float(price_lookup[sy][t + 1] / price_lookup[sy][t] - 1.0)
-                    rx = float(price_lookup[sx][t + 1] / price_lookup[sx][t] - 1.0)
-                    contrib = pw * ((st / denom) * ry + (-st * beta / denom) * rx)
-                else:
-                    contrib = 0.0
-                pair_oos_contrib_by_pid.setdefault(pid, []).append(contrib)
-
             periods.append(
                 {
                     "ts_ms": lo_ms,
@@ -1195,17 +1180,16 @@ def run_rolling_walk_forward_portfolio(
         "validation_diagnostics": single_run_validation_diagnostics(
             port_nets,
             number_of_trials=effective_trials,
+            trial_count_source="MAX_CALLER_AND_SCREENED_PAIRS",
             purge_gap=None,
             post_test_embargo="NOT_APPLICABLE",
         ),
-        "pbo_diagnostics": (
-            evaluate_multi_config_pbo(
-                {pid: rets for pid, rets in pair_oos_contrib_by_pid.items() if len(rets) >= 8},
-                n_blocks=8,
-            )
-            if len([r for r in pair_oos_contrib_by_pid.values() if len(r) >= 8]) >= 2
-            else {"status": "NOT_APPLICABLE", "reason": "FEWER_THAN_TWO_LONG_SERIES", "pbo": None}
-        ),
+        # Dynamic constituents are selected in different windows. Their gross
+        # contributions are not competing, synchronous net strategy returns.
+        "pbo_diagnostics": {
+            "status": "NOT_APPLICABLE", "reason": "ROLLING_CONSTITUENTS_NOT_CONFIGS",
+            "pbo": None, "diagnostic_only": True, "authorizes_orders": False,
+        },
     }
 
 

@@ -206,6 +206,10 @@ def test_cross_model_unified_comparison_separates_alpha_and_risk(tmp_path: Path)
     assert cmp1["authorizes_orders"] is False
     assert cmp1["total_models"] == 3
     assert len(cmp1["return_alpha_models"]) == 2
+    assert [r["record_id"] for r in cmp1["return_alpha_models"]] == sorted(
+        [m_res["record_id"], d_res["record_id"]]
+    )
+    assert not any(r["dsr_evaluated"] for r in cmp1["return_alpha_models"])
     assert len(cmp1["risk_volatility_models"]) == 1
     assert all(r["task_kind"] == TASK_RETURN_ALPHA for r in cmp1["return_alpha_models"])
     assert all(r["task_kind"] == TASK_RISK_VOLATILITY for r in cmp1["risk_volatility_models"])

@@ -109,18 +109,20 @@ def expected_maximum_sharpe(
     sharpe_variance: float,
 ) -> float:
     """E[max SR] under N independent trials (Euler-Mascheroni approximation)."""
-    n = int(number_of_trials)
-    if n < 1:
+    n = number_of_trials
+    if type(n) is not int or n < 1:
         raise DeflatedSharpeError("TRIALS_TOO_SMALL")
-    if sharpe_variance <= 0.0:
+    if n > 2**53:
+        raise DeflatedSharpeError("TRIAL_COUNT_OUT_OF_RANGE")
+    if not math.isfinite(sharpe_variance) or sharpe_variance <= 0.0:
         raise DeflatedSharpeError("SHARPE_VARIANCE_NON_POSITIVE")
     if n == 1:
         return 0.0
     gamma = 0.5772156649015329  # Euler-Mascheroni constant
     nd = NormalDist()
     e = math.e
-    z1 = nd.inv_cdf(1.0 - 1.0 / n)
-    z2 = nd.inv_cdf(1.0 - 1.0 / (n * e))
+    z1 = -nd.inv_cdf(1.0 / n)
+    z2 = -nd.inv_cdf(1.0 / (n * e))
     return math.sqrt(sharpe_variance) * ((1.0 - gamma) * z1 + gamma * z2)
 
 
@@ -132,8 +134,8 @@ def evaluate_deflated_sharpe(
     alpha: float = 0.05,
 ) -> DeflatedSharpeResult:
     """Full DSR from a per-period returns series and a trial count."""
-    n_trials = int(number_of_trials)
-    if n_trials < 1:
+    n_trials = number_of_trials
+    if type(n_trials) is not int or n_trials < 1:
         raise DeflatedSharpeError("TRIALS_TOO_SMALL")
     if not 0.0 < float(alpha) < 1.0:
         raise DeflatedSharpeError("ALPHA_OUT_OF_RANGE")
@@ -170,7 +172,7 @@ def evaluate_deflated_sharpe_from_stats(
         skew=float(skewness_value),
         kurt=float(kurtosis_value),
         sample_length=int(sample_length),
-        number_of_trials=int(number_of_trials),
+        number_of_trials=number_of_trials,
         benchmark_sharpe=float(benchmark_sharpe),
         alpha=float(alpha),
     )
@@ -186,12 +188,15 @@ def _deflate(
     benchmark_sharpe: float,
     alpha: float,
 ) -> DeflatedSharpeResult:
+    if not 0 < alpha < 1 or not all(map(math.isfinite, (observed_sharpe, skew, kurt, benchmark_sharpe))):
+        raise DeflatedSharpeError("INVALID_SHARPE_INPUT")
     sigma = sharpe_std_error(
         observed_sharpe=observed_sharpe,
         skew=skew,
         kurt=kurt,
         sample_length=sample_length,
     )
+    # Single-series approximation: no empirical cross-trial SR variance is available.
     expected_max = expected_maximum_sharpe(
         number_of_trials=number_of_trials,
         sharpe_variance=sigma**2,

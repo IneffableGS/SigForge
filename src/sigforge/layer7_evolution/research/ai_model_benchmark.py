@@ -184,11 +184,12 @@ def _resolve_family(run: Mapping[str, Any]) -> str:
 
 
 def _dsr_evaluated(run: Mapping[str, Any]) -> bool:
+    from sigforge.layer7_evolution.research.validation_diagnostics import dsr_was_evaluated
+
     diag = run.get("validation_diagnostics")
     if isinstance(diag, Mapping):
         dsr = diag.get("deflated_sharpe")
-        if isinstance(dsr, Mapping) and dsr.get("status") == "EVALUATED":
-            return True
+        return dsr_was_evaluated(dsr)
     return False
 
 
@@ -286,18 +287,10 @@ def compare_non_frozen_models(runs: Sequence[Mapping[str, Any]]) -> dict[str, An
                 }
             )
 
-    return_alpha_models.sort(
-        key=lambda r: (
-            -(r["sharpe_annualized"] if r["sharpe_annualized"] is not None else -1e9),
-            r["model_label"],
-        )
-    )
-    risk_volatility_models.sort(
-        key=lambda r: (
-            r["qlike_har"] if r["qlike_har"] is not None else 1e9,
-            r["model_label"],
-        )
-    )
+    # An inventory may mix clocks, instruments, costs and holdouts. Sorting it
+    # by Sharpe or QLIKE would turn incomparable runs into a leaderboard.
+    for group in (return_alpha_models, risk_volatility_models):
+        group.sort(key=lambda row: (str(row["record_id"] or ""), row["model_label"]))
 
     body = {
         "freeze_policy": FREEZE_POLICY_ID,

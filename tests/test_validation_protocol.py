@@ -56,13 +56,12 @@ def test_shared_bootstrap_primitives_are_deterministic_and_bounded() -> None:
 
 
 def test_dsr_and_pbo_diagnostics_and_ledger_trial_count(tmp_path: Path) -> None:
-    # Missing ledger falls back safely to include_current=1
-    assert trial_count_from_ledger(tmp_path) == 1
+    # Missing or malformed history cannot establish N=1.
+    assert trial_count_from_ledger(tmp_path, kind="strategy_spec", record_id="current") is None
     ledger = tmp_path / "research" / "discovery" / "exploration_ledger.jsonl"
     ledger.parent.mkdir(parents=True, exist_ok=True)
-    # Two valid lines? Actually trial_count_from_ledger delegates to exploration_summary; invalid JSON falls back safely
     ledger.write_text("not-json", encoding="utf-8")
-    assert trial_count_from_ledger(tmp_path) == 1
+    assert trial_count_from_ledger(tmp_path, kind="strategy_spec", record_id="current") is None
 
     dsr_ok = compute_dsr_diagnostic([0.01, -0.005, 0.02, 0.012, -0.004, 0.015, 0.008], number_of_trials=5)
     assert dsr_ok["status"] == "EVALUATED"
@@ -92,6 +91,13 @@ def test_authoring_jobs_emit_validation_diagnostics_and_pbo_for_records(tmp_path
     data_dir = tmp_path / "data"
     build_research_store(data_dir)
 
+    from sigforge.layer7_evolution.research.exploration_accounting import ExplorationRecord, append_exploration
+    from sigforge.layer7_evolution.research.validation_diagnostics import DEFAULT_LEDGER_RELPATH
+
+    for kind in ("strategy_spec", "model_experiment", "deep_sequence", "intraday_spec"):
+        prior = ExplorationRecord(kind, kind, "2021-01-01", "prior", "FAILED", 2, {"kind": kind})
+        append_exploration(prior, data_dir / DEFAULT_LEDGER_RELPATH)
+
     # 1. weekly_backtest_job
     w_spec = {
         "engine": wbj.ENGINE,
@@ -104,18 +110,23 @@ def test_authoring_jobs_emit_validation_diagnostics_and_pbo_for_records(tmp_path
         "statistics": {"block_weeks": 4, "n_boot": 50, "seed": 0},
         "data_family": "price",
     }
-    w_res1, _ = wbj.run_spec(data_dir, "SP-20230712-01", "weekly 1", w_spec, "1" * 64, now=NOW)
+    w_res1, _ = wbj.run_spec(data_dir, "SP-20230712-01", "weekly 1", w_spec, ra.spec_sha256(w_spec), now=NOW)
     assert w_res1["validation_diagnostics"]["diagnostic_only"] is True
     assert w_res1["validation_diagnostics"]["deflated_sharpe"]["status"] == "EVALUATED"
+    assert w_res1["validation_diagnostics"]["deflated_sharpe"]["number_of_trials"] == 3
     assert w_res1["validation_diagnostics"]["pbo"]["status"] == "NOT_APPLICABLE"
 
     env_w = adapt_exploratory_result(w_res1)
     assert env_w.validation_protocol.dsr_evaluated is True
     assert env_w.validation_protocol.pbo_evaluated is False
+    assert "PBO evaluated" not in env_w.credibility.notes["statistical_validity"]
+    legacy = {**w_res1, "summary": {**w_res1["summary"], "deflated_sharpe_probability": 0.99}}
+    legacy.pop("validation_diagnostics")
+    assert not adapt_exploratory_result(legacy).validation_protocol.dsr_evaluated
 
     # Persist two weekly runs and evaluate PBO via research_authoring.evaluate_pbo_for_records
     w_spec2 = {**w_spec, "rule": {"kind": "quantile_long_short", "direction": "short", "quantile": 0.2}}
-    w_res2, _ = wbj.run_spec(data_dir, "SP-20230712-02", "weekly 2", w_spec2, "2" * 64, now=NOW)
+    w_res2, _ = wbj.run_spec(data_dir, "SP-20230712-02", "weekly 2", w_spec2, ra.spec_sha256(w_spec2), now=NOW)
     for rid, res in (("SP-20230712-01", w_res1), ("SP-20230712-02", w_res2)):
         d = runs.run_dir(data_dir, rid)
         d.mkdir(parents=True, exist_ok=True)

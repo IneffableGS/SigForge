@@ -188,7 +188,8 @@ def test_stat_arb_pair_backtest_causality_funding_and_closure() -> None:
     assert env1.stat_kind == "EXPLORATORY"
     assert env1.lineage.quality_report_hash is not None
     assert env1.validation_protocol.bootstrap_used is True
-    assert env1.validation_protocol.dsr_evaluated is True
+    assert env1.validation_protocol.dsr_evaluated is False
+    assert res_funded["validation_diagnostics"]["deflated_sharpe"]["number_of_trials"] is None
 
     closure = build_exploratory_closure_report(env1, replay_envelope=env2)
     assert closure["authorizes_orders"] is False
@@ -209,8 +210,15 @@ def test_stat_arb_pair_backtest_causality_funding_and_closure() -> None:
             n_boot=25,
         )
         r = run_pair_backtest(ts, py, px, cfg_spec, number_of_trials=4)
+        assert r["validation_diagnostics"]["deflated_sharpe"]["number_of_trials"] == 4
         runs_map[f"cfg_{idx}"] = [float(p["net"]) for p in r["periods"]]
     pbo = evaluate_multi_config_pbo(runs_map, n_blocks=8)
+    # The 2.2 configuration has six all-zero blocks. Some IS/OOS
+    # partitions have no dispersion, so its Sharpe is undefined.
+    assert pbo["status"] == "NOT_EVALUABLE"
+    assert pbo["reason"] == "UNDEFINED_SPLIT_SHARPE"
+    assert pbo["pbo"] is None
+    pbo = evaluate_multi_config_pbo({k: runs_map[k] for k in ("cfg_1", "cfg_2", "cfg_3")}, n_blocks=8)
     assert pbo["status"] == "EVALUATED"
     assert 0.0 <= pbo["pbo"] <= 1.0
     assert pbo["authorizes_orders"] is False

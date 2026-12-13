@@ -238,7 +238,7 @@ def run_pair_backtest(
     *,
     funding_y: Sequence[tuple[int, float]] | None = None,
     funding_x: Sequence[tuple[int, float]] | None = None,
-    number_of_trials: int = 1,
+    number_of_trials: int | None = None,
     record_id: str | None = None,
     name: str | None = None,
 ) -> dict[str, Any]:

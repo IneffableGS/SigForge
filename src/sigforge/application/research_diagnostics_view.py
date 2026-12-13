@@ -145,7 +145,7 @@ def diagnostics_overview_view(data_dir: Path | str) -> dict[str, Any]:
     weekly_ids = pbo_candidates["strategy_spec"]
     if len(weekly_ids) >= 2:
         try:
-            pbo_summary = ra.evaluate_pbo_for_records(root, weekly_ids[:16], n_blocks=8)
+            pbo_summary = ra.evaluate_pbo_for_records(root, weekly_ids, n_blocks=8)
         except Exception as exc:
             pbo_summary = {
                 "status": "NOT_EVALUABLE",
@@ -153,7 +153,7 @@ def diagnostics_overview_view(data_dir: Path | str) -> dict[str, Any]:
                 "pbo": None,
                 "n_configs": len(weekly_ids),
                 "n_blocks": 8,
-                "config_ids": weekly_ids[:16],
+                "config_ids": weekly_ids,
                 "aligned_periods": 0,
                 "diagnostic_only": True,
                 "stat_kind": "EXPLORATORY",
@@ -212,7 +212,7 @@ def pbo_diagnostics_view(
             str(r.get("record_id"))
             for r in completed
             if str(r.get("kind") or "") == "strategy_spec" and r.get("record_id")
-        ][:16]
+        ]
     if len(ids) < 2:
         return {
             "status": "NOT_APPLICABLE",
@@ -227,14 +227,14 @@ def pbo_diagnostics_view(
             "authorizes_orders": False,
         }
     try:
-        raw_pbo = ra.evaluate_pbo_for_records(root, ids, n_blocks=max(2, int(n_blocks)))
+        raw_pbo = ra.evaluate_pbo_for_records(root, ids, n_blocks=int(n_blocks))
     except Exception as exc:
         raw_pbo = {
             "status": "NOT_EVALUABLE",
             "reason": str(exc),
             "pbo": None,
             "n_configs": len(ids),
-            "n_blocks": max(2, int(n_blocks)),
+            "n_blocks": int(n_blocks),
             "config_ids": ids,
             "aligned_periods": 0,
             "diagnostic_only": True,

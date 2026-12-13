@@ -668,7 +668,8 @@ def run_spec(
         "baseline_comparison": baseline_comparison,
         "validation_diagnostics": single_run_validation_diagnostics(
             step_1x.tolist(),
-            number_of_trials=trial_count_from_ledger(data_dir),
+            number_of_trials=trial_count_from_ledger(data_dir, kind="deep_sequence", record_id=record_id),
+            trial_count_source="LEDGER_KIND_PLUS_CURRENT:deep_sequence",
             purge_gap=horizon + 2,
             post_test_embargo="NOT_APPLICABLE",
         ),

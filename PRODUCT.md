@@ -3,6 +3,7 @@
 <!-- impeccable:product-schema 1 -->
 
 > **Verification Baseline**：Verified against local repository at HEAD `ccf7f9cb` (`integrated`, `2026-12-05`).
+> **2026-12-12 局部更新**　基于 `1b76f2ad` 工作树修订目标定位与探索诊断说明。其余能力沿用上方历史核验基线。
 > **Status Legend**：`IMPLEMENTED` | `PARTIALLY_IMPLEMENTED` | `PLANNED` | `DEPRECATED` | `NOT_VERIFIED`。
 > **工程规则与技术设计导航**：协作与保护边界见 [AGENTS.md](AGENTS.md)，系统技术架构见 [DESIGN.md](DESIGN.md)，CLI 与运行细节见 [CLAUDE.md](CLAUDE.md)。
 
@@ -10,6 +11,8 @@
 
 ## 1. 产品定位与核心目标
 
+- **长期定位（PLANNED）**　面向 Crypto 永续合约市场的单所有者日内中低频量化系统。目标是在海外 Linux 云服务器上 7×24 小时持续运行，主攻分钟至小时策略，延续日频、周频研究和已有策略。HFT 不在主攻范围。按事件接收行情，按数据可见性更新特征，按策略时钟决策，按独立授权与场所回报推进执行，按视图需要刷新。
+- **研究与运营目标（PLANNED）**　在现有入口内贯通 Alpha 研究、Financial AI、受限自主科研、统计验证与真实市场约束下的模拟。实时工作台通过可追溯事件观察研究、风控和受控交易。自主研究只生成待审提案，冻结与授权边界保持有效。海外部署须先通过 [远程部署清单](docs/ops/deployment-security-checklist.md)。
 - **Platform**：Web（本地单用户部署，桌面端浏览器长会话运行；Vite `:3000` 开发代理或后端 `:8000` 托管 `/ui/react/`；独立分析研究实例可运行于 `:3001` → `:8001`）。
 - **Users**：单一用户——SigForge 所有者（本地单机部署，用于持续观察行情与账户、发起受控研究、审阅证据、执行人工批准与风控操作；Confirmed 2026-11-07）。
 - **Product Purpose**：SigForge 是一个 **Crypto Alpha OS**，为所有者提供统一窗口以管理两条严格隔离的主线：
@@ -44,16 +47,16 @@
 - **HAR-RV 波动率风险模型**：已实现且明确不在 Evidence Freeze 范围内，用于风险/波动率建模研究。
 - **受控执行与风控护栏**：Frozen Zone 生产执行链、后端 Kill Switch（实验交易器新风险强依赖其正常状态）、OMS 只减仓/一键平仓二次确认、治理门禁检查。
 - **探索指标、成本映射与外围只读结果适配（Batch 1）**：补齐 `Sortino`/`CAGR`/`MetricsSemantics`、修正日内 24/7（`365d`）与深度序列（`ddof=1`、复利 MDD）指标口径；通过 `ResearchCostBinding` 将研究引擎成本映射至单一成本注册表；通过 `ExploratoryResultEnvelope` 与 10 维 `RunLineage` 统一保留原始结果与四维独立可信度状态。
-- **统计验证诊断与后置禁运切分（Batch 3）**：在 `purged_cv.py` 补齐测试块后真正的 Post-test Embargo 与 `label_horizon` 强制校验；提供共享 `bootstrap.py` 原语；在 4 类探索工作台 job 中接入只读 DSR 诊断并通过 `research_authoring.evaluate_pbo_for_records` 接入多配置 CSCV PBO 诊断。
+- **统计验证诊断与后置禁运切分（Batch 3）**：在 `purged_cv.py` 补齐测试块后真正的 Post-test Embargo 与 `label_horizon` 强制校验；提供共享 `bootstrap.py` 原语；在 4 类探索工作台 job 中接入只读 DSR 诊断并通过 `research_authoring.evaluate_pbo_for_records` 接入多配置 CSCV PBO 诊断。只比较兼容合同的共同 UTC 时段。缺失、冲突、不可计算或超预算返回空指标。四类作业的 DSR 以同类账本已记尝试加当前试次估算，历史不可核时返回 `NOT_EVALUABLE`。这是逐期 Sharpe 标准误近似，不能证明搜索完整性或独立试次数。滚动配对成分的毛贡献不具备配置间比较资格。
 - **Funding 语义、三时间合同与 Trend/Momentum 离线收口（Batch 2 零库改部分 + Batch 4）**：新增只读合同 `contracts/funding_semantics.py`（区分 `OBSERVED` / `ZERO_RATE` / `MISSING` / `UNKNOWN_INTERVAL` / `MIXED_INTERVAL`）与 `contracts/feature_label_time.py`（三时间戳因果与 K-fold 隔离校验）；`history_data.align_series_to_bars_strict` 避免静默填零；周频/模型 job 附带 `funding_diagnostics` 并由 `exploratory_result_adapter.py` 计算 `quality_report_hash` 与 `build_exploratory_closure_report` 确定性重放报告，打通 Trend & Momentum 离线研究闭环。
 - **Statistical Arbitrage 离线研究基础能力（Batch 5）**：在 `layer7_evolution/research/cointegration.py` 与 `stat_arb_backtest.py` 实现 OLS 对冲比率、ADF、KPSS、Engle-Granger、Johansen、OU 半衰期、严格因果 Z-score、滚动稳定性评估及双腿归一化配对回测（`stat_arb_pairs/1`，含双腿 `funding_diagnostics`、DSR/块自助与 `adapt_stat_arb_result` 闭环投影）。
 - **非冻结 Financial AI 统一评估与基线对照（Batch 6）**：在严格遵守 `FREEZE-2026-11-05` 拒绝全部冻结模型家族前提下，新增 `layer7_evolution/research/ai_model_benchmark.py` 统一对比非冻结周频 ML 因子、PyTorch 深度序列与 HAR-RV 波动率风险模型（严格分离 `RETURN_ALPHA_FORECAST` 与 `RISK_VOLATILITY_FORECAST`），并在 `deep_sequence_job.py` 补齐 `input_lineage.logical_dataset_hash` 与因果基线对照（`always_long`/`trailing_sign`/`zero_flat`）。
 - **研究诊断、数据卫生与多范式收口能力**：在 `purged_cv.py` 补齐组合净化交叉验证（CPCV）；新增只读数据卫生层 `data_hygiene.py`（`tradable_mask` 显式剔除零量 bar、`ANTUSDT`/`NUUSDT` 及非加密合约）与 `funding_interval_source="inferred"` 诊断；在 `stat_arb_portfolio.py` / `stat_arb_portfolio_job.py` 补齐静态热身与滚动 Walk-Forward 再筛选、协整失效平仓与冷却期、全候选配对试次记账入 DSR，并接入人工审批一次性作者闭环（`/api/research/stat-arb-portfolios*`）；在 `ai_model_benchmark.py` 补齐非冻结 AI 概率校准（Brier/LogLoss/ECE）、截断不变性防泄漏校验、确定性 `artifact_sha256` 落盘验签与默认关闭的因果换手平滑；加固只读接口 `GET /api/research/diagnostics/{overview,pbo,stat-arb/screen}`（产物优先、受限缓存与截断披露）及前端 `ResearchDiagnosticsPanel.tsx`，真实离线基线归档于 `docs/research/2026-12-06-three-pillar-research-core-baseline.md`（严格探索只读，不授权下单）。
 
 ### 3.2 部分实现或存在明确限制的能力（`PARTIALLY_IMPLEMENTED`）
-- **Funding 持久化表结构与 8h 历史合同**：历史 `derivatives.db` 实测含 39% 非 8h 结算记录，但 `funding_rates` 表尚未持久化 `funding_interval_hours` 列且 `research_data/canonical.py` 维持 8h 规范（二者修改需走 Human Gate）；`weekly_backtest` 锚点公式内 `_funding_sum` 保持 `0.0` 返回以维护 `1e-9` 保护边界，仅通过外围只读 `funding_diagnostics` 显式披露缺失与混合周期。
+- **Funding 持久化表结构与 8h 历史合同**：历史 `derivatives.db` 样本中约 39% 同符号相邻观测间隔偏离 8h（含缺口可能，不能反推官方结算制度），但 `funding_rates` 表尚未持久化 `funding_interval_hours` 列且 `research_data/canonical.py` 维持 8h 规范（二者修改需走 Human Gate）；`weekly_backtest` 锚点公式内 `_funding_sum` 保持 `0.0` 返回以维护 `1e-9` 保护边界，仅通过外围只读 `funding_diagnostics` 显式披露缺失与混合周期。
 - **PIT 多合约历史宇宙**：仅具备月度成员快照与部分已下架合约日线，缺少官方逐日可交易状态时间线、精确下架时刻与完整改名映射表（Binance 官方无历史逐日状态接口）；本地 1m K 线仅覆盖当前 20 个存续永续合约（存在幸存者偏差）。
-- **实盘经济真相归因**：运行时库仅记录可空 `fee_usdt`，尚无交易所已实现资金费现金流适配器与每笔成交基准滑点记录。
+- **实盘经济真相归因**：已有专项 `BinanceFundingIncomeAdapter`，通用运行时接线、实付资金费符号核验与逐笔成交基准覆盖仍不完整。
 
 ### 3.3 规划中的能力（`PLANNED`）
 - **公共 DB Schema 与规范数据合同迁移（需 Human Gate）**：经人工审批后在 `derivatives.db` 引入 `funding_interval_hours` 元数据列、并在独立预注册流程中扩展非 8h `research_data/canonical.py` 数据构建规则。
@@ -74,11 +77,11 @@
 - **关键产品限制**：
   - 本地单机运行（非高可用托管集群），周一调仓与定时监控依赖本机接电源在线。
   - 实验实盘授权范围与 Evidence Freeze 均于 **`2027-01-31`** 到期，到期前须经所有者人工复核续签或退出。
-  - 当前 HEAD（`ccf7f9cb`）在本次文档治理任务中未重跑全量测试（测试基线状态为 `HISTORICAL_ONLY` / `NOT_RUN`）。
+  - 历史基线（`ccf7f9cb`）在本次文档治理任务中未重跑全量测试（测试基线状态为 `HISTORICAL_ONLY` / `NOT_RUN`）。
 - **建议研究能力演进顺序**（仅为产品与研究路线建议，**不构成**代码开发、研究运行或交易授权）：
-  1. **先完善 Trend & Momentum 可信研究闭环**（修复指标/成本/Funding/Validation 合同并建立外围只读 Result Adapter）。
-  2. **再建立 Statistical Arbitrage 基础研究能力**（协整、价差与双腿回测）。
-  3. **最后持续完善 Financial AI 模型研究与统一评估体系**（严格隔离冻结模型）。
+  1. 修复统计可比性与试次来源，按真实可见时间、资产池、成本和结算覆盖复核日内及既有日周频研究。
+  2. 并行开展本地 Linux 离线复现、远程访问安全审查和只读工作台验收。通过部署门禁后再做海外只读浸泡、故障恢复和执行对账演练。
+  3. 在独立审批下逐步验证受控执行与真实经济归因。非冻结 Financial AI 用共同样本外窗口评估，自动科研与加速以可追踪试次和增量证据为前提。
 
 ---
 

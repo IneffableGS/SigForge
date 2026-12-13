@@ -118,6 +118,9 @@ def test_rolling_walk_forward_breakdown_exit_trial_accounting_and_envelope() -> 
     assert res["exploration_accounting"]["exploratory_stat"]["stat_kind"] == "EXPLORATORY"
     dsr_block = res["validation_diagnostics"]["deflated_sharpe"]
     assert dsr_block["number_of_trials"] == total_screened
+    assert dsr_block["trial_count_source"] == "MAX_CALLER_AND_SCREENED_PAIRS"
+    assert res["pbo_diagnostics"]["reason"] == "ROLLING_CONSTITUENTS_NOT_CONFIGS"
+    assert res["pbo_diagnostics"]["pbo"] is None
 
     # Breakdown / stop exit mechanism & cost stress verified
     exits = res["summary"]["exit_reason_counts"]

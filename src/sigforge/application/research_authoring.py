@@ -790,79 +790,61 @@ def evaluate_pbo_for_records(
     n_blocks: int = 16,
 ) -> dict[str, Any]:
     """Read-only CSCV PBO diagnostic across completed exploratory records."""
-    import math
+    import re
 
-    from sigforge.layer7_evolution.research.validation_diagnostics import evaluate_multi_config_pbo
+    from sigforge.application.research_comparison import comparison_series
+    from sigforge.layer7_evolution.research.pbo import PBOError
+    from sigforge.layer7_evolution.research.validation_diagnostics import (
+        evaluate_multi_config_pbo,
+        unavailable_pbo,
+    )
 
-    def _finite_float(val: Any) -> float | None:
-        if val is None:
-            return None
+    ids = [rid.strip() for rid in record_ids]
+    if len(ids) < 2:
+        return unavailable_pbo(ids, n_blocks, "FEWER_THAN_TWO_RECORDS")
+    if len(ids) > 16:
+        return unavailable_pbo(ids, n_blocks, "PBO_RECORD_BUDGET_EXCEEDED")
+    if len(set(ids)) != len(ids) or any(not re.fullmatch(r"[a-zA-Z0-9_-]+", rid) for rid in ids):
+        return unavailable_pbo(ids, n_blocks, "INVALID_OR_DUPLICATE_RECORD_ID")
+
+    series: dict[str, dict[int, float]] = {}
+    hashes: set[str] = set()
+    contract = None
+    for rid in ids:
+        result = runs.result(data_dir, rid)
+        if not result or result.get("record_id") != rid:
+            return unavailable_pbo(ids, n_blocks, f"MISSING_OR_MISMATCHED_RESULT:{rid}")
+        directory = runs.run_dir(data_dir, rid)
+        if (directory / "status.json").exists():
+            # runs.status() can persist a heartbeat timeout. Diagnostics must be read-only.
+            try:
+                state = json.loads((directory / "status.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                state = None
+            if not isinstance(state, dict) or state.get("state") != runs.DONE:
+                return unavailable_pbo(ids, n_blocks, f"INCOMPLETE_RUN:{rid}")
         try:
-            f = float(val)
-        except (TypeError, ValueError):
-            return None
-        return f if math.isfinite(f) else None
+            key, values = comparison_series(result)
+            digest = result["spec_sha256"]
+            if not re.fullmatch("[a-f0-9]{64}", digest):
+                raise PBOError("INVALID_SPEC_ID")
+            if result["kind"] in ("strategy_spec", "model_experiment", "intraday_spec"):
+                if spec_sha256(result["spec"]) != digest:
+                    raise PBOError("SPEC_HASH_MISMATCH")
+            if digest in hashes:
+                raise PBOError("DUPLICATE_CONFIG")
+            if contract is not None and key != contract:
+                raise PBOError("INCOMPATIBLE_RETURN_CONTRACT")
+        except PBOError as exc:
+            return unavailable_pbo(ids, n_blocks, f"{exc}:{rid}")
+        except (KeyError, ValueError, TypeError, AttributeError, OverflowError):
+            return unavailable_pbo(ids, n_blocks, f"INVALID_COMPARISON_INPUT:{rid}")
+        contract = key
+        hashes.add(digest)
+        series[rid] = values
 
-    data_path = Path(data_dir)
-    weekly_maps: dict[str, dict[str, float]] = {}
-    fallback_series: dict[str, list[float]] = {}
-    for raw_id in record_ids:
-        rid = str(raw_id).strip()
-        if not rid:
-            continue
-        res = runs.result(data_path, rid)
-        if not isinstance(res, Mapping):
-            continue
-        weeks = res.get("weeks")
-        if isinstance(weeks, Sequence) and weeks:
-            by_day: dict[str, float] = {}
-            for w in weeks:
-                if isinstance(w, Mapping) and w.get("day") is not None:
-                    fval = _finite_float(w.get("net"))
-                    if fval is not None:
-                        by_day[str(w["day"])] = fval
-            if by_day:
-                weekly_maps[rid] = by_day
-                continue
-        periods = res.get("periods")
-        if isinstance(periods, Sequence) and periods:
-            p_rets: list[float] = []
-            for prow in periods:
-                if isinstance(prow, Mapping):
-                    fval = _finite_float(prow.get("net"))
-                    if fval is not None:
-                        p_rets.append(fval)
-            if p_rets:
-                fallback_series[rid] = p_rets
-                continue
-        daily = res.get("daily_pnl")
-        init_eq = _finite_float((res.get("summary") or {}).get("initial_equity")) or 0.0
-        if isinstance(daily, Sequence) and daily and init_eq > 0.0:
-            rets: list[float] = []
-            running = init_eq
-            for row in daily:
-                if not isinstance(row, Mapping):
-                    continue
-                pnl = _finite_float(row.get("net_pnl"))
-                if pnl is None:
-                    continue
-                if running > 0.0:
-                    rets.append(pnl / running)
-                running += pnl
-            if rets:
-                fallback_series[rid] = rets
-
-    if len(weekly_maps) >= 2 and not fallback_series:
-        common_days = sorted(set.intersection(*(set(m) for m in weekly_maps.values())))
-        aligned = {
-            rid: [weekly_maps[rid][day] for day in common_days]
-            for rid in sorted(weekly_maps)
-        }
-        return evaluate_multi_config_pbo(aligned, n_blocks=n_blocks)
-
-    combined: dict[str, list[float]] = {
-        rid: [weekly_maps[rid][d] for d in sorted(weekly_maps[rid])]
-        for rid in weekly_maps
-    }
-    combined.update(fallback_series)
-    return evaluate_multi_config_pbo(combined, n_blocks=n_blocks)
+    common = sorted(set.intersection(*(set(rows) for rows in series.values())))
+    if not common:
+        return unavailable_pbo(ids, n_blocks, "NO_COMMON_PERIODS")
+    aligned = {rid: [rows[t] for t in common] for rid, rows in series.items()}
+    return evaluate_multi_config_pbo(aligned, n_blocks=n_blocks)

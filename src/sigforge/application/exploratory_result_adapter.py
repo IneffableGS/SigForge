@@ -222,19 +222,18 @@ def _safe_float(val: Any) -> float | None:
         return None
 
 
-def _extract_validation_flags(
-    raw: Mapping[str, Any], *, legacy_dsr: bool = False
-) -> tuple[bool, bool]:
+def _extract_validation_flags(raw: Mapping[str, Any]) -> tuple[bool, bool]:
+    from sigforge.layer7_evolution.research.validation_diagnostics import dsr_was_evaluated
+
     diag = raw.get("validation_diagnostics")
-    dsr_ok = legacy_dsr
-    pbo_ok = False
-    if isinstance(diag, Mapping):
-        dsr_block = diag.get("deflated_sharpe")
-        if isinstance(dsr_block, Mapping) and dsr_block.get("status") == "EVALUATED":
-            dsr_ok = True
-        pbo_block = diag.get("pbo")
-        if isinstance(pbo_block, Mapping) and pbo_block.get("status") == "EVALUATED":
-            pbo_ok = True
+    if not isinstance(diag, Mapping):
+        return False, False
+    dsr_ok = dsr_was_evaluated(diag.get("deflated_sharpe"))
+    block = diag.get("pbo")
+    pbo_ok = (
+        isinstance(block, Mapping) and block.get("status") == "EVALUATED"
+        and type(block.get("pbo")) in (int, float) and 0 <= block["pbo"] <= 1
+    )
     return dsr_ok, pbo_ok
 
 
@@ -326,9 +325,7 @@ def adapt_weekly_result(
     )
 
     is_model = kind == "model_experiment"
-    dsr_ok, pbo_ok = _extract_validation_flags(
-        raw, legacy_dsr=summary.get("deflated_sharpe_probability") is not None
-    )
+    dsr_ok, pbo_ok = _extract_validation_flags(raw)
     val_proto = ValidationProtocolSummary(
         protocol=str(spec.get("protocol") or "weekly_exploration_bootstrap"),
         purge_gap=7 if is_model else None,
@@ -339,7 +336,7 @@ def adapt_weekly_result(
         notes=(
             "moving-block bootstrap evaluated; DSR diagnostic evaluated"
             if dsr_ok
-            else "moving-block bootstrap evaluated; DSR and PBO not wired into legacy weekly run"
+            else "DSR trial provenance or evaluation unavailable"
         ),
     )
     if isinstance(funding_diag, Mapping):
@@ -354,7 +351,7 @@ def adapt_weekly_result(
     if dsr_ok and pbo_ok:
         stat_note = "block bootstrap, DSR, and PBO evaluated"
     elif dsr_ok:
-        stat_note = "block bootstrap and DSR diagnostic evaluated; multi-config PBO evaluated via application registry"
+        stat_note = "DSR diagnostic evaluated. PBO requires a separate comparison."
     else:
         stat_note = "block bootstrap run; DSR/PBO not evaluated in job"
     credibility = ResearchCredibility(
@@ -493,7 +490,7 @@ def adapt_intraday_result(
         notes={
             "data_integrity": "input_manifest verified" if has_manifest else "no input_manifest attached",
             "statistical_validity": (
-                "DSR diagnostic evaluated; bootstrap and PBO evaluated via multi-run diagnostics"
+                "DSR diagnostic evaluated. Bootstrap and PBO are separate diagnostics."
                 if dsr_ok
                 else "single-run summary without bootstrap/DSR/PBO"
             ),
@@ -849,7 +846,7 @@ def adapt_stat_arb_result(
     else:
         di_note = "pair cointegration diagnostics attached; funding_diagnostics absent"
     stat_note = (
-        "moving-block bootstrap and DSR evaluated; multi-config PBO evaluated via multi-run helper"
+        "DSR diagnostic evaluated. PBO requires separate study evidence."
         if dsr_ok
         else "moving-block bootstrap evaluated; DSR not evaluated"
     )
@@ -984,7 +981,7 @@ def adapt_gianluca_wave_expectancy_result(
         notes={
             "data_integrity": di_note,
             "statistical_validity": (
-                "moving-block bootstrap and DSR evaluated; multi-config CSCV PBO evaluated in ablation suite"
+                "DSR diagnostic evaluated. PBO requires separate study evidence."
                 if dsr_ok
                 else "moving-block bootstrap evaluated; DSR not evaluated"
             ),
@@ -1116,7 +1113,7 @@ def adapt_swing_trend_breakout_result(
         notes={
             "data_integrity": di_note,
             "statistical_validity": (
-                "moving-block bootstrap and DSR evaluated; 7-preset CSCV PBO evaluated in controlled study"
+                "DSR diagnostic evaluated. PBO requires separate study evidence."
                 if dsr_ok
                 else "moving-block bootstrap evaluated; DSR not evaluated"
             ),
