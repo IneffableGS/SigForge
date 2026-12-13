@@ -52,7 +52,10 @@ def test_the_report_gives_each_strategy_its_tier_criteria_and_verdict(tmp_path):
     assert script.main(["--env", "demo", "--data-dir", str(data), "--now", NOW.isoformat()]) == 0
     report = json.loads((sd / "ladder_report.json").read_text(encoding="utf-8"))
     rows = {r["id"]: r for r in report["strategies"]}
-    assert rows["S1"]["tier"] == 1 and rows["S1"]["weeks"] == 4 and rows["S1"]["verdict"] == "PROMOTABLE"
+    assert rows["S1"]["tier"] == 1 and rows["S1"]["weeks"] == 4
+    # UNIT-WITHDRAWAL-2026-12-03 removed the weekly expectation for S1.
+    assert rows["S1"]["verdict"] == "OBSERVING"
+    assert rows["S1"]["criteria"] == {"weeks": True, "operations": True, "cost": True, "returns": False}
     cost = rows["S1"]["cost"]  # 0.025 USDT on 50.025 USDT; filled 5 bps above the planned 100
     assert abs(cost["fee_bps_per_side"] - 4.9975) < 1e-3 and abs(cost["slippage_bps_per_side"] - 5.0) < 1e-6
     assert rows["S2"]["tier"] == 0 and rows["S2"]["verdict"] == "PROMOTABLE"  # two rebalances executed, none failed
@@ -66,8 +69,10 @@ def test_the_daily_report_shows_the_ladder_and_asks_for_the_transfer_when_promot
     _script().main(["--env", "demo", "--data-dir", str(data), "--now", NOW.isoformat()])
     actions: list[str] = []
     lines = [i["text"] for i in dr._ladder(data, actions)]
-    assert any(line.startswith("资金阶梯（模拟环境）S1 第 1 级") and "可进级" in line for line in lines)
-    assert any("S1" in a and "转入" in a for a in actions)
+    assert any(line.startswith("资金阶梯（模拟环境）S1 第 1 级") and "可进级" not in line for line in lines)
+    assert not any("S1" in a and "转入" in a for a in actions)
+    assert any(line.startswith("资金阶梯（模拟环境）S2 第 0 级") and "可进级" in line for line in lines)
+    assert any("S2" in a and "转入" in a for a in actions)
 
 
 def test_the_event_strategy_is_reported_by_its_completed_events(tmp_path):

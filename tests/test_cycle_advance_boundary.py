@@ -3,6 +3,7 @@ explicit boundary, consumable by resolve_cycle_boundaries (PERSIST-3)."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
 
 from sigforge.layer7_evolution.alpha.cycle import advance_cycle
@@ -24,7 +25,18 @@ def _advance(registry, cycle_db: CycleLedger, cycle_id: str, boundary: str):
     )
 
 
-def test_advance_with_boundary_override_and_resolution(tmp_path) -> None:
+def test_advance_with_boundary_override_and_resolution(tmp_path: Path, monkeypatch) -> None:
+    from sigforge.layer7_evolution.alpha import cycle_ledger
+
+    class WindowClock(datetime):
+        dates = iter(("2026-09-15", "2026-10-20", "2026-11-25"))
+
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.fromisoformat(next(cls.dates) + "T01:00:00+00:00").astimezone(tz)
+
+    # Pin only the synthetic append times, leaving the provenance checks intact.
+    monkeypatch.setattr(cycle_ledger, "datetime", WindowClock)
     lifecycle = LifecycleLedger(tmp_path / "lifecycle.db")
     registry = HypothesisRegistry(ledger=lifecycle)
     cycle_db = CycleLedger(tmp_path / "alpha_cycle.db")

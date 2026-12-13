@@ -535,7 +535,15 @@ def test_experimental_client_leverage_brackets_and_dynamic_execute_plan(tmp_path
     brackets = client.leverage_brackets("BTCUSDT")
     assert brackets["BTCUSDT"][0].max_leverage == 50
 
-    scope = load_scope(now=_now(), environment="demo")
+    from dataclasses import replace
+
+    import pytest
+
+    from sigforge.application.experimental_live import ExperimentalLiveError
+    from tests.test_experimental_live import _ks, _ks_store
+
+    store = tmp_path / "isolated" / "sigforge.db"
+    scope = replace(load_scope(now=_now(), environment="demo"), kill_switch=_ks(store))
     assert scope.symbol_leverage <= 3
 
     rplan = RebalancePlan(
@@ -545,6 +553,9 @@ def test_experimental_client_leverage_brackets_and_dynamic_execute_plan(tmp_path
         opens=("BTCUSDT",),
         targets_usdt={"BTCUSDT": 500.0},
     )
+    with pytest.raises(ExperimentalLiveError, match="Kill Switch"):
+        execute_plan(client, rplan, scope=scope, state_dir=tmp_path, leverage={"BTCUSDT": 25}, max_leverage=37)
+    _ks_store(store)
     acks = execute_plan(
         client,
         rplan,
