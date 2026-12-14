@@ -1,0 +1,15 @@
+[Unit]
+Description=SigForge private paper observer
+StartLimitIntervalSec=120
+StartLimitBurst=4
+
+[Service]
+WorkingDirectory=%h/sigforge/current
+ExecStart=/usr/bin/env -i HOME=%h/sigforge/state PATH=/usr/bin:/bin OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 %h/sigforge/current/venv/bin/python -IB deploy/rc/serve.py %h/sigforge/state
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+MemoryMax=2G
+CPUQuota=100%
+TasksMax=64
