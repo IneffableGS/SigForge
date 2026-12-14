@@ -34,7 +34,7 @@ from sigforge.application.production_execution_attempt_ledger import (
 from sigforge.application.production_execution_authorization_store import (
     ProductionExecutionAuthorizationStore,
 )
-from sigforge.contracts.intent import TradeIntent
+from sigforge.contracts.intent import IntentType, TradeIntent
 from sigforge.core.canonical_json import canonical_json
 from sigforge.layer5_execution.exchange.fake import FakeExchange
 from sigforge.layer5_execution.pipeline import ExecutionPipeline
@@ -47,6 +47,9 @@ STATE_REVOKED = "REVOKED"
 STATE_EXPIRED = "EXPIRED"
 
 VALID_MANDATE_STATES = frozenset({STATE_DRAFT, STATE_ACTIVE, STATE_SUSPENDED, STATE_REVOKED, STATE_EXPIRED})
+APPROVED_LIVE_PREAUTH_GATE_ID = "HG-RC2-AUTONOMOUS-1214-FZ"
+SUPPORTED_EXECUTION_PLANES = frozenset({"paper", "demo", "mainnet"})
+_CLOSE_INTENT_TYPES = frozenset({IntentType.CLOSE, IntentType.FORCE_REDUCE})
 
 
 class PreAuthorizationError(ValueError):
@@ -88,6 +91,7 @@ class PreAuthorizationMandate:
     gap_buffer_bps: Decimal = Decimal("10")
     kill_switch_bound: bool = True
     execution_plane: str = "paper"
+    frozen_zone_gate_id: str | None = None
 
     def __post_init__(self) -> None:
         if not self.mandate_id.strip() or not self.account_scope.strip():
@@ -95,7 +99,12 @@ class PreAuthorizationMandate:
         granter = self.granted_by.strip().upper()
         if not granter or granter in {"AI", "AGENT", "AUTO", "SYSTEM", "BOT"}:
             raise PreAuthorizationError("OWNER_APPROVER_REQUIRED")
-        if self.execution_plane != "paper":
+        if self.execution_plane not in SUPPORTED_EXECUTION_PLANES:
+            raise PreAuthorizationError("UNSUPPORTED_EXECUTION_PLANE")
+        if (
+            self.execution_plane != "paper"
+            and self.frozen_zone_gate_id != APPROVED_LIVE_PREAUTH_GATE_ID
+        ):
             raise PreAuthorizationError("ONLY_PAPER_PLANE_AUTHORIZED_WITHOUT_FROZEN_GATE")
         if not self.kill_switch_bound:
             raise PreAuthorizationError("KILL_SWITCH_BINDING_REQUIRED")
@@ -136,6 +145,11 @@ class PreAuthorizationMandate:
             "gap_buffer_bps": str(self.gap_buffer_bps),
             "kill_switch_bound": bool(self.kill_switch_bound),
             "execution_plane": self.execution_plane,
+            **(
+                {"frozen_zone_gate_id": self.frozen_zone_gate_id}
+                if self.frozen_zone_gate_id is not None
+                else {}
+            ),
         }
 
     @property
@@ -594,3 +608,211 @@ class AutonomousPaperCoordinator:
             "execution_plane": self.mandate.execution_plane,
             "authorizes_live_orders": False,
         }
+
+
+def _mode_to_plane(mode: str) -> str:
+    norm = (mode or "").strip().lower()
+    if norm == "paper":
+        return "paper"
+    if norm in {"testnet", "demo"}:
+        return "demo"
+    if norm in {"live", "mainnet"}:
+        return "mainnet"
+    return norm
+
+
+@dataclass(frozen=True)
+class PreAuthDecision:
+    """Fail-closed verdict returned by ``PreAuthExecutionEvaluator``."""
+
+    allowed: bool
+    reason: str
+    mandate_id: str | None = None
+    mandate_sha256: str | None = None
+    close_only: bool = False
+
+
+class PreAuthExecutionEvaluator:
+    """Injectable evaluator binding ``PreAuthorizationStore`` to ``ExecutionPipeline``.
+
+    Enforces (fail-closed):
+      * persisted mandate exists, state is ``ACTIVE``, SHA-256 matches;
+      * execution plane matches ``ExecutionPipeline.mode`` (and live/demo requires
+        the approved Frozen Zone gate ID ``HG-RC2-AUTONOMOUS-1214-FZ``);
+      * current clock inside ``[valid_from, expires_at)``;
+      * Kill Switch trips degrade to close-only (refuse OPEN/ADD/REVERSE);
+      * symbol (and optional strategy/notional) within mandate scope;
+      * optional whole-account check has no untracked/out-of-scope exposure.
+    """
+
+    def __init__(
+        self,
+        *,
+        store: PreAuthorizationStore,
+        mandate: PreAuthorizationMandate,
+        kill_switch_ok: Callable[[], bool] | None = None,
+        whole_account_check: Callable[[str], str | None] | None = None,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        self.store = store
+        self.mandate = mandate
+        self._kill_switch_ok = kill_switch_ok or (lambda: True)
+        self._whole_account_check = whole_account_check
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
+        self._scopes_by_symbol = {s.symbol: s for s in mandate.scopes}
+
+    def __call__(self, intent: TradeIntent, mode: str) -> PreAuthDecision:
+        return self.evaluate(intent, mode)
+
+    def evaluate(self, intent: TradeIntent, mode: str) -> PreAuthDecision:
+        now = self._clock()
+        mid = self.mandate.mandate_id
+        expected_sha = self.mandate.mandate_sha256
+        plane = _mode_to_plane(mode)
+        if plane != self.mandate.execution_plane:
+            return PreAuthDecision(
+                False,
+                f"PLANE_MISMATCH:mode={plane}:mandate={self.mandate.execution_plane}",
+                mandate_id=mid,
+                mandate_sha256=expected_sha,
+            )
+        if plane != "paper" and self.mandate.frozen_zone_gate_id != APPROVED_LIVE_PREAUTH_GATE_ID:
+            return PreAuthDecision(
+                False,
+                "MISSING_FROZEN_ZONE_GATE_ID",
+                mandate_id=mid,
+                mandate_sha256=expected_sha,
+            )
+        rec = self.store.get(mid)
+        if rec is None:
+            return PreAuthDecision(False, "MANDATE_NOT_REGISTERED", mandate_id=mid)
+        if rec.get("mandate_sha256") != expected_sha:
+            return PreAuthDecision(False, "MANDATE_HASH_MISMATCH", mandate_id=mid)
+        if rec.get("state") != STATE_ACTIVE:
+            return PreAuthDecision(
+                False,
+                f"MANDATE_NOT_ACTIVE:{rec.get('state')}",
+                mandate_id=mid,
+                mandate_sha256=expected_sha,
+            )
+        if not (self.mandate.valid_from <= now < self.mandate.expires_at):
+            return PreAuthDecision(
+                False,
+                "MANDATE_WINDOW_EXPIRED",
+                mandate_id=mid,
+                mandate_sha256=expected_sha,
+            )
+        scope = self._scopes_by_symbol.get(intent.symbol)
+        if scope is None:
+            return PreAuthDecision(
+                False,
+                f"SYMBOL_OUT_OF_MANDATE_SCOPE:{intent.symbol}",
+                mandate_id=mid,
+                mandate_sha256=expected_sha,
+            )
+        is_close = intent.intent_type in _CLOSE_INTENT_TYPES
+        ks_ok = False
+        try:
+            ks_ok = bool(self._kill_switch_ok())
+        except Exception:  # noqa: BLE001 - fail-closed on unreadable kill switch
+            ks_ok = False
+        if not ks_ok:
+            if is_close:
+                return PreAuthDecision(
+                    True,
+                    "KILL_SWITCH_CLOSE_ONLY_ALLOWED",
+                    mandate_id=mid,
+                    mandate_sha256=expected_sha,
+                    close_only=True,
+                )
+            return PreAuthDecision(
+                False,
+                "KILL_SWITCH_ACTIVE_NEW_RISK_BLOCKED",
+                mandate_id=mid,
+                mandate_sha256=expected_sha,
+                close_only=True,
+            )
+        if not is_close:
+            meta = getattr(intent, "metadata", None) or {}
+            prov = getattr(intent, "provenance", None)
+            strat = meta.get("strategy_identity") or getattr(prov, "strategy_identity", None)
+            if strat is not None and str(strat) != scope.strategy_identity:
+                return PreAuthDecision(
+                    False,
+                    f"STRATEGY_MISMATCH:{strat}",
+                    mandate_id=mid,
+                    mandate_sha256=expected_sha,
+                )
+            entry_obj = getattr(intent, "entry", None)
+            est_notional = meta.get("notional_usdt")
+            if est_notional is None and entry_obj is not None:
+                est_notional = getattr(entry_obj, "notional_usdt", None)
+            if est_notional is not None:
+                try:
+                    notional_val = Decimal(str(est_notional))
+                except Exception:  # noqa: BLE001
+                    return PreAuthDecision(
+                        False, "INVALID_NOTIONAL_METADATA", mandate_id=mid, mandate_sha256=expected_sha
+                    )
+                if notional_val <= 0 or notional_val > scope.max_notional_usdt:
+                    return PreAuthDecision(
+                        False,
+                        f"NOTIONAL_EXCEEDS_SCOPE_CAP:{notional_val}>{scope.max_notional_usdt}",
+                        mandate_id=mid,
+                        mandate_sha256=expected_sha,
+                    )
+            if self._whole_account_check is not None:
+                err = self._whole_account_check(intent.symbol)
+                if err:
+                    return PreAuthDecision(
+                        False,
+                        f"WHOLE_ACCOUNT_RISK_BLOCKED:{err}",
+                        mandate_id=mid,
+                        mandate_sha256=expected_sha,
+                    )
+        return PreAuthDecision(
+            True,
+            "PREAUTHORIZED_WITHIN_MANDATE",
+            mandate_id=mid,
+            mandate_sha256=expected_sha,
+        )
+
+
+def validate_mandate_for_live_preflight(
+    mandate: PreAuthorizationMandate,
+    *,
+    environment_value: str,
+    symbols: list[str] | tuple[str, ...],
+    live_capital_max_usdt: float,
+    store: PreAuthorizationStore | None = None,
+    now: datetime | None = None,
+) -> tuple[bool, str]:
+    """Fail-closed mandate verification for ``run_live_preflight`` (HG-3)."""
+    ts = now or datetime.now(timezone.utc)
+    if not isinstance(mandate, PreAuthorizationMandate):
+        return False, f"invalid mandate type: {type(mandate).__name__}"
+    expected_plane = _mode_to_plane(environment_value)
+    if mandate.execution_plane != expected_plane:
+        return False, f"mandate plane {mandate.execution_plane!r} != environment {expected_plane!r}"
+    if mandate.frozen_zone_gate_id != APPROVED_LIVE_PREAUTH_GATE_ID:
+        return False, f"missing approved frozen_zone_gate_id ({APPROVED_LIVE_PREAUTH_GATE_ID})"
+    if not (mandate.valid_from <= ts < mandate.expires_at):
+        return False, "mandate outside [valid_from, expires_at) window"
+    if mandate.capital_budget_usdt > Decimal(str(live_capital_max_usdt)):
+        return (
+            False,
+            f"mandate capital_budget_usdt={mandate.capital_budget_usdt} exceeds live_capital_max_usdt={live_capital_max_usdt}",
+        )
+    scope_symbols = {s.symbol for s in mandate.scopes}
+    missing = [s for s in symbols if s not in scope_symbols]
+    if missing:
+        return False, f"mandate missing configured symbols: {missing}"
+    if store is not None:
+        rec = store.get(mandate.mandate_id)
+        if rec is None:
+            return False, f"mandate {mandate.mandate_id!r} not found in store"
+        if rec.get("state") != STATE_ACTIVE:
+            return False, f"mandate {mandate.mandate_id!r} state={rec.get('state')!r} (must be ACTIVE)"
+        if rec.get("mandate_sha256") != mandate.mandate_sha256:
+            return False, f"mandate {mandate.mandate_id!r} sha256 mismatch in store"
+    return True, f"mandate={mandate.mandate_id} plane={mandate.execution_plane} sha256={mandate.mandate_sha256[:12]}"

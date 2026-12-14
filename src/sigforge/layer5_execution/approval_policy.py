@@ -54,6 +54,7 @@ def should_auto_confirm(
     mode: str,
     auto_confirm_modes: Collection[str] | None,
     approval_expired_v0: bool = False,
+    preauthorized: bool = False,
 ) -> bool:
     """Whether application-layer settings may auto-confirm a PendingApproval.
 
@@ -61,8 +62,12 @@ def should_auto_confirm(
 
     Flag OFF → mode ∈ ``auto_confirm_modes`` (G01-B legacy).
     Flag ON → same, except testnet/live × OPEN*/ADD/REVERSE never auto
-    via settings (must HITL). Paper open types may still auto.
+    via settings (must HITL) UNLESS ``preauthorized=True`` from a verified
+    ``PreAuthorizationMandate`` (HG-RC2-AUTONOMOUS-1214-FZ). Paper open types
+    may still auto.
     """
+    if preauthorized:
+        return True
     normalized_mode = (mode or "paper").strip().lower()
     modes = {(m or "").strip().lower() for m in (auto_confirm_modes or [])}
     if normalized_mode not in modes:
@@ -84,13 +89,16 @@ def requires_approval(
     approval_expired_v0: bool = False,
     auto_close_reduce: bool = True,
     auto_confirm_modes: Collection[str] | None = None,
+    preauthorized: bool = False,
 ) -> bool:
     """Return True when a PendingApproval is required before OrderCommand.
 
-    Flag OFF → legacy set (ignore mode / auto_close_reduce).
+    Flag OFF → legacy set (ignore mode / auto_close_reduce), unless an explicit
+    verified ``PreAuthorizationMandate`` sets ``preauthorized=True``.
 
     Flag ON (MVP matrix):
-    - testnet/live + OPEN_LONG/OPEN_SHORT/ADD/REVERSE → always HITL
+    - testnet/live + OPEN_LONG/OPEN_SHORT/ADD/REVERSE → always HITL unless
+      ``preauthorized=True`` (HG-RC2-AUTONOMOUS-1214-FZ)
     - CLOSE / FORCE_REDUCE → HITL iff ``auto_close_reduce`` is False
     - paper open types → still require PendingApproval (auto via
       ``should_auto_confirm`` / ``auto_confirm_modes`` at application layer;
@@ -99,6 +107,9 @@ def requires_approval(
     # auto_confirm_modes is application-layer only (see should_auto_confirm);
     # routing always creates PendingApproval for must-HITL / paper open types.
     _ = auto_confirm_modes
+
+    if preauthorized:
+        return False
 
     if not approval_expired_v0:
         return legacy_requires_approval(intent_type)

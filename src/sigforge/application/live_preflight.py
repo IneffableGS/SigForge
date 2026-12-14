@@ -199,6 +199,8 @@ def run_live_preflight(
     credential_provider: Any = None,
     confirm_live: bool | None = None,
     probe_exchange: Any = None,
+    preauth_mandate: Any = None,
+    preauth_store: Any = None,
 ) -> LivePreflightResult:
     """Run the full live-path gate. Pass only when every check passes."""
 
@@ -333,6 +335,25 @@ def run_live_preflight(
             probe_ok = False
             probe_detail = f"balance probe failed: {exc}"
         checks.append(_check("venue_probe", probe_ok, probe_detail))
+
+    if preauth_mandate is not None:
+        from sigforge.application.autonomous_preauth import (
+            validate_mandate_for_live_preflight,
+        )
+
+        env_val = (
+            environment.value
+            if isinstance(environment, BinanceEnvironment)
+            else str(environment)
+        )
+        mandate_ok, mandate_detail = validate_mandate_for_live_preflight(
+            preauth_mandate,
+            environment_value=env_val,
+            symbols=list(settings.symbols),
+            live_capital_max_usdt=float(settings.live_capital_max_usdt),
+            store=preauth_store,
+        )
+        checks.append(_check("preauth_mandate", mandate_ok, mandate_detail))
 
     # Additive target-profile coverage gate: derived only from checks already
     # present above, so it never changes the outcome of a complete preflight.

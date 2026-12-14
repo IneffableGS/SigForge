@@ -79,6 +79,15 @@ exceptions:
       - "src/sigforge/layer5_execution/protector.py"
       - "config/small_live/sigforge_risk.yaml"
       - "config/soak_demo/sigforge_risk.yaml"
+  - check_id: frozen_zone_integrity
+    approved_id: "HG-RC2-AUTONOMOUS-1214-FZ"
+    reason: "Owner approved HG-3 (2026-12-14, docs/governance/2026-12-14-hg-rc2-autonomous-preauth-fz.md): minimal fail-closed PreAuthorizationMandate wiring into live_preflight, approval_policy, and ExecutionPipeline (opt-in only, default None/False; S1/S2/S4 and small_live/soak_demo configs untouched)."
+    approved_at: "2026-12-14T14:36:25Z"
+    approver: "Owner"
+    paths:
+      - "src/sigforge/application/live_preflight.py"
+      - "src/sigforge/layer5_execution/approval_policy.py"
+      - "src/sigforge/layer5_execution/pipeline.py"
 live_profiles:
   - "small_live"
 thresholds:

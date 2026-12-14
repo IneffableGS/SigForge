@@ -121,6 +121,7 @@ class ExecutionPipeline:
         submission_ledger_v0: bool = False,
         execution_provenance_v0: bool = False,
         arrival_bbo_store: Any | None = None,
+        preauth_evaluator: Callable[[TradeIntent, str], Any] | None = None,
     ) -> None:
         self.exchange = exchange
         self.repo = repository
@@ -134,6 +135,10 @@ class ExecutionPipeline:
         # behave exactly as before; when OFF every provenance value stays NULL.
         self.execution_provenance_v0 = bool(execution_provenance_v0)
         self._arrival_bbo_store = arrival_bbo_store
+        # HG-RC2-AUTONOMOUS-1214-FZ: opt-in fail-closed pre-authorization
+        # evaluator injected from application layer (default None = unchanged).
+        self._preauth_evaluator = preauth_evaluator
+        self._last_preauth_decision: Any = None
         # WP-03: OMS lifecycle + immutable fills — default OFF (G01-B unchanged).
         self.oms_lifecycle_v0 = bool(oms_lifecycle_v0)
         self.fill_immutable_v0 = bool(fill_immutable_v0)
@@ -335,14 +340,53 @@ class ExecutionPipeline:
     def list_pending(self) -> list[PendingApproval]:
         return self.approval_manager.list_pending()
 
+    def _evaluate_preauth(self, intent: TradeIntent) -> bool:
+        """Fail-closed consultation of the optional pre-authorization evaluator."""
+        if self._preauth_evaluator is None:
+            self._last_preauth_decision = None
+            return False
+        try:
+            verdict = self._preauth_evaluator(intent, self.mode)
+        except Exception:  # noqa: BLE001 - fail-closed back to HITL
+            self._last_preauth_decision = None
+            return False
+        self._last_preauth_decision = verdict
+        return bool(getattr(verdict, "allowed", False))
+
     def _requires_approval(self, intent: TradeIntent) -> bool:
+        preauthorized = self._evaluate_preauth(intent)
         return requires_approval(
             intent.intent_type,
             mode=self.mode,
             approval_expired_v0=self.approval_expired_v0,
             auto_close_reduce=self.auto_close_reduce,
             auto_confirm_modes=self.auto_confirm_modes,
+            preauthorized=preauthorized,
         )
+
+    def _enforce_live_invariants_before_auto_execute(
+        self, intent: TradeIntent, *, trace_id: str | None = None
+    ) -> list[str] | None:
+        """Enforce ADR-0515 I6 on live pre-authorized auto-execute paths."""
+        if str(self.mode or "").strip().lower() != "live":
+            return None
+        from sigforge.application.cross_state_invariant import (
+            evaluate_live_execution_invariants,
+        )
+
+        verdict = evaluate_live_execution_invariants(
+            self,
+            intent_type=intent.intent_type,
+        )
+        if not verdict.ok:
+            self._record_invariant_block(
+                verdict,
+                ref=intent.intent_id,
+                intent=intent,
+                trace_id=trace_id,
+            )
+            return list(verdict.reasons)
+        return None
 
     def _context(self, intent: TradeIntent) -> RiskContext:
         equity = self.exchange.fetch_balance_usdt()
@@ -1253,13 +1297,28 @@ class ExecutionPipeline:
                     reasons,
                     message="风控未通过",
                 )
+            i6_block = self._enforce_live_invariants_before_auto_execute(
+                intent, trace_id=trace_id
+            )
+            if i6_block:
+                return ProposalResult(
+                    intent,
+                    None,
+                    False,
+                    i6_block,
+                    message="跨状态不变量 I6 阻断实盘自动执行",
+                )
             result = self._execute_via_policy_spine(
                 intent,
                 context,
                 risk_pre=pre_verdict,
                 sizing=sizing,
                 risk_post=post_verdict,
-                approval_status="not_required",
+                approval_status=(
+                    "confirmed"
+                    if getattr(self._last_preauth_decision, "allowed", False)
+                    else "not_required"
+                ),
                 trace_id=trace_id,
             )
             return ProposalResult(
@@ -1320,13 +1379,28 @@ class ExecutionPipeline:
                 msg += "（Protector 已处理持仓保护）"
             return ProposalResult(intent, approval, True, [], message=msg)
 
+        i6_block = self._enforce_live_invariants_before_auto_execute(
+            intent, trace_id=trace_id
+        )
+        if i6_block:
+            return ProposalResult(
+                intent,
+                None,
+                False,
+                i6_block,
+                message="跨状态不变量 I6 阻断实盘自动执行",
+            )
         result = self._execute_via_policy_spine(
             intent,
             context,
             risk_pre=pre_verdict,
             sizing=sizing,
             risk_post=post_verdict,
-            approval_status="not_required",
+            approval_status=(
+                "confirmed"
+                if getattr(self._last_preauth_decision, "allowed", False)
+                else "not_required"
+            ),
             trace_id=trace_id,
         )
         return ProposalResult(

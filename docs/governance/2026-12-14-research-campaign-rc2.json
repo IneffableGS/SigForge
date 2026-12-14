@@ -1,0 +1,23 @@
+{
+  "campaign_id": "RC-20261214-01",
+  "version": 1,
+  "extends": "HG-RESEARCH-AUTHORING-1111",
+  "decision": "OWNER_CAMPAIGN_AUTHORIZATION",
+  "decision_ref": "HG-4 (2026-12-14 owner approval: 批准HG-1、HG-3、HG-4，跳过HG-2。)",
+  "scope": "EXPLORATORY_ONLY",
+  "authorizes_orders": false,
+  "root": "D:/SigForge-V1/research-rc2",
+  "source_snapshot_sha256": "47ffa64bdd9c5a1866e270a378281a6966069f5ada61c735fb7b41a03c0e9473",
+  "executed_at_utc": "2026-12-14T14:51:43.141348+00:00",
+  "trials_recorded": 117,
+  "breakdown": {
+    "momentum_rc2_fixed": 96,
+    "pair_controls_rc2_fixed": 20,
+    "shared_capital_portfolio_12sym": 1,
+    "blocked_historical_precision_specs": 64
+  },
+  "forward_precision_snapshot_sha256": "6e9cdb83a449d7df614e28baf386b509f5dc5f51d887e6102e2fdf602ebfb9f1",
+  "ledger_sha256": "f68220a3bc9953cc09e73e0ecdd43f21e4f32c64154574d12a6e03b68b521d50",
+  "summary_sha256": "36796327f041d41d035deb06daf5b7abdecc983403098852944d369ddef3eda6",
+  "rc1_artifacts_preserved": "D:/SigForge-V1/research (untouched)"
+}

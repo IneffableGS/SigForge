@@ -1,0 +1,13 @@
+{
+  "kind": "p5_day0_init_attempt",
+  "decision_id": "HG-1",
+  "attempted_at_utc": "2026-12-14T14:38:55+00:00",
+  "command": "python -B scripts/p5_continuity_supervisor.py init --approval-record docs/audits/2026-12-14-p5-continuity/approval_record.md --state docs/audits/2026-12-14-p5-continuity/p5_continuity_state.json --data-dir pilot_data --config-dir config/pilot",
+  "action": "INIT_FAILED",
+  "exit_code": 1,
+  "truth_and_risk_startup": "PASSED_PRIOR_TO_I4",
+  "blocker_exception": "sigforge.application.trading_runtime.LiveStartupTruthError: cross-state invariants not satisfied: readiness not READY (R7 consumer)",
+  "governance_basis": "docs/adr/0516-p5-i4-r7-phase13-decoupling.md (Decision A=REJECTED: I4-R7 fail-closed semantics must not be bypassed; current_readiness_verdict() constructs an empty SmallLiveReadinessState with all 33 capabilities False and CERTIFIED_CANDIDATE=NONE)",
+  "p5_state_mutated": false,
+  "prior_chain_preserved": "docs/audits/2026-08-28-p5-continuity/p5_continuity_state.json (P5_FAIL_CLOSED)"
+}
