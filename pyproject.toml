@@ -1,7 +1,7 @@
 [project]
 name = "sigforge"
 version = "0.6.0"
-description = "SigForge — gated multi-agent pipeline from market sense to trade intent"
+description = "SigForge — Crypto Alpha OS for controlled quantitative research, statistical validation, and gated execution"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

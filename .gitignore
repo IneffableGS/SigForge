@@ -24,7 +24,9 @@ _ntsrc/
 # Generated / scratch
 .scratch/
 .venv312/
+.venv312ci/
 .venv-arm64/
+.ruff_cache/
 report/
 .coverage
 htmlcov/
@@ -43,6 +45,8 @@ node_modules/
 .vscode/
 .vitest/
 .rtk/
+.code-review-graph/
+.hallmark/
 
 # Local run outputs (kept on disk, never committed)
 artifacts/

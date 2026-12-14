@@ -8,7 +8,6 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from sigforge.api import bridge_lifecycle
 from sigforge.api.app import create_app
 from sigforge.application.factory import build_paper_app
 from sigforge.layer7_evolution.alpha.draft import DraftHypothesis, DraftStore

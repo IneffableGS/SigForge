@@ -67,7 +67,6 @@ from sigforge.contracts.measurement_qualification_aggregate import (
     aggregate_bytes,
     aggregate_fingerprint,
     aggregate_net_bps,
-    aggregate_payload,
     load_aggregate,
     seal_aggregate,
     verify_aggregate,

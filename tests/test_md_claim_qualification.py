@@ -16,7 +16,6 @@ from sigforge.application.claim_plane_adapter import (
     PANEL_FACTOR_ID,
     assemble_claim_panel,
     claim_to_qualification,
-    fetch_panel_bars,
     read_universe_fingerprint,
     run_claim,
 )

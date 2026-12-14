@@ -309,7 +309,6 @@ def test_m06_strategy_identity_mismatch_rejected(tmp_path):
     sd, cand, decision, eq, feas, registry, bound = _valid_setup(tmp_path)
     other_sd = _strategy_definition()
     object.__setattr__(other_sd, "__dict__", dict(other_sd.__dict__))
-    import pydantic
 
     try:
         wrong = other_sd.model_copy(update={"strategy_version": "v2"})

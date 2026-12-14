@@ -25,7 +25,6 @@ from sigforge.experiments.candle_evidence import (
     RESULT_FAIL,
     RESULT_HOLD,
     RESULT_LONG,
-    RESULT_NO_DECISION,
     RESULT_SHORT,
     STATUS_COMPLETED,
     STATUS_FAILED,
