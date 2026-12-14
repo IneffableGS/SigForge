@@ -12,7 +12,7 @@
 | **Depends on** | Execution Truth Plane = COMPLETE (Phase 1C-R PASS) |
 | **Branch** | `develop/production-hardening` |
 | **Code** | **None in Phase 2A** |
-| **Freeze Review** | [`docs/hardening/Safety_Control_Plane_Freeze_Review_Report.md`](../hardening/Safety_Control_Plane_Freeze_Review_Report.md) |
+| **Freeze Review** | [`../history/hardening-2026-07-summary.md`](../history/hardening-2026-07-summary.md)（原 2026-07 评审稿见 tag `pre-refactor-baseline`） |
 
 ---
 

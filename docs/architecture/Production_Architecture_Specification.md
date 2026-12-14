@@ -13,10 +13,8 @@
 
 **Related freeze pack**
 
-- Conflict review: [`../hardening/Documentation_Conflict_Review_Report.md`](../hardening/Documentation_Conflict_Review_Report.md)
-- Freeze confirmation: [`../hardening/Architecture_Freeze_Confirmation.md`](../hardening/Architecture_Freeze_Confirmation.md)
-- Roadmap detail: [`../hardening/Production_Hardening_Roadmap_v2.md`](../hardening/Production_Hardening_Roadmap_v2.md)
-- Prior review: [`../hardening/Production_Architecture_Review.md`](../hardening/Production_Architecture_Review.md)
+- Hardening & freeze summary: [`../history/hardening-2026-07-summary.md`](../history/hardening-2026-07-summary.md)（2026-07 原始阶段评审稿见 tag `pre-refactor-baseline`）
+- Unified roadmap: [`../ROADMAP.md`](../ROADMAP.md)
 
 ---
 
@@ -238,7 +236,7 @@ Research Plane
 
 # Chapter 5 — Production Hardening Roadmap v2
 
-**Canonical detail:** [`../hardening/Production_Hardening_Roadmap_v2.md`](../hardening/Production_Hardening_Roadmap_v2.md)
+**Canonical detail:** [`../history/hardening-2026-07-summary.md`](../history/hardening-2026-07-summary.md) & [`../ROADMAP.md`](../ROADMAP.md)
 
 ## 5.1 Freeze Statement
 

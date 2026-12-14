@@ -1,6 +1,6 @@
 # L1 Crypto 数据加深 — Provider / Degraded 运维说明
 
-对应规格：[L1 crypto data deepen design](../superpowers/specs/2026-07-12-l1-crypto-data-deepen-design.md)
+对应规格：历史设计稿已于 `2026-10` 归档至 tag `pre-refactor-baseline`，现行数据清单见 [data-inventory.md](data-inventory.md)。
 
 全部数据需求、采集任务与时间点、第三方 API 评估见 [数据清单](data-inventory.md)。
 

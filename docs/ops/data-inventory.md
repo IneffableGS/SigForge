@@ -166,3 +166,15 @@ Coinalyze 没有、Coinglass 有的数据：ETF 资金流、期权、交易所�
 - [CoinGlass API 价格](https://www.coinglass.com/pricing)
 - [CoinGlass API 指南](https://www.coinglass.com/learn/CoinGlass-API-Full-Guide-en)
 - [CoinGlass API 评测（dev.to，含按档位的日内历史表）](https://dev.to/great-time-flies/coinglass-api-review-2026-is-it-worth-it-for-crypto-quant-traders-2bcf)
+
+---
+
+## 7. 仓库外独立数据与研究证据资产登记（2026-12-14 核验）
+
+除主仓 `D:\SigForge\data\`、`data_runs/`、`artifacts/` 外，经 2026-12-14 全盘核查并清理 5 个已完结临时工作目录（释放 5.49 GB）后，D 盘仅保留以下 **3 个具有正式证据/归档职责的仓库外资产目录**（均不纳入 Git 源码仓库）：
+
+| 路径 | 用途与内容 | 当前容量（文件数） | 主仓引用关系 | 保护级别与可恢复性 | 生命周期与未来迁移条件 |
+|---|---|---|---|---|---|
+| `D:\SigForge-V1` | V1 RC.1 原始产物（`research/`）、HG-4 RC.2 正式探索运行 `RC-20261214-01` 与 `2026-12-14` 前向精度快照（`research-rc2/`）、隔离公共行情采集（`market/`）、发布包（`release/`）与 paper 验证（`paper/`） | **406.70 MB**（4,048 文件，已清理纯临时缓存） | `CLAUDE.md`、`docs/audits/2026-12-14-rc*.md`、`docs/governance/2026-12-13-research-campaign.json`、`2026-12-14-research-campaign-rc2.json`、`CHANGE-LEDGER.md` | **受保护研究证据**（`research/`、`research-rc2/`、`market/` 不可重建，须只读保留） | 随 V1 研究周期保留；未来若迁移至统一外部目录（如 `D:\SigForge-Data`），须先经所有者批准并同步更新上述文档与 `CLAUDE.md` 引用 |
+| `D:\SigForge-archive` | 2026-11-10 市场流采集退役归档（`2026-11-10/`：原 `stream_1s.db`、`liquidations*.db` 等；`2026-11-11/`：历史配置与归档清单） | **541.65 MB**（41 文件） | `docs/governance/2026-11-10-market-streams-retirement.md`、`CHANGE-LEDGER.md`、`docs/research/2026-11-10-h-exitinfo-1-withdrawal.md`、本文第 1–3 节 | **不可恢复历史归档**（实时强平与秒级盘口无法从公开归档重建） | 长期只读归档；`2027-01-31` 治理窗口复核时评估是否冷备或迁入统一外部数据根 |
+| `D:\sigforge_research` | 2026-09 历史实验运行产物（`exp0_preflight`/`exp0_probe*` 与 `h-bbo-cd-btcusdt-h6*` 采集/发现数据） | **118.34 MB**（86 文件） | `config/research/bbo_cd_collector.json`、`CHANGE-LEDGER.md` | **不可恢复历史研究证据** | 长期只读保留；迁移须先经所有者批准并同步核对 `config/research/bbo_cd_collector.json` |

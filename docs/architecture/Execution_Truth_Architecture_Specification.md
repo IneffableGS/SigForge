@@ -9,7 +9,7 @@
 | **Baseline** | `v0.1.0-audit-baseline` |
 | **Parent** | [`Production_Architecture_Specification.md`](./Production_Architecture_Specification.md) (**FROZEN**) |
 | **Roadmap** | Phase 1 Execution Truth Plane |
-| **Freeze Review** | [`../hardening/Execution_Truth_Freeze_Review_Report.md`](../hardening/Execution_Truth_Freeze_Review_Report.md) |
+| **Freeze Review** | [`../history/hardening-2026-07-summary.md`](../history/hardening-2026-07-summary.md)（原 2026-07 评审稿见 tag `pre-refactor-baseline`） |
 | **Code changes** | **None** in Phase 1A |
 
 ---

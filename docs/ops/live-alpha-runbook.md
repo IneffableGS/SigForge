@@ -2,12 +2,12 @@
 
 > **⚠️ DEPRECATED for promotion（升档已弃用）.**
 > Freqtrade 路径**不再**作为升档主路径。Native Shadow / Testnet / Small-Capital Live 升档请以
-> [`docs/ops/native-shadow-testnet-live-runbook.md`](native-shadow-testnet-live-runbook.md) 为唯一手册。
+> 历史 native shadow/testnet soak 流程已退役并总结于 [`docs/history/frozen-and-retired-summary.md`](../history/frozen-and-retired-summary.md)。
 > 本文仅保留为 Freqtrade testnet 参考（`ft_shadow_alpha`，不写升档 `live_alpha`、不过 ops_gate）。
 
 **目标：** 在 testnet 上跑通「信号 → Freqtrade 成交 → fill 回灌 → alpha 报表 → 执行 gap → Go/No-Go」，**暂不做** Factor Lab 新功能扩展。
 
-**前置文档：** [Freqtrade 集成](../freqtrade/setup.md) · [Factor 流水线（可选）](factor-pipeline-cron.md) · [Crypto 路线图 §2 P0](../superpowers/specs/2026-06-25-crypto-only-roadmap.md)
+**前置文档：** [Freqtrade 集成](../freqtrade/setup.md) · [已退役运维与冻结总结](../history/frozen-and-retired-summary.md) · [统一项目路线图](../ROADMAP.md)
 
 ---
 
@@ -121,7 +121,7 @@ sf admin freqtrade-health
 
 ## 2. 定时任务（cron / Task Scheduler）
 
-**最小**运营只需两条链：**高频 fill-ingest** + **每日 alpha 看板**。Factor 流水线见 [factor-pipeline-cron.md](factor-pipeline-cron.md)（testnet soak 阶段可关或改为每周）。
+**最小**运营只需两条链：**高频 fill-ingest** + **每日 alpha 看板**。旧 Factor 定时流水线已退役，历史摘要见 [frozen-and-retired-summary.md](../history/frozen-and-retired-summary.md)。
 
 ### 2.1 每 5–15 分钟 — fill-ingest
 
@@ -294,7 +294,7 @@ curl -H "Authorization: Bearer $env:SIGFORGE_API_KEY" http://<host>:8000/alpha/e
 | 阶段 | 做 | 不做 |
 |------|-----|------|
 | testnet soak | §2 cron、`alpha-report`、可选 `daily_factor_pipeline` 第 5–6 步 | 新因子族、IC 热力图 UI 迭代 |
-| testnet soak 通过后 | 恢复 [factor-pipeline-cron.md](factor-pipeline-cron.md) 全流水线 | — |
+| testnet soak 通过后 | 历史项（已随 Classic Testnet 退役，见 [frozen-and-retired-summary.md](../history/frozen-and-retired-summary.md)） | — |
 | 组合回测验收 | `factor portfolio-backtest` 作研究对照 | 替代 live_alpha 门槛 |
 
 ---

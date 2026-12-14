@@ -32,9 +32,10 @@
 1. **实验实盘范围复核**：复核 `S1`、`S2`、`S4` 孵化表现，由所有者决定续签、调级或退出 `2026-11-05-experimental-live-unattended-scope.json`。
 2. **`FREEZE-2026-11-05` 到期待治理清单（到期≠自动授权，须经正式复核与 Human Gate）**：
    - **AI 决策与叙事管线**：`layer3_research/`、`layer3_scenario/`、`layer4_decision/`、`layer6_memory/`、`intelligence/`、`research_advisory/`、`plugins/`、`layer2_graph/`、`application/{decision_pipeline,profile_router,factory_cognitive}.py`、`application/strategy_engine/`。
-   - **无资格预测模型与依赖**：`layer2_forecast/models/{kronos,chronos2,timesfm_runtime,timegpt,ml_direction,event_market,macro}.py`、`regime_router.py`、`regime_engine_v3.py`，及 `pyproject.toml` 对应 optional 依赖组（`llm`/`forecast`/`timesfm`/`chronos`/`deep-forecast`/`memory`/`timegpt`）。
+   - **无资格预测模型、策略与依赖**：`layer2_forecast/models/{kronos,chronos2,timesfm_runtime,timegpt,ml_direction,event_market,macro}.py`、`regime_router.py`、`regime_engine_v3.py`，及 `pyproject.toml` 对应 optional 依赖组（`llm`/`forecast`/`timesfm`/`chronos`/`deep-forecast`/`memory`/`timegpt`）。
    - **未评估自适应与 Freqtrade 桥**：`layer7_evolution/bandit/`、`online_governance.py`、`alpha/{optimizer_run,decision_service}.py`、`freqtrade/` 及本地 `tradesv3.sqlite*`。
-   - **关联清理**：上述模块对应的测试文件、遗留 `scripts/` 历史脚本及 `vulture_whitelist.py` 条目，预期可大幅缩减代码维护面与全量测试耗时。
+   - **关联测试、脚本与历史证据边界**：上述模块对应的测试文件、遗留 `scripts/` 历史脚本及 `vulture_whitelist.py` 条目在批准后同步清理；**受保护历史研究数据、预注册锁与审计证据（`docs/research/`、`docs/audits/`、`docs/registries/`、`D:\SigForge-archive`、`D:\sigforge_research`、`D:\SigForge-V1`）不得随冻结代码删除**，须逐项判定退役、保留或冷归档。
+   - **准入与审批条件**：任何冻结模块若拟重新启用，必须提供新的预注册对照试验与统计显著正向证据并经所有者 Human Gate 批准；否则按批准范围分批退役。
 
 ### M2 · 日内与多策略研究可信度深化（研究主线）
 1. **数据可见性与结算日历闭环**：
@@ -65,3 +66,5 @@
 | `OI-52` | Alpha 权威 `expected_edge_bps` 毛（22 bps）vs 净（5 bps 缓冲）口径 | **观察中** | 首个真实 `ENHANCE_ACTIVE` 权威生产方接入前必须显式声明口径并配测试 |
 | `OI-53` | 月度 `index20` 缺少月中下架/暂停事件剔除 | **待实施** | 在采集侧按交易所实时状态跳过非 `TRADING` 标的并写入当月合同 flags |
 | `OI-55` | `P5` 连续性链 `P5_FAIL_CLOSED` | **观察中（正常阻断）** | 出现认证候选并通过人工批准后按 `scripts/p5_continuity_supervisor.py init` 开启新链 |
+| `TD-INDEX20-DATE` | Phase 4/5 本地实时库回归测试（`test_index20_fixed_trend.py::test_local_history_has_at_least_26_complete_sunday_weeks`、`test_index20_pit_trend.py::test_local_history_replays_every_week_from_that_months_members`）在本地持续增长库（截至 `2026-11-30`）上与硬编码 `2026-11-16` 断言冲突 | **已登记技术债（受 Phase 4/5 合同保护，不擅自修改）** | 按 `AGENTS.md` §5 隔离基线约定在 CI/无库环境显式 `--deselect` 或经所有者批准为 `READ_ONLY_ONLY` 用例冻结独立只读快照 |
+| `EXT-DATA-ROOT` | 仓库外三大受保护外部资产目录分散存放（`D:\SigForge-V1`、`D:\SigForge-archive`、`D:\sigforge_research`，合计 1.07 GB，详见 [docs/ops/data-inventory.md](ops/data-inventory.md) §7） | **规划评估（未迁移）** | 建立统一外部只读数据根目录（如 `D:\SigForge-Data`）具有明确可维护性收益，但涉及历史证据路径与 `config/research/bbo_cd_collector.json` 等引用，须待 `2027-01-31` 治理窗口经所有者批准后采用“哈希校验 + 引用同步更新”方式执行，大运行数据与研究证据永不入 Git |

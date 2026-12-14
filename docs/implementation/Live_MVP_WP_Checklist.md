@@ -129,8 +129,7 @@ pytest \
 ## Native Soak 升档（Ops 主路径）
 
 > Native Shadow / Testnet / Small-Capital Live 升档以
-> [`docs/ops/native-shadow-testnet-live-runbook.md`](../ops/native-shadow-testnet-live-runbook.md)
-> 为**唯一升档手册**，配套 [`docs/implementation/Native_Soak_WP_Checklist.md`](Native_Soak_WP_Checklist.md)。
+> 历史 native shadow/testnet soak 手册与检查表已退役并归档（摘要见 [`docs/history/frozen-and-retired-summary.md`](../history/frozen-and-retired-summary.md)，原始文档见 tag `pre-refactor-baseline`）。
 > 旧 Freqtrade P0 runbook 已 **DEPRECATED for promotion**（仅作 `ft_shadow_alpha` 参考）。
 ## Ops checklist（运营项 · 非自动化 Golden）
 
