@@ -31,8 +31,13 @@ export function closedReturns(bars: KlineBar[], frame: TimeFrame) {
 /** Descriptive Pearson on matched one-period returns only. A small visualization
  * minimum guards against two-point perfect correlations, not a significance test. */
 export function compareBars(left: KlineBar[], right: KlineBar[], frame: TimeFrame) {
-  const lookup = new Map(closedReturns(right, frame).map(p => [p.time, p.value]));
-  const pairs = closedReturns(left, frame).filter(p => lookup.has(p.time)).slice(-60)
+  return matchedReturns(closedReturns(left,frame), closedReturns(right,frame));
+}
+
+type ReturnPoint = {time:number; value:number};
+export function matchedReturns(left: ReturnPoint[], right: ReturnPoint[]) {
+  const lookup = new Map(right.map(p => [p.time, p.value]));
+  const pairs = left.filter(p => lookup.has(p.time)).slice(-60)
     .map(p => ({ time: p.time, x: p.value, y: lookup.get(p.time)! }));
   const n = pairs.length;
   if (n < 10) return { n, r: null, pairs };

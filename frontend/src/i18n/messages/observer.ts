@@ -2,6 +2,7 @@ import { defineMessages } from '../define';
 
 export default defineMessages(
   {
+    campaign: '批量研究 · 历史探索', caveat: '未计资金费。动量为已实现口径。配对展示基准及双倍成本。筛查仅训练期，p 未校正。', loadReport: '读取同源报告', noReport: '报告不可用', filter: '按标的或试次过滤',
     title: '市场观察', lede: '只读 · 轮询时间为本机接收时间，源端可能有缓存。图轴使用本地时间。',
     received: '已接收', stale: '已过期', missing: '未收到', failed: '读取失败', disconnected: '后端快照不可用', source: '行情源时间',
     backend: '后端快照可读', safety: '安全状态', ticker: '最新价', candles: '价格与成交量',
@@ -15,10 +16,11 @@ export default defineMessages(
     compare: '跨资产关联', pair: '对照合约', note: '按同期开盘时间配对最近 60 个单期收益。少于 10 对或零方差时不显示相关系数。仅作描述。',
     unsupported: '月线不参与固定间隔收益统计。', needPair: '等待另一份合约行情',
     receivedPair: '对照 K 线', tabs: '观察视图', overview: '市场结构', research: '研究进程',
-    execution: '账户订单与成交', feed: '公共行情流', replay: '历史盘口与成交回放', unavailable: '公共行情流需连接本地采集器。聚合成交与账户成交独立展示，新闻未接入。',
+    execution: '账户订单与成交', feed: '公共行情流', replay: '历史盘口与成交回放', unavailable: '公共行情流需连接本地采集器或同源服务。聚合成交与账户成交独立展示，新闻未接入。',
     signals: '因子库', experiments: '模型实验', strategy: '策略研究', risk: '风险告警', evidence: '研究证据',
   },
   {
+    campaign: 'Campaign · historical exploration', caveat: 'Funding excluded. Realized momentum. Pairs at base and double costs. Training-only screens with raw p.', loadReport: 'Read local report', noReport: 'Report unavailable', filter: 'Filter by symbol or trial',
     title: 'Market watch', lede: 'Read only · Poll times are local receipts and may include upstream caching. Chart axis in local time.',
     received: 'Received', stale: 'Stale', missing: 'No receipt', failed: 'Read failed', disconnected: 'Backend snapshot unavailable', source: 'Ticker close time',
     backend: 'Backend snapshot readable', safety: 'Safety', ticker: 'Last trade', candles: 'Price and volume',
@@ -32,7 +34,7 @@ export default defineMessages(
     compare: 'Cross-asset association', pair: 'Compare with', note: 'Last 60 one-period returns paired by bar open. Correlation omitted below 10 pairs or at zero variance. Descriptive only.',
     unsupported: 'Calendar months are excluded from fixed-interval statistics.', needPair: 'Waiting for another contract',
     receivedPair: 'Comparison bars', tabs: 'Observation views', overview: 'Market structure', research: 'Research activity',
-    execution: 'Account orders and fills', feed: 'Public feed', replay: 'Historical book and trades', unavailable: 'Public feed requires a local collector. Aggregate trades are separate from account fills. News unavailable.',
+    execution: 'Account orders and fills', feed: 'Public feed', replay: 'Historical book and trades', unavailable: 'Public feed requires a local collector or same-origin service. Aggregate trades are separate from account fills. News unavailable.',
     signals: 'Factors', experiments: 'Model experiments', strategy: 'Strategy research', risk: 'Risk alerts', evidence: 'Evidence',
   },
 );

@@ -1,6 +1,7 @@
 """No network. Venue sequence bridges, typed observations, and pressure limits."""
 import asyncio
 import json
+from pathlib import Path
 
 import pytest
 
@@ -86,6 +87,10 @@ def test_isolated_run_stops_and_preserves_event_time(tmp_path, monkeypatch):
 
 
 def test_deadline_prevents_reentry_if_transport_swallows_cancellation(tmp_path, monkeypatch):
+    from contextlib import nullcontext
+
+    # TLS trust store initialization can consume the entire transport deadline.
+    monkeypatch.setattr(cap.httpx, "AsyncClient", lambda **kwargs: nullcontext())
     c = cap.Capture(tmp_path / "deadline")
     calls = []
 
@@ -102,6 +107,69 @@ def test_deadline_prevents_reentry_if_transport_swallows_cancellation(tmp_path, 
         await asyncio.sleep(1)
 
     monkeypatch.setattr(c, "stream", receive)
-    monkeypatch.setattr(asyncio, "to_thread", no_rest)
-    asyncio.run(c.run(.05))
+    monkeypatch.setattr(cap, "rest", no_rest)
+    asyncio.run(c.run(.25))
     assert len(calls) == 4
+
+def test_bounded_segments_restore_order_book_and_keep_original_edges(tmp_path, monkeypatch):
+    monkeypatch.setattr(cap, "SEGMENT_BYTES", 2048)
+    monkeypatch.setattr(cap, "SEGMENTS", 2)
+    c, symbol = cap.Capture(tmp_path / "market", rolling=True), "BTCUSDT"
+    try:
+        b = c.books[symbol] = cap.Book(snapshot())
+        b.update(tick(bids=[["90", "0"]]))
+        for i in range(9):
+            c.record(symbol, "trades", "x"*1200)
+        assert len(list(c.root.glob("raw-*.jsonl"))) == 2
+        c.raw.flush()
+        raw = Path(c.raw.name).read_bytes()
+        assert len(raw) <= 2048
+        header, checkpoint, _ = map(json.loads,raw.splitlines())
+        assert header["segment"] == c.segment >= 7
+        replay = cap.Book.from_checkpoint(checkpoint["data"])
+        assert replay.synced and replay.floor == b.floor == 90
+        assert replay.update(tick(58, 67, 57)) == b.update(tick(58, 67, 57))
+        c.observe(symbol, replay.update(tick(68, 79, 67)))
+        c.observe(symbol, replay.update(tick(80, 90, 79)))
+        assert len(c.window[symbol]) == 1
+    finally:
+        c.raw.close()
+
+
+def test_resync_clears_old_depth_and_metric_history(tmp_path, monkeypatch):
+    c, symbol = cap.Capture(tmp_path / "market"), "ETHUSDT"
+
+    async def broken(s, route):
+        c.deadline = 0
+        c.books[s] = cap.Book(snapshot())
+        c.window[s].append([1, 2, 3])
+        c.state[s].update(book={"E": 1}, status="SYNCED")
+        raise ValueError("sequence")
+
+    async def idle(_):
+        pass
+
+    monkeypatch.setattr(c, "stream", broken)
+    monkeypatch.setattr(asyncio, "sleep", idle)
+    c.deadline = float("inf")
+    try:
+        asyncio.run(c.collect(symbol, "depth"))
+        assert not c.window[symbol] and symbol not in c.books and symbol in c.closed
+        assert "book" not in c.state[symbol] and c.state[symbol]["status"] == "SYNCING"
+        assert c.metrics[symbol]["depth_retry"] == 1
+    finally:
+        c.raw.close()
+
+
+def test_disk_preflight_and_operator_stop(tmp_path, monkeypatch):
+    c = cap.Capture(tmp_path / "run")
+    try:
+        (c.root / "STOP").touch()
+        with pytest.raises(cap.StopCapture):
+            c.publish("RUNNING")
+    finally:
+        c.raw.close()
+    monkeypatch.setattr(cap,"MIN_FREE_BYTES",10**20)
+    with pytest.raises(cap.StopCapture):
+        cap.Capture(tmp_path / "full")
+    assert not (tmp_path / "full").exists()

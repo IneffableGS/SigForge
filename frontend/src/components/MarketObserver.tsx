@@ -18,6 +18,72 @@ import { ResearchOverviewView } from './ResearchOverviewView';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 
+const metrics = {
+  momentum: ['minutes', 'fast', 'slow', 'realized_return'],
+  har: ['n', 'qlike', 'naive', 'skill'],
+  screen: ['p_value'],
+  pair_controls: ['net_return', 'double_cost_return', 'exit_sensitivity'],
+};
+type Operation = keyof typeof metrics;
+type Trial = {id:string; operation:Operation; symbol?:string; state:string} & Record<string,unknown>;
+type Report = {campaign:string; start:string; rows:Trial[]};
+
+function CampaignResults() {
+  const d = useLabels();
+  const [report, setReport] = useState<Report>();
+  const [state, setState] = useState<'idle'|'loading'|'error'>('idle');
+  const [op, select] = useState<Operation>('momentum');
+  const [query, filter] = useState('');
+  const controller = useRef<AbortController | null>(null);
+  useEffect(() => () => controller.current?.abort(), []);
+  async function load() {
+    controller.current = new AbortController();
+    const {signal} = controller.current;
+    setState('loading');
+    setReport(undefined);
+    try {
+      const res = await fetch('/ui/react/observation/campaign.json', {cache:'no-store', signal, redirect:'error'});
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      if (data.authorizes_orders !== false || data.stat_kind !== 'EXPLORATORY' ||
+          typeof data.campaign !== 'string' || typeof data.start !== 'string' ||
+          !Array.isArray(data.rows) || !data.rows.length || data.rows.length > 390 ||
+          !data.rows.every((r:Trial) => typeof r.id === 'string' && Object.hasOwn(metrics,r.operation) &&
+            (r.state === 'FAILED' || (r.state === 'DONE' && typeof r.symbol === 'string' &&
+              metrics[r.operation].every(k => Number.isFinite(r[k])))))) throw Error();
+      setReport(data);
+      setState('idle');
+    } catch {
+      if (!signal.aborted) setState('error');
+    }
+  }
+  const rows = report?.rows.filter(r => r.operation === op &&
+    (r.id + ' ' + (r.symbol ?? '')).toLowerCase().includes(query.trim().toLowerCase()));
+  return <Panel title={d.campaign} meta={d.caveat} actions={
+    <button type="button" className={control} onClick={load} disabled={state === 'loading'}>{d.loadReport}</button>}>
+    {state === 'error' && <p role="alert">{d.noReport}</p>}
+    {report && <>
+      <p className="sf-panel-meta">{report.campaign} · OOS {report.start} · {report.rows.length} · FAILED {report.rows.filter(r => r.state === 'FAILED').length}</p>
+      <div className="flex flex-wrap gap-2 py-3">
+        {(Object.keys(metrics) as Operation[]).map(k => <button key={k} type="button" className={control}
+          aria-pressed={op === k} onClick={() => select(k)}>{k} · {report.rows.filter(r => r.operation === k).length}</button>)}
+        <input className="border border-line px-2 text-xs" type="search" aria-label={d.filter} placeholder={d.filter}
+          value={query} onChange={e => filter(e.target.value)} />
+      </div>
+      <div className="max-h-80 overflow-auto"><table className="w-full text-right font-mono text-xs tabular-nums">
+        <thead className="sticky top-0 bg-surface"><tr>{['ID','Symbol','State',...metrics[op]].map(k =>
+          <th className="p-2" key={k}>{k}</th>)}</tr></thead>
+        <tbody>{rows?.map(r => <tr key={r.id} className="border-t border-line hover:bg-tide/5">
+          <td className="p-2">{r.id}</td><td>{r.symbol ?? '—'}</td><td>{r.state}</td>
+          {metrics[op].map(k => {const v = r[k]; return <td className="p-2" key={k}>{typeof v === 'number'
+            ? k.includes('return') || k === 'exit_sensitivity' ? (100*v).toFixed(3)+'%' : Number(v.toPrecision(6))
+            : '—'}</td>;})}
+        </tr>)}</tbody>
+      </table></div>
+    </>}
+  </Panel>;
+}
+
 const useLabels = () => useI18n().locale === 'en' ? observer.en : observer.zh;
 const frames: TimeFrame[] = ['1m', '5m', '15m', '1h', '4h', '1d', '1w'];
 const views = ['compare', 'overview', 'feed', 'replay', 'research', 'execution'] as const;
@@ -298,7 +364,7 @@ export default function MarketObserver() {
     </div>
     {view === 'compare' && <Analytics key={key} rows={rows} frame={frame} bars={bars} now={now} />}
     {view === 'overview' && <MarketOverviewView />}
-    {view === 'research' && <ResearchOverviewView />}
+    {view === 'research' && <><CampaignResults /><ResearchOverviewView /></>}
     {view === 'execution' && <ExecutionStreamSection />}
     {view === 'feed' && <PublicFeed />}
     {view === 'replay' && <MarketTapeReplay />}

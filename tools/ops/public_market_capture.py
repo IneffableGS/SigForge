@@ -1,27 +1,33 @@
-"""Short-lived, public-only USDⓈ-M observation. No app settings, account or outbound orders.
+"""Bounded, public-only USD-M observation. No app settings, account or outbound orders.
 
 Use a NEW external directory per run. Keep the sum of runs within the owner's
 shared budget. Only the initial bounded contiguous excerpt is for MarketTape.
-raw.jsonl contains original payloads with local receive time for diagnostics.
+raw.jsonl contains venue payloads with receipt time. With --rolling, raw-0..7.jsonl
+are bounded slots. Read by segment number, never by filename or file mtime.
 """
 from __future__ import annotations
 
 import argparse
 import asyncio
 import json
+import shutil
 import time
 from collections import Counter
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, build_opener
-
+import httpx
 import websockets
 from websockets.exceptions import WebSocketException
 
 SYMBOLS = ("BTCUSDT", "ETHUSDT")
 MAX_BYTES = 128 * 1024**2  # per short run, reserving room for other tests
 MAX_SECONDS = 900
+ROLLING_SECONDS = 86400
+SEGMENTS = 8
+SEGMENT_BYTES = 8 * 1024**2
+MIN_FREE_BYTES = 256 * 1024**2
+TRADE_PERIOD = 0.75
+OI_PERIOD = 10
 
 
 def clock():
@@ -36,22 +42,21 @@ class StopCapture(Exception):
     pass
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args):
-        raise StopCapture("redirect")
-
-
-def rest(symbol, route):
-    assert route in {"openInterest", "depth", "trades"} and symbol in SYMBOLS
+async def rest(client, symbol, route):
+    if route not in {"openInterest", "depth", "trades"} or symbol not in SYMBOLS:
+        raise StopCapture("scope")
     url = f"https://fapi.binance.com/fapi/v1/{route}?symbol={symbol}"
-    try:
-        suffix = {"openInterest": "", "depth": "&limit=500", "trades": "&limit=1000"}[route]
-        with build_opener(NoRedirect()).open(url + suffix, timeout=7) as r:
-            return json.loads(r.read(512 * 1024))
-    except HTTPError as exc:
-        if 400 <= exc.code < 500:
-            raise StopCapture(f"http_{exc.code}") from exc
-        raise
+    suffix = {"openInterest": "", "depth": "&limit=500", "trades": "&limit=1000"}[route]
+    async with client.stream("GET", url + suffix) as response:
+        if 300 <= response.status_code < 500:
+            raise StopCapture(f"http_{response.status_code}")
+        response.raise_for_status()
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            if len(body) + len(chunk) > 512 * 1024:
+                raise StopCapture("response_size")
+            body.extend(chunk)
+        return json.loads(body)
 
 
 def qty(v):
@@ -81,6 +86,15 @@ class Book:
             raise ValueError("empty")
         self.floor, self.ceiling = min(self.b), max(self.a)
         self.synced = False
+
+    @classmethod
+    def from_checkpoint(cls, state):
+        book = cls(state)
+        book.floor, book.ceiling = qty(state["floor"]), qty(state["ceiling"])
+        if type(state["synced"]) is not bool or not 0 < book.floor < book.ceiling:
+            raise ValueError("checkpoint")
+        book.synced = state["synced"]
+        return book
 
     @staticmethod
     def apply(side, levels):
@@ -133,7 +147,12 @@ def tape_book(symbol, book, prior):
 
 
 class Capture:
-    def __init__(self, root):
+    def __init__(self, root, *, rolling=False):
+        root = root.resolve()
+        if root.is_relative_to(Path(__file__).resolve().parents[2]):
+            raise StopCapture("repository")
+        if shutil.disk_usage(next(p for p in root.parents if p.exists())).free < MIN_FREE_BYTES + MAX_BYTES:
+            raise StopCapture("disk_headroom")
         root.mkdir(parents=True, exist_ok=False)
         self.root, self.start, self.total = root, clock(), 0
         self.state = {s: dict(status="SYNCING", trades=[], raw_trades=[]) for s in SYMBOLS}
@@ -142,11 +161,43 @@ class Capture:
         self.bytes = Counter()
         self.closed = set()
         self.trade_id = {}
-        self.raw = (root / "raw.jsonl").open("xb")
+        self.rolling = rolling
+        self.segment = 0
+        self.books = {}
+        self.identities = {}
+        self.raw = self.open_segment() if rolling else (root / "raw.jsonl").open("xb")
+        self.next_check = 0
+        self.window = {s: [] for s in SYMBOLS}
+
+    def open_segment(self):
+        slot = self.root / f"raw-{self.segment % SEGMENTS}.jsonl"
+        # Only rotate files produced in this newly created session directory.
+        tmp = self.root / "segment.tmp"
+        with tmp.open("xb") as stream:
+            stream.write(line(dict(segment=self.segment, started_ms=clock(), kind="segment")))
+            for s, book in self.books.items():
+                # Restore the original coverage boundaries even after deleting an edge.
+                snap = dict(lastUpdateId=book.last, bids=list(book.b.values()), asks=list(book.a.values()),
+                            floor=str(book.floor), ceiling=str(book.ceiling), synced=book.synced)
+                stream.write(line(dict(kind="checkpoint", symbol=s, data=snap)))
+            if stream.tell() >= SEGMENT_BYTES:
+                raise StopCapture("checkpoint_size")
+        if slot.is_symlink() or (slot.exists() and self.identities.get(slot) != slot.stat().st_ino):
+            raise StopCapture("foreign_slot")
+        tmp.replace(slot)
+        self.identities[slot] = slot.stat().st_ino
+        return slot.open("ab")
+
 
     def record(self, s, kind, data):
         raw = line(dict(received_ms=clock(), symbol=s, kind=kind, data=data))
-        if self.total + len(raw) > MAX_BYTES - 6 * 1024**2:
+        if self.rolling and self.raw.tell() + len(raw) > SEGMENT_BYTES:
+            self.raw.close()
+            self.segment += 1
+            self.raw = self.open_segment()
+            if self.raw.tell() + len(raw) > SEGMENT_BYTES:
+                raise StopCapture("record_size")
+        if not self.rolling and self.total + len(raw) > MAX_BYTES - 6 * 1024**2:
             raise StopCapture("quota")
         self.total += self.raw.write(raw)
         self.metrics[s][kind] += 1
@@ -226,11 +277,13 @@ class Capture:
         async with websockets.connect("wss://fstream.binance.com/" + path, max_queue=64,
                                       max_size=524288, open_timeout=8, close_timeout=1) as ws:
             if depth:
-                snap = await asyncio.to_thread(rest, s, "depth")
+                snap = await rest(self.client, s, "depth")
+                if time.monotonic() >= self.deadline:
+                    return
                 self.record(s, "snapshot", snap)
                 if snap.get("symbol", s) != s:
                     raise ValueError("snapshot")
-                book = Book(snap)
+                book = self.books[s] = Book(snap)
             while time.monotonic() < self.deadline:
                 async with asyncio.timeout(6):
                     data = json.loads(await ws.recv())
@@ -254,6 +307,7 @@ class Capture:
                     raise ValueError("regression")
                 self.sample(s, tape_book(s, view, prior))
                 state.update(book=view, status="SYNCED")
+                self.observe(s, view)
                 c["applied"] += 1
                 c["age_max_ms"] = max(c["age_max_ms"], clock() - view["E"])
 
@@ -264,13 +318,15 @@ class Capture:
                 if route in ("depth", "market"):
                     await self.stream(s, route)
                 else:
-                    rows = await asyncio.to_thread(rest, s, route)
+                    started = time.monotonic()
+                    rows = await rest(self.client, s, route)
                     if time.monotonic() >= self.deadline:
                         return
                     self.record(s, route, rows)
                     self.poll(s, route, rows)
-                    await asyncio.sleep(10 if route == "openInterest" else 1.5)
-            except (OSError, WebSocketException, ValueError, KeyError,
+                    period = OI_PERIOD if route == "openInterest" else TRADE_PERIOD
+                    await asyncio.sleep(max(0, period - (time.monotonic() - started)))
+            except (OSError, httpx.HTTPError, WebSocketException, ValueError, KeyError,
                     TypeError, InvalidOperation) as err:
                 status = getattr(getattr(err, "response", None), "status_code", 0)
                 if 400 <= status < 500:
@@ -279,13 +335,33 @@ class Capture:
                 c[f"{route}_error_{kind[:48]}"] += 1
                 c[route + "_retry"] += 1
                 if route == "depth":
+                    self.books.pop(s, None)
+                    self.window[s].clear()
                     if self.state[s].pop("book", None):
                         self.closed.add(s)
                     self.state[s]["status"] = "SYNCING"
                 await asyncio.sleep(min(30, 2 ** min(5, c[route + "_retry"])))
 
+    def observe(self, s, view):
+        # First valid book in each UTC second. Never forward-fill a lost second.
+        values = self.window[s]
+        second = view["E"] // 1000
+        if values and values[-1][0] == second:
+            return
+        bid, ask = (qty(view[k][0][0]) for k in ("bids", "asks"))
+        buy, sell = (sum(qty(q) for _, q in view[k]) for k in ("bids", "asks"))
+        values.append([second, float((bid + ask) / 2), float((buy - sell) / (buy + sell))])
+        del values[:-61]
+
     def publish(self, status):
+        if status == "RUNNING":
+            self.raw.flush()
+            if time.monotonic() >= self.next_check:
+                if shutil.disk_usage(self.root).free < MIN_FREE_BYTES or (self.root / "STOP").exists():
+                    raise StopCapture("disk_or_operator_stop")
+                self.next_check = time.monotonic() + 1
         obj = dict(start_ms=self.start, updated_ms=clock(), symbols=self.state,
+                   rolling=self.rolling, segment=self.segment, window=self.window,
                    status=status, counters=self.metrics, raw_bytes=self.total)
         tmp = self.root / "live.tmp"
         tmp.write_bytes(line(obj))
@@ -299,7 +375,15 @@ class Capture:
         status = "FAILED"
         self.deadline = time.monotonic() + seconds
         try:
-            async with asyncio.TaskGroup() as group:
+            policy = dict(symbols=SYMBOLS, start_ms=self.start, seconds=seconds,
+                          max_directory_bytes=MAX_BYTES, rolling=self.rolling,
+                          slots=SEGMENTS if self.rolling else 1, segment_bytes=SEGMENT_BYTES if self.rolling else None,
+                          trade_min_seconds=TRADE_PERIOD, oi_min_seconds=OI_PERIOD, stop_file="STOP",
+                          min_disk_free=MIN_FREE_BYTES, source="Binance USD-M public REST + WS",
+                          retention="temporary; recycle slots during session; review or expire files in 24h")
+            (self.root / "session.json").write_bytes(line(policy))
+            async with httpx.AsyncClient(timeout=7, follow_redirects=False, trust_env=False) as client, asyncio.TaskGroup() as group:
+                self.client = client
                 jobs = [group.create_task(self.collect(s, r)) for s in SYMBOLS
                         for r in ("depth", "market", "trades", "openInterest")]
                 end = self.deadline
@@ -323,7 +407,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--seconds", type=int, default=90)
+    parser.add_argument("--rolling", action="store_true", help="8 rotating 8 MiB segments, at most 24 hours")
     args = parser.parse_args()
-    if not 1 <= args.seconds <= MAX_SECONDS or args.directory.resolve().is_relative_to(Path(__file__).resolve().parents[2]):
-        parser.error("new external directory and 1..900 seconds required")
-    asyncio.run(Capture(args.directory).run(args.seconds))
+    limit = ROLLING_SECONDS if args.rolling else MAX_SECONDS
+    if not 1 <= args.seconds <= limit or args.directory.resolve().is_relative_to(Path(__file__).resolve().parents[2]):
+        parser.error(f"new external directory and 1..{limit} seconds required")
+    asyncio.run(Capture(args.directory, rolling=args.rolling).run(args.seconds))
