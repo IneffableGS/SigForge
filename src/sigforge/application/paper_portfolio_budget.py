@@ -7,12 +7,13 @@ hold across worker restarts. No leverage credit, netting, or profit recycling.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterable
 from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
 
 from sigforge.application.production_execution_attempt_ledger import (
     STATE_COMPLETE,
@@ -50,6 +51,118 @@ def _ceil_cash(amount: Decimal) -> Decimal:
     return amount.quantize(Decimal("0.000001"), rounding=ROUND_CEILING)
 
 
+def _whole_account_positions(
+    exchange: FakeExchange,
+    known_symbols: Iterable[str] = (),
+) -> dict[str, Decimal]:
+    """Read EVERY non-zero position on the account, including out-of-scope symbols.
+
+    Fails closed if the venue position query fails or internal position storage is
+    unavailable. Never limits inspection to authorized scope symbols alone (T01).
+    """
+    raw_positions = getattr(exchange, "_position_sizes", None)
+    if not isinstance(raw_positions, dict):
+        raise PaperBudgetError("ACCOUNT_SNAPSHOT_UNAVAILABLE")
+    raw_prices = getattr(exchange, "_prices", {})
+    open_orders = exchange.fetch_open_orders()
+    cond_orders = exchange.fetch_open_conditional_orders()
+    universe: set[str] = set(known_symbols) | set(raw_positions.keys()) | set(raw_prices.keys())
+    for order in open_orders:
+        if order.get("symbol"):
+            universe.add(str(order["symbol"]))
+    for order in cond_orders:
+        if order.get("symbol"):
+            universe.add(str(order["symbol"]))
+    non_zero: dict[str, Decimal] = {}
+    for sym in sorted(universe):
+        size = exchange.fetch_position_size(sym)
+        if not isinstance(size, Decimal) or not size.is_finite():
+            raise PaperBudgetError(f"INVALID_POSITION_SIZE:{sym}")
+        if size != 0:
+            non_zero[sym] = size
+    return non_zero
+
+
+def _verify_protective_orders(
+    positions: list[Any],
+    conditional: list[dict[str, Any]],
+) -> None:
+    """Verify protective SL/TP orders match position IDs, symbol, direction, qty, and trigger bounds."""
+    protection_ids: set[str] = set()
+    for pos in positions:
+        if not pos.stop_loss_order_id or not pos.take_profit_order_ids:
+            raise PaperBudgetError("UNPROTECTED")
+        protection_ids.add(str(pos.stop_loss_order_id))
+        protection_ids.update(str(oid) for oid in pos.take_profit_order_ids)
+
+    cond_by_id: dict[str, dict[str, Any]] = {}
+    for order in conditional:
+        aid = str(order.get("algoId", ""))
+        if not aid or aid in cond_by_id or order.get("reduceOnly") is not True:
+            raise PaperBudgetError("UNKNOWN_CONDITIONAL")
+        cond_by_id[aid] = order
+
+    if set(cond_by_id.keys()) != protection_ids:
+        raise PaperBudgetError("UNKNOWN_CONDITIONAL")
+
+    for pos in positions:
+        side_norm = str(getattr(pos, "side", "long")).lower()
+        is_long = side_norm in ("long", "buy")
+        expected_close_side = "SELL" if is_long else "BUY"
+        entry_px = Decimal(str(pos.entry_price))
+        pos_size = Decimal(str(pos.size))
+
+        sl = cond_by_id.get(str(pos.stop_loss_order_id))
+        if sl is None:
+            raise PaperBudgetError("UNPROTECTED")
+        sl_trigger = Decimal(str(sl.get("triggerPrice") or "0"))
+        sl_amount = Decimal(str(sl.get("amount") or "0"))
+        if (
+            sl.get("symbol") != pos.symbol
+            or sl.get("orderType") != "STOP_MARKET"
+            or str(sl.get("side", "")).upper() != expected_close_side
+            or sl_amount < pos_size
+            or sl_trigger <= 0
+            or (is_long and sl_trigger >= entry_px)
+            or (not is_long and sl_trigger <= entry_px)
+        ):
+            raise PaperBudgetError("INADEQUATE_PROTECTION")
+
+        tp_total = Decimal("0")
+        for tp_id in pos.take_profit_order_ids:
+            tp = cond_by_id.get(str(tp_id))
+            if tp is None:
+                raise PaperBudgetError("UNPROTECTED")
+            tp_trigger = Decimal(str(tp.get("triggerPrice") or "0"))
+            tp_amount = Decimal(str(tp.get("amount") or "0"))
+            if (
+                tp.get("symbol") != pos.symbol
+                or tp.get("orderType") != "TAKE_PROFIT_MARKET"
+                or str(tp.get("side", "")).upper() != expected_close_side
+                or tp_amount <= 0
+                or tp_trigger <= 0
+                or (is_long and tp_trigger <= entry_px)
+                or (not is_long and tp_trigger >= entry_px)
+            ):
+                raise PaperBudgetError("INADEQUATE_PROTECTION")
+            tp_total += tp_amount
+        if tp_total < pos_size:
+            raise PaperBudgetError("INADEQUATE_PROTECTION")
+
+
+def _worst_case_risk(
+    target: Decimal,
+    stop_loss_pct: Decimal,
+    *,
+    fee_bps: Decimal = Decimal("0"),
+    gap_buffer_bps: Decimal = Decimal("0"),
+) -> Decimal:
+    """Worst-case loss hold covering stop distance + gap buffer + round-trip fees."""
+    extra_frac = (gap_buffer_bps + Decimal("2") * fee_bps) / Decimal("10000")
+    effective_frac = min(Decimal("1"), stop_loss_pct + extra_frac)
+    return _ceil_cash(target * effective_frac)
+
+
 def target_deltas(
     capital: Decimal, weights: dict[str, Decimal], signed_inventory: dict[str, Decimal],
     pending: dict[str, tuple[Decimal, Decimal]],
@@ -85,20 +198,57 @@ class PaperPortfolioBudget:
     account: str
 
     @classmethod
-    def create(cls, directory: Path, account: str, *, capital: Decimal, loss_limit: Decimal):
+    def create(
+        cls,
+        directory: Path,
+        account: str,
+        *,
+        capital: Decimal,
+        loss_limit: Decimal,
+        fee_bps: Decimal = Decimal("0"),
+        gap_buffer_bps: Decimal = Decimal("0"),
+    ):
         if not account.strip() or not 0 < _units(loss_limit) <= _units(capital):
             raise PaperBudgetError("INVALID_LIMIT")
+        if (
+            not isinstance(fee_bps, Decimal) or not fee_bps.is_finite() or fee_bps < 0 or fee_bps > 1000
+            or not isinstance(gap_buffer_bps, Decimal) or not gap_buffer_bps.is_finite()
+            or gap_buffer_bps < 0 or gap_buffer_bps > 5000
+        ):
+            raise PaperBudgetError("INVALID_COST_BUFFER")
         path = directory.resolve() / "paper-budget.sqlite"
         path.touch(exist_ok=False)
         budget = cls(path, account)
         with budget._write() as db:
-            db.execute("CREATE TABLE limits(account TEXT PRIMARY KEY, capital INTEGER, loss INTEGER)")
-            db.execute("INSERT INTO limits VALUES(?,?,?)", (account, _units(capital), _units(loss_limit)))
+            db.execute(
+                "CREATE TABLE limits(account TEXT PRIMARY KEY, capital INTEGER, loss INTEGER,"
+                " fee_bps TEXT NOT NULL DEFAULT '0', gap_buffer_bps TEXT NOT NULL DEFAULT '0')"
+            )
+            db.execute(
+                "INSERT INTO limits VALUES(?,?,?,?,?)",
+                (account, _units(capital), _units(loss_limit), str(fee_bps), str(gap_buffer_bps)),
+            )
             db.execute(
                 "CREATE TABLE holds(attempt TEXT PRIMARY KEY, decision TEXT UNIQUE, intent TEXT UNIQUE,"
                 " ledger TEXT, symbol TEXT, exposure INTEGER, loss INTEGER, settled_loss INTEGER)"
             )
         return budget
+
+    @staticmethod
+    def _read_limits(db: sqlite3.Connection, account: str) -> tuple[int, int, Decimal, Decimal]:
+        cols = {row[1] for row in db.execute("PRAGMA table_info(limits)")}
+        if "fee_bps" in cols and "gap_buffer_bps" in cols:
+            row = db.execute(
+                "SELECT capital,loss,fee_bps,gap_buffer_bps FROM limits WHERE account=?",
+                (account,),
+            ).fetchone()
+            if not row:
+                raise PaperBudgetError("ACCOUNT_MISMATCH")
+            return int(row[0]), int(row[1]), Decimal(str(row[2])), Decimal(str(row[3]))
+        row = db.execute("SELECT capital,loss FROM limits WHERE account=?", (account,)).fetchone()
+        if not row:
+            raise PaperBudgetError("ACCOUNT_MISMATCH")
+        return int(row[0]), int(row[1]), Decimal("0"), Decimal("0")
 
     @contextmanager
     def _write(self) -> Iterator[sqlite3.Connection]:
@@ -144,15 +294,13 @@ class PaperPortfolioBudget:
             raise PaperBudgetError("INVALID_INTENT")
         target = entry.notional_usdt
         self._check_size(intent, exchange)
-        risk = _ceil_cash(target * stop)
-        exposure, loss = _units(target), _units(risk)
-        if not exposure or not loss:
-            raise PaperBudgetError("EMPTY_HOLD")
 
         with self._write() as db:
-            row = db.execute("SELECT capital,loss FROM limits WHERE account=?", (self.account,)).fetchone()
-            if not row:
-                raise PaperBudgetError("ACCOUNT_MISMATCH")
+            capital_limit, loss_limit, fee_bps, gap_buffer_bps = self._read_limits(db, self.account)
+            risk = _worst_case_risk(target, stop, fee_bps=fee_bps, gap_buffer_bps=gap_buffer_bps)
+            exposure, loss = _units(target), _units(risk)
+            if not exposure or not loss:
+                raise PaperBudgetError("EMPTY_HOLD")
             attempt = ledger.latest(attempt_id)
             if (
                 attempt.state != STATE_RESERVED or attempt.trade_intent_id != intent.intent_id
@@ -173,17 +321,27 @@ class PaperPortfolioBudget:
                 " COALESCE(SUM(COALESCE(settled_loss,loss)),0) FROM holds"
             ).fetchone()
             spent = db.execute("SELECT COALESCE(SUM(settled_loss),0) FROM holds").fetchone()[0]
-            if used + exposure > min(row[0], _units(exchange.fetch_balance_usdt())):
+            if used + exposure > min(capital_limit, _units(exchange.fetch_balance_usdt())):
                 raise PaperBudgetError("CAPITAL_LIMIT")
-            if at_risk + loss > row[1]:
+            if at_risk + loss > loss_limit:
                 raise PaperBudgetError("LOSS_LIMIT")
-            if used + exposure + spent > row[0]:
+            if used + exposure + spent > capital_limit:
                 raise PaperBudgetError("CAPITAL_LIMIT")
             if db.execute("SELECT 1 FROM holds WHERE symbol=? AND settled_loss IS NULL", (intent.symbol,)).fetchone():
                 raise PaperBudgetError("UNRESOLVED_SYMBOL")
-            if (exchange.fetch_position_size(intent.symbol) != 0 or exchange.fetch_open_orders(intent.symbol)
+            open_hold_symbols = {
+                row[0] for row in db.execute("SELECT symbol FROM holds WHERE settled_loss IS NULL")
+            }
+            if exchange.fetch_open_orders():
+                raise PaperBudgetError("UNRECONCILED_OPEN_ORDERS")
+            if (exchange.fetch_position_size(intent.symbol) != 0
                     or exchange.fetch_open_conditional_orders(intent.symbol)):
                 raise PaperBudgetError("NOT_FLAT")
+            # Whole-account inventory check: any non-zero position not covered by an active hold blocks reservation.
+            venue_positions = _whole_account_positions(exchange, open_hold_symbols | {intent.symbol})
+            untracked = sorted(set(venue_positions) - open_hold_symbols)
+            if untracked:
+                raise PaperBudgetError(f"UNTRACKED_INVENTORY:{','.join(untracked)}")
             db.execute(
                 "INSERT INTO holds VALUES (?,?,?,?,?,?,?,NULL)",
                 (attempt_id, attempt.strategy_decision_id, intent.intent_id, str(ledger.path.resolve()),
@@ -194,7 +352,7 @@ class PaperPortfolioBudget:
         self, *, valid_from: datetime, expires: datetime,
         scopes: dict[str, tuple[str, str, Decimal]], max_entries: int,
     ) -> None:
-        """Pin one simulated long-only mandate. D7 is additionally required on every entry."""
+        """Pin one simulated mandate. D7 is additionally required on every entry."""
         if (not scopes or valid_from.utcoffset() is None or expires.utcoffset() is None
                 or valid_from >= expires or type(max_entries) is not int or max_entries <= 0):
             raise PaperBudgetError("INVALID_WINDOW")
@@ -222,8 +380,9 @@ class PaperPortfolioBudget:
     ) -> None:
         """Serialize final paper admission with revocation. A crash leaves a full hold.
 
-        The simulator supplies a single isolated FakeExchange for all configured
-        symbols. Pending external orders or unknown positions block admission.
+        Performs a whole-account bidirectional reconciliation across ALL venue positions
+        (including symbols outside authorized scopes), pending open orders, protective
+        conditional orders (ID, symbol, direction, quantity, trigger), and worst-case risk.
         """
         if type(exchange) is not FakeExchange:
             raise PaperBudgetError("FAKE_EXCHANGE_REQUIRED")
@@ -233,6 +392,7 @@ class PaperPortfolioBudget:
                 or intent.intent_type != IntentType.OPEN_LONG or intent.valid_until <= now):
             raise PaperBudgetError("INVALID_INTENT")
         with self._write() as db:
+            capital, loss_cap, fee_bps, gap_buffer_bps = self._read_limits(db, self.account)
             window = db.execute("SELECT start,expiry,entries,revoked FROM window WHERE account=?",
                                 (self.account,)).fetchone()
             if (not window or window[3] != 0
@@ -248,7 +408,7 @@ class PaperPortfolioBudget:
                 raise PaperBudgetError("OUTSIDE_SCOPE")
             holds = {a: (i, path, symbol, exposure, loss) for a, i, path, symbol, exposure, loss in db.execute(
                 "SELECT attempt,intent,ledger,symbol,exposure,loss FROM holds WHERE settled_loss IS NULL")}
-            risk = _ceil_cash(target * intent.exit.stop_loss_pct)
+            risk = _worst_case_risk(target, intent.exit.stop_loss_pct, fee_bps=fee_bps, gap_buffer_bps=gap_buffer_bps)
             if holds.get(attempt_id) != (intent.intent_id, str(ledger.path.resolve()), intent.symbol,
                                          _units(target), _units(risk)):
                 raise PaperBudgetError("HOLD_MISMATCH")
@@ -268,21 +428,18 @@ class PaperPortfolioBudget:
             if (len(positions) != len(open_symbols) or {pos.symbol for pos in positions} != open_symbols
                     or not open_symbols <= scopes.keys() or exchange.fetch_open_orders()):
                 raise PaperBudgetError("UNRECONCILED_ACCOUNT")
-            protection = set()
-            for pos in positions:
-                if not pos.stop_loss_order_id or not pos.take_profit_order_ids:
-                    raise PaperBudgetError("UNPROTECTED")
-                protection.update([pos.stop_loss_order_id, *pos.take_profit_order_ids])
             conditional = exchange.fetch_open_conditional_orders()
-            if ({o["algoId"] for o in conditional} != protection
-                    or any(o["reduceOnly"] is not True for o in conditional)):
-                raise PaperBudgetError("UNKNOWN_CONDITIONAL")
-            for symbol in scopes.keys() - open_symbols:
-                if exchange.fetch_position_size(symbol) != 0:
-                    raise PaperBudgetError("UNTRACKED_INVENTORY")
+            _verify_protective_orders(positions, conditional)
 
-            capital, loss_cap = db.execute("SELECT capital,loss FROM limits WHERE account=?",
-                                           (self.account,)).fetchone()
+            # T01 fix: whole-account inventory snapshot covers ALL venue symbols,
+            # not only symbols listed in authorized scopes.
+            venue_positions = _whole_account_positions(exchange, set(scopes) | open_symbols | {intent.symbol})
+            for sym in sorted(venue_positions):
+                if sym not in open_symbols:
+                    if sym not in scopes:
+                        raise PaperBudgetError(f"UNTRACKED_INVENTORY:OUT_OF_SCOPE:{sym}")
+                    raise PaperBudgetError(f"UNTRACKED_INVENTORY:{sym}")
+
             spent = db.execute("SELECT COALESCE(SUM(settled_loss),0) FROM holds").fetchone()[0]
             gross, loss = _units(target), spent + _units(risk)
             for aid, (iid, path, symbol, exposure, charge) in holds.items():
@@ -307,17 +464,89 @@ class PaperPortfolioBudget:
                 raise PaperBudgetError("PORTFOLIO_LIMIT")
             ledger.mark(attempt_id, STATE_SUBMITTING, now=now)
 
-    def settle_flat(
-        self, attempt_id: str, *, ledger: ProductionExecutionAttemptLedger, exchange: FakeExchange,
+    def reconcile_account(
+        self,
+        *,
+        exchange: FakeExchange,
         repository: Repository,
-    ) -> Decimal:
-        """Charge gross paper losses. Only a complete entry/protection pair can settle.
+    ) -> dict[str, Any]:
+        """Inspect whole-account venue state vs repository & active budget holds (read-only)."""
+        if type(exchange) is not FakeExchange:
+            raise PaperBudgetError("FAKE_EXCHANGE_REQUIRED")
+        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True)) as db:
+            capital, loss_cap, fee_bps, gap_buffer_bps = self._read_limits(db, self.account)
+            has_scope = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='scope'"
+            ).fetchone() is not None
+            scopes = (
+                {s: (i, v, lim) for s, i, v, lim in db.execute("SELECT * FROM scope")}
+                if has_scope
+                else {}
+            )
+            holds = list(
+                db.execute(
+                    "SELECT attempt,intent,symbol,exposure,loss,settled_loss FROM holds"
+                )
+            )
+        active_holds = [h for h in holds if h[5] is None]
+        active_symbols = {h[2] for h in active_holds}
+        repo_positions = repository.list_open_positions()
+        repo_symbols = {p.symbol for p in repo_positions}
+        open_orders = exchange.fetch_open_orders()
+        cond_orders = exchange.fetch_open_conditional_orders()
+        venue_positions = _whole_account_positions(exchange, set(scopes) | active_symbols | repo_symbols)
+        anomalies: list[str] = []
+        for sym in sorted(venue_positions):
+            if sym not in active_symbols:
+                tag = "OUT_OF_SCOPE_POSITION" if scopes and sym not in scopes else "UNTRACKED_POSITION"
+                anomalies.append(f"{tag}:{sym}:{venue_positions[sym]}")
+        if repo_symbols != active_symbols:
+            anomalies.append(f"REPO_HOLD_MISMATCH:repo={sorted(repo_symbols)},holds={sorted(active_symbols)}")
+        if open_orders:
+            anomalies.append(f"OPEN_ORDERS:{len(open_orders)}")
+        try:
+            _verify_protective_orders(repo_positions, cond_orders)
+        except PaperBudgetError as exc:
+            anomalies.append(f"PROTECTION_ERROR:{exc}")
+        return {
+            "account": self.account,
+            "balance_usdt": str(exchange.fetch_balance_usdt()),
+            "capital_limit_usdt": str(Decimal(capital).scaleb(-6)),
+            "loss_limit_usdt": str(Decimal(loss_cap).scaleb(-6)),
+            "fee_bps": str(fee_bps),
+            "gap_buffer_bps": str(gap_buffer_bps),
+            "authorized_symbols": sorted(scopes),
+            "venue_positions": {k: str(v) for k, v in venue_positions.items()},
+            "repo_open_positions": sorted(repo_symbols),
+            "active_holds": len(active_holds),
+            "settled_holds": len(holds) - len(active_holds),
+            "open_orders": len(open_orders),
+            "conditional_orders": len(cond_orders),
+            "clean": not anomalies,
+            "anomalies": anomalies,
+        }
 
-        The drill uses fee-free fills, without funding. Partial, ambiguous, corrected
-        or missing legs must never be treated as a zero loss or a released hold.
+    def settle_flat(
+        self,
+        attempt_id: str,
+        *,
+        ledger: ProductionExecutionAttemptLedger,
+        exchange: FakeExchange,
+        repository: Repository,
+        allow_fees: bool = False,
+        funding_usdt: Decimal = Decimal("0"),
+    ) -> Decimal:
+        """Charge paper losses after verifying full flat state and matched opening/closing fills.
+
+        Supports exact 1-to-1 closing fills as well as multi-fill partial closes whose quantities
+        sum exactly to the opening fill. When ``allow_fees=True``, real fill fees and signed
+        ``funding_usdt`` (negative = paid, positive = received) are reconciled into net cashflow.
+        Partial, ambiguous, corrected, or missing legs never release a hold.
         """
         if type(exchange) is not FakeExchange:
             raise PaperBudgetError("FAKE_EXCHANGE_REQUIRED")
+        if not isinstance(funding_usdt, Decimal) or not funding_usdt.is_finite():
+            raise PaperBudgetError("INVALID_FUNDING")
         with self._write() as db:
             row = db.execute(
                 "SELECT intent,symbol,settled_loss,exposure FROM holds WHERE attempt=? AND ledger=?"
@@ -335,26 +564,49 @@ class PaperPortfolioBudget:
             pair = [i for i, f in enumerate(fills) if f["trace_id"] == row[0]]
             if len(pair) != 1 or pair[0] + 1 >= len(fills):
                 raise PaperBudgetError("INCOMPLETE_FILLS")
-            opening, closing_fill = fills[pair[0]:pair[0] + 2]
-            if (not attempt.exchange_order_id or opening["fill_id"] != attempt.exchange_order_id
-                    or closing_fill["intent_type"] != "close"
-                    or {opening["side"], closing_fill["side"]} != {"buy", "sell"}
-                    or Decimal(opening["amount"]) != Decimal(closing_fill["amount"])):
+            opening = fills[pair[0]]
+            if not attempt.exchange_order_id or opening["fill_id"] != attempt.exchange_order_id:
                 raise PaperBudgetError("UNMATCHED_FILLS")
+            open_qty = Decimal(opening["amount"])
+            open_side = opening["side"]
+            expected_close_side = "sell" if open_side == "buy" else "buy"
+            closing_fills: list[dict[str, Any]] = []
+            closed_qty = Decimal("0")
+            for cand in fills[pair[0] + 1 :]:
+                if cand["intent_type"] != "close" or cand["side"] != expected_close_side:
+                    break
+                closing_fills.append(cand)
+                closed_qty += Decimal(cand["amount"])
+                if closed_qty >= open_qty:
+                    break
+            if not closing_fills or closed_qty != open_qty:
+                raise PaperBudgetError("UNMATCHED_FILLS")
+
             cash = Decimal(0)
-            for fill in (opening, closing_fill):
+            total_fees = Decimal(0)
+            for fill in (opening, *closing_fills):
                 venue = exchange.fetch_order(fill["fill_id"].split(":")[0], symbol)
                 amount, price = Decimal(fill["amount"]), Decimal(fill["price"])
+                fee_val = Decimal(fill["fee_usdt"] or "0")
+                if not fee_val.is_finite() or fee_val < 0:
+                    raise PaperBudgetError("FILL_MISMATCH")
+                if not allow_fees and fee_val != 0:
+                    raise PaperBudgetError("FILL_MISMATCH")
+                venue_fee = venue.get("fee")
+                if allow_fees and venue_fee is not None and Decimal(str(venue_fee)) != fee_val:
+                    raise PaperBudgetError("FILL_MISMATCH")
                 if (venue["symbol"] != symbol or venue["side"] != fill["side"]
                         or venue["status"] not in ("closed", "filled")
                         or Decimal(str(venue["amount"])) != amount or Decimal(str(venue["average"])) != price
-                        or amount <= 0 or price <= 0 or Decimal(fill["fee_usdt"] or "0") != 0):
+                        or amount <= 0 or price <= 0):
                     raise PaperBudgetError("FILL_MISMATCH")
                 if fill is opening and _units(amount * price) > row[3]:
                     raise PaperBudgetError("EXPOSURE_BREACH")
                 cash += amount * price * (1 if fill["side"] == "sell" else -1)
-            loss = _units(_ceil_cash(max(Decimal(0), -cash)))
+                total_fees += fee_val
+            net_cash = cash - total_fees + (funding_usdt if allow_fees else Decimal("0"))
+            loss = _units(_ceil_cash(max(Decimal(0), -net_cash)))
             if row[2] is not None and row[2] != loss:
                 raise PaperBudgetError("SETTLEMENT_CONFLICT")
             db.execute("UPDATE holds SET settled_loss=? WHERE attempt=?", (loss, attempt_id))
-            return cash
+            return net_cash
