@@ -8,6 +8,7 @@ Pure exploratory research configuration (``ENGINE = "gianluca_wave_expectancy/1"
 from __future__ import annotations
 
 import hashlib
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
@@ -73,6 +74,161 @@ class BocpdObservationMode(StrEnum):
     LOG_ATR_CHANGE = "log_atr_change"
 
 
+class EquityMode(StrEnum):
+    """Equity base used for per-trade risk and position sizing."""
+
+    COMPOUND_LIVE_EQUITY = "compound_live_equity"
+    FIXED_BASE_EQUITY = "fixed_base_equity"
+
+
+class DrawdownBasis(StrEnum):
+    """Reference equity watermark for account drawdown calculation and circuit breaker."""
+
+    PEAK_EQUITY = "peak_equity"
+    INITIAL_EQUITY = "initial_equity"
+
+
+class DirectionMode(StrEnum):
+    """Permitted trade direction filter for exploratory diagnosis."""
+
+    BOTH = "both"
+    LONG_ONLY = "long_only"
+    SHORT_ONLY = "short_only"
+
+
+def default_min_intraday_bars(timeframe_minutes: int) -> int:
+    """Derive cold-start intraday Value Area bar floor proportional to timeframe (~25% of UTC day)."""
+    bars_per_day = max(1, (24 * 60) // int(timeframe_minutes))
+    return max(2, int(round(bars_per_day * 0.25)))
+
+
+@dataclass(frozen=True)
+class LeverageBracketTier:
+    """Single Binance USDT-M notional leverage bracket tier."""
+
+    bracket: int
+    notional_floor: float
+    notional_cap: float
+    initial_leverage: int
+    maint_margin_ratio: float
+    cum: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.bracket < 1:
+            raise ValueError("bracket must be >= 1")
+        if self.notional_floor < 0.0 or self.notional_cap <= self.notional_floor:
+            raise ValueError("must satisfy 0 <= notional_floor < notional_cap")
+        if self.initial_leverage < 1:
+            raise ValueError("initial_leverage must be >= 1")
+        if not (0.0 < self.maint_margin_ratio < 0.5):
+            raise ValueError("maint_margin_ratio must be in (0, 0.5)")
+        if self.cum < 0.0:
+            raise ValueError("cum (maintenance amount) must be >= 0")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "bracket": int(self.bracket),
+            "notional_floor": float(self.notional_floor),
+            "notional_cap": float(self.notional_cap) if math.isfinite(self.notional_cap) else None,
+            "initial_leverage": int(self.initial_leverage),
+            "maint_margin_ratio": float(self.maint_margin_ratio),
+            "cum": float(self.cum),
+        }
+
+
+# Conservative public Binance USDT-M notional bracket schedules (offline deterministic table).
+DEFAULT_BINANCE_LEVERAGE_BRACKETS: dict[str, tuple[LeverageBracketTier, ...]] = {
+    "BTCUSDT": (
+        LeverageBracketTier(1, 0.0, 50_000.0, 125, 0.004, 0.0),
+        LeverageBracketTier(2, 50_000.0, 500_000.0, 100, 0.005, 50.0),
+        LeverageBracketTier(3, 500_000.0, 3_000_000.0, 50, 0.010, 2_550.0),
+        LeverageBracketTier(4, 3_000_000.0, 15_000_000.0, 20, 0.025, 47_550.0),
+        LeverageBracketTier(5, 15_000_000.0, math.inf, 10, 0.050, 422_550.0),
+    ),
+    "ETHUSDT": (
+        LeverageBracketTier(1, 0.0, 10_000.0, 100, 0.005, 0.0),
+        LeverageBracketTier(2, 10_000.0, 100_000.0, 75, 0.0065, 15.0),
+        LeverageBracketTier(3, 100_000.0, 500_000.0, 50, 0.010, 365.0),
+        LeverageBracketTier(4, 500_000.0, 2_000_000.0, 20, 0.025, 7_865.0),
+        LeverageBracketTier(5, 2_000_000.0, math.inf, 10, 0.050, 57_865.0),
+    ),
+    "SOLUSDT": (
+        LeverageBracketTier(1, 0.0, 10_000.0, 50, 0.005, 0.0),
+        LeverageBracketTier(2, 10_000.0, 50_000.0, 25, 0.010, 50.0),
+        LeverageBracketTier(3, 50_000.0, 250_000.0, 20, 0.020, 550.0),
+        LeverageBracketTier(4, 250_000.0, 1_000_000.0, 10, 0.050, 8_050.0),
+        LeverageBracketTier(5, 1_000_000.0, math.inf, 5, 0.100, 58_050.0),
+    ),
+    "BNBUSDT": (
+        LeverageBracketTier(1, 0.0, 10_000.0, 75, 0.005, 0.0),
+        LeverageBracketTier(2, 10_000.0, 50_000.0, 25, 0.010, 50.0),
+        LeverageBracketTier(3, 50_000.0, 250_000.0, 20, 0.020, 550.0),
+        LeverageBracketTier(4, 250_000.0, 1_000_000.0, 10, 0.050, 8_050.0),
+        LeverageBracketTier(5, 1_000_000.0, math.inf, 5, 0.100, 58_050.0),
+    ),
+    "XRPUSDT": (
+        LeverageBracketTier(1, 0.0, 10_000.0, 75, 0.005, 0.0),
+        LeverageBracketTier(2, 10_000.0, 50_000.0, 25, 0.010, 50.0),
+        LeverageBracketTier(3, 50_000.0, 250_000.0, 20, 0.020, 550.0),
+        LeverageBracketTier(4, 250_000.0, 1_000_000.0, 10, 0.050, 8_050.0),
+        LeverageBracketTier(5, 1_000_000.0, math.inf, 5, 0.100, 58_050.0),
+    ),
+}
+
+DEFAULT_GENERIC_LEVERAGE_BRACKETS: tuple[LeverageBracketTier, ...] = (
+    LeverageBracketTier(1, 0.0, 5_000.0, 20, 0.010, 0.0),
+    LeverageBracketTier(2, 5_000.0, 25_000.0, 10, 0.025, 75.0),
+    LeverageBracketTier(3, 25_000.0, 100_000.0, 5, 0.050, 700.0),
+    LeverageBracketTier(4, 100_000.0, math.inf, 2, 0.125, 8_200.0),
+)
+
+
+@dataclass(frozen=True)
+class CompoundingSizingConfig:
+    """Dynamic live-equity compounding sizing & peak-watermark drawdown guardrails."""
+
+    equity_mode: EquityMode = EquityMode.COMPOUND_LIVE_EQUITY
+    equity_allocation_pct: float = 1.0
+    max_equity_cap_usdt: float | None = None
+    max_notional_per_symbol_usdt: float | None = None
+    drawdown_basis: DrawdownBasis = DrawdownBasis.PEAK_EQUITY
+    halt_on_max_drawdown: bool = True
+    enable_drawdown_risk_scaling: bool = False
+    drawdown_derisk_threshold_pct: float = 0.10
+    drawdown_derisk_multiplier: float = 0.50
+
+    def __post_init__(self) -> None:
+        if not (0.10 <= float(self.equity_allocation_pct) <= 1.0):
+            raise ValueError("equity_allocation_pct must be in [0.10, 1.00]")
+        if self.max_equity_cap_usdt is not None and float(self.max_equity_cap_usdt) < 10.0:
+            raise ValueError("max_equity_cap_usdt must be >= 10.0 when specified")
+        if self.max_notional_per_symbol_usdt is not None and float(self.max_notional_per_symbol_usdt) < 5.0:
+            raise ValueError("max_notional_per_symbol_usdt must be >= 5.0 when specified")
+        if not (0.01 <= float(self.drawdown_derisk_threshold_pct) <= 0.90):
+            raise ValueError("drawdown_derisk_threshold_pct must be in [0.01, 0.90]")
+        if not (0.05 <= float(self.drawdown_derisk_multiplier) <= 1.0):
+            raise ValueError("drawdown_derisk_multiplier must be in [0.05, 1.00]")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "equity_mode": str(self.equity_mode),
+            "equity_allocation_pct": float(self.equity_allocation_pct),
+            "max_equity_cap_usdt": (
+                float(self.max_equity_cap_usdt) if self.max_equity_cap_usdt is not None else None
+            ),
+            "max_notional_per_symbol_usdt": (
+                float(self.max_notional_per_symbol_usdt)
+                if self.max_notional_per_symbol_usdt is not None
+                else None
+            ),
+            "drawdown_basis": str(self.drawdown_basis),
+            "halt_on_max_drawdown": bool(self.halt_on_max_drawdown),
+            "enable_drawdown_risk_scaling": bool(self.enable_drawdown_risk_scaling),
+            "drawdown_derisk_threshold_pct": float(self.drawdown_derisk_threshold_pct),
+            "drawdown_derisk_multiplier": float(self.drawdown_derisk_multiplier),
+        }
+
+
 @dataclass(frozen=True)
 class PerpetualVenueConstraint:
     """Binance USDT-M perpetual execution constraints & Tier-1 isolated margin parameters."""
@@ -84,6 +240,7 @@ class PerpetualVenueConstraint:
     min_notional: float
     maintenance_margin_rate: float = 0.005
     maintenance_amount: float = 0.0
+    leverage_brackets: tuple[LeverageBracketTier, ...] = ()
 
     def __post_init__(self) -> None:
         if not str(self.symbol).strip():
@@ -106,6 +263,7 @@ class PerpetualVenueConstraint:
             "min_notional": float(self.min_notional),
             "maintenance_margin_rate": float(self.maintenance_margin_rate),
             "maintenance_amount": float(self.maintenance_amount),
+            "leverage_brackets": [b.to_dict() for b in self.leverage_brackets],
         }
 
 
@@ -119,6 +277,7 @@ DEFAULT_BINANCE_PERP_CONSTRAINTS: dict[str, PerpetualVenueConstraint] = {
         min_notional=100.0,
         maintenance_margin_rate=0.004,
         maintenance_amount=0.0,
+        leverage_brackets=DEFAULT_BINANCE_LEVERAGE_BRACKETS["BTCUSDT"],
     ),
     "ETHUSDT": PerpetualVenueConstraint(
         symbol="ETHUSDT",
@@ -128,6 +287,7 @@ DEFAULT_BINANCE_PERP_CONSTRAINTS: dict[str, PerpetualVenueConstraint] = {
         min_notional=20.0,
         maintenance_margin_rate=0.005,
         maintenance_amount=0.0,
+        leverage_brackets=DEFAULT_BINANCE_LEVERAGE_BRACKETS["ETHUSDT"],
     ),
     "SOLUSDT": PerpetualVenueConstraint(
         symbol="SOLUSDT",
@@ -137,6 +297,7 @@ DEFAULT_BINANCE_PERP_CONSTRAINTS: dict[str, PerpetualVenueConstraint] = {
         min_notional=5.0,
         maintenance_margin_rate=0.005,
         maintenance_amount=0.0,
+        leverage_brackets=DEFAULT_BINANCE_LEVERAGE_BRACKETS["SOLUSDT"],
     ),
     "BNBUSDT": PerpetualVenueConstraint(
         symbol="BNBUSDT",
@@ -146,6 +307,7 @@ DEFAULT_BINANCE_PERP_CONSTRAINTS: dict[str, PerpetualVenueConstraint] = {
         min_notional=5.0,
         maintenance_margin_rate=0.005,
         maintenance_amount=0.0,
+        leverage_brackets=DEFAULT_BINANCE_LEVERAGE_BRACKETS["BNBUSDT"],
     ),
     "XRPUSDT": PerpetualVenueConstraint(
         symbol="XRPUSDT",
@@ -155,6 +317,7 @@ DEFAULT_BINANCE_PERP_CONSTRAINTS: dict[str, PerpetualVenueConstraint] = {
         min_notional=5.0,
         maintenance_margin_rate=0.005,
         maintenance_amount=0.0,
+        leverage_brackets=DEFAULT_BINANCE_LEVERAGE_BRACKETS["XRPUSDT"],
     ),
 }
 
@@ -170,6 +333,7 @@ def resolve_venue_constraint(
     if sym in DEFAULT_BINANCE_PERP_CONSTRAINTS:
         return DEFAULT_BINANCE_PERP_CONSTRAINTS[sym]
     cat = BINANCE_USDT_PERP_CATALOG.get(sym)
+    default_brackets = DEFAULT_BINANCE_LEVERAGE_BRACKETS.get(sym, DEFAULT_GENERIC_LEVERAGE_BRACKETS)
     if cat is not None:
         return PerpetualVenueConstraint(
             symbol=sym,
@@ -177,8 +341,9 @@ def resolve_venue_constraint(
             step_size=float(cat["qty_step"]),
             min_qty=float(cat["min_qty"]),
             min_notional=5.0,
-            maintenance_margin_rate=0.005,
-            maintenance_amount=0.0,
+            maintenance_margin_rate=default_brackets[0].maint_margin_ratio,
+            maintenance_amount=default_brackets[0].cum,
+            leverage_brackets=default_brackets,
         )
     return PerpetualVenueConstraint(
         symbol=sym,
@@ -186,8 +351,9 @@ def resolve_venue_constraint(
         step_size=0.01,
         min_qty=0.01,
         min_notional=5.0,
-        maintenance_margin_rate=0.005,
-        maintenance_amount=0.0,
+        maintenance_margin_rate=default_brackets[0].maint_margin_ratio,
+        maintenance_amount=default_brackets[0].cum,
+        leverage_brackets=default_brackets,
     )
 
 
@@ -259,6 +425,7 @@ class ExpectancyStrategyConfig:
     # Universe & timeframe
     symbols: tuple[str, ...] = DEFAULT_CORE_SYMBOLS
     timeframe_minutes: int = 60
+    direction_mode: DirectionMode = DirectionMode.BOTH
 
     # Module 1: Regime filter (ATR percentile + causal BOCPD)
     atr_period: int = 14
@@ -302,6 +469,7 @@ class ExpectancyStrategyConfig:
     max_stop_pct: float = 0.045
     reject_below_min_stop: bool = False
     rr: float = 2.0
+    enable_struct_cap: bool = True
     max_leverage: int = 15
     leverage_safety_factor: float = 0.45
     allow_continuation_entries: bool = True
@@ -328,6 +496,7 @@ class ExpectancyStrategyConfig:
     max_trades_per_day_per_symbol: int = 3
     symbol_loss_cooldown_bars: int = 0
     max_account_drawdown_pct: float = 0.20
+    compounding: CompoundingSizingConfig = field(default_factory=CompoundingSizingConfig)
 
     # Cost model
     cost: ExecutionCostConfig = field(default_factory=ExecutionCostConfig)
@@ -372,6 +541,12 @@ class ExpectancyStrategyConfig:
             raise ValueError("max_trades_per_day_per_symbol >= 1 and cooldown >= 0 required")
         if not (0.01 <= self.max_account_drawdown_pct <= 1.0):
             raise ValueError("max_account_drawdown_pct must be in [0.01, 1.0]")
+        if (
+            self.compounding.enable_drawdown_risk_scaling
+            and self.compounding.halt_on_max_drawdown
+            and self.compounding.drawdown_derisk_threshold_pct >= self.max_account_drawdown_pct
+        ):
+            raise ValueError("drawdown_derisk_threshold_pct must be < max_account_drawdown_pct")
         if self.min_trades_for_kelly < 1:
             raise ValueError("min_trades_for_kelly must be >= 1")
         if self.kelly_window_trades is not None and self.kelly_window_trades < 5:
@@ -388,6 +563,7 @@ class ExpectancyStrategyConfig:
             "kind": KIND,
             "symbols": list(self.symbols),
             "timeframe_minutes": int(self.timeframe_minutes),
+            "direction_mode": str(self.direction_mode),
             "atr_period": int(self.atr_period),
             "atr_percentile_window": int(self.atr_percentile_window),
             "enable_regime_filter": bool(self.enable_regime_filter),
@@ -423,6 +599,7 @@ class ExpectancyStrategyConfig:
             "max_stop_pct": float(self.max_stop_pct),
             "reject_below_min_stop": bool(self.reject_below_min_stop),
             "rr": float(self.rr),
+            "enable_struct_cap": bool(self.enable_struct_cap),
             "max_leverage": int(self.max_leverage),
             "leverage_safety_factor": float(self.leverage_safety_factor),
             "allow_continuation_entries": bool(self.allow_continuation_entries),
@@ -445,6 +622,7 @@ class ExpectancyStrategyConfig:
             "max_trades_per_day_per_symbol": int(self.max_trades_per_day_per_symbol),
             "symbol_loss_cooldown_bars": int(self.symbol_loss_cooldown_bars),
             "max_account_drawdown_pct": float(self.max_account_drawdown_pct),
+            "compounding": self.compounding.to_dict(),
             "cost": self.cost.to_dict(),
             "bootstrap_block_size": int(self.bootstrap_block_size),
             "bootstrap_n_boot": int(self.bootstrap_n_boot),
@@ -467,8 +645,17 @@ def load_config_yaml(
     cost_raw = dict(strat.pop("cost", None) or raw.get("cost") or {})
     cost_cfg = ExecutionCostConfig(**cost_raw)
 
+    comp_raw = dict(strat.pop("compounding", None) or raw.get("compounding") or {})
+    if "equity_mode" in comp_raw:
+        comp_raw["equity_mode"] = EquityMode(str(comp_raw["equity_mode"]))
+    if "drawdown_basis" in comp_raw:
+        comp_raw["drawdown_basis"] = DrawdownBasis(str(comp_raw["drawdown_basis"]))
+    compounding_cfg = CompoundingSizingConfig(**comp_raw)
+
     if "symbols" in strat:
         strat["symbols"] = tuple(strat["symbols"])
+    if "direction_mode" in strat:
+        strat["direction_mode"] = DirectionMode(str(strat["direction_mode"]))
     if "volume_filter_mode" in strat:
         strat["volume_filter_mode"] = VolumeFilterMode(str(strat["volume_filter_mode"]))
     if "value_area_mode" in strat:
@@ -487,13 +674,33 @@ def load_config_yaml(
             (int(w[0]), int(w[1])) for w in (strat["macro_blackout_windows_ms"] or ())
         )
 
-    cfg = ExpectancyStrategyConfig(**strat, cost=cost_cfg)
+    cfg = ExpectancyStrategyConfig(**strat, compounding=compounding_cfg, cost=cost_cfg)
 
     constraints: dict[str, PerpetualVenueConstraint] = dict(DEFAULT_BINANCE_PERP_CONSTRAINTS)
     for sym, entry in (raw.get("venue_constraints") or {}).items():
         if isinstance(entry, Mapping):
             norm_sym = str(sym).strip().upper()
-            constraints[norm_sym] = PerpetualVenueConstraint(symbol=norm_sym, **entry)
+            entry_dict = dict(entry)
+            raw_brackets = entry_dict.pop("leverage_brackets", None)
+            if raw_brackets:
+                brackets = tuple(
+                    LeverageBracketTier(
+                        bracket=int(b["bracket"]),
+                        notional_floor=float(b["notional_floor"]),
+                        notional_cap=float(b["notional_cap"]) if b.get("notional_cap") is not None else math.inf,
+                        initial_leverage=int(b["initial_leverage"]),
+                        maint_margin_ratio=float(b["maint_margin_ratio"]),
+                        cum=float(b.get("cum", 0.0)),
+                    )
+                    for b in raw_brackets
+                )
+            else:
+                brackets = DEFAULT_BINANCE_LEVERAGE_BRACKETS.get(norm_sym, DEFAULT_GENERIC_LEVERAGE_BRACKETS)
+            constraints[norm_sym] = PerpetualVenueConstraint(
+                symbol=norm_sym,
+                leverage_brackets=brackets,
+                **entry_dict,
+            )
 
     study_meta = dict(raw.get("study") or {})
     return cfg, constraints, study_meta
@@ -501,18 +708,26 @@ def load_config_yaml(
 
 __all__ = [
     "BocpdObservationMode",
+    "CompoundingSizingConfig",
+    "DEFAULT_BINANCE_LEVERAGE_BRACKETS",
     "DEFAULT_BINANCE_PERP_CONSTRAINTS",
     "DEFAULT_CORE_SYMBOLS",
     "DEFAULT_EX_BTC_SYMBOLS",
+    "DEFAULT_GENERIC_LEVERAGE_BRACKETS",
+    "DirectionMode",
+    "DrawdownBasis",
     "ENGINE",
+    "EquityMode",
     "ExecutionCostConfig",
     "ExpectancyStrategyConfig",
     "KIND",
+    "LeverageBracketTier",
     "PerpetualVenueConstraint",
     "PortfolioRiskPolicy",
     "SerialFilterScope",
     "ValueAreaMode",
     "VolumeFilterMode",
+    "default_min_intraday_bars",
     "load_config_yaml",
     "resolve_venue_constraint",
 ]

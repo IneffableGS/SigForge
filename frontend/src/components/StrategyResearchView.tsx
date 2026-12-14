@@ -5,6 +5,7 @@ import { useI18n } from '../i18n';
 import { useStrategyTable } from '../hooks/useResearchObjects';
 import { apiFetch } from '../utils/api';
 import { IndicatorCatalogPanel } from './indicators/IndicatorCatalogPanel';
+import { GianlucaWaveConfigPanel } from './runs/GianlucaWaveConfigPanel';
 import { IntradaySpecSection } from './runs/IntradaySpecSection';
 import { ResearchDiagnosticsPanel } from './runs/ResearchDiagnosticsPanel';
 import { StrategySpecSection } from './runs/StrategySpecSection';
@@ -70,7 +71,7 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
   const tiers = useTierViews();
   const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
   useEffect(() => subscribeGuidedWorkflow(setGuided), []);
-  const [workbenchTab, setWorkbenchTab] = useState<'intraday' | 'weekly' | 'sequence'>(() =>
+  const [workbenchTab, setWorkbenchTab] = useState<'intraday' | 'weekly' | 'sequence' | 'gianluca_wave'>(() =>
     guided?.target === 'strategy_spec' ? 'weekly' : 'intraday',
   );
   useEffect(() => {
@@ -130,6 +131,15 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
       >
         {t('backtests.workbench.tabSequence')}
       </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={workbenchTab === 'gianluca_wave'}
+        className={`sf-btn sf-btn-sm ${workbenchTab === 'gianluca_wave' ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+        onClick={() => setWorkbenchTab('gianluca_wave')}
+      >
+        {t('backtests.workbench.tabGianlucaWave')}
+      </button>
     </div>
   );
 
@@ -155,25 +165,35 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
 
       <Panel
         title={
-          workbenchTab === 'sequence'
-            ? t('sequence.title')
-            : workbenchTab === 'weekly'
-              ? t('specs.section.title')
-              : t('intraday.section.title')
+          workbenchTab === 'gianluca_wave'
+            ? t('gianlucaWave.title')
+            : workbenchTab === 'sequence'
+              ? t('sequence.title')
+              : workbenchTab === 'weekly'
+                ? t('specs.section.title')
+                : t('intraday.section.title')
         }
         meta={
-          workbenchTab === 'sequence'
-            ? t('sequence.lede')
-            : workbenchTab === 'weekly'
-              ? t('specs.section.meta')
-              : undefined
+          workbenchTab === 'gianluca_wave'
+            ? t('gianlucaWave.meta')
+            : workbenchTab === 'sequence'
+              ? t('sequence.lede')
+              : workbenchTab === 'weekly'
+                ? t('specs.section.meta')
+                : undefined
         }
-        badge={workbenchTab === 'weekly' ? <Tag tone="sim">{t('common.research.exploratory')}</Tag> : undefined}
+        badge={
+          workbenchTab === 'weekly' || workbenchTab === 'gianluca_wave' ? (
+            <Tag tone="sim">{t('common.research.exploratory')}</Tag>
+          ) : undefined
+        }
         actions={workbenchTabs}
         className="sf-tabs-inline min-w-0"
         marks
       >
-        {workbenchTab === 'intraday' ? (
+        {workbenchTab === 'gianluca_wave' ? (
+          <GianlucaWaveConfigPanel />
+        ) : workbenchTab === 'intraday' ? (
           <IntradaySpecSection guided={guided} liveStrategyIds={liveStrategyIds} ledger recordsHost={recordsHost} />
         ) : workbenchTab === 'sequence' ? (
           <SequenceModelsView embedded ledger recordsHost={recordsHost} />

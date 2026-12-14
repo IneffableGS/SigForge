@@ -72,6 +72,8 @@
  "GET /api/research/factor-proposals",
  "GET /api/research/factors",
  "GET /api/research/factors/{entry_id}",
+ "GET /api/research/gianluca-wave/config",
+ "GET /api/research/gianluca-wave/runs",
  "GET /api/research/holdout-tests",
  "GET /api/research/holdout-tests/{record_id}",
  "GET /api/research/hypotheses",
@@ -169,6 +171,8 @@
  "POST /api/research/factor-proposals/{proposal_id}/decline",
  "POST /api/research/factor-proposals/{proposal_id}/withdraw",
  "POST /api/research/factors/{entry_id}/retire",
+ "POST /api/research/gianluca-wave/backtest",
+ "POST /api/research/gianluca-wave/config/reset",
  "POST /api/research/holdout-tests",
  "POST /api/research/holdout-tests/{record_id}/approve",
  "POST /api/research/holdout-tests/{record_id}/decline",
@@ -223,5 +227,6 @@
  "POST /trade/confirm",
  "POST /trade/reject",
  "POST /universe/refresh",
- "POST /watch/once"
+ "POST /watch/once",
+ "PUT /api/research/gianluca-wave/config"
 ]

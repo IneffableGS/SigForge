@@ -10,8 +10,97 @@ import math
 from decimal import ROUND_DOWN, Decimal
 
 from sigforge.layer7_evolution.research.gianluca_wave_expectancy.config import (
+    DEFAULT_BINANCE_LEVERAGE_BRACKETS,
+    DEFAULT_GENERIC_LEVERAGE_BRACKETS,
+    CompoundingSizingConfig,
+    EquityMode,
+    LeverageBracketTier,
     PerpetualVenueConstraint,
 )
+
+
+def compute_effective_equity(
+    current_equity: float,
+    *,
+    initial_equity: float,
+    compounding: CompoundingSizingConfig,
+) -> float:
+    """Compute effective sizing equity respecting compounding mode, allocation fraction, and equity cap."""
+    if not (math.isfinite(current_equity) and math.isfinite(initial_equity)):
+        return 0.0
+    if current_equity <= 0.0 or initial_equity <= 0.0:
+        return 0.0
+
+    if compounding.equity_mode is EquityMode.FIXED_BASE_EQUITY:
+        base = float(initial_equity)
+    else:
+        base = float(current_equity)
+
+    allocated = base * float(compounding.equity_allocation_pct)
+    if compounding.max_equity_cap_usdt is not None:
+        allocated = min(allocated, float(compounding.max_equity_cap_usdt))
+    return max(0.0, float(allocated))
+
+
+def resolve_leverage_bracket(
+    notional: float,
+    constraint: PerpetualVenueConstraint,
+) -> LeverageBracketTier:
+    """Resolve Binance USDT-M notional leverage bracket tier for ``notional``.
+
+    Uses explicit ``constraint.leverage_brackets`` when provided; otherwise falls back to the
+    built-in Binance symbol table while preserving any custom Tier-1 ``maintenance_margin_rate``
+    or ``maintenance_amount`` set on ``constraint``.
+    """
+    tiers = constraint.leverage_brackets
+    if not tiers:
+        sym = str(constraint.symbol).strip().upper()
+        base_tiers = DEFAULT_BINANCE_LEVERAGE_BRACKETS.get(sym, DEFAULT_GENERIC_LEVERAGE_BRACKETS)
+        first = base_tiers[0]
+        if (
+            abs(float(constraint.maintenance_margin_rate) - first.maint_margin_ratio) > 1e-12
+            or abs(float(constraint.maintenance_amount) - first.cum) > 1e-12
+        ):
+            custom_first = LeverageBracketTier(
+                bracket=first.bracket,
+                notional_floor=first.notional_floor,
+                notional_cap=first.notional_cap,
+                initial_leverage=first.initial_leverage,
+                maint_margin_ratio=float(constraint.maintenance_margin_rate),
+                cum=float(constraint.maintenance_amount),
+            )
+            tiers = (custom_first, *base_tiers[1:])
+        else:
+            tiers = base_tiers
+
+    n = max(0.0, float(notional)) if math.isfinite(notional) else 0.0
+    for tier in tiers:
+        if tier.notional_floor <= n < tier.notional_cap:
+            return tier
+    return tiers[-1]
+
+
+def compute_dynamic_isolated_leverage(
+    stop_dist: float,
+    *,
+    target_notional: float,
+    constraint: PerpetualVenueConstraint,
+    max_leverage: int = 15,
+    safety_factor: float = 0.45,
+) -> tuple[int, LeverageBracketTier, bool]:
+    """Compute isolated leverage capped by user limit, Binance notional bracket, and stop distance.
+
+    Returns ``(effective_leverage, matched_tier, was_bracket_downgraded)``.
+    """
+    stop_linked = compute_isolated_leverage(
+        stop_dist,
+        max_leverage=max_leverage,
+        safety_factor=safety_factor,
+    )
+    tier = resolve_leverage_bracket(target_notional, constraint)
+    eff_lev = int(max(1, min(stop_linked, int(tier.initial_leverage))))
+    was_downgraded = int(tier.initial_leverage) < stop_linked
+    return eff_lev, tier, was_downgraded
 
 
 def compute_isolated_leverage(
@@ -40,6 +129,8 @@ def compute_isolated_liquidation_price(
     qty: float,
     isolated_wallet_balance: float,
     constraint: PerpetualVenueConstraint,
+    maint_margin_rate: float | None = None,
+    maint_amount: float | None = None,
 ) -> float:
     """Compute Binance USDT-M isolated-margin liquidation price.
 
@@ -56,8 +147,8 @@ def compute_isolated_liquidation_price(
         raise ValueError(f"invalid side: {side!r}")
     if entry_price <= 0.0 or qty <= 0.0:
         raise ValueError("entry_price and qty must be positive")
-    mmr = float(constraint.maintenance_margin_rate)
-    ma = float(constraint.maintenance_amount)
+    mmr = float(constraint.maintenance_margin_rate if maint_margin_rate is None else maint_margin_rate)
+    ma = float(constraint.maintenance_amount if maint_amount is None else maint_amount)
     wb = float(isolated_wallet_balance)
 
     if side == "long":
@@ -106,7 +197,10 @@ def quantize_order_quantity(
 
 
 __all__ = [
+    "compute_dynamic_isolated_leverage",
+    "compute_effective_equity",
     "compute_isolated_leverage",
     "compute_isolated_liquidation_price",
     "quantize_order_quantity",
+    "resolve_leverage_bracket",
 ]

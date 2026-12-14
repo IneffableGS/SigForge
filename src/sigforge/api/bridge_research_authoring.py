@@ -33,6 +33,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from sigforge.api.workspace import workspace_data_dir
+from sigforge.application import gianluca_wave_service as gws
 from sigforge.application import research_authoring as ra
 from sigforge.application import research_diagnostics_view as rdv
 from sigforge.application import research_hypotheses as rh
@@ -785,3 +786,55 @@ async def bridge_research_stat_arb_screen(
         max_symbols=max_symbols,
         prefer_persisted=prefer_persisted,
     )
+
+
+# --- Gianluca Wave Expectancy interactive exploratory config & read-only backtest ---------------------------------
+
+@router.get("/research/gianluca-wave/config")
+async def bridge_gianluca_wave_config_get(request: Request) -> dict[str, Any]:
+    """Read active saved/default Gianluca Wave Expectancy parameters, hard safety bounds, and risk notice."""
+    return await run_in_threadpool(gws.get_config_view, _data(request))
+
+
+@router.put("/research/gianluca-wave/config")
+async def bridge_gianluca_wave_config_put(
+    request: Request,
+    body: gws.GianlucaWaveConfigModel,
+) -> dict[str, Any]:
+    """Validate and atomically persist Gianluca Wave Expectancy exploratory parameters (never authorizes orders)."""
+    return await run_in_threadpool(gws.save_config, _data(request), body)
+
+
+@router.post("/research/gianluca-wave/config/reset")
+async def bridge_gianluca_wave_config_reset(request: Request) -> dict[str, Any]:
+    """Reset Gianluca Wave Expectancy parameters back to factory YAML defaults."""
+    return await run_in_threadpool(gws.reset_config, _data(request))
+
+
+@router.post("/research/gianluca-wave/backtest")
+async def bridge_gianluca_wave_backtest(
+    request: Request,
+    body: gws.GianlucaWaveBacktestRequest | None = None,
+) -> dict[str, Any]:
+    """Run one controlled read-only offline Gianluca Wave backtest (single-flight 409 lock, EXPLORATORY only)."""
+    try:
+        return await run_in_threadpool(gws.run_interactive_backtest, _data(request), body)
+    except gws.BacktestInProgressError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "BACKTEST_IN_PROGRESS", "message": str(exc)},
+        ) from exc
+    except gws.BacktestDataError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "DATA_UNAVAILABLE", "message": str(exc)},
+        ) from exc
+
+
+@router.get("/research/gianluca-wave/runs")
+async def bridge_gianluca_wave_runs(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+) -> dict[str, Any]:
+    """Read-only summary list of recent Gianluca Wave exploratory backtest runs."""
+    return await run_in_threadpool(gws.list_runs, _data(request), limit=limit)

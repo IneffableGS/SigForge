@@ -19,6 +19,7 @@ import hashlib
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -47,6 +48,8 @@ from sigforge.layer7_evolution.research.data_hygiene import (
 from sigforge.layer7_evolution.research.gianluca_wave_expectancy.config import (
     ENGINE,
     KIND,
+    DirectionMode,
+    DrawdownBasis,
     ExecutionCostConfig,
     ExpectancyStrategyConfig,
     PerpetualVenueConstraint,
@@ -56,6 +59,8 @@ from sigforge.layer7_evolution.research.gianluca_wave_expectancy.config import (
     resolve_venue_constraint,
 )
 from sigforge.layer7_evolution.research.gianluca_wave_expectancy.margin import (
+    compute_dynamic_isolated_leverage,
+    compute_effective_equity,
     compute_isolated_leverage,
     compute_isolated_liquidation_price,
     quantize_order_quantity,
@@ -127,6 +132,9 @@ class ActivePosition:
     funding_pnl: float = 0.0
     funding_settlements: int = 0
     active_days: set[int] = field(default_factory=set)
+    maint_margin_rate: float | None = None
+    maint_amount: float | None = None
+    leverage_bracket: int = 1
 
 
 @dataclass(frozen=True)
@@ -360,6 +368,8 @@ def _apply_funding_settlements(
             qty=pos.qty,
             isolated_wallet_balance=pos.isolated_wallet_balance,
             constraint=constraint,
+            maint_margin_rate=pos.maint_margin_rate,
+            maint_amount=pos.maint_amount,
         )
     return cash_delta
 
@@ -760,6 +770,9 @@ class MultiSymbolExpectancySimulator:
         peak_equity = equity
         circuit_breaker_triggered = False
         circuit_breaker_ts_ms: int | None = None
+        would_halt_ts_ms: int | None = None
+        circuit_breaker_peak_equity: float | None = None
+        circuit_breaker_threshold_equity: float | None = None
 
         live_positions: dict[str, ActivePosition] = {}
         virtual_positions: dict[str, ActivePosition] = {}
@@ -802,8 +815,13 @@ class MultiSymbolExpectancySimulator:
             "gap_forced_exits_virtual": 0,
             "liquidations_live": 0,
             "liquidations_virtual": 0,
+            "bracket_leverage_downgrades": 0,
+            "clamped_by_max_notional_per_symbol": 0,
+            "derisked_entries_by_drawdown": 0,
         }
         rejected_min_notional_by_symbol: dict[str, int] = {}
+        ever_min_notional_rejected: set[str] = set()
+        symbols_unlocked_after_compounding: dict[str, dict[str, Any]] = {}
 
         daily_equity_by_day: dict[int, float] = {}
         equity_curve_points: list[float] = [equity]
@@ -977,11 +995,33 @@ class MultiSymbolExpectancySimulator:
                         counters["virtual_only_entries"] += 1
                         continue
 
-                    # Portfolio total 1R stop-loss risk cap (5%)
+                    comp = cfg.compounding
+                    effective_equity = compute_effective_equity(
+                        equity,
+                        initial_equity=cfg.initial_equity,
+                        compounding=comp,
+                    )
+                    if effective_equity <= 0.0:
+                        counters["virtual_only_entries"] += 1
+                        continue
+
+                    # Optional tiered drawdown de-risking (e.g., halve per-trade risk above 10% DD)
+                    if comp.enable_drawdown_risk_scaling:
+                        dd_ref = (
+                            peak_equity
+                            if comp.drawdown_basis is DrawdownBasis.PEAK_EQUITY
+                            else float(cfg.initial_equity)
+                        )
+                        cur_dd = max(0.0, (dd_ref - equity) / dd_ref) if dd_ref > 0.0 else 1.0
+                        if cur_dd >= comp.drawdown_derisk_threshold_pct:
+                            risk_pct *= float(comp.drawdown_derisk_multiplier)
+                            counters["derisked_entries_by_drawdown"] += 1
+
+                    # Portfolio total 1R stop-loss risk cap (anchored to effective equity)
                     open_risk_amt = sum(p.risk_amount_1r for p in live_positions.values())
-                    max_port_risk_amt = equity * cfg.portfolio_risk_cap
+                    max_port_risk_amt = effective_equity * cfg.portfolio_risk_cap
                     remaining_risk_budget = max_port_risk_amt - open_risk_amt
-                    desired_risk_amt = equity * risk_pct
+                    desired_risk_amt = effective_equity * risk_pct
 
                     if remaining_risk_budget <= 1e-12:
                         counters["rejected_portfolio_risk_cap"] += 1
@@ -996,13 +1036,34 @@ class MultiSymbolExpectancySimulator:
                         desired_risk_amt = remaining_risk_budget
                         counters["scaled_down_by_portfolio_risk"] += 1
 
-                    # Notional & available margin check
+                    # Notional, per-symbol cap, dynamic Binance leverage bracket & available margin check
                     used_margin = sum(p.initial_margin for p in live_positions.values())
                     free_margin = max(0.0, equity - used_margin)
                     target_notional = desired_risk_amt / stop_dist
-                    max_notional_by_margin = free_margin * float(iso_lev) * 0.98
+                    if (
+                        comp.max_notional_per_symbol_usdt is not None
+                        and target_notional > comp.max_notional_per_symbol_usdt
+                    ):
+                        target_notional = float(comp.max_notional_per_symbol_usdt)
+                        counters["clamped_by_max_notional_per_symbol"] += 1
+
+                    live_lev, matched_tier, was_downgraded = compute_dynamic_isolated_leverage(
+                        stop_dist,
+                        target_notional=target_notional,
+                        constraint=pc.constraint,
+                        max_leverage=cfg.max_leverage,
+                        safety_factor=cfg.leverage_safety_factor,
+                    )
+                    max_notional_by_margin = free_margin * float(live_lev) * 0.98
                     if target_notional > max_notional_by_margin:
                         target_notional = max_notional_by_margin
+                        live_lev, matched_tier, was_downgraded = compute_dynamic_isolated_leverage(
+                            stop_dist,
+                            target_notional=target_notional,
+                            constraint=pc.constraint,
+                            max_leverage=cfg.max_leverage,
+                            safety_factor=cfg.leverage_safety_factor,
+                        )
 
                     qty, actual_notional, rej_reason = quantize_order_quantity(
                         target_notional, entry_px, pc.constraint
@@ -1010,10 +1071,28 @@ class MultiSymbolExpectancySimulator:
                     if rej_reason is not None or qty <= 0.0:
                         counters["rejected_min_notional_or_step"] += 1
                         rejected_min_notional_by_symbol[sym] = rejected_min_notional_by_symbol.get(sym, 0) + 1
+                        ever_min_notional_rejected.add(sym)
                         counters["virtual_only_entries"] += 1
                         continue
 
-                    actual_im = actual_notional / float(iso_lev)
+                    # Finalize exact Binance bracket for quantized actual_notional
+                    live_lev, matched_tier, was_downgraded = compute_dynamic_isolated_leverage(
+                        stop_dist,
+                        target_notional=actual_notional,
+                        constraint=pc.constraint,
+                        max_leverage=cfg.max_leverage,
+                        safety_factor=cfg.leverage_safety_factor,
+                    )
+                    if was_downgraded:
+                        counters["bracket_leverage_downgrades"] += 1
+                    if sym in ever_min_notional_rejected and sym not in symbols_unlocked_after_compounding:
+                        symbols_unlocked_after_compounding[sym] = {
+                            "ts_ms": int(ts_ms),
+                            "equity": round(float(equity), 4),
+                            "notional": round(float(actual_notional), 4),
+                        }
+
+                    actual_im = actual_notional / float(live_lev)
                     actual_risk_1r = actual_notional * stop_dist
                     entry_fee = actual_notional * cost.effective_entry_fee_rate()
                     entry_slip = abs(qty * (entry_px - bar_open))
@@ -1023,6 +1102,8 @@ class MultiSymbolExpectancySimulator:
                         qty=qty,
                         isolated_wallet_balance=actual_im,
                         constraint=pc.constraint,
+                        maint_margin_rate=matched_tier.maint_margin_ratio,
+                        maint_amount=matched_tier.cum,
                     )
 
                     live_positions[sym] = ActivePosition(
@@ -1037,7 +1118,7 @@ class MultiSymbolExpectancySimulator:
                         tp_price=tp_px,
                         struct_cap_price=sig.struct_cap_price,
                         stop_dist=stop_dist,
-                        isolated_leverage=iso_lev,
+                        isolated_leverage=live_lev,
                         initial_margin=actual_im,
                         isolated_wallet_balance=actual_im,
                         liq_price=liq_px,
@@ -1049,6 +1130,9 @@ class MultiSymbolExpectancySimulator:
                         is_virtual=False,
                         last_funding_ts=ts_ms,
                         active_days={day_id},
+                        maint_margin_rate=matched_tier.maint_margin_ratio,
+                        maint_amount=matched_tier.cum,
+                        leverage_bracket=matched_tier.bracket,
                     )
                     next_trade_id += 1
                     counters["live_entries"] += 1
@@ -1171,7 +1255,7 @@ class MultiSymbolExpectancySimulator:
                         terminated_cycles[sym] = prev_w_snap.cycle_id
 
             # ------------------------------------------------------------------
-            # PHASE C: Account-level 20% drawdown circuit breaker (conservative MTM)
+            # PHASE C: Account-level drawdown watermark & optional hard circuit breaker (conservative MTM)
             # ------------------------------------------------------------------
             if not circuit_breaker_triggered:
                 worst_unrealized = 0.0
@@ -1195,26 +1279,36 @@ class MultiSymbolExpectancySimulator:
                 if close_mtm_eq > peak_equity:
                     peak_equity = close_mtm_eq
 
-                if peak_equity > 0.0 and (peak_equity - conservative_mtm_eq) / peak_equity >= cfg.max_account_drawdown_pct:
-                    circuit_breaker_triggered = True
-                    circuit_breaker_ts_ms = close_ts
-                    # Force-flatten all open live positions at bar close conservatively
-                    for sym in sorted(list(live_positions.keys())):
-                        lpos = live_positions.pop(sym)
-                        pc = self._precomputed[sym]
-                        idx = pc.ts_to_idx.get(ts_ms)
-                        exit_ref_px = float(pc.series.close[idx]) if idx is not None else lpos.entry_price
-                        cb_rec = _settle_position_exit(
-                            lpos,
-                            exit_ts=close_ts,
-                            raw_exit_price=exit_ref_px,
-                            exit_reason="CIRCUIT_BREAKER",
-                            cost=cost,
-                        )
-                        closed_live.append(cb_rec)
-                        kelly_sizer.record_closed_live_trade(cb_rec.exit_ts, cb_rec.net_pnl)
-                        equity += cb_rec.net_pnl
-                    pending_entries.clear()
+                cb_ref = (
+                    peak_equity
+                    if cfg.compounding.drawdown_basis is DrawdownBasis.PEAK_EQUITY
+                    else float(cfg.initial_equity)
+                )
+                if cb_ref > 0.0 and (cb_ref - conservative_mtm_eq) / cb_ref >= cfg.max_account_drawdown_pct:
+                    if would_halt_ts_ms is None:
+                        would_halt_ts_ms = close_ts
+                    if cfg.compounding.halt_on_max_drawdown:
+                        circuit_breaker_triggered = True
+                        circuit_breaker_ts_ms = close_ts
+                        circuit_breaker_peak_equity = float(cb_ref)
+                        circuit_breaker_threshold_equity = float(cb_ref) * (1.0 - float(cfg.max_account_drawdown_pct))
+                        # Force-flatten all open live positions at bar close conservatively
+                        for sym in sorted(list(live_positions.keys())):
+                            lpos = live_positions.pop(sym)
+                            pc = self._precomputed[sym]
+                            idx = pc.ts_to_idx.get(ts_ms)
+                            exit_ref_px = float(pc.series.close[idx]) if idx is not None else lpos.entry_price
+                            cb_rec = _settle_position_exit(
+                                lpos,
+                                exit_ts=close_ts,
+                                raw_exit_price=exit_ref_px,
+                                exit_reason="CIRCUIT_BREAKER",
+                                cost=cost,
+                            )
+                            closed_live.append(cb_rec)
+                            kelly_sizer.record_closed_live_trade(cb_rec.exit_ts, cb_rec.net_pnl)
+                            equity += cb_rec.net_pnl
+                        pending_entries.clear()
 
             # Track daily mark-to-market equity snapshot
             close_mtm = equity
@@ -1261,18 +1355,26 @@ class MultiSymbolExpectancySimulator:
                 if not cfg.allow_continuation_entries and tp_completed_cycles.get(sym) == w_snap.cycle_id:
                     continue
 
-                # Module 1: Regime filter
+                # Module 1a: ATR percentile volatility regime filter (independent of BOCPD)
                 if cfg.enable_regime_filter:
                     if not math.isfinite(r_snap.atr_percentile):
                         continue
                     if not (cfg.allowed_atr_pct_min <= r_snap.atr_percentile <= cfg.allowed_atr_pct_max):
                         continue
-                    if (
-                        cfg.enable_bocpd
-                        and cfg.bocpd_max_regime_age is not None
-                        and r_snap.regime_age > cfg.bocpd_max_regime_age
-                    ):
-                        continue
+
+                # Module 1b: Causal BOCPD regime-age filter (independent of ATR percentile filter)
+                if (
+                    cfg.enable_bocpd
+                    and cfg.bocpd_max_regime_age is not None
+                    and r_snap.regime_age > cfg.bocpd_max_regime_age
+                ):
+                    continue
+
+                # Directional mode filter (exploratory long/short isolation)
+                if cfg.direction_mode is DirectionMode.LONG_ONLY and w_snap.direction is not TrendDirection.LONG:
+                    continue
+                if cfg.direction_mode is DirectionMode.SHORT_ONLY and w_snap.direction is not TrendDirection.SHORT:
+                    continue
 
                 # Module 4: Value Area touch + Breakout + Engulfing + Volume filter
                 bar_high = float(pc.series.high[idx])
@@ -1301,7 +1403,7 @@ class MultiSymbolExpectancySimulator:
                         continue
                     side = "long"
                     raw_stop = bar_low - cfg.stop_buffer_atr * atr_val
-                    struct_cap = prev_wave.struct_high if has_prior_cycle_cap else math.inf
+                    struct_cap = prev_wave.struct_high if (cfg.enable_struct_cap and has_prior_cycle_cap) else math.inf
                 else:
                     if not (
                         math.isfinite(w_snap.prev_val)
@@ -1312,7 +1414,7 @@ class MultiSymbolExpectancySimulator:
                         continue
                     side = "short"
                     raw_stop = bar_high + cfg.stop_buffer_atr * atr_val
-                    struct_cap = prev_wave.struct_low if has_prior_cycle_cap else -math.inf
+                    struct_cap = prev_wave.struct_low if (cfg.enable_struct_cap and has_prior_cycle_cap) else -math.inf
 
                 vol_curr = float(pc.series.volume[idx])
                 vol_prev = float(pc.series.volume[idx - 1])
@@ -1401,10 +1503,15 @@ class MultiSymbolExpectancySimulator:
             daily_equity_by_day=daily_equity_by_day,
             equity_curve_points=equity_curve_points,
             final_equity=equity,
+            peak_equity=peak_equity,
             circuit_breaker_triggered=circuit_breaker_triggered,
             circuit_breaker_ts_ms=circuit_breaker_ts_ms,
+            would_halt_ts_ms=would_halt_ts_ms,
+            circuit_breaker_peak_equity=circuit_breaker_peak_equity,
+            circuit_breaker_threshold_equity=circuit_breaker_threshold_equity,
             counters=counters,
             rejected_min_notional_by_symbol=rejected_min_notional_by_symbol,
+            symbols_unlocked_after_compounding=symbols_unlocked_after_compounding,
             active_days_by_symbol=active_days_by_symbol,
             record_id=record_id,
             number_of_trials=number_of_trials,
@@ -1422,10 +1529,15 @@ class MultiSymbolExpectancySimulator:
         daily_equity_by_day: Mapping[int, float],
         equity_curve_points: list[float],
         final_equity: float,
+        peak_equity: float,
         circuit_breaker_triggered: bool,
         circuit_breaker_ts_ms: int | None,
+        would_halt_ts_ms: int | None,
+        circuit_breaker_peak_equity: float | None,
+        circuit_breaker_threshold_equity: float | None,
         counters: Mapping[str, int],
         rejected_min_notional_by_symbol: Mapping[str, int],
+        symbols_unlocked_after_compounding: Mapping[str, dict[str, Any]],
         active_days_by_symbol: Mapping[str, set[int]],
         record_id: str | None,
         number_of_trials: int,
@@ -1434,19 +1546,55 @@ class MultiSymbolExpectancySimulator:
         kelly_trace: dict[int, dict[str, float]] | None,
     ) -> dict[str, Any]:
         cfg = self._cfg
-        # Build contiguous UTC daily return series over [first_day .. last_day]
+        # Build contiguous UTC daily return series & daily equity curve over [first_day .. last_day]
         daily_days: list[int] = []
         daily_returns: list[float] = []
+        daily_curve_raw: list[dict[str, Any]] = []
         if daily_equity_by_day:
             first_day = min(daily_equity_by_day)
             last_day = max(daily_equity_by_day)
             prev_eq = float(cfg.initial_equity)
+            running_peak = float(cfg.initial_equity)
             for d in range(first_day, last_day + 1):
                 eq_d = float(daily_equity_by_day.get(d, prev_eq))
+                if eq_d > running_peak:
+                    running_peak = eq_d
                 r = (eq_d - prev_eq) / prev_eq if prev_eq > 0.0 else 0.0
+                dd_d = max(0.0, (running_peak - eq_d) / running_peak) if running_peak > 0.0 else 0.0
+                ts_d = int(d) * DAY_MS
+                day_iso = datetime.fromtimestamp(ts_d / 1000.0, tz=timezone.utc).strftime("%Y-%m-%d")
                 daily_days.append(d)
                 daily_returns.append(r)
+                daily_curve_raw.append(
+                    {
+                        "date": day_iso,
+                        "ts_ms": ts_d,
+                        "equity": round(eq_d, 4),
+                        "drawdown": round(dd_d, 6),
+                    }
+                )
                 prev_eq = eq_d
+
+        # Shape-preserving downsampling for API/UI equity curve (max 320 points)
+        max_curve_pts = 320
+        if len(daily_curve_raw) <= max_curve_pts:
+            equity_curve = daily_curve_raw
+        else:
+            step = max(1, len(daily_curve_raw) // max_curve_pts)
+            keep: set[int] = set(range(0, len(daily_curve_raw), step))
+            keep.add(0)
+            keep.add(len(daily_curve_raw) - 1)
+            peak_idx = max(range(len(daily_curve_raw)), key=lambda i: daily_curve_raw[i]["equity"])
+            max_dd_idx = max(range(len(daily_curve_raw)), key=lambda i: daily_curve_raw[i]["drawdown"])
+            keep.add(peak_idx)
+            keep.add(max_dd_idx)
+            if circuit_breaker_ts_ms is not None:
+                cb_day = circuit_breaker_ts_ms // DAY_MS
+                for i, d_val in enumerate(daily_days):
+                    if d_val == cb_day:
+                        keep.add(i)
+                        break
+            equity_curve = [daily_curve_raw[i] for i in sorted(keep)]
 
         ppy = 365.0
         sharpe_val = sharpe(daily_returns, periods_per_year=ppy) if len(daily_returns) >= 2 else None
@@ -1520,6 +1668,11 @@ class MultiSymbolExpectancySimulator:
         summary: dict[str, Any] = {
             "initial_equity": float(cfg.initial_equity),
             "final_equity": round(final_equity, 6),
+            "peak_equity": round(peak_equity, 6),
+            "equity_mode": str(cfg.compounding.equity_mode),
+            "direction_mode": str(cfg.direction_mode),
+            "drawdown_basis": str(cfg.compounding.drawdown_basis),
+            "halt_on_max_drawdown": bool(cfg.compounding.halt_on_max_drawdown),
             "gross_pnl": round(gross_pnl, 6),
             "net_pnl": round(net_pnl, 6),
             "gross_return": round(gross_return, 6),
@@ -1545,8 +1698,19 @@ class MultiSymbolExpectancySimulator:
             "step_min_notional_rejections": step_rej_total,
             "step_min_notional_rejection_rate": round(step_rej_rate, 6),
             "step_min_notional_rejections_by_symbol": dict(sorted(rejected_min_notional_by_symbol.items())),
+            "bracket_leverage_downgrades": int(counters["bracket_leverage_downgrades"]),
+            "clamped_by_max_notional_per_symbol": int(counters["clamped_by_max_notional_per_symbol"]),
+            "derisked_entries_by_drawdown": int(counters["derisked_entries_by_drawdown"]),
+            "symbols_unlocked_after_compounding": dict(sorted(symbols_unlocked_after_compounding.items())),
             "circuit_breaker_triggered": bool(circuit_breaker_triggered),
             "circuit_breaker_ts_ms": circuit_breaker_ts_ms,
+            "would_halt_ts_ms": would_halt_ts_ms,
+            "circuit_breaker_peak_equity": (
+                round(circuit_breaker_peak_equity, 6) if circuit_breaker_peak_equity is not None else None
+            ),
+            "circuit_breaker_threshold_equity": (
+                round(circuit_breaker_threshold_equity, 6) if circuit_breaker_threshold_equity is not None else None
+            ),
             "gap_events": int(counters["gap_events"]),
             "gap_forced_exits_live": int(counters["gap_forced_exits_live"]),
             "periods": len(daily_returns),
@@ -1573,6 +1737,7 @@ class MultiSymbolExpectancySimulator:
             "validation_diagnostics": val_diag,
             "daily_days": daily_days,
             "daily_returns": daily_returns,
+            "equity_curve": equity_curve,
             "trades": [t.to_dict() for t in closed_live],
             "store_file_hashes": store_hashes,
         }
