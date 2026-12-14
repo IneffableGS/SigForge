@@ -125,3 +125,26 @@
 | **HG-2** | 海外 Linux 云主机部署与 72 小时长稳实测 | `BLOCKED / NOT_RUN` | 提供获准的非生产海外 Linux 主机、最小权限凭据及生产/演练 CA 证书，完成真实异机部署、证书轮换、监控告警与 72h 连续运行取证。 |
 | **HG-3** | Demo / Mainnet 生产自主预授权与 Frozen Zone 接线 | `BLOCKED` | 专项 Human Gate 批准 `layer5_execution/`、`live_preflight.py` 边界变更及明确资金/风险/策略授权范围（当前 S1/S2/S4 保持原状，实盘开关不变）。 |
 | **HG-4** | 新一轮正式确认性/盲测研究与 64 项历史精度档案补齐 | `BLOCKED / NOT_RUN` | 签发新的所有者研究计划授权（原 `RC-20261213-01` 已耗尽过期）；对 8 个缺精度标的，仅在获取可验证历史时间戳 `exchangeInfo` 档案后解锁。 |
+
+---
+
+## 9 · HG-1 / HG-3 / HG-4 审批执行与 HG-2 跳过更新（2026-12-14，提交 `1ec1332a`）
+
+所有者于 2026-12-14 作出明确决定：**「批准 HG-1、HG-3、HG-4，跳过 HG-2。」** 实际执行、实测取证及更新后状态如下：
+
+| 事项 | 审批状态 | 执行结果与实测状态 | 关键证据与事实说明 |
+|---|---|---|---|
+| **HG-1（P5 Day-0 恢复）** | 已批准 | **EXECUTED — FAIL-CLOSED BY ADR-0516** | 已落盘 [approval_record.md](2026-12-14-p5-continuity/approval_record.md) 并执行官方只读 `p5_continuity_supervisor.py init`。Binance 主网真相恢复与风控刷新均通过，但在跨状态不变量 I4 处被 fail-closed 拦截：`LiveStartupTruthError: cross-state invariants not satisfied: readiness not READY (R7 consumer)`。根因系 [ADR-0516](../adr/0516-p5-i4-r7-phase13-decoupling.md)（`current_readiness_verdict()` 构造空 `SmallLiveReadinessState` 且 `CERTIFIED_CANDIDATE=NONE`，且 ADR-0516 明确禁止削弱或绕过 I4/R7）。已留存 [day0_attempt_20261214.json](2026-12-14-p5-continuity/day0_attempt_20261214.json)，不伪造 Day-0 证据，历史链继续保持 `P5_FAIL_CLOSED`。 |
+| **HG-2（海外云主机与 72h 异机长稳）** | **所有者跳过** | **SKIPPED_BY_OWNER (`NOT_RUN`)** | 按所有者决定跳过公网/海外云主机部署与 72 小时异机实测；本机离线发布包已按 `1ec1332a` 重建并复验（见下）。 |
+| **HG-3（Demo/Mainnet 预授权 Frozen Zone 接线）** | 已批准 | **IMPLEMENTED & VERIFIED (`HG-RC2-AUTONOMOUS-1214-FZ`)** | 已在 [config/governance.yaml](../../config/governance.yaml) 登记 Frozen Zone 例外 [HG-RC2-AUTONOMOUS-1214-FZ](../governance/2026-12-14-hg-rc2-autonomous-preauth-fz.md)（仅覆盖 `live_preflight.py`、`approval_policy.py`、`pipeline.py` 3 个文件）。默认 `preauth_evaluator=None` / `preauthorized=False` / `preauth_mandate=None` 零回归；接入 `demo`/`mainnet` 预授权须显式携带 `frozen_zone_gate_id="HG-RC2-AUTONOMOUS-1214-FZ"`，且**永不绕过** `truth_unverified` 安全门与 ADR-0515 I6。`test_hg3_live_preauth_integration.py` **5/5 PASS**，全仓 Layer 5/审批/策略/不变量/预检 **580/580 PASS**，治理+RC.2 组合 **191/191 PASS**，`sigforge.governance check` `frozen_zone_integrity` 与 `architecture_boundary`（SCC `<= 3`）全 **BLOCK PASS**。`S1/S2/S4` 与 `small_live`/`soak_demo` 配置零改动。 |
+| **HG-4（新研究授权 `RC-20261214-01` 与精度快照）** | 已批准 | **EXECUTED & VERIFIED (`EXPLORATORY_ONLY`)** | 已在隔离目录 `D:/SigForge-V1/research-rc2/` 完成 [RC-20261214-01](../governance/2026-12-14-research-campaign-rc2.json) 全部 **117** 项记录（`D:/SigForge-V1/research/` 原 326 项 RC.1 产物零改动）：（a）96 动量规格（R02/R03 修复后）：`25+`、中位 `-5.921383%`、`8,105` TP1 缺分笔 `0`、同柱反向 `0`；（b）20 配对对照（R04 修复后）：`8+`、中位 `-5.471728%`、同柱重入 `0`；（c）12 标的共享资金组合：`-54.62%`（2x 成本 `-79.34%`，`8,334` 成交 + `10` 终端清仓，DSR `p=0.9944`）；（d）实时采集 Binance `/fapi/v1/exchangeInfo` `2026-12-14` 前向精度快照（20/20 标的，SHA-256 `6e9cdb83...`）：8 标的在 `2026-09..11` 历史窗口维持诚实阻断（`BLOCKED_ONLY_FUTURE_PRECISION_SNAPSHOT`，64 规格绝不回填），在 `2026-12-14` 起前向窗口 **8/8 就绪**。 |
+
+### 更新后的发布制品与最终就绪判定（@ `1ec1332a`）
+
+- **更新后 RC.2 归档**：`D:/SigForge-V1/release/rc2.tar.gz`（`1ec1332a64aa3492da13d1ed1caf8a88f1d01357`，`1,403` 文件，`10,879,284` 字节，SHA-256 `a09b7ddf1ab7565426ed8750aa0cb5f6abed8328f64ab021897e9a5797ced4f7`），已通过断网无特权 Linux 冷装 + `pip check` + mTLS 冒烟复验。
+- **更新后五维判定**：
+  - **Engineering Readiness**：**PASS**
+  - **Research & Financial Validity**：**ENGINEERING_COMPLETE_NO_ALPHA**（`RC-20261214-01` 已完成且前向精度就绪，但当前研究池无统计显著正 Alpha 候选，不可晋升认证）
+  - **Autonomous Trading Readiness**：**ENGINEERING_COMPLETE_DEMO_READY_LIVE_GATED**（Paper 与 Demo 预授权自主执行端到端闭环；Mainnet 预授权框架与 `live_preflight` 已接线，按 ADR-0515/ADR-0516 仍受 I6/R7 守卫与人工资金委托约束）
+  - **Cloud Deployment Readiness**：**LOCAL_PACKAGE_VERIFIED_REMOTE_SKIPPED**（本地冷装/升级/回滚/mTLS 全绿；HG-2 经所有者跳过）
+  - **Overall Release Readiness**：**READY_FOR_LOCAL_PAPER_DEMO_AND_RESEARCH / MAINNET_LIVE_BLOCKED_BY_ADR0516_R7_AND_NO_CERTIFIED_CANDIDATE**（工程交付与本地/Paper/Demo/研究发布条件已全部满足；Mainnet 实盘全面放开仍诚实受制于 ADR-0516 的 R7 实证接线与尚未产生认证盈利候选，不可伪造跳过）。
