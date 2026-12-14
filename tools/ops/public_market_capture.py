@@ -27,7 +27,26 @@ SEGMENTS = 8
 SEGMENT_BYTES = 8 * 1024**2
 MIN_FREE_BYTES = 256 * 1024**2
 TRADE_PERIOD = 0.75
+TRADE_PERIOD_MIN = 0.20
+TRADE_PERIOD_BURST = 0.35
 OI_PERIOD = 10
+
+
+def adaptive_trade_period(new_unique: int, *, gap_detected: bool) -> float:
+    """Scale REST raw-trade polling interval down during high-velocity bursts (M01)."""
+    if gap_detected or new_unique >= 500:
+        return TRADE_PERIOD_MIN
+    if new_unique >= 250:
+        return TRADE_PERIOD_BURST
+    return TRADE_PERIOD
+
+
+def _percentile(samples: list[int], q: float) -> float | None:
+    if not samples:
+        return None
+    ordered = sorted(samples)
+    idx = min(len(ordered) - 1, max(0, int(round((len(ordered) - 1) * q))))
+    return float(ordered[idx])
 
 
 def clock():
@@ -161,6 +180,13 @@ class Capture:
         self.bytes = Counter()
         self.closed = set()
         self.trade_id = {}
+        self.trade_time = {}
+        self.trade_gaps = {s: [] for s in SYMBOLS}
+        self.agg_spans = {s: [] for s in SYMBOLS}
+        self.head_clipped_aggs = Counter()
+        self.book_ready_ms = {}
+        self.latency_samples = {s: {"depth": [], "agg": [], "rest_trades": []} for s in SYMBOLS}
+        self.next_trade_wait = {s: TRADE_PERIOD for s in SYMBOLS}
         self.rolling = rolling
         self.segment = 0
         self.books = {}
@@ -233,8 +259,48 @@ class Capture:
             recent.clear()
         recent.insert(0, data)
         del recent[10:]
+        # Record aggTrade raw-ID bounds [f, l] for reconciliation against raw trade gaps (never fabricating raw trades).
+        if isinstance(data.get("f"), int) and isinstance(data.get("l"), int) and data["f"] <= data["l"]:
+            spans = self.agg_spans[s]
+            spans.append((data["f"], data["l"], str(data["q"]), t))
+            if len(spans) > 20000:
+                del spans[:10000]
+            self._reconcile_gaps(s)
+        lag = clock() - t
+        if lag >= 0:
+            buf = self.latency_samples[s]["agg"]
+            buf.append(lag)
+            if len(buf) > 5000:
+                del buf[:2500]
         if self.rows[s]:
             self.sample(s, data)
+        else:
+            self.head_clipped_aggs[s] += 1
+            c["agg_head_clipped"] += 1
+
+    def _reconcile_gaps(self, s):
+        """Cross-reference raw trade ID gaps against observed aggTrade [f, l] ranges without fabricating prints."""
+        gaps = self.trade_gaps[s]
+        spans = self.agg_spans[s]
+        if not gaps or not spans:
+            return
+        for g in gaps:
+            if g["status"] == "RECOVERED_FROM_EXCHANGE":
+                continue
+            lo, hi = g["start_id"], g["end_id"]
+            overlapping = 0
+            interior = 0
+            interior_qty = Decimal("0")
+            for f_id, l_id, q_str, _ts in spans:
+                if l_id < lo or f_id > hi:
+                    continue
+                overlapping += 1
+                if f_id >= lo and l_id <= hi:
+                    interior += 1
+                    interior_qty += Decimal(q_str)
+            g["reconciled_agg_overlap"] = overlapping
+            g["reconciled_agg_interior"] = interior
+            g["reconciled_interior_qty"] = str(interior_qty)
 
     def poll(self, s, route, rows):
         c = self.metrics[s]
@@ -245,6 +311,9 @@ class Capture:
             if t > self.state[s].get("oi", {}).get("E", 0):
                 self.state[s]["oi"] = dict(E=t, openInterest=rows["openInterest"])
             return
+        new_unique = 0
+        gap_seen = False
+        latest_t = None
         for row in rows:
             i = number(row["id"])
             if i <= self.trade_id.get(s, 0):
@@ -254,6 +323,7 @@ class Capture:
                     or type(row["isBuyerMaker"]) is not bool):
                 raise ValueError("bad trade")
             t = number(row["time"])
+            latest_t = t
             prints = self.state[s]["raw_trades"]
             if prints and t < prints[0]["E"]:
                 raise ValueError("raw_trade_time_regression")
@@ -261,12 +331,42 @@ class Capture:
                 gap = i - self.trade_id[s] - 1
                 c["trade_missing_ids"] += gap
                 if gap:
+                    gap_seen = True
+                    c["trade_gap_events"] += 1
+                    self.trade_gaps[s].append(
+                        {
+                            "start_id": self.trade_id[s] + 1,
+                            "end_id": i - 1,
+                            "missing_id_span": gap,
+                            "prev_trade_ms": self.trade_time.get(s),
+                            "next_trade_ms": t,
+                            "detected_ms": clock(),
+                            "status": "UNRECOVERABLE_PUBLIC_GAP",
+                            "fabricated_from_agg": False,
+                            "reconciled_agg_overlap": 0,
+                            "reconciled_agg_interior": 0,
+                            "reconciled_interior_qty": "0",
+                        }
+                    )
+                    del self.trade_gaps[s][:-1000]
                     prints.clear()
             # REST supplies execution time only. Keep it separate from WS event time.
             prints.insert(0, dict(s=s, e="trade", E=t, t=i, p=row["price"], q=row["qty"], m=row["isBuyerMaker"]))
             del prints[10:]
             self.trade_id[s] = i
+            self.trade_time[s] = t
             c["trade_unique"] += 1
+            new_unique += 1
+        if latest_t is not None:
+            lag = clock() - latest_t
+            if lag >= 0:
+                buf = self.latency_samples[s]["rest_trades"]
+                buf.append(lag)
+                if len(buf) > 2000:
+                    del buf[:1000]
+        if gap_seen:
+            self._reconcile_gaps(s)
+        self.next_trade_wait[s] = adaptive_trade_period(new_unique, gap_detected=gap_seen)
 
     async def stream(self, s, route):
         name = s.lower()
@@ -306,10 +406,18 @@ class Capture:
                 if prior and prior["E"] > view["E"]:
                     raise ValueError("regression")
                 self.sample(s, tape_book(s, view, prior))
+                if s not in self.book_ready_ms:
+                    self.book_ready_ms[s] = view["E"]
                 state.update(book=view, status="SYNCED")
                 self.observe(s, view)
                 c["applied"] += 1
-                c["age_max_ms"] = max(c["age_max_ms"], clock() - view["E"])
+                age_ms = clock() - view["E"]
+                c["age_max_ms"] = max(c["age_max_ms"], age_ms)
+                if age_ms >= 0:
+                    buf = self.latency_samples[s]["depth"]
+                    buf.append(age_ms)
+                    if len(buf) > 5000:
+                        del buf[:2500]
 
     async def collect(self, s, route):
         c = self.metrics[s]
@@ -324,7 +432,7 @@ class Capture:
                         return
                     self.record(s, route, rows)
                     self.poll(s, route, rows)
-                    period = OI_PERIOD if route == "openInterest" else TRADE_PERIOD
+                    period = OI_PERIOD if route == "openInterest" else self.next_trade_wait[s]
                     await asyncio.sleep(max(0, period - (time.monotonic() - started)))
             except (OSError, httpx.HTTPError, WebSocketException, ValueError, KeyError,
                     TypeError, InvalidOperation) as err:
@@ -353,6 +461,39 @@ class Capture:
         values.append([second, float((bid + ask) / 2), float((buy - sell) / (buy + sell))])
         del values[:-61]
 
+    def quality_summary(self):
+        """Structured data coverage, gap reconciliation, head-clipping, and latency report (M01/M02)."""
+        out = {}
+        for s in SYMBOLS:
+            self._reconcile_gaps(s)
+            c = self.metrics[s]
+            uniq = int(c["trade_unique"])
+            miss = int(c["trade_missing_ids"])
+            denom = uniq + miss
+            lat = self.latency_samples[s]
+            out[s] = {
+                "raw_trade_unique": uniq,
+                "raw_trade_missing_ids": miss,
+                "raw_trade_coverage_ratio": round(uniq / denom, 6) if denom > 0 else None,
+                "raw_trade_gap_count": len(self.trade_gaps[s]),
+                "raw_trade_gaps": list(self.trade_gaps[s]),
+                "raw_trade_complete": miss == 0 and uniq > 0,
+                "fabricated_from_agg": False,
+                "head_clipped_agg_trades": int(self.head_clipped_aggs[s]),
+                "book_ready_ms": self.book_ready_ms.get(s),
+                "depth_resync_count": int(c["depth_retry"]),
+                "latency_ms": {
+                    ch: {
+                        "count": len(vals),
+                        "p50": _percentile(vals, 0.50),
+                        "p95": _percentile(vals, 0.95),
+                        "max": float(max(vals)) if vals else None,
+                    }
+                    for ch, vals in lat.items()
+                },
+            }
+        return out
+
     def publish(self, status):
         if status == "RUNNING":
             self.raw.flush()
@@ -360,9 +501,11 @@ class Capture:
                 if shutil.disk_usage(self.root).free < MIN_FREE_BYTES or (self.root / "STOP").exists():
                     raise StopCapture("disk_or_operator_stop")
                 self.next_check = time.monotonic() + 1
+        quality = self.quality_summary()
         obj = dict(start_ms=self.start, updated_ms=clock(), symbols=self.state,
                    rolling=self.rolling, segment=self.segment, window=self.window,
-                   status=status, counters=self.metrics, raw_bytes=self.total)
+                   status=status, counters=self.metrics, raw_bytes=self.total,
+                   quality=quality)
         tmp = self.root / "live.tmp"
         tmp.write_bytes(line(obj))
         try:
@@ -370,6 +513,8 @@ class Capture:
         except PermissionError:
             if status != "RUNNING":
                 raise
+        if status != "RUNNING":
+            (self.root / "quality.json").write_bytes(line(dict(status=status, symbols=quality)))
 
     async def run(self, seconds):
         status = "FAILED"

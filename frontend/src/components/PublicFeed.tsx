@@ -18,7 +18,7 @@ export default function PublicFeed() {
   const [frame, setFrame] = useState<ReturnType<typeof readFeed>>();
   useEffect(() => {
     if (!source) return;
-    let active = true, timer = 0, expire = 0, latest = 0;
+    let active = true, timer = 0, expire = 0, deadline = 0, latest = 0;
     let controller: AbortController | undefined;
     async function tick() {
       if (!active) return;
@@ -26,8 +26,10 @@ export default function PublicFeed() {
         if (document.hidden) throw Error();
         let text: string;
         if (source === 'server') {
+          controller?.abort();
+          window.clearTimeout(deadline);
           controller = new AbortController();
-          const deadline = window.setTimeout(()=>controller?.abort(),4000);
+          deadline = window.setTimeout(()=>controller?.abort(),4000);
           try { text = await readServerFeed(controller.signal); }
           finally { window.clearTimeout(deadline); }
         } else {
@@ -49,13 +51,14 @@ export default function PublicFeed() {
     }
     void tick();
     const pause = () => {
-      if (document.hidden) { controller?.abort(); setFrame(undefined); }
+      if (document.hidden) { controller?.abort(); window.clearTimeout(deadline); setFrame(undefined); }
     };
     document.addEventListener('visibilitychange',pause);
     return () => {
       active = false;
       controller?.abort();
       document.removeEventListener('visibilitychange',pause);
+      window.clearTimeout(deadline);
       window.clearTimeout(timer);
       window.clearTimeout(expire);
     };
@@ -108,7 +111,10 @@ export default function PublicFeed() {
         </div>
         <dl className="grid grid-cols-2 gap-2">
           {[[d.age,frame.age===null?'—':frame.age+' ms'],[d.updates, frame.applied],
-            [d.snapshots,frame.snapshot],[d.aggregatedGaps,frame.gaps],[d.prints,frame.rawCount],[d.slot,frame.segment]]
+            [d.snapshots,frame.snapshot],[d.aggregatedGaps,frame.gaps],[d.prints,frame.rawCount],[d.slot,frame.segment],
+            [d.coverage,frame.coverageRatio===null?'—':(frame.coverageRatio*100).toFixed(2)+'%'],
+            [d.headClipped,frame.headClipped],[d.resyncs,frame.resyncCount],
+            [d.depthP95,frame.depthP95Ms===null?'—':frame.depthP95Ms.toFixed(0)+' ms']]
             .map(([label,value])=><div key={label} className="border-l border-line pl-2">
               <dt className="text-ink-3">{label}</dt><dd>{value??'—'}</dd>
             </div>)}

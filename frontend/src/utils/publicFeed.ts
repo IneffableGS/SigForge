@@ -64,7 +64,9 @@ export function readFeed(text: string, symbol: Contract, now: number) {
   const number = (value: unknown) => typeof value === 'string' && /^-?\d+(\.\d+)?$/.test(value) && Number.isFinite(+value) ? +value : null;
   const interest = number(oi?.openInterest);
   const counters = data.counters?.[symbol] ?? {};
+  const quality = data.quality?.[symbol] ?? null;
   const count = (value:unknown) => typeof value==='number' && Number.isSafeInteger(value) && value>=0 ? value : null;
+  const finite = (value:unknown) => typeof value==='number' && Number.isFinite(value) ? value : null;
   const missing = counters.trade_missing_ids;
   const series = contracts.map(s=>({
     symbol:s, ...observations(data.symbols[s]?.status==='SYNCED' && fresh(now,data.symbols[s]?.book?.E) ?
@@ -79,6 +81,11 @@ export function readFeed(text: string, symbol: Contract, now: number) {
     missing: count(missing), applied:count(counters.applied), snapshot:count(counters.snapshot),
     gaps:count(counters.agg_break), rawCount:count(counters.trade_unique),
     segment:data.rolling===true ? count(data.segment) : null,
+    coverageRatio: finite(quality?.raw_trade_coverage_ratio),
+    gapCount: count(quality?.raw_trade_gap_count),
+    headClipped: count(quality?.head_clipped_agg_trades ?? counters.agg_head_clipped),
+    resyncCount: count(quality?.depth_resync_count ?? counters.depth_retry),
+    depthP95Ms: finite(quality?.latency_ms?.depth?.p95),
     age:depth ? now-depth.E : null, series, n, r,
   };
 }
