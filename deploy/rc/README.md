@@ -1,10 +1,10 @@
-# RC 私有观察节点
+# RC.2 私有观察节点
 
 仅供独立 Linux 账户离线演练，禁止公网监听、生产密钥、真实数据库挂载。发行编号独立于 Python 包版本。部署前核对 docs/ops/deployment-security-checklist.md 与 HG-AUDIT-1025-13。外部访问仍 BLOCKED。
 
-1. 在干净 Git 导出中用项目锁文件安装前端依赖，无 .env、无 VITE 密钥。执行 TypeScript、Vite build 与前端测试。在同一源码版本根目录执行 `python -B deploy/rc/package.py /absolute/dist /external/rc.tar.gz`。只打包 HEAD 的指定文件及已验证的独立 dist，不含研究数据。用独立可信渠道比对整包 SHA256，内部清单只验证传输完整性。
-2. Python 3.12、venv、systemd 用户会话、受信轮子源和外部签发的证书由环境提供。解压到全新 `~/sigforge/releases/<revision>` 后在该目录执行 `sh deploy/rc/install.sh`。只在专用空账户首次安装，先记录 current 旧目标。linux.txt 来自隔离环境的版本清单子集，跨主机解析和冷安装待复验。安装失败保留目录排查。禁止用生产凭据补齐依赖。
-3. 在 `~/sigforge/state/tls` 放置 server.crt（SAN 含 127.0.0.1）、server.key（0600）、clients.crt（专用客户端根）。浏览器另装客户端身份证书和服务端信任链。客户端私钥不放服务器。不要使用测试证书。仅经独立批准后在本机执行 `systemctl --user daemon-reload`、`systemctl --user start sigforge-observer`。检查 `journalctl --user -u sigforge-observer`、证书有效期、RSS、重启次数和磁盘，连续失败先停服。检查 /health 及 /symbols，地址为 https://127.0.0.1:18371/ui/react/#/trading/observe 。仅两个内层 GET 与静态资源、受限快照可访问，其他页后端不可用。访问日志关闭，避免记录敏感查询。所有受信客户端权限相同，撤销时停服换 CA。
-4. 行情由独立受限进程写入全新的 `~/sigforge/state/public`，运行 `venv/bin/python -IB tools/ops/public_market_capture.py "$HOME/sigforge/state/public" --seconds 120 --rolling` 仅限获准公共采集。每次创建新目录，禁止自动重试。用 STOP 文件结束，核对停止状态和缺号。24 小时内按临时留存合同处理。仅把审过的 observation 导出文件原子发布为同目录 campaign.json，不放原始数据和密钥。运行时无研究或下单任务。
-5. 使用 `systemctl --user stop sigforge-observer` 停服。独立备份 state 中各 SQLite，使用 tools/ops/sqlite_snapshot.py backup 和 restore --sha256 至新路径，逐库核对，禁止覆盖原库。回退时停服将 current 切回旧版本，使用兼容的隔离状态后再启动。跨库一致性、证书轮换、告警投递和无人值守自启未验收。
-6. 离线验证仅在断外网、loopback 可用、无特权、无用户数据的临时 Linux 环境进行。将可信 rc.tar.gz、已审查的 campaign.json 与 live.json 放入独立输入目录。执行 `python -IB deploy/rc/smoke.py /path/to/inputs`。脚本会解包、执行 SQLite 合成恢复、使用临时自签证书、终止并重启自己创建的子进程。
+1. 在干净 Git 导出中用项目锁文件安装前端依赖，无 .env、无 VITE 密钥。执行 TypeScript、Vite build 与前端测试。在同一源码版本根目录执行 `python -B deploy/rc/package.py /absolute/dist /external/rc2.tar.gz`。只打包 HEAD 的指定文件及已验证的独立 dist，不含研究数据（tar 条目采用固定 mtime=0 / uid=0 / gid=0）。用独立可信渠道比对整包 SHA256，内部清单只验证传输完整性。
+2. Python 3.12、venv、systemd 用户会话、受信轮包目录（`WHEELHOUSE`）和外部签发的证书由环境提供。`deploy/rc/linux.txt` 已修复 `mpmath==1.3.0`（满足 `sympy==1.14.0`）、补齐 `MarkupSafe==3.0.3` 并移除无二进制轮包的 `sgmllib3k`，86 项依赖均已通过 Linux `aarch64` 与 `x86_64` 二进制轮包核验。解压到全新 `~/sigforge/releases/<revision>` 后在该目录执行 `WHEELHOUSE=/path/to/wheels PIP_NO_INDEX=1 sh deploy/rc/install.sh`（自动校验 `SHA256SUMS`、离线建 venv、执行 `pip check` 并记录 `previous.target`）。
+3. `deploy/rc/serve.py` 已切换至只读 `build_observer_app` 入口，与冻结认知决策链和合成模型训练完全隔离：启动与重启不生成任何 `.joblib` 模型、不写 `synthetic_ohlcv` 标志、不创建未使用的预测/评估 SQLite 库。在 `~/sigforge/state/tls` 放置 server.crt（SAN 含 127.0.0.1）、server.key（0600）、clients.crt（专用客户端根）。仅经独立批准后启用 `sigforge-observer` systemd 用户服务，检查 `/health`、`/symbols` 及 `https://127.0.0.1:18371/ui/react/#/trading/observe`。
+4. 行情由独立受限进程写入全新的 `~/sigforge/state/public`，运行 `venv/bin/python -IB tools/ops/public_market_capture.py "$HOME/sigforge/state/public" --seconds 120 --rolling`（具备自适应高负荷逐笔轮询、缺号与 `aggTrade` 区间对账且永不伪造原始逐笔、头部裁剪计数与延迟分位输出）。用 STOP 文件结束并核对 `quality.json`。
+5. 停服后独立备份 state 中各 SQLite，使用 `tools/ops/sqlite_snapshot.py backup` 和 `restore --sha256` 至新路径逐库核对。回退时停服执行 `sh ~/sigforge/current/deploy/rc/rollback.sh`（自动校验旧版 `SHA256SUMS` 与 `pip check` 后原子切换 `current` 软链）。跨主机公网部署、异机证书轮换及真实 72 小时长稳在获准海外环境前仍为 BLOCKED / NOT_RUN。
+6. 离线验证在断外网、loopback 可用、无特权、无用户数据的临时 Linux 环境执行 `venv/bin/python -IB deploy/rc/smoke.py /path/to/inputs`（验证清单、SQLite 合成恢复、临时 mTLS 证书、零模型/零 DB 启动隔离、越权拒绝、强杀重启及 101 次请求 RSS 稳定性）。

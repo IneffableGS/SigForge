@@ -117,3 +117,9 @@ All live data shown in the UI comes from the local backend at runtime. There are
 ### V1 RC · 2026-12-14
 
 沿用日内中低频、保留日周频的长期定位。当前可在交易 → 市场观察 → 研究进程检查历史探索结果和失败状态，在公共行情流连接受限快照。此批探索已结束，未产生资格。共享预算双资产回放和私有观察节点为 PARTIALLY_IMPLEMENTED，新闻、完整历史逐笔、生产自主调仓、海外持续运行均未验收。本节限定此前路线图的可用范围。[验证与限制](docs/audits/2026-12-14-rc.md)。
+
+### V1 RC.2 · 2026-12-14
+
+针对 RC.1 独立审计全部 P0/P1 缺陷完成集中修复与收口（详见 [RC.2 交付与验证记录](docs/audits/2026-12-14-rc2-delivery.md)）：
+- **IMPLEMENTED**：Paper 全账户整账持仓/保护单/成本核账（关闭 P0 T01）；配对策略止损冷却与合法入场带合同（关闭 P1 R04）；日内全出口分笔止盈元数据保留、次柱开盘信号退出与分腿日现金流归因（关闭 P1 R02/R03）；多资产共享资金组合研究引擎（`shared_capital_portfolio/1`）与带生效时间戳的历史合约精度注册表（无历史档案的 8 标的 64 规格保持诚实阻断）；Paper 平面机器可验证预授权合同与自主执行协调器（`autonomous_preauth.py`，含 Kill Switch 只减仓降级、崩溃恢复自动挂起、撤销与到期控制）；私有观察节点只读启动隔离（`build_observer_app`，零模型训练/零 DB 写入，关闭 P1 D02）；历史锁 Git 原始来源与加性 AST 兼容校验（关闭 P1 G01）；公共行情自适应逐笔轮询、缺号与 `aggTrade` 区间对账（不伪造原始逐笔）及前端 `PublicFeed` 覆盖率/裁剪/重连/延迟可视化（关闭 P1 M01/M02）。
+- **PARTIALLY_IMPLEMENTED / BLOCKED**：Linux 离线冷安装、升级、原子回滚及 mTLS 冒烟已在本机隔离 chroot 通过，但公网/海外云主机部署、异机证书轮换与真实 72 小时长稳运行因缺少获准外部主机仍为 BLOCKED / NOT_RUN；P5 连续性链保持 `P5_FAIL_CLOSED`；Demo/Mainnet 实盘扩权与免逐笔 HITL 生产接线继续保持未开放，S1/S2/S4 保持原状。
