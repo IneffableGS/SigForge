@@ -103,12 +103,12 @@ def _evidence(*, net: float = 13.0, gross: float = 30.0) -> AlphaEvidence:
     )
 
 
-def _definition(*, tag: str = "") -> CanonicalStrategyDefinition:
+def _definition(*, tag: str = "", symbol: str = SYMBOL) -> CanonicalStrategyDefinition:
     return CanonicalStrategyDefinition(
         strategy_lineage_id=f"lineage-vs01b{tag}",
         strategy_version="v1",
         decision_definition={"action": "directional_edge"},
-        parameters={"horizon": 6, "symbol": SYMBOL},
+        parameters={"horizon": 6, "symbol": symbol},
         feature_dependency_identity=f"features-vs01b{tag}",
         model_dependency_identity=f"model-vs01b{tag}",
         source_hypothesis_ref=f"hyp-vs01b{tag}",
@@ -147,7 +147,8 @@ def _risk_scope() -> RiskScope:
     )
 
 
-def _chain(tmp_path: Path, *, now: datetime, tag: str = "") -> SimpleNamespace:
+def _chain(tmp_path: Path, *, now: datetime, tag: str = "", symbol: str = SYMBOL,
+           content: StrategyDecision | None = None) -> SimpleNamespace:
     evidence = EvidenceIdentityV1(
         research_run_id=_hex(f"run{tag}"),
         run_fingerprint=_hex(f"runfp{tag}"),
@@ -163,7 +164,7 @@ def _chain(tmp_path: Path, *, now: datetime, tag: str = "") -> SimpleNamespace:
         horizon=6,
         sample_n=60,
     )
-    definition = _definition(tag=tag)
+    definition = _definition(tag=tag, symbol=symbol)
     qualification = QualificationResult(
         research_unit_ref=evidence.research_unit_ref,
         research_unit_identity_sha256=_hex(f"unitid{tag}"),
@@ -289,7 +290,7 @@ def _chain(tmp_path: Path, *, now: datetime, tag: str = "") -> SimpleNamespace:
     # Adapter-only isolated fixture; not a Research-evidence or production
     # StrategyEngine orchestration proof.
     decision = produce_canonical_strategy_decision(
-        _engine_content(now=now),
+        content or _engine_content(now=now),
         authority=authority_record,
         candidate=candidate,
         certification_decision=certification,
@@ -302,7 +303,7 @@ def _chain(tmp_path: Path, *, now: datetime, tag: str = "") -> SimpleNamespace:
             strategy_definition_registry=definition_registry,
             clock=lambda: now,
         ),
-        symbol=SYMBOL,
+        symbol=symbol,
         clock=lambda: now,
     )
     return SimpleNamespace(
