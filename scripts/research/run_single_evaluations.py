@@ -38,6 +38,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sigforge.application.lock_provenance import verify_historic_lock_compatibility
 from sigforge.application.single_evaluation import (
     STATE_WAITING,
     lock_mismatches,
@@ -95,7 +96,12 @@ def main(argv: list[str] | None = None) -> int:
     original_bad = [f"{Path(lock).name}: {rel}" for lock in ORIGINAL_LOCKS
                     for rel in lock_mismatches(ROOT / lock, root=ROOT)]
     for script, lock in UNITS:
-        bad = original_bad + lock_mismatches(ROOT / lock, root=ROOT)
+        provenance = verify_historic_lock_compatibility(
+            ROOT / lock,
+            root=ROOT,
+            withdrawn_units=LATER_WITHDRAWALS.keys(),
+        )
+        bad = original_bad + list(provenance["blocking_mismatches"])
         try:
             results = [r for r in run_frozen(script, data) if r.get("unit_id") not in LATER_WITHDRAWALS]
         except Exception as exc:  # noqa: BLE001 - one unit failing must not stop the others

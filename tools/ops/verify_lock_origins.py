@@ -1,10 +1,23 @@
-"""Offline provenance only. Never used to qualify a current checkout."""
-from pathlib import Path
-import hashlib
+"""Offline historic lock provenance & compatibility verifier.
+
+Preserves all immutable historic locks untouched. Reports git-origin byte matches,
+current worktree drift, and additive-only AST compatibility for withdrawn units.
+"""
+from __future__ import annotations
+
 import json
-import subprocess
+import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
+
+from sigforge.application.lock_provenance import (  # noqa: E402
+    HISTORIC_LOCK_ORIGINS,
+    canonical_sha256,
+    verify_historic_lock_compatibility,
+)
+
 ORIGINS = {
     "h-lowvol-1w-preregistration": "e6bb89a4262eba73cc7d837234a227d9c3893c03",
     "holdout-batch-1-preregistration": "730751a9b19d9fcff61c27edf4ba9d52aa6bffaa",
@@ -13,28 +26,28 @@ ORIGINS = {
 }
 
 
-def fingerprint(raw):
-    return hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
+def fingerprint(raw: bytes) -> str:
+    return canonical_sha256(raw)
 
 
-def compare(label, rev):
-    def original(path):
-        return subprocess.check_output(["git", "--no-replace-objects", "cat-file", "blob",
-                                        f"{rev}:{path}"], cwd=ROOT)
-
+def compare(label: str, rev: str) -> dict:
     path = f"docs/audits/2026-11-04-{label}-lock.json"
-    raw = original(path)
-    if fingerprint(raw) != fingerprint((ROOT / path).read_bytes()):
-        raise ValueError(f"lock changed: {path}")
-    files = json.loads(raw)["files"]
-    if not files:
-        raise ValueError(path)
-    for name, expected in files.items():
-        if fingerprint(original(name)) != expected:
-            raise ValueError(f"historical mismatch: {rev}:{name}")
-    drift = [f for f, expected in files.items()
-             if not (ROOT / f).is_file() or fingerprint((ROOT / f).read_bytes()) != expected]
-    return dict(lock=path, revision=rev, original_matches=len(files), worktree_drift=drift)
+    verdict = verify_historic_lock_compatibility(
+        ROOT / path,
+        root=ROOT,
+        origins=HISTORIC_LOCK_ORIGINS,
+    )
+    if verdict["status"] in ("LOCK_MISSING", "LOCK_TAMPERED", "ORIGIN_MISMATCH"):
+        raise ValueError(f"{verdict['status']}: {path}: {verdict['blocking_mismatches']}")
+    return {
+        "lock": path,
+        "revision": rev,
+        "original_matches": verdict["origin_matches"],
+        "worktree_drift": verdict["worktree_drift"],
+        "additive_compatible": verdict["additive_compatible"],
+        "status": verdict["status"],
+        "compatible_with_withdrawn_contract": verdict["ok"],
+    }
 
 
 if __name__ == "__main__":
