@@ -106,6 +106,9 @@ with tempfile.TemporaryDirectory() as tmp:
             else:
                 raise TimeoutError()
             print("ready", time.monotonic() - start, flush=True)
+            # D02 regression check: observer startup must NEVER generate synthetic models or DBs.
+            assert not list(Path(tmp).rglob("*.joblib")), "unexpected joblib model created by observer"
+            assert not list((Path(tmp) / "observer").rglob("*.db")) if (Path(tmp) / "observer").exists() else True
             try:
                 get("health", client=ssl.create_default_context(cafile="local.crt"))
             except (OSError, __import__("http").client.RemoteDisconnected):

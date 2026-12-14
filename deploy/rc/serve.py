@@ -19,15 +19,13 @@ sys.path.insert(0, str(ROOT / "src"))
 
 def observer(state: Path):
     from sigforge.api.app import create_app
-    from sigforge.application.factory import build_paper_app
+    from sigforge.application.factory import build_observer_app
     from sigforge.core.config.settings import SigForgeSettings
 
     key = secrets.token_hex(32)
-    harness = build_paper_app(
-        data_dir=state / "paper",
-        static_data=True,
-        with_execution=False,
-        with_memory=False,
+    harness = build_observer_app(
+        config_dir=ROOT / "config",
+        data_dir=state / "observer",
         settings=SigForgeSettings(profile_role="analysis"),
     )
     paper = create_app(harness, api_key=key)

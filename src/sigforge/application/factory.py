@@ -142,6 +142,7 @@ class SigForgeApp:
     production_strategy_registry: ProductionStrategyRegistry = field(
         default_factory=ProductionStrategyRegistry.default
     )
+    service_role: str = "general"
 
 
 def build_fill_ingest_service(app: SigForgeApp) -> FillIngestService | None:
@@ -477,6 +478,7 @@ def build_dry_run_app(
     return app
 
 
+
 def build_testnet_app(
     *,
     config_dir: str | Path = "config",
@@ -670,6 +672,7 @@ def build_testnet_app(
     return app
 
 
+
 def build_live_app(
     *,
     config_dir: str | Path = "config",
@@ -852,6 +855,7 @@ def build_live_app(
     return app
 
 
+
 def build_paper_app(
     *,
     config_dir: str | Path = "config",
@@ -863,6 +867,7 @@ def build_paper_app(
     with_execution: bool = True,
     static_data: bool = False,
     settings: SigForgeSettings | None = None,
+    with_cognitive: bool = True,
 ) -> SigForgeApp:
     config_dir = Path(config_dir)
     data_dir = Path(data_dir)
@@ -918,16 +923,23 @@ def build_paper_app(
     evaluation_ledger = EvaluationLedger(data_dir / "sigforge_evaluation.db")
     decision_ledger = DecisionLedger(data_dir / "sigforge_decision_ledger.db")
     projector = _wire_ledger_projector(bus, decision_ledger, settings)
-    forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
-        bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
-    )
-    _apply_forecast_weights(
-        forecast_engine,
-        forecast_store,
-        settings=settings,
-        data_dir=data_dir,
-        config_dir=config_dir,
-    )
+    if with_cognitive:
+        forecast_engine, research_engine, decision, evolution, memory, metrics = _build_cognitive_stack(
+            bus, config_dir, memory=memory, settings=settings, data_dir=data_dir, hub=hub
+        )
+        _apply_forecast_weights(
+            forecast_engine,
+            forecast_store,
+            settings=settings,
+            data_dir=data_dir,
+            config_dir=config_dir,
+        )
+    else:
+        forecast_engine = None
+        research_engine = None
+        decision = None
+        evolution = None
+        metrics = None
 
     pipeline = None
     intent_handler = None
@@ -1015,6 +1027,63 @@ def build_paper_app(
         mode_runtime.attach_app(app)
     _attach_bridge_runtime(app, settings, signal_store)
     return app
+
+
+
+def build_observer_app(
+    *,
+    config_dir: str | Path = "config",
+    data_dir: str | Path = "data",
+    settings: SigForgeSettings | None = None,
+) -> SigForgeApp:
+    """Build a strict read-only observer app with zero model training, DB writes, or frozen cognitive stack.
+
+    Enforces clear startup boundaries between observation, research, training, and execution (D02).
+    Never imports or executes ``factory_cognitive`` or ``training.bootstrap``.
+    """
+    config_dir = Path(config_dir)
+    data_dir = Path(data_dir)
+    base_settings = settings or SigForgeSettings(profile_role="analysis")
+    safe_settings = base_settings.model_copy(
+        update={
+            "profile_role": "analysis",
+            "execution": base_settings.execution.model_copy(update={"backend": "paper"}),
+            "layer_health": base_settings.layer_health.model_copy(update={"enabled": False}),
+            "alerts": base_settings.alerts.model_copy(update={"enabled": False, "run_on_serve": False}),
+        }
+    )
+    bus = InProcessEventBus()
+    hub = MarketDataHub(bus=bus)
+    return SigForgeApp(
+        bus=bus,
+        hub=hub,
+        forecast_engine=None,  # type: ignore[arg-type]
+        research_engine=None,  # type: ignore[arg-type]
+        decision=None,  # type: ignore[arg-type]
+        pipeline=None,
+        intent_handler=None,
+        evolution=None,
+        memory=None,  # type: ignore[arg-type]
+        metrics=None,  # type: ignore[arg-type]
+        event_store=None,  # type: ignore[arg-type]
+        repository=None,
+        mode="paper",
+        config_dir=config_dir,
+        risk_state_service=None,
+        settings=safe_settings,
+        signal_store=None,
+        forecast_store=None,
+        evaluation_ledger=None,
+        decision_ledger=None,
+        alpha_gate=None,
+        alpha_decision_service=None,
+        alpha_feedback_loop=None,
+        data_market_mode=safe_settings.data_market_mode,
+        data_dir=data_dir,
+        command_bus=None,
+        mode_runtime=None,
+        service_role="observer",
+    )
 
 
 def _default_uptrend_bars() -> list[dict]:

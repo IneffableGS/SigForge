@@ -17,9 +17,15 @@ archive = args.archive
 with tarfile.open(archive, "x:gz", compresslevel=3) as out:
     lines = []
 
-    def add(name, b):
+    def add(name, b, mode=0o644):
         t = tarfile.TarInfo(name)
         t.size = len(b)
+        t.mtime = 0
+        t.uid = 0
+        t.gid = 0
+        t.uname = ""
+        t.gname = ""
+        t.mode = 0o755 if name.endswith(".sh") else mode
         out.addfile(t, io.BytesIO(b))
         lines.append(hashlib.sha256(b).hexdigest() + "  " + name + "\n")
 
