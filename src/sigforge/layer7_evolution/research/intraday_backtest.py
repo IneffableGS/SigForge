@@ -720,6 +720,21 @@ def _manage_position_on_bar(
         total_slip = pos.entry_slippage_cost + pos.exit_slippage_cost + slip_exit
         net = total_gross - total_comm - pos.funding_paid
         r_mult = (net / pos.risk_amount_1r) if pos.risk_amount_1r > 0 else 0.0
+        final_leg = {
+            "kind": "FINAL_EXIT",
+            "reason": reason,
+            "bar_index": bar_idx,
+            "ts": ts,
+            "accounting_utc_day": ts // DAY_MS,
+            "qty": qty_close,
+            "remaining_qty": 0.0,
+            "raw_price": raw_exit,
+            "price": exit_px,
+            "commission": comm_exit,
+            "slippage": slip_exit,
+            "gross_pnl": gross_tail,
+            "net_pnl": gross_tail - comm_exit,
+        }
         return IntradayTrade(
             trade_id=trade_counter,
             order_id=pos.order_id,
@@ -743,7 +758,16 @@ def _manage_position_on_bar(
             r_multiple=r_mult,
             bars_held=max(1, bar_idx - pos.entry_bar),
             tag=pos.tag,
-            metadata=_position_accounting_metadata(pos),
+            metadata=_position_accounting_metadata(
+                pos,
+                final_leg=final_leg,
+                timing={
+                    "fill_bar": bar_idx,
+                    "fill_ts": ts,
+                    "accounting_utc_day": ts // DAY_MS,
+                    "trigger_time_status": "NOT_RECONSTRUCTED_FROM_OHLC",
+                },
+            ),
             funding_paid=pos.funding_paid,
         )
 
@@ -795,13 +819,16 @@ def _manage_position_on_bar(
                     "reason": "tp1",
                     "bar_index": bar_idx,
                     "ts": ts,
+                    "accounting_utc_day": ts // DAY_MS,
                     "time_basis": "BAR_OPEN_TIME_PROXY",
                     "trigger_time_status": "NOT_RECONSTRUCTED_FROM_OHLC",
                     "qty": close_qty,
+                    "raw_price": tp1_raw,
                     "price": tp1_fill_px,
                     "gross_pnl": gross_slice,
                     "exit_commission": comm_slice,
                     "exit_slippage": slip_slice,
+                    "net_pnl": gross_slice - comm_slice,
                     "remaining_qty": pos.remaining_qty,
                     "economic_status": "REALIZED_ON_OPEN_POSITION",
                 }
@@ -826,11 +853,35 @@ def _manage_position_on_bar(
     return pos, None
 
 
-def _position_accounting_metadata(pos: OpenPosition) -> dict[str, Any]:
+def _position_accounting_metadata(
+    pos: OpenPosition,
+    *,
+    final_leg: dict[str, Any] | None = None,
+    timing: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     meta = dict(pos.metadata)
     meta["entry_commission"] = pos.entry_commission
     meta["entry_slippage_cost"] = pos.entry_slippage_cost
-    meta["partial_fills"] = [dict(row) for row in pos.partial_fills]
+    partials = [dict(row) for row in pos.partial_fills]
+    meta["partial_fills"] = partials
+    if final_leg is not None:
+        entry_leg = {
+            "kind": "ENTRY",
+            "reason": "entry",
+            "bar_index": pos.entry_bar,
+            "ts": pos.entry_ts,
+            "accounting_utc_day": pos.entry_ts // DAY_MS,
+            "qty": pos.initial_qty,
+            "remaining_qty": pos.initial_qty,
+            "price": pos.entry_price,
+            "commission": pos.entry_commission,
+            "slippage": pos.entry_slippage_cost,
+            "gross_pnl": 0.0,
+            "net_pnl": -pos.entry_commission,
+        }
+        meta["fill_legs"] = [entry_leg, *partials, dict(final_leg)]
+    if timing is not None:
+        meta["execution_timing"] = dict(timing)
     return meta
 
 
@@ -1289,11 +1340,15 @@ def run_backtest(
     risk_config: AccountRiskConfig | None = None,
     equity_sample_stride: int = 60,
     research_clock: str | None = None,
+    signal_exit_timing: str = "same_bar_close_legacy",
 ) -> BacktestReport:
     """Execute a causal bar-by-bar intraday simulation over ``series``.
 
-    The default clock is the historical intraday engine. ``phase2_single_contract``
-    is opt-in and does not change callers that omit ``research_clock``.
+    Preserves complete partial-fill leg metadata and daily cashflow attribution
+    across every exit path (R02). Pass ``signal_exit_timing="next_bar_open"`` to
+    enforce next-bar-open execution for signal-triggered exits (R03) without
+    breaking legacy Phase 2 contract callers. ``phase2_single_contract`` is opt-in
+    and preserves its closed Phase 2 contract.
     """
     if research_clock is not None:
         return _run_phase2_single_contract(
@@ -1304,6 +1359,8 @@ def run_backtest(
             equity_sample_stride=equity_sample_stride,
             research_clock=research_clock,
         )
+    if signal_exit_timing not in ("next_bar_open", "same_bar_close_legacy"):
+        raise ValueError("signal_exit_timing must be 'next_bar_open' or 'same_bar_close_legacy'")
     inst = instrument or InstrumentSpec()
     risk = risk_config or AccountRiskConfig()
     n = len(series)
@@ -1335,9 +1392,11 @@ def run_backtest(
 
     open_pos: OpenPosition | None = None
     pending: dict[str, PendingOrder] = {}
+    pending_exit: dict[str, Any] | None = None
     trades: list[IntradayTrade] = []
     equity_points: list[dict[str, Any]] = []
     daily_rows: list[dict[str, Any]] = []
+    daily_cashflow: dict[int, dict[str, float | int]] = {}
     blocked_counts: dict[str, int] = {
         "opening_blackout": 0,
         "spread_or_slippage_limit": 0,
@@ -1345,6 +1404,18 @@ def run_backtest(
         "position_open_conflict": 0,
         "size_zero": 0,
     }
+
+    def record_leg_cashflow(leg_ts: int, *, net_delta: float, gross_delta: float, fee_delta: float, slip_delta: float) -> None:
+        d_id = int(leg_ts) // DAY_MS
+        bucket = daily_cashflow.setdefault(
+            d_id,
+            {"gross_pnl": 0.0, "commission_paid": 0.0, "slippage_paid": 0.0, "net_pnl": 0.0, "legs": 0},
+        )
+        bucket["gross_pnl"] = float(bucket["gross_pnl"]) + gross_delta
+        bucket["commission_paid"] = float(bucket["commission_paid"]) + fee_delta
+        bucket["slippage_paid"] = float(bucket["slippage_paid"]) + slip_delta
+        bucket["net_pnl"] = float(bucket["net_pnl"]) + net_delta
+        bucket["legs"] = int(bucket["legs"]) + 1
 
     realized_total_net = 0.0
     curr_day = int(series.ts[0] // DAY_MS)
@@ -1397,7 +1468,7 @@ def run_backtest(
         if inst.slippage_ticks > (risk.slippage_limit_ticks or float("inf")):
             spread_ok = False
 
-        # Step 1: Accrue 8h perpetual funding if applicable, then manage open position.
+        # Step 1: Accrue 8h perpetual funding if applicable, then process queued signal exit or manage open position.
         if open_pos is not None:
             if inst.funding_bps_per_8h > 0 and prev_ts is not None:
                 settlements = (ts // funding_interval_ms) - (prev_ts // funding_interval_ms)
@@ -1409,23 +1480,124 @@ def run_backtest(
                         * pv
                         * (inst.funding_bps_per_8h / 10_000.0)
                     )
-            trade_seq_next = trade_seq + 1
-            open_pos, closed = _manage_position_on_bar(
-                open_pos,
-                bar_idx=i,
-                ts=ts,
-                bar_open=o,
-                bar_high=h,
-                bar_low=lo,
-                instrument=inst,
-                trade_counter=trade_seq_next,
-            )
-            if closed is not None:
-                trade_seq = trade_seq_next
-                trades.append(closed)
-                realized_total_net += closed.net_pnl
-                daily_realized += closed.net_pnl
+            if pending_exit is not None and i > pending_exit["signal_bar"]:
+                trade_seq += 1
+                raw_exit = o
+                exit_px = _apply_slippage(raw_exit, open_pos.side, is_entry=False, instrument=inst)
+                qty_tail = open_pos.remaining_qty
+                slip_exit = abs(exit_px - raw_exit) * qty_tail * pv
+                comm_exit = _one_side_fee(exit_px, qty_tail, inst)
+                gross_tail = _close_slice_pnl(open_pos.side, open_pos.entry_price, exit_px, qty_tail, pv)
+                gross = open_pos.realized_gross_pnl + gross_tail
+                tot_comm = open_pos.entry_commission + open_pos.exit_commission + comm_exit
+                tot_slip = open_pos.entry_slippage_cost + open_pos.exit_slippage_cost + slip_exit
+                net = gross - tot_comm - open_pos.funding_paid
+                final_leg = {
+                    "kind": "FINAL_EXIT",
+                    "reason": pending_exit["reason"],
+                    "bar_index": i,
+                    "ts": ts,
+                    "accounting_utc_day": ts // DAY_MS,
+                    "qty": qty_tail,
+                    "remaining_qty": 0.0,
+                    "raw_price": raw_exit,
+                    "price": exit_px,
+                    "commission": comm_exit,
+                    "slippage": slip_exit,
+                    "gross_pnl": gross_tail,
+                    "net_pnl": gross_tail - comm_exit - open_pos.funding_paid,
+                }
+                timing_info = {
+                    "signal_bar": pending_exit["signal_bar"],
+                    "signal_ts": pending_exit["signal_ts"],
+                    "visible_ts": pending_exit["visible_ts"],
+                    "fill_bar": i,
+                    "fill_ts": ts,
+                    "accounting_utc_day": ts // DAY_MS,
+                    "timing_mode": "next_bar_open",
+                }
+                closed_sig = IntradayTrade(
+                    trade_id=trade_seq,
+                    order_id=open_pos.order_id,
+                    side=open_pos.side,
+                    entry_ts=open_pos.entry_ts,
+                    exit_ts=ts,
+                    entry_bar=open_pos.entry_bar,
+                    exit_bar=i,
+                    entry_price=open_pos.entry_price,
+                    exit_price=exit_px,
+                    qty=open_pos.initial_qty,
+                    initial_stop=open_pos.initial_stop,
+                    tp1_price=open_pos.tp1_price,
+                    tp2_price=open_pos.tp2_price,
+                    tp1_filled=open_pos.tp1_filled,
+                    exit_reason=pending_exit["reason"],
+                    gross_pnl=gross,
+                    commission_paid=tot_comm,
+                    slippage_paid=tot_slip,
+                    net_pnl=net,
+                    r_multiple=(net / open_pos.risk_amount_1r) if open_pos.risk_amount_1r > 0 else 0.0,
+                    bars_held=max(1, i - open_pos.entry_bar),
+                    tag=open_pos.tag,
+                    metadata=_position_accounting_metadata(open_pos, final_leg=final_leg, timing=timing_info),
+                    funding_paid=open_pos.funding_paid,
+                )
+                trades.append(closed_sig)
+                record_leg_cashflow(
+                    ts,
+                    net_delta=gross_tail - comm_exit - open_pos.funding_paid,
+                    gross_delta=gross_tail,
+                    fee_delta=comm_exit,
+                    slip_delta=slip_exit,
+                )
+                realized_total_net += net
+                daily_realized += net
+                open_pos = None
+                pending_exit = None
                 halt_reason = _check_daily_halt(daily_pnl=daily_realized, daily_trades=daily_trades, risk_config=risk)
+            else:
+                partials_before = len(open_pos.partial_fills)
+                trade_seq_next = trade_seq + 1
+                open_pos, closed = _manage_position_on_bar(
+                    open_pos,
+                    bar_idx=i,
+                    ts=ts,
+                    bar_open=o,
+                    bar_high=h,
+                    bar_low=lo,
+                    instrument=inst,
+                    trade_counter=trade_seq_next,
+                )
+                current_partials = (
+                    closed.metadata.get("partial_fills", [])
+                    if closed is not None
+                    else open_pos.partial_fills
+                )
+                for pfill in current_partials[partials_before:]:
+                    record_leg_cashflow(
+                        int(pfill["ts"]),
+                        net_delta=float(pfill["gross_pnl"]) - float(pfill["exit_commission"]),
+                        gross_delta=float(pfill["gross_pnl"]),
+                        fee_delta=float(pfill["exit_commission"]),
+                        slip_delta=float(pfill["exit_slippage"]),
+                    )
+                if closed is not None:
+                    trade_seq = trade_seq_next
+                    trades.append(closed)
+                    tail_legs = closed.metadata.get("fill_legs") or []
+                    if tail_legs and tail_legs[-1].get("kind") == "FINAL_EXIT":
+                        fl = tail_legs[-1]
+                        record_leg_cashflow(
+                            int(fl["ts"]),
+                            net_delta=float(fl["net_pnl"]) - closed.funding_paid,
+                            gross_delta=float(fl["gross_pnl"]),
+                            fee_delta=float(fl["commission"]),
+                            slip_delta=float(fl["slippage"]),
+                        )
+                    realized_total_net += closed.net_pnl
+                    daily_realized += closed.net_pnl
+                    pending_exit = None
+                    halt_reason = _check_daily_halt(daily_pnl=daily_realized, daily_trades=daily_trades, risk_config=risk)
 
         # Step 2: Process pending orders submitted strictly before bar i (causal execution).
         expired_ids = [oid for oid, ord_ in pending.items() if ord_.expires_at_bar is not None and i > ord_.expires_at_bar]
@@ -1509,6 +1681,13 @@ def run_backtest(
                         tag=ord_.tag,
                         metadata=dict(ord_.metadata),
                     )
+                    record_leg_cashflow(
+                        ts,
+                        net_delta=-entry_comm,
+                        gross_delta=0.0,
+                        fee_delta=entry_comm,
+                        slip_delta=entry_slip,
+                    )
                     daily_trades += 1
                     # Conservative same-bar adverse stop check when triggered intrabar.
                     if ord_.trigger_mode == "trade":
@@ -1522,6 +1701,21 @@ def run_backtest(
                             tot_comm = entry_comm + comm_exit
                             tot_slip = entry_slip + slip_exit
                             net = gross - tot_comm
+                            final_leg = {
+                                "kind": "FINAL_EXIT",
+                                "reason": "stop_loss",
+                                "bar_index": i,
+                                "ts": ts,
+                                "accounting_utc_day": ts // DAY_MS,
+                                "qty": qty,
+                                "remaining_qty": 0.0,
+                                "raw_price": open_pos.stop_loss,
+                                "price": stop_px,
+                                "commission": comm_exit,
+                                "slippage": slip_exit,
+                                "gross_pnl": gross,
+                                "net_pnl": gross - comm_exit,
+                            }
                             closed_sb = IntradayTrade(
                                 trade_id=trade_seq,
                                 order_id=open_pos.order_id,
@@ -1545,9 +1739,25 @@ def run_backtest(
                                 r_multiple=net / open_pos.risk_amount_1r,
                                 bars_held=1,
                                 tag=open_pos.tag,
-                                metadata=dict(open_pos.metadata),
+                                metadata=_position_accounting_metadata(
+                                    open_pos,
+                                    final_leg=final_leg,
+                                    timing={
+                                        "fill_bar": i,
+                                        "fill_ts": ts,
+                                        "accounting_utc_day": ts // DAY_MS,
+                                        "trigger_time_status": "NOT_RECONSTRUCTED_FROM_OHLC",
+                                    },
+                                ),
                             )
                             trades.append(closed_sb)
+                            record_leg_cashflow(
+                                ts,
+                                net_delta=gross - comm_exit,
+                                gross_delta=gross,
+                                fee_delta=comm_exit,
+                                slip_delta=slip_exit,
+                            )
                             realized_total_net += net
                             daily_realized += net
                             open_pos = None
@@ -1599,50 +1809,93 @@ def run_backtest(
                 elif open_pos.side == "short" and actions.updated_stop_loss < open_pos.stop_loss:
                     open_pos.stop_loss = float(actions.updated_stop_loss)
             if open_pos is not None and actions.close_position_reason:
-                trade_seq += 1
-                exit_px = _apply_slippage(c, open_pos.side, is_entry=False, instrument=inst)
-                slip_exit = abs(exit_px - c) * open_pos.remaining_qty * pv
-                comm_exit = _one_side_fee(exit_px, open_pos.remaining_qty, inst)
-                gross = open_pos.realized_gross_pnl + _close_slice_pnl(
-                    open_pos.side, open_pos.entry_price, exit_px, open_pos.remaining_qty, pv
-                )
-                tot_comm = open_pos.entry_commission + open_pos.exit_commission + comm_exit
-                tot_slip = open_pos.entry_slippage_cost + open_pos.exit_slippage_cost + slip_exit
-                net = gross - tot_comm - open_pos.funding_paid
-                closed_sig = IntradayTrade(
-                    trade_id=trade_seq,
-                    order_id=open_pos.order_id,
-                    side=open_pos.side,
-                    entry_ts=open_pos.entry_ts,
-                    exit_ts=ts,
-                    entry_bar=open_pos.entry_bar,
-                    exit_bar=i,
-                    entry_price=open_pos.entry_price,
-                    exit_price=exit_px,
-                    qty=open_pos.initial_qty,
-                    initial_stop=open_pos.initial_stop,
-                    tp1_price=open_pos.tp1_price,
-                    tp2_price=open_pos.tp2_price,
-                    tp1_filled=open_pos.tp1_filled,
-                    exit_reason=actions.close_position_reason,
-                    gross_pnl=gross,
-                    commission_paid=tot_comm,
-                    slippage_paid=tot_slip,
-                    net_pnl=net,
-                    r_multiple=(net / open_pos.risk_amount_1r) if open_pos.risk_amount_1r > 0 else 0.0,
-                    bars_held=max(1, i - open_pos.entry_bar),
-                    tag=open_pos.tag,
-                    metadata=dict(open_pos.metadata),
-                    funding_paid=open_pos.funding_paid,
-                )
-                trades.append(closed_sig)
-                realized_total_net += net
-                daily_realized += net
-                open_pos = None
-                # Recompute equity immediately after close.
-                equity_now = risk.initial_equity + realized_total_net
+                if signal_exit_timing == "next_bar_open":
+                    if pending_exit is None:
+                        pending_exit = {
+                            "reason": actions.close_position_reason,
+                            "signal_bar": i,
+                            "signal_ts": ts,
+                            "visible_ts": ts + series.timeframe_minutes * MINUTE_MS,
+                        }
+                else:
+                    trade_seq += 1
+                    exit_px = _apply_slippage(c, open_pos.side, is_entry=False, instrument=inst)
+                    qty_tail = open_pos.remaining_qty
+                    slip_exit = abs(exit_px - c) * qty_tail * pv
+                    comm_exit = _one_side_fee(exit_px, qty_tail, inst)
+                    gross_tail = _close_slice_pnl(open_pos.side, open_pos.entry_price, exit_px, qty_tail, pv)
+                    gross = open_pos.realized_gross_pnl + gross_tail
+                    tot_comm = open_pos.entry_commission + open_pos.exit_commission + comm_exit
+                    tot_slip = open_pos.entry_slippage_cost + open_pos.exit_slippage_cost + slip_exit
+                    net = gross - tot_comm - open_pos.funding_paid
+                    final_leg = {
+                        "kind": "FINAL_EXIT",
+                        "reason": actions.close_position_reason,
+                        "bar_index": i,
+                        "ts": ts,
+                        "accounting_utc_day": ts // DAY_MS,
+                        "qty": qty_tail,
+                        "remaining_qty": 0.0,
+                        "raw_price": c,
+                        "price": exit_px,
+                        "commission": comm_exit,
+                        "slippage": slip_exit,
+                        "gross_pnl": gross_tail,
+                        "net_pnl": gross_tail - comm_exit - open_pos.funding_paid,
+                    }
+                    closed_sig = IntradayTrade(
+                        trade_id=trade_seq,
+                        order_id=open_pos.order_id,
+                        side=open_pos.side,
+                        entry_ts=open_pos.entry_ts,
+                        exit_ts=ts,
+                        entry_bar=open_pos.entry_bar,
+                        exit_bar=i,
+                        entry_price=open_pos.entry_price,
+                        exit_price=exit_px,
+                        qty=open_pos.initial_qty,
+                        initial_stop=open_pos.initial_stop,
+                        tp1_price=open_pos.tp1_price,
+                        tp2_price=open_pos.tp2_price,
+                        tp1_filled=open_pos.tp1_filled,
+                        exit_reason=actions.close_position_reason,
+                        gross_pnl=gross,
+                        commission_paid=tot_comm,
+                        slippage_paid=tot_slip,
+                        net_pnl=net,
+                        r_multiple=(net / open_pos.risk_amount_1r) if open_pos.risk_amount_1r > 0 else 0.0,
+                        bars_held=max(1, i - open_pos.entry_bar),
+                        tag=open_pos.tag,
+                        metadata=_position_accounting_metadata(
+                            open_pos,
+                            final_leg=final_leg,
+                            timing={
+                                "signal_bar": i,
+                                "signal_ts": ts,
+                                "visible_ts": ts + series.timeframe_minutes * MINUTE_MS,
+                                "fill_bar": i,
+                                "fill_ts": ts,
+                                "accounting_utc_day": ts // DAY_MS,
+                                "timing_mode": "same_bar_close_legacy",
+                            },
+                        ),
+                        funding_paid=open_pos.funding_paid,
+                    )
+                    trades.append(closed_sig)
+                    record_leg_cashflow(
+                        ts,
+                        net_delta=gross_tail - comm_exit - open_pos.funding_paid,
+                        gross_delta=gross_tail,
+                        fee_delta=comm_exit,
+                        slip_delta=slip_exit,
+                    )
+                    realized_total_net += net
+                    daily_realized += net
+                    open_pos = None
+                    # Recompute equity immediately after close.
+                    equity_now = risk.initial_equity + realized_total_net
             for new_ord in actions.submit_orders:
-                if open_pos is not None:
+                if open_pos is not None or pending_exit is not None:
                     blocked_counts["position_open_conflict"] += 1
                     continue
                 new_ord.submitted_bar = i
@@ -1658,14 +1911,39 @@ def run_backtest(
         ts_last = int(series.ts[-1])
         trade_seq += 1
         exit_px = _apply_slippage(c_last, open_pos.side, is_entry=False, instrument=inst)
-        slip_exit = abs(exit_px - c_last) * open_pos.remaining_qty * pv
-        comm_exit = _one_side_fee(exit_px, open_pos.remaining_qty, inst)
-        gross = open_pos.realized_gross_pnl + _close_slice_pnl(
-            open_pos.side, open_pos.entry_price, exit_px, open_pos.remaining_qty, pv
-        )
+        qty_tail = open_pos.remaining_qty
+        slip_exit = abs(exit_px - c_last) * qty_tail * pv
+        comm_exit = _one_side_fee(exit_px, qty_tail, inst)
+        gross_tail = _close_slice_pnl(open_pos.side, open_pos.entry_price, exit_px, qty_tail, pv)
+        gross = open_pos.realized_gross_pnl + gross_tail
         tot_comm = open_pos.entry_commission + open_pos.exit_commission + comm_exit
         tot_slip = open_pos.entry_slippage_cost + open_pos.exit_slippage_cost + slip_exit
         net = gross - tot_comm - open_pos.funding_paid
+        final_leg = {
+            "kind": "FINAL_EXIT",
+            "reason": "end_of_sample",
+            "bar_index": n - 1,
+            "ts": ts_last,
+            "accounting_utc_day": ts_last // DAY_MS,
+            "qty": qty_tail,
+            "remaining_qty": 0.0,
+            "raw_price": c_last,
+            "price": exit_px,
+            "commission": comm_exit,
+            "slippage": slip_exit,
+            "gross_pnl": gross_tail,
+            "net_pnl": gross_tail - comm_exit - open_pos.funding_paid,
+        }
+        eos_timing: dict[str, Any] = {
+            "fill_bar": n - 1,
+            "fill_ts": ts_last,
+            "accounting_utc_day": ts_last // DAY_MS,
+            "timing_mode": "end_of_sample_close",
+        }
+        if pending_exit is not None:
+            eos_timing["queued_exit_reason"] = pending_exit["reason"]
+            eos_timing["signal_bar"] = pending_exit["signal_bar"]
+            eos_timing["signal_ts"] = pending_exit["signal_ts"]
         trades.append(
             IntradayTrade(
                 trade_id=trade_seq,
@@ -1690,9 +1968,16 @@ def run_backtest(
                 r_multiple=(net / open_pos.risk_amount_1r) if open_pos.risk_amount_1r > 0 else 0.0,
                 bars_held=max(1, (n - 1) - open_pos.entry_bar),
                 tag=open_pos.tag,
-                metadata=dict(open_pos.metadata),
+                metadata=_position_accounting_metadata(open_pos, final_leg=final_leg, timing=eos_timing),
                 funding_paid=open_pos.funding_paid,
             )
+        )
+        record_leg_cashflow(
+            ts_last,
+            net_delta=gross_tail - comm_exit - open_pos.funding_paid,
+            gross_delta=gross_tail,
+            fee_delta=comm_exit,
+            slip_delta=slip_exit,
         )
         realized_total_net += net
         daily_realized += net
@@ -1710,6 +1995,19 @@ def run_backtest(
         blocked_counts=blocked_counts,
         annualization_days=252.0 if inst.session_open_utc_minutes is not None else 365.0,
     )
+    all_partial_fills = [dict(row) for tr in trades for row in tr.metadata.get("partial_fills", ())]
+    daily_cashflow_rows = [
+        {
+            "date": datetime.fromtimestamp((d_id * DAY_MS) / 1000, tz=timezone.utc).date().isoformat(),
+            "utc_day": d_id,
+            "gross_pnl": round(float(vals["gross_pnl"]), 4),
+            "commission_paid": round(float(vals["commission_paid"]), 4),
+            "slippage_paid": round(float(vals["slippage_paid"]), 4),
+            "net_pnl": round(float(vals["net_pnl"]), 4),
+            "legs": int(vals["legs"]),
+        }
+        for d_id, vals in sorted(daily_cashflow.items())
+    ]
     return BacktestReport(
         strategy_id=strategy.strategy_id,
         symbol=inst.symbol,
@@ -1721,5 +2019,10 @@ def run_backtest(
         trades=tuple(trades),
         daily_pnl=tuple(daily_rows),
         equity_curve=tuple(equity_points),
-        diagnostics={"blocked_counts": blocked_counts},
+        diagnostics={
+            "blocked_counts": blocked_counts,
+            "signal_exit_timing": signal_exit_timing,
+            "partial_fills": all_partial_fills,
+            "daily_cashflow_attribution": daily_cashflow_rows,
+        },
     )

@@ -59,6 +59,9 @@ class PairBacktestSpec:
     entry_z: float = 2.0
     exit_z: float = 0.5
     stop_z: float | None = 4.0
+    stop_cooldown_bars: int = 1
+    require_reset_after_stop: bool = False
+    hedge_weight_mode: str = "notional_normalized"
     max_holding_bars: int | None = None
     use_log_prices: bool = False
     cost_bps_per_side: float = 8.5
@@ -84,6 +87,10 @@ class PairBacktestSpec:
             raise ValueError("exit_z must satisfy 0 <= exit_z < entry_z")
         if self.stop_z is not None and self.stop_z <= self.entry_z:
             raise ValueError("stop_z must be > entry_z when specified")
+        if self.stop_cooldown_bars < 1:
+            raise ValueError("stop_cooldown_bars must be >= 1 to forbid same-bar stop re-entry")
+        if self.hedge_weight_mode not in ("notional_normalized", "price_beta_units"):
+            raise ValueError("hedge_weight_mode must be 'notional_normalized' or 'price_beta_units'")
         if self.max_holding_bars is not None and self.max_holding_bars < 1:
             raise ValueError("max_holding_bars must be >= 1 when specified")
         if self.cost_bps_per_side < 0.0:
@@ -104,6 +111,9 @@ class PairBacktestSpec:
             "entry_z": float(self.entry_z),
             "exit_z": float(self.exit_z),
             "stop_z": float(self.stop_z) if self.stop_z is not None else None,
+            "stop_cooldown_bars": int(self.stop_cooldown_bars),
+            "require_reset_after_stop": bool(self.require_reset_after_stop),
+            "hedge_weight_mode": str(self.hedge_weight_mode),
             "max_holding_bars": int(self.max_holding_bars) if self.max_holding_bars is not None else None,
             "use_log_prices": bool(self.use_log_prices),
             "cost_bps_per_side": float(self.cost_bps_per_side),
@@ -293,6 +303,8 @@ def run_pair_backtest(
     current_beta = 0.0
     prev_wy = 0.0
     prev_wx = 0.0
+    cooldown_remaining = 0
+    awaiting_stop_reset = False
 
     periods: list[dict[str, Any]] = []
     trades: list[dict[str, Any]] = []
@@ -326,6 +338,11 @@ def run_pair_backtest(
         z_std = float(np.std(z_win, ddof=1))
         z_val: float | None = (float(z_win[-1]) - z_mean) / z_std if z_std > 1e-12 else None
 
+        if awaiting_stop_reset and z_val is not None and abs(z_val) < cfg.entry_z:
+            awaiting_stop_reset = False
+
+        exited_this_bar = False
+        entered_this_bar = False
         exit_reason: str | None = None
         if state != 0:
             holding_bars += 1
@@ -340,42 +357,86 @@ def run_pair_backtest(
                     exit_reason = "mean_revert"
 
         if exit_reason is not None and open_trade is not None:
+            close_turnover = abs(prev_wy) + abs(prev_wx)
+            close_cost = close_turnover * cfg.cost_bps_per_side / 1e4
             open_trade["exit_ts_ms"] = int(ts[t])
+            open_trade["exit_signal_ts_ms"] = int(ts[t])
+            open_trade["exit_fill_ts_ms"] = int(ts[t])
             open_trade["exit_bar"] = t
             open_trade["exit_z"] = z_val
             open_trade["exit_reason"] = exit_reason
             open_trade["holding_bars"] = holding_bars
+            open_trade["close_turnover"] = close_turnover
+            open_trade["close_cost"] = close_cost
+            open_trade["cum_net_return"] = (1.0 + open_trade["cum_net_return"]) * (1.0 - close_cost) - 1.0
             trades.append(open_trade)
             open_trade = None
             state = 0
             holding_bars = 0
+            exited_this_bar = True
+            if exit_reason == "stop_z":
+                # R04 contract: stop_z always flattens and forbids same-bar re-entry.
+                cooldown_remaining = max(1, cfg.stop_cooldown_bars)
+                if cfg.require_reset_after_stop:
+                    awaiting_stop_reset = True
 
-        if state == 0 and z_val is not None:
+        # Entry timing & band contract (R04):
+        # 1. Never re-enter on the same bar as any exit.
+        # 2. Respect post-stop cooldown and optional z-score reset.
+        # 3. Never enter when |z| >= stop_z (outside valid entry band).
+        can_enter = (
+            state == 0
+            and not exited_this_bar
+            and cooldown_remaining == 0
+            and not awaiting_stop_reset
+            and z_val is not None
+            and (cfg.stop_z is None or abs(z_val) < cfg.stop_z)
+        )
+        if can_enter:
             if z_val <= -cfg.entry_z:
                 state = 1
                 holding_bars = 0
+                entered_this_bar = True
                 open_trade = {
                     "direction": 1,
                     "entry_ts_ms": int(ts[t]),
+                    "entry_signal_ts_ms": int(ts[t]),
+                    "entry_fill_ts_ms": int(ts[t]),
                     "entry_bar": t,
                     "entry_z": z_val,
                     "beta": current_beta,
+                    "hedge_weight_mode": cfg.hedge_weight_mode,
                     "cum_net_return": 0.0,
                 }
             elif z_val >= cfg.entry_z:
                 state = -1
                 holding_bars = 0
+                entered_this_bar = True
                 open_trade = {
                     "direction": -1,
                     "entry_ts_ms": int(ts[t]),
+                    "entry_signal_ts_ms": int(ts[t]),
+                    "entry_fill_ts_ms": int(ts[t]),
                     "entry_bar": t,
                     "entry_z": z_val,
                     "beta": current_beta,
+                    "hedge_weight_mode": cfg.hedge_weight_mode,
                     "cum_net_return": 0.0,
                 }
 
         if state == 0:
             wy, wx = 0.0, 0.0
+        elif cfg.hedge_weight_mode == "price_beta_units":
+            # Convert price-level beta (units of X per 1 unit of Y) into gross-1 notional weights:
+            # notional_y = py[t], notional_x = |beta| * px[t].
+            notional_y = float(py[t])
+            notional_x = abs(current_beta) * float(px[t])
+            denom_n = notional_y + notional_x
+            if denom_n <= 1e-12:
+                wy, wx = 0.0, 0.0
+            else:
+                wy = float(state * notional_y / denom_n)
+                wx = float(-state * np.sign(current_beta) * notional_x / denom_n) if current_beta != 0.0 else 0.0
         else:
             denom = 1.0 + abs(current_beta)
             wy = float(state / denom)
@@ -384,8 +445,28 @@ def run_pair_backtest(
         ry = float(py[t + 1] / py[t] - 1.0)
         rx = float(px[t + 1] / px[t] - 1.0)
         gross = wy * ry + wx * rx
-        turnover = abs(wy - prev_wy) + abs(wx - prev_wx)
+        if exited_this_bar and entered_this_bar:
+            # Defensive accounting invariant: a close + open can never net away round-trip turnover.
+            close_to = abs(prev_wy) + abs(prev_wx)
+            open_to = abs(wy) + abs(wx)
+            turnover = close_to + open_to
+        elif exited_this_bar:
+            close_to = abs(prev_wy) + abs(prev_wx)
+            open_to = 0.0
+            turnover = close_to
+        elif entered_this_bar:
+            close_to = 0.0
+            open_to = abs(wy) + abs(wx)
+            turnover = open_to
+        else:
+            close_to = 0.0
+            open_to = 0.0
+            turnover = abs(wy - prev_wy) + abs(wx - prev_wx)
         cost = turnover * cfg.cost_bps_per_side / 1e4
+
+        if entered_this_bar and open_trade is not None:
+            open_trade["open_turnover"] = open_to
+            open_trade["open_cost"] = cost
 
         fund = 0.0
         if (abs(wy) > 0.0 or abs(wx) > 0.0):
@@ -428,7 +509,13 @@ def run_pair_backtest(
             {
                 "ts_ms": int(ts[t]),
                 "next_ts_ms": int(ts[t + 1]),
+                "signal_ts_ms": int(ts[t]),
+                "fill_ts_ms": int(ts[t]),
                 "state": state,
+                "exited_this_bar": exited_this_bar,
+                "entered_this_bar": entered_this_bar,
+                "exit_reason": exit_reason,
+                "cooldown_remaining": cooldown_remaining,
                 "zscore": z_val,
                 "alpha": current_alpha,
                 "beta": current_beta,
@@ -438,12 +525,16 @@ def run_pair_backtest(
                 "gross": gross,
                 "funding": fund,
                 "cost": cost,
+                "close_turnover": close_to,
+                "open_turnover": open_to,
                 "turnover": turnover,
                 "net": net,
                 "net_2x_cost": net_2x,
             }
         )
         prev_wy, prev_wx = wy, wx
+        if cooldown_remaining > 0:
+            cooldown_remaining -= 1
 
     if open_trade is not None:
         open_trade["exit_ts_ms"] = int(ts[-1])

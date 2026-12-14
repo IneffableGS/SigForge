@@ -769,7 +769,11 @@ def run_spec(
             indicator_series=_phase2_indicator_series(strategy, spec),
         )
     else:
-        if spec["strategy_id"] == "configurable_ta_rule" and spec.get("params", {}).get("signal_kind") == "dual_tsmom":
+        is_dual_tsmom = (
+            spec["strategy_id"] == "configurable_ta_rule"
+            and spec.get("params", {}).get("signal_kind") == "dual_tsmom"
+        )
+        if is_dual_tsmom:
             checked = strict_resample_ohlcv(raw_series, exec_tf)
             start_ms, end_ms = _date_bounds_ms(spec["start"], spec["end"])
             expected = (end_ms + 1 - start_ms) // (exec_tf * 60_000)
@@ -785,7 +789,16 @@ def run_spec(
             strategy.attach_external_signals({"ml_signal": _load_sequence_signals(data_dir, seq_id)})
         instrument = InstrumentSpec(**spec["instrument"])
         risk_cfg = AccountRiskConfig(**spec["risk"])
-        report = run_backtest(exec_series, strategy, instrument=instrument, risk_config=risk_cfg)
+        sig_exit_timing = str(
+            spec.get("signal_exit_timing") or ("next_bar_open" if is_dual_tsmom else "same_bar_close_legacy")
+        )
+        report = run_backtest(
+            exec_series,
+            strategy,
+            instrument=instrument,
+            risk_config=risk_cfg,
+            signal_exit_timing=sig_exit_timing,
+        )
     trade_rows = [t.to_dict() for t in report.trades]
     summary = dict(report.summary)
     strategy_version = str(spec.get("strategy_version") or STRATEGY_VERSIONS.get(str(spec["strategy_id"]), "unknown"))
