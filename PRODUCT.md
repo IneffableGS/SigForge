@@ -6,7 +6,7 @@
 > **2026-12-12 局部更新**　基于 `1b76f2ad` 工作树修订目标定位与探索诊断说明。其余能力沿用上方历史核验基线。
 > **2026-12-13 增量**　市场观察与日内研究的[阶段验收](docs/audits/2026-12-13-iteration.md)和[滚动路线](#日内研究与运行路线)仅覆盖本轮核验的能力。
 > **Status Legend**：`IMPLEMENTED` | `PARTIALLY_IMPLEMENTED` | `PLANNED` | `DEPRECATED` | `NOT_VERIFIED`。
-> **工程规则与技术设计导航**：协作与保护边界见 [AGENTS.md](AGENTS.md)，系统技术架构见 [DESIGN.md](DESIGN.md)，CLI 与运行细节见 [CLAUDE.md](CLAUDE.md)。
+> **工程规则、技术设计与路线图导航**：文档总索引见 [docs/README.md](docs/README.md)，协作与保护边界见 [AGENTS.md](AGENTS.md)，系统技术架构见 [DESIGN.md](DESIGN.md)，统一演进路线图见 [docs/ROADMAP.md](docs/ROADMAP.md)，CLI 与运行细节见 [CLAUDE.md](CLAUDE.md)。
 
 ---
 

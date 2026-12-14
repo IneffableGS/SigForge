@@ -1,347 +1,111 @@
 # SigForge
 
-**Crypto Alpha OS** — 分析 + alpha 闭环 + Freqtrade live 执行；左脑时序预测、右脑叙事研究、多 Agent 合议决策。
-
-**Data policy (Option A):** `analyze` / `brief` / `forecast-walkforward` 始终使用 **mainnet** 行情；测试执行使用 **Binance Demo Trading**（`--env demo`），classic testnet 已退役（fail-closed）。
+**Crypto Alpha OS** — 面向加密永续合约市场的单用户定量研究、统计验证与受控执行系统（Python `sigforge` + React 19 前端）。
 
 > **Risk notice:** For research and education only. Live trading carries risk of loss.
 
-## 交易仪表盘与开仓提醒
+---
+
+## 1. 核心定位与两条隔离主线
+
+SigForge 严格分离 **研究（Research）** 与 **生产执行（Production）** 两条主线：
+
+- **Research 主线**：`data → replay → run → measurement → evidence → claim → qualification → certification`
+  - 当前主线聚焦方向 A“组合孵化”与日内中低频（分钟至小时）/日周频定量研究（Trend/Momentum、StatArb 多配对组合、非冻结 Financial AI / HAR-RV 波动率风险建模），强制执行探索记账（`exploration_ledger.jsonl`）、样本外统计诊断（CPCV / DSR / PBO）与防未来函数因果校验。
+- **Production 主线**：`authority → decision → intent → C06/C07/C08 → OMS → venue → truth`
+  - **研究结论永远不直接授权下单**。真实下单必须满足持久化 canonical `Decision` + 有效授权（D7）+ C06/C07/C08 + attempt + venue readiness + 人工批准（或处于有效期至 `2027-01-31` 的所有者签字限时实验交易器范围例外 `docs/governance/2026-11-05-experimental-live-unattended-scope.json`）。
+  - 浏览器端永远不能发起主网开仓或加仓（`POST /api/binance/order` 恒 `403`）；Classic Testnet 已退役（fail-closed, `rc=3`），模拟盘统一使用 **Binance Demo Trading**（`--env demo`）。
+
+> **Evidence Freeze（`FREEZE-2026-11-05`，有效期至 `2027-01-31`）**：早期单币多 Agent 辩论管线、无资格外部方向预测模型（`kronos`/`chronos2`/`timesfm`/`timegpt`/`ml_direction`）、`bandit` 与 `freqtrade/` 已停止开发、不接入主线，待到期后按所有者决定统一移出。详见 [docs/history/frozen-and-retired-summary.md](docs/history/frozen-and-retired-summary.md)。
+
+---
+
+## 2. 系统架构速览
+
+```text
+接口层   cli/ (sf) · api/ (FastAPI + /api bridge) · frontend/ (React 19 + Vite 6 + Tailwind 4) · deploy/rc/
+             │
+             ▼
+组合根   application/  ── factory.py（build_app / build_observer_app）、受控研究运行、预授权与生产门禁
+             ▼
+领域层   layer0_universe → layer1_data → layer2_{factor,forecast(HAR-RV)} → layer5_execution 🔒 → layer7_evolution
+         另：research_data/ · promotion/ · experiments/ · notifications/
+             ▼
+基础层   contracts/（Pydantic 领域合同） · core/（配置、EventBus、CCXT、Secrets 🔒） · persistence/（SQLite）
+治理     governance/（python -m sigforge.governance check，CI 强制门控）
+```
+
+详细模块职责、调用链、数据合同与前端设计系统见 [DESIGN.md](DESIGN.md)。
+
+---
+
+## 3. 快速开始
+
+### 3.1 环境安装
+
+需要 Python `>= 3.11`（Windows ARM64 完整测试与服务使用 x64 `.venv`，见 [CLAUDE.md](CLAUDE.md)）和 Node.js `>= 20`。
 
 ```powershell
-sf serve                         # API/observation runtime（/health、/metrics、心跳、可选 alert watch、freqtrade fill-ingest）；不启动 trading loop，不自动下单
-sf serve --no-watch              # 仅 Web runtime（不启动 alert watch）
-sf serve-trading --env demo       # Trading runtime (DEMO profile, demo-fapi.binance.com, demo credentials)
-sf serve-trading --env testnet    # DEPRECATED / FAIL-CLOSED（classic testnet 已退役；请用 --env demo）
-sf serve-trading --env mainnet --confirm-live   # LIVE runtime (fapi.binance.com, mainnet credentials + live gate)
-sf watch                         # 独立告警守护进程（30 分钟轮询）
-sf watch --once --push           # 手动跑一轮并推送飞书
-sf analyze BTC/USDT -t 15m       # 指定 K 线周期
-sf dashboard                     # 终端 TUI（需 pip install sigforge[dashboard]）
+# 后端依赖（与 CI 一致）
+pip install -e ".[dev,api,news,prediction]"
+
+# 前端依赖
+cd frontend; npm install
 ```
 
-> `sf serve` 是 **API / observation runtime**，不是自动策略循环：
-> 它启动 FastAPI（`/health`、`/metrics`、`/ui` 等）、心跳文件写入，并可选启动
-> alert watch（信号扫描，只发分析/告警消息，不产生订单）与 freqtrade fill-ingest
-> （当 profile 启用 freqtrade backend 时）。**不会自动产生 TradeIntent、不会自动下单、
-> 不启动 trading loop、不自动执行 Startup Recovery。** 交易触发只能通过显式 API
-> 入口（如 `POST /trade`）或显式 CLI 命令完成。
+复制 `.env.example` 为 `.env` 并按需配置环境变量；若后端启用了 `SIGFORGE_API_KEY`，请在 `frontend/.env.local` 中写入相同的 `VITE_SIGFORGE_API_KEY`（`/api/*` 写操作与敏感只读端点均要求鉴权）。
 
-浏览器打开 `http://127.0.0.1:8000/ui/` 查看旧版 Lightweight Charts 仪表盘（`src/sigforge/ui/static`）。
-
-### Web 前端（React）
-
-`frontend/` 是主力 Web 前端（React 19 + Vite + Tailwind），通过 `/api/*` bridge 读后端：
+### 3.2 启动服务
 
 ```powershell
-sf serve                                  # 后端 :8000
-cd frontend; npm install; npm run dev     # 前端 :3000，/api 代理到 :8000
+# 1. API / 观察运行时（:8000；不启动自动交易循环，不自动下单）
+sf serve --no-watch
+
+# 2. React 主工作台前端（:3000，/api 代理到 :8000）
+cd frontend; npm run dev
+
+# 3. 独立研究分析实例（可选，:8001 + :3001）
+python -m sigforge.cli.main serve --port 8001 --no-watch
+cd frontend; npm run dev:research
+
+# 4. 受控交易运行时（显式指定环境，无默认环境）
+sf serve-trading --env demo
+sf serve-trading --env mainnet --confirm-live
 ```
 
-后端设置了 `SIGFORGE_API_KEY` 时，把同一个 key 写入 `frontend/.env.local` 的
-`VITE_SIGFORGE_API_KEY`（参考 `frontend/.env.example`）。`/api/*` 的读请求公开，写操作（kill switch、
-生产执行授权签发/撤销等）必须带 key。Vite 会把这个值编进前端包，只适合本机单用户部署。
+私有只读观察节点（零模型训练、零冻结认知链、零 DB 写入）部署与离线冷安装/回滚见 [deploy/rc/README.md](deploy/rc/README.md) 与 [docs/ops/offline-recovery.md](docs/ops/offline-recovery.md)。
 
-`config/sigforge.yaml` → `alerts.scan_mode: lite|full`：`lite` 先用 MA20+RSI 预筛再跑完整 analyze，节省 API 调用。
+---
 
-## 三个主命令
+## 4. 验证与质量门禁
 
 ```powershell
-sf ask "BTC funding 怎样"   # 轻量只读摘要（不跑满血 L2–L4，不交易）
-sf news BTC/USDT             # 按币实时搜网（Gemini grounding；需 GOOGLE_API_KEY）
-sf analyze BTC/USDT              # 决策仪表盘（分析管线：数据→预测→研究→决策，含 RSS 新闻权重，不执行）
-sf forecast-walkforward BTC/USDT # 预测层历史滚动评估
-sf trade BTC/USDT --confirm      # 分析 + 执行层门控执行
+# 治理检查（Frozen Zone 零 diff、架构边界 SCC <= 3、阈值不变式、死代码报告）
+python -m sigforge.governance check --format json
+
+# 特征测试与治理测试（锁定 CLI 命令集、OpenAPI 路由、离线 GET 快照与 docs 引用）
+pytest -q tests/characterization tests/governance
+
+# 代码静态检查
+ruff check src tests scripts
+
+# 前端类型检查、构建与单测
+cd frontend; npm run build; npm test
 ```
 
-`ask` vs `analyze --brief` vs `brief`：`ask` 省算力只读；`analyze --brief` 仍满血分析只压缩输出；`brief` 多币简报。
-
-`news` 与 analyze 内新闻分离：analyze 用 RSS/`news_digest` 进 sentiment 权重；`sf news` 才调 Gemini grounding。安装：`pip install -e ".[news-search]"`。
-
-终端人类模式下 `analyze`/`trade` 会打印分析管线各阶段进度；`--json` 时进度走 stderr。`trade` 在 TTY 且非 `--confirm`/非 auto_confirm 时可交互 `y/N`（权威仍是 L5 `approval_id`）。Web `/ui` 以看图与 Alpha 面板为主。
-
-实验性 YAML DAG 双轨（不替代 `analyze`/`trade`）：`sf workflow list|validate|run`，默认图 `config/workflows/analyze.yaml`；`run --dry-run` 只校验拓扑。`sf workflow compare analyze --symbol BTC/USDT` 共享 snapshot 后对照决策段与 analyze 关键字段（容差内 match 则 exit 0）。`bridge_paper` 仅 shadow/paper，禁止 live。
-
-研究层插件由 `config/sigforge.yaml` 的 `research.plugins` 控制（默认 `hybrid`）。示范：`sf admin news-digest BTC/USDT`。
-
-## Alpha OS & Live Execution
-
-研究 → 纸面 → testnet/live 的 alpha 闭环：
-
-| 阶段 | 做什么 | 命令 |
-|------|--------|------|
-| **research** | 策略与预测质量评估 | `sf pnl-backtest BTC/USDT` · `sf forecast-walkforward BTC/USDT` |
-| **paper** | 信号与 outcome 闭环 | `sf analyze BTC/USDT` · `sf admin outcomes` |
-| **testnet/live** | Freqtrade 执行 + fill 回灌 | 见下方 |
-
-纸面路径与 live 共用 SignalBridge 契约，但执行来源不同：`trade --paper` 的 OMS 路径经 FakeExchange 成交后写入 paper fill 并自动回灌 ledger `paper_alpha`；`workflow bridge_paper`（`mode=paper`）使用 snapshot mark-to-market `fill_price` 写入 paper fill，app 带 evaluation ledger 时自动回灌，必要时也可用 `admin fill-ingest` 手动补摄取；`mode=shadow` 仅记 intent + artifact。复盘用 `sf paper timeline` / `sf paper pnl` / `sf paper compare-live`，`admin alpha-report` 亦含 `paper_alpha` 分层。
-
-Testnet / live 流程：
-
-```powershell
-# 1. config/sigforge.yaml → execution.backend: freqtrade
-# 2. 安装 Freqtrade（见 config/integrations.yaml）
-pip install freqtrade
-
-# 3. 启动 FT worker（CLI 打印命令，在项目根执行）
-sf admin freqtrade-start --testnet   # 或 --live
-
-# 4. 回灌成交到 Evolution ledger
-sf admin fill-ingest
-
-# 5. 查看 alpha 分层指标
-sf admin alpha-report
-sf admin alpha-report --json
-```
-
-相关 admin 命令：
-
-```powershell
-sf admin alpha-report              # research / signal / paper / live alpha 汇总
-sf admin ops-gate                  # Live Alpha Go/No-Go 门禁；no_go 会软拦 testnet/live 新开仓
-sf admin execution-gap             # FT vs expected fill 明细（p50/p95）
-sf admin alpha-optimize            # 预览 regime 权重调整（需 live_alpha 样本）
-sf admin alpha-optimize --apply    # 写入权重（需 optimizer_auto_apply: true）
-sf admin weights-status            # 当前 council 席位权重 + 最近 patch
-sf admin fill-ingest               # SignalBridge fill → ledger
-sf admin freqtrade-backtest        # 包装 freqtrade backtesting
-sf admin freqtrade-health          # bridge 队列深度 + 进程模式
-sf admin freqtrade-start --testnet # 打印 FT 启动命令
-sf admin freqtrade-export BTC/USDT # 导出单次信号 JSON（调试）
-```
-
-**紧急 native fallback：** 当 `execution.backend=freqtrade` 且 FT 心跳超时、信号积压或 15 分钟内连续失败时，执行层自动切到 native CCXT 执行。默认 `native_fallback.allow_open=false`，**仅允许平仓类 intent**（close / stop_loss / take_profit 等），新开仓会被拒绝并写入 audit。详见 `config/sigforge.yaml` → `execution.native_fallback`。
-
-Freqtrade 集成细节：`docs/freqtrade/setup.md`  
-testnet 运营 runbook（cron / 验收清单）：`docs/ops/live-alpha-runbook.md`  
-数据层 crypto 数据源 / degraded（Coinglass · ETF · CryptoQuant）：`docs/ops/l1-crypto-data-providers.md`
-
-## Prediction Engine（L2）
-
-```powershell
-# 训练 ml-direction（单 horizon）
-sf forecast-train BTC/USDT --horizon 12 --bars 300
-sf forecast-train-bootstrap BTC/USDT   # 无 artifact 时从 Hub OHLCV 引导训练
-sf forecast-compare-heuristic BTC/USDT # heuristic vs ml-direction 同窗对照
-
-# 批量训练 multi_horizon 配置的全部 horizon
-sf forecast-train BTC/USDT --all-horizons
-
-# 联合多 horizon 单模型（horizon_norm 特征，产出 *_joint.joblib）
-sf forecast-train BTC/USDT --joint --all-horizons
-
-# 质量检查 + 自动重训
-sf forecast-retrain BTC/USDT
-sf admin forecast-eval --auto-retrain
-sf admin doctor BTC/USDT --model-health
-sf admin doctor --model-health-embedding          # 加载 BGE-M3 并 smoke encode
-sf admin doctor --model-health-runtime            # Kronos/TimesFM 真推理探针（较重，单独跑）
-
-# 历史回放
-sf replay-backtest BTC/USDT --full
-sf pnl-backtest BTC/USDT
-sf pnl-backtest BTC/USDT --with-execution   # 含执行层风控 + FakeExchange
-
-# 定时重训（单次 tick 或阻塞循环）
-sf admin forecast-retrain-scheduler BTC/USDT --once
-```
-
-安装 ML 依赖：`pip install -e ".[dev,api,prediction,memory,timegpt,news]"`
-
-**LLM 多后端：** `config/sigforge.yaml` → `llm.provider: openai|anthropic|ollama`；Ollama 默认 `http://127.0.0.1:11434/v1`（也可用 `OPENAI_BASE_URL`）。
-
-## 新闻 RSS
-
-`config/sigforge.yaml` 已预置 **12 条**精选 RSS（加密快讯 + 监管/宏观）。CPI 等宏观序列用 FRED API。启用采集：
-
-```powershell
-pip install -e ".[news]"    # feedparser
-sf admin doctor --news-feeds
-sf analyze BTC/USDT  # 预测层/研究层将使用真实标题
-```
-
-HTTP API 扩展：`POST /forecast/train` · `POST /forecast/walkforward` · `GET /forecast/quality` · `POST /forecast/retrain` · `POST /ledger/sync`
-
-设计文档：`docs/superpowers/specs/2026-06-23-l2-prediction-engine-design.md`
-
-## 运维工具
-
-`sf admin doctor` · `admin doctor --secrets` · `admin doctor --news-feeds` · `admin forecast-eval` · `admin leaderboard` · `admin alpha-report` · `admin fill-ingest` · `admin freqtrade-health` · …
-
-## Install
-
-```powershell
-cd SigForge
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -e ".[dev,api,prediction,memory,news]"
-
-copy .env.example .env
-```
-
-## Docker
-
-```powershell
-# 仅 SigForge（docker-compose.yml）
-docker compose up sigforge --build
-
-# SigForge + Freqtrade testnet（共享 ./data SignalBridge）
-docker compose --profile freqtrade up --build
-```
-
-API 默认 `http://localhost:8000/ui/`，Web 仪表盘含 **Alpha OS** 面板（live α / excess vs BTC / execution gap）。
-
-## 更多 CLI
-
-```powershell
-sf brief BTC/USDT ETH/USDT
-sf tools list                 # 内部只读工具注册表
-sf agent seats                # council.json_seats + agent JSON
-sf analyze BTC/USDT --show-tools  # 打印 JSON 席位 tool_trace 摘要
-sf admin outcomes
-sf admin leaderboard
-sf admin freqtrade-export BTC/USDT --out data/freqtrade_signal.json
-```
-
-## Universe（全币种选择）
-
-```powershell
-sf universe refresh              # 从交易所拉全市场并过滤
-sf universe list --mode universe --limit 50
-sf universe stats
-sf universe list --search SOL --mode universe
-```
-
-`config/sigforge.yaml` → `universe.mode`: `single` | `universe` | `watchlist`  
-Web UI：`/ui/` 顶栏可切换 **自选 / 全市场** 币种列表。
-
-## Factor Lab（因子 MVP）
-
-```powershell
-sf factor compute --profile factor_research --limit 50
-sf factor rank --profile universe_momentum --top 20
-sf factor ic --horizon 4h --window 30d
-sf factor report --factor return_7d --horizon 4h --window 30d
-sf factor correlate --profile factor_research --window 30d
-sf factor leaderboard --profile factor_research --save
-sf factor mine --profile factor_research   # GP 挖掘；默认 ingest 写入 panel + IC
-sf factor portfolio-backtest --profile universe_momentum --top 5 --horizon 4h
-sf scan --profile universe_momentum --dry-run
-```
-
-自动化流水线见 `scripts/daily_factor_pipeline.ps1` 与 `docs/ops/factor-pipeline-cron.md`。
-
-数据落盘：`data/factor_panel.db`（因子值、forward return、IC 汇总）；`data/factor_leaderboard.json`（因子榜单缓存）。
-
-`admin alpha-report` 现含 **样本进度**（距离 50 笔 live_alpha + soak 天数）；`--push-feishu` 推送进度卡片。
-
-顶层 `backtest` / `doctor` 等仍可用（legacy 别名）。
-
-## HTTP API
-
-```powershell
-sf serve                         # 推荐：内置 uvicorn + 可选后台 alert watch（API/observation runtime，不自动交易）
-# 或
-uvicorn sigforge.api.app:app --reload
-```
-
-鉴权（默认拒绝）：在 `.env` 设置 `SIGFORGE_API_KEY`。除 `/health`、`/metrics`、`/ui/*`、`/docs` 与 `/api/*` 的 GET 请求外，
-所有请求都需要 `Authorization: Bearer <key>` 或 `X-API-Key` 头；`/api/*` 的写操作同样需要。
-
-常用端点：`POST /analyze` · `GET /ohlcv` · `GET /symbols` · `POST /watch/once` · `GET /alerts/history` · `GET /signals/summary`
-
-## Binance Trading Environments
-
-SigForge keeps three independent Binance environments. Environment is a
-first-class selector (never guessed from an endpoint or a testnet flag):
-
-| Env | CLI | Endpoint | Credential env vars |
-| --- | --- | --- | --- |
-| MAINNET / LIVE | `serve-trading --env mainnet --confirm-live` | `fapi.binance.com` | `BINANCE_MAINNET_API_KEY` / `BINANCE_MAINNET_API_SECRET` (legacy: `BINANCE_API_KEY` / `BINANCE_API_SECRET`) |
-| DEMO | `serve-trading --env demo` | `demo-fapi.binance.com` | `BINANCE_DEMO_API_KEY` / `BINANCE_DEMO_API_SECRET` |
-| CLASSIC TESTNET (RETIRED / FAIL-CLOSED) | `serve-trading --env testnet` → deprecation error (rc=3) | `testnet.binancefuture.com`（不再可达） | `BINANCE_TESTNET_API_KEY` / `BINANCE_TESTNET_API_SECRET`（无需配置） |
-
-Fail-closed rules:
-
-- No default environment: `serve-trading` without `--env` (and without legacy
-  `--mode`) refuses to start.
-- Demo/Testnet never read `BINANCE_API_KEY` (no cross-environment shadowing).
-- Mainnet requires `--confirm-live`; detecting a mainnet key is not confirmation.
-- `--mode live|testnet` remains as a legacy alias and must agree with `--env`.
-
-See `docs/superpowers/specs/2026-08-07-binance-multi-env-credential-isolation-audit.md`.
-
-## Configuration
-
-| File | Purpose |
-|------|---------|
-| `config/sigforge.yaml` | Exchange, forecast models, prediction, memory, **universe** |
-| `config/integrations.yaml` | External services registry (no secrets) |
-| `config/README.md` | Which file to edit for keys vs toggles vs paths |
-| `config/sigforge_risk.yaml` | Hard risk limits |
-| `config/sigforge_regime_weights.yaml` | Per-regime agent weights |
-
-关键配置块：
-
-```yaml
-forecast:
-  models: [heuristic, structural, ml-direction, macro-timesfm, kronos-small]
-  prediction:
-    feature_set: extended
-    feature_store_enabled: true
-    retrain:
-      min_evaluated: 50
-      accuracy_threshold: 0.52
-  multi_horizon:
-    enabled: true
-    horizons: [6, 12, 24]
-
-memory:
-  backend: chroma   # memory | chroma
-  chroma_path: sigforge_chroma
-
-evolution:
-  schools_enabled: false   # true → 决策层技术分析师切换为 Livermore 学派
-
-alpha:
-  enabled: true
-  min_edge_bps: 8          # signal gate 最小 edge
-
-execution:
-  backend: paper           # paper | native | freqtrade
-  freqtrade:
-    signal_bridge: data/sigforge_signals.db
-    strategy: SigForgeSignalStrategy
-  native_fallback:
-    enabled: true
-    allow_open: false      # fallback 时禁止新开仓
-```
-
-## Architecture
-
-层的中文名、包名与命名规则见 `docs/architecture/naming-conventions.md`。
-
-```
-数据层 → 预测层 (Regime Router) → 研究层 → 决策层（决策委员会）→ 执行层
-                     ↑ 情景层 (MiroFish-lite)
-         Feature Store · 记忆层 (Chroma) · 进化层 (Evolution / Retrain)
-```
-
-详见 `docs/superpowers/specs/2026-06-22-sigforge-strategy-v2.md`。
-
-## Tests & checks
-
-```powershell
-pytest -q tests/test_x.py::test_name     # 单个测试
-pytest -q -n 8 --dist load --timeout=900 -m "not windows_only and not embedding_integration" --ignore=tests/test_tsfm_kronos_inference.py
-pytest -q tests/characterization         # CLI / HTTP 外部接口快照
-python -m sigforge.governance check      # 治理检查（Frozen Zone、架构边界、阈值不变量等）
-ruff check src tests scripts             # lint
-cd frontend; npm run build               # 前端类型检查 + 构建
-```
-
-开发约定、架构说明与禁止事项见 [CLAUDE.md](CLAUDE.md)；领域知识库见 `docs/system-knowledge/README.md`。
-
-## License
-
-MIT
+完整 CLI 手册见 [docs/cli-command-manual.md](docs/cli-command-manual.md)，全量并行测试与隔离基线参数见 [CLAUDE.md](CLAUDE.md)。
+
+---
+
+## 5. 权威文档导航（SSOT）
+
+| 文档 | 职责 |
+|---|---|
+| **[docs/README.md](docs/README.md)** | 全项目文档总索引、目录分级与文档长效治理规范 |
+| **[AGENTS.md](AGENTS.md)** | 工程协作规范、Frozen Zone / Evidence Freeze 边界、Human Gate 与 STOP 条件 |
+| **[CLAUDE.md](CLAUDE.md)** | CLI 命令、运行环境（`.venv`/ARM64）、API/前端鉴权契约与 V1 RC 运行入口 |
+| **[DESIGN.md](DESIGN.md)** | 系统架构、源码路径、调用链、数据/验证合同与前端视觉设计系统 |
+| **[PRODUCT.md](PRODUCT.md)** | 产品定位、核心用户工作流与按状态分级的能力清单 |
+| **[docs/ROADMAP.md](docs/ROADMAP.md)** | 统一项目演进路线图、里程碑与遗留未决事项 |
+| **[docs/governance/CHANGE-LEDGER.md](docs/governance/CHANGE-LEDGER.md)** | 重要变更与 Human Gate 审计台账（只追加） |
+| **[CHANGELOG.md](CHANGELOG.md)** | 项目里程碑演进记录 |

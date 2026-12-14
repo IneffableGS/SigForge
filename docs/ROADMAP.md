@@ -1,0 +1,67 @@
+# SigForge 统一项目演进路线图（Roadmap）
+
+> **权威基线**：`2026-12-14` · HEAD `6ffd2487`（`integrated` 分支，V1 RC.2 交付完成）
+> **文档定位**：本文件为全项目唯一演进路线与未决事项跟踪入口（整合原 `PRODUCT.md` 分散路线、`docs/refactor/OPEN-ISSUES.md` 及历次阶段规划）。本路线图**不构成**代码开发、研究运行、参数调整或实盘下单授权；凡触及 Frozen Zone、Evidence Freeze、资金额度或受保护阈值的操作须单独走 Human Gate。
+
+---
+
+## 1. 当前系统基线（2026-12-14）
+
+- **主线方向**：方向 A“组合孵化” + 日内中低频（分钟至小时）与日/周频定量研究并行。
+  - **Research 主线**：`data → replay → run → measurement → evidence → claim → qualification → certification`
+  - **Production 主线**：`authority → decision → intent → C06/C07/C08 → OMS → venue → truth`
+- **V1 RC.2 已收口能力（`IMPLEMENTED`）**：
+  - Paper 全账户整账持仓/保护单/成本核账（关闭 P0 T01）；
+  - 多资产共享资金组合研究引擎（`shared_capital_portfolio/1`）与带生效时间戳的历史合约精度注册表（HG-4 已在 `D:/SigForge-V1/research-rc2/` 落地 `RC-20261214-01` 与 `2026-12-14` 前向精度快照）；
+  - 机器可验证预授权合同与自主执行协调器（`autonomous_preauth.py`，经 HG-3 `HG-RC2-AUTONOMOUS-1214-FZ` 以默认关闭/fail-closed 方式接入 `live_preflight`/`approval_policy`/`ExecutionPipeline`，不改变 S1/S2/S4 与既有配置）；
+  - 私有观察节点只读隔离（`build_observer_app` + `deploy/rc/serve.py`，离线冷安装/升级/回滚/mTLS 冒烟通过）；
+  - 历史锁 Git 原始来源与加性 AST 兼容校验（`verify_lock_origins.py`）；
+  - 公共行情自适应逐笔轮询、缺号与 `aggTrade` 区间对账及前端 `PublicFeed` 质量可视化；
+  - 统计套利（静态热身/滚动 Walk-Forward/止损冷却）、CPCV/三时钟因果校验、非冻结 AI 基准（HAR-RV / 周频 ML / 深度序列）与研究诊断面板。
+- **当前生效实验实盘孵化策略（至 `2027-01-31`）**：`S1`（`S1-COUNCIL-LOWVOL-1W`）、`S2`（`S2-TSMOM-VT-1W`）、`S4`（`S4-NEWPERP-FADE`），受 `docs/governance/2026-11-05-experimental-live-unattended-scope.json` 与后端 Kill Switch 约束。
+- **当前明确阻断 / 跳过项**：
+  - `P5` 连续性链保持 `P5_FAIL_CLOSED`（HG-1 真实只读 Day-0 探测通过主网真相与风控校验，但按 ADR-0516 因缺认证候选与 R7 状态诚实阻断，不绕过）。
+  - `HG-2`（海外云主机部署与 72h 异机长稳）由所有者明确跳过；当前维持本地单用户运行。
+  - 当前无统计显著正 Alpha 认证候选，不自动开启新实盘下单。
+
+---
+
+## 2. 近期关键里程碑（2026-12 至 2027-02）
+
+### M1 · 治理窗口到期复核与冻结模块清理（目标窗口：`2027-01-31` 前后，需 Human Gate）
+1. **实验实盘范围复核**：复核 `S1`、`S2`、`S4` 孵化表现，由所有者决定续签、调级或退出 `2026-11-05-experimental-live-unattended-scope.json`。
+2. **`FREEZE-2026-11-05` 到期待治理清单（到期≠自动授权，须经正式复核与 Human Gate）**：
+   - **AI 决策与叙事管线**：`layer3_research/`、`layer3_scenario/`、`layer4_decision/`、`layer6_memory/`、`intelligence/`、`research_advisory/`、`plugins/`、`layer2_graph/`、`application/{decision_pipeline,profile_router,factory_cognitive}.py`、`application/strategy_engine/`。
+   - **无资格预测模型与依赖**：`layer2_forecast/models/{kronos,chronos2,timesfm_runtime,timegpt,ml_direction,event_market,macro}.py`、`regime_router.py`、`regime_engine_v3.py`，及 `pyproject.toml` 对应 optional 依赖组（`llm`/`forecast`/`timesfm`/`chronos`/`deep-forecast`/`memory`/`timegpt`）。
+   - **未评估自适应与 Freqtrade 桥**：`layer7_evolution/bandit/`、`online_governance.py`、`alpha/{optimizer_run,decision_service}.py`、`freqtrade/` 及本地 `tradesv3.sqlite*`。
+   - **关联清理**：上述模块对应的测试文件、遗留 `scripts/` 历史脚本及 `vulture_whitelist.py` 条目，预期可大幅缩减代码维护面与全量测试耗时。
+
+### M2 · 日内与多策略研究可信度深化（研究主线）
+1. **数据可见性与结算日历闭环**：
+   - 在获得 Human Gate 批准后，推进 `derivatives.db` 持久化 `funding_interval_hours` 列及非 8h `research_data/canonical.py` 扩展；
+   - 补齐 `index20` 月中下架/暂停事件剔除（原 `OI-53`）；
+   - 持续积累 `2026-12-14` 起的前向合约精度快照，为多资产日内/波段研究提供无幸存者偏差与无精度回填污染的样本。
+2. **三支柱研究范式前推验证**：
+   - **Trend / Momentum**：在真实分钟至小时执行时钟、净成本与前向精度快照下复核双窗口动量及波段候选（含正在开发中的 Gianluca Wave 探索产品化）。
+   - **StatArb**：基于统一训练日历、真实结算覆盖与滚动协整稳定性验证多配对组合。
+   - **非冻结 Financial AI**：以共同样本外窗口、概率校准（Brier/LogLoss/ECE）、成本后增量与完整试次记账为唯一准入标准（HAR-RV 波动率风险模型与 return alpha 严格分离）。
+
+### M3 · 认证、经济归因与受控自主执行（需独立审批）
+1. **实盘经济真相归因完善**：补全通用运行时 `BinanceFundingIncomeAdapter` 接线、实付资金费符号核验与逐笔成交基准覆盖。
+2. **首个认证候选与 `P5` 新链重启（原 `OI-55`）**：待出现满足 `cert-v2` 与统计验证门禁的候选策略后，先明确权威优势毛/净口径（原 `OI-52`），再经人工批准按 ADR-0516 初始化新 Day-0 连续性链。
+3. **预授权自主执行试运行**：在 `paper` 平面验证完成后，视研究候选与所有者审批决定是否启用 `demo` 平面受控预授权演练。
+
+### M4 · 海外 Linux 7×24 云端运行（长期，前置条件：通过远程部署安全门禁）
+1. 在海外 Linux 云主机上完成 `deploy/rc/` 冷安装、会话/mTLS 鉴权与 `tools/ops/remote_preflight.py` 门禁验收（见 [docs/ops/deployment-security-checklist.md](ops/deployment-security-checklist.md)）。
+2. 先开展只读观察节点 72h+ 异机长稳、离线恢复与断网重连演练，通过后再评估受控交易迁移。
+
+---
+
+## 3. 持续跟踪的遗留未决事项（原 `OPEN-ISSUES.md` 收敛保留）
+
+| 编号 | 事项 | 当前状态 | 触发 / 解除条件 |
+|---|---|---|---|
+| `OI-51` | `bandit/prior.py` 启发式策略选择权重未评估 | **观察中（受测试守护）** | 维持 `audit_only`/`off`（`test_strategy_selection_stays_audit_only.py`）；待 `2027-01-31` 随冻结清单统一处置或由新预注册单元替换 |
+| `OI-52` | Alpha 权威 `expected_edge_bps` 毛（22 bps）vs 净（5 bps 缓冲）口径 | **观察中** | 首个真实 `ENHANCE_ACTIVE` 权威生产方接入前必须显式声明口径并配测试 |
+| `OI-53` | 月度 `index20` 缺少月中下架/暂停事件剔除 | **待实施** | 在采集侧按交易所实时状态跳过非 `TRADING` 标的并写入当月合同 flags |
+| `OI-55` | `P5` 连续性链 `P5_FAIL_CLOSED` | **观察中（正常阻断）** | 出现认证候选并通过人工批准后按 `scripts/p5_continuity_supervisor.py init` 开启新链 |

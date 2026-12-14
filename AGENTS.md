@@ -2,12 +2,14 @@
 
 > **文档角色**：本文件定义 SigForge 的工程协作规范、保护边界、审批闸门与文档持续同步规则。
 > **文档导航**：
+> - **[docs/README.md](docs/README.md)**：全项目文档总索引、单一事实源（SSOT）矩阵与文档长效治理规范。
 > - **[AGENTS.md](AGENTS.md)**（本文件）：工程协作、治理规则、保护边界、STOP 条件、测试与文档同步规范。
 > - **[CLAUDE.md](CLAUDE.md)**：CLI 命令、运行环境（`.venv` / ARM64）、详细编码约定、API 鉴权细则与禁忌清单。
 > - **[DESIGN.md](DESIGN.md)**：系统技术设计、真实架构、源码路径、调用链、数据/验证合同与已知技术债（含 Part II 前端视觉设计系统）。
-> - **[PRODUCT.md](PRODUCT.md)**：产品定位、核心用户工作流、按状态分级的能力清单与路线图。
+> - **[PRODUCT.md](PRODUCT.md)**：产品定位、核心用户工作流与按状态分级的能力清单。
+> - **[docs/ROADMAP.md](docs/ROADMAP.md)**：统一项目演进路线图、里程碑与遗留未决事项。
 > - **[docs/governance/CHANGE-LEDGER.md](docs/governance/CHANGE-LEDGER.md)**：重要变更与 Human Gate 审计台账。
-> - **[docs/adr/](docs/adr/)** 与 **[docs/system-knowledge/README.md](docs/system-knowledge/README.md)**：历史架构决策与领域知识库。
+> - **[docs/adr/](docs/adr/)**、**[docs/system-knowledge/README.md](docs/system-knowledge/README.md)** 与 **[docs/history/](docs/history/)**：架构决策、领域知识库与结构化历史总结。
 
 ---
 
@@ -98,13 +100,15 @@ SigForge 是本地单用户 Crypto Alpha OS（Python 包 `sigforge` + React 前�
 
 文档更新应在同一任务中完成，不应无故推迟到后续任务。
 
-### 规则二：按职责更新
+### 规则二：按职责更新（SSOT 优先，禁止碎片化）
+- 全项目权威文档地图与维护规范见 [docs/README.md](docs/README.md)。
 - 工程规则、保护边界和协作方式变化：更新 `AGENTS.md`（若涉及 CLI/运行细节，同步核对 `CLAUDE.md`）。
 - 架构、模块、路径、调用链和技术合同变化：更新 `DESIGN.md`。
-- 产品能力、用户工作流和产品路线变化：更新 `PRODUCT.md`。
+- 产品能力与用户工作流状态变化：更新 `PRODUCT.md`。
+- 演进路线、里程碑与未决事项变化：统一更新 `docs/ROADMAP.md`（**严禁**新建独立的 Roadmap、OI 表或阶段性计划目录）。
 - 历史决策：优先更新现有 `docs/adr/`。
 - 重要变更记录：优先使用现有 `docs/governance/CHANGE-LEDGER.md`。
-- 审计结论：保留在现有 `docs/audits/` 审计文档体系中。
+- 审计结论：保留在现有 `docs/audits/` 审计文档体系中；退出活跃期的过程性文档须提炼并入 `docs/history/`，不得在仓库根目录或 `docs/` 下无序堆叠碎片文件。
 
 不应将同一内容无差别复制到多个文档。
 
