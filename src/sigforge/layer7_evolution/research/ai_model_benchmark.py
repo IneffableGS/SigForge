@@ -95,6 +95,7 @@ def evaluate_har_rv_benchmark(
     symbol: str = "SYNTH",
     start_ts_ms: int | None = None,
     close_ts_ms: Sequence[int] | None = None,
+    holdout_start_ms: int | None = None,
     horizon: int = har.DAY_H,
     refit_every: int = 24 * 30,
     record_id: str | None = None,
@@ -128,6 +129,19 @@ def evaluate_har_rv_benchmark(
 
     points = har.walk_forward(arr, horizon=horizon, refit_every=refit_every)
     metrics = har.evaluate(points)
+    split = {}
+    if holdout_start_ms is not None:
+        if (close_ts_ms is None or type(holdout_start_ms) is not int
+                or holdout_start_ms not in close_ts_ms):
+            raise ValueError("holdout must match a supplied close")
+        cutoff = (holdout_start_ms - start_ts_ms) // MS_PER_HOUR
+        holdout = [p for p in points if p.t >= cutoff]
+        split = {
+            "holdout_start_ms": holdout_start_ms,
+            "holdout_metrics": {k: int(v) if k == "n" else _finite_or_none(v)
+                                for k, v in har.evaluate(holdout).items()},
+            "holdout_probability": _oos_risk_probabilities(points, horizon=horizon, score_from=cutoff),
+        }
 
     time_records = [
         FeatureLabelTimeRecord(
@@ -163,6 +177,7 @@ def evaluate_har_rv_benchmark(
 
     return {
         "record_id": record_id,
+        **split,
         "kind": "har_rv_benchmark",
         "family": "har_rv_volatility",
         "task_kind": TASK_RISK_VOLATILITY,
@@ -420,7 +435,7 @@ def compute_probability_calibration(
     }
 
 
-def _oos_risk_probabilities(points: Sequence[har.WalkForwardPoint], *, horizon: int) -> dict[str, Any]:
+def _oos_risk_probabilities(points: Sequence[har.WalkForwardPoint], *, horizon: int, score_from: int = 0) -> dict[str, Any]:
     """Score excess RV risk using each model's previously realized OOS errors.
 
     The trailing month variance is scaled to the forecast horizon. Both models
@@ -437,7 +452,7 @@ def _oos_risk_probabilities(points: Sequence[har.WalkForwardPoint], *, horizon: 
         if not all(math.isfinite(v) for v in (point.log_rv_true, point.har, point.naive, point.monthly)):
             raise ValueError("non-finite OOS forecast or outcome")
         previous_end = point.t + horizon
-        if len(errors["har"]) >= warmup:
+        if point.t >= score_from and len(errors["har"]) >= warmup:
             for key, history in errors.items():
                 threshold = point.monthly - getattr(point, key)
                 count = sum(e > threshold for e in history)

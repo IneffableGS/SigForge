@@ -20,6 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+campaign = ["statsmodels>=0.14,<0.16", "scipy>=1.11"]
 # psutil: required at test collection by tests/test_watchdog_process_identity.py
 # (and used lazily by sigforge.application.watchdog.probe_process_alive).
 dev = [

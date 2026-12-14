@@ -1,0 +1,37 @@
+{
+  "campaign_id": "RC-20261213-01",
+  "version": 2,
+  "extends": "HG-RESEARCH-AUTHORING-1111",
+  "scope": "EXPLORATORY_ONLY",
+  "decision": "OWNER_CAMPAIGN_AUTHORIZATION",
+  "source": "Owner request 44e61385-28a7-4954-9fe2-29fff92e33d4 sections II-III and prior 20-contract single-process batch scope",
+  "source_sha256": "743e42410356ae359b73208bfb6e5dc6ca89433da85c0fd28ab10888c3f09c52",
+  "objective": "Locked dual momentum cash paths, HAR-RV/naive OOS comparison, training-only ordered EG screen and fixed pair controls",
+  "root": "D:/SigForge-V1/research",
+  "not_before": "2026-12-14T01:14:15+00:00",
+  "expires": "2026-12-14T09:14:15+00:00",
+  "limit_seconds": 28800,
+  "max_concurrency": 1,
+  "threads": 1,
+  "allow_retries": false,
+  "authorizes_orders": false,
+  "protocol_sha256": "b12864a8f8bb2dc9665274d2d30eeef0724c374646916effc4a674d5e33d4758",
+  "records_sha256": "6675a978753562b9433bfad98a1ab18f0756dac2f69897b156dec661d287163d",
+  "ledger_prefix_sha256": "2f4ce2d0e73c86a6fe88b5dae23ca4b5a2b3c2ffd9c36c1f67414252cf9042c3",
+  "planned": {
+    "momentum": 160,
+    "har": 20,
+    "screen": 190,
+    "pair_controls": 20
+  },
+  "eligible": {
+    "momentum": 96,
+    "har": 20,
+    "screen": 190,
+    "pair_controls": 20
+  },
+  "change": "Only supersedes the protocol v1 PROPOSE_ONLY and pending authoring statuses for fingerprint-bound eligible operations. 64 missing instrument profiles excluded. No new search or retrospective changes. Earlier of eight hours or UTC expiry applies.",
+  "revocation": "Create REVOKED in the bound directory. Permanent stop. Incomplete claims consumed; never retry.",
+  "draft_sha256": "5218d17330f865ae7ecaed523cf0e165769b5edc0b99d390927f7eb19a10662e",
+  "window_basis": "First activation on owner continuation 2026-12-14. Previous unissued draft had no claims. Maximum eight hours shared, no extension or retry."
+}
