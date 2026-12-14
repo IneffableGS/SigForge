@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any, Mapping
 
 from sigforge.application.candidate_provenance import (
@@ -66,6 +68,7 @@ class FoundationProvenanceResolver:
         research_run_store: Any,
         strategy_definition_registry: StrategyDefinitionRegistry | None = None,
         candidate_lifecycle_store: CandidateLifecycleStore | None = None,
+        clock: Callable[[], datetime] | None = None,
     ) -> None:
         self.authority_registry = authority_registry
         self.decision_store = decision_store
@@ -76,6 +79,7 @@ class FoundationProvenanceResolver:
         self.research_run_store = research_run_store
         self.strategy_definition_registry = strategy_definition_registry
         self.candidate_lifecycle_store = candidate_lifecycle_store
+        self._clock = clock
 
     def resolve(self, strategy_decision: Any) -> FoundationProvenance:
         computed_decision_id = fingerprint(strategy_decision.canonical_payload())
@@ -86,8 +90,9 @@ class FoundationProvenanceResolver:
         authority_id = str(getattr(strategy_decision, "authority_id", "") or "")
         if not authority_id:
             raise FoundationProvenanceError("AUTHORITY_REF_MISSING")
+        now = self._clock() if self._clock is not None else None
         try:
-            authority = self.authority_registry.find_by_authority_id(authority_id)
+            authority = self.authority_registry.find_by_authority_id(authority_id, now=now)
         except ProductionStrategyRegistryError as exc:
             raise FoundationProvenanceError(str(exc)) from exc
         if authority.candidate_id != strategy_decision.candidate_id:

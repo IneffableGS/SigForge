@@ -271,6 +271,7 @@ def _chain(tmp_path: Path, *, now: datetime, tag: str = "", symbol: str = SYMBOL
         research_run_store=research_store,
         strategy_definition_registry=definition_registry,
         candidate_lifecycle_store=lifecycle_store,
+        clock=lambda: now,
     )
     strategy_store = StrategyDecisionStore(
         tmp_path / f"strategy_decisions{tag}.jsonl", provenance_resolver=resolver
