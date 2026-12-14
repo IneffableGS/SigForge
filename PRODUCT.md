@@ -113,3 +113,7 @@ All live data shown in the UI comes from the local backend at runtime. There are
 
 - IMPLEMENTED · 交易台 → 市场观察 → 公共行情流。连接获准本机采集器的 live.json，在 BTCUSDT 和 ETHUSDT 间切换查看十档、价差、深度不平衡、聚合成交、资金费与 OI。可切换至 REST 逐笔并查看缺号，文件停止或过期时隐藏旧盘口。真实短窗已验证，浏览器原生授权流程和长期连续性未验收。
 - PARTIALLY_IMPLEMENTED · 固定快照完成真实时钟核验，动量规格仍待逐项批准。独立账户日损益合并、共享模拟预算、Linux 本地 paper 重启及合成恢复均已做受限验证。无真实组合业绩、无人值守交易准入或云部署验收。详见[运行记录](docs/audits/2026-12-13-runtime.md)。
+
+### V1 RC · 2026-12-14
+
+沿用日内中低频、保留日周频的长期定位。当前可在交易 → 市场观察 → 研究进程检查历史探索结果和失败状态，在公共行情流连接受限快照。此批探索已结束，未产生资格。共享预算双资产回放和私有观察节点为 PARTIALLY_IMPLEMENTED，新闻、完整历史逐笔、生产自主调仓、海外持续运行均未验收。本节限定此前路线图的可用范围。[验证与限制](docs/audits/2026-12-14-rc.md)。

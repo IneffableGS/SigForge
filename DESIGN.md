@@ -1323,3 +1323,9 @@ ai_model_benchmark.evaluate_har_rv_benchmark 可传连续小时收盘 close_ts_m
 - tools/ops/public_market_capture.py 直接读取限定公共源，REST 快照衔接缓冲增量，按原生 pu 与前一 u 验证后续链。覆盖损失、断链或跨盘使深度失效并重新同步。raw.jsonl 保留接收时钟及原始字段，回放摘录按事件时间排序，转换十档变化并合成局部 U = pu + 1，不能倒推交易所原始 U。live.json 原子替换，不入账户。MarketObserver → PublicFeed → utils/publicFeed.ts 约每 500 ms 串行读取用户选择的文件，隐藏时暂停读取，卸载清理。采集器与盘口 5 秒、资金费 10 秒、聚合与原始逐笔分别 15 秒、OI 30 秒分别失效。REST 逐笔以成交时间标注，缺号清空旧段，独立于按事件时钟展示的 WS 聚合成交。文件内容未经来源认证。
 - application/intraday_attribution.synchronized_cash 消费原日内任务结果及预选规格摘要。只支持双窗口默认时钟。日期、桶数、身份和终值须一致，分别投入各账户的初始资金，以每日已实现净损益合并计算日初权益收益。保留不同资产资金权重，不隐含每日再平衡或盘中净值。规格摘要不能证明快照完整性。
 - application/paper_portfolio_budget.PaperPortfolioBudget 仅演练。共享临时 SQLite 写事务预留名义与亏损预算，D7 和 attempt 仍属原链。未决不释放，凭成交和空仓、无遗留单核销。与 D7 文件不是一个原子事务。禁止接入生产。
+
+### 2026-12-14 · V1 RC 增量
+
+[ADR-0518](docs/adr/0518-research-observation-and-recovery.md) 复核后，scripts/research/research_campaign.py 复用 intraday_backtest_job 和探索账本，campaign_models 承接训练期筛查、固定配对与 HAR 基准。campaign_report 核对协议、最终账本、领取记录、结果摘要及数量，生成观察投影。输入须来自受信的独立目录，摘要链没有独立签名。MarketObserver 的研究页显式读取投影，PublicFeed 用同源快照或本地文件。deploy/rc/serve.py 在独立进程白名单提供读取，未变更主 API。
+
+PaperPortfolioBudget 在隔离 SQLite 中约束共享预留，提交前检查授权窗口、场内仓位与保护单，平仓后核实双向成交。仅适用于 FakeExchange 的受限生命周期。真实账户、跨服务原子提交、通用部分成交结算及免逐笔 HITL 均未接入。见[当前证据](docs/audits/2026-12-14-rc.md)。

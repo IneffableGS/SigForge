@@ -113,3 +113,7 @@ cd frontend && npm test                             # vitest 单测
 ### 隔离公共观察
 
 仅在有效采集授权内用 .venv 的 Python 3.11+ 执行 `python -I -X utf8 -B tools/ops/public_market_capture.py <全新仓库外目录> --seconds 60`。限 BTCUSDT、ETHUSDT，无需账户或环境密钥。单次 1–900 秒，上限 128 MiB，所有运行共享授权时长和存储上限，运行前复核已有用量。浏览器安全上下文选择 live.json，停止后可回放按合约生成的 JSONL 摘录。原始文件不得入库。异常退出以最后接收时刻和进程状态核验，不凭 RUNNING 字段判活。
+
+### V1 候选运行入口
+
+已耗用的计划勿重跑。读取完成制品用 `sigforge.application.campaign_report.observation(Path(root))`。离线检查锁来源用 `python -B tools/ops/verify_lock_origins.py`。仅在新获准的隔离目录运行 `python -IB tools/ops/public_market_capture.py <directory> --seconds 120 --rolling`，不得加载账户环境。Linux 私有演练见 [部署说明](deploy/rc/README.md)，验证命令与限制见 [RC 记录](docs/audits/2026-12-14-rc.md)。
