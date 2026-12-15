@@ -673,9 +673,14 @@ const HypothesisForm: React.FC<{
   );
 };
 
-const DropControl: React.FC<{ record: HypothesisRecord; onDropped: () => void }> = ({ record, onDropped }) => {
+const DropControl: React.FC<{
+  record: HypothesisRecord;
+  onDropped: () => void;
+  initiallyConfirming?: boolean;
+  onDismiss?: () => void;
+}> = ({ record, onDropped, initiallyConfirming = false, onDismiss }) => {
   const { t } = useI18n();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(initiallyConfirming);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = encodeURIComponent(record.hypothesis_id);
@@ -714,7 +719,7 @@ const DropControl: React.FC<{ record: HypothesisRecord; onDropped: () => void }>
         <button type="button" className="sf-btn sf-btn-action sf-btn-sm" disabled={busy} onClick={() => void drop()}>
           {busy ? t('hypotheses.drop.working') : t('hypotheses.drop.confirm')}
         </button>
-        <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" disabled={busy} onClick={() => setConfirming(false)}>
+        <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" disabled={busy} onClick={() => (onDismiss ? onDismiss() : setConfirming(false))}>
           {t('hypotheses.drop.cancel')}
         </button>
       </div>
@@ -778,6 +783,52 @@ const DeleteHypothesisModal: React.FC<{
           </button>
         </div>
       </div>
+    </div>
+  );
+};
+
+const HypothesisActions: React.FC<{
+  record: HypothesisRecord;
+  onCarry: () => void;
+  onDelete: () => void;
+  onDropped: () => void;
+}> = ({ record, onCarry, onDelete, onDropped }) => {
+  const { t } = useI18n();
+  const [mode, setMode] = useState<'idle' | 'menu' | 'drop'>('idle');
+  const linked = record.links.length > 0;
+  return (
+    <div className="flex min-w-[11rem] flex-col items-stretch gap-2">
+      <button type="button" className="sf-btn sf-btn-action sf-btn-sm" onClick={onCarry}>
+        {t('hypotheses.list.carryNext')}
+      </button>
+      {mode === 'idle' && (
+        <button type="button" className="sf-btn sf-btn-quiet sf-btn-sm self-start" onClick={() => setMode('menu')}>
+          {t('hypotheses.list.more')}
+        </button>
+      )}
+      {mode === 'menu' && (
+        <div className="sf-well space-y-2">
+          <p className="m-0 text-[12px] leading-relaxed text-ink-3">{t('hypotheses.list.moreHint')}</p>
+          <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm w-full" onClick={() => setMode('drop')}>
+            {t('hypotheses.drop.open')}
+          </button>
+          <button
+            type="button"
+            className="sf-btn sf-btn-secondary sf-btn-sm w-full text-down"
+            disabled={linked}
+            title={linked ? t('hypotheses.del.linkedHint') : undefined}
+            onClick={onDelete}
+          >
+            {t('hypotheses.del.open')}
+          </button>
+          <button type="button" className="sf-btn sf-btn-quiet sf-btn-sm w-full" onClick={() => setMode('idle')}>
+            {t('hypotheses.drop.cancel')}
+          </button>
+        </div>
+      )}
+      {mode === 'drop' && (
+        <DropControl record={record} onDropped={onDropped} initiallyConfirming onDismiss={() => setMode('idle')} />
+      )}
     </div>
   );
 };
@@ -962,28 +1013,15 @@ export const HypothesisSection: React.FC<{ onChanged: () => void }> = ({ onChang
                       </Tag>
                     </td>
                     <td className="align-top">
-                      <div className="flex flex-wrap items-start gap-2">
-                        <button
-                          type="button"
-                          className="sf-btn sf-btn-secondary"
-                          onClick={() => {
-                            carryRowToNext(h);
-                            window.location.hash = h.kind === 'factor' ? '#/research/discovery' : '#/models/backtests';
-                          }}
-                        >
-                          {t('hypotheses.list.carryNext')}
-                        </button>
-                        <DropControl record={h} onDropped={changed} />
-                        <button
-                          type="button"
-                          className="sf-btn sf-btn-secondary text-down"
-                          disabled={h.links.length > 0}
-                          title={h.links.length > 0 ? t('hypotheses.del.linkedHint') : undefined}
-                          onClick={() => setDeleting(h)}
-                        >
-                          {t('hypotheses.del.open')}
-                        </button>
-                      </div>
+                      <HypothesisActions
+                        record={h}
+                        onCarry={() => {
+                          carryRowToNext(h);
+                          window.location.hash = h.kind === 'factor' ? '#/research/discovery' : '#/models/backtests';
+                        }}
+                        onDelete={() => setDeleting(h)}
+                        onDropped={changed}
+                      />
                     </td>
                   </tr>
                 ))}

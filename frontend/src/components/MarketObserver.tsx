@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
 import { useSigForge } from '../context/SigForgeContext';
 import { usePolling } from '../hooks/usePolling';
 import { useI18n } from '../i18n';
@@ -9,84 +9,15 @@ import { klineFreshness } from '../utils/klineFreshness';
 import { parseKlineRows } from '../utils/klineHistory';
 import { closedReturns, compareBars, histogram, receipt, utcTime } from '../utils/marketObserver';
 import { formatBps, formatCompactUsd, formatNum, formatPercent, isNum, NO_DATA } from '../utils/math';
-import { LightweightKlineChart } from './charts/LightweightKlineChart';
-import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
 import { MarketOverviewView } from './MarketOverviewView';
 import PublicFeed from './PublicFeed';
 import MarketTapeReplay from './MarketTapeReplay';
-import { ResearchOverviewView } from './ResearchOverviewView';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 
-const metrics = {
-  momentum: ['minutes', 'fast', 'slow', 'realized_return'],
-  har: ['n', 'qlike', 'naive', 'skill'],
-  screen: ['p_value'],
-  pair_controls: ['net_return', 'double_cost_return', 'exit_sensitivity'],
-};
-type Operation = keyof typeof metrics;
-type Trial = {id:string; operation:Operation; symbol?:string; state:string} & Record<string,unknown>;
-type Report = {campaign:string; start:string; rows:Trial[]};
-
-function CampaignResults() {
-  const d = useLabels();
-  const [report, setReport] = useState<Report>();
-  const [state, setState] = useState<'idle'|'loading'|'error'>('idle');
-  const [op, select] = useState<Operation>('momentum');
-  const [query, filter] = useState('');
-  const controller = useRef<AbortController | null>(null);
-  useEffect(() => () => controller.current?.abort(), []);
-  async function load() {
-    controller.current = new AbortController();
-    const {signal} = controller.current;
-    setState('loading');
-    setReport(undefined);
-    try {
-      const res = await fetch('/ui/react/observation/campaign.json', {cache:'no-store', signal, redirect:'error'});
-      if (!res.ok) throw Error();
-      const data = await res.json();
-      if (data.authorizes_orders !== false || data.stat_kind !== 'EXPLORATORY' ||
-          typeof data.campaign !== 'string' || typeof data.start !== 'string' ||
-          !Array.isArray(data.rows) || !data.rows.length || data.rows.length > 390 ||
-          !data.rows.every((r:Trial) => typeof r.id === 'string' && Object.hasOwn(metrics,r.operation) &&
-            (r.state === 'FAILED' || (r.state === 'DONE' && typeof r.symbol === 'string' &&
-              metrics[r.operation].every(k => Number.isFinite(r[k])))))) throw Error();
-      setReport(data);
-      setState('idle');
-    } catch {
-      if (!signal.aborted) setState('error');
-    }
-  }
-  const rows = report?.rows.filter(r => r.operation === op &&
-    (r.id + ' ' + (r.symbol ?? '')).toLowerCase().includes(query.trim().toLowerCase()));
-  return <Panel title={d.campaign} meta={d.caveat} actions={
-    <button type="button" className={control} onClick={load} disabled={state === 'loading'}>{d.loadReport}</button>}>
-    {state === 'error' && <p role="alert">{d.noReport}</p>}
-    {report && <>
-      <p className="sf-panel-meta">{report.campaign} · OOS {report.start} · {report.rows.length} · FAILED {report.rows.filter(r => r.state === 'FAILED').length}</p>
-      <div className="flex flex-wrap gap-2 py-3">
-        {(Object.keys(metrics) as Operation[]).map(k => <button key={k} type="button" className={control}
-          aria-pressed={op === k} onClick={() => select(k)}>{k} · {report.rows.filter(r => r.operation === k).length}</button>)}
-        <input className="border border-line px-2 text-xs" type="search" aria-label={d.filter} placeholder={d.filter}
-          value={query} onChange={e => filter(e.target.value)} />
-      </div>
-      <div className="max-h-80 overflow-auto"><table className="w-full text-right font-mono text-xs tabular-nums">
-        <thead className="sticky top-0 bg-surface"><tr>{['ID','Symbol','State',...metrics[op]].map(k =>
-          <th className="p-2" key={k}>{k}</th>)}</tr></thead>
-        <tbody>{rows?.map(r => <tr key={r.id} className="border-t border-line hover:bg-tide/5">
-          <td className="p-2">{r.id}</td><td>{r.symbol ?? '—'}</td><td>{r.state}</td>
-          {metrics[op].map(k => {const v = r[k]; return <td className="p-2" key={k}>{typeof v === 'number'
-            ? k.includes('return') || k === 'exit_sensitivity' ? (100*v).toFixed(3)+'%' : Number(v.toPrecision(6))
-            : '—'}</td>;})}
-        </tr>)}</tbody>
-      </table></div>
-    </>}
-  </Panel>;
-}
-
 const useLabels = () => useI18n().locale === 'en' ? observer.en : observer.zh;
 const frames: TimeFrame[] = ['1m', '5m', '15m', '1h', '4h', '1d', '1w'];
-const views = ['compare', 'overview', 'feed', 'replay', 'research', 'execution'] as const;
+const views = ['compare', 'overview', 'feed', 'replay'] as const;
 const empty: KlineBar[] = [];
 const decimals = (v?: number | null) => isNum(v) && v > 0 ? Math.min(8, Math.max(2, 5 - Math.floor(Math.log10(v)))) : 2;
 const price = (v?: number | null) => formatNum(v, decimals(v));
@@ -129,16 +60,22 @@ function Watchlist({ rows, now }: { rows: MarketSnapshot[]; now: number }) {
   const d = useLabels();
   const { selectedSymbol, setSelectedSymbol, tickerFeed } = useSigForge();
   const fresh = (row: MarketSnapshot) => freshQuote(row, now, tickerFeed.error);
-  const changes = rows.filter(fresh).map(row => row.change24hPct).filter(isNum);
+  const ranked = [...rows].sort((a, b) => {
+    const af = fresh(a) ? 1 : 0;
+    const bf = fresh(b) ? 1 : 0;
+    if (af !== bf) return bf - af;
+    const ac = isNum(a.change24hPct) ? Math.abs(a.change24hPct) : -1;
+    const bc = isNum(b.change24hPct) ? Math.abs(b.change24hPct) : -1;
+    return bc - ac;
+  });
+  const changes = ranked.filter(fresh).map(row => row.change24hPct).filter(isNum);
   const max = Math.max(0, ...changes.map(Math.abs));
   const segments = [
     [d.advances, changes.filter(x => x > 0).length, 'bg-up'],
     [d.flat, changes.filter(x => x === 0).length, 'bg-ink-4'],
     [d.declines, changes.filter(x => x < 0).length, 'bg-down'],
   ] as const;
-  return <div className="min-w-0 lg:border-l border-line lg:pl-6">
-    <h3>{d.breadth}</h3>
-    <p className="sf-panel-meta">{d.sample}</p>
+  return <>
     {changes.length > 0 ? <>
       <div className="mt-4 flex h-2" aria-hidden>
         {segments.map(([label, count, color]) => <div key={label}
@@ -150,13 +87,18 @@ function Watchlist({ rows, now }: { rows: MarketSnapshot[]; now: number }) {
       </div>
     </> : <p className="sf-empty">{d.pending}</p>}
     <div className="max-h-80 overflow-auto divide-y divide-line">
-      {rows.map(row => {
+      {ranked.map(row => {
         const change = row.change24hPct;
         const valid = fresh(row);
         return <button key={row.symbol} type="button" onClick={() => setSelectedSymbol(row.symbol)}
           aria-pressed={selectedSymbol === row.symbol}
           className="grid w-full grid-cols-[minmax(4rem,1fr)_auto_auto] items-center gap-x-2 px-2 py-2 text-right text-sm hover:bg-hover aria-pressed:bg-tide-soft aria-pressed:text-tide">
-          <span className="truncate text-left" title={row.symbol}>{row.symbol.replace('/USDT', '')}</span>
+          <span className="truncate text-left" title={row.symbol}>
+            {row.symbol.replace('/USDT', '')}
+            {isNum(row.fundingRate8h) && <span className="mt-0.5 block text-[11px] text-ink-4">
+              {d.funding} {formatNum(row.fundingRate8h * 100, 4, '%')}
+            </span>}
+          </span>
           <Tick value={row.tickerPrice} fresh={valid} />
           <span className={numeric + ' w-20 ' + (!isNum(change) || !change || !valid ? 'text-ink-3' : change > 0 ? 'text-up' : 'text-down')}>
             {formatPercent(change)}
@@ -170,40 +112,10 @@ function Watchlist({ rows, now }: { rows: MarketSnapshot[]; now: number }) {
         </button>;
       })}
     </div>
-  </div>;
+  </>;
 }
 
 interface BarsProps { bars: KlineBar[]; frame: TimeFrame }
-function PriceChart({ bars }: Pick<BarsProps, 'bars'>) {
-  const d = useLabels();
-  const [freeze, setFreeze] = useState<KlineBar[] | null>(null);
-  const [hover, setHover] = useState<KlineBar | null>(null);
-  const [index, setIndex] = useState(0);
-  const data = freeze ?? bars;
-  const bar = hover ?? data[freeze ? index : data.length - 1];
-  if (!bar) return <p className="sf-empty">{d.waiting}</p>;
-  return <div className="min-w-0">
-    <div className={small}>
-      <button className={control} aria-pressed={!!freeze} onClick={() => {
-        setFreeze(freeze ? null : bars);
-        setIndex(bars.length - 1);
-        setHover(null);
-      }}>{freeze ? d.resume : d.freeze}</button>
-      {freeze && <>
-        <button className={control} disabled={!index} onClick={() => setIndex(index - 1)}>← {d.previous}</button>
-        <button className={control} disabled={index >= data.length - 1} onClick={() => setIndex(index + 1)}>{d.following} →</button>
-      </>}
-      <span className={freeze ? 'text-warn' : ''}>{freeze ? d.frozen : d.latest}</span>
-    </div>
-    <div className={small + ' py-3 ' + numeric}>
-      <span>{d.open} {utcTime(bar.timestamp, true)} UTC</span>
-      {Object.entries({ O: bar.open, H: bar.high, L: bar.low, C: bar.close, V: bar.volume }).map(([key, value]) =>
-        <span key={key}>{key} <b className="text-ink">{price(value)}</b></span>)}
-    </div>
-    <LightweightKlineChart bars={data} decimals={decimals(data.at(-1)?.close)}
-      rsiPeriod={14} rsiBands={[30, 70]} macd={[12, 26, 9]} onHoverBar={setHover} />
-  </div>;
-}
 
 function Distribution({ bars, frame }: BarsProps) {
   const d = useLabels();
@@ -276,14 +188,22 @@ function PairedReturns({ bars, frame, symbol, other, now }: BarsProps & { symbol
 
 function Analytics({ rows, bars, frame, now }: BarsProps & { rows: MarketSnapshot[]; now: number }) {
   const d = useLabels();
-  const { selectedSymbol } = useSigForge();
+  const { selectedSymbol, setSelectedTimeframe } = useSigForge();
   const [choice, setChoice] = useState('');
   const options = rows.map(row => row.symbol).filter(s => s !== selectedSymbol);
   const other = options.includes(choice) ? choice : options[0];
-  return <Panel title={d.compare} meta={d.note} actions={other && !frame.endsWith('M') &&
-    <label className={small}>{d.pair} <select value={other} onChange={e => setChoice(e.target.value)}>
-      {options.map(s => <option key={s}>{s}</option>)}
-    </select></label>}>
+  return <Panel title={d.compare} meta={d.note} actions={
+    <div className="flex flex-wrap items-center gap-2">
+      <div role="group" aria-label={d.timeframe} className="flex flex-wrap">
+        {frames.map(tf => <button key={tf} type="button" className={control} aria-pressed={frame === tf}
+          onClick={() => setSelectedTimeframe(tf)}>{tf}</button>)}
+      </div>
+      {other && !frame.endsWith('M') &&
+        <label className={small}>{d.pair} <select value={other} onChange={e => setChoice(e.target.value)}>
+          {options.map(s => <option key={s}>{s}</option>)}
+        </select></label>}
+    </div>
+  }>
     <div className="grid gap-8 md:grid-cols-2">
       <div>{frame.endsWith('M') ? <p className="sf-empty">{d.unsupported}</p> :
         other ? <PairedReturns key={other + frame} symbol={selectedSymbol} other={other} frame={frame} bars={bars} now={now} />
@@ -295,19 +215,18 @@ function Analytics({ rows, bars, frame, now }: BarsProps & { rows: MarketSnapsho
 
 export default function MarketObserver() {
   const d = useLabels();
-  const { selectedSymbol, currentSnapshot: snap, selectedTimeframe: frame, setSelectedTimeframe,
-    marketSnapshots, backendConnected, safetyState, environment, tickerFeed, klineError } = useSigForge();
+  const { selectedSymbol, currentSnapshot: snap, selectedTimeframe: frame, marketSnapshots, backendConnected, safetyState, environment, tickerFeed } = useSigForge();
   const [view, setView] = useState<typeof views[number]>('compare');
   const [, refresh] = useState(0);
   usePolling(useCallback(async () => refresh(x => x + 1), []), 1000);
   const now = Date.now();
   const rows = Object.values(marketSnapshots).filter(row => isNum(row.tickerPrice));
   const bars = snap?.klineInterval === frame ? snap.klines : empty;
-  const lastOpen = bars.at(-1)?.timestamp;
   const { low24h: low, high24h: high, tickerPrice: last } = snap ?? {};
   const key = selectedSymbol + '|' + frame;
   const status = receipt(snap?.tickerCloseTime, now, 15000);
   const fresh = freshQuote(snap, now, tickerFeed.error);
+  const changeTone = !fresh || !isNum(snap?.change24hPct) || snap.change24hPct === 0 ? undefined : snap.change24hPct > 0 ? 'up' as const : 'down' as const;
   return <div className="grid min-w-0 gap-4">
     <ScreenHead title={d.title + ' · ' + selectedSymbol} lede={d.lede}
       actions={<div className={small}>
@@ -316,13 +235,14 @@ export default function MarketObserver() {
         <span className={safetyState !== 'NORMAL' ? 'text-warn' : ''}>{d.safety} · {safetyState}</span>
       </div>}>
       <Readout label={selectedSymbol}>
-        <ReadoutItem lead label={d.ticker} value={<Tick key={selectedSymbol} value={last} fresh={fresh} />} note={formatPercent(snap?.change24hPct) + ' · 24h'} />
+        <ReadoutItem lead label={d.ticker} value={<Tick key={selectedSymbol} value={last} fresh={fresh} />} note={formatPercent(snap?.change24hPct) + ' · 24h'} tone={changeTone} />
         <ReadoutItem label={d.mark} value={price(snap?.markPrice)} note={d.index + ' ' + price(snap?.indexPrice)} />
         <ReadoutItem label={d.basis} value={formatBps(snap?.basisBps)} />
         <ReadoutItem label={d.funding} value={isNum(snap?.fundingRate8h) ? formatNum(snap.fundingRate8h * 100, 5, '%') : NO_DATA}
           note={d.next + ' ' + utcTime(snap?.nextFundingTime, true) + ' UTC'} />
         <ReadoutItem label={d.oi} value={formatCompactUsd(snap?.openInterestUsd)} note={formatPercent(snap?.openInterestDelta24h) + ' · 24h'} />
         <ReadoutItem label={d.turnover} value={formatCompactUsd(snap?.quoteVolume24h).replace('$', '')} note="USDT" />
+        <ReadoutItem label={d.range} value={isNum(low) && isNum(high) ? `${price(low)} – ${price(high)}` : NO_DATA} />
       </Readout>
       <div className={small + ' pt-3'}>
         <span>{d.ticker} · <Stamp at={snap?.quotedAt} now={now} error={tickerFeed.error} /></span>
@@ -330,48 +250,19 @@ export default function MarketObserver() {
         <span>{d.oi} · <Stamp at={snap?.oiReceivedAt} now={now} ttl={75_000} /></span>
       </div>
     </ScreenHead>
-    <Panel title={d.candles + ' · ' + frame}
-      meta={<><Stamp at={bars.length ? snap?.klineReceivedAt : null} now={now} error={klineError} />
-        {isNum(lastOpen) && (lastOpen > now || klineFreshness(lastOpen, frame, now) === 'stale') && <span className="text-warn"> · {d.stale}</span>}
-        {klineError && <span className="break-all text-warn"> · {klineError}</span>}</>}
-      actions={<div role="group" aria-label={d.timeframe} className="flex flex-wrap">
-        {frames.map(tf => <button key={tf} type="button" className={control} aria-pressed={frame === tf}
-          onClick={() => setSelectedTimeframe(tf)}>{tf}</button>)}
-      </div>}>
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,30%)]">
-        <div className="min-w-0">
-          <PriceChart key={key} bars={bars} />
-          <div className={small + ' mt-4'}>
-            <span>{d.range}</span>
-            <span className={numeric}>{price(low)}</span>
-            <span className="relative h-1 flex-1 bg-line" aria-hidden>
-              {fresh && isNum(low) && isNum(high) && isNum(last) && low <= last && last <= high && high > low &&
-                <span className="absolute -top-1 h-3 w-0.5 bg-tide motion-safe:transition-[left] motion-safe:duration-150"
-                  style={{ left: (last - low) / (high - low) * 100 + '%' }} />}
-            </span>
-            <span className={numeric}>{price(high)}</span>
-          </div>
-        </div>
-        <Watchlist rows={rows} now={now} />
-      </div>
+    <Panel title={d.breadth} meta={d.sample}>
+      <Watchlist rows={rows} now={now} />
     </Panel>
     <div className="border-y border-line bg-surface px-6 py-4">
       <div role="group" aria-label={d.tabs} className="flex flex-wrap gap-1">
         {views.map(id => <button type="button" key={id} className={control} aria-pressed={view === id}
           onClick={() => setView(id)}>{d[id]}</button>)}
       </div>
-      <p className="sf-panel-meta">{d.unavailable}</p>
+      <p className="sf-panel-meta">{d.viewNote}</p>
     </div>
     {view === 'compare' && <Analytics key={key} rows={rows} frame={frame} bars={bars} now={now} />}
     {view === 'overview' && <MarketOverviewView />}
-    {view === 'research' && <><CampaignResults /><ResearchOverviewView /></>}
-    {view === 'execution' && <ExecutionStreamSection />}
     {view === 'feed' && <PublicFeed />}
     {view === 'replay' && <MarketTapeReplay />}
-    <nav className={small + ' py-3 text-tide'}>
-      <a href="#/research/factors">{d.signals}</a><a href="#/research/experiments">{d.experiments}</a>
-      <a href="#/models/strategies">{d.strategy}</a><a href="#/governance/evidence">{d.evidence}</a>
-      <a href="#/governance/alerts">{d.risk}</a>
-    </nav>
   </div>;
 }

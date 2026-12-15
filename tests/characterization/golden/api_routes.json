@@ -204,6 +204,7 @@
  "POST /api/research/stat-arb-portfolios/{record_id}/decline",
  "POST /api/research/stat-arb-portfolios/{record_id}/retry",
  "POST /api/research/stat-arb-portfolios/{record_id}/withdraw",
+ "POST /api/research/strategy-interview",
  "POST /api/research/strategy-specs",
  "POST /api/research/strategy-specs/{record_id}/approve",
  "POST /api/research/strategy-specs/{record_id}/decline",

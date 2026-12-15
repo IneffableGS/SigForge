@@ -10,7 +10,6 @@ import { SystemHomeView } from './components/SystemHomeView';
 import { AlertsView } from './components/AlertsView';
 import { useI18n } from './i18n';
 import { BackToTopButton } from './components/ui/BackToTopButton';
-import { useRailMarkSync } from './components/ui/CrosshairCorners';
 import { SubNav } from './components/ui/SubNav';
 import { useHashRoute } from './hooks/useHashRoute';
 import {
@@ -55,8 +54,6 @@ const MainAppContent: React.FC = () => {
     setShowPipelineModal,
     environment,
   } = useSigForge();
-
-  useRailMarkSync([activeTab, tradingSubTab, researchSubTab, governanceSubTab, modelsSubTab, route.item]);
 
   return (
     <div className="relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col px-[var(--page-gutter)]">

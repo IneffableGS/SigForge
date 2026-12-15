@@ -29,7 +29,7 @@
 ## 2. 核心用户工作流
 
 1. **市场与数据观测工作流**（`IMPLEMENTED`）：通过行情总览与数据健康矩阵查看 Binance 合约行情、本地 Data Vision 历史库（日线/分钟线/Funding/Metrics）覆盖情况与只读账户状态。
-2. **受控探索研究工作流**（`IMPLEMENTED`）：在研究工作台（Research & Hypothesis Lab）录入策略/因子假设（含频率、形态与数据适配预检）→ 提交策略规格 / 日内规格 / 模型实验 / 深度序列 / 因子挖掘 / Holdout 提案 → 系统执行不读未来收益的预检 → 所有者二次确认批准 → 后端单并发低优先级子进程运行一次 → 自动写入探索账本（`exploration_ledger.jsonl`）并展示结果。
+2. **受控探索研究工作流**（`IMPLEMENTED`）：在研究工作台（Research & Hypothesis Lab）录入策略/因子假设（含频率、形态与数据适配预检）→ 提交策略规格 / 日内规格 / 模型实验 / 深度序列 / 因子挖掘 / Holdout 提案 → 系统执行不读未来收益的预检 → 所有者二次确认批准 → 后端单并发低优先级子进程运行一次 → 自动写入探索账本（`exploration_ledger.jsonl`）并展示结果。策略构建页可以用自然语言把想法收成一条周度组合规格（缺参数会追问）；所有者确认后才走同一条规格提议与一次探索回测，不向交易所下单。
 3. **分阶段资金组合孵化与监控工作流**（`IMPLEMENTED`，限时至 `2027-01-31`）：依据所有者签字的 `docs/governance/2026-11-05-experimental-live-unattended-scope.json` 与后端 Kill Switch，自动运行与监控三个孵化策略：
    - **S1（`S1-COUNCIL-LOWVOL-1W`）**：demo + mainnet，tier 1，基于 `target_council_30` + `universe_quality` + 动态逐仓杠杆（≤37x，日内振幅 >10% 降至 ≤10x），已与撤回的前瞻单元 `H-LOWVOL-1W` 脱钩，阶梯预期重置为 `null`（`OBSERVING`）。
    - **S2（`S2-TSMOM-VT-1W`）**：demo tier 0 + mainnet tier 1（自 `2026-11-16` 起受 demo 晋级门禁约束），25% 目标波动率趋势跟踪组合。

@@ -8,6 +8,7 @@ Routes (the reads are public like the other ``/api/research`` reads; every write
 - ``POST /api/research/hypotheses/{hypothesis_id}/drop``  give an idea up, with who and why (the record stays);
 - ``GET  /api/research/strategy-specs``                   strategy specs with their run state, the form, the budget;
 - ``GET  /api/research/strategy-specs/{record_id}``       one spec with its full result and the tail of its log;
+- ``POST /api/research/strategy-interview``               ask the next question, or return one weekly spec draft;
 - ``POST /api/research/strategy-specs``                   check (``dry_run``) or propose a spec;
 - ``POST /api/research/strategy-specs/{record_id}/approve``  the owner approves: the one run starts;
 - ``POST /api/research/strategy-specs/{record_id}/decline``  the owner refuses (recorded);
@@ -38,6 +39,7 @@ from sigforge.application import research_authoring as ra
 from sigforge.application import research_diagnostics_view as rdv
 from sigforge.application import research_hypotheses as rh
 from sigforge.application import research_hypothesis_assist as rha
+from sigforge.application import strategy_interview as siv
 from sigforge.application.research_records import RecordError
 
 router = APIRouter(prefix="/api", tags=["frontend-bridge-research-authoring"])
@@ -138,6 +140,25 @@ class WithdrawBody(BaseModel):
 
 class DeleteRecordBody(BaseModel):
     by: str = ""
+
+
+class InterviewTurn(BaseModel):
+    role: str = Field(description="user or assistant")
+    content: str = Field(min_length=1, max_length=4000)
+
+
+class StrategyInterviewBody(BaseModel):
+    messages: list[InterviewTurn] = Field(min_length=1, max_length=16)
+    locale: str = Field(default="zh", description="zh or en")
+
+
+@router.post("/research/strategy-interview")
+async def bridge_strategy_interview(request: Request, body: StrategyInterviewBody) -> dict[str, Any]:
+    """Ask for the next missing weekly-spec field, or return a draft. Writes nothing and authorizes no order."""
+    turns = [turn.model_dump() for turn in body.messages if turn.role in ("user", "assistant")]
+    if not any(turn["role"] == "user" for turn in turns):
+        raise HTTPException(status_code=422, detail={"code": "INTERVIEW", "message": "a user message is required"})
+    return await siv.interview(_data(request), turns, locale=body.locale)
 
 
 class StrategySpecBody(BaseModel):

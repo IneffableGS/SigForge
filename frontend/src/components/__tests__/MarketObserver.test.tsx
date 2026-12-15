@@ -5,8 +5,6 @@ import { useSigForge } from '../../context/SigForgeContext';
 import MarketObserver from '../MarketObserver';
 
 vi.mock('../../context/SigForgeContext', () => ({ useSigForge: vi.fn() }));
-vi.mock('../charts/LightweightKlineChart', () => ({ LightweightKlineChart: () => <div>Chart mounted</div> }));
-
 const now = Date.UTC(2026, 1, 1);
 function render(current: Record<string, unknown> | null = null, error: string | null = null) {
   vi.setSystemTime(now);
@@ -30,8 +28,8 @@ describe('Market observer display boundaries', () => {
     expect(html).toContain('后端快照不可用');
     expect(html).toContain('UNKNOWN');
     expect(html).toContain('暂无可用样本');
-    expect(html).toContain('公共行情流需连接本地采集器');
-    expect(html).not.toContain('Chart mounted');
+    expect(html).toContain('研究台账和账户成交不在这一页');
+    expect(html).not.toContain('价格与成交量');
     expect(html).not.toContain('0.00%');
   });
   it('keeps the last ticker independent of a K-line close or a previous timeframe', () => {
@@ -39,7 +37,7 @@ describe('Market observer display boundaries', () => {
       klineInterval: '5m', klines: [{ timestamp: now, close: 4321 }], tickerCloseTime: now, quotedAt: now });
     expect(html).toContain('1234.00');
     expect(html).not.toContain('4321');
-    expect(html).not.toContain('Chart mounted');
+    expect(html).not.toContain('价格与成交量');
     expect(html).toContain('0.01000%');
   });
   it('excludes old upstream closes and transport errors from breadth even on recent local receipt', () => {
@@ -60,7 +58,7 @@ describe('Market observer display boundaries', () => {
     }));
     klines.splice(90, 1);
     const html = render({ klineInterval: '1m', klines });
-    expect(html).toContain('Chart mounted');
+    expect(html).not.toContain('价格与成交量');
     expect(html).toContain('n = 120');
     expect(render({ klineInterval: '1m', klines: klines.slice(-121) })).toContain('n = 117');
   });

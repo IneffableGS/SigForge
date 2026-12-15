@@ -3,7 +3,8 @@ import { defineMessages } from '../define';
 export default defineMessages(
   {
     campaign: '批量研究 · 历史探索', caveat: '未计资金费。动量为已实现口径。配对展示基准及双倍成本。筛查仅训练期，p 未校正。', loadReport: '读取同源报告', noReport: '报告不可用', filter: '按标的或试次过滤',
-    title: '市场观察', lede: '只读 · 轮询时间为本机接收时间，源端可能有缓存。图轴使用本地时间。',
+    title: '市场观察', lede: '只读。报价时间是本机接收时间，源端可能有缓存。这里不画 K 线；收益分布和跨资产关联仍用已收盘 K 线。',
+    viewNote: '关联与分布、市场结构、公共行情、盘口回放。研究台账和账户成交不在这一页。',
     received: '已接收', stale: '已过期', missing: '未收到', failed: '读取失败', disconnected: '后端快照不可用', source: '行情源时间',
     backend: '后端快照可读', safety: '安全状态', ticker: '最新价', candles: '价格与成交量',
     mark: '标记价', index: '指数价', basis: '基差', funding: '最近资金费率', next: '下次结算',
@@ -21,7 +22,8 @@ export default defineMessages(
   },
   {
     campaign: 'Campaign · historical exploration', caveat: 'Funding excluded. Realized momentum. Pairs at base and double costs. Training-only screens with raw p.', loadReport: 'Read local report', noReport: 'Report unavailable', filter: 'Filter by symbol or trial',
-    title: 'Market watch', lede: 'Read only · Poll times are local receipts and may include upstream caching. Chart axis in local time.',
+    title: 'Market watch', lede: 'Read only. Quote times are local receipts and may include upstream caching. No price chart here; return distribution and cross-asset association still use closed bars.',
+    viewNote: 'Association, market structure, the public feed, and tape replay. Research ledgers and account fills stay on their own screens.',
     received: 'Received', stale: 'Stale', missing: 'No receipt', failed: 'Read failed', disconnected: 'Backend snapshot unavailable', source: 'Ticker close time',
     backend: 'Backend snapshot readable', safety: 'Safety', ticker: 'Last trade', candles: 'Price and volume',
     mark: 'Mark', index: 'Index', basis: 'Basis', funding: 'Last funding rate', next: 'Next settlement',

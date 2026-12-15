@@ -142,7 +142,7 @@ const VerdictBody: React.FC<{
 
 export const DecisionCouncil: React.FC = () => {
   const { t } = useI18n();
-  const { setShowPipelineModal, runAnalysis } = useSigForge();
+  const { runAnalysis, selectedSymbol: watchedSymbol } = useSigForge();
 
   const [overview, setOverview] = useState<TargetCouncilOverview | null>(null);
   const [activeRun, setActiveRun] = useState<TargetSelectionRun | null>(null);
@@ -229,7 +229,6 @@ export const DecisionCouncil: React.FC = () => {
     setIsScanning(true);
     setErrorMsg(null);
     setHandoffNotice(null);
-    setShowPipelineModal(true);
     void runAnalysis(undefined, true);
     try {
       const run = await runTargetDiscovery({
@@ -392,25 +391,14 @@ export const DecisionCouncil: React.FC = () => {
         title={t('council.title')}
         lede={t('council.subtitle')}
         actions={
-          <div className="inline-flex items-stretch overflow-hidden rounded-[2px]">
-            <button
-              type="button"
-              onClick={() => void handleRunDiscovery()}
-              disabled={isScanning}
-              className="sf-btn sf-btn-primary sf-btn-sm !rounded-none"
-            >
-              {isScanning ? t('council.scanningBtn') : t('council.scanBtn')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowPipelineModal(true)}
-              className="sf-btn sf-btn-primary sf-btn-sm !rounded-none border-l border-white/35 px-3"
-              title={t('header.hudTitle')}
-              aria-label={t('council.pipelineShort')}
-            >
-              {t('council.pipelineShort')}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => void handleRunDiscovery()}
+            disabled={isScanning}
+            className="sf-btn sf-btn-primary sf-btn-sm"
+          >
+            {isScanning ? t('council.scanningBtn') : t('council.scanBtn')}
+          </button>
         }
       >
         <Readout label={t('council.title')}>
@@ -472,6 +460,14 @@ export const DecisionCouncil: React.FC = () => {
           />
         </Readout>
       </ScreenHead>
+
+      <Panel title={t('council.diagnoseTitle')} meta={t('council.diagnoseMeta', { symbol: watchedSymbol })} actions={
+        <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => void runAnalysis(watchedSymbol, true)}>
+          {t('council.diagnoseBtn', { symbol: watchedSymbol })}
+        </button>
+      }>
+        <p className="m-0 text-[13px] leading-relaxed text-ink-2">{t('council.diagnoseBody')}</p>
+      </Panel>
 
       {errorMsg && <ErrorNotice>{errorMsg}</ErrorNotice>}
 

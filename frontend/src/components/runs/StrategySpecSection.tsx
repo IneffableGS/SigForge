@@ -86,7 +86,8 @@ const SpecForm: React.FC<{
   view: StrategySpecView | null;
   onProposed: () => void;
   guided?: StrategyGuidedLike | null;
-}> = ({ view, onProposed, guided }) => {
+  seed?: { rev: number; draft: SpecDraft } | null;
+}> = ({ view, onProposed, guided, seed = null }) => {
   const { t } = useI18n();
   const form = view?.form ?? null;
   const hypotheses = openHypotheses(useHypothesisRecords().data);
@@ -164,6 +165,15 @@ const SpecForm: React.FC<{
     setError(null);
     setDone(null);
   }, [guided, appliedGuideKey]);
+
+  useEffect(() => {
+    if (!seed) return;
+    setDraft(seed.draft);
+    if (seed.draft.symbols.length > 0) setCustomCoinsOpen(true);
+    setChecked(null);
+    setError(null);
+    setDone(null);
+  }, [seed]);
 
   const activeUniverse = draft.rule === 'trend_sign' ? draft.universe : (form?.panel_universe ?? 'u100');
   const poolSymbols = form?.symbols_by_universe?.[activeUniverse] ?? [];
@@ -620,7 +630,9 @@ export const StrategySpecSection: React.FC<{
   /** The run list is portaled into the shared workbench ledger. */
   ledger?: boolean;
   recordsHost?: HTMLElement | null;
-}> = ({ guided, embedded = false, liveStrategyIds, ledger = false, recordsHost = null }) => {
+  seed?: { rev: number; draft: SpecDraft } | null;
+  refreshToken?: number;
+}> = ({ guided, embedded = false, liveStrategyIds, ledger = false, recordsHost = null, seed = null, refreshToken = 0 }) => {
   const { t } = useI18n();
   const specs = useStrategySpecs();
   const [formOpen, setFormOpen] = useState(() => guided?.target === 'strategy_spec');
@@ -628,9 +640,15 @@ export const StrategySpecSection: React.FC<{
   useEffect(() => {
     if (guided?.target === 'strategy_spec') setFormOpen(true);
   }, [guided]);
+  useEffect(() => {
+    if (seed) setFormOpen(true);
+  }, [seed]);
   const view = specs.data;
   const refresh = specs.refresh;
   const busy = anyBusy(view);
+  useEffect(() => {
+    if (refreshToken > 0) void refresh();
+  }, [refreshToken, refresh]);
 
   useEffect(() => {
     if (!busy) return undefined;
@@ -667,7 +685,7 @@ export const StrategySpecSection: React.FC<{
       </div>
       {formOpen && (
         <div className="border-t border-line pt-4">
-          <SpecForm view={view} onProposed={() => void refresh()} guided={guided} />
+          <SpecForm view={view} onProposed={() => void refresh()} guided={guided} seed={seed} />
         </div>
       )}
       {!ledger && (

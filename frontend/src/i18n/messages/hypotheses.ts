@@ -178,6 +178,8 @@ export default defineMessages(
       dropReason: '{by} 于 {at} 放弃：{reason}',
       dropReasonAt: '已于 {at} 放弃：{reason}',
       carryNext: '带入下一步 →',
+      more: '其他处理',
+      moreHint: '继续验证用上面的按钮。不再追这条，用放弃（记录还在）。确认写错了、且没有关联对象，才删除。',
     },
     drop: {
       open: '放弃',
@@ -396,6 +398,8 @@ export default defineMessages(
       dropReason: 'Dropped by {by} on {at}: {reason}',
       dropReasonAt: 'Dropped on {at}: {reason}',
       carryNext: 'Next step ->',
+      more: 'Other actions',
+      moreHint: 'Use the button above to carry this forward. Abandon keeps the record. Delete is only for a mistaken record with nothing linked.',
     },
     drop: {
       open: 'Drop',

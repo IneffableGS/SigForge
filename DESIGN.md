@@ -231,7 +231,7 @@ SigForge 是 Python 包 `sigforge`（`src/sigforge/`）+ React 前端（`fronten
 #### 3.1 Research Authoring（探索工作台入口）
 - **职责**：管理研究假设、策略规格、日内规格、模型实验、深度序列模型、因子挖掘与 Holdout 测试的“提议 → 无收益预检 → 人工批准 → 单次子进程运行 → 探索记账”生命周期。
 - **真实源码路径**：`src/sigforge/application/research_authoring.py`、`src/sigforge/application/research_runs.py`、`src/sigforge/application/research_records.py`、`src/sigforge/api/bridge_research_authoring.py`、`scripts/research/research_run.py`。
-- **主要入口**：HTTP `/api/research/*`（经 `bridge_research_authoring.py`）→ `research_authoring` → `research_runs.start()` → 子进程 `scripts/research/research_run.py <kind> --record-id <id>`。
+- **主要入口**：HTTP `/api/research/*`（经 `bridge_research_authoring.py`）→ `research_authoring` → `research_runs.start()` → 子进程 `scripts/research/research_run.py <kind> --record-id <id>`。`POST /api/research/strategy-interview`（`application/strategy_interview.py`）只把自然语言收成一条周度规格草稿或追问缺的字段，不写记录、不读收益、不批准运行；提交和一次探索回测仍走既有 `strategy-specs` 的提议与所有者批准。
 - **关键调用关系**：按 `kind` 分发至 `weekly_backtest_job`、`intraday_backtest_job`、`model_experiment_job`、`deep_sequence_job`、`factor_mining`、`holdout_test_job`；完成后先追加 `ExplorationRecord` 到 `data/research/discovery/exploration_ledger.jsonl`，再原子写入 `data/research/runs/<record_id>/result.json`；若为 `intraday_spec` 且含 `research_clock="phase2_single_contract"`，额外投影 `simulation_ledger.json`。
 - **输入与输出**：输入为 JSON spec（按 `spec_sha256` 去重）；输出为 `status.json`、`result.json`、`ExplorationRecord` 及可选的 `scores.json`/`trades.jsonl`/`signals.json`/`candidates.jsonl`。
 - **依赖合同**：`stat_kind="EXPLORATORY"`、`authorizes_orders=false`；`exploration_accounting.py` 硬编码拒绝正式证据字段名（`net_edge`/`ci_low`/`alpha`/`certified`/`candidate`/`strategy_authority`）。

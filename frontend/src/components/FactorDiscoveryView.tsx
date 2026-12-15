@@ -153,24 +153,22 @@ const Trajectory: React.FC<{ batches: LedgerBatch[]; samplePeriods: number | nul
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded border border-border-1 bg-inset px-3 py-2">
-            <div className="text-[12px] text-ink-4">{t('discovery.trajectory.kpiTrials')}</div>
-            <div className="font-code text-[18px] font-semibold text-ink tabular-nums">{total}</div>
-          </div>
-          <div className="rounded border border-border-1 bg-inset px-3 py-2">
-            <div className="text-[12px] text-ink-4">{t('discovery.trajectory.kpiBatches')}</div>
-            <div className="font-code text-[18px] font-semibold text-ink tabular-nums">{batches.length}</div>
-          </div>
-          <div className="rounded border border-border-1 bg-inset px-3 py-2">
-            <div className="text-[12px] text-ink-4">{t('discovery.trajectory.kpiNoise')}</div>
-            <div className="font-code text-[18px] font-semibold text-ink tabular-nums">{noise !== null ? noise.toFixed(2) : NO_DATA}</div>
-          </div>
-          <div className="rounded border border-border-1 bg-inset px-3 py-2">
-            <div className="text-[12px] text-ink-4">{t('discovery.trajectory.kpiSample')}</div>
-            <div className="font-code text-[18px] font-semibold text-ink tabular-nums">{samplePeriods ?? NO_DATA}</div>
-          </div>
-        </div>
+        <Readout label={t('discovery.trajectory.title')}>
+          <ReadoutItem lead label={t('discovery.trajectory.kpiTrials')} value={total} note={t('discovery.trajectory.trialsHint')} />
+          <ReadoutItem label={t('discovery.trajectory.kpiBatches')} value={batches.length} note={t('discovery.trajectory.batchesHint')} />
+          <ReadoutItem
+            label={t('discovery.trajectory.kpiNoise')}
+            value={noise !== null ? noise.toFixed(2) : NO_DATA}
+            tone={noise !== null && noise >= 1 ? 'warn' : undefined}
+            note={t('discovery.trajectory.noiseHint')}
+          />
+          <ReadoutItem
+            label={t('discovery.trajectory.kpiSample')}
+            value={samplePeriods ?? NO_DATA}
+            tone={samplePeriods == null ? 'muted' : undefined}
+            note={t('discovery.trajectory.sampleHint')}
+          />
+        </Readout>
         {expanded && (
           <div className="space-y-4 border-t border-line pt-4">
             <div className="flex flex-wrap gap-1.5">
