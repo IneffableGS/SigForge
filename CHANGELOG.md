@@ -4,8 +4,13 @@
 
 ---
 
-## 2026-12 · V1 RC.2 与项目全面治理
+## 2026-12 · V1 RC.2、市场智能工作台、AI 策略构建与研究架构收敛
 
+- **实时动态可视化、Market Intelligence Workbench、AI Strategy Builder 与回测引擎 v2.1 架构收敛（2026-12-15 – 2026-12-16，详见 [docs/development-log.md](docs/development-log.md)）**：
+  - 搭建 Express + Vite `:3000` 实时研究网关（`server.ts`）并落地四大实时金融动态可视化（L2 订单簿流动性热力图、动态资产关系网络、HAR-RV/分位数概率预测演化、真实事件流驱动系统拓扑）；
+  - 重构 `#/trading/observe` 为六视图 Market Intelligence Workbench，落地 `@trade` 无损 CVD、活跃合约过滤、Engle-Granger I(1)/AIC-ADF/BH-FDR 协整、资金费/OI 双口径精算、朴素基准与 PIT 均匀性校准、无前视历史截面重建及原子本地观测持久化；
+  - 重构 `#/models/backtests` 为 AI Strategy Builder（DSL v1 + 独立校验 + 版本对照 + 不可变快照比特级复现），并将因果回测引擎升级至 `sigforge.backtest_engine.v2.1`（6 时间戳可用合同、`+1 Bar` 延迟压力、棒内资金费歧义计数、永续资金费调整基准、Newey-West HAC / 平稳区块自助法 / DSR、5 轴独立资格矩阵）；
+  - 收敛 `server/researchContracts.ts` 统一研究合同与 `server/experimentRegistry.ts` 全量试次实验台账，闭环 `Market Intelligence Workbench → AI Strategy Builder` 只读研究桥接，并新增前端「治理与审计中心 → 更新日志（`#/governance/changelog`）」视图；严格保持 `OFFLINE_RESEARCH_ONLY` 与 Frozen Zone 零改动。
 - **项目资产精简与文档体系重构（2026-12-14）**：
   - 建立统一文档总索引与 SSOT 治理规范（`docs/README.md`）及统一项目路线图（`docs/ROADMAP.md`）；
   - 将分散的过程性历史文档（`docs/hardening/` 冗余报告、`docs/refactor/`、`docs/superpowers/` 过程计划、`docs/forecast/`、`docs/ops/` 已退役 runbook）提炼整合为 `docs/history/` 4 份结构化总结并清理 73 份过时/过程文件；

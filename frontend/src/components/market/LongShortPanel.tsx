@@ -35,6 +35,16 @@ export const LongShortPanel: React.FC<{
   const globalLabel = t('market.ls.key.global_account');
   const topLabel = t('market.ls.key.top_position');
 
+  const symbolList: ReadonlyArray<readonly [string, string]> = React.useMemo(() => {
+    const keys = Object.keys(data);
+    if (keys.length === 0) return [...LS_SYMBOLS];
+    const ordered = [
+      ...LS_SYMBOLS.map(([s]) => s).filter(s => keys.includes(s)),
+      ...keys.filter(k => !LS_SYMBOLS.some(([s]) => s === k)),
+    ];
+    return ordered.map((sym): readonly [string, string] => [sym, sym.replace(/USDT$/i, '')]);
+  }, [data]);
+
   return (
     <Panel
       title={t('market.ls.title')}
@@ -58,7 +68,7 @@ export const LongShortPanel: React.FC<{
               <thead>
                 <tr>
                   <th>{t('market.ls.col.ratio')}</th>
-                  {LS_SYMBOLS.map(([sym, base]) => (
+                  {symbolList.map(([sym, base]) => (
                     <th key={sym} className="num">{base}</th>
                   ))}
                 </tr>
@@ -67,7 +77,7 @@ export const LongShortPanel: React.FC<{
                 {RATIO_KEYS.map(key => (
                   <tr key={key}>
                     <td>{t(`market.ls.key.${key}`)}</td>
-                    {LS_SYMBOLS.map(([sym]) => {
+                    {symbolList.map(([sym]) => {
                       const last = latest(data[sym]?.series[key] ?? []);
                       const err = data[sym]?.errors[key];
                       return (
@@ -88,8 +98,8 @@ export const LongShortPanel: React.FC<{
           <div className="flex justify-end">
             <Legend items={[{ label: globalLabel, color: CHART.ma50, kind: 'line' }, { label: topLabel, color: CHART.ma20, kind: 'line' }]} />
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
-            {LS_SYMBOLS.map(([sym, base]) => {
+          <div className={`grid grid-cols-1 gap-7 ${symbolList.length >= 3 ? 'lg:grid-cols-3' : 'md:grid-cols-2'}`}>
+            {symbolList.map(([sym, base]) => {
               const s = data[sym];
               const series = [
                 { key: 'global', label: globalLabel, color: CHART.ma50, points: (s?.series.global_account ?? []).map(p => ({ t: p.t, v: p.value })) },

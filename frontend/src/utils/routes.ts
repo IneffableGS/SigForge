@@ -21,7 +21,7 @@ export const SUBS: Record<Workbench, readonly string[]> = {
   workflow: [],
   trading: ['cockpit', 'observe', 'council'],
   research: ['validation', 'discovery', 'experiments', 'factors'],
-  governance: ['audit', 'alerts', 'evidence'],
+  governance: ['audit', 'alerts', 'evidence', 'changelog'],
   models: ['backtests', 'strategies'],
   settings: [],
 };
@@ -35,6 +35,7 @@ const LEGACY: Record<string, AppRoute> = {
   scorecard: { tab: 'research', sub: 'validation' },
   radar: { tab: 'workflow', sub: null },
   'data-layers': { tab: 'workflow', sub: null },
+  changelog: { tab: 'governance', sub: 'changelog' },
 };
 
 /** Pages that moved to another workbench: the old `#/<tab>/<sub>` lands on the new place. */
@@ -110,4 +111,4 @@ export function normalizeRoute(r: AppRoute): AppRoute {
 export type TradingSub = 'cockpit' | 'observe' | 'council';
 export type ResearchSub = 'validation' | 'discovery' | 'experiments' | 'factors';
 export type ModelsSub = 'backtests' | 'strategies';
-export type GovernanceSub = 'audit' | 'alerts' | 'evidence';
+export type GovernanceSub = 'audit' | 'alerts' | 'evidence' | 'changelog';

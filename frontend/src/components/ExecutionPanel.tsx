@@ -13,12 +13,14 @@ import { CrosshairCorners } from './ui/CrosshairCorners';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
 import { CandleChart } from './CandleChart';
+import { OrderBookHeatmapPanel } from './visualizations/OrderBookHeatmapPanel';
 import { ExperimentalTradingView } from './ExperimentalTradingView';
 import { PositionsSection } from './execution/PositionsSection';
 import { ExecutionStreamSection } from './execution/ExecutionStreamSection';
 import { OmsAutomationAndStopsPanel } from './execution/LiveDeskOpsPanels';
 
 type DeskBottomTab = 'positions' | 'exits' | 'stream' | 'ops';
+type CockpitVizTab = 'candles' | 'heatmap';
 
 const CHART_COLLAPSE_KEY = 'sigforge_desk_chart_collapsed';
 
@@ -74,6 +76,7 @@ export const ExecutionPanel: React.FC = () => {
     binanceAccount?.authError?.code === -2015 || !!(binanceAccount?.exactRejectedIp || binanceAccount?.authError?.exactRejectedIp);
 
   const [activeBottomTab, setActiveBottomTab] = useState<DeskBottomTab>('positions');
+  const [cockpitVizTab, setCockpitVizTab] = useState<CockpitVizTab>('candles');
   const [chartCollapsed, setChartCollapsed] = useState<boolean>(() => {
     try {
       return localStorage.getItem(CHART_COLLAPSE_KEY) === '1';
@@ -447,8 +450,8 @@ export const ExecutionPanel: React.FC = () => {
         )}
       </section>
 
-      {/* 2. Linked & collapsible K-line chart */}
-      <div ref={chartWrapRef} className="scroll-mt-20">
+      {/* 2. Linked & collapsible real-time market visualization deck (L2 Heatmap / Candles / Asset Network / Forecast) */}
+      <div ref={chartWrapRef} className="scroll-mt-20 space-y-3">
         {chartCollapsed ? (
           <div className="sf-panel px-5 py-3 flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-2 text-xs text-ink-3">
@@ -461,7 +464,48 @@ export const ExecutionPanel: React.FC = () => {
             </button>
           </div>
         ) : (
-          <CandleChart />
+          <>
+            <div className="border-y border-line bg-surface px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div role="tablist" aria-label={t('viz.cockpit.deckLabel')} className="flex flex-wrap items-center gap-1">
+                {([
+                  { id: 'candles' as CockpitVizTab, label: t('viz.cockpit.tabCandles') },
+                  { id: 'heatmap' as CockpitVizTab, label: t('viz.cockpit.tabHeatmap') },
+                ]).map(tab => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={cockpitVizTab === tab.id}
+                    onClick={() => setCockpitVizTab(tab.id)}
+                    className={`px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                      cockpitVizTab === tab.id
+                        ? 'bg-tide-soft text-tide border border-tide-border'
+                        : 'text-ink-3 hover:text-ink hover:bg-hover border border-transparent'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-4">
+                <a
+                  href="#/trading/observe"
+                  className="text-xs text-tide hover:underline whitespace-nowrap"
+                >
+                  {t('viz.cockpit.openWorkbenchLink')}
+                </a>
+                <a
+                  href="#/workflow"
+                  className="text-xs text-ink-3 hover:text-tide hover:underline whitespace-nowrap"
+                >
+                  {t('viz.cockpit.viewTopologyLink')}
+                </a>
+              </div>
+            </div>
+
+            {cockpitVizTab === 'candles' && <CandleChart />}
+            {cockpitVizTab === 'heatmap' && <OrderBookHeatmapPanel />}
+          </>
         )}
       </div>
 

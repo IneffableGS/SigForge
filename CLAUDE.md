@@ -1,16 +1,6 @@
-# CLAUDE.md
+# SigForge 运行约定
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
-
-> 职责分工：工程协作规范、保护边界与文档持续同步规则见 **[AGENTS.md](AGENTS.md)**；本文件负责 CLI 命令、运行环境、API/前端契约及详细开发约定，两处通过引用保持一致，不重复复制。
-> 默认用简体中文与用户沟通；代码、标识符、路径、命令输出保持原文。
-
-## 项目
-
-SigForge 是 Crypto Alpha OS（Python 包 `sigforge`，`src/` 布局 + React 前端）。两条主线：
-
-- **Research**：data → replay → run → measurement → evidence → claim → qualification → certification
-- **Production**：authority → decision → intent → C06/C07/C08 → OMS → venue → truth
+变更遵守 [AGENTS.md](AGENTS.md) 的保护范围、只读限制、人工审批和验证要求。默认简体中文，代码与命令保留原文。
 
 研究结论**永远不直接授权下单**。执行前提是：持久化的 canonical Decision + 有效 D7 + C06/C07/C08 + attempt + venue readiness + 人工批准（见 `docs/system-knowledge/41-research-to-production-boundary.md`）。
 
@@ -19,14 +9,8 @@ SigForge 是 Crypto Alpha OS（Python 包 `sigforge`，`src/` 布局 + React 前
 - **方向 A"组合孵化"**（依据 `docs/research/2026-11-05-system-review.md`）：
   - 主线收窄为：数据（Data Vision 为主要历史来源）→ 因子研究（含机器学习因子，每个模型配置计入探索记账）→ 组合 → 签字风险包络下的执行 → 监控。
   - "验证"改为分阶段资金的持续验证。资金阶梯已由所有者批准（2026-11-05，CHG-2026-11-028；`docs/governance/2026-11-05-staged-capital-proposal.md`）：各策略的级别、权益、敞口上限和停止线写在生效的范围文件 `docs/governance/2026-11-05-experimental-live-unattended-scope.json` 里；进级由系统出报告、所有者转入资金并确认，AI 不能放开额度。有效期至 2027-01-31（CHG-2026-11-048），到期前复核续签。
-- **证据冻结**（`docs/governance/2026-11-05-evidence-freeze-decision.md`）：以下模块不再开发、不接入主线，到期没有正向证据就移除（冻结区除外）：
-  - AI 分析与决策管线：`layer3_*`、`layer4_decision`、`layer6_memory`、`intelligence`、`research_advisory`、`plugins`、`layer2_graph`、`application/{decision_pipeline,profile_router,factory_cognitive}.py`、`application/strategy_engine/`。
-  - `layer2_forecast/models/` 中的 `kronos`、`chronos2`、`timesfm_runtime`、`timegpt`、`ml_direction`、`event_market`、`macro`，以及 `regime_router`、`regime_engine_v3`。
-  - `layer7_evolution/bandit`、`online_governance.py`、`alpha/{optimizer_run,decision_service}.py`。
-  - `freqtrade/`。
-  - 截止日期：LLM 组件按既定对照试验在 2026-11-25 结束后判定，其余 2027-01-31。
+- 冻结清单与例外见 AGENTS.md §3.2 及冻结决议。LLM 组件在 2026-11-25 试验结束后按证据判定，日期本身不授权解冻。
 - 单笔方向的生产链路只维护、不扩建。新增实时采集器，必须有已预注册的假设需要它，并且公开归档里确实没有这类数据。
-- HAR 波动率模型（`layer2_forecast/volatility*.py`、`application/volatility_sizing.py`）不在冻结范围内。
 
 ## 架构
 

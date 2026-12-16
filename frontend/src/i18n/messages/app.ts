@@ -61,6 +61,7 @@ export default defineMessages(
       alerts: '告警记录',
       evidence: '研究认证与证据链',
       usage: '数据使用登记',
+      changelog: '更新日志',
     },
     guided: {
       badge: '半自动策略向导',
@@ -87,6 +88,7 @@ export default defineMessages(
     footer: {
       workbenches: '工作台：总览 | 交易台 | 因子研究 | 策略与实盘 | 治理与审计中心 | 市场数据 | 设置',
       tagline: '确定性策略与执行真相',
+      changelog: '查看更新日志',
     },
   },
   {
@@ -148,6 +150,7 @@ export default defineMessages(
       alerts: 'Alert Log',
       evidence: 'Certification & Evidence',
       usage: 'Data Usage Register',
+      changelog: 'Changelog',
     },
     guided: {
       badge: 'Semi-Auto Wizard',
@@ -174,6 +177,7 @@ export default defineMessages(
     footer: {
       workbenches: 'Workbenches: Overview | Trading Desk | Factor Research | Strategies & Incubation | Governance & Audit | Market Data | Settings',
       tagline: 'Deterministic Policy & Execution Truth',
+      changelog: 'View Changelog',
     },
   },
 );

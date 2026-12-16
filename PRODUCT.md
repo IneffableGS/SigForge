@@ -123,3 +123,52 @@ All live data shown in the UI comes from the local backend at runtime. There are
 针对 RC.1 独立审计全部 P0/P1 缺陷完成集中修复与收口（详见 [RC.2 交付与验证记录](docs/audits/2026-12-14-rc2-delivery.md)）：
 - **IMPLEMENTED**：Paper 全账户整账持仓/保护单/成本核账（关闭 P0 T01）；配对策略止损冷却与合法入场带合同（关闭 P1 R04）；日内全出口分笔止盈元数据保留、次柱开盘信号退出与分腿日现金流归因（关闭 P1 R02/R03）；多资产共享资金组合研究引擎（`shared_capital_portfolio/1`）与带生效时间戳的历史合约精度注册表（HG-4 已完成 `RC-20261214-01` 正式探索运行及 `2026-12-14` 前向精度快照，8 标的 2026-09..11 历史窗口维持诚实阻断、2026-12-14 起前向已就绪）；机器可验证预授权合同与自主执行协调器（`autonomous_preauth.py`，经 HG-3 `HG-RC2-AUTONOMOUS-1214-FZ` 已以默认关闭/fail-closed 方式接入 `live_preflight`、`approval_policy` 与 `ExecutionPipeline`，支持 `paper`/`demo`/`mainnet` 预授权校验、Kill Switch 只减仓降级与 ADR-0515 I6 保留）；私有观察节点只读启动隔离（`build_observer_app`，零模型训练/零 DB 写入，关闭 P1 D02）；历史锁 Git 原始来源与加性 AST 兼容校验（关闭 P1 G01）；公共行情自适应逐笔轮询、缺号与 `aggTrade` 区间对账（不伪造原始逐笔）及前端 `PublicFeed` 覆盖率/裁剪/重连/延迟可视化（关闭 P1 M01/M02）。
 - **PARTIALLY_IMPLEMENTED / BLOCKED / SKIPPED**：HG-2（海外云主机部署与 72h 异机长稳）由所有者明确跳过，本机离线冷安装/升级/原子回滚/mTLS 冒烟已 PASS；HG-1 已在所有者批准下执行真实只读 Day-0 探测，Binance 主网真相与风控校验通过但受 ADR-0516（`current_readiness_verdict()` 空 R7 状态 + `CERTIFIED_CANDIDATE=NONE`）阻断，按 ADR-0516 不绕过 I4/R7，`P5` 诚实保持 `P5_FAIL_CLOSED`；S1/S2/S4 与 `small_live`/`soak_demo` 配置零改动，当前无统计显著正 Alpha 候选策略，不自动开启实盘新下单。
+
+### 实时金融动态可视化增量 · 2026-12-15
+
+在现有工作台与 Light Grid 设计规范内新增四项由真实 Binance 公共行情与实时统计计算驱动的动态可视化能力（严格只读观测与非生产研究推断，不改动 Frozen Zone，不启用 `FREEZE-2026-11-05` 冻结模型，不授权实盘下单）：
+
+- **IMPLEMENTED · 实时订单簿流动性热力图（Order Book Liquidity Heatmap）**：通过交易驾驶舱可视化切换栏及 `市场观察 → 流动性热力图` 访问；直连 Binance 永续合约 L2 快照与 `@depth@500ms` 增量流（严格 `pu === lastUpdateId` 校验）及 `@aggTrade` 成交叠层，支持标的切换、缩放、暂停与历史回看、悬停档位读数，并对断号/断流/过期显式标注而不做虚假补全。
+- **IMPLEMENTED · 动态资产关系网络（Dynamic Asset Relationship Network）**：通过 `市场观察 → 资产关系网络` 及交易驾驶舱可视化切换栏访问；基于多资产对齐收盘 K 线实时计算滚动相关性、年化协方差、Mantegna 资产聚类、Engle-Granger 协整检验与统计套利候选关系，采用确定性 MDS 阻尼过渡布局并支持窗口、阈值、节点指标切换与节点详情分析。
+- **IMPLEMENTED · 概率预测与不确定性演化（Probabilistic Forecast & Uncertainty Evolution）**：通过 `模型与计算` 工作台及交易驾驶舱可视化切换栏访问；接入非冻结 HAR-RV 波动率风险模型（`har_rv_v1`，明确区分为风险/波动率预测而非方向预测）及非生产条件收益分位数模型（`return_quantile_v1`），提供预测扇形图、KDE 密度演化、风险事件概率、Walk-Forward 样本外校准误差与历史轨迹版本对照，并将冻结模型明确隔离为 `FROZEN`。
+- **IMPLEMENTED · 实时系统数据流拓扑（Live System Data Flow Topology）**：通过 `工作流总览（#/workflow）` 访问；由真实后端 `SystemTelemetryBus` SSE 事件流驱动，实时呈现行情接入、Data Hub 质量校验、环形缓冲与特征计算、量化推断、策略登记、隔离的 Policy/Risk/OMS 边界及前端推送的吞吐率、延迟与状态，严格禁止空闲、未接入或冻结节点播放虚假循环动画。
+- **PARTIALLY_IMPLEMENTED / ISOLATED 边界说明**：独立实时可视化服务端（`server.ts`）未附着主网交易 OMS（`layer5_execution` 保持 Frozen Zone 隔离，`/api/governance/kill-switch/status` 如实返回 503 使安全态保持 `UNKNOWN`）；需通过 `SIGFORGE_API_TARGET` 显式连接完整 Python 守护进程方可获取私有执行与研究库持久化作业状态。
+
+### Market Intelligence Workbench 重构增量 · 2026-12-15
+
+「市场行情」页面（`#/trading/observe`）全面重构为六视图 **Market Intelligence Workbench**，打通 `市场观测 → 市场理解 → 概率推断 → 研究机会发现 → 只读研究桥接` 只读闭环，同时将交易驾驶舱（`ExecutionPanel`）收敛为专注执行与实时 L2 盘口：
+
+- **IMPLEMENTED · 六大核心观测与分析视图**：
+  1. **行情与盘口（`price_book`）**：支持上下分屏、左右分屏、纯 K 线、纯 L2 四种布局与全屏专注，集成实时主动买卖 CVD、Top-5 深度失衡、可折叠流质量对账诊断及右侧可折叠自选观察栏（支持收藏与多维排序）。
+  2. **全市场筛选（`screener`）**：覆盖全市场 Binance USDⓈ-M 永续合约，结合可折叠可点击涨跌矩阵图，提供精确结算周期年化资金费率、实时盘口价差、核心量化池动量/低波/Carry 分位与异动标记。
+  3. **资产关系（`network`）**：支持 Pearson/Spearman 切换、Lag-1 领先滞后、特征向量中心性与相关性断裂监测；点击任意连线或选择配对即可展开内嵌双资产统计下钻（对齐收盘收益散点、对数价差 Z-Score、Engle-Granger 协整检验与 13 分箱收益分布）。
+  4. **市场状态（`regime`）**：基于确定性统计规则基线输出趋势、波动、流动性、广度、相关性、衍生品六维状态与会话演化轨迹，提供动态横截面因子监控与带滞回恢复机制的实时异常事件时间轴。
+  5. **概率与风险（`probability`）**：解锁跟随工作台当前任意选定标的，维持 HAR-RV 波动率风险模型与条件收益分布的严格语义分离，并持续隔离 `FREEZE-2026-11-05` 冻结模型。
+  6. **衍生品结构（`derivatives`）**：提供选定标的近 48 期资金费结算与近 48h 持仓量（区分资产数量与美元名义额）轨迹、全市场可点击费率表、动态标的多空情绪及统一数据源健康探针矩阵；未挂载的跨所爆仓与 Deribit 期权采集器默认自动折叠并诚实报告状态。
+- **IMPLEMENTED · 历史时点无前视回溯与只读研究桥接**：头部提供零前视已收盘 K 线截面重建抽屉（支持导出证据 JSON，明确排除实时专有字段）与本地 JSONL 盘口回放，并支持将筛选、配对、因子、异常与预测上下文以只读方式带入因子发现、验证台与模型回测页面（零执行权限）。
+- **IMPLEMENTED · 轻量化本地观测持久化与可信度加固（2026-12-15）**：
+  - 市场状态会话轨迹、状态切换与异常事件时间轴已通过 `server/observationStore.ts` 原子持久化至 git-ignored 的 `data_runs/market_workbench_observations/workbench_observations_v1.json`（保留 7 天，带 `regime_rule_v1.1` 版本标记，已通过真实服务重启恢复验证）。
+  - L2 实时逐笔成交已切换至真实活跃的 Binance `@trade` 流并实现全帧无损 CVD 统计；全市场筛选按 `/fapi/v1/exchangeInfo` 过滤活跃永续合约；协整分析已落地 I(1) 前置检验、AIC-ADF、MacKinnon 临界值、BH-FDR 校正与非均值回归空半衰期门控；概率预测已附带 Persistence/Rolling-24 朴素基准、多跨度 OOS（`h=1,4,8`）、PIT 卡方均匀性与 `qualificationStatus` 透明分层。
+- **PARTIALLY_IMPLEMENTED / 诚实边界说明**：
+  - `data/universe/binance_index20_v1.json` 在当前工作区不存在，`loadUniverseCatalog()` 按 fail-closed 原则显式标记 `index20PitContractStatus: 'BLOCKED_ABSENT'`，历史时点回溯明确声明 `HISTORICAL_RECONSTRUCTED` 与 `FIXED_OBSERVE_SUBSET_NON_PIT`，不以活跃观察池冒充月度 PIT 成员。
+  - 独立 Node 服务端模式下，跨所爆仓聚合（`/api/market/liquidations`）与 Deribit 期权曲面（`/api/market/options`）无外部采集器挂载，如实返回结构化 `503 unavailable` 并在 UI 自动折叠；2 小时及 8–24 小时连续长稳压测需在正式宿主机或云端环境中单独执行。
+
+### AI 驱动策略构建与回测工作台重构及可信度加固 · 2026-12-15 / 2026-12-16
+
+对「策略构建与回测（`#/models/backtests`）」页面顶部的「用自然语言形成策略」进行了彻底重构并完成回测引擎 v2（`sigforge.backtest_engine.v2`）独立研究可信度审计与全面增强，严格遵守 `OFFLINE_RESEARCH_ONLY` 研究与实盘隔离铁律：
+
+- **IMPLEMENTED · 自然语言解析与透明化声明式 DSL v1**：支持趋势跟随、动量突破、横截面均值回归、波动率/ATR 动态调仓、趋势+动量+资金费率多因子与多周期过滤策略；系统显式呈现解析意图、经济假设、自动补全默认参数、模糊输入追问建议，并对超出引擎能力边界的请求（如舆情、链上监控、自动实盘下单）诚实标注并阻断回测。
+- **IMPLEMENTED · 可视化规则编辑与独立回测前校验**：用户可直接编辑白名单指标（22 项）、嵌套 AND/OR 条件子句（含原文 `sourceQuote` 溯源）、横截面因子权重、标的池、回看窗口（最高 `2,400` 根已收盘 K 线）、仓位/风控/成本参数，并实时查看独立校验报告（前视偏差隔离、次周期风险、逻辑矛盾、无退出仓位、预热样本占比与参数越界拦截）。
+- **IMPLEMENTED · 真实 Binance 长周期因果回测引擎 v2**：基于 Binance USDⓈ-M 分页拉取的已收盘历史 K 线（最高 `2,400` 根）与分页已结算资金费率（最高 `4,000` 条）执行严格无前视回测（6 时间戳可用性合同、严格因果移动止损、开盘跳空按 `bar.open` 成交、简化全仓解析强平含 `50 bps` 清算费、精确整点 `00:00/08:00/16:00 UTC` 资金费结算与动态 `8h/4h/1h` 覆盖率审计、资格分级门禁）；输出 `1× / 1.5× / 2×` 成本阶梯、Purged & Embargoed IS/OOS（含单侧 t/p 检验与 Holdout 治理提示）、4 折 Purged Walk-Forward、市场状态拆解、二维 `3×3` 参数稳定性热力图、水下回撤净值曲线及含资金费明细的逐笔成交台账。
+- **IMPLEMENTED · 不可变快照一键比特级复现与版本对照**：每次回测落盘内容寻址不可变快照（`SHA-256` 数据指纹），界面支持一键「复现校验（Bit-Exact）」验证原结果与重放结果完全一致，并支持 `vA vs vB` 参数与绩效差值结构化对比与实证驱动定向迭代。
+- **IMPLEMENTED · 统一研究合同、全量试次实验台账与回测引擎 v2.1（`sigforge.backtest_engine.v2.1`，2026-12-16 收敛）**：
+  - 统一 `server/researchContracts.ts` 周期年化、执行保真度、5 轴独立研究资格矩阵（执行可行性 / 数据完整性 / 统计显著性 / 经济可行性 / 生产权限=`FORBIDDEN_OFFLINE_RESEARCH_ONLY`）及 `GET /api/research/contracts`；通过 `server/experimentRegistry.ts`（`GET /api/research/experiments`）全量持久化成功、校验阻断、资金费阻断与失败试次，为 DSR 多重检验修正提供真实累计试次数。
+  - 回测结果升级包含 Newey-West HAC 稳健检验、平稳区块自助法 95% 置信区间、Deflated Sharpe Ratio、`+1 Bar` 延迟成交压力测试、棒内资金费/止损顺序歧义计数、永续资金费调整后买入持有基准以及显式 `FIXED_PARAM_ROLLING_EVALUATION` 标注。
+  - 打通 `Market Intelligence Workbench（#/trading/observe） → AI Strategy Builder（#/models/backtests）` 单向只读研究桥接：筛选器、市场状态、衍生品结构、资产关系网络与概率预测均可一键带入只读观测假设卡，用户确认后再生成或编辑策略，严禁自动回测与自动执行。
+- **IMPLEMENTED · 治理与审计中心 → 更新日志（`#/governance/changelog`）**：前端内置双语更新日志页面（支持主题/交付状态筛选、搜索与按需加载 `docs/development-log.md` 原始全文），与 `docs/development-log.md` 保持一致，清晰展示完整历史里程碑、本阶段全部改造、验证证据与本地迁移指南。
+- **PARTIALLY_IMPLEMENTED / BLOCKED 诚实边界说明**：
+  - 数据层级为已收盘 OHLCV K 线与已结算资金费率（不含 L2 订单簿、逐笔成交流与挂单排队模拟），保证金为简化全仓保守近似（未接入交易所分档维持保证金梯度表）。
+  - 当前独立容器环境无 `.git` 元数据、无 `src/sigforge/` Python 包与 `.venv`/`pytest`、无本地多年度 `derivatives.db` 与 PIT `data/universe/binance_index20_v1.json`、无 Chromium/Playwright 二进制且无法单轮覆盖 2h/8–24h 连续长稳窗口；上述正式仓库合入、Python 全量回归与治理检查、多年度本地 PIT 回测及长时间宿主机压测状态为 `BLOCKED` / `NOT_VERIFIED`，须在完整宿主仓库环境中完成。
+  - 未配置 `GEMINI_API_KEY` 时以确定性本地解析引擎运行；任何探索结果均不自动构成正式 `ResearchEvidence` 或实盘下单授权。
+
+

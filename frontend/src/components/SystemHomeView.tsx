@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useI18n } from '../i18n';
 import { ResearchOverviewView } from './ResearchOverviewView';
 import { WorkflowOverview } from './WorkflowOverview';
+import { SystemDataFlowTopologyPanel } from './visualizations/SystemDataFlowTopologyPanel';
 import { CrosshairCorners } from './ui/CrosshairCorners';
 import { Go } from './ui/Go';
 import { Panel } from './ui/Panel';
@@ -73,6 +74,8 @@ export const SystemHomeView: React.FC = () => {
           ))}
         </div>
       </Panel>
+
+      <SystemDataFlowTopologyPanel />
 
       <ResearchOverviewView />
 

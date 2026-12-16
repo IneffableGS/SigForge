@@ -46,6 +46,10 @@ import intraday from './intraday';
 import sequence from './sequence';
 import researchDiagnostics from './researchDiagnostics';
 import gianlucaWave from './gianlucaWave';
+import viz from './viz';
+import workbench from './workbench';
+import strategyBuilder from './strategyBuilder';
+import changelog from './changelog';
 
 const namespaces = {
   common,
@@ -94,6 +98,10 @@ const namespaces = {
   sequence,
   researchDiagnostics,
   gianlucaWave,
+  viz,
+  workbench,
+  strategyBuilder,
+  changelog,
 };
 
 type Namespaces = typeof namespaces;

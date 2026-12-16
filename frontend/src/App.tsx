@@ -27,6 +27,7 @@ const ModelExperimentsView = React.lazy(() => import('./components/ModelExperime
 const StrategyResearchView = React.lazy(() => import('./components/StrategyResearchView').then(m => ({ default: m.StrategyResearchView })));
 const IncubationSuiteView = React.lazy(() => import('./components/IncubationSuiteView').then(m => ({ default: m.IncubationSuiteView })));
 const ResearchEvidenceView = React.lazy(() => import('./components/ResearchEvidenceView').then(m => ({ default: m.ResearchEvidenceView })));
+const ChangelogView = React.lazy(() => import('./components/ChangelogView').then(m => ({ default: m.ChangelogView })));
 
 class ViewBoundary extends React.Component<React.PropsWithChildren<{ fallback: React.ReactNode }>> {
   state = { failed: false };
@@ -168,6 +169,7 @@ const MainAppContent: React.FC = () => {
                   { id: 'audit', label: t('app.governance.audit') },
                   { id: 'alerts', label: t('app.governance.alerts') },
                   { id: 'evidence', label: t('app.governance.evidence') },
+                  { id: 'changelog', label: t('app.governance.changelog') },
               ]}
               active={governanceSubTab}
               onSelect={setGovernanceSubTab}
@@ -176,6 +178,7 @@ const MainAppContent: React.FC = () => {
             {governanceSubTab === 'audit' && <AuditTrail />}
             {governanceSubTab === 'alerts' && <AlertsView />}
             {governanceSubTab === 'evidence' && <ResearchEvidenceView />}
+            {governanceSubTab === 'changelog' && <ChangelogView />}
           </div>
         )}
 
@@ -188,10 +191,22 @@ const MainAppContent: React.FC = () => {
       </main>
 
       <footer className="border-t border-line py-6 text-xs text-ink-4">
-        <div className="px-[var(--space-section)] flex flex-wrap items-baseline gap-x-8 gap-y-1">
-          <span className="font-semibold text-ink-2">SigForge Alpha OS</span>
-          <span>{t('app.footer.workbenches')}</span>
-          <span className="text-ink-3">{t('app.footer.tagline')}</span>
+        <div className="px-[var(--space-section)] flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-8 gap-y-1">
+            <span className="font-semibold text-ink-2">SigForge Alpha OS</span>
+            <span>{t('app.footer.workbenches')}</span>
+            <span className="text-ink-3">{t('app.footer.tagline')}</span>
+          </div>
+          <a
+            href="#/governance/changelog"
+            onClick={e => {
+              e.preventDefault();
+              setRoute({ tab: 'governance', sub: 'changelog' });
+            }}
+            className="text-ink-3 hover:text-ink underline underline-offset-4"
+          >
+            {t('app.footer.changelog')}
+          </a>
         </div>
       </footer>
       </div>

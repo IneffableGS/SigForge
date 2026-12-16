@@ -49,6 +49,7 @@ export const NAV_WORKBENCHES: readonly NavWorkbenchSpec[] = [
       { id: 'audit', labelKey: 'app.governance.audit' },
       { id: 'alerts', labelKey: 'app.governance.alerts' },
       { id: 'evidence', labelKey: 'app.governance.evidence' },
+      { id: 'changelog', labelKey: 'app.governance.changelog' },
     ],
   },
   { id: 'settings', labelKey: 'header.nav.settings', subs: [] },

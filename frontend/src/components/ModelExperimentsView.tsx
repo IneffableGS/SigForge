@@ -28,6 +28,7 @@ import {
 import { ModelExperimentSection } from './runs/ModelExperimentSection';
 import { ModelShowcasePanel, showcaseFromExperiment } from './runs/ModelShowcasePanel';
 import { ResearchDiagnosticsPanel } from './runs/ResearchDiagnosticsPanel';
+import { ProbabilisticForecastPanel } from './visualizations/ProbabilisticForecastPanel';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
@@ -165,6 +166,8 @@ export const ModelExperimentsView: React.FC<{}> = () => {
         expectedTargets={['model_experiment']}
         onClear={() => clearGuidedWorkflow()}
       />
+
+      <ProbabilisticForecastPanel />
 
       <ModelExperimentSection guided={guided} />
 

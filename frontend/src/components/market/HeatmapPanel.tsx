@@ -10,7 +10,7 @@ const pct = (v: number | null) => (v === null ? '--' : `${v > 0 ? '+' : ''}${v.t
 const price = (v: number | null) => (v === null ? '--' : v >= 100 ? v.toLocaleString('en-US', { maximumFractionDigits: 2 }) : String(Number(v.toPrecision(5))));
 
 /** Treemap of the most-traded USDT perpetuals: area = 24h quote volume, colour = 24h change. */
-export const HeatmapPanel: React.FC<{ res: Resource<HeatTile[]> }> = ({ res }) => {
+export const HeatmapPanel: React.FC<{ res: Resource<HeatTile[]>; onSelectSymbol?: (symbol: string) => void }> = ({ res, onSelectSymbol }) => {
   const { t } = useI18n();
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -39,15 +39,26 @@ export const HeatmapPanel: React.FC<{ res: Resource<HeatTile[]> }> = ({ res }) =
             return (
               <div
                 key={tile.symbol}
-                role="img"
+                role={onSelectSymbol ? 'button' : 'img'}
                 aria-label={label}
                 title={label}
                 tabIndex={0}
+                onClick={onSelectSymbol ? () => onSelectSymbol(tile.symbol) : undefined}
+                onKeyDown={
+                  onSelectSymbol
+                    ? e => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          onSelectSymbol(tile.symbol);
+                        }
+                      }
+                    : undefined
+                }
                 onPointerEnter={() => setHover(i)}
                 onPointerLeave={() => setHover(null)}
                 onFocus={() => setHover(i)}
                 onBlur={() => setHover(null)}
-                className="absolute flex flex-col items-center justify-center overflow-hidden text-center outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className={`absolute flex flex-col items-center justify-center overflow-hidden text-center outline-none focus-visible:ring-2 focus-visible:ring-focus ${onSelectSymbol ? 'cursor-pointer' : ''}`}
                 style={{
                   left: r.x + 1,
                   top: r.y + 1,

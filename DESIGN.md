@@ -345,6 +345,30 @@ SigForge 是 Python 包 `sigforge`（`src/sigforge/`）+ React 前端（`fronten
 - **Batch 1–Batch 6 工作树与本地提交验证（`2026-12-06`）**：涵盖 `test_risk_metrics.py`、`test_metric_unification.py`、`test_cost_semantics.py`、`test_research_cost_binding.py`、`test_exploratory_result_adapter.py`、`test_embargo_semantics.py`、`test_purged_walkforward_and_neutralize.py`、`test_pbo.py`、`test_deflated_sharpe.py`、`test_validation_protocol.py`、`test_batch2_funding_and_time_contracts.py`、`test_batch4_trend_momentum_closure.py`、`test_batch5_stat_arb.py`、`test_batch6_financial_ai_benchmark.py`、`test_prediction_training_features.py`、`test_research_authoring.py`、`test_weekly_backtest.py`、`test_intraday_backtest.py`、`test_deep_sequence_and_timeframe.py`、`test_volatility_model.py` 与 `test_phase2_{clock_preservation,manifest_accounting,research_clock}.py`，并同步复核 L1/L2/L3 安全回归与 `sigforge.governance check`。
 - **`NOT_RUN` / `HISTORICAL_ONLY`**：上述被 `--deselect` 的 2 个 `READ_ONLY_ONLY` 本地研究库锚点测试（`test_the_engine_reproduces_the_incubation_evidence` 与 `test_local_history_replays_every_week_from_that_months_members`）及仓库其余约 1,210 个测试文件（含 L4 集成测试与 L5 全量套件）。
 
+#### 3.6 AI 驱动策略构建与历史回测工作台（Standalone Node 研究主线，`2026-12-15`；独立审计加固 `v2`，`2026-12-16`）
+- **职责**：将 `#/models/backtests` 的自然语言策略构建升级为严格因果、可复现的量化研究闭环：`自然语言描述 → 研究意图与显式假设解析 → 声明式策略 DSL v1 → 规则校验与前视偏差检查 → 可视化编辑与版本化差异 → 真实 Binance 长周期历史 K 线/已结算资金费率因果回测 (v2) → 多维稳健性评估（1×/1.5×/2× 成本阶梯 / Purged & Embargoed IS-OOS 与单侧 t 检验 / 4 折 Purged Walk-Forward / 市场状态拆解 / 二维 3×3 参数稳定性热力图）→ 内容寻址不可变快照与比特级复现校验 → 实证驱动定向迭代`。
+- **真实源码路径**：
+  - 声明式 DSL 与独立校验器：`server/strategySpecDsl.ts`（`STRATEGY_SPEC_SCHEMA_VERSION = 'sigforge.strategy_spec.v1'`，`MAX_LOOKBACK_BARS = 2400`，22 项白名单指标、5 项横截面因子、递归 `ConditionNode` AST、`validateStrategySpec`、`computeSpecDiff`、`computeSpecHash`）。
+  - 长周期分页行情与资金费率拉取：`server/binanceMarketData.ts`（`fetchBinanceKlinesPaginated` 支持逆序分页拉取最多 `2,400` 根已收盘 K 线并严格过滤未收盘 bar；`fetchFundingHistoryRange` 支持顺序分页拉取最多 `4,000` 条 `/fapi/v1/fundingRate` 真实已结算记录并显式返回 `fetchStatus: 'OK' | 'FETCH_FAILED'`，永不静默吞错）。
+  - 自然语言解析、局部修改与实证诊断：`server/strategyNlParser.ts`（配置 `GEMINI_API_KEY` 时通过 `@google/genai` `ai.interactions.create` 调用 `gemini-4-hydrogen` 且 `store: false`；未配置时诚实透明披露 `parserMode: 'deterministic_local_parser'` + `llmConfigured: false`，绝不伪装为大模型输出）。
+  - 因果历史回测引擎 v2：`server/strategyBacktestEngine.ts`（`BACKTEST_ENGINE_VERSION = 'sigforge.backtest_engine.v2'`、`COST_MODEL_VERSION = 'binance_usdm_taker_slip_spread_funding.v2'`；涵盖 `SINGLE_ASSET_RULES` 与 `CROSS_SECTIONAL_PORTFOLIO` 双引擎）：
+    - 统一 6 时间戳事件与数据可用合同（`TimeSemanticsContract`：`htfPublishDelayMs` 与 `fundingPublishDelayMs` 强制 `T_available <= T_signal`）；
+    - 严格因果移动止损（仅基于前一根 K 线已知极值与当前 `bar.open` 判定，本根存活后才更新极值）；开盘跳空穿透止损/止盈按 `bar.open` 优先成交（不伪造缺口内成交价）；
+    - 简化全仓保证金与解析强平价（`LIQUIDATION_CLEARANCE_FEE_BPS = 50`）、单 K 线内先止损后强平保守排序、横截面盘中保守强平检测、交易所下单约束拒绝审计（`minNotionalUsdt`、`qtyStep`、`ZERO_VOLUME_BAR`、`INVALID_PRICE`）；
+    - 精确边界资金费结算（Step 0 在 `(prevClose, bar.openTime]` 为已持仓结算精确 `00:00/08:00/16:00 UTC` 整点费率，并排除在 `bar.openTime` 新开仓位）、动态 `8h→4h→1h` 分段覆盖率审计（`auditFundingCoverage`）、`cs_funding_carry` 缺失返回 `NaN` 绝不补 0、资格分级门禁（`QUALIFIED_RESEARCH | DEGRADED_FUNDING_COVERAGE | LOW_SAMPLE_WARNING | BLOCKED_FUNDING_UNAVAILABLE`）；
+    - 非正水下回撤约定（`EquityPoint.drawdownPct <= 0`）、同口径扣成本等权 Buy & Hold 基准（锚定 `startIdx` 收盘为 `0.00%`）、无捏造指标（`cagrPct` 与 `payoffRatio` 不可定义时返回 `null`）；
+    - `1× / 1.5× / 2×` 成本压力阶梯、Purged & Embargoed IS/OOS（含单侧 t/p 检验与 Holdout 治理提示）、4 折 Purged Walk-Forward、二维 `3×3` `paramSensitivityGrid` 与 `computeDatasetsFingerprint`（SHA-256）。
+  - 原子持久化与不可变数据快照：`server/strategyBuilderStore.ts`（会话写入 `data_runs/strategy_builder/strategy_builder_sessions_v1.json`，内容寻址不可变快照写入 `data_runs/strategy_builder/snapshots/<sha256>.json`，支持 `parentVersionNumber` 血缘、`compareVersions(sessionId, vA, vB)` 与跨重启比特级复现）。
+  - HTTP API 路由：`server.ts`（`GET /api/strategy-builder/catalog`、`GET /api/strategy-builder/sessions[/:id]`、`GET /api/strategy-builder/sessions/:id/compare`、`POST /api/strategy-builder/{parse,modify,validate,backtest,reproduce,diagnose}`，受并发上限 3 与 60 秒长周期超时保护）。
+  - 前端工作台：`frontend/src/components/runs/StrategyInterview.tsx`、`frontend/src/components/strategy-builder/{StrategySpecEditor,StrategyBacktestResults,StrategyEquityChart}.tsx`、`frontend/src/utils/strategyBuilderApi.ts`、`frontend/src/i18n/messages/strategyBuilder.ts`。
+- **隔离与治理合同**：硬编码 `executionAuthority: 'OFFLINE_RESEARCH_ONLY'`，零实盘 OMS 访问，零 Frozen Zone 改动，禁止任意代码执行（无 `eval`/`Function`），保留原 `onApply` 向既有周度规格表导出的兼容入口。
+- **当前实现状态**：`IMPLEMENTED`（离线研究模式；`2026-12-16` `CURRENTLY_VERIFIED`：`server/__tests__/backtestAuditSuite.test.ts` 16/16 确定性数学与独立参考实现对照通过、`server/__tests__/strategyBuilder.test.ts` 11/11、`server/__tests__/workbenchAudit.test.ts` 9/9、前端 Vitest 56 文件 / 389 用例含 SVG 水下回撤坐标与双语渲染验证全通过、`tsc --noEmit` 服务端零错误、4 组真实 Binance 长周期回测最高 `1,500` 根 1h / `1,200` 根 4h（`195.7` 天、`100%` 资金费覆盖）及 `POST /reproduce` `exactMatch: true` 与 `/compare` 实测通过）。
+- **已知限制**：
+  1. 数据层级为 `OHLCV_KLINES_AND_SETTLED_FUNDING`（已收盘 K 线与已结算资金费率），不含历史 L2 订单簿、逐笔成交流、盘口冲击曲线或挂单排队模拟；
+  2. 保证金模型为 `SIMPLIFIED_CROSS_MARGIN_OHLC_CONSERVATIVE`（统一维持保证金率近似），未接入 Binance 分档维持保证金梯度表、自动减仓（ADL）或标价/指数价双轨偏差；
+  3. 当前独立容器无本地 `data/` 历史数据库与 `binance_index20_v1.json`，公共 REST 分页上限为 `2,400` 根 K 线（如 4h 约 400 天、1h 约 100 天），多年度与 PIT 历史成分股回测需接入完整宿主环境本地研究库；
+  4. 未配置 `GEMINI_API_KEY` 时以本地确定性解析引擎运行；容器内未预装 Chromium/Playwright 二进制，前端渲染通过 React SSR/SVG 几何自动化测试 + 实盘 HTTP API 联调验证。
+
 ---
 
 ## Part II. Frontend Visual Design System（Preserved from 2026-11-11）
@@ -1329,3 +1353,65 @@ ai_model_benchmark.evaluate_har_rv_benchmark 可传连续小时收盘 close_ts_m
 [ADR-0518](docs/adr/0518-research-observation-and-recovery.md) 复核后，scripts/research/research_campaign.py 复用 intraday_backtest_job 和探索账本，campaign_models 承接训练期筛查、固定配对与 HAR 基准。campaign_report 核对协议、最终账本、领取记录、结果摘要及数量，生成观察投影。输入须来自受信的独立目录，摘要链没有独立签名。MarketObserver 的研究页显式读取投影，PublicFeed 用同源快照或本地文件。deploy/rc/serve.py 在独立进程白名单提供读取，未变更主 API。
 
 PaperPortfolioBudget 在隔离 SQLite 中约束共享预留，提交前检查授权窗口、场内仓位与保护单，平仓后核实双向成交。仅适用于 FakeExchange 的受限生命周期。真实账户、跨服务原子提交、通用部分成交结算及免逐笔 HITL 均未接入。见[当前证据](docs/audits/2026-12-14-rc.md)。
+
+### 2026-12-15 · 实时金融动态可视化与事件驱动服务端增量
+
+本节记录基于现有 Light Grid 视觉体系与真实公共行情接入实现的四项实时动态可视化模块与配套 Node/TypeScript 实时服务端（仅只读行情接入、统计计算与系统遥测，不涉及 Frozen Zone、不启用 `FREEZE-2026-11-05` 冻结模型，亦不授予任何交易执行权限）：
+
+- **实时服务与后端计算引擎**（`server.ts` 及 `server/*.ts`，运行于 `:3000` 并在开发环境挂载 Vite middleware）：
+  - `server/binanceOrderBook.ts`（`OrderBookManager`）：直连 Binance USDⓈ-M 公共深度快照（`fapi/v1/depth?limit=1000`）与增量流（`@depth@500ms` + `@aggTrade`），按 `pu === lastUpdateId` 严格校验序列连续性；检测断号、断流或过期后自动标记 `GAP` / `STALE` / `RESYNCING` 并重拉快照，绝不做虚假补全；维护有界环形缓冲并输出价格分箱热力帧与成交增量。接口：`GET /api/market/orderbook/snapshot`、`GET /api/stream/orderbook`（SSE）。
+  - `server/binanceMarketData.ts`：统一公共行情代理与短时缓存（K 线、24h Ticker/资金费、Top 合约、Open Interest），所有上下游访问均上报 `telemetryBus`。接口：`GET /api/binance/{tickers,klines,symbols,symbols/stats,open-interest,account}`。
+  - `server/assetNetworkEngine.ts`：对齐多资产已收盘 K 线，计算滚动 Pearson 相关性矩阵、年化协方差、Mantegna 距离完全链接聚类、确定性 Torgerson 经典多维尺度（MDS）二维稳定锚点，以及 Engle-Granger 两步协整检验（OLS 对冲比率、ADF t 统计量、OU 半衰期与价差 Z-Score）。接口：`GET /api/market/asset-network`。
+  - `server/probabilisticForecastEngine.ts`：实现非冻结 Corsi HAR-RV 对数最小二乘波动率/风险预测模型（`har_rv_v1`，严格标识 `VOLATILITY_RISK`，不渲染为价格方向预测）及非生产条件收益分位数分布模型（`return_quantile_v1`，严格标识 `CONDITIONAL_RETURN_DISTRIBUTION`）；提供 `q05–q95` 多步预测扇形区间、Silverman 高斯 KDE 概率密度演化、经验风险事件概率、扩展窗口 Walk-Forward 样本外校准审计（RMSE/MAE/QLIKE/CRPS 与 50%/80%/90% 经验覆盖率）及版本化历史预测轨迹；同时在响应中显式列示受 `FREEZE-2026-11-05` 约束的冻结模型（`kronos`、`chronos2`、`timesfm_runtime`、`ml_direction`）并拒绝启用。接口：`GET /api/forecast/probabilistic`。
+  - `server/telemetry.ts`（`SystemTelemetryBus`）：以 10 秒滑窗统计真实事件速率、平均/P95 延迟、队列深度与成败计数，如实区分 `LIVE` / `IDLE` / `STALE` / `DEGRADED` / `UNAVAILABLE` / `FROZEN` 状态；仅在真实事件批次发生时通过 SSE 广播。接口：`GET /api/topology/snapshot`、`GET /api/stream/topology`（SSE）。
+- **前端可视化组件与工作台归属**（`frontend/src/components/visualizations/`，严格遵守 `DESIGN.md` 白底网格、发丝边线、衬线标题与 `font-code` 数值、零霓虹与减少动效支持）：
+  - `OrderBookHeatmapPanel.tsx`：Bookmap 风格 Canvas 连续滚动流动性热力图 + 聚合成交气泡 + 右侧实时 DOM 深度剖面 + 缩放/暂停/历史回看滑块/悬停读数；嵌入 `ExecutionPanel.tsx` 实时可视化主画布及 `MarketObserver.tsx`（`heatmap` 页签）。
+  - `AssetRelationshipNetworkPanel.tsx`：阻尼平滑 MDS Canvas 资产关系网络，支持滚动相关性、协方差、聚类、协整与统计套利候选五种观察模式、节点指标切换、阈值过滤与协整台账；嵌入 `MarketObserver.tsx`（`network` 页签）及 `ExecutionPanel.tsx` 视图切换栏。
+  - `ProbabilisticForecastPanel.tsx`：预测扇形图（含历史预测轨迹叠加）、风险事件概率读数、多跨度 KDE 密度演化网格、Walk-Forward 样本外校准对照图与 Evidence Freeze 隔离提示带；嵌入 `ModelExperimentsView.tsx` 及 `ExecutionPanel.tsx` 视图切换栏。
+  - `SystemDataFlowTopologyPanel.tsx`：基于真实系统架构与 SSE 事件流的动态数据流拓扑图，粒子仅由真实事件批次驱动，空闲/未接入（OMS 隔离）/冻结（Evidence Freeze）节点绝不播放虚假流量动画；嵌入 `SystemHomeView.tsx`（`#/workflow` 工作流总览）。
+
+### 2026-12-15 · Market Intelligence Workbench 全面重构与统一市场数据层增量
+
+本节记录将「市场行情」（`#/trading/observe`，`frontend/src/components/MarketObserver.tsx`）升级为六视图 **Market Intelligence Workbench（市场智能分析工作台）** 的真实源码路径、数据合同与职责收敛（严格保持只读观测与只读研究桥接，不接触 Frozen Zone、不启用 `FREEZE-2026-11-05` 冻结模型、零交易执行权）：
+
+- **统一公共行情数据层、统计引擎与轻量化本地持久化（2026-12-15 可信度收敛增量）**：
+  - `server/binanceMarketData.ts`：通过 `/fapi/v1/exchangeInfo` 过滤活跃 `TRADING` USDⓈ-M 永续合约（剔除非交易/交割合约）并暴露 `activeContractFilter`；明确区分预估下期费率（`ESTIMATED_NEXT_SETTLEMENT`）与历史已结算费率（`SETTLED_HISTORICAL`）、单利与复利年化、历史结算周期推断（`inferFundingIntervalHours`）及窗口累计已结算资金费（`computeFundingHistorySummary`）；将 24h 持仓量变化显式拆分为合约数量变化（`oiQtyDelta24h`）与美元名义额变化（`oiUsdDelta24h`）；`loadUniverseCatalog()` 在 `data/universe/binance_index20_v1.json` 缺失时严格返回 `index20PitContractStatus: 'BLOCKED_ABSENT'` 与各池治理角色说明，拒绝以活跃池冒充 PIT 成分。
+  - `server/binanceOrderBook.ts`：修正逐笔成交流为真实活跃的 Binance `@trade`（替代无消息的 `@aggTrade`），引入单调 `lastSeenTradeId` 去重，在 UI 气泡 160 条截断之前对全帧逐笔成交无损累计 `frameBuyNotional` / `frameSellNotional` / `cvdNotional`，记录 `tradesInFrameTotal` / `tradesTruncatedInFrame` / `cvdStartedAt` / `cvdDiscontinuous` / `reconnectCount`，并向 `GET /api/diagnostics/runtime` 暴露实时流与内存/缓存诊断。
+  - `server/assetNetworkEngine.ts`：升级 Engle-Granger 两步协整检验——增加输入对数价格 I(1) 单位根前置检验、AIC 滞后阶选择 ADF、有限样本 MacKinnon 临界值、双向回归（`Y~X` 与 `X~Y`）一致性校验、多配对 Benjamini-Hochberg FDR 校正（`fdrAdjustedQValue`）及严格半衰期门控（非均值回归序列 `halfLifeBars` 严格返回 `null` 与 `UNAVAILABLE_NON_MEAN_REVERTING`）；统一 `computeAssetNetwork()` 与 `computePairDetail()` 的连续对齐收益逻辑，统计套利信号收敛为客观偏离标签（`SPREAD_BELOW_MEAN` / `SPREAD_ABOVE_MEAN` / `WITHIN_BAND`）。
+  - `server/probabilisticForecastEngine.ts`：样本窗口扩至 600 根已收盘 K 线，补齐 Persistence 与 Rolling-24 Mean 朴素基准对比、多跨度（`h=1, 4, 8` 含有效非重叠样本数 `N_eff`）OOS 评估、Pinball Loss、经验 Log Score 与 10 分箱 PIT 卡方均匀性检验；`return_quantile_v1` 改为真实 walk-forward HAR-RV 预测波动率缩放并修正多步尾部冲击概率计算；输出确定性 `qualificationStatus`（`LIMITED_OOS_EVIDENCE` / `EXPERIMENTAL_RESEARCH` / `INSUFFICIENT_DATA`），绝不将实验期模型包装为已认证预测。
+  - `server/observationStore.ts` 与 `server/marketIntelligenceEngine.ts`：新增原子写入轻量化本地持久化（`data_runs/market_workbench_observations/workbench_observations_v1.json`，支持 `SIGFORGE_OBSERVATION_DIR` 覆盖、7 天保留窗口、规则版本 `regime_rule_v1.1` 与重启恢复计数）；`computeMarketScreener()` 统一全市场 `momentumRank` 口径并将 `coreMomentum24hRank` / `lowVolRank` 明确限定于 `FULL_QUANT` 池（附 `rankScopes`）；`computeHistoricalSnapshot()` 拆分 `serviceStatus` 与 `observationMode: 'HISTORICAL_RECONSTRUCTED'` / `coverageStatus: 'PARTIAL_CLOSED_BARS_ONLY'`，强制所有输出标的严格对齐至同一 `asOfBarTime <= requestedTs` 并显式声明 `universePolicy: 'FIXED_OBSERVE_SUBSET_NON_PIT'`。
+  - 确定性审计单测位于 `server/__tests__/workbenchAudit.test.ts`（覆盖协整、相关性断裂、领先滞后、BH-FDR、资金费与金融指标、HAR-OLS/QLIKE/PIT 与跨重启持久化）。
+- **六视图工作台架构与交易台职责分离**：
+  - `frontend/src/components/MarketObserver.tsx` 与 `frontend/src/utils/marketWorkbench.ts`：提供统一的合约选择器、多周期与偏好持久化，组织 6 个主视图——`price_book`（行情与盘口：`CandleChart` + `OrderBookHeatmapPanel` 四布局切换 + 可折叠右侧 `WatchlistRail`）、`screener`（`MarketScreenerPanel` + 可折叠可点击 `HeatmapPanel`）、`network`（升级版 `AssetRelationshipNetworkPanel` + 集成配对统计下钻）、`regime`（`MarketRegimePanel` 六维状态/演化/动态因子/异常时间轴与本地持久化状态展示）、`probability`（解锁任意 `selectedSymbol` 的 `ProbabilisticForecastPanel`，展示资格等级、朴素基准与多跨度 PIT 校准）、`derivatives`（`DerivativesStructurePanel` 累计已结算资金费、区分合约量/美元额的 OI 变化、可点击全市场费率、多空情绪、`SourceHealthPanel` 及未挂载外部采集器自动折叠）；头部保留按需展开的 `HistoricalReplayDrawer`（`HISTORICAL_RECONSTRUCTED` 语义标注、非 PIT 警示与 JSON 取证导出）与 `MarketTapeReplay`（本地 JSONL 离线取证），并通过 `handoffToResearch()` 实现带只读上下文快照的单向研究桥接。
+  - `frontend/src/components/ExecutionPanel.tsx`：收口交易驾驶舱可视化面板，默认回落至主 K 线（`candles`），仅保留 `candles` 与 `heatmap`（实盘执行紧耦合盘口），移除重复的资产关系网络与概率预测页签并改为直达 `#/trading/observe` 的只读入口。
+  - 双语文案统一收敛至 `frontend/src/i18n/messages/workbench.ts`、`observer.ts` 与 `viz.ts`，满足全仓零硬编码中文守卫测试。
+
+### 2026-12-16 · 正式工程集成、量化研究架构收敛与回测引擎 v2.1 增量
+
+本节记录围绕统一研究合同、全量实验台账、因果回测引擎 `sigforge.backtest_engine.v2.1`、统计可信度加固、市场观测→策略研究单向只读闭环及跨引擎独立数学对账完成的收敛实现（严格维持 `OFFLINE_RESEARCH_ONLY`，零触碰 Frozen Zone 与 `FREEZE-2026-11-05` 冻结模块）：
+
+- **统一研究合同与跨引擎口径收敛（`server/researchContracts.ts`，版本 `sigforge.research_contracts.v1`）**：
+  - 统一 `CANONICAL_TIMEFRAME_MINUTES` 与 `barsPerYearForInterval()`，收敛 `server/assetNetworkEngine.ts`、`server/marketIntelligenceEngine.ts` 与 `server/strategyBacktestEngine.ts` 的周期年化口径，消除重复表定义。
+  - 统一声明 `ExecutionFidelityTier`（`CONSERVATIVE_OHLC_NEXT_OPEN` / `DELAY_ADJUSTED_OHLC`）、`WalkForwardEvaluationMode`（明确区分 `FIXED_PARAM_ROLLING_EVALUATION` 与逐折重优化 WFO）、`PitUniverseStatus`、`QualificationBreakdown`（5 轴独立分级：`executionFeasibility`、`dataIntegrity`、`statisticalSignificance`、`economicViability`、`productionAuthority`）及标准统计函数（`standardNormalCdf`、Acklam `standardNormalInvCdf`、Newey-West HAC 稳健检验 `computeNeweyWestHac`、确定性 Mulberry32 平稳区块自助法 `computeStationaryBlockBootstrap` 与 Deflated Sharpe Ratio `computeDeflatedSharpeRatio`）。
+  - 暴露只读元信息端点 `GET /api/research/contracts`。
+- **统一实验注册表与失败试次记账（`server/experimentRegistry.ts`，版本 `sigforge.experiment_registry.v1`）**：
+  - 原子持久化至 git-ignored `data_runs/research_registry/sigforge.experiment_registry.v1.json`，强制记录全部试次结果（`SUCCEEDED` / `VALIDATION_BLOCKED` / `FUNDING_BLOCKED` / `EXECUTION_FAILED`），杜绝幸存者筛选偏差。
+  - 为每个会话提供累计真实试次数（`priorTrialsCount`）注入 DSR 多重检验修正，并支持 `POST /api/strategy-builder/reproduce` 重建历史试次上下文以实现比特级复现；显式保留 `holdoutPolicy: 'RESERVED_ONE_SHOT_UNTOUCHED'`。
+  - 暴露 `GET /api/research/experiments`，并接入 `GET /api/models/experiments` 与 `GET /api/diagnostics/runtime`。
+- **因果回测引擎升级（`server/strategyBacktestEngine.ts`，版本 `sigforge.backtest_engine.v2.1`）**：
+  - 新增 `+1 bar` 延迟执行压力测试（`executionDelayBars: 1`，`delayStress1Bar`），补充拒绝单阶段分类（`PRE_TRADE_CONSTRAINT` / `EXECUTION_BAR_NO_TRADE_ACTIVITY`）与长周期棒内资金费/止损排序歧义计数（`FundingAuditReport.intraBarFundingAmbiguityCount`）。
+  - 新增永续资金费调整后买入持有基准（`benchmarkFundingCarryPct`、`fundingAdjustedBenchmarkReturnPct`、`excessReturnVsFundingBenchPct`）。
+  - OOS 统计升级为 Newey-West HAC 稳健检验 + 平稳区块自助法 95% 置信区间 + Deflated Sharpe Ratio（多重检验修正），输出 `significantRobustAt5Pct` 并附动态 `embargoBars` 与 `FIXED_PARAM_ROLLING_EVALUATION` 标识；`dataSnapshot.pitUniverseStatus` 基于 `loadUniverseCatalog()` fail-closed 判定；所有回测强制附加 5 轴 `QualificationBreakdown` 且 `productionAuthority` 锁定 `FORBIDDEN_OFFLINE_RESEARCH_ONLY`。
+- **稳定性修复与市场→策略只读协同闭环**：
+  - `server/binanceOrderBook.ts`：修复重同步 `setTimeout` 未追踪泄露，新增 `resyncTimer` 生命周期追踪与 `stop()` 清理及 `!this.closed` 守卫。
+  - `frontend/src/utils/marketWorkbench.ts`、`frontend/src/components/runs/StrategyInterview.tsx` 与四大市场分析视图（`MarketScreenerPanel`、`MarketRegimePanel`、`DerivativesStructurePanel`、`AssetRelationshipNetworkPanel`）：闭环消费 `sigforge.research.handoff.v1` 上下文快照，支持一键将市场观测发现以只读假设草案形式带入 `#/models/backtests`（零自动回测、零下单授权），所有文案经 `translateIn(locale, ...)` 走 i18n 字典。
+  - `frontend/src/components/strategy-builder/StrategyBacktestResults.tsx`：升级展示 5 轴研究资格矩阵、永续资金费调整基准、`+1 Bar` 延迟压力列、固定参数滚动评估标注及 HAC / Block Bootstrap / DSR 稳健统计读数。
+- **确定性审计与独立 Python 3 数学对账**：
+  - `server/__tests__/backtestAuditSuite.test.ts` 扩展至 20 个确定性数学场景（S01–S20），新增 HAC/Bootstrap/DSR、+1 bar 延迟与棒内资金费歧义、资金费调整基准与 5 轴分级、实验台账全记录。
+  - `server/__tests__/crossEngineParity.test.ts` 通过宿主机 `/usr/bin/python3` 标准库独立实现独立收益/夏普/回撤/资金费/Newey-West HAC/偏度峰度/Acklam 逆正态参考预言机，与 Node 引擎完成逐项对账（核心误差 `< 1e-4`，逆正态误差 `< 1e-7`）。
+- **开发日志与前端「更新日志」视图同步**：
+  - 新增工程开发日志 [docs/development-log.md](docs/development-log.md)（保留 2026-07 至今完整历史记录，含文件变更核查与本地迁移清单）；
+  - `server.ts` 新增路径受限只读端点 `GET /api/docs/development-log`；
+  - 前端新增 `frontend/src/components/ChangelogView.tsx` 与双语字典 `frontend/src/i18n/messages/changelog.ts`，挂载于「治理与审计中心 → 更新日志（`#/governance/changelog`，兼容 `#/changelog`）」及页脚入口，展示与开发日志一致的结构化迭代记录、交付状态矩阵与可选展开的原始 Markdown 日志全文。
+
+

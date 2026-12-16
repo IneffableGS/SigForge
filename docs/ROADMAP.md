@@ -17,7 +17,9 @@
   - 私有观察节点只读隔离（`build_observer_app` + `deploy/rc/serve.py`，离线冷安装/升级/回滚/mTLS 冒烟通过）；
   - 历史锁 Git 原始来源与加性 AST 兼容校验（`verify_lock_origins.py`）；
   - 公共行情自适应逐笔轮询、缺号与 `aggTrade` 区间对账及前端 `PublicFeed` 质量可视化；
-  - 统计套利（静态热身/滚动 Walk-Forward/止损冷却）、CPCV/三时钟因果校验、非冻结 AI 基准（HAR-RV / 周频 ML / 深度序列）与研究诊断面板。
+  - 统计套利（静态热身/滚动 Walk-Forward/止损冷却）、CPCV/三时钟因果校验、非冻结 AI 基准（HAR-RV / 周频 ML / 深度序列）与研究诊断面板；
+  - **2026-12-15 市场观测工作台与可信度收敛增量（`PARTIALLY_IMPLEMENTED` / 只读隔离，待回并正式 Git 仓库与长稳压测）**：`#/trading/observe` 升级为六视图 Market Intelligence Workbench，已完成 `@trade` 无损 CVD、`/fapi/v1/exchangeInfo` 活跃合约过滤、Engle-Granger I(1)/AIC-ADF/MacKinnon/BH-FDR 协整加固、资金费单复利与 OI 数量/美元拆分、HAR-RV/条件收益分布朴素基准与 PIT 校准、历史重构语义对齐及 `server/observationStore.ts` 原子本地持久化，严格隔离于 Frozen Zone 与 `FREEZE-2026-11-05`；正式 Git 仓库同步合入、Python 全量回归、`binance_index20_v1.json` 真实 PIT 合约挂载及 2h/8–24h 连续长稳压测待在完整宿主仓库环境执行。
+  - **2026-12-15 / 2026-12-16 量化研究架构收敛与回测引擎 v2.1 增量（`IMPLEMENTED` / `OFFLINE_RESEARCH_ONLY`，正式宿主机集成待合入）**：在 `sigforge.backtest_engine.v2` 基础上收敛统一研究合同（`server/researchContracts.ts`、`GET /api/research/contracts`）与全量试次实验注册表（`server/experimentRegistry.ts`、`GET /api/research/experiments`，记录 `SUCCEEDED` / `VALIDATION_BLOCKED` / `FUNDING_BLOCKED` / `EXECUTION_FAILED` 并向 DSR 注入累计试次数）；升级 `sigforge.backtest_engine.v2.1` 补齐 Newey-West HAC 稳健检验、平稳区块自助法 95% CI、Deflated Sharpe Ratio、`+1 Bar` 延迟压力测试、棒内资金费/止损歧义计数、永续资金费调整后买入持有基准、5 轴独立研究资格矩阵与显式 `FIXED_PARAM_ROLLING_EVALUATION` 语义；闭环 `Market Intelligence Workbench → AI Strategy Builder` 单向只读研究桥接并修复 `binanceOrderBook.ts` 重同步定时器清理；通过 20 场景确定性审计套件、Python 3 独立数学参考对账与 568 天 / 1,704 期真实结算资金费长周期实测。正式宿主机后续前置项：Git 分支差异核对与受控合入、Python 全量 `pytest` 与 `python -m sigforge.governance check`、本地多年度 `derivatives.db` 与 PIT `binance_index20_v1.json` 挂载、无头浏览器 E2E 及 2h/8–24h 连续长稳压测。
 - **当前生效实验实盘孵化策略（至 `2027-01-31`）**：`S1`（`S1-COUNCIL-LOWVOL-1W`）、`S2`（`S2-TSMOM-VT-1W`）、`S4`（`S4-NEWPERP-FADE`），受 `docs/governance/2026-11-05-experimental-live-unattended-scope.json` 与后端 Kill Switch 约束。
 - **当前明确阻断 / 跳过项**：
   - `P5` 连续性链保持 `P5_FAIL_CLOSED`（HG-1 真实只读 Day-0 探测通过主网真相与风控校验，但按 ADR-0516 因缺认证候选与 R7 状态诚实阻断，不绕过）。

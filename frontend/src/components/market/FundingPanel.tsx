@@ -14,7 +14,7 @@ const ratePct = (r: number) => `${r > 0 ? '+' : ''}${(r * 100).toFixed(4)}%`;
 const tone = (r: number) => (r > 0 ? 'text-up' : r < 0 ? 'text-down' : 'text-ink-3');
 
 /** Every live Binance USDT perpetual's current funding, sortable and searchable, 20/50/100 per page. */
-export const FundingPanel: React.FC<{ res: Resource<FundingRow[]> }> = ({ res }) => {
+export const FundingPanel: React.FC<{ res: Resource<FundingRow[]>; onSelectSymbol?: (symbol: string) => void }> = ({ res, onSelectSymbol }) => {
   const { t } = useI18n();
   const [sort, setSort] = useState<FundingSort>('high');
   const [query, setQuery] = useState('');
@@ -60,8 +60,27 @@ export const FundingPanel: React.FC<{ res: Resource<FundingRow[]> }> = ({ res })
           </thead>
           <tbody>
             {pageSlice(rows, page, pageSize).map(r => (
-              <tr key={r.symbol}>
-                <td className="font-code text-[12px] text-ink">{r.symbol}</td>
+              <tr
+                key={r.symbol}
+                onClick={onSelectSymbol ? () => onSelectSymbol(r.symbol) : undefined}
+                className={onSelectSymbol ? 'cursor-pointer hover:bg-hover' : undefined}
+              >
+                <td className="font-code text-[12px] text-ink">
+                  {onSelectSymbol ? (
+                    <button
+                      type="button"
+                      onClick={e => {
+                        e.stopPropagation();
+                        onSelectSymbol(r.symbol);
+                      }}
+                      className="font-code text-[12px] text-ink hover:text-tide text-left"
+                    >
+                      {r.symbol}
+                    </button>
+                  ) : (
+                    r.symbol
+                  )}
+                </td>
                 <td className={`num tabular-nums ${tone(r.rate)}`}>{ratePct(r.rate)}</td>
                 <td className="num tabular-nums text-ink-3">{r.intervalHours ? t('market.funding.hours', { n: r.intervalHours }) : '--'}</td>
                 <td className={`num tabular-nums ${tone(r.rate)}`}>{r.annualizedPct === null ? '--' : `${r.annualizedPct > 0 ? '+' : ''}${r.annualizedPct.toFixed(2)}%`}</td>

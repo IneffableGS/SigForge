@@ -6,8 +6,8 @@ export default defineMessages(
     title: '策略构建与回测',
     lede: '每个策略先写规格：信号怎样变成持仓、成本怎样算。在这里可以新建规格，经所有者批准后在回测引擎上运行一次；这样的回测是探索，计入试验数。下方的在册规格与证据由研究脚本产生，只读。',
     interview: {
-      title: '用自然语言形成策略',
-      meta: '描述想法。缺参数时系统会追问，收成一条周度组合规格。确认后才提交并批准一次探索回测，不会下单。',
+      title: 'AI 驱动策略构建与回测工作台（自然语言 → DSL v1 → 校验 → 真实历史回测）',
+      meta: '用自然语言描述交易思路，结构化生成可编辑、可校验、无前视偏差的策略 DSL v1，直接在 Binance USDⓈ-M 历史 K 线与真实资金费率上执行多维回测、稳健性压力测试与版本化迭代。',
       placeholder: '例如：u100 上做 28 日和 84 日价格趋势，从 2024-01-01 到 2025-06-02',
       send: '发送',
       sending: '正在整理…',
@@ -223,8 +223,8 @@ export default defineMessages(
     title: 'Strategy Construction & Backtests',
     lede: 'Each strategy starts as a spec: how the signal becomes positions and how cost is counted. A new spec can be written here and, once the owner approves it, runs once on the weekly backtest engine; such a backtest is exploration and counts as a trial. The incubation specs and evidence below come from the research scripts and are read-only.',
     interview: {
-      title: 'Form a strategy in plain language',
-      meta: 'Describe the idea. The system asks for anything still missing and turns it into one weekly book spec. Only your confirmation submits and approves a single exploratory backtest. No order is sent.',
+      title: 'AI Strategy Builder & Backtest Workbench (NL → DSL v1 → Validation → Live Historical Backtest)',
+      meta: 'Describe a trading hypothesis in plain language, inspect and edit declarative DSL v1 rules, verify zero lookahead, and run real Binance USDⓈ-M historical backtests with 2x cost stress, IS/OOS, walk-forward, and versioned iteration.',
       placeholder: 'For example: a 28-day and 84-day price trend on u100, from 2024-01-01 to 2025-06-02',
       send: 'Send',
       sending: 'Working…',
