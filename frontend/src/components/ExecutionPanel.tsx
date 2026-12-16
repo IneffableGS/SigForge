@@ -349,8 +349,13 @@ export const ExecutionPanel: React.FC = () => {
             note={openPositionsCount === null ? t('execAccount.stat.notAuthed') : t('execAccount.stat.open', { n: openPositionsCount })}
           />
           <ReadoutItem
-            label={t('execDesk.sizing.killSwitch')}
-            tone={safetyState === 'HALTED' ? 'down' : safetyState === 'NORMAL' ? 'up' : 'muted'}
+            label={t('desk.rail.guard')}
+            tone={
+              safetyState === 'HALTED' ? 'down'
+              : failures != null && failures > 0 ? 'warn'
+              : safetyState === 'NORMAL' ? 'up'
+              : 'muted'
+            }
             value={
               safetyState === 'HALTED'
                 ? t('execDesk.sizing.killHalted')
@@ -358,12 +363,10 @@ export const ExecutionPanel: React.FC = () => {
                   ? t('execDesk.sizing.killNormal')
                   : t('execDesk.sizing.killUnknown')
             }
-          />
-          <ReadoutItem
-            label={t('desk.rail.monitor')}
-            value={failures === null ? '--' : failures === 0 ? t('desk.rail.monitorOk') : t('desk.rail.monitorFailing', { n: failures })}
-            tone={failures === null ? 'muted' : failures === 0 ? 'up' : 'warn'}
-            note={account?.monitor_health?.last_ok_at ? `${account.monitor_health.last_ok_at.replace('T', ' ').slice(0, 16)} UTC` : undefined}
+            note={[
+              failures === null ? null : failures === 0 ? t('desk.rail.monitorOk') : t('desk.rail.monitorFailing', { n: failures }),
+              account?.monitor_health?.last_ok_at ? `${account.monitor_health.last_ok_at.replace('T', ' ').slice(0, 16)} UTC` : null,
+            ].filter(Boolean).join(' · ') || undefined}
           />
           <ReadoutItem
             label={t('desk.rail.marginLiq')}
@@ -512,7 +515,7 @@ export const ExecutionPanel: React.FC = () => {
           })}
         </div>
 
-        <div role="tabpanel">
+        <div role="tabpanel" className="sf-desk-ledger">
           {activeBottomTab === 'positions' && (
             <PositionsSection activeSymbol={selectedSymbol} onSelectSymbol={handleInspectSymbol} />
           )}

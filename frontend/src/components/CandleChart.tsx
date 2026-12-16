@@ -595,7 +595,7 @@ export const CandleChart: React.FC = () => {
               <h4 className="sf-subhead">{t('chart.sub.oiTitle')}</h4>
               <button type="button" onClick={() => setOiSmooth(1)} className="text-[13px] text-ink-3 hover:text-ink underline">{t('chart.sub.resetDefaults')}</button>
             </div>
-            <label className="min-w-0 block max-w-[8rem]"><span className="sf-label">{t('chart.sub.oiSmooth')}</span>
+            <label className="min-w-0 block max-w-[8rem]" title={t('chart.sub.oiHint')}><span className="sf-label">{t('chart.sub.oiSmooth')}</span>
               <input type="number" min={1} max={30} value={oiSmooth} onChange={e => setOiSmooth(Math.max(1, Math.min(30, parseInt(e.target.value) || 1)))} className="sf-field tabular-nums font-semibold" /></label>
             <p className="m-0 text-[12px] text-ink-4">{t('chart.sub.oiHint')}</p>
           </div>

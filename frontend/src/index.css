@@ -727,6 +727,10 @@ th {
   .sf-table .num {
     text-align: right;
   }
+  /* Desk ledgers: body cells stay left; column heads keep their own alignment. */
+  .sf-desk-ledger .sf-table td {
+    text-align: left;
+  }
   .sf-table tbody tr[data-current] td {
     background: var(--color-tide-soft);
   }

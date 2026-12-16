@@ -10,6 +10,8 @@ import {
   type IChartApi,
   type ISeriesApi,
   type IPriceLine,
+  type ISeriesPrimitive,
+  type ISeriesPrimitiveAxisView,
   type LogicalRange,
   type MouseEventParams,
   type Time,
@@ -74,6 +76,54 @@ const INITIAL_VISIBLE_BARS = 200;
 /** Within this many bars of the oldest loaded one, the view asks for the page before it. */
 const START_EDGE_BARS = 10;
 
+function lastSeriesPrice(series: ISeriesApi<'Line'>): number | null {
+  const rows = series.data();
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (row && 'value' in row && typeof row.value === 'number' && Number.isFinite(row.value)) return row.value;
+  }
+  return null;
+}
+
+/** Axis number in the series colour, with no filled chip behind it. */
+function plainAxisLabel(series: ISeriesApi<'Line'>, color: string, fixedPrice?: () => number | null): ISeriesPrimitiveAxisView {
+  const priceOf = () => {
+    const fixed = fixedPrice?.();
+    if (fixed != null) return fixed;
+    return lastSeriesPrice(series);
+  };
+  return {
+    coordinate() {
+      const price = priceOf();
+      if (price == null) return 0;
+      return series.priceToCoordinate(price) ?? 0;
+    },
+    text() {
+      const price = priceOf();
+      return price == null ? '' : series.priceFormatter().format(price);
+    },
+    textColor() {
+      return color;
+    },
+    backColor() {
+      return 'transparent';
+    },
+    tickVisible() {
+      return false;
+    },
+    visible() {
+      const price = priceOf();
+      return price != null && series.priceToCoordinate(price) != null;
+    },
+  };
+}
+
+function attachPlainLabels(series: ISeriesApi<'Line'>, color: string, extras: { color: string; price: () => number | null }[] = []): void {
+  const views = [plainAxisLabel(series, color), ...extras.map(extra => plainAxisLabel(series, extra.color, extra.price))];
+  const primitive: ISeriesPrimitive = { priceAxisViews: () => views };
+  series.attachPrimitive(primitive);
+}
+
 interface SeriesRefs {
   candles: ISeriesApi<'Candlestick'>;
   volume: ISeriesApi<'Histogram'>;
@@ -133,6 +183,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   const reachStartRef = useRef(onReachStart);
   reachStartRef.current = onReachStart;
 
+  const rsiBandsRef = useRef(rsiBands);
+  rsiBandsRef.current = rsiBands;
   const subCount = (showRsi ? 1 : 0) + (showMacd ? 1 : 0) + (showAtr ? 1 : 0) + (showKdj ? 1 : 0) + (showOi ? 1 : 0);
   const height = MAIN_HEIGHT + SUB_HEIGHT * Math.max(subCount, 0);
 
@@ -193,6 +245,7 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     chart.priceScale('vol', 0).applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
     candles.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.22 } });
     const lineOpts = { lineWidth: 1 as const, lastValueVisible: false, priceLineVisible: false, crosshairMarkerVisible: false };
+    const indicatorOpts = { ...lineOpts, lastValueVisible: false };
     const ma20 = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.ma20 }, 0);
     const ma50 = chart.addSeries(LineSeries, { ...lineOpts, color: CHART.ma50 }, 0);
     const vwap = chart.addSeries(LineSeries, { ...lineOpts, color: '#7c3aed', lineWidth: 2 }, 0);
@@ -207,14 +260,18 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
       rsi = chart.addSeries(
         LineSeries,
         {
+          ...indicatorOpts,
           color: CHART.rsi,
           lineWidth: 2,
-          priceLineVisible: false,
           autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }),
           priceFormat: { type: 'price', precision: 1, minMove: 0.1 },
         },
         paneIndex,
       );
+      attachPlainLabels(rsi, CHART.rsi, [
+        { color: CHART.overbought, price: () => rsiBandsRef.current[1] },
+        { color: CHART.oversold, price: () => rsiBandsRef.current[0] },
+      ]);
     }
     let dif: ISeriesApi<'Line'> | null = null;
     let dea: ISeriesApi<'Line'> | null = null;
@@ -222,31 +279,38 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     if (showMacd) {
       paneIndex += 1;
       hist = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, paneIndex);
-      dif = chart.addSeries(LineSeries, { color: CHART.dif, lineWidth: 2, priceLineVisible: false }, paneIndex);
-      dea = chart.addSeries(LineSeries, { color: CHART.dea, lineWidth: 1, priceLineVisible: false }, paneIndex);
+      dif = chart.addSeries(LineSeries, { ...indicatorOpts, color: CHART.dif, lineWidth: 2 }, paneIndex);
+      dea = chart.addSeries(LineSeries, { ...indicatorOpts, color: CHART.dea, lineWidth: 1 }, paneIndex);
+      attachPlainLabels(dif, CHART.dif);
+      attachPlainLabels(dea, CHART.dea);
     }
     let atr: ISeriesApi<'Line'> | null = null;
     if (showAtr) {
       paneIndex += 1;
-      atr = chart.addSeries(LineSeries, { color: CHART.ma20, lineWidth: 2, priceLineVisible: false }, paneIndex);
+      atr = chart.addSeries(LineSeries, { ...indicatorOpts, color: CHART.ma20, lineWidth: 2 }, paneIndex);
+      attachPlainLabels(atr, CHART.ma20);
     }
     let kLine: ISeriesApi<'Line'> | null = null;
     let dLine: ISeriesApi<'Line'> | null = null;
     let jLine: ISeriesApi<'Line'> | null = null;
     if (showKdj) {
       paneIndex += 1;
-      kLine = chart.addSeries(LineSeries, { color: CHART.dif, lineWidth: 2, priceLineVisible: false }, paneIndex);
-      dLine = chart.addSeries(LineSeries, { color: CHART.dea, lineWidth: 1, priceLineVisible: false }, paneIndex);
-      jLine = chart.addSeries(LineSeries, { color: CHART.down, lineWidth: 1, priceLineVisible: false }, paneIndex);
+      kLine = chart.addSeries(LineSeries, { ...indicatorOpts, color: CHART.dif, lineWidth: 2 }, paneIndex);
+      dLine = chart.addSeries(LineSeries, { ...indicatorOpts, color: CHART.dea, lineWidth: 1 }, paneIndex);
+      jLine = chart.addSeries(LineSeries, { ...indicatorOpts, color: CHART.down, lineWidth: 1 }, paneIndex);
+      attachPlainLabels(kLine, CHART.dif);
+      attachPlainLabels(dLine, CHART.dea);
+      attachPlainLabels(jLine, CHART.down);
     }
     let oi: ISeriesApi<'Line'> | null = null;
     if (showOi) {
       paneIndex += 1;
       oi = chart.addSeries(
         LineSeries,
-        { color: '#0e7490', lineWidth: 2, priceLineVisible: false, priceFormat: { type: 'volume' } },
+        { ...indicatorOpts, color: '#0e7490', lineWidth: 2, priceFormat: { type: 'volume' } },
         paneIndex,
       );
+      attachPlainLabels(oi, '#0e7490');
     }
 
     const panes = chart.panes();
@@ -404,8 +468,8 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     const rsi = seriesRef.current?.rsi;
     if (!rsi) return;
     const lines: IPriceLine[] = [
-      rsi.createPriceLine({ price: rsiHigh, color: CHART.overbought, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' }),
-      rsi.createPriceLine({ price: rsiLow, color: CHART.oversold, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: '' }),
+      rsi.createPriceLine({ price: rsiHigh, color: CHART.overbought, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' }),
+      rsi.createPriceLine({ price: rsiLow, color: CHART.oversold, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: '' }),
       rsi.createPriceLine({ price: 50, color: CHART.midline, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' }),
     ];
     return () => {
