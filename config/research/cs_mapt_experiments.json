@@ -1,0 +1,625 @@
+{
+  "schema_version": 1,
+  "research_id": "CS-MAPT-EVT",
+  "revision": 1,
+  "stage": "PROPOSAL_ONLY",
+  "authorizes_orders": false,
+  "execution_authorized": false,
+  "code_baseline": "654305eac280f20888d7b2a0fe85d2a86b8b673c",
+  "run_id": null,
+  "parent_id": null,
+  "binding": {
+    "executable_sha": null,
+    "approved_spec_sha256": null,
+    "data_snapshot_sha256": null,
+    "model_sha256": null,
+    "run_result": null,
+    "reason": "No run submitted. A proposal is not a consumed trial. Bind new immutable run IDs, parent, input, code and model before approval."
+  },
+  "budget": {
+    "alpha_max": 30,
+    "risk_max": 12,
+    "trials_consumed": 0,
+    "automatic_retries": 0,
+    "owner_approval": "HG-RESEARCH-AUTHORING-1111",
+    "max_concurrent_experiments": 1,
+    "heavy_tasks_max": 2,
+    "device_gib": 16,
+    "seed": 20261218
+  },
+  "data": {
+    "coverage_evidence": "docs/audits/2026-12-18-cs-mapt-baseline.json",
+    "market": "USD-M linear perpetual, USDT",
+    "sample_status": "EXPLORATORY_ONLY",
+    "holdout_start_exclusive_upper_utc": "2026-12-01T00:00:00Z",
+    "allow_confirmatory": false,
+    "allow_locked_test": false,
+    "window_utc": [
+      "2025-10-27",
+      "2026-11-01"
+    ],
+    "feature_warmup_price_only_utc": [
+      "2025-07-19",
+      "2025-10-27"
+    ],
+    "universe": "Prior declared membership intersected with historically tradable instruments and complete available windows. Fixed 20 sample disclosed separately, no full PIT claim.",
+    "max_clock_gap_bars": 0,
+    "liquidity": "prior 24 closed hours quote volume, explicit point-in-time threshold and capacity required at approval",
+    "timing": "UTC [open,close), closed and available, execute strictly after decision, primary delayed one bar with extra-bar stress",
+    "pricing": "linear simple PnL, current mark, quote volume, existing measured costs require source revalidation",
+    "prohibited": [
+      "future_Holdout",
+      "historic_reserved_windows",
+      "today_exchangeInfo_backfill",
+      "holiday_gap_imputation",
+      "funding_zero_fill"
+    ]
+  },
+  "validation": {
+    "scheme": "expanding UTC shared by all symbols, date end exclusive, no unseen final test claim",
+    "purge": "drop overlap and incomplete labels using actual exit and availability, train only before validation, no future training in same fold",
+    "cs": {
+      "decision": "1D UTC",
+      "warmup_days": 100,
+      "horizons_h": [
+        24,
+        72,
+        168
+      ],
+      "embargo_days": 7,
+      "folds": [
+        {
+          "train": [
+            "2025-10-27",
+            "2026-05-15"
+          ],
+          "validation": [
+            "2026-05-22",
+            "2026-06-21"
+          ],
+          "evaluation": [
+            "2026-06-28",
+            "2026-07-28"
+          ]
+        },
+        {
+          "train": [
+            "2025-10-27",
+            "2026-06-14"
+          ],
+          "validation": [
+            "2026-06-21",
+            "2026-07-21"
+          ],
+          "evaluation": [
+            "2026-07-28",
+            "2026-08-27"
+          ]
+        },
+        {
+          "train": [
+            "2025-10-27",
+            "2026-07-14"
+          ],
+          "validation": [
+            "2026-07-21",
+            "2026-08-20"
+          ],
+          "evaluation": [
+            "2026-08-27",
+            "2026-09-26"
+          ]
+        }
+      ]
+    },
+    "intra": {
+      "decision": "15m on closed 4h and 1h",
+      "warmup_days": 40,
+      "horizons_h": [
+        4,
+        12,
+        24
+      ],
+      "embargo_days": 1,
+      "folds": [
+        {
+          "train": [
+            "2025-10-27",
+            "2026-04-25"
+          ],
+          "validation": [
+            "2026-04-26",
+            "2026-05-10"
+          ],
+          "evaluation": [
+            "2026-05-11",
+            "2026-05-25"
+          ]
+        },
+        {
+          "train": [
+            "2025-10-27",
+            "2026-05-09"
+          ],
+          "validation": [
+            "2026-05-10",
+            "2026-05-24"
+          ],
+          "evaluation": [
+            "2026-05-25",
+            "2026-06-08"
+          ]
+        },
+        {
+          "train": [
+            "2025-10-27",
+            "2026-05-23"
+          ],
+          "validation": [
+            "2026-05-24",
+            "2026-06-07"
+          ],
+          "evaluation": [
+            "2026-06-08",
+            "2026-06-22"
+          ]
+        }
+      ]
+    },
+    "bootstrap": {
+      "n": 2000,
+      "seed": 20261218,
+      "shared_time_blocks": true,
+      "min_block_days": {
+        "cs": 7,
+        "intra": 1
+      },
+      "ci": 0.95
+    },
+    "fdr": 0.1,
+    "confirmatory_family_alpha": 0.05,
+    "dsr": "actual nonzero trial count with higher moments and dependence, else N/A",
+    "pbo": "only comparable economic contracts, candidates and blocks on common development times, else N/A"
+  },
+  "factors": {
+    "source": "02 §§3–5",
+    "returns": "hourly log for 24/72/120/720/2160h windows, UTC daily rebalance, contiguous prior daily OLS for F3",
+    "beta": {
+      "benchmark": "BTCUSDT",
+      "training_days": 60,
+      "min_days": 40,
+      "residual_sums_days": [
+        7,
+        30
+      ],
+      "hourly_days": 30
+    },
+    "reference_weights_pct": [
+      25,
+      20,
+      15,
+      10,
+      5,
+      10,
+      10,
+      5
+    ],
+    "minimal": {
+      "F1": 0.5,
+      "F3": 0.5
+    },
+    "min_ic_assets": 10,
+    "buckets": 4,
+    "entry": 0.2,
+    "retain": 0.35,
+    "cs_max_days": 7,
+    "intra_max_hours": 24
+  },
+  "execution": {
+    "basis": "conservative taker plus slippage at actual fill, actual settlement events at mark, independent approved calendar",
+    "cost_scales": [
+      1,
+      2
+    ],
+    "historical_mark_precision_margin_required": true,
+    "fee_schedule_sha256": null,
+    "impact_contract_sha256": null,
+    "accrual": "-signed_qty * multiplier * settlement_mark * rate",
+    "stop_priority": "exit priority, lower resolution path when observable, otherwise adverse stop before target, gaps at executable price"
+  },
+  "risk": {
+    "plan_per_order": 0.005,
+    "plan_portfolio": 0.02,
+    "conservative": [
+      0.0025,
+      0.01
+    ],
+    "symbol_cap": 0.25,
+    "gross": 1,
+    "net": 1,
+    "beta_neutral_abs": 0.05,
+    "intra_slots": 3,
+    "account_slots": 8,
+    "intra_entries_symbol_utc_day": 3,
+    "kelly": false,
+    "loss_filter": false,
+    "evt": {
+      "lambda_1h": 0.94,
+      "init": 20,
+      "window": 3000,
+      "min_exceedances": 80,
+      "threshold": 0.92,
+      "alphas": [
+        0.975,
+        0.99
+      ],
+      "refit_hours": 24,
+      "es_symbol_cap": 0.01,
+      "portfolio_es_budgets": null,
+      "xi_clip": false,
+      "auto_enable": false
+    }
+  },
+  "acceptance": {
+    "primary": "net return per filled entry notional and time-matched incremental net return, attribution after actual exit",
+    "secondary": [
+      "IC",
+      "RankIC",
+      "ICIR",
+      "decay",
+      "turnover",
+      "net_per_day",
+      "cost_attribution",
+      "capacity",
+      "exposures",
+      "Sharpe",
+      "Sortino",
+      "Calmar",
+      "drawdown",
+      "OOS_decay"
+    ],
+    "G3": "positive mean and common time block 95% lower bound > 0, incremental same criterion, minimum three valid windows",
+    "G4": "evaluate 2x costs, across windows, asset dominance, parameter neighbourhood, thresholds must be signed before evaluation",
+    "G5": "same-horizon proper scores and calibration vs training baseline, net uplift separately",
+    "G6": "VaR clustering, joint VaR/ES calibration, tail intervals, matched risk and stress required per horizon and side",
+    "G7": "only accepted components, comparable joint dates and risk, reconciled per event",
+    "on_failure": "negative or no increment NOT_SUPPORTED, CI crossing zero INCONCLUSIVE, missing inputs BLOCKED, stop dependent promotion",
+    "missing_preconditions": [
+      "approved incremental trials including any separate ablation and finite sensitivities",
+      "G4 exposure and dominance limits",
+      "G5 calibration tolerances",
+      "G6 effective tail sizes and portfolio budgets",
+      "verified PIT calendar, historic precision, costs, margin, mark and available_at",
+      "approved single-run adapter and receipt"
+    ]
+  },
+  "alpha": [
+    {
+      "id": "A00",
+      "hypothesis": "空仓及同池等权多头，资金闲置允许",
+      "variants": [
+        "cash",
+        "eligible_equal_long"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A01",
+      "hypothesis": "绝对动量能否覆盖成本",
+      "variants": [
+        "tsmom_5d"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A02",
+      "hypothesis": "截面相对动量与绝对过滤",
+      "variants": [
+        "csmom_5d",
+        "csmom_5d_signed"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A03",
+      "hypothesis": "波动调整是否增加净期望",
+      "variants": [
+        "f1"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A04",
+      "hypothesis": "去除因果 BTC 暴露后是否持续",
+      "variants": [
+        "f3"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A05",
+      "hypothesis": "重构八因子固定权重，仅对照",
+      "variants": [
+        "reconstruction"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL",
+        "PIT_CLASSIFICATION",
+        "VALIDATED_AGGRESSOR"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A06",
+      "hypothesis": "相同八因子等权",
+      "variants": [
+        "equal_eight"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL",
+        "PIT_CLASSIFICATION",
+        "VALIDATED_AGGRESSOR"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A07",
+      "hypothesis": "最小分数、方向确认、信息组和组合形式",
+      "variants": [
+        "minimal_ls",
+        "signed_er",
+        "groups",
+        "minimal_lo",
+        "minimal_bn",
+        "minimal_inverse_vol"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A08",
+      "hypothesis": "波段和评分是否优于规则基线",
+      "variants": [
+        "corrected_structure",
+        "five_proxy",
+        "six_proxy"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A09",
+      "hypothesis": "独立日内趋势及结构增量",
+      "variants": [
+        "intra_tsmom",
+        "intra_csmom",
+        "intra_2r",
+        "intra_frozen",
+        "intra_trailing"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A10",
+      "hypothesis": "简单状态的增量",
+      "variants": [
+        "regime"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL",
+        "SIMPLE_ALPHA_EVIDENCE"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A11",
+      "hypothesis": "经验概率、线性及分类决策",
+      "variants": [
+        "empirical",
+        "ridge",
+        "logistic"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL",
+        "SIMPLE_ALPHA_EVIDENCE"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A12",
+      "hypothesis": "独立衍生品信息",
+      "variants": [
+        "funding",
+        "basis"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "A13",
+      "hypothesis": "等风险预算下净额融合的边际价值",
+      "variants": [
+        "dual_50_50"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL",
+        "SIMPLE_ALPHA_EVIDENCE",
+        "G3",
+        "G4",
+        "G7_COMPARABLE_INPUTS"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    }
+  ],
+  "risk_experiments": [
+    {
+      "id": "R00",
+      "hypothesis": "基础计划风险和联合压力",
+      "variants": [
+        "base",
+        "conservative"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "R01",
+      "hypothesis": "逆波动增量",
+      "variants": [
+        "inverse_vol"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "R02",
+      "hypothesis": "经验尾部对照",
+      "variants": [
+        "historical"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "R03",
+      "hypothesis": "条件尾部校准和阈值敏感性",
+      "variants": [
+        "pot_92",
+        "pot_90",
+        "pot_95"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "R04",
+      "hypothesis": "共同风险增量",
+      "variants": [
+        "beta_cluster"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "R05",
+      "hypothesis": "联合场景保留共振",
+      "variants": [
+        "joint_history",
+        "filtered_history"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    },
+    {
+      "id": "R06",
+      "hypothesis": "仅在风险增强有增量后考虑",
+      "variants": [
+        "cvar"
+      ],
+      "requires": [
+        "G1",
+        "G2",
+        "OWNER_SPEC_APPROVAL",
+        "G6"
+      ],
+      "status": "BLOCKED",
+      "runs": []
+    }
+  ]
+}

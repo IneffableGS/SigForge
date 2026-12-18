@@ -1,0 +1,811 @@
+{
+  "package": {
+    "version": "1.0",
+    "issued": "2026-12-18",
+    "external_root": "D:\\sigforge_research\\CS-MAPT-EVT",
+    "files": [
+      {
+        "name": "00_README.md",
+        "sha256": "58924a39fc6e8a5d688722bff791b388612dbe7a7d1895c4488a8e76fc1b4d43",
+        "bytes": 7621,
+        "lines": 76
+      },
+      {
+        "name": "01_ORIGINAL_MODELS.md",
+        "sha256": "9224e6164e51d5389c4df75a2d58ee7e312b10a965b79a172086c9400c981c07",
+        "bytes": 19632,
+        "lines": 271
+      },
+      {
+        "name": "02_FUSION_DESIGN.md",
+        "sha256": "c403b903420a1e86cf8b2151a139627b45ed6409386c378166bc9a77cad4039f",
+        "bytes": 29548,
+        "lines": 228
+      },
+      {
+        "name": "03_RESEARCH_CONTRACT.md",
+        "sha256": "f090445ea492b1cc0db24c7aefea5475133973bd7016e863a11163bd3900b121",
+        "bytes": 19522,
+        "lines": 160
+      },
+      {
+        "name": "04_DEVELOPMENT_PLAN.md",
+        "sha256": "da277281a71e470805009fd78331d4297cf85e67ee7547fa38178c8499621efc",
+        "bytes": 18910,
+        "lines": 184
+      },
+      {
+        "name": "05_MASTER_INSTRUCTION.md",
+        "sha256": "40bdb60c5b825b04c840634c026b92fe3b709937ad0c52bafc3e7ebfcdc0652e",
+        "bytes": 15829,
+        "lines": 155
+      }
+    ]
+  },
+  "wip_strategy_ids": [
+    "CAND_CS_CROWD_E02_LO_7D",
+    "CAND_CS_CROWD_E02_LS_14D",
+    "CAND_CS_CROWD_E02_LS_7D",
+    "CAND_CS_FLOW_E01_LS_7D",
+    "CAND_CS_MFMT_4STAGE_LS_7D",
+    "CAND_CS_MFMT_CRYPTO8F_LS_7D",
+    "CAND_CS_MFMT_ORIG8F_LS_7D",
+    "CAND_CS_MF_3F_LS_7D_IV",
+    "CAND_CS_MF_DUAL_LS_7D_EW",
+    "CAND_CS_MF_ICIR_LS_7D_IV",
+    "CAND_CS_MF_LOWDIN_LS_7D_IV",
+    "CAND_CS_MF_PLUSREV_LS_7D_IV",
+    "CAND_CS_MF_RMGD_4H_LS_3D_IV",
+    "CAND_CS_MF_RMGD_4H_LS_7D_IV",
+    "CAND_CS_MF_RMGD_BN_7D_IV",
+    "CAND_CS_MF_RMGD_LO_7D_IV",
+    "CAND_CS_MF_RMGD_LS_14D_IV",
+    "CAND_CS_MF_RMGD_LS_21D_IV",
+    "CAND_CS_MF_RMGD_LS_3D_IV",
+    "CAND_CS_MF_RMGD_LS_7D_COST36",
+    "CAND_CS_MF_RMGD_LS_7D_COST48",
+    "CAND_CS_MF_RMGD_LS_7D_DELAY2",
+    "CAND_CS_MF_RMGD_LS_7D_EW",
+    "CAND_CS_MF_RMGD_LS_7D_IV",
+    "CAND_CS_MF_RMGD_LS_7D_RB",
+    "CAND_CS_MF_RMGD_VT_7D_IV",
+    "CAND_CS_REV_F01B_LS_7D",
+    "CAND_CS_REV_F03_LS_7D",
+    "CAND_CS_SECTOR_F04B_LS_7D",
+    "CAND_CS_SECTOR_F04_LS_7D"
+  ],
+  "protected_inputs": {
+    "config/governance.yaml": "623ca52d656ac8dd5bec666f84838391ddf6a6d343a18ecaff6561baa10cd6ef",
+    "docs/governance/2026-11-05-experimental-live-unattended-scope.json": "c775dae50f7079e08762fc0fec75a6fbbf8f531b597e715306b12bf594aa6a13",
+    "docs/governance/2026-11-05-evidence-freeze-decision.md": "5ab40b42ff6a75191b3df83d038af0294fed112e301670776aa881fe70666a9c",
+    "docs/governance/2026-11-11-research-authoring-decision.md": "3a28eccfc85ca8b55d09a697661d668e9e047a6f6fb68a4aa267b7acd9e41eb8",
+    "docs/adr/0518-research-observation-and-recovery.md": "7dc0bae8e36335f94fe51409daf5ef6423f0124c9203a1c6d64bdf66c588e343",
+    "config/production/strategy_registry.json": "3649a3a3e2cca5af39c7f624483985f04262fc618f959dc2aa86565fed303fe0",
+    "config/research/discovery/factor_library.json": "56ad42f446dee10ebe46cda801cd4ef157c0d9df5f46c17fe612a10886e58ece",
+    "src/sigforge/layer7_evolution/research/divergence_reversal_strategy.py": "2648979f6dc219657158b260e00bd970944dad045dcf7efd721fa2f34bed6e1d",
+    "src/sigforge/layer7_evolution/research/intraday_param_catalog.py": "837e4ac05c4522d5cac8119581c13df425cacb1382d023296a7e1dcb3f67522f",
+    "src/sigforge/layer7_evolution/research/intraday_strategies.py": "d68ae40da036f1a2f2b0fdb86f30e1521ecfaeeab144e2506856bcdf094bdfc6",
+    "src/sigforge/application/experimental_live.py": "67f9a4c2addae33661cf5e21662bb733fccc2c86dcb88b04037afbe7d54c708c",
+    "scripts/ops/experimental_trader.py": "071cb286117861ccc262ef8caa1d7d86dae7577a46500e7550e334f8d40ffd2e",
+    "src/sigforge/layer7_evolution/research/weekly_backtest.py": "09de9ef98a310eb2029cc440204df9afd7519c1028ee1b0d24af93f624837480",
+    "src/sigforge/layer7_evolution/research/trend_following.py": "6e7fec7cc1611888eba51f0c2c1f256989900fba454be313feec933637974000",
+    "src/sigforge/layer7_evolution/research/funding_carry.py": "1b485231e13e1b0b4265a4547a83946130d6fddf5651fca65b65fb08931bc262",
+    "src/sigforge/layer7_evolution/research/listing_events.py": "b3b146dd5e2b7204b3f103327edb81a43083cfd09794c603e598e1d9cb7e296e",
+    "src/sigforge/application/low_vol_book.py": "62cab3b06918a1cdda4179e65527b4fa33102f9cd09a56b1cf80e4249b8bcd69",
+    "src/sigforge/application/trend_book.py": "5719fd941b595dff72ef81bb3278bd3bab93f73cb374e9d5aacfb5745f70c123",
+    "src/sigforge/application/event_sleeve.py": "498c743e3ff0fcf9a4bae376d09c0b64f9593ad6a2a1bf84b4579477ad95164d"
+  },
+  "worktree_dependency_refs": {
+    "config/research/unified_factor_research_contract.v1.json": "470038f443df05d9a12340413e0edf0c4657a37eea224708d236cb8bf4952f33",
+    "server/factor/portfolioBacktestEngine.ts": "e59bcd7350925ac35f0d7c4b4ecd60f3f2f484f11bdb329e90c7945e3a2f6c01",
+    "docs/adr/0519-unified-factor-research-kernel-authority.md": "cbcaf805cbd9b23db839be3724d2b32dd9a172983c3605d450e256a09d0a0d61",
+    "server/researchContracts.ts": "8d0af2e175087f1a313290762036b3df45b92de0ba5d0a6d6254bace524a76c7",
+    "frontend/package-lock.json": "bbc28327681abdb55b1e3005615203bd3d7440b160abb027c4f2c279760828e5"
+  },
+  "local_research_meta": {
+    "intraday_spec_count": 35,
+    "by_id": {
+      "divergence_reversal": 35
+    },
+    "by_status": {
+      "APPROVED": 35
+    },
+    "spec_identity_sha256": "f1dfc2acfdf53bb061947cb22734a48d877396c85773f8126096e863ba7af0a0",
+    "run_directories": 35,
+    "run_status_files": {
+      "DONE": 34,
+      "FAILED": 1
+    }
+  },
+  "research_sources": [
+    [
+      "2026-11-05-s2-trend-following.json",
+      "S2-TSMOM-1W"
+    ],
+    [
+      "2026-11-06-s1-dynamic-exits.json",
+      "S1-DYNEXIT"
+    ],
+    [
+      "2026-11-06-s1-position-exits.json",
+      "S1-EXITS"
+    ],
+    [
+      "2026-11-06-s1-short-leg-exits.json",
+      "S1-EXITS-SHORT"
+    ],
+    [
+      "2026-11-06-s2-trend-following-vol-target.json",
+      "S2-TSMOM-VT-1W"
+    ],
+    [
+      "2026-11-06-s5-ml-gbm-factor.json",
+      "S5-ML-GBM-1W"
+    ]
+  ],
+  "local_runtime_flags": {
+    "mainnet": {
+      "STOP_S4": true,
+      "STOP_UNATTENDED": true
+    },
+    "demo": {
+      "STOP_S4": false,
+      "STOP_UNATTENDED": false
+    }
+  },
+  "baseline_runs": [
+    {
+      "run_id": "base-governance",
+      "utc": "2026-12-18T13:11:30.363408+00:00",
+      "baseline": "654305eac280f20888d7b2a0fe85d2a86b8b673c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "sigforge.governance",
+        "check",
+        "--format",
+        "json"
+      ],
+      "peak_rss_mib": 160.45,
+      "exit_code": 0,
+      "elapsed_s": 22.14,
+      "log_sha256": "fdfbd178fa7509b1a841c4d321565d77f8be1875dae541bf9e34188825496534",
+      "result": "PENDING governance_state (P5 FAIL_CLOSED), 9 PASS, largest SCC 3"
+    },
+    {
+      "run_id": "base-py",
+      "utc": "2026-12-18T13:10:59.411292+00:00",
+      "baseline": "654305eac280f20888d7b2a0fe85d2a86b8b673c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "-p",
+        "no:cacheprovider",
+        "-q",
+        "--tb=short",
+        "tests/test_bar_integrity.py",
+        "tests/test_weekly_backtest.py",
+        "tests/test_index20_pit_trend.py",
+        "tests/test_shared_capital_portfolio_and_precision.py",
+        "tests/test_intraday_backtest.py",
+        "tests/test_gianluca_wave_expectancy.py",
+        "tests/test_strategy_research.py",
+        "tests/test_data_hygiene_and_funding_semantics.py",
+        "tests/test_risk_metrics.py",
+        "tests/characterization/test_frontend_api_contract.py",
+        "tests/characterization/test_frontend_governance_honesty.py",
+        "tests/characterization/test_docs_references.py",
+        "--deselect=tests/test_weekly_backtest.py::test_the_engine_reproduces_the_incubation_evidence",
+        "--deselect=tests/test_index20_pit_trend.py::test_local_history_replays_every_week_from_that_months_members"
+      ],
+      "peak_rss_mib": 212.71,
+      "exit_code": 1,
+      "elapsed_s": 20.844,
+      "log_sha256": "0bd3a5bfff8c2fa6dadd77e3eb6e0a1e619fbe9219540bac310c037b2a060e8c",
+      "result": "107 passed, 1 failed (20 existing frontend route mismatches), 2 deselected"
+    },
+    {
+      "run_id": "base-ts",
+      "utc": "2026-12-18T13:14:10.965162+00:00",
+      "baseline": "654305eac280f20888d7b2a0fe85d2a86b8b673c",
+      "dirty": [
+        "M docs/ROADMAP.md",
+        " M docs/architecture/naming-conventions.md"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "-p",
+        "frontend/tsconfig.json",
+        "--pretty",
+        "false"
+      ],
+      "peak_rss_mib": 634.38,
+      "exit_code": 0,
+      "elapsed_s": 6.782,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "result": "tsc --noEmit exit 0, no diagnostics"
+    }
+  ],
+  "scheduled_tasks": [
+    {
+      "task": "SigForge-Account-Events-Demo",
+      "enabled": true,
+      "state": "Running",
+      "last_return": 2147946720
+    },
+    {
+      "task": "SigForge-Account-Events-Mainnet",
+      "enabled": true,
+      "state": "Running",
+      "last_return": 2147946720
+    },
+    {
+      "task": "SigForge-Binance-Announcements",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Binance-Vision",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Crypto-Index",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Daily-Report",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Deribit-DVOL",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Derivatives-Accumulate",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-ETF-Sync",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Exit-Info-Daily",
+      "enabled": false,
+      "state": "Disabled",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Experimental-Event-Sleeve-Mainnet",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Experimental-Monitor",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Experimental-Monitor-Mainnet",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Experimental-Rebalance-Demo",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Experimental-Rebalance-Mainnet",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Factor-Panels-V2",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Forecast-Eval",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Hyperliquid-Decision-Backup",
+      "enabled": false,
+      "state": "Disabled",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Hyperliquid-Positioning",
+      "enabled": false,
+      "state": "Disabled",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-LLM-AB",
+      "enabled": false,
+      "state": "Disabled",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Market-Streams",
+      "enabled": false,
+      "state": "Disabled",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Minute-Klines-Daily",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Paper-LowVol",
+      "enabled": false,
+      "state": "Disabled",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Research-Sources",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Research-Universe",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Santiment-Sync",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Single-Evaluations",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Source-Health",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Stream-Gap-Fill",
+      "enabled": false,
+      "state": "Disabled",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Vol-Paper-Advance",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    },
+    {
+      "task": "SigForge-Weekly-Discovery",
+      "enabled": true,
+      "state": "Ready",
+      "last_return": 0
+    }
+  ],
+  "schedule_observed_utc": "2026-12-18T13:14:30Z",
+  "worktree": {
+    "base_sha": "654305eac280f20888d7b2a0fe85d2a86b8b673c",
+    "local": "integrated",
+    "remote": "refs/heads/integrated",
+    "ls_remote_sha": "654305eac280f20888d7b2a0fe85d2a86b8b673c",
+    "wip_sha256": "34a38bf809dcabb66b45da58c77a44eeaa1999ea93f084a362a6a61e2abc90da",
+    "wip_status": {
+      "modified": 40,
+      "untracked": 38,
+      "staged": 0
+    },
+    "hash_method": "SHA-256 compact ASCII JSON of sorted [git status XY, relative path, raw file SHA-256] via git --no-optional-locks status --porcelain=v1 -z -uall",
+    "branch": "codex/cs-mapt-evt-research",
+    "root": "D:\\SigForge-cs-mapt-evt"
+  },
+  "environment": {
+    "python": "D:\\SigForge\\.venv\\Scripts\\python.exe",
+    "version": "3.11.9 AMD64",
+    "platform": "Windows 11 ARM64",
+    "memory_visible_kib": 16358428,
+    "packages": {
+      "sigforge": "0.6.0",
+      "pandas": "3.0.3",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "statsmodels": null,
+      "pyarrow": "25.0.0",
+      "pytest": "9.1.1",
+      "pydantic": "2.13.4",
+      "fastapi": "0.138.0",
+      "scikit-learn": "1.9.0",
+      "node": "24.13.0",
+      "vitest": "3.2.7"
+    }
+  },
+  "database": {
+    "scope": [
+      "2025-10-27",
+      "2026-11-01"
+    ],
+    "metadata_only": true,
+    "minutes": {
+      "1000PEPEUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "AAVEUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "ADAUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "BNBUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "BTCUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "DOGEUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "ENAUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "ETHUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "LINKUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "LTCUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "NEARUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "PUMPUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "SOLUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "SUIUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "TAOUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "TRXUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "UNIUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "WLDUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "XRPUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ],
+      "ZECUSDT": [
+        532800,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:59:00+00:00",
+        0,
+        0
+      ]
+    },
+    "minute_source_files_digest": "362fc361351e0722ba3be64066e517920e93fbeb6f95f2cdd6a4e7d64479135d",
+    "funding_rates": {
+      "n": 197764,
+      "symbols": 206,
+      "minute_overlap": 20,
+      "start": 1761523200000,
+      "end": 1793476800003,
+      "coverage_sha256": "65469100b5fc638a95b2eaf6fce34aafb59aa50891d702253a8daae5f54afa74",
+      "intervals_h_0_unknown": {
+        "0": 18,
+        "1": 9754,
+        "2": 10,
+        "4": 137629,
+        "8": 50147
+      }
+    },
+    "metrics_1d": {
+      "n": 36975,
+      "symbols": 199,
+      "minute_overlap": 20,
+      "start": "2025-10-27",
+      "end": "2026-10-31",
+      "coverage_sha256": "c30a87773a1e558d5f1cd405530c40ebbb956656f5bfccf290759009361ce5dd"
+    },
+    "daily_ohlc": {
+      "n": 131791,
+      "symbols": 365,
+      "minute_overlap": 20,
+      "start": "2025-10-27",
+      "end": "2026-10-31",
+      "coverage_sha256": "1c286de69a8bff3e72394c16b28a14e863738c63ed94b897e9f9c6a8526f4393"
+    },
+    "daily_bars": {
+      "n": 259467,
+      "symbols": 886,
+      "minute_overlap": 20,
+      "start": "2025-10-27",
+      "end": "2026-10-31",
+      "coverage_sha256": "2a4d4685bae6edf9a87541d222cbe457dc1f11915ee906c8f48c67cf6f061acd"
+    },
+    "panels": [
+      [
+        "spot",
+        "1d",
+        20,
+        7400,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T00:00:00+00:00"
+      ],
+      [
+        "spot",
+        "1h",
+        20,
+        177600,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T23:00:00+00:00"
+      ],
+      [
+        "spot",
+        "4h",
+        20,
+        44400,
+        "2025-10-27T00:00:00+00:00",
+        "2026-10-31T20:00:00+00:00"
+      ]
+    ],
+    "manifest.json": {
+      "sha256": "d71b6fb1708a671c392b8fec3b88f7b65222b0a9ded94175ad3ac58300e0157d",
+      "cutoff": "2026-12-01T00:00:00Z",
+      "summary": {
+        "klines_1d": {
+          "dataset": "klines_1d",
+          "requestedMonths": [
+            "2022-01",
+            "2026-11"
+          ],
+          "symbolsWithData": 96,
+          "totalRows": 140500,
+          "totalBytes": 8317459,
+          "firstTsUtc": "2022-01-01T00:00:00+00:00",
+          "lastTsUtc": "2026-11-30T00:00:00+00:00",
+          "missingBars": 158,
+          "missingRate": 0.001123,
+          "anomalyRows": 0,
+          "duplicateRows": 0,
+          "zeroVolumeBars": 870
+        },
+        "klines_4h": {
+          "dataset": "klines_4h",
+          "requestedMonths": [
+            "2023-11",
+            "2026-11"
+          ],
+          "symbolsWithData": 95,
+          "totalRows": 558456,
+          "totalBytes": 30656262,
+          "firstTsUtc": "2023-11-01T00:00:00+00:00",
+          "lastTsUtc": "2026-11-30T20:00:00+00:00",
+          "missingBars": 0,
+          "missingRate": 0,
+          "anomalyRows": 0,
+          "duplicateRows": 0,
+          "zeroVolumeBars": 2575
+        },
+        "klines_1h": {
+          "dataset": "klines_1h",
+          "requestedMonths": [
+            "2024-11",
+            "2026-11"
+          ],
+          "symbolsWithData": 87,
+          "totalRows": 1453066,
+          "totalBytes": 74669390,
+          "firstTsUtc": "2024-11-01T00:00:00+00:00",
+          "lastTsUtc": "2026-11-30T23:00:00+00:00",
+          "missingBars": 0,
+          "missingRate": 0,
+          "anomalyRows": 0,
+          "duplicateRows": 0,
+          "zeroVolumeBars": 3639
+        },
+        "funding": {
+          "dataset": "funding",
+          "requestedMonths": [
+            "2022-01",
+            "2026-11"
+          ],
+          "symbolsWithData": 96,
+          "totalRows": 477892,
+          "totalBytes": 3420318,
+          "firstTsUtc": "2022-01-01T00:00:00.006000+00:00",
+          "lastTsUtc": "2026-11-30T20:00:00+00:00",
+          "missingBars": 0,
+          "missingRate": 0,
+          "anomalyRows": 0,
+          "duplicateRows": 0,
+          "zeroVolumeBars": 0,
+          "non8hRows": 102646,
+          "non8hSharePct": 21.48
+        },
+        "mark_1d": {
+          "dataset": "mark_1d",
+          "requestedMonths": [
+            "2022-01",
+            "2026-11"
+          ],
+          "symbolsWithData": 96,
+          "totalRows": 142546,
+          "totalBytes": 3860783,
+          "firstTsUtc": "2022-01-01T00:00:00+00:00",
+          "lastTsUtc": "2026-11-30T00:00:00+00:00",
+          "missingBars": 242,
+          "missingRate": 0.001695,
+          "anomalyRows": 0,
+          "duplicateRows": 0,
+          "zeroVolumeBars": 0
+        },
+        "index_1d": {
+          "dataset": "index_1d",
+          "requestedMonths": [
+            "2022-01",
+            "2026-11"
+          ],
+          "symbolsWithData": 96,
+          "totalRows": 141932,
+          "totalBytes": 4242116,
+          "firstTsUtc": "2022-01-01T00:00:00+00:00",
+          "lastTsUtc": "2026-11-30T00:00:00+00:00",
+          "missingBars": 454,
+          "missingRate": 0.003189,
+          "anomalyRows": 0,
+          "duplicateRows": 0,
+          "zeroVolumeBars": 0
+        }
+      },
+      "root": "3e5a78074ab42bf39139996c9e8dde4592a1b0e0093d7f803005759b2ea7f448",
+      "integrity": true,
+      "integrity_check": "file existence and byte lengths only, root hash as declared, no price/return payloads"
+    },
+    "pit_registry.v1.json": {
+      "sha256": "3904f49a0c43efe93ca5892333aee8c29fd8c1ea83bf144f210a62466f11e956",
+      "cutoff": "2026-12-01T00:00:00Z",
+      "pitHonestyStatus": "PARTIAL_PIT_MULTI_YEAR_WITH_DELISTED",
+      "activeContractsWithData": 74,
+      "delistedContractsWithData": 22
+    },
+    "elapsed_seconds": 11.016,
+    "minutes_columns": [
+      "count",
+      "first_open_utc",
+      "last_open_utc",
+      "misaligned",
+      "missing_clock_rows"
+    ],
+    "panels_columns": [
+      "market",
+      "interval",
+      "symbol_count",
+      "rows",
+      "first",
+      "last"
+    ]
+  }
+}

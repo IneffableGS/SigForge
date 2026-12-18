@@ -79,6 +79,8 @@
 
 | 中文名 | 英文名 / 代码 | 废弃写法 |
 |---|---|---|
+| 截面多尺度自适应概率交易与极值风险研究 | `CS-MAPT-EVT`，独立的截面动量 `CS-MAPT-CS` 与日内择时 `CS-MAPT-INTRA`，仅研究。多因子动量 `CS-MFMT` 和修正的 Gianluca 属于对照 | 把研究范围、预测或排序当作资格或授权 |
+| 主动研究范围 | `research_scope`，仅决定默认研发选择，保留大背离反转 `divergence_reversal/2.0`。历史、对照和直接访问互不替代 | 用一个 enabled 改动调度、运行及权限 |
 | 证据与认证（2026-11-11 前称“Alpha 验证与证据”） | `ResearchEvidenceView`（`#/research/evidence`：认证出口上的数据集、研究运行、证据、声明闸门、证据链、认证标准与决定）、`/api/research/{datasets,runs,evidence,certification,evidence-chain}` | ADR-0514 Alpha Validation & Evidence、“Alpha 验证与证据” |
 | Alpha 有效性声明闸门（Claim Gate） | `ClaimPolicy` / `ClaimVerdict`（ADR-0514） | ADR-0514 Claim Gate、ADR-0514 Gate |
 | 假设生命周期（2026-11-10 前称“策略生命周期”） | `StrategyLifecycleView`、`/api/lifecycle/*` | Strategy Lifecycle Registry (L7)、P3 Continuous Lifecycle、“策略生命周期” |
