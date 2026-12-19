@@ -3,17 +3,26 @@ from dataclasses import replace
 
 import pytest
 
+from sigforge.layer7_evolution.research.net_expectancy import realize_label
 from sigforge.layer7_evolution.research.paired_diagnostics import (
     Arm, exploratory_fdr, paired_expectancy, sequence_diagnostics,
 )
 from sigforge.layer7_evolution.research.virtual_signals import VirtualTracker
-from tests.test_net_expectancy import D, features, label
+from tests.test_net_expectancy import D, H, features, fill, label
 from tests.test_virtual_signals import T, settle, signal
 
 
 def arm(name, shift):
-    rows = tuple(label(features(day=i, symbol=s), 0.01 * ((i+1)%3-1) + shift)
-                 for i in range(42) for s in ("A", "B"))
+    def path(i, s):
+        f = features(day=i, symbol=s)
+        net = 0.01 * ((i+1)%3-1) + shift
+        fills = [
+            dict(fill(i*D+H, 1, 100, symbol=s), decision_ts_ms=i*D, reference_price=99.9),
+            dict(fill(i*D+5*H, -1, 100*(1+net), symbol=s), reference_price=100*(1+net)),
+        ]
+        return realize_label(f, fills, [], expected_funding_ms=(), available_at_ms=i*D+5*H)
+
+    rows = tuple(path(i, s) for i in range(42) for s in ("A", "B"))
     return Arm(name, "a"*64, rows, (0.1,)*len(rows), 0.03)
 
 
@@ -111,3 +120,24 @@ def test_publication_tie_uses_signal_id_in_both_diagnostics_and_online_filter():
                available_at_ms=T+receipt, exit_price=101 if win else 99)
     d = sequence_diagnostics(tracker.as_of(T+400))
     assert d["runs"] == 4 and d["n_after_nonwin"] == 1 and d["win_after_nonwin"] == 1
+
+
+@pytest.mark.parametrize("changes", [{"side": -1}, {"exit_rule": "RANK_BUFFER"}])
+def test_pairing_does_not_pool_opposite_directions_or_different_exit_contracts(changes):
+    a, b = arm("a", .02), arm("b", .01)
+    altered = tuple(replace(row, signal=replace(row.signal, key=replace(row.signal.key, **changes)))
+                    for row in b.labels)
+    with pytest.raises(ValueError, match="UNMATCHED"):
+        paired_expectancy(a, replace(b, labels=altered), **OPTIONS)
+    with pytest.raises(ValueError, match="UNMATCHED"):
+        paired_expectancy(a, replace(b, labels=(*altered[:-1], b.labels[-1])), **OPTIONS)
+
+
+def test_no_two_times_cost_without_fill_level_reconciliation():
+    a, b = arm("a", .02), arm("b", .01)
+    for claimed in (0., .09, .11):
+        with pytest.raises(ValueError, match="COST"):
+            paired_expectancy(replace(a, extra_costs=(claimed,)*len(a.labels)), b, **OPTIONS)
+    missing = label(a.labels[0].signal, .02)  # generic label with no pre-slippage trade price
+    with pytest.raises(ValueError, match="COST"):
+        paired_expectancy(replace(a, labels=(missing, *a.labels[1:])), b, **OPTIONS)

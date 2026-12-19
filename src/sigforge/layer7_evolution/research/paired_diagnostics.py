@@ -38,14 +38,16 @@ def _daily(arm: Arm, days: Sequence[int], book: str, as_of_ms: int, block_days: 
         slot = by_day.get(signal.decision_ms // DAY_MS * DAY_MS)
         if (slot is None or row.available_at_ms > as_of_ms or signal.key.book != book
                 or row.available_at_ms - signal.decision_ms > block_days * DAY_MS
-                or not math.isfinite(extra) or extra < row.fees):
+                or isinstance(extra, bool) or not math.isfinite(extra) or extra < row.fees
+                or row.variable_cost is None
+                or not math.isclose(extra, row.variable_cost, rel_tol=1e-12, abs_tol=1e-12)):
             raise ValueError("OUTSIDE_FOLD_OR_INVALID_COST_BLOCK")
         key = (signal.symbol, signal.decision_ms)
         if key in seen:
             raise ValueError("DUPLICATE_LABEL")
         seen.add(key)
         net = row.net_return
-        result[slot] += (1, net, net - extra/row.entry_notional)
+        result[slot] += (1, net, net - row.variable_cost/row.entry_notional)
         names[signal.symbol] = names.get(signal.symbol, 0.0) + net
         outcomes.append(net)
     count = len(outcomes)
@@ -80,9 +82,10 @@ def paired_expectancy(
             or not folds or type(as_of_ms) is not int or type(n_boot) is not int or n_boot < 2000
             or type(block_days) is not int or block_days < (7 if book == "CS" else 1)):
         raise ValueError("INVALID_COMPARISON_CONTRACT")
-    if len({(r.signal.key.horizon_h, r.signal.key.cost_version) for arm in (candidate, baseline)
-            for r in arm.labels}) > 1:
-        raise ValueError("UNMATCHED_HORIZON_OR_COST")
+    strata = {(r.signal.key.horizon_h, r.signal.key.cost_version, r.signal.key.side, r.signal.key.exit_rule)
+              for arm in (candidate, baseline) for r in arm.labels}
+    if len(strata) > 1:
+        raise ValueError("UNMATCHED_HORIZON_COST_SIDE_OR_EXIT")
     days, stops = [], [0]
     for i, (start, end) in enumerate(folds):
         if (any(type(t) is not int or t % DAY_MS for t in (start, end)) or not 0 <= start < end <= as_of_ms
@@ -101,6 +104,7 @@ def paired_expectancy(
         "status": "INCONCLUSIVE", "unit": "PER_FILLED_ENTRY_NOTIONAL",
         "candidate": x, "baseline": y, "fold_means": windows, "block_days": block_days,
         "n_boot": n_boot, "seed": seed, "ci95": None, "increment_ci95": None,
+        "stratum_horizon_cost_side_exit": next(iter(strata), None),
         "authorizes_orders": False, "diagnostic_only": True,
     }
     if (len(folds) < 3 or any(None in w for w in windows) or n < 2*block_days

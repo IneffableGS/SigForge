@@ -284,6 +284,7 @@ def test_calendar_at_exit_is_charged_and_fill_prices_already_contain_slippage():
     params = dict(expected_funding_ms=(end,), available_at_ms=end)
     outcome = realize_label(s, [entry, exit_fill], events, **params)
     assert outcome.net_return == pytest.approx((15 - 0.315 - 0.03) / 150)
+    assert outcome.variable_cost is None  # no reference prices to verify the 2x debit
     for bad_entry in (
         {k: v for k, v in entry.items() if k != "decision_ts_ms"},
         dict(entry, side="sell"),

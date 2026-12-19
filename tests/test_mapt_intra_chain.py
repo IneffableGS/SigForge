@@ -113,6 +113,11 @@ def test_continuous_batches_distinguish_fixed_holding_from_event_rebalance(rule)
     cal = tuple(T+i*H for i in ((3, 4, 5, 6) if rule == "FIXED" else (3,)))
     kw = dict(expected_funding_ms=cal, available_at_ms=T+25*Q)
     label = realize_label(sig, fills, result["funding_events"], **kw)
+    assert label.variable_cost == pytest.approx(sum(f["fee_usdt"] + f["slippage_usdt"] for f in fills))
+    assert label.net_return*label.entry_notional-label.variable_cost == pytest.approx(
+        result["summary"]["total_return_2x_cost"]*100000, abs=1e-8)
+    with pytest.raises(ValueError, match="SLIPPAGE_RECONCILIATION"):
+        realize_label(sig, [dict(fills[0], slippage_usdt=0.), *fills[1:]], result["funding_events"], **kw)
     assert label.entry_notional * label.net_return == pytest.approx(
         result["summary"]["ending_equity"] - 100000, abs=1e-8)
     other = "RANK_BUFFER" if rule == "FIXED" else "FIXED"

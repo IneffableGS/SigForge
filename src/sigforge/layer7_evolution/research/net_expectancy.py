@@ -106,6 +106,7 @@ class NetLabel:
     fees: float
     funding_cashflow: float
     path_sha256: str
+    execution_shortfall: float | None = None
 
     @property
     def clock(self) -> FeatureLabelTimeRecord:
@@ -120,6 +121,11 @@ class NetLabel:
     def net_return(self) -> float:
         return (self.gross_pnl - self.fees + self.funding_cashflow) / self.entry_notional
 
+    @property
+    def variable_cost(self) -> float | None:
+        """Matched extra quote debit for same-fill 2x stress, excluding funding."""
+        return None if self.execution_shortfall is None else self.fees + self.execution_shortfall
+
     def __post_init__(self) -> None:
         key = self.signal.key
         if (not all(map(_clock, (self.entry_ms, self.exit_ms, self.available_at_ms)))
@@ -130,7 +136,9 @@ class NetLabel:
         if hold > key.horizon_h * _HOUR or (key.exit_rule == "FIXED" and hold != key.horizon_h * _HOUR):
             raise ValueError("LABEL_HORIZON_MISMATCH")
         if (not all(map(_finite, (self.entry_notional, self.fees, self.gross_pnl, self.funding_cashflow)))
-                or self.entry_notional <= 0 or self.fees < 0 or not _finite(self.net_return)):
+                or self.entry_notional <= 0 or self.fees < 0 or not _finite(self.net_return)
+                or (self.execution_shortfall is not None
+                    and (not _finite(self.execution_shortfall) or self.execution_shortfall < 0))):
             raise ValueError("INVALID_NET_LABEL")
 
 
@@ -171,13 +179,25 @@ def realize_label(
     point = fills[0].get("point_value")
     qty, max_size = 0.0, 0.0
     last = entry
-    entries, pnl, fees = [], [], []
+    entries, pnl, fees, shortfalls = [], [], [], []
     for idx, row in enumerate(fills):
         ts = timestamp(row, "fill_ts_ms")
         q, px, fee, k = (row.get(f) for f in ("filled_qty", "fill_price", "fee_usdt", "point_value"))
         if (not all(map(_finite, (q, px, fee, k))) or q == 0 or px <= 0 or fee < 0 or k != point or k <= 0
                 or ts < last or ("side" in row and row["side"] != ("buy" if q > 0 else "sell"))):
             raise ValueError("INVALID_FILL")
+        if "reference_price" in row:
+            ref = row["reference_price"]
+            if not _finite(ref) or ref <= 0:
+                raise ValueError("INVALID_REFERENCE_PRICE")
+            shortfall = abs(q) * k * abs(px - ref)
+            claimed = row.get("slippage_usdt", shortfall)
+            if (not _finite(shortfall) or not _finite(claimed) or claimed < 0
+                    or not math.isclose(shortfall, claimed, rel_tol=1e-12, abs_tol=1e-12)):
+                raise ValueError("SLIPPAGE_RECONCILIATION_FAILED")
+            shortfalls.append(shortfall)
+        # Older receipts can report slippage without a reference price.
+        # Their net fills remain usable, but a matched 2x stress stays unknown.
         opening = key.side * q > 0
         if key.exit_rule == "FIXED" and ts != (entry if opening else exit_at):
             raise ValueError("MIXED_FIXED_HORIZONS")
@@ -206,7 +226,8 @@ def realize_label(
         raise ValueError("INVALID_FUNDING")
     digest = hashlib.sha256(canonical_json((fills, funding_events, expected)).encode()).hexdigest()
     return NetLabel(signal, entry, exit_at, available_at_ms, math.fsum(entries), math.fsum(pnl),
-                    math.fsum(fees), math.fsum(cashflows), digest)
+                    math.fsum(fees), math.fsum(cashflows), digest,
+                    math.fsum(shortfalls) if len(shortfalls) == len(fills) else None)
 
 
 @dataclass(frozen=True)
