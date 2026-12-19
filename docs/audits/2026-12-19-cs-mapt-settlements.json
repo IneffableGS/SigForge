@@ -1,0 +1,223 @@
+{
+  "schema": "cs_mapt_settlement_coverage/1",
+  "window_utc": [
+    "2025-10-27",
+    "2026-11-01"
+  ],
+  "duration_days": 370,
+  "holdout_read": false,
+  "returns_computed": false,
+  "authorizes_orders": false,
+  "scope": "FIXED_SOURCE_COHORT",
+  "calendar": "UNVERIFIED",
+  "execution": "BLOCKED",
+  "symbols": {
+    "1000PEPEUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1084,
+      "missing_marks": 26,
+      "extra_marks": 0,
+      "first_missing_utc": "2025-10-27",
+      "last_missing_utc": "2025-11-04",
+      "clock_sha256": "23e1effb8fa38ee0d01d0886be74733fb4332fd0e78b153c79199ad648ab89ca",
+      "precision": "NOT_PROVIDED"
+    },
+    "AAVEUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1084,
+      "missing_marks": 26,
+      "extra_marks": 0,
+      "first_missing_utc": "2025-10-27",
+      "last_missing_utc": "2025-11-04",
+      "clock_sha256": "23e1effb8fa38ee0d01d0886be74733fb4332fd0e78b153c79199ad648ab89ca",
+      "precision": "NOT_PROVIDED"
+    },
+    "ADAUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "BNBUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "BTCUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "DOGEUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "ENAUSDT": {
+      "rate_timestamps": 2219,
+      "matching_marks": 2168,
+      "missing_marks": 51,
+      "extra_marks": 0,
+      "first_missing_utc": "2025-10-27",
+      "last_missing_utc": "2025-11-04",
+      "clock_sha256": "c72bd7bdef3422e86fe96390f8181cee8de3ea2c9700f0ad3bb0668ea8076ebe",
+      "precision": "NOT_PROVIDED"
+    },
+    "ETHUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "LINKUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "LTCUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "NEARUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "PUMPUSDT": {
+      "rate_timestamps": 2219,
+      "matching_marks": 2168,
+      "missing_marks": 51,
+      "extra_marks": 0,
+      "first_missing_utc": "2025-10-27",
+      "last_missing_utc": "2025-11-04",
+      "clock_sha256": "c72bd7bdef3422e86fe96390f8181cee8de3ea2c9700f0ad3bb0668ea8076ebe",
+      "precision": "NOT_PROVIDED"
+    },
+    "SOLUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "SUIUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "TAOUSDT": {
+      "rate_timestamps": 2219,
+      "matching_marks": 2168,
+      "missing_marks": 51,
+      "extra_marks": 0,
+      "first_missing_utc": "2025-10-27",
+      "last_missing_utc": "2025-11-04",
+      "clock_sha256": "c72bd7bdef3422e86fe96390f8181cee8de3ea2c9700f0ad3bb0668ea8076ebe",
+      "precision": "NOT_PROVIDED"
+    },
+    "TRXUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1084,
+      "missing_marks": 26,
+      "extra_marks": 0,
+      "first_missing_utc": "2025-10-27",
+      "last_missing_utc": "2025-11-04",
+      "clock_sha256": "23e1effb8fa38ee0d01d0886be74733fb4332fd0e78b153c79199ad648ab89ca",
+      "precision": "NOT_PROVIDED"
+    },
+    "UNIUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "WLDUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1084,
+      "missing_marks": 26,
+      "extra_marks": 0,
+      "first_missing_utc": "2025-10-27",
+      "last_missing_utc": "2025-11-04",
+      "clock_sha256": "23e1effb8fa38ee0d01d0886be74733fb4332fd0e78b153c79199ad648ab89ca",
+      "precision": "NOT_PROVIDED"
+    },
+    "XRPUSDT": {
+      "rate_timestamps": 1110,
+      "matching_marks": 1110,
+      "missing_marks": 0,
+      "extra_marks": 0,
+      "first_missing_utc": null,
+      "last_missing_utc": null,
+      "clock_sha256": "08ea5fe0bd432cd4ec253af368d47ebc417db22b1478dd5b539a8e0212f87e03",
+      "precision": "NOT_PROVIDED"
+    },
+    "ZECUSDT": {
+      "rate_timestamps": 1095,
+      "matching_marks": 1084,
+      "missing_marks": 11,
+      "extra_marks": 0,
+      "first_missing_utc": "2025-11-01",
+      "last_missing_utc": "2025-11-04",
+      "clock_sha256": "9433c885a9d3971d880b3ca9fb0612e6b09bcf79c3411813223d6728ab0f5e80",
+      "precision": "NOT_PROVIDED"
+    }
+  },
+  "metadata_sha256": "fa3358a6eb6eb1a2d45148c24feaddc2597da7e0aef5ae07533e8e2813e3c613",
+  "totals": {
+    "rate_timestamps": 25512,
+    "matching_marks": 25244,
+    "missing_marks": 268,
+    "extra_marks": 0
+  }
+}
