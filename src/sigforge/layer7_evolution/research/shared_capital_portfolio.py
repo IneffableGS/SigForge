@@ -40,6 +40,7 @@ from sigforge.layer7_evolution.research.historical_precision import (
     HistoricalPrecisionRegistry,
     audit_universe_historical_precision,
 )
+from sigforge.layer7_evolution.research.shared_events import SharedExecution, _EventAccount
 from sigforge.layer7_evolution.research.stat_arb_backtest import validate_bar_clock
 from sigforge.layer7_evolution.research.validation_diagnostics import (
     single_run_validation_diagnostics,
@@ -231,15 +232,19 @@ def run_shared_capital_portfolio(
     number_of_trials: int | None = None,
     record_id: str | None = None,
     name: str | None = None,
+    execution: SharedExecution | None = None,
 ) -> dict[str, Any]:
-    """Run a synchronized, strictly causal, shared-capital multi-asset portfolio simulation.
+    """Run the shared-capital simulation. Omit execution for legacy compatibility.
 
-    Execution clock:
+    Strict mode uses signed target weights only at explicitly timed instructions,
+    a full delay after close, prior-volume caps and per-event settlement marks.
+    The historical path below retains its original approximations, including
+    same-boundary order submission and contemporaneous participation volume.
+
+    Legacy execution clock:
       - Signals observed at bar ``t`` close (``visible_ts_ms = ts[t] + bar_ms``).
       - Rebalance orders execute at bar ``t + 1`` open (``fill_ts_ms = ts[t + 1]``).
-      - Zero same-bar close lookahead; no future visibility.
-      - Funding settlements occurring in ``(ts[t], ts[t + 1]]`` apply to exact positions held
-        across that interval (owned at ``ts[t]`` open through ``ts[t + 1]`` open).
+      - Legacy funding windows are half-open, using an interval price proxy.
     """
     ts = validate_bar_clock(timestamps_ms, spec.bar_hours)
     n = int(ts.size)
@@ -247,6 +252,10 @@ def run_shared_capital_portfolio(
         raise ValueError(f"need at least {spec.vol_window + 3} bars, got {n}")
     bar_ms = int(round(spec.bar_hours * 3_600_000))
     syms = tuple(str(s).strip().upper() for s in spec.symbols)
+    if execution is not None and (precision_registry is None or settlement_calendar is None
+                                  or funding_rates is None or set(funding_rates) != set(syms)
+                                  or set(signals) != set(syms) or tuple(spec.symbols) != syms):
+        raise ValueError("BLOCKED_STRICT_ACCOUNT_INPUTS")
 
     for sym in syms:
         if sym not in panels or sym not in signals:
@@ -262,10 +271,10 @@ def run_shared_capital_portfolio(
         precision_audit = audit_universe_historical_precision(
             syms,
             window_start_ms=int(ts[0]),
-            window_end_ms=int(ts[-1]),
+            window_end_ms=int(ts[-1]) + (bar_ms if execution is not None else 0),
             registry=precision_registry,
         )
-        if spec.require_historical_precision and precision_audit["blocked_count"] > 0:
+        if (spec.require_historical_precision or execution is not None) and precision_audit["blocked_count"] > 0:
             blocked_names = sorted(precision_audit["blocked_symbols"])
             raise ValueError(f"BLOCKED_MISSING_HISTORICAL_PRECISION:{','.join(blocked_names)}")
         for s in syms:
@@ -302,6 +311,12 @@ def run_shared_capital_portfolio(
     vol_arrs = {s: np.asarray(panels[s].volume, dtype=np.float64) for s in syms}
     sig_arrs = {s: np.asarray(signals[s], dtype=np.float64) for s in syms}
     log_rets = {s: np.diff(np.log(close_arrs[s]), prepend=np.log(close_arrs[s][0])) for s in syms}
+    event_account = None
+    if execution is not None:
+        event_account = _EventAccount(
+            execution, spec, ts, bar_ms, panels, sig_arrs, precision_audit,
+            funding_indices, settlement_calendar,
+        )
 
     # Shared-capital account state (1x cost and parallel 2x cost stress tracker).
     cash = float(spec.initial_equity)
@@ -345,6 +360,9 @@ def run_shared_capital_portfolio(
     prev_equity = float(spec.initial_equity)
 
     for i in range(spec.vol_window, n):
+        if event_account is not None:
+            periods.append(event_account.step(i))
+            continue
         bar_ts = int(ts[i])
         prev_bar_ts = int(ts[i - 1])
         bar_fee = 0.0
@@ -539,7 +557,22 @@ def run_shared_capital_portfolio(
 
     # Step 5: Explicit terminal liquidation at final bar close (if requested).
     terminal_fills: list[dict[str, Any]] = []
-    if spec.liquidate_at_end:
+    if event_account is not None:
+        fills, funding_events = event_account.fills, event_account.funding
+        terminal_fills = [f for f in fills if f["reason"] == "terminal_liquidation"]
+        total_fees = math.fsum(f["fee_usdt"] for f in fills)
+        total_slippage = math.fsum(f["slippage_usdt"] for f in fills)
+        total_turnover_notional = math.fsum(f["notional_usdt"] for f in fills)
+        terminal_liquidation_cost = math.fsum(f["fee_usdt"] + f["slippage_usdt"] for f in terminal_fills)
+        total_funding = math.fsum(f["cashflow_usdt"] for f in funding_events)
+        partial_fill_count = event_account.partial
+        calendar_digest = event_account.calendar_digest
+        f_total_slots = len(funding_events)
+        f_zero_slots = sum(f["funding_rate"] == 0 for f in funding_events)
+        f_observed_slots = f_total_slots - f_zero_slots
+        f_intervals = event_account.intervals
+        halted = event_account.halted
+    elif spec.liquidate_at_end:
         last_idx = n - 1
         last_ts = int(ts[last_idx])
         for s in syms:
@@ -588,7 +621,10 @@ def run_shared_capital_portfolio(
                 terminal_liquidation_cost / prev_before_last if prev_before_last > 1e-9 else 0.0
             )
 
-    ending_equity = mark_equity(n - 1, use_open=False) if not spec.liquidate_at_end else cash
+    if event_account is not None:
+        ending_equity = periods[-1]["equity"]
+    else:
+        ending_equity = mark_equity(n - 1, use_open=False) if not spec.liquidate_at_end else cash
     nets = [float(p["net_return"]) for p in periods]
     nets_2x = [float(p["net_return_2x_cost"]) for p in periods]
     mdd = max_drawdown(nets) if nets else 0.0
@@ -642,7 +678,8 @@ def run_shared_capital_portfolio(
         ddof=1,
         risk_free_rate=0.0,
         mdd_basis="compounded_period_returns",
-        notes="synchronized multi-asset shared-capital account, next-bar-open causal execution",
+        notes=("synchronized multi-asset shared-capital account, next-bar-open causal execution"
+               if event_account is None else "delayed IOC, 1x isolated, same fills at double trading cost"),
     )
     val_diag = single_run_validation_diagnostics(
         nets,
@@ -706,6 +743,33 @@ def run_shared_capital_portfolio(
         "fills": fills,
         "funding_events": funding_events,
     }
+    if event_account is not None:
+        reconcile = (
+            periods[-1]["cash"] - spec.initial_equity - total_funding
+            - math.fsum(f["realized_pnl_usdt"] for f in fills) + total_fees
+        )
+        if abs(reconcile) > max(1e-8, spec.initial_equity * 1e-11):
+            raise ArithmeticError("SHARED_CASH_MISMATCH")
+        # The shared primitive's historical p_positive field counts means <= 0.
+        # Keep the compatibility path intact and name the tail explicitly here.
+        summary.update({
+            "reconciliation_usdt": reconcile,
+            "margin_model": "RESTRICTED_ISOLATED_1X_FLAT_MMR",
+            "p_positive": None, "p_positive_2x_cost": None,
+            "bootstrap_nonpositive_share": boot_1x.p_positive,
+            "bootstrap_nonpositive_share_2x_cost": boot_2x.p_positive,
+        })
+        payload["spec"]["event_contract"] = event_account.settings
+        payload["spec_sha256"] = hashlib.sha256(canonical_json(payload["spec"]).encode()).hexdigest()
+        payload["end_ts_ms"] = int(ts[-1]) + bar_ms
+        payload["execution_timing"].update({
+            "fill_basis": "DELAYED_OPEN_IOC", "funding_priority": "BEFORE_BOUNDARY_FILLS",
+            "intrabar_priority": "LIQUIDATION_STOP_TARGET", "volume_proxy": "LAGGED_BASE_VOLUME",
+            "target_basis": "SPARSE_SIGNED_EQUITY_WEIGHTS",
+        })
+        payload["orders"] = event_account.orders
+        payload["artifact_sha256"] = hashlib.sha256(canonical_json(payload).encode()).hexdigest()
+        return payload
     payload["artifact_sha256"] = hashlib.sha256(
         canonical_json({"spec_sha256": payload["spec_sha256"], "summary": summary}).encode("utf-8")
     ).hexdigest()
