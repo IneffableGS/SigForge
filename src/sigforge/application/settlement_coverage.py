@@ -58,16 +58,28 @@ def _date(ts: int) -> str:
 
 
 def _marks(db: sqlite3.Connection, symbol: str) -> set[int]:
-    # Never fetch fundingRate or markPrice. Validate type and positivity in SQL.
-    return {t for t, in db.execute(
-        """SELECT funding_time FROM funding_rates WHERE symbol=? AND funding_time>=? AND funding_time<?
-           AND json_valid(payload)
-           AND json_extract(payload,'$.symbol')=symbol
-           AND json_extract(payload,'$.fundingTime')=funding_time
-           AND CAST(json_extract(payload,'$.markPrice') AS REAL)>0
-           AND CAST(json_extract(payload,'$.markPrice') AS REAL)<?""",
-        (symbol, START_MS, END_MS, math.inf),
-    )}
+    # CAST alone accepts a prefix of "1garbage" and coerces true to 1.
+    # CASE prevents parsing malformed JSON. Only times and validity leave SQL.
+    marked, seen = set(), set()
+    for t, ok in db.execute(
+        """SELECT funding_time, CASE
+             WHEN NOT json_valid(payload) THEN 0
+             WHEN json_extract(payload,'$.symbol') IS NOT symbol
+               OR json_extract(payload,'$.fundingTime') IS NOT funding_time THEN 0
+             WHEN json_type(payload,'$.markPrice') NOT IN ('real','integer','text') THEN 0
+             WHEN NOT json_valid(json_extract(payload,'$.markPrice')) THEN 0
+             WHEN json_type(json_extract(payload,'$.markPrice')) NOT IN ('real','integer') THEN 0
+             ELSE CAST(json_extract(payload,'$.markPrice') AS REAL)>0
+               AND CAST(json_extract(payload,'$.markPrice') AS REAL)<? END
+           FROM funding_rates WHERE symbol=? AND funding_time>=? AND funding_time<?""",
+        (math.inf, symbol, START_MS, END_MS),
+    ):
+        if t in seen:
+            raise ValueError(f"DUPLICATE_SETTLEMENT_MARK:{symbol}")
+        seen.add(t)
+        if ok:
+            marked.add(t)
+    return marked
 
 
 def settlement_coverage(

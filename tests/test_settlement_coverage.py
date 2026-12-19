@@ -51,3 +51,17 @@ def test_unsettled_missing_and_duplicate_sources_block(tmp_path):
     rates.with_suffix(".db-wal").touch()
     with pytest.raises(ValueError, match="UNSETTLED_JOURNAL"):
         settlement_coverage(tmp_path)
+
+
+@pytest.mark.parametrize("value", [True, "1garbage", "1e9999", "null", "true", [1], {"price": 1}])
+def test_sqlite_coercion_does_not_certify_corrupt_mark(tmp_path, value):
+    fixture(tmp_path)
+    path = tmp_path / "derivatives_history.db"
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("UPDATE funding_rates SET payload=? WHERE funding_time=?", (
+            json.dumps({"symbol": "A", "fundingTime": START_MS, "markPrice": value}), START_MS))
+    assert settlement_coverage(tmp_path)["totals"]["matching_marks"] == 1
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("INSERT INTO funding_rates VALUES ('A',?,'invalid')", (START_MS,))
+    with pytest.raises(ValueError, match="DUPLICATE_SETTLEMENT_MARK"):
+        settlement_coverage(tmp_path)
