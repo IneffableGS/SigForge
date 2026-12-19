@@ -29,7 +29,7 @@ def selection(model="TSMOM", held=None):
 @pytest.mark.parametrize("model", ["TSMOM", "CSMOM"])
 def test_intraday_delayed_15m_open_fixed_horizon_reconciliation(model):
     names, v = selection(model)
-    intents = intraday_instructions(v, fraction=.02, horizon_hours=4)
+    intents = intraday_instructions(v, fraction=.02, horizon_hours=4, exit_rule="FIXED")
     assert len(intents) > 3 and len(intents) == len(v.sides)
     d = sample(n=32, weight=0, step=Q, symbols=names, slots=(8, 12, 16, 20, 24, 28),
                book="INTRA", slip=1.)
@@ -73,3 +73,57 @@ def test_filter_exit_cannot_open_a_reverse_or_bypass_structure():
         intraday_instructions(v, fraction=.2501, horizon_hours=4)
     with pytest.raises(ValueError):
         intraday_instructions(v, fraction=.02, horizon_hours=48)
+
+
+@pytest.mark.parametrize("rule", ["FIXED", "RANK_BUFFER"])
+def test_continuous_batches_distinguish_fixed_holding_from_event_rebalance(rule):
+    names, first = selection()
+    initial = next(r for r in intraday_instructions(first, fraction=.02, horizon_hours=4,
+                                                   exit_rule=rule) if r.symbol == A)
+    d = sample(n=32, weight=0, step=Q, symbols=names, slots=(8, 12, 16, 20, 24, 28),
+               book="INTRA", slip=1.)
+    d["execution"].terms.clear()
+
+    def give(row):
+        d["signals"][A][(row.decision_ms - T)//Q-1] = row.weight
+        d["execution"].terms[row.decision_ms, A] = row.terms
+
+    give(initial)
+    # One more decision arrives before the first fill, then a new target
+    # after fill. Both must be harmless for a fixed-horizon position.
+    for lag, size in [(1, .03), (2, .035)]:
+        next_batch = replace(first, decision_ms=first.decision_ms+lag*Q)
+        give(next(r for r in intraday_instructions(next_batch, fraction=size, horizon_hours=4,
+                                                   exit_rule=rule) if r.symbol == A))
+    dropped = replace(first, decision_ms=first.decision_ms+5*Q, sides={}, exits=(A,),
+                      excluded={A: "EXIT_BEFORE_REVERSAL"})
+    exits = intraday_instructions(dropped, fraction=.02, horizon_hours=4, exit_rule=rule)
+    assert len(exits) == (0 if rule == "FIXED" else 1)
+    for row in exits:
+        give(row)
+    result = run(d)
+    fills = result["fills"]
+    assert [f["fill_ts_ms"] for f in fills] == [
+        T+i*Q for i in ([9, 25] if rule == "FIXED" else [9, 10, 11, 14])]
+    assert all(f["exit_rule"] == rule for f in fills)
+    assert fills[-1]["reason"] == ("TIME_EXIT" if rule == "FIXED" else "TARGET_EXIT")
+    key = ForecastKey("INTRA", first.sides[A], 4, rule, "test", first.version)
+    sig = SignalFeatures(key, A, first.decision_ms, first.decision_ms,
+                         ("trend",), (first.scores[A],), "ALL", first.fingerprint)
+    cal = tuple(T+i*H for i in ((3, 4, 5, 6) if rule == "FIXED" else (3,)))
+    kw = dict(expected_funding_ms=cal, available_at_ms=T+25*Q)
+    label = realize_label(sig, fills, result["funding_events"], **kw)
+    assert label.entry_notional * label.net_return == pytest.approx(
+        result["summary"]["ending_equity"] - 100000, abs=1e-8)
+    other = "RANK_BUFFER" if rule == "FIXED" else "FIXED"
+    with pytest.raises(ValueError, match="LABEL_CONTRACT"):
+        realize_label(replace(sig, key=replace(key, exit_rule=other)), fills, result["funding_events"], **kw)
+
+
+def test_fixed_signals_do_not_block_risk_exits_or_allow_structure_as_a_baseline():
+    _, v = selection()
+    risk = replace(v, sides={}, exits=(A,), excluded={A: "HALTED"})
+    exits = intraday_instructions(risk, fraction=.02, horizon_hours=4, exit_rule="FIXED")
+    assert len(exits) == 1 and exits[0].weight == 0
+    with pytest.raises(ValueError):
+        intraday_instructions(v, fraction=.02, horizon_hours=4, exit_rule="FIXED_2R")

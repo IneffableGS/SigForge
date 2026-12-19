@@ -25,11 +25,10 @@ from sigforge.core.canonical_json import canonical_json
 from sigforge.indicators.series import DAY_MS
 from sigforge.layer7_evolution.research.ai_model_benchmark import compute_probability_calibration
 from sigforge.layer7_evolution.research.bootstrap import cluster_bootstrap
+from sigforge.layer7_evolution.research.holding_contract import EXIT_RULES, HORIZONS
 
 
 _HOUR = DAY_MS // 24
-_HORIZONS = {"INTRA": (4, 12, 24), "CS": (24, 72, 168)}
-_EXIT_RULES = {"INTRA": ("FIXED", "FIXED_2R", "STRUCTURE", "ATR_TRAIL"), "CS": ("FIXED", "RANK_BUFFER")}
 _QUANTILES = (0.05, 0.50, 0.95)
 _SEED = 20261218
 _VERSION = "net-expectancy/1"
@@ -60,13 +59,13 @@ class ForecastKey:
 
     def __post_init__(self) -> None:
         if (not _name(self.book) or type(self.side) is not int or self.side not in (-1, 1)
-                or type(self.horizon_h) is not int or self.horizon_h not in _HORIZONS.get(self.book, ())
-                or self.exit_rule not in _EXIT_RULES[self.book] or not all(map(_name, (self.cost_version, self.feature_version)))):
+                or type(self.horizon_h) is not int or self.horizon_h not in HORIZONS.get(self.book, ())
+                or self.exit_rule not in EXIT_RULES[self.book] or not all(map(_name, (self.cost_version, self.feature_version)))):
             raise ValueError("INVALID_FORECAST_KEY")
 
     @property
     def embargo_ms(self) -> int:
-        return max(_HORIZONS[self.book]) * _HOUR
+        return max(HORIZONS[self.book]) * _HOUR
 
 
 @dataclass(frozen=True)
@@ -158,6 +157,12 @@ def realize_label(
         return ts
 
     key = signal.key
+    # A typed execution path cannot be relabelled based on its eventual duration.
+    if any("exit_rule" in row for row in fills) and any(
+        (row.get("book"), row.get("horizon_hours"), row.get("exit_rule"))
+        != (key.book, key.horizon_h, key.exit_rule) for row in fills
+    ):
+        raise ValueError("FILL_LABEL_CONTRACT_MISMATCH")
     decision = fills[0].get("decision_ts_ms")
     if not _clock(decision) or decision != signal.decision_ms:
         raise ValueError("FILL_DECISION_MISMATCH")

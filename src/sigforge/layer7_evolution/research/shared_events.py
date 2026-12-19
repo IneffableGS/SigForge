@@ -24,6 +24,7 @@ from sigforge.indicators.volatility_trend import atr
 
 from .gianluca_wave_expectancy.config import PerpetualVenueConstraint
 from .gianluca_wave_expectancy.margin import compute_isolated_liquidation_price
+from .holding_contract import EXIT_RULES, HORIZONS
 from .intraday_structure_timing import trail_stop
 from .planned_risk import Candidate, Exposure, RiskBudget, account_risk, allocate_increases
 
@@ -54,6 +55,7 @@ class OrderTerms:
     requires_beta: bool = False
     trail_multiple: float | None = None
     book: str | None = None
+    exit_rule: str | None = None
 
     def __post_init__(self) -> None:
         if (not isinstance(self.available_at_ms, Integral) or isinstance(self.available_at_ms, bool)
@@ -68,6 +70,12 @@ class OrderTerms:
             raise ValueError("invalid beta contract")
         if self.book not in (None, "CS", "INTRA"):
             raise ValueError("UNKNOWN_INSTRUCTION_BOOK")
+        if self.exit_rule is not None and (
+            self.exit_rule not in EXIT_RULES.get(self.book, ())
+            or type(self.horizon_hours) is not int or self.horizon_hours not in HORIZONS[self.book]
+            or (self.exit_rule == "FIXED" and any(x is not None for x in (self.stop, self.target, self.trail_multiple)))
+        ):
+            raise ValueError("INVALID_EXECUTION_LABEL_CONTRACT")
         if self.trail_multiple is not None and (
             not 0 < self.trail_multiple < math.inf or self.stop is None or self.target is not None
         ):
@@ -357,13 +365,15 @@ class _EventAccount:
         slip = units * abs(raw - price)
         self.cash += realized - fee
         self.cost += fee + slip
+        contract = (terms or prev.terms)
         self.fills.append({
             "symbol": s, "fill_ts_ms": self.now, "fill_bar": self.i,
             "decision_ts_ms": decision, "side": "buy" if delta > 0 else "sell",
             "filled_qty": delta, "point_value": self.k[s], "fill_price": price,
             "reference_price": raw, "notional_usdt": notional, "fee_usdt": fee,
             "slippage_usdt": slip, "realized_pnl_usdt": realized, "reason": reason,
-            "signal_id": (terms or prev.terms).signal_id,
+            "signal_id": contract.signal_id,
+            "book": self.x.book, "exit_rule": contract.exit_rule, "horizon_hours": contract.horizon_hours,
             "post_position_qty": self.positions[s].qty if s in self.positions else 0.0,
             "available_at_ms": self.now if self.now % self.bar_ms == 0 else self.now + 1,
             "time_resolution": "BAR_ONLY" if self.now % self.bar_ms else "BOUNDARY",
@@ -453,6 +463,14 @@ class _EventAccount:
             want = math.copysign(_floor(abs(want), self.venue[s].step_size), want)
             held = self.positions.get(s)
             if held is not None:
+                if weight and held.terms.exit_rule == "FIXED":
+                    # A later signal, including one decided before the fill,
+                    # cannot resize or reverse the fixed path. Hard exits remain.
+                    self._notice(s, "FIXED_HOLD", decision_ts_ms=decision)
+                    continue
+                if weight and held.terms.exit_rule != term.exit_rule:
+                    self._notice(s, "EXIT_RULE_CHANGE", decision_ts_ms=decision)
+                    continue
                 if held.qty * want <= 0:
                     self._exit(s, px, "TARGET_EXIT")
                     # A reversal requires a fresh decision after the confirmed exit.

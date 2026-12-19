@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from sigforge.layer2_factor.multiscale import FactorFrame
 
 from .cross_sectional_momentum import MomentumTargets
+from .holding_contract import BASELINE_RULES, HORIZONS
 from .intraday_momentum import IntradaySelection
 from .intraday_structure_timing import TimingSignal
 from .shared_events import OrderTerms
@@ -25,14 +26,17 @@ class TargetInstruction:
 
 
 def daily_instructions(
-    frame: FactorFrame, targets: MomentumTargets, *, horizon_hours: int,
+    frame: FactorFrame, targets: MomentumTargets, *, horizon_hours: int, exit_rule: str = "RANK_BUFFER",
 ) -> tuple[TargetInstruction, ...]:
     """Explicit exits survive unavailable new risk. No implicit fill on a blocked signal."""
     if (targets.as_of_ms != frame.as_of_ms or targets.data_sha256 != frame.data_sha256
-            or horizon_hours not in targets.horizons_h):
+            or horizon_hours not in targets.horizons_h or exit_rule not in BASELINE_RULES):
         raise ValueError("MISMATCHED_TARGET_VINTAGE")
     out = []
     for s in targets.exits:
+        if exit_rule == "FIXED" and targets.reasons.get(s) in (
+                "OUTSIDE_TARGET", "EXIT_BEFORE_REVERSAL", "ABSOLUTE_FILTER"):
+            continue
         # Ineligible or expired positions may still have a valid reduce-only valuation.
         out.append(TargetInstruction(frame.as_of_ms, s, 0.0, OrderTerms(frame.as_of_ms, 0, book="CS")))
     if targets.status != "OK":
@@ -43,13 +47,14 @@ def daily_instructions(
         score = targets.scores[s] * (1 if w > 0 else -1)
         terms = OrderTerms(frame.as_of_ms, score, beta=frame.details[s].get("beta"),
                            requires_beta=targets.variant == "BN", book="CS", horizon_hours=horizon_hours,
+                           exit_rule=exit_rule,
                            signal_id=f"{targets.model}:{s}:{frame.as_of_ms}:{frame.data_sha256}")
         out.append(TargetInstruction(frame.as_of_ms, s, w, terms))
     return tuple(out)
 
 
 def intraday_instructions(
-    selection: IntradaySelection, *, fraction: float, horizon_hours: int,
+    selection: IntradaySelection, *, fraction: float, horizon_hours: int, exit_rule: str = "RANK_BUFFER",
 ) -> tuple[TargetInstruction, ...]:
     """Simple time-series and cross-sectional controls with equal target fractions.
 
@@ -57,14 +62,21 @@ def intraday_instructions(
     only a filter and must wait for its own confirmed timing event.
     """
     if (selection.model not in ("TSMOM", "CSMOM") or not 0 < fraction <= .25
-            or type(horizon_hours) is not int or horizon_hours not in (4, 12, 24)):
+            or type(horizon_hours) is not int or horizon_hours not in HORIZONS["INTRA"]
+            or exit_rule not in BASELINE_RULES):
         raise ValueError("INVALID_BASELINE_INTENT")
     t = selection.decision_ms
-    out = [TargetInstruction(t, s, 0., OrderTerms(t, 0., book="INTRA")) for s in selection.exits]
+    out = []
+    for s in selection.exits:
+        if exit_rule == "FIXED" and selection.excluded.get(s) in (
+                None, "OUTSIDE_OR_MISALIGNED", "EXIT_BEFORE_REVERSAL"):
+            continue
+        out.append(TargetInstruction(t, s, 0., OrderTerms(t, 0., book="INTRA")))
     for s, side in sorted(selection.sides.items()):
         if side not in (-1, 1) or s in selection.exits or s not in selection.scores:
             raise ValueError("CONFLICTING_INTRADAY_TARGET")
         terms = OrderTerms(t, side * selection.scores[s], book="INTRA", horizon_hours=horizon_hours,
+                           exit_rule=exit_rule,
                            signal_id=f"{selection.model}:{s}:{t}:{selection.fingerprint}")
         out.append(TargetInstruction(t, s, fraction * side, terms))
     return tuple(out)
@@ -75,11 +87,11 @@ def timing_instruction(
     trail_multiple: float | None = None,
 ) -> TargetInstruction:
     if (not signal.risk_valid or not 0 < fraction <= 0.25
-            or signal.side not in (-1, 1) or horizon_hours not in (4, 12, 24)):
+            or signal.side not in (-1, 1) or horizon_hours not in HORIZONS["INTRA"]):
         raise ValueError("INVALID_TIMING_INTENT")
     if (signal.exit_mode == "ATR_TRAIL") != (trail_multiple is not None):
         raise ValueError("TRAIL_REQUIRES_EXPLICIT_MULTIPLE")
     return TargetInstruction(signal.decision_ms, signal.symbol, fraction * signal.side,
                              OrderTerms(signal.decision_ms, rule_score, signal.stop, signal.target,
-                                        trail_multiple=trail_multiple, book="INTRA",
+                                        trail_multiple=trail_multiple, book="INTRA", exit_rule=signal.exit_mode,
                                         horizon_hours=horizon_hours, signal_id=signal.signal_id))

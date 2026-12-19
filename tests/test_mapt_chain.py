@@ -28,7 +28,7 @@ def test_eligible_simple_signal_delayed_fills_funding_and_reconciled_net_label()
     assert universe.excluded[B] == "HALTED"
     frame = compute_factor_frame(universe.eligible, end, snapshot_sha256=universe.fingerprint)
     targets = generate_targets(frame, model="A02")
-    instructions = daily_instructions(frame, targets, horizon_hours=24)
+    instructions = daily_instructions(frame, targets, horizon_hours=24, exit_rule="FIXED")
     assert instructions and B not in targets.weights
     d = sample(n=54, symbols=names, weight=0, slots=(8, 16, 24, 32, 40, 48), slip=3.5)
     d["execution"].terms.clear()
