@@ -41,6 +41,8 @@ class Unfilled:
     event_ms: int
     available_at_ms: int
     reason: str
+    symbol: str
+    decision_ms: int
 
 
 @dataclass(frozen=True)
@@ -103,10 +105,11 @@ class VirtualTracker:
         return signal, disposition
 
     def cancel(self, signal_id: str, *, event_ms: int, available_at_ms: int, reason: str) -> None:
-        _, disposition = self._validate(signal_id, event_ms, available_at_ms)
+        signal, disposition = self._validate(signal_id, event_ms, available_at_ms)
         if not reason.strip():
             raise ValueError("MISSING_REASON")
-        self._terminal[signal_id] = Unfilled(signal_id, disposition, event_ms, available_at_ms, reason)
+        self._terminal[signal_id] = Unfilled(signal_id, disposition, event_ms, available_at_ms, reason,
+                                             signal.symbol, signal.decision_ms)
 
     def settle(self, signal_id: str, *, entry_ms: int, exit_ms: int, available_at_ms: int,
                entry_price: float, exit_price: float, quantity: float, multiplier: float,

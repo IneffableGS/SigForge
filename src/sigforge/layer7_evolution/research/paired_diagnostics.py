@@ -5,6 +5,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import groupby
 
 import numpy as np
 
@@ -12,7 +13,7 @@ from sigforge.indicators.series import DAY_MS
 
 from .gianluca_wave_expectancy.ablation import _compute_expectancy_decay
 from .net_expectancy import NetLabel
-from .virtual_signals import VirtualHistory
+from .virtual_signals import VirtualHistory, VirtualResult
 
 
 @dataclass(frozen=True)
@@ -137,15 +138,16 @@ def exploratory_fdr(pvalues: Mapping[str, float], *, registered: Sequence[str]) 
 
 
 def sequence_diagnostics(history: VirtualHistory) -> dict:
-    """Wald-Wolfowitz run count in signal order, break-even counts as non-win.
+    """Wald-Wolfowitz runs in publication order, break-even counts as non-win.
 
     No iid p-value is asserted for overlapping virtual trades. Conditional
-    wins may use a predecessor only when settled before the next decision.
+    wins replay the online prior-batch filter, including cancellation latency.
     """
-    if history.pending or history.unfilled:
+    if history.pending:
         return {"status": "UNRESOLVED", "enabled": False}
-    rows = history.prefix
-    if len({r.symbol for r in rows}) > 1 or len({r.decision_ms for r in rows}) != len(rows):
+    rows = history.settled
+    events = (*rows, *history.unfilled)
+    if len({r.symbol for r in events}) > 1 or len({r.signal_id for r in events}) != len(events):
         raise ValueError("AMBIGUOUS_SIGNAL_SEQUENCE")
     flags = [r.net_pnl > 0 for r in rows]
     m, n = sum(flags), len(flags)
@@ -154,11 +156,26 @@ def sequence_diagnostics(history: VirtualHistory) -> dict:
     runs = 1 + sum(x != y for x, y in zip(flags, flags[1:]))
     z = 2*m*(n-m)
     variance = z*(z-n)/(n*n*(n-1))
-    after = [r.net_pnl > 0 for prev, r in zip(rows, rows[1:])
-             if prev.available_at_ms < r.decision_ms and prev.net_pnl <= 0]
+    # Only when ALL earlier signals have a receipt can their latest result
+    # be used. A cancellation can mask a decision, but is never a loss.
+    after, masked, known_at, previous = [], 0, -1, None
+    by_decision = sorted(events, key=lambda r: r.decision_ms)
+    for t, batch in groupby(by_decision, key=lambda r: r.decision_ms):
+        current = list(batch)
+        for r in current:
+            if isinstance(r, VirtualResult):
+                if known_at > t:
+                    masked += 1
+                elif previous is not None and previous.net_pnl <= 0:
+                    after.append(r.net_pnl > 0)
+        for r in current:
+            known_at = max(known_at, r.available_at_ms)
+            if isinstance(r, VirtualResult) and (previous is None or
+                    (r.available_at_ms, r.signal_id) > (previous.available_at_ms, previous.signal_id)):
+                previous = r
     return {
         "status": "DIAGNOSTICS_ONLY", "enabled": False, "runs": runs,
         "runs_z": (runs-1-z/n)/math.sqrt(variance), "n_after_nonwin": len(after),
         "win_after_nonwin": sum(after)/len(after) if after else None,
-        "unconditional_win": m/n,
+        "unconditional_win": m/n, "masked_pending": masked,
     }

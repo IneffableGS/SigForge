@@ -68,3 +68,46 @@ def test_loss_sequence_observes_published_results_only():
     assert not d["enabled"] and d["runs"] == 6
     assert d["n_after_nonwin"] == 2 and d["win_after_nonwin"] == 1
     assert d["unconditional_win"] == 0.5
+
+
+@pytest.mark.parametrize("cancelled", [False, True])
+def test_runs_and_loss_conditions_match_the_online_filter_at_each_decision(cancelled):
+    tracker = VirtualTracker()
+    signals = []
+    # A settles after B and C. At C the known loss B must still be masked.
+    # At D, A has become available exactly at the decision.
+    for name, decision, receipt, win in (
+        ("A", 0, 300, False), ("B", 100, 150, False), ("C", 200, 250, True),
+        ("D", 300, 350, False), ("E", 400, 450, True), ("F", 500, 550, True),
+    ):
+        s = signal(name, T + decision)
+        signals.append(s)
+        tracker.register(s, disposition="ACCEPTED")
+        settle(tracker, name, entry_ms=s.decision_ms+1, exit_ms=s.decision_ms+2,
+               available_at_ms=T+receipt, exit_price=101 if win else 99)
+    if cancelled:
+        tracker.register(signal("K", T+360), disposition="ACCEPTED")
+        tracker.cancel("K", event_ms=T+361, available_at_ms=T+430, reason="IOC")
+    online = [tracker.gianluca(s, atr_percentile=60, regime_age=3, loss_filter=True).loss_skip
+              for s in signals]
+    assert online == [False, None, None, True, None if cancelled else True, False]
+    history = tracker.as_of(T+600)
+    assert [x.signal_id for x in history.settled] == list("BCADEF")
+    d = sequence_diagnostics(history)
+    assert d["runs"] == 4
+    assert d["n_after_nonwin"] == sum(s is True for s in online)
+    assert d["win_after_nonwin"] == (0 if cancelled else .5)
+    assert d["masked_pending"] == sum(s is None for s in online)
+    assert not d["enabled"]
+
+
+def test_publication_tie_uses_signal_id_in_both_diagnostics_and_online_filter():
+    tracker = VirtualTracker()
+    for key, decision, receipt, win in (
+            ("z", 0, 200, False), ("a", 100, 200, True),
+            ("b", 200, 260, True), ("x", 300, 360, False)):
+        tracker.register(signal(key, T+decision), disposition="ACCEPTED")
+        settle(tracker, key, entry_ms=T+decision+1, exit_ms=T+decision+2,
+               available_at_ms=T+receipt, exit_price=101 if win else 99)
+    d = sequence_diagnostics(tracker.as_of(T+400))
+    assert d["runs"] == 4 and d["n_after_nonwin"] == 1 and d["win_after_nonwin"] == 1
