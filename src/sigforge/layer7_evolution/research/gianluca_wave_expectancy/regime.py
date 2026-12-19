@@ -182,6 +182,12 @@ class BayesianChangePointDetector:
         map_r = int(np.argmax(self._r_probs))
         return map_r, float(self._r_probs[0])
 
+    def run_probability_at_most(self, k: int) -> float:
+        """Cumulative *filtered* mass, after truncation and renormalization."""
+        if type(k) is not int or not 0 <= k <= self._max_r:
+            raise ValueError("invalid run length")
+        return min(1.0, math.fsum(self._r_probs[:k + 1]))
+
 
 def compute_causal_atr_percentile(atr_values: np.ndarray, window: int) -> np.ndarray:
     """Strictly causal rolling percentile rank (0..100) of ``atr_values[t]`` over ``[t-window+1 .. t]``."""
