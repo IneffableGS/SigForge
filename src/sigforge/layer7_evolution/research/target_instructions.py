@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from sigforge.layer2_factor.multiscale import FactorFrame
 
 from .cross_sectional_momentum import MomentumTargets
+from .intraday_momentum import IntradaySelection
 from .intraday_structure_timing import TimingSignal
 from .shared_events import OrderTerms
 
@@ -33,7 +34,7 @@ def daily_instructions(
     out = []
     for s in targets.exits:
         # Ineligible or expired positions may still have a valid reduce-only valuation.
-        out.append(TargetInstruction(frame.as_of_ms, s, 0.0, OrderTerms(frame.as_of_ms, 0)))
+        out.append(TargetInstruction(frame.as_of_ms, s, 0.0, OrderTerms(frame.as_of_ms, 0, book="CS")))
     if targets.status != "OK":
         return tuple(out)
     for s, w in sorted(targets.weights.items()):
@@ -41,9 +42,31 @@ def daily_instructions(
             raise ValueError("INVALID_TARGET_WEIGHT")
         score = targets.scores[s] * (1 if w > 0 else -1)
         terms = OrderTerms(frame.as_of_ms, score, beta=frame.details[s].get("beta"),
-                           requires_beta=targets.variant == "BN",
-                           horizon_hours=horizon_hours, signal_id=f"{targets.model}:{s}:{frame.as_of_ms}")
+                           requires_beta=targets.variant == "BN", book="CS", horizon_hours=horizon_hours,
+                           signal_id=f"{targets.model}:{s}:{frame.as_of_ms}:{frame.data_sha256}")
         out.append(TargetInstruction(frame.as_of_ms, s, w, terms))
+    return tuple(out)
+
+
+def intraday_instructions(
+    selection: IntradaySelection, *, fraction: float, horizon_hours: int,
+) -> tuple[TargetInstruction, ...]:
+    """Simple time-series and cross-sectional controls with equal target fractions.
+
+    Pass every candidate to the shared allocator. A structure admission is
+    only a filter and must wait for its own confirmed timing event.
+    """
+    if (selection.model not in ("TSMOM", "CSMOM") or not 0 < fraction <= .25
+            or type(horizon_hours) is not int or horizon_hours not in (4, 12, 24)):
+        raise ValueError("INVALID_BASELINE_INTENT")
+    t = selection.decision_ms
+    out = [TargetInstruction(t, s, 0., OrderTerms(t, 0., book="INTRA")) for s in selection.exits]
+    for s, side in sorted(selection.sides.items()):
+        if side not in (-1, 1) or s in selection.exits or s not in selection.scores:
+            raise ValueError("CONFLICTING_INTRADAY_TARGET")
+        terms = OrderTerms(t, side * selection.scores[s], book="INTRA", horizon_hours=horizon_hours,
+                           signal_id=f"{selection.model}:{s}:{t}:{selection.fingerprint}")
+        out.append(TargetInstruction(t, s, fraction * side, terms))
     return tuple(out)
 
 
@@ -58,5 +81,5 @@ def timing_instruction(
         raise ValueError("TRAIL_REQUIRES_EXPLICIT_MULTIPLE")
     return TargetInstruction(signal.decision_ms, signal.symbol, fraction * signal.side,
                              OrderTerms(signal.decision_ms, rule_score, signal.stop, signal.target,
-                                        trail_multiple=trail_multiple,
+                                        trail_multiple=trail_multiple, book="INTRA",
                                         horizon_hours=horizon_hours, signal_id=signal.signal_id))

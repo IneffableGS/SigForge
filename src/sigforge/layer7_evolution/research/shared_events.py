@@ -53,6 +53,7 @@ class OrderTerms:
     signal_id: str = ""
     requires_beta: bool = False
     trail_multiple: float | None = None
+    book: str | None = None
 
     def __post_init__(self) -> None:
         if (not isinstance(self.available_at_ms, Integral) or isinstance(self.available_at_ms, bool)
@@ -65,6 +66,8 @@ class OrderTerms:
             raise ValueError("non-finite beta")
         if type(self.requires_beta) is not bool:
             raise ValueError("invalid beta contract")
+        if self.book not in (None, "CS", "INTRA"):
+            raise ValueError("UNKNOWN_INSTRUCTION_BOOK")
         if self.trail_multiple is not None and (
             not 0 < self.trail_multiple < math.inf or self.stop is None or self.target is not None
         ):
@@ -182,6 +185,8 @@ class _EventAccount:
                 raise ValueError("BLOCKED_SYMBOL_COVERAGE")
         instructions = []
         for (t, s), term in sorted(x.terms.items()):
+            if term.book is not None and term.book != x.book:
+                raise ValueError("WRONG_INSTRUCTION_BOOK")
             if (s not in self.symbols or not isinstance(t, Integral) or t % self.bar_ms
                     or term.available_at_ms > t or term.available_at_ms <= 0):
                 raise ValueError("LATE_OR_UNALIGNED_DECISION")
