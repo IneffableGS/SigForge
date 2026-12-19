@@ -1,8 +1,10 @@
 import { defineMessages } from '../define';
 import observer from './observer';
+import researchScope from './researchScope';
 
 export default defineMessages(
   {
+    scope: researchScope.zh,
     trading: {
       cockpit: '合约与持仓',
       observe: '市场观察',
@@ -92,6 +94,7 @@ export default defineMessages(
     },
   },
   {
+    scope: researchScope.en,
     trading: {
       cockpit: 'Contracts & OMS',
       observe: 'Market watch',

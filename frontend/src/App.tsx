@@ -11,6 +11,7 @@ import { AlertsView } from './components/AlertsView';
 import { useI18n } from './i18n';
 import { BackToTopButton } from './components/ui/BackToTopButton';
 import { SubNav } from './components/ui/SubNav';
+import { ResearchScopeLink, ResearchScopeWorkbench } from './components/research/ResearchScopeWorkbench';
 import { useHashRoute } from './hooks/useHashRoute';
 import {
   DEFAULT_SUB,
@@ -49,6 +50,7 @@ const MainAppContent: React.FC = () => {
   const setResearchSubTab = (sub: ResearchSub) => setRoute({ tab: 'research', sub });
   const setGovernanceSubTab = (sub: GovernanceSub) => setRoute({ tab: 'governance', sub });
   const setModelsSubTab = (sub: ModelsSub) => setRoute({ tab: 'models', sub });
+  const selectStrategy = (id: string | null) => setRoute({ tab: 'models', sub: 'backtests', ...(id ? { item: id } : {}) });
 
   const {
     showPipelineModal,
@@ -121,6 +123,7 @@ const MainAppContent: React.FC = () => {
               onSelect={setResearchSubTab}
             />
 
+            {(researchSubTab === 'factors' || researchSubTab === 'experiments') && <ResearchScopeLink />}
             {researchSubTab === 'validation' && <HypothesisValidationView />}
             {researchSubTab === 'discovery' && <FactorDiscoveryView />}
             {researchSubTab === 'experiments' && <ModelExperimentsView />}
@@ -150,10 +153,9 @@ const MainAppContent: React.FC = () => {
               onSelect={setModelsSubTab}
             />
             {modelsSubTab === 'backtests' && (
-              <StrategyResearchView
-                strategyId={route.item ?? null}
-                onSelect={id => setRoute({ tab: 'models', sub: 'backtests', ...(id ? { item: id } : {}) })}
-              />
+              <ResearchScopeWorkbench item={route.item} onSelect={selectStrategy}>
+                <StrategyResearchView strategyId={route.item ?? null} onSelect={selectStrategy} />
+              </ResearchScopeWorkbench>
             )}
             {modelsSubTab === 'strategies' && <IncubationSuiteView />}
           </div>

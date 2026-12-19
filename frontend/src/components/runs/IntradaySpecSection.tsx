@@ -48,6 +48,7 @@ import {
   type WorkflowGateState,
 } from '../../utils/intradaySpecs';
 import { NO_DATA } from '../../utils/researchObjects';
+import { filterIntradayChoices, ResearchViewContext } from '../../utils/researchScope';
 import { anyBusy, type RunChecks, type RunRecord, type RunResult } from '../../utils/runRecords';
 import { LineChart } from '../market/charts';
 import { NextStepGuide, type NextStepAction } from '../proposals/NextStepGuide';
@@ -368,7 +369,8 @@ const IntradayFormView: React.FC<{
     subtitle: t(`intraday.wizard.steps.step${s.step}Sub` as MessageKey),
   }));
   const wizardSteps = form?.wizard_steps && form.wizard_steps.length === 4 ? form.wizard_steps : fallbackSteps;
-  const teachingExamples = form?.teaching_examples ?? [];
+  const researchView = React.useContext(ResearchViewContext);
+  const teachingExamples = filterIntradayChoices(form?.teaching_examples ?? [], researchView);
   const hypotheses = openHypotheses(useHypothesisRecords().data);
 
   const [currentStep, setCurrentStep] = useState<number>(1);
@@ -969,7 +971,7 @@ const IntradayFormView: React.FC<{
     if (field.key === 'strategy_id') {
       return {
         ...field,
-        options: strategies.map(s => ({
+        options: filterIntradayChoices(strategies, researchView, draft.strategy_id).map(s => ({
           value: s.strategy_id,
           label: `${s.name}${s.version ? ` [${s.version}]` : ''}`,
         })),
@@ -1011,7 +1013,7 @@ const IntradayFormView: React.FC<{
         .filter(f => f.key !== 'symbol')
         .map(buildFieldWithDynamicOptions),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allFields, currentStep, allValues, mergedContracts, strategies, hypotheses, sequenceModels],
+    [allFields, currentStep, allValues, mergedContracts, strategies, hypotheses, sequenceModels, researchView, draft.strategy_id],
   );
 
   const canBackendCheck = gate.blockingIssues.length === 0;
@@ -1090,7 +1092,7 @@ const IntradayFormView: React.FC<{
   return (
     <div className="space-y-4">
       <IntradayTeachingDrawer
-        examples={teachingExamples}
+        examples={[...teachingExamples]}
         onLoadExample={(ex: TeachingExample) => {
           applyPrefillMap(ex.payload as unknown as Record<string, unknown>);
           setCurrentStep(1);
