@@ -1,0 +1,482 @@
+{
+  "schema": "cs_mapt_minute_quality/1",
+  "window_utc": [
+    "2025-10-27",
+    "2026-11-01"
+  ],
+  "scope": "MONTHLY_MANIFEST_COHORT",
+  "source": "research/studies/minute_klines.db",
+  "event_time": "UTC_OPEN_MS",
+  "available_at": "NOT_OBSERVED",
+  "market": "USD-M",
+  "holdout_read": false,
+  "returns_computed": false,
+  "authorizes_orders": false,
+  "execution": "BLOCKED",
+  "expected_minutes_per_symbol": 532800,
+  "manifest_verification": "LOCAL_DECLARATIONS_ONLY",
+  "symbols": {
+    "1000PEPEUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 0,
+      "missing_taker": 0,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "98d915104226d1b84655f1c4efb891956c649cee142617c36c495f3cc9b27510",
+      "clock_flags_sha256": "4d401a3f976d747343195144e8c6ebf7ad53530aefa3c6e8b91ead1bd27decfc"
+    },
+    "AAVEUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "e98f69a67c6dc7b70e7b0b9dd9726d0b0fec73325919493d387a2ddb9d6443e4",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "ADAUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "7d0a1f0d37a721c7701c55249ee0f1b97483459be43a56258edf71f2b9756f82",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "BNBUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "76a0f5c6fa05111e1f0dd6cdf99456a77242ec74a27a32ec79804d455edcaca7",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "BTCUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "f44ddac35f72a34a0e08a9385bf55ea3ec6be294650122a7db8d5f01826fc27c",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "DOGEUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "571ee34fadd376326d30fa618fbd2051ac788e15b1251e8ce9c17aa13a094a93",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "ENAUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "014db8eaa1bbfbdf287a97292e66cf27fc61981c0f4fc825e625edb465c8aa10",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "ETHUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "f38f74d2f2a9f2fc5acd59e94ae8ab412b2788e26b3a3e49af8048ab9359e1a8",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "LINKUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "713c78d733ac96b47bc2efe020007ec170d2b987eee0fd62421b2a31240c6c52",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "LTCUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 1,
+      "zero_volume": 1,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [
+        1774475700000
+      ],
+      "usable_minutes": 532799,
+      "complete_buckets": {
+        "15m": 35519,
+        "1h": 8879,
+        "4h": 2219,
+        "1d": 369
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "ebadd9d7ea2cb46c4ac13f2d8cb1af8c92a0fe965ea2ac0473cfdf1ff90778ee",
+      "clock_flags_sha256": "3d8e6a70fa946d4b05698d13bb281408fb863bc3bbbcf475a02e6fade4f1e0c5"
+    },
+    "NEARUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "071cbca99dc3913253de35c42d0be9f50e582268a8c5301ff9189f3739733c1f",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "PUMPUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 1,
+      "zero_volume": 1,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [
+        1776081540000
+      ],
+      "usable_minutes": 532799,
+      "complete_buckets": {
+        "15m": 35519,
+        "1h": 8879,
+        "4h": 2219,
+        "1d": 369
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "5f20a10fb82f090ffb0c649ae128f02f8ef30cbdf5b33d1ebb818bfc07b58131",
+      "clock_flags_sha256": "732c810e750916bffc3cf09a8a66ecc24b960cd3b03add63081e8989f4c90f89"
+    },
+    "SOLUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "91141dadf071d716fc3d063a4e3024dcb406e92b7b671f917270e93b7fe21c08",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "SUIUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "e48e15f8ec0ce7b0584788771c022dd49efe372fa246c0f6d21a2f6766807673",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "TAOUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "82583748cf5044d1981445bd929f61fe21675e7ca03b56c80f740bb9518248bd",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "TRXUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "67ef436cd268731b6155b722e1008e954090acf859e7a8b2c832c7ad926396e6",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "UNIUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "165d39dde2d64b1fa4c142b5bff8d7d4fbc6696eebd40fb52b9795e6ff0d216d",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "WLDUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "e348857801e58cfe844da9251a276f8facb014bf5a98f245aef96ce23c60ab0f",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "XRPUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "21bc26921139d0c77a0ddb62651968ff71938efd574aa30fd7d892a517e19cb8",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    },
+    "ZECUSDT": {
+      "observed": 532800,
+      "missing_minutes": 0,
+      "invalid_price": 0,
+      "invalid_base": 0,
+      "invalid_quote": 0,
+      "zero_volume": 0,
+      "invalid_taker": 532800,
+      "missing_taker": 532800,
+      "first_excluded_open_ms": [],
+      "usable_minutes": 532800,
+      "complete_buckets": {
+        "15m": 35520,
+        "1h": 8880,
+        "4h": 2220,
+        "1d": 370
+      },
+      "manifest": "DECLARED",
+      "months": 13,
+      "manifest_sha256": "653ad56ed81d7fff92c9b567ffa0bbb4d534cb0e60d81dbb69a37618449976a5",
+      "clock_flags_sha256": "054a1ff84590b77b79a7638df45514bcce8d68777d4b1800778813629c531ff9"
+    }
+  },
+  "totals": {
+    "observed": 10656000,
+    "missing_minutes": 0,
+    "invalid_price": 0,
+    "invalid_base": 0,
+    "invalid_quote": 2,
+    "zero_volume": 2,
+    "invalid_taker": 10123200,
+    "missing_taker": 10123200,
+    "usable_minutes": 10655998
+  },
+  "complete_buckets": {
+    "15m": 710398,
+    "1h": 177598,
+    "4h": 44398,
+    "1d": 7398
+  },
+  "metadata_sha256": "cad940c0610f6f5899d5ee3783725a8e532263a3274f2d926b3596055664b86f"
+}
