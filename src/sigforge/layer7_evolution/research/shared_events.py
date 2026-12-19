@@ -20,9 +20,11 @@ import numpy as np
 
 from sigforge.contracts.funding_semantics import FundingIndex
 from sigforge.core.canonical_json import canonical_json
+from sigforge.indicators.volatility_trend import atr
 
 from .gianluca_wave_expectancy.config import PerpetualVenueConstraint
 from .gianluca_wave_expectancy.margin import compute_isolated_liquidation_price
+from .intraday_structure_timing import trail_stop
 from .planned_risk import Candidate, Exposure, RiskBudget, account_risk, allocate_increases
 
 _HOUR = 3_600_000
@@ -49,6 +51,8 @@ class OrderTerms:
     beta: float | None = None
     horizon_hours: int | None = None
     signal_id: str = ""
+    requires_beta: bool = False
+    trail_multiple: float | None = None
 
     def __post_init__(self) -> None:
         if (not isinstance(self.available_at_ms, Integral) or isinstance(self.available_at_ms, bool)
@@ -59,6 +63,12 @@ class OrderTerms:
                 raise ValueError("invalid protection or limit")
         if self.beta is not None and not math.isfinite(self.beta):
             raise ValueError("non-finite beta")
+        if type(self.requires_beta) is not bool:
+            raise ValueError("invalid beta contract")
+        if self.trail_multiple is not None and (
+            not 0 < self.trail_multiple < math.inf or self.stop is None or self.target is not None
+        ):
+            raise ValueError("invalid trailing contract")
 
 
 @dataclass(frozen=True)
@@ -114,6 +124,11 @@ def _floor(q: float, step: float) -> float:
     return float((Decimal(str(q)) // Decimal(str(step))) * Decimal(str(step)))
 
 
+def _contracts(a: float, b: float) -> float:
+    """Preserve decimal lot steps across additions, partial exits and rebalance deltas."""
+    return float(Decimal(str(a)) + Decimal(str(b)))
+
+
 class _EventAccount:
     """Strict bar adapter. The outer engine owns the simulation clock and metrics."""
 
@@ -151,6 +166,8 @@ class _EventAccount:
         self.by_open: dict[int, dict[str, OrderTerms]] = defaultdict(dict)
         self.fills: list[dict] = []
         self.orders: list[dict] = []
+        self.trails: dict[str, np.ndarray] = {}
+        self.closed_at: dict[str, int] = {}
         self.funding: list[dict] = []
         self.partial = 0
         self.cost = 0.0
@@ -171,6 +188,16 @@ class _EventAccount:
             index = int((t - self.ts[0]) // self.bar_ms) - 1
             if not self.spec.vol_window <= index < len(self.ts):
                 raise ValueError("INVALID_DECISION_WINDOW")
+            if term.requires_beta and (self.budget.max_abs_beta is None or term.beta is None):
+                raise ValueError("BN_REQUIRES_EXECUTION_BETA_GATE")
+            if term.trail_multiple is not None:
+                if self.x.book != "INTRA" or self.bar_ms != _HOUR // 4:
+                    raise ValueError("TRAIL_REQUIRES_15M_CLOCK")
+                if s not in self.trails:
+                    trade = self.panels[s]
+                    self.trails[s] = atr(trade.high, trade.low, trade.close, length=14)
+                if not float(self.trails[s][index]) > 0:
+                    raise ValueError("TRAIL_REQUIRES_ATR_WARMUP")
             if term.horizon_hours is not None and (
                 type(term.horizon_hours) is not int or not 1 <= term.horizon_hours <= self.max_hours
             ):
@@ -311,15 +338,16 @@ class _EventAccount:
                 if prev.qty * delta <= 0:
                     raise ValueError("increases require completed reduction")
                 prev.entry = (prev.entry * prev.qty + price * delta) / (prev.qty + delta)
-                prev.qty += delta
+                prev.qty = _contracts(prev.qty, delta)
         else:
             if prev is None or prev.qty * delta >= 0 or actual > abs(prev.qty):
                 raise ValueError("invalid reduce-only delta")
             realized = -delta * self.k[s] * (price - prev.entry)
             prev.funding *= 1 - actual / abs(prev.qty)
-            prev.qty += delta
+            prev.qty = _contracts(prev.qty, delta)
             if abs(prev.qty) < self.venue[s].step_size * 1e-8:
                 del self.positions[s]
+                self.closed_at[s] = self.now
         fee = notional * (self.fee + (self.x.liquidation_fee_bps / 10_000 if forced else 0))
         slip = units * abs(raw - price)
         self.cash += realized - fee
@@ -331,6 +359,8 @@ class _EventAccount:
             "reference_price": raw, "notional_usdt": notional, "fee_usdt": fee,
             "slippage_usdt": slip, "realized_pnl_usdt": realized, "reason": reason,
             "signal_id": (terms or prev.terms).signal_id,
+            "post_position_qty": self.positions[s].qty if s in self.positions else 0.0,
+            "available_at_ms": self.now if self.now % self.bar_ms == 0 else self.now + 1,
             "time_resolution": "BAR_ONLY" if self.now % self.bar_ms else "BOUNDARY",
         })
         partial = abs(qty) - actual > self.venue[s].step_size * 1e-8
@@ -343,6 +373,24 @@ class _EventAccount:
         self._fill(s, -self.positions[s].qty, raw, reason)
         if s in self.positions:
             self.positions[s].pending_exit = reason
+
+    def _tighten(self, s: str) -> None:
+        """Only a fully elapsed observation after entry can tighten future protection."""
+        pos = self.positions[s]
+        multiple = pos.terms.trail_multiple
+        j = self.i - 1 - self.x.delay_bars
+        if multiple is None or j < 0 or int(self.ts[j]) < pos.opened or pos.pending_exit:
+            return
+        if self.x.status[s][j] != "TRADING":
+            return
+        current = pos.terms.stop
+        level = trail_stop(side=1 if pos.qty > 0 else -1, stop=current,
+                           closed_price=float(self.panels[s].close[j]),
+                           atr=float(self.trails[s][j]), multiple=multiple)
+        if level != current:
+            pos.terms = replace(pos.terms, stop=level)
+            self._notice(s, "TIGHTEN_STOP", previous=current, stop=level,
+                         decision_ts_ms=int(self.ts[j])+self.bar_ms)
 
     def _protect(self, s: str, *, intrabar: bool) -> bool:
         """A gap uses the executable open. Unknown within-bar order is adverse first."""
@@ -370,7 +418,7 @@ class _EventAccount:
         elif stop is not None and (adverse <= stop if long else adverse >= stop):
             self._exit(s, stop if intrabar else price, "STOP" if intrabar else "STOP_GAP")
         elif target is not None and (favorable >= target if long else favorable <= target):
-            self._exit(s, target, "TARGET")
+            self._exit(s, target if intrabar else price, "TARGET")
         elif not intrabar and self.halted:
             self._exit(s, price, "RISK_EXIT")
         elif not intrabar and self.now - pos.opened >= (pos.terms.horizon_hours or self.max_hours) * _HOUR:
@@ -389,7 +437,7 @@ class _EventAccount:
         decision = int(self.ts[j]) + self.bar_ms
         desired = {}
         for s, term in sorted(decisions.items()):
-            if s in blocked:
+            if s in blocked or self.closed_at.get(s, -1) >= decision:
                 self._notice(s, "EXIT_PRIORITY")
                 continue
             px = float(self.panels[s].open[i])
@@ -405,13 +453,16 @@ class _EventAccount:
                     # A reversal requires a fresh decision after the confirmed exit.
                     continue
                 if abs(want) < abs(held.qty):
-                    self._fill(s, want - held.qty, px, "REDUCE", decision=decision)
+                    self._fill(s, _contracts(want, -held.qty), px, "REDUCE", decision=decision)
                     continue
                 if (term.stop != held.terms.stop or term.target != held.terms.target
-                        or term.horizon_hours != held.terms.horizon_hours):
+                        or term.horizon_hours != held.terms.horizon_hours
+                        or term.group != held.terms.group or term.trail_multiple != held.terms.trail_multiple
+                        or term.requires_beta != held.terms.requires_beta):
                     self._notice(s, "PROTECTION_CHANGE")
                     continue
-                want -= held.qty
+                held.terms = replace(held.terms, beta=term.beta)
+                want = _contracts(want, -held.qty)
             if want:
                 desired[s] = want
 
@@ -429,9 +480,9 @@ class _EventAccount:
                 self._notice(s, "LIMIT_UNFILLED")
                 continue
             friction = self.fee + self.slip + self.venue[s].tick_size / mark
-            if ((term.stop is not None and side * (entry - term.stop) <= 0)
-                    or (term.target is not None and side * (term.target - entry)
-                        <= (entry + term.target) * friction)):
+            if ((term.stop is not None and min(side*(entry-term.stop), side*(raw-term.stop)) <= 0)
+                    or (term.target is not None and (side * (term.target - raw) <= 0
+                        or side * (term.target - entry) <= (entry + term.target) * friction))):
                 self._notice(s, "GAP_INVALID")
                 continue
             # The limit order is IOC. Size against a completed volume observation,
@@ -439,7 +490,8 @@ class _EventAccount:
             units = float(self.panels[s].volume[j - 1]) * self.spec.max_volume_participation
             lot = Exposure(
                 self.x.book, s, qty, mark, self.k[s], friction, term.stop,
-                self.fee + abs(entry - mark) / max(entry, mark), term.beta, term.group, entry,
+                self.fee, term.beta, term.group, entry,
+                impact_fraction=abs(entry - mark) / max(entry, mark),
             )
             candidates.append(Candidate(lot, term.score, units * mark, self.venue[s]))
         if not candidates:
@@ -450,6 +502,22 @@ class _EventAccount:
             candidates, equity=self._equity(i), current=live, pending=(), budget=self.budget,
             filled_today={s: self.counts[self.now // _DAY, s] for s in self.symbols},
         )
+        # The bounded IOC model knows capacity before acknowledgements. Do not
+        # send any leg of a neutral batch whose actual fills would breach beta.
+        if self.budget.max_abs_beta is not None:
+            projected = list(live)
+            for plan in plans:
+                lot = plan.candidate.lot
+                venue = plan.candidate.venue
+                size = min(abs(plan.quantity), _floor(self.capacity[lot.symbol], venue.step_size))
+                if size > 0 and size >= venue.min_qty and size*lot.entry*lot.multiplier >= venue.min_notional:
+                    projected.append(replace(lot, quantity=math.copysign(size, lot.quantity)))
+            check = account_risk(projected, self.budget)
+            available = self._equity(i) - check.entry_debit
+            if check.beta_usdt is None or abs(check.beta_usdt) > self.budget.max_abs_beta*available + 1e-9:
+                for plan in plans:
+                    self._notice(plan.candidate.lot.symbol, "BETA_INCOMPLETE_BATCH")
+                return
         for plan in plans:
             self._notice(plan.candidate.lot.symbol, plan.reason, reserved=plan.quantity,
                          decision_ts_ms=decision)
@@ -476,7 +544,14 @@ class _EventAccount:
             s: float(self.panels[s].volume[i - 2]) * self.spec.max_volume_participation / self.k[s]
             for s in self.symbols
         }
-        self._settle(self.now)
+        # The preceding bar already booked boundary funding before its close
+        # decision. At the very first open there are no inherited positions.
+        if self.spec.max_drawdown_halt is not None and (
+            1 - self._equity(i) / self.peak >= self.spec.max_drawdown_halt
+        ):
+            self.halted = True
+        for s in sorted(self.positions):
+            self._tighten(s)
         blocked = {s for s in sorted(self.positions) if self._protect(s, intrabar=False)}
         self._rebalance(blocked)
         # Without ticks the breach time is unknown. Record a bar-only event
@@ -485,8 +560,8 @@ class _EventAccount:
         for s in sorted(self.positions):
             self._protect(s, intrabar=True)
         self.now += 1
+        self._settle(self.now)
         if i == len(self.ts) - 1:
-            self._settle(self.now)
             if self.spec.liquidate_at_end:
                 for s in sorted(self.positions):
                     self._exit(s, float(self.panels[s].close[i]), "terminal_liquidation")

@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 from numbers import Integral
 
 from .gianluca_wave_expectancy.config import PerpetualVenueConstraint
@@ -60,10 +61,11 @@ class Exposure:
     multiplier: float
     exit_fraction: float
     stop: float | None = None
-    entry_fraction: float = 0.0  # prospective fees and adverse entry move only
+    entry_fraction: float = 0.0  # prospective fees only
     beta: float | None = None
     group: str | None = None
     entry: float | None = None  # conservative executable price, only on increases
+    impact_fraction: float = 0.0  # deducted from equity, already in the fill-to-stop distance
 
     def __post_init__(self) -> None:
         if self.book not in ("CS", "INTRA") or not self.symbol.strip():
@@ -71,7 +73,8 @@ class Exposure:
         for x in (self.mark, self.multiplier, abs(self.quantity), self.stop, self.entry):
             if x is not None and (not math.isfinite(x) or x <= 0):
                 raise ValueError("invalid exposure")
-        if any(not math.isfinite(x) or x < 0 for x in (self.exit_fraction, self.entry_fraction)):
+        if any(not math.isfinite(x) or x < 0 for x in (
+                self.exit_fraction, self.entry_fraction, self.impact_fraction)):
             raise ValueError("invalid friction")
         if self.beta is not None and not math.isfinite(self.beta):
             raise ValueError("invalid beta")
@@ -85,7 +88,7 @@ class Exposure:
         return self.multiplier * max(self.mark, self.entry or self.mark)
 
     def loss_per_contract(self, budget: RiskBudget) -> float:
-        distance = self.unit * budget.stress_loss
+        distance = self.unit * (budget.stress_loss + self.impact_fraction)
         if self.stop is not None:
             side = 1 if self.quantity > 0 else -1
             distance = self.multiplier * max(0.0, side * ((self.entry or self.mark) - self.stop))
@@ -107,7 +110,7 @@ def account_risk(lots: Sequence[Exposure], budget: RiskBudget) -> AccountRisk:
     loss = math.fsum(abs(x.quantity) * x.loss_per_contract(budget) for x in lots)
     gross = math.fsum(x.notional for x in lots)
     net = math.fsum(x.quantity * x.unit for x in lots)
-    debit = math.fsum(x.entry_fraction * x.notional for x in lots)
+    debit = math.fsum((x.entry_fraction + x.impact_fraction) * x.notional for x in lots)
     beta = None
     if all(x.beta is not None for x in lots):
         beta = math.fsum(x.quantity * x.unit * float(x.beta) for x in lots)
@@ -153,7 +156,7 @@ class Allocation:
 
 def _size(
     order: Candidate, lots: Sequence[Exposure], budget: RiskBudget, equity: float,
-    counts: Mapping[str, int],
+    counts: Mapping[str, int], n_confirmed: int,
 ) -> Allocation:
     x = order.lot
     side = 1 if x.quantity > 0 else -1
@@ -187,11 +190,14 @@ def _size(
     risk = account_risk(lots, budget)
     available = equity - risk.entry_debit
     loss = x.loss_per_contract(budget)
-    debit = x.entry_fraction * x.unit
+    debit = (x.entry_fraction + x.impact_fraction) * x.unit
     unit = x.unit
+    # Only confirmed positions hedge. Opposite pending orders can fail independently.
+    same_side = math.fsum(side * y.quantity * y.unit for j, y in enumerate(lots)
+                          if j < n_confirmed or side * y.quantity > 0)
     bounds = [
         (budget.max_gross, risk.gross, unit),
-        (budget.max_net, side * risk.net, unit),
+        (budget.max_net, same_side, unit),
         (budget.max_symbol, math.fsum(y.notional for y in same), unit),
         (budget.max_loss, risk.loss, loss),
         (budget.trade_loss, account_risk([y for y in same if y.book == x.book], budget).loss, loss),
@@ -210,7 +216,10 @@ def _size(
     if not budget.scale_down and limit < abs(x.quantity):
         return reject("OVER_LIMIT")
     price = fill * x.multiplier
-    qty, _, why = quantize_order_quantity(limit * price, price, order.venue)
+    # Avoid losing a second lot when the monetary conversion is just under
+    # a valid decimal step. The venue quantizer uses Decimal internally.
+    notional = Decimal(str(limit)) * Decimal(str(price))
+    qty, _, why = quantize_order_quantity(notional, price, order.venue)
     if why:
         return reject(why)
     if qty > limit + 1e-12:
@@ -247,7 +256,7 @@ def allocate_increases(
         if any(x.symbol == order.lot.symbol for x in pending):
             row = Allocation(order, 0.0, "ORDER_PENDING")
         else:
-            row = _size(order, lots, budget, equity, filled_today)
+            row = _size(order, lots, budget, equity, filled_today, len(current))
         plans.append(row)
         if row.reserved is not None:
             lots.append(row.reserved)
@@ -263,6 +272,11 @@ def allocate_increases(
         after.beta_usdt is None or abs(after.beta_usdt) > budget.max_abs_beta * remaining + 1e-9
     ):
         violation = "BATCH_BETA"
+    for side in (1, -1):
+        worst = math.fsum(side * y.quantity * y.unit for j, y in enumerate(lots)
+                          if j < len(current) or side * y.quantity > 0)
+        if worst > budget.max_net * remaining + 1e-9:
+            violation = "BATCH_LIMIT"
     for symbol in {y.symbol for y in lots}:
         used = math.fsum(y.notional for y in lots if y.symbol == symbol)
         if used > budget.max_symbol * remaining + 1e-9:

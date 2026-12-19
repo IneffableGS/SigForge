@@ -98,7 +98,7 @@ def net_plan(before: SleeveState, targets: Sleeves, *, account_qty: float) -> Ne
         raise ValueError("UNRECONCILED_START_POSITION")
     changes = targets - before.quantity - before.outstanding
     required = targets.total - account_qty - before.outstanding.total
-    if before.outstanding.gross and changes.gross > _EPS:
+    if before.outstanding.gross > _EPS and changes.gross > _EPS:
         # Do not assume a cancel or double spend unconfirmed reservations.
         raise ValueError("ACKNOWLEDGE_OR_CANCEL_WORKING_ORDER_FIRST")
     external = changes.distribute(required) if abs(required) >= _EPS else Sleeves()
@@ -131,7 +131,9 @@ def reconcile(
     elif fee or fill_price is not None:
         raise ValueError("FICTITIOUS_FILL_COST")
     fills = plan.external.distribute(filled_qty)
-    pending = Sleeves() if cancelled else plan.external - fills
+    pending = plan.external - fills
+    if cancelled or pending.gross <= _EPS:
+        pending = Sleeves()
     after = prev.quantity + plan.internal + fills
     if not math.isclose(after.total, account_qty, rel_tol=0, abs_tol=_EPS):
         raise ValueError("UNRECONCILED_END_POSITION")
