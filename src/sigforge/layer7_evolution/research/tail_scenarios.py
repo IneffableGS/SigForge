@@ -82,6 +82,7 @@ class HistoricalScenarios:
     es: float
     nonoverlap_var: float
     nonoverlap_es: float
+    market_sha256: str
 
     @property
     def n_nonoverlap(self) -> int:
@@ -156,6 +157,7 @@ def historical_scenarios(
         int(t[k - 1]), int(t[-1]), len(losses), tuple(map(float, losses)) if retain_losses else (),
         *empirical_var_es(losses, alpha),
         *empirical_var_es(losses[::k], alpha),
+        risk_fingerprint({"symbols": sorted(weights), "data_version": data_version}, t, a, *paths),
     )
 
 
