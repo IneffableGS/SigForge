@@ -174,8 +174,10 @@ def _window(series: OHLCVSeries, end: int) -> tuple[OHLCVSeries, str, str]:
     return part, "WARMUP", fingerprint
 
 
-def _momentum(returns: np.ndarray) -> float | None:
-    if float(returns.std(ddof=1)) <= EPSILON:
+def normalized_momentum(returns: np.ndarray) -> float | None:
+    """Log-return momentum on a caller-validated complete time window."""
+    if (returns.ndim != 1 or len(returns) < 2 or not np.isfinite(returns).all()
+            or float(returns.std(ddof=1)) <= EPSILON):
         return None
     return float(returns.sum()) / (float(np.linalg.norm(returns)) + EPSILON)
 
@@ -192,7 +194,7 @@ def _technical(series: OHLCVSeries) -> dict[str, float]:
             continue
         tail = returns[-hours:]
         row[f"log_return_{hours}h"] = float(tail.sum())
-        momentum = _momentum(tail)
+        momentum = normalized_momentum(tail)
         if momentum is None:
             continue
         row[f"momentum_{hours}h"] = momentum
@@ -206,7 +208,7 @@ def _technical(series: OHLCVSeries) -> dict[str, float]:
                 row[f"er_{hours}h"] = er
                 row[f"signed_er_{hours}h"] = float(np.sign(momentum)) * er
     if "momentum_24h" in row and len(returns) >= 48:
-        previous = _momentum(returns[-48:-24])
+        previous = normalized_momentum(returns[-48:-24])
         if previous is not None:
             row["acceleration"] = row["momentum_24h"] - previous
     if "sigma_24h" in row and "sigma_168h" in row:
@@ -247,17 +249,22 @@ def _daily_returns(series: OHLCVSeries) -> np.ndarray:
     return np.diff(np.log(np.asarray(series.close[::-24][::-1], dtype=np.float64)))
 
 
-def _residuals(
-    asset: np.ndarray, market: np.ndarray, row: dict[str, float], unavailable: str
+def lagged_residuals(
+    asset: np.ndarray, market: np.ndarray, row: dict[str, float], unavailable: str, *,
+    hourly: bool = False,
 ) -> str:
-    """Re-estimate the intercept and beta before each daily observation, never backcast."""
+    """Daily 60/40 observations or hourly 30 days, ending before each residual."""
+    train, minimum = (720, 720) if hourly else (BETA_HISTORY, MIN_BETA_HISTORY)
+    windows, unit = ((4, 12, 24), "h") if hourly else ((7, 30), "d")
     n = min(len(asset), len(market))
-    if n <= MIN_BETA_HISTORY:
+    if n <= minimum:
         return unavailable
     asset, market = asset[-n:], market[-n:]
+    if not np.isfinite(asset).all() or not np.isfinite(market).all():
+        return "INVALID_OBSERVATION"
     errors = []
-    for t in range(max(MIN_BETA_HISTORY, n - 30), n):
-        start = max(0, t - BETA_HISTORY)
+    for t in range(max(minimum, n - max(windows)), n):
+        start = max(0, t - train)
         x, y = market[start:t], asset[start:t]
         dx, dy = x - x.mean(), y - y.mean()
         ss = float(dx @ dx)
@@ -272,12 +279,12 @@ def _residuals(
             row["beta_n"] = len(x)
             row["beta_se"] = math.sqrt(float(fit_errors @ fit_errors) / ((len(x) - 2) * ss))
             row["intercept"] = intercept
-    if len(errors) < 30:
+    if len(errors) < max(windows):
         return unavailable
     if float(np.std(errors, ddof=1)) <= EPSILON:
         return "NO_RESIDUAL_VARIATION"
-    row["residual_7d"] = math.fsum(errors[-7:])
-    row["residual_30d"] = math.fsum(errors)
+    for window in windows:
+        row[f"residual_{window}{unit}"] = math.fsum(errors[-window:])
     return "OK"
 
 
@@ -398,7 +405,7 @@ def compute_factor_frame(
             status[s]["F3"] = "MISSING_BENCHMARK"
         else:
             limiting = s if len(daily[s]) <= len(daily[benchmark]) else benchmark
-            status[s]["F3"] = _residuals(daily[s], daily[benchmark], row, inputs[limiting][1])
+            status[s]["F3"] = lagged_residuals(daily[s], daily[benchmark], row, inputs[limiting][1])
         if not membership[s]:
             status[s]["F4"] = "MISSING_CLASSIFICATION"
         elif "momentum_168h" in row and "momentum_24h" in row:

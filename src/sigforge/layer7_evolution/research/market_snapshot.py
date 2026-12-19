@@ -15,7 +15,7 @@ from types import MappingProxyType
 import numpy as np
 
 from sigforge.core.canonical_json import canonical_json
-from sigforge.indicators.bar_integrity import strict_resample_ohlcv
+from sigforge.indicators.bar_integrity import check_open_times, strict_resample_ohlcv
 from sigforge.indicators.series import DAY_MS, MINUTE_MS, OHLCVSeries
 from sigforge.layer7_evolution.research.data_hygiene import (
     KNOWN_SYMBOL_REUSE_EXCLUSIONS, is_non_crypto_contract,
@@ -133,12 +133,24 @@ def as_of(history: MarketHistory, decision_ms: int, *, minutes: int) -> ClosedBa
         v[(v <= 0) | ~np.isfinite(v)] = np.nan
     src = OHLCVSeries(ts=timestamps[visible], timeframe_minutes=b.timeframe_minutes,
                       **{k: v[visible] for k, v in cols.items()})
-    bars = strict_resample_ohlcv(src, minutes).series
     width = minutes // b.timeframe_minutes
+    if width == 1:
+        check_open_times(src.ts, step)
+        bars = src
+    else:
+        bars = strict_resample_ohlcv(src, minutes).series
     indexes = np.searchsorted(src.ts, bars.ts)
     # Only complete buckets survived strict_resample_ohlcv.
     valid_receipts = receipts[visible]
-    latest = np.array([valid_receipts[j:j + width].max() for j in indexes], dtype=np.int64)
+    if width == 1:
+        latest = valid_receipts[indexes]
+    elif len(indexes):
+        # A strided view avoids a history-length by bucket-width temporary.
+        groups = np.lib.stride_tricks.sliding_window_view(valid_receipts, width)
+        latest = np.concatenate([groups[indexes[i:i + 2048]].max(axis=1)
+                                 for i in range(0, len(indexes), 2048)])
+    else:
+        latest = np.empty(0, dtype=np.int64)
     fp = _sha({
         "version": history.version, "revisions": revision_ids, "minutes": minutes,
         "as_of": decision_ms,
