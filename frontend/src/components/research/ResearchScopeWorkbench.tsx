@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 
+import minutes from '../../../../docs/audits/2026-12-19-cs-mapt-minutes.json';
 import coverage from '../../../../docs/audits/2026-12-19-cs-mapt-settlements.json';
 import { useI18n, type MessageKey } from '../../i18n';
 import { loadGuidedWorkflow, subscribeGuidedWorkflow } from '../../utils/guidedWorkflow';
@@ -26,6 +27,55 @@ export function ResearchScopeLink() {
         {t('app.scope.link')} <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
       </a>
     </div>
+  );
+}
+
+function MinuteQuality() {
+  const { t } = useI18n();
+  const symbols = Object.entries(minutes.symbols);
+  const taker = symbols.filter(([, row]) => row.invalid_taker === 0 && row.missing_minutes === 0);
+  const [from, until] = minutes.window_utc;
+  return (
+    <Panel title={t('app.scope.minutes')} badge={<Tag tone="warn">{minutes.execution}</Tag>}
+      meta={`${t('app.scope.offline')} · 2026-12-19 UTC · [${from}, ${until})`}>
+      <dl className="grid grid-cols-2 gap-4 text-[13px] sm:grid-cols-4">
+        {([
+          ['app.scope.observed', minutes.totals.observed],
+          ['app.scope.usable', minutes.totals.usable_minutes],
+          ['app.scope.zeroVolume', minutes.totals.zero_volume],
+          ['app.scope.noTaker', minutes.totals.missing_taker],
+        ] as const).map(([key, value]) => (
+          <div key={key}>
+            <dt className="text-ink-3">{t(key)}</dt>
+            <dd className="mt-1 font-code text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <details className="mt-4 text-[13px]">
+        <summary className="cursor-pointer text-ink">{t('app.scope.bucketDetails')}</summary>
+        <dl className="my-3 flex flex-wrap gap-x-6 gap-y-2 font-code">
+          {Object.entries(minutes.complete_buckets).map(([period, count]) => (
+            <div className="flex gap-2" key={period}><dt className="text-ink-3">{period}</dt><dd>{count}</dd></div>
+          ))}
+        </dl>
+        <p className="text-ink-3">{t('app.scope.excluded')}</p>
+        <ul className="mt-1 font-code text-ink-2">
+          {symbols.map(([symbol, row]) => row.first_excluded_open_ms.map(ms => (
+            <li key={`${symbol}-${ms}`} className="flex flex-wrap items-center gap-x-3">
+              <span className="min-w-24">{symbol}</span>
+              <time dateTime={new Date(ms).toISOString()}>{new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC</time>
+            </li>
+          )))}
+        </ul>
+        <p className="mt-3 text-ink-2">
+          {t('app.scope.completeTaker')} · {taker.length} / {symbols.length} · {taker.map(([symbol]) => symbol).join(', ')}
+        </p>
+      </details>
+      <p className="mt-3 text-[13px] text-ink-2">{t('app.scope.minuteLimit')}</p>
+      <p className="mt-2 font-code text-[12px] text-ink-3 [overflow-wrap:anywhere]">
+        docs/audits/2026-12-19-cs-mapt-minutes.json · {minutes.metadata_sha256.slice(0, 12)}
+      </p>
+    </Panel>
   );
 }
 
@@ -180,6 +230,7 @@ export function ResearchScopeWorkbench({ item, onSelect, children }: React.Props
       )}
       {overview && <CandidateStatus item={item} />}
       {overview && <FundingCoverage />}
+      {overview && <MinuteQuality />}
       {/* Preserve drafts and suspend the original workbench's effects while inspecting the snapshot. */}
       <React.Activity mode={overview ? 'hidden' : 'visible'}>
         <ResearchViewContext.Provider value={history ? 'history' : 'core'}>

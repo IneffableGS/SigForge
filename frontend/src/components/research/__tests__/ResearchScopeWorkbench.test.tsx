@@ -88,6 +88,17 @@ function renderScope(item?: string) {
 }
 
 describe('Research scope on strategy and factor pages', () => {
+  it('distinguishes observed minutes, accepted fields, and absent trade aggressor data', () => {
+    const markup = renderScope('CS-MAPT-INTRA');
+    for (const value of ['10656000', '10655998', '10123200', '1000PEPEUSDT',
+      '710398', '177598', '44398', '7398', 'LTCUSDT', '2026-03-25 21:55',
+      'PUMPUSDT', '2026-04-13 11:59', 'cad940c0610f', '2026-12-19-cs-mapt-minutes.json']) {
+      expect(markup).toContain(value);
+    }
+    expect(renderScope('divergence_reversal')).not.toContain('cad940c0610f');
+    expect(renderScope('IS-old')).not.toContain('cad940c0610f');
+  });
+
   it('presents the historical funding audit without implying a live feed or a complete calendar', () => {
     const markup = renderScope();
     for (const value of ['25512', '25244', '268', 'UNVERIFIED', 'fa3358a6eb6e',
