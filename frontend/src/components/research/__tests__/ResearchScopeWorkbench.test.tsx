@@ -88,6 +88,16 @@ function renderScope(item?: string) {
 }
 
 describe('Research scope on strategy and factor pages', () => {
+  it('presents the historical funding audit without implying a live feed or a complete calendar', () => {
+    const markup = renderScope();
+    for (const value of ['25512', '25244', '268', 'UNVERIFIED', 'fa3358a6eb6e',
+      '2025-10-27', '2026-11-01', 'ENAUSDT', 'ZECUSDT']) {
+      expect(markup).toContain(value);
+    }
+    expect(markup).not.toContain('BTCUSDT');
+    expect(renderScope('IS-old')).not.toContain('fa3358a6eb6e');
+  });
+
   it('offers the retained entry and a reversible history view, with no active submission for candidates', () => {
     const core = renderScope();
     expect(core).toContain('divergence_reversal/2.0');
@@ -117,8 +127,10 @@ describe('Research scope on strategy and factor pages', () => {
     const previous = getLocale();
     try {
       setLocale('zh-CN');
+      expect(renderScope()).toContain('资金费结算覆盖');
       expect(renderScope()).toContain('大背离反转');
       setLocale('en');
+      expect(renderScope()).toContain('Funding settlement coverage');
       expect(renderScope()).toContain('Divergence reversal');
     } finally {
       setLocale(previous);

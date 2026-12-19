@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 
+import coverage from '../../../../docs/audits/2026-12-19-cs-mapt-settlements.json';
 import { useI18n, type MessageKey } from '../../i18n';
 import { loadGuidedWorkflow, subscribeGuidedWorkflow } from '../../utils/guidedWorkflow';
 import {
@@ -25,6 +26,58 @@ export function ResearchScopeLink() {
         {t('app.scope.link')} <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
       </a>
     </div>
+  );
+}
+
+function FundingCoverage() {
+  const { t } = useI18n();
+  const gaps = Object.entries(coverage.symbols)
+    .filter(([, row]) => row.missing_marks > 0)
+    .sort(([a, x], [b, y]) => y.missing_marks - x.missing_marks || a.localeCompare(b));
+  const [from, until] = coverage.window_utc;
+  return (
+    <Panel title={t('app.scope.coverage')} badge={<Tag tone="warn">{coverage.execution}</Tag>}
+      meta={`${t('app.scope.offline')} · 2026-12-19 UTC · [${from}, ${until})`}>
+      <dl className="grid grid-cols-2 gap-4 text-[13px] sm:grid-cols-4">
+        {([
+          ['app.scope.events', coverage.totals.rate_timestamps],
+          ['app.scope.matched', coverage.totals.matching_marks],
+          ['app.scope.missing', coverage.totals.missing_marks],
+          ['app.scope.calendar', coverage.calendar],
+        ] as const).map(([key, value]) => (
+          <div key={key}>
+            <dt className="text-ink-3">{t(key)}</dt>
+            <dd className="mt-1 font-code text-ink [overflow-wrap:anywhere]">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <details className="mt-4 text-[13px]">
+        <summary className="cursor-pointer text-ink">{t('app.scope.affected')} · {gaps.length} / {Object.keys(coverage.symbols).length}</summary>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left tabular-nums">
+            <thead className="text-ink-3">
+              <tr>
+                <th scope="col">{t('app.scope.symbol')}</th><th scope="col">{t('app.scope.missing')}</th>
+                <th scope="col">{t('app.scope.first')}</th><th scope="col">{t('app.scope.last')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {gaps.map(([symbol, row]) => (
+                <tr key={symbol} className="whitespace-nowrap text-ink-2">
+                  <th scope="row" className="py-2 pr-4 font-code font-normal">{symbol}</th>
+                  <td className="pr-4">{row.missing_marks}</td>
+                  <td className="pr-4">{row.first_missing_utc}</td><td>{row.last_missing_utc}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <p className="mt-3 text-[13px] text-ink-2">{t('app.scope.coverageLimit')}</p>
+      <p className="mt-2 font-code text-[12px] text-ink-3 [overflow-wrap:anywhere]">
+        docs/audits/2026-12-19-cs-mapt-settlements.json · {coverage.metadata_sha256.slice(0, 12)}
+      </p>
+    </Panel>
   );
 }
 
@@ -126,6 +179,7 @@ export function ResearchScopeWorkbench({ item, onSelect, children }: React.Props
         </Panel>
       )}
       {overview && <CandidateStatus item={item} />}
+      {overview && <FundingCoverage />}
       {/* Preserve drafts and suspend the original workbench's effects while inspecting the snapshot. */}
       <React.Activity mode={overview ? 'hidden' : 'visible'}>
         <ResearchViewContext.Provider value={history ? 'history' : 'core'}>
