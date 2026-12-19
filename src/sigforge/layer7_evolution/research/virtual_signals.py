@@ -19,6 +19,8 @@ from sigforge.layer7_evolution.research.volume_profile import BAR_MS
 class VirtualResult:
     signal_id: str
     disposition: str
+    symbol: str
+    decision_ms: int
     entry_ms: int
     exit_ms: int
     available_at_ms: int
@@ -122,7 +124,7 @@ class VirtualTracker:
         if not math.isfinite(net):
             raise ValueError("INVALID_ECONOMICS")
         self._terminal[signal_id] = VirtualResult(
-            signal_id, disposition, entry_ms, exit_ms, available_at_ms,
+            signal_id, disposition, signal.symbol, signal.decision_ms, entry_ms, exit_ms, available_at_ms,
             entry_price, exit_price, quantity, multiplier, fees, funding_cashflow, gross, net,
         )
 
