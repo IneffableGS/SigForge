@@ -66,6 +66,7 @@ class Exposure:
     group: str | None = None
     entry: float | None = None  # conservative executable price, only on increases
     impact_fraction: float = 0.0  # deducted from equity, already in the fill-to-stop distance
+    isolated_wallet: float | None = None  # locked quote, including accrued funding, for live positions
 
     def __post_init__(self) -> None:
         if self.book not in ("CS", "INTRA") or not self.symbol.strip():
@@ -78,6 +79,10 @@ class Exposure:
             raise ValueError("invalid friction")
         if self.beta is not None and not math.isfinite(self.beta):
             raise ValueError("invalid beta")
+        if self.isolated_wallet is not None and (
+            self.entry is not None or not math.isfinite(self.isolated_wallet) or self.isolated_wallet < 0
+        ):
+            raise ValueError("invalid isolated wallet")
 
     @property
     def notional(self) -> float:
@@ -85,14 +90,25 @@ class Exposure:
 
     @property
     def unit(self) -> float:
-        return self.multiplier * max(self.mark, self.entry or self.mark)
+        return self.multiplier * self.mark
+
+    @property
+    def entry_unit(self) -> float:
+        return self.multiplier * (self.entry or self.mark)
+
+    @property
+    def debit_per_contract(self) -> float:
+        return self.entry_fraction * self.entry_unit + self.impact_fraction * max(self.unit, self.entry_unit)
 
     def loss_per_contract(self, budget: RiskBudget) -> float:
-        distance = self.unit * (budget.stress_loss + self.impact_fraction)
+        basis = max(self.unit, self.entry_unit)
+        distance = basis * (budget.stress_loss + self.impact_fraction)
         if self.stop is not None:
             side = 1 if self.quantity > 0 else -1
-            distance = self.multiplier * max(0.0, side * ((self.entry or self.mark) - self.stop))
-        return distance + self.unit * (self.exit_fraction + self.entry_fraction + budget.gap_fraction)
+            distance = self.multiplier * max(
+                0.0, side * ((self.entry or self.mark) - self.stop), side * (self.mark - self.stop),
+            )
+        return distance + basis * (self.exit_fraction + budget.gap_fraction) + self.entry_unit * self.entry_fraction
 
 
 @dataclass(frozen=True)
@@ -103,6 +119,7 @@ class AccountRisk:
     margin: float
     entry_debit: float
     beta_usdt: float | None
+    entry_fees: float
 
 
 def account_risk(lots: Sequence[Exposure], budget: RiskBudget) -> AccountRisk:
@@ -110,11 +127,50 @@ def account_risk(lots: Sequence[Exposure], budget: RiskBudget) -> AccountRisk:
     loss = math.fsum(abs(x.quantity) * x.loss_per_contract(budget) for x in lots)
     gross = math.fsum(x.notional for x in lots)
     net = math.fsum(x.quantity * x.unit for x in lots)
-    debit = math.fsum((x.entry_fraction + x.impact_fraction) * x.notional for x in lots)
+    debit = math.fsum(abs(x.quantity) * x.debit_per_contract for x in lots)
+    fees = math.fsum(abs(x.quantity) * x.entry_fraction * x.entry_unit for x in lots)
+    margin = math.fsum(x.isolated_wallet if x.isolated_wallet is not None
+                       else abs(x.quantity) * x.entry_unit for x in lots)
     beta = None
     if all(x.beta is not None for x in lots):
         beta = math.fsum(x.quantity * x.unit * float(x.beta) for x in lots)
-    return AccountRisk(loss, gross, net, gross, debit, beta)
+    return AccountRisk(loss, gross, net, margin, debit, beta, fees)
+
+
+def limit_breach(
+    lots: Sequence[Exposure], budget: RiskBudget, *, equity: float, cash: float,
+) -> str | None:
+    """Check every constraint after all entry debits, including on residual holdings."""
+    after = account_risk(lots, budget)
+    remaining = equity - after.entry_debit
+    if (after.loss > budget.max_loss * remaining + 1e-9
+            or after.gross > budget.max_gross * remaining + 1e-9
+            or abs(after.net) > budget.max_net * remaining + 1e-9
+            or after.margin + after.entry_fees > cash + 1e-9):
+        return "BATCH_LIMIT"
+    if budget.max_abs_beta is not None and (
+        after.beta_usdt is None or abs(after.beta_usdt) > budget.max_abs_beta * remaining + 1e-9
+    ):
+        return "BATCH_BETA"
+    for symbol in sorted({y.symbol for y in lots}):
+        same = [y for y in lots if y.symbol == symbol]
+        if math.fsum(y.notional for y in same) > budget.max_symbol * remaining + 1e-9:
+            return "BATCH_SYMBOL"
+        for book in {y.book for y in same}:
+            used = math.fsum(abs(y.quantity) * y.loss_per_contract(budget) for y in same if y.book == book)
+            if used > budget.trade_loss * remaining + 1e-9:
+                return "BATCH_TRADE"
+    if budget.group_cap is not None:
+        for group in {y.group for y in lots}:
+            used = math.fsum(y.notional for y in lots if y.group == group)
+            if not group or used > budget.group_cap * remaining + 1e-9:
+                return "BATCH_GROUP"
+    if budget.split_sleeves:
+        for book in {y.book for y in lots}:
+            used = account_risk([y for y in lots if y.book == book], budget).loss
+            if used > budget.max_loss * remaining * 0.5 + 1e-9:
+                return "BATCH_SLEEVE"
+    return None
 
 
 @dataclass(frozen=True)
@@ -127,6 +183,8 @@ class Candidate:
     def __post_init__(self) -> None:
         if self.venue.symbol != self.lot.symbol:
             raise ValueError("wrong precision")
+        if self.lot.isolated_wallet is not None:
+            raise ValueError("new orders cannot supply a live isolated wallet")
         if not math.isfinite(self.score) or not math.isfinite(self.liquidity_usdt) or self.liquidity_usdt < 0:
             raise ValueError("invalid score or liquidity")
         if not all(math.isfinite(v) for v in (self.venue.step_size, self.venue.tick_size,
@@ -156,7 +214,7 @@ class Allocation:
 
 def _size(
     order: Candidate, lots: Sequence[Exposure], budget: RiskBudget, equity: float,
-    counts: Mapping[str, int], n_confirmed: int,
+    counts: Mapping[str, int], n_confirmed: int, cash: float,
 ) -> Allocation:
     x = order.lot
     side = 1 if x.quantity > 0 else -1
@@ -190,7 +248,7 @@ def _size(
     risk = account_risk(lots, budget)
     available = equity - risk.entry_debit
     loss = x.loss_per_contract(budget)
-    debit = (x.entry_fraction + x.impact_fraction) * x.unit
+    debit = x.debit_per_contract
     unit = x.unit
     # Only confirmed positions hedge. Opposite pending orders can fail independently.
     same_side = math.fsum(side * y.quantity * y.unit for j, y in enumerate(lots)
@@ -210,7 +268,9 @@ def _size(
         bounds.append((budget.group_cap, used, unit))
     capacity = min((cap * available - used) / (increment + cap * debit)
                    for cap, used, increment in bounds if increment + cap * debit > 0)
-    limit = min(abs(x.quantity), order.liquidity_usdt / unit, capacity)
+    free = cash - risk.margin - risk.entry_fees
+    collateral = free / (x.entry_unit * (1 + x.entry_fraction))
+    limit = min(abs(x.quantity), order.liquidity_usdt / unit, capacity, collateral)
     if limit <= 0:
         return reject("NO_CAPACITY")
     if not budget.scale_down and limit < abs(x.quantity):
@@ -230,14 +290,18 @@ def _size(
 def allocate_increases(
     candidates: Sequence[Candidate], *, equity: float,
     current: Sequence[Exposure], pending: Sequence[Exposure], budget: RiskBudget,
-    filled_today: Mapping[str, int],
+    filled_today: Mapping[str, int], cash: float | None = None,
 ) -> tuple[Allocation, ...]:
     """Deterministic single-clock batch with an atomic post-rounding recheck.
 
     An opposite book must first be reconciled by the netting ledger. A working
     increase blocks another request in its symbol. Reductions bypass this gate.
     """
-    if not math.isfinite(equity) or any(
+    if cash is None:
+        if any(y.isolated_wallet is not None for y in current):
+            raise ValueError("isolated wallets require the cash balance")
+        cash = equity  # flat account or mark-only sizing exercise
+    if not math.isfinite(equity) or not math.isfinite(cash) or any(
         not isinstance(n, Integral) or isinstance(n, bool) or n < 0 for n in filled_today.values()
     ):
         raise ValueError("invalid account or daily fills")
@@ -256,41 +320,35 @@ def allocate_increases(
         if any(x.symbol == order.lot.symbol for x in pending):
             row = Allocation(order, 0.0, "ORDER_PENDING")
         else:
-            row = _size(order, lots, budget, equity, filled_today, len(current))
+            row = _size(order, lots, budget, equity, filled_today, len(current), cash)
         plans.append(row)
         if row.reserved is not None:
             lots.append(row.reserved)
-    after = account_risk(lots, budget)
-    remaining = equity - after.entry_debit
-    violation = None
-    if (after.loss > budget.max_loss * remaining + 1e-9
-            or after.gross > budget.max_gross * remaining + 1e-9
-            or abs(after.net) > budget.max_net * remaining + 1e-9
-            or after.margin > remaining + 1e-9):
-        violation = "BATCH_LIMIT"
-    if budget.max_abs_beta is not None and (
-        after.beta_usdt is None or abs(after.beta_usdt) > budget.max_abs_beta * remaining + 1e-9
-    ):
-        violation = "BATCH_BETA"
+    # A later order's fee can tighten an earlier per-trade cap. Re-size against
+    # the conservative final denominator before the atomic batch check.
+    debit = account_risk(lots, budget).entry_debit
+    if debit and budget.scale_down:
+        lots = [*current, *pending]
+        for i, row in enumerate(plans):
+            if not row.quantity:
+                continue
+            reserved_debit = abs(row.quantity) * row.candidate.lot.debit_per_contract
+            prior_debit = account_risk(lots, budget).entry_debit
+            later = max(0., debit - prior_debit - reserved_debit)
+            capped = replace(row.candidate, lot=replace(row.candidate.lot, quantity=row.quantity))
+            adjusted = _size(capped, lots, budget, equity - later, filled_today, len(current), cash)
+            if adjusted.quantity != row.quantity:
+                plans[i] = replace(row, quantity=adjusted.quantity,
+                                   reason="SCALED" if adjusted.quantity else adjusted.reason)
+            if plans[i].reserved is not None:
+                lots.append(plans[i].reserved)
+    remaining = equity - account_risk(lots, budget).entry_debit
+    violation = limit_breach(lots, budget, equity=equity, cash=cash)
     for side in (1, -1):
         worst = math.fsum(side * y.quantity * y.unit for j, y in enumerate(lots)
                           if j < len(current) or side * y.quantity > 0)
         if worst > budget.max_net * remaining + 1e-9:
             violation = "BATCH_LIMIT"
-    for symbol in {y.symbol for y in lots}:
-        used = math.fsum(y.notional for y in lots if y.symbol == symbol)
-        if used > budget.max_symbol * remaining + 1e-9:
-            violation = "BATCH_SYMBOL"
-    if budget.group_cap is not None:
-        for group in {y.group for y in lots}:
-            used = math.fsum(y.notional for y in lots if y.group == group)
-            if not group or used > budget.group_cap * remaining + 1e-9:
-                violation = "BATCH_GROUP"
-    if budget.split_sleeves:
-        for book in books:
-            used = account_risk([y for y in lots if y.book == book], budget).loss
-            if used > budget.max_loss * remaining * 0.5 + 1e-9:
-                violation = "BATCH_SLEEVE"
     if violation:
         return tuple(replace(row, quantity=0.0, reason=violation) if row.quantity else row
                      for row in plans)
