@@ -111,3 +111,19 @@ def test_both_arms_stop_on_a_partial_book_and_do_not_trust_an_anonymous_history(
         pair({**h, "S00USDT": replace(h["S00USDT"], symbol="")}, states)
     with pytest.raises(ValueError, match="IDENTITY"):
         pair({**h, "S00USDT": h["S01USDT"]}, states)
+
+
+def test_decimal_price_scales_do_not_break_a_tie_at_the_long_cutoff():
+    data = {k: path(i, value) for i, (k, value) in enumerate(
+        zip("ABCDEFGH", [160., .3, 3., 110., 105., 100., 95., 90.], strict=True))}
+    data["B"].close[0] = .2
+    data["C"].close[0] = 2.
+    result = generate_targets(compute_factor_frame(data, END), model="A02")
+    assert result.scores["B"] == result.scores["C"]
+    assert result.weights == {"A": .25, "B": .25, "G": -.25, "H": -.25}
+
+
+def test_positive_decimal_step_is_not_flat_when_float_ratio_rounds_to_one():
+    data = {"A": path(1, .011000000000000001)}
+    data["A"].close[0] = .011
+    assert compute_factor_frame(data, END).details["A"]["log_return_120h"] > 0

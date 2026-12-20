@@ -12,6 +12,7 @@ import hashlib
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
+from decimal import Context, Decimal
 from numbers import Integral
 from types import MappingProxyType
 
@@ -22,7 +23,7 @@ from sigforge.indicators.bar_integrity import check_open_times
 from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.layer2_factor.ic import average_ranks
 
-VERSION = "multiscale_hourly/3"
+VERSION = "multiscale_hourly/4"
 HOUR = DAY_MS // 24
 EPSILON = 1e-12
 BETA_HISTORY = 60
@@ -207,15 +208,22 @@ def _technical(series: OHLCVSeries) -> dict[str, float]:
     row["close"] = float(series.close[-1])
     log_prices = np.log(np.asarray(series.close, dtype=np.float64))
     returns = np.diff(log_prices)
+    ctx = Context(prec=50)
+    end = Decimal(str(row["close"]))
     for hours in (4, 24, 72, 120, 168, 720, 2160):
         if len(returns) < hours:
             continue
         tail = returns[-hours:]
-        # Equal endpoints must give exactly zero regardless of intermediate price path.
-        # Use the ratio for equal proportional moves, with log differences at float extremes.
-        ratio = float(series.close[-1]) / float(series.close[-hours-1])
-        row[f"log_return_{hours}h"] = (math.log(ratio) if 0 < ratio < math.inf
-                                      else float(log_prices[-1] - log_prices[-hours-1]))
+        # Compare quoted decimal endpoints before rounding to float. Equal
+        # decimal ratios tie, while a small but real tick retains its sign.
+        ratio = ctx.divide(end, Decimal(str(float(series.close[-hours-1]))))
+        if Decimal("0.5") <= ratio <= 2:
+            change = math.log1p(float(ctx.subtract(ratio, Decimal(1))))
+        else:
+            scaled = float(ratio)
+            change = (math.log(scaled) if 0 < scaled < math.inf
+                      else float(log_prices[-1] - log_prices[-hours-1]))
+        row[f"log_return_{hours}h"] = change
         momentum = normalized_momentum(tail)
         if momentum is None:
             continue
