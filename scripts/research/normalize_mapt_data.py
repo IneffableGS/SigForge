@@ -3,14 +3,10 @@
 from __future__ import annotations
 
 import calendar
-import hashlib
 import io
-import json
 import math
 import zipfile
-from collections import Counter
-from datetime import date, datetime, timedelta, timezone
-from decimal import Decimal
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 import numpy as np
@@ -39,7 +35,7 @@ def _bounds(period: str) -> tuple[int, int]:
     return lo, lo + length * DAY_MS
 
 
-def read_minute_zip(body: bytes, symbol: str, period: str) -> pa.Table:
+def _bar_columns(body: bytes, symbol: str, period: str) -> pa.Table:
     member = sources.minute_url(symbol, period).rsplit("/", 1)[1].removesuffix(".zip") + ".csv"
     lo, hi = _bounds(period)
     with zipfile.ZipFile(io.BytesIO(body)) as z:
@@ -63,19 +59,28 @@ def read_minute_zip(body: bytes, symbol: str, period: str) -> pa.Table:
         raise ValueError("wrong UTC coverage or close convention")
     if not all(np.isfinite(x).all() for x in a.values()):
         raise ValueError("nonfinite minute field")
-    base, quote, counts = a["volume"], a["quote_volume"], a["trades"]
-    buy, cost = a["taker_buy_volume"], a["taker_buy_quote_volume"]
     p0, p1 = a["open"], a["close"]
-    valid = ((a["low"] > 0) & (a["low"] <= np.minimum(p0, p1)) & (a["high"] >= np.maximum(p0, p1))
-             & (base >= 0) & (quote >= 0) & (counts >= 0) & ((counts == 0) == (base == 0))
-             & ((base == 0) == (quote == 0)) & (buy >= 0) & (buy <= base) & (cost >= 0) & (cost <= quote)
-             & ((buy == 0) == (cost == 0)))
+    valid = ((a["low"] > 0) & (a["low"] <= np.minimum(p0, p1)) & (a["high"] >= np.maximum(p0, p1)))
     if not valid.all():
-        raise ValueError(f"invalid market fields at {symbol} {int(t[~valid][0])}")
+        raise ValueError(f"invalid OHLC at {symbol} {int(t[~valid][0])}")
     return table.append_column("symbol", pa.array([symbol] * len(table))).replace_schema_metadata({
         "venue": "BINANCE_USDM", "interval": "1m", "source_sha256": sources.sha(body),
         "clock": "UTC_OPEN_MS", "available_at": "NOT_OBSERVED", "scope": sources.REVIEW_SHA,
     })
+
+
+def read_minute_zip(body: bytes, symbol: str, period: str) -> pa.Table:
+    table = _bar_columns(body, symbol, period)
+    a = {k: table[k].to_numpy() for k in FIELDS}
+    t = a["ts"]
+    base, quote, counts = a["volume"], a["quote_volume"], a["trades"]
+    buy, cost = a["taker_buy_volume"], a["taker_buy_quote_volume"]
+    valid = ((base >= 0) & (quote >= 0) & (counts >= 0) & ((counts == 0) == (base == 0))
+             & ((base == 0) == (quote == 0)) & (buy >= 0) & (buy <= base) & (cost >= 0) & (cost <= quote)
+             & ((buy == 0) == (cost == 0)))
+    if not valid.all():
+        raise ValueError(f"invalid market fields at {symbol} {int(t[~valid][0])}")
+    return table
 
 
 def as_series(table: pa.Table, minutes: int, *, require_trade: bool = True) -> OHLCVSeries:
@@ -174,12 +179,16 @@ def _inputs(raw: Path, directory: Path, index: dict) -> dict:
     if (index.get("scope") != sources.REVIEW_SHA or index.get("content_sha256") != CONTENT
             or sources.source_index(raw) != index):
         raise ValueError("wrong raw source scope or fingerprint")
+    _destination(raw, directory)
+    return {r["file"]: r for r in index["files"]}
+
+
+def _destination(raw: Path, directory: Path) -> None:
     dest = directory.resolve()
     if (directory.absolute() != dest or dest == raw.resolve() or raw.resolve() in dest.parents
             or any((p / ".git").exists() for p in (dest, *dest.parents))):
         raise ValueError("use an isolated external artifact location")
     dest.mkdir(exist_ok=True)
-    return {r["file"]: r for r in index["files"]}
 
 
 def _part(path: Path, table: pa.Table) -> dict:
