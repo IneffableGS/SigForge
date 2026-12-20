@@ -22,7 +22,7 @@ from sigforge.indicators.bar_integrity import check_open_times
 from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.layer2_factor.ic import average_ranks
 
-VERSION = "multiscale_hourly/2"
+VERSION = "multiscale_hourly/3"
 HOUR = DAY_MS // 24
 EPSILON = 1e-12
 BETA_HISTORY = 60
@@ -211,7 +211,11 @@ def _technical(series: OHLCVSeries) -> dict[str, float]:
         if len(returns) < hours:
             continue
         tail = returns[-hours:]
-        row[f"log_return_{hours}h"] = float(tail.sum())
+        # Equal endpoints must give exactly zero regardless of intermediate price path.
+        # Use the ratio for equal proportional moves, with log differences at float extremes.
+        ratio = float(series.close[-1]) / float(series.close[-hours-1])
+        row[f"log_return_{hours}h"] = (math.log(ratio) if 0 < ratio < math.inf
+                                      else float(log_prices[-1] - log_prices[-hours-1]))
         momentum = normalized_momentum(tail)
         if momentum is None:
             continue
