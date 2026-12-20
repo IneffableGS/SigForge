@@ -13,24 +13,28 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from sigforge.indicators.series import DAY_MS
-from sigforge.layer2_factor.multiscale import EPSILON, WINDOWS_HOURS, FactorFrame, standardize
+from sigforge.layer2_factor.multiscale import EPSILON, WINDOWS_HOURS, FactorFrame, mean_rank_score, standardize
 
-VERSION = "daily_cross_sectional_momentum/1"
+VERSION = "daily_cross_sectional_momentum/2"
 MAX_DAYS = 7
 SYMBOL_CAP = 0.25
 BETA_LIMIT = 0.05
 # Reconstructed and equal-weight references share the same eight inputs.
-# The risk feature enters only these two controls in a signed transformation.
+# Integer shares preserve ties through aggregation. F8 is signed only in the two controls.
 _FACTOR_WEIGHTS = MappingProxyType({
-    "A03": {"F1": 1.0},
-    "A04": {"F3": 1.0},
-    "A05": dict(zip(WINDOWS_HOURS, (0.25, 0.20, 0.15, 0.10, 0.05, 0.10, 0.10, 0.05), strict=True)),
-    "A06": dict.fromkeys(WINDOWS_HOURS, 1 / 8),
-    "A07": {"F1": 0.5, "F3": 0.5},
-    "A07_ER": dict.fromkeys(("F1", "F3", "F7"), 1 / 3),
+    "A03": {"F1": 1},
+    "A04": {"F3": 1},
+    "A05": dict(zip(WINDOWS_HOURS, (25, 20, 15, 10, 5, 10, 10, 5), strict=True)),
+    "A06": dict.fromkeys(WINDOWS_HOURS, 1),
+    "A07": {"F1": 1, "F3": 1},
+    "A07_ER": dict.fromkeys(("F1", "F3", "F7"), 1),
     # Equal budgets for absolute momentum, residual/sector, dynamics and flow.
-    "A07_GROUPS": {"F1": 1/8, "F5": 1/8, "F3": 1/8, "F4": 1/8, "F2": 1/8, "F7": 1/8, "F6": 1/4},
+    "A07_GROUPS": {"F1": 1, "F5": 1, "F3": 1, "F4": 1, "F2": 1, "F7": 1, "F6": 2},
 })
+
+
+def requires_daily_seals(model: str, variant: str) -> bool:
+    return variant == "BN" or "F3" in _FACTOR_WEIGHTS.get(model, {})
 
 
 @dataclass(frozen=True)
@@ -63,6 +67,7 @@ class MomentumTargets:
     reasons: dict[str, str]
     beta_exposure: float | None
     beta_se_bound: float | None
+    vintage: str
     model_version: str = VERSION
     strategy_id: str = "CS-MAPT-CS"
     horizons_h: tuple[int, ...] = (24, 72, 168)
@@ -74,7 +79,7 @@ class MomentumTargets:
 def _components(
     frame: FactorFrame, model: str, reasons: dict[str, str]
 ) -> tuple[dict[str, dict[str, float]], str]:
-    """Return weighted contributions. An incomplete row never gets redistributed weights."""
+    """Return complete standardized rows. Missing factors never redistribute weights."""
     names = sorted(frame.values)
     if model == "A00_CASH":
         return {}, "OK"
@@ -112,14 +117,30 @@ def _components(
         return {}, "BLOCKED_INCOMPLETE_FACTORS"
     if not complete:
         return {}, "INSUFFICIENT_DATA"
-    contributions = {s: {} for s in complete}
-    for fid, weight in weights.items():
+    components = {s: {} for s in complete}
+    for fid in weights:
         column = standardize({s: row[fid] for s, row in complete.items()}, method=frame.standardization)
         if not column:
             return {}, "UNINFORMATIVE_FACTOR"
         for s, value in column.items():
-            contributions[s][fid] = value * weight
-    return contributions, "OK"
+            components[s][fid] = value
+    return components, "OK"
+
+
+def _combine(
+    rows: dict[str, dict[str, float]], model: str, method: str,
+) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
+    if model not in _FACTOR_WEIGHTS:
+        return {s: math.fsum(row.values()) for s, row in rows.items()}, rows
+    shares = _FACTOR_WEIGHTS[model]
+    total = sum(shares.values())
+    contributions = {s: {f: v * shares[f] / total for f, v in row.items()} for s, row in rows.items()}
+    if method == "rank":
+        scores = {s: mean_rank_score([row[f] for f in shares], len(rows), tuple(shares.values()))
+                  for s, row in rows.items()}
+    else:
+        scores = {s: math.fsum(row.values()) for s, row in contributions.items()}
+    return scores, contributions
 
 
 def _rank_sides(
@@ -158,6 +179,8 @@ def _weights(
     total = math.fsum(magnitudes.values())
     # Leave capital unused after caps, rather than increasing a different leg.
     weights = {s: sides[s] * min(SYMBOL_CAP, m / total) for s, m in magnitudes.items()}
+    if not frame.has_daily_seals:
+        return weights, None, None, "OK"
     for s in weights:
         beta, se = frame.details[s].get("beta"), frame.details[s].get("beta_se")
         if beta is None or not math.isfinite(beta) or se is None or not math.isfinite(se) or se < 0:
@@ -210,8 +233,10 @@ def generate_targets(
     if any(p.opened_at_ms > frame.as_of_ms for p in positions.values()):
         raise ValueError("FUTURE_HOLDING")
     reasons = {}
-    contributions, status = _components(frame, model, reasons)
-    scores = {s: math.fsum(row.values()) for s, row in contributions.items()}
+    rows, status = _components(frame, model, reasons)
+    if status == "OK" and requires_daily_seals(model, variant) and not frame.has_daily_seals:
+        rows, status = {}, "BLOCKED_UNSEALED_HISTORY"
+    scores, contributions = _combine(rows, model, frame.standardization)
     sides = {}
     if variant == "REGIME":
         status = "BLOCKED_REGIME_EVIDENCE"
@@ -253,5 +278,5 @@ def generate_targets(
     return MomentumTargets(
         model, variant, weighting, absolute_filter, frame.as_of_ms, frame.data_sha256,
         status, scores, contributions, weights, tuple(sorted(set(positions) - set(weights))),
-        reasons, exposure, error,
+        reasons, exposure, error, frame.vintage,
     )

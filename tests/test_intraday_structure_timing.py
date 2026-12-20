@@ -31,7 +31,7 @@ def history(rows=ROWS, side=1, start=T):
         x = 250 - x[[0, 2, 1, 3]]
     ts = start + np.arange(len(rows)) * BAR_MS
     b = OHLCVSeries(ts, *x, np.ones(len(rows)), 15)
-    return MarketHistory(b, b.close_ts, "synthetic")
+    return MarketHistory(b, b.close_ts, "synthetic", symbol="X")
 
 
 def step(machine, src, i, **kwargs):
@@ -39,7 +39,8 @@ def step(machine, src, i, **kwargs):
     day = t if machine.rolling else t // DAY_MS * DAY_MS
     previous = VolumeProfile(day - DAY_MS, day, "APPROX_VP", 1, "quote", "AVAILABLE",
                              val=97 if machine.side == 1 else 150,
-                             vah=100 if machine.side == 1 else 153)
+                             vah=100 if machine.side == 1 else 153, available_at_ms=day, symbol="X",
+                             source_version="synthetic", data_sha256="a"*64)
     options = dict(decision_ms=t, atr=2.0, direction_allowed=True, risk_valid=True, previous=previous)
     options.update(kwargs)
     return machine.update(as_of(src, t, minutes=15), **options)
@@ -174,7 +175,8 @@ def test_rolling_is_distinct_and_level_locked_at_breakout():
     src, m = history(), StructureTiming("X", rolling=True)
     initial = step(m, src, 2)
     t = int(src.bars.close_ts[3])
-    moving = VolumeProfile(t - DAY_MS, t, "APPROX_VP", 1, "quote", "AVAILABLE", val=101, vah=104)
+    moving = VolumeProfile(t - DAY_MS, t, "APPROX_VP", 1, "quote", "AVAILABLE", val=101, vah=104,
+                           available_at_ms=t, symbol="X", source_version="synthetic", data_sha256="b"*64)
     assert step(m, src, 3, previous=moving).breakout_level == initial.breakout_level == 100
     assert initial.setup_id != run()[0].setup_id
     blocked = step(StructureTiming("X", rolling=True), src, 3,

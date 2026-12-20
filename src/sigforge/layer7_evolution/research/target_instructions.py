@@ -2,11 +2,12 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 
 from sigforge.layer2_factor.multiscale import FactorFrame
 
-from .cross_sectional_momentum import MomentumTargets
+from .cross_sectional_momentum import MomentumTargets, requires_daily_seals
 from .holding_contract import BASELINE_RULES, HORIZONS
 from .intraday_momentum import IntradaySelection
 from .intraday_structure_timing import TimingSignal
@@ -30,6 +31,9 @@ def daily_instructions(
 ) -> tuple[TargetInstruction, ...]:
     """Explicit exits survive unavailable new risk. No implicit fill on a blocked signal."""
     if (targets.as_of_ms != frame.as_of_ms or targets.data_sha256 != frame.data_sha256
+            or targets.vintage != frame.vintage
+            or (targets.status == "OK" and requires_daily_seals(targets.model, targets.variant)
+                and not frame.has_daily_seals)
             or horizon_hours not in targets.horizons_h or exit_rule not in BASELINE_RULES):
         raise ValueError("MISMATCHED_TARGET_VINTAGE")
     out = []
@@ -45,7 +49,8 @@ def daily_instructions(
         if not math.isfinite(w) or not 0 < abs(w) <= 0.25 or s in targets.exits:
             raise ValueError("INVALID_TARGET_WEIGHT")
         score = targets.scores[s] * (1 if w > 0 else -1)
-        terms = OrderTerms(frame.as_of_ms, score, beta=frame.details[s].get("beta"),
+        beta = frame.details[s].get("beta") if frame.has_daily_seals else None
+        terms = OrderTerms(frame.as_of_ms, score, beta=beta,
                            requires_beta=targets.variant == "BN", book="CS", horizon_hours=horizon_hours,
                            exit_rule=exit_rule,
                            signal_id=f"{targets.model}:{s}:{frame.as_of_ms}:{frame.data_sha256}")
@@ -86,9 +91,14 @@ def timing_instruction(
     signal: TimingSignal, *, fraction: float, rule_score: float, horizon_hours: int,
     trail_multiple: float | None = None,
 ) -> TargetInstruction:
-    if (not signal.risk_valid or not 0 < fraction <= 0.25
-            or signal.side not in (-1, 1) or horizon_hours not in HORIZONS["INTRA"]):
+    if (signal.risk_valid is not True or not 0 < fraction <= 0.25
+            or type(signal.side) is not int or signal.side not in (-1, 1)
+            or signal.exit_mode not in ("FIXED_2R", "STRUCTURE", "ATR_TRAIL")
+            or horizon_hours not in HORIZONS["INTRA"]):
         raise ValueError("INVALID_TIMING_INTENT")
+    if (not re.fullmatch("[0-9a-f]{64}", signal.snapshot_sha256)
+            or signal.signal_id != f"STRUCTURE:{signal.symbol}:{signal.decision_ms}:{signal.snapshot_sha256}"):
+        raise ValueError("INVALID_TIMING_SNAPSHOT")
     if (signal.exit_mode == "ATR_TRAIL") != (trail_multiple is not None):
         raise ValueError("TRAIL_REQUIRES_EXPLICIT_MULTIPLE")
     return TargetInstruction(signal.decision_ms, signal.symbol, fraction * signal.side,

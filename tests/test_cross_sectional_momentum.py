@@ -10,13 +10,13 @@ import pytest
 from sigforge.indicators.series import DAY_MS
 from sigforge.layer2_factor.multiscale import compute_factor_frame, standardize
 from sigforge.layer7_evolution.research.cross_sectional_momentum import Holding, generate_targets
-from tests.test_multiscale import END, tags, universe
+from tests.test_multiscale import END, sealed_frame, tags, universe
 
 
 def _ordered_frame(n=10):
     panel = universe(n)
     panel.pop("BTCUSDT")
-    frame = compute_factor_frame(panel, END)
+    frame = sealed_frame(panel)
     details = {s: dict(d) for s, d in frame.details.items()}
     for i, s in enumerate(sorted(panel)):
         details[s].update(
@@ -93,7 +93,7 @@ def test_tie_order_symbol_permutations_small_cross_section_and_all_equal():
 
 def test_equal_minimal_score_missing_beta_and_direction_confirmation():
     data = universe()
-    frame = compute_factor_frame(data, END)
+    frame = sealed_frame(data)
     allowed = [s for s in data if s != frame.benchmark]
     first, residual = (standardize({s: frame.values[s][fid] for s in allowed}) for fid in ("F1", "F3"))
     result = generate_targets(frame)
@@ -115,7 +115,7 @@ def test_equal_minimal_score_missing_beta_and_direction_confirmation():
 
 def test_eight_factor_reference_is_exactly_comparable_and_cannot_drop_inputs():
     data = universe()
-    frame = compute_factor_frame(data, END, sectors=tags(data))
+    frame = sealed_frame(data, sectors=tags(data))
     ref = generate_targets(frame, model="A05")
     equal = generate_targets(frame, model="A06")
     grouped = generate_targets(frame, model="A07_GROUPS")
@@ -132,7 +132,7 @@ def test_eight_factor_reference_is_exactly_comparable_and_cannot_drop_inputs():
         0.05 * standardize({s: frame.details[s]["signed_stability"] for s in ref.scores})["S00"]
     )
     data["S01"] = replace(data["S01"], taker_buy_volume=None)
-    for incomplete in (compute_factor_frame(data, END, sectors=tags(data)), compute_factor_frame(data, END)):
+    for incomplete in (sealed_frame(data, sectors=tags(data)), sealed_frame(data)):
         for model in ("A05", "A06", "A07_GROUPS"):
             blocked = generate_targets(incomplete, model=model)
             assert blocked.status == "BLOCKED_INCOMPLETE_FACTORS" and not blocked.weights
@@ -182,8 +182,8 @@ def test_future_price_and_taker_corruption_cannot_change_prior_candidates():
     panel = universe()
     t = END - 3 * DAY_MS
     previous = {s: bars.slice(0, -72) for s, bars in panel.items()}
-    expected = generate_targets(compute_factor_frame(previous, t))
+    expected = generate_targets(sealed_frame(previous, t))
     assert expected.weights
     panel["S01"].close[-72:] = np.nan
     panel["BTCUSDT"].taker_buy_volume[-72:] = -1
-    assert generate_targets(compute_factor_frame(panel, t)) == expected
+    assert generate_targets(sealed_frame(panel, t)) == expected

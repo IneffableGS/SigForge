@@ -20,7 +20,7 @@ def history():
     p = np.where(ts < T, 2.0, 3.0)
     # HLC3 = p + 0.2, different from close
     bars = OHLCVSeries(ts, p, p + 0.9, p - 0.3, p, np.ones(len(p)), quote_volume=p + 0.2)
-    return MarketHistory(bars, bars.close_ts, "fixture")
+    return MarketHistory(bars, bars.close_ts, "fixture", symbol="X")
 
 
 def approx(src, t=END, measure="quote"):

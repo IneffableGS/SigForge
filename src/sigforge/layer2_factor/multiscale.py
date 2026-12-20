@@ -22,7 +22,7 @@ from sigforge.indicators.bar_integrity import check_open_times
 from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.layer2_factor.ic import average_ranks
 
-VERSION = "multiscale_hourly/1"
+VERSION = "multiscale_hourly/2"
 HOUR = DAY_MS // 24
 EPSILON = 1e-12
 BETA_HISTORY = 60
@@ -94,6 +94,10 @@ class FactorFrame:
     def windows_hours(self) -> Mapping[str, tuple[int, ...]]:
         return WINDOWS_HOURS
 
+    @property
+    def has_daily_seals(self) -> bool:
+        return self.vintage == "DAILY_SEALS"
+
 
 @dataclass(frozen=True)
 class DailyClose:
@@ -131,7 +135,7 @@ def standardize(values: Mapping[str, float | None], *, method: str = "rank") -> 
     if len(xs) < 2 or math.isclose(min(xs), max(xs), rel_tol=EPSILON, abs_tol=EPSILON):
         return {}
     if method == "rank":
-        scores = [2.0 * (r - 1.0) / (len(xs) - 1) - 1.0 for r in average_ranks(xs)]
+        scores = [(2 * r - len(xs) - 1) / (len(xs) - 1) for r in average_ranks(xs)]
     else:
         trimmed = np.clip(xs, *np.quantile(xs, [0.05, 0.95]))
         sd = float(trimmed.std(ddof=1))
@@ -139,6 +143,20 @@ def standardize(values: Mapping[str, float | None], *, method: str = "rank") -> 
             return {}
         scores = ((trimmed - trimmed.mean()) / sd).tolist()
     return dict(zip(names, scores, strict=True))
+
+
+def mean_rank_score(values: Sequence[float], n: int, weights: Sequence[int] | None = None) -> float:
+    """Combine ranks of the same n names using exact integer numerators.
+
+    Twice an average tie rank is integral. Recover that numerator on the
+    (n - 1) grid before adding, so a mathematical tie survives aggregation.
+    """
+    if weights is None:
+        weights = (1,) * len(values)
+    if n < 2 or not values or any(type(w) is not int or w <= 0 for w in weights):
+        raise ValueError("INVALID_RANK_AGGREGATION")
+    units = sum(round(v * (n - 1)) * w for v, w in zip(values, weights, strict=True))
+    return units / ((n - 1) * sum(weights))
 
 
 def _window(series: OHLCVSeries, end: int) -> tuple[OHLCVSeries, str, str]:
@@ -431,7 +449,11 @@ def compute_factor_frame(
             columns = [standardize(c, method=standardization) for c in columns]
         for s in eligible:
             if all(s in column for column in columns):
-                values[s][fid] = math.fsum(column[s] for column in columns) / len(columns)
+                parts = [column[s] for column in columns]
+                if fid in ("F1", "F2", "F3", "F5") and standardization == "rank":
+                    values[s][fid] = mean_rank_score(parts, len(eligible))
+                else:
+                    values[s][fid] = math.fsum(parts) / len(parts)
                 status[s][fid] = "OK"
             else:
                 status[s][fid] = "UNINFORMATIVE_CROSS_SECTION"

@@ -9,6 +9,7 @@ import pytest
 
 from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.layer2_factor.multiscale import (
+    DailyClose,
     SectorMembership,
     compute_factor_frame,
     standardize,
@@ -204,6 +205,21 @@ def test_hourly_integrity_bad_values_and_missing_hour_break_dependent_windows():
 
 def universe(n: int = 12) -> dict[str, OHLCVSeries]:
     return {"BTCUSDT": hourly(1), **{f"S{i:02d}": hourly(i + 2) for i in range(n)}}
+
+
+def sealed_frame(panel, end=END, **kwargs):
+    """Synthetic consecutive day vintages independent of bars received after end."""
+    seals = []
+    for lag in range(90, -1, -1):
+        day = end - lag * DAY_MS
+        prices = {}
+        for symbol, bars in panel.items():
+            i = np.searchsorted(bars.ts, day - HOUR)
+            if i < len(bars) and bars.ts[i] == day - HOUR:
+                prices[symbol] = float(bars.close[i])
+        seals.append(DailyClose(day, day, f"{day:064x}", prices))
+    return compute_factor_frame(panel, end, daily_closes=seals, snapshot_sha256=seals[-1].snapshot_sha256,
+                                **kwargs)
 
 
 def tags(series: dict[str, OHLCVSeries]) -> tuple[SectorMembership, ...]:

@@ -7,11 +7,14 @@ share the same transitions. Public prices always use market coordinates.
 """
 from __future__ import annotations
 
+import hashlib
 import math
-from dataclasses import dataclass, field
+import re
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 
+from sigforge.core.canonical_json import canonical_json
 from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.layer7_evolution.research.gianluca_wave_expectancy.structure import (
     WavePhase, _is_valid_body_candle,
@@ -36,6 +39,7 @@ class TimingSignal:
     leg_count: int
     momentum_ratio: float | None
     volume_contracted: bool
+    snapshot_sha256: str = ""
     authorizes_orders: bool = field(default=False, init=False)
 
     @property
@@ -98,6 +102,8 @@ class _Setup:
     origin: float
     peak: float
     start_atr: float
+    profile: VolumeProfile
+    bar_source_version: str
     phase: WavePhase = WavePhase.IMPULSE
     legs: int = 1
     gain: float | None = None
@@ -139,17 +145,20 @@ class StructureTiming:
 
     def __init__(self, symbol: str, side: int = 1, *, exit_mode: str = "FIXED_2R",
                  require_contraction: bool = False, allow_reentry: bool = False,
-                 rolling: bool = False):
+                 rolling: bool = False, profile_publication_delay_ms: int = 0):
         if not symbol.strip() or type(side) is not int or side not in (-1, 1):
             raise ValueError("INVALID_INSTRUMENT")
         if exit_mode not in {"FIXED_2R", "STRUCTURE", "ATR_TRAIL"}:
             raise ValueError("INVALID_EXIT_MODE")
+        if type(profile_publication_delay_ms) is not int or not 0 <= profile_publication_delay_ms < BAR_MS:
+            raise ValueError("INVALID_PROFILE_DELAY")
         self.symbol = symbol
         self.side = side
         self.exit_mode = exit_mode
         self.require_contraction = require_contraction
         self.allow_reentry = allow_reentry
         self.rolling = rolling
+        self.profile_publication_delay_ms = profile_publication_delay_ms
         self._setup: _Setup | None = None
         self._last_end: int | None = None
 
@@ -182,7 +191,7 @@ class StructureTiming:
                     and evidence.frozen_target_touched is False)
 
     def _candidate(self, a: _Setup, t: int, entry: float, low: float, atr: float,
-                   cost: float, risk: bool, contracted: bool) -> tuple[str, TimingSignal | None]:
+                   cost: float, risk: bool, contracted: bool, snapshot: str) -> tuple[str, TimingSignal | None]:
         s = self.side
         assert a.frozen is not None
         px = s * entry
@@ -199,11 +208,11 @@ class StructureTiming:
         if s * stop <= 0 or (target is not None and (not math.isfinite(target) or s * target <= 0)):
             return "INVALID_PRICE", None
         signal = TimingSignal(
-            signal_id=f"{a.setup_id}/{t}", setup_id=a.setup_id, symbol=self.symbol,
+            signal_id=f"STRUCTURE:{self.symbol}:{t}:{snapshot}", setup_id=a.setup_id, symbol=self.symbol,
             decision_ms=t, side=s, entry=entry, stop=s * stop,
             target=s * target if target is not None else None, frozen_extreme=s * a.frozen,
             exit_mode=self.exit_mode, risk_valid=risk, leg_count=a.legs, momentum_ratio=a.ratio,
-            volume_contracted=contracted,
+            volume_contracted=contracted, snapshot_sha256=snapshot,
         )
         a.target_at_entry = signal.target
         if a.first is None:
@@ -214,11 +223,14 @@ class StructureTiming:
 
     def update(self, bars: ClosedBars, *, decision_ms: int, previous: VolumeProfile, atr: float,
                direction_allowed: bool, risk_valid: bool, estimated_entry: float | None = None,
-               cost_per_unit: float = 0.0, first_exit: FirstExit | None = None) -> TimingResult:
+               cost_per_unit: float = 0.0, first_exit: FirstExit | None = None,
+               selection_sha256: str | None = None) -> TimingResult:
         """Consume each new closed bar once. A skipped interval cancels open setups."""
         b, s = bars.bars, self.side
-        if type(decision_ms) is not int or b.timeframe_minutes != 15:
+        if type(decision_ms) is not int or decision_ms < 0 or b.timeframe_minutes != 15:
             raise ValueError("INVALID_CLOCK")
+        if selection_sha256 is not None and not re.fullmatch("[0-9a-f]{64}", selection_sha256):
+            raise ValueError("INVALID_SELECTION_FINGERPRINT")
         if type(direction_allowed) is not bool or type(risk_valid) is not bool:
             raise ValueError("INVALID_PERMISSION")
         end = decision_ms // BAR_MS * BAR_MS
@@ -242,11 +254,11 @@ class StructureTiming:
                for x in (b.open, b.high, b.low, b.close, b.volume)):
             return self._reset("INVALID_BAR")
         expected = end if self.rolling else end // DAY_MS * DAY_MS
-        if (previous.status != "AVAILABLE" or previous.end_ms != expected
+        if (bars.symbol != self.symbol or not previous.available_for(self.symbol, decision_ms)
+                or previous.end_ms != expected
                 or previous.start_ms != expected - DAY_MS
-                or (previous.available_at_ms is not None and previous.available_at_ms > decision_ms)
-                or previous.vah is None or previous.val is None
-                or not 0 <= previous.val < previous.vah < math.inf):
+                or (not self.rolling and previous.available_at_ms != expected + self.profile_publication_delay_ms)
+                or (previous.source == "APPROX_VP" and previous.source_version != bars.source_version)):
             return self._reset("MISSING_PROFILE")
         level = previous.vah if s == 1 else -previous.val
         high = float(b.high[i] if s == 1 else -b.low[i])
@@ -262,13 +274,15 @@ class StructureTiming:
                 return self._reset("NO_ANCHOR")
             setup_id = (f"{self.symbol}/{s}/{decision_ms}/{previous.source}/{previous.measure}/"
                         f"{previous.tick_size}/{self.rolling}/{self.exit_mode}/"
-                        f"{self.require_contraction}/{self.allow_reentry}")
-            self._setup = _Setup(setup_id, level, decision_ms, anchor, anchor, high, atr)
+                         f"{self.require_contraction}/{self.allow_reentry}/{previous.data_sha256}/{bars.fingerprint}")
+            self._setup = _Setup(setup_id, level, decision_ms, anchor, anchor, high, atr, previous, bars.source_version)
             return self._result("BREAKOUT")
 
         if decision_ms - a.start_ms >= DAY_MS:
             return self._reset("EXPIRED")
-        if not self.rolling and level != a.level:
+        if (bars.source_version != a.bar_source_version or (not self.rolling and previous != a.profile)
+                or (previous.source, previous.source_version, previous.measure, previous.tick_size)
+                != (a.profile.source, a.profile.source_version, a.profile.measure, a.profile.tick_size)):
             return self._reset("PROFILE_CHANGED")
         if close < a.floor:
             return self._reset("INVALIDATED")
@@ -301,8 +315,14 @@ class StructureTiming:
                 status = "REENTRY_BLOCKED"
             else:
                 entry = s * close if estimated_entry is None else estimated_entry
+                # Bind the contemporaneous selection, frozen setup, profile and
+                # underlying candles. Only a proven renewal can use an exit receipt.
+                identity = (asdict(a), bars.fingerprint, selection_sha256, previous.data_sha256,
+                            decision_ms, entry, atr, cost_per_unit, risk_valid,
+                            asdict(first_exit) if a.first is not None else None)
+                snapshot = hashlib.sha256(canonical_json(identity).encode()).hexdigest()
                 status, signal = self._candidate(a, decision_ms, entry, low, atr, cost_per_unit,
-                                                 risk_valid, contracted)
+                                                 risk_valid, contracted, snapshot)
         if close > a.frozen:
             a.legs += 1
             a.floor, a.origin = max(a.floor, a.pullback), a.pullback

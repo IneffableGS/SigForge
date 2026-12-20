@@ -72,8 +72,8 @@ def test_15m_trail_waits_for_close_and_cannot_leak_back_to_earlier_bar():
     q = H // 4
     d = sample(n=40, step=q, weight=0, book="INTRA", slots=(8, 16, 24, 32, 40))
     d["execution"].terms.clear()
-    signal = TimingSignal("id", "setup", A, T+16*q, 1, 100, 94, None,
-                          108, "ATR_TRAIL", True, 2, None, False)
+    signal = TimingSignal(f"STRUCTURE:{A}:{T+16*q}:{'a'*64}", "setup", A, T+16*q, 1, 100, 94, None,
+                          108, "ATR_TRAIL", True, 2, None, False, snapshot_sha256="a"*64)
     with pytest.raises(ValueError):
         timing_instruction(signal, fraction=0.02, rule_score=1, horizon_hours=4)
     instruction = timing_instruction(signal, fraction=0.02, rule_score=1, horizon_hours=4,

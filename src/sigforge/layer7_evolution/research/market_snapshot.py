@@ -43,6 +43,7 @@ class MarketHistory:
     available_at_ms: np.ndarray
     version: str
     revisions: tuple[Revision, ...] = ()
+    symbol: str = ""
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,8 @@ class ClosedBars:
     available_at_ms: np.ndarray
     dropped: int
     fingerprint: str
+    symbol: str
+    source_version: str
 
 
 @dataclass(frozen=True)
@@ -65,6 +68,13 @@ class ContractState:
     contract_type: str = "PERPETUAL"
     underlying_type: str = "COIN"
 
+    def __post_init__(self) -> None:
+        until = self.valid_until_ms
+        if (any(type(t) is not int or t < 0 for t in (self.effective_from_ms, self.available_at_ms))
+                or (until is not None and (type(until) is not int or until <= self.effective_from_ms))
+                or type(self.member) is not bool or not self.symbol.strip() or not self.version.strip()):
+            raise ValueError("INVALID_CONTRACT_METADATA")
+
 
 @dataclass(frozen=True)
 class UniverseSnapshot:
@@ -73,13 +83,14 @@ class UniverseSnapshot:
     quote_24h: Mapping[str, float]
     excluded: Mapping[str, str]
     fingerprint: str
+    trading_since_ms: Mapping[str, int]
 
 
 def _sha(value: object) -> str:
     return hashlib.sha256(canonical_json(value).encode()).hexdigest()
 
 
-def as_of(history: MarketHistory, decision_ms: int, *, minutes: int) -> ClosedBars:
+def as_of(history: MarketHistory, decision_ms: int, *, minutes: int, not_before_ms: int = 0) -> ClosedBars:
     """Aggregate only complete, visible, valid UTC buckets, preserving gaps.
 
     A revision must refer to a source row and supersede its publication time.
@@ -92,23 +103,27 @@ def as_of(history: MarketHistory, decision_ms: int, *, minutes: int) -> ClosedBa
         raise ValueError("INVALID_RESOLUTION")
     if not history.version.strip():
         raise ValueError("MISSING_SOURCE_VERSION")
-    if type(decision_ms) is not int or b.ts.dtype.kind not in "iu":
+    if (type(decision_ms) is not int or type(not_before_ms) is not int
+            or not 0 <= not_before_ms <= decision_ms or b.ts.dtype.kind not in "iu"):
         raise ValueError("INVALID_CLOCK")
     arrival = np.asarray(history.available_at_ms)
     if arrival.shape != b.ts.shape or arrival.dtype.kind not in "iu":
         raise ValueError("INVALID_AVAILABILITY")
-    n = int(np.searchsorted(b.ts, decision_ms - step, side="right"))
-    timestamps = b.ts[:n].astype(np.int64, copy=True)
-    receipts = arrival[:n].astype(np.int64, copy=True)
+    lo = int(np.searchsorted(b.ts, not_before_ms))
+    hi = int(np.searchsorted(b.ts, decision_ms - step, side="right"))
+    timestamps = b.ts[lo:hi].astype(np.int64, copy=True)
+    receipts = arrival[lo:hi].astype(np.int64, copy=True)
+    n = len(timestamps)
     if np.any(receipts < timestamps + step):
         raise ValueError("PREMATURE_AVAILABILITY")
     if np.any(timestamps % step):
         raise ValueError("MISALIGNED_BAR")
-    cols = {name: np.asarray(getattr(b, name)[:n], dtype=float).copy()
+    cols = {name: np.asarray(getattr(b, name)[lo:hi], dtype=float).copy()
             for name in ("open", "high", "low", "close", "volume", "quote_volume", "taker_buy_volume")
             if getattr(b, name) is not None}
     revision_ids = {}
-    for r in sorted((r for r in history.revisions if r.available_at_ms <= decision_ms),
+    for r in sorted((r for r in history.revisions
+                     if r.available_at_ms <= decision_ms and r.open_ms >= not_before_ms),
                     key=lambda r: (r.available_at_ms, r.open_ms)):
         i = int(np.searchsorted(timestamps, r.open_ms))
         if i >= n or timestamps[i] != r.open_ms or not r.version.strip():
@@ -153,7 +168,7 @@ def as_of(history: MarketHistory, decision_ms: int, *, minutes: int) -> ClosedBa
         latest = np.empty(0, dtype=np.int64)
     fp = _sha({
         "version": history.version, "revisions": revision_ids, "minutes": minutes,
-        "as_of": decision_ms,
+        "as_of": decision_ms, "symbol": history.symbol, "not_before_ms": not_before_ms,
         "bars": ohlcv_canonical_sha256(bars.ts, bars.open, bars.high, bars.low, bars.close, bars.volume),
         **{key: hashlib.sha256(np.asarray(value, dtype=dtype).tobytes()).hexdigest()
            for key, value, dtype in (("received", latest, "<i8"), ("quote", bars.quote_volume, "<f8"),
@@ -166,7 +181,21 @@ def as_of(history: MarketHistory, decision_ms: int, *, minutes: int) -> ClosedBa
     duration = minutes * MINUTE_MS
     first = (int(timestamps[0]) + duration - 1) // duration if n else decision_ms // duration
     expected = max(0, decision_ms // duration - first)
-    return ClosedBars(bars, latest, expected - len(bars), fp)
+    return ClosedBars(bars, latest, expected - len(bars), fp, history.symbol, history.version)
+
+
+def _trading_start(states: Mapping[int, ContractState]) -> int:
+    """Contiguous trading interval ending at the latest known contract state."""
+    ordered = sorted(states.values(), key=lambda row: row.effective_from_ms, reverse=True)
+    last = ordered[0]
+    start = last.effective_from_ms
+    for row in ordered[1:]:
+        if (row.status != "TRADING"
+                or (row.valid_until_ms is not None and row.valid_until_ms < start)
+                or (row.contract_type, row.underlying_type) != (last.contract_type, last.underlying_type)):
+            break
+        start = row.effective_from_ms
+    return start
 
 
 def eligible_universe(
@@ -179,11 +208,11 @@ def eligible_universe(
     never restores an older TRADING state. Held names absent from eligible
     still require an explicit exit/valuation under the execution contract.
     """
-    if type(decision_ms) is not int:
+    if type(decision_ms) is not int or decision_ms < 0:
         raise ValueError("INVALID_CLOCK")
     if not math.isfinite(min_quote_24h) or min_quote_24h <= 0:
         raise ValueError("INVALID_THRESHOLD")
-    latest: dict[str, ContractState] = {}
+    known: dict[str, dict[int, ContractState]] = {}
     seen = set()
     for row in states:
         if row.available_at_ms > decision_ms or row.effective_from_ms > decision_ms:
@@ -192,15 +221,17 @@ def eligible_universe(
         if not row.version.strip() or (row.symbol, key) in seen:
             raise ValueError("AMBIGUOUS_STATE")
         seen.add((row.symbol, key))
-        prev = latest.get(row.symbol)
-        if prev is None or key > (prev.effective_from_ms, prev.available_at_ms):
-            latest[row.symbol] = row
+        history = known.setdefault(row.symbol, {})
+        prev = history.get(row.effective_from_ms)
+        if prev is None or row.available_at_ms > prev.available_at_ms:
+            history[row.effective_from_ms] = row
 
-    allowed, quotes, excluded, hashes = {}, {}, {}, {}
+    allowed, quotes, excluded, hashes, starts = {}, {}, {}, {}, {}
     h = DAY_MS // 24
     end = decision_ms // h * h
-    for symbol in sorted(set(histories) | set(latest)):
-        row = latest.get(symbol)
+    for symbol in sorted(set(histories) | set(known)):
+        states_at_time = known.get(symbol, {})
+        row = states_at_time[max(states_at_time)] if states_at_time else None
         if row is None or (row.valid_until_ms is not None and row.valid_until_ms <= decision_ms):
             excluded[symbol] = "NO_VISIBLE_STATE"
         elif not row.member:
@@ -213,7 +244,11 @@ def eligible_universe(
         elif symbol not in histories:
             excluded[symbol] = "NO_HISTORY"
         else:
-            closed = as_of(histories[symbol], decision_ms, minutes=60)
+            history = histories[symbol]
+            if history.symbol and history.symbol != symbol:
+                raise ValueError("HISTORY_SYMBOL_MISMATCH")
+            start = _trading_start(states_at_time)
+            closed = as_of(history, decision_ms, minutes=60, not_before_ms=start)
             bars = closed.bars
             hashes[symbol] = closed.fingerprint
             if (len(bars) < 24 or bars.ts[-1] != end - h or bars.ts[-24] != end - DAY_MS
@@ -226,7 +261,8 @@ def eligible_universe(
                 continue
             allowed[symbol] = bars
             quotes[symbol] = volume
+            starts[symbol] = start
     fp = _sha({"decision_ms": decision_ms, "min_quote_24h": min_quote_24h, "hashes": hashes,
-               "states": [asdict(latest[s]) for s in sorted(latest)]})
+               "states": [asdict(known[s][t]) for s in sorted(known) for t in sorted(known[s])]})
     return UniverseSnapshot(decision_ms, MappingProxyType(allowed), MappingProxyType(quotes),
-                            MappingProxyType(excluded), fp)
+                            MappingProxyType(excluded), fp, MappingProxyType(starts))
