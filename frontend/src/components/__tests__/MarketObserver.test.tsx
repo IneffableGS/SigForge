@@ -62,4 +62,22 @@ describe('Market observer display boundaries', () => {
     expect(html).toContain('n = 120');
     expect(render({ klineInterval: '1m', klines: klines.slice(-121) })).toContain('n = 117');
   });
+  it('binds the distribution to the selected market and hides it without a closed successor', () => {
+    setLocale('en');
+    const klines = [0, 1, 2, 3].map(i => ({
+      timestamp: now - (3 - i) * 60_000, close: 10 + i, high: 10 + i, low: 10 + i, open: 10 + i, volume: 2,
+    }));
+    const matching = { klineInterval: '1m', klines };
+    const html = render(matching);
+    expect(html).toContain('aria-label="Closed returns"');
+    expect(html).toContain('n = 2');
+    for (const stale of [
+      { ...matching, symbol: 'BBB/USDT' },
+      { ...matching, klineInterval: '5m' },
+      { ...matching, klines: klines.slice(0, 2) },
+      { ...matching, klines: klines.map(b => ({ ...b, timestamp: b.timestamp + 300_000 })) },
+    ]) {
+      expect(render(stale)).not.toContain('aria-label="Closed returns"');
+    }
+  });
 });

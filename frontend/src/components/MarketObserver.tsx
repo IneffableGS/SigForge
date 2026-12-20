@@ -4,8 +4,8 @@ import { useSigForge } from '../context/SigForgeContext';
 import { usePolling } from '../hooks/usePolling';
 import { useI18n } from '../i18n';
 import observer from '../i18n/messages/observer';
-import type { MarketSymbol } from '../types';
-import { receipt, utcTime } from '../utils/marketObserver';
+import type { KlineBar, MarketSymbol, TimeFrame } from '../types';
+import { closedReturns, histogram, receipt, utcTime } from '../utils/marketObserver';
 import { formatBps, formatCompactUsd, formatNum, formatPercent, isNum, NO_DATA } from '../utils/math';
 import {
   loadWorkbenchPreferences,
@@ -54,6 +54,45 @@ function Stamp({
   );
 }
 
+function ClosedDistribution({ bars, frame }: { bars?: KlineBar[]; frame: TimeFrame }) {
+  const d = useLabels();
+  const samples = useMemo(
+    () => bars ? closedReturns(bars, frame).slice(-120).map(p => p.value) : [],
+    [bars, frame],
+  );
+  const counts = histogram(samples);
+  const peak = Math.max(1, ...counts);
+  const extent = Math.max(0, ...samples.map(Math.abs));
+  return (
+    <section className="sf-panel mt-4 min-w-0 p-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-sm font-semibold text-ink">{d.distribution} · {frame}</h3>
+        {samples.length > 0 && <span className={numeric + ' text-xs text-ink-2'}>n = {samples.length}</span>}
+      </div>
+      {counts.length ? (
+        <figure className={numeric + ' mt-2 text-xs'} aria-label={d.distribution}>
+          <div className="flex h-28 items-end gap-1 border-b border-line">
+            {counts.map((count, i) => (
+              <div key={i} className="flex h-full min-w-0 flex-1 flex-col justify-end text-center">
+                <span>{count || ''}</span>
+                <div className={i === 6 ? 'bg-ink-4' : i < 6 ? 'bg-down' : 'bg-up'}
+                  style={{ height: count / peak * 80 + '%' }} />
+              </div>
+            ))}
+          </div>
+          <figcaption className="mt-2 text-ink-3">
+            <div className="flex justify-between">
+              <span>{extent ? formatPercent(-extent) : null}</span><span>0</span>
+              <span>{extent ? formatPercent(extent) : null}</span>
+            </div>
+            <p className="mt-1">{d.bins}</p>
+          </figcaption>
+        </figure>
+      ) : <p className="mt-2 text-xs text-ink-3">{frame.endsWith('M') ? d.unsupported : d.pending}</p>}
+    </section>
+  );
+}
+
 const VIEW_TABS: Array<{ id: WorkbenchViewId; key: keyof typeof observer.zh }> = [
   { id: 'price_book', key: 'viewPriceBook' },
   { id: 'screener', key: 'viewScreener' },
@@ -67,6 +106,8 @@ export default function MarketObserver() {
   const d = useLabels();
   const {
     selectedSymbol,
+    selectedTimeframe,
+    klineError,
     setSelectedSymbol,
     currentSnapshot: snap,
     marketSnapshots,
@@ -414,6 +455,11 @@ export default function MarketObserver() {
                 ) : (
                   <div className="sf-panel p-6 text-xs text-ink-3">{d.waiting}</div>
                 )}
+                <ClosedDistribution
+                  frame={selectedTimeframe}
+                  bars={!klineError && snap?.symbol === selectedSymbol && snap.klineInterval === selectedTimeframe
+                    && (snap.klines?.at(-1)?.timestamp ?? Infinity) <= now ? snap.klines : undefined}
+                />
               </div>
             )}
 
