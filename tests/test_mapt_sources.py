@@ -136,3 +136,28 @@ def test_unavailable_offline_intervals_cannot_silently_use_eight_hours(tmp_path)
     with pytest.raises(FileNotFoundError, match="offline"):
         r.interval_index(tmp_path)
     assert not list(tmp_path.iterdir())
+
+
+def test_valuation_clocks_are_separate_from_trades_and_from_each_other(tmp_path):
+    symbol = "AAVEUSDT"
+    period = "2025-10-27"
+    mark = r.valuation_url("markPriceKlines", symbol, period)
+    index = r.valuation_url("indexPriceKlines", symbol, period)
+    assert "/daily/markPriceKlines/AAVEUSDT/1m/" in mark
+    assert "/daily/indexPriceKlines/AAVEUSDT/1m/" in index
+    for kind, asset, p in [("klines", symbol, period), ("markPriceKlines", symbol, "2025-10"),
+                           ("indexPriceKlines", "ADA", "2026-10")]:
+        with pytest.raises(ValueError):
+            r.valuation_url(kind, asset, p)
+    # These archives share the same member basename. The URL must be sealed too.
+    x = io.BytesIO()
+    with zipfile.ZipFile(x, "w") as z:
+        z.writestr("AAVEUSDT-1m-2025-10-27.csv", "fixture")
+    def get(url):
+        return 200, hashlib.sha256(x.getvalue()).hexdigest().encode() if url.endswith("CHECKSUM") else x.getvalue()
+    rec = r.valuation_zip(tmp_path, "markPriceKlines", symbol, period, get)
+    assert rec["url"] == mark
+    with pytest.raises(ValueError, match="cache"):
+        r.valuation_zip(tmp_path, "indexPriceKlines", symbol, period, get)
+    with pytest.raises(ValueError, match="cache"):
+        r.minute_zip(tmp_path, symbol, period, get)
