@@ -12,27 +12,27 @@ END = START+90*D
 MINUTE = 60000
 
 
-def synthetic(model, i, side, delta):
+def synthetic(model, i, side, delta, *, delay=1, receipt_offset=5*MINUTE):
     key = ForecastKey("CS", side, 168, "RANK_BUFFER", "fee-v1", "v3", model)
     signal = replace(features(400+i, key=key, symbol="A" if side > 0 else "B"),
                      decision_ms=START+i*D+MINUTE)
     q = 1 if side == 1 else 2
     t = signal.decision_ms
-    rows = [dict(fill(t+MINUTE, side*q, 100., symbol=signal.symbol), decision_ts_ms=t, reference_price=100.),
+    rows = [dict(fill(t+delay*MINUTE, side*q, 100., symbol=signal.symbol), decision_ts_ms=t, reference_price=100.),
             dict(fill(t+4*MINUTE, -side*q, 100.+side*delta, fee=0.25*q, symbol=signal.symbol),
                  reference_price=100.+side*delta)]
     path = receipts(signal, rows)
     for r in path:
         r["signal_id"] = signal.signal_id
         r["instruction_signal_id"] = signal.signal_id if r["instruction_signal_id"] else ""
-    return realize_label(signal, path, [], expected_funding_ms=(), available_at_ms=t+5*MINUTE)
+    return realize_label(signal, path, [], expected_funding_ms=(), available_at_ms=t+receipt_offset)
 
 
-def arm(model, shift):
+def arm(model, shift, *, delay=1):
     signs = (1, -1) if model == "A02" else (1,)
     labels, curve = [], [(START, 100_000.)]
     for i in range(90):
-        rows = [synthetic(model, i, s, shift+(1-s)/2) for s in signs] if i % 2 == 0 else []
+        rows = [synthetic(model, i, s, shift+(1-s)/2, delay=delay) for s in signs] if i % 2 == 0 else []
         labels.extend(rows)
         curve.append((START+(i+1)*D, curve[-1][1] + sum(x.gross_pnl-x.fees for x in rows)))
     return Arm(model, "d"*64, tuple(labels), tuple(x.variable_cost for x in labels), 0.0), curve
@@ -153,3 +153,19 @@ def test_alternating_idle_days_still_require_matching_decisions_and_all_paths():
     dropped = replace(with_zero_pair, labels=left.labels[2:], extra_costs=left.extra_costs[2:])
     with pytest.raises(ValueError, match="PATH"):
         evaluate((dropped, x), b, candidate_days=days(with_zero_pair))
+
+
+def test_matched_delay_is_checked_against_fills_in_both_books():
+    delayed = arm("A02", 2., delay=2)
+    with pytest.raises(ValueError, match="BOOK_LABEL"):
+        evaluate(delayed, arm("A00", 1.))
+    assert evaluate(delayed, arm("A00", 1., delay=2), delay_minutes=2)["status"] == "DIAGNOSTICS_ONLY"
+    with pytest.raises(ValueError, match="BOOK_COMPARISON"):
+        evaluate(delayed, arm("A00", 1., delay=2), delay_minutes=True)
+
+
+def test_realized_pnl_is_not_known_at_midnight_before_the_closing_receipt():
+    a, equity = arm("A02", 2.)
+    first = synthetic("A02", 0, 1, 2., receipt_offset=D-MINUTE+1)
+    with pytest.raises(ValueError, match="LATE_DAILY_RECEIPT"):
+        evaluate((replace(a, labels=(first, *a.labels[1:])), equity), arm("A00", 1.))

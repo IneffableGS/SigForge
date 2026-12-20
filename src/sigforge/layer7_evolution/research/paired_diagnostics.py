@@ -227,6 +227,7 @@ def _midnight_pnl(row: NetLabel, path: ValuationPath, t: int, marks: Mapping) ->
 
 
 def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_of: int,
+               delay_minutes: int,
                snapshots: dict[int, str], versions: set[tuple[str, str]],
                paths: Mapping[str, ValuationPath], marks: Mapping, journal: Sequence[DecisionDay]) -> np.ndarray:
     """Check each day against closed receipts plus marked, unclosed positions."""
@@ -258,7 +259,7 @@ def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_
                 or key.exit_rule != "RANK_BUFFER" or (arm.config_id == "A00" and key.side != 1)
                 or not 0 <= day < 90 or offset != 60_000 or identity in seen
                 or closed.get(signal.symbol, -1) >= signal.decision_ms
-                or row.entry_ms < signal.decision_ms + 60_000
+                or row.entry_ms != signal.decision_ms + delay_minutes * 60_000
                 or row.exit_ms >= start + 90 * DAY_MS or row.available_at_ms > as_of
                 or row.available_at_ms - signal.decision_ms > 8 * DAY_MS
                 or snapshots[day] != signal.snapshot_sha256
@@ -273,6 +274,8 @@ def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_
         out[day, :3] += (row.entry_notional, net, net - extra)
         first = (row.entry_ms-start)//DAY_MS + 1
         settled = (row.exit_ms-start)//DAY_MS + 1
+        if row.available_at_ms > start + settled*DAY_MS:
+            raise ValueError("LATE_DAILY_RECEIPT")
         realized[settled] += net
         if first < settled:
             path = paths.get(row.path_sha256)
@@ -295,6 +298,7 @@ def paired_book_intervals(
     candidate: Arm, control: Arm, candidate_equity: Sequence[tuple[int, float]],
     control_equity: Sequence[tuple[int, float]], *, start_ms: int, as_of_ms: int,
     candidate_days: Sequence[DecisionDay], control_days: Sequence[DecisionDay], block_days: int = 8,
+    delay_minutes: int = 1,
     paths: Mapping[str, ValuationPath] | None = None,
     marks: Mapping[tuple[str, int], tuple[float, int]] | None = None,
 ) -> dict:
@@ -308,11 +312,12 @@ def paired_book_intervals(
             or not re.fullmatch("[0-9a-f]{64}", control.common_contract_sha256)
             or type(start_ms) is not int or start_ms < 0 or start_ms % DAY_MS
             or type(as_of_ms) is not int or as_of_ms < start_ms + 90 * DAY_MS
+            or type(delay_minutes) is not int or delay_minutes not in (1, 2)
             or type(block_days) is not int or block_days not in (8, 12, 15)):
         raise ValueError("INVALID_BOOK_COMPARISON")
     snapshots, versions = {}, set()
     a, b = (_book_days(arm, curve, start=start_ms, as_of=as_of_ms, snapshots=snapshots, versions=versions,
-                       paths=paths or {}, marks=marks or {}, journal=journal)
+                       paths=paths or {}, marks=marks or {}, journal=journal, delay_minutes=delay_minutes)
             for arm, curve, journal in ((candidate, candidate_equity, candidate_days),
                                         (control, control_equity, control_days)))
     if len(versions) > 1 or candidate_equity[0][1] != control_equity[0][1]:
@@ -328,7 +333,7 @@ def paired_book_intervals(
                   diagnostic_only=True, counts=[len(candidate.labels), len(control.labels)],
                   candidate_sides={s: sum(x.signal.key.side == s for x in candidate.labels) for s in (-1, 1)},
                   net_per_notional=net, stress_per_notional=stress, mean_daily_difference=float(difference.mean()),
-                  common_days=90, block_days=block_days, ci95=None, by_adjusted_p=None)
+                  common_days=90, block_days=block_days, delay_minutes=delay_minutes, ci95=None, by_adjusted_p=None)
     if any(m[i:i+30, 0].sum() <= 0 for m in (a, b) for i in (0, 30, 60)):
         return result
     # Common moving blocks include all assets, both arms, and idle days.
