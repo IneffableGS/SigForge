@@ -1,0 +1,269 @@
+{
+  "schema": "cs_mapt_isolated_http/1",
+  "head": "13b4a82d53a23f4889a4ffb85c888e3df56ec027",
+  "utc": "2026-12-20T14:12:29.581432+00:00",
+  "parent": "56645f0dc323a217d06cc046e4804a4ac2eb6a32",
+  "host": "127.0.0.1",
+  "port": 3225,
+  "transport": "HTTP/1.1",
+  "app": "tests.characterization._surface._build_app(static_data=True)",
+  "lifespan": false,
+  "non_loopback": false,
+  "health": 200,
+  "openapi_matches_golden": true,
+  "literal_calls": 153,
+  "wip_not_executed": {
+    "server.ts": "a7d4644c0503d8cb01f57074eb9bc144738b4413861e92985622f11b59cf8e0c",
+    "server/strategyBuilderRoutes.ts": "3393d4d427f843ac217a9828ebe2de177c83fffcca7948000fe870c123cc64bf",
+    "server/observationRoutes.ts": "11a7f03dfc77ddc631f01ad7472ab41c492e387ca22b2b1faf43e2474e7683bd",
+    "frontend/vite.config.ts": "8ca39b88d2f28bf110b5e3e0ab51653598de886e395914be01340f0916f0b3a2",
+    "tests/characterization/golden/node_api_routes.json": "4b2d439e6a186c685dc90d19fa107e702618d7d6b4255c198ebeb7be92875c4e",
+    "frontend/src/utils/strategyBuilderApi.ts": "54cf42891f1707a0d7d0fe32a7986c320e9ce29375441bc788ae96b6942cac9f",
+    "frontend/src/components/MarketObserver.tsx": "9447a5ec070d3014d6dd16cfbb433083e7a06fa84fae6be73172abff75e2bc18"
+  },
+  "prober_sha256": "c79c9751ca96db3829a6586c76301c30965e26518e9cae33576a39c40f5b5a20",
+  "checks": [
+    {
+      "route": "GET /api/docs/development-log",
+      "sites": [
+        "frontend/src/components/ChangelogView.tsx:194"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server.ts:375",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/forecast/probabilistic",
+      "sites": [
+        "frontend/src/components/visualizations/ProbabilisticForecastPanel.tsx:206",
+        "frontend/src/components/visualizations/SystemDataFlowTopologyPanel.tsx:215"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/observationRoutes.ts:221",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/market/anomalies",
+      "sites": [
+        "frontend/src/components/market/MarketRegimePanel.tsx:125"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/observationRoutes.ts:72",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/market/asset-network",
+      "sites": [
+        "frontend/src/components/visualizations/AssetRelationshipNetworkPanel.tsx:282",
+        "frontend/src/components/visualizations/SystemDataFlowTopologyPanel.tsx:214"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/observationRoutes.ts:194",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/market/funding-history",
+      "sites": [
+        "frontend/src/components/market/DerivativesStructurePanel.tsx:105"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/observationRoutes.ts:26",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/market/historical-snapshot",
+      "sites": [
+        "frontend/src/components/market/HistoricalReplayDrawer.tsx:64"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/observationRoutes.ts:113",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/market/pair-detail",
+      "sites": [
+        "frontend/src/components/visualizations/AssetRelationshipNetworkPanel.tsx:324"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/observationRoutes.ts:87",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/market/regime",
+      "sites": [
+        "frontend/src/components/market/MarketRegimePanel.tsx:124"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/observationRoutes.ts:55",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/market/screener",
+      "sites": [
+        "frontend/src/components/market/MarketScreenerPanel.tsx:136"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/observationRoutes.ts:41",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/research/experiments",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:786"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": null,
+      "cause": "UNUSED_LEGACY_CALL"
+    },
+    {
+      "route": "GET /api/strategy-builder/catalog",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:639"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/strategyBuilderRoutes.ts:111",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/strategy-builder/sessions",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:644"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/strategyBuilderRoutes.ts:122",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/strategy-builder/sessions/{}",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:649"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/strategyBuilderRoutes.ts:123",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "GET /api/topology/snapshot",
+      "sites": [
+        "frontend/src/components/visualizations/SystemDataFlowTopologyPanel.tsx:216"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 404,
+      "wip_declaration_only": "server/observationRoutes.ts:252",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "POST /api/strategy-builder/backtest",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:727"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 401,
+      "wip_declaration_only": "server/strategyBuilderRoutes.ts:178",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "POST /api/strategy-builder/diagnose",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:744"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 401,
+      "wip_declaration_only": "server/strategyBuilderRoutes.ts:226",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "POST /api/strategy-builder/modify",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:690"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 401,
+      "wip_declaration_only": "server/strategyBuilderRoutes.ts:139",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "POST /api/strategy-builder/parse",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:665"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 401,
+      "wip_declaration_only": "server/strategyBuilderRoutes.ts:128",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "POST /api/strategy-builder/reproduce",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:756"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 401,
+      "wip_declaration_only": "server/strategyBuilderRoutes.ts:236",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    },
+    {
+      "route": "POST /api/strategy-builder/validate",
+      "sites": [
+        "frontend/src/utils/strategyBuilderApi.ts:708"
+      ],
+      "added_in": "654305ea",
+      "registered": false,
+      "status_with_test_key": 404,
+      "status_anonymous": 401,
+      "wip_declaration_only": "server/strategyBuilderRoutes.ts:157",
+      "cause": "NODE_OWNER_ABSENT_FROM_CHECKOUT_AND_PROXY"
+    }
+  ]
+}
