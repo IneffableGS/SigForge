@@ -12,7 +12,7 @@ import numpy as np
 from sigforge.indicators.series import DAY_MS
 
 from .gianluca_wave_expectancy.ablation import _compute_expectancy_decay
-from .net_expectancy import NetLabel
+from .net_expectancy import NetLabel, realize_label
 from .virtual_signals import VirtualHistory, VirtualResult
 
 
@@ -191,11 +191,53 @@ def sequence_diagnostics(history: VirtualHistory) -> dict:
     }
 
 
+@dataclass(frozen=True)
+class DecisionDay:
+    """Independent account journal, including days without a new position."""
+    decision_ms: int
+    snapshot_sha256: str
+    opened_paths: tuple[tuple[str, str], ...]  # Sorted original signal ID and closed path digest.
+
+
+@dataclass(frozen=True)
+class ValuationPath:
+    fills: tuple[Mapping, ...]
+    funding: tuple[Mapping, ...]
+    expected_funding_ms: tuple[int, ...]
+
+
+def _midnight_pnl(row: NetLabel, path: ValuationPath, t: int, marks: Mapping) -> float:
+    # Before boundary fills, after boundary settlement. A later mark cannot value an earlier day.
+    mark, known = marks.get((row.signal.symbol, t), (None, None))
+    if (type(known) is not int or known != t or type(mark) not in (float, int)
+            or not math.isfinite(mark) or mark <= 0):
+        raise ValueError("MISSING_OR_LATE_DAILY_MARK")
+    amounts = []
+    for f in path.fills:
+        if f["fill_ts_ms"] < t:
+            if f["available_at_ms"] > t:
+                raise ValueError("LATE_DAILY_FILL")
+            amounts.append(f["filled_qty"] * f["point_value"] * (mark-f["fill_price"]) - f["fee_usdt"])
+    for event in path.funding:
+        if event["settlement_ts_ms"] <= t:
+            if event["available_at_ms"] > t:
+                raise ValueError("LATE_DAILY_SETTLEMENT")
+            amounts.append(event["cashflow_usdt"])
+    return math.fsum(amounts)
+
+
 def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_of: int,
-               snapshots: dict[int, str], versions: set[tuple[str, str]]) -> np.ndarray:
-    """Validate flat-to-flat coverage. Equity marks and detailed paths still require external review."""
-    if len(equity) != 91 or len(arm.labels) != len(arm.extra_costs):
+               snapshots: dict[int, str], versions: set[tuple[str, str]],
+               paths: Mapping[str, ValuationPath], marks: Mapping, journal: Sequence[DecisionDay]) -> np.ndarray:
+    """Check each day against closed receipts plus marked, unclosed positions."""
+    if len(equity) != 91 or len(journal) != 90 or len(arm.labels) != len(arm.extra_costs):
         raise ValueError("MISSING_BOOK_OBSERVATIONS")
+    opened = [[] for _ in range(90)]
+    for i, record in enumerate(journal):
+        if (type(record.decision_ms) is not int or record.decision_ms != start + i*DAY_MS + 60_000
+                or not re.fullmatch("[0-9a-f]{64}", record.snapshot_sha256)
+                or snapshots.setdefault(i, record.snapshot_sha256) != record.snapshot_sha256):
+            raise ValueError("MISMATCHED_DAILY_INPUT")
     for i, (t, amount) in enumerate(equity):
         if (type(t) is not int or t != start + i * DAY_MS or isinstance(amount, bool)
                 or not math.isfinite(amount) or amount <= 0):
@@ -203,6 +245,7 @@ def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_
     curve = np.asarray([v for _, v in equity], dtype=np.float64)
     out = np.zeros((90, 4))
     out[:, 3] = np.diff(curve) / curve[:-1]
+    realized, marked = np.zeros(91), np.zeros(91)
     seen, closed = set(), {}
     for row, extra in sorted(zip(arm.labels, arm.extra_costs, strict=True),
                              key=lambda pair: pair[0].signal.decision_ms):
@@ -216,26 +259,44 @@ def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_
                 or not 0 <= day < 90 or offset != 60_000 or identity in seen
                 or closed.get(signal.symbol, -1) >= signal.decision_ms
                 or row.entry_ms < signal.decision_ms + 60_000
-                or row.exit_ms > start + 90 * DAY_MS or row.available_at_ms > as_of
+                or row.exit_ms >= start + 90 * DAY_MS or row.available_at_ms > as_of
                 or row.available_at_ms - signal.decision_ms > 8 * DAY_MS
-                or snapshots.setdefault(day, signal.snapshot_sha256) != signal.snapshot_sha256
+                or snapshots[day] != signal.snapshot_sha256
                 or row.variable_cost is None or isinstance(extra, bool)
                 or not math.isfinite(extra) or not math.isclose(row.variable_cost, extra, rel_tol=1e-12)):
             raise ValueError("INCOMPATIBLE_BOOK_LABEL")
         seen.add(identity)
+        opened[day].append((signal.signal_id, row.path_sha256))
         closed[signal.symbol] = row.exit_ms
         versions.add((key.cost_version, key.feature_version))
         net = math.fsum((row.gross_pnl, -row.fees, row.funding_cashflow))
         out[day, :3] += (row.entry_notional, net, net - extra)
-    if (not np.isfinite(out).all() or not math.isclose(math.fsum(out[:, 1]), curve[-1] - curve[0],
-                                                       abs_tol=1e-8, rel_tol=1e-10)):
+        first = (row.entry_ms-start)//DAY_MS + 1
+        settled = (row.exit_ms-start)//DAY_MS + 1
+        realized[settled] += net
+        if first < settled:
+            path = paths.get(row.path_sha256)
+            if path is None or realize_label(
+                signal, path.fills, path.funding, expected_funding_ms=path.expected_funding_ms,
+                available_at_ms=row.available_at_ms,
+            ) != row:
+                raise ValueError("UNVERIFIED_VALUATION_PATH")
+            for k in range(first, settled):
+                marked[k] += _midnight_pnl(row, path, start + k*DAY_MS, marks)
+    if any(tuple(sorted(day)) != rec.opened_paths for day, rec in zip(opened, journal, strict=True)):
+        raise ValueError("INCOMPLETE_BOOK_PATHS")
+    if (not np.isfinite(out).all() or not np.allclose(
+            np.cumsum(realized) + marked, curve - curve[0], atol=1e-8, rtol=1e-10)):
         raise ValueError("BOOK_ACCOUNT_RECONCILIATION_FAILED")
     return out
 
 
 def paired_book_intervals(
     candidate: Arm, control: Arm, candidate_equity: Sequence[tuple[int, float]],
-    control_equity: Sequence[tuple[int, float]], *, start_ms: int, as_of_ms: int, block_days: int = 8,
+    control_equity: Sequence[tuple[int, float]], *, start_ms: int, as_of_ms: int,
+    candidate_days: Sequence[DecisionDay], control_days: Sequence[DecisionDay], block_days: int = 8,
+    paths: Mapping[str, ValuationPath] | None = None,
+    marks: Mapping[tuple[str, int], tuple[float, int]] | None = None,
 ) -> dict:
     """Fixed-book diagnostics for a long/short account vs an equal-long control.
 
@@ -250,8 +311,10 @@ def paired_book_intervals(
             or type(block_days) is not int or block_days not in (8, 12, 15)):
         raise ValueError("INVALID_BOOK_COMPARISON")
     snapshots, versions = {}, set()
-    a, b = (_book_days(arm, curve, start=start_ms, as_of=as_of_ms, snapshots=snapshots, versions=versions)
-            for arm, curve in ((candidate, candidate_equity), (control, control_equity)))
+    a, b = (_book_days(arm, curve, start=start_ms, as_of=as_of_ms, snapshots=snapshots, versions=versions,
+                       paths=paths or {}, marks=marks or {}, journal=journal)
+            for arm, curve, journal in ((candidate, candidate_equity, candidate_days),
+                                        (control, control_equity, control_days)))
     if len(versions) > 1 or candidate_equity[0][1] != control_equity[0][1]:
         raise ValueError("UNMATCHED_BOOK_VERSION_OR_CAPITAL")
 

@@ -41,8 +41,17 @@ def arm(model, shift):
 def evaluate(left, right, **kw):
     a, x = left
     b, y = right
-    options = dict(start_ms=START, as_of_ms=END, block_days=8)
+    options = dict(start_ms=START, as_of_ms=END, block_days=8,
+                   candidate_days=days(a), control_days=days(b))
     return paired_book_intervals(a, b, x, y, **{**options, **kw})
+
+
+def days(arm):
+    from sigforge.layer7_evolution.research.paired_diagnostics import DecisionDay
+
+    return tuple(DecisionDay(START+i*D+MINUTE, "d"*64, tuple(sorted(
+        (v.signal.signal_id, v.path_sha256) for v in arm.labels if v.signal.decision_ms == START+i*D+MINUTE
+    ))) for i in range(90))
 
 
 def test_account_ratio_uses_notional_weights_and_daily_increment_preserves_idle_days():
@@ -88,3 +97,59 @@ def test_idle_arms_are_not_zero_return_episodes():
     x = [(START+i*D, 100000.) for i in range(91)]
     answer = evaluate((replace(a, labels=(), extra_costs=()), x), arm("A00", 1.))
     assert answer["status"] == "INCONCLUSIVE" and answer["net_per_notional"][0] is None
+
+
+def test_one_day_cash_inflation_cannot_manufacture_a_paired_edge():
+    a, x = arm("A02", 2.)
+    b, y = arm("A00", 1.)
+    x[2] = (x[2][0], x[2][1] * 2)
+    with pytest.raises(ValueError, match="ACCOUNT_RECONCILIATION"):
+        evaluate((a, x), (b, y))
+
+
+def test_open_at_midnight_needs_the_actual_path_and_as_of_mark():
+    from sigforge.layer7_evolution.research.paired_diagnostics import ValuationPath
+
+    a, x = arm("A02", 2.)
+    b = arm("A00", 1.)
+    row = a.labels[0]
+    t = row.signal.decision_ms
+    rows = [dict(fill(t+MINUTE, 1, 100.), decision_ts_ms=t, reference_price=100.),
+            dict(fill(t+2*MINUTE, -.5, 102., fee=.125), reference_price=102.),
+            dict(fill(t+D, -.5, 102., fee=.125), reference_price=102.)]
+    booked = receipts(row.signal, rows)
+    booked[1]["reason"] = "REDUCE"
+    later = realize_label(row.signal, booked, [], expected_funding_ms=(), available_at_ms=t+D)
+    a = replace(a, labels=(later, *a.labels[1:]))
+    x[1] = (x[1][0], x[1][1]+.625)  # +1 realized, +1.5 on 0.5 still held, -0.125 in fees
+    key = ("A", START+D)
+    path = ValuationPath(tuple(booked), (), ())
+    opts = dict(paths={later.path_sha256: path}, marks={key: (103.0, START+D)})
+    assert evaluate((a, x), b, **opts)["status"] == "DIAGNOSTICS_ONLY"
+    for update in (dict(paths={}), dict(marks={}), dict(marks={key:(103., START+D+1)}),
+                   dict(marks={key:(103.01, START+D)}), dict(marks={key:(float("nan"), START+D)})):
+        with pytest.raises(ValueError):
+            evaluate((a, x), b, **{**opts, **update})
+    booked[0]["reference_price"] = 99.
+    with pytest.raises(ValueError):
+        evaluate((a, x), b, **opts)
+
+
+def test_alternating_idle_days_still_require_matching_decisions_and_all_paths():
+    a, b = arm("A02", 2.), arm("A00", 1.)
+    records = days(a[0])
+    for bad in [records[:-1], (*records[:1], replace(records[1], snapshot_sha256="f"*64), *records[2:]),
+                (replace(records[0], opened_paths=()), *records[1:]),
+                (replace(records[0], decision_ms=START), *records[1:])]:
+        with pytest.raises(ValueError):
+            evaluate(a, b, candidate_days=bad)
+    # Two equal and opposite currency outcomes can leave ending equity unchanged.
+    left, x = arm("A02", -.5)
+    assert x[1][1] == x[0][1] - 0.25
+    first = synthetic("A02", 0, 1, -.25)
+    with_zero_pair = replace(left, labels=(first, *left.labels[1:]))
+    # +0.50 on the short and -0.50 on the long. Removing both changes turnover.
+    x = [(t, v if i == 0 else v+.25) for i, (t, v) in enumerate(x)]
+    dropped = replace(with_zero_pair, labels=left.labels[2:], extra_costs=left.extra_costs[2:])
+    with pytest.raises(ValueError, match="PATH"):
+        evaluate((dropped, x), b, candidate_days=days(with_zero_pair))
