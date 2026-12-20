@@ -127,3 +127,54 @@ def test_positive_decimal_step_is_not_flat_when_float_ratio_rounds_to_one():
     data = {"A": path(1, .011000000000000001)}
     data["A"].close[0] = .011
     assert compute_factor_frame(data, END).details["A"]["log_return_120h"] > 0
+
+
+@pytest.mark.parametrize("model,variant,count", [("A00", "LO", 8), ("A02", "LS", 4)])
+@pytest.mark.parametrize("delay", [1, 2])
+def test_paired_frame_to_realized_cash_through_existing_minute_engine(monkeypatch, model, variant, count, delay):
+    from sigforge.layer7_evolution.research.net_expectancy import ForecastKey, SignalFeatures, realize_label
+    from sigforge.layer7_evolution.research.planned_risk import RiskBudget
+    from sigforge.layer7_evolution.research.target_instructions import daily_instructions
+    from tests import test_shared_events as fixtures
+
+    minute = 60_000
+    frame = pair(*market())
+    targets = generate_targets(frame, model=model, variant=variant)
+    intents = daily_instructions(frame, targets, horizon_hours=168)
+    assert len(intents) == count
+    names = tuple(sorted(frame.values))
+    decision = END + minute
+    # Align only the existing synthetic fixture factory with this frame.
+    monkeypatch.setattr(fixtures, "T", decision - 4*minute)
+    monkeypatch.setattr(fixtures, "A", names[0])
+    data = fixtures.sample(symbols=names, weight=0, step=minute, slots=(5, 10, 20), fee=5, slip=3.5)
+    data["spec"] = replace(data["spec"], max_volume_participation=.01, max_drawdown_halt=.1,
+                           liquidate_at_end=False, max_weight_per_asset=.25)
+    fixtures.edit(data, terms={}, delay_bars=delay, data_sha256=frame.data_sha256,
+                  budget=RiskBudget(stress_loss=.10, gap_fraction=.02))
+    for order in intents:
+        assert not order.authorizes_orders and order.decision_ms == decision
+        data["signals"][order.symbol][3] = .08 * order.weight
+        data["execution"].terms[decision, order.symbol] = order.terms
+        # Explicit risk release, ahead of the horizon, never a terminal close.
+        fixtures.add(data, 12, 0., order.symbol, book="CS")
+    report = fixtures.run(data)
+    assert len(report["fills"]) == 2*count
+    assert not report["authorizes_orders"]
+    net, extra = 0., 0.
+    for order in intents:
+        sym = order.symbol
+        fills = [f for f in report["fills"] if f["symbol"] == sym]
+        events = [f for f in report["funding_events"] if f["symbol"] == sym]
+        assert fills[0]["fill_ts_ms"] == decision + delay*minute
+        assert fills[1]["reason"] == "TARGET_EXIT"
+        key = ForecastKey("CS", 1 if order.weight > 0 else -1, 168, "RANK_BUFFER", "fixture", "v4", model)
+        signal = SignalFeatures(key, sym, decision, decision, ("score",), (targets.scores[sym],),
+                                "fixture", frame.data_sha256)
+        assert order.terms.signal_id == signal.signal_id
+        result = realize_label(signal, fills, events, expected_funding_ms=(decision+6*minute,),
+                               available_at_ms=fills[-1]["available_at_ms"])
+        net += result.gross_pnl - result.fees + result.funding_cashflow
+        extra += result.variable_cost
+    assert report["summary"]["ending_equity"] == pytest.approx(100_000 + net, abs=1e-8)
+    assert report["summary"]["total_return_2x_cost"] == pytest.approx((net-extra)/100_000, abs=1e-12)
