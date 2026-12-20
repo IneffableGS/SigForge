@@ -8,12 +8,16 @@ position limits must be checked by the account simulator before every fill.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
-from sigforge.indicators.series import DAY_MS
-from sigforge.layer2_factor.multiscale import EPSILON, WINDOWS_HOURS, FactorFrame, mean_rank_score, standardize
+from sigforge.indicators.series import DAY_MS, MINUTE_MS
+from sigforge.layer2_factor.multiscale import (
+    EPSILON, WINDOWS_HOURS, FactorFrame, compute_factor_frame, mean_rank_score, standardize,
+)
+
+from .market_snapshot import ContractState, MarketHistory, eligible_universe
 
 VERSION = "daily_cross_sectional_momentum/2"
 MAX_DAYS = 7
@@ -31,6 +35,37 @@ _FACTOR_WEIGHTS = MappingProxyType({
     # Equal budgets for absolute momentum, residual/sector, dynamics and flow.
     "A07_GROUPS": {"F1": 1, "F5": 1, "F3": 1, "F4": 1, "F2": 1, "F7": 1, "F6": 2},
 })
+
+
+def paired_price_frame(
+    histories: Mapping[str, MarketHistory], states: Sequence[ContractState], *,
+    members: Sequence[str], decision_ms: int,
+) -> FactorFrame:
+    """One common input for the proposed equal-long and simple relative controls.
+
+    The caller must independently verify the contemporaneous 20-member roster.
+    This function neither proves its provenance nor computes forward outcomes.
+    Missing coverage stops both arms. No substitutes based on signal availability.
+    """
+    pool = frozenset(members)
+    if (len(members) != 20 or len(pool) != 20 or any(not s.strip() for s in pool)
+            or type(decision_ms) is not int or decision_ms % DAY_MS != MINUTE_MS):
+        raise ValueError("INVALID_PAIRED_UNIVERSE_OR_DECISION")
+    selected = {s: histories[s] for s in pool if s in histories}
+    if any(history.symbol != s for s, history in selected.items()):
+        raise ValueError("PAIRED_HISTORY_IDENTITY")
+    snapshot = eligible_universe(
+        selected, [state for state in states if state.symbol in pool], decision_ms, min_quote_24h=1.0)
+    if (set(snapshot.eligible) | set(snapshot.excluded) != pool
+            or set(snapshot.excluded.values()) - {"HALTED", "DELISTED", "NOT_LISTED"}
+            or len(snapshot.eligible) < 8):
+        raise ValueError("INCOMPLETE_PARENT_COVERAGE")
+    liquid = sorted(snapshot.eligible, key=lambda s: (-snapshot.quote_24h[s], s))[:8]
+    frame = compute_factor_frame({s: snapshot.eligible[s] for s in liquid}, decision_ms,
+                                 snapshot_sha256=snapshot.fingerprint)
+    if any("log_return_120h" not in frame.details[s] for s in liquid):
+        raise ValueError("INCOMPLETE_PAIRED_LOOKBACK")
+    return frame
 
 
 def requires_daily_seals(model: str, variant: str) -> bool:
