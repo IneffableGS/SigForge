@@ -130,11 +130,14 @@ def minute_zip(root: Path, symbol: str, period: str, get) -> dict:
 
 
 VALUATIONS = ("markPriceKlines", "indexPriceKlines")
+VALUATION_DAY = "2026-06-29"
 
 
 def valuation_url(kind: str, symbol: str, period: str) -> str:
     if kind not in VALUATIONS:
         raise ValueError("unknown valuation series")
+    if period == VALUATION_DAY and symbol in symbols():
+        return kline_file_url("um", symbol, "1m", period).replace("/klines/", f"/{kind}/")
     return minute_url(symbol, period).replace("/klines/", f"/{kind}/")
 
 
@@ -186,6 +189,9 @@ def funding_chunks() -> tuple[tuple[int, int], ...]:
 def _allowed_urls() -> frozenset[str]:
     urls = {funding_url(s, lo, hi) for s in symbols() for lo, hi in funding_chunks()}
     for s in symbols():
+        for kind in VALUATIONS:
+            daily = valuation_url(kind, s, VALUATION_DAY)
+            urls.update((daily, daily + ".CHECKSUM"))
         for p in periods():
             url = minute_url(s, p)
             urls.update((url, url + ".CHECKSUM"))
@@ -277,15 +283,16 @@ def interval_index(root: Path, *, get=_offline) -> dict:
     return _index("cs_mapt_intervals/1", receipts)
 
 
-def valuation_index(root: Path, kind: str, *, get=_offline) -> dict:
+def valuation_index(root: Path, kind: str, *, get=_offline, supplement: bool = False) -> dict:
     records = []
     for s in symbols():
-        for p in periods():
+        for p in ((VALUATION_DAY,) if supplement else periods()):
             rec = valuation_zip(root, kind, s, p, get)
             if (rec["symbol"], rec["period"], rec["verified_sha256"]) != (s, p, rec["sha256"]):
                 raise ValueError("valuation archive metadata mismatch")
             records.append(rec)
-    return _index(f"cs_mapt_{kind}/1", records)
+    label = kind + ("_supplement" if supplement else "")
+    return _index(f"cs_mapt_{label}/1", records)
 
 
 def _index(schema: str, receipts: list[dict]) -> dict:
@@ -294,19 +301,20 @@ def _index(schema: str, receipts: list[dict]) -> dict:
                 content_sha256=sha(json_bytes(by_key)), receipts_sha256=sha(json_bytes(receipts)))
 
 
-def acquire(root: Path, *, intervals: bool = False, valuation: str | None = None) -> dict:
+def acquire(root: Path, *, intervals: bool = False, valuation: str | None = None,
+            supplement: bool = False) -> dict:
     """Explicit public recovery. Existing receipt pairs are verified and skipped."""
     import httpx
     from functools import partial
     from sigforge.core.config.proxy import apply_data_proxy
     from sigforge.core.config.settings import load_sigforge_settings
 
-    if valuation is not None and (intervals or valuation not in VALUATIONS):
+    if (supplement and not valuation) or (valuation is not None and (intervals or valuation not in VALUATIONS)):
         raise ValueError("choose exactly one source family")
     output = new_destination(root)
     apply_data_proxy(load_sigforge_settings("config"))
     with httpx.Client(timeout=32, follow_redirects=False) as client:
         if valuation is not None:
-            return valuation_index(output, valuation, get=partial(bounded_get, client))
+            return valuation_index(output, valuation, get=partial(bounded_get, client), supplement=supplement)
         load = interval_index if intervals else source_index
         return load(output, get=partial(bounded_get, client))

@@ -37,7 +37,10 @@ def _bounds(period: str) -> tuple[int, int]:
 
 def _bar_columns(body: bytes, symbol: str, period: str) -> pa.Table:
     member = sources.minute_url(symbol, period).rsplit("/", 1)[1].removesuffix(".zip") + ".csv"
-    lo, hi = _bounds(period)
+    return _validated_bars(_read_bar_csv(body, member), symbol, period, sources.sha(body))
+
+
+def _read_bar_csv(body: bytes, member: str) -> pa.Table:
     with zipfile.ZipFile(io.BytesIO(body)) as z:
         if z.namelist() != [member] or not 0 < z.getinfo(member).file_size <= 32_000_000:
             raise ValueError("member mismatch")
@@ -47,11 +50,17 @@ def _bar_columns(body: bytes, symbol: str, period: str) -> pa.Table:
     table = pcsv.read_csv(pa.BufferReader(data), read_options=pcsv.ReadOptions(use_threads=False),
                          parse_options=pcsv.ParseOptions(ignore_empty_lines=False),
                          convert_options=pcsv.ConvertOptions(column_types=types))
-    if tuple(table.column_names) != COLUMNS or len(table) != (hi - lo) // MINUTE_MS:
+    if tuple(table.column_names) != COLUMNS:
         raise ValueError("minute schema or count mismatch")
     if any(col.null_count for col in table.columns):
         raise ValueError("missing source field")
-    table = table.drop(["ignore"]).rename_columns(FIELDS)
+    return table.drop(["ignore"]).rename_columns(FIELDS)
+
+
+def _validated_bars(table: pa.Table, symbol: str, period: str, source_sha: str) -> pa.Table:
+    lo, hi = _bounds(period)
+    if len(table) != (hi - lo) // MINUTE_MS:
+        raise ValueError("minute count mismatch")
     a = {k: table[k].to_numpy() for k in FIELDS}
     t = a["ts"]
     check_open_times(t, MINUTE_MS)
@@ -64,7 +73,7 @@ def _bar_columns(body: bytes, symbol: str, period: str) -> pa.Table:
     if not valid.all():
         raise ValueError(f"invalid OHLC at {symbol} {int(t[~valid][0])}")
     return table.append_column("symbol", pa.array([symbol] * len(table))).replace_schema_metadata({
-        "venue": "BINANCE_USDM", "interval": "1m", "source_sha256": sources.sha(body),
+        "venue": "BINANCE_USDM", "interval": "1m", "source_sha256": source_sha,
         "clock": "UTC_OPEN_MS", "available_at": "NOT_OBSERVED", "scope": sources.REVIEW_SHA,
     })
 

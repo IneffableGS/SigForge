@@ -88,3 +88,53 @@ def test_valuation_rejects_altered_source_before_writing(tmp_path):
     with pytest.raises(ValueError):
         v.build_valuation(tmp_path, target, MARK, {}, "0" * 64)
     assert not target.exists()
+
+
+def june_archive(kind, *, extra=False, bad=None):
+    period = "2026-06-29" if extra else "2026-06"
+    lo = 1780272000000
+    ticks = list(range(28*1440, 29*1440)) if extra else [*range(28*1440), *range(29*1440, 30*1440)]
+    lines = [",".join(n.COLUMNS)]
+    if bad is not None:
+        ticks[0] = bad
+    for i in ticks:
+        t = lo + i*60000
+        lines.append(f"{t},10,13,8,11,0,{t+59999},0,60,0,0,0")
+    stream = io.BytesIO()
+    url = r.valuation_url(kind, S, period)
+    name = url.split("/")[-1]
+    with zipfile.ZipFile(stream, "w") as z:
+        z.writestr(name[:-4] + ".csv", "\n".join(lines))
+    body = stream.getvalue()
+    return body, dict(file=name, url=url, source_scope=r.REVIEW_SHA, period=period, symbol=S,
+                      sha256=r.sha(body), verified_sha256=r.sha(body), bytes=len(body))
+
+
+def test_only_specific_recovered_day_from_same_feed_can_complete_june():
+    assert "2026-06-29" not in r.periods()
+    for day in ("2026-06-28", "2025-10-26", "2026-11-01"):
+        with pytest.raises(ValueError):
+            r.valuation_url(MARK, S, day)
+    with pytest.raises(ValueError):
+        r.minute_url(S, "2026-06-29")
+    for kind in r.VALUATIONS:
+        url = r.valuation_url(kind, S, "2026-06-29")
+        assert f"/daily/{kind}/" in url
+        assert {url, url+".CHECKSUM"} <= r._allowed_urls()
+        body, receipt = june_archive(kind)
+        with pytest.raises(ValueError):
+            v.read_valuation_zip(body, S, "2026-06", kind, receipt)
+        addon = june_archive(kind, extra=True)
+        table = v.read_valuation_zip(body, S, "2026-06", kind, receipt, supplement=addon)
+        assert len(table) == 30 * 1440
+        assert table["ts"][28*1440].as_py() == 1782691200000
+        assert table.schema.metadata[b"supplement_sha256"] == r.sha(addon[0]).encode()
+        for bad in (28*1440-1, 28*1440+1, 29*1440):
+            with pytest.raises(ValueError):
+                v.read_valuation_zip(body, S, "2026-06", kind, receipt,
+                                     supplement=june_archive(kind, extra=True, bad=bad))
+        with pytest.raises(ValueError):
+            v.read_valuation_zip(body, S, "2026-06", kind, receipt,
+                                 supplement=june_archive(INDEX if kind == MARK else MARK, extra=True))
+        with pytest.raises(ValueError):
+            v.read_valuation_zip(*args(None), supplement=addon)

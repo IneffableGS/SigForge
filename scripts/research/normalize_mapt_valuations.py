@@ -14,17 +14,38 @@ FUNDING_SHA = "4c725e309779a4b62023f0aad69512e02160a7484109e729f171e5bece1e3b15"
 FIELDS = ("ts", "open", "high", "low", "close", "exchange_close_ms", "symbol")
 
 
-def read_valuation_zip(body: bytes, symbol: str, period: str, kind: str, receipt: dict) -> pa.Table:
+def _verify(body: bytes, symbol: str, period: str, kind: str, receipt: dict) -> None:
     url = src.valuation_url(kind, symbol, period)
     digest = src.sha(body)
     expected = dict(file=url.rsplit("/", 1)[1], symbol=symbol, period=period, url=url,
                     source_scope=src.REVIEW_SHA, sha256=digest, verified_sha256=digest, bytes=len(body))
     if any(receipt.get(k) != val for k, val in expected.items()):
         raise ValueError("valuation receipt mismatch")
+
+
+def read_valuation_zip(body: bytes, symbol: str, period: str, kind: str, receipt: dict, *,
+                       supplement: tuple[bytes, dict] | None = None) -> pa.Table:
+    _verify(body, symbol, period, kind, receipt)
     # Same ZIP names and header as trades. A count of valuation samples is not a trade count.
-    table = norm._bar_columns(body, symbol, period).select(FIELDS)
-    return table.replace_schema_metadata({**table.schema.metadata, b"price_kind": kind.encode(),
-                                          b"use": b"VALUATION_ONLY"})
+    extra = {}
+    if supplement is None:
+        table = norm._bar_columns(body, symbol, period)
+    else:
+        if period != src.VALUATION_DAY[:7]:
+            raise ValueError("unexpected supplemental period")
+        data, day = supplement
+        _verify(data, symbol, src.VALUATION_DAY, kind, day)
+        main = norm._read_bar_csv(body, receipt["file"][:-4] + ".csv")
+        fragment = norm._read_bar_csv(data, day["file"][:-4] + ".csv")
+        if len(fragment) != 1440:
+            raise ValueError("incomplete supplemental day")
+        split = (int(src.VALUATION_DAY[-2:]) - 1) * 1440
+        # No sorting, dropping duplicates, interpolating, or overwriting a single observed tick.
+        merged = pa.concat_tables([main.slice(0, split), fragment, main.slice(split)])
+        table = norm._validated_bars(merged, symbol, period, receipt["sha256"])
+        extra[b"supplement_sha256"] = day["sha256"].encode()
+    return table.select(FIELDS).replace_schema_metadata({**table.schema.metadata, **extra,
+        b"price_kind": kind.encode(), b"use": b"VALUATION_ONLY"})
 
 
 def mark_diagnostics(table: pa.Table, events: list[tuple[int, str]]) -> dict:
@@ -62,7 +83,8 @@ def _funding_inputs(funding: Path, directory: Path) -> dict:
 
 
 def build_valuation(raw: Path, directory: Path, kind: str, index: dict, expected: str, *,
-                    funding: Path | None = None) -> dict:
+                    funding: Path | None = None, supplement: dict | None = None,
+                    supplement_sha: str | None = None) -> dict:
     if (kind not in src.VALUATIONS or index.get("content_sha256") != expected
             or index.get("schema") != f"cs_mapt_{kind}/1" or index.get("scope") != src.REVIEW_SHA
             or raw.resolve() != raw.absolute() or src.valuation_index(raw, kind) != index):
@@ -70,6 +92,12 @@ def build_valuation(raw: Path, directory: Path, kind: str, index: dict, expected
     if (kind == "markPriceKlines") != (funding is not None):
         raise ValueError("settlement comparison applies only to marks")
     receipts = {p["file"]: p for p in index["files"]}
+    days = {}
+    if supplement is not None or supplement_sha is not None:
+        if (not supplement or supplement.get("content_sha256") != supplement_sha
+                or src.valuation_index(raw, kind, supplement=True) != supplement):
+            raise ValueError("unverified daily supplement")
+        days = {p["symbol"]: p for p in supplement["files"]}
     matches = _funding_inputs(funding, directory) if funding else {}
     if directory.exists():
         allowed = {p[:-4] + ".parquet" for p in receipts} | {"valuation.json"}
@@ -90,7 +118,11 @@ def build_valuation(raw: Path, directory: Path, kind: str, index: dict, expected
             key = f"{symbol}-1m-{period}"
             receipt = receipts[key + ".zip"]
             body = (raw / receipt["file"]).read_bytes()
-            table = read_valuation_zip(body, symbol, period, kind, receipt)
+            addon = None
+            if days and period == src.VALUATION_DAY[:7]:
+                day = days[symbol]
+                addon = ((raw / day["file"]).read_bytes(), day)
+            table = read_valuation_zip(body, symbol, period, kind, receipt, supplement=addon)
             checks = {}
             if funding:
                 lo, hi = norm._bounds(period)
@@ -98,6 +130,7 @@ def build_valuation(raw: Path, directory: Path, kind: str, index: dict, expected
                 compared += checks["observed"]
             rec = norm._part(directory / (key + ".parquet"), table)
             parts.append(dict(**rec, source_sha256=receipt["sha256"], symbol=symbol,
+                              supplement_sha256=addon[1]["sha256"] if addon else None,
                               period=period, settlement_diagnostics=checks))
         if compared != len(events):
             raise ValueError("unmatched settlement timestamps")
@@ -111,7 +144,8 @@ def build_valuation(raw: Path, directory: Path, kind: str, index: dict, expected
         schema="cs_mapt_valuation/1", scope=src.REVIEW_SHA, kind=kind,
         execution="BLOCKED", returns_computed=False, funding_substitutions=0,
         start_ms=src.START, end_exclusive_ms=src.END, available_at="NOT_OBSERVED",
-        source_sha256=expected, funding_manifest_sha256=FUNDING_SHA if funding else None,
+        source_sha256=expected, supplement_sha256=supplement_sha,
+        funding_manifest_sha256=FUNDING_SHA if funding else None,
         clock="UTC_OPEN_MS", interval="1m", ids="BINANCE_USDM symbol + ts",
         arrow=pa.__version__, columns=str(table.schema.remove_metadata()),
         rows=sum(p["rows"] for p in parts), missing=0, duplicates=0, malformed=0,
