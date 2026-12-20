@@ -68,6 +68,8 @@ def test_account_ratio_uses_notional_weights_and_daily_increment_preserves_idle_
     assert result["ci95"]["increment"] == pytest.approx([7.25/300-.0075]*2)
     expected = sum((7.25/(100000+i*7.25) - .75/(100000+i*.75)) for i in range(45))/90
     assert result["mean_daily_difference"] == pytest.approx(expected, abs=1e-14)
+    expected_stress = sum((6.5/(100000+i*6.5) - .5/(100000+i*.5)) for i in range(45))/90
+    assert result["stress_mean_daily_difference"] == pytest.approx(expected_stress, abs=1e-14)
     assert max(result["by_adjusted_p"].values()) <= .1
     assert evaluate(arm("A02", -3.), b)["status"] == "NOT_SUPPORTED"
     assert evaluate(arm("A02", 2.), b, block_days=15)["common_days"] == 90
@@ -125,7 +127,13 @@ def test_open_at_midnight_needs_the_actual_path_and_as_of_mark():
     key = ("A", START+D)
     path = ValuationPath(tuple(booked), (), ())
     opts = dict(paths={later.path_sha256: path}, marks={key: (103.0, START+D)})
-    assert evaluate((a, x), b, **opts)["status"] == "DIAGNOSTICS_ONLY"
+    checked = evaluate((a, x), b, **opts)
+    assert checked["status"] == "DIAGNOSTICS_ONLY"
+    # End of day one holds half of this long. Extra fees accrue only on actual fills.
+    ordinary = evaluate(arm("A02", 2.), b)["stress_mean_daily_difference"]
+    first = (x[1][1] - 100_000) - .125 - .5
+    adjustment = (first/100000 + (6.5-first)/(100000+first) - 6.5/100000)/90
+    assert checked["stress_mean_daily_difference"] == pytest.approx(ordinary+adjustment, abs=1e-14)
     for update in (dict(paths={}), dict(marks={}), dict(marks={key:(103., START+D+1)}),
                    dict(marks={key:(103.01, START+D)}), dict(marks={key:(float("nan"), START+D)})):
         with pytest.raises(ValueError):
@@ -169,3 +177,12 @@ def test_realized_pnl_is_not_known_at_midnight_before_the_closing_receipt():
     first = synthetic("A02", 0, 1, 2., receipt_offset=D-MINUTE+1)
     with pytest.raises(ValueError, match="LATE_DAILY_RECEIPT"):
         evaluate((replace(a, labels=(first, *a.labels[1:])), equity), arm("A00", 1.))
+
+
+def test_cost_stress_cannot_continue_through_nonpositive_daily_equity():
+    def tiny_book(model, shift):
+        book, equity = arm(model, shift)
+        return book, [(t, v-99_999.75) for t, v in equity]
+
+    with pytest.raises(ValueError, match="INSOLVENT_COST_STRESS"):
+        evaluate(tiny_book("A02", -.4), tiny_book("A00", 1.))

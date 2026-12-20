@@ -206,24 +206,26 @@ class ValuationPath:
     expected_funding_ms: tuple[int, ...]
 
 
-def _midnight_pnl(row: NetLabel, path: ValuationPath, t: int, marks: Mapping) -> float:
+def _midnight_pnl(row: NetLabel, path: ValuationPath, t: int, marks: Mapping) -> tuple[float, float]:
     # Before boundary fills, after boundary settlement. A later mark cannot value an earlier day.
     mark, known = marks.get((row.signal.symbol, t), (None, None))
     if (type(known) is not int or known != t or type(mark) not in (float, int)
             or not math.isfinite(mark) or mark <= 0):
         raise ValueError("MISSING_OR_LATE_DAILY_MARK")
-    amounts = []
+    amounts, costs = [], []
     for f in path.fills:
         if f["fill_ts_ms"] < t:
             if f["available_at_ms"] > t:
                 raise ValueError("LATE_DAILY_FILL")
             amounts.append(f["filled_qty"] * f["point_value"] * (mark-f["fill_price"]) - f["fee_usdt"])
+            shortfall = abs(f["filled_qty"]) * f["point_value"] * abs(f["fill_price"] - f["reference_price"])
+            costs.append(f["fee_usdt"] + shortfall)
     for event in path.funding:
         if event["settlement_ts_ms"] <= t:
             if event["available_at_ms"] > t:
                 raise ValueError("LATE_DAILY_SETTLEMENT")
             amounts.append(event["cashflow_usdt"])
-    return math.fsum(amounts)
+    return math.fsum(amounts), math.fsum(costs)
 
 
 def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_of: int,
@@ -244,9 +246,10 @@ def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_
                 or not math.isfinite(amount) or amount <= 0):
             raise ValueError("INVALID_EQUITY_CLOCK")
     curve = np.asarray([v for _, v in equity], dtype=np.float64)
-    out = np.zeros((90, 4))
+    out = np.zeros((90, 5))
     out[:, 3] = np.diff(curve) / curve[:-1]
     realized, marked = np.zeros(91), np.zeros(91)
+    closed_costs, active_costs = np.zeros(91), np.zeros(91)
     seen, closed = set(), {}
     for row, extra in sorted(zip(arm.labels, arm.extra_costs, strict=True),
                              key=lambda pair: pair[0].signal.decision_ms):
@@ -277,6 +280,7 @@ def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_
         if row.available_at_ms > start + settled*DAY_MS:
             raise ValueError("LATE_DAILY_RECEIPT")
         realized[settled] += net
+        closed_costs[settled] += row.variable_cost
         if first < settled:
             path = paths.get(row.path_sha256)
             if path is None or realize_label(
@@ -285,12 +289,22 @@ def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_
             ) != row:
                 raise ValueError("UNVERIFIED_VALUATION_PATH")
             for k in range(first, settled):
-                marked[k] += _midnight_pnl(row, path, start + k*DAY_MS, marks)
+                pnl, cost = _midnight_pnl(row, path, start + k*DAY_MS, marks)
+                marked[k] += pnl
+                active_costs[k] += cost
     if any(tuple(sorted(day)) != rec.opened_paths for day, rec in zip(opened, journal, strict=True)):
         raise ValueError("INCOMPLETE_BOOK_PATHS")
     if (not np.isfinite(out).all() or not np.allclose(
             np.cumsum(realized) + marked, curve - curve[0], atol=1e-8, rtol=1e-10)):
         raise ValueError("BOOK_ACCOUNT_RECONCILIATION_FAILED")
+    # Debit only costs already incurred by each boundary, never future exit
+    # slippage, a second funding cashflow or a constant return haircut.
+    stressed = curve - np.cumsum(closed_costs) - active_costs
+    if not np.isfinite(stressed).all() or np.any(stressed <= 0):
+        raise ValueError("INSOLVENT_COST_STRESS")
+    out[:, 4] = np.diff(stressed) / stressed[:-1]
+    if not np.isfinite(out[:, 4]).all():
+        raise ValueError("INVALID_STRESS_PATH")
     return out
 
 
@@ -329,10 +343,12 @@ def paired_book_intervals(
     net = ratios(1)
     stress = ratios(2)
     difference = a[:, 3] - b[:, 3]
+    stressed_difference = float((a[:, 4] - b[:, 4]).mean())
     result = dict(status="INCONCLUSIVE", formal_gate="NOT_RUN", authorizes_orders=False,
                   diagnostic_only=True, counts=[len(candidate.labels), len(control.labels)],
                   candidate_sides={s: sum(x.signal.key.side == s for x in candidate.labels) for s in (-1, 1)},
                   net_per_notional=net, stress_per_notional=stress, mean_daily_difference=float(difference.mean()),
+                  stress_mean_daily_difference=stressed_difference,
                   common_days=90, block_days=block_days, delay_minutes=delay_minutes, ci95=None, by_adjusted_p=None)
     if any(m[i:i+30, 0].sum() <= 0 for m in (a, b) for i in (0, 30, 60)):
         return result
@@ -360,6 +376,6 @@ def paired_book_intervals(
     if any(hi < 0 for _, hi in ci.values()):
         result["status"] = "NOT_SUPPORTED"
     elif (all(lo > 0 for lo, _ in ci.values()) and max(adjusted.values()) <= .10
-          and stress[0] > 0 and stress[0] > stress[1]):
+          and stress[0] > 0 and stress[0] > stress[1] and stressed_difference > 0):
         result["status"] = "DIAGNOSTICS_ONLY"
     return result
