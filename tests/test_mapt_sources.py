@@ -120,3 +120,19 @@ def test_local_destination_cannot_be_either_repository_or_an_existing_operationa
     (tmp_path / "unrelated" / "private.data").write_text("x")
     with pytest.raises(ValueError):
         r.new_destination(tmp_path / "unrelated")
+
+
+def test_funding_interval_archives_are_a_distinct_scoped_source():
+    url = r.interval_url("TAOUSDT", "2026-06")
+    assert url == "https://data.binance.vision/data/futures/um/monthly/fundingRate/TAOUSDT/TAOUSDT-fundingRate-2026-06.zip"
+    for period in ("2025-10", "2025-10-27", "2026-11"):
+        with pytest.raises(ValueError):
+            r.interval_url("TAOUSDT", period)
+    with pytest.raises(ValueError):
+        r.interval_url("OTHERUSDT", "2025-11")
+
+
+def test_unavailable_offline_intervals_cannot_silently_use_eight_hours(tmp_path):
+    with pytest.raises(FileNotFoundError, match="offline"):
+        r.interval_index(tmp_path)
+    assert not list(tmp_path.iterdir())

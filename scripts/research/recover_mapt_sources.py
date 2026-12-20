@@ -10,7 +10,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
-from sigforge.layer1_data.sources.binance_vision import kline_file_url, verified_zip
+from sigforge.layer1_data.sources.binance_vision import kline_file_url, monthly_file_url, verified_zip
 from sigforge.layer1_data.sources.vision_minute_klines import months
 
 START, END = 1761523200000, 1793491200000
@@ -126,10 +126,19 @@ def funding_page(root: Path, symbol: str, lo: int, hi: int, get) -> dict:
 
 
 def minute_zip(root: Path, symbol: str, period: str, get) -> dict:
+    return _verified_archive(root, symbol, period, minute_url(symbol, period), get)
+
+
+def interval_url(symbol: str, period: str) -> str:
+    if symbol not in symbols() or period not in periods() or len(period) != 7:
+        raise ValueError("only complete audited funding months")
+    return monthly_file_url("fundingRate", symbol, period)
+
+
+def _verified_archive(root: Path, symbol: str, period: str, url: str, get) -> dict:
     import io
     import zipfile
 
-    url = minute_url(symbol, period)
     name = url.rsplit("/", 1)[1]
 
     def fetch():
@@ -167,6 +176,9 @@ def _allowed_urls() -> frozenset[str]:
         for p in periods():
             url = minute_url(s, p)
             urls.update((url, url + ".CHECKSUM"))
+            if len(p) == 7:
+                url = interval_url(s, p)
+                urls.update((url, url + ".CHECKSUM"))
     return frozenset(urls)
 
 
@@ -232,12 +244,30 @@ def source_index(root: Path, *, get=_offline) -> dict:
             if (rec["symbol"], rec["period"], rec["verified_sha256"]) != (s, p, rec["sha256"]):
                 raise ValueError("archive metadata mismatch")
             receipts.append(rec)
+    return _index("cs_mapt_public_sources/1", receipts)
+
+
+def interval_index(root: Path, *, get=_offline) -> dict:
+    """Keep published settlement intervals independent of the REST mark-price receipts."""
+    receipts = []
+    for s in symbols():
+        for p in periods():
+            if len(p) != 7:
+                continue
+            rec = _verified_archive(root, s, p, interval_url(s, p), get)
+            if (rec["symbol"], rec["period"], rec["verified_sha256"]) != (s, p, rec["sha256"]):
+                raise ValueError("funding archive metadata mismatch")
+            receipts.append(rec)
+    return _index("cs_mapt_intervals/1", receipts)
+
+
+def _index(schema: str, receipts: list[dict]) -> dict:
     by_key = {r["file"]: r["sha256"] for r in receipts}
-    return dict(schema="cs_mapt_public_sources/1", scope=REVIEW_SHA, files=receipts,
+    return dict(schema=schema, scope=REVIEW_SHA, files=receipts,
                 content_sha256=sha(json_bytes(by_key)), receipts_sha256=sha(json_bytes(receipts)))
 
 
-def acquire(root: Path) -> dict:
+def acquire(root: Path, *, intervals: bool = False) -> dict:
     """Explicit public recovery. Existing receipt pairs are verified and skipped."""
     import httpx
     from functools import partial
@@ -247,4 +277,5 @@ def acquire(root: Path) -> dict:
     output = new_destination(root)
     apply_data_proxy(load_sigforge_settings("config"))
     with httpx.Client(timeout=32, follow_redirects=False) as client:
-        return source_index(output, get=partial(bounded_get, client))
+        load = interval_index if intervals else source_index
+        return load(output, get=partial(bounded_get, client))
