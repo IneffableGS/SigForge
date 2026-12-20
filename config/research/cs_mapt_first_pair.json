@@ -1,0 +1,339 @@
+{
+  "schema_version": 1,
+  "experiment_id": "CS-MAPT-PAIR-20261220-01",
+  "parent_id": "CS-MAPT-EVT",
+  "parent_revision": 1,
+  "revision": 1,
+  "title": "等权多头与五日截面相对动量的同池、同预算配对检验",
+  "stage": "BLOCKED_PROPOSAL_ONLY",
+  "approval": "NOT_SUBMITTED",
+  "run_id": null,
+  "approved_spec_sha256": null,
+  "execution_authorized": false,
+  "authorizes_orders": false,
+  "holdout": false,
+  "search": false,
+  "hypothesis": "在共同历史可交易截面、相同资本与基础风险上限下，五日相对动量多空组合的样本外单位入场名义净收益为正，且单位入场名义净收益和日账户收益均高于同池等权多头。三项任一不成立即不能完整支持该假设。仓位方向与市场风险差异另行归因。",
+  "governance": {
+    "gate": "HG-RESEARCH-AUTHORING-1111",
+    "scope": "仅供探索性研究合同审查。本文件不接入运行队列，不含所有者确认，不使用旧批次额度，也不授权模拟盘、实盘、生产或确认性样本。",
+    "prerequisites": [
+      "G0",
+      "G1",
+      "G2",
+      "ALL_MISSING_BINDINGS_RESOLVED",
+      "EXACT_OWNER_SPEC_APPROVAL",
+      "EXCLUSIVE_TRIAL_CLAIM"
+    ],
+    "order": [
+      "核对有效治理、研究数据使用登记和只读边界，全部证据逐件验真，失败即停。",
+      "沿用研究撰写的非收益预检。以新 record_id 和不可变子项清单固定输入、参数、代码、执行器、风险、模型、预算和运行身份。文件 LF 指纹用于归档，审批和运行核对 research_authoring.spec_sha256 对规范 JSON 计算的散列，均另存收据。",
+      "集中提交一次逐规格审批。所有者复输正式 record_id 并填写姓名。审批对象须完整列明四项配置、独立试次和风险配置，散列与清单相符。草案 experiment_id 不充当审批 record_id。",
+      "现有 approve 通过后会立即尝试启动，当前七类入口未支持本组合，不可试调审批。正式适配须保证整组批准及原子占用全部试次后方能由现有研究服务串行启动，禁用通用 retry。失败、中断均保留试次，禁止直接脚本运行、重放旧批次或经其他研究种类代替。"
+    ]
+  },
+  "budget": {
+    "max_paired_attempts_after_approval": 1,
+    "alpha_configurations": 4,
+    "risk_configurations": 1,
+    "consumed": 0,
+    "retries": 0,
+    "alpha_ceiling_including_parent": 30,
+    "risk_ceiling_including_parent": 12,
+    "single_process": true,
+    "heavy_tasks_cap": 2,
+    "host_gib": 16,
+    "plan": [
+      "A00-LO-D1",
+      "A02-LS-D1",
+      "A00-LO-D2",
+      "A02-LS-D2"
+    ],
+    "accounting": "每臂每延迟作为一个完整候选，四者共享一个基础风险配置。逐次入总账，父登记中其余候选仍未运行且不得顺延扩大预算。双倍成本只从同一账本推导。缺少对照、试次余额不足或无法整体绑定时均不得启动。若整组占用且无其他已用试次，全局上限内最多剩余 26 个 Alpha 和 11 个风险配置。未运行的父表变体及邻域候选不自动获配。"
+  },
+  "bindings": {
+    "parent_file": "config/research/cs_mapt_experiments.json",
+    "summary_file": "docs/audits/2026-12-20-cs-mapt-data.json",
+    "summary_sha256": "c845d26c1414ee28889a9e939ecb5823f25fca7d6ae1b8bfe9c39e8f09397e84",
+    "matrix_file": "docs/audits/2026-12-20-cs-mapt-matrix.json",
+    "matrix_sha256": "f44ccbf830d2865ed644c4d0d412ab4590599c2127850f1bf852b07459a70ea8",
+    "data_root": "D:\\SigForge-cs-mapt-recovery-20261220",
+    "meaning": "只绑定已有恢复数据及组件，缺项未签。正式版本须同时绑定时间有效的完整快照、策略和执行语义，不可将本稿或其 Git 提交当成已批准规格。",
+    "parent_sha256": "b0e80ee6ccae5819b40e8a29225c72d9122481a98f498d8a90e62065bcd29d9f",
+    "development_head": "8d86292d0ccca41cf965811eb03a750467fdf28c",
+    "artifacts": {
+      "funding_v1/funding.json": "4c725e309779a4b62023f0aad69512e02160a7484109e729f171e5bece1e3b15",
+      "history.json": "5391e58c6097d7f174ac768f1fbea8656aec128fd1476931814eb2295bec53a2",
+      "indexPriceKlines_v1/valuation.json": "aceef82196eea7cb5a5d78ba7fcff6ea4bc660d62734a18238a0514d30e29f7f",
+      "markPriceKlines_v1/valuation.json": "32e201a46e3abecd910fc3c387185b7da0495acfa3b80d024ddda86bc6672264",
+      "mark_api.json": "90f8374d39e4ed8e727830297e76351d2d0d731c12bc532e7e39730ff8eea212",
+      "minutes_v1/minutes.json": "675bbc99d02ec38e27f0d3b1f18af74f93767f84c6fb66bac5ef7777a35c657c"
+    },
+    "scope_symbols": [
+      "1000PEPEUSDT",
+      "AAVEUSDT",
+      "ADAUSDT",
+      "BNBUSDT",
+      "BTCUSDT",
+      "DOGEUSDT",
+      "ENAUSDT",
+      "ETHUSDT",
+      "LINKUSDT",
+      "LTCUSDT",
+      "NEARUSDT",
+      "PUMPUSDT",
+      "SOLUSDT",
+      "SUIUSDT",
+      "TAOUSDT",
+      "TRXUSDT",
+      "UNIUSDT",
+      "WLDUSDT",
+      "XRPUSDT",
+      "ZECUSDT"
+    ],
+    "external_specs": {
+      "00_README.md": "58924a39fc6e8a5d688722bff791b388612dbe7a7d1895c4488a8e76fc1b4d43",
+      "01_ORIGINAL_MODELS.md": "9224e6164e51d5389c4df75a2d58ee7e312b10a965b79a172086c9400c981c07",
+      "02_FUSION_DESIGN.md": "c403b903420a1e86cf8b2151a139627b45ed6409386c378166bc9a77cad4039f",
+      "03_RESEARCH_CONTRACT.md": "f090445ea492b1cc0db24c7aefea5475133973bd7016e863a11163bd3900b121",
+      "04_DEVELOPMENT_PLAN.md": "da277281a71e470805009fd78331d4297cf85e67ee7547fa38178c8499621efc",
+      "05_MASTER_INSTRUCTION.md": "40bdb60c5b825b04c840634c026b92fe3b709937ad0c52bafc3e7ebfcdc0652e"
+    },
+    "components_lf_sha256": {
+      "src/sigforge/layer2_factor/multiscale.py": "ce3c56b2ef43c183116baa09a728d5951a2c07285c010271766586872c2a62dc",
+      "src/sigforge/layer2_factor/multiscale_research.py": "e399c1ab678c2058ca2ede1348bf325cc40195607937634ad33bbd4419b3f853",
+      "src/sigforge/layer7_evolution/research/market_snapshot.py": "6e1a57ac42548a9ec059f34532de717bbd9bbdfb5d5bb36b511c6f3a5fea1c34",
+      "src/sigforge/layer7_evolution/research/data_hygiene.py": "539a8d295dc576bf8c01db4a61b1ae30d2ea414323b27a8e5dc2ab464bebdac3",
+      "src/sigforge/layer7_evolution/research/cross_sectional_momentum.py": "1fca0a43b74d230d82408d1ea489d0e5c37cbfc4c6c118f16763a86b7b47c2ef",
+      "src/sigforge/layer7_evolution/research/target_instructions.py": "7e4635d08652017fba0b8a3486fe401cc2b069df90c71aa8c9c6df2c8f3df312",
+      "src/sigforge/layer7_evolution/research/holding_contract.py": "e38a8a4759cf8215c01401cd754046b7a7897e4f939056179146bff78dd1c248",
+      "src/sigforge/layer7_evolution/research/shared_capital_portfolio.py": "e6e51b84a57f10e8586f9927b035c14aeae59a99fe2f6782038c2177a10a3c0f",
+      "src/sigforge/layer7_evolution/research/shared_events.py": "b6b8293d88c1a0cc3a4eb7a1d8aa8d8830769f9176ce3b8aec69edcc6a0171aa",
+      "src/sigforge/layer7_evolution/research/planned_risk.py": "afef9ed84a923f6db6c29bef67451d390ee09ac5a71f51a45e4c5b9a1786638e",
+      "src/sigforge/layer7_evolution/research/net_expectancy.py": "a4fcd3584dc2f77844014f315c3707d1265ac6d8851cea7e7b29a182da33bb0e",
+      "src/sigforge/layer7_evolution/research/historical_precision.py": "b92c622a904f7c2d00bf96e0e6c52138da104218a6d9b9a3236a8fbdc7a4e74b",
+      "src/sigforge/layer7_evolution/research/paired_diagnostics.py": "6cace213e242cfa43481861fcdd6b27a4842da66d2a999c88530b2c2c0666ac4",
+      "src/sigforge/layer7_evolution/research/gianluca_wave_expectancy/margin.py": "efe963d43191c51cdeb317d34f96438b75ae9b23270ea2d476ac8be10cfa9e4a",
+      "scripts/research/assess_mapt_readiness.py": "7741db7ce32108b02bd07f8905bd7d01711f53a2025e7e6395022cf47fa7c44b",
+      "scripts/research/audit_mapt_history.py": "682f53d41729902b463bc22e8e7eacad28f0675ea5a81fad653d462a616ad94f",
+      "scripts/research/normalize_mapt_data.py": "faa7ea9eb08129a85f1bfbf2acd6ffbe7105da604325800a974b7237295544cc",
+      "scripts/research/normalize_mapt_valuations.py": "d91206d08c5112046cc29d5728e411a763c1bcdf2c7d0bde96ab919050521302",
+      "scripts/research/reconcile_mapt_funding.py": "793ddd72473ff2f6d8900f1c3583f8f025c44e7b75f1d2defc631ad8207dc2f7",
+      "scripts/research/recover_mapt_sources.py": "eb7e1294c3cbf6ab90306a754841e8a15ccf1599ff16e4be502b18a99d7aca3d"
+    },
+    "fingerprints": "目录外原件与清单保留原始字节，仓库文件按 UTF-8 LF。草案本身另记两种散列，均无审批效力。"
+  },
+  "missing_bindings": {
+    "pit": null,
+    "instrument_identity_and_status": null,
+    "bar_vintage": null,
+    "calendar": null,
+    "settlement_order_and_publication": null,
+    "rules": null,
+    "fees": null,
+    "margin": null,
+    "execution": null,
+    "impact_evidence": null,
+    "stress_inputs": null,
+    "adapter": null,
+    "single_run_receipt_contract": null,
+    "admissible_snapshot": null,
+    "model": null,
+    "executable": null,
+    "owner_signed_manifest": null
+  },
+  "periods": {
+    "clock": "UTC，所有区间左闭右开，同一时点全资产、两组、两个延迟共享分折。研究窗口为数据授权上界，超出实际评价的末段不参加本试验。",
+    "warmup_rule": "100 个自然日只核实日价格历史，不计收益。小时信号只从授权研究窗口内的完整分钟重建。最早可有 121 个完整小时收盘的日决策为 2025-11-02 00:01 UTC。早期不足只作预热。",
+    "effective_train_days_min": 180,
+    "embargo_days_min": 7,
+    "evaluation_days": 90,
+    "assessment_utc": [
+      "2026-06-28",
+      "2026-09-26"
+    ],
+    "last_open_decision_utc": "2026-09-18T00:01:00Z",
+    "last_receipt_utc": "2026-09-26T00:00:00Z",
+    "purge": "按完整交易路径的退出、最后可用凭证和实际依赖区间剔除跨界训练标签，须严格早于训练截止。隔离至少 7 天，依赖延长时相应延长。验证段同理。三折训练段原长 200、230、260 天，验证和评价各 30 天。只做质量门禁与同单位描述，不训练参数，也不因滚动窗重叠重复计算或据后续结果调整先前规则。若较长路径或数据缺失使任一段有效长度不达标，不重排窗口。",
+    "account_path": "每臂每延迟在评价开始一次性现金起步，90 日连续，跨折不重置、不重复计。归属按开仓信号日，净值按自然日。9 月 18 日决策后禁止新增和加仓，后续仅减仓与退出。最后截止前须实质清仓，终点回执最迟截止时刻可见。禁止强制终端成交、遗留持仓按零结算或删掉失败路径。训练及验证描述各以独立现金账本按本段相同末七天禁增规则、只使用本段已成熟回执。单个配置的全部固定分折属于同一审批和占用，不能拆出重复试次。",
+    "unresolved": "2026-06-24 的三个 4 小时节律间断位于第一折隔离、第二折验证、第三折训练。未经核实不忽略，不改窗。未见确认性样本不在范围内。LTC 2026-03-25 21:55 和 PUMP 04-13 11:59 零成交，若属相应时点必须覆盖的父池，则 03-26 和 04-14 两次决策影响全部三折训练。入选时还须检查后续 121 小时连续性。不得补桶、静默跳日或按事后名单删除。",
+    "window": [
+      "2025-10-27",
+      "2026-11-01"
+    ],
+    "warmup_price_only": [
+      "2025-07-19",
+      "2025-10-27"
+    ],
+    "folds": [
+      {
+        "train": [
+          "2025-10-27",
+          "2026-05-15"
+        ],
+        "validation": [
+          "2026-05-22",
+          "2026-06-21"
+        ],
+        "evaluation": [
+          "2026-06-28",
+          "2026-07-28"
+        ]
+      },
+      {
+        "train": [
+          "2025-10-27",
+          "2026-06-14"
+        ],
+        "validation": [
+          "2026-06-21",
+          "2026-07-21"
+        ],
+        "evaluation": [
+          "2026-07-28",
+          "2026-08-27"
+        ]
+      },
+      {
+        "train": [
+          "2025-10-27",
+          "2026-07-14"
+        ],
+        "validation": [
+          "2026-07-21",
+          "2026-08-20"
+        ],
+        "evaluation": [
+          "2026-08-27",
+          "2026-09-26"
+        ]
+      }
+    ]
+  },
+  "pool": {
+    "venue": "BINANCE_USDM",
+    "contract": "USDT 线性加密资产永续",
+    "roster": "binance_index20_v1",
+    "parent_size": 20,
+    "slots": 8,
+    "min_quote_usdt_24h": 1,
+    "liquidity_hours": 24,
+    "as_of": "原始成分在决策前已可知且已生效，按合约永久身份、当时映射和历史状态复核。最后已知、已生效的状态须在有效期内，身份复用、未知状态、缺成员、过期与无法验证的历史版本均阻断两组。重建名单或固定当期二十币不能代替。确证未上市、退市、停牌者不参与新风险，已持有者保留估值及退出责任。",
+    "selection": "仅当所有其余合约均覆盖可用的前 24 个完整小时且报价成交额合计不少于 1 USDT 时，按报价成交额降序、代码升序取八个。数量不足则阻断。阈值仅作正额检查，实际容量另由参与率与订单规则限制。恒定八个席位对应账户上限，先选流动性后形成分数，缺回看不换入低排名币。记录全部父池成分、剔除原因、快照及实际持仓差异。",
+    "quality": "UTC 分钟须唯一连续、有效 OHLC、成交量和报价成交额为正。60 个完整分钟组成一小时。无成交保留原件但不能补造桶。按截止时已知的版本选取，记录事件、接收、更正和封存时间。成交、标记、指数与结算价格分开。未知可用时钟须阻断，任何时延代理研究均另立规格。"
+  },
+  "model": {
+    "version": "multiscale_hourly/4",
+    "activation": [
+      "A00",
+      "A02",
+      "R00"
+    ],
+    "lookback_hours": 120,
+    "rebalance_hours": 24,
+    "entry": 0.2,
+    "retain": 0.35,
+    "holding_hours": 168,
+    "weighting": "equal",
+    "exit_rule": "RANK_BUFFER",
+    "gross_scalar": 0.08,
+    "extensions": {
+      "absolute_filter": false,
+      "volatility_target": false,
+      "dynamic_weights": false,
+      "regime": false,
+      "beta_neutral": false,
+      "eight_factors": false,
+      "intraday": false,
+      "probability": false,
+      "evt": false,
+      "kelly": false,
+      "loss_filter": false
+    },
+    "clock": "每日 00:00 为 T。信号日频，截止 T 的最后一根完整小时及连续向前 120 小时共 121 个收盘。T+60 秒决策，所有输入在决策时可见。禁止事后修订、同柱成交或把下一时点用作特征。",
+    "control": "A00-LO 仅 eligible_equal_long，同池八个等权多头。现金闲置利息为零，现金绝对基准恒为零，无额外运行与调参。",
+    "candidate": "A02-LS 仅 csmom_5d。分数 r_i=ln(C_i(T)/C_i(T−120h))。十进制端点比后取对数，降序、同值按合约代码升序。新多排名 1–2，新空 7–8，各 ceil(0.20×8)。已有同向持仓分别保留至 1–3、6–8，各 ceil(0.35×8)。前后极值按相对和绝对容差各 1e−12 近似相同时退出且不开仓。相对领先不意味着绝对收益为正。",
+    "targets": "风险及强制退出、资格丧失、超期和先平后反优先。保留及新增合计 n 只，方向 d 为 +1 或 −1，目标权重 w_i=0.08×d_i×min(0.25,1/n)。n 为零时全现金，未获准额度不转移。不保证多空腿数量相等。固定总预算缩放仅为草案选择，比较须报告实际暴露差异。"
+  },
+  "execution": {
+    "engine": "shared_capital_portfolio/1",
+    "event_model": "DELAYED_OPEN_IOC/3",
+    "order": "TAKER_IOC",
+    "delay_minutes": [
+      1,
+      2
+    ],
+    "cost_scales": [
+      1,
+      2
+    ],
+    "fee_schedule": "VERIFIED_HISTORIC_TAKER_ONLY",
+    "funding_substitutions": false,
+    "slippage_proxy_bps_per_side": 3.5,
+    "participation": 0.01,
+    "preflight": "逐时点验证交易场所、合约身份、账户适用费率与折扣、乘数 k、价格 tick、数量步长、最小最大量和名义额、市场单限制与价格保护、历史停复牌、退市与终止估值、逐仓初始和维持保证金、杠杆阶梯及强平罚金。缺版本、区间断裂或规则变更未被支持时拒绝。不得用默认值、现行快照、示例费率或最高档臆测。",
+    "timing": "在决策 D 后等整整 1 分钟（主）或 2 分钟（延迟压力），即 T+120 或 +180 秒的第一笔可交易分钟开盘代理。该时刻无法证实可交易则新增 IOC 作废，不追价。减仓先行，待退时禁增仓。跨日新决策方可反向，首次成交起满 168 小时触发剩余仓的强制退出，不因加仓重置。停牌、容量受限则记录待退并等最早可执行事件，保留所有拒单及部分成交。退市用历史真实终止清算规则，没有证据即停止。",
+    "quantity": "j 指右端为 D 的 [T,D) 这一分钟，i 为实际执行分钟。j 的收盘在 D 尚不可知时停止。按 D 可用账户净值 E、参考成交价 C（D 时可知的最后闭合分钟，须实证可见）和 k，将 w_i E/(k C) 向零截断至历史步长，再扣已持与未决同向数量。以决策柱 j 的 j−1 完整分钟预留，以成交柱 i 的 i−2 完整分钟再限制实际量，均须决策或执行时已知且不超过该分钟基币量 1%/k，按方向和步长限额。任一所需时间无法证实时拒绝。超出部分取消。逐时点与订单类型核验精度，减仓亦须有适用规则证据。",
+    "cost": "q 是带符号的成交张数，P0 是成交分钟开盘代理。P=P0×(1+sign(q)×0.00035) 后买向上、卖向下到 tick。单边 3.5bp 为沿用引擎的待验证压力假设，须证明可信并获批，否则禁止执行。手续费=|q|kP×历史适用 taker 费率，冲击=|q|k|P−P0| 仅作分解。禁止另扣一次滑点、默认 5bp 或假设 maker。双倍成本按同一成交序列再扣一份实际手续费和冲击，结算只计一次。若权益或保证金不可行，压力失效须显式阻断。逐日压力权益等于已核对的当日权益减去截止该日已成交的累计手续费和冲击，再从压力权益重算日收益和 θ3。不得预扣未来退出费用。",
+    "settlement": "独立历史日历匹配 symbol、合约、毫秒、费率与结算标记 M。现金流=−Q(t−)kM×rate。Q 为先前净持仓，同毫秒先结算后成交，入场事件不取同刻结算，退出事件保留。不得取整、插值或使用普通成交、分钟估值替换。发布晚于账户用时、结算与强平或柱内先后不清即停。边界前后 60 秒有持仓变化且无法证明归属时停，另行预登记按证据可行的最不利归属与相反顺序对照，禁止选择有利路径。"
+  },
+  "risk": {
+    "initial_usdt": 100000,
+    "leverage": 1,
+    "margin_mode": "ISOLATED",
+    "peak_drawdown_halt": 0.1,
+    "budget": {
+      "stress_loss": 0.1,
+      "gap_fraction": 0.02,
+      "trade_loss": 0.005,
+      "max_loss": 0.02,
+      "max_gross": 1,
+      "max_net": 1,
+      "max_symbol": 0.25,
+      "max_positions": 8,
+      "scale_down": true
+    },
+    "basis": "两臂独立模拟账户，同一初始资金和风险预算，不相互抵押。无预测或止损加成。新单每张以 B=k×max(P,M)，预留 B×(0.10+0.02+|P−M|/max(P,M)+退出费率+0.00035+tick/M)+kP×入场费率。M 为当前标记。已持部分按当前标记、真实费用和剩余风险重算，不把逐仓浮盈借给新仓。10% 压力及 2% 跳空为待核准参数，不能保证最大损失。",
+    "allocation": "同刻先收集全部减仓与风险退出，再按方向调整后的固定规则分数、可用流动性降序和合约代码升序预留，按剩余额度仅向下缩量。成交前以实际可执行子集及全额预留两次核查批次、权益、净敞口、单币、保证金、逐仓钱包和费用。新仓或加仓后即强平则整批禁增。净敞口取绝对值，逐时按标记计量。触及 10% 峰值回撤或风险失效则停止增仓，尽快合法只减仓，至样本段末不得复开。亏损和未执行保留入账。",
+    "stress": "同路径额外压力核查每腿逆向 10% 再加 2% 跳空、全部同向共振、相关性取 1 的同损上界、可用参与量减半、资金费按逐事件 −2×|现金流| 最不利计提。并报告历史同步冲击、实际净与总敞口、BTC 暴露、集中度及资金占用。这些是稳健性条件，独立于真实市场统计。不得将不具历史依据的压力参数当作保证金规则。只用于冻结账本的安全核对，不生成新的信号、回测或重排序列，容量减半时比较已成交量与减半容量并标注不可执行。"
+  },
+  "inference": {
+    "min_ic_assets": 10,
+    "seed": 20261218,
+    "draws": 2000,
+    "block_days": [
+      8,
+      12,
+      15
+    ],
+    "ci": 0.95,
+    "fdr": 0.1,
+    "ledger": "一次路径由首开到完全平仓。带符号逐笔量 q，乘数 k，成交价 P，G=−Σ(q k P)，N=Σ新增|q|kP 含加仓，L=G−Σ手续费+Σ资金费。最终净头寸须为零。按日核对开仓指令、订单、路径摘要、成交回报、结算、已实现和未实现盈亏及标记权益。任一午夜只纳入当时已知且在此前成交的项和当刻已结算项，平仓后首次午夜前须收齐回执。两臂 90 个同版本决策（含无开仓日）、91 个共同权益边界，期初相同。空仓日保留，未成交不计交易。",
+    "primary": [
+      "θ1=ΣL_动量/ΣN_动量，按首次开仓信号日归属，不以逐笔均值代替。",
+      "θ2=θ1−ΣL_等权/ΣN_等权。",
+      "θ3=mean_d[(E动量(d+1)/E动量(d)−1)−(E等权(d+1)/E等权(d)−1)]，逐日先标记后配对。"
+    ],
+    "tests": "每项单侧原假设 θ≤0，同一探索族共 3 项。主样本为延迟一分钟的连续 90 日。以 NumPy default_rng(20261218) 在 0 到 90−b 含端点间均匀有放回抽取 ceil(90/b) 个块起点，合并连续 b 日块并截取前 90 日。所有资产、两臂、各指标共用同批索引，每次重算比率。主 b=8，12、15 仅作敏感性，不择优。每个块长重新固定种子。用 2.5% 和 97.5% 线性分位数给区间，p=(1+#(θ*−θ̂≥θ̂))/2001，按 Benjamini–Yekutieli 调整三项。检查自相关、有效块数与非重叠对照，不把 3 个相邻窗视为独立重复。路径含回执距信号超过 8 日则停止并重登记。无效比率或稀疏区块不给正向结论。",
+    "secondary": [
+      "逐笔净收益、胜率、毛利/毛损绝对值、平均盈亏、每日买卖合计成交名义/期初权益、容量、拒单与部分成交、费用、滑点、资金费、持仓期限、长短分解、逐币与分期归因。",
+      "日收益无风险率取零，Sharpe 为均值/样本标准差×√365，Sortino 分母改为负部二阶矩平方根，Calmar 为几何年化收益/最大回撤绝对值。零分母不可用，90 日年化只作描述。",
+      "同单位且训练净期望>0 时算 (IS−OOS)/IS，超过 50% 告警，否则报绝对差。八币不足 10，IC、Rank IC、ICIR 与分组单调性不作有效估计。禁止用此认定因子门禁通过。",
+      "保留完整真实试次、偏峰和依赖性供 DSR，只有合法且分块充足的可比候选才做 PBO。证据不足记 N/A 并说明原因。不做确认性推断。"
+    ]
+  },
+  "stopping": {
+    "next_requires": "OWNER_REVIEW_AFTER_FORMAL_RESULT",
+    "blocked": "缺治理、历史有效输入、时钟、交易成本、风险与结算依据、样本完整性、共同预检、可复算账本或审批之一即 BLOCKED，不得运行或认证。证据或指纹漂移、冻结边界冲突或权限失效均停。",
+    "inconclusive": "不足三个完整有效窗、任一臂任一窗入场名义为零、重抽分母为零、长期依赖未覆盖或证据稀疏均 INCONCLUSIVE。具备有效检验时，任何一项上界小于零则 NOT_SUPPORTED。否则区间含零、校正不足或未满足正向条件均 INCONCLUSIVE。保留负面和不确定证据，停止依赖其有效性的融合。",
+    "g3": "三项估计均为正、主 95% 区间下界均严格大于零、三个校正 p 均≤0.10，且匹配风险和成本条件成立才能支持主假设。诊断函数不授予正式门禁或资格。",
+    "g4": "至少两个评价窗各自同时满足三项估计均为正。逐日 UTC 次日零时在结算后、同刻新成交前，按已知标记计算两臂绝对持仓名义总和/各自权益，90 日两臂该比值差的绝对值均值≤0.02，两臂均有风险暴露。动量逐币净贡献绝对值占全部币绝对贡献之和≤40%，单窗同口径≤60%。按同一日决策时可见的 BTCUSDT 过去 120 小时收盘对数变化正与非正分两组，各至少 15 个决策日。各路径按首开信号日归组，每组两臂 ΣN 均须为正，组内 θ1 及 θ2 均不得为负。缺状态、分母为零或贡献占比分母为零不得判过。12、15 日块的三项区间下界均须为正，双倍成本与延迟两分钟各自的三项点估计均须为正。共同风险及流动性压力无不可执行路径。4 日和 6 日同构邻域须另登记和逐规格授权验证，当前不占用、不试跑。无邻域或其他缺证时 G4 不通过，不允许晋级。",
+    "limits": "不激活概率、尾部模型或双 Alpha（G5–G7）。所有数值取舍为看结果前草案，非已获批参数。失败保留原假设和日志，不追加调参或改判据。任何变动另立版本、重新预检和审批。"
+  },
+  "evidence": [
+    "run_id、parent_id、代码及依赖版本、规格与输入指纹、审批、占用及不可重试状态。",
+    "逐时点名单、因子与决策、持仓、风险与预留、委托及拒单、部分成交和撤单、费用、资金费、估值、闭合路径和独立日账。",
+    "滚动切分与清除、逐窗及共同区块统计、全部负面与缺失、压力、统计代码、命令、资源、失败日志、可复核归因和独立签核。"
+  ],
+  "record_id": null
+}
