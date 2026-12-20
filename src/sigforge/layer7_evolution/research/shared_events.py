@@ -298,7 +298,7 @@ class _EventAccount:
                 self.intrabar_events[(t - lo) // self.bar_ms].append(t)
         self.calendar_digest = _digest(sorted(self.by_time.items()))
         self.settings = {
-            "mode": "DELAYED_OPEN_IOC/2", "book": x.book, "delay_bars": x.delay_bars,
+            "mode": "DELAYED_OPEN_IOC/3", "book": x.book, "delay_bars": x.delay_bars,
             "settlement": "EXACT_MS_BEFORE_BOUNDARY_FILLS_BLOCK_AMBIGUOUS_OR_LATE",
             "budget": asdict(self.budget), "targets_sha256": _digest(instructions),
             "margin": dict(x.maintenance_fraction), "liquidation_fee_bps": x.liquidation_fee_bps,
@@ -374,6 +374,16 @@ class _EventAccount:
         )
         return mark <= price if pos.qty > 0 else mark >= price
 
+    def _increased_position(self, s: str, delta: float, price: float, terms: OrderTerms) -> _Position:
+        """Price the combined isolated wallet without mutating the pre-trade account."""
+        prev = self.positions.get(s)
+        if prev is None:
+            return _Position(delta, price, self.now, terms)
+        if prev.qty * delta <= 0:
+            raise ValueError("increases require completed reduction")
+        entry = (prev.entry * prev.qty + price * delta) / (prev.qty + delta)
+        return replace(prev, entry=entry, qty=_contracts(prev.qty, delta))
+
     def _fill(
         self, s: str, qty: float, raw: float, reason: str, *,
         terms: OrderTerms | None = None, decision: int | None = None,
@@ -401,15 +411,9 @@ class _EventAccount:
         prev = self.positions.get(s)
         realized = 0.0
         if terms is not None:
-            if prev is None:
-                self.positions[s] = _Position(delta, price, self.now, terms)
-                if self.x.book == "INTRA":
-                    self.counts[self.now // _DAY, s] += 1
-            else:
-                if prev.qty * delta <= 0:
-                    raise ValueError("increases require completed reduction")
-                prev.entry = (prev.entry * prev.qty + price * delta) / (prev.qty + delta)
-                prev.qty = _contracts(prev.qty, delta)
+            self.positions[s] = self._increased_position(s, delta, price, terms)
+            if prev is None and self.x.book == "INTRA":
+                self.counts[self.now // _DAY, s] += 1
         else:
             if prev is None or prev.qty * delta >= 0 or actual > abs(prev.qty):
                 raise ValueError("invalid reduce-only delta")
@@ -643,7 +647,14 @@ class _EventAccount:
             venue = plan.candidate.venue
             size = min(abs(plan.quantity), _floor(self.capacity[lot.symbol], venue.step_size))
             if size > 0 and size >= venue.min_qty and size*lot.entry*lot.multiplier >= venue.min_notional:
-                projected.append(replace(lot, quantity=math.copysign(size, lot.quantity)))
+                delta = math.copysign(size, lot.quantity)
+                position = self._increased_position(lot.symbol, delta, lot.entry, decisions[lot.symbol])
+                if self._liquidatable(lot.symbol, position, lot.mark):
+                    for order in plans:
+                        self._notice(order.candidate.lot.symbol, "PROJECTED_LIQUIDATION",
+                                     affected_symbol=lot.symbol, decision_ts_ms=decision)
+                    return
+                projected.append(replace(lot, quantity=delta))
         breach = limit_breach(projected, self.budget, equity=equity, cash=self.cash)
         if breach == "BATCH_BETA":
             breach = "BETA_INCOMPLETE_BATCH"

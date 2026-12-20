@@ -294,3 +294,25 @@ def test_hand_supplied_training_expectancy_has_no_formal_gate_or_fold_attestatio
     assert report["formal_gate"] == "NOT_RUN"
     assert report["training_provenance"] == "EXTERNAL_UNVERIFIED"
     assert report["diagnostic_only"] and not report["authorizes_orders"]
+
+
+@pytest.mark.parametrize("increase", [True, False])
+def test_pending_exit_cannot_precede_a_subsequent_rebalance(increase):
+    sig = features(key=replace(KEY, book="CS", source_model="A02", horizon_h=168, exit_rule="RANK_BUFFER"))
+    t = sig.decision_ms
+    delta = 1 if increase else -1
+    rows = [dict(fill(t+H, 3, 100.), decision_ts_ms=t),
+            dict(fill(t+D+H, delta, 100.), decision_ts_ms=t+D),
+            fill(t+2*D+H, -1, 100.), fill(t+3*D+H, -2-delta, 100.)]
+    records = receipts(sig, rows, trigger=t+2*H)
+    if increase:
+        records[1]["instruction_signal_id"] = f"A02:A:{t+D}:" + "a"*64
+    else:
+        records[1].update(reason="REDUCE", exit_trigger_ms=t+D+H)
+    params = dict(expected_funding_ms=(), available_at_ms=t+3*D+H)
+    with pytest.raises(ValueError, match="INVALID_EXIT_TRIGGER"):
+        realize_label(sig, records, [], **params)
+    # Two fills of one pending exit retain the same, now valid, first trigger.
+    for row in records[2:]:
+        row["exit_trigger_ms"] = t+D+2*H
+    assert realize_label(sig, records, [], **params).exit_trigger_ms == t+D+2*H

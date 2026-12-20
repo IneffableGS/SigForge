@@ -321,3 +321,23 @@ def test_boolean_is_not_an_order_price_or_a_risk_input(field):
     values[field] = True
     with pytest.raises(ValueError):
         OrderTerms(**values)
+
+
+def test_isolated_short_unfunded_at_first_mark_blocks_entire_executable_batch():
+    d = sample(weight=-.001, fee=0, multiplier=1)
+    add(d, 3, .001, B)
+    _bar(d["execution"].marks[A], 5, 205.)
+    report = run(d)
+    assert not report["fills"]
+    assert {o["symbol"] for o in report["orders"] if o["status"] == "PROJECTED_LIQUIDATION"} == {A, B}
+
+
+def test_increase_cannot_liquidate_an_existing_wallet_or_change_its_cost_basis():
+    d = sample(weight=-.001, fee=0, multiplier=1)
+    add(d, 5, -.003, A)
+    _bar(d["panels"][A], 7, 30.)
+    _bar(d["execution"].marks[A], 7, 190.)
+    report = run(d)
+    assert any(o["status"] == "PROJECTED_LIQUIDATION" for o in report["orders"])
+    assert [f["filled_qty"] for f in report["fills"]] == [-1., 1.]
+    assert report["fills"][-1]["realized_pnl_usdt"] == 0.

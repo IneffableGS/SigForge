@@ -331,6 +331,8 @@ def realize_label(
                 if ts != trigger or exit_trigger is not None or idx == len(fills) - 1:
                     raise ValueError("INVALID_EXIT_REASON")
             else:
+                if exit_trigger is None and trigger < last:
+                    raise ValueError("INVALID_EXIT_TRIGGER")
                 if (reason not in ("TIME_EXIT", "TARGET_EXIT", "RISK_EXIT", "ISOLATED_LIQUIDATION",
                                    "STOP", "STOP_GAP", "TARGET", "terminal_liquidation")
                         or (reason == "TIME_EXIT" and trigger != scheduled)
