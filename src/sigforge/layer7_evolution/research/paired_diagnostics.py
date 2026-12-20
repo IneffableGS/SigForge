@@ -189,3 +189,109 @@ def sequence_diagnostics(history: VirtualHistory) -> dict:
         "win_after_nonwin": sum(after)/len(after) if after else None,
         "unconditional_win": m/n, "masked_pending": masked,
     }
+
+
+def _book_days(arm: Arm, equity: Sequence[tuple[int, float]], *, start: int, as_of: int,
+               snapshots: dict[int, str], versions: set[tuple[str, str]]) -> np.ndarray:
+    """Validate flat-to-flat coverage. Equity marks and detailed paths still require external review."""
+    if len(equity) != 91 or len(arm.labels) != len(arm.extra_costs):
+        raise ValueError("MISSING_BOOK_OBSERVATIONS")
+    for i, (t, amount) in enumerate(equity):
+        if (type(t) is not int or t != start + i * DAY_MS or isinstance(amount, bool)
+                or not math.isfinite(amount) or amount <= 0):
+            raise ValueError("INVALID_EQUITY_CLOCK")
+    curve = np.asarray([v for _, v in equity], dtype=np.float64)
+    out = np.zeros((90, 4))
+    out[:, 3] = np.diff(curve) / curve[:-1]
+    seen, closed = set(), {}
+    for row, extra in sorted(zip(arm.labels, arm.extra_costs, strict=True),
+                             key=lambda pair: pair[0].signal.decision_ms):
+        row.checked_receipt()
+        signal = row.signal
+        key = signal.key
+        day, offset = divmod(signal.decision_ms - start, DAY_MS)
+        identity = (signal.symbol, signal.decision_ms)
+        if (key.source_model != arm.config_id or key.book != "CS" or key.horizon_h != 168
+                or key.exit_rule != "RANK_BUFFER" or (arm.config_id == "A00" and key.side != 1)
+                or not 0 <= day < 90 or offset != 60_000 or identity in seen
+                or closed.get(signal.symbol, -1) >= signal.decision_ms
+                or row.entry_ms < signal.decision_ms + 60_000
+                or row.exit_ms > start + 90 * DAY_MS or row.available_at_ms > as_of
+                or row.available_at_ms - signal.decision_ms > 8 * DAY_MS
+                or snapshots.setdefault(day, signal.snapshot_sha256) != signal.snapshot_sha256
+                or row.variable_cost is None or isinstance(extra, bool)
+                or not math.isfinite(extra) or not math.isclose(row.variable_cost, extra, rel_tol=1e-12)):
+            raise ValueError("INCOMPATIBLE_BOOK_LABEL")
+        seen.add(identity)
+        closed[signal.symbol] = row.exit_ms
+        versions.add((key.cost_version, key.feature_version))
+        net = math.fsum((row.gross_pnl, -row.fees, row.funding_cashflow))
+        out[day, :3] += (row.entry_notional, net, net - extra)
+    if (not np.isfinite(out).all() or not math.isclose(math.fsum(out[:, 1]), curve[-1] - curve[0],
+                                                       abs_tol=1e-8, rel_tol=1e-10)):
+        raise ValueError("BOOK_ACCOUNT_RECONCILIATION_FAILED")
+    return out
+
+
+def paired_book_intervals(
+    candidate: Arm, control: Arm, candidate_equity: Sequence[tuple[int, float]],
+    control_equity: Sequence[tuple[int, float]], *, start_ms: int, as_of_ms: int, block_days: int = 8,
+) -> dict:
+    """Fixed-book diagnostics for a long/short account vs an equal-long control.
+
+    Ratios divide whole-book net PnL by opening notional. Never use this
+    portfolio aggregation to pool labels for directional forecasts.
+    """
+    if (candidate.config_id != "A02" or control.config_id != "A00"
+            or candidate.common_contract_sha256 != control.common_contract_sha256
+            or not re.fullmatch("[0-9a-f]{64}", control.common_contract_sha256)
+            or type(start_ms) is not int or start_ms < 0 or start_ms % DAY_MS
+            or type(as_of_ms) is not int or as_of_ms < start_ms + 90 * DAY_MS
+            or type(block_days) is not int or block_days not in (8, 12, 15)):
+        raise ValueError("INVALID_BOOK_COMPARISON")
+    snapshots, versions = {}, set()
+    a, b = (_book_days(arm, curve, start=start_ms, as_of=as_of_ms, snapshots=snapshots, versions=versions)
+            for arm, curve in ((candidate, candidate_equity), (control, control_equity)))
+    if len(versions) > 1 or candidate_equity[0][1] != control_equity[0][1]:
+        raise ValueError("UNMATCHED_BOOK_VERSION_OR_CAPITAL")
+
+    def ratios(column):
+        return [float(m[:, column].sum()/m[:, 0].sum()) if m[:, 0].sum() > 0 else None for m in (a, b)]
+
+    net = ratios(1)
+    stress = ratios(2)
+    difference = a[:, 3] - b[:, 3]
+    result = dict(status="INCONCLUSIVE", formal_gate="NOT_RUN", authorizes_orders=False,
+                  diagnostic_only=True, counts=[len(candidate.labels), len(control.labels)],
+                  candidate_sides={s: sum(x.signal.key.side == s for x in candidate.labels) for s in (-1, 1)},
+                  net_per_notional=net, stress_per_notional=stress, mean_daily_difference=float(difference.mean()),
+                  common_days=90, block_days=block_days, ci95=None, by_adjusted_p=None)
+    if any(m[i:i+30, 0].sum() <= 0 for m in (a, b) for i in (0, 30, 60)):
+        return result
+    # Common moving blocks include all assets, both arms, and idle days.
+    rng = np.random.default_rng(20261218)
+    n = 2000
+    starts = rng.integers(0, 91-block_days, size=(n, (89+block_days)//block_days))
+    indexes = (starts[:, :, None] + np.arange(block_days)).reshape(n, -1)[:, :90]
+    draws = []
+    for m in (a, b):
+        denom = m[indexes, 0].sum(axis=1)
+        if np.any(denom == 0):
+            return result
+        draws.append(m[indexes, 1].sum(axis=1)/denom)
+    tests = {
+        "absolute": (net[0], draws[0]),
+        "increment": (net[0]-net[1], draws[0]-draws[1]),
+        "account": (result["mean_daily_difference"], difference[indexes].mean(axis=1)),
+    }
+    ci = {k: tuple(map(float, np.quantile(samples, [.025, .975]))) for k, (_, samples) in tests.items()}
+    p = {k: float(1+np.count_nonzero(samples-observed >= observed))/(1+n)
+         for k, (observed, samples) in tests.items()}
+    adjusted = exploratory_fdr(p, registered=tuple(tests))
+    result.update(ci95=ci, by_adjusted_p=adjusted)
+    if any(hi < 0 for _, hi in ci.values()):
+        result["status"] = "NOT_SUPPORTED"
+    elif (all(lo > 0 for lo, _ in ci.values()) and max(adjusted.values()) <= .10
+          and stress[0] > 0 and stress[0] > stress[1]):
+        result["status"] = "DIAGNOSTICS_ONLY"
+    return result
