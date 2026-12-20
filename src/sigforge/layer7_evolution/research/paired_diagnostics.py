@@ -29,6 +29,8 @@ def _daily(arm: Arm, days: Sequence[int], book: str, as_of_ms: int, block_days: 
     if (not arm.config_id.strip() or not re.fullmatch("[a-f0-9]{64}", arm.common_contract_sha256)
             or len(arm.extra_costs) != len(arm.labels) or not math.isfinite(arm.training_expectancy)):
         raise ValueError("INVALID_ARM")
+    if len({row.signal.key for row in arm.labels}) > 1:
+        raise ValueError("MIXED_ARM_CONTRACT")
     by_day = {d: i for i, d in enumerate(days)}
     result = np.zeros((len(days), 3))
     outcomes, names = [], {}
@@ -45,6 +47,7 @@ def _daily(arm: Arm, days: Sequence[int], book: str, as_of_ms: int, block_days: 
         key = (signal.symbol, signal.decision_ms)
         if key in seen:
             raise ValueError("DUPLICATE_LABEL")
+        row.checked_receipt()
         seen.add(key)
         net = row.net_return
         result[slot] += (1, net, net - row.variable_cost/row.entry_notional)
@@ -105,6 +108,7 @@ def paired_expectancy(
         "candidate": x, "baseline": y, "fold_means": windows, "block_days": block_days,
         "n_boot": n_boot, "seed": seed, "ci95": None, "increment_ci95": None,
         "stratum_horizon_cost_side_exit": next(iter(strata), None),
+        "training_provenance": "EXTERNAL_UNVERIFIED", "formal_gate": "NOT_RUN",
         "authorizes_orders": False, "diagnostic_only": True,
     }
     if (len(folds) < 3 or any(None in w for w in windows) or n < 2*block_days
@@ -122,6 +126,8 @@ def paired_expectancy(
         draws[i] = (av/a, av/a-bv/b)
     ci, inc = np.quantile(draws, [.025, .975], axis=0).T
     summary.update(ci95=tuple(map(float, ci)), increment_ci95=tuple(map(float, inc)))
+    if ci[0] <= 0 <= ci[1] or inc[0] <= 0 <= inc[1]:
+        return summary
     if x["mean"] <= 0 or x["mean"] <= y["mean"]:
         summary["status"] = "NOT_SUPPORTED"
     elif ci[0] > 0 and inc[0] > 0 and x["mean_2x"] > 0:

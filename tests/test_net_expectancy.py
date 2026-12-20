@@ -15,7 +15,7 @@ from sigforge.layer7_evolution.research.net_expectancy import (
 
 H = 3_600_000
 D = 24 * H
-KEY = ForecastKey("INTRA", 1, 4, "FIXED", "taker-v1", "features-v1")
+KEY = ForecastKey("INTRA", 1, 4, "FIXED", "taker-v1", "features-v1", source_model="TSMOM")
 WINDOW = TrainingWindow(0, 96 * D, 97 * D, 111 * D)
 
 
@@ -32,6 +32,33 @@ def fill(ms, qty, price, fee=0.0, multiplier=1.0, symbol="A"):
     )
 
 
+def receipts(signal, fills, *, stop=None, target=None, trail=None, trigger=None):
+    """Invent a complete, internally consistent ledger before applying test mutations."""
+    key = signal.key
+    model = "A02" if key.book == "CS" else "TSMOM" if key.exit_rule in ("FIXED", "RANK_BUFFER") else "STRUCTURE"
+    identity = f"{model}:{signal.symbol}:{signal.decision_ms}:{signal.snapshot_sha256}"
+    due = fills[0]["fill_ts_ms"] + key.horizon_h * H
+    result = []
+    for row in fills:
+        ts = row["fill_ts_ms"]
+        opening = row["filled_qty"] * key.side > 0
+        close_reason = "TIME_EXIT" if ts >= due else "TARGET_EXIT"
+        result.append(dict(
+            row, book=key.book, horizon_hours=key.horizon_h, exit_rule=key.exit_rule,
+            signal_id=identity, instruction_signal_id=identity if opening else "",
+            scheduled_exit_ms=due, exit_trigger_ms=None if opening else (trigger or ts),
+            effective_stop=stop, effective_target=target, trail_multiple=trail, available_at_ms=ts,
+            reason="OPEN_OR_INCREASE" if opening else close_reason,
+        ))
+    return result
+
+
+def funding_row(ms, qty, rate, *, multiplier=1., mark=100., symbol="A"):
+    return dict(symbol=symbol, settlement_ts_ms=ms, available_at_ms=ms,
+                signed_qty=qty, point_value=multiplier, funding_rate=rate, mark=mark,
+                cashflow_usdt=-qty*multiplier*mark*rate)
+
+
 def label(signal, net=0.01, delay=0):
     entry = signal.decision_ms + H
     exit_at = entry + signal.key.horizon_h * H
@@ -40,7 +67,7 @@ def label(signal, net=0.01, delay=0):
         dict(fill(entry, side, 100, symbol=signal.symbol), decision_ts_ms=signal.decision_ms),
         fill(exit_at, -side, 100 * (1 + side * net), symbol=signal.symbol),
     ]
-    return realize_label(signal, fills, [], expected_funding_ms=(), available_at_ms=exit_at + delay)
+    return realize_label(signal, receipts(signal, fills), [], expected_funding_ms=(), available_at_ms=exit_at + delay)
 
 
 def observations():
@@ -58,14 +85,16 @@ def fitted(rows, model="empirical", window=WINDOW, **kwargs):
 
 
 def test_linear_perpetual_event_uses_entry_notional_and_signed_cashflows_once():
-    signal = features(key=replace(KEY, side=-1, exit_rule="STRUCTURE"))
+    signal = features(key=replace(KEY, side=-1, exit_rule="STRUCTURE", source_model="STRUCTURE"))
     t = signal.decision_ms
     fills = [
         dict(fill(t + 1, -2, 100, 0.50, 5), decision_ts_ms=t),
         fill(t + H, 0.5, 80, 0.20, 5),
         fill(t + 2 * H, 1.5, 110, 0.30, 5),
     ]
-    events = [dict(symbol="A", settlement_ts_ms=t + H, cashflow_usdt=2)]
+    fills = receipts(signal, fills, stop=120., target=75.)
+    fills[1]["reason"] = "REDUCE"  # separate partial reduction before the eventual full exit
+    events = [funding_row(t + H, -2, .002, multiplier=5)]
     params = dict(expected_funding_ms=(t + H,), available_at_ms=t + 3 * H)
     outcome = realize_label(signal, fills, events, **params)
     assert outcome.entry_notional == 1000
@@ -89,8 +118,9 @@ def test_bad_paths_and_times_rejected(fault):
     t = signal.decision_ms
     fills = [fill(t + 1, 2, 100), fill(t + 4 * H + 1, -2, 100)]
     fills[0]["decision_ts_ms"] = t
+    fills = receipts(signal, fills)
     available = t + 5 * H
-    funding = [dict(symbol="A", settlement_ts_ms=t + H, cashflow_usdt=-1)]
+    funding = [funding_row(t + H, 2, .005)]
     expected = (t + H,)
     if fault == "backdate":
         fills[0]["fill_ts_ms"] = t
@@ -113,9 +143,10 @@ def test_bad_paths_and_times_rejected(fault):
     elif fault == "future_report":
         funding[0]["available_at_ms"] = available + 1
     elif fault == "reopen":
-        signal = replace(signal, key=replace(KEY, exit_rule="FIXED_2R"))
+        signal = replace(signal, key=replace(KEY, exit_rule="FIXED_2R", source_model="STRUCTURE"))
         fills[1]["fill_ts_ms"] = t + H
         fills.extend([fill(t + 2 * H, 1, 1), fill(t + 3 * H, -1, 1)])
+        fills = receipts(signal, fills, stop=99, target=102)
     elif fault == "flat_entry":
         fills[0]["filled_qty"] = 0
     elif fault == "bad_price":
@@ -215,7 +246,7 @@ def test_common_windows_and_training_contract():
     with pytest.raises(ValueError, match="EMBARGO"):
         fitted(observations(), window=replace(WINDOW, evaluation_start_ms=96 * D))
     with pytest.raises(ValueError, match="EMBARGO"):
-        fit_forecaster([], key=replace(KEY, book="CS", horizon_h=24),
+        fit_forecaster([], key=replace(KEY, book="CS", horizon_h=24, source_model="A02"),
                        window=WINDOW, model="empirical", condition="normal")
     with pytest.raises(ValueError, match="DUPLICATE"):
         fitted([*observations(), observations()[0]])
@@ -280,7 +311,8 @@ def test_calendar_at_exit_is_charged_and_fill_prices_already_contain_slippage():
     end = start + 4 * H
     entry = dict(fill(start, 1.5, 100, 0.15), side="buy", slippage_usdt=1.50, decision_ts_ms=s.decision_ms)
     exit_fill = dict(fill(end, -1.5, 110, 0.165), side="sell", slippage_usdt=0.50)
-    events = [dict(symbol="A", settlement_ts_ms=end, cashflow_usdt=-0.03)]
+    entry, exit_fill = receipts(s, [entry, exit_fill])
+    events = [funding_row(end, 1.5, .0002)]
     params = dict(expected_funding_ms=(end,), available_at_ms=end)
     outcome = realize_label(s, [entry, exit_fill], events, **params)
     assert outcome.net_return == pytest.approx((15 - 0.315 - 0.03) / 150)
@@ -319,7 +351,7 @@ def test_bootstrap_independent_replay_and_no_single_class_draw_discarded():
 
 
 def test_shared_cs_cutoff_uses_delayed_labels_and_longer_block_for_latency():
-    cs = replace(KEY, book="CS", horizon_h=168)
+    cs = replace(KEY, book="CS", horizon_h=168, source_model="A02")
     window = TrainingWindow(0, 200 * D, 207 * D, 237 * D)
     rows = [label(features(i, key=cs), (i - 90) / 10000) for i in range(200)]
     fit = fit_forecaster(rows, key=cs, window=window, model="empirical", condition="normal", n_boot=10)

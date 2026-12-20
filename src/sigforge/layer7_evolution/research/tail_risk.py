@@ -21,7 +21,7 @@ from sigforge.indicators.series import MINUTE_MS
 from sigforge.layer7_evolution.research.stat_arb_backtest import validate_bar_clock
 
 HOUR_MS = 60 * MINUTE_MS
-MODEL_VERSION = "hourly_simple_ewma_gpd/1"
+MODEL_VERSION = "hourly_simple_ewma_gpd/2"
 
 
 class TailStatus(StrEnum):
@@ -204,7 +204,8 @@ def gpd_var_es(*, threshold: float, beta: float, xi: float, p_u: float, alpha: f
         raise ValueError("INVALID_POT_EXTRAPOLATION")
     endpoint = threshold - beta / xi if xi < 0 else math.inf
     survival = (1 - alpha) / p_u
-    upper_mass = width = 0.
+    q = -math.log(survival)
+    width = None
     if upper_bound is not None:
         if not _finite(upper_bound) or upper_bound <= threshold:
             raise ValueError("IMPOSSIBLE_LOSS_SUPPORT")
@@ -212,15 +213,35 @@ def gpd_var_es(*, threshold: float, beta: float, xi: float, p_u: float, alpha: f
             width = upper_bound - threshold
             ratio = width / beta
             log_mass = -math.log1p(xi * ratio) / xi if xi else -ratio
-            upper_mass = math.exp(log_mass)
-            survival = upper_mass - math.expm1(log_mass) * survival
-    if not upper_mass < survival < 1:
+            # Work with the retained mass itself. For a narrow truncation
+            # both S(bound) and S(VaR) may round to exactly one.
+            retained = -math.expm1(log_mass)
+            tail_mass = retained * survival
+            if not 0 < tail_mass < retained:
+                raise ValueError("UNRESOLVED_TAIL_MASS")
+            q = (-math.log1p(-retained * (1 - survival)) if retained < .5
+                 else -math.log(math.exp(log_mass) + tail_mass))
+    if not 0 < q < math.inf:
         raise ValueError("UNRESOLVED_TAIL_MASS")
-    q = -math.log(survival)
     excess = beta * (math.expm1(xi * q) / xi if xi else q)
     var = threshold + excess
-    correction = (width - excess) * upper_mass / (survival - upper_mass)
-    es = var + (beta + xi * excess - correction) / (1 - xi)
+    scale = beta + xi * excess  # conditional GPD scale above VaR
+    if width is None:
+        mean_excess = scale / (1 - xi)
+    else:
+        remaining = width - excess
+        if remaining <= 0 or scale <= 0:
+            raise ValueError("INFEASIBLE_LOSS")
+        d = remaining / scale
+        if (1 + abs(xi)) * d < 1e-4:
+            # Integrate the density on [0, remaining] after rescaling to
+            # [0, 1]. Its conditional mean tends to 1/2. The omitted terms
+            # are O(((1 + |xi|) d)^3), avoiding subtraction of two scales.
+            mean_excess = remaining * (.5 - (1 + xi) * d * (1 - .5 * xi * d) / 12)
+        else:
+            correction = remaining * math.exp(log_mass) / tail_mass
+            mean_excess = (scale - correction) / (1 - xi)
+    es = var + mean_excess
     if not (math.isfinite(es) and 0 <= var <= es < endpoint and (upper_bound is None or es < upper_bound)):
         raise ValueError("INFEASIBLE_LOSS")
     return var, es

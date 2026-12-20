@@ -11,8 +11,9 @@ from __future__ import annotations
 import hashlib
 import math
 import warnings
+from bisect import bisect_left
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from numbers import Real
 from typing import Any
 
@@ -25,13 +26,13 @@ from sigforge.core.canonical_json import canonical_json
 from sigforge.indicators.series import DAY_MS
 from sigforge.layer7_evolution.research.ai_model_benchmark import compute_probability_calibration
 from sigforge.layer7_evolution.research.bootstrap import cluster_bootstrap
-from sigforge.layer7_evolution.research.holding_contract import EXIT_RULES, HORIZONS
+from sigforge.layer7_evolution.research.holding_contract import BASELINE_RULES, EXIT_RULES, HORIZONS
 
 
 _HOUR = DAY_MS // 24
 _QUANTILES = (0.05, 0.50, 0.95)
 _SEED = 20261218
-_VERSION = "net-expectancy/1"
+_VERSION = "net-expectancy/2"
 
 
 def _finite(x: Any) -> bool:
@@ -46,6 +47,17 @@ def _name(s: Any) -> bool:
     return isinstance(s, str) and bool(s.strip()) and s.strip() == s
 
 
+def _sha256(value: Any) -> bool:
+    return isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+
+
+def _receipt_digest(record: NetLabel | NetForecast) -> str:
+    """Consistency fingerprint, never a signature or an approval."""
+    payload = asdict(record)
+    del payload["receipt_sha256"]
+    return hashlib.sha256(canonical_json(payload).encode()).hexdigest()
+
+
 @dataclass(frozen=True)
 class ForecastKey:
     """Never pool books, horizons, directions, exit rules or cost vintages."""
@@ -56,11 +68,15 @@ class ForecastKey:
     exit_rule: str
     cost_version: str
     feature_version: str
+    source_model: str
 
     def __post_init__(self) -> None:
         if (not _name(self.book) or type(self.side) is not int or self.side not in (-1, 1)
                 or type(self.horizon_h) is not int or self.horizon_h not in HORIZONS.get(self.book, ())
-                or self.exit_rule not in EXIT_RULES[self.book] or not all(map(_name, (self.cost_version, self.feature_version)))):
+                or self.exit_rule not in EXIT_RULES[self.book]
+                or not all(map(_name, (self.cost_version, self.feature_version, self.source_model)))
+                or ":" in self.source_model
+                or (self.source_model == "STRUCTURE") != (self.exit_rule not in BASELINE_RULES)):
             raise ValueError("INVALID_FORECAST_KEY")
 
     @property
@@ -90,9 +106,12 @@ class SignalFeatures:
                 or not self.feature_names or not all(map(_name, self.feature_names))
                 or len(set(self.feature_names)) != len(self.feature_names)
                 or len(self.feature_names) != len(self.values) or not all(map(_finite, self.values))
-                or not isinstance(self.snapshot_sha256, str) or len(self.snapshot_sha256) != 64
-                or any(c not in "0123456789abcdef" for c in self.snapshot_sha256)):
+                or ":" in self.symbol or not _sha256(self.snapshot_sha256)):
             raise ValueError("INVALID_FEATURE_SNAPSHOT")
+
+    @property
+    def signal_id(self) -> str:
+        return f"{self.key.source_model}:{self.symbol}:{self.decision_ms}:{self.snapshot_sha256}"
 
 
 @dataclass(frozen=True)
@@ -106,7 +125,20 @@ class NetLabel:
     fees: float
     funding_cashflow: float
     path_sha256: str
+    exit_trigger_ms: int
+    exit_reason: str
     execution_shortfall: float | None = None
+    receipt_sha256: str = ""
+
+    def checked_receipt(self) -> str:
+        """Detect stale derived values or reassigned features after ledger reconciliation."""
+        if self.receipt_sha256 != _receipt_digest(self):
+            raise ValueError("INVALID_LABEL_RECEIPT")
+        return self.receipt_sha256
+
+    @property
+    def scheduled_exit_ms(self) -> int:
+        return self.entry_ms + self.signal.key.horizon_h * _HOUR
 
     @property
     def clock(self) -> FeatureLabelTimeRecord:
@@ -132,14 +164,83 @@ class NetLabel:
                 or not self.signal.decision_ms < self.entry_ms < self.exit_ms <= self.available_at_ms
                 or not validate_feature_label_times([self.clock]).valid):
             raise ValueError("NON_CAUSAL_EXECUTION")
-        hold = self.exit_ms - self.entry_ms
-        if hold > key.horizon_h * _HOUR or (key.exit_rule == "FIXED" and hold != key.horizon_h * _HOUR):
-            raise ValueError("LABEL_HORIZON_MISMATCH")
+        if (not _clock(self.exit_trigger_ms) or not _name(self.exit_reason)
+                or not self.entry_ms <= self.exit_trigger_ms <= min(self.exit_ms, self.scheduled_exit_ms)):
+            raise ValueError("INVALID_EXIT_TRIGGER")
+        if key.exit_rule == "FIXED" and (
+            self.exit_ms != self.scheduled_exit_ms or self.exit_reason != "TIME_EXIT"
+        ):
+            raise ValueError("FIXED_HORIZON_EXCEPTION")
         if (not all(map(_finite, (self.entry_notional, self.fees, self.gross_pnl, self.funding_cashflow)))
-                or self.entry_notional <= 0 or self.fees < 0 or not _finite(self.net_return)
+                or not _sha256(self.path_sha256) or self.entry_notional <= 0 or self.fees < 0 or not _finite(self.net_return)
                 or (self.execution_shortfall is not None
                     and (not _finite(self.execution_shortfall) or self.execution_shortfall < 0))):
             raise ValueError("INVALID_NET_LABEL")
+
+
+def _check_protection(
+    fills: Sequence[Mapping[str, Any]], key: ForecastKey, entry_price: float,
+) -> None:
+    """Validate the frozen protection of the actual opening fill across the path."""
+    fields = ("effective_stop", "effective_target", "trail_multiple")
+    previous_stop = None
+    for row in fills:
+        if any(field not in row for field in fields):
+            raise ValueError("MISSING_PROTECTION_CONTRACT")
+        stop, target, trail = (row[field] for field in fields)
+        if key.exit_rule in BASELINE_RULES:
+            if any(v is not None for v in (stop, target, trail)):
+                raise ValueError("UNEXPECTED_BASELINE_PROTECTION")
+            continue
+        if not _finite(stop) or stop <= 0 or (previous_stop is None and key.side * (entry_price - stop) <= 0):
+            raise ValueError("INVALID_STOP_PROTECTION")
+        if key.exit_rule == "ATR_TRAIL":
+            if (target is not None or not _finite(trail) or trail <= 0 or trail != fills[0]["trail_multiple"]
+                    or (previous_stop is not None and key.side * (stop - previous_stop) < 0)):
+                raise ValueError("INVALID_TRAIL_PROTECTION")
+        elif (trail is not None or stop != fills[0]["effective_stop"] or not _finite(target)
+              or target <= 0 or target != fills[0]["effective_target"] or key.side * (target - entry_price) <= 0
+              or (key.exit_rule == "FIXED_2R" and not math.isclose(
+                  target, entry_price + 2 * (entry_price - stop), rel_tol=1e-12,
+              ))):
+            raise ValueError("INVALID_FROZEN_PROTECTION")
+        previous_stop = stop
+
+
+def _check_instruction(signal: SignalFeatures, row: Mapping[str, Any], ts: int, entry: int) -> None:
+    """A later increase belongs to the original position but has its own decision."""
+    decision = row.get("decision_ts_ms")
+    identity = row.get("instruction_signal_id")
+    if ts == entry:
+        if decision != signal.decision_ms or identity != signal.signal_id:
+            raise ValueError("OPENING_SIGNAL_MISMATCH")
+        return
+    if not _clock(decision) or not signal.decision_ms < decision < ts or not _name(identity):
+        raise ValueError("INVALID_INCREASE_SIGNAL")
+    prefix = f"{signal.key.source_model}:{signal.symbol}:{decision}:"
+    if not identity.startswith(prefix) or not _sha256(identity[len(prefix):]):
+        raise ValueError("INVALID_INCREASE_SIGNAL")
+
+
+def _funding_cashflow(
+    funding_events: Sequence[Mapping[str, Any]], times: tuple[int, ...],
+    fill_times: list[int], positions: list[float], point: float,
+) -> float:
+    """Settlement precedes every same-ms fill, even a partial reduction or exit."""
+    amounts = []
+    for row, ts in zip(funding_events, times, strict=True):
+        qty, k, mark, rate, cash = (row.get(field) for field in (
+            "signed_qty", "point_value", "mark", "funding_rate", "cashflow_usdt",
+        ))
+        prior = positions[bisect_left(fill_times, ts) - 1]
+        if (not all(map(_finite, (qty, k, mark, rate, cash))) or k != point or mark <= 0
+                or not math.isclose(qty, prior, rel_tol=1e-12)):
+            raise ValueError("INVALID_FUNDING_POSITION_OR_TERMS")
+        expected = -qty * k * mark * rate
+        if not _finite(expected) or not math.isclose(cash, expected, rel_tol=1e-12):
+            raise ValueError("FUNDING_CASHFLOW_MISMATCH")
+        amounts.append(cash)
+    return math.fsum(amounts)
 
 
 def realize_label(
@@ -149,7 +250,7 @@ def realize_label(
     """One complete round trip, including partial fills, never a sign reversal.
 
     The effective fill price already includes slippage. Fees are actual amounts.
-    Funding is signed cash credited to this position, not the rate. The caller
+    Funding receipts must reconcile with the pre-boundary position. The caller
     supplies its independent calendar restricted to (entry, exit]. An explicit
     empty tuple certifies that no settlement fell there. Missing calendars fail.
     """
@@ -158,7 +259,7 @@ def realize_label(
 
     def timestamp(row: Mapping[str, Any], field: str) -> int:
         ts = row.get(field)
-        known = row.get("available_at_ms", available_at_ms)
+        known = row.get("available_at_ms")
         if (row.get("symbol") != signal.symbol or not (_clock(ts) and _clock(known))
                 or not signal.decision_ms < ts <= known <= available_at_ms):
             raise ValueError("INVALID_LEDGER_TIME_OR_SYMBOL")
@@ -166,20 +267,30 @@ def realize_label(
 
     key = signal.key
     # A typed execution path cannot be relabelled based on its eventual duration.
-    if any("exit_rule" in row for row in fills) and any(
-        (row.get("book"), row.get("horizon_hours"), row.get("exit_rule"))
+    if any(
+        type(row.get("horizon_hours")) is not int
+        or (row.get("book"), row.get("horizon_hours"), row.get("exit_rule"))
         != (key.book, key.horizon_h, key.exit_rule) for row in fills
     ):
         raise ValueError("FILL_LABEL_CONTRACT_MISMATCH")
+    if any(row.get("signal_id") != signal.signal_id for row in fills):
+        raise ValueError("FILL_SIGNAL_MISMATCH")
     decision = fills[0].get("decision_ts_ms")
     if not _clock(decision) or decision != signal.decision_ms:
         raise ValueError("FILL_DECISION_MISMATCH")
     entry = timestamp(fills[0], "fill_ts_ms")
     exit_at = timestamp(fills[-1], "fill_ts_ms")
+    scheduled = entry + key.horizon_h * _HOUR
+    if any(not _clock(row.get("scheduled_exit_ms")) or row["scheduled_exit_ms"] != scheduled for row in fills):
+        raise ValueError("EXIT_SCHEDULE_MISMATCH")
+    if key.exit_rule == "FIXED" and exit_at != scheduled:
+        raise ValueError("FIXED_HORIZON_EXCEPTION")
     point = fills[0].get("point_value")
     qty, max_size = 0.0, 0.0
     last = entry
     entries, pnl, fees, shortfalls = [], [], [], []
+    fill_times, positions = [], []
+    exit_trigger = None
     for idx, row in enumerate(fills):
         ts = timestamp(row, "fill_ts_ms")
         q, px, fee, k = (row.get(f) for f in ("filled_qty", "fill_price", "fee_usdt", "point_value"))
@@ -199,10 +310,36 @@ def realize_label(
         # Older receipts can report slippage without a reference price.
         # Their net fills remain usable, but a matched 2x stress stays unknown.
         opening = key.side * q > 0
-        if key.exit_rule == "FIXED" and ts != (entry if opening else exit_at):
-            raise ValueError("MIXED_FIXED_HORIZONS")
+        reason = row.get("reason")
+        trigger = row.get("exit_trigger_ms")
+        if key.exit_rule == "FIXED" and (
+            ts != (entry if opening else scheduled) or (not opening and reason != "TIME_EXIT")
+        ):
+            raise ValueError("FIXED_HORIZON_EXCEPTION")
         if opening:
+            if (reason != "OPEN_OR_INCREASE" or trigger is not None or exit_trigger is not None
+                    or ts >= scheduled or (ts != entry and key.exit_rule != "RANK_BUFFER")):
+                raise ValueError("INVALID_OPEN_OR_INCREASE")
+            _check_instruction(signal, row, ts, entry)
             entries.append(abs(q) * k * px)
+        else:
+            # Partial exits retain the first exit request, including across a
+            # halt. An ordinary rebalance reduction is not a full exit request.
+            if not _clock(trigger) or not entry <= trigger <= min(ts, scheduled):
+                raise ValueError("INVALID_EXIT_TRIGGER")
+            if reason == "REDUCE":
+                if ts != trigger or exit_trigger is not None or idx == len(fills) - 1:
+                    raise ValueError("INVALID_EXIT_REASON")
+            else:
+                if (reason not in ("TIME_EXIT", "TARGET_EXIT", "RISK_EXIT", "ISOLATED_LIQUIDATION",
+                                   "STOP", "STOP_GAP", "TARGET", "terminal_liquidation")
+                        or (reason == "TIME_EXIT" and trigger != scheduled)
+                        or (reason in ("STOP", "STOP_GAP") and row.get("effective_stop") is None)
+                        or (reason == "TARGET" and row.get("effective_target") is None)):
+                    raise ValueError("INVALID_EXIT_REASON")
+                if exit_trigger is not None and trigger != exit_trigger:
+                    raise ValueError("INCONSISTENT_EXIT_TRIGGER")
+                exit_trigger = trigger
         qty += q
         max_size = max(max_size, abs(q))
         reported = row.get("post_position_qty", qty)
@@ -210,24 +347,28 @@ def realize_label(
             raise ValueError("POSITION_MISMATCH")
         if idx < len(fills) - 1 and key.side * qty <= 0:
             raise ValueError("REOPEN_OR_REVERSAL")
+        fill_times.append(ts)
+        positions.append(reported)
         pnl.append(-q * k * (px - fills[0]["fill_price"]))
         fees.append(fee)
         last = ts
-    if not math.isclose(math.fsum(r["filled_qty"] for r in fills), 0.0,
-                        abs_tol=math.ulp(max_size) * len(fills)):
+    if exit_trigger is None or not math.isclose(math.fsum(r["filled_qty"] for r in fills), 0.0,
+                                                 abs_tol=math.ulp(max_size) * len(fills)):
         raise ValueError("UNCLOSED_POSITION")
+    _check_protection(fills, key, fills[0]["fill_price"])
     if expected_funding_ms is None or funding_events is None:
         raise ValueError("MISSING_FUNDING")
     times = tuple(timestamp(r, "settlement_ts_ms") for r in funding_events)
     expected = tuple(expected_funding_ms)
-    cashflows = tuple(r.get("cashflow_usdt") for r in funding_events)
     if (times != expected or not all(map(_clock, expected)) or tuple(sorted(set(times))) != times
-            or any(not entry < ts <= exit_at for ts in times) or not all(map(_finite, cashflows))):
+            or any(not entry < ts <= exit_at for ts in times)):
         raise ValueError("INVALID_FUNDING")
+    cashflow = _funding_cashflow(funding_events, times, fill_times, positions, point)
     digest = hashlib.sha256(canonical_json((fills, funding_events, expected)).encode()).hexdigest()
-    return NetLabel(signal, entry, exit_at, available_at_ms, math.fsum(entries), math.fsum(pnl),
-                    math.fsum(fees), math.fsum(cashflows), digest,
-                    math.fsum(shortfalls) if len(shortfalls) == len(fills) else None)
+    result = NetLabel(signal, entry, exit_at, available_at_ms, math.fsum(entries), math.fsum(pnl),
+                      math.fsum(fees), cashflow, digest, exit_trigger, fills[-1]["reason"],
+                      math.fsum(shortfalls) if len(shortfalls) == len(fills) else None)
+    return replace(result, receipt_sha256=_receipt_digest(result))
 
 
 @dataclass(frozen=True)
@@ -253,6 +394,25 @@ def binary_expectancy(p: float, gain: float, loss: float, cost: float) -> float:
 
 
 @dataclass(frozen=True)
+class TrainingReceipt:
+    """One successful exploratory fit. The digest includes every mature label in order."""
+
+    window: TrainingWindow
+    fit_sha256: str
+    model_version: str
+    source_model: str
+    condition: str
+    embargo_ms: int
+    latest_available_ms: int
+    n_mature: int
+    n_condition: int
+    n_blocks: int
+    block_ms: int
+    n_boot: int
+    seed: int
+
+
+@dataclass(frozen=True)
 class NetForecast:
     """Unqualified mathematical output. Neither calibration nor a trading signal."""
 
@@ -270,6 +430,8 @@ class NetForecast:
     baseline_expected_net_return: float | None = None
     intercept: float | None = None
     contributions: tuple[tuple[str, float], ...] = ()
+    training_receipt: TrainingReceipt | None = None
+    receipt_sha256: str = ""
     authorizes_orders: bool = field(default=False, init=False)
     probability_gate: bool = field(default=False, init=False)
 
@@ -355,6 +517,7 @@ class Forecaster:
     baseline_p_profit: float | None = None
     baseline_quantiles: tuple[float, ...] = ()
     baseline_expected_net_return: float | None = None
+    training_receipt: TrainingReceipt | None = None
 
     def predict(self, signal: SignalFeatures) -> NetForecast:
         """Intercept plus contributions is net return for Ridge, log odds for Logistic."""
@@ -378,12 +541,13 @@ class Forecaster:
                     raise FloatingPointError
             except FloatingPointError:
                 return NetForecast(*common, "INVALID_NUMERICS")
-        return NetForecast(
+        forecast = NetForecast(
             *common, "UNCALIBRATED", float(p[0]), float(mu[0]), self.quantiles, se,
             self.baseline_p_profit, self.baseline_quantiles, self.baseline_expected_net_return,
             float(intercept[0]),
-            tuple(zip(self.feature_names, parts[0].tolist(), strict=True)),
+            tuple(zip(self.feature_names, parts[0].tolist(), strict=True)), self.training_receipt,
         )
+        return replace(forecast, receipt_sha256=_receipt_digest(forecast))
 
 
 def _time_blocks(times: np.ndarray, start: int, end: int, block_ms: int) -> np.ndarray:
@@ -432,7 +596,7 @@ def fit_forecaster(
     spec = (_VERSION, asdict(key), asdict(window), model, condition, seed, n_boot)
     digest = hashlib.sha256(canonical_json(spec).encode())
     for row in train:
-        digest.update(canonical_json(asdict(row)).encode())
+        digest.update(row.checked_receipt().encode())
 
     group = [r for r in train if r.signal.condition == condition]
     times = np.asarray([r.signal.decision_ms for r in group], dtype=np.int64)
@@ -471,8 +635,12 @@ def fit_forecaster(
         # Dropping a failed bootstrap fit would condition away model uncertainty.
         reason = "ONE_CLASS_RESAMPLE" if str(exc) == "ONE_CLASS_RESAMPLE" else type(exc).__name__
         return Forecaster(*common, "INSUFFICIENT", f"FIT_OR_RESAMPLE_FAILED/{reason}")
+    receipt = TrainingReceipt(
+        window, digest.hexdigest(), f"{_VERSION}/{model}", key.source_model, condition, key.embargo_ms,
+        max(r.available_at_ms for r in train), len(train), len(group), m, block_ms, n_boot, seed,
+    )
     return Forecaster(*common, "FITTED", "EXPLORATORY_ONLY", arrays, q,
-                      float(np.mean(baseline > 0)), q0, float(baseline.mean()))
+                      float(np.mean(baseline > 0)), q0, float(baseline.mean()), receipt)
 
 
 
@@ -532,12 +700,15 @@ def diagnose_forecasts(
             or type(seed) is not int or seed < 0):
         raise ValueError("INVALID_EVALUATION_CONFIGURATION")
     if not pairs:
-        return {"status": "INSUFFICIENT", "n_obs": 0, "probability_gate": False}
+        return {"status": "INSUFFICIENT", "n_obs": 0, "probability_gate": False,
+                "formal_gate": "NOT_RUN", "training_receipts": [], "unverified_predictions": 0}
     pairs = sorted(pairs, key=lambda pair: (pair[0].signal.decision_ms, pair[0].signal.symbol))
     forecasts, labels = zip(*pairs, strict=True)
     first = forecasts[0]
     key = first.signal.key
     seen, cutoffs = set(), {}
+    receipts = {}
+    unverified = 0
     for f, outcome in pairs:
         s = f.signal
         if (s != outcome.signal or s.key != key or f.model_version != first.model_version
@@ -546,6 +717,19 @@ def diagnose_forecasts(
                 or outcome.available_at_ms > evaluated_at_ms
                 or cutoffs.setdefault(s.decision_ms, f.training_end) != f.training_end):
             raise ValueError("INCOMPATIBLE_OR_IMMATURE_FORECAST")
+        outcome.checked_receipt()
+        # Hand-supplied predictions are useful for descriptive calibration.
+        # Never attribute them to an earlier fit after the scores change.
+        receipt = f.training_receipt
+        if (isinstance(receipt, TrainingReceipt) and receipt.fit_sha256 == f.fit_sha256
+                and receipt.model_version == f.model_version and receipt.source_model == key.source_model
+                and receipt.condition == s.condition and receipt.latest_available_ms < f.training_end
+                and receipt.window.train_end_ms == f.training_end
+                and receipt.window.evaluation_start_ms <= s.decision_ms < receipt.window.evaluation_end_ms
+                and f.receipt_sha256 == _receipt_digest(f)):
+            receipts[receipt.fit_sha256] = receipt
+        else:
+            unverified += 1
         if (s.decision_ms, s.symbol) in seen:
             raise ValueError("DUPLICATE_FORECAST")
         seen.add((s.decision_ms, s.symbol))
@@ -582,5 +766,7 @@ def diagnose_forecasts(
         "status": "DIAGNOSTIC_ONLY", "model": model, "baseline": baseline,
         "n_obs": len(labels), "model_version": first.model_version, "horizon_h": key.horizon_h,
         "block_ms": block, "n_blocks": len(set(groups)), "paired_loss_reduction": intervals,
+        "forecast_key": asdict(key), "training_receipts": [asdict(r) for r in receipts.values()],
+        "unverified_predictions": unverified, "formal_gate": "NOT_RUN",
         "probability_gate": False, "net_decision_validation": "NOT_RUN",
     }

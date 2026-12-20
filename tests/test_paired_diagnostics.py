@@ -8,7 +8,7 @@ from sigforge.layer7_evolution.research.paired_diagnostics import (
     Arm, exploratory_fdr, paired_expectancy, sequence_diagnostics,
 )
 from sigforge.layer7_evolution.research.virtual_signals import VirtualTracker
-from tests.test_net_expectancy import D, H, features, fill, label
+from tests.test_net_expectancy import D, H, features, fill, label, receipts
 from tests.test_virtual_signals import T, settle, signal
 
 
@@ -20,7 +20,7 @@ def arm(name, shift):
             dict(fill(i*D+H, 1, 100, symbol=s), decision_ts_ms=i*D, reference_price=99.9),
             dict(fill(i*D+5*H, -1, 100*(1+net), symbol=s), reference_price=100*(1+net)),
         ]
-        return realize_label(f, fills, [], expected_funding_ms=(), available_at_ms=i*D+5*H)
+        return realize_label(f, receipts(f, fills), [], expected_funding_ms=(), available_at_ms=i*D+5*H)
 
     rows = tuple(path(i, s) for i in range(42) for s in ("A", "B"))
     return Arm(name, "a"*64, rows, (0.1,)*len(rows), 0.03)

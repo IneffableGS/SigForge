@@ -50,7 +50,7 @@ def test_intraday_delayed_15m_open_fixed_horizon_reconciliation(model):
         fills = [f for f in report["fills"] if f["symbol"] == s]
         assert [f["fill_ts_ms"] for f in fills] == [T+9*Q, T+25*Q]
         funding = [f for f in report["funding_events"] if f["symbol"] == s]
-        key = ForecastKey("INTRA", v.sides[s], 4, "FIXED", "synthetic-taker", v.version)
+        key = ForecastKey("INTRA", v.sides[s], 4, "FIXED", "synthetic-taker", v.version, source_model=v.model)
         features = SignalFeatures(key, s, v.decision_ms, v.decision_ms, (model,), (v.scores[s],),
                                   "ALL", v.fingerprint)
         label = realize_label(features, fills, funding, expected_funding_ms=tuple(T+i*H for i in (3, 4, 5, 6)),
@@ -107,7 +107,7 @@ def test_continuous_batches_distinguish_fixed_holding_from_event_rebalance(rule)
         T+i*Q for i in ([9, 25] if rule == "FIXED" else [9, 10, 11, 14])]
     assert all(f["exit_rule"] == rule for f in fills)
     assert fills[-1]["reason"] == ("TIME_EXIT" if rule == "FIXED" else "TARGET_EXIT")
-    key = ForecastKey("INTRA", first.sides[A], 4, rule, "test", first.version)
+    key = ForecastKey("INTRA", first.sides[A], 4, rule, "test", first.version, source_model=first.model)
     sig = SignalFeatures(key, A, first.decision_ms, first.decision_ms,
                          ("trend",), (first.scores[A],), "ALL", first.fingerprint)
     cal = tuple(T+i*H for i in ((3, 4, 5, 6) if rule == "FIXED" else (3,)))

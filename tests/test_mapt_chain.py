@@ -47,7 +47,7 @@ def test_eligible_simple_signal_delayed_fills_funding_and_reconciled_net_label()
         assert fills[-1]["fill_ts_ms"] == end + 25 * H
         funding = [f for f in report["funding_events"] if f["symbol"] == s]
         key = ForecastKey("CS", 1 if targets.weights[s] > 0 else -1, 24, "FIXED",
-                          "synthetic-taker", frame.version)
+                          "synthetic-taker", frame.version, source_model=targets.model)
         signal = SignalFeatures(key, s, end, end, ("A02",), (targets.scores[s],), "ALL", frame.data_sha256)
         label = realize_label(signal, fills, funding, expected_funding_ms=(T+32*H, T+40*H, T+48*H),
                               available_at_ms=end+25*H)
