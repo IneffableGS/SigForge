@@ -82,3 +82,26 @@ def perpetual_basis(
     if not math.isfinite(basis):
         raise ValueError("INVALID_BASIS")
     return basis, p[t], s[t]
+
+
+def minute_cvd(ts, base_volume, taker_buy_base_volume):
+    """Signed base-volume delta and CVD at minute closes, starting from zero.
+
+    This proxy has no ordering inside a minute. The caller supplies closed,
+    visible minutes from a single contract and must reset on source gaps.
+    """
+    import numpy as np
+
+    from sigforge.indicators.series import MINUTE_MS
+
+    ts, base, buy = np.asarray(ts), np.asarray(base_volume), np.asarray(taker_buy_base_volume)
+    if (ts.ndim != 1 or not ts.size or ts.dtype.kind not in "iu" or base.shape != ts.shape or buy.shape != ts.shape
+            or np.any(ts % MINUTE_MS) or np.any(np.diff(ts) != MINUTE_MS) or base.dtype.kind not in "fiu"
+            or buy.dtype.kind not in "fiu" or not np.all(np.isfinite(base)) or not np.all(np.isfinite(buy))
+            or np.any(buy < 0) or np.any(buy > base)):
+        raise ValueError("INVALID_OR_GAPPED_MINUTE_CVD_INPUT")
+    delta = buy.astype(np.float64) - (base.astype(np.float64) - buy.astype(np.float64))
+    cumulative = np.cumsum(delta)
+    if not np.all(np.isfinite(cumulative)):
+        raise ValueError("NONFINITE_MINUTE_CVD")
+    return delta, cumulative
