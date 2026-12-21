@@ -45,6 +45,9 @@ export interface RawBinanceKline {
   volume: number;
   closeTime: number;
   quoteVolume: number;
+  tradeCount?: number;
+  takerBuyBaseVolume?: number;
+  takerBuyQuoteVolume?: number;
 }
 
 export interface BinanceTickerSummary {
@@ -807,6 +810,9 @@ export async function fetchBinanceKlines(
     const volume = Number(row[5]);
     const closeTime = Number(row[6]);
     const quoteVolume = Number(row[7]);
+    const tradeCount = row.length > 8 && Number.isFinite(Number(row[8])) ? Number(row[8]) : undefined;
+    const takerBuyBaseVolume = row.length > 9 && Number.isFinite(Number(row[9])) ? Number(row[9]) : undefined;
+    const takerBuyQuoteVolume = row.length > 10 && Number.isFinite(Number(row[10])) ? Number(row[10]) : undefined;
     if (
       Number.isFinite(openTime) &&
       Number.isFinite(open) &&
@@ -815,7 +821,19 @@ export async function fetchBinanceKlines(
       Number.isFinite(close) &&
       close > 0
     ) {
-      bars.push({ openTime, open, high, low, close, volume, closeTime, quoteVolume });
+      bars.push({
+        openTime,
+        open,
+        high,
+        low,
+        close,
+        volume,
+        closeTime,
+        quoteVolume,
+        ...(tradeCount !== undefined ? { tradeCount } : {}),
+        ...(takerBuyBaseVolume !== undefined ? { takerBuyBaseVolume } : {}),
+        ...(takerBuyQuoteVolume !== undefined ? { takerBuyQuoteVolume } : {}),
+      });
     }
   }
 
@@ -848,6 +866,61 @@ export async function fetchBinanceKlines(
   return bars;
 }
 
+export interface MarkIndexCloseBar {
+  openTime: number;
+  closeTime: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+}
+
+async function fetchPriceSeriesKlines(
+  endpoint: 'markPriceKlines' | 'indexPriceKlines',
+  paramName: 'symbol' | 'pair',
+  symbolRaw: string,
+  intervalRaw: string,
+  limitRaw = 500,
+): Promise<MarkIndexCloseBar[]> {
+  const symbol = sanitizeSymbol(symbolRaw);
+  if (!symbol) throw new Error('Invalid symbol');
+  const interval = VALID_INTERVALS.has(intervalRaw) ? intervalRaw : '1d';
+  const limit = Math.max(10, Math.min(1500, Math.floor(limitRaw) || 500));
+  const url = `${FAPI_BASE}/fapi/v1/${endpoint}?${paramName}=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&limit=${limit}`;
+  const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(`${endpoint} HTTP ${res.status}`);
+  const rows = (await res.json()) as unknown[];
+  const out: MarkIndexCloseBar[] = [];
+  const now = Date.now();
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length < 7) continue;
+    const openTime = Number(row[0]);
+    const open = Number(row[1]);
+    const high = Number(row[2]);
+    const low = Number(row[3]);
+    const close = Number(row[4]);
+    const closeTime = Number(row[6]);
+    if (
+      Number.isFinite(openTime) &&
+      Number.isFinite(closeTime) &&
+      closeTime <= now &&
+      Number.isFinite(close) &&
+      close > 0
+    ) {
+      out.push({ openTime, closeTime, open, high, low, close });
+    }
+  }
+  return out;
+}
+
+export async function fetchMarkPriceKlines(symbol: string, interval = '1d', limit = 500): Promise<MarkIndexCloseBar[]> {
+  return fetchPriceSeriesKlines('markPriceKlines', 'symbol', symbol, interval, limit);
+}
+
+export async function fetchIndexPriceKlines(symbol: string, interval = '1d', limit = 500): Promise<MarkIndexCloseBar[]> {
+  return fetchPriceSeriesKlines('indexPriceKlines', 'pair', symbol, interval, limit);
+}
+
 const paginatedKlineCache = new Map<string, { ts: number; data: RawBinanceKline[] }>();
 
 /**
@@ -861,6 +934,7 @@ export async function fetchBinanceKlinesPaginated(
   endTimeMs?: number,
 ): Promise<RawBinanceKline[]> {
   const symbol = sanitizeSymbol(symbolRaw);
+  if (!symbol) throw new Error('Invalid symbol');
   if (!symbol) throw new Error('INVALID_SYMBOL');
   const interval = VALID_INTERVALS.has(intervalRaw) ? intervalRaw : '1h';
   const clampedTarget = Math.min(2400, Math.max(10, Math.round(targetBars)));
@@ -1104,6 +1178,7 @@ export async function fetchOpenInterest(
   opts?: { period?: string; limit?: number; includeHistory?: boolean },
 ): Promise<OpenInterestResult> {
   const symbol = sanitizeSymbol(symbolRaw);
+  if (!symbol) throw new Error('Invalid symbol');
   if (!symbol) throw new Error('INVALID_SYMBOL');
   const period = opts?.period && VALID_RATIO_PERIODS.has(opts.period) ? opts.period : '1h';
   const limit = Math.min(500, Math.max(24, Math.round(opts?.limit ?? 48)));
@@ -1219,6 +1294,7 @@ export async function fetchFundingHistoryWithSummary(
   limit = 60,
 ): Promise<{ points: FundingHistoryPoint[]; summary: FundingHistorySummary }> {
   const symbol = sanitizeSymbol(symbolRaw);
+  if (!symbol) throw new Error('Invalid symbol');
   if (!symbol) throw new Error('INVALID_SYMBOL');
   const safeLimit = Math.min(200, Math.max(10, Math.round(limit)));
   const cacheKey = `${symbol}|${safeLimit}`;
@@ -1285,6 +1361,7 @@ export async function fetchFundingHistoryRange(
   endTimeMs: number,
 ): Promise<FundingRangeResult> {
   const symbol = sanitizeSymbol(symbolRaw);
+  if (!symbol) throw new Error('Invalid symbol');
   if (!symbol) {
     return {
       points: [],

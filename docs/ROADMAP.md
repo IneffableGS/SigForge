@@ -54,6 +54,16 @@
 
 恢复入口：隔离工作树 `D:\SigForge-cs-mapt-evt`（分支 `codex/cs-mapt-evt-research`），外部证据 `D:\SigForge-cs-mapt-evidence-20261221`、首轮 L1 隔离结果 `D:\SigForge-cs-mapt-l1-20261221\data`，主工作树 `D:\SigForge` 零改动，保持 `P5_FAIL_CLOSED` 与 L2/L3 真实试次 `0`。
 
+**CS-MAPT-EVT 专项最终关闭与 `integrated` 整合交付 · 2026-12-22（路径 A）**
+
+- **专项关闭裁定**：按独立只读审计报告与所有者路径 A 批准，将 CS-MAPT-EVT 作为**默认关闭的研究基础设施**与主工作树 78 项 M4R 多因子研究工作台/Node API 合法改动整合至 `integrated` 并正式关闭 CS-MAPT-EVT 主动研发线。全部未经证实的高级模型（`enable_eight_factors`/`enable_regime_switch`/`enable_probability_gate`/`enable_evt_sizing`/`enable_kelly`/`enable_serial_loss_filter`/`enable_dual_alpha_fusion`）默认 `False`；`≥24h` 递归 FHS 保持禁用；`P5_FAIL_CLOSED`、Frozen Zone、`FREEZE-2026-11-05`、`S1`/`S2`/`S4`、大背离策略及 23 份历史配对锁文件零改动。
+- **审计缺陷收敛（D-01–D-05）**：
+  - `D-01`：`registry.py::register_market_data_sources` 透传 `data_dir`、`factory.py` 三处调用补传 `data_dir`、修复 `test_data_market_mode.py`/`test_memory_chroma.py`/`test_research_engine.py` 并在 `tests/conftest.py` 增加 session 级 CWD `data/` 隔离守卫，消除测试期 `data/sigforge.db`/`orderbook_timeseries.db`/`trades_timeseries.db`/`sigforge_chroma` 污染；
+  - `D-02`：完整备份主树 78 项 WIP（SHA256 清单归档于 `D:\SigForge-archive\cs-mapt-evt-20261222\main-wip-backup-20261222\`），逐项语义合并 14 个重叠文件（保留 `MarketObserver` `ClosedDistribution`、`ADR-0519` 路由边界与双方文档）；
+  - `D-03`：`package.json` `test:api` 扩展为执行 `server/observationRoutes.test.ts` 与 `server/__tests__/*.test.ts` 全套 Node API 测试；
+  - `D-04`：保留历史 `scripts/research/run_cs_mapt_evt_risk.py` 与 `docs/governance/cs_mapt_evt_risk_owner.json` 不变，新增 `scripts/research/run_cs_mapt_evt_risk_v2.py` 统一正式 `risk_fingerprint` 字节指纹语义并默认关闭 `≥24h` 递归 FHS；
+  - `D-05`：完整保留空头 1h 超限聚集与 `≥24h` FHS 退化等真实研究限制，不继续研发新算法。
+
 **最终核心独立实证研究收口 · 2026-12-22（等待最终独立只读审计）**
 
 - **`CS-MAPT-NEXT-EVT-RISK-01`（`EV-20261221-01` `DONE`，试次 `3`，探索性风险校准）**：经所有者签署 [cs_mapt_evt_risk_owner.json](governance/cs_mapt_evt_risk_owner.json) 授权，于隔离工作区 `D:\SigForge-cs-mapt-evt-risk-20261222\data` 严格单次执行（脚本 `scripts/research/run_cs_mapt_evt_risk.py`，规范 SHA256 `39512f1dda4c8e4f68c73f895cbf7cf7e1d61fa7059ce163acbe6df013e62d72`，结果 SHA256 `e4586985023268da501d422bda91aa68a81e5eebb5b20202b77a5bd9e1f3b072`，4,995 小时样本外）。

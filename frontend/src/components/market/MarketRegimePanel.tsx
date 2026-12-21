@@ -3,6 +3,7 @@ import { ExternalLink, RefreshCw } from 'lucide-react';
 import { useI18n } from '../../i18n';
 import { apiFetch } from '../../utils/api';
 import { handoffToResearch, toUiSymbol } from '../../utils/marketWorkbench';
+import { fetchMultiFactorScreener, type LiveMultiFactorScreenerResponse } from '../../utils/multifactorApi';
 import { Panel } from '../ui/Panel';
 
 interface RegimeDimension {
@@ -112,6 +113,7 @@ export const MarketRegimePanel: React.FC<Props> = ({ onSelectSymbol }) => {
   const isEn = locale === 'en';
   const [regime, setRegime] = useState<MarketRegimeResponse | null>(null);
   const [anomalies, setAnomalies] = useState<AnomalyResponse | null>(null);
+  const [mfRegime, setMfRegime] = useState<LiveMultiFactorScreenerResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [anomalyFilter, setAnomalyFilter] = useState<'ACTIVE' | 'ALL'>('ACTIVE');
@@ -120,15 +122,17 @@ export const MarketRegimePanel: React.FC<Props> = ({ onSelectSymbol }) => {
   const fetchAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [regRes, anoRes] = await Promise.all([
+      const [regRes, anoRes, mfRes] = await Promise.all([
         apiFetch('/api/market/regime', { signal: AbortSignal.timeout(14_000) }),
         apiFetch('/api/market/anomalies', { signal: AbortSignal.timeout(14_000) }),
+        fetchMultiFactorScreener('CRYPTO_NATIVE_RISK_MGD').catch(() => null),
       ]);
       if (!regRes.ok) throw new Error(`Regime HTTP ${regRes.status}`);
       setRegime((await regRes.json()) as MarketRegimeResponse);
       if (anoRes.ok) {
         setAnomalies((await anoRes.json()) as AnomalyResponse);
       }
+      if (mfRes) setMfRegime(mfRes);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -291,6 +295,96 @@ export const MarketRegimePanel: React.FC<Props> = ({ onSelectSymbol }) => {
           </div>
         </div>
       </Panel>
+
+      {/* 1B. CS-MF-CRYPTO Cross-Sectional Factor Regime & Sector Rotation */}
+      {mfRegime && (
+        <Panel
+          title={t('multifactor.regime.panelTitle')}
+          meta={t('multifactor.regime.panelMeta')}
+          actions={
+            <span className={`text-[11px] ${mono} text-ink-4`}>
+              {mfRegime.dataFreshnessSeparation.factorScoreSource} · {mfRegime.dataFreshnessSeparation.factorScoreBarCloseUtc?.slice(0, 10) ?? '--'}
+            </span>
+          }
+        >
+          <div className="grid grid-cols-2 lg:grid-cols-6 gap-px bg-line border border-line mb-4 text-xs">
+            <div className="bg-surface p-3">
+              <div className="text-ink-4">{t('multifactor.regime.kpiBtcRegime')}</div>
+              <div className={`${mono} text-sm font-semibold text-ink mt-0.5`}>{mfRegime.regimeSummary.btcRegime}</div>
+            </div>
+            <div className="bg-surface p-3">
+              <div className="text-ink-4">{t('multifactor.regime.kpiDispersion')}</div>
+              <div className={`${mono} text-sm font-semibold text-ink mt-0.5`}>
+                {mfRegime.regimeSummary.crossSectionDispersion !== null ? mfRegime.regimeSummary.crossSectionDispersion.toFixed(3) : '--'}
+              </div>
+            </div>
+            <div className="bg-surface p-3">
+              <div className="text-ink-4">{t('multifactor.regime.kpiFlowBreadth')}</div>
+              <div className={`${mono} text-sm font-semibold text-ink mt-0.5`}>
+                {mfRegime.regimeSummary.flowBreadthPositivePct !== null ? `${mfRegime.regimeSummary.flowBreadthPositivePct.toFixed(1)}%` : '--'}
+              </div>
+            </div>
+            <div className="bg-surface p-3">
+              <div className="text-ink-4">{t('multifactor.regime.kpiCrowding')}</div>
+              <div className={`${mono} text-sm font-semibold text-ink mt-0.5`}>
+                {mfRegime.regimeSummary.crowdingMeanFunding7dBps !== null ? `${mfRegime.regimeSummary.crowdingMeanFunding7dBps.toFixed(2)}bp` : '--'}
+                <span className="text-ink-4 font-normal"> / {mfRegime.regimeSummary.crowdingExtremeSharePct?.toFixed(0) ?? '--'}%</span>
+              </div>
+            </div>
+            <div className="bg-surface p-3">
+              <div className="text-ink-4">{t('multifactor.regime.kpiVolStress')}</div>
+              <div className={`${mono} text-sm font-semibold text-warn mt-0.5`}>
+                {mfRegime.regimeSummary.volStressSharePct !== null ? `${mfRegime.regimeSummary.volStressSharePct.toFixed(1)}%` : '--'}
+              </div>
+            </div>
+            <div className="bg-surface p-3">
+              <div className="text-ink-4">{t('multifactor.regime.kpiTrendBreadth')}</div>
+              <div className={`${mono} text-sm font-semibold text-ink mt-0.5`}>
+                {mfRegime.regimeSummary.trendBreadthAbove20dPct !== null ? `${mfRegime.regimeSummary.trendBreadthAbove20dPct.toFixed(1)}%` : '--'}
+              </div>
+            </div>
+          </div>
+
+          <div className="sf-table-scroll">
+            <table className="sf-table text-[12px]">
+              <thead>
+                <tr>
+                  <th>{t('multifactor.regime.sectorColSector')}</th>
+                  <th className="num">{t('multifactor.regime.sectorColCount')}</th>
+                  <th className="num">{t('multifactor.regime.sectorColScore')}</th>
+                  <th className="num">{t('multifactor.regime.sectorColBreadth')}</th>
+                  <th className="num">{t('multifactor.regime.sectorColFunding')}</th>
+                  <th className="num">{t('multifactor.regime.sectorColLeader')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mfRegime.sectorBreadth.map(sec => (
+                  <tr key={sec.sector}>
+                    <td className="font-medium text-ink">{sec.sector}</td>
+                    <td className={`num ${mono} text-ink-3`}>{sec.count}</td>
+                    <td className={`num ${mono} font-semibold ${sec.meanCompositeScore > 0 ? 'text-up' : sec.meanCompositeScore < 0 ? 'text-down' : 'text-ink-3'}`}>
+                      {sec.meanCompositeScore > 0 ? '+' : ''}{sec.meanCompositeScore.toFixed(3)}
+                    </td>
+                    <td className={`num ${mono} text-ink-2`}>{sec.breadthAbove20dEmaPct.toFixed(1)}%</td>
+                    <td className={`num ${mono} text-ink-3`}>
+                      {sec.meanFundingBps !== null ? `${sec.meanFundingBps > 0 ? '+' : ''}${sec.meanFundingBps.toFixed(2)}bp` : '--'}
+                    </td>
+                    <td className="num">
+                      <button
+                        type="button"
+                        onClick={() => onSelectSymbol(toUiSymbol(sec.topSymbol), true)}
+                        className={`text-tide hover:underline cursor-pointer ${mono}`}
+                      >
+                        {sec.topSymbol.replace(/USDT$/, '')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
 
       {/* 2. Dynamic Cross-Sectional Factor Monitor */}
       <Panel

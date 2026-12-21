@@ -50,6 +50,7 @@ export interface ExperimentRegistryEntry {
   pitUniverseStatus: PitUniverseStatus;
   dataFingerprintSha256: string | null;
   barCount: number | null;
+  artifactPath?: string;
   /** Number of parameter grid cells + base run evaluated in this execution. */
   trialsEvaluatedInRun: number;
   /** Cumulative trials across this session up to and including this experiment (feeds DSR). */
@@ -82,12 +83,12 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DEFAULT_DIR = path.resolve(ROOT_DIR, 'data_runs', 'research_registry');
-const MAX_ENTRIES = 500;
 
 export class ResearchExperimentRegistry {
   private readonly dirPath: string;
   private readonly filePath: string;
   private entries: ExperimentRegistryEntry[] = [];
+  private loadError = false;
 
   constructor(customDir?: string) {
     this.dirPath = customDir ? path.resolve(customDir) : DEFAULT_DIR;
@@ -100,10 +101,10 @@ export class ResearchExperimentRegistry {
       if (!fs.existsSync(this.filePath)) return;
       const raw = fs.readFileSync(this.filePath, 'utf-8');
       const parsed = JSON.parse(raw) as Partial<DiskRegistryPayload>;
-      if (parsed.schemaVersion !== EXPERIMENT_REGISTRY_SCHEMA || !Array.isArray(parsed.entries)) return;
-      this.entries = parsed.entries.slice(0, MAX_ENTRIES);
+      if (parsed.schemaVersion !== EXPERIMENT_REGISTRY_SCHEMA || !Array.isArray(parsed.entries)) throw new Error('Invalid experiment registry');
+      this.entries = parsed.entries;
     } catch {
-      this.entries = [];
+      this.loadError = true;
     }
   }
 
@@ -115,13 +116,13 @@ export class ResearchExperimentRegistry {
       const payload: DiskRegistryPayload = {
         schemaVersion: EXPERIMENT_REGISTRY_SCHEMA,
         updatedAt: Date.now(),
-        entries: this.entries.slice(0, MAX_ENTRIES),
+        entries: this.entries,
       };
       const tmp = `${this.filePath}.tmp.${process.pid}.${Date.now()}`;
       fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), 'utf-8');
       fs.renameSync(tmp, this.filePath);
     } catch {
-      // Non-fatal in read-only filesystems
+      throw new Error('EXPERIMENT_REGISTRY_WRITE_FAILED');
     }
   }
 
@@ -130,6 +131,7 @@ export class ResearchExperimentRegistry {
    * Includes prior base runs and parameter-sensitivity grid evaluations so DSR reflects true search breadth.
    */
   getCumulativeTrials(sessionId: string | null, specHash?: string): number {
+    if (this.loadError) throw new Error('EXPERIMENT_REGISTRY_UNREADABLE');
     let sum = 0;
     for (const e of this.entries) {
       if (sessionId && e.sessionId === sessionId) {
@@ -157,14 +159,49 @@ export class ResearchExperimentRegistry {
       executionAuthority: 'OFFLINE_RESEARCH_ONLY',
     };
     this.entries.unshift(entry);
-    if (this.entries.length > MAX_ENTRIES) {
-      this.entries.length = MAX_ENTRIES;
+    try {
+      this.flush();
+    } catch (err) {
+      this.entries.shift();
+      throw err;
     }
-    this.flush();
     return entry;
   }
 
+  recordArchiveExperiment(input: Pick<ExperimentRegistryEntry,
+    'runId' | 'sessionId' | 'specId' | 'specName' | 'specHash' | 'timeframe' | 'symbols' |
+    'outcome' | 'failureReason' | 'dataFingerprintSha256' | 'artifactPath' | 'barCount' |
+    'trialsEvaluatedInRun' | 'engineVersion' | 'costModelVersion'
+  > & { metrics?: Partial<ExperimentRegistryEntry['metricsSummary']> }): ExperimentRegistryEntry {
+    const { metrics, ...fields } = input;
+    return this.recordExperiment({
+      ...fields,
+      archetype: 'CROSS_SECTIONAL_PORTFOLIO',
+      versionNumber: 1,
+      parentVersionNumber: null,
+      dataTier: 'PARTIAL_PIT_ARCHIVE_EXPLORATORY',
+      pitUniverseStatus: 'PIT_CONTRACT_BLOCKED_ABSENT',
+      executionFidelityTier: 'CONSERVATIVE_OHLC_NEXT_OPEN',
+      sampleSplitPolicy: 'EXPLORATORY_INTERNAL_OOS_ONLY',
+      qualificationBreakdown: null,
+      metricsSummary: {
+        totalReturn1xPct: null,
+        totalReturn15xPct: null,
+        totalReturn2xPct: null,
+        delay1BarReturnPct: null,
+        sharpe1x: null,
+        maxDrawdownPct: null,
+        tradeCount: null,
+        oosHacPValue: null,
+        oosBlockBootstrapPValue: null,
+        dsrProbability: null,
+        ...metrics,
+      },
+    });
+  }
+
   listExperiments(opts?: { sessionId?: string; outcome?: ExperimentOutcomeStatus; limit?: number }): ExperimentRegistryEntry[] {
+    if (this.loadError) throw new Error('EXPERIMENT_REGISTRY_UNREADABLE');
     let list = this.entries;
     if (opts?.sessionId) {
       list = list.filter(e => e.sessionId === opts.sessionId);

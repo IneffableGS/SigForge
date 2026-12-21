@@ -86,6 +86,7 @@ def extract_frontend_calls(src_root: Path) -> set[str]:
 
 def _golden_routes() -> set[str]:
     rows = json.loads(GOLDEN_ROUTES.read_text(encoding="utf-8"))
+    rows += json.loads(GOLDEN_ROUTES.with_name("node_api_routes.json").read_text(encoding="utf-8"))
     out: set[str] = set()
     for row in rows:
         method, _, path = row.partition(" ")

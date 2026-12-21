@@ -65,12 +65,131 @@ export interface EntryRetirement {
   reason: string;
 }
 
+export interface FactorPhaseStats {
+  phaseCount: number;
+  positiveNetPhaseShare: number | null;
+  minPhaseNetBps: number | null;
+  maxPhaseNetBps: number | null;
+  meanPhaseNetBps: number | null;
+  meanPhasePriceBps: number | null;
+  meanPhaseFundingBps: number | null;
+}
+
+export interface FactorM1Audit {
+  role?: string;
+  unit?: string;
+  availability?: string;
+  missingPolicy?: string;
+  pitTaxonomyStatus?: string;
+  primaryHorizonBars?: number;
+  primaryHorizonDays?: number;
+  pearsonIcMean?: number | null;
+  signedRankIcMean?: number | null;
+  hacTStat?: number | null;
+  hacPValue?: number | null;
+  bhFdrQValue?: number | null;
+  globalFamilyBhFdrQValue?: number | null;
+  nonOverlappingIcirAnn?: number | null;
+  priceSpreadBps?: number | null;
+  fundingSpreadBps?: number | null;
+  grossEconomicSpreadBps?: number | null;
+  netEconomicSpreadBps?: number | null;
+  meanFundingCoveragePct?: number | null;
+  phaseStats?: FactorPhaseStats;
+  quantileMonotonicity?: number | null;
+  vif?: number | null;
+  redundantFlag?: boolean;
+  maxAbsCorrPeer?: { factorId: string; corr: number } | null;
+  coveragePct?: number;
+  meanCrossSectionN?: number;
+  lag1Autocorr?: number | null;
+  statisticalPass?: boolean;
+  economicNetPositive?: boolean;
+  gateStatus?: 'EXPLORATORY_PASS' | 'EXPLORATORY_FAIL' | 'CONTROL_ONLY' | 'INSUFFICIENT_DATA' | string;
+  empiricalDirectionNote?: string;
+}
+
+export interface ReversalHypothesisSummary {
+  factorId: string;
+  name: string;
+  sourceFactorId?: string;
+  signedRankIcMean: number | null;
+  hacTStat: number | null;
+  bhFdrQValue: number | null;
+  globalFamilyBhFdrQValue: number | null;
+  priceSpreadBps: number | null;
+  fundingSpreadBps: number | null;
+  grossEconomicSpreadBps: number | null;
+  netEconomicSpreadBps: number | null;
+  phaseStats?: FactorPhaseStats;
+  gateStatus: string;
+  empiricalDirectionNote?: string;
+}
+
+export interface M1BaselineDiffEntry {
+  factorId: string;
+  m1NetBps: number | null;
+  m1rNetBps: number | null;
+  deltaNetBps: number | null;
+  m1Gate: string | null;
+  m1rGate: string;
+}
+
+export interface FactorDecayPoint {
+  horizonBars: number;
+  horizonDays: number;
+  nPeriods: number;
+  nonOverlappingPeriods: number;
+  pearsonIcMean: number | null;
+  rankIcMean: number | null;
+  signedRankIcMean: number | null;
+  hacTStat: number | null;
+  hacPValue: number | null;
+  nonOverlappingIcirAnn: number | null;
+  priceSpreadBps?: number | null;
+  fundingSpreadBps?: number | null;
+  grossSpreadBps: number | null;
+  netSpreadBps: number | null;
+  meanTurnover: number | null;
+}
+
+export interface FactorRegimeSlice {
+  regime: string;
+  periods: number;
+  signedRankIcMean: number | null;
+  priceSpreadBps?: number | null;
+  fundingSpreadBps?: number | null;
+  grossSpreadBps: number | null;
+  netSpreadBps: number | null;
+}
+
+export interface FactorSplitSummary {
+  label: string;
+  startUtc: string;
+  endUtc: string;
+  periods: number;
+  signedRankIcMean: number | null;
+  hacTStat: number | null;
+  hacPValue: number | null;
+  nonOverlappingIcirAnn: number | null;
+  priceSpreadBps?: number | null;
+  fundingSpreadBps?: number | null;
+  grossSpreadBps: number | null;
+  netSpreadBps: number | null;
+  meanTurnover: number | null;
+}
+
 export interface FactorEntryBase {
   id: string;
   factor: string;
   family: string;
   panel: string;
   direction: 'long' | 'short';
+  role?: string;
+  name?: string;
+  version?: string;
+  pit_taxonomy_status?: string;
+  failure_conditions?: string;
   rationale: string | null;
   reference: { literature?: string; record?: string };
   reference_title: string | null;
@@ -84,6 +203,7 @@ export interface FactorEntryBase {
   retired: EntryRetirement | null;
   /** false: in the library but the panel build has not computed it yet; null: no panel build on record. */
   in_panel: boolean | null;
+  m1_audit?: FactorM1Audit;
 }
 
 export interface FactorEntry extends FactorEntryBase {
@@ -103,8 +223,19 @@ export interface PanelStatus {
 export interface FactorCatalog {
   library: { library_id: string | null; declared_at: string | null; library_sha256: string | null; path: string; detail: string | null };
   entries: FactorEntry[];
+  reversal_hypotheses?: ReversalHypothesisSummary[];
+  m1_baseline_diff?: {
+    baselineAvailable?: boolean;
+    entries?: M1BaselineDiffEntry[];
+    summary?: string;
+  } | null;
   unlisted_factors: FactorDefinition[];
-  correlation: { ids: string[]; matrix: (number | null)[][]; batch_id: string } | null;
+  correlation: {
+    ids: string[];
+    matrix: (number | null)[][];
+    batch_id: string;
+    high_corr_pairs?: { a: string; b: string; corr: number }[];
+  } | null;
   panels: {
     finished_utc?: string;
     library_sha256?: string;
@@ -117,6 +248,37 @@ export interface FactorCatalog {
   selection_rule: string;
   stat_kind: string;
   source: string;
+  runtime_meta?: {
+    runtime_mode: string;
+    authoritative_kernel_attached: boolean;
+    production_authority: string;
+    engine_version?: string;
+    elapsed_ms?: number | null;
+    active_interval: '1d' | '4h' | string;
+    available_intervals: string[];
+    archive_ready: boolean;
+    archive_root_sha256: string | null;
+    pit_status: string;
+    universe_summary: {
+      totalContracts: number;
+      activeContracts: number;
+      delistedContracts: number;
+      delistedSymbols?: string[];
+    } | null;
+    holdout_governance?: {
+      prospectiveHoldoutLock?: {
+        lockedFromUtc?: string;
+        policy?: string;
+      };
+    };
+    trial_accounting?: {
+      totalCandidateFactors: number;
+      effectiveIndependentFactors: number;
+      eigenvalueEffectiveDof?: number | null;
+      globalFamilyTestsCount?: number | null;
+      fdrAlpha: number;
+    } | null;
+  };
 }
 
 export interface DiagnosticsPoint {
@@ -141,7 +303,14 @@ export interface FactorDiagnostics {
   cost_bps_round_trip?: number;
   series?: DiagnosticsPoint[];
   buckets_bps?: (number | null)[];
-  by_year?: Record<string, { periods: number; mean_net_bps: number }>;
+  decile_buckets_bps?: (number | null)[] | null;
+  by_year?: Record<string, { periods: number; mean_net_bps: number; signed_rank_ic?: number | null }>;
+  decay_curve?: FactorDecayPoint[];
+  regime_breakdown?: FactorRegimeSlice[];
+  exploratory_split?: FactorSplitSummary;
+  internal_oos_split?: FactorSplitSummary;
+  bootstrap_ic_95_ci?: [number, number] | null;
+  bootstrap_net_95_ci_bps?: [number, number] | null;
 }
 
 export interface FactorDetail extends FactorEntryBase {

@@ -27,18 +27,17 @@ test('observation and drafts use their actual local routes without a research wo
     }
     assert.equal((await get('/api/market/historical-snapshot?ts=-1')).status, 400);
     assert.equal((await get('/api/strategy-builder/catalog')).status, 401);
-    assert.equal((await get('/api/research/experiments', headers)).status, 200);
+    assert.equal((await get('/api/research/node/models/experiments', headers)).status, 200);
+    assert.equal((await get('/api/research/experiments', headers)).status, 404);
     const parsed = await post('parse', { prompt: 'BTCUSDT 1h moving average of 20 and 60' });
     assert.equal(parsed.status, 200);
     const { session } = await parsed.json();
     const detail = await get('/api/strategy-builder/sessions/' + session.sessionId, headers);
     assert.equal(detail.status, 200);
     assert.equal((await detail.json()).session.sessionId, session.sessionId);
-    for (const action of ['backtest', 'reproduce']) {
-      const response = await post(action, { sessionId: session.sessionId });
-      assert.equal(response.status, 409);
-      assert.equal((await response.json()).error, 'PYTHON_RESEARCH_AUTHORIZATION_REQUIRED');
-    }
+    const badReproduce = await post('reproduce', { sessionId: session.sessionId, runId: 'missing-run' });
+    assert.equal(badReproduce.status, 404);
+    assert.equal((await get('/api/research/node/health')).status, 200);
     const abort = new AbortController();
     try {
       const stream = await fetch(base + '/api/stream/topology', { signal: abort.signal });

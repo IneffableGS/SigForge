@@ -9,6 +9,7 @@
  * Strictly OFFLINE_RESEARCH_ONLY: never imports execution/live modules and never grants trading authority.
  */
 
+export const PROSPECTIVE_HOLDOUT_LOCK_UTC = '2026-12-01T00:00:00Z';
 export const CRYPTO_DAYS_PER_YEAR = 365;
 export const CRYPTO_MINUTES_PER_YEAR = CRYPTO_DAYS_PER_YEAR * 24 * 60;
 

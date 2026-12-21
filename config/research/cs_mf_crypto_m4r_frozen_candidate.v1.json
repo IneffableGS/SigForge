@@ -1,0 +1,753 @@
+{
+  "schemaVersion": "sigforge.m4r_frozen_exploratory_candidate.v1",
+  "snapshotId": "CAND-CS-MF-CRYPTO-M4R-2026-12-18",
+  "frozenAtUtc": "2026-12-18T09:24:18.944Z",
+  "governanceClassification": {
+    "researchStatus": "EXPLORATORY_CANDIDATE",
+    "validationStatus": "VALIDATION_PENDING_HOST_PYTHON_AND_FULL_PIT",
+    "certificationStatus": "NOT_CERTIFIED",
+    "productionAuthority": "FORBIDDEN_OFFLINE_RESEARCH_ONLY",
+    "runtimeMode": "STANDALONE_NODE_EXPLORATORY",
+    "authoritativeKernelAttached": false,
+    "pitStatus": "PASS_WITH_CONDITIONS_PARTIAL_PIT",
+    "prospectiveHoldoutLockUtc": "2026-12-01T00:00:00Z",
+    "holdoutTouched": false,
+    "confirmatoryRegistryModified": false,
+    "preregistrationDraftPath": "config/research/cs_mf_crypto_preregistration_draft.v1.json",
+    "immutablePreM4rBaselineDir": "data_runs/research_factors/pre_m4r_baseline/"
+  },
+  "dataProvenance": {
+    "archiveDir": "data_runs/research_archive/binance_usdm_v1",
+    "archiveRootSha256": "983076013e841283c07ba4e2bad5efcacce9b3b53cc9ed4df40c4dc89a44dddf",
+    "archivedContracts": 96,
+    "activeContracts": 74,
+    "delistedContracts": 22,
+    "maxObservedDataDate": "2026-11-30",
+    "fundingCoverageAudit1dPct": 99.859,
+    "fundingCoverageSingleGapNote": "95/96 contracts have 100.0% 1D funding coverage; only ICPUSDT has a continuous gap (2022-01-01..2022-08-31, 151 eligible bars)."
+  },
+  "engineVersions": {
+    "factorResearchEngine": "sigforge.factor_research_engine.v1.1-m1r",
+    "multiFactorFusionEngine": "sigforge.multifactor_fusion.v1.0-m2",
+    "portfolioBacktestEngine": "sigforge.cs_portfolio_engine.v1.1-m4r",
+    "validationSuite": "sigforge.validation_suite.v1.1-m4r"
+  },
+  "factorCatalogSummary": [
+    {
+      "id": "F01_MOM_VOLADJ",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "F01B_MOM_VOLADJ_5D_RAW",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "F02_MOM_ACCEL",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "F03_RESID_MOM_1M",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "ORIG_F03_RS_VS_BTC",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "F04_SECTOR_MOM_BREADTH",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "F04B_CLUSTER_MOM_BREADTH",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "F05_MOM_3M_TREND",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "F06_VOL_CONFIRM",
+      "version": "1.0.0",
+      "role": "CONFIRMATION"
+    },
+    {
+      "id": "F07_TREND_QUALITY",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "F08_VOL_STABILITY_RISK",
+      "version": "1.0.0",
+      "role": "RISK_PENALTY"
+    },
+    {
+      "id": "E01_BAR_CVD_FLOW",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "E02_FUNDING_CROWDING",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "E03_BASIS_TERM",
+      "version": "1.0.0",
+      "role": "ALPHA"
+    },
+    {
+      "id": "E05_LIQ_IMPACT_GATE",
+      "version": "1.0.0",
+      "role": "HARD_GATE"
+    }
+  ],
+  "fusionModelCatalogCount": 15,
+  "fusionModelBestIds": {
+    "best1d": "CRYPTO_NATIVE_RISK_MGD",
+    "best4h": "SINGLE_CROWD_E02"
+  },
+  "costAndExecutionModel": {
+    "roundTripCostBpsBaseline": 24,
+    "roundTripCostStressBps": [
+      24,
+      36,
+      48
+    ],
+    "impactCoeffBps": 25,
+    "executionTiming": "BAR_CLOSE_SIGNAL_TO_NEXT_BAR_OPEN",
+    "initialMarginRequirementPct": 20,
+    "fundingCashflowSign": "Long receives -fundingRate; Short receives +fundingRate"
+  },
+  "frozenExploratoryCandidates": [
+    {
+      "strategyId": "CAND_CS_MF_RMGD_4H_LS_7D_IV",
+      "familyId": "CAND-CS-MF-CRYPTO",
+      "modelId": "CRYPTO_NATIVE_RISK_MGD",
+      "candidateStatus": "EXPLORATORY_CANDIDATE_VALIDATION_PENDING",
+      "config": {
+        "strategyId": "CAND_CS_MF_RMGD_4H_LS_7D_IV",
+        "familyId": "CAND-CS-MF-CRYPTO",
+        "label": "Risk-Managed Core (4H LS 7d IV)",
+        "modelId": "CRYPTO_NATIVE_RISK_MGD",
+        "interval": "4h",
+        "rebalanceDays": 7,
+        "construction": "LONG_SHORT",
+        "weighting": "INVERSE_VOL",
+        "initialCapitalUsd": 100000,
+        "costBpsRoundTrip": 24,
+        "executionDelayBars": 1,
+        "quantilePct": 0.2,
+        "turnoverBufferPct": 0.06,
+        "maxGrossLeverage": 1,
+        "maxSingleWeight": 0.12,
+        "targetAnnVolPct": 20,
+        "impactCoeffBps": 25
+      },
+      "window": {
+        "firstTsUtc": "2023-11-12T20:00:00.000Z",
+        "lastTsUtc": "2026-11-30T20:00:00.000Z",
+        "activeBars": 6685
+      },
+      "performance": {
+        "totalReturnPct": 125.1,
+        "cagrPct": 30.45,
+        "annualizedSharpe": 1.616,
+        "sortinoRatio": 2.414,
+        "calmarRatio": 1.403,
+        "maxDrawdownPct": 21.7,
+        "internalOosSharpe": 2.575,
+        "internalOosCagrPct": 48.38
+      },
+      "accountingAndRisk": {
+        "pricePnlUsd": 125602.18,
+        "fundingPnlUsd": 29709.32,
+        "feeSlippagePnlUsd": 29533.72,
+        "marketImpactPnlUsd": 674.38,
+        "longLegPnlUsd": 55485.24,
+        "shortLegPnlUsd": 69618.16,
+        "legacyResidualUsd": 0,
+        "independentLedgerResidualUsd": 0,
+        "maxMarginUtilizationPct": 28.7,
+        "liquidationEventsCount": 0,
+        "missingFundingAudit": {
+          "heldPositionBars": 156032,
+          "missingFundingPosBars": 193,
+          "missingFundingPosBarSharePct": 0.1237,
+          "conservativeStress5bpsPerDayUsd": 116.12
+        },
+        "tailAndBetaAudit": {
+          "dailySkewness": 1.013,
+          "dailyExcessKurtosis": 9.42,
+          "top1DayDate": "2024-11-16",
+          "top1DayReturnPct": 7.92,
+          "worst1DayDate": "2024-03-01",
+          "worst1DayReturnPct": -4.32,
+          "exTop1DaySharpe": 1.519,
+          "exTop1DayCagrPct": 27.24,
+          "realizedFullSampleBtcBeta": -0.107,
+          "maxAbsRolling60dBtcBeta": 0.357,
+          "rolling60dBtcBetaStd": 0.076,
+          "dynamicWeightsUsed": false
+        }
+      },
+      "dsrMultiTier": {
+        "nEffStrat": 0.9666,
+        "nRecorded30": 0.7812,
+        "nConservative60": 0.6897,
+        "nMultiStage165": 0.5501
+      }
+    },
+    {
+      "strategyId": "CAND_CS_MF_ICIR_LS_7D_IV",
+      "familyId": "CAND-CS-MF-CRYPTO",
+      "modelId": "CAUSAL_ICIR_SHRINKAGE",
+      "candidateStatus": "EXPLORATORY_CANDIDATE_VALIDATION_PENDING",
+      "config": {
+        "strategyId": "CAND_CS_MF_ICIR_LS_7D_IV",
+        "familyId": "CAND-CS-MF-CRYPTO",
+        "label": "Causal 180d ICIR Shrinkage (LS 7d IV)",
+        "modelId": "CAUSAL_ICIR_SHRINKAGE",
+        "interval": "1d",
+        "rebalanceDays": 7,
+        "construction": "LONG_SHORT",
+        "weighting": "INVERSE_VOL",
+        "initialCapitalUsd": 100000,
+        "costBpsRoundTrip": 24,
+        "executionDelayBars": 1,
+        "quantilePct": 0.2,
+        "turnoverBufferPct": 0.06,
+        "maxGrossLeverage": 1,
+        "maxSingleWeight": 0.12,
+        "targetAnnVolPct": 20,
+        "impactCoeffBps": 25
+      },
+      "window": {
+        "firstTsUtc": "2022-01-12T00:00:00.000Z",
+        "lastTsUtc": "2026-11-30T00:00:00.000Z",
+        "activeBars": 1784
+      },
+      "performance": {
+        "totalReturnPct": 192.53,
+        "cagrPct": 24.56,
+        "annualizedSharpe": 1.286,
+        "sortinoRatio": 2.039,
+        "calmarRatio": 0.764,
+        "maxDrawdownPct": 32.13,
+        "internalOosSharpe": 1.74,
+        "internalOosCagrPct": 27.38
+      },
+      "accountingAndRisk": {
+        "pricePnlUsd": 193012.3,
+        "fundingPnlUsd": 60101,
+        "feeSlippagePnlUsd": 59079.26,
+        "marketImpactPnlUsd": 1501.41,
+        "longLegPnlUsd": 97496.94,
+        "shortLegPnlUsd": 95035.69,
+        "legacyResidualUsd": 0,
+        "independentLedgerResidualUsd": 0,
+        "maxMarginUtilizationPct": 28.27,
+        "liquidationEventsCount": 0,
+        "missingFundingAudit": {
+          "heldPositionBars": 41443,
+          "missingFundingPosBars": 78,
+          "missingFundingPosBarSharePct": 0.1882,
+          "conservativeStress5bpsPerDayUsd": 259.07
+        },
+        "tailAndBetaAudit": {
+          "dailySkewness": 1.92,
+          "dailyExcessKurtosis": 34.12,
+          "top1DayDate": "2022-06-07",
+          "top1DayReturnPct": 14.6,
+          "worst1DayDate": "2025-11-07",
+          "worst1DayReturnPct": -6.78,
+          "exTop1DaySharpe": 1.204,
+          "exTop1DayCagrPct": 21.15,
+          "realizedFullSampleBtcBeta": -0.061,
+          "maxAbsRolling60dBtcBeta": 0.38,
+          "rolling60dBtcBetaStd": 0.079,
+          "dynamicWeightsUsed": true
+        }
+      },
+      "dsrMultiTier": {
+        "nEffStrat": 0.9696,
+        "nRecorded30": 0.7899,
+        "nConservative60": 0.6989,
+        "nMultiStage165": 0.5587
+      }
+    },
+    {
+      "strategyId": "CAND_CS_MF_RMGD_BN_7D_IV",
+      "familyId": "CAND-CS-MF-CRYPTO",
+      "modelId": "CRYPTO_NATIVE_RISK_MGD",
+      "candidateStatus": "EXPLORATORY_CANDIDATE_VALIDATION_PENDING",
+      "config": {
+        "strategyId": "CAND_CS_MF_RMGD_BN_7D_IV",
+        "familyId": "CAND-CS-MF-CRYPTO",
+        "label": "Risk-Managed Core (Beta-Neutral 7d IV)",
+        "modelId": "CRYPTO_NATIVE_RISK_MGD",
+        "interval": "1d",
+        "rebalanceDays": 7,
+        "construction": "BETA_NEUTRAL",
+        "weighting": "INVERSE_VOL",
+        "initialCapitalUsd": 100000,
+        "costBpsRoundTrip": 24,
+        "executionDelayBars": 1,
+        "quantilePct": 0.2,
+        "turnoverBufferPct": 0.06,
+        "maxGrossLeverage": 1.2,
+        "maxSingleWeight": 0.12,
+        "targetAnnVolPct": 20,
+        "impactCoeffBps": 25
+      },
+      "window": {
+        "firstTsUtc": "2022-01-12T00:00:00.000Z",
+        "lastTsUtc": "2026-11-30T00:00:00.000Z",
+        "activeBars": 1784
+      },
+      "performance": {
+        "totalReturnPct": 165.17,
+        "cagrPct": 22.08,
+        "annualizedSharpe": 1.26,
+        "sortinoRatio": 2.127,
+        "calmarRatio": 0.723,
+        "maxDrawdownPct": 30.54,
+        "internalOosSharpe": 1.985,
+        "internalOosCagrPct": 28.8
+      },
+      "accountingAndRisk": {
+        "pricePnlUsd": 155531.19,
+        "fundingPnlUsd": 63604.92,
+        "feeSlippagePnlUsd": 52693.54,
+        "marketImpactPnlUsd": 1275.27,
+        "longLegPnlUsd": 86022.14,
+        "shortLegPnlUsd": 79145.16,
+        "legacyResidualUsd": 0,
+        "independentLedgerResidualUsd": 0,
+        "maxMarginUtilizationPct": 27.52,
+        "liquidationEventsCount": 0,
+        "missingFundingAudit": {
+          "heldPositionBars": 41523,
+          "missingFundingPosBars": 64,
+          "missingFundingPosBarSharePct": 0.1541,
+          "conservativeStress5bpsPerDayUsd": 200.44
+        },
+        "tailAndBetaAudit": {
+          "dailySkewness": 3.068,
+          "dailyExcessKurtosis": 46.73,
+          "top1DayDate": "2022-06-07",
+          "top1DayReturnPct": 14.69,
+          "worst1DayDate": "2022-11-09",
+          "worst1DayReturnPct": -4.51,
+          "exTop1DaySharpe": 1.177,
+          "exTop1DayCagrPct": 18.72,
+          "realizedFullSampleBtcBeta": -0.008,
+          "maxAbsRolling60dBtcBeta": 0.277,
+          "rolling60dBtcBetaStd": 0.066,
+          "dynamicWeightsUsed": false
+        }
+      },
+      "dsrMultiTier": {
+        "nEffStrat": 0.9699,
+        "nRecorded30": 0.7799,
+        "nConservative60": 0.6833,
+        "nMultiStage165": 0.5359
+      }
+    }
+  ],
+  "simpleSingleFactorBenchmark": {
+    "strategyId": "CAND_CS_CROWD_E02_LS_7D",
+    "familyId": "CAND-CS-CROWD",
+    "modelId": "SINGLE_CROWD_E02",
+    "candidateStatus": "MARGINAL_EXPLORATORY",
+    "config": {
+      "strategyId": "CAND_CS_CROWD_E02_LS_7D",
+      "familyId": "CAND-CS-CROWD",
+      "label": "Funding Crowding E02 (LS 7d IV)",
+      "modelId": "SINGLE_CROWD_E02",
+      "interval": "1d",
+      "rebalanceDays": 7,
+      "construction": "LONG_SHORT",
+      "weighting": "INVERSE_VOL",
+      "initialCapitalUsd": 100000,
+      "costBpsRoundTrip": 24,
+      "executionDelayBars": 1,
+      "quantilePct": 0.2,
+      "turnoverBufferPct": 0.06,
+      "maxGrossLeverage": 1,
+      "maxSingleWeight": 0.12,
+      "targetAnnVolPct": 20,
+      "impactCoeffBps": 25
+    },
+    "window": {
+      "firstTsUtc": "2022-01-12T00:00:00.000Z",
+      "lastTsUtc": "2026-11-30T00:00:00.000Z",
+      "activeBars": 1784
+    },
+    "performance": {
+      "totalReturnPct": 184.13,
+      "cagrPct": 23.82,
+      "annualizedSharpe": 1.393,
+      "sortinoRatio": 2.128,
+      "calmarRatio": 0.507,
+      "maxDrawdownPct": 47.02,
+      "internalOosSharpe": 2.792,
+      "internalOosCagrPct": 49.94
+    },
+    "accountingAndRisk": {
+      "pricePnlUsd": 162040.96,
+      "fundingPnlUsd": 69245.72,
+      "feeSlippagePnlUsd": 46053.01,
+      "marketImpactPnlUsd": 1106.85,
+      "longLegPnlUsd": 53547.61,
+      "shortLegPnlUsd": 130579.22,
+      "legacyResidualUsd": 0,
+      "independentLedgerResidualUsd": 0,
+      "maxMarginUtilizationPct": 31.87,
+      "liquidationEventsCount": 0,
+      "missingFundingAudit": {
+        "heldPositionBars": 41495,
+        "missingFundingPosBars": 29,
+        "missingFundingPosBarSharePct": 0.0699,
+        "conservativeStress5bpsPerDayUsd": 107.19
+      },
+      "tailAndBetaAudit": {
+        "dailySkewness": 0.142,
+        "dailyExcessKurtosis": 11.96,
+        "top1DayDate": "2025-10-10",
+        "top1DayReturnPct": 6.2,
+        "worst1DayDate": "2024-03-04",
+        "worst1DayReturnPct": -8.72,
+        "exTop1DaySharpe": 1.335,
+        "exTop1DayCagrPct": 22.32,
+        "realizedFullSampleBtcBeta": -0.034,
+        "maxAbsRolling60dBtcBeta": 0.266,
+        "rolling60dBtcBetaStd": 0.088,
+        "dynamicWeightsUsed": false
+      }
+    },
+    "dsrMultiTier": {
+      "nEffStrat": 0.9782,
+      "nRecorded30": 0.8415,
+      "nConservative60": 0.7673,
+      "nMultiStage165": 0.6461
+    }
+  },
+  "failedOrWithdrawnControls": [
+    {
+      "strategyId": "CAND_CS_MFMT_ORIG8F_LS_7D",
+      "familyId": "CAND-CS-MFMT",
+      "modelId": "ORIG_8F_APPROX",
+      "candidateStatus": "CANDIDATE_FAIL",
+      "config": {
+        "strategyId": "CAND_CS_MFMT_ORIG8F_LS_7D",
+        "familyId": "CAND-CS-MFMT",
+        "label": "Orig 8F Approx (LS 7d EW)",
+        "modelId": "ORIG_8F_APPROX",
+        "interval": "1d",
+        "rebalanceDays": 7,
+        "construction": "LONG_SHORT",
+        "weighting": "EQUAL_WEIGHT",
+        "initialCapitalUsd": 100000,
+        "costBpsRoundTrip": 24,
+        "executionDelayBars": 1,
+        "quantilePct": 0.2,
+        "turnoverBufferPct": 0.06,
+        "maxGrossLeverage": 1,
+        "maxSingleWeight": 0.12,
+        "targetAnnVolPct": 20,
+        "impactCoeffBps": 25
+      },
+      "window": {
+        "firstTsUtc": "2022-02-01T00:00:00.000Z",
+        "lastTsUtc": "2026-11-30T00:00:00.000Z",
+        "activeBars": 1764
+      },
+      "performance": {
+        "totalReturnPct": -23.99,
+        "cagrPct": -5.52,
+        "annualizedSharpe": -0.116,
+        "sortinoRatio": -0.17,
+        "calmarRatio": -0.156,
+        "maxDrawdownPct": 35.37,
+        "internalOosSharpe": -0.735,
+        "internalOosCagrPct": -16.94
+      },
+      "accountingAndRisk": {
+        "pricePnlUsd": 9402.38,
+        "fundingPnlUsd": 5513.28,
+        "feeSlippagePnlUsd": 38322.81,
+        "marketImpactPnlUsd": 579.58,
+        "longLegPnlUsd": -15511.94,
+        "shortLegPnlUsd": -8474.8,
+        "legacyResidualUsd": 0,
+        "independentLedgerResidualUsd": 0,
+        "maxMarginUtilizationPct": 29.93,
+        "liquidationEventsCount": 0,
+        "missingFundingAudit": {
+          "heldPositionBars": 41392,
+          "missingFundingPosBars": 135,
+          "missingFundingPosBarSharePct": 0.3261,
+          "conservativeStress5bpsPerDayUsd": 275.52
+        },
+        "tailAndBetaAudit": {
+          "dailySkewness": 2.355,
+          "dailyExcessKurtosis": 50.68,
+          "top1DayDate": "2022-06-07",
+          "top1DayReturnPct": 21.55,
+          "worst1DayDate": "2022-06-08",
+          "worst1DayReturnPct": -9.64,
+          "exTop1DaySharpe": -0.328,
+          "exTop1DayCagrPct": -9.26,
+          "realizedFullSampleBtcBeta": -0.041,
+          "maxAbsRolling60dBtcBeta": 0.38,
+          "rolling60dBtcBetaStd": 0.122,
+          "dynamicWeightsUsed": false
+        }
+      },
+      "dsrMultiTier": {
+        "nEffStrat": 0.0974,
+        "nRecorded30": 0.0104,
+        "nConservative60": 0.0049,
+        "nMultiStage165": 0.0017
+      }
+    },
+    {
+      "strategyId": "CAND_CS_MFMT_CRYPTO8F_LS_7D",
+      "familyId": "CAND-CS-MFMT",
+      "modelId": "CRYPTO_8F_EW",
+      "candidateStatus": "CANDIDATE_FAIL",
+      "config": {
+        "strategyId": "CAND_CS_MFMT_CRYPTO8F_LS_7D",
+        "familyId": "CAND-CS-MFMT",
+        "label": "Crypto 8F EW (LS 7d EW)",
+        "modelId": "CRYPTO_8F_EW",
+        "interval": "1d",
+        "rebalanceDays": 7,
+        "construction": "LONG_SHORT",
+        "weighting": "EQUAL_WEIGHT",
+        "initialCapitalUsd": 100000,
+        "costBpsRoundTrip": 24,
+        "executionDelayBars": 1,
+        "quantilePct": 0.2,
+        "turnoverBufferPct": 0.06,
+        "maxGrossLeverage": 1,
+        "maxSingleWeight": 0.12,
+        "targetAnnVolPct": 20,
+        "impactCoeffBps": 25
+      },
+      "window": {
+        "firstTsUtc": "2022-02-01T00:00:00.000Z",
+        "lastTsUtc": "2026-11-30T00:00:00.000Z",
+        "activeBars": 1764
+      },
+      "performance": {
+        "totalReturnPct": -28.72,
+        "cagrPct": -6.76,
+        "annualizedSharpe": -0.232,
+        "sortinoRatio": -0.313,
+        "calmarRatio": -0.205,
+        "maxDrawdownPct": 33,
+        "internalOosSharpe": -1.135,
+        "internalOosCagrPct": -22.2
+      },
+      "accountingAndRisk": {
+        "pricePnlUsd": -3213.97,
+        "fundingPnlUsd": 5641.79,
+        "feeSlippagePnlUsd": 30689.88,
+        "marketImpactPnlUsd": 454.15,
+        "longLegPnlUsd": -20882.21,
+        "shortLegPnlUsd": -7834,
+        "legacyResidualUsd": 0,
+        "independentLedgerResidualUsd": 0,
+        "maxMarginUtilizationPct": 29.94,
+        "liquidationEventsCount": 0,
+        "missingFundingAudit": {
+          "heldPositionBars": 41223,
+          "missingFundingPosBars": 164,
+          "missingFundingPosBarSharePct": 0.3978,
+          "conservativeStress5bpsPerDayUsd": 337.87
+        },
+        "tailAndBetaAudit": {
+          "dailySkewness": -0.428,
+          "dailyExcessKurtosis": 3.44,
+          "top1DayDate": "2025-11-03",
+          "top1DayReturnPct": 5.54,
+          "worst1DayDate": "2022-07-30",
+          "worst1DayReturnPct": -6.44,
+          "exTop1DaySharpe": -0.289,
+          "exTop1DayCagrPct": -7.8,
+          "realizedFullSampleBtcBeta": -0.071,
+          "maxAbsRolling60dBtcBeta": 0.385,
+          "rolling60dBtcBetaStd": 0.122,
+          "dynamicWeightsUsed": false
+        }
+      },
+      "dsrMultiTier": null
+    },
+    {
+      "strategyId": "CAND_CS_REV_F01B_LS_7D",
+      "familyId": "CAND-CS-REV",
+      "modelId": "SINGLE_REV_SHORT_F01B",
+      "candidateStatus": "CANDIDATE_FAIL",
+      "config": {
+        "strategyId": "CAND_CS_REV_F01B_LS_7D",
+        "familyId": "CAND-CS-REV",
+        "label": "5D Reversal -F01B (LS 7d IV)",
+        "modelId": "SINGLE_REV_SHORT_F01B",
+        "interval": "1d",
+        "rebalanceDays": 7,
+        "construction": "LONG_SHORT",
+        "weighting": "INVERSE_VOL",
+        "initialCapitalUsd": 100000,
+        "costBpsRoundTrip": 24,
+        "executionDelayBars": 1,
+        "quantilePct": 0.2,
+        "turnoverBufferPct": 0.06,
+        "maxGrossLeverage": 1,
+        "maxSingleWeight": 0.12,
+        "targetAnnVolPct": 20,
+        "impactCoeffBps": 25
+      },
+      "window": {
+        "firstTsUtc": "2022-01-22T00:00:00.000Z",
+        "lastTsUtc": "2026-11-30T00:00:00.000Z",
+        "activeBars": 1774
+      },
+      "performance": {
+        "totalReturnPct": -65.36,
+        "cagrPct": -19.6,
+        "annualizedSharpe": -0.942,
+        "sortinoRatio": -1.342,
+        "calmarRatio": -0.257,
+        "maxDrawdownPct": 76.3,
+        "internalOosSharpe": 0.229,
+        "internalOosCagrPct": 2.56
+      },
+      "accountingAndRisk": {
+        "pricePnlUsd": -34551.16,
+        "fundingPnlUsd": -303.47,
+        "feeSlippagePnlUsd": 30095.66,
+        "marketImpactPnlUsd": 410.93,
+        "longLegPnlUsd": -41266.98,
+        "shortLegPnlUsd": -24094.24,
+        "legacyResidualUsd": 0,
+        "independentLedgerResidualUsd": 0,
+        "maxMarginUtilizationPct": 31.63,
+        "liquidationEventsCount": 0,
+        "missingFundingAudit": {
+          "heldPositionBars": 41864,
+          "missingFundingPosBars": 153,
+          "missingFundingPosBarSharePct": 0.3655,
+          "conservativeStress5bpsPerDayUsd": 251.07
+        },
+        "tailAndBetaAudit": {
+          "dailySkewness": 1.781,
+          "dailyExcessKurtosis": 40.75,
+          "top1DayDate": "2022-06-07",
+          "top1DayReturnPct": 17,
+          "worst1DayDate": "2022-06-08",
+          "worst1DayReturnPct": -10.39,
+          "exTop1DaySharpe": -1.196,
+          "exTop1DayCagrPct": -22.16,
+          "realizedFullSampleBtcBeta": 0.031,
+          "maxAbsRolling60dBtcBeta": 0.333,
+          "rolling60dBtcBetaStd": 0.107,
+          "dynamicWeightsUsed": false
+        }
+      },
+      "dsrMultiTier": null
+    }
+  ],
+  "scientificValidationSummary": {
+    "overallM4aVerdict": "PASS_WITH_CONDITIONS_EXPLORATORY",
+    "strategyTrialAccounting": {
+      "m3RecordedTrials": 30,
+      "comparablePoolSize": 27,
+      "effectiveIndependentStrategyTrials": 4.28,
+      "effectiveIndependentStrategyTrialsRounded": 4,
+      "top3EigenvalueSharePct": 65.54,
+      "m1rFactorHorizonPairsTotal": 120,
+      "m2FusionModelsCount": 15,
+      "rawMultiStageTotalTrials": 165,
+      "separationNote": "N_eff,strat=4.28 (top-3 eigenvalues explain 65.54% of variance across 27 strategies) is strictly separated from M1-R factor N_eff,factor; multi-stage raw upper bound N_multistage=165 aggregates 120 factor-horizon pairs + 15 M2 models + 30 M3 portfolio trials."
+    },
+    "cscvPbo": {
+      "primary3y": {
+        "pbo": 0.0794,
+        "M": 27,
+        "T": 1110,
+        "oosLossProb": 0.0873
+      },
+      "full1d49y": {
+        "pbo": 0.4802,
+        "M": 25,
+        "T": 1700,
+        "oosLossProb": 0.2103
+      },
+      "competitiveSubset3y": {
+        "pbo": 0.1429,
+        "M": 22,
+        "T": 1110,
+        "oosLossProb": 0.0873
+      },
+      "competitiveSubset1d49y": {
+        "pbo": 0.6746,
+        "M": 20,
+        "T": 1700,
+        "oosLossProb": 0.1905
+      }
+    },
+    "walkForward": {
+      "primary3yFixedOosSharpe": 2.49,
+      "primary3yInFoldCombinedOosSharpe": 0.59,
+      "full49y1dFixedOosSharpe": 1.413,
+      "full49y1dMarketNeutralPostSwitchOosSharpe": 0.971,
+      "switchingCostTotalPct": 0.24,
+      "discrepancyDiagnosis": "3.04y Walk-Forward discrepancy (Fixed combined OOS Sharpe=2.49 vs In-Fold mean fold Sharpe=1.53 vs In-Fold combined OOS Sharpe=0.59) arises from two structural effects: (1) intersecting 4H with 1D truncated 2022-01..2023-11 (~670 days), leaving only 1115 common days; (2) in Fold 1 Train (2023-11..2024-11 bull run), In-Fold selection chose CAND_CS_MF_RMGD_LO_7D_IV (high-vol directional exposure), which suffered 56.71% drawdown in Fold 1 Test and dominated concatenated variance. Over the full ~4.9y 1D window (1704d, 7 folds), Fixed-Param combined OOS Sharpe=1.413, while Market-Neutral Pool In-Fold post-switch OOS Sharpe=0.971 (1 switches, -0.24% switching cost)."
+    },
+    "incrementalityVsS1S2S4": "DEFERRED_HOST_DATA_ABSENT"
+  },
+  "hostMigrationAndRollbackManifest": {
+    "authoritativeTargetKernel": "host SigForge Python research engine (src/sigforge/)",
+    "parityVectorsPath": "config/research/m4r_python_parity_vectors.v1.json",
+    "hostFilesToMigrate": [
+      "config/research/unified_factor_research_contract.v1.json",
+      "config/research/crypto_sector_taxonomy.v1.json",
+      "config/research/cs_mf_crypto_preregistration_draft.v1.json",
+      "config/research/cs_mf_crypto_m4r_frozen_candidate.v1.json",
+      "config/research/m4r_python_parity_vectors.v1.json",
+      "scripts/sync_binance_vision_archive.py",
+      "server/data/historicalArchiveStore.ts",
+      "server/math/statsPrimitives.ts",
+      "server/factors/factorLibrary.ts",
+      "server/factors/factorResearchEngine.ts",
+      "server/factors/multiFactorFusionEngine.ts",
+      "server/factors/portfolioBacktestEngine.ts",
+      "server/factors/validationSuite.ts",
+      "server/factors/researchJobManager.ts",
+      "server.ts",
+      "frontend/src/utils/multifactorApi.ts",
+      "frontend/src/i18n/messages/multifactor.ts",
+      "frontend/src/components/market/MultiFactorScreenerSection.tsx",
+      "frontend/src/components/research/MultiFactorFusionStudio.tsx",
+      "frontend/src/components/research/PortfolioSuiteSection.tsx",
+      "frontend/src/components/research/ValidationSuiteSection.tsx"
+    ],
+    "rollbackProcedure": "All CS-MF-CRYPTO files are additive and isolated from Frozen Zone, S1/S2/S4, and docs/registries/. Rollback requires only reverting these listed paths and deleting data_runs/research_factors/ without touching production configs.",
+    "hostAcceptanceChecklist": [
+      "Port factor formulas, double-entry ledger, DSR, CSCV-PBO to Python and verify parity against config/research/m4r_python_parity_vectors.v1.json (< 1e-6).",
+      "Replace PARTIAL_PIT 96-contract archive with host full exchangeInfo PIT universe + delisted ledger.",
+      "Compute real correlation & incremental Sharpe vs S1-COUNCIL-LOWVOL-1W, S2-TSMOM-VT-1W, S4-NEWPERP-FADE.",
+      "Run python -m sigforge.governance check, pytest, and Playwright/Chromium E2E on host.",
+      "Obtain explicit Owner Human Gate approval before unlocking prospective Holdout >= 2026-12-01 for M4-B."
+    ]
+  }
+}

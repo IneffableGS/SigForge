@@ -2667,7 +2667,7 @@ function runParamSensitivityAndGrid(
 
 // ---- Public Orchestrator: Fetch Real Binance History & Execute Full Backtest ----
 
-export async function loadHistoricalDataForSpec(spec: StrategySpecV1): Promise<LoadedSymbolData[]> {
+export async function loadHistoricalDataForSpec(spec: StrategySpecV1, endTimeMs?: number): Promise<LoadedSymbolData[]> {
   const limit = Math.min(2400, Math.max(160, spec.execution.lookbackBars));
   const neededHtfs = Array.from(
     new Set(
@@ -2683,7 +2683,11 @@ export async function loadHistoricalDataForSpec(spec: StrategySpecV1): Promise<L
 
   const loaded = await Promise.all(
     spec.symbols.map(async symbol => {
-      const bars = await fetchBinanceKlinesPaginated(symbol, spec.timeframe, limit);
+      const downloaded = await fetchBinanceKlinesPaginated(symbol, spec.timeframe, limit, endTimeMs);
+      const bars = endTimeMs === undefined ? downloaded : downloaded.filter(bar => bar.closeTime <= endTimeMs);
+      if (bars.length < 60) {
+        return { symbol, bars, funding: [], htfBars: {} };
+      }
       const startTs = bars[0]?.openTime ?? Date.now() - 30 * 86_400_000;
       const endTs = bars[bars.length - 1]?.closeTime ?? Date.now();
 
@@ -2705,7 +2709,8 @@ export async function loadHistoricalDataForSpec(spec: StrategySpecV1): Promise<L
         // Compute required HTF bars to cover exec window + HTF indicator warmup
         const ratio = Math.max(1, TIMEFRAME_MINUTES[htf] / TIMEFRAME_MINUTES[spec.timeframe]);
         const htfTarget = Math.min(1000, Math.max(120, Math.ceil(limit / ratio) + 120));
-        htfBars[htf] = await fetchBinanceKlinesPaginated(symbol, htf, htfTarget, endTs);
+        htfBars[htf] = (await fetchBinanceKlinesPaginated(symbol, htf, htfTarget, endTs))
+          .filter(bar => bar.closeTime <= endTs);
       }
 
       return {
@@ -2734,6 +2739,7 @@ export function executeBacktestOnDatasets(
     runParamSensitivity?: boolean;
     priorTrialsCount?: number;
     simOptions?: SimulationOptions;
+    pitUniverseStatus?: PitUniverseStatus;
   },
 ): BacktestRunResult {
   const t0 = performance.now();
@@ -2821,10 +2827,8 @@ export function executeBacktestOnDatasets(
   const regimeBreakdown = computeRegimeBreakdown(equityCurve, spec.timeframe);
 
   // Determine real PIT universe status via loadUniverseCatalog (strict fail-closed)
-  const catalog = loadUniverseCatalog();
-  const pitUniverseStatus: PitUniverseStatus = catalog.index20ContractPresent
-    ? 'PIT_CONTRACT_LOADED'
-    : 'NON_PIT_PUBLIC_REST_UNIVERSE';
+  const pitUniverseStatus: PitUniverseStatus = options.pitUniverseStatus ??
+    (loadUniverseCatalog().index20ContractPresent ? 'PIT_CONTRACT_LOADED' : 'NON_PIT_PUBLIC_REST_UNIVERSE');
 
   // Qualification status gate (never masks missing funding or severe sample defects as clean PASS)
   const qualificationReasonsZh: string[] = [];
@@ -3036,9 +3040,14 @@ export async function runLiveHistoricalBacktestWithSnapshot(
     runParamSensitivity?: boolean;
     priorTrialsCount?: number;
     simOptions?: SimulationOptions;
+    pitUniverseStatus?: PitUniverseStatus;
+    endTimeMs?: number;
   },
 ): Promise<{ run: BacktestRunResult; datasets: LoadedSymbolData[] }> {
-  const datasets = await loadHistoricalDataForSpec(spec);
+  const datasets = await loadHistoricalDataForSpec(spec, options.endTimeMs);
+  if (options.endTimeMs !== undefined && datasets.length !== spec.symbols.length) {
+    throw new Error('NO_HISTORICAL_DATA: insufficient closed bars for one or more requested symbols');
+  }
   const run = executeBacktestOnDatasets(spec, datasets, options);
   return { run, datasets };
 }
@@ -3053,6 +3062,8 @@ export async function runLiveHistoricalBacktest(
     runParamSensitivity?: boolean;
     priorTrialsCount?: number;
     simOptions?: SimulationOptions;
+    pitUniverseStatus?: PitUniverseStatus;
+    endTimeMs?: number;
   },
 ): Promise<BacktestRunResult> {
   const { run } = await runLiveHistoricalBacktestWithSnapshot(spec, options);

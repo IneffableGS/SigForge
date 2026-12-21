@@ -56,12 +56,19 @@ python scripts/dev/regen_characterization_golden.py # 仅在有意改变外部�
 
 python -m sigforge.governance check --format json   # 治理检查（governance_state 依赖人工闸门，可能为 PENDING）
 ruff check src tests scripts                        # lint（pyflakes 基线；scripts/ 历史脚本按文件豁免，配置在 pyproject.toml）
-cd frontend && npm run dev                          # :3000，/api 代理到 :8000
+npm ci                                              # 仓库根目录，安装 Node API 的锁定依赖
+npm run dev:api                                     # 回环 :3101，公开行情与探索研究
+npm --prefix frontend ci                            # 安装 React 客户端的锁定依赖
+npm --prefix frontend run dev                       # 回环 :3000，按路由分流至 Python :8000 和 Node :3101
+npm run check:api                                   # Node/TypeScript 类型检查
+npm run test:api                                    # Node 全套单测与研究契约测试（observationRoutes + server/__tests__）
 python -m sigforge.cli.main serve --port 8001 --no-watch  # 分析后端（config/ + data/；ml-direction 在研究阶段准入）
 cd frontend && npm run dev:research                 # :3001，/api 代理到 :8001（研究界面，页头显示"后端[分析配置]"）
 cd frontend && npm run build                        # tsc --noEmit + vite build
 cd frontend && npm test                             # vitest 单测
 ```
+
+Node API 在根目录启动。`SIGFORGE_NODE_PORT` 可调整监听端口，Vite 端使用同一端口配置。探索写操作及策略构建器的会话、草案和回测接口验证与 Python 相同的 `SIGFORGE_API_KEY`，可由进程环境或根目录 `.env` 提供。`VITE_SIGFORGE_API_KEY` 仍由前端本机配置提供。Windows 运行 Node 测试时，可用 `SIGFORGE_PYTHON` 指定 `.venv\Scripts\python.exe` 以执行数值对照测试。
 
 本机是 Windows ARM64：`.venv-arm64` 里装不上 `chromadb` / `pyarrow`（没有 ARM64 wheel），相关测试用 `pytest.importorskip` 显式跳过；完整基线用 x64 的 `.venv`（`.venv\Scripts\python.exe -m pytest ...`，后端服务也跑在它上面），CI 也会全部执行。
 

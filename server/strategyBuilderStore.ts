@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { BacktestRunResult, LoadedSymbolData } from './strategyBacktestEngine';
+import { computeDatasetsFingerprint, type BacktestRunResult, type LoadedSymbolData } from './strategyBacktestEngine';
 import type { BacktestDiagnosisResponse, ParserMode } from './strategyNlParser';
 import { computeSpecDiff, computeSpecHash, type SpecDiffEntry, type StrategySpecV1, type ValidationReport } from './strategySpecDsl';
 
@@ -74,8 +74,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DEFAULT_DIR = path.resolve(ROOT_DIR, 'data_runs', 'strategy_builder');
-const MAX_RUNS_PER_SESSION = 20;
-const MAX_SNAPSHOTS = 40;
 
 export class StrategyBuilderStore {
   private readonly dirPath: string;
@@ -121,38 +119,26 @@ export class StrategyBuilderStore {
       fs.renameSync(tmp, this.filePath);
     } catch (error) {
       this.sessions = [];
-      this.loadError = false;
       this.loadFromDisk();
       throw error;
     }
   }
 
   saveDataSnapshot(fingerprintSha256: string, datasets: LoadedSymbolData[]): boolean {
-    if (!/^[a-f0-9]{16,64}$/i.test(fingerprintSha256)) return false;
+    if (computeDatasetsFingerprint(datasets) !== fingerprintSha256) return false;
+    fs.mkdirSync(this.snapshotsDir, { recursive: true });
+    const target = path.join(this.snapshotsDir, fingerprintSha256 + '.json');
+    if (fs.existsSync(target)) return this.loadDataSnapshot(fingerprintSha256) !== null;
+    const tmp = target + '.' + randomUUID() + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ fingerprintSha256, savedAt: Date.now(), datasets }), { flag: 'wx' });
     try {
-      fs.mkdirSync(this.snapshotsDir, { recursive: true });
-      const target = path.join(this.snapshotsDir, `${fingerprintSha256}.json`);
-      if (fs.existsSync(target)) return true; // Immutable content-addressed snapshot already exists
-      const tmp = `${target}.tmp.${process.pid}.${Date.now()}`;
-      fs.writeFileSync(tmp, JSON.stringify({ fingerprintSha256, savedAt: Date.now(), datasets }), 'utf-8');
-      fs.renameSync(tmp, target);
-
-      // Prune oldest snapshots beyond MAX_SNAPSHOTS
-      const files = fs
-        .readdirSync(this.snapshotsDir)
-        .filter(f => f.endsWith('.json'))
-        .map(f => ({ name: f, mtime: fs.statSync(path.join(this.snapshotsDir, f)).mtimeMs }))
-        .sort((a, b) => b.mtime - a.mtime);
-      for (const old of files.slice(MAX_SNAPSHOTS)) {
-        try {
-          fs.unlinkSync(path.join(this.snapshotsDir, old.name));
-        } catch {
-          // ignore
-        }
-      }
+      fs.linkSync(tmp, target);
       return true;
-    } catch {
-      return false;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') return this.loadDataSnapshot(fingerprintSha256) !== null;
+      throw err;
+    } finally {
+      fs.unlinkSync(tmp);
     }
   }
 
@@ -162,7 +148,7 @@ export class StrategyBuilderStore {
       const target = path.join(this.snapshotsDir, `${fingerprintSha256}.json`);
       if (!fs.existsSync(target)) return null;
       const parsed = JSON.parse(fs.readFileSync(target, 'utf-8')) as { datasets?: LoadedSymbolData[] };
-      return Array.isArray(parsed.datasets) ? parsed.datasets : null;
+      return Array.isArray(parsed.datasets) && computeDatasetsFingerprint(parsed.datasets) === fingerprintSha256 ? parsed.datasets : null;
     } catch {
       return null;
     }
@@ -178,7 +164,6 @@ export class StrategyBuilderStore {
     latestReturnPct: number | null;
     latestSharpe: number | null;
   }> {
-    if (this.loadError) throw new Error('STRATEGY_STORE_UNREADABLE');
     return this.sessions.map(s => {
       const latestVer = s.versions[s.versions.length - 1];
       const latestRun = s.runs[0];
@@ -289,10 +274,9 @@ export class StrategyBuilderStore {
     const session = this.getSession(sessionId);
     if (!session) return null;
     if (datasets && run.dataSnapshot?.dataFingerprintSha256) {
-      this.saveDataSnapshot(run.dataSnapshot.dataFingerprintSha256, datasets);
+      if (!this.saveDataSnapshot(run.dataSnapshot.dataFingerprintSha256, datasets)) throw new Error('SNAPSHOT_NOT_PERSISTED');
     }
     session.runs.unshift(run);
-    if (session.runs.length > MAX_RUNS_PER_SESSION) session.runs.length = MAX_RUNS_PER_SESSION;
     session.updatedAt = Date.now();
     this.flush();
     return session;
@@ -343,6 +327,7 @@ export class StrategyBuilderStore {
   }
 
   getMeta() {
+    if (this.loadError) throw new Error('STRATEGY_STORE_UNREADABLE');
     const rel = path.relative(ROOT_DIR, this.filePath);
     let snapshotCount = 0;
     try {

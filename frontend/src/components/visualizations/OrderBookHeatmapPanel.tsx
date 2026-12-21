@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { useSigForge } from '../../context/SigForgeContext';
 import { useI18n } from '../../i18n';
 import type { MarketSymbol } from '../../types';
+import type { LiveOrderBookQuote, PositionChartOverlay } from '../../types/cockpit';
 import { Panel } from '../ui/Panel';
 import { Readout, ReadoutItem } from '../ui/Readout';
 import {
@@ -129,14 +130,32 @@ function askHeatColor(norm: number): string {
   return `rgba(${r}, ${g}, ${b}, ${(0.76 + u * 0.22).toFixed(2)})`;
 }
 
-export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?: number }> = ({
+export interface OrderBookHeatmapPanelProps {
+  compact?: boolean;
+  /** Compact embedded mode inside the cockpit split layout (single-row micro-readout & slim toolbar). */
+  embedded?: boolean;
+  canvasHeight?: number;
+  /** Active position price lines for the currently selected contract. */
+  positionOverlay?: PositionChartOverlay | null;
+  showPositionLines?: boolean;
+  /** Emit latest real L2 quote summary upward (e.g., to display live spread context during position close). */
+  onLiveQuote?: (quote: LiveOrderBookQuote | null) => void;
+}
+
+export const OrderBookHeatmapPanel: React.FC<OrderBookHeatmapPanelProps> = ({
   compact = false,
+  embedded = false,
   canvasHeight,
+  positionOverlay = null,
+  showPositionLines = true,
+  onLiveQuote,
 }) => {
   const { selectedSymbol, setSelectedSymbol } = useSigForge();
   const { locale, t } = useI18n();
   const sysReducedMotion = useSystemReducedMotion();
   const pageVisible = usePageVisible();
+  const onLiveQuoteRef = useRef(onLiveQuote);
+  onLiveQuoteRef.current = onLiveQuote;
 
   const [windowSec, setWindowSec] = useState<number>(120);
   const [valueMode, setValueMode] = useState<'notional' | 'qty'>('notional');
@@ -166,7 +185,7 @@ export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?:
 
   const cleanSymbol = useMemo(() => selectedSymbol.replace('/', '').toUpperCase(), [selectedSymbol]);
   const effectiveReducedMotion = sysReducedMotion || reduceMotion;
-  const resolvedCanvasHeight = canvasHeight ?? (compact ? 350 : 430);
+  const resolvedCanvasHeight = canvasHeight ?? (embedded ? 276 : compact ? 350 : 430);
   const symbolChips = useMemo(() => {
     if (QUICK_SYMBOLS.includes(selectedSymbol)) return QUICK_SYMBOLS;
     return [selectedSymbol, ...QUICK_SYMBOLS.slice(0, 5)];
@@ -178,10 +197,31 @@ export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?:
     framesRef.current = [];
     setFrameCount(0);
     setLatestFrame(null);
+    onLiveQuoteRef.current?.(null);
     setReplayOffset(0);
     setHover(null);
     setConnState('RESYNCING');
     dirtyRef.current = true;
+
+    const emitQuote = (frame: OrderBookHeatmapFrame | null) => {
+      if (!onLiveQuoteRef.current) return;
+      if (!frame) {
+        onLiveQuoteRef.current(null);
+        return;
+      }
+      onLiveQuoteRef.current({
+        symbol: frame.symbol,
+        status: frame.status,
+        bestBid: frame.bestBid,
+        bestAsk: frame.bestAsk,
+        midPrice: frame.midPrice,
+        spreadBps: frame.spreadBps,
+        totalBidNotional: frame.totalBidNotional,
+        totalAskNotional: frame.totalAskNotional,
+        imbalance: frame.imbalance,
+        ts: frame.ts,
+      });
+    };
 
     const es = new EventSource(`/api/stream/orderbook?symbol=${encodeURIComponent(cleanSymbol)}`);
 
@@ -193,6 +233,7 @@ export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?:
           const last = framesRef.current[framesRef.current.length - 1] ?? null;
           setFrameCount(framesRef.current.length);
           setLatestFrame(last);
+          emitQuote(last);
           setConnState(last ? last.status : 'RESYNCING');
           dirtyRef.current = true;
         }
@@ -211,6 +252,7 @@ export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?:
         }
         setFrameCount(arr.length);
         setLatestFrame(frame);
+        emitQuote(frame);
         setConnState(frame.status);
         dirtyRef.current = true;
       } catch {
@@ -225,6 +267,7 @@ export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?:
 
     return () => {
       es.close();
+      onLiveQuoteRef.current?.(null);
     };
   }, [cleanSymbol]);
 
@@ -447,6 +490,41 @@ export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?:
       }
     }
 
+    // 3b. Overlay active position price reference lines (Entry / Liq / SL / TP) when inside visible price range
+    if (showPositionLines && positionOverlay) {
+      const levels: Array<{ price: number | null; label: string; color: string; dash: number[] }> = [
+        { price: positionOverlay.entry, label: `ENTRY ${positionOverlay.side}`, color: '#0462d3', dash: [4, 3] },
+        { price: positionOverlay.liq, label: 'LIQ', color: '#c22c44', dash: [6, 3] },
+        { price: positionOverlay.stop, label: 'SL', color: '#9a5c0a', dash: [2, 2] },
+        { price: positionOverlay.take, label: 'TP', color: '#0d7a50', dash: [4, 3] },
+      ];
+      for (const lv of levels) {
+        if (lv.price === null || !Number.isFinite(lv.price) || lv.price < minPrice || lv.price > maxPrice) continue;
+        const ly = Math.round(priceToY(lv.price)) + 0.5;
+        ctx.save();
+        ctx.strokeStyle = lv.color;
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash(lv.dash);
+        ctx.beginPath();
+        ctx.moveTo(plotLeft, ly);
+        ctx.lineTo(plotLeft + plotWidth, ly);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.font = '9.5px "JetBrains Mono Variable", monospace';
+        const tagText = `${lv.label} ${formatPriceAdaptive(lv.price)}`;
+        const tw = ctx.measureText(tagText).width + 8;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fillRect(plotLeft + 4, ly - 13, tw, 12);
+        ctx.strokeStyle = lv.color;
+        ctx.lineWidth = 0.75;
+        ctx.strokeRect(plotLeft + 4, ly - 13, tw, 12);
+        ctx.fillStyle = lv.color;
+        ctx.textAlign = 'left';
+        ctx.fillText(tagText, plotLeft + 8, ly - 4);
+        ctx.restore();
+      }
+    }
+
     ctx.restore(); // end heatmap clip
 
     // Plot border
@@ -571,7 +649,7 @@ export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?:
     };
 
     ctx.restore();
-  }, [windowSec, valueMode, priceZoom, paused, replayOffset, hover, t, selectedSymbol, resolvedCanvasHeight]);
+  }, [windowSec, valueMode, priceZoom, paused, replayOffset, hover, t, selectedSymbol, resolvedCanvasHeight, positionOverlay, showPositionLines]);
 
   // Decoupled demand-driven RAF loop (skips rendering when page hidden or nothing changed)
   useEffect(() => {
@@ -643,108 +721,343 @@ export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?:
   const displayedFrame = hover?.frame ?? (replayOffset > 0 ? framesRef.current[Math.max(0, framesRef.current.length - 1 - replayOffset)] : latestFrame);
   const maxReplay = Math.max(0, frameCount - 1);
 
+  const imbalancePct = displayedFrame?.imbalance != null ? displayedFrame.imbalance * 100 : null;
+  const bidSharePct =
+    displayedFrame && displayedFrame.totalBidNotional + displayedFrame.totalAskNotional > 0
+      ? (displayedFrame.totalBidNotional / (displayedFrame.totalBidNotional + displayedFrame.totalAskNotional)) * 100
+      : 50;
+
+  const controlsBar = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {!compact && !embedded && (
+        <div role="group" aria-label={t('viz.heatmap.symbolGroup')} className="flex flex-wrap items-center border border-line bg-canvas">
+          {symbolChips.map(sym => (
+            <button
+              key={sym}
+              type="button"
+              aria-pressed={selectedSymbol === sym}
+              onClick={() => setSelectedSymbol(sym)}
+              className="px-2 py-1 text-xs font-code aria-pressed:bg-tide-soft aria-pressed:text-tide hover:bg-hover whitespace-nowrap"
+            >
+              {sym.replace('/USDT', '')}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div role="group" aria-label={t('viz.heatmap.windowGroup')} className="flex items-center border border-line bg-canvas">
+        {WINDOW_OPTIONS.map(sec => (
+          <button
+            key={sec}
+            type="button"
+            aria-pressed={windowSec === sec}
+            onClick={() => { setWindowSec(sec); dirtyRef.current = true; }}
+            className="px-1.5 py-0.5 text-[11px] font-code aria-pressed:bg-tide-soft aria-pressed:text-tide hover:bg-hover whitespace-nowrap"
+          >
+            {sec}s
+          </button>
+        ))}
+      </div>
+
+      <div role="group" aria-label={t('viz.heatmap.unitGroup')} className="flex items-center border border-line bg-canvas">
+        <button
+          type="button"
+          aria-pressed={valueMode === 'notional'}
+          onClick={() => { setValueMode('notional'); dirtyRef.current = true; }}
+          className="px-1.5 py-0.5 text-[11px] aria-pressed:bg-tide-soft aria-pressed:text-tide hover:bg-hover whitespace-nowrap"
+        >
+          {t('viz.heatmap.unitNotional')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={valueMode === 'qty'}
+          onClick={() => { setValueMode('qty'); dirtyRef.current = true; }}
+          className="px-1.5 py-0.5 text-[11px] aria-pressed:bg-tide-soft aria-pressed:text-tide hover:bg-hover whitespace-nowrap"
+        >
+          {t('viz.heatmap.unitQty')}
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          className="sf-btn sf-btn-secondary sf-btn-sm !px-1.5"
+          onClick={() => { setPriceZoom(z => Number(Math.min(3.5, z * 1.25).toFixed(2))); dirtyRef.current = true; }}
+          title={t('viz.heatmap.zoomInTitle')}
+          aria-label={t('viz.heatmap.zoomInLabel')}
+        >
+          <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="sf-btn sf-btn-secondary sf-btn-sm !px-1.5"
+          onClick={() => { setPriceZoom(z => Number(Math.max(0.5, z / 1.25).toFixed(2))); dirtyRef.current = true; }}
+          title={t('viz.heatmap.zoomOutTitle')}
+          aria-label={t('viz.heatmap.zoomOutLabel')}
+        >
+          <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="sf-btn sf-btn-secondary sf-btn-sm"
+          aria-pressed={paused}
+          onClick={() => {
+            setPaused(p => {
+              const next = !p;
+              if (!next) setReplayOffset(0);
+              dirtyRef.current = true;
+              return next;
+            });
+          }}
+        >
+          {paused ? <Play className="w-3 h-3" aria-hidden="true" /> : <Pause className="w-3 h-3" aria-hidden="true" />}
+          <span>{paused ? t('viz.heatmap.resume') : t('viz.heatmap.pause')}</span>
+        </button>
+        {!embedded && (
+          <button
+            type="button"
+            className="sf-btn sf-btn-secondary sf-btn-sm"
+            aria-pressed={reduceMotion}
+            onClick={() => setReduceMotion(v => !v)}
+          >
+            {t('viz.heatmap.lowMotion')}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  const canvasAndFooter = (
+    <>
+      {/* Main Bookmap Canvas Container */}
+      <div className={embedded ? 'relative px-2 pt-1.5' : 'mt-4 relative'} ref={containerRef}>
+        <canvas
+          ref={canvasRef}
+          onMouseMove={handleMouseMove}
+          onMouseLeave={() => { setHover(null); dirtyRef.current = true; }}
+          onWheel={handleWheel}
+          className="block w-full cursor-crosshair select-none"
+          role="img"
+          aria-label={t('viz.heatmap.canvasAria', { symbol: selectedSymbol })}
+        />
+
+        {/* Hover precision inspector */}
+        {hover && (
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-1 border-t border-line pt-1.5 px-2 text-xs text-ink-3">
+            <span className={mono}>
+              {formatUtcClock(hover.frame.ts, true)} UTC · {t('viz.heatmap.priceLabel')} {formatPriceAdaptive(hover.price)} ·{' '}
+              <strong className="text-ink">{hover.frame.status}</strong>
+            </span>
+            <span className={mono}>
+              {hover.bidLevel
+                ? `${t('viz.heatmap.bidBin')}: ${formatNotionalShort(hover.bidLevel.notional)} (${hover.bidLevel.qty.toFixed(3)} · Δ ${formatNotionalShort(hover.bidLevel.deltaNotional)})`
+                : hover.askLevel
+                  ? `${t('viz.heatmap.askBin')}: ${formatNotionalShort(hover.askLevel.notional)} (${hover.askLevel.qty.toFixed(3)} · Δ ${formatNotionalShort(hover.askLevel.deltaNotional)})`
+                  : t('viz.heatmap.noRestingBin')}
+            </span>
+            <span className={mono}>
+              {t('viz.heatmap.tradesInSec')}: {hover.frame.trades.length}
+              {hover.frame.quality.sequenceGap && (
+                <span className="ml-2 text-down font-semibold">{t('viz.heatmap.seqGapBadge')}</span>
+              )}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Historical Scrubber + Legend Row */}
+      <div className={`${embedded ? 'mt-1.5 px-4 py-2' : 'mt-3 pt-3'} flex flex-wrap items-center justify-between gap-3 border-t border-line text-xs text-ink-3`}>
+        <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+          <label className="flex items-center gap-2">
+            <span className="whitespace-nowrap">{t('viz.heatmap.lookback')}</span>
+            <input
+              type="range"
+              min={0}
+              max={maxReplay}
+              value={Math.min(maxReplay, replayOffset)}
+              disabled={maxReplay === 0}
+              onChange={e => {
+                const v = Number(e.target.value);
+                setReplayOffset(v);
+                if (v > 0) setPaused(true);
+                dirtyRef.current = true;
+              }}
+              className="w-28 sm:w-36 accent-tide"
+            />
+            <span className={mono}>
+              {replayOffset === 0 ? t('viz.heatmap.liveEdge') : `-${replayOffset}s`}
+            </span>
+          </label>
+          {(paused || replayOffset > 0) && (
+            <button
+              type="button"
+              className="sf-btn sf-btn-secondary sf-btn-sm"
+              onClick={() => { setReplayOffset(0); setPaused(false); dirtyRef.current = true; }}
+            >
+              <RotateCcw className="w-3 h-3" aria-hidden="true" />
+              <span>{t('viz.heatmap.jumpToLive')}</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[11.5px]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-2.5 h-2 bg-up/70" aria-hidden="true" />
+            {t('viz.heatmap.legendBid')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-2.5 h-2 bg-down/70" aria-hidden="true" />
+            {t('viz.heatmap.legendAsk')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-2.5 h-0.5 bg-tide" aria-hidden="true" />
+            {t('viz.heatmap.legendMid')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-block w-2.5 h-2 bg-warn/30 border border-warn" aria-hidden="true" />
+            {t('viz.heatmap.legendGap')}
+          </span>
+          <span className={mono}>
+            {frameCount}/{MAX_LOCAL_FRAMES}s · {priceZoom}x
+          </span>
+          {embedded && (
+            <button
+              type="button"
+              onClick={() => setReduceMotion(v => !v)}
+              aria-pressed={reduceMotion}
+              className={`text-xs hover:underline whitespace-nowrap ${reduceMotion ? 'text-tide font-semibold' : 'text-ink-3'}`}
+            >
+              {t('viz.heatmap.lowMotion')}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowDiagnostics(v => !v)}
+            aria-expanded={showDiagnostics}
+            className="text-xs text-tide hover:underline whitespace-nowrap"
+          >
+            {showDiagnostics ? t('workbench.orderbookDiag.hide') : t('workbench.orderbookDiag.show')}
+          </button>
+        </div>
+      </div>
+
+      {showDiagnostics && (
+        <div className={`${embedded ? 'px-4 py-3' : 'mt-3 px-4 py-3'} border-t border-line bg-canvas text-xs`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span className="font-semibold text-ink">
+              {t('workbench.orderbookDiag.title')}
+            </span>
+            <span className={`${mono} text-[11px] text-ink-4`}>
+              {cleanSymbol} · lastUpdateId {displayedFrame?.quality.lastUpdateId ?? '--'}
+            </span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
+            <div>
+              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.depthRate')}</div>
+              <div className={`${mono} text-ink`}>{displayedFrame?.quality.depthMsgRate != null ? `${displayedFrame.quality.depthMsgRate.toFixed(1)}/s` : '--'}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.tradeStreamLabel')}</div>
+              <div className={`${mono} text-ink`}>
+                {displayedFrame?.quality.tradeMsgRate != null ? `${displayedFrame.quality.tradeMsgRate.toFixed(1)}/s` : '--'}
+                {displayedFrame?.quality.tradesTruncatedInFrame ? ` (-${displayedFrame.quality.tradesTruncatedInFrame} ui)` : ''}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.depthP95')}</div>
+              <div className={`${mono} text-ink`}>{displayedFrame?.quality.depthP95Ms != null ? `${Math.round(displayedFrame.quality.depthP95Ms)} ms` : '--'}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.snapshotSync')}</div>
+              <div className={`${mono} text-ink`}>{displayedFrame?.quality.lastSnapshotMs != null ? `${Math.round(displayedFrame.quality.lastSnapshotMs)} ms` : '--'}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.gapsResyncs')}</div>
+              <div className={`${mono} ${displayedFrame?.quality.gapCount ? 'text-warn' : 'text-up'}`}>
+                {displayedFrame ? `${displayedFrame.quality.gapCount} / ${displayedFrame.quality.resyncCount}` : '--'}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.buySell1s')}</div>
+              <div className={`${mono} text-ink`}>
+                {displayedFrame?.frameBuyNotional != null && displayedFrame?.frameSellNotional != null
+                  ? `${formatNotionalShort(displayedFrame.frameBuyNotional)} / ${formatNotionalShort(displayedFrame.frameSellNotional)}`
+                  : '--'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <section className="bg-surface border border-line min-w-0" aria-label={t('viz.heatmap.title')}>
+        {/* Compact single-row L2 micro-readout & toolbar */}
+        <div className="px-4 py-2 border-b border-line flex flex-wrap items-center justify-between gap-x-4 gap-y-2 bg-canvas/40">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs min-w-0">
+            <span className="font-semibold text-ink whitespace-nowrap">{t('viz.cockpit.tabHeatmap')}</span>
+            <VizStatusTag state={effectiveState} locale={locale} />
+            <span className={`${mono} text-ink-2 whitespace-nowrap`}>
+              <span className="text-ink-4 mr-1">{t('viz.heatmap.midSpreadShort')}</span>
+              <strong className="text-ink">{formatPriceAdaptive(displayedFrame?.midPrice)}</strong>
+              <span className="text-ink-4 ml-1.5">
+                {displayedFrame?.spreadBps != null ? `${displayedFrame.spreadBps.toFixed(2)} bps` : '--'}
+              </span>
+            </span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={t('viz.heatmap.imbalance')}>
+              <span className="text-ink-4">{t('viz.heatmap.imbalanceShort')}</span>
+              <span className="inline-flex w-14 h-1.5 bg-inset overflow-hidden align-middle" aria-hidden="true">
+                <span className="bg-up h-full" style={{ width: `${Math.max(4, Math.min(96, bidSharePct))}%` }} />
+                <span className="bg-down h-full flex-1" />
+              </span>
+              <span
+                className={`${mono} font-semibold ${
+                  imbalancePct == null ? 'text-ink-4' : imbalancePct > 8 ? 'text-up' : imbalancePct < -8 ? 'text-down' : 'text-ink-2'
+                }`}
+              >
+                {imbalancePct != null ? `${imbalancePct > 0 ? '+' : ''}${imbalancePct.toFixed(1)}%` : '--'}
+              </span>
+            </span>
+            <span className={`${mono} whitespace-nowrap`}>
+              <span className="text-ink-4 mr-1">CVD</span>
+              <span
+                className={
+                  displayedFrame?.quality.cvdDiscontinuous
+                    ? 'text-warn'
+                    : displayedFrame?.cvdNotional == null
+                      ? 'text-ink-4'
+                      : displayedFrame.cvdNotional > 0
+                        ? 'text-up font-semibold'
+                        : displayedFrame.cvdNotional < 0
+                          ? 'text-down font-semibold'
+                          : 'text-ink-2'
+                }
+              >
+                {displayedFrame?.cvdNotional != null
+                  ? `${displayedFrame.cvdNotional >= 0 ? '+' : '-'}${formatNotionalShort(Math.abs(displayedFrame.cvdNotional))}`
+                  : '--'}
+              </span>
+            </span>
+            <span className={`${mono} text-[11px] whitespace-nowrap ${displayedFrame?.quality.gapCount ? 'text-warn' : 'text-up'}`}>
+              {displayedFrame?.quality.gapCount ? `${displayedFrame.quality.gapCount} gap` : 'SEQ OK'}
+            </span>
+          </div>
+          {controlsBar}
+        </div>
+
+        {canvasAndFooter}
+      </section>
+    );
+  }
+
   return (
     <Panel
       title={t('viz.heatmap.title')}
       meta={t('viz.heatmap.meta')}
       badge={<VizStatusTag state={effectiveState} locale={locale} />}
-      actions={
-        <div className="flex flex-wrap items-center gap-2">
-          {!compact && (
-            <div role="group" aria-label={t('viz.heatmap.symbolGroup')} className="flex flex-wrap items-center border border-line bg-canvas">
-              {symbolChips.map(sym => (
-                <button
-                  key={sym}
-                  type="button"
-                  aria-pressed={selectedSymbol === sym}
-                  onClick={() => setSelectedSymbol(sym)}
-                  className="px-2 py-1 text-xs font-code aria-pressed:bg-tide-soft aria-pressed:text-tide hover:bg-hover whitespace-nowrap"
-                >
-                  {sym.replace('/USDT', '')}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div role="group" aria-label={t('viz.heatmap.windowGroup')} className="flex items-center border border-line bg-canvas">
-            {WINDOW_OPTIONS.map(sec => (
-              <button
-                key={sec}
-                type="button"
-                aria-pressed={windowSec === sec}
-                onClick={() => { setWindowSec(sec); dirtyRef.current = true; }}
-                className="px-2 py-1 text-xs font-code aria-pressed:bg-tide-soft aria-pressed:text-tide hover:bg-hover whitespace-nowrap"
-              >
-                {sec}s
-              </button>
-            ))}
-          </div>
-
-          <div role="group" aria-label={t('viz.heatmap.unitGroup')} className="flex items-center border border-line bg-canvas">
-            <button
-              type="button"
-              aria-pressed={valueMode === 'notional'}
-              onClick={() => { setValueMode('notional'); dirtyRef.current = true; }}
-              className="px-2 py-1 text-xs aria-pressed:bg-tide-soft aria-pressed:text-tide hover:bg-hover whitespace-nowrap"
-            >
-              {t('viz.heatmap.unitNotional')}
-            </button>
-            <button
-              type="button"
-              aria-pressed={valueMode === 'qty'}
-              onClick={() => { setValueMode('qty'); dirtyRef.current = true; }}
-              className="px-2 py-1 text-xs aria-pressed:bg-tide-soft aria-pressed:text-tide hover:bg-hover whitespace-nowrap"
-            >
-              {t('viz.heatmap.unitQty')}
-            </button>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              className="sf-btn sf-btn-secondary sf-btn-sm"
-              onClick={() => { setPriceZoom(z => Number(Math.min(3.5, z * 1.25).toFixed(2))); dirtyRef.current = true; }}
-              title={t('viz.heatmap.zoomInTitle')}
-              aria-label={t('viz.heatmap.zoomInLabel')}
-            >
-              <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="sf-btn sf-btn-secondary sf-btn-sm"
-              onClick={() => { setPriceZoom(z => Number(Math.max(0.5, z / 1.25).toFixed(2))); dirtyRef.current = true; }}
-              title={t('viz.heatmap.zoomOutTitle')}
-              aria-label={t('viz.heatmap.zoomOutLabel')}
-            >
-              <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              className="sf-btn sf-btn-secondary sf-btn-sm"
-              aria-pressed={paused}
-              onClick={() => {
-                setPaused(p => {
-                  const next = !p;
-                  if (!next) setReplayOffset(0);
-                  dirtyRef.current = true;
-                  return next;
-                });
-              }}
-            >
-              {paused ? <Play className="w-3.5 h-3.5" aria-hidden="true" /> : <Pause className="w-3.5 h-3.5" aria-hidden="true" />}
-              <span>{paused ? t('viz.heatmap.resume') : t('viz.heatmap.pause')}</span>
-            </button>
-            <button
-              type="button"
-              className="sf-btn sf-btn-secondary sf-btn-sm"
-              aria-pressed={reduceMotion}
-              onClick={() => setReduceMotion(v => !v)}
-            >
-              {t('viz.heatmap.lowMotion')}
-            </button>
-          </div>
-        </div>
-      }
+      actions={controlsBar}
       actionsBelow
     >
       <Readout label={t('viz.heatmap.readoutLabel')}>
@@ -833,155 +1146,7 @@ export const OrderBookHeatmapPanel: React.FC<{ compact?: boolean; canvasHeight?:
         />
       </Readout>
 
-      {/* Main Bookmap Canvas Container */}
-      <div className="mt-4 relative" ref={containerRef}>
-        <canvas
-          ref={canvasRef}
-          onMouseMove={handleMouseMove}
-          onMouseLeave={() => { setHover(null); dirtyRef.current = true; }}
-          onWheel={handleWheel}
-          className="block w-full cursor-crosshair select-none"
-          role="img"
-          aria-label={t('viz.heatmap.canvasAria', { symbol: selectedSymbol })}
-        />
-
-        {/* Hover precision inspector */}
-        {hover && (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-line pt-2 text-xs text-ink-3">
-            <span className={mono}>
-              {formatUtcClock(hover.frame.ts, true)} UTC · {t('viz.heatmap.priceLabel')} {formatPriceAdaptive(hover.price)} ·{' '}
-              <strong className="text-ink">{hover.frame.status}</strong>
-            </span>
-            <span className={mono}>
-              {hover.bidLevel
-                ? `${t('viz.heatmap.bidBin')}: ${formatNotionalShort(hover.bidLevel.notional)} (${hover.bidLevel.qty.toFixed(3)} · Δ ${formatNotionalShort(hover.bidLevel.deltaNotional)})`
-                : hover.askLevel
-                  ? `${t('viz.heatmap.askBin')}: ${formatNotionalShort(hover.askLevel.notional)} (${hover.askLevel.qty.toFixed(3)} · Δ ${formatNotionalShort(hover.askLevel.deltaNotional)})`
-                  : t('viz.heatmap.noRestingBin')}
-            </span>
-            <span className={mono}>
-              {t('viz.heatmap.tradesInSec')}: {hover.frame.trades.length}
-              {hover.frame.quality.sequenceGap && (
-                <span className="ml-2 text-down font-semibold">{t('viz.heatmap.seqGapBadge')}</span>
-              )}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Historical Scrubber + Legend Row */}
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-3 text-xs text-ink-3">
-        <div className="flex flex-wrap items-center gap-3 min-w-0">
-          <label className="flex items-center gap-2">
-            <span className="whitespace-nowrap">{t('viz.heatmap.lookback')}</span>
-            <input
-              type="range"
-              min={0}
-              max={maxReplay}
-              value={Math.min(maxReplay, replayOffset)}
-              disabled={maxReplay === 0}
-              onChange={e => {
-                const v = Number(e.target.value);
-                setReplayOffset(v);
-                if (v > 0) setPaused(true);
-                dirtyRef.current = true;
-              }}
-              className="w-36 accent-tide"
-            />
-            <span className={mono}>
-              {replayOffset === 0 ? t('viz.heatmap.liveEdge') : `-${replayOffset}s`}
-            </span>
-          </label>
-          {(paused || replayOffset > 0) && (
-            <button
-              type="button"
-              className="sf-btn sf-btn-secondary sf-btn-sm"
-              onClick={() => { setReplayOffset(0); setPaused(false); dirtyRef.current = true; }}
-            >
-              <RotateCcw className="w-3 h-3" aria-hidden="true" />
-              <span>{t('viz.heatmap.jumpToLive')}</span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px]">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-2 bg-up/70" aria-hidden="true" />
-            {t('viz.heatmap.legendBid')}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-2 bg-down/70" aria-hidden="true" />
-            {t('viz.heatmap.legendAsk')}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-0.5 bg-tide" aria-hidden="true" />
-            {t('viz.heatmap.legendMid')}
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="inline-block w-3 h-2 bg-warn/30 border border-warn" aria-hidden="true" />
-            {t('viz.heatmap.legendGap')}
-          </span>
-          <span className={mono}>
-            {t('viz.heatmap.bufferLabel')}: {frameCount}/{MAX_LOCAL_FRAMES}s · Zoom {priceZoom}x
-          </span>
-          <button
-            type="button"
-            onClick={() => setShowDiagnostics(v => !v)}
-            aria-expanded={showDiagnostics}
-            className="text-xs text-tide hover:underline whitespace-nowrap"
-          >
-            {showDiagnostics ? t('workbench.orderbookDiag.hide') : t('workbench.orderbookDiag.show')}
-          </button>
-        </div>
-      </div>
-
-      {showDiagnostics && (
-        <div className="mt-3 border-t border-line bg-canvas px-4 py-3 text-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-            <span className="font-semibold text-ink">
-              {t('workbench.orderbookDiag.title')}
-            </span>
-            <span className={`${mono} text-[11px] text-ink-4`}>
-              {cleanSymbol} · lastUpdateId {displayedFrame?.quality.lastUpdateId ?? '--'}
-            </span>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-            <div>
-              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.depthRate')}</div>
-              <div className={`${mono} text-ink`}>{displayedFrame?.quality.depthMsgRate != null ? `${displayedFrame.quality.depthMsgRate.toFixed(1)}/s` : '--'}</div>
-            </div>
-            <div>
-              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.tradeStreamLabel')}</div>
-              <div className={`${mono} text-ink`}>
-                {displayedFrame?.quality.tradeMsgRate != null ? `${displayedFrame.quality.tradeMsgRate.toFixed(1)}/s` : '--'}
-                {displayedFrame?.quality.tradesTruncatedInFrame ? ` (-${displayedFrame.quality.tradesTruncatedInFrame} ui)` : ''}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.depthP95')}</div>
-              <div className={`${mono} text-ink`}>{displayedFrame?.quality.depthP95Ms != null ? `${Math.round(displayedFrame.quality.depthP95Ms)} ms` : '--'}</div>
-            </div>
-            <div>
-              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.snapshotSync')}</div>
-              <div className={`${mono} text-ink`}>{displayedFrame?.quality.lastSnapshotMs != null ? `${Math.round(displayedFrame.quality.lastSnapshotMs)} ms` : '--'}</div>
-            </div>
-            <div>
-              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.gapsResyncs')}</div>
-              <div className={`${mono} ${displayedFrame?.quality.gapCount ? 'text-warn' : 'text-up'}`}>
-                {displayedFrame ? `${displayedFrame.quality.gapCount} / ${displayedFrame.quality.resyncCount}` : '--'}
-              </div>
-            </div>
-            <div>
-              <div className="text-[11px] text-ink-4">{t('workbench.orderbookDiag.buySell1s')}</div>
-              <div className={`${mono} text-ink`}>
-                {displayedFrame?.frameBuyNotional != null && displayedFrame?.frameSellNotional != null
-                  ? `${formatNotionalShort(displayedFrame.frameBuyNotional)} / ${formatNotionalShort(displayedFrame.frameSellNotional)}`
-                  : '--'}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {canvasAndFooter}
     </Panel>
   );
 };

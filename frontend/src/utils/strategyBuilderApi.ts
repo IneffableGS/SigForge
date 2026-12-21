@@ -1,5 +1,4 @@
 import { apiFetch } from './api';
-import type { SpecDraft } from './strategySpecs';
 
 export type StrategyArchetype = 'SINGLE_ASSET_RULES' | 'CROSS_SECTIONAL_PORTFOLIO';
 export type StrategyCategory =
@@ -715,7 +714,7 @@ export async function validateStrategyDraft(params: {
 
 export async function runStrategyBacktest(params: {
   spec: StrategySpecV1;
-  sessionId?: string;
+  sessionId: string;
   versionNumber?: number;
   runCostStress2x?: boolean;
   runParamSensitivity?: boolean;
@@ -733,10 +732,8 @@ export async function runStrategyBacktest(params: {
 }
 
 export async function diagnoseStrategyRun(params: {
-  sessionId?: string;
-  runId?: string;
-  spec?: StrategySpecV1;
-  run?: BacktestRunResult;
+  sessionId: string;
+  runId: string;
 }): Promise<{
   diagnosis: BacktestDiagnosisResponse;
   session: StrategySessionRecord | null;
@@ -759,53 +756,4 @@ export async function reproduceStrategyRun(params: {
     body: JSON.stringify(params),
   });
   return readJsonOrThrow<ReproduceRunResponse>(res);
-}
-
-export async function fetchResearchExperiments(limit = 30): Promise<{
-  summary: {
-    totalExperiments: number;
-    succeededCount: number;
-    validationBlockedCount: number;
-    fundingBlockedCount: number;
-    executionFailedCount: number;
-    totalTrialsTracked: number;
-    holdoutStatus: string;
-  };
-  entries: Array<{
-    experimentId: string;
-    recordedAt: number;
-    sessionId: string | null;
-    runId: string | null;
-    specName: string;
-    specHash: string;
-    outcome: string;
-    failureReason: string | null;
-    cumulativeTrialsInSession: number;
-  }>;
-}> {
-  const res = await apiFetch(`/api/research/experiments?limit=${encodeURIComponent(String(limit))}`);
-  return readJsonOrThrow(res);
-}
-
-export function mapSpecToLegacyWeeklyDraft(spec: StrategySpecV1): SpecDraft {
-  const isCross = spec.archetype === 'CROSS_SECTIONAL_PORTFOLIO';
-  const end = new Date().toISOString().slice(0, 10);
-  const start = new Date(Date.now() - 180 * 86_400_000).toISOString().slice(0, 10);
-  return {
-    name: spec.name,
-    universe: 'u100',
-    symbols: [...spec.symbols],
-    rule: isCross ? 'quantile_long_short' : 'trend_sign',
-    direction: 'long',
-    quantile: spec.crossSectional?.topBottomFraction ?? 0.2,
-    perLeg: Math.max(2, Math.floor(spec.symbols.length / 2)),
-    lookbacks: [28, 84],
-    signalSource: 'panel_factor',
-    factor: isCross ? 'return_zscore_24' : '',
-    experiment: '',
-    start,
-    end,
-    hypothesisId: spec.id,
-    submittedBy: 'strategy-builder',
-  };
 }

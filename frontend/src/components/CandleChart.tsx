@@ -15,10 +15,31 @@ import { klineFreshness } from '../utils/klineFreshness';
 import { councilSymbolOptions } from '../utils/councilSymbols';
 import { apiFetch } from '../utils/api';
 
+import type { PositionChartOverlay } from '../types/cockpit';
+
 // Indicators use the shared industry-standard implementations in utils/math (computed in
 // LightweightKlineChart): RSI = Wilder smoothing; MACD: DIF = EMA(fast) - EMA(slow), DEA = EMA(signal)
 // of DIF, histogram = DIF - DEA (not x2); EMAs are SMA-seeded and warm-up bars are undefined.
-type ChartEngine = 'lw' | 'tradingview';
+export type ChartEngine = 'lw' | 'tradingview';
+export type CandleSubPane = 'rsi' | 'macd' | 'atr' | 'kdj' | 'oi';
+
+export interface CandleChartProps {
+  /** Embedded inside unified cockpit header: omits outer Readout and symbol/timeframe bar. */
+  embedded?: boolean;
+  /** Main candlestick pane height in px. */
+  mainHeight?: number;
+  /** TradingView widget height when engine === 'tradingview'. */
+  tvHeight?: number;
+  /** Initial active sub-panes (defaults to ['macd', 'rsi']). */
+  defaultSubPanes?: CandleSubPane[];
+  /** Active position overlay for the currently selected contract. */
+  positionOverlay?: PositionChartOverlay | null;
+  /** Whether to draw Entry / Liq / SL / TP lines on the K-line main pane. */
+  showPositionLines?: boolean;
+  /** Optional controlled chart engine (shared with unified cockpit header). */
+  chartEngine?: ChartEngine;
+  onChartEngineChange?: (engine: ChartEngine) => void;
+}
 
 const OI_PERIOD_BY_TF: Record<TimeFrame, string> = {
   '1s': '5m',
@@ -41,7 +62,16 @@ function togglePane<T extends string>(set: Set<T>, key: T): Set<T> {
   return next;
 }
 
-export const CandleChart: React.FC = () => {
+export const CandleChart: React.FC<CandleChartProps> = ({
+  embedded = false,
+  mainHeight,
+  tvHeight = 620,
+  defaultSubPanes = ['macd', 'rsi'],
+  positionOverlay = null,
+  showPositionLines = true,
+  chartEngine: controlledEngine,
+  onChartEngineChange,
+}) => {
   const {
     currentSnapshot,
     selectedSymbol,
@@ -71,15 +101,17 @@ export const CandleChart: React.FC = () => {
   // Chart engines: 'lw' (lightweight-charts on the backend's bars, default) and 'tradingview'
   // (TradingView widget, its own data). A persisted 'tradingview' choice is honoured; the removed
   // in-house SVG engine ('quant') falls back to 'lw'.
-  const [chartEngine, setChartEngine] = useState<ChartEngine>(() => {
+  const [internalEngine, setInternalEngine] = useState<ChartEngine>(() => {
     try {
       if (localStorage.getItem('sigforge_chart_engine') === 'tradingview') return 'tradingview';
     } catch {}
     return 'lw';
   });
+  const chartEngine = controlledEngine ?? internalEngine;
 
   const handleSwitchEngine = (engine: ChartEngine) => {
-    setChartEngine(engine);
+    setInternalEngine(engine);
+    onChartEngineChange?.(engine);
     setHoveredBar(null);
     try {
       localStorage.setItem('sigforge_chart_engine', engine);
@@ -95,8 +127,8 @@ export const CandleChart: React.FC = () => {
   const decimals = isDoge ? 4 : isXrp ? 3 : 1;
 
   // Sub-panel / overlay indicators & adjustable parameters
-  const [subPanes, setSubPanes] = useState<Set<'rsi' | 'macd' | 'atr' | 'kdj' | 'oi'>>(
-    () => new Set(['macd', 'rsi']),
+  const [subPanes, setSubPanes] = useState<Set<CandleSubPane>>(
+    () => new Set(defaultSubPanes),
   );
   const [maMode, setMaMode] = useState<'sma' | 'ema'>('sma');
   const [showVwap, setShowVwap] = useState(false);
@@ -167,10 +199,15 @@ export const CandleChart: React.FC = () => {
   const historyBusy = klineHistory.loadingOlder || klineHistory.loadingAll;
 
   return (
-    <section className="sf-panel relative p-0" data-rail="" aria-label={chartSymbol}>
-      <CrosshairCorners />
+    <section
+      className={embedded ? 'relative min-w-0 bg-surface border-x border-b border-line' : 'sf-panel relative p-0'}
+      data-rail={embedded ? undefined : ''}
+      aria-label={chartSymbol}
+    >
+      {!embedded && <CrosshairCorners />}
       <div className="overflow-hidden">
       {/* The price is what this panel is about: one readout rail, then the controls on one line */}
+      {!embedded && (
       <div className="px-6 pt-5 pb-4 space-y-4">
         <Readout label={chartSymbol}>
           <ReadoutItem
@@ -329,13 +366,14 @@ export const CandleChart: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
 
       {chartEngine === 'tradingview' ? (
-        <div className="border-t border-line">
+        <div className={embedded ? '' : 'border-t border-line'}>
           <TradingViewChartWidget
             symbol={chartSymbol}
             timeframe={selectedTimeframe}
-            height={620}
+            height={tvHeight}
           />
         </div>
       ) : klines.length === 0 ? (
@@ -360,7 +398,7 @@ export const CandleChart: React.FC = () => {
       ) : (
         <div ref={chartBlockRef}>
           {/* Crosshair readout and the loaded history */}
-          <div className="px-6 py-2 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3 tabular-nums">
+          <div className={`${embedded ? 'px-4 py-1.5' : 'px-6 py-2 border-t border-line'} flex flex-wrap items-center justify-between gap-2 text-xs text-ink-3 tabular-nums bg-surface`}>
         <div className="flex items-center gap-x-4 overflow-x-auto min-w-0">
           {activeBar && (
             <>
@@ -433,7 +471,7 @@ export const CandleChart: React.FC = () => {
         </div>
       </div>
 
-      <div className="p-2 sf-chart-ground">
+      <div className={embedded ? 'px-2 py-1 sf-chart-ground border-t border-line/70' : 'p-2 sf-chart-ground'}>
         <LightweightKlineChart
           bars={klines}
           decimals={decimals}
@@ -458,10 +496,13 @@ export const CandleChart: React.FC = () => {
           onHoverBar={setHoveredBar}
           onReachStart={loadOlderKlines}
           fitAllToken={klineHistory.fitAllToken}
+          mainHeight={mainHeight}
+          positionOverlay={positionOverlay}
+          showPositionLines={showPositionLines}
         />
       </div>
 
-      <div className="border-t border-line px-6 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className={`border-t border-line ${embedded ? 'px-4 py-2' : 'px-6 py-3'} flex flex-wrap items-center justify-between gap-2 text-xs`}>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-ink-4 text-[13px]">{t('chart.sub.label')}</span>
           <div className="sf-seg">

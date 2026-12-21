@@ -10,6 +10,7 @@ import { Readout, ReadoutItem } from './ui/Readout';
 import { StageLine } from './ui/StageLine';
 import { Tag } from './ui/Tag';
 import { useResearchRegistries, type DatasetRecord } from '../hooks/useResearchRegistries';
+import { ValidationSuiteSection } from './research/ValidationSuiteSection';
 
 const isoDay = (v: unknown): string => {
   if (typeof v !== 'string' || !v) return NO_DATA;
@@ -199,6 +200,8 @@ export const ResearchEvidenceView: React.FC = () => {
           </p>
         </div>
       </ScreenHead>
+
+      <ValidationSuiteSection />
 
       {/* Grid: Datasets & Research Runs */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">

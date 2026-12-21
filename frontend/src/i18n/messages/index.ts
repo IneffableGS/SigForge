@@ -50,6 +50,7 @@ import viz from './viz';
 import workbench from './workbench';
 import strategyBuilder from './strategyBuilder';
 import changelog from './changelog';
+import multifactor from './multifactor';
 
 const namespaces = {
   common,
@@ -102,6 +103,7 @@ const namespaces = {
   workbench,
   strategyBuilder,
   changelog,
+  multifactor,
 };
 
 type Namespaces = typeof namespaces;

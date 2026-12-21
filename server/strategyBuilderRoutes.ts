@@ -1,5 +1,8 @@
 import type { Express, Request, RequestHandler, Response } from 'express';
-import type { BacktestRunResult } from './strategyBacktestEngine';
+import { ResearchExperimentRegistry } from './experimentRegistry';
+import type { ResearchWork, WorkResult } from './factor/researchWorker';
+import { PROSPECTIVE_HOLDOUT_LOCK_UTC } from './researchContracts';
+import { BACKTEST_ENGINE_VERSION, COST_MODEL_VERSION, type BacktestRunResult, type LoadedSymbolData } from './strategyBacktestEngine';
 import { defaultStrategyBuilderStore as store, type StrategySessionRecord } from './strategyBuilderStore';
 import { diagnoseBacktestWithEvidence, modifyNaturalLanguageStrategy, parseNaturalLanguageStrategy, type BacktestDiagnosisInput } from './strategyNlParser';
 import {
@@ -8,6 +11,7 @@ import {
 } from './strategySpecDsl';
 
 const prefix = '/api/strategy-builder';
+const holdoutMs = Date.parse(PROSPECTIVE_HOLDOUT_LOCK_UTC);
 
 function safeSpec(value: unknown) {
   if (!value || typeof value !== 'object') return null;
@@ -50,11 +54,58 @@ function storedRun(req: Request, res: Response) {
   return { session, run, version };
 }
 
+function trials(run: BacktestRunResult): number {
+  return run.paramSensitivityGrid ? run.paramSensitivityGrid.cells.length : 1 + run.paramSensitivity.length;
+}
+
+function recordExperiment(session: StrategySessionRecord, spec: StrategySpecV1, run: BacktestRunResult) {
+  const fundingBlocked = run.qualificationStatus === 'BLOCKED_FUNDING_UNAVAILABLE';
+  new ResearchExperimentRegistry().recordExperiment({
+    sessionId: session.sessionId,
+    runId: run.runId,
+    specId: run.specId,
+    specName: spec.name,
+    specHash: run.specHash,
+    versionNumber: run.versionNumber,
+    parentVersionNumber: session.versions.find(v => v.versionNumber === run.versionNumber)?.parentVersionNumber ?? null,
+    archetype: spec.archetype,
+    symbols: run.dataSnapshot.symbols,
+    timeframe: run.dataSnapshot.timeframe,
+    outcome: fundingBlocked ? 'FUNDING_BLOCKED' : 'SUCCEEDED',
+    failureReason: fundingBlocked ? run.qualificationReasonsZh[0] ?? 'BLOCKED_FUNDING_UNAVAILABLE' : null,
+    engineVersion: run.engineVersion,
+    costModelVersion: run.costModelVersion,
+    executionFidelityTier: run.executionFidelityTier,
+    dataTier: run.dataTier,
+    pitUniverseStatus: run.dataSnapshot.pitUniverseStatus,
+    dataFingerprintSha256: run.dataSnapshot.dataFingerprintSha256,
+    barCount: run.dataSnapshot.barCount,
+    trialsEvaluatedInRun: trials(run),
+    sampleSplitPolicy: 'PURGED_70_30_PLUS_4FOLD_' + run.walkForwardMeta.evaluationMode,
+    metricsSummary: {
+      totalReturn1xPct: run.metrics1x.totalReturnPct,
+      totalReturn15xPct: run.metrics15x?.totalReturnPct ?? null,
+      totalReturn2xPct: run.metrics2x?.totalReturnPct ?? null,
+      delay1BarReturnPct: run.delayStress1Bar?.totalReturnPct ?? null,
+      sharpe1x: run.metrics1x.sharpe,
+      maxDrawdownPct: run.metrics1x.maxDrawdownPct,
+      tradeCount: run.metrics1x.tradeCount,
+      oosHacPValue: run.isOos?.oosStats?.hacPValueOneSided ?? null,
+      oosBlockBootstrapPValue: run.isOos?.oosStats?.blockBootstrapPValue ?? null,
+      dsrProbability: run.isOos?.oosStats?.dsrProbability ?? null,
+    },
+    qualificationBreakdown: run.qualificationBreakdown,
+  });
+}
+
 export function mountStrategyBuilderRoutes(
   app: Express,
   requireKey: RequestHandler,
   json: RequestHandler,
-): void {
+  runWork: (work: ResearchWork, signal: AbortSignal) => Promise<WorkResult>,
+  factorQueueActive: () => boolean,
+): () => boolean {
+  let backtestActive = false;
   app.use(prefix, requireKey);
 
   app.get(prefix + '/catalog', (_req, res) => res.json({
@@ -124,6 +175,54 @@ export function mountStrategyBuilderRoutes(
     res.json({ validation, diffs, session: saved });
   });
 
+  app.post(prefix + '/backtest', json, async (req, res) => {
+    const session = sessionFor(req.body?.sessionId, res);
+    if (!session) return;
+    const version = session.versions.find(v => v.versionNumber === (req.body.versionNumber ?? session.activeVersion));
+    if (!version) { res.status(404).json({ error: 'SPEC_VERSION_NOT_FOUND' }); return; }
+    const checked = safeSpec(version.spec);
+    const submitted = req.body.spec === undefined ? checked : safeSpec(req.body.spec);
+    if (!checked || !submitted) { res.status(400).json({ error: 'INVALID_SPEC' }); return; }
+    if (computeSpecHash(checked.spec) !== version.specHash || computeSpecHash(submitted.spec) !== version.specHash) {
+      res.status(409).json({ error: 'SPEC_VERSION_MISMATCH' });
+      return;
+    }
+    if (!checked.validation.canBacktest) {
+      res.status(422).json({ error: 'VALIDATION_BLOCKED', detail: checked.validation.summaryZh, validation: checked.validation });
+      return;
+    }
+    if (backtestActive || factorQueueActive()) { res.status(429).json({ error: 'RESEARCH_WORKER_BUSY' }); return; }
+
+    backtestActive = true;
+    const client = new AbortController();
+    res.once('close', () => client.abort());
+    try {
+      const registry = new ResearchExperimentRegistry();
+      const signal = AbortSignal.any([client.signal, AbortSignal.timeout(90_000)]);
+      const { resultSummary } = await runWork({
+        type: 'bounded_strategy_backtest', spec: checked.spec,
+        options: {
+          versionNumber: version.versionNumber, runCostStress15x: true, runDelayStress: true,
+          runCostStress2x: req.body.runCostStress2x !== false, runParamSensitivity: req.body.runParamSensitivity !== false,
+          priorTrialsCount: registry.getCumulativeTrials(session.sessionId, version.specHash),
+        },
+      }, signal);
+      const run = resultSummary.run as BacktestRunResult;
+      const datasets = resultSummary.datasets as LoadedSymbolData[];
+      const saved = store.recordRun(session.sessionId, run, datasets);
+      if (!saved) throw new Error('SESSION_NOT_FOUND');
+      recordExperiment(saved, checked.spec, run);
+      res.json({ run, validation: checked.validation, session: saved });
+    } catch (err) {
+      if (client.signal.aborted) return;
+      const detail = err instanceof Error ? err.message : String(err);
+      const status = err instanceof Error && err.name === 'TimeoutError' ? 504 : detail.includes('NO_HISTORICAL_DATA') ? 503 : 500;
+      res.status(status).json({ error: 'BACKTEST_FAILED', detail });
+    } finally {
+      backtestActive = false;
+    }
+  });
+
   app.post(prefix + '/diagnose', json, async (req, res) => {
     const found = storedRun(req, res);
     if (!found) return;
@@ -134,17 +233,64 @@ export function mountStrategyBuilderRoutes(
     res.json({ diagnosis, session: store.getSession(found.session.sessionId) });
   });
 
-  // The legacy Node worker is deliberately absent from this research service.
-  // Existing callers get a migration response with the Python entry point.
-  for (const action of ['backtest', 'reproduce']) {
-    app.post(prefix + '/' + action, (_req, res) => {
-      res.status(409).json({
-        error: 'PYTHON_RESEARCH_AUTHORIZATION_REQUIRED',
-        detail: 'Use the Python research proposal and owner approval workflow.',
-        research_entry: '/api/research/strategy-specs',
+  app.post(prefix + '/reproduce', json, async (req, res) => {
+    const found = storedRun(req, res);
+    if (!found) return;
+    const { run: original, version } = found;
+    if (original.engineVersion !== BACKTEST_ENGINE_VERSION || original.costModelVersion !== COST_MODEL_VERSION) {
+      res.status(409).json({ error: 'ENGINE_OR_COST_VERSION_MISMATCH' });
+      return;
+    }
+    if (!Number.isFinite(original.dataSnapshot.endTs) || original.dataSnapshot.endTs >= holdoutMs) {
+      res.status(403).json({ error: 'HOLDOUT_LOCKED_UNTOUCHED' });
+      return;
+    }
+    if (original.dataSnapshot.pitUniverseStatus !== 'NON_PIT_PUBLIC_REST_UNIVERSE') {
+      res.status(409).json({ error: 'UNVERIFIABLE_UNIVERSE_PROVENANCE' });
+      return;
+    }
+    if (backtestActive) { res.status(429).json({ error: 'RESEARCH_WORKER_BUSY' }); return; }
+    const fingerprint = original.dataSnapshot.dataFingerprintSha256;
+    const datasets = store.loadDataSnapshot(fingerprint);
+    if (!datasets) { res.status(404).json({ error: 'SNAPSHOT_MISSING_OR_CORRUPT' }); return; }
+    if (datasets.some(d => [...d.bars, ...Object.values(d.htfBars).flat()].some(b => b.closeTime >= holdoutMs) ||
+      d.funding.some(point => point.fundingTime >= holdoutMs))) {
+      res.status(403).json({ error: 'HOLDOUT_LOCKED_UNTOUCHED' });
+      return;
+    }
+
+    backtestActive = true;
+    const client = new AbortController();
+    res.once('close', () => client.abort());
+    try {
+      const { resultSummary } = await runWork({
+        type: 'snapshot_strategy_backtest', spec: version.spec, datasets,
+        options: {
+          versionNumber: version.versionNumber, pitUniverseStatus: original.dataSnapshot.pitUniverseStatus,
+          runCostStress15x: Boolean(original.metrics15x), runCostStress2x: Boolean(original.metrics2x),
+          runDelayStress: Boolean(original.delayStress1Bar), runParamSensitivity: original.paramSensitivity.length > 0,
+          priorTrialsCount: Math.max(0, (original.isOos?.oosStats?.effectiveTrialsCount ?? 1) - trials(original)),
+        },
+      }, AbortSignal.any([client.signal, AbortSignal.timeout(90_000)]));
+      const reproduced = resultSummary.run as BacktestRunResult;
+      const fields = [
+        'specHash', 'dataSnapshot', 'metrics1x', 'metrics15x', 'metrics2x', 'trades', 'equityCurve',
+        'delayStress1Bar', 'fundingAudit', 'isOos', 'walkForward', 'paramSensitivityGrid', 'qualificationBreakdown',
+      ] as const;
+      const diffFields = fields.filter(field => JSON.stringify(original[field]) !== JSON.stringify(reproduced[field]));
+      res.json({
+        exactMatch: diffFields.length === 0, diffFields, originalRunId: original.runId, reproducedRunId: reproduced.runId,
+        specHash: reproduced.specHash, dataFingerprintSha256: reproduced.dataSnapshot.dataFingerprintSha256,
+        engineVersion: reproduced.engineVersion, verifiedAt: Date.now(),
       });
-    });
-  }
+    } catch (err) {
+      if (!client.signal.aborted) throw err;
+    } finally {
+      backtestActive = false;
+    }
+  });
+
+  return () => backtestActive;
 }
 
 function buildDiagnosisInput(run: BacktestRunResult): BacktestDiagnosisInput {

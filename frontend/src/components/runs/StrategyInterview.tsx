@@ -11,13 +11,11 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { useI18n } from '../../i18n';
-import type { SpecDraft } from '../../utils/strategySpecs';
 import {
   diagnoseStrategyRun,
   fetchStrategyCatalog,
   getStrategySession,
   listStrategySessions,
-  mapSpecToLegacyWeeklyDraft,
   modifyStrategyWithNl,
   parseNaturalLanguage,
   runStrategyBacktest,
@@ -39,10 +37,6 @@ import {
 import { StrategySpecEditor } from '../strategy-builder/StrategySpecEditor';
 import { StrategyBacktestResults } from '../strategy-builder/StrategyBacktestResults';
 
-interface Props {
-  onApply?: (draft: SpecDraft) => void;
-  onRan?: () => void;
-}
 
 function fmtSignedPct(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return '--';
@@ -55,7 +49,7 @@ function fmtMdd(v: number | null | undefined): string {
   return v === 0 ? '0.00%' : `-${Math.abs(v).toFixed(2)}%`;
 }
 
-export const StrategyInterview: React.FC<Props> = ({ onApply, onRan }) => {
+export const StrategyInterview: React.FC = () => {
   const { t, locale } = useI18n();
   const [catalog, setCatalog] = useState<StrategyBuilderCatalog | null>(null);
   const [sessions, setSessions] = useState<StrategySessionSummary[]>([]);
@@ -124,8 +118,8 @@ export const StrategyInterview: React.FC<Props> = ({ onApply, onRan }) => {
           const { session: first } = await getStrategySession(sessRes.sessions[0].sessionId);
           if (alive) syncSessionState(first);
         }
-      } catch {
-        // Non-fatal boot fallback
+      } catch (err) {
+        if (alive) setErrorMsg(err instanceof Error ? err.message : String(err));
       }
     })();
     return () => {
@@ -160,6 +154,15 @@ export const StrategyInterview: React.FC<Props> = ({ onApply, onRan }) => {
       { id: 'mf', label: t('strategyBuilder.prompt.tplMultiFactorLabel'), prompt: t('strategyBuilder.prompt.tplMultiFactorPrompt') },
       { id: 'ambig', label: t('strategyBuilder.prompt.tplAmbiguousLabel'), prompt: t('strategyBuilder.prompt.tplAmbiguousPrompt') },
       { id: 'unsup', label: t('strategyBuilder.prompt.tplUnsupportedLabel'), prompt: t('strategyBuilder.prompt.tplUnsupportedPrompt') },
+    ],
+    [t],
+  );
+
+  const csMfTemplates = useMemo(
+    () => [
+      { id: 'csmf_bn', label: t('multifactor.interview.tplBnLabel'), prompt: t('multifactor.interview.tplBnPrompt') },
+      { id: 'csmf_4h', label: t('multifactor.interview.tpl4hLabel'), prompt: t('multifactor.interview.tpl4hPrompt') },
+      { id: 'csmf_icir', label: t('multifactor.interview.tplIcirLabel'), prompt: t('multifactor.interview.tplIcirPrompt') },
     ],
     [t],
   );
@@ -264,7 +267,7 @@ export const StrategyInterview: React.FC<Props> = ({ onApply, onRan }) => {
   };
 
   const handleRunBacktest = async () => {
-    if (!draftSpec || !liveValidation?.canBacktest) return;
+    if (!session || !draftSpec || !liveValidation?.canBacktest) return;
     setBusyBacktest(true);
     setErrorMsg(null);
     try {
@@ -285,7 +288,7 @@ export const StrategyInterview: React.FC<Props> = ({ onApply, onRan }) => {
 
       const res = await runStrategyBacktest({
         spec: draftSpec,
-        sessionId: targetSession?.sessionId,
+        sessionId: targetSession.sessionId,
         versionNumber: verNum,
         runCostStress2x: optCost2x,
         runParamSensitivity: optParamSens,
@@ -297,7 +300,6 @@ export const StrategyInterview: React.FC<Props> = ({ onApply, onRan }) => {
         setDirty(false);
         void refreshSessionsList();
       }
-      onRan?.();
 
       // Auto-run evidence-grounded diagnosis right after backtest completes
       if (res.session) {
@@ -420,15 +422,6 @@ export const StrategyInterview: React.FC<Props> = ({ onApply, onRan }) => {
             <span>{t('strategyBuilder.header.newSession')}</span>
           </button>
 
-          {onApply && draftSpec && (
-            <button
-              type="button"
-              onClick={() => onApply(mapSpecToLegacyWeeklyDraft(draftSpec))}
-              className="sf-btn sf-btn-sm sf-btn-secondary whitespace-nowrap"
-            >
-              <span>{t('strategyBuilder.header.exportWeekly')}</span>
-            </button>
-          )}
         </div>
       </div>
 
@@ -543,6 +536,34 @@ export const StrategyInterview: React.FC<Props> = ({ onApply, onRan }) => {
                   {tpl.label}
                 </button>
               ))}
+            </div>
+
+            {/* CS-MF-CRYPTO Empirical Candidate Templates (M3) */}
+            <div className="border-t border-line pt-2.5 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <span className="font-medium text-ink">{t('multifactor.interview.csSectionTitle')}</span>
+                <a href="#/models/experiments" className="text-tide hover:underline whitespace-nowrap">
+                  {t('multifactor.interview.openPortfolioSuite')} →
+                </a>
+              </div>
+              <p className="text-[11px] text-ink-4">{t('multifactor.interview.csSectionNote')}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {csMfTemplates.map(tpl => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    disabled={busyParse}
+                    onClick={() => {
+                      setPromptMode('create');
+                      setPromptInput(tpl.prompt);
+                      void handleParseOrModify(tpl.prompt, 'create');
+                    }}
+                    className="sf-btn sf-btn-sm sf-btn-secondary whitespace-nowrap"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="space-y-2">

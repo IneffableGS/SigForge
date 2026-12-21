@@ -5,7 +5,7 @@
   "scripts": {
     "dev:api": "tsx server.ts",
     "check:api": "tsc -p tsconfig.server.json",
-    "test:api": "tsx --test server/observationRoutes.test.ts"
+    "test:api": "tsx --test --test-concurrency=1 server/observationRoutes.test.ts server/__tests__/*.test.ts"
   },
   "dependencies": {
     "@google/genai": "^1.52.0",

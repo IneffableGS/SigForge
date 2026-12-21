@@ -9,6 +9,7 @@ import { Panel } from '../ui/Panel';
 import { Pager } from '../ui/Pager';
 import { pageSlice, type PageSize } from '../../utils/paging';
 import { HeatmapPanel } from './HeatmapPanel';
+import { MultiFactorScreenerSection } from './MultiFactorScreenerSection';
 
 export interface ScreenerRow {
   symbol: string;
@@ -127,6 +128,7 @@ export const MarketScreenerPanel: React.FC<Props> = ({
   const [showMarketMap, setShowMarketMap] = useState(true);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<PageSize>(20);
+  const [screenerMode, setScreenerMode] = useState<'multifactor' | 'live'>('multifactor');
 
   const heatmapRes = useMarketResource(() => apiFetch('/api/market/heatmap?limit=60'), parseHeatmap, [], 60_000);
 
@@ -214,8 +216,45 @@ export const MarketScreenerPanel: React.FC<Props> = ({
 
   return (
     <div className="space-y-4">
-      {/* Collapsible clickable Market Map */}
-      <div className="border-y border-line bg-surface">
+      <div className="flex flex-wrap items-center justify-between gap-2 border border-line bg-surface px-4 py-2">
+        <div className="inline-flex border border-line bg-canvas" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={screenerMode === 'multifactor'}
+            onClick={() => setScreenerMode('multifactor')}
+            className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              screenerMode === 'multifactor' ? 'bg-tide text-white' : 'text-ink-3 hover:text-ink'
+            }`}
+          >
+            {t('multifactor.screener.modeMultiFactor')}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={screenerMode === 'live'}
+            onClick={() => setScreenerMode('live')}
+            className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              screenerMode === 'live' ? 'bg-tide text-white' : 'text-ink-3 hover:text-ink'
+            }`}
+          >
+            {t('multifactor.screener.modeLive')}
+          </button>
+        </div>
+        <span className="text-[11px] font-code text-ink-4">
+          {screenerMode === 'multifactor' ? 'LAST_CLOSED_BAR + UNCLOSED_OBSERVATION_ONLY' : 'LIVE_REST_TICKER_SNAPSHOT'}
+        </span>
+      </div>
+
+      {screenerMode === 'multifactor' ? (
+        <MultiFactorScreenerSection
+          selectedSymbol={selectedSymbol}
+          onSelectSymbolAndView={onSelectSymbolAndView}
+        />
+      ) : (
+        <>
+          {/* Collapsible clickable Market Map */}
+          <div className="border-y border-line bg-surface">
         <div className="flex items-center justify-between px-5 py-2.5 border-b border-line">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-3">
             <span className="font-semibold text-ink">
@@ -475,6 +514,8 @@ export const MarketScreenerPanel: React.FC<Props> = ({
           />
         )}
       </Panel>
+        </>
+      )}
     </div>
   );
 };

@@ -18,7 +18,6 @@ import {
 } from '../utils/guidedWorkflow';
 import { NO_DATA } from '../utils/researchObjects';
 import { strategyCounts } from '../utils/strategyViews';
-import type { SpecDraft } from '../utils/strategySpecs';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
@@ -101,8 +100,6 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
   };
   const loading = table.loading;
   const [recordsHost, setRecordsHost] = useState<HTMLDivElement | null>(null);
-  const [specSeed, setSpecSeed] = useState<{ rev: number; draft: SpecDraft } | null>(null);
-  const [specRefresh, setSpecRefresh] = useState(0);
   const bindRecordsHost = useCallback((node: HTMLDivElement | null) => {
     setRecordsHost(prev => (prev === node ? prev : node));
   }, []);
@@ -168,13 +165,7 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
       </ScreenHead>
 
       <Panel title={t('backtests.interview.title')} meta={t('backtests.interview.meta')}>
-        <StrategyInterview
-          onApply={draft => {
-            setSpecSeed({ rev: Date.now(), draft });
-            setWorkbenchTab('weekly');
-          }}
-          onRan={() => setSpecRefresh(value => value + 1)}
-        />
+        <StrategyInterview />
       </Panel>
 
       <Panel
@@ -218,8 +209,6 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
             liveStrategyIds={liveStrategyIds}
             ledger
             recordsHost={recordsHost}
-            seed={specSeed}
-            refreshToken={specRefresh}
           />
         )}
       </Panel>

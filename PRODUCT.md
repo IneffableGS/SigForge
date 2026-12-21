@@ -155,6 +155,8 @@ All live data shown in the UI comes from the local backend at runtime. There are
 
 ### AI 驱动策略构建与回测工作台重构及可信度加固 · 2026-12-15 / 2026-12-16
 
+本机「用自然语言形成策略」支持本地草案、版本、只读历史数据回测、快照复现及诊断，保留 Standalone Node 探索语义；Python 周频/日内/CS-MAPT 提案通过各自审批入口独立运行，大背离保持独立日内规格入口。
+
 对「策略构建与回测（`#/models/backtests`）」页面顶部的「用自然语言形成策略」进行了彻底重构并完成回测引擎 v2（`sigforge.backtest_engine.v2`）独立研究可信度审计与全面增强，严格遵守 `OFFLINE_RESEARCH_ONLY` 研究与实盘隔离铁律：
 
 - **IMPLEMENTED · 自然语言解析与透明化声明式 DSL v1**：支持趋势跟随、动量突破、横截面均值回归、波动率/ATR 动态调仓、趋势+动量+资金费率多因子与多周期过滤策略；系统显式呈现解析意图、经济假设、自动补全默认参数、模糊输入追问建议，并对超出引擎能力边界的请求（如舆情、链上监控、自动实盘下单）诚实标注并阻断回测。

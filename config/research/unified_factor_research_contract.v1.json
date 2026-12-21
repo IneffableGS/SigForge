@@ -1,0 +1,331 @@
+{
+  "schemaVersion": "sigforge.unified_factor_research_contract.v1",
+  "version": "1.0.0",
+  "declaredAt": "2026-12-17",
+  "studyId": "CS-MFMT-M1-FACTOR-AUDIT-2026-12",
+  "authority": {
+    "canonicalHostKernel": "python:src/sigforge/layer2_factor",
+    "standaloneExploratoryKernel": "node:server/factors/factorResearchEngine.ts",
+    "productionAuthority": "FORBIDDEN_OFFLINE_RESEARCH_ONLY",
+    "crossLanguageTolerance": {
+      "continuousMaxAbsError": 1e-6,
+      "spearmanRankParityMin": 0.999
+    }
+  },
+  "dataUsageAndHoldoutGovernance": {
+    "checkedRegistry": "docs/registries/data_usage.json",
+    "historicalPriceAlreadyUsed": true,
+    "historicalPriceUsageRef": "PRICE-EARLY-RESEARCH / DISCOVERY-WEEKLY-U100-PRICE / S5-ML-GBM-1W-PRICE (through 2026-11-01)",
+    "historicalFundingAlreadyUsed": true,
+    "historicalFundingUsageRef": "S5-ML-GBM-1W-FUNDING (through 2026-11-01)",
+    "holdoutClassification": "EXPLORATORY_AND_INTERNAL_TEMPORAL_OOS_ONLY",
+    "prospectiveHoldoutLockStartUtc": "2026-12-01T00:00:00Z",
+    "prospectiveHoldoutStatus": "RESERVED_FUTURE_UNTOUCHED",
+    "preregisteredEvaluationSplit": {
+      "exploratoryTrainValidEndUtc": "2025-11-30T23:59:59Z",
+      "internalTemporalOosStartUtc": "2025-12-01T00:00:00Z",
+      "internalTemporalOosEndUtc": "2026-11-30T23:59:59Z",
+      "note": "Internal temporal OOS is strictly non-virgin due to prior project price/funding research; only prospective post-2026-12-01 data qualifies as virgin confirmatory Holdout."
+    }
+  },
+  "marketAndExecutionAlignment": {
+    "market": "BINANCE_USDM_PERPETUAL",
+    "primaryTimeframes": ["1d", "4h"],
+    "secondaryArchiveTimeframes": ["1h"],
+    "deferredTimeframes": ["5m", "15m"],
+    "availabilityRule": "BAR_CLOSE_STRICT",
+    "forwardReturnDefinition": "TRADABLE_NEXT_OPEN_TO_HORIZON_NEXT_OPEN",
+    "delistingSettlementRule": "LAST_OBSERVED_BAR_CLOSE_NO_DROP",
+    "minListingAgeDays": 90,
+    "minMedianAdv14Usdt": 10000000,
+    "maxZeroVolumeRatio14d": 0.02,
+    "minCrossSectionSize": 15,
+    "horizonsByTimeframe": {
+      "1d": [1, 3, 5, 7, 14, 30],
+      "4h": [1, 3, 6, 18, 42, 84]
+    },
+    "primaryHorizonByTimeframe": {
+      "1d": 7,
+      "4h": 18
+    },
+    "annualization": {
+      "daysPerYear": 365,
+      "icirMethod": "NON_OVERLAPPING_AND_HAC_ADJUSTED",
+      "roundTripCostBpsReference": 24
+    }
+  },
+  "preprocessingContract": {
+    "winsorization": {
+      "method": "MAD_CLIP",
+      "scaleFactor": 1.4826,
+      "zThreshold": 3.5,
+      "constantVectorFallback": "ZERO_OR_SKIP"
+    },
+    "normalization": {
+      "primary": "RANK_GAUSSIAN_BLOM",
+      "benchmark": "ROBUST_ZSCORE"
+    },
+    "matrixRegularization": {
+      "ridgeLambda": 0.001,
+      "eigenvalueFloor": 1e-6,
+      "volFloor": 0.005
+    }
+  },
+  "preregisteredAcceptanceGates": {
+    "singleFactor": {
+      "minAbsoluteRankIc": 0.025,
+      "minHacTStat": 2.0,
+      "maxBhFdrQValue": 0.1,
+      "minQuantileMonotonicity": 0.8,
+      "maxRedundancyAbsCorr": 0.7,
+      "minOrthogonalIncrementalHacT": 1.8,
+      "minPositiveYearShare": 0.6
+    },
+    "trialAccounting": {
+      "distinguishRawVsEffectiveTrials": true,
+      "recordFailedAndBlockedRuns": true
+    }
+  },
+  "factorCatalog": [
+    {
+      "id": "F01_MOM_VOLADJ",
+      "version": "1.0.0",
+      "name": "5D Vol-Adjusted Momentum (Skip-1D)",
+      "family": "momentum",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "ln(C[t-1d] / C[t-5d]) / max(std(r[t-19d..t]) * sqrt(4d), 0.005)",
+      "inputs": ["close"],
+      "lookbackDays": 20,
+      "unit": "dimensionless_sharpe_like",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Short-horizon risk-adjusted momentum with 1-day skip to mitigate ultra-short 24h crypto reversal.",
+      "failureConditions": "High-turnover mean-reverting chop, liquidation cascades, elevated taker/slippage regimes."
+    },
+    {
+      "id": "F01B_MOM_VOLADJ_5D_RAW",
+      "version": "1.0.0",
+      "name": "Original 5D Vol-Adjusted Momentum (No Skip)",
+      "family": "momentum_orig_proxy",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "ln(C[t] / C[t-5d]) / max(std(r[t-19d..t]) * sqrt(5d), 0.005)",
+      "inputs": ["close"],
+      "lookbackDays": 20,
+      "unit": "dimensionless_sharpe_like",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Approximate proxy for original equity 5D Vol-Adjusted Momentum (exact original formula unknown) for direct ablation vs skip-1d.",
+      "failureConditions": "Strong 24h-5d short-term reversal in crypto perpetuals."
+    },
+    {
+      "id": "F02_MOM_ACCEL",
+      "version": "1.0.0",
+      "name": "Momentum Acceleration (7D vs 30D Vol-Adj Z-Diff)",
+      "family": "momentum",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "clip(Z_t(VolAdjMom_7d) - Z_t(VolAdjMom_30d), -3, 3)",
+      "inputs": ["close"],
+      "lookbackDays": 30,
+      "unit": "z_score_diff",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Captures second-order momentum acceleration; empirically tested for possible negative/exhaustion reversal in crypto.",
+      "failureConditions": "Parabolic blow-off tops, jump diffusion noise, crowded leverage reversals."
+    },
+    {
+      "id": "F03_RESID_MOM_1M",
+      "version": "1.0.0",
+      "name": "Causal 1M Beta-Adjusted Residual Momentum",
+      "family": "residual_momentum",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "sum_{k=1d..30d}(r_{i,t-k} - beta_hat_{i,t-k-1}' * f_{t-k}) / (sqrt(29d) * max(std(e), 0.005)), where beta_hat uses strictly prior 60d Ridge OLS on [r_BTC, r_EW_exBTC_ex_i_orth]",
+      "inputs": ["close", "cross_section_market"],
+      "lookbackDays": 90,
+      "unit": "dimensionless_residual_ir",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Blitz et al. (2011) crypto adaptation: strips time-varying BTC and ex-BTC market beta using strictly causal one-step-ahead betas to avoid in-sample zero-sum residual degeneracy.",
+      "failureConditions": "Sudden correlation regime shifts (beta breakdown) or illiquid idiosyncratic jumps."
+    },
+    {
+      "id": "ORIG_F03_RS_VS_BTC",
+      "version": "1.0.0",
+      "name": "Naive 1M Relative Strength vs BTC (Benchmark Degeneracy Control)",
+      "family": "momentum_orig_proxy",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "ln(C_i[t]/C_i[t-30d]) - ln(C_BTC[t]/C_BTC[t-30d])",
+      "inputs": ["close", "btc_close"],
+      "lookbackDays": 30,
+      "unit": "log_return_spread",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Control factor demonstrating mathematically that subtracting a uniform benchmark return does not alter cross-sectional ranking.",
+      "failureConditions": "Rank-identical to raw 1M return; retains full market beta exposure."
+    },
+    {
+      "id": "F04_SECTOR_MOM_BREADTH",
+      "version": "1.0.0",
+      "name": "PIT Curated Sector Momentum & Breadth (Leave-One-Out)",
+      "family": "sector",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "0.5 * Z_t(median_{j in S_{-i}}(VolAdjMom_14d(j))) + 0.5 * Z_t(mean_{j in S_{-i}}(I(C_j > EMA_20d(C_j))) - 0.5)",
+      "inputs": ["close", "pit_sector_taxonomy"],
+      "lookbackDays": 30,
+      "unit": "z_score_composite",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN_IF_PEERS_LT_3",
+      "economicRationale": "Captures sector rotation and internal breadth excluding the asset itself; strictly gated by effectiveFrom date and min 3 peers.",
+      "failureConditions": "Curated taxonomy lag, narrative rotation whipsaw, sparse sector peers."
+    },
+    {
+      "id": "F04B_CLUSTER_MOM_BREADTH",
+      "version": "1.0.0",
+      "name": "Causal Correlation-Cluster Momentum & Breadth (Proxy)",
+      "family": "sector_proxy",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "Leave-one-out cluster median 14d vol-adj momentum + EMA20 breadth using strictly causal 60d rolling correlation clustering (K=5)",
+      "inputs": ["close", "cross_section_market"],
+      "lookbackDays": 60,
+      "unit": "z_score_composite",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN_IF_PEERS_LT_3",
+      "economicRationale": "Explicitly labeled SECTOR_PROXY_CORR_CLUSTER control to test data-driven co-movement clusters without claiming official sector taxonomy.",
+      "failureConditions": "Cluster membership instability during market-wide high-correlation selloffs."
+    },
+    {
+      "id": "F05_MOM_3M_TREND",
+      "version": "1.0.0",
+      "name": "3M Vol-Adjusted Trend Momentum (Skip-7D)",
+      "family": "momentum",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "ln(C[t-7d] / C[t-90d]) / max(std(r[t-59d..t]) * sqrt(83d), 0.005)",
+      "inputs": ["close"],
+      "lookbackDays": 90,
+      "unit": "dimensionless_sharpe_like",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Medium-term lower-turnover trend anchor excluding the latest 7 days to reduce overlap with short-term reversal.",
+      "failureConditions": "Fast regime reversals after 90-day parabolic runs."
+    },
+    {
+      "id": "F06_VOL_CONFIRM",
+      "version": "1.0.0",
+      "name": "Signed Volume Confirmation (RelVol x Sign + Up-Volume Share)",
+      "family": "volume_confirmation",
+      "role": "CONFIRMATION",
+      "direction": "long",
+      "formula": "0.5 * tanh(ln(mean(QV_5d)/(median(QV_30d)+eps))) * sign(R_5d) + 0.5 * Z_t(UpVolShare_10d - 0.5)",
+      "inputs": ["close", "quoteVolume"],
+      "lookbackDays": 30,
+      "unit": "dimensionless_confirmation",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Direction-aware volume participation that penalizes high-volume panic selloffs instead of mis-scoring them positively.",
+      "failureConditions": "Wash/spike volume bursts at trend exhaustion peaks."
+    },
+    {
+      "id": "F07_TREND_QUALITY",
+      "version": "1.0.0",
+      "name": "Trend Quality (OLS Slope/Vol x R2 + Signed Efficiency Ratio)",
+      "family": "trend_quality",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "0.5 * Z_t((b_ols_30d / max(std_30d, 0.005)) * R2_30d) + 0.5 * Z_t(sign(b_ols_30d) * ER_30d)",
+      "inputs": ["close"],
+      "lookbackDays": 30,
+      "unit": "z_score_composite",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Rewards smooth high signal-to-noise trends and penalizes choppy whipsaws or smooth downtrends.",
+      "failureConditions": "Staircase up / elevator down crash structures in low-float altcoins."
+    },
+    {
+      "id": "F08_VOL_STABILITY_RISK",
+      "version": "1.0.0",
+      "name": "Volatility Stability & Downside Tail Risk (Lower Risk Preferred)",
+      "family": "risk_volatility",
+      "role": "RISK_PENALTY",
+      "direction": "short",
+      "formula": "RiskScore = (Z_t(ln(vol_7d/vol_60d)) + Z_t(downside_semivol_30d) + Z_t(vol_of_vol_30d)) / 3; direction=short (penalize high risk)",
+      "inputs": ["close"],
+      "lookbackDays": 60,
+      "unit": "z_score_risk",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Identifies volatility expansion, downside tail stress, and vol instability; designed as asymmetric risk penalty or inverse-vol sizer rather than linear alpha.",
+      "failureConditions": "Early volatility breakout bull runs where calm assets lag."
+    },
+    {
+      "id": "E01_BAR_CVD_FLOW",
+      "version": "1.0.0",
+      "name": "Bar-Level Taker Buy Imbalance (Bar CVD Proxy)",
+      "family": "orderflow_bar_proxy",
+      "role": "ALPHA",
+      "direction": "long",
+      "formula": "EMA_5d((2 * takerBuyQuoteVolume - quoteVolume) / (quoteVolume + eps))",
+      "inputs": ["quoteVolume", "takerBuyQuoteVolume"],
+      "lookbackDays": 15,
+      "unit": "imbalance_ratio",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Measures persistent aggressive taker buy share from official Binance kline takerBuyQuoteVolume (bar-level proxy; explicitly NOT tick/L2 CVD).",
+      "failureConditions": "Crowded retail market-buying at local tops (may exhibit contrarian negative IC in crypto, cf. TAKER-7D-1W)."
+    },
+    {
+      "id": "E02_FUNDING_CROWDING",
+      "version": "1.0.0",
+      "name": "Settled 7D Funding Rate Crowding (Contrarian Carry)",
+      "family": "funding",
+      "role": "ALPHA",
+      "direction": "short",
+      "formula": "sum_{tau in (t-7d, t]} settledFundingRate(i, tau); direction=short (fade crowded positive funding / collect carry)",
+      "inputs": ["settledFunding"],
+      "lookbackDays": 7,
+      "unit": "cumulative_7d_rate",
+      "availability": "SETTLED_FUNDING_STRICT_NO_ZERO_FILL",
+      "missingPolicy": "FAIL_CLOSED_NAN_IF_COVERAGE_LT_80PCT",
+      "economicRationale": "Extreme positive settled funding indicates crowded leveraged longs vulnerable to unwind; strictly excludes missing funding intervals without zero-filling.",
+      "failureConditions": "Persistent bull frenzy where high positive funding coexists with continued rally."
+    },
+    {
+      "id": "E03_BASIS_TERM",
+      "version": "1.0.0",
+      "name": "Mark-Index Perpetual Basis (7D Mean Contrarian)",
+      "family": "basis",
+      "role": "ALPHA",
+      "direction": "short",
+      "formula": "mean_{7d}((markClose - indexClose) / indexClose); direction=short (fade persistent premium)",
+      "inputs": ["markClose", "indexClose"],
+      "lookbackDays": 7,
+      "unit": "basis_ratio",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_NAN",
+      "economicRationale": "Measures persistent perpetual premium/discount versus spot index from official Binance markPriceKlines and indexPriceKlines.",
+      "failureConditions": "Structural futures contango in prolonged bull markets."
+    },
+    {
+      "id": "E05_LIQ_IMPACT_GATE",
+      "version": "1.0.0",
+      "name": "Liquidity & Amihud Market Impact Eligibility Gate",
+      "family": "liquidity_gate",
+      "role": "HARD_GATE",
+      "direction": "long",
+      "formula": "Eligible iff listingAgeDays >= 90 AND median_14d(quoteVolume) >= 10e6 AND zeroVolRatio_14d <= 0.02 AND Amihud_14d <= P90_t; score = -ln(Amihud_14d + eps)",
+      "inputs": ["close", "quoteVolume", "onboardDate"],
+      "lookbackDays": 14,
+      "unit": "boolean_gate_and_neg_log_illiq",
+      "availability": "BAR_CLOSE_STRICT",
+      "missingPolicy": "FAIL_CLOSED_INELIGIBLE",
+      "economicRationale": "Hard tradability filter preventing illiquid micro-caps from inflating paper factor returns.",
+      "failureConditions": "Does not capture intraday L2 order book vacuum during flash crashes."
+    }
+  ]
+}

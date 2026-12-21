@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { useI18n, type MessageKey } from '../i18n';
-import { useModelExperiments } from '../hooks/useResearchObjects';
+import { useExploratoryModelExperiments, useModelExperiments } from '../hooks/useResearchObjects';
 import {
   clearGuidedWorkflow,
   loadGuidedWorkflow,
@@ -32,6 +32,7 @@ import { ProbabilisticForecastPanel } from './visualizations/ProbabilisticForeca
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag } from './ui/Tag';
+import { PortfolioSuiteSection } from './research/PortfolioSuiteSection';
 
 // Model experiments (#/models/experiments): the model specs the research scripts ran once, one panel per
 // experiment (dataset -> trials and retraining -> decision), the volatility model and the frozen direction models.
@@ -120,6 +121,7 @@ const ExperimentPanel: React.FC<{ exp: ModelExperiment }> = ({ exp }) => (
 export const ModelExperimentsView: React.FC<{}> = () => {
   const { t } = useI18n();
   const { data, error, loading, refresh } = useModelExperiments();
+  const nodeExperiments = useExploratoryModelExperiments();
   const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
   useEffect(() => subscribeGuidedWorkflow(setGuided), []);
   const visibleExperiments = (data?.experiments ?? []).filter(exp => exp.strategy_id !== 'S1-DYNEXIT');
@@ -130,7 +132,7 @@ export const ModelExperimentsView: React.FC<{}> = () => {
       <ScreenHead
         title={t('experiments.title')}
         actions={
-          <button type="button" onClick={() => void refresh()} disabled={loading} className="sf-btn sf-btn-secondary">
+          <button type="button" onClick={() => void Promise.all([refresh(), nodeExperiments.refresh()])} disabled={loading || nodeExperiments.loading} className="sf-btn sf-btn-secondary">
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true" />
             <span>{t('common.research.reload')}</span>
           </button>
@@ -167,6 +169,8 @@ export const ModelExperimentsView: React.FC<{}> = () => {
         onClear={() => clearGuidedWorkflow()}
       />
 
+      <PortfolioSuiteSection />
+
       <ProbabilisticForecastPanel />
 
       <ModelExperimentSection guided={guided} />
@@ -179,6 +183,16 @@ export const ModelExperimentsView: React.FC<{}> = () => {
         </Panel>
       )}
       {visibleExperiments.map(exp => <ExperimentPanel key={exp.strategy_id} exp={exp} />)}
+      {Boolean(nodeExperiments.data?.experiments.length) && (
+        <section aria-labelledby="node-experiments-heading">
+          <h2 id="node-experiments-heading" className="mb-3 text-[14px] font-medium">
+            {t('multifactor.nodeExperiments')}
+          </h2>
+          {nodeExperiments.data?.experiments.map((exp, index) => (
+            <ExperimentPanel key={exp.strategy_id + ':' + (exp.evaluated_at ?? '') + ':' + index} exp={exp} />
+          ))}
+        </section>
+      )}
     </div>
   );
 };

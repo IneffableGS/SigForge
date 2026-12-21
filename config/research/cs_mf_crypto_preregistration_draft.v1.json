@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "sigforge.preregistration_draft.v1",
+  "status": "DRAFT_AWAITING_HOST_PYTHON_MIGRATION_AND_OWNER_SIGN_OFF",
+  "draftId": "PREREG-DRAFT-CS-MF-CRYPTO-2026-12",
+  "createdAtUtc": "2026-12-17T00:00:00Z",
+  "runtimeProvenance": "STANDALONE_NODE_EXPLORATORY",
+  "productionAuthority": "FORBIDDEN_OFFLINE_RESEARCH_ONLY",
+  "confirmatoryRegistryUntouched": true,
+  "holdoutGovernance": {
+    "prospectiveHoldoutStartUtc": "2026-12-01T00:00:00Z",
+    "holdoutTouchedInM1M4a": false,
+    "unlockPreconditions": [
+      "Migrate factorLibrary, multiFactorFusionEngine, portfolioBacktestEngine, and validationSuite into host SigForge Python authoritative research kernel.",
+      "Replace PARTIAL_PIT curated 96-contract list with host full exchangeInfo PIT universe + full historical delisting ledger.",
+      "Execute S1-COUNCIL-LOWVOL-1W, S2-TSMOM-VT-1W, and S4-NEWPERP-FADE incrementality & portfolio correlation tests on host data.",
+      "Obtain explicit Owner Human Gate signature before copying final frozen specification into docs/registries/confirmatory_tests.json."
+    ]
+  },
+  "frozenCandidateSpecifications": [
+    {
+      "rank": 1,
+      "candidateId": "CAND_CS_MF_RMGD_BN_7D_IV",
+      "family": "CAND-CS-MF-CRYPTO",
+      "modelId": "CRYPTO_NATIVE_RISK_MGD",
+      "interval": "1d",
+      "rebalanceDays": 7,
+      "construction": "BETA_NEUTRAL",
+      "weighting": "INVERSE_VOL",
+      "usesCuratedStaticSector": false,
+      "components": [
+        { "factorId": "E02_FUNDING_CROWDING", "sign": -1, "weight": 0.40 },
+        { "factorId": "E01_BAR_CVD_FLOW", "sign": 1, "weight": 0.30 },
+        { "factorId": "F04B_CLUSTER_MOM_BREADTH", "sign": 1, "weight": 0.15 },
+        { "factorId": "E03_BASIS_TERM", "sign": -1, "weight": 0.15 },
+        { "factorId": "F08_VOL_STABILITY_RISK", "sign": -1, "asymmetricPenaltyScale": 0.25 }
+      ],
+      "costAssumptionBpsRoundTrip": 24,
+      "executionTiming": "BAR_CLOSE_SIGNAL_TO_NEXT_BAR_OPEN"
+    },
+    {
+      "rank": 2,
+      "candidateId": "CAND_CS_MF_RMGD_4H_LS_7D_IV",
+      "family": "CAND-CS-MF-CRYPTO",
+      "modelId": "CRYPTO_NATIVE_RISK_MGD",
+      "interval": "4h",
+      "rebalanceDays": 7,
+      "construction": "LONG_SHORT",
+      "weighting": "INVERSE_VOL",
+      "usesCuratedStaticSector": false,
+      "costAssumptionBpsRoundTrip": 24,
+      "executionTiming": "BAR_CLOSE_SIGNAL_TO_NEXT_BAR_OPEN"
+    },
+    {
+      "rank": 3,
+      "candidateId": "CAND_CS_MF_ICIR_LS_7D_IV",
+      "family": "CAND-CS-MF-CRYPTO",
+      "modelId": "CAUSAL_ICIR_SHRINKAGE",
+      "interval": "1d",
+      "rebalanceDays": 7,
+      "construction": "LONG_SHORT",
+      "weighting": "INVERSE_VOL",
+      "usesCuratedStaticSector": false,
+      "costAssumptionBpsRoundTrip": 24,
+      "executionTiming": "BAR_CLOSE_SIGNAL_TO_NEXT_BAR_OPEN"
+    }
+  ],
+  "prospectiveSampleAndPowerRequirements": {
+    "alphaOneSided": 0.05,
+    "targetPower": 0.80,
+    "minimumProspectiveShadowWindowMonths": 6,
+    "recommendedProspectiveEvaluationMonths": 12,
+    "yearsFor80PctPowerAtSharpe1_0": 6.18,
+    "yearsFor80PctPowerAtSharpe1_2": 4.29,
+    "yearsFor80PctPowerAtSharpe1_5": 2.75,
+    "m4bHoldoutPassCriteria": {
+      "nonDegradationMinSharpe": 0.50,
+      "maxHoldoutDrawdownPct": 25.0,
+      "minFundingReconciliationCoverageRatio": 0.95,
+      "maxRealizedVsSimulatedSlippageGapBps": 12.0,
+      "maxAbsCorrWithExistingPortfolio": 0.50
+    }
+  }
+}

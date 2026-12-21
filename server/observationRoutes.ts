@@ -170,6 +170,7 @@ export function mountObservationRoutes(app: Express): void {
         edgeId: 'e_buffer_push',
         kind: 'orderbook_sse_frame',
         count: 1,
+        latencyMs: 0.8,
         ok: frame.status === 'LIVE',
         symbol,
         detail: `SSE 推送 ${symbol} L2 帧 (${frame.status}, spread=${frame.spreadBps ?? '--'} bps)`,

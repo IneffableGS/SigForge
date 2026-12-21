@@ -80,11 +80,19 @@ function useRead<T>(request: () => Promise<Response>, key: string | null): ReadS
 
 export const useResearchWorkflow = () => useRead<ResearchWorkflow>(() => apiFetch('/api/research/workflow'), 'workflow');
 
-export const useFactorCatalog = () => useRead<FactorCatalog>(() => apiFetch('/api/research/factors'), 'factors');
+export function useFactorCatalog(interval: '1d' | '4h' | '1w' = '1w') {
+  return useRead<FactorCatalog>(
+    () => (interval === '1w' ? apiFetch('/api/research/factors') : apiFetch('/api/research/node/factors?interval=' + interval)),
+    `factors:${interval}`,
+  );
+}
 
-export function useFactorDetail(entryId: string | null) {
+export function useFactorDetail(entryId: string | null, interval: '1d' | '4h' | '1w' = '1w') {
   const id = encodeURIComponent(entryId ?? '');
-  return useRead<FactorDetail>(() => apiFetch(`/api/research/factors/${id}`), entryId);
+  return useRead<FactorDetail>(
+    () => (interval !== '1w' ? apiFetch(`/api/research/node/factors/${id}?interval=${interval}`) : apiFetch(`/api/research/factors/${id}`)),
+    entryId ? `${entryId}:${interval}` : null,
+  );
 }
 
 export const useExplorationLedger = () =>
@@ -98,6 +106,8 @@ export function useStrategyDetail(strategyId: string | null) {
 }
 
 export const useModelExperiments = () => useRead<ModelExperiments>(() => apiFetch('/api/models/experiments'), 'experiments');
+export const useExploratoryModelExperiments = () =>
+  useRead<ModelExperiments>(() => apiFetch('/api/research/node/models/experiments'), 'node-experiments');
 
 export const useFactorProposals = () =>
   useRead<FactorProposals>(() => apiFetch('/api/research/factor-proposals'), 'factor-proposals');

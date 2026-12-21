@@ -346,6 +346,7 @@ SigForge 是 Python 包 `sigforge`（`src/sigforge/`）+ React 前端（`fronten
 - **`NOT_RUN` / `HISTORICAL_ONLY`**：上述被 `--deselect` 的 2 个 `READ_ONLY_ONLY` 本地研究库锚点测试（`test_the_engine_reproduces_the_incubation_evidence` 与 `test_local_history_replays_every_week_from_that_months_members`）及仓库其余约 1,210 个测试文件（含 L4 集成测试与 L5 全量套件）。
 
 #### 3.6 AI 驱动策略构建与历史回测工作台（Standalone Node 研究主线，`2026-12-15`；独立审计加固 `v2`，`2026-12-16`）
+- **宿主接入（2026-12-18）**：Vite 将策略构建器九条接口精确分流到回环 Node。会话读取和写入统一鉴权。自然语言解析、编辑和诊断采用本地确定性逻辑。回测执行已保存并校验指纹的 DSL，在独立子进程加载锁定日期前的历史行情；快照复现检查版本、截止时间和内容指纹。Node 试验留在探索登记表。Python 规格提案、日内大背离、历史台账和实验审批拥有独立入口（ADR-0519）。
 - **职责**：将 `#/models/backtests` 的自然语言策略构建升级为严格因果、可复现的量化研究闭环：`自然语言描述 → 研究意图与显式假设解析 → 声明式策略 DSL v1 → 规则校验与前视偏差检查 → 可视化编辑与版本化差异 → 真实 Binance 长周期历史 K 线/已结算资金费率因果回测 (v2) → 多维稳健性评估（1×/1.5×/2× 成本阶梯 / Purged & Embargoed IS-OOS 与单侧 t 检验 / 4 折 Purged Walk-Forward / 市场状态拆解 / 二维 3×3 参数稳定性热力图）→ 内容寻址不可变快照与比特级复现校验 → 实证驱动定向迭代`。
 - **真实源码路径**：
   - 声明式 DSL 与独立校验器：`server/strategySpecDsl.ts`（`STRATEGY_SPEC_SCHEMA_VERSION = 'sigforge.strategy_spec.v1'`，`MAX_LOOKBACK_BARS = 2400`，22 项白名单指标、5 项横截面因子、递归 `ConditionNode` AST、`validateStrategySpec`、`computeSpecDiff`、`computeSpecHash`）。
@@ -1358,7 +1359,9 @@ PaperPortfolioBudget 在隔离 SQLite 中约束共享预留，提交前检查授
 
 本节记录基于现有 Light Grid 视觉体系与真实公共行情接入实现的四项实时动态可视化模块与配套 Node/TypeScript 实时服务端（仅只读行情接入、统计计算与系统遥测，不涉及 Frozen Zone、不启用 `FREEZE-2026-11-05` 冻结模型，亦不授予任何交易执行权限）：
 
-- **实时服务与后端计算引擎**（`server.ts` 及 `server/*.ts`，运行于 `:3000` 并在开发环境挂载 Vite middleware）：
+本机完整仓库通过 Vite 按路径分流。根目录 `server.ts` 在回环 `:3101` 承接公开行情、盘口和拓扑 SSE、更新日志及探索研究；Python 后端（`SIGFORGE_API_TARGET`）独占权威因子目录、实验审批、账户、平仓与安全态，并通过 `api/bridge_observation.py` 转发受限观测路由。探索写请求校验 `X-API-Key` 或 `Bearer`，归档因子计算锁定在 `2026-12-01` UTC 之前。
+
+- **实时服务与后端计算引擎**（`server.ts` 及 `server/*.ts`）：
   - `server/binanceOrderBook.ts`（`OrderBookManager`）：直连 Binance USDⓈ-M 公共深度快照（`fapi/v1/depth?limit=1000`）与增量流（`@depth@500ms` + `@aggTrade`），按 `pu === lastUpdateId` 严格校验序列连续性；检测断号、断流或过期后自动标记 `GAP` / `STALE` / `RESYNCING` 并重拉快照，绝不做虚假补全；维护有界环形缓冲并输出价格分箱热力帧与成交增量。接口：`GET /api/market/orderbook/snapshot`、`GET /api/stream/orderbook`（SSE）。
   - `server/binanceMarketData.ts`：统一公共行情代理与短时缓存（K 线、24h Ticker/资金费、Top 合约、Open Interest），所有上下游访问均上报 `telemetryBus`。接口：`GET /api/binance/{tickers,klines,symbols,symbols/stats,open-interest,account}`。
   - `server/assetNetworkEngine.ts`：对齐多资产已收盘 K 线，计算滚动 Pearson 相关性矩阵、年化协方差、Mantegna 距离完全链接聚类、确定性 Torgerson 经典多维尺度（MDS）二维稳定锚点，以及 Engle-Granger 两步协整检验（OLS 对冲比率、ADF t 统计量、OU 半衰期与价差 Z-Score）。接口：`GET /api/market/asset-network`。

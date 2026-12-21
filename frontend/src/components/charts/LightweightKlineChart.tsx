@@ -17,6 +17,7 @@ import {
   type Time,
 } from 'lightweight-charts';
 import type { KlineBar } from '../../types';
+import type { PositionChartOverlay } from '../../types/cockpit';
 import {
   calculateATR,
   calculateBB,
@@ -63,6 +64,12 @@ export interface LightweightKlineChartProps {
   onReachStart?: () => void;
   /** Changing it fits the whole loaded history into the view (after "since listing"). */
   fitAllToken?: number;
+  /** Main candlestick pane height in px (defaults to 380). */
+  mainHeight?: number;
+  /** Optional active position overlay lines for the currently charted contract. */
+  positionOverlay?: PositionChartOverlay | null;
+  /** Toggle rendering of Entry / Liq / SL / TP price lines on the main candlestick pane. */
+  showPositionLines?: boolean;
 }
 
 const UP = CHART.up;
@@ -172,6 +179,9 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   onHoverBar,
   onReachStart,
   fitAllToken = 0,
+  mainHeight = MAIN_HEIGHT,
+  positionOverlay = null,
+  showPositionLines = true,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -186,10 +196,11 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
   const rsiBandsRef = useRef(rsiBands);
   rsiBandsRef.current = rsiBands;
   const subCount = (showRsi ? 1 : 0) + (showMacd ? 1 : 0) + (showAtr ? 1 : 0) + (showKdj ? 1 : 0) + (showOi ? 1 : 0);
-  const height = MAIN_HEIGHT + SUB_HEIGHT * Math.max(subCount, 0);
+  const resolvedMainHeight = Math.max(240, mainHeight);
+  const height = resolvedMainHeight + SUB_HEIGHT * Math.max(subCount, 0);
 
   const normalized = useMemo(() => normalizeBars(bars), [bars]);
-  const layoutKey = `${showRsi}-${showMacd}-${showAtr}-${showKdj}-${showOi}`;
+  const layoutKey = `${showRsi}-${showMacd}-${showAtr}-${showKdj}-${showOi}-${resolvedMainHeight}`;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -314,7 +325,7 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     }
 
     const panes = chart.panes();
-    panes.forEach((pane, i) => pane.setStretchFactor(i === 0 ? MAIN_HEIGHT : SUB_HEIGHT));
+    panes.forEach((pane, i) => pane.setStretchFactor(i === 0 ? resolvedMainHeight : SUB_HEIGHT));
 
     seriesRef.current = {
       candles, volume, ma20, ma50, vwap, bbUpper, bbMid, bbLower,
@@ -477,5 +488,36 @@ export const LightweightKlineChart: React.FC<LightweightKlineChartProps> = ({
     };
   }, [rsiLow, rsiHigh, layoutKey]);
 
-  return <div ref={containerRef} className="w-full sf-chart-ground" style={{ height: Math.max(height, MAIN_HEIGHT) }} />;
+  useEffect(() => {
+    const candles = seriesRef.current?.candles;
+    if (!candles || !showPositionLines || !positionOverlay) return;
+    const lines: IPriceLine[] = [];
+    const addLine = (price: number | null | undefined, color: string, lineStyle: LineStyle, title: string) => {
+      if (price === null || price === undefined || !Number.isFinite(price) || price <= 0) return;
+      lines.push(
+        candles.createPriceLine({
+          price,
+          color,
+          lineWidth: 1,
+          lineStyle,
+          axisLabelVisible: true,
+          title,
+        }),
+      );
+    };
+
+    const sideTag = positionOverlay.side === 'LONG' ? 'LONG' : 'SHORT';
+    addLine(positionOverlay.entry, '#0462d3', LineStyle.Dashed, `ENTRY ${sideTag}`);
+    addLine(positionOverlay.liq, '#c22c44', LineStyle.LargeDashed, 'LIQ');
+    addLine(positionOverlay.stop, '#9a5c0a', LineStyle.Dotted, 'SL');
+    addLine(positionOverlay.take, '#0d7a50', LineStyle.Dashed, 'TP');
+
+    return () => {
+      if (seriesRef.current?.candles === candles) {
+        lines.forEach(l => candles.removePriceLine(l));
+      }
+    };
+  }, [positionOverlay, showPositionLines, layoutKey]);
+
+  return <div ref={containerRef} className="w-full sf-chart-ground" style={{ height: Math.max(height, resolvedMainHeight) }} />;
 };

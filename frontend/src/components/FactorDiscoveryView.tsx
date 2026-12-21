@@ -33,6 +33,7 @@ import { Go } from './ui/Go';
 import { Panel, ScreenHead } from './ui/Panel';
 import { Readout, ReadoutItem } from './ui/Readout';
 import { Tag, type TagTone } from './ui/Tag';
+import { MultiFactorFusionStudio } from './research/MultiFactorFusionStudio';
 
 // Factor discovery (#/research/discovery): how factors are screened. The iteration trajectory
 // (GET /api/research/exploration-ledger), the screening batches and the candidates (GET /api/research/screening).
@@ -377,6 +378,8 @@ export const FactorDiscoveryView: React.FC = () => {
           />
         </Readout>
       </ScreenHead>
+
+      <MultiFactorFusionStudio />
 
       {l && <Trajectory batches={l.batches} samplePeriods={l.noise_benchmark.sample_periods} total={l.total} />}
 
