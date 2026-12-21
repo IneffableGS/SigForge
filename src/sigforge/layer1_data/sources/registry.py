@@ -572,10 +572,11 @@ def register_market_data_sources(
     *,
     spot_client: Any | None = None,
     future_client: Any | None = None,
+    data_dir: str | None = None,
 ) -> tuple[Any, Any] | None:
     mode = settings.data_market_mode
     if mode == "mainnet":
-        register_mainnet_analysis_sources(hub, settings)
+        register_mainnet_analysis_sources(hub, settings, data_dir=data_dir)
         return None
 
     return register_ccxt_sources(

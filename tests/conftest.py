@@ -96,6 +96,47 @@ def _isolate_analysis_traces(tmp_path_factory):
         os.environ[TRACE_ROOT_ENV] = previous
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_default_cwd_data_stores(tmp_path_factory):
+    """Prevent tests calling default CWD-relative data/ stores from polluting the repo worktree.
+
+    Redirects unset/default ``data_dir=None`` in ``register_mainnet_analysis_sources`` and
+    default ``persist_dir='data/sigforge_chroma'`` in ``ChromaMemoryStore`` into a session
+    temp directory without altering Frozen Zone or Evidence Freeze source modules.
+    """
+    from sigforge.layer1_data.sources import registry as reg_mod
+
+    iso_root = tmp_path_factory.mktemp("isolated_cwd_data")
+    patcher = pytest.MonkeyPatch()
+
+    orig_reg_mainnet = reg_mod.register_mainnet_analysis_sources
+
+    def _isolated_reg_mainnet(hub, settings, *, data_dir=None):
+        effective = data_dir if data_dir is not None else str(iso_root)
+        return orig_reg_mainnet(hub, settings, data_dir=effective)
+
+    patcher.setattr(reg_mod, "register_mainnet_analysis_sources", _isolated_reg_mainnet)
+
+    try:
+        from sigforge.layer6_memory.chroma_store import ChromaMemoryStore
+
+        orig_chroma_init = ChromaMemoryStore.__init__
+
+        def _isolated_chroma_init(self, persist_dir=None, *args, **kwargs):
+            if persist_dir is not None:
+                p = Path(persist_dir)
+                if not p.is_absolute() and p.parts and p.parts[0] == "data":
+                    persist_dir = str(iso_root / p)
+            return orig_chroma_init(self, persist_dir, *args, **kwargs)
+
+        patcher.setattr(ChromaMemoryStore, "__init__", _isolated_chroma_init)
+    except Exception:
+        pass
+
+    yield
+    patcher.undo()
+
+
 def pytest_collection_modifyitems(config, items):
     # GitHub-hosted runners get HTTP 451 from api.binance.com; network tests run
     # wherever Binance is reachable (the research machine) and skip in CI.

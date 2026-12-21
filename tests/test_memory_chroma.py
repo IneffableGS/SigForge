@@ -9,8 +9,8 @@ from sigforge.layer6_memory.schema import MemoryDoc, MemoryKind  # noqa: E402
 
 
 @pytest.mark.asyncio
-async def test_chroma_vector_query():
-    store = ChromaMemoryStore(embedding=FakeEmbeddingClient())
+async def test_chroma_vector_query(tmp_path):
+    store = ChromaMemoryStore(embedding=FakeEmbeddingClient(), persist_dir=str(tmp_path / "chroma_q"))
     await store.write(
         MemoryKind.RESEARCH,
         MemoryDoc(
@@ -47,8 +47,8 @@ async def test_chroma_resets_on_embedding_dim_mismatch(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_rag_retrieve_and_format():
-    store = ChromaMemoryStore(embedding=FakeEmbeddingClient())
+async def test_rag_retrieve_and_format(tmp_path):
+    store = ChromaMemoryStore(embedding=FakeEmbeddingClient(), persist_dir=str(tmp_path / "chroma_rag"))
     await store.write(
         MemoryKind.EXPERIENCE,
         MemoryDoc(

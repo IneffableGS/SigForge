@@ -11,10 +11,10 @@ def test_settings_default_data_market_mode_mainnet():
     assert s.data_market_mode == "mainnet"
 
 
-def test_mainnet_hub_registers_public_sources():
+def test_mainnet_hub_registers_public_sources(tmp_path):
     hub = MarketDataHub()
     register_mainnet_analysis_sources(
-        hub, SigForgeSettings(market_type="future")
+        hub, SigForgeSettings(market_type="future"), data_dir=str(tmp_path)
     )
     kinds = set(hub._sources.keys())  # noqa: SLF001
     from sigforge.layer1_data.models import DataKind
@@ -26,10 +26,10 @@ def test_mainnet_hub_registers_public_sources():
     assert DataKind.TICK in kinds
 
 
-def test_mainnet_registers_diverse_data_kinds():
+def test_mainnet_registers_diverse_data_kinds(tmp_path):
     hub = MarketDataHub()
     register_mainnet_analysis_sources(
-        hub, SigForgeSettings(market_type="future")
+        hub, SigForgeSettings(market_type="future"), data_dir=str(tmp_path)
     )
     from sigforge.layer1_data.models import DataKind
 
@@ -39,10 +39,10 @@ def test_mainnet_registers_diverse_data_kinds():
     assert DataKind.ONCHAIN in kinds
 
 
-def test_mainnet_spot_profile_omits_microstructure():
+def test_mainnet_spot_profile_omits_microstructure(tmp_path):
     hub = MarketDataHub()
     register_mainnet_analysis_sources(
-        hub, SigForgeSettings(market_type="spot")
+        hub, SigForgeSettings(market_type="spot"), data_dir=str(tmp_path)
     )
     from sigforge.layer1_data.models import DataKind
 

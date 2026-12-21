@@ -366,7 +366,7 @@ def build_dry_run_app(
 
     hub = MarketDataHub(bus=bus)
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
-    register_market_data_sources(hub, env, settings)
+    register_market_data_sources(hub, env, settings, data_dir=str(data_dir))
     attach_fetch_observer(hub, data_dir)
 
     memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
@@ -555,7 +555,7 @@ def build_testnet_app(
 
     hub = MarketDataHub(bus=bus)
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
-    register_market_data_sources(hub, env, settings)
+    register_market_data_sources(hub, env, settings, data_dir=str(data_dir))
     attach_fetch_observer(hub, data_dir)
 
     memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
@@ -738,7 +738,7 @@ def build_live_app(
 
     hub = MarketDataHub(bus=bus)
     attach_cache(hub, settings, str(data_dir / "sigforge_market_cache.db"))
-    register_market_data_sources(hub, env, settings)
+    register_market_data_sources(hub, env, settings, data_dir=str(data_dir))
     attach_fetch_observer(hub, data_dir)
 
     memory = _build_memory_store(settings, data_dir, with_memory=with_memory)
