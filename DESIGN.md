@@ -1431,3 +1431,6 @@ PaperPortfolioBudget 在隔离 SQLite 中约束共享预留，提交前检查授
 - `application/cs_mapt_preflight.py` 读取冻结草案，依规范 JSON 核对身份并核验组件指纹。只有明确给定外部目录的本地调用才比较清单摘要。浏览器可读取研究状态，不能传入目录、启动任务或占用试次。
 - `paired_momentum.prepare_pair_decision` 以共同封闭截面生成两臂、两种延迟的候选指令。仓位来自各臂自己的已知成交。终止窗口禁增。动态历史费用、逐仓档位、联合试次占用、账本结果落盘和完整运行接线仍需满足真实输入及路线图门禁。
 - `causal_derivatives` 仅从可见版本生成已结算 Funding 和同一事件时点的永续与现货基差。OI 与 CVD 的历史来源和可用性仍缺证。 `dual_alpha_netting` 以交易所数量步数计算虚拟抵消和外部净额，按累计比例分摊部分成交，验证待成交预留和数量对账。其逐事件资金费、整账归因和共同风险预算由后续正式接线核验。
+
+- 最小执行路径由 `api/bridge_research_authoring.py` 的配对路由进入既有 `research_authoring` 和 `research_run.py`。 `cs_mapt_pair_job` 校验隔离工作区及精确规格，整组领取先于排队，进程开工有独占标记。 `paired_replay` 调用现有严格事件账户，逐日更新两臂两延迟并独立对账。当前范围是评价期账本，变化的交易参数、逐档保证金或缺失的历史时钟会阻断。
+- `minute_cvd` 由真实分钟主动买量与总量计算累计有符号成交量，来源间断即停止。 `dual_alpha_netting` 从真实净仓资金费确定同向分摊，并用既有账户预算检查共同及子簿预留。两项仍属候选组件，统一启用受既有研究门槛约束。

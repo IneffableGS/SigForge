@@ -772,6 +772,43 @@ async def bridge_stat_arb_portfolio_retry(request: Request, record_id: str, body
 # --- read-only research diagnostics & benchmarks ------------------------------------------------------------------
 
 
+class CsMaptPairBody(BaseModel):
+    name: str
+    submitted_by: str
+    hypothesis_id: str | None = None
+    mode: str = "L3"
+    dry_run: bool = False
+
+
+class CsMaptOwnerBody(DecisionBody):
+    spec_sha256: str = Field(pattern="^[a-f0-9]{64}$")
+
+
+@router.get("/research/cs-mapt/pairs")
+async def cs_mapt_pairs(request: Request):
+    return await run_in_threadpool(ra.view, "cs_mapt_pair", _data(request))
+
+
+@router.get("/research/cs-mapt/pairs/{record_id}")
+async def cs_mapt_pair_detail(request: Request, record_id: str):
+    return await _detail(request, "cs_mapt_pair", record_id)
+
+
+@router.post("/research/cs-mapt/pairs")
+async def cs_mapt_pair_proposal(request: Request, body: CsMaptPairBody):
+    return await _propose(request, "cs_mapt_pair", body)
+
+
+@router.post("/research/cs-mapt/pairs/{record_id}/approve")
+async def cs_mapt_pair_approve(request: Request, record_id: str, body: CsMaptOwnerBody):
+    try:
+        return await run_in_threadpool(ra.approve, "cs_mapt_pair", _data(request), record_id,
+                                       confirm=body.confirm, approved_by=body.approved_by,
+                                       spec_confirmation=body.spec_sha256, note=body.note)
+    except RecordError as exc:
+        raise _refused(exc) from exc
+
+
 @router.get("/research/cs-mapt/first-pair")
 def cs_mapt_first_pair():
     """Status and fingerprint of the registered draft, without a run action."""

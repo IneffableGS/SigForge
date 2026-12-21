@@ -42,9 +42,16 @@ type FirstPairStatus = {
   unbound: string[];
 };
 
+type PairRun = {
+  record_id: string;
+  state: string;
+  summary?: { contrasts?: Record<string, { net_pnl: number }> };
+};
+
 function FirstPairPanel() {
   const { t } = useI18n();
   const [state, setState] = useState<FirstPairStatus | 'unavailable' | null>(null);
+  const [runs, setRuns] = useState<PairRun[] | null>(null);
   useEffect(() => {
     const request = new AbortController();
     void apiFetch('/api/research/cs-mapt/first-pair', { signal: request.signal })
@@ -57,6 +64,13 @@ function FirstPairPanel() {
         if (!request.signal.aborted) setState(payload);
       })
       .catch(() => { if (!request.signal.aborted) setState('unavailable'); });
+    void apiFetch('/api/research/cs-mapt/pairs', { signal: request.signal })
+      .then(async response => {
+        if (!response.ok) return;
+        const value = await response.json() as { records: PairRun[] };
+        if (!request.signal.aborted && Array.isArray(value.records)) setRuns(value.records);
+      })
+      .catch(() => {});
     return () => request.abort();
   }, []);
 
@@ -67,12 +81,20 @@ function FirstPairPanel() {
       {state && state !== 'unavailable' && (
         <dl className="grid grid-cols-2 gap-3 text-[13px]">
           <dt>{t('app.scope.reference')}</dt><dd>{state.experiment_id}</dd>
-          <dt>{t('app.scope.backtest')}</dt><dd>{state.run_status}</dd>
+          <dt>{t('app.scope.backtest')}</dt><dd>{runs?.[0]?.state ?? state.run_status}</dd>
           <dt>{t('app.scope.pairApproval')}</dt><dd>{state.approval}</dd>
           <dt>{t('app.scope.pairTrials')}</dt><dd>{state.trials_consumed}</dd>
           <dt>{t('app.scope.pairUnbound')}</dt><dd>{state.unbound.length}</dd>
         </dl>
       )}
+      {runs?.map(run => (
+        <div key={run.record_id} className="mt-3 text-[13px]">
+          <a href={'/api/research/cs-mapt/pairs/' + encodeURIComponent(run.record_id)}>{run.record_id}</a>{' · '}{run.state}
+          {Object.entries(run.summary?.contrasts ?? {}).map(([delay, contrast]) => (
+            <p key={delay}>{t('app.scope.pairContrast', { delay, value: contrast.net_pnl.toFixed(2) })}</p>
+          ))}
+        </div>
+      ))}
     </Panel>
   );
 }

@@ -6,7 +6,9 @@ one. Factor proposals keep their own store (``application/factor_proposals``), w
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -16,6 +18,20 @@ from typing import Any
 
 MAX_TEXT_CHARS = 600
 MAX_NAME_CHARS = 80
+
+
+def spec_sha256(spec: Mapping[str, Any]) -> str:
+    """Hash sorted, compact JSON in the run-once record format."""
+    return hashlib.sha256(json.dumps(spec, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def claim(directory: Path, payload: dict) -> None:
+    """Make a unique reservation. A torn claim cannot permit a retry."""
+    directory.mkdir(exist_ok=False)
+    with (directory / "claim.json").open("x", encoding="utf-8") as stream:
+        json.dump(payload, stream, allow_nan=False, sort_keys=True)
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
 class RecordError(Exception):
@@ -100,7 +116,8 @@ DEEP_SEQUENCE_MODELS = RecordStore(Path("research") / "deep_sequence_models.json
 MINING_RUNS = RecordStore(Path("research") / "mining_runs.json", "runs", "record_id", "MR")
 HOLDOUT_TESTS = RecordStore(Path("research") / "holdout_tests.json", "holdout_tests", "record_id", "HO")
 STAT_ARB_PORTFOLIOS = RecordStore(Path("research") / "stat_arb_portfolios.json", "portfolios", "record_id", "SA")
+CS_MAPT_PAIRS = RecordStore(Path("research") / "cs_mapt_pairs.json", "pairs", "record_id", "CP")
 LINKED_STORES = (("strategy_spec", STRATEGY_SPECS), ("intraday_spec", INTRADAY_SPECS),
                  ("model_experiment", MODEL_EXPERIMENTS), ("deep_sequence", DEEP_SEQUENCE_MODELS),
                  ("mining_run", MINING_RUNS), ("holdout_test", HOLDOUT_TESTS),
-                 ("stat_arb_portfolio", STAT_ARB_PORTFOLIOS))
+                 ("stat_arb_portfolio", STAT_ARB_PORTFOLIOS), ("cs_mapt_pair", CS_MAPT_PAIRS))

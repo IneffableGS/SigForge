@@ -22,6 +22,7 @@ import traceback
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from sigforge.application import cs_mapt_pair_job as mapj
 from sigforge.application import research_authoring as ra
 from sigforge.application import research_runs as runs
 from sigforge.layer7_evolution.research import deep_sequence_job as dsj
@@ -109,7 +110,12 @@ def _stat_arb_portfolio(data_dir: Path, record: dict, directory: Path) -> tuple[
     )
 
 
+def _cs_mapt_pair(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    return mapj.run(data_dir, record, directory, ra.REPO_ROOT)
+
+
 RUNNERS = {
+    mapj.KIND: _cs_mapt_pair,
     "strategy_spec": _strategy_spec,
     "intraday_spec": _intraday_spec,
     "model_experiment": _model_experiment,
@@ -173,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
                 project_simulation_ledger(directory)
             except Exception:
                 traceback.print_exc()
-        trials = sum(item.tests_conducted for item in records)
+        trials = 5 if args.kind == mapj.KIND else sum(item.tests_conducted for item in records)
         runs.write_status(directory, state=runs.DONE, finished_at=_now(), trials=trials)
         print(f"{args.record_id}: done, {len(records)} exploration record(s), {trials} trial(s); "
               f"ledger {result['ledger']}")

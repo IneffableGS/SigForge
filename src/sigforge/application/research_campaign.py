@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 from datetime import datetime, timezone
 from pathlib import Path
 
 from sigforge.application import research_authoring as ra
+from sigforge.application.research_records import claim as claim
 from sigforge.layer7_evolution.research import intraday_backtest_job as job
 from sigforge.layer7_evolution.research.validation_diagnostics import DEFAULT_LEDGER_RELPATH
 
@@ -97,12 +97,3 @@ def preflight(grant: dict, data: Path, protocol: dict) -> list[dict]:
             raise ValueError("INELIGIBLE_RECORD")
         seen.add(sha)
     return records
-
-
-def claim(directory: Path, payload: dict) -> None:
-    """Unique reservation before any research call. A torn claim never allows a retry."""
-    directory.mkdir(exist_ok=False)
-    with (directory / "claim.json").open("x", encoding="utf-8") as f:
-        json.dump(payload, f, allow_nan=False, sort_keys=True)
-        f.flush()
-        os.fsync(f.fileno())

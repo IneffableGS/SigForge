@@ -20,10 +20,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from sigforge.application import cs_mapt_pair_job as mapj
 from sigforge.application import research_runs as runs
 from sigforge.application.factor_catalog import exploration_ledger_view, noise_benchmark_sharpe
 from sigforge.application.research_hypotheses import require_open
 from sigforge.application.research_records import (
+    CS_MAPT_PAIRS,
     DEEP_SEQUENCE_MODELS,
     HOLDOUT_TESTS,
     INTRADAY_SPECS,
@@ -35,6 +37,7 @@ from sigforge.application.research_records import (
     RecordError,
     RecordStore,
     confirmed,
+    spec_sha256 as spec_sha256,
     text,
 )
 from sigforge.layer2_factor import feature_sets as fsets
@@ -60,11 +63,6 @@ CLOSED = (DECLINED, WITHDRAWN)
 
 def _root(root: Path | str | None) -> Path:
     return Path(root) if root is not None else REPO_ROOT
-
-
-def spec_sha256(spec: Mapping[str, Any]) -> str:
-    """The identity of a spec: sha256 of its canonical JSON (sorted keys, no spaces)."""
-    return hashlib.sha256(json.dumps(spec, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
 # What one kind adds to the common lifecycle: ``check`` turns a payload into (canonical spec, report of the checks
@@ -497,6 +495,7 @@ def _stat_arb_portfolio_form(data_dir: Path, root: Path, today: date) -> dict[st
 
 
 KINDS: dict[str, Kind] = {
+    mapj.KIND: Kind(mapj.KIND, CS_MAPT_PAIRS, mapj.check, mapj.form, 1, True, trials=lambda spec: 5),
     "strategy_spec": Kind("strategy_spec", STRATEGY_SPECS, _strategy_check, _strategy_form, 12, False),
     "intraday_spec": Kind("intraday_spec", INTRADAY_SPECS, _intraday_check, _intraday_form, 24, False),
     "model_experiment": Kind("model_experiment", MODEL_EXPERIMENTS, _model_check, _model_form, 6, False),
@@ -604,7 +603,8 @@ def _pending(kind: Kind, store: Mapping[str, Any], record_id: str) -> dict[str, 
 
 def approve(kind_name: str, data_dir: Path | str, record_id: str, *, confirm: str, approved_by: str, note: str = "",
             now: datetime | None = None, root: Path | str | None = None,
-            start: Callable[..., dict[str, Any]] | None = None) -> dict[str, Any]:
+            start: Callable[..., dict[str, Any]] | None = None,
+            spec_confirmation: str | None = None) -> dict[str, Any]:
     """The owner's approval: the record becomes APPROVED and its one run starts in a child process."""
     kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
     with kind.store.lock:
@@ -619,6 +619,10 @@ def approve(kind_name: str, data_dir: Path | str, record_id: str, *, confirm: st
                                              f"approved in {used['quarter']}")
         if runs.active(data_dir) is not None:
             raise RecordError(409, "RUN_BUSY", "another research run is queued or running; one run at a time")
+        if kind.name == mapj.KIND:
+            mapj.confirm_spec(data_dir, _root(root), record, who, spec_confirmation)
+            mapj.reserve(data_dir, record, now)
+            record["confirmed_pair_sha256"] = spec_confirmation
         _decide(record, APPROVED, who, note, now)
         kind.store.write(data_dir, store, now)
         try:
@@ -657,6 +661,8 @@ def retry(kind_name: str, data_dir: Path | str, record_id: str, *, confirm: str,
     """Start the run of an approved record again after it failed without a result (it looked at nothing).
 
     A run that wrote a result is never started again."""
+    if kind_name == mapj.KIND:
+        raise RecordError(409, "PAIR_NO_RETRY", "the joint pair attempt cannot be retried")
     kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
     with kind.store.lock:
         store = kind.store.read(data_dir)

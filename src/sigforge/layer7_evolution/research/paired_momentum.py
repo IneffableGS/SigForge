@@ -52,7 +52,7 @@ def prepare_pair_decision(
         model, variant, _delay = case.split("-")
         held = holdings[case]
         targets = generate_targets(frame, model=model, variant=variant, holdings=held)
-        if targets.status != "OK":
+        if targets.status not in {"OK", "UNINFORMATIVE_CROSS_SECTION"}:
             raise ValueError(f"PAIR_TARGETS_UNAVAILABLE:{case}:{targets.status}")
         instructions = daily_instructions(frame, targets, horizon_hours=168)
         # The cutoff disables positive changes in absolute exposure, including

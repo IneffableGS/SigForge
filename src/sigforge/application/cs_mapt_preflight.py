@@ -5,7 +5,9 @@ import hashlib
 import json
 from pathlib import Path
 
-from sigforge.application.research_authoring import REPO_ROOT, spec_sha256
+from sigforge.application.research_records import spec_sha256
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 _PROPOSAL = "config/research/cs_mapt_first_pair.json"
 _SPEC_SHA = "7b9e15f95e2d3f2e0aad2866c5738f64f32f07bd1fb97fbfd8e35ecf89c30f40"

@@ -179,3 +179,6 @@ All live data shown in the UI comes from the local backend at runtime. There are
 - **IMPLEMENTED**　市场观察可针对当前标的和周期显示已收盘收益分布。限域研究数据可以离线逐件复核。构造数据可检查配对输入、延迟成交和账户归因。
 - **NOT_VERIFIED**　真实收益、样本外增量、概率校准、尾部风险改进及双策略效果。工作台分别列示恢复前核验与固定版本的恢复统计，完整历史成分的覆盖天数按重建名单计算。该快照不会随本机数据变化自动更新。研究资格以[分用途核查和配对提案](docs/audits/2026-12-21-cs-mapt-proposal.md)为准，草案不产生启动权限。
 - **PARTIALLY_IMPLEMENTED**　[上一版隔离接口检查](docs/audits/2026-12-20-cs-mapt-regression.md)中的 20 条请求已有同源路由。环回服务提供市场观察、草案版本、历史诊断及实验登记读取。收益和复现动作显示待 Python 研究规格批准。核心工作台读取首项配对草案、审批状态、试次和未绑定证据项。
+
+
+- **PARTIALLY_IMPLEMENTED**　核心工作台将登记草案与 Python 配对记录关联展示，支持读取已保存账本详情及探索性净损益差。正式启动依赖精确规格、隔离数据和所有者批准。后续日内、概率及风险资格仍按各自数据与研究门禁评估。
