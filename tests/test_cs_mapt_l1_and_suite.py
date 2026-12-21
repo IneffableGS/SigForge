@@ -147,16 +147,30 @@ def test_l1_governance_contract_preflight_reservation_and_http(tmp_path, monkeyp
     assert readiness["formal_bindings_signed"] == 0
     assert readiness["formal_bindings_total"] == 17
     assert len(readiness["engineering_ready_bindings"]) == 5
-    assert readiness["modes"]["L1"]["status"] == "READY_FOR_OWNER_APPROVAL"
+    expected_l1_status = (
+        "OWNER_GRANT_PRESENT" if readiness["modes"]["L1"]["owner_manifest_present"] else "READY_FOR_OWNER_APPROVAL"
+    )
+    assert readiness["modes"]["L1"]["status"] == expected_l1_status
     assert readiness["modes"]["L1"]["proposal"]["experiment_id"] == "CS-MAPT-L1-20261221-01"
     # Original 23 SHA-locked files in cs_mapt_first_pair.json must remain 100% MATCH
     pair_check = check_registered_pair()
     assert set(pair_check["repo_files"].values()) == {"MATCH"}
 
-    # Fail-closed without owner manifest
+    # Isolated root WITHOUT owner manifest must fail-closed with L1_OWNER_MANIFEST_REQUIRED
+    isolated_root = tmp_path / "isolated_root"
+    (isolated_root / "config" / "research").mkdir(parents=True)
+    (isolated_root / l1_job.PROPOSAL_RELPATH).write_bytes(
+        (Path(__file__).resolve().parents[1] / l1_job.PROPOSAL_RELPATH).read_bytes()
+    )
     with pytest.raises(RecordError) as exc:
-        ra.check(l1_job.KIND, tmp_path, {"name": "l1-test", "mode": "L1"})
+        ra.check(l1_job.KIND, tmp_path, {"name": "l1-test", "mode": "L1"}, root=isolated_root)
     assert exc.value.code == "L1_OWNER_MANIFEST_REQUIRED"
+
+    # When repo owner manifest IS present, an unbound workspace (tmp_path) must still fail-closed
+    if readiness["modes"]["L1"]["owner_manifest_present"]:
+        with pytest.raises(RecordError) as exc_bound:
+            ra.check(l1_job.KIND, tmp_path, {"name": "l1-test", "mode": "L1"})
+        assert exc_bound.value.code == "L1_BINDINGS_INVALID"
 
     # Atomic reservation and no-retry enforcement
     rec = {"record_id": "L1-20261221-01", "spec_sha256": "f" * 64, "spec": {"budget": {"trial_units": 8}}}
@@ -168,9 +182,10 @@ def test_l1_governance_contract_preflight_reservation_and_http(tmp_path, monkeyp
     with pytest.raises(RecordError, match="cannot be retried"):
         ra.retry(l1_job.KIND, tmp_path, rec["record_id"], confirm=rec["record_id"], approved_by="owner")
 
-    # HTTP routes smoke test
+    # HTTP routes smoke test (against isolated root without owner manifest)
     app = FastAPI()
     monkeypatch.setattr(bridge, "_data", lambda _req: tmp_path)
+    monkeypatch.setattr(ra, "REPO_ROOT", isolated_root)
     install_api_auth(app, api_key="test-key")
     app.include_router(bridge.router)
     client = TestClient(app)
