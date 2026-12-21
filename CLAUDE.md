@@ -101,3 +101,22 @@ cd frontend && npm test                             # vitest 单测
 ### V1 候选运行入口
 
 已耗用的计划勿重跑。读取完成制品用 `sigforge.application.campaign_report.observation(Path(root))`。离线检查历史锁来源与加性 AST 兼容性用 `python -B tools/ops/verify_lock_origins.py`（底层模块 `application/lock_provenance.py`，不修改任何历史锁文件）。仅在新获准的隔离目录运行 `python -IB tools/ops/public_market_capture.py <directory> --seconds 120 --rolling`，不得加载账户环境。多资产共享资金探索引擎位于 `layer7_evolution/research/shared_capital_portfolio.py`，时间戳历史合约精度注册表位于 `layer7_evolution/research/historical_precision.py`（禁止用当前 `exchangeInfo` 回填历史窗口；HG-4 已在 `D:/SigForge-V1/research-rc2/` 落地 `RC-20261214-01` 与 `2026-12-14` 前向精度快照，原始 RC.1 产物保留于 `D:/SigForge-V1/research/`）。机器可验证预授权与自主执行协调位于 `application/autonomous_preauth.py`（`paper` 平面开箱可用；`demo`/`mainnet` 平面须携带已批准的 `frozen_zone_gate_id="HG-RC2-AUTONOMOUS-1214-FZ"` 并经 `live_preflight`、`PreAuthExecutionEvaluator`、执行真相与 ADR-0515 I6 校验，默认 `None/False` 不改变 S1/S2/S4 或既有 `small_live`/`soak_demo` 配置）。私有观察节点通过 `application/factory.py::build_observer_app` 与 `deploy/rc/serve.py` 启动（零模型训练、零冻结认知链），离线冷安装与回滚见 [部署说明](deploy/rc/README.md)，RC.2 验证记录见 [RC.2 交付记录](docs/audits/2026-12-14-rc2-delivery.md)。
+
+### 截面多尺度研究的离线复核
+
+从隔离候选根运行。用权威解释器、候选 `src`、外部临时目录和单线程数值库。[输入恢复记录](docs/audits/2026-12-20-cs-mapt-data.md)列出已授权数据与复核环境。下列检查仅读入固定摘要、已恢复文件或构造样本。第二条需在该宿主保留完整外部版本，不访问网络或运行策略。
+
+```powershell
+$python = 'D:\SigForge\.venv\Scripts\python.exe'
+$env:PYTHONDONTWRITEBYTECODE = '1'
+$env:PYTHONPATH = Join-Path (Get-Location) 'src'
+$env:CI = '1'
+$env:TEMP = 'D:\SigForge-cs-mapt-recovery-20261220'
+$env:TMP = $env:TEMP
+$env:OPENBLAS_NUM_THREADS = $env:MKL_NUM_THREADS = $env:OMP_NUM_THREADS = '1'
+& $python -B -X utf8 -m pytest -p no:cacheprovider -q tests/test_mapt_readiness.py tests/test_mapt_pair_proposal.py tests/test_mapt_baseline_pair.py tests/test_mapt_pair_intervals.py
+if ($LASTEXITCODE) { throw 'research checks failed' }
+& $python -B -X utf8 -c "import os, pathlib, collections, scripts.research.assess_mapt_readiness as q; a=q.assess(pathlib.Path(os.environ['TEMP'])); print(a['verification'],collections.Counter(x['data'] for r in a['models'].values() for x in r.values()))"
+```
+
+核对 [实验草案](config/research/cs_mapt_first_pair.json) 的文件和规范 JSON 两种指纹。没有具体批准与有效输入时不调用审批、运行或重试接口。全量测试需另用隔离空数据副本与外置测试目录，阻断非本机网络。部分未标网络的用例会尝试真实行情请求，仅设置 `CI=1` 无法保证离线。

@@ -1,0 +1,394 @@
+{
+  "after_hourly_warmup_through_evaluation": {
+    "complete_roster_days": 0,
+    "dates": [
+      "2025-11-02",
+      "2026-09-26"
+    ],
+    "days": 328,
+    "days_by_count": {
+      "16": 29,
+      "17": 90,
+      "18": 209
+    },
+    "parent_symbol_days": 6560,
+    "uncovered_by_symbol": {
+      "1000BONKUSDT": 29,
+      "ARBUSDT": 60,
+      "AVAXUSDT": 328,
+      "BCHUSDT": 120,
+      "FETUSDT": 117,
+      "PENGUUSDT": 150
+    },
+    "uncovered_symbol_days": 804
+  },
+  "approval": "NOT_SUBMITTED",
+  "approved_historical_rule_sets": 0,
+  "authorizes_orders": false,
+  "cadence": [
+    {
+      "actual_gap_ms": 28800000,
+      "after_ms": 1782259200005,
+      "archive_hours": 4,
+      "date": "2026-06-24",
+      "in_retrospective_parent": true,
+      "next_ms": 1782288000005,
+      "overlaps": [
+        [
+          2,
+          "validation"
+        ],
+        [
+          3,
+          "train"
+        ]
+      ],
+      "symbol": "ENAUSDT"
+    },
+    {
+      "actual_gap_ms": 28800000,
+      "after_ms": 1782259200005,
+      "archive_hours": 4,
+      "date": "2026-06-24",
+      "in_retrospective_parent": false,
+      "next_ms": 1782288000005,
+      "overlaps": [
+        [
+          2,
+          "validation"
+        ],
+        [
+          3,
+          "train"
+        ]
+      ],
+      "symbol": "PUMPUSDT"
+    },
+    {
+      "actual_gap_ms": 28800000,
+      "after_ms": 1782259200005,
+      "archive_hours": 4,
+      "date": "2026-06-24",
+      "in_retrospective_parent": true,
+      "next_ms": 1782288000005,
+      "overlaps": [
+        [
+          2,
+          "validation"
+        ],
+        [
+          3,
+          "train"
+        ]
+      ],
+      "symbol": "TAOUSDT"
+    }
+  ],
+  "calendar_and_receipt_completeness": "UNPROVEN",
+  "data_sha256": "c845d26c1414ee28889a9e939ecb5823f25fca7d6ae1b8bfe9c39e8f09397e84",
+  "evaluation": {
+    "complete_roster_days": 0,
+    "dates": [
+      "2026-06-28",
+      "2026-09-26"
+    ],
+    "days": 90,
+    "days_by_count": {
+      "18": 90
+    },
+    "parent_symbol_days": 1800,
+    "uncovered_by_symbol": {
+      "AVAXUSDT": 90,
+      "FETUSDT": 90
+    },
+    "uncovered_symbol_days": 180
+  },
+  "experiment_id": "CS-MAPT-PAIR-20261220-01",
+  "folds": [
+    {
+      "evaluation": {
+        "complete_roster_days": 0,
+        "dates": [
+          "2026-06-28",
+          "2026-07-28"
+        ],
+        "days": 30,
+        "days_by_count": {
+          "18": 30
+        },
+        "parent_symbol_days": 600,
+        "uncovered_by_symbol": {
+          "AVAXUSDT": 30,
+          "FETUSDT": 30
+        },
+        "uncovered_symbol_days": 60
+      },
+      "ordinal": 1,
+      "train": {
+        "complete_roster_days": 0,
+        "dates": [
+          "2025-10-27",
+          "2026-05-15"
+        ],
+        "days": 200,
+        "days_by_count": {
+          "16": 35,
+          "17": 90,
+          "18": 75
+        },
+        "parent_symbol_days": 4000,
+        "uncovered_by_symbol": {
+          "1000BONKUSDT": 35,
+          "ARBUSDT": 61,
+          "AVAXUSDT": 200,
+          "BCHUSDT": 103,
+          "PENGUUSDT": 156,
+          "WIFUSDT": 5
+        },
+        "uncovered_symbol_days": 560
+      },
+      "validation": {
+        "complete_roster_days": 0,
+        "dates": [
+          "2026-05-22",
+          "2026-06-21"
+        ],
+        "days": 30,
+        "days_by_count": {
+          "18": 30
+        },
+        "parent_symbol_days": 600,
+        "uncovered_by_symbol": {
+          "AVAXUSDT": 30,
+          "BCHUSDT": 10,
+          "FETUSDT": 20
+        },
+        "uncovered_symbol_days": 60
+      }
+    },
+    {
+      "evaluation": {
+        "complete_roster_days": 0,
+        "dates": [
+          "2026-07-28",
+          "2026-08-27"
+        ],
+        "days": 30,
+        "days_by_count": {
+          "18": 30
+        },
+        "parent_symbol_days": 600,
+        "uncovered_by_symbol": {
+          "AVAXUSDT": 30,
+          "FETUSDT": 30
+        },
+        "uncovered_symbol_days": 60
+      },
+      "ordinal": 2,
+      "train": {
+        "complete_roster_days": 0,
+        "dates": [
+          "2025-10-27",
+          "2026-06-14"
+        ],
+        "days": 230,
+        "days_by_count": {
+          "16": 35,
+          "17": 90,
+          "18": 105
+        },
+        "parent_symbol_days": 4600,
+        "uncovered_by_symbol": {
+          "1000BONKUSDT": 35,
+          "ARBUSDT": 61,
+          "AVAXUSDT": 230,
+          "BCHUSDT": 120,
+          "FETUSDT": 13,
+          "PENGUUSDT": 156,
+          "WIFUSDT": 5
+        },
+        "uncovered_symbol_days": 620
+      },
+      "validation": {
+        "complete_roster_days": 0,
+        "dates": [
+          "2026-06-21",
+          "2026-07-21"
+        ],
+        "days": 30,
+        "days_by_count": {
+          "18": 30
+        },
+        "parent_symbol_days": 600,
+        "uncovered_by_symbol": {
+          "AVAXUSDT": 30,
+          "FETUSDT": 30
+        },
+        "uncovered_symbol_days": 60
+      }
+    },
+    {
+      "evaluation": {
+        "complete_roster_days": 0,
+        "dates": [
+          "2026-08-27",
+          "2026-09-26"
+        ],
+        "days": 30,
+        "days_by_count": {
+          "18": 30
+        },
+        "parent_symbol_days": 600,
+        "uncovered_by_symbol": {
+          "AVAXUSDT": 30,
+          "FETUSDT": 30
+        },
+        "uncovered_symbol_days": 60
+      },
+      "ordinal": 3,
+      "train": {
+        "complete_roster_days": 0,
+        "dates": [
+          "2025-10-27",
+          "2026-07-14"
+        ],
+        "days": 260,
+        "days_by_count": {
+          "16": 35,
+          "17": 90,
+          "18": 135
+        },
+        "parent_symbol_days": 5200,
+        "uncovered_by_symbol": {
+          "1000BONKUSDT": 35,
+          "ARBUSDT": 61,
+          "AVAXUSDT": 260,
+          "BCHUSDT": 120,
+          "FETUSDT": 43,
+          "PENGUUSDT": 156,
+          "WIFUSDT": 5
+        },
+        "uncovered_symbol_days": 680
+      },
+      "validation": {
+        "complete_roster_days": 0,
+        "dates": [
+          "2026-07-21",
+          "2026-08-20"
+        ],
+        "days": 30,
+        "days_by_count": {
+          "18": 30
+        },
+        "parent_symbol_days": 600,
+        "uncovered_by_symbol": {
+          "AVAXUSDT": 30,
+          "FETUSDT": 30
+        },
+        "uncovered_symbol_days": 60
+      }
+    }
+  ],
+  "generated_at": "2026-12-20T00:26:29.207769+00:00",
+  "index_fingerprint": "c9b8d2a4234eb4543e8198f1dd8d174477bc8aa3ac58a2c7a52ef17a577d0e14",
+  "limitations": [
+    "pairs removed from Binance exchangeInfo entirely are invisible (spot and USDT-M perpetual)",
+    "perpetual availability uses the onboardDate of perpetuals listed today; a perpetual delisted earlier makes its coin ineligible for the months before",
+    "candidates per month: top 45 by quote volume over the three previous months"
+  ],
+  "matrix_sha256": "f44ccbf830d2865ed644c4d0d412ab4590599c2127850f1bf852b07459a70ea8",
+  "method": "UTC half-open day counts against retrospective monthly contract mapping only. No asset ranking. No new download.",
+  "observed_mark_envelope_differences_evaluation": 96,
+  "price_or_return_series_used": false,
+  "proposal_canonical_sha256": "7b9e15f95e2d3f2e0aad2866c5738f64f32f07bd1fb97fbfd8e35ecf89c30f40",
+  "schema": "cs_mapt_pair_readiness_audit/1",
+  "status": "BLOCKED",
+  "trial_count": 0,
+  "unique_development_through_evaluation": {
+    "complete_roster_days": 0,
+    "dates": [
+      "2025-10-27",
+      "2026-09-26"
+    ],
+    "days": 334,
+    "days_by_count": {
+      "16": 35,
+      "17": 90,
+      "18": 209
+    },
+    "parent_symbol_days": 6680,
+    "uncovered_by_symbol": {
+      "1000BONKUSDT": 35,
+      "ARBUSDT": 61,
+      "AVAXUSDT": 334,
+      "BCHUSDT": 120,
+      "FETUSDT": 117,
+      "PENGUUSDT": 156,
+      "WIFUSDT": 5
+    },
+    "uncovered_symbol_days": 828
+  },
+  "window": {
+    "complete_roster_days": 31,
+    "dates": [
+      "2025-10-27",
+      "2026-11-01"
+    ],
+    "days": 370,
+    "days_by_count": {
+      "16": 35,
+      "17": 90,
+      "18": 214,
+      "20": 31
+    },
+    "parent_symbol_days": 7400,
+    "uncovered_by_symbol": {
+      "1000BONKUSDT": 35,
+      "ARBUSDT": 61,
+      "AVAXUSDT": 339,
+      "BCHUSDT": 120,
+      "FETUSDT": 122,
+      "PENGUUSDT": 156,
+      "WIFUSDT": 5
+    },
+    "uncovered_symbol_days": 838
+  },
+  "zero_volume": [
+    {
+      "conditional_parent_dates_121h": [
+        "2026-03-26",
+        "2026-03-27",
+        "2026-03-28",
+        "2026-03-29",
+        "2026-03-30"
+      ],
+      "minute_utc": "2026-03-25T21:55:00+00:00",
+      "prior_121h": [
+        "2026-03-26",
+        "2026-03-27",
+        "2026-03-28",
+        "2026-03-29",
+        "2026-03-30"
+      ],
+      "prior_24h": [
+        "2026-03-26"
+      ],
+      "symbol": "LTCUSDT"
+    },
+    {
+      "conditional_parent_dates_121h": [],
+      "minute_utc": "2026-04-13T11:59:00+00:00",
+      "prior_121h": [
+        "2026-04-14",
+        "2026-04-15",
+        "2026-04-16",
+        "2026-04-17",
+        "2026-04-18"
+      ],
+      "prior_24h": [
+        "2026-04-14"
+      ],
+      "symbol": "PUMPUSDT"
+    }
+  ]
+}

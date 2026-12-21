@@ -1415,3 +1415,12 @@ PaperPortfolioBudget 在隔离 SQLite 中约束共享预留，提交前检查授
   - 前端新增 `frontend/src/components/ChangelogView.tsx` 与双语字典 `frontend/src/i18n/messages/changelog.ts`，挂载于「治理与审计中心 → 更新日志（`#/governance/changelog`，兼容 `#/changelog`）」及页脚入口，展示与开发日志一致的结构化迭代记录、交付状态矩阵与可选展开的原始 Markdown 日志全文。
 
 
+### 2026-12-21 · 截面多尺度研究的输入、账户和审批边界
+
+本节描述隔离研发候选。控制台可见性、研究调度、资格、生产权限和实际运行相互独立。[输入合同与来源](docs/audits/2026-12-20-cs-mapt-data.md)、[模型资格与配对提案](docs/audits/2026-12-21-cs-mapt-proposal.md)和[接口核查](docs/audits/2026-12-20-cs-mapt-regression.md)记录对应版本。
+
+- 在 `scripts/research/` 中，`recover_mapt_sources` 只接收原审计锁定的资产、文件种类和 UTC 区间。`normalize_mapt_data`、`normalize_mapt_valuations`、`reconcile_mapt_funding` 分别保存成交、估值、精确结算及回执。`audit_mapt_history` 对照重建成分和历史生效范围。`assess_mapt_readiness.assess` 按用途区分数据、授权与研究结论。只传审计摘要不能证明本地原件存在。无新公共表、成本注册表或回测入口。
+- 共享账户研究模块位于 `src/sigforge/layer7_evolution/research/`。外部先验证二十币历史身份与时点成分。`cross_sectional_momentum.paired_price_frame` 经 `market_snapshot.eligible_universe` 在可见截面按已闭合的 24 小时报价额选八席，再交给 `layer2_factor.multiscale`。简单对照只需价格端点，残差与中性组合仍要求因果日封存。两臂共用每日输入，分别通过 `generate_targets` 和 `target_instructions.daily_instructions` 生成研究指令。
+- `shared_capital_portfolio.run_shared_capital_portfolio` 只在显式传入严格执行配置时使用 `shared_events` 的延迟成交模式。按历史状态、可用量、逐仓余额、最新标记和批量费用复核。结算按真实毫秒与时钟核算，不能判定顺序时拒绝路径。`net_expectancy.realize_label` 核验完整持仓、加减仓、触发时间和实际资金费。`paired_diagnostics.paired_book_intervals` 对应 90 个决策日、91 个权益边界，逐日重建净值和双倍可变成本压力。方向预测标签与账户层差额分开。构造数据已覆盖此组件链，正式时变规则适配、事件凭证和完整研究循环尚未验证。
+- `application/research_authoring.py` 的 `approve` 会启动现有种类的运行。草案未加入 `KINDS`，文件指纹与该模块的规范规格散列分别归档。不能借已有种类、过往批次或重试进入执行链。运行边界、组合审批条件及缺项见实验合同。
+- 市场观察组件只对当前标的和周期展示可验证的已收盘相邻收益分布。界面引用的旧研究概览不提供新数据版本的动态状态。部分观察和策略构建请求仍无已注册后端，不能由前端声明推定服务可用。
