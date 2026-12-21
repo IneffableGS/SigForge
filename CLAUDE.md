@@ -120,3 +120,9 @@ if ($LASTEXITCODE) { throw 'research checks failed' }
 ```
 
 核对 [实验草案](config/research/cs_mapt_first_pair.json) 的文件和规范 JSON 两种指纹。没有具体批准与有效输入时不调用审批、运行或重试接口。全量测试需另用隔离空数据副本与外置测试目录，阻断非本机网络。部分未标网络的用例会尝试真实行情请求，仅设置 `CI=1` 无法保证离线。
+
+### 隔离市场观察和研究草案
+
+在隔离研究树根目录执行 `npm ci` 和 `npm run dev:api`。Node 默认监听 `127.0.0.1:3101`，可在该进程配置 `SIGFORGE_NODE_PORT`。仅在隔离 Python 服务进程把 `SIGFORGE_OBSERVATION_PORT` 设为相同端口。两个进程使用相同的 `SIGFORGE_API_KEY`。草案持久化可通过 Node 的 `SIGFORGE_STRATEGY_BUILDER_DIR` 指向隔离目录。输入和日志不得纳入生产目录。Python 端未配置观察端口时返回 503，上游失联时返回 502。配对状态读取由 Python 直接提供。
+
+Node 的定向命令为 `npm run check:api` 和 `npm run test:api`。两者只覆盖环回路由、兼容登记及本地草案，无收益试次。

@@ -1423,6 +1423,11 @@ PaperPortfolioBudget 在隔离 SQLite 中约束共享预留，提交前检查授
 - 共享账户研究模块位于 `src/sigforge/layer7_evolution/research/`。外部先验证二十币历史身份与时点成分。`cross_sectional_momentum.paired_price_frame` 经 `market_snapshot.eligible_universe` 在可见截面按已闭合的 24 小时报价额选八席，再交给 `layer2_factor.multiscale`。简单对照只需价格端点，残差与中性组合仍要求因果日封存。两臂共用每日输入，分别通过 `generate_targets` 和 `target_instructions.daily_instructions` 生成研究指令。
 - `shared_capital_portfolio.run_shared_capital_portfolio` 只在显式传入严格执行配置时使用 `shared_events` 的延迟成交模式。按历史状态、可用量、逐仓余额、最新标记和批量费用复核。结算按真实毫秒与时钟核算，不能判定顺序时拒绝路径。`net_expectancy.realize_label` 核验完整持仓、加减仓、触发时间和实际资金费。`paired_diagnostics.paired_book_intervals` 对应 90 个决策日、91 个权益边界，逐日重建净值和双倍可变成本压力。方向预测标签与账户层差额分开。构造数据已覆盖此组件链，正式时变规则适配、事件凭证和完整研究循环尚未验证。
 - `application/research_authoring.py` 的 `approve` 会启动现有种类的运行。草案未加入 `KINDS`，文件指纹与该模块的规范规格散列分别归档。不能借已有种类、过往批次或重试进入执行链。运行边界、组合审批条件及缺项见实验合同。
-- 市场观察组件只对当前标的和周期展示可验证的已收盘相邻收益分布。研究工作台的候选状态只读取恢复索引中的逐币聚合与逐折清单中的评价期数据。两份旧核验保留并标识恢复前口径。页面无实时数据资格探测或审批调用。部分观察和策略构建请求仍无已注册后端，不能由前端声明推定服务可用。
+- 市场观察组件只对当前标的和周期展示可验证的已收盘相邻收益分布。研究工作台的候选状态只读取恢复索引中的逐币聚合与逐折清单中的评价期数据。两份旧核验保留并标识恢复前口径。恢复统计为历史快照。当前代码另从研究撰写桥读取登记草案状态，页面无启动动作。
 - 小时尾部风险组件 `tail_risk.gpd_var_es` 使用超阈概率的全窗口分母。对有限损失上界，先求保留概率，再用分位点以上的条件生存函数积分计算预期损失。负形状紧邻有限端点时以原始浮点输入的精确有理数复核支持域。次正规乘积按指数极限计算，拟合形状和拒绝阈值保持不变。估计与缓存标识为 `hourly_simple_ewma_gpd/3`，旧版估计不可沿用。该组件不参与等权与五日动量首项提案。
 - `ResearchScopeWorkbench` 首次打开核心概览时不挂载历史表单。进入历史或大背离入口后，表单在独立的 `React.Suspense` 内加载，返回概览时由 `React.Activity` 暂停效果并保留当前工作台草稿。跨工作区卸载或刷新没有新增持久化保证。
+
+- 工程集中实施版通过 `api/bridge_observation.py` 把限定 HTTP 和事件流转到可选环回 Node 服务。该服务持有市场观察、确定性草案、历史诊断及旧登记表读取职责。浏览器继续访问同源 Python API。草案与旧登记接口沿用 API key。旧收益及复现请求返回治理状态 409，Python 研究入口保留审批权。
+- `application/cs_mapt_preflight.py` 读取冻结草案，依规范 JSON 核对身份并核验组件指纹。只有明确给定外部目录的本地调用才比较清单摘要。浏览器可读取研究状态，不能传入目录、启动任务或占用试次。
+- `paired_momentum.prepare_pair_decision` 以共同封闭截面生成两臂、两种延迟的候选指令。仓位来自各臂自己的已知成交。终止窗口禁增。动态历史费用、逐仓档位、联合试次占用、账本结果落盘和完整运行接线仍需满足真实输入及路线图门禁。
+- `causal_derivatives` 仅从可见版本生成已结算 Funding 和同一事件时点的永续与现货基差。OI 与 CVD 的历史来源和可用性仍缺证。 `dual_alpha_netting` 以交易所数量步数计算虚拟抵消和外部净额，按累计比例分摊部分成交，验证待成交预留和数量对账。其逐事件资金费、整账归因和共同风险预算由后续正式接线核验。
