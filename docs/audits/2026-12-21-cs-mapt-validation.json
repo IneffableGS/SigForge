@@ -1,0 +1,3506 @@
+{
+  "schema": "cs_mapt_recovery_evidence/1",
+  "role": "candidate",
+  "created_utc": "2026-12-21T10:11:21.630775+00:00",
+  "scope": "RESEARCH_ONLY",
+  "branch": "codex/cs-mapt-evt-research",
+  "head": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+  "candidate": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+  "original": "795c40451415490b02174c62b3c2baa16114f8eb",
+  "base": "654305eac280f20888d7b2a0fe85d2a86b8b673c",
+  "tree": "af8d506d5caad75446bf5e49d9b38418e5bb5788",
+  "status": "BLOCKED",
+  "levels": {
+    "R0": "PASS",
+    "R1": "PASS WITH CONDITIONS",
+    "R2": "PASS WITH CONDITIONS",
+    "R3": "BLOCKED",
+    "R4": "FAIL",
+    "R5": "BLOCKED"
+  },
+  "phase": {
+    "0": "PASS WITH CONDITIONS",
+    "1": "BLOCKED",
+    "2": "BLOCKED",
+    "3": "BLOCKED",
+    "4": "BLOCKED",
+    "5": "BLOCKED",
+    "6": "BLOCKED",
+    "7": "FAIL"
+  },
+  "gates": {
+    "G0": "PASS WITH CONDITIONS",
+    "G1": "PASS WITH CONDITIONS",
+    "G2": "BLOCKED",
+    "G3": "BLOCKED",
+    "G4": "BLOCKED",
+    "G5": "BLOCKED",
+    "G6": "BLOCKED",
+    "G7": "BLOCKED",
+    "G8": "FAIL"
+  },
+  "verdict": {
+    "engineering": "FAIL",
+    "math": "PASS WITH CONDITIONS",
+    "data": "BLOCKED",
+    "research": "NOT_RUN",
+    "trials": 0,
+    "holdout_read": false,
+    "production_changed": false,
+    "submitted": false,
+    "orders_authorized": false
+  },
+  "git": {
+    "original_commits": 25,
+    "additional_commits": 32,
+    "total": 57,
+    "checked_delta": "64 files changed, 10898 insertions(+), 343 deletions(-)",
+    "all_delta": "101 files changed, 24451 insertions(+), 44 deletions(-)",
+    "python_test_inputs_identical_since": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+    "remote_readonly": {
+      "command": [
+        "git",
+        "--no-optional-locks",
+        "ls-remote",
+        "--heads",
+        "origin",
+        "integrated",
+        "codex/cs-mapt-evt-research"
+      ],
+      "exit": 0,
+      "at_utc": "2026-12-21T10:11:21.468734+00:00",
+      "refs": [
+        "654305eac280f20888d7b2a0fe85d2a86b8b673c\trefs/heads/integrated"
+      ]
+    },
+    "git_status_porcelain": "",
+    "commits": [
+      {
+        "sha": "d8847b873336d0f36a2d297e1c43898c102c226a",
+        "parent": "795c40451415490b02174c62b3c2baa16114f8eb",
+        "tree": "633cc4cae4b7c8577b5488952cc5db2168ee59bc",
+        "authored": "2026-12-20T08:37:29+08:00",
+        "message": "docs(audit): seal independent findings on CS-MAPT development candidate",
+        "diff": "2 files changed, 1175 insertions(+)"
+      },
+      {
+        "sha": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+        "parent": "d8847b873336d0f36a2d297e1c43898c102c226a",
+        "tree": "10019addaa7a734870048ec5e5fcb93b9bac1e96",
+        "authored": "2026-12-20T13:29:45+08:00",
+        "message": "docs(research): track bounded recovery and independent acceptance work",
+        "diff": "1 file changed, 3 insertions(+)"
+      },
+      {
+        "sha": "a50fe81d2445408189009e48319a3790e2fcf2f2",
+        "parent": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+        "tree": "30bfa53f0bbe4cefb5d00fb23c7c34811995c0b6",
+        "authored": "2026-12-20T13:36:01+08:00",
+        "message": "feat(data): pin bounded public minute and settlement recovery to audited scope",
+        "diff": "2 files changed, 372 insertions(+)"
+      },
+      {
+        "sha": "520d5c754fe41cdb71c46a217dcdc923825f97aa",
+        "parent": "a50fe81d2445408189009e48319a3790e2fcf2f2",
+        "tree": "fba3c87336070c37c0f6a52546fc45caa0ca2bb0",
+        "authored": "2026-12-20T21:57:44+08:00",
+        "message": "fix(research): enforce marked and funded account limits before IOC fills",
+        "diff": "4 files changed, 606 insertions(+), 114 deletions(-)"
+      },
+      {
+        "sha": "751ea18643dcc38df55202f8921a2e51edea2f63",
+        "parent": "520d5c754fe41cdb71c46a217dcdc923825f97aa",
+        "tree": "60be17b5f01cc8ec63edf80fa4736d05b3757344",
+        "authored": "2026-12-20T21:57:46+08:00",
+        "message": "fix(factors): bind vintages and profile sources to causal instructions",
+        "diff": "13 files changed, 551 insertions(+), 121 deletions(-)"
+      },
+      {
+        "sha": "4988bf4053967051d318121372e64a81aaf67914",
+        "parent": "751ea18643dcc38df55202f8921a2e51edea2f63",
+        "tree": "10b2bac214a985d71cc02e1efbbecb703cb1042d",
+        "authored": "2026-12-20T21:57:48+08:00",
+        "message": "fix(research): reconcile label receipts and stabilize tail diagnostics",
+        "diff": "8 files changed, 591 insertions(+), 50 deletions(-)"
+      },
+      {
+        "sha": "2dd3c59d3f2cddbde035199a9a960b4423cde933",
+        "parent": "4988bf4053967051d318121372e64a81aaf67914",
+        "tree": "97b9a4c4ee24d6f0b0dda8c020517cdef0db0803",
+        "authored": "2026-12-20T21:59:28+08:00",
+        "message": "feat(data): reconcile scoped minute partitions with source and daily ledgers",
+        "diff": "3 files changed, 387 insertions(+)"
+      },
+      {
+        "sha": "6f840cc5dfd069509d61ce636c0962fd7b154bea",
+        "parent": "2dd3c59d3f2cddbde035199a9a960b4423cde933",
+        "tree": "960516f484896192e6e0a919fb1644ac0689f56c",
+        "authored": "2026-12-20T22:02:58+08:00",
+        "message": "feat(data): bind official interval archives without importing partial boundary months",
+        "diff": "2 files changed, 52 insertions(+), 5 deletions(-)"
+      },
+      {
+        "sha": "03e2317a1bbb40d29f627bb890797e6ad745c632",
+        "parent": "6f840cc5dfd069509d61ce636c0962fd7b154bea",
+        "tree": "d781400a34b71ca21aadbadde4f407f98979121f",
+        "authored": "2026-12-20T22:06:35+08:00",
+        "message": "feat(data): reconcile exact funding keys with independent interval and unit cash checks",
+        "diff": "2 files changed, 292 insertions(+)"
+      },
+      {
+        "sha": "13b4a82d53a23f4889a4ffb85c888e3df56ec027",
+        "parent": "03e2317a1bbb40d29f627bb890797e6ad745c632",
+        "tree": "633d839bb4d1d50500e765cbfe80aa9c94d2cd7b",
+        "authored": "2026-12-20T22:09:37+08:00",
+        "message": "fix(ui): restore closed-return distribution for the selected market and interval",
+        "diff": "2 files changed, 66 insertions(+), 2 deletions(-)"
+      },
+      {
+        "sha": "8ff661f144399ac531fbc53226c5572b6fc247f0",
+        "parent": "13b4a82d53a23f4889a4ffb85c888e3df56ec027",
+        "tree": "923439878335604503bef681c26967147615ec57",
+        "authored": "2026-12-20T22:15:49+08:00",
+        "message": "feat(data): separate minute valuation archives from trades and settlement marks",
+        "diff": "2 files changed, 57 insertions(+), 1 deletion(-)"
+      },
+      {
+        "sha": "0fb52f5fd7fe66307f901dfe7cefe1d6f120207b",
+        "parent": "8ff661f144399ac531fbc53226c5572b6fc247f0",
+        "tree": "af683bdda57204f1d9c90c4f6cdd104bd071aa89",
+        "authored": "2026-12-20T22:17:13+08:00",
+        "message": "docs(audit): trace the missing API contracts and preserve continuity failure",
+        "diff": "3 files changed, 328 insertions(+)"
+      },
+      {
+        "sha": "32a8b762b4e73afd4f9d69e554011eb7bcd00f4f",
+        "parent": "0fb52f5fd7fe66307f901dfe7cefe1d6f120207b",
+        "tree": "0cc5e354a008d89ce3581fc20baf0e2caa71b986",
+        "authored": "2026-12-20T22:23:00+08:00",
+        "message": "feat(data): validate independent minute valuation clocks and audit settlement alignment",
+        "diff": "3 files changed, 232 insertions(+), 14 deletions(-)"
+      },
+      {
+        "sha": "58c294e81542c285ff03a62caebf8185004e6e46",
+        "parent": "32a8b762b4e73afd4f9d69e554011eb7bcd00f4f",
+        "tree": "f31e8d739cf152d73be32106c7a1940a776994bb",
+        "authored": "2026-12-20T22:26:04+08:00",
+        "message": "fix(data): reconcile June valuation gap against independently signed daily archives",
+        "diff": "4 files changed, 118 insertions(+), 17 deletions(-)"
+      },
+      {
+        "sha": "475af287ac43ba323644f991780b3e45cb5923b4",
+        "parent": "58c294e81542c285ff03a62caebf8185004e6e46",
+        "tree": "119dd0bbe7e2b5d16e9c5c9dc8dc534d70f3b3cd",
+        "authored": "2026-12-20T23:04:49+08:00",
+        "message": "feat(data): audit historical universe overlap without admitting later precision",
+        "diff": "2 files changed, 186 insertions(+)"
+      },
+      {
+        "sha": "c8033cb6b75d1e970dfa50102198b36236c8014f",
+        "parent": "475af287ac43ba323644f991780b3e45cb5923b4",
+        "tree": "b664ef2967cdfa937bd879801ab68dbef0bbd809",
+        "authored": "2026-12-20T23:10:47+08:00",
+        "message": "docs(data): seal scoped source manifests and 283 settlement gap receipts",
+        "diff": "4 files changed, 1252 insertions(+), 1 deletion(-)"
+      },
+      {
+        "sha": "2c40d7828109bed173d0341150926b85cf119d94",
+        "parent": "c8033cb6b75d1e970dfa50102198b36236c8014f",
+        "tree": "372ad44f8b0830ab88f6f1e23c67e47c9f17a76d",
+        "authored": "2026-12-20T23:12:31+08:00",
+        "message": "feat(research): separate input coverage from approval in 66 model and use checks",
+        "diff": "2 files changed, 195 insertions(+)"
+      },
+      {
+        "sha": "9fb898d13b8269e15d5723b0686d9de32aa3a666",
+        "parent": "2c40d7828109bed173d0341150926b85cf119d94",
+        "tree": "c78d8b855b73ee4a46db3db09a7531400298dcff",
+        "authored": "2026-12-21T07:27:59+08:00",
+        "message": "fix(factors): preserve flat directions and endpoint ties in simple momentum",
+        "diff": "2 files changed, 46 insertions(+), 2 deletions(-)"
+      },
+      {
+        "sha": "a31f6db6e41351a6d92adc27a0fc6a4060719474",
+        "parent": "9fb898d13b8269e15d5723b0686d9de32aa3a666",
+        "tree": "ea8f8ef8ae5e9848499a070b847cae2a96cd9883",
+        "authored": "2026-12-21T07:30:00+08:00",
+        "message": "feat(research): bind both simple controls to one visible pre-ranked cohort",
+        "diff": "2 files changed, 112 insertions(+), 4 deletions(-)"
+      },
+      {
+        "sha": "3429e38c3f22ac5b37092a5036e20da378e89553",
+        "parent": "a31f6db6e41351a6d92adc27a0fc6a4060719474",
+        "tree": "0ed847cbdbe7ae05c6ab36225e2e1c4316994504",
+        "authored": "2026-12-21T07:33:45+08:00",
+        "message": "feat(research): compare reconciled portfolio costs and account increments on shared UTC blocks",
+        "diff": "2 files changed, 196 insertions(+)"
+      },
+      {
+        "sha": "2d1b3bc3307b1c691c56fbe8b1266db5db66a47c",
+        "parent": "3429e38c3f22ac5b37092a5036e20da378e89553",
+        "tree": "2755869d3f48e4c57843ddfda8eb153d55596073",
+        "authored": "2026-12-21T07:37:50+08:00",
+        "message": "fix(research): reconcile daily marked equity against complete paired decision journals",
+        "diff": "2 files changed, 140 insertions(+), 12 deletions(-)"
+      },
+      {
+        "sha": "a78862b8b63a9367e75b92a34a39bb29684c658a",
+        "parent": "2d1b3bc3307b1c691c56fbe8b1266db5db66a47c",
+        "tree": "6bcf6f4916f53c114b0e9b150d580dfa4d72fea3",
+        "authored": "2026-12-21T07:42:17+08:00",
+        "message": "fix(research): veto immediately liquidatable increases and reject backdated exit triggers",
+        "diff": "4 files changed, 66 insertions(+), 11 deletions(-)"
+      },
+      {
+        "sha": "8beecd1b26287a71247128d5ece6d5b95e9882c2",
+        "parent": "a78862b8b63a9367e75b92a34a39bb29684c658a",
+        "tree": "f5836f6e9b65948bdfbb5b78326061af8cfc6fd1",
+        "authored": "2026-12-21T07:42:19+08:00",
+        "message": "fix(factors): rank equal decimal price ratios consistently at selection boundaries",
+        "diff": "2 files changed, 30 insertions(+), 6 deletions(-)"
+      },
+      {
+        "sha": "3c82552cb2838cd06001b55e1caea720384dce78",
+        "parent": "8beecd1b26287a71247128d5ece6d5b95e9882c2",
+        "tree": "551a0bba5924b68c8e21fff5e813dcd1aa170b37",
+        "authored": "2026-12-21T07:44:53+08:00",
+        "message": "fix(research): bind paired account dates to actual fill delays and closing receipts",
+        "diff": "2 files changed, 29 insertions(+), 8 deletions(-)"
+      },
+      {
+        "sha": "3eabd19b9e1f823c0d2549b7b200cef0a11589c9",
+        "parent": "3c82552cb2838cd06001b55e1caea720384dce78",
+        "tree": "94acc5ef93e5c329129207b67f93ca44c25111ef",
+        "authored": "2026-12-21T07:46:15+08:00",
+        "message": "test(research): reconcile both simple controls through the existing delayed minute engine",
+        "diff": "2 files changed, 53 insertions(+)"
+      },
+      {
+        "sha": "8d86292d0ccca41cf965811eb03a750467fdf28c",
+        "parent": "3eabd19b9e1f823c0d2549b7b200cef0a11589c9",
+        "tree": "3e0586f6430cc897459e803b8125c9f2fb2097fd",
+        "authored": "2026-12-21T07:53:16+08:00",
+        "message": "fix(research): debit only accrued costs in stressed daily account comparisons",
+        "diff": "2 files changed, 40 insertions(+), 7 deletions(-)"
+      },
+      {
+        "sha": "f11af6dbd17624b840af231eafb96c74d76e5786",
+        "parent": "8d86292d0ccca41cf965811eb03a750467fdf28c",
+        "tree": "4917bd1cf4bb6c0005c27ae7e27391f9f1ec5064",
+        "authored": "2026-12-21T07:54:21+08:00",
+        "message": "docs(research): bind the unapproved first paired experiment to verified inputs and explicit blockers",
+        "diff": "4 files changed, 3096 insertions(+)"
+      },
+      {
+        "sha": "5db263e138135e0d32500a9f770430b610031e7e",
+        "parent": "f11af6dbd17624b840af231eafb96c74d76e5786",
+        "tree": "e2218d4b8d36210aee32fb9da062087d60bce25c",
+        "authored": "2026-12-21T12:29:40+08:00",
+        "message": "test: anchor fake orders to creation time and retain real expiry rejection",
+        "diff": "3 files changed, 40 insertions(+), 24 deletions(-)"
+      },
+      {
+        "sha": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+        "parent": "5db263e138135e0d32500a9f770430b610031e7e",
+        "tree": "82852d978882f93af4820e46ea114232e183a1ae",
+        "authored": "2026-12-21T12:35:22+08:00",
+        "message": "docs(research): qualify model inputs and quantify per-fold roster gaps before approval",
+        "diff": "7 files changed, 493 insertions(+)"
+      },
+      {
+        "sha": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+        "parent": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+        "tree": "b5e506f70087041afb9bd0f3e3e24f27df329d84",
+        "authored": "2026-12-21T12:43:10+08:00",
+        "message": "fix(ui): distinguish original data gaps from the verified fixed-cohort recovery",
+        "diff": "6 files changed, 49 insertions(+), 11 deletions(-)"
+      },
+      {
+        "sha": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+        "parent": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+        "tree": "0bb414703f6bf9eb1cfd3b5a9d192432f6145b4b",
+        "authored": "2026-12-21T12:59:59+08:00",
+        "message": "fix(research): stabilize bounded tail means and finite support at machine precision",
+        "diff": "5 files changed, 87 insertions(+), 7 deletions(-)"
+      },
+      {
+        "sha": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+        "parent": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+        "tree": "af8d506d5caad75446bf5e49d9b38418e5bb5788",
+        "authored": "2026-12-21T18:05:14+08:00",
+        "message": "fix(ui): isolate lazy workbench loads and retain drafts after returning to overview",
+        "diff": "4 files changed, 38 insertions(+), 6 deletions(-)"
+      }
+    ],
+    "diff_check": "PASS",
+    "main_branch": "integrated",
+    "main_wip_count": 78,
+    "main_wip_digest": "34a38bf809dcabb66b45da58c77a44eeaa1999ea93f084a362a6a61e2abc90da",
+    "overlap": [
+      "CLAUDE.md",
+      "DESIGN.md",
+      "PRODUCT.md",
+      "frontend/src/components/MarketObserver.tsx"
+    ],
+    "protected_inputs": 19,
+    "frozen_path_changes": [],
+    "evidence_freeze_changes": [],
+    "existing_audit_changes": [],
+    "note": "以 2026-12-18-cs-mapt-baseline.json 为保护输入参照。四处路径交集仅比较，未整合主树 WIP。"
+  },
+  "external_root": "D:\\SigForge-cs-mapt-recovery-20261220",
+  "authoritative_specs": [
+    {
+      "name": "00_README.md",
+      "sha256": "58924a39fc6e8a5d688722bff791b388612dbe7a7d1895c4488a8e76fc1b4d43",
+      "bytes": 7621,
+      "lines": 76
+    },
+    {
+      "name": "01_ORIGINAL_MODELS.md",
+      "sha256": "9224e6164e51d5389c4df75a2d58ee7e312b10a965b79a172086c9400c981c07",
+      "bytes": 19632,
+      "lines": 271
+    },
+    {
+      "name": "02_FUSION_DESIGN.md",
+      "sha256": "c403b903420a1e86cf8b2151a139627b45ed6409386c378166bc9a77cad4039f",
+      "bytes": 29548,
+      "lines": 228
+    },
+    {
+      "name": "03_RESEARCH_CONTRACT.md",
+      "sha256": "f090445ea492b1cc0db24c7aefea5475133973bd7016e863a11163bd3900b121",
+      "bytes": 19522,
+      "lines": 160
+    },
+    {
+      "name": "04_DEVELOPMENT_PLAN.md",
+      "sha256": "da277281a71e470805009fd78331d4297cf85e67ee7547fa38178c8499621efc",
+      "bytes": 18910,
+      "lines": 184
+    },
+    {
+      "name": "05_MASTER_INSTRUCTION.md",
+      "sha256": "40bdb60c5b825b04c840634c026b92fe3b709937ad0c52bafc3e7ebfcdc0652e",
+      "bytes": 15829,
+      "lines": 155
+    }
+  ],
+  "sources_lf": {
+    "config/research/cs_mapt_experiments.json": "b0e80ee6ccae5819b40e8a29225c72d9122481a98f498d8a90e62065bcd29d9f",
+    "config/research/cs_mapt_first_pair.json": "0227d2113e338b0e0eda051eaedb33883e7b596d49be05dfc188b5a769a5c434",
+    "config/research/cs_mapt_scope.json": "69ddf7ab715f8a1ce5a8718b6ddbd3429bc7989d09c6087a12a595ce2c8066a6",
+    "docs/audits/2026-12-18-cs-mapt-baseline.json": "530c1a361bffca2df73eb04bd74b6ca705e98b70f9e49d34e4e611131e9ae36c",
+    "docs/audits/2026-12-18-cs-mapt-evt.md": "bead6a91f07b75578d73b5f9d0cde883fbb0fa89a8287fbffb2fb8e7010ea258",
+    "docs/audits/2026-12-19-cs-mapt-delivery.md": "6e3bce3a76baf57aef9c5917b8e1367cf1fc0dae593ace0bd107eee18a523df9",
+    "docs/audits/2026-12-19-cs-mapt-minutes.json": "3d9fb16ef759ef425893b00fd12bacabe090b6b8535f7e437c5d3f1645c7b4fd",
+    "docs/audits/2026-12-19-cs-mapt-settlements.json": "3c8bf2f6613992e2c7c3cec23588ecdfa8ec382995ab7537bc80b033ea1a5137",
+    "docs/audits/2026-12-19-cs-mapt-verification.json": "6ba6d11105a5d07ba1efc98f350e889a3432eea7325f3445e42d20b383322254",
+    "docs/audits/2026-12-20-cs-mapt-candidate-review.json": "3084c1d1e7233169d53286de5286eae27b99a83591637549068cb65f3e85b8bb",
+    "docs/audits/2026-12-20-cs-mapt-candidate-review.md": "4c8e183796be264b9045d6fc3dde90f97b1282fa8a84b78fefe6b24a243c51f0",
+    "docs/audits/2026-12-20-cs-mapt-data.json": "c845d26c1414ee28889a9e939ecb5823f25fca7d6ae1b8bfe9c39e8f09397e84",
+    "docs/audits/2026-12-20-cs-mapt-data.md": "0cc56f5dcac11d9e3e7d2647f4a00d05364332a16f751baf1a7bd933f36a3afc",
+    "docs/audits/2026-12-20-cs-mapt-funding-gaps.csv": "10ab76e6a2ab93767bae55435ee7837408e99eb51ff6359f8720f8d81bd3aff5",
+    "docs/audits/2026-12-20-cs-mapt-matrix.json": "f44ccbf830d2865ed644c4d0d412ab4590599c2127850f1bf852b07459a70ea8",
+    "docs/audits/2026-12-20-cs-mapt-regression.md": "47bb06c726472ec17029da1aae2cb5a9718d57a6e70a654ad58dc20abdb2456e",
+    "docs/audits/2026-12-20-cs-mapt-routes.json": "a0c5cfc98f99ca03bee209107baf0d7cc3b0a65367c08f0ceb2ba375edfa44ce",
+    "docs/audits/2026-12-21-cs-mapt-fold-coverage.json": "2b37a39b9b34b56801488c20d2aaad2d68b0db34a4caf305d51bc878800e3154",
+    "docs/audits/2026-12-21-cs-mapt-proposal.md": "ebbff84967314636a00de06e8c492fd612db7645f5572ddd533b1bb1fd7b2e46"
+  },
+  "external_bytes": {
+    "seal.json": "ec2f04e8d9100626153ae08ab1e10d3c6d8d5a10f2229861793212ccf18c7800",
+    "raw_recheck.json": "2910ee60e67a8aa4c20ffdfe02f157aece0bbf751aaa2293a343934168a50a99",
+    "arith_final.json": "a69144d5d48054804e65c89859aae96c270f44cc2a68a74703d857de552964f2",
+    "arith_recheck.json": "93e7c8e07a980f01adf85176742c573da59b3692a4065b078d36b7c84e685ac0",
+    "funding_day_head.json": "5c2c81df44539ed4bfe05fa422ec02aedb45cf034439f88bb93c5f6fcebf81a3",
+    "data_audit.json": "c845d26c1414ee28889a9e939ecb5823f25fca7d6ae1b8bfe9c39e8f09397e84",
+    "matrix.json": "f44ccbf830d2865ed644c4d0d412ab4590599c2127850f1bf852b07459a70ea8",
+    "fold_coverage.json": "2b37a39b9b34b56801488c20d2aaad2d68b0db34a4caf305d51bc878800e3154",
+    "gaps.csv": "10ab76e6a2ab93767bae55435ee7837408e99eb51ff6359f8720f8d81bd3aff5",
+    "optional-tools/check.json": "5ebe17ce6c6356dc53fe5c2626e9b2af99d067898275098d29a5e2335209a8b8",
+    "remote_21.json": "e7467693ac5bf1e3b784ff46d7ee7d2a3693fd7df289832978f0a526577b83b7",
+    "acquire.py": "09183c63cf48d852278c3de4b89d681fabce295361de8ee96a8462294b827668",
+    "arith_final.py": "f4a74fc7024028d0450e6359cfdebd8c96b4bfdddd6ec3c54ae6472b33c3334a",
+    "arith_recheck.py": "be976082fdf984e0ba3490ef3010544688c5018daa7a561dab21cc3fdce4944b",
+    "arith_recheck2.py": "14420be81e367a26946ff4d278f01eff177c2f155f291d8b1c4bb27965b2d9ab",
+    "assess.py": "8c9661d0861d9de71ca81ac0623eb255918db3a34f70bec32ec2f14bee1ce503",
+    "build_full_index.py": "0b6109623b4579d9845dbfe155402da3ffc6748de8c68754590d20a74ccac58c",
+    "build_full_marks.py": "1af18f772a5d81b0fa8c439a8842b3a614dc62bded972ef1472ce71fb3d2088f",
+    "build_funding.py": "f3fd5b342972ab1bfd919d83319404901b7622d95a7111558c39f7264f47c942",
+    "build_marks.py": "3450c15ac41d6d390efae9741337808de0a51543e74e708ef1e186eac01400ad",
+    "build_minutes.py": "bc11da9c2806124253a55a5d83067bb1b219a6f6d0f123794755386d8d2583d2",
+    "compare_mark_api.py": "90e67ed74608d60890b43e420014ca63a8f8ae449bd907397e16a7b0bd43056e",
+    "fetch_clocks.py": "841cc85f849f7df038646ce797972f10ee75f67712848b31c5c96d83f73534af",
+    "fold_coverage.py": "bbb739700146dffd71d7c5f29ef02996a3aca19ff23a6be29a45696681abecda",
+    "funding_day_head.py": "c569d215d08ce8833406c74d13a9b6c086717e72c0ae873de2aa689ff348cee5",
+    "funding_day_head2.py": "d8897e13210f6fef28c466229a6bc26193b88d0093e0e8aeee03fbf42ac439ee",
+    "get_intervals.py": "4b21bea1497eae6ab0ee52e845f09aca4e5fecd6cbcd2a04160b83d046bcb241",
+    "gpd_edge.py": "56faedc6c42a13b5c3c051cb17bad4755ad90e25afb2517919a97ffd1ff38789",
+    "history.py": "0f952d5e0b3d876515db8e5c116465bbd16419764df90dc3ac3d67141be3b5ac",
+    "june.py": "b908ab25bf9d4e164d5299c2bc318855a3b0b0a8501cd62ab63b7d884e9c9e3d",
+    "local_inventory.py": "da0349f7b9552ad21405c216428406a9dce828ebc52a8dfab09b6c5b0e1bd135",
+    "measure.py": "ba013b7d7bf41cb0a8e7f518a85834870ce4e6f6d23772c6a5386f2c7d79c626",
+    "optional_check.py": "6c1d6307ccf155f7a84610e4ea099c4515578a15023d1d14daa92d32d459c6e8",
+    "package_r1.py": "18edfeb56acf9833ed60f4a21607ac47e7f025f84b28334f35e49b4b134f4628",
+    "probe_routes.py": "223430937a5842a8f665762a137af9cce97dc8e5c1d8469a76a0c5487a819302",
+    "probe_routes_v2.py": "aaaaebfffbd22d394b88953d5768e9444ba9f2bf18cc7162932d45c6ef52e9b2",
+    "probe_routes_v3.py": "c79c9751ca96db3829a6586c76301c30965e26518e9cae33576a39c40f5b5a20",
+    "raw_recheck.py": "e837b1ca910388011550e34578aa98997be0ea5a5c26174ec719d742557605c6",
+    "raw_recheck2.py": "ea294376e9b047c773b6a246812c8ae765307bb095271efcfb5e10f6b0c876da",
+    "read_original_candidate.py": "b3f077cc2d1c6ad6131849a6cce97629db856e35fbb9f663b0218a2af1671f95",
+    "scan_val.py": "c265efb61291027db21a743efac51a705bf7ba5a3ea6ebc156c24d4959161ac5",
+    "scope_lazy_race.cjs": "e323f2a3a959ce041be9f9e7bfdcdc7d1e7682a5339e256130961b5a6b03974f",
+    "ui_draft.cjs": "72b3f6397fe71c5012c8dff96984770bbd143e2bbcd1be5da9789b2087f521cb",
+    "ui_smoke.cjs": "a18fd86df93c70d968e800e961097ca2abbe31eab68781f0f12b4f8542a83f23",
+    "unit.py": "03a40bf7d50f15d12d40be478d4b423bc1ce7d3e1f9a6f7bad1ddf033ab35ed0",
+    "verify_delivery.py": "682e16037d3437ba60a5db855a867de05a005f392dcb887f13aa41ab4360e4bb"
+  },
+  "environment": {
+    "python": "3.11.9 (tags/v3.11.9:de54cf5, Apr  2 2024, 10:12:12) [MSC v.1938 64 bit (AMD64)]",
+    "executable": "D:\\SigForge\\.venv\\Scripts\\python.exe",
+    "machine": "AMD64",
+    "python_packages": {
+      "pytest": "9.1.1",
+      "pytest-timeout": "2.4.0",
+      "ruff": "0.17.7",
+      "httpx": "0.28.1",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1",
+      "pandas": "3.0.3",
+      "pyarrow": "25.0.0",
+      "scikit-learn": "1.9.0",
+      "mpmath": "1.3.0"
+    },
+    "node": "v24.13.0",
+    "frontend": {
+      "vite": "6.4.4",
+      "vitest": "3.2.7",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "typescript": "5.9.3"
+    },
+    "locks": {
+      "frontend/package.json": "2eefd507001c01a26eefcde9790b6d21137a6d130693a1b127c31307e4833cc0",
+      "frontend/package-lock.json": "bbc28327681abdb55b1e3005615203bd3d7440b160abb027c4f2c279760828e5",
+      "pyproject.toml": "be9cc6a4e0ec7ca01bf255edc265a2c0badb286b2ce4df36874b585c8a2bf1e9"
+    },
+    "conditions": {
+      "threads": 1,
+      "CI": 1,
+      "no_pycache": true,
+      "pytest_cache": false,
+      "isolated_test_checkout": true,
+      "test_fixtures_only": true,
+      "network": "隔离 pytest 的 Python 审计钩子拒绝非回环解析及连接。非系统防火墙。guard 合成自测不计入各轮拒绝数。",
+      "extras": "仅补充测试通过隔离 PYTHONPATH 引入，未在权威环境安装。完整用例选择记录在各命令。"
+    },
+    "optional": [
+      {
+        "name": "gplearn",
+        "version": "0.4.3",
+        "requires": {
+          "joblib>=1.3.0": "1.5.3",
+          "scikit-learn>=1.8.0": "1.9.0"
+        },
+        "filename": "gplearn-0.4.3-py3-none-any.whl",
+        "sha256": "e49838b57efa25dadf0e9b52df029254c826cf9bf6d1e8afd5f964ce8f213382",
+        "source": "https://files.pythonhosted.org/packages/27/5e/5a90d0911e160770f1824b5f475a9612e9dfafc90224d0258aab8172ed01/gplearn-0.4.3-py3-none-any.whl",
+        "metadata": "https://pypi.org/pypi/gplearn/0.4.3/json",
+        "when": "2026-12-21T09:58:57.272486+00:00"
+      },
+      {
+        "name": "cryptohftdata",
+        "version": "0.7.0",
+        "requires": {
+          "requests>=2.25.0": "2.34.2",
+          "pandas>=1.3.0": "3.0.3",
+          "pyarrow>=10.0.0": "25.0.0",
+          "numpy>=1.20.0": "2.4.6",
+          "python-dateutil>=2.8.0": "2.9.0.post0",
+          "typing-extensions>=4.0.0": "4.15.0",
+          "zstandard>=0.21.0": "0.25.0",
+          "tqdm>=4.64.0": "4.68.3"
+        },
+        "filename": "cryptohftdata-0.7.0-py3-none-any.whl",
+        "sha256": "a7e4f84f178a156d04d41f1c21e4b2e92515bc056a93b878784ebf2bcf5824fa",
+        "source": "https://files.pythonhosted.org/packages/24/b9/94e84509246ad708d8306f788d7ab9f0125687253377184c519b633af1b0/cryptohftdata-0.7.0-py3-none-any.whl",
+        "metadata": "https://pypi.org/pypi/cryptohftdata/0.7.0/json",
+        "when": "2026-12-21T09:59:01.120342+00:00"
+      },
+      {
+        "name": "patsy",
+        "version": "1.0.3",
+        "source": "local offline modeldeps",
+        "manifest_sha256": "23ee763dc754c1da0150209e7e263668cd57b1a33499378c5a45cdc98b7f9640",
+        "verified_files": 36,
+        "when": "2026-12-21T09:59:01.145061+00:00"
+      },
+      {
+        "name": "statsmodels",
+        "version": "0.14.6",
+        "source": "local offline modeldeps",
+        "manifest_sha256": "80811c39111d989792c83c593e67bc1714ec68cc2ed3cd03e9c69dd083ce0b9e",
+        "verified_files": 1402,
+        "when": "2026-12-21T09:59:01.996907+00:00"
+      }
+    ]
+  },
+  "proposal": {
+    "id": "CS-MAPT-PAIR-20261220-01",
+    "approval": "NOT_SUBMITTED",
+    "canonical_spec_sha256": "7b9e15f95e2d3f2e0aad2866c5738f64f32f07bd1fb97fbfd8e35ecf89c30f40",
+    "manifest_lf_sha256": "0227d2113e338b0e0eda051eaedb33883e7b596d49be05dfc188b5a769a5c434",
+    "components_lf_verified": 20,
+    "unfilled": [
+      "pit",
+      "instrument_identity_and_status",
+      "bar_vintage",
+      "calendar",
+      "settlement_order_and_publication",
+      "rules",
+      "fees",
+      "margin",
+      "execution",
+      "impact_evidence",
+      "stress_inputs",
+      "adapter",
+      "single_run_receipt_contract",
+      "admissible_snapshot",
+      "model",
+      "executable",
+      "owner_signed_manifest"
+    ],
+    "parent_trial_count": 0,
+    "cells": {
+      "BLOCKED": 58,
+      "CONDITIONAL_INPUTS_ONLY": 4,
+      "NOT_APPLICABLE": 4
+    },
+    "evaluation": {
+      "complete_roster_days": 0,
+      "dates": [
+        "2026-06-28",
+        "2026-09-26"
+      ],
+      "days": 90,
+      "days_by_count": {
+        "18": 90
+      },
+      "parent_symbol_days": 1800,
+      "uncovered_by_symbol": {
+        "AVAXUSDT": 90,
+        "FETUSDT": 90
+      },
+      "uncovered_symbol_days": 180
+    },
+    "observed_gaps": {
+      "complete_roster_days": 0,
+      "dates": [
+        "2025-10-27",
+        "2026-09-26"
+      ],
+      "days": 334,
+      "days_by_count": {
+        "16": 35,
+        "17": 90,
+        "18": 209
+      },
+      "parent_symbol_days": 6680,
+      "uncovered_by_symbol": {
+        "1000BONKUSDT": 35,
+        "ARBUSDT": 61,
+        "AVAXUSDT": 334,
+        "BCHUSDT": 120,
+        "FETUSDT": 117,
+        "PENGUUSDT": 156,
+        "WIFUSDT": 5
+      },
+      "uncovered_symbol_days": 828
+    },
+    "missing_rule_sets": 20
+  },
+  "data_crosscheck": {
+    "approval": false,
+    "audit": "c845d26c1414ee28889a9e939ecb5823f25fca7d6ae1b8bfe9c39e8f09397e84",
+    "gaps": 283,
+    "identical_outside_set": 338,
+    "interpretation": "Deterministic boundary, interior, gap and supplement sampling. No account fills or realized financing inferred.",
+    "monthly": 25182,
+    "observed": 25527,
+    "orders": false,
+    "regular_rate_count": 25527,
+    "returns": false,
+    "samples": {
+      "indexPriceKlines_v1/valuation.json": {
+        "partitions": 340,
+        "rows": 10656000,
+        "sample_digest": "d9e9f276e10a175db12f0c5778c2ed81a27ca2019b996c2c0eabd2dfeafa51d3",
+        "sample_rows": 2120
+      },
+      "markPriceKlines_v1/valuation.json": {
+        "partitions": 340,
+        "rows": 10656000,
+        "sample_digest": "35804f63d4a9d4babfd7e72e89663d6e3c09e728951d58151ed805d952dad24a",
+        "sample_rows": 2120
+      },
+      "minutes_v1/minutes.json": {
+        "partitions": 340,
+        "rows": 10656000,
+        "sample_digest": "ded8560214d021fce1d2d991bd033e066b5cbbf43b8f3219c44a5a168d051d6f",
+        "sample_rows": 2042
+      }
+    },
+    "schema": "cs_mapt_raw_recheck/1",
+    "script": "ea294376e9b047c773b6a246812c8ae765307bb095271efcfb5e10f6b0c876da",
+    "subminute": 13624,
+    "trials": 0,
+    "unit_cashflow_commitment": "03b1cc0d9df6a0bb2e14687a3b202a1a021cbfa092233360b3d3af36142cef1e",
+    "unit_checks": 51054
+  },
+  "calculation": {
+    "common_block": [
+      {
+        "block_days": 8,
+        "checks": 12,
+        "delay": 1,
+        "draws": 2000,
+        "max_abs_error": 1.6940658945086007e-21
+      },
+      {
+        "block_days": 12,
+        "checks": 12,
+        "delay": 1,
+        "draws": 2000,
+        "max_abs_error": 1.6940658945086007e-21
+      },
+      {
+        "block_days": 15,
+        "checks": 12,
+        "delay": 1,
+        "draws": 2000,
+        "max_abs_error": 4.235164736271502e-22
+      },
+      {
+        "block_days": 8,
+        "checks": 12,
+        "delay": 2,
+        "draws": 2000,
+        "max_abs_error": 1.6940658945086007e-21
+      },
+      {
+        "block_days": 12,
+        "checks": 12,
+        "delay": 2,
+        "draws": 2000,
+        "max_abs_error": 1.6940658945086007e-21
+      },
+      {
+        "block_days": 15,
+        "checks": 12,
+        "delay": 2,
+        "draws": 2000,
+        "max_abs_error": 4.235164736271502e-22
+      }
+    ],
+    "ewma": {
+      "max_abs_error": 2.175863749172176e-14,
+      "residuals": 3000,
+      "sigma_abs_error": 1.462250080449423e-17
+    },
+    "gpd": {
+      "absolute_limit": 1e-10,
+      "cases": 1560,
+      "max_abs_es": 4.054090396721222e-12,
+      "max_abs_var": 1.1368683772161603e-13,
+      "negative_support": true,
+      "precision": 92,
+      "truncated": 960
+    },
+    "mpmath": "1.3.0",
+    "negative_support": {
+      "cases": 6240,
+      "max_abs_change": 2.2737367544323206e-13
+    },
+    "numpy": "2.4.6",
+    "orders": false,
+    "research_trials": 0,
+    "scope": "SYNTHETIC_ARITHMETIC_ONLY",
+    "script_sha256": "f4a74fc7024028d0450e6359cfdebd8c96b4bfdddd6ec3c54ae6472b33c3334a",
+    "source_data": false,
+    "transition": {
+      "cases": 3564,
+      "exceedances": 0,
+      "max_abs_es": 7.631228982063476e-12
+    }
+  },
+  "interval_heads": {
+    "receipt": "funding_day_head.json",
+    "method": "HEAD",
+    "controls": 2,
+    "confirmed_http_200_controls": 2,
+    "eligible_dates_only": true,
+    "counts": {
+      "404": 103
+    },
+    "payload_bytes": 0,
+    "first": "2026-12-21T04:51:41.203304+00:00",
+    "last": "2026-12-21T04:54:29.730567+00:00"
+  },
+  "http": {
+    "path": "probe-1797847593791471700/routes.json",
+    "sha256": "1a458ead6f692ea93ced0666488ccddb2b6017ab21f00cccd4d873da81c26f49",
+    "health": 200,
+    "missing": 20,
+    "wip_declarations_only": 19,
+    "anonymous_post_401": 6,
+    "registered": false,
+    "semantics": "失败复现成功，不能将探针退出码零判为接口通过。",
+    "matches": [
+      "docs/audits/2026-12-20-cs-mapt-routes.json",
+      "except head, utc, port"
+    ]
+  },
+  "browser": {
+    "browser": {
+      "index": "7c2e16a0438d7f3d22c329f8d9e31b82c3a75af6f13506794f33dddf36e89acc",
+      "tree": "b2978e2c57de15c089352f5f30022603c5aca7624b18baeb05eeee3695440ae0",
+      "passed": [
+        "core blocked + both source vintages + no visible form",
+        "desktop and narrow document bounds",
+        "original per-symbol gaps disclosed",
+        "history and return",
+        "retained and return",
+        "default core",
+        "closed returns unavailable with network blocked"
+      ],
+      "errors": [],
+      "blocked": 0,
+      "nonGET": 0,
+      "served": 58,
+      "websocket": 0,
+      "layouts": [
+        {
+          "client": 1440,
+          "total": 1440
+        },
+        {
+          "client": 390,
+          "total": 390
+        },
+        {
+          "client": 390,
+          "total": 390
+        }
+      ],
+      "chromium": "147.0.7727.15"
+    },
+    "draft": {
+      "index": "7c2e16a0438d7f3d22c329f8d9e31b82c3a75af6f13506794f33dddf36e89acc",
+      "tree": "b2978e2c57de15c089352f5f30022603c5aca7624b18baeb05eeee3695440ae0",
+      "passed": [
+        "core blocked + both source vintages + no visible form",
+        "desktop and narrow document bounds",
+        "original per-symbol gaps disclosed",
+        "history and return",
+        "unsent draft kept across core and retained views",
+        "default core",
+        "closed returns unavailable with network blocked"
+      ],
+      "errors": [],
+      "blocked": 0,
+      "nonGET": 0,
+      "served": 58,
+      "websocket": 0,
+      "layouts": [
+        {
+          "client": 1440,
+          "total": 1440
+        },
+        {
+          "client": 390,
+          "total": 390
+        },
+        {
+          "client": 390,
+          "total": 390
+        }
+      ],
+      "chromium": "147.0.7727.15"
+    },
+    "race_overview": {
+      "index": "7c2e16a0438d7f3d22c329f8d9e31b82c3a75af6f13506794f33dddf36e89acc",
+      "tree": "b2978e2c57de15c089352f5f30022603c5aca7624b18baeb05eeee3695440ae0",
+      "passed": [
+        "safe navigation during an unresolved strategy import"
+      ],
+      "errors": [],
+      "blocked": 0,
+      "nonGET": 0,
+      "served": 28,
+      "websocket": 0,
+      "layouts": [],
+      "chromium": "147.0.7727.15",
+      "externalViewRequestedOnOverview": 0,
+      "beforeNavigation": 0,
+      "completed": 0,
+      "mode": "overview"
+    },
+    "race_history": {
+      "index": "7c2e16a0438d7f3d22c329f8d9e31b82c3a75af6f13506794f33dddf36e89acc",
+      "tree": "b2978e2c57de15c089352f5f30022603c5aca7624b18baeb05eeee3695440ae0",
+      "passed": [
+        "safe navigation during an unresolved strategy import"
+      ],
+      "errors": [],
+      "blocked": 0,
+      "nonGET": 0,
+      "served": 34,
+      "websocket": 0,
+      "layouts": [],
+      "chromium": "147.0.7727.15",
+      "externalViewRequestedOnOverview": 0,
+      "beforeNavigation": 1,
+      "completed": 1,
+      "mode": "history"
+    },
+    "race_direct": {
+      "index": "7c2e16a0438d7f3d22c329f8d9e31b82c3a75af6f13506794f33dddf36e89acc",
+      "tree": "b2978e2c57de15c089352f5f30022603c5aca7624b18baeb05eeee3695440ae0",
+      "passed": [
+        "safe navigation during an unresolved strategy import"
+      ],
+      "errors": [],
+      "blocked": 0,
+      "nonGET": 0,
+      "served": 34,
+      "websocket": 0,
+      "layouts": [],
+      "chromium": "147.0.7727.15",
+      "beforeNavigation": 1,
+      "completed": 1,
+      "mode": "direct"
+    }
+  },
+  "governance": {
+    "verdict": "PENDING",
+    "checks": {
+      "architecture_boundary": "PASS",
+      "bootstrap_measurement": "PASS",
+      "config_invariant": "PASS",
+      "coverage_enforcement": "PASS",
+      "dead_code_report": "PASS",
+      "frozen_zone_integrity": "PASS",
+      "futures_measurement": "PASS",
+      "governance_state": "PENDING",
+      "security_boundary": "PASS",
+      "trend_report": "PASS"
+    },
+    "process_exit": 0,
+    "reasons": [
+      "p5 chain FAIL_CLOSED (missing days: 2026-08-31, 2026-09-01, 2026-09-02, 2026-09-03); a new human-approved day-0 chain is required",
+      "post-p5 readiness audit FAIL_CLOSED (p5 chain has no continuity)"
+    ],
+    "scc": 3
+  },
+  "attribution": "按本索引的 head 与命令启动时的工作区记录区分当前及历史证据。测量记录的运行编号对应外部根目录下同名 .json 与 .log。隔离收据为 .isolation.json。定向开发日志可能带未提交变更，只作缺陷定位。各轮有重叠，不相加。",
+  "excluded_anchors": [
+    "tests/test_weekly_backtest.py::test_the_engine_reproduces_the_incubation_evidence",
+    "tests/test_index20_pit_trend.py::test_local_history_replays_every_week_from_that_months_members",
+    "tests/test_index20_fixed_trend.py::test_local_history_has_at_least_26_complete_sunday_weeks"
+  ],
+  "project_default_not_selected": [
+    "tests/test_doctor_embedding_and_provider_fallbacks.py::test_build_memory_store_embedding_mode",
+    "tests/test_doctor_embedding_and_provider_fallbacks.py::test_resolve_embedding_auto_prefers_local_when_available",
+    "tests/test_doctor_embedding_and_provider_fallbacks.py::test_local_embedding_single_text_shape"
+  ],
+  "currently_verified": [
+    "browser_candidate",
+    "bundle_candidate",
+    "characterization_candidate",
+    "draft_candidate",
+    "governance_candidate",
+    "http_candidate",
+    "quality_candidate",
+    "race_direct_candidate",
+    "race_history_candidate",
+    "race_overview_candidate",
+    "target_candidate",
+    "types_candidate",
+    "ui_candidate",
+    "verify_coverage_candidate"
+  ],
+  "runs": {
+    "all_build": {
+      "run_id": "all_build",
+      "utc": "2026-12-21T04:28:18.979814+00:00",
+      "baseline": "f11af6dbd17624b840af231eafb96c74d76e5786",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/vite/bin/vite.js",
+        "build",
+        "frontend",
+        "--outDir",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\static-final",
+        "--base=/ui/react/"
+      ],
+      "peak_rss_mib": 709.44,
+      "exit_code": 0,
+      "elapsed_s": 4.75,
+      "log_sha256": "a8d335352a5290dc23b1a83f30cb86b5bd57e93b7486296300d3f29aaaff3833",
+      "receipt_sha256": "460425a1bf9e8e669f946581bc9f16685bac70b5035ec2d68f0a8f299e8d74a3",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "all_types": {
+      "run_id": "all_types",
+      "utc": "2026-12-21T04:28:01.545682+00:00",
+      "baseline": "f11af6dbd17624b840af231eafb96c74d76e5786",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "-p",
+        "frontend/tsconfig.json",
+        "--pretty",
+        "false"
+      ],
+      "peak_rss_mib": 634.66,
+      "exit_code": 0,
+      "elapsed_s": 7.141,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt_sha256": "3451cc254d35cbf178df076bdd49e8ca1db3b69261318f53e6e589ca31c7c5c3",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "all_ui": {
+      "run_id": "all_ui",
+      "utc": "2026-12-21T04:26:52.611312+00:00",
+      "baseline": "f11af6dbd17624b840af231eafb96c74d76e5786",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache"
+      ],
+      "peak_rss_mib": 426.89,
+      "exit_code": 0,
+      "elapsed_s": 23.36,
+      "log_sha256": "c2f67b77783b0369627a9bd2a6acc6f8f0ee48c7d85850428e641119628296ca",
+      "receipt_sha256": "7e1fb7f7e0f4ac3542b7edba07d4cd3516e091f50d4a5dc36ac82ccd85232c30",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "arith_check_final": {
+      "run_id": "arith_check_final",
+      "utc": "2026-12-21T05:02:10.676718+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\arith_final.py"
+      ],
+      "peak_rss_mib": 179.19,
+      "exit_code": 0,
+      "elapsed_s": 4.625,
+      "log_sha256": "b3f5eea549b84f028b1f35b29299eb8ff25a23ecf32d25b85c9ed75adf9d1268",
+      "receipt_sha256": "612af7291dd19e80c0d29e6ae03ac5deeb326b422f965b3475b35e5c2722bc75",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "browser_candidate": {
+      "run_id": "browser_candidate",
+      "utc": "2026-12-21T10:06:20.945549+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\ui_smoke.cjs",
+        "static-candidate"
+      ],
+      "peak_rss_mib": 605.55,
+      "exit_code": 0,
+      "elapsed_s": 3.969,
+      "log_sha256": "ca8706c86c0e69677165d731ba6900a2092be9ee6349805573967421e3e35518",
+      "receipt_sha256": "558e3e9777c1683af96c83ea90055366d1019544929c9dc2683f16f0db170924",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "browser_code": {
+      "run_id": "browser_code",
+      "utc": "2026-12-21T09:58:49.577569+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\ui_smoke.cjs",
+        "static-code"
+      ],
+      "peak_rss_mib": 599.87,
+      "exit_code": 1,
+      "elapsed_s": 4.828,
+      "log_sha256": "c2d7a1c4bf8ced513c4f76be7a951745170e6b119298212837ca8520a0737e44",
+      "receipt_sha256": "0485e033d09daf8e54135f561794437ed457d66ee7a854acbf239d1d80c11a31",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "browser_smoke": {
+      "run_id": "browser_smoke",
+      "utc": "2026-12-21T04:47:35.069243+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\ui_smoke.cjs",
+        "static-current"
+      ],
+      "peak_rss_mib": 707.33,
+      "exit_code": 0,
+      "elapsed_s": 11.281,
+      "log_sha256": "60d94ff095b5fc01e293dca949b7cc4c96fa20afa31a300dd98ab89c063ccb40",
+      "receipt_sha256": "a10c9a0bc851725f72d63c1d4b9fb18ab30ee640ae6c2ac6699eb68c252c296d",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "bundle_candidate": {
+      "run_id": "bundle_candidate",
+      "utc": "2026-12-21T10:06:16.070526+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/vite/bin/vite.js",
+        "build",
+        "frontend",
+        "--outDir",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\static-candidate",
+        "--base=/ui/react/"
+      ],
+      "peak_rss_mib": 705.65,
+      "exit_code": 0,
+      "elapsed_s": 4.313,
+      "log_sha256": "112f0ed0011cc4df2b4961e00c1f7d413a65531cadcdd266d920e820c2bd0d8e",
+      "receipt_sha256": "955180544d59376ef1ea52081b9fbcbf206071e7b50ff313f70035fc223816dc",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "bundle_code": {
+      "run_id": "bundle_code",
+      "utc": "2026-12-21T09:58:43.660636+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/vite/bin/vite.js",
+        "build",
+        "frontend",
+        "--outDir",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\static-code",
+        "--base=/ui/react/"
+      ],
+      "peak_rss_mib": 707.12,
+      "exit_code": 0,
+      "elapsed_s": 5.171,
+      "log_sha256": "d2a5b7bf7b1de952717518cc17b4b8c8266db93c13c326e2eb49ecad55121a4a",
+      "receipt_sha256": "a9883a29eacff955ffc5b176ee046eee4f2a60aa37b3b24d747d7710a8172d23",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "bundle_current": {
+      "run_id": "bundle_current",
+      "utc": "2026-12-21T04:46:10.117976+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/vite/bin/vite.js",
+        "build",
+        "frontend",
+        "--outDir",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\static-current",
+        "--base=/ui/react/"
+      ],
+      "peak_rss_mib": 677.13,
+      "exit_code": 0,
+      "elapsed_s": 4.25,
+      "log_sha256": "27eba26583996f4e5e42aeb8b30eb13b73f1a31cb4cc33e3b21fef58b40b5446",
+      "receipt_sha256": "fb511cc32ca5fa6d6cef592421188635079668874fceb0a27e0cc04c00dfcf79",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "characterization_candidate": {
+      "run_id": "characterization_candidate",
+      "utc": "2026-12-21T10:09:05.065219+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "-p",
+        "no:cacheprovider",
+        "-q",
+        "--tb=short",
+        "-ra",
+        "--timeout=900",
+        "tests/characterization"
+      ],
+      "peak_rss_mib": 346.64,
+      "exit_code": 1,
+      "elapsed_s": 15.563,
+      "log_sha256": "d0b5c538b415373755d347dc77e32c8133a194d18d9a4f65a702541ac2808d5b",
+      "receipt_sha256": "3b6c964506c3e62059225dcfd47c25503d28134cc827ee1dc821472d5dadd441",
+      "attribution": "CURRENTLY_VERIFIED",
+      "isolated": {
+        "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+        "tree": "af8d506d5caad75446bf5e49d9b38418e5bb5788",
+        "root": "D:\\SFR-1221-test\\repo",
+        "record": "characterization_candidate",
+        "measurement_sha256": "3b6c964506c3e62059225dcfd47c25503d28134cc827ee1dc821472d5dadd441",
+        "guard_sha256": "aa33c1d3476270889300c65df5f5fd46609ef89c7cd1a4a8c774fdc010da6a97",
+        "environment_sha256": "f415d0bdfe6f678d61cf78134282c7169919dd9990bdb270015ff8d27de4fb71",
+        "denials": {},
+        "exit_code": 1,
+        "git_after": [],
+        "receipt_sha256": "569cf1960e3644484ab2900ce9a45036671255809d9897a7427400060b7af813"
+      },
+      "summary": "1 failed, 16 passed, 2 warnings in 14.15s",
+      "failures": [
+        "tests/characterization/test_frontend_api_contract.py::test_every_frontend_call_has_a_backend_route"
+      ],
+      "skips_by_reason_kind": {}
+    },
+    "check_daily_intervals": {
+      "run_id": "check_daily_intervals",
+      "utc": "2026-12-21T04:49:28.474033+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\funding_day_head.py"
+      ],
+      "peak_rss_mib": 68.96,
+      "exit_code": 1,
+      "elapsed_s": 111.484,
+      "log_sha256": "90b60bea399c207c4f4fe6b3552ce924b585a0182c69b70b66186dec00e57a05",
+      "receipt_sha256": "fae343da937bec9d6bfba4a300897bd6f3515e870251e6c5bd15d3204c86c3f7",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "check_daily_intervals2": {
+      "run_id": "check_daily_intervals2",
+      "utc": "2026-12-21T04:51:38.347612+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\funding_day_head2.py"
+      ],
+      "peak_rss_mib": 68.92,
+      "exit_code": 0,
+      "elapsed_s": 171.609,
+      "log_sha256": "88978596bd6d19a98beb5a3032994dddad6bc658c3dcebf3b7ec204baa203225",
+      "receipt_sha256": "a8090a6d0ec893945a9454e779d5f10364ffb3ade9e4f73dd57a39758d75dc3d",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "clocks1": {
+      "run_id": "clocks1",
+      "utc": "2026-12-20T14:15:55.041183+00:00",
+      "baseline": "8ff661f144399ac531fbc53226c5572b6fc247f0",
+      "dirty": [
+        "?? docs/audits/2026-12-20-cs-mapt-routes.json"
+      ],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\fetch_clocks.py"
+      ],
+      "peak_rss_mib": 90.54,
+      "exit_code": 0,
+      "elapsed_s": 2749.891,
+      "log_sha256": "49a93e9bb870a4b44f11165948d3d80bbc6f5d1cbe33c68c18f27a1736b7eaa8",
+      "receipt_sha256": "e3e69b5021f55ae0c3cfb460022d907ec2b56e06bfc7dbf8aa5e59eb9c36d697",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "draft_candidate": {
+      "run_id": "draft_candidate",
+      "utc": "2026-12-21T10:06:55.695692+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\ui_draft.cjs",
+        "static-candidate"
+      ],
+      "peak_rss_mib": 612.79,
+      "exit_code": 0,
+      "elapsed_s": 3.687,
+      "log_sha256": "bbd9b592e2195f875ce615becfb4fcc95491ffc36e928dc58592a7cee576f3f4",
+      "receipt_sha256": "95b524e1492e62f1fe1a4c74116b71e882293cfe779e9b325c2df21f76112df8",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "fold_coverage_run": {
+      "run_id": "fold_coverage_run",
+      "utc": "2026-12-21T04:31:28.197981+00:00",
+      "baseline": "5db263e138135e0d32500a9f770430b610031e7e",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\fold_coverage.py"
+      ],
+      "peak_rss_mib": 212.52,
+      "exit_code": 0,
+      "elapsed_s": 17.25,
+      "log_sha256": "8e88537de7ea054cf0d71796a2025a1353bc2106f768bbcf76336e3e4fa1d07a",
+      "receipt_sha256": "dd05e2183300a78084f1cc813f2305b08c998fa91c0d40f006c27674936ba4e1",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "fullpython": {
+      "run_id": "fullpython",
+      "utc": "2026-12-20T23:54:47.873497+00:00",
+      "baseline": "f11af6dbd17624b840af231eafb96c74d76e5786",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "-p",
+        "no:cacheprovider",
+        "-vv",
+        "--timeout=900",
+        "--tb=short",
+        "-ra",
+        "--deselect=tests/test_weekly_backtest.py::test_the_engine_reproduces_the_incubation_evidence",
+        "--deselect=tests/test_index20_pit_trend.py::test_local_history_replays_every_week_from_that_months_members",
+        "--deselect=tests/test_index20_fixed_trend.py::test_local_history_has_at_least_26_complete_sunday_weeks"
+      ],
+      "peak_rss_mib": 2148.14,
+      "exit_code": 1,
+      "elapsed_s": 4895.157,
+      "log_sha256": "8c72d320992e7db1e0e56c23d8385a3714c29feb386a23f89ff9e8db471358a8",
+      "receipt_sha256": "f5efe1de10eae48ae8099464eac74bc64385af7fba43cc8bc17001ef8fb9ff20",
+      "attribution": "HISTORICAL_ONLY",
+      "isolated": {
+        "baseline": "f11af6dbd17624b840af231eafb96c74d76e5786",
+        "tree": "4917bd1cf4bb6c0005c27ae7e27391f9f1ec5064",
+        "root": "D:\\SFR-1220\\repo",
+        "record": "fullpython",
+        "measurement_sha256": "f5efe1de10eae48ae8099464eac74bc64385af7fba43cc8bc17001ef8fb9ff20",
+        "guard_sha256": "b618c0a40c165a39227bac8cb961b601cfa6baa3e5032097104c8443e76f3572",
+        "environment_sha256": "f415d0bdfe6f678d61cf78134282c7169919dd9990bdb270015ff8d27de4fb71",
+        "denials": {
+          "socket.getaddrinfo": 8
+        },
+        "exit_code": 1,
+        "git_after": [],
+        "receipt_sha256": "91aa5cb8c70fb37f5b501e74a605a41b55ca8540c1ea4746d15c8b8550f46327"
+      },
+      "summary": "10 failed, 10999 passed, 145 skipped, 6 deselected, 31 warnings, 11 subtests passed in 4877.01s (1:21:17)",
+      "failures": [
+        "tests/characterization/test_frontend_api_contract.py::test_every_frontend_call_has_a_backend_route",
+        "tests/test_execution_truth_vertical_slice.py::test_m22a_full_fill_creates_truth",
+        "tests/test_execution_truth_vertical_slice.py::test_m22e_fee_provenance_from_venue",
+        "tests/test_hg3_live_preauth_integration.py::test_demo_pipeline_autonomous_execution_kill_switch_and_revocation",
+        "tests/test_serve_trading.py::test_install_service_script_dry_run_uses_trading_entry",
+        "tests/test_service_lifecycle.py::test_install_service_dry_run_reports_idempotent_mode",
+        "tests/test_service_scripts.py::test_install_service_dry_run_does_not_touch_scm",
+        "tests/test_watchdog_supervisor.py::test_supervisor_script_exists_and_dry_run",
+        "tests/test_watchdog_supervisor.py::test_supervisor_verify_reports_not_registered",
+        "tests/test_watchdog_supervisor.py::test_supervisor_unregister_dry_run"
+      ],
+      "skips_by_reason_kind": {
+        "optional_dependency": 3,
+        "local_evidence_or_data": 138,
+        "ci_network": 3,
+        "model_repository": 1
+      }
+    },
+    "fullpython2": {
+      "run_id": "fullpython2",
+      "utc": "2026-12-21T04:35:50.227490+00:00",
+      "baseline": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "-p",
+        "no:cacheprovider",
+        "-vv",
+        "--timeout=900",
+        "--tb=short",
+        "-ra",
+        "--deselect=tests/test_weekly_backtest.py::test_the_engine_reproduces_the_incubation_evidence",
+        "--deselect=tests/test_index20_pit_trend.py::test_local_history_replays_every_week_from_that_months_members",
+        "--deselect=tests/test_index20_fixed_trend.py::test_local_history_has_at_least_26_complete_sunday_weeks"
+      ],
+      "peak_rss_mib": 3163.74,
+      "exit_code": 1,
+      "elapsed_s": 1133.063,
+      "log_sha256": "39987c6c6bb6f1a1b368ca397806715e7804df2c9bb320fa69d70469554f51d7",
+      "receipt_sha256": "a6d411a0e32622f030693898b08666c6e310440f8f72b76be6dd9124462e5f5a",
+      "attribution": "HISTORICAL_ONLY",
+      "isolated": {
+        "baseline": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+        "tree": "82852d978882f93af4820e46ea114232e183a1ae",
+        "root": "D:\\SFR-1221\\repo",
+        "record": "fullpython2",
+        "measurement_sha256": "a6d411a0e32622f030693898b08666c6e310440f8f72b76be6dd9124462e5f5a",
+        "guard_sha256": "445ae43f3bce98412d18fb95f2199139969ee7a9acc9aec8d072fd487d2c09c8",
+        "environment_sha256": "f415d0bdfe6f678d61cf78134282c7169919dd9990bdb270015ff8d27de4fb71",
+        "denials": {
+          "socket.getaddrinfo": 8
+        },
+        "exit_code": 1,
+        "git_after": [],
+        "receipt_sha256": "24a98f0d60832abd02503cfda512ed3b08300b71fdd960386bf1b02c55a8e89d"
+      },
+      "summary": "1 failed, 11009 passed, 145 skipped, 6 deselected, 31 warnings, 11 subtests passed in 1123.91s (0:18:43)",
+      "failures": [
+        "tests/characterization/test_frontend_api_contract.py::test_every_frontend_call_has_a_backend_route"
+      ],
+      "skips_by_reason_kind": {
+        "optional_dependency": 3,
+        "local_evidence_or_data": 138,
+        "ci_network": 3,
+        "model_repository": 1
+      }
+    },
+    "fullpython3": {
+      "run_id": "fullpython3",
+      "utc": "2026-12-21T05:02:07.014021+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "-p",
+        "no:cacheprovider",
+        "-vv",
+        "--timeout=900",
+        "--tb=short",
+        "-ra",
+        "--deselect=tests/test_weekly_backtest.py::test_the_engine_reproduces_the_incubation_evidence",
+        "--deselect=tests/test_index20_pit_trend.py::test_local_history_replays_every_week_from_that_months_members",
+        "--deselect=tests/test_index20_fixed_trend.py::test_local_history_has_at_least_26_complete_sunday_weeks"
+      ],
+      "peak_rss_mib": 2660.54,
+      "exit_code": 1,
+      "elapsed_s": 1102.781,
+      "log_sha256": "0d9db1a7450adabad784b9de56c756df3b915b7189c194e967d6d392a18e5e1d",
+      "receipt_sha256": "60289c129ff2664faf3f74083a68cc889dc3704b186dd59368cdeed16940a187",
+      "attribution": "HISTORICAL_ONLY",
+      "isolated": {
+        "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+        "tree": "0bb414703f6bf9eb1cfd3b5a9d192432f6145b4b",
+        "root": "D:\\SFR-1221-code\\repo",
+        "record": "fullpython3",
+        "measurement_sha256": "60289c129ff2664faf3f74083a68cc889dc3704b186dd59368cdeed16940a187",
+        "guard_sha256": "95c2bbf8e50a1a0c50be6b743273ce21586532d6c8391a0fbb76207de9c6e670",
+        "environment_sha256": "f415d0bdfe6f678d61cf78134282c7169919dd9990bdb270015ff8d27de4fb71",
+        "denials": {
+          "socket.getaddrinfo": 8
+        },
+        "exit_code": 1,
+        "git_after": [],
+        "receipt_sha256": "ffbacfe23f1ef351a04d2f30a41442741b69b7043d55091a850633b29cbbb4bb"
+      },
+      "summary": "1 failed, 11025 passed, 145 skipped, 6 deselected, 31 warnings, 11 subtests passed in 1091.58s (0:18:11)",
+      "failures": [
+        "tests/characterization/test_frontend_api_contract.py::test_every_frontend_call_has_a_backend_route"
+      ],
+      "skips_by_reason_kind": {
+        "optional_dependency": 3,
+        "local_evidence_or_data": 138,
+        "ci_network": 3,
+        "model_repository": 1
+      }
+    },
+    "funding1": {
+      "run_id": "funding1",
+      "utc": "2026-12-20T14:06:37.179727+00:00",
+      "baseline": "03e2317a1bbb40d29f627bb890797e6ad745c632",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\build_funding.py"
+      ],
+      "peak_rss_mib": 169.97,
+      "exit_code": 0,
+      "elapsed_s": 9.985,
+      "log_sha256": "db994c2f108993f7865395ba6901db86a8253b21dd88d9f7475d0058fef81f0d",
+      "receipt_sha256": "e74feeeb9aed6a00913732e4150b19516ae284bd1a8875d90df1a0d4a59e2d3c",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "governance_candidate": {
+      "run_id": "governance_candidate",
+      "utc": "2026-12-21T10:05:21.119671+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "sigforge.governance",
+        "check",
+        "--format",
+        "json"
+      ],
+      "peak_rss_mib": 165.19,
+      "exit_code": 0,
+      "elapsed_s": 25.265,
+      "log_sha256": "078671a85693020a28dea697dcf496d404bb50c4bbe64d13005c02cc1dec2f2f",
+      "receipt_sha256": "cdd0a0218718bf9f4c9a0fb97674089914c7cb3201454e490425177f6801b65c",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "governance_code": {
+      "run_id": "governance_code",
+      "utc": "2026-12-21T09:57:46.547555+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "sigforge.governance",
+        "check",
+        "--format",
+        "json"
+      ],
+      "peak_rss_mib": 162.77,
+      "exit_code": 0,
+      "elapsed_s": 26.953,
+      "log_sha256": "cc5170b04b7c469be6da9d54ebc2b346e05d6e8fa1fc30cc067b154d30f32340",
+      "receipt_sha256": "c3d2a61d8d429853afff7bd294d76d0c58f1f3c8927211b10a9840674a156b4c",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "governance_current": {
+      "run_id": "governance_current",
+      "utc": "2026-12-21T04:47:55.049440+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "sigforge.governance",
+        "check",
+        "--format",
+        "json"
+      ],
+      "peak_rss_mib": 164.0,
+      "exit_code": 0,
+      "elapsed_s": 25.219,
+      "log_sha256": "190ffc19bb319a355f2f2f29fa2594bea0344329bbd827b070268cce9cdbc499",
+      "receipt_sha256": "13489c05e334077294fe82b56446e228e0b8f6809a5632607ccfd302d2af8ebe",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "governance_initial": {
+      "run_id": "governance_initial",
+      "utc": "2026-12-21T04:31:57.848156+00:00",
+      "baseline": "5db263e138135e0d32500a9f770430b610031e7e",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "sigforge.governance",
+        "check",
+        "--format",
+        "json"
+      ],
+      "peak_rss_mib": 160.38,
+      "exit_code": 0,
+      "elapsed_s": 40.047,
+      "log_sha256": "5bf339ab71deb33319e7de50b5a1c7e549e6b48e19b431b0c9d6a1d380218d94",
+      "receipt_sha256": "4aeb90c935f326d6c496ce6dc065af0816340e7b42c909f727c157dc508ddf07",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "gpd_edge": {
+      "run_id": "gpd_edge",
+      "utc": "2026-12-21T04:53:04.140544+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\gpd_edge.py"
+      ],
+      "peak_rss_mib": 133.18,
+      "exit_code": 1,
+      "elapsed_s": 2.187,
+      "log_sha256": "3c2ceee523fd5f2a09d48a32f1132e828eb5f3dc19d62eed3e8961079099ba00",
+      "receipt_sha256": "f635736dce0fa0d3980998d5b724932fc5b1f1d9e676f4da8599144bb4fcb3d5",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "gpd_edge_fix": {
+      "run_id": "gpd_edge_fix",
+      "utc": "2026-12-21T04:54:46.429696+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [
+        "M src/sigforge/layer7_evolution/research/tail_risk.py",
+        " M tests/test_mapt_risk_corrections.py",
+        " M tests/test_tail_risk.py"
+      ],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\gpd_edge.py"
+      ],
+      "peak_rss_mib": 116.11,
+      "exit_code": 0,
+      "elapsed_s": 1.969,
+      "log_sha256": "f647afdd1cba77c23b9dbe68cbd4b36684747fef7c22886b8e5f8575a902d23a",
+      "receipt_sha256": "1ad7e32dda4b22ed72b42d3775c2f0af727d8d07852a34117d2f0fa9a85f7f7b",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "gpd_edge_gap": {
+      "run_id": "gpd_edge_gap",
+      "utc": "2026-12-21T04:55:58.833161+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [
+        "M src/sigforge/layer7_evolution/research/tail_risk.py",
+        " M tests/test_mapt_risk_corrections.py",
+        " M tests/test_tail_risk.py"
+      ],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\gpd_edge.py"
+      ],
+      "peak_rss_mib": 115.81,
+      "exit_code": 0,
+      "elapsed_s": 2.125,
+      "log_sha256": "e9a96cc3860ff29cbdcd2ebe162874ad6747009f662d8609eccf37213f145cdb",
+      "receipt_sha256": "d6d60fe658e16ec3c74b651ee5bcd4c1d1126a88c76b9635b1554a52b7ffecd3",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "history1": {
+      "run_id": "history1",
+      "utc": "2026-12-20T15:04:50.006328+00:00",
+      "baseline": "475af287ac43ba323644f991780b3e45cb5923b4",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\history.py"
+      ],
+      "peak_rss_mib": 55.7,
+      "exit_code": 0,
+      "elapsed_s": 0.469,
+      "log_sha256": "0c55834f68f652f2a2bccb9fb305fa5f9360346fe7c5e7f3d85a652881c38a0e",
+      "receipt_sha256": "c241e43109005ea83878bed5cadfeabdec498698086ad2a4ca6c60b19b2bb7b1",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "http1": {
+      "run_id": "http1",
+      "utc": "2026-12-20T14:10:30.594962+00:00",
+      "baseline": "13b4a82d53a23f4889a4ffb85c888e3df56ec027",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\probe_routes.py"
+      ],
+      "peak_rss_mib": 66.54,
+      "exit_code": 1,
+      "elapsed_s": 1.375,
+      "log_sha256": "64a680bfbad3593863b6724fec098f2a13f1deedfaa055de9aa6f1c3633455c7",
+      "receipt_sha256": "aa5a8c7bd3eae5dd5212e0a0e05f5667d984863cb8fe2e4767c2bb67945a112b",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "http2": {
+      "run_id": "http2",
+      "utc": "2026-12-20T14:10:40.143492+00:00",
+      "baseline": "13b4a82d53a23f4889a4ffb85c888e3df56ec027",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\probe_routes_v2.py"
+      ],
+      "peak_rss_mib": 308.98,
+      "exit_code": 1,
+      "elapsed_s": 69.547,
+      "log_sha256": "9a040958d111279bdc47c57da02601a48708f3600772558f5dd63a0186248ee9",
+      "receipt_sha256": "d9a77b77b115f135bd6db5c8afe27d2088b0320361e2497b100a40034498ba44",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "http3": {
+      "run_id": "http3",
+      "utc": "2026-12-20T14:11:47.965366+00:00",
+      "baseline": "13b4a82d53a23f4889a4ffb85c888e3df56ec027",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\probe_routes_v3.py"
+      ],
+      "peak_rss_mib": 326.88,
+      "exit_code": 0,
+      "elapsed_s": 42.969,
+      "log_sha256": "e6a514a460328e10c8407af2d091d73c96b312b17c81dc6f77cadb6474683013",
+      "receipt_sha256": "e80d66a9a7548b73200f37dd36a195c21ce43f1b925858c2ee3f14d72b558c68",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "http_candidate": {
+      "run_id": "http_candidate",
+      "utc": "2026-12-21T10:06:25.458379+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\probe_routes_v3.py"
+      ],
+      "peak_rss_mib": 323.04,
+      "exit_code": 0,
+      "elapsed_s": 19.25,
+      "log_sha256": "2c8199c604b47e6ac5b9af538fcb467bc008b76b96addd5fe6c089676d46ca92",
+      "receipt_sha256": "34aa45b527f2ea23da536e456e52f92ccfb67f6a8855e1d896c8901113781447",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "http_current": {
+      "run_id": "http_current",
+      "utc": "2026-12-21T04:46:29.421737+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\probe_routes_v3.py"
+      ],
+      "peak_rss_mib": 322.25,
+      "exit_code": 0,
+      "elapsed_s": 19.781,
+      "log_sha256": "376bf05ea70e165c3e6b3fc9467e8dad3f33263422f3411405a3bd604a8060d0",
+      "receipt_sha256": "5fce781b4258309b8e7a4a6bc0b16096436974a81ae515cc2ef389df0563645e",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "indexday": {
+      "run_id": "indexday",
+      "utc": "2026-12-20T15:02:07.878274+00:00",
+      "baseline": "58c294e81542c285ff03a62caebf8185004e6e46",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\june.py",
+        "indexPriceKlines"
+      ],
+      "peak_rss_mib": 79.23,
+      "exit_code": 0,
+      "elapsed_s": 21.781,
+      "log_sha256": "333b854b06226299ba8ec7fa5351f70a841551f8faa7584d87df0039472d4f16",
+      "receipt_sha256": "5d405d0aece0e80b500cb4827a1727bbaeca4577bcb145d62d9b9900cbcbea53",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "indexholes": {
+      "run_id": "indexholes",
+      "utc": "2026-12-20T15:01:49.426247+00:00",
+      "baseline": "58c294e81542c285ff03a62caebf8185004e6e46",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\scan_val.py",
+        "indexPriceKlines"
+      ],
+      "peak_rss_mib": 85.29,
+      "exit_code": 0,
+      "elapsed_s": 6.843,
+      "log_sha256": "3e87aa0d6e2abc6acae244fee5882d71a23158a1d7500da87540ccc3d22a2d26",
+      "receipt_sha256": "861343cfd146ed12d817bc6572da08a89b6a7eb47c63e21170c2bb2919646b11",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "indexv1": {
+      "run_id": "indexv1",
+      "utc": "2026-12-20T15:02:58.670848+00:00",
+      "baseline": "58c294e81542c285ff03a62caebf8185004e6e46",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\build_full_index.py"
+      ],
+      "peak_rss_mib": 186.12,
+      "exit_code": 0,
+      "elapsed_s": 36.953,
+      "log_sha256": "3943e4dd8cb7824890e441730a52c7a14580ed1e2ae8bf30dc7c708353f35ee7",
+      "receipt_sha256": "92a03aee1a91107b5aa3d26190ad71b4b7cd897539717909d0c74ca46f983c96",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "intervals1": {
+      "run_id": "intervals1",
+      "utc": "2026-12-20T14:03:03.928079+00:00",
+      "baseline": "6f840cc5dfd069509d61ce636c0962fd7b154bea",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\get_intervals.py"
+      ],
+      "peak_rss_mib": 78.46,
+      "exit_code": 0,
+      "elapsed_s": 160.656,
+      "log_sha256": "840863966428c520c00131f38d9e5e9bd3756e68af1c7eb9847b428a601838a9",
+      "receipt_sha256": "9027fb23f015c0b67173dde0ba42ad6c2777aa63d061ba23800c1a7316c1e67c",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "lazy_browser": {
+      "run_id": "lazy_browser",
+      "utc": "2026-12-21T10:04:34.781555+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\ui_smoke.cjs",
+        "static-lazy"
+      ],
+      "peak_rss_mib": 607.91,
+      "exit_code": 0,
+      "elapsed_s": 3.297,
+      "log_sha256": "ca8706c86c0e69677165d731ba6900a2092be9ee6349805573967421e3e35518",
+      "receipt_sha256": "8c49302766d3f88e9444871b1fe59a543eab47ed28f5c1dc4c7cc40c1ff357b9",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "lazy_bundle": {
+      "run_id": "lazy_bundle",
+      "utc": "2026-12-21T10:04:05.719574+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/vite/bin/vite.js",
+        "build",
+        "frontend",
+        "--outDir",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\static-lazy",
+        "--base=/ui/react/"
+      ],
+      "peak_rss_mib": 644.59,
+      "exit_code": 0,
+      "elapsed_s": 4.578,
+      "log_sha256": "7288d0b64a878b8cac9fd6839869ec5c72741f3b88a55fb8ed0f4dc1b43a05f7",
+      "receipt_sha256": "014dbb72837c2f9dc1b77081952b407d8977ac7d11435ae9b02a3af7123fafb1",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "lazy_draft": {
+      "run_id": "lazy_draft",
+      "utc": "2026-12-21T10:04:44.887984+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\ui_draft.cjs",
+        "static-lazy"
+      ],
+      "peak_rss_mib": 635.59,
+      "exit_code": 0,
+      "elapsed_s": 3.625,
+      "log_sha256": "bbd9b592e2195f875ce615becfb4fcc95491ffc36e928dc58592a7cee576f3f4",
+      "receipt_sha256": "2d813dd4d670bce24579b8445eba0a0b28a04ebf406ee1c9afaa7fd9171a3ed1",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "lazy_scope_green": {
+      "run_id": "lazy_scope_green",
+      "utc": "2026-12-21T10:04:03.136141+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache",
+        "src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "peak_rss_mib": 288.66,
+      "exit_code": 0,
+      "elapsed_s": 2.0,
+      "log_sha256": "02115e09760103d170782e0ca0385265d1b8e533d548cf18b8953ac292543ef1",
+      "receipt_sha256": "f583c5f89630d3f03bcb0ad4d25dd9687d5dabe87703215a5b70271b52becc03",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "lazy_scope_red": {
+      "run_id": "lazy_scope_red",
+      "utc": "2026-12-21T10:03:50.785856+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [
+        "M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache",
+        "src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "peak_rss_mib": 275.16,
+      "exit_code": 1,
+      "elapsed_s": 2.187,
+      "log_sha256": "164ee8f3ad8f099407d17713225eb512c70f8a71542e2fedbe406ed45e4ed807",
+      "receipt_sha256": "9cfcbe1c9cd3302ff3accfd7e1ceaff045eed25aacc454c70e0e27fe84e4a917",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "lazy_types": {
+      "run_id": "lazy_types",
+      "utc": "2026-12-21T10:04:27.185164+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "-p",
+        "frontend/tsconfig.json",
+        "--pretty",
+        "false"
+      ],
+      "peak_rss_mib": 632.25,
+      "exit_code": 0,
+      "elapsed_s": 7.031,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt_sha256": "9e1c84317405231fb3f92478a6c9c1add4bd79272306acc789ed22c05f877c51",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "markcompare": {
+      "run_id": "markcompare",
+      "utc": "2026-12-20T15:03:01.243146+00:00",
+      "baseline": "58c294e81542c285ff03a62caebf8185004e6e46",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\compare_mark_api.py"
+      ],
+      "peak_rss_mib": 120.4,
+      "exit_code": 0,
+      "elapsed_s": 238.188,
+      "log_sha256": "b91b313f3450eb1f87a9296ff461f4a166669edfd9b0fc09cebec29cd9eec2e8",
+      "receipt_sha256": "602149aaf154d68d04971ebc17946eb5a0bbec808f23e366fddd77837c08bc0e",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "markday": {
+      "run_id": "markday",
+      "utc": "2026-12-20T14:26:09.597907+00:00",
+      "baseline": "58c294e81542c285ff03a62caebf8185004e6e46",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\june.py",
+        "markPriceKlines"
+      ],
+      "peak_rss_mib": 79.09,
+      "exit_code": 0,
+      "elapsed_s": 26.969,
+      "log_sha256": "aa326c7b469d70ab1d109b0349ecb4ba4710eef3b0211e9e79fc0fad9ee1a0b3",
+      "receipt_sha256": "e02963b957712bca6ffb16cb20851d7964fee545e6e28a13859ed0a121655ddd",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "markholes": {
+      "run_id": "markholes",
+      "utc": "2026-12-20T14:23:28.471928+00:00",
+      "baseline": "32a8b762b4e73afd4f9d69e554011eb7bcd00f4f",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\scan_val.py",
+        "markPriceKlines"
+      ],
+      "peak_rss_mib": 87.95,
+      "exit_code": 0,
+      "elapsed_s": 14.359,
+      "log_sha256": "3e87aa0d6e2abc6acae244fee5882d71a23158a1d7500da87540ccc3d22a2d26",
+      "receipt_sha256": "6c3ae97b5bed84a9eb0a31106f4d5f41b06f82f611e320901bfab120dfc8ec7c",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "markv1": {
+      "run_id": "markv1",
+      "utc": "2026-12-20T14:23:02.413106+00:00",
+      "baseline": "32a8b762b4e73afd4f9d69e554011eb7bcd00f4f",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\build_marks.py"
+      ],
+      "peak_rss_mib": 179.06,
+      "exit_code": 1,
+      "elapsed_s": 5.234,
+      "log_sha256": "2c46984067d1ff14db1c07c73505e9139e5a9aa07612763eb1614f54372dd711",
+      "receipt_sha256": "b929cd8db49fdc2e3d987a3742a716b2bf608310d5d12d4b739cd8741a03eef8",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "markv2": {
+      "run_id": "markv2",
+      "utc": "2026-12-20T14:26:51.562457+00:00",
+      "baseline": "58c294e81542c285ff03a62caebf8185004e6e46",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\build_full_marks.py"
+      ],
+      "peak_rss_mib": 185.96,
+      "exit_code": 0,
+      "elapsed_s": 2096.985,
+      "log_sha256": "b43668a3f32ca856695b32c0f8f5aaf17d20045015c06f5f05a723405604e0d5",
+      "receipt_sha256": "259b72230004712f17e037694ad99d0d09fbd8938229ea2793af4401a3b1878a",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "math_synthetic": {
+      "run_id": "math_synthetic",
+      "utc": "2026-12-21T04:52:40.300637+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\arith_recheck.py"
+      ],
+      "peak_rss_mib": 116.67,
+      "exit_code": 1,
+      "elapsed_s": 1.984,
+      "log_sha256": "b2291ed113fdc3954997808d124962a72893dc02e864a1ba1634a3d3ccc8c770",
+      "receipt_sha256": "e902071d46dbb560b8e872139cb6fcd17795751e001d0a147e72279612574be4",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "math_synthetic2": {
+      "run_id": "math_synthetic2",
+      "utc": "2026-12-21T04:52:47.599491+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\arith_recheck2.py"
+      ],
+      "peak_rss_mib": 161.64,
+      "exit_code": 0,
+      "elapsed_s": 4.172,
+      "log_sha256": "69eba5d8eef98ced01d730816a0d4fc2ac5cf4f2b1257f2cf671a64819783241",
+      "receipt_sha256": "610562fc39dc33c3d241577161001a3ca35d0b866de931cdbd4ed83ea6afce01",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "matrix1": {
+      "run_id": "matrix1",
+      "utc": "2026-12-20T23:26:15.284075+00:00",
+      "baseline": "2c40d7828109bed173d0341150926b85cf119d94",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\assess.py"
+      ],
+      "peak_rss_mib": 47.32,
+      "exit_code": 0,
+      "elapsed_s": 12.485,
+      "log_sha256": "033cf78046fde6262307e280da52753c94f85241e26717c279ccf005a74f99f6",
+      "receipt_sha256": "0d3aef05a76a8e7970827097eee8b50477362092c3d360996e4d63c1dae25690",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "minutes1": {
+      "run_id": "minutes1",
+      "utc": "2026-12-20T13:59:38.002334+00:00",
+      "baseline": "2dd3c59d3f2cddbde035199a9a960b4423cde933",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\build_minutes.py"
+      ],
+      "peak_rss_mib": 187.92,
+      "exit_code": 0,
+      "elapsed_s": 326.469,
+      "log_sha256": "95c448f585586daed0baa7ee01c72b6bfd1d87211525488ea9ebb99957fdafdd",
+      "receipt_sha256": "a8309adfeaece438845c35a5a6f4a04eda35c4dc984411256e50befd6360b3a9",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "observer_green": {
+      "run_id": "observer_green",
+      "utc": "2026-12-20T14:08:32.727111+00:00",
+      "baseline": "03e2317a1bbb40d29f627bb890797e6ad745c632",
+      "dirty": [
+        "M frontend/src/components/MarketObserver.tsx",
+        " M frontend/src/components/__tests__/MarketObserver.test.tsx"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache",
+        "src/components/__tests__/MarketObserver.test.tsx",
+        "src/utils/__tests__/marketObserver.test.ts"
+      ],
+      "peak_rss_mib": 316.46,
+      "exit_code": 0,
+      "elapsed_s": 6.407,
+      "log_sha256": "29320720d18336d358aaf735cf352ecc4e6b023c711e6f948eb6588585908845",
+      "receipt_sha256": "b78c88813d3b604100a00258fdf68adb2a84b6d5aa25069fca050a39f8ba7f84",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "observer_red": {
+      "run_id": "observer_red",
+      "utc": "2026-12-20T14:08:03.910002+00:00",
+      "baseline": "03e2317a1bbb40d29f627bb890797e6ad745c632",
+      "dirty": [
+        "M frontend/src/components/__tests__/MarketObserver.test.tsx"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache",
+        "src/components/__tests__/MarketObserver.test.tsx",
+        "src/utils/__tests__/marketObserver.test.ts"
+      ],
+      "peak_rss_mib": 302.4,
+      "exit_code": 1,
+      "elapsed_s": 6.157,
+      "log_sha256": "0bfa949d2befd5c5ff45e0d20b8fe6efdf6340954fbd1324272d39e8383732b5",
+      "receipt_sha256": "7734b37b88c75c550e0f61236228a7838dc6a7bd02bf8dd65ce7b997d68da057",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "observer_types": {
+      "run_id": "observer_types",
+      "utc": "2026-12-20T14:08:45.415359+00:00",
+      "baseline": "03e2317a1bbb40d29f627bb890797e6ad745c632",
+      "dirty": [
+        "M frontend/src/components/MarketObserver.tsx",
+        " M frontend/src/components/__tests__/MarketObserver.test.tsx"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "-p",
+        "frontend/tsconfig.json",
+        "--pretty",
+        "false"
+      ],
+      "peak_rss_mib": 643.94,
+      "exit_code": 0,
+      "elapsed_s": 15.375,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt_sha256": "b99275e03f9d778ab6e1f1ce892b200d151bdebdac61769ee9d2e011b955fd3d",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "optional_code": {
+      "run_id": "optional_code",
+      "utc": "2026-12-21T09:59:34.361013+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "-p",
+        "no:cacheprovider",
+        "--tb=short",
+        "-vv",
+        "-ra",
+        "--timeout=900",
+        "tests/test_factor_mining.py",
+        "tests/test_research_data_cryptohftdata.py",
+        "tests/test_campaign_models.py"
+      ],
+      "peak_rss_mib": 235.12,
+      "exit_code": 0,
+      "elapsed_s": 7.344,
+      "log_sha256": "2c1dbcc14d57ed0d3431733d660b5a1f41647d363f0102bb9aad2217d67cdc5f",
+      "receipt_sha256": "5795545e30e9e07ae55b6a773f51703c4d19da193089fafad76726e99fbebef5",
+      "attribution": "HISTORICAL_ONLY",
+      "isolated": {
+        "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+        "tree": "0bb414703f6bf9eb1cfd3b5a9d192432f6145b4b",
+        "root": "D:\\SFR-1221-code\\repo",
+        "record": "optional_code",
+        "measurement_sha256": "5795545e30e9e07ae55b6a773f51703c4d19da193089fafad76726e99fbebef5",
+        "guard_sha256": "95c2bbf8e50a1a0c50be6b743273ce21586532d6c8391a0fbb76207de9c6e670",
+        "environment_sha256": "7b12e655cc010f1870370e5186e9561e269a747332a5422b26c29278b5e43407",
+        "denials": {},
+        "exit_code": 0,
+        "git_after": [],
+        "receipt_sha256": "68248513c01e5ae0418ec43315f653e26b549743b9990579504eb1a760ae920e"
+      },
+      "summary": "17 passed in 6.14s",
+      "failures": [],
+      "skips_by_reason_kind": {}
+    },
+    "prerun_venv": {
+      "run_id": "prerun_venv",
+      "utc": "2026-12-21T04:27:58.609175+00:00",
+      "baseline": "f11af6dbd17624b840af231eafb96c74d76e5786",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "-p",
+        "no:cacheprovider",
+        "-vv",
+        "-ra",
+        "--tb=short",
+        "tests/test_serve_trading.py",
+        "tests/test_service_lifecycle.py",
+        "tests/test_service_scripts.py",
+        "tests/test_watchdog_supervisor.py",
+        "tests/test_execution_truth_vertical_slice.py",
+        "tests/test_hg3_live_preauth_integration.py"
+      ],
+      "peak_rss_mib": 345.71,
+      "exit_code": 1,
+      "elapsed_s": 45.75,
+      "log_sha256": "08513ef0893549039d36565cc0b11300202147503788f5f8e8ef62d3c3334115",
+      "receipt_sha256": "201ffef9b4e845b64c9b33ff6f6dd3ddf9129d6abc2a307d746fb0803198e836",
+      "attribution": "HISTORICAL_ONLY",
+      "isolated": {
+        "baseline": "f11af6dbd17624b840af231eafb96c74d76e5786",
+        "tree": "4917bd1cf4bb6c0005c27ae7e27391f9f1ec5064",
+        "root": "D:\\SFR-1220\\repo",
+        "record": "prerun_venv",
+        "measurement_sha256": "201ffef9b4e845b64c9b33ff6f6dd3ddf9129d6abc2a307d746fb0803198e836",
+        "guard_sha256": "b618c0a40c165a39227bac8cb961b601cfa6baa3e5032097104c8443e76f3572",
+        "environment_sha256": "f415d0bdfe6f678d61cf78134282c7169919dd9990bdb270015ff8d27de4fb71",
+        "denials": {},
+        "exit_code": 1,
+        "git_after": [],
+        "receipt_sha256": "fb9403a56f6fa36653a805f46240919dbe227507cc4795c903e7f5667fb991b1"
+      },
+      "summary": "1 failed, 40 passed in 43.58s",
+      "failures": [
+        "tests/test_hg3_live_preauth_integration.py::test_demo_pipeline_autonomous_execution_kill_switch_and_revocation"
+      ],
+      "skips_by_reason_kind": {}
+    },
+    "quality_candidate": {
+      "run_id": "quality_candidate",
+      "utc": "2026-12-21T10:05:20.307133+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "ruff",
+        "check",
+        "--no-cache",
+        "scripts/research/assess_mapt_readiness.py",
+        "scripts/research/audit_mapt_history.py",
+        "scripts/research/normalize_mapt_data.py",
+        "scripts/research/normalize_mapt_valuations.py",
+        "scripts/research/reconcile_mapt_funding.py",
+        "scripts/research/recover_mapt_sources.py",
+        "src/sigforge/application/minute_quality.py",
+        "src/sigforge/application/settlement_coverage.py",
+        "src/sigforge/layer2_factor/multiscale.py",
+        "src/sigforge/layer2_factor/multiscale_research.py",
+        "src/sigforge/layer7_evolution/research/cross_sectional_momentum.py",
+        "src/sigforge/layer7_evolution/research/factor_evidence.py",
+        "src/sigforge/layer7_evolution/research/gianluca_wave_expectancy/regime.py",
+        "src/sigforge/layer7_evolution/research/holding_contract.py",
+        "src/sigforge/layer7_evolution/research/intraday_momentum.py",
+        "src/sigforge/layer7_evolution/research/intraday_structure_timing.py",
+        "src/sigforge/layer7_evolution/research/market_context.py",
+        "src/sigforge/layer7_evolution/research/market_snapshot.py",
+        "src/sigforge/layer7_evolution/research/net_expectancy.py",
+        "src/sigforge/layer7_evolution/research/paired_diagnostics.py",
+        "src/sigforge/layer7_evolution/research/planned_risk.py",
+        "src/sigforge/layer7_evolution/research/risk_dependence.py",
+        "src/sigforge/layer7_evolution/research/shared_capital_portfolio.py",
+        "src/sigforge/layer7_evolution/research/shared_events.py",
+        "src/sigforge/layer7_evolution/research/sleeve_attribution.py",
+        "src/sigforge/layer7_evolution/research/tail_risk.py",
+        "src/sigforge/layer7_evolution/research/tail_scenarios.py",
+        "src/sigforge/layer7_evolution/research/target_instructions.py",
+        "src/sigforge/layer7_evolution/research/virtual_signals.py",
+        "src/sigforge/layer7_evolution/research/volume_profile.py",
+        "tests/test_cross_sectional_momentum.py",
+        "tests/test_execution_truth_vertical_slice.py",
+        "tests/test_factor_evidence.py",
+        "tests/test_hg3_live_preauth_integration.py",
+        "tests/test_intraday_momentum.py",
+        "tests/test_intraday_structure_timing.py",
+        "tests/test_mapt_account_safety.py",
+        "tests/test_mapt_baseline_pair.py",
+        "tests/test_mapt_causality.py",
+        "tests/test_mapt_chain.py",
+        "tests/test_mapt_execution_review.py",
+        "tests/test_mapt_funding_recovery.py",
+        "tests/test_mapt_history.py",
+        "tests/test_mapt_intra_chain.py",
+        "tests/test_mapt_normalization.py",
+        "tests/test_mapt_pair_intervals.py",
+        "tests/test_mapt_pair_proposal.py",
+        "tests/test_mapt_readiness.py",
+        "tests/test_mapt_risk_corrections.py",
+        "tests/test_mapt_sources.py",
+        "tests/test_mapt_valuations.py",
+        "tests/test_market_context.py",
+        "tests/test_market_snapshot.py",
+        "tests/test_minute_quality.py",
+        "tests/test_multiscale.py",
+        "tests/test_multiscale_research.py",
+        "tests/test_net_expectancy.py",
+        "tests/test_paired_diagnostics.py",
+        "tests/test_planned_risk.py",
+        "tests/test_risk_dependence.py",
+        "tests/test_settlement_coverage.py",
+        "tests/test_shared_events.py",
+        "tests/test_sleeve_attribution.py",
+        "tests/test_tail_risk.py",
+        "tests/test_tail_scenarios.py",
+        "tests/test_virtual_signals.py",
+        "tests/test_volume_profile.py"
+      ],
+      "peak_rss_mib": 11.62,
+      "exit_code": 0,
+      "elapsed_s": 0.25,
+      "log_sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+      "receipt_sha256": "2fd38575cd5f3f0c73f146cc5f6ca7a552de14e6829d6305889d8b5e15c4fe1f",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "quality_code": {
+      "run_id": "quality_code",
+      "utc": "2026-12-21T09:57:45.561382+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "ruff",
+        "check",
+        "--no-cache",
+        "scripts/research/assess_mapt_readiness.py",
+        "scripts/research/audit_mapt_history.py",
+        "scripts/research/normalize_mapt_data.py",
+        "scripts/research/normalize_mapt_valuations.py",
+        "scripts/research/reconcile_mapt_funding.py",
+        "scripts/research/recover_mapt_sources.py",
+        "src/sigforge/application/minute_quality.py",
+        "src/sigforge/application/settlement_coverage.py",
+        "src/sigforge/layer2_factor/multiscale.py",
+        "src/sigforge/layer2_factor/multiscale_research.py",
+        "src/sigforge/layer7_evolution/research/cross_sectional_momentum.py",
+        "src/sigforge/layer7_evolution/research/factor_evidence.py",
+        "src/sigforge/layer7_evolution/research/gianluca_wave_expectancy/regime.py",
+        "src/sigforge/layer7_evolution/research/holding_contract.py",
+        "src/sigforge/layer7_evolution/research/intraday_momentum.py",
+        "src/sigforge/layer7_evolution/research/intraday_structure_timing.py",
+        "src/sigforge/layer7_evolution/research/market_context.py",
+        "src/sigforge/layer7_evolution/research/market_snapshot.py",
+        "src/sigforge/layer7_evolution/research/net_expectancy.py",
+        "src/sigforge/layer7_evolution/research/paired_diagnostics.py",
+        "src/sigforge/layer7_evolution/research/planned_risk.py",
+        "src/sigforge/layer7_evolution/research/risk_dependence.py",
+        "src/sigforge/layer7_evolution/research/shared_capital_portfolio.py",
+        "src/sigforge/layer7_evolution/research/shared_events.py",
+        "src/sigforge/layer7_evolution/research/sleeve_attribution.py",
+        "src/sigforge/layer7_evolution/research/tail_risk.py",
+        "src/sigforge/layer7_evolution/research/tail_scenarios.py",
+        "src/sigforge/layer7_evolution/research/target_instructions.py",
+        "src/sigforge/layer7_evolution/research/virtual_signals.py",
+        "src/sigforge/layer7_evolution/research/volume_profile.py",
+        "tests/test_cross_sectional_momentum.py",
+        "tests/test_execution_truth_vertical_slice.py",
+        "tests/test_factor_evidence.py",
+        "tests/test_hg3_live_preauth_integration.py",
+        "tests/test_intraday_momentum.py",
+        "tests/test_intraday_structure_timing.py",
+        "tests/test_mapt_account_safety.py",
+        "tests/test_mapt_baseline_pair.py",
+        "tests/test_mapt_causality.py",
+        "tests/test_mapt_chain.py",
+        "tests/test_mapt_execution_review.py",
+        "tests/test_mapt_funding_recovery.py",
+        "tests/test_mapt_history.py",
+        "tests/test_mapt_intra_chain.py",
+        "tests/test_mapt_normalization.py",
+        "tests/test_mapt_pair_intervals.py",
+        "tests/test_mapt_pair_proposal.py",
+        "tests/test_mapt_readiness.py",
+        "tests/test_mapt_risk_corrections.py",
+        "tests/test_mapt_sources.py",
+        "tests/test_mapt_valuations.py",
+        "tests/test_market_context.py",
+        "tests/test_market_snapshot.py",
+        "tests/test_minute_quality.py",
+        "tests/test_multiscale.py",
+        "tests/test_multiscale_research.py",
+        "tests/test_net_expectancy.py",
+        "tests/test_paired_diagnostics.py",
+        "tests/test_planned_risk.py",
+        "tests/test_risk_dependence.py",
+        "tests/test_settlement_coverage.py",
+        "tests/test_shared_events.py",
+        "tests/test_sleeve_attribution.py",
+        "tests/test_tail_risk.py",
+        "tests/test_tail_scenarios.py",
+        "tests/test_virtual_signals.py",
+        "tests/test_volume_profile.py"
+      ],
+      "peak_rss_mib": 11.76,
+      "exit_code": 0,
+      "elapsed_s": 0.297,
+      "log_sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+      "receipt_sha256": "fc25c091b32b766621717f935641f4f57327bceeb7261dc4e5c801f98651f21e",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "r1pack": {
+      "run_id": "r1pack",
+      "utc": "2026-12-20T15:07:14.291763+00:00",
+      "baseline": "475af287ac43ba323644f991780b3e45cb5923b4",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\package_r1.py"
+      ],
+      "peak_rss_mib": 48.67,
+      "exit_code": 0,
+      "elapsed_s": 9.969,
+      "log_sha256": "873f7a123e2bff5902ce21365e82688f1adcdc923b978882b48d6ca1337692f9",
+      "receipt_sha256": "aea1d314799de7c095cfc8636f28645d85df573c07ee3e2e7dd82c11ab53e7c3",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "race_direct_candidate": {
+      "run_id": "race_direct_candidate",
+      "utc": "2026-12-21T10:06:52.289198+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\scope_lazy_race.cjs",
+        "static-candidate",
+        "direct"
+      ],
+      "peak_rss_mib": 549.76,
+      "exit_code": 0,
+      "elapsed_s": 2.844,
+      "log_sha256": "693153cd5f01e545aae40f1300bc3cc0e085b60abfd3773db3bf46e68186e14e",
+      "receipt_sha256": "7c5203eb8109b1bdf4e046daadd785a57d287554968d152d34c6d1115bd9480b",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "race_direct_try": {
+      "run_id": "race_direct_try",
+      "utc": "2026-12-21T10:04:23.654365+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\scope_lazy_race.cjs",
+        "static-lazy",
+        "direct"
+      ],
+      "peak_rss_mib": 559.13,
+      "exit_code": 0,
+      "elapsed_s": 2.969,
+      "log_sha256": "693153cd5f01e545aae40f1300bc3cc0e085b60abfd3773db3bf46e68186e14e",
+      "receipt_sha256": "1f58df950918c4bcacc5df45c5ed000338a041a2283c6444538ec88d39a699fc",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "race_history_candidate": {
+      "run_id": "race_history_candidate",
+      "utc": "2026-12-21T10:06:48.358975+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\scope_lazy_race.cjs",
+        "static-candidate",
+        "history"
+      ],
+      "peak_rss_mib": 570.12,
+      "exit_code": 0,
+      "elapsed_s": 3.359,
+      "log_sha256": "9571c23aebebca93dda42510a762c61789f6588493728e415c9ec23add619f38",
+      "receipt_sha256": "fc14ff1cc10d09dd03f446a2e52421f6ef710f896ee240e8e1043fc0fc0b422c",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "race_history_try": {
+      "run_id": "race_history_try",
+      "utc": "2026-12-21T10:04:19.715483+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\scope_lazy_race.cjs",
+        "static-lazy",
+        "history"
+      ],
+      "peak_rss_mib": 577.66,
+      "exit_code": 0,
+      "elapsed_s": 3.391,
+      "log_sha256": "9571c23aebebca93dda42510a762c61789f6588493728e415c9ec23add619f38",
+      "receipt_sha256": "3bd723fcbd2e0621f400e34c2bf04922377517b36a319545f0322f48fc723fc4",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "race_overview_candidate": {
+      "run_id": "race_overview_candidate",
+      "utc": "2026-12-21T10:06:45.248798+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\scope_lazy_race.cjs",
+        "static-candidate",
+        "overview"
+      ],
+      "peak_rss_mib": 535.85,
+      "exit_code": 0,
+      "elapsed_s": 2.562,
+      "log_sha256": "59a7bc0d1450e1fe7432399d1e6df7f2b1a96e9dd2a5d086b7897bc23d946f39",
+      "receipt_sha256": "6a14362fd2c246f530b4d9019e1bc66ff837aa8381beea5ea477c71f3ca84a96",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "race_overview_red": {
+      "run_id": "race_overview_red",
+      "utc": "2026-12-21T10:03:15.643455+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\scope_lazy_race.cjs",
+        "static-code",
+        "overview"
+      ],
+      "peak_rss_mib": 550.72,
+      "exit_code": 1,
+      "elapsed_s": 4.391,
+      "log_sha256": "08bdb5d9fb86efa70308f414191d8a472dc87454e02750320539ddc230499e17",
+      "receipt_sha256": "f710f2d798202220e0b122a3ea945c2894ad39c6b42f51574f159f36602ff3aa",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "race_overview_try": {
+      "run_id": "race_overview_try",
+      "utc": "2026-12-21T10:04:15.914520+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\scope_lazy_race.cjs",
+        "static-lazy",
+        "overview"
+      ],
+      "peak_rss_mib": 551.35,
+      "exit_code": 0,
+      "elapsed_s": 3.219,
+      "log_sha256": "59a7bc0d1450e1fe7432399d1e6df7f2b1a96e9dd2a5d086b7897bc23d946f39",
+      "receipt_sha256": "2a3f0d6b91b1fb8348d3d14a725d4f75663a06e65dd953375bc938c1da92e1e6",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "raw_crosscheck": {
+      "run_id": "raw_crosscheck",
+      "utc": "2026-12-21T04:38:10.794463+00:00",
+      "baseline": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\raw_recheck.py"
+      ],
+      "peak_rss_mib": 62.94,
+      "exit_code": 1,
+      "elapsed_s": 0.406,
+      "log_sha256": "661c94e93a5350fc030fa4b0d24cf83ef4a962ae00f8cfff27f7c23b6281d402",
+      "receipt_sha256": "12720614e0b6af329000fb7994dccc21a356237d41c84dbae0b8f6772b7f63fc",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "raw_crosscheck2": {
+      "run_id": "raw_crosscheck2",
+      "utc": "2026-12-21T04:38:28.995090+00:00",
+      "baseline": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\raw_recheck2.py"
+      ],
+      "peak_rss_mib": 131.53,
+      "exit_code": 0,
+      "elapsed_s": 34.907,
+      "log_sha256": "de5f8cae8213886c585eba37a4825e5c02a283949eb346cba6090506338e3b3c",
+      "receipt_sha256": "ec18851fc6bc6f80fd5bf036dcdbffd776c53446c158ccbfea2f7b981493353c",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "ruff_current": {
+      "run_id": "ruff_current",
+      "utc": "2026-12-21T04:48:39.967432+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "ruff",
+        "check",
+        "--no-cache",
+        "scripts/research/assess_mapt_readiness.py",
+        "scripts/research/audit_mapt_history.py",
+        "scripts/research/normalize_mapt_data.py",
+        "scripts/research/normalize_mapt_valuations.py",
+        "scripts/research/reconcile_mapt_funding.py",
+        "scripts/research/recover_mapt_sources.py",
+        "src/sigforge/application/minute_quality.py",
+        "src/sigforge/application/settlement_coverage.py",
+        "src/sigforge/layer2_factor/multiscale.py",
+        "src/sigforge/layer2_factor/multiscale_research.py",
+        "src/sigforge/layer7_evolution/research/cross_sectional_momentum.py",
+        "src/sigforge/layer7_evolution/research/factor_evidence.py",
+        "src/sigforge/layer7_evolution/research/gianluca_wave_expectancy/regime.py",
+        "src/sigforge/layer7_evolution/research/holding_contract.py",
+        "src/sigforge/layer7_evolution/research/intraday_momentum.py",
+        "src/sigforge/layer7_evolution/research/intraday_structure_timing.py",
+        "src/sigforge/layer7_evolution/research/market_context.py",
+        "src/sigforge/layer7_evolution/research/market_snapshot.py",
+        "src/sigforge/layer7_evolution/research/net_expectancy.py",
+        "src/sigforge/layer7_evolution/research/paired_diagnostics.py",
+        "src/sigforge/layer7_evolution/research/planned_risk.py",
+        "src/sigforge/layer7_evolution/research/risk_dependence.py",
+        "src/sigforge/layer7_evolution/research/shared_capital_portfolio.py",
+        "src/sigforge/layer7_evolution/research/shared_events.py",
+        "src/sigforge/layer7_evolution/research/sleeve_attribution.py",
+        "src/sigforge/layer7_evolution/research/tail_risk.py",
+        "src/sigforge/layer7_evolution/research/tail_scenarios.py",
+        "src/sigforge/layer7_evolution/research/target_instructions.py",
+        "src/sigforge/layer7_evolution/research/virtual_signals.py",
+        "src/sigforge/layer7_evolution/research/volume_profile.py",
+        "tests/test_cross_sectional_momentum.py",
+        "tests/test_execution_truth_vertical_slice.py",
+        "tests/test_factor_evidence.py",
+        "tests/test_hg3_live_preauth_integration.py",
+        "tests/test_intraday_momentum.py",
+        "tests/test_intraday_structure_timing.py",
+        "tests/test_mapt_account_safety.py",
+        "tests/test_mapt_baseline_pair.py",
+        "tests/test_mapt_causality.py",
+        "tests/test_mapt_chain.py",
+        "tests/test_mapt_execution_review.py",
+        "tests/test_mapt_funding_recovery.py",
+        "tests/test_mapt_history.py",
+        "tests/test_mapt_intra_chain.py",
+        "tests/test_mapt_normalization.py",
+        "tests/test_mapt_pair_intervals.py",
+        "tests/test_mapt_pair_proposal.py",
+        "tests/test_mapt_readiness.py",
+        "tests/test_mapt_risk_corrections.py",
+        "tests/test_mapt_sources.py",
+        "tests/test_mapt_valuations.py",
+        "tests/test_market_context.py",
+        "tests/test_market_snapshot.py",
+        "tests/test_minute_quality.py",
+        "tests/test_multiscale.py",
+        "tests/test_multiscale_research.py",
+        "tests/test_net_expectancy.py",
+        "tests/test_paired_diagnostics.py",
+        "tests/test_planned_risk.py",
+        "tests/test_risk_dependence.py",
+        "tests/test_settlement_coverage.py",
+        "tests/test_shared_events.py",
+        "tests/test_sleeve_attribution.py",
+        "tests/test_tail_risk.py",
+        "tests/test_tail_scenarios.py",
+        "tests/test_virtual_signals.py",
+        "tests/test_volume_profile.py"
+      ],
+      "peak_rss_mib": 11.76,
+      "exit_code": 0,
+      "elapsed_s": 0.25,
+      "log_sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+      "receipt_sha256": "547382cd184b7565c8a35fe7e46db5ca1c700969776348f1ce9b55615bcacb45",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "scope_bundle": {
+      "run_id": "scope_bundle",
+      "utc": "2026-12-21T04:42:39.415036+00:00",
+      "baseline": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx",
+        " M frontend/src/i18n/messages/researchScope.ts"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/vite/bin/vite.js",
+        "build",
+        "frontend",
+        "--outDir",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\static-scope",
+        "--base=/ui/react/"
+      ],
+      "peak_rss_mib": 675.11,
+      "exit_code": 0,
+      "elapsed_s": 4.906,
+      "log_sha256": "51fe1999389a8bae848a66b07308a8490b02cb5942c3da252f986358bd765d3f",
+      "receipt_sha256": "77ef3549b74bdbd1159a42276f20e8bde3a8392034e92eb321a74e00b562b430",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "scope_recovery_green": {
+      "run_id": "scope_recovery_green",
+      "utc": "2026-12-21T04:42:16.704447+00:00",
+      "baseline": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx",
+        " M frontend/src/i18n/messages/researchScope.ts"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache",
+        "src/components/research/__tests__/ResearchScopeWorkbench.test.tsx",
+        "src/components/__tests__/MarketObserver.test.tsx"
+      ],
+      "peak_rss_mib": 297.03,
+      "exit_code": 0,
+      "elapsed_s": 3.469,
+      "log_sha256": "8740070d5cb55991bc28520c66f66885a05bd64cf680cffe0f32a8e513989a0c",
+      "receipt_sha256": "1552cf76b8805a02f4ec0a2de97ad5fb99484103d62cc11417605006b8b61daf",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "scope_recovery_red": {
+      "run_id": "scope_recovery_red",
+      "utc": "2026-12-21T04:41:50.122352+00:00",
+      "baseline": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+      "dirty": [
+        "M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache",
+        "src/components/research/__tests__/ResearchScopeWorkbench.test.tsx",
+        "src/components/__tests__/MarketObserver.test.tsx"
+      ],
+      "peak_rss_mib": 287.72,
+      "exit_code": 1,
+      "elapsed_s": 3.406,
+      "log_sha256": "57ba1814d954aa1faf30b0a3cccbb5c26412ec1593c71d5bd1489ebba222f0be",
+      "receipt_sha256": "4ab9dca1a043b0e5d29c81074ffbf8bcfd4aac8ef6813a285f750b9204ef1474",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "scope_types": {
+      "run_id": "scope_types",
+      "utc": "2026-12-21T04:42:24.690937+00:00",
+      "baseline": "15bf2f4e1d5d4bf0902a44928f6526e2a50dc1f0",
+      "dirty": [
+        "M frontend/src/components/research/ResearchScopeWorkbench.tsx",
+        " M frontend/src/components/research/__tests__/ResearchScopeWorkbench.test.tsx",
+        " M frontend/src/i18n/messages/researchScope.ts"
+      ],
+      "command": [
+        "node",
+        "frontend/node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "-p",
+        "frontend/tsconfig.json",
+        "--pretty",
+        "false"
+      ],
+      "peak_rss_mib": 637.73,
+      "exit_code": 0,
+      "elapsed_s": 7.0,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt_sha256": "1882d511f0cb3399bdfe987b858fa825fb0ab9389d07980723effc9b98fba2da",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "target_candidate": {
+      "run_id": "target_candidate",
+      "utc": "2026-12-21T10:06:04.241800+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-m",
+        "pytest",
+        "-p",
+        "no:cacheprovider",
+        "-q",
+        "--tb=short",
+        "-ra",
+        "--timeout=900",
+        "tests/governance",
+        "tests/test_bar_integrity.py",
+        "tests/test_cost_semantics.py",
+        "tests/test_cross_sectional_momentum.py",
+        "tests/test_data_hygiene_and_funding_semantics.py",
+        "tests/test_deflated_sharpe.py",
+        "tests/test_embargo_semantics.py",
+        "tests/test_event_sleeve.py",
+        "tests/test_execution_truth_vertical_slice.py",
+        "tests/test_experimental_live.py::test_the_signed_scope_declares_s1_everywhere_s2_on_demo_and_s4_on_mainnet",
+        "tests/test_factor_evidence.py",
+        "tests/test_gianluca_wave_expectancy.py",
+        "tests/test_hg12c_runtime_enablement.py::test_hg12c_frozen_zone_authorization_is_registered",
+        "tests/test_hg3_live_preauth_integration.py",
+        "tests/test_index20_fixed_trend.py",
+        "tests/test_index20_pit_trend.py",
+        "tests/test_intraday_backtest.py",
+        "tests/test_intraday_momentum.py",
+        "tests/test_intraday_structure_timing.py",
+        "tests/test_leg_exits.py",
+        "tests/test_low_vol_book.py",
+        "tests/test_mapt_account_safety.py",
+        "tests/test_mapt_baseline_pair.py",
+        "tests/test_mapt_causality.py",
+        "tests/test_mapt_chain.py",
+        "tests/test_mapt_execution_review.py",
+        "tests/test_mapt_funding_recovery.py",
+        "tests/test_mapt_history.py",
+        "tests/test_mapt_intra_chain.py",
+        "tests/test_mapt_normalization.py",
+        "tests/test_mapt_pair_intervals.py",
+        "tests/test_mapt_pair_proposal.py",
+        "tests/test_mapt_readiness.py",
+        "tests/test_mapt_risk_corrections.py",
+        "tests/test_mapt_sources.py",
+        "tests/test_mapt_valuations.py",
+        "tests/test_market_context.py",
+        "tests/test_market_snapshot.py",
+        "tests/test_minute_quality.py",
+        "tests/test_multiscale.py",
+        "tests/test_multiscale_research.py",
+        "tests/test_net_expectancy.py",
+        "tests/test_paired_diagnostics.py",
+        "tests/test_pbo.py",
+        "tests/test_phase2_research_clock.py",
+        "tests/test_planned_risk.py",
+        "tests/test_portfolio_backtest.py",
+        "tests/test_purged_walkforward_and_neutralize.py",
+        "tests/test_research_clock_api.py",
+        "tests/test_risk_dependence.py",
+        "tests/test_risk_metrics.py",
+        "tests/test_serve_trading.py",
+        "tests/test_service_lifecycle.py",
+        "tests/test_service_scripts.py",
+        "tests/test_settlement_coverage.py",
+        "tests/test_shared_capital_portfolio_and_precision.py",
+        "tests/test_shared_events.py",
+        "tests/test_simulation_ledger.py",
+        "tests/test_sleeve_attribution.py",
+        "tests/test_sleeves.py",
+        "tests/test_strategy_research.py",
+        "tests/test_tail_risk.py",
+        "tests/test_tail_scenarios.py",
+        "tests/test_trend_book.py",
+        "tests/test_virtual_signals.py",
+        "tests/test_volume_profile.py",
+        "tests/test_watchdog_supervisor.py",
+        "tests/test_weekly_backtest.py",
+        "--deselect=tests/test_weekly_backtest.py::test_the_engine_reproduces_the_incubation_evidence",
+        "--deselect=tests/test_index20_pit_trend.py::test_local_history_replays_every_week_from_that_months_members",
+        "--deselect=tests/test_index20_fixed_trend.py::test_local_history_has_at_least_26_complete_sunday_weeks"
+      ],
+      "peak_rss_mib": 633.68,
+      "exit_code": 0,
+      "elapsed_s": 146.313,
+      "log_sha256": "93dffebcb78c794af05ebd03f8a031df25b94bd30067fb5dd1323e2b6751270b",
+      "receipt_sha256": "3627b32357a645c0cc2718c4f7b76853909a96d6417427a13ddd0e022ca539ae",
+      "attribution": "CURRENTLY_VERIFIED",
+      "isolated": {
+        "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+        "tree": "af8d506d5caad75446bf5e49d9b38418e5bb5788",
+        "root": "D:\\SFR-1221-test\\repo",
+        "record": "target_candidate",
+        "measurement_sha256": "3627b32357a645c0cc2718c4f7b76853909a96d6417427a13ddd0e022ca539ae",
+        "guard_sha256": "aa33c1d3476270889300c65df5f5fd46609ef89c7cd1a4a8c774fdc010da6a97",
+        "environment_sha256": "f415d0bdfe6f678d61cf78134282c7169919dd9990bdb270015ff8d27de4fb71",
+        "denials": {
+          "socket.getaddrinfo": 1
+        },
+        "exit_code": 0,
+        "git_after": [],
+        "receipt_sha256": "296fff39c8a161e76ce71d2567a41ebb21c204aba983c333a57c1446e6f70703"
+      },
+      "summary": "1025 passed, 3 deselected, 2 warnings in 144.53s (0:02:24)",
+      "failures": [],
+      "skips_by_reason_kind": {}
+    },
+    "types_candidate": {
+      "run_id": "types_candidate",
+      "utc": "2026-12-21T10:06:08.625819+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "-p",
+        "frontend/tsconfig.json",
+        "--pretty",
+        "false"
+      ],
+      "peak_rss_mib": 633.5,
+      "exit_code": 0,
+      "elapsed_s": 6.781,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt_sha256": "62a4fdc03a28363ea2cbae2ddea38778607d2baa5fa74d9a75c711756e011f27",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "types_code": {
+      "run_id": "types_code",
+      "utc": "2026-12-21T09:58:35.640979+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "-p",
+        "frontend/tsconfig.json",
+        "--pretty",
+        "false"
+      ],
+      "peak_rss_mib": 646.45,
+      "exit_code": 0,
+      "elapsed_s": 7.422,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt_sha256": "31313bc7d53a7066a5979655230da3401951eabdf9731f76f77f7217da8e91f2",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "types_current": {
+      "run_id": "types_current",
+      "utc": "2026-12-21T04:45:58.216970+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "-p",
+        "frontend/tsconfig.json",
+        "--pretty",
+        "false"
+      ],
+      "peak_rss_mib": 637.27,
+      "exit_code": 0,
+      "elapsed_s": 6.704,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt_sha256": "ea290bca2f3de8e05a4b952e768418b755cd0a08d77bf006485b44d700bd35ce",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "ui_candidate": {
+      "run_id": "ui_candidate",
+      "utc": "2026-12-21T10:05:46.966198+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache"
+      ],
+      "peak_rss_mib": 399.43,
+      "exit_code": 0,
+      "elapsed_s": 21.109,
+      "log_sha256": "a2faa5f9751871c6fa7163d81d88faa7f1081d1fbe94275f690526d72f9372eb",
+      "receipt_sha256": "9b9bc73d033f8bf7bffe2e0b5a3c6f89b90721654232382921f67d9d11d5a8fa",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "ui_code": {
+      "run_id": "ui_code",
+      "utc": "2026-12-21T09:58:14.071643+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache"
+      ],
+      "peak_rss_mib": 423.21,
+      "exit_code": 0,
+      "elapsed_s": 21.0,
+      "log_sha256": "4668e8c358e06358670564a1943a98015f3dfcc6670d52dd23700ee13b6be78e",
+      "receipt_sha256": "36b77d2051d52bd6d6986b9bbc426ff8574c5fe874df6cd59f53b4eebae0aeae",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "ui_current": {
+      "run_id": "ui_current",
+      "utc": "2026-12-21T04:45:31.690900+00:00",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "dirty": [],
+      "command": [
+        "node",
+        "frontend/node_modules/vitest/vitest.mjs",
+        "run",
+        "--root",
+        "frontend",
+        "--maxWorkers=1",
+        "--minWorkers=1",
+        "--no-file-parallelism",
+        "--no-cache"
+      ],
+      "peak_rss_mib": 420.4,
+      "exit_code": 0,
+      "elapsed_s": 21.547,
+      "log_sha256": "1bf16253b1908de77a8a30c9a1ccf9dff9c005ae119d5abe9635349bada7db85",
+      "receipt_sha256": "658803d114cf3bb40bcc1a3dd813a0fa9427838d780e066feb09f5978ea3e2c3",
+      "attribution": "HISTORICAL_ONLY"
+    },
+    "verify_coverage_candidate": {
+      "run_id": "verify_coverage_candidate",
+      "utc": "2026-12-21T10:07:24.187960+00:00",
+      "baseline": "26d883ebef8cb0a658ddfb240016cbac5df1d457",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\fold_coverage.py"
+      ],
+      "peak_rss_mib": 210.13,
+      "exit_code": 0,
+      "elapsed_s": 14.469,
+      "log_sha256": "8e88537de7ea054cf0d71796a2025a1353bc2106f768bbcf76336e3e4fa1d07a",
+      "receipt_sha256": "4e341002aef614d369cc8d711e35fe721b894f91b27df41e04f366888d9482c5",
+      "attribution": "CURRENTLY_VERIFIED"
+    },
+    "wheel_check": {
+      "run_id": "wheel_check",
+      "utc": "2026-12-21T09:58:51.586937+00:00",
+      "baseline": "d46a27d5edbbbbba66c3db90398f20c9ff03381c",
+      "dirty": [],
+      "command": [
+        "D:\\SigForge\\.venv\\Scripts\\python.exe",
+        "-B",
+        "-X",
+        "utf8",
+        "D:\\SigForge-cs-mapt-recovery-20261220\\optional_check.py"
+      ],
+      "peak_rss_mib": 72.84,
+      "exit_code": 0,
+      "elapsed_s": 10.297,
+      "log_sha256": "26f621469ca4205e9d44f63fb7f74e2eb35a91cff37c931fce688027b4c2bd75",
+      "receipt_sha256": "cbc4aed72abc8c76ab0c3b8e2e56fcd2c92d6648e179cfc3598a0b1c5fbfa37c",
+      "attribution": "HISTORICAL_ONLY"
+    }
+  },
+  "development_logs_historical_only": {
+    "root/account_coverage_red.log": {
+      "sha256": "73a4d65085d93449daddee473b9fa3d375249f5e75f62893d52054c4e25c13a1",
+      "baseline": "3429e38c3f22ac5b37092a5036e20da378e89553",
+      "exit_code": 1
+    },
+    "root/arm_1.log": {
+      "sha256": "d33395b33d723172aefc2fc8f74272dc2de22f0395e6a99e94b1ba63388379dd",
+      "baseline": "a31f6db6e41351a6d92adc27a0fc6a4060719474",
+      "exit_code": 0
+    },
+    "root/arm_change_red.log": {
+      "sha256": "a955164cdec87ee022b5d2565c16bb3283ddf02a8a9f23982f5756e211964d70",
+      "baseline": "3429e38c3f22ac5b37092a5036e20da378e89553",
+      "exit_code": 1
+    },
+    "root/arm_day_1.log": {
+      "sha256": "7a85ec0e47e3734e2fbaf79ef9851630bcb2274b32411b8cee9052fe94bfd4d7",
+      "baseline": "3429e38c3f22ac5b37092a5036e20da378e89553",
+      "exit_code": 0
+    },
+    "root/arm_red.log": {
+      "sha256": "28ea6b52bbe09e4ffe58174f52aae541000ea788ffc7f62ebd4003f246e9cb51",
+      "baseline": "a31f6db6e41351a6d92adc27a0fc6a4060719474",
+      "exit_code": 2
+    },
+    "root/baseid_green.log": {
+      "sha256": "d8cffebfa6620d00dd329b2220082f34755dac8e7d65e7362feaa742f8b7d215",
+      "baseline": "9fb898d13b8269e15d5723b0686d9de32aa3a666",
+      "exit_code": 0
+    },
+    "root/baseid_red.log": {
+      "sha256": "1a4c9af45d6c714aee0917abcd203d2fbc6cf05afb9d0da42cea9e0a0e6ebccc",
+      "baseline": "9fb898d13b8269e15d5723b0686d9de32aa3a666",
+      "exit_code": 1
+    },
+    "root/basematch_1.log": {
+      "sha256": "755a3e9ff6e45cc5efc89579594889527e8315786840ec211cc20a9f0c26d3f1",
+      "baseline": "9fb898d13b8269e15d5723b0686d9de32aa3a666",
+      "exit_code": 0
+    },
+    "root/basematch_red.log": {
+      "sha256": "331038a89d433bc052dc7c6b4ec92d403b29f72044a2ded432f90e67b4826cd3",
+      "baseline": "9fb898d13b8269e15d5723b0686d9de32aa3a666",
+      "exit_code": 1
+    },
+    "root/book_clock_green.log": {
+      "sha256": "b4aaedce45e5520279cf65238e3824ef1875acf6928e4577f64974d55f8a7685",
+      "baseline": "8beecd1b26287a71247128d5ece6d5b95e9882c2",
+      "exit_code": 0
+    },
+    "root/book_clock_red.log": {
+      "sha256": "6079067305e65798011c989761350773cca95edd405bb2f6aa04bfe08d0f10b1",
+      "baseline": "8beecd1b26287a71247128d5ece6d5b95e9882c2",
+      "exit_code": 1
+    },
+    "root/book_coverage_green.log": {
+      "sha256": "56bcd6f1858cbf55a3f55796164abd2a4dbc47f575fc2c1312a6b5838145ea63",
+      "baseline": "3429e38c3f22ac5b37092a5036e20da378e89553",
+      "exit_code": 0
+    },
+    "root/book_minute_chain.log": {
+      "sha256": "29f5c13e6a5b9ef9e4eab2ea414509df0ee15ae94000bb1a5dde1f88e671fcec",
+      "baseline": "3c82552cb2838cd06001b55e1caea720384dce78",
+      "exit_code": 0
+    },
+    "root/daily_stress_final.log": {
+      "sha256": "6523ca2c493b394238607818d57edf3775365cedc5eb4a0c5ce4f9226637f844",
+      "baseline": "3eabd19b9e1f823c0d2549b7b200cef0a11589c9",
+      "exit_code": 0
+    },
+    "root/daily_stress_green.log": {
+      "sha256": "455cdf75d191e7b39859d01f7ef7c4a4f82b621b50f49e755e23c4cdb8d3f169",
+      "baseline": "3eabd19b9e1f823c0d2549b7b200cef0a11589c9",
+      "exit_code": 0
+    },
+    "root/daily_stress_red.log": {
+      "sha256": "19f3f26d0a3b37d49fde35926408666766c8010e716c581c12b1dc0ef7814407",
+      "baseline": "3eabd19b9e1f823c0d2549b7b200cef0a11589c9",
+      "exit_code": 1
+    },
+    "root/docs_research_checks.log": {
+      "sha256": "5700974a745d80b47074c7032d0c802fc1d978bb6ad3e4f434c0d88a798dd582",
+      "baseline": "5db263e138135e0d32500a9f770430b610031e7e",
+      "exit_code": 0
+    },
+    "root/execution_ties_green.log": {
+      "sha256": "790ff31cbdc0ec4bf2ce46d566b6ba9c0ce7f487439a45fc97fcf194b4a1f259",
+      "baseline": "2d1b3bc3307b1c691c56fbe8b1266db5db66a47c",
+      "exit_code": 0
+    },
+    "root/execution_ties_red.log": {
+      "sha256": "c82384628dbd3fff941369d0a4a2717d8047fe9b198eeed52be3c6f93ff4594f",
+      "baseline": "2d1b3bc3307b1c691c56fbe8b1266db5db66a47c",
+      "exit_code": 1
+    },
+    "root/fixture_clocks.log": {
+      "sha256": "a82320fbd308bd7749014ea5fc55ce01ede9f3f08c6f35e32dd4809e649345f3",
+      "baseline": "f11af6dbd17624b840af231eafb96c74d76e5786",
+      "exit_code": 0
+    },
+    "root/funding_green1.log": {
+      "sha256": "e3a4c5229343f7a1c4472dbdbef34eafdeb78e5a64625c076641bf71c907bbae",
+      "baseline": "6f840cc5dfd069509d61ce636c0962fd7b154bea",
+      "exit_code": 0
+    },
+    "root/funding_green2.log": {
+      "sha256": "0c13215ea2509e458ba83177bce40ecdb1c97072e2e0627b4cc3669a03cd0680",
+      "baseline": "6f840cc5dfd069509d61ce636c0962fd7b154bea",
+      "exit_code": 0
+    },
+    "root/funding_red1.log": {
+      "sha256": "379644a3a493a53950301647b545ae10ae98afc0b6cd8424b14ca1351936afec",
+      "baseline": "6f840cc5dfd069509d61ce636c0962fd7b154bea",
+      "exit_code": 1
+    },
+    "root/funding_red2.log": {
+      "sha256": "79166693feae19ac0e9c465bf805833e8ccbd8bc0834d3490b6ce805bc5acd84",
+      "baseline": "6f840cc5dfd069509d61ce636c0962fd7b154bea",
+      "exit_code": 1
+    },
+    "root/gpd_boundary_fixed.log": {
+      "sha256": "c50d23895ab401f7a3e63056b69b43c7f6226657812bc4226e8cd008db96da5a",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "exit_code": 0
+    },
+    "root/gpd_boundary_red.log": {
+      "sha256": "d3d63cbc736515b605feb876570334c0ed3ef86447aaf4451f1ad762dce3f6dd",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "exit_code": 1
+    },
+    "root/history_1.log": {
+      "sha256": "f9095c912565f707bd4c34ff5a8034f2f12d0c0cdd61c51668d8b58b4a969ed3",
+      "baseline": "58c294e81542c285ff03a62caebf8185004e6e46",
+      "exit_code": 0
+    },
+    "root/history_red.log": {
+      "sha256": "cdc28f4b6e1013edb98d2ce9ec4ef43598e66353f8cac5e7a036f415a18a8aca",
+      "baseline": "58c294e81542c285ff03a62caebf8185004e6e46",
+      "exit_code": 2
+    },
+    "root/june_1.log": {
+      "sha256": "d6a2a6c5f3adf019dca51e9da56f542c55caff90cd384b38de62629877bc1f29",
+      "baseline": "32a8b762b4e73afd4f9d69e554011eb7bcd00f4f",
+      "exit_code": 0
+    },
+    "root/june_red.log": {
+      "sha256": "295c6b5876570b6a7c920697b0e5e6748234ce40d855831aae0b4f22bb99b5ef",
+      "baseline": "32a8b762b4e73afd4f9d69e554011eb7bcd00f4f",
+      "exit_code": 1
+    },
+    "root/negative_endpoint_fixed.log": {
+      "sha256": "e31078d1c3fde190bc79f400f94da3ed611b109b6d1fdd4eba2a1dadad03087b",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "exit_code": 0
+    },
+    "root/negative_endpoint_red.log": {
+      "sha256": "261421b6d352bf8b2b2b780fea08033e9dca387902bbe0cd81b574d639c9f6b8",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "exit_code": 1
+    },
+    "root/normalize_green1.log": {
+      "sha256": "aafd89cd126d6049f96831b4750f1d548e158b9f4835152d8763e67b2db6af34",
+      "baseline": "a50fe81d2445408189009e48319a3790e2fcf2f2",
+      "exit_code": 0
+    },
+    "root/normalize_green2.log": {
+      "sha256": "9305c3500616fa59f1bf7c8f124751b61aea2b5cae91a3af462fb7a54d862612",
+      "baseline": "4988bf4053967051d318121372e64a81aaf67914",
+      "exit_code": 0
+    },
+    "root/normalize_red1.log": {
+      "sha256": "88a11ea95a887d4bee9021024a736ba069539a71c965b3d21dd2b84126c196f6",
+      "baseline": "a50fe81d2445408189009e48319a3790e2fcf2f2",
+      "exit_code": 1
+    },
+    "root/normalize_red2.log": {
+      "sha256": "0ed404ca24b70c8646638e3735a23f8b666aab67f4bd9f036a6d85b6df3ec6ac",
+      "baseline": "4988bf4053967051d318121372e64a81aaf67914",
+      "exit_code": 1
+    },
+    "root/paired_rank_green.log": {
+      "sha256": "3b01f762826afbf256aae800fabdf371cff31ac7a27c2c8ffba179ea0e200931",
+      "baseline": "2c40d7828109bed173d0341150926b85cf119d94",
+      "exit_code": 0
+    },
+    "root/paired_rank_red.log": {
+      "sha256": "6596d248aee252e16d1cb6061bbed66ccea3d1ac83a98a28de8c851c8d4be845",
+      "baseline": "2c40d7828109bed173d0341150926b85cf119d94",
+      "exit_code": 1
+    },
+    "root/proposal_bound.log": {
+      "sha256": "c24c6b92b3eb4902bf84efe2649b7d31f3b4fd054f8eb9a0c943cecc24543f34",
+      "baseline": "8d86292d0ccca41cf965811eb03a750467fdf28c",
+      "exit_code": 0
+    },
+    "root/proposal_green.log": {
+      "sha256": "590517682fbd699aa9a257d37f46d49eab4e609905ce774cfb7df62d320fb29d",
+      "baseline": "3eabd19b9e1f823c0d2549b7b200cef0a11589c9",
+      "exit_code": 0
+    },
+    "root/proposal_red.log": {
+      "sha256": "d372e6b7df6acf279b68dfe09bbb925c655d9f946f03866d11a9ccbe70e86452",
+      "baseline": "3429e38c3f22ac5b37092a5036e20da378e89553",
+      "exit_code": 1
+    },
+    "root/qualification_green.log": {
+      "sha256": "a2ce2041f4fa2500b83a06d29547f768b119faf3bf9bac6208aa62dac4757d4e",
+      "baseline": "c8033cb6b75d1e970dfa50102198b36236c8014f",
+      "exit_code": 0
+    },
+    "root/qualification_red.log": {
+      "sha256": "ffbd8171dca655d3eb5d268c0cfd4f74d82740f789fc65f275758df3be6efa2b",
+      "baseline": "c8033cb6b75d1e970dfa50102198b36236c8014f",
+      "exit_code": 2
+    },
+    "root/resume1.log": {
+      "sha256": "e7017053e6ffc800caf667543ec7ef7527c23c6100c3ec85a5470ef9c6e26385",
+      "baseline": "a50fe81d2445408189009e48319a3790e2fcf2f2",
+      "exit_code": 0
+    },
+    "root/source_green4.log": {
+      "sha256": "f143dbaaa2477f6233cf83444e5b99195ba5951a44eac7acbb283860cad2aaae",
+      "baseline": "2dd3c59d3f2cddbde035199a9a960b4423cde933",
+      "exit_code": 0
+    },
+    "root/source_green5.log": {
+      "sha256": "c7608dd55fa9ed6a3ca9490d602e73018ce14e3c313a38a77a4360864aaa116f",
+      "baseline": "13b4a82d53a23f4889a4ffb85c888e3df56ec027",
+      "exit_code": 0
+    },
+    "root/source_red4.log": {
+      "sha256": "2966abe9f476def58d2c2c9498493d6f190f5037e35c22f040467ad5be294856",
+      "baseline": "2dd3c59d3f2cddbde035199a9a960b4423cde933",
+      "exit_code": 1
+    },
+    "root/source_red5.log": {
+      "sha256": "b56918c21eeb9e754e704e7e65f7a3dad7c3fb45028438fd10b57f598c27d101",
+      "baseline": "13b4a82d53a23f4889a4ffb85c888e3df56ec027",
+      "exit_code": 1
+    },
+    "root/src_green1.log": {
+      "sha256": "ca20bee94220d427b7112d0087fb9baa4a5fa3834f2ad19ba1883445c6cc2c12",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "root/src_green2.log": {
+      "sha256": "ddfc3ae8f997bdd8f1cc815b0ed131590c518838be9e90244ca5d401953ab21c",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "root/src_green3.log": {
+      "sha256": "65b4decf743847f852bdc6e37cbcf21f63d724c10d179a702b5c385188d08fb9",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "root/src_red1.log": {
+      "sha256": "4a99ee21bd9ec19f76986cb4669d8809d5833096aa28f2b303d8bfe6840eec2f",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "root/src_red2.log": {
+      "sha256": "9953c19800ab8fad3163bd1b5d327dd0cdd0429c421d6ba7143091c65f34d94b",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "root/src_red3.log": {
+      "sha256": "9f496e5221b6b546b5c5da2da649ca97e27f3f7e91dd0bf0d0131b7296958fa8",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "root/tail_endpoint_sign_red.log": {
+      "sha256": "da9df7deae913a507726bb78d7f4a2e40ae7578100d5d03b8614e40b99b82f37",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "exit_code": 1
+    },
+    "root/tail_formula_fixed.log": {
+      "sha256": "365bdeb1f975c10b6c09c6667259d378365332dc8dbc80e3540dac949b945c17",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "exit_code": 0
+    },
+    "root/tail_subnormal_red.log": {
+      "sha256": "15c0fc03633a0921e27d40c8b11bb852e866c3a3a2d6f613463b56cf38e2547e",
+      "baseline": "ef11a1a3f5a9d6d7b2705c737cb9251a292f014c",
+      "exit_code": 1
+    },
+    "root/valuation_1.log": {
+      "sha256": "553876c92b6779acbcd0b42481b965f8c939c7a9fdf60d3b81f72e536b415c2d",
+      "baseline": "0fb52f5fd7fe66307f901dfe7cefe1d6f120207b",
+      "exit_code": 0
+    },
+    "root/valuation_red.log": {
+      "sha256": "bfdec572e2052ab2dddb61adb1abdb4fb9874bc451fc79c3640b8fd3eb244a37",
+      "baseline": "0fb52f5fd7fe66307f901dfe7cefe1d6f120207b",
+      "exit_code": 2
+    },
+    "math/green1.log": {
+      "sha256": "1077321090bc029380dd890016da4e1a4b4d1089f0778d623870eb63158c8349",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "math/green2.log": {
+      "sha256": "26c52b61c9f0343079f9ee1aa6f3c6825973c7b2ff2ab6100a34813bcfd55904",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "math/red1.log": {
+      "sha256": "c5a7c30cabd441ed59016b2e30872e0ef49eed2d4427159fe32fbd251d9d979d",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "math/red2.log": {
+      "sha256": "d250552eb7eda269d7d425c22d4548a786e784b110065f9b23ee62fab173128c",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "math/red3.log": {
+      "sha256": "f40950504b82f515b5cee45f2199325b2656a2fd57712436a00f0d5f5bb825ce",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "math/red4.log": {
+      "sha256": "ab3822e88f3aa8036e6d59a58a79b3674ea54751282f93cc9484287ef5a083df",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "math/red5.log": {
+      "sha256": "77470cf1b2a4f12313dca5fbf20430f7d0efae9f88f74d1c13557f559bf21544",
+      "baseline": "a50fe81d2445408189009e48319a3790e2fcf2f2",
+      "exit_code": 1
+    },
+    "risk/green1.log": {
+      "sha256": "89e94fd1818ead2ba90a5e7462e473af0d210e9db0881f334174e4b6a0b56267",
+      "baseline": "d8847b873336d0f36a2d297e1c43898c102c226a",
+      "exit_code": 0
+    },
+    "risk/green2.log": {
+      "sha256": "d8168f20baccd8d29db61f988db5fc2d7f8c8d87994b7f6e2bf86a4b2b537395",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "risk/green2fix.log": {
+      "sha256": "b5212077e646658b4b959ef40998e3450be8ef07e9d47612b3d240c33e7effb5",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "risk/green3.log": {
+      "sha256": "9f2067533cfbf5853b2f1764360027c739f9646a019ab2b40ecddd85a182f4ce",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "risk/red1.log": {
+      "sha256": "c7d70f52ee1525860e9f1a2bc3221d3fb06c4441b6ae013a984eee7d8a186d49",
+      "baseline": "d8847b873336d0f36a2d297e1c43898c102c226a",
+      "exit_code": 1
+    },
+    "risk/red2.log": {
+      "sha256": "d06461937930006c19c1fd07636766af028ebd6ef3de355cde6fcd4b6d9b5c92",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "risk/red3.log": {
+      "sha256": "2f46bcd8d2e73a1bf90c16dbdabfd898d72bfc38d318cc63ed86ae42915608d1",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "risk/red3split.log": {
+      "sha256": "c98ea15f3657550ea73ee4b89a3f513934cdf0718329c1721c07bb28f0b8705b",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "risk/red4.log": {
+      "sha256": "c5edf3d389460e8e1ed9650b491e2e9b1c48d7ba70b5203f92959f0246696e82",
+      "baseline": "a50fe81d2445408189009e48319a3790e2fcf2f2",
+      "exit_code": 1
+    },
+    "execution/green1.log": {
+      "sha256": "60520cf8c72c3767c9bb808f815857db322c30dce1b7f087eb58cab562722b4c",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "execution/green2.log": {
+      "sha256": "b25f44cdf2d0b40127523a5319b5e5f472dcd03f7579ab9073df43f7f6aacb71",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "execution/green3.log": {
+      "sha256": "7261f0acb1f9ba2183407457430b4ae165d11ed3b0243ff6ee8d8322c138b56e",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 0
+    },
+    "execution/red1.log": {
+      "sha256": "a044efd39f550a422b706d9b8302cb7db183b8831e2d8ca4a390901aa7c49905",
+      "baseline": "d8847b873336d0f36a2d297e1c43898c102c226a",
+      "exit_code": 1
+    },
+    "execution/red2.log": {
+      "sha256": "cf3b2467312213b312c50b53847be8a1c29f7cd98712e847bef88efd39089a1e",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    },
+    "execution/red3.log": {
+      "sha256": "3dc9e4793d5d4f03c37d4b91ce7919f81854cb069fd9206d5d0a68a91a78678c",
+      "baseline": "4f43f725aa308adbf31d256c4969873116bf1ee8",
+      "exit_code": 1
+    }
+  }
+}
