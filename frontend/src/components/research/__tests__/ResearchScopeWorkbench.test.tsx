@@ -88,6 +88,29 @@ function renderScope(item?: string) {
 }
 
 describe('Research scope on strategy and factor pages', () => {
+  it('identifies the two pre-recovery panels and reports only the verified scope of the offline repair', () => {
+    const previous = getLocale();
+    try {
+      for (const [locale, before, repaired, counts, pending] of [
+        ['zh-CN', '恢复前核验', '新增 10123200 条主动买量', '25527 个已观测结算时点', '90 天中有 0 天覆盖全部成分'],
+        ['en', 'Pre-recovery audit', 'restored 10123200 taker buy volumes', '25527 observed settlements', '0 of 90 days'],
+      ] as const) {
+        setLocale(locale);
+        const markup = renderScope('CS-MAPT-EVT');
+        expect(markup.split(before)).toHaveLength(3);
+        for (const token of [repaired, counts, pending, 'NOT_RUN', 'BLOCKED', '2026-12-19', '2026-12-20']) {
+          expect(markup).toContain(token);
+        }
+        expect(markup).not.toContain('D:\\');
+        expect(markup).not.toContain('<form');
+        expect(renderScope('divergence_reversal')).not.toContain(repaired);
+        expect(renderScope('IS-old')).not.toContain(repaired);
+      }
+    } finally {
+      setLocale(previous);
+    }
+  });
+
   it('distinguishes observed minutes, accepted fields, and absent trade aggressor data', () => {
     const markup = renderScope('CS-MAPT-INTRA');
     for (const value of ['10656000', '10655998', '10123200', '1000PEPEUSDT',

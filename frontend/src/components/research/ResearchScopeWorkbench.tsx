@@ -3,6 +3,8 @@ import { ArrowRight, ArrowUpRight } from 'lucide-react';
 
 import minutes from '../../../../docs/audits/2026-12-19-cs-mapt-minutes.json';
 import coverage from '../../../../docs/audits/2026-12-19-cs-mapt-settlements.json';
+import { per_symbol as restored } from '../../../../docs/audits/2026-12-20-cs-mapt-data.json';
+import { evaluation } from '../../../../docs/audits/2026-12-21-cs-mapt-fold-coverage.json';
 import { useI18n, type MessageKey } from '../../i18n';
 import { loadGuidedWorkflow, subscribeGuidedWorkflow } from '../../utils/guidedWorkflow';
 import {
@@ -131,6 +133,14 @@ function FundingCoverage() {
   );
 }
 
+const repair = {
+  contracts: Object.keys(restored).length,
+  taker: Object.values(restored).reduce((n, row) => n + row.taker_recovered, 0),
+  settlements: Object.values(restored).reduce((n, row) => n + row.events_after, 0),
+  days: evaluation.days,
+  complete: evaluation.complete_roster_days,
+};
+
 function CandidateStatus({ item }: { item?: string }) {
   const { t } = useI18n();
   const { candidate_evidence: evidence, evidence_ref: ref } = profile;
@@ -159,7 +169,8 @@ function CandidateStatus({ item }: { item?: string }) {
             <dt>{t('app.scope.qualification')}</dt><dd><Tag tone="sim">{evidence.qualification}</Tag></dd>
           </div>
         </dl>
-        <p>{t('app.scope.blocked')}</p>
+        <p>{t('app.scope.recovered', repair)}</p>
+        <p>{t('app.scope.blocked', repair)}</p>
       </div>
       <div className="mt-4 flex flex-wrap justify-between gap-2 text-[12px] text-ink-3 [overflow-wrap:anywhere]">
         <span>{t('app.scope.source')} · {profile.as_of_date_utc} UTC · config/research/cs_mapt_scope.json</span>

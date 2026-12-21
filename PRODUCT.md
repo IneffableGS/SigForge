@@ -177,5 +177,5 @@ All live data shown in the UI comes from the local backend at runtime. There are
 隔离候选目前为 **PARTIALLY_IMPLEMENTED**。研究工作区默认保留大背离反转，集中展示截面多尺度动量与尾部风险（CS-MAPT-EVT）及其截面、日内两条独立子策略。其他历史策略保留原入口和历史证据，默认暂停主动研发。该筛选不会停止任务、改变交易授权或获得生产资格。
 
 - **IMPLEMENTED**　市场观察可针对当前标的和周期显示已收盘收益分布。限域研究数据可以离线逐件复核。构造数据可检查配对输入、延迟成交和账户归因。
-- **NOT_VERIFIED**　真实收益、样本外增量、概率校准、尾部风险改进及双策略效果。工作台原有历史快照不会自动读入本次新版本。研究资格以[分用途核查和配对提案](docs/audits/2026-12-21-cs-mapt-proposal.md)为准，草案不产生启动权限。
+- **NOT_VERIFIED**　真实收益、样本外增量、概率校准、尾部风险改进及双策略效果。工作台分别列示恢复前核验与固定版本的恢复统计，完整历史成分的覆盖天数按重建名单计算。该快照不会随本机数据变化自动更新。研究资格以[分用途核查和配对提案](docs/audits/2026-12-21-cs-mapt-proposal.md)为准，草案不产生启动权限。
 - **PARTIALLY_IMPLEMENTED**　[隔离接口检查](docs/audits/2026-12-20-cs-mapt-regression.md)覆盖的 20 条前端请求仍缺配套的正式注册。保留研发与生产隔离，未对外发布。
