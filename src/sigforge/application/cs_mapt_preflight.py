@@ -63,3 +63,85 @@ def check_registered_pair(root: Path = REPO_ROOT, *, data_root: Path | None = No
         "artifact_checks": artifacts,
         "execution_authorized": False,
     }
+
+
+def inspect_cs_mapt_readiness(root: Path = REPO_ROOT) -> dict:
+    """Detailed read-only status of the 17 pair bindings and L1/L2/L3 mode readiness."""
+    from sigforge.application import cs_mapt_l1_job as l1j
+    from sigforge.application import cs_mapt_pair_job as pairj
+
+    pair = check_registered_pair(root)
+    l1_proposal = None
+    l1_error = None
+    try:
+        l1_proposal = l1j.load_l1_proposal(root)
+    except (OSError, ValueError) as exc:
+        l1_error = str(exc)
+
+    # Classify each of the 17 original pair bindings honestly without modifying cs_mapt_first_pair.json.
+    # Formal binding count remains 0/17 until owner signs manifests & external historical evidence is bound.
+    engineering_ready = {
+        "adapter": "ENGINEERING_READY (TimeVaryingEventAccount + paired_replay + replay_full_pair_folds + cs_mapt_pair_job)",
+        "execution": "ENGINEERING_READY (DELAYED_OPEN_IOC/3 + time-varying rules/fees/tiered margin + funding settlement)",
+        "model": "ENGINEERING_READY (multiscale_hourly/4 + A00/A02 paired_momentum + primary_statistics theta1..3)",
+        "executable": "ENGINEERING_READY (scripts/research/research_run.py cs_mapt_pair / cs_mapt_l1 one-shot subprocess)",
+        "single_run_receipt_contract": "ENGINEERING_READY (atomic claim dir + exploration ledger reservation + no-retry)",
+    }
+    external_evidence_blocked = {
+        "pit": "EXTERNAL_EVIDENCE_BLOCKED (no public Binance historical index20 constituent timeline 2025-10-27..2026-09-26)",
+        "instrument_identity_and_status": "PARTIAL_EXTERNAL_BLOCKED (FET 2023-01-17T02:30:14.970Z first trade confirmed; 2024 ASI mapping & full 20-symbol historical state transitions unarchived publicly)",
+        "bar_vintage": "EXTERNAL_EVIDENCE_BLOCKED (Vision archives carry exchange open/close only, no local receipt timestamps)",
+        "calendar": "EXTERNAL_EVIDENCE_BLOCKED (observed funding events verified; independent historical schedule transitions unarchived publicly)",
+        "settlement_order_and_publication": "EXTERNAL_EVIDENCE_BLOCKED (observed mark+rate verified; intraminute account order & publication latencies unarchived)",
+        "rules": "EXTERNAL_EVIDENCE_BLOCKED (adapter supports time-varying intervals; pre-2026-12-14 historical tick/step/notional snapshots unarchived publicly)",
+        "fees": "EXTERNAL_EVIDENCE_BLOCKED (adapter supports per-symbol time-varying taker bps; historical account fee receipts not supplied)",
+        "margin": "EXTERNAL_EVIDENCE_BLOCKED (adapter supports tiered maintenance margin & liquidation brackets; historical brackets unarchived publicly)",
+        "impact_evidence": "EXTERNAL_EVIDENCE_BLOCKED (3.5 bps proxy requires historical empirical impact calibration or owner sign-off)",
+        "stress_inputs": "OWNER_SIGN_OFF_REQUIRED (10% stress / 2% gap / 2x cost / halved capacity implemented; parameters await owner sign-off)",
+        "admissible_snapshot": "BLOCKED_BY_UPSTREAM_EVIDENCE (depends on verified PIT roster, bar vintage, and historical rules)",
+    }
+    owner_gate = {
+        "owner_signed_manifest": "OWNER_SIGNATURE_REQUIRED (docs/governance/cs_mapt_first_pair_owner.json absent)",
+    }
+    all_17 = {**engineering_ready, **external_evidence_blocked, **owner_gate}
+    l3_grant = (root / pairj.GRANT).is_file()
+    l2_grant = (root / pairj.L2_GRANT).is_file()
+    l1_grant = (root / l1j.GRANT_RELPATH).is_file()
+    return {
+        "pair_proposal": pair,
+        "formal_bindings_signed": 0,
+        "formal_bindings_total": 17,
+        "engineering_ready_bindings": sorted(engineering_ready),
+        "external_evidence_blocked_bindings": sorted(external_evidence_blocked),
+        "owner_gate_bindings": sorted(owner_gate),
+        "bindings_detail": all_17,
+        "modes": {
+            "L1": {
+                "status": "READY_FOR_OWNER_APPROVAL" if (l1_proposal and not l1_grant) else
+                          "OWNER_GRANT_PRESENT" if (l1_proposal and l1_grant) else "UNAVAILABLE",
+                "result_label": "FACTOR_STATISTICS_ONLY",
+                "proposal": l1_proposal,
+                "error": l1_error,
+                "owner_manifest": l1j.GRANT_RELPATH.as_posix(),
+                "owner_manifest_present": l1_grant,
+                "trials_consumed": 0,
+            },
+            "L2": {
+                "status": "ENGINEERING_CANDIDATE_OWNER_CONTRACT_REQUIRED" if not l2_grant else "OWNER_GRANT_PRESENT",
+                "result_label": "HYPOTHETICAL_COST_EXPLORATION",
+                "owner_manifest": pairj.L2_GRANT.as_posix(),
+                "owner_manifest_present": l2_grant,
+                "promotion_to_l3_forbidden": True,
+                "trials_consumed": 0,
+            },
+            "L3": {
+                "status": "DATA_AND_OWNER_GATE_BLOCKED" if not l3_grant else "OWNER_GRANT_PRESENT",
+                "result_label": "EXPLORATORY_LEDGER",
+                "owner_manifest": pairj.GRANT.as_posix(),
+                "owner_manifest_present": l3_grant,
+                "trials_consumed": 0,
+            },
+        },
+        "authorizes_orders": False,
+        "p5_continuity": "P5_FAIL_CLOSED",
+    }

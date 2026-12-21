@@ -12,6 +12,13 @@ from sigforge.contracts.funding_semantics import FundingIndex
 
 from .cross_sectional_momentum import Holding
 from .market_snapshot import ContractState, MarketHistory
+from .paired_execution_adapter import (
+    FeeInterval,
+    MarginInterval,
+    RuleInterval,
+    TimeVaryingEventAccount,
+    compute_pair_primary_statistics,
+)
 from .paired_momentum import CASES, prepare_pair_decision
 from .shared_capital_portfolio import AssetBarPanel, SharedPortfolioSpec
 from .shared_events import SharedExecution, _EventAccount
@@ -66,6 +73,10 @@ def replay_segment(
     states: Sequence[ContractState], rosters: Mapping[int, Sequence[str]], spec: SharedPortfolioSpec,
     execution: SharedExecution, precision: Mapping, rates: Mapping[str, FundingIndex],
     calendar: Mapping[str, Sequence[int]], *, start: int, end: int, final_open: int,
+    rule_schedules: Mapping[str, Sequence[RuleInterval]] | None = None,
+    fee_schedules: Mapping[str, Sequence[FeeInterval]] | None = None,
+    margin_schedules: Mapping[str, Sequence[MarginInterval]] | None = None,
+    include_primary_statistics: bool = False,
 ) -> dict:
     """Stream the four independent accounts together; only daily snapshots are retained.
 
@@ -83,11 +94,21 @@ def replay_segment(
     books = {}
     journal = {}
     equity = {}
+    use_tv = bool(rule_schedules or fee_schedules or margin_schedules)
     for case in CASES:
         delay = int(case[-1])
         signals = {s: np.zeros(len(ts)) for s in spec.symbols}
-        books[case] = _EventAccount(replace(execution, delay_bars=delay), spec, ts, MINUTE_MS,
-                                    panels, signals, precision, rates, calendar)
+        if use_tv:
+            books[case] = TimeVaryingEventAccount(
+                replace(execution, delay_bars=delay), spec, ts, MINUTE_MS,
+                panels, signals, precision, rates, calendar,
+                rule_schedules=rule_schedules,
+                fee_schedules=fee_schedules,
+                margin_schedules=margin_schedules,
+            )
+        else:
+            books[case] = _EventAccount(replace(execution, delay_bars=delay), spec, ts, MINUTE_MS,
+                                        panels, signals, precision, rates, calendar)
         equity[case] = [{"ts_ms": start, "equity": spec.initial_equity, "equity_2x": spec.initial_equity,
                          "gross_exposure": 0.0, "net_exposure": 0.0, "planned_loss_usdt": 0.0}]
     for bar in range(3, len(ts)):
@@ -116,4 +137,7 @@ def replay_segment(
         left, right = arms[f"A00-LO-D{delay}"], arms[f"A02-LS-D{delay}"]
         contrasts[str(delay)] = {k: right[k] - left[k] for k in
                                  ("net_pnl", "net_pnl_double_variable_cost", "fees", "funding")}
-    return {"journal": journal, "arms": arms, "contrasts": contrasts, "authorizes_orders": False}
+    out = {"journal": journal, "arms": arms, "contrasts": contrasts, "authorizes_orders": False}
+    if include_primary_statistics:
+        out["primary_statistics"] = compute_pair_primary_statistics(out, start_ms=start, end_ms=end)
+    return out
