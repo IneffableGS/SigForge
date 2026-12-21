@@ -39,8 +39,6 @@ from sigforge.layer5_execution.pipeline import ExecutionPipeline
 from sigforge.layer5_execution.risk.limits import RiskLimits
 from sigforge.persistence.repository import Repository
 
-NOW = datetime(2026, 12, 14, 15, 0, tzinfo=timezone.utc)
-
 
 def _mandate(
     *,
@@ -48,16 +46,18 @@ def _mandate(
     gate_id: str | None = APPROVED_LIVE_PREAUTH_GATE_ID,
     symbol: str = "BTC/USDT",
     budget: Decimal = Decimal("150"),
-    valid_from: datetime = NOW - timedelta(minutes=5),
-    expires_at: datetime = NOW + timedelta(hours=4),
+    now: datetime | None = None,
+    valid_from: datetime | None = None,
+    expires_at: datetime | None = None,
 ) -> PreAuthorizationMandate:
+    now = now or datetime.now(timezone.utc)
     return PreAuthorizationMandate(
         mandate_id=f"M-{plane}-001",
         account_scope=f"{plane}_account",
         granted_by="IneffableGS",
-        granted_at=NOW - timedelta(minutes=10),
-        valid_from=valid_from,
-        expires_at=expires_at,
+        granted_at=now - timedelta(minutes=10),
+        valid_from=valid_from or now - timedelta(minutes=5),
+        expires_at=expires_at or now + timedelta(hours=4),
         scopes=(
             StrategyScopeBinding(
                 strategy_identity="S-DEMO-AUTON",
@@ -95,7 +95,8 @@ def _intent(
             else None
         ),
         exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.04")),
-        valid_until=NOW + timedelta(hours=1),
+        # The pipeline checks the intent against wall time before evaluating the mandate clock.
+        valid_until=datetime.now(timezone.utc) + timedelta(hours=1),
         agent_votes={},
         dissent=[],
         thesis_summary="HG-3 preauth integration test",
@@ -238,13 +239,14 @@ def test_live_preflight_validates_mainnet_mandate_and_fails_closed(tmp_path: Pat
 
 def test_demo_pipeline_autonomous_execution_kill_switch_and_revocation(tmp_path: Path) -> None:
     store = PreAuthorizationStore(tmp_path / "preauth.db")
-    mandate = _mandate(plane="demo", symbol="BTC/USDT", budget=Decimal("150"))
-    store.register(mandate, now=NOW)
-    store.transition(mandate.mandate_id, STATE_ACTIVE, actor="IneffableGS", reason="go", now=NOW)
+    now = datetime.now(timezone.utc)
+    mandate = _mandate(plane="demo", symbol="BTC/USDT", budget=Decimal("150"), now=now)
+    store.register(mandate, now=now)
+    store.transition(mandate.mandate_id, STATE_ACTIVE, actor="IneffableGS", reason="go", now=now)
 
     ks_normal = {"ok": True}
     whole_acct_err = {"err": None}
-    current_clock = {"now": NOW}
+    current_clock = {"now": now}
 
     evaluator = PreAuthExecutionEvaluator(
         store=store,
@@ -327,14 +329,14 @@ def test_demo_pipeline_autonomous_execution_kill_switch_and_revocation(tmp_path:
     assert "SYMBOL_OUT_OF_MANDATE_SCOPE" in oos_decision.reason
 
     # Expired window blocked
-    current_clock["now"] = NOW + timedelta(hours=5)
+    current_clock["now"] = now + timedelta(hours=5)
     exp_decision = evaluator.evaluate(_intent(), "testnet")
     assert exp_decision.allowed is False
     assert exp_decision.reason == "MANDATE_WINDOW_EXPIRED"
-    current_clock["now"] = NOW
+    current_clock["now"] = now
 
     # Revoked mandate fails closed back to HITL
-    store.transition(mandate.mandate_id, STATE_REVOKED, actor="IneffableGS", reason="stop", now=NOW)
+    store.transition(mandate.mandate_id, STATE_REVOKED, actor="IneffableGS", reason="stop", now=now)
     rev_decision = evaluator.evaluate(_intent(), "testnet")
     assert rev_decision.allowed is False
     assert "MANDATE_NOT_ACTIVE:REVOKED" in rev_decision.reason
@@ -342,11 +344,12 @@ def test_demo_pipeline_autonomous_execution_kill_switch_and_revocation(tmp_path:
 
 def test_live_pipeline_preauth_never_bypasses_adr0515_i6_invariants(tmp_path: Path) -> None:
     store = PreAuthorizationStore(tmp_path / "preauth_live.db")
-    mandate = _mandate(plane="mainnet", symbol="BTC/USDT", budget=Decimal("150"))
-    store.register(mandate, now=NOW)
-    store.transition(mandate.mandate_id, STATE_ACTIVE, actor="IneffableGS", reason="go", now=NOW)
+    now = datetime.now(timezone.utc)
+    mandate = _mandate(plane="mainnet", symbol="BTC/USDT", budget=Decimal("150"), now=now)
+    store.register(mandate, now=now)
+    store.transition(mandate.mandate_id, STATE_ACTIVE, actor="IneffableGS", reason="go", now=now)
     evaluator = PreAuthExecutionEvaluator(
-        store=store, mandate=mandate, clock=lambda: NOW
+        store=store, mandate=mandate, clock=lambda: now
     )
     ex = FakeExchange(balance=Decimal("150"), prices={"BTC/USDT": Decimal("50000")})
     repo = Repository(tmp_path / "live.db")

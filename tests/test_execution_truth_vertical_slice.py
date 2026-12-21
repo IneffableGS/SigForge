@@ -3,9 +3,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from datetime import datetime as _dt, timezone as _tz
-FIXED_NOW = _dt.now(_tz.utc).replace(microsecond=0)
-
 
 def _oms(tmp_path, **over):
     from sigforge.layer5_execution.exchange.fake import FakeExchange
@@ -27,7 +24,8 @@ def _intent(intent_id="intent-m22"):
     from sigforge.contracts.intent import EntrySpec, ExitSpec, IntentType, TradeIntent
     from sigforge.contracts.intent_source import IntentSource
     from sigforge.contracts.provenance import DecisionProvenance
-    intent = TradeIntent(intent_id="pending", symbol="BTC/USDT", intent_type=IntentType.OPEN_LONG, intent_source=IntentSource.STRATEGY_DECISION, correlation_id="m22", confidence=0.8, entry=EntrySpec(type="market", size_pct_equity=Decimal("0.02"), notional_usdt=Decimal("10")), exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")), valid_until=FIXED_NOW + timedelta(hours=1), agent_votes={}, dissent=[], thesis_summary="m22", authorization_id="auth-m22", decision_provenance=DecisionProvenance(version="2", strategy_decision_id="a"*64, strategy_decision_fingerprint="c"*64, authority_id="authority-m22", candidate_id="candidate-m22", certification_decision_ref="cert-m22", certification_decision_fingerprint="d"*64, strategy_identity="identity-m22", strategy_version="v1"))
+    # RiskEngine checks wall time. A long suite can spend over an hour between collection and this fixture.
+    intent = TradeIntent(intent_id="pending", symbol="BTC/USDT", intent_type=IntentType.OPEN_LONG, intent_source=IntentSource.STRATEGY_DECISION, correlation_id="m22", confidence=0.8, entry=EntrySpec(type="market", size_pct_equity=Decimal("0.02"), notional_usdt=Decimal("10")), exit=ExitSpec(stop_loss_pct=Decimal("0.02"), take_profit_pct=Decimal("0.06")), valid_until=datetime.now(timezone.utc) + timedelta(hours=1), agent_votes={}, dissent=[], thesis_summary="m22", authorization_id="auth-m22", decision_provenance=DecisionProvenance(version="2", strategy_decision_id="a"*64, strategy_decision_fingerprint="c"*64, authority_id="authority-m22", candidate_id="candidate-m22", certification_decision_ref="cert-m22", certification_decision_fingerprint="d"*64, strategy_identity="identity-m22", strategy_version="v1"))
     return intent.model_copy(update={"intent_id": intent_id})
 
 
@@ -43,7 +41,7 @@ def test_m22a_full_fill_creates_truth(tmp_path):
     out = oms.execute_intent(intent, _ctx(oms), None, trading_context=make_paper_trading_context())
     assert out.success is True, out.message
     assert out.fill_price is not None
-    wrote = oms.record_fill(fill_id="fill-m22-full", symbol="BTC/USDT", side="buy", amount=out.amount or Decimal("0.01"), price=out.fill_price, fee_usdt=Decimal("0.05"), intent_type="OPEN_LONG", trace_id="m22a", venue_trade_id="venue-m22-full", venue_filled_at=FIXED_NOW.isoformat(), fee_source="EXECUTION_TRUTH")
+    wrote = oms.record_fill(fill_id="fill-m22-full", symbol="BTC/USDT", side="buy", amount=out.amount or Decimal("0.01"), price=out.fill_price, fee_usdt=Decimal("0.05"), intent_type="OPEN_LONG", trace_id="m22a", venue_trade_id="venue-m22-full", venue_filled_at=datetime.now(timezone.utc).isoformat(), fee_source="EXECUTION_TRUTH")
     assert wrote is True
     row = repo.get_fill("fill-m22-full")
     assert row is not None
@@ -68,6 +66,19 @@ def test_m22c_rejected_order_no_fill(tmp_path):
     out = oms.execute_intent(intent, _ctx(oms), None)
     assert out.success is False
     assert repo.get_fill("fill-m22-rejected") is None
+
+
+def test_expired_intent_still_rejects_a_fake_fill(tmp_path):
+    from tests.conftest import make_paper_trading_context
+
+    oms, _, repo = _oms(tmp_path)
+    expired = _intent("intent-expired").model_copy(
+        update={"valid_until": datetime.now(timezone.utc) - timedelta(hours=1)}
+    )
+    out = oms.execute_intent(expired, _ctx(oms), None, trading_context=make_paper_trading_context())
+    assert out.success is False and "已过期" in out.message
+    assert out.fill_price is None
+    assert repo.get_fill("fill-m22-expired") is None
 
 
 def test_m22d_no_fill_not_zero_fill(tmp_path):
