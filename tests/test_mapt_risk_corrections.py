@@ -30,6 +30,26 @@ def test_narrow_truncation_preserves_the_conditional_tail_mean(xi, beta):
     assert es == pytest.approx(expected, abs=1e-11)
 
 
+@pytest.mark.parametrize("xi,beta", [
+    (.949, 5250.538793103453),  # Just outside the narrow-interval expansion.
+    (.949, 7200.),
+    (.999999999999, .7),  # Formula domain only. The fit gate still rejects xi >= .95.
+])
+def test_bounded_es_near_the_series_boundary_matches_density_integration(xi, beta):
+    import math
+    from scipy.integrate import quad
+
+    def density(x):
+        return math.exp(-(1 + xi) * math.log1p(xi * x / beta) / xi)
+
+    var, es = gpd_var_es(threshold=2., beta=beta, xi=xi, p_u=.08, alpha=.975, upper_bound=3.)
+    lower = var - 2.
+    tail = quad(density, lower, 1.)[0]
+    assert tail / quad(density, 0., 1.)[0] == pytest.approx(.025 / .08, abs=1e-12)
+    expected = 2. + quad(lambda x: x * density(x), lower, 1.)[0] / tail
+    assert es == pytest.approx(expected, abs=1e-10)
+
+
 def _daily_arm(name, returns):
     labels = []
     for i, value in enumerate(returns):

@@ -47,6 +47,14 @@ def test_gpd_exponential_limit(xi):
     assert (var, es) == pytest.approx((2 + .7 * math.log(4), 2.7 + .7 * math.log(4)), abs=1e-10)
 
 
+@pytest.mark.parametrize("xi", [1e-320, -1e-320, math.ulp(0.), -math.ulp(0.)])
+@pytest.mark.parametrize("upper", [None, 3.])
+def test_subnormal_shape_preserves_bounded_and_unbounded_exponential_limit(xi, upper):
+    params = dict(threshold=2., beta=.7, p_u=.04, alpha=.975, upper_bound=upper)
+    expected = risk.gpd_var_es(**params, xi=0.)
+    assert risk.gpd_var_es(**params, xi=xi) == pytest.approx(expected, abs=1e-12)
+
+
 @pytest.mark.parametrize("xi", [-.4, 0., .38, .9])
 @pytest.mark.parametrize("upper", [None, 2.75])
 def test_gpd_quantile_and_mean_match_independent_integration(xi, upper):
@@ -62,6 +70,32 @@ def test_gpd_quantile_and_mean_match_independent_integration(xi, upper):
     assert var == pytest.approx(q, abs=1e-10)
     assert es == pytest.approx(expected, rel=1e-9)
     assert 0 < var <= es < right
+
+
+@pytest.mark.parametrize("bound,log2_support", [(1/3, -54), (math.nextafter(1/3, 0.), -52)])
+def test_rounded_endpoint_does_not_change_truncated_mass(bound, log2_support):
+    # Formula only. With xi=-3 the inverse survival is (1-s**3)/3.
+    # The two binary64 bounds give exact 1-3*bound of 2**-54 and 2**-52.
+    lo = 2 ** (log2_support / 3)
+    hi = lo + (1-lo) * (.025 / .04)
+    expected_var = (1 - hi**3) / 3
+    expected_es = (1 - (hi**3 + hi**2*lo + hi*lo**2 + lo**3) / 4) / 3
+    actual = risk.gpd_var_es(threshold=0., beta=1., xi=-3., p_u=.04, alpha=.975, upper_bound=bound)
+    assert actual == pytest.approx((expected_var, expected_es), abs=1e-12)
+
+
+@pytest.mark.parametrize("beta", [1e-5, .02, 100.])
+def test_truncation_one_float_inside_negative_shape_endpoint(beta):
+    xi = -.49
+    end = -beta / xi
+    bound = math.nextafter(end, 0.)
+    params = dict(threshold=0., beta=beta, xi=xi, p_u=.04, alpha=.975)
+    # The remaining mass above bound is below 1e-30 for this shape.
+    # Rounding the support factor to zero must not cause log1p(-1).
+    ref = risk.gpd_var_es(**params)
+    actual = risk.gpd_var_es(**params, upper_bound=bound)
+    assert actual == pytest.approx(ref, rel=1e-13, abs=0.)
+    assert 0 < actual[0] < actual[1] < bound
 
 
 @pytest.mark.parametrize("patch", [
@@ -256,6 +290,7 @@ def test_hourly_risk_cannot_use_inconsistent_fit_or_derived_values():
     assert risk.valid_hourly_estimate(out)
     assert risk.valid_hourly_estimate(_estimate(_returns(FIRST_FIT + 1), side=-1))
     for patch in ({"data_sha256": "inconsistent"}, {"data_version": " "}, {"model_version": "other"},
+                  {"model_version": "hourly_simple_ewma_gpd/2"},
                   {"sigma_next": out.sigma_next / 2}, {"es": out.es * .99999}, {"var": out.var * .99},
                   {"side": 0}, {"side": True}, {"age_bars": -1}, {"as_of_ms": out.as_of_ms + HOUR}):
         assert not risk.valid_hourly_estimate(replace(out, **patch))

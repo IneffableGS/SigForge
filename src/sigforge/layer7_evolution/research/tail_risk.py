@@ -13,6 +13,7 @@ from collections import OrderedDict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
+from fractions import Fraction
 
 import numpy as np
 
@@ -21,7 +22,7 @@ from sigforge.indicators.series import MINUTE_MS
 from sigforge.layer7_evolution.research.stat_arb_backtest import validate_bar_clock
 
 HOUR_MS = 60 * MINUTE_MS
-MODEL_VERSION = "hourly_simple_ewma_gpd/2"
+MODEL_VERSION = "hourly_simple_ewma_gpd/3"
 
 
 class TailStatus(StrEnum):
@@ -191,6 +192,22 @@ def ewma_residuals(returns: Sequence[float], config: TailRiskConfig = TailRiskCo
     return z, math.sqrt(variance)
 
 
+def _bound_log_survival(bound: float, threshold: float, beta: float, xi: float) -> float:
+    """Log excess survival at a physical bound, including the finite endpoint."""
+    ratio = (bound - threshold) / beta
+    scaled = xi * ratio
+    if not xi or abs(scaled) < math.ulp(1.):
+        # Exponential limit. A subnormal product loses digits on division by xi.
+        return -ratio
+    if scaled < -.5:
+        # Near the endpoint even the sign can be lost using a rounded
+        # endpoint or 1 + scaled. Recover it from the original binary inputs.
+        width = Fraction(float(bound)) - Fraction(float(threshold))
+        support = 1 + Fraction(float(xi)) * width / Fraction(float(beta))
+        return -math.log(float(support)) / xi if support > 0 else -math.inf
+    return -math.log1p(scaled) / xi
+
+
 def gpd_var_es(*, threshold: float, beta: float, xi: float, p_u: float, alpha: float,
                upper_bound: float | None = None) -> tuple[float, float]:
     """Upper-loss POT estimates, optionally conditioned on a physical bound.
@@ -209,10 +226,10 @@ def gpd_var_es(*, threshold: float, beta: float, xi: float, p_u: float, alpha: f
     if upper_bound is not None:
         if not _finite(upper_bound) or upper_bound <= threshold:
             raise ValueError("IMPOSSIBLE_LOSS_SUPPORT")
-        if upper_bound < endpoint:
+        log_mass = (_bound_log_survival(upper_bound, threshold, beta, xi)
+                    if upper_bound <= endpoint else -math.inf)
+        if log_mass > -math.inf:
             width = upper_bound - threshold
-            ratio = width / beta
-            log_mass = -math.log1p(xi * ratio) / xi if xi else -ratio
             # Work with the retained mass itself. For a narrow truncation
             # both S(bound) and S(VaR) may round to exactly one.
             retained = -math.expm1(log_mass)
@@ -223,7 +240,7 @@ def gpd_var_es(*, threshold: float, beta: float, xi: float, p_u: float, alpha: f
                  else -math.log(math.exp(log_mass) + tail_mass))
     if not 0 < q < math.inf:
         raise ValueError("UNRESOLVED_TAIL_MASS")
-    excess = beta * (math.expm1(xi * q) / xi if xi else q)
+    excess = beta * (math.expm1(xi * q) / xi if abs(xi * q) >= math.ulp(1.) else q)
     var = threshold + excess
     scale = beta + xi * excess  # conditional GPD scale above VaR
     if width is None:
@@ -239,8 +256,13 @@ def gpd_var_es(*, threshold: float, beta: float, xi: float, p_u: float, alpha: f
             # are O(((1 + |xi|) d)^3), avoiding subtraction of two scales.
             mean_excess = remaining * (.5 - (1 + xi) * d * (1 - .5 * xi * d) / 12)
         else:
-            correction = remaining * math.exp(log_mass) / tail_mass
-            mean_excess = (scale - correction) / (1 - xi)
+            # Above VaR the survival S has scale beta + xi * excess.
+            # Integrate S(t) - S(remaining) and divide by the retained
+            # mass. expm1 keeps the integral stable as xi approaches one.
+            hazard = -log_mass - q  # log(S(VaR) / S(bound))
+            mass = -math.expm1(-hazard)
+            area = scale * (-math.expm1(-(1 - xi) * hazard) / (1 - xi))
+            mean_excess = (area - remaining * math.exp(-hazard)) / mass
     es = var + mean_excess
     if not (math.isfinite(es) and 0 <= var <= es < endpoint and (upper_bound is None or es < upper_bound)):
         raise ValueError("INFEASIBLE_LOSS")
