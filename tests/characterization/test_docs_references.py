@@ -34,6 +34,10 @@ KNOWN_UNRESOLVED = {
     "docs/audits/readiness/audit.json",
     "docs/research/BM-EDGE-FUTURES-ROUNDTRIP-1/declarations/r3.json",
     "docs/research/UNIT/preregistration.md",
+    # Owner-signed CS-MAPT research authorization manifests (intentionally absent until owner sign-off).
+    "docs/governance/cs_mapt_first_pair_owner.json",
+    "docs/governance/cs_mapt_l1_owner.json",
+    "docs/governance/cs_mapt_l2_owner.json",
 }
 
 

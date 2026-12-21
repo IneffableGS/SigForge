@@ -250,6 +250,38 @@
   "status": 200,
   "status_without_key": 200
  },
+ "/api/research/cs-mapt/l1": {
+  "shape": {
+   "active_run": "NoneType",
+   "budget": "dict",
+   "cost": "dict",
+   "detail": "NoneType",
+   "form": "dict",
+   "kind": "str",
+   "pending": "int",
+   "records": "list",
+   "source": "str",
+   "stat_kind": "str"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
+ "/api/research/cs-mapt/readiness": {
+  "shape": {
+   "authorizes_orders": "bool",
+   "bindings_detail": "dict",
+   "engineering_ready_bindings": "list",
+   "external_evidence_blocked_bindings": "list",
+   "formal_bindings_signed": "int",
+   "formal_bindings_total": "int",
+   "modes": "dict",
+   "owner_gate_bindings": "list",
+   "p5_continuity": "str",
+   "pair_proposal": "dict"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
  "/api/research/datasets": {
   "shape": {
    "count": "int",

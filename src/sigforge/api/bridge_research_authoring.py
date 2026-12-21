@@ -780,8 +780,62 @@ class CsMaptPairBody(BaseModel):
     dry_run: bool = False
 
 
+class CsMaptL1Body(BaseModel):
+    name: str
+    submitted_by: str
+    hypothesis_id: str | None = None
+    mode: str = "L1"
+    dry_run: bool = False
+
+
 class CsMaptOwnerBody(DecisionBody):
     spec_sha256: str = Field(pattern="^[a-f0-9]{64}$")
+
+
+@router.get("/research/cs-mapt/readiness")
+def cs_mapt_readiness():
+    """Read-only status of the 17 pair bindings and L1/L2/L3 mode readiness."""
+    from sigforge.application.cs_mapt_preflight import inspect_cs_mapt_readiness
+
+    try:
+        return inspect_cs_mapt_readiness()
+    except (OSError, ValueError):
+        raise HTTPException(503, detail={"code": "CS_MAPT_READINESS_UNAVAILABLE"}) from None
+
+
+@router.get("/research/cs-mapt/l1")
+async def cs_mapt_l1_list(request: Request):
+    return await run_in_threadpool(ra.view, "cs_mapt_l1", _data(request))
+
+
+@router.get("/research/cs-mapt/l1/{record_id}")
+async def cs_mapt_l1_detail(request: Request, record_id: str):
+    return await _detail(request, "cs_mapt_l1", record_id)
+
+
+@router.post("/research/cs-mapt/l1")
+async def cs_mapt_l1_proposal(request: Request, body: CsMaptL1Body):
+    return await _propose(request, "cs_mapt_l1", body)
+
+
+@router.post("/research/cs-mapt/l1/{record_id}/approve")
+async def cs_mapt_l1_approve(request: Request, record_id: str, body: CsMaptOwnerBody):
+    try:
+        return await run_in_threadpool(ra.approve, "cs_mapt_l1", _data(request), record_id,
+                                       confirm=body.confirm, approved_by=body.approved_by,
+                                       spec_confirmation=body.spec_sha256, note=body.note)
+    except RecordError as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/research/cs-mapt/l1/{record_id}/decline")
+async def cs_mapt_l1_decline(request: Request, record_id: str, body: DecisionBody):
+    return await _owner(request, "cs_mapt_l1", record_id, body, ra.decline)
+
+
+@router.post("/research/cs-mapt/l1/{record_id}/withdraw")
+async def cs_mapt_l1_withdraw(request: Request, record_id: str, body: WithdrawBody):
+    return await _withdraw(request, "cs_mapt_l1", record_id, body)
 
 
 @router.get("/research/cs-mapt/pairs")
@@ -807,6 +861,16 @@ async def cs_mapt_pair_approve(request: Request, record_id: str, body: CsMaptOwn
                                        spec_confirmation=body.spec_sha256, note=body.note)
     except RecordError as exc:
         raise _refused(exc) from exc
+
+
+@router.post("/research/cs-mapt/pairs/{record_id}/decline")
+async def cs_mapt_pair_decline(request: Request, record_id: str, body: DecisionBody):
+    return await _owner(request, "cs_mapt_pair", record_id, body, ra.decline)
+
+
+@router.post("/research/cs-mapt/pairs/{record_id}/withdraw")
+async def cs_mapt_pair_withdraw(request: Request, record_id: str, body: WithdrawBody):
+    return await _withdraw(request, "cs_mapt_pair", record_id, body)
 
 
 @router.get("/research/cs-mapt/first-pair")

@@ -48,10 +48,36 @@ type PairRun = {
   summary?: { contrasts?: Record<string, { net_pnl: number }> };
 };
 
+type CsMaptReadiness = {
+  formal_bindings_signed: number;
+  formal_bindings_total: number;
+  engineering_ready_bindings: string[];
+  external_evidence_blocked_bindings: string[];
+  owner_gate_bindings: string[];
+  modes: Record<string, {
+    status: string;
+    result_label: string;
+    trials_consumed: number;
+    proposal?: {
+      experiment_id: string;
+      canonical_spec_sha256: string;
+      factors: string[];
+    } | null;
+  }>;
+};
+
+type L1Run = {
+  record_id: string;
+  state: string;
+  spec_sha256?: string;
+};
+
 function FirstPairPanel() {
   const { t } = useI18n();
   const [state, setState] = useState<FirstPairStatus | 'unavailable' | null>(null);
   const [runs, setRuns] = useState<PairRun[] | null>(null);
+  const [readiness, setReadiness] = useState<CsMaptReadiness | null>(null);
+  const [l1Runs, setL1Runs] = useState<L1Run[] | null>(null);
   useEffect(() => {
     const request = new AbortController();
     void apiFetch('/api/research/cs-mapt/first-pair', { signal: request.signal })
@@ -71,8 +97,26 @@ function FirstPairPanel() {
         if (!request.signal.aborted && Array.isArray(value.records)) setRuns(value.records);
       })
       .catch(() => {});
+    void apiFetch('/api/research/cs-mapt/readiness', { signal: request.signal })
+      .then(async response => {
+        if (!response.ok) return;
+        const value = await response.json() as CsMaptReadiness;
+        if (!request.signal.aborted && value && typeof value.formal_bindings_total === 'number') {
+          setReadiness(value);
+        }
+      })
+      .catch(() => {});
+    void apiFetch('/api/research/cs-mapt/l1', { signal: request.signal })
+      .then(async response => {
+        if (!response.ok) return;
+        const value = await response.json() as { records: L1Run[] };
+        if (!request.signal.aborted && Array.isArray(value.records)) setL1Runs(value.records);
+      })
+      .catch(() => {});
     return () => request.abort();
   }, []);
+
+  const l1Proposal = readiness?.modes?.L1?.proposal;
 
   return (
     <Panel title={t('app.scope.firstPair')}>
@@ -86,6 +130,38 @@ function FirstPairPanel() {
           <dt>{t('app.scope.pairTrials')}</dt><dd>{state.trials_consumed}</dd>
           <dt>{t('app.scope.pairUnbound')}</dt><dd>{state.unbound.length}</dd>
         </dl>
+      )}
+      {readiness && (
+        <div className="sf-well mt-3 space-y-2 text-[13px]">
+          <p className="font-semibold text-ink">{t('app.scope.modesTitle')}</p>
+          <div className="flex flex-wrap gap-2">
+            {(['L1', 'L2', 'L3'] as const).map(m => (
+              <Tag key={m} tone={m === 'L1' ? 'sim' : 'warn'}>
+                {m}: {readiness.modes[m]?.status ?? 'UNKNOWN'}
+              </Tag>
+            ))}
+          </div>
+          <dl className="grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-4">
+            <div><dt className="text-ink-3">{t('app.scope.bindingsSigned')}</dt><dd className="font-code">{readiness.formal_bindings_signed}/{readiness.formal_bindings_total}</dd></div>
+            <div><dt className="text-ink-3">{t('app.scope.bindingsEngReady')}</dt><dd className="font-code">{readiness.engineering_ready_bindings.length}</dd></div>
+            <div><dt className="text-ink-3">{t('app.scope.bindingsExtBlocked')}</dt><dd className="font-code">{readiness.external_evidence_blocked_bindings.length}</dd></div>
+            <div><dt className="text-ink-3">{t('app.scope.bindingsOwnerGate')}</dt><dd className="font-code">{readiness.owner_gate_bindings.length}</dd></div>
+          </dl>
+          {l1Proposal && (
+            <dl className="grid grid-cols-1 gap-1 text-[12px] sm:grid-cols-2">
+              <div><dt className="text-ink-3">{t('app.scope.l1Contract')}</dt><dd className="font-code">{l1Proposal.experiment_id} · {l1Proposal.canonical_spec_sha256.slice(0, 12)}</dd></div>
+              <div><dt className="text-ink-3">{t('app.scope.l1Factors')}</dt><dd className="font-code">{l1Proposal.factors.join(', ')}</dd></div>
+            </dl>
+          )}
+          <div className="text-[12px] text-ink-2">
+            <span className="text-ink-3">{t('app.scope.l1Runs')}: </span>
+            {l1Runs && l1Runs.length > 0 ? l1Runs.map(run => (
+              <a key={run.record_id} className="mr-2 font-code underline" href={'/api/research/cs-mapt/l1/' + encodeURIComponent(run.record_id)}>
+                {run.record_id} ({run.state})
+              </a>
+            )) : t('app.scope.l1NoRuns')}
+          </div>
+        </div>
       )}
       {runs?.map(run => (
         <div key={run.record_id} className="mt-3 text-[13px]">

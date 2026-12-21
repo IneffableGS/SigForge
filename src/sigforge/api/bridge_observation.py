@@ -34,7 +34,8 @@ async def _relay(request: Request, path: str, *, private: bool, stream: bool = F
             body.extend(chunk)
         headers["content-type"] = request.headers.get("content-type", "application/json")
 
-    client = httpx.AsyncClient(timeout=httpx.Timeout(35.0 if stream else 15.0, connect=2.0), trust_env=False)
+    timeout = httpx.Timeout(connect=2.0, read=60.0 if stream else 15.0, write=15.0, pool=5.0)
+    client = httpx.AsyncClient(timeout=timeout, trust_env=False)
     try:
         req = client.build_request(request.method, f"http://127.0.0.1:{port}/api{path}",
                                    params=request.query_params.multi_items(), headers=headers, content=bytes(body))
@@ -53,7 +54,11 @@ async def _relay(request: Request, path: str, *, private: bool, stream: bool = F
         try:
             async for chunk in upstream.aiter_bytes():
                 yield chunk
+        except httpx.HTTPError:
+            if stream:
+                yield b"event: error\ndata: {\"error\":\"OBSERVATION_STREAM_INTERRUPTED\"}\n\n"
         finally:
+            await upstream.aclose()
             await client.aclose()
 
     return StreamingResponse(response_body(), status_code=upstream.status_code, headers=forwarded)

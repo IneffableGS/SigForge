@@ -182,3 +182,4 @@ All live data shown in the UI comes from the local backend at runtime. There are
 
 
 - **PARTIALLY_IMPLEMENTED**　核心工作台将登记草案与 Python 配对记录关联展示，支持读取已保存账本详情及探索性净损益差。正式启动依赖精确规格、隔离数据和所有者批准。后续日内、概率及风险资格仍按各自数据与研究门禁评估。
+- **IMPLEMENTED（离线研究候选 / 待审批）**　核心工作台新增 `/api/research/cs-mapt/readiness` 与 `/api/research/cs-mapt/l1` 真实后端接线，展示 L1/L2/L3 就绪状态、17 项绑定分项计数（工程已就绪 5 / 外部证据阻塞 11 / 待签字 1）及 L1 首批固定规格指纹与运行列表；全部真实收益试次仍为 0，不授予交易或认证资格。

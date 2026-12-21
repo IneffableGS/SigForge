@@ -55,6 +55,8 @@ OFFLINE_GET_PATHS = (
     "/api/indicators",
     "/api/research/intraday-specs",
     "/api/research/cs-mapt/first-pair",
+    "/api/research/cs-mapt/readiness",
+    "/api/research/cs-mapt/l1",
 )
 
 

@@ -43,6 +43,17 @@
 
 #### 截面多尺度动量与尾部风险专项 · 2026-12-18
 
+**跨 Agent 接续工程收敛交接 · 2026-12-21（承接 `e582b634`）**
+
+| 工作线 | 当前状态 | 说明与恢复条件 |
+|---|---|---|
+| L1 真实因子统计闭环 | `IMPLEMENTED_READY_FOR_OWNER_APPROVAL` | 新增 `layer2_factor/cs_mapt_l1.py`、`application/cs_mapt_l1_job.py` 与首批固定规格 [L1 首批合同](../config/research/cs_mapt_l1_first_batch.json)（`CS-MAPT-L1-20261221-01`，规范 SHA256 `54870dde9ce444934ab926f25c0a87addc274e86b0f3ad54293c90546ef487cd`）。支持 `csmom_5d`、`F1`/`F2`/`F3`/`F5`/`F6`/`F7`/`F8`（`F4` 缺 PIT 分类诚实标记阻塞）、IC/Rank IC/ICIR/衰减/分组单调性/相关矩阵/VIF/移动区块自助法与 BY-FDR。待所有者签署 `docs/governance/cs_mapt_l1_owner.json` 并复输 SHA256 后方可启动（当前真实试次 0）。 |
+| 正式配对链与 L2/L3 适配 | `ENGINEERING_READY / DATA_AUTH_BLOCKED` | 新增 `layer7_evolution/research/paired_execution_adapter.py` 并在 `paired_replay.py`、`cs_mapt_pair_job.py` 接通时变交易规则、逐币时变手续费、分档保证金与清算费、Train/Val/Eval 三段账本、`theta1`/`theta2`/`theta3` 移动区块自助法与 BY-FDR 主统计及 G3/G4/压力核查；同时补齐 L2 假设成本探索候选模式（需独立签署 `docs/governance/cs_mapt_l2_owner.json`，禁止晋级 L3）。原 17 项绑定正式签字仍为 `0/17`（5 项工程就绪，11 项受外部公开历史证据缺口阻塞，1 项待所有者签字），原提案 23 份 SHA 锁定文件 100% 保持 `MATCH`。 |
+| 历史证据补证与分钟 CVD | `PARTIAL_VERIFIED / PUBLIC_API_EXHAUSTED` | 外部证据目录 `D:\SigForge-cs-mapt-evidence-20261221`：① 官方校验 `FETUSDT-trades-2023-01-17.zip` 确认 FET 首笔成交为 `trade_id=1`，`2023-01-17T02:30:14.970Z`（价格 `0.2255`，量 `44.0`），2023-01-15/16 确认 404，2024-06-28..07-08 永续连续交易；② 穷举核验 `data.binance.vision` S3 前缀与 FAPI 接口，确认 2025-10-27 至 2026-09-26 历史名册、历史交易规则、费率档、保证金档位、独立结算日历与接收时钟无免费公开官方存档，停止重复搜索；③ 基于已恢复 22 币真实 1m 数据构建 11,314,080 行分钟级 CVD（清单 SHA256 `2717884473842e2642bfefaf6bfbf5fb0faa9501b02174df03078cb9b9efa502`，明确仅分钟聚合、无分钟内成交顺序）。 |
+| P1 策略、风控与前后端闭环 | `IMPLEMENTED_DEFAULTS_OFF` | 新增 `layer7_evolution/research/cs_mapt_suite.py` 统一接线 CS-MAPT-CS、CS-MAPT-INTRA、因果 NIG-BOCPD、概率净期望、EWMA-EVT-GPD 及 `DualAlphaCoordinator`（共同风险预算、内部过账、部分成交分摊、双账本资金费与整账对账），缺实证高级模型全部默认禁用；后端新增 `/api/research/cs-mapt/readiness`、`/api/research/cs-mapt/l1*` 并加固 SSE 流中断处理；前端 `ResearchScopeWorkbench` 接入真实就绪度与 L1 列表。 |
+
+恢复入口：隔离工作树 `D:\SigForge-cs-mapt-evt`（分支 `codex/cs-mapt-evt-research`），外部新证据 `D:\SigForge-cs-mapt-evidence-20261221`，主工作树 `D:\SigForge` 零改动，保持 `P5_FAIL_CLOSED` 与真实试次 `0`。
+
 **最小研究链交接 · 基线 `751249a2`**
 
 | 项目 | 状态与恢复条件 |
