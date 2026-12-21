@@ -1,0 +1,37 @@
+{
+  "schema": "cs_mapt_evt_risk_owner/1",
+  "mode": "L1_RISK_CALIBRATION_ONLY",
+  "scope": "L1_EXPLORATORY_EVT_RISK_CALIBRATION",
+  "extends": "HG-RESEARCH-AUTHORING-1111",
+  "experiment_id": "CS-MAPT-NEXT-EVT-RISK-01",
+  "owner": "IneffableGS",
+  "source": "Owner explicit EVT authorization on 2026-12-21/22 (conversation aea4a15b-bc5c-4d58-98e8-f6cbf877576c, HEAD a090b50d)",
+  "workspace": "D:\\SigForge-cs-mapt-evt-risk-20261222\\data",
+  "data_root": "D:\\SigForge-cs-mapt-recovery-20261220",
+  "proposal_file": "config/research/cs_mapt_next_round_specs.json",
+  "canonical_spec_sha256": "39512f1dda4c8e4f68c73f895cbf7cf7e1d61fa7059ce163acbe6df013e62d72",
+  "minutes_manifest_sha256": "675bbc99d02ec38e27f0d3b1f18af74f93767f84c6fb66bac5ef7777a35c657c",
+  "disclosures_accepted": [
+    "EXPLORATORY_SHARED_20_SYMBOL_PRICE_WINDOW_NON_CONFIRMATORY",
+    "FIXED_COHORT_20_SURVIVORSHIP_DISCLOSED",
+    "BAR_CLOSE_PROXY_NOT_OBSERVED_RECEIPT",
+    "DAILY_EVT_500D_BLOCKED_INSUFFICIENT_TAIL_SAMPLES",
+    "NO_ECONOMIC_OR_LIQUIDATION_CLAIMS"
+  ],
+  "not_before": "2026-12-21T16:31:55.434002+00:00",
+  "expires": "2026-12-21T18:33:55.434002+00:00",
+  "budget": {
+    "attempts": 1,
+    "retries": 0,
+    "risk_configurations": 3,
+    "single_process": true
+  },
+  "code_sha256": {
+    "src/sigforge/layer7_evolution/research/tail_risk.py": "990c09f86b24fbc2a8f1fa1036c154b7e129ba08b95b8d9a5df185143525e0e8",
+    "src/sigforge/layer7_evolution/research/tail_scenarios.py": "975b85af661ed79ac93e15d238418e52b9692357267c66b29719d93b6adcaf4d",
+    "scripts/research/run_cs_mapt_evt_risk.py": "2962701916123b0c3fb82c2028d753f444a432df6f5380e81ecb91c72913872e"
+  },
+  "holdout": false,
+  "authorizes_orders": false,
+  "economic_claims_permitted": false
+}

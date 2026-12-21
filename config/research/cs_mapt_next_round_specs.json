@@ -2,7 +2,33 @@
   "schema_version": 1,
   "parent_id": "CS-MAPT-EVT",
   "generated_after": "CS-MAPT-L1-20261221-01 (0/8 BY-FDR)",
-  "status": "PROPOSAL_ONLY_NOT_EXECUTED",
+  "status": "EVT_EXPLORATORY_EXECUTED_INTRA_AND_PROB_BLOCKED",
+  "execution_records": {
+    "CS-MAPT-NEXT-EVT-RISK-01": {
+      "status": "EXECUTED_EXPLORATORY_RETAIN_1H_CANDIDATE_LONG_HORIZON_INCONCLUSIVE",
+      "record_id": "EV-20261221-01",
+      "owner_grant": "docs/governance/cs_mapt_evt_risk_owner.json",
+      "trials_consumed": 3,
+      "result_path": "D:\\SigForge-cs-mapt-evt-risk-20261222\\data\\research\\runs\\EV-20261221-01\\evt_calibration_result.json",
+      "result_sha256": "e4586985023268da501d422bda91aa68a81e5eebb5b20202b77a5bd9e1f3b072",
+      "confirmatory": false,
+      "authorizes_orders": false
+    },
+    "CS-MAPT-NEXT-INTRA-01": {
+      "status": "NOT_EXECUTED_BLOCKED_MISSING_FIXED_L2_CONTRACT",
+      "trials_consumed": 0,
+      "missing_items": [
+        "fixed_l2_cost_schedule_and_sensitivity_grid",
+        "bound_minutes_funding_mark_manifests_and_approx_vp_disclosure",
+        "fixed_4_strategy_param_and_fold_boundary_spec",
+        "owner_signed_l2_non_promotable_contract"
+      ]
+    },
+    "CS-MAPT-NEXT-PROB-REGIME-01": {
+      "status": "NOT_EXECUTED_BLOCKED_NO_PASSING_BASE_ALPHA",
+      "trials_consumed": 0
+    }
+  },
   "paused_tracks": [
     "FULL_CROSS_SECTIONAL_MULTIFACTOR_L2_BACKTEST",
     "CS_MAPT_EVT_DUAL_ALPHA_FUSION_ACTIVATION"

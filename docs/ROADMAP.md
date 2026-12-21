@@ -54,6 +54,15 @@
 
 恢复入口：隔离工作树 `D:\SigForge-cs-mapt-evt`（分支 `codex/cs-mapt-evt-research`），外部证据 `D:\SigForge-cs-mapt-evidence-20261221`、首轮 L1 隔离结果 `D:\SigForge-cs-mapt-l1-20261221\data`，主工作树 `D:\SigForge` 零改动，保持 `P5_FAIL_CLOSED` 与 L2/L3 真实试次 `0`。
 
+**最终核心独立实证研究收口 · 2026-12-22（等待最终独立只读审计）**
+
+- **`CS-MAPT-NEXT-EVT-RISK-01`（`EV-20261221-01` `DONE`，试次 `3`，探索性风险校准）**：经所有者签署 [cs_mapt_evt_risk_owner.json](governance/cs_mapt_evt_risk_owner.json) 授权，于隔离工作区 `D:\SigForge-cs-mapt-evt-risk-20261222\data` 严格单次执行（脚本 `scripts/research/run_cs_mapt_evt_risk.py`，规范 SHA256 `39512f1dda4c8e4f68c73f895cbf7cf7e1d61fa7059ce163acbe6df013e62d72`，结果 SHA256 `e4586985023268da501d422bda91aa68a81e5eebb5b20202b77a5bd9e1f3b072`，4,995 小时样本外）。
+  - **1h 方向性尾部校准**：`R03`（EWMA-EVT-GPD）在全部 4 组 `(alpha∈{0.975,0.99} × side∈{+1,-1})` 的 `FZ0` 适当评分上 **20/20 标的全面优于 `R02` 滚动历史 ES 与 `R00` 固定 10% 压力预算**（`Δ(R03-R02) = -0.1306 ~ -0.1673`，配对 `t = -7.16 ~ -10.49`，`p ≤ 8.31e-7`，Wilcoxon `p = 1.91e-6`）；Kupiec 覆盖通过 `17~20/20`（`R02` 为 `12~16/20`，`R00` 为 `0/20`）；多头 Christoffersen 独立性由 `R02` 的 `9~10/20` 显著改善至 `18~20/20`，但**空头侧仍存在超限聚集（`7~9/20` 通过）**；GPD 拟合成功率 `100.0%`，`OK` 率 `99.98%`（仅 21 币·小时因 `|z|≥12` 触发 `HIGH_RISK_REJECT:VOLATILITY_SHOCK`）。
+  - **多期限联合场景（`4h/12h/24h/72h/168h` 非重叠窗口）**：`4h`（`n=1,248`）与 `12h`（`n=416`）`R03_FHS_JOINT` 在多数格优于 `R02_JOINT`；但 `24h`（`n=208`）及 `168h`（`n=29`，极稀疏）空头侧递归 EWMA 放大尾部方差导致 `FZ0` 明显劣于 `R02_JOINT`（`+0.253` / `+1.728`）；`72h/168h` 因样本稀疏判 `INCONCLUSIVE`，500 日线 EVT 维持 `BLOCKED_INSUFFICIENT_TAIL_SAMPLES`。
+  - **判定**：`EWMA-EVT-GPD`（1h 方向性风险模块）**保留为研究候选**（非确认性、非 G6 认证、非实盘授权）；长周期（`≥24h`）空头递归 FHS 暂不采用，保留 `R02_JOINT` 历史场景作保守基线。
+- **`CS-MAPT-NEXT-INTRA-01`（`NOT_EXECUTED / BLOCKED`，试次 `0`）**：严格按所有者 Fail-Closed 条件未执行且未消耗试次。原因：原提案（`15949188...`）仍缺固定的 L2 假设成本表与敏感性网格、完整绑定输入清单（15m/1m mark 缺失、无真实逐笔成交仅可作 `APPROX_VP`）、固定策略参数与精确折边界、以及所有者签字的 L2 不可晋级合同。
+- **研究停止线与五套原始模型结论**：`CS-MAPT-NEXT-PROB-REGIME-01` 维持 `BLOCKED`（无通过 G3/G4 基础 Alpha 且无未污染样本）；完整 `CS-MAPT-EVT` 双策略融合**不具备继续研究或激活条件**（暂停/搁置）。已停止扩展功能开发，等待独立只读审计（参见 `05_MASTER_INSTRUCTION.md` 附录 C）。
+
 **集中工程验收与研究状态收敛 · 2026-12-22**
 
 - **研究状态收敛**：暂停完整截面多因子 L2 回测及 `CS-MAPT-EVT` 融合激活；完整保留 `CS-MAPT-L1-20261221-01` 原始证据（0/8 BY-FDR）；仅保留 `F1` 为优先研究候选、`F7` 为冗余对照、`F6` 为辅助特征候选、`F8` 为风险状态候选（均未激活为正式策略）。
