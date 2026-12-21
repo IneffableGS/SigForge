@@ -110,12 +110,24 @@ def _isolate_default_cwd_data_stores(tmp_path_factory):
     patcher = pytest.MonkeyPatch()
 
     orig_reg_mainnet = reg_mod.register_mainnet_analysis_sources
+    orig_reg_futures = reg_mod.register_binance_futures_sources
+    orig_reg_spot = reg_mod.register_binance_spot_sources
 
     def _isolated_reg_mainnet(hub, settings, *, data_dir=None):
         effective = data_dir if data_dir is not None else str(iso_root)
         return orig_reg_mainnet(hub, settings, data_dir=effective)
 
+    def _isolated_reg_futures(hub, settings, *args, data_dir=None, **kwargs):
+        effective = data_dir if data_dir is not None else str(iso_root)
+        return orig_reg_futures(hub, settings, *args, data_dir=effective, **kwargs)
+
+    def _isolated_reg_spot(hub, settings, *args, data_dir=None, **kwargs):
+        effective = data_dir if data_dir is not None else str(iso_root)
+        return orig_reg_spot(hub, settings, *args, data_dir=effective, **kwargs)
+
     patcher.setattr(reg_mod, "register_mainnet_analysis_sources", _isolated_reg_mainnet)
+    patcher.setattr(reg_mod, "register_binance_futures_sources", _isolated_reg_futures)
+    patcher.setattr(reg_mod, "register_binance_spot_sources", _isolated_reg_spot)
 
     try:
         from sigforge.layer6_memory.chroma_store import ChromaMemoryStore

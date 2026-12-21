@@ -181,14 +181,14 @@ def test_ledger_off_allows_duplicate_execution(tmp_path):
     assert pipe.submission_ledger is None
 
 
-def test_default_profile_rejects_live():
+def test_default_profile_rejects_live(tmp_path):
     """Test H: default (analysis) profile must reject live execution."""
     from sigforge.application.factory import build_live_app
 
     with pytest.raises(ValueError, match="LIVE BLOCKED"):
         build_live_app(
             config_dir="config",
-            data_dir="data/test_wp01_live_block",
+            data_dir=tmp_path / "test_wp01_live_block",
             env=None,
         )
 
