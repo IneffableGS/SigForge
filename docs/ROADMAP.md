@@ -52,7 +52,14 @@
 | 历史证据补证与分钟 CVD | `PARTIAL_VERIFIED / PUBLIC_API_EXHAUSTED` | 外部证据目录 `D:\SigForge-cs-mapt-evidence-20261221`：① 官方校验 `FETUSDT-trades-2023-01-17.zip` 确认 FET 首笔成交为 `trade_id=1`，`2023-01-17T02:30:14.970Z`（价格 `0.2255`，量 `44.0`），2023-01-15/16 确认 404，2024-06-28..07-08 永续连续交易；② 穷举核验 `data.binance.vision` S3 前缀与 FAPI 接口，确认 2025-10-27 至 2026-09-26 历史名册、历史交易规则、费率档、保证金档位、独立结算日历与接收时钟无免费公开官方存档，停止重复搜索；③ 基于已恢复 22 币真实 1m 数据构建 11,314,080 行分钟级 CVD（清单 SHA256 `2717884473842e2642bfefaf6bfbf5fb0faa9501b02174df03078cb9b9efa502`，明确仅分钟聚合、无分钟内成交顺序）。 |
 | P1 策略、风控与前后端闭环 | `IMPLEMENTED_DEFAULTS_OFF` | 新增 `layer7_evolution/research/cs_mapt_suite.py` 统一接线 CS-MAPT-CS、CS-MAPT-INTRA、因果 NIG-BOCPD、概率净期望、EWMA-EVT-GPD 及 `DualAlphaCoordinator`（共同风险预算、内部过账、部分成交分摊、双账本资金费与整账对账），缺实证高级模型全部默认禁用；后端新增 `/api/research/cs-mapt/readiness`、`/api/research/cs-mapt/l1*` 并加固 SSE 流中断处理；前端 `ResearchScopeWorkbench` 接入真实就绪度与 L1 列表。 |
 
-恢复入口：隔离工作树 `D:\SigForge-cs-mapt-evt`（分支 `codex/cs-mapt-evt-research`），外部新证据 `D:\SigForge-cs-mapt-evidence-20261221`，主工作树 `D:\SigForge` 零改动，保持 `P5_FAIL_CLOSED` 与真实试次 `0`。
+恢复入口：隔离工作树 `D:\SigForge-cs-mapt-evt`（分支 `codex/cs-mapt-evt-research`），外部证据 `D:\SigForge-cs-mapt-evidence-20261221`、首轮 L1 隔离结果 `D:\SigForge-cs-mapt-l1-20261221\data`，主工作树 `D:\SigForge` 零改动，保持 `P5_FAIL_CLOSED` 与 L2/L3 真实试次 `0`。
+
+**集中工程验收与研究状态收敛 · 2026-12-22**
+
+- **研究状态收敛**：暂停完整截面多因子 L2 回测及 `CS-MAPT-EVT` 融合激活；完整保留 `CS-MAPT-L1-20261221-01` 原始证据（0/8 BY-FDR）；仅保留 `F1` 为优先研究候选、`F7` 为冗余对照、`F6` 为辅助特征候选、`F8` 为风险状态候选（均未激活为正式策略）。
+- **下一轮最小独立研究规格（仅草案，未执行）**：见 [cs_mapt_next_round_specs.json](../config/research/cs_mapt_next_round_specs.json)，包含 `CS-MAPT-NEXT-INTRA-01`（日内动量及修正 Gianluca 对照）、`CS-MAPT-NEXT-PROB-REGIME-01`（概率与因果状态增量，当前因缺通过 G3/G4 基础 Alpha 及未污染样本标记 `BLOCKED`）、`CS-MAPT-NEXT-EVT-RISK-01`（1h EWMA-EVT-GPD 与经验历史 ES 探索性风险校准对照，日线 EVT 样本不足保持 `BLOCKED`）。明确禁止将已观察 L1 样本 `[2025-10-27, 2026-09-26)` 充当新假设的独立确认性证据。
+- **L1 统计独立复核**：基于原始落盘 `factor_stats.json` 独立复算 Bartlett `n_eff`、`b=8` 移动区块 CI95、双侧 p 值与 BY-FDR `q` 值，最大绝对误差均为 `0.00e+00`；`F3`/`F5` 去预热尾部独立自举区间结论一致；168h 跨界 purging 与 `F1`/`F7` 共线性（`Spearman=+0.869`, `VIF=11.38/13.14`）核验一致。
+- **缺陷修复**：修复 `cs_mapt_l1_job.py` 缺失 `collections.abc.Sequence` 导入（Ruff `F821`）；修复 `test_cs_mapt_l1_and_suite.py` 在仓库已存在历史所有者授权清单时的隔离态断言并补充未绑定工作区拒绝断言。
 
 **最小研究链交接 · 基线 `751249a2`**
 

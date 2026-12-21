@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "parent_id": "CS-MAPT-EVT",
+  "generated_after": "CS-MAPT-L1-20261221-01 (0/8 BY-FDR)",
+  "status": "PROPOSAL_ONLY_NOT_EXECUTED",
+  "paused_tracks": [
+    "FULL_CROSS_SECTIONAL_MULTIFACTOR_L2_BACKTEST",
+    "CS_MAPT_EVT_DUAL_ALPHA_FUSION_ACTIVATION"
+  ],
+  "retained_l1_priority_candidates": {
+    "primary_candidate": "F1 (volatility-adjusted multi-scale momentum; nominal monotonicity +1.00, unconfirmed by BY-FDR)",
+    "redundant_control_only": "F7 (Spearman=+0.869 with F1, VIF=13.14; do not stack with F1)",
+    "auxiliary_feature_candidate": "F6 (low correlation with F1, weak 168h signal)",
+    "risk_state_candidate": "F8 (unsigned volatility shift, near-zero correlation with momentum)",
+    "deferred_keep_control_impl": [
+      "csmom_5d",
+      "F2",
+      "F3",
+      "F5"
+    ],
+    "data_blocked": [
+      "F4 (MISSING_PIT_CLASSIFICATION)"
+    ]
+  },
+  "authorizes_orders": false,
+  "holdout": false,
+  "specs": [
+    {
+      "experiment_id": "CS-MAPT-NEXT-INTRA-01",
+      "track": "CS-MAPT-INTRA",
+      "title": "简单日内动量与修正 Gianluca 结构择时的独立对照",
+      "mode": "L2_OR_L3_SEPARATE_APPROVAL_REQUIRED",
+      "stage": "PROPOSAL_ONLY_NOT_EXECUTED",
+      "approval": "NOT_SUBMITTED",
+      "data_qualification_status": "BLOCKED_FOR_CONFIRMATORY_AND_L3",
+      "contamination_disclosure": "固定20币 [2025-10-27, 2026-09-26) UTC 已在 CS-MAPT-L1-20261221-01 观察，禁止充当新假设的独立确认性样本；复用该窗仅限探索性对照，确认性验证须待 2026-12-14 起前向精确快照累积满有效滚动窗（当前 BLOCKED）。",
+      "sample_window_utc": {
+        "exploratory_shared_price_window": [
+          "2025-10-27",
+          "2026-09-26"
+        ],
+        "required_unseen_confirmatory_window": "BLOCKED_PENDING_FORWARD_ACCUMULATION_POST_20261214",
+        "holdout_excluded_from_utc": "2026-12-01"
+      },
+      "data_requirements": [
+        "1m/15m/1h/4h 完整 UTC 闭合 K 线与时间可用合同（BAR_CLOSE_PROXY 与 OBSERVED_RECEIPT 分开披露）",
+        "成交量分布（Volume Profile）明确区分真实 trades/aggTrades 与 1m 典型价 APPROX_VP 基线",
+        "L3 需历史规则/费率/分档保证金/独立结算日历（当前外部缺证 BLOCKED）；L2 须另签假设成本与敏感性网格且禁止晋级 L3"
+      ],
+      "mathematical_definitions": {
+        "clocks": "4h 趋势背景 + 1h 截面/动量（30D 因果 1h beta 残差） + 15m 入场确认，最大持仓 24h",
+        "baselines": [
+          "A00_CASH",
+          "INTRA_TSMOM",
+          "INTRA_CSMOM"
+        ],
+        "candidates": [
+          "GIANLUCA_CORRECTED_FIXED_2R",
+          "GIANLUCA_FROZEN_STRUCTURE_TARGET"
+        ],
+        "disabled_by_default": [
+          "serial_loss_filter",
+          "kelly",
+          "six_point_hard_gate",
+          "eight_factor_hard_gate"
+        ],
+        "purging": "按实际成交退出与可用时间清除跨折标签，embargo >= 24h"
+      },
+      "statistical_criteria": {
+        "primary": "样本外单位入场名义净期望 > 0 且共同时间块（b >= 3d）95% CI 下界 > 0，至少 3 个有效 14d 滚动评价窗，BY-FDR <= 0.10",
+        "stress": "双倍可变成本与 +1 Bar 延迟下核心净期望不显著转负"
+      },
+      "budget": {
+        "attempts": 1,
+        "retries": 0,
+        "alpha_configurations": 4,
+        "risk_configurations": 1,
+        "single_process": true
+      },
+      "approval_requirements": [
+        "HG-RESEARCH-AUTHORING-1111 逐规格所有者审批",
+        "明确选择探索性 L2 签字清单（含假设成本）或补齐前向 L3 证据后签字",
+        "审批时复输 record_id 与完整 canonical_spec_sha256"
+      ],
+      "holdout": false,
+      "authorizes_orders": false,
+      "canonical_spec_sha256": "15949188329bbba008b20fcdf464e36b52e6e3eca7937d63d8231eb568aa6588"
+    },
+    {
+      "experiment_id": "CS-MAPT-NEXT-PROB-REGIME-01",
+      "track": "PROBABILITY_AND_REGIME",
+      "title": "概率收益预测与因果市场状态的独立增量验证",
+      "mode": "INCREMENTAL_G5_RESEARCH_ONLY",
+      "stage": "BLOCKED_NO_PASSING_BASE_ALPHA_AND_NO_UNSEEN_SAMPLE",
+      "approval": "NOT_SUBMITTED",
+      "data_qualification_status": "BLOCKED",
+      "contamination_disclosure": "L1 首轮 0/8 因子通过 BY-FDR，尚无通过 G3/G4 的基础 Alpha 供概率门禁验证；且 [2025-10-27, 2026-09-26) 已被观察，不可作为新状态/概率假设的独立确认样本。",
+      "sample_window_utc": {
+        "exploratory_window": "BLOCKED_UNTIL_BASE_ALPHA_PASSES_G3_G4",
+        "required_unseen_confirmatory_window": "BLOCKED_PENDING_UNSEEN_LEGAL_DATA",
+        "holdout_excluded_from_utc": "2026-12-01"
+      },
+      "data_requirements": [
+        "通过 G3/G4 的基础 Alpha（CS 或 INTRA）完整闭合事件标签 NetLabel（含真实入场、退出与可用时间）",
+        "严格因果时间切分（训练集拟合，独立验证集校准，未见测试集一次性评价），重叠标签严格 purging"
+      ],
+      "mathematical_definitions": {
+        "baselines": [
+          "TRAIN_EMPIRICAL_PROBABILITY_BETA_BINOMIAL",
+          "UNCONDITIONAL_RULE_ALPHA"
+        ],
+        "probability_models": [
+          "LOGISTIC_P_PROFIT",
+          "RIDGE_EXPECTED_NET_RETURN"
+        ],
+        "decision_rule": "E_robust = E_net - kappa * SE(E_net), kappa in {0, 1, 2}（默认门禁关闭，仅校准达标后评价净决策增量）",
+        "regime_features": [
+          "ATR14_200bar_percentile",
+          "ER",
+          "market_breadth",
+          "CAUSAL_NIG_BOCPD(hazard=1/100, filter_only)"
+        ]
+      },
+      "statistical_criteria": {
+        "calibration_g5": "Brier Score、Log Loss 相对经验基线可信改善或不劣，ECE 与校准斜率/截距满足预登记容差；概率校准与净收益增量分别独立判定",
+        "fdr": "BY-FDR <= 0.10"
+      },
+      "budget": {
+        "attempts": 1,
+        "retries": 0,
+        "model_configurations": 3,
+        "regime_variants": 2,
+        "single_process": true
+      },
+      "approval_requirements": [
+        "前置条件：至少一条基础 Alpha（CS 或 INTRA）获得有效 OOS 支持并登记版本",
+        "HG-RESEARCH-AUTHORING-1111 逐规格所有者审批与未污染样本签核"
+      ],
+      "holdout": false,
+      "authorizes_orders": false,
+      "canonical_spec_sha256": "9e42559c5bc1f93c79f979c7174b206ffe161b75e483a9c51b10b9221bef862f"
+    },
+    {
+      "experiment_id": "CS-MAPT-NEXT-EVT-RISK-01",
+      "track": "EVT_AND_TAIL_RISK",
+      "title": "EWMA-EVT-GPD 与经验历史 ES / 固定基础风险的独立校准对照",
+      "mode": "L1_RISK_CALIBRATION_ONLY",
+      "stage": "PROPOSAL_ONLY_NOT_EXECUTED",
+      "approval": "NOT_SUBMITTED",
+      "data_qualification_status": "EXPLORATORY_CALIBRATION_READY_FOR_APPROVAL_NON_CONFIRMATORY",
+      "contamination_disclosure": "纯线性合约简单收益尾部风险校准不依赖历史手续费/保证金/Alpha 标签；但 20 币 [2025-10-27, 2026-09-26) 已经过 L1 观察，仅作探索性风险校准（不可作确认性 OOS）；日线 500d EVT 样本不足（单向约 20 超额 < 80）明确保持 BLOCKED。",
+      "sample_window_utc": {
+        "exploratory_1h_calibration_window": [
+          "2025-10-27",
+          "2026-09-26"
+        ],
+        "warmup_1h_bars": 3000,
+        "oos_1h_steps_approx": 5016,
+        "daily_evt_status": "BLOCKED_INSUFFICIENT_TAIL_SAMPLES",
+        "holdout_excluded_from_utc": "2026-12-01"
+      },
+      "data_requirements": [
+        "已验证 20 币 1m→1h 闭合线性永续价格（minutes_manifest_sha256=675bbc99d02ec38e27f0d3b1f18af74f93767f84c6fb66bac5ef7777a35c657c）",
+        "仅计算线性合约 simple return 方向性损失分布与多期限 FHS 联合场景，不宣称真实强平或交易盈利"
+      ],
+      "mathematical_definitions": {
+        "baselines": [
+          "R00_FIXED_STRESS_BUDGET",
+          "R02_EMPIRICAL_HISTORICAL_ES"
+        ],
+        "candidate": "R03_EWMA_EVT_GPD(lambda=0.94, init=20, window=3000_1h, q_u=0.92, min_exceedances=80, refit=24h, unclipped_xi, p_u=N_u/N_all)",
+        "horizons": [
+          "1h",
+          "4h",
+          "12h",
+          "24h",
+          "72h",
+          "168h_FHS_JOINT"
+        ],
+        "alphas": [
+          0.975,
+          0.99
+        ],
+        "fail_closed": "样本不足、MLE 失败、xi >= 0.95 或过期均显式返回非 OK 状态，不静默放行"
+      },
+      "statistical_criteria": {
+        "calibration_g6": "分方向与分期限评估 VaR 超越频率（Kupiec）、聚集性（Christoffersen）、联合 VaR-ES 适当评分、GPD 形状稳定性与 fallback 比例；99% 尾部稀疏时判 INCONCLUSIVE",
+        "matched_risk": "不得以单纯缩仓宣称风控更优"
+      },
+      "budget": {
+        "attempts": 1,
+        "retries": 0,
+        "risk_configurations": 3,
+        "single_process": true
+      },
+      "approval_requirements": [
+        "HG-RESEARCH-AUTHORING-1111 逐规格所有者审批",
+        "确认探索性风险校准范围与固定 20 币披露，审批时复输 record_id 与 canonical_spec_sha256"
+      ],
+      "holdout": false,
+      "authorizes_orders": false,
+      "canonical_spec_sha256": "39512f1dda4c8e4f68c73f895cbf7cf7e1d61fa7059ce163acbe6df013e62d72"
+    }
+  ]
+}
