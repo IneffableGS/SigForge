@@ -9,18 +9,26 @@
   "modes": {
     "L1": {
       "result_label": "FACTOR_STATISTICS_ONLY",
-      "requires": ["registered closed prices", "UTC clocks", "point-in-time roster for cross-sectional claims", "label availability and purge if predictive labels are used"],
+      "candidate_contract": "config/research/cs_mapt_l1_first_batch.json",
+      "required_owner_manifest_name": "cs_mapt_l1_owner.json",
+      "python_kind": "cs_mapt_l1",
+      "requires": ["registered closed prices", "UTC clocks", "point-in-time roster for cross-sectional claims (or explicit fixed-cohort survivorship disclosure)", "label availability and purge if predictive labels are used"],
       "forbids": ["economic claims", "certification", "activation", "trade or capacity conclusions"],
-      "proposal_budget": "one fixed spec, no search or retry"
+      "proposal_budget": "one fixed spec, 8 pre-registered factors in one BY-FDR family, no search or retry"
     },
     "L2": {
       "result_label": "HYPOTHETICAL_COST_EXPLORATION",
+      "required_owner_manifest_name": "cs_mapt_l2_owner.json",
+      "python_kind": "cs_mapt_pair",
       "requires": ["L1 source restrictions", "signed cost assumption and sensitivity grid", "identical fill proxies and masks across arms", "separately identified funding and margin approximations"],
       "forbids": ["claiming actual historical costs or fills", "qualification", "promotion to L3", "holdout"],
       "proposal_budget": "one paired run, four Alpha configurations and one risk configuration, no retries"
     },
     "L3": {
       "result_label": "EXPLORATORY_LEDGER",
+      "candidate_contract": "config/research/cs_mapt_first_pair.json",
+      "required_owner_manifest_name": "cs_mapt_first_pair_owner.json",
+      "python_kind": "cs_mapt_pair",
       "requires": ["published point-in-time roster", "instrument identities and status", "observed bar and settlement clocks", "independent settlement calendar", "effective precision, fees and margin", "approved order and stress policy", "exact approved manifest and record"],
       "forbids": ["substituting L2 costs", "automatic certification or production", "holdout"],
       "proposal_budget": "one paired run, four Alpha configurations and one risk configuration, no retries"

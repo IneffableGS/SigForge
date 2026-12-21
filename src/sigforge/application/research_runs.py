@@ -29,7 +29,8 @@ RUNS_RELPATH = Path("research") / "runs"
 RUN_SCRIPT = Path("scripts") / "research" / "research_run.py"
 QUEUED, RUNNING, DONE, FAILED = "QUEUED", "RUNNING", "DONE", "FAILED"
 TIME_LIMIT_SECONDS = {"strategy_spec": 300, "intraday_spec": 600, "model_experiment": 900, "deep_sequence": 1200,
-                      "mining_run": 1800, "holdout_test": 900, "stat_arb_portfolio": 900, "cs_mapt_pair": 2400}
+                      "mining_run": 1800, "holdout_test": 900, "stat_arb_portfolio": 900,
+                      "cs_mapt_pair": 2400, "cs_mapt_l1": 1800}
 HEARTBEAT_SECONDS = 5.0
 STALE_SECONDS = 60.0  # no heartbeat for this long: the child is gone
 QUEUE_GRACE_SECONDS = 60.0  # a child that never reported RUNNING

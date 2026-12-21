@@ -1,0 +1,171 @@
+{
+  "schema_version": 1,
+  "experiment_id": "CS-MAPT-L1-20261221-01",
+  "parent_id": "CS-MAPT-EVT",
+  "mode": "L1",
+  "result_label": "FACTOR_STATISTICS_ONLY",
+  "stage": "PROPOSAL_ONLY_OWNER_APPROVAL_REQUIRED",
+  "approval": "NOT_SUBMITTED",
+  "effective": false,
+  "authorizes_orders": false,
+  "economic_claims_permitted": false,
+  "holdout": false,
+  "canonical_spec_sha256": "54870dde9ce444934ab926f25c0a87addc274e86b0f3ad54293c90546ef487cd",
+  "canonical_spec": {
+    "mode": "L1",
+    "result_label": "FACTOR_STATISTICS_ONLY",
+    "engine_version": "cs_mapt_l1_factor_stats/1",
+    "factor_version": "multiscale_hourly/4",
+    "benchmark": "BTCUSDT",
+    "standardization": "rank",
+    "symbols": [
+      "1000PEPEUSDT",
+      "AAVEUSDT",
+      "ADAUSDT",
+      "BNBUSDT",
+      "BTCUSDT",
+      "DOGEUSDT",
+      "ENAUSDT",
+      "ETHUSDT",
+      "LINKUSDT",
+      "LTCUSDT",
+      "NEARUSDT",
+      "PUMPUSDT",
+      "SOLUSDT",
+      "SUIUSDT",
+      "TAOUSDT",
+      "TRXUSDT",
+      "UNIUSDT",
+      "WLDUSDT",
+      "XRPUSDT",
+      "ZECUSDT"
+    ],
+    "factors": [
+      "csmom_5d",
+      "F1",
+      "F2",
+      "F3",
+      "F5",
+      "F6",
+      "F7",
+      "F8"
+    ],
+    "horizons_h": [
+      24,
+      72,
+      168
+    ],
+    "primary_horizon_h": 168,
+    "entry_delay_minutes": 1,
+    "min_ic_assets": 10,
+    "groups": 4,
+    "window_utc": [
+      "2025-10-27",
+      "2026-09-26"
+    ],
+    "first_decision_utc": "2025-11-02",
+    "folds": [
+      {
+        "name": "train_f1",
+        "start_utc": "2025-11-02",
+        "end_utc": "2026-05-15"
+      },
+      {
+        "name": "val_f1",
+        "start_utc": "2026-05-22",
+        "end_utc": "2026-06-21"
+      },
+      {
+        "name": "eval_f1",
+        "start_utc": "2026-06-28",
+        "end_utc": "2026-07-28"
+      },
+      {
+        "name": "eval_f2",
+        "start_utc": "2026-07-28",
+        "end_utc": "2026-08-27"
+      },
+      {
+        "name": "eval_f3",
+        "start_utc": "2026-08-27",
+        "end_utc": "2026-09-26"
+      }
+    ],
+    "bootstrap": {
+      "block_days": 8,
+      "draws": 2000,
+      "seed": 20261218,
+      "ci": 0.95
+    },
+    "fdr_alpha": 0.1,
+    "universe_disclosure": "FIXED_COHORT_20_SURVIVORSHIP_DISCLOSED",
+    "clock_disclosure": "BAR_CLOSE_PROXY_NOT_OBSERVED_RECEIPT",
+    "data_manifest_relpath": "minutes_v1/minutes.json",
+    "data_fingerprints": {
+      "minutes_manifest_sha256": "675bbc99d02ec38e27f0d3b1f18af74f93767f84c6fb66bac5ef7777a35c657c",
+      "minute_cvd_manifest_sha256": "2717884473842e2642bfefaf6bfbf5fb0faa9501b02174df03078cb9b9efa502"
+    },
+    "holdout": false,
+    "authorizes_orders": false,
+    "economic_claims_permitted": false
+  },
+  "blocked_factors": [
+    {
+      "factor_id": "F4",
+      "reason": "MISSING_PIT_CLASSIFICATION",
+      "detail": "No point-in-time historical sector taxonomy with effective_from/available_at timestamps; never fabricated."
+    }
+  ],
+  "mathematical_definitions": {
+    "csmom_5d": "ln(C_i(T)/C_i(T-120h)) via exact decimal ratio on complete 1h bars closed at UTC 00:00",
+    "F1": "mean(rank_Z(M_24h), rank_Z(M_72h), rank_Z(M_120h)), M^(h) = sum(r)/sqrt(sum(r^2)+eps)",
+    "F2": "rank_Z(M_24h(T) - M_24h(T-24h)) non-overlapping acceleration",
+    "F3": "mean(rank_Z(sum(eps_7d)), rank_Z(sum(eps_30d))), strictly lagged 60d/min-40d OLS vs BTCUSDT",
+    "F5": "mean(rank_Z(M_720h), rank_Z(M_2160h)) medium-term momentum",
+    "F6": "mean(flow_4h, flow_24h), flow = (2*taker_buy/vol - 1) * (vol / median_20_vol)",
+    "F7": "mean(signed_er_24h, signed_er_72h), signed_er = sign(M) * |P_t - P_{t-h}| / sum(|dP|)",
+    "F8": "|ln((sigma_24h + eps)/(sigma_168h + eps))| volatility stability shift (risk/state feature)",
+    "forward_label": "simple return P_open(T+60s+delay+h) / P_open(T+60s+delay) - 1, strictly causal and purged at fold boundaries"
+  },
+  "statistical_criteria": {
+    "metrics": [
+      "IC (Pearson)",
+      "Rank IC (Spearman)",
+      "ICIR",
+      "ACF(1..7)",
+      "Bartlett n_eff",
+      "Moving-block bootstrap 95% CI",
+      "BY-FDR q-value",
+      "24h/72h/168h decay",
+      "Q1..Q4 quartile returns & monotonicity",
+      "Pairwise Spearman correlation matrix",
+      "VIF & condition number"
+    ],
+    "min_cross_section_assets": 10,
+    "fdr_method": "Benjamini-Yekutieli (family of 8 pre-registered factors at primary horizon 168h)",
+    "fdr_alpha": 0.1,
+    "bootstrap": "common moving-block (b=8 days, 2000 draws, seed=20261218, linear 2.5%/97.5% quantiles)",
+    "forbids": [
+      "economic PnL claims",
+      "fee/margin/capacity conclusions",
+      "certification",
+      "promotion to L3",
+      "holdout access"
+    ]
+  },
+  "budget": {
+    "attempts": 1,
+    "retries": 0,
+    "trial_units": 8,
+    "consumed": 0,
+    "single_process": true,
+    "accounting": "One fixed L1 batch evaluating 8 pre-registered factors in a single BY-FDR family; atomically reserved before execution; no retries or parameter search."
+  },
+  "governance": {
+    "gate": "HG-RESEARCH-AUTHORING-1111",
+    "required_owner_manifest_name": "cs_mapt_l1_owner.json",
+    "data_root": "D:\\SigForge-cs-mapt-recovery-20261220",
+    "auxiliary_cvd_root": "D:\\SigForge-cs-mapt-evidence-20261221",
+    "note": "Owner must review and sign cs_mapt_l1_owner.json and confirm canonical_spec_sha256 before any real-return L1 execution."
+  }
+}
