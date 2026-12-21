@@ -194,6 +194,10 @@ export function ResearchScopeWorkbench({ item, onSelect, children }: React.Props
   const selection = resolveResearchScope(item, guided, view);
   const overview = selection === 'overview';
   const history = selection === 'history';
+  const [visited, setVisited] = useState(false);
+  useEffect(() => {
+    if (!overview) setVisited(true);
+  }, [overview]);
   const { strategy_id: retained, version } = profile.retained;
   const openHistory = () => {
     setView('history');
@@ -242,12 +246,17 @@ export function ResearchScopeWorkbench({ item, onSelect, children }: React.Props
       {overview && <CandidateStatus item={item} />}
       {overview && <FundingCoverage />}
       {overview && <MinuteQuality />}
-      {/* Preserve drafts and suspend the original workbench's effects while inspecting the snapshot. */}
-      <React.Activity mode={overview ? 'hidden' : 'visible'}>
-        <ResearchViewContext.Provider value={history ? 'history' : 'core'}>
-          {children}
-        </ResearchViewContext.Provider>
-      </React.Activity>
+      {/* Avoid starting a hidden import. Once opened, pause effects and retain drafts.
+          The form owns its pending import so navigation remains usable while it loads. */}
+      {(!overview || visited) && (
+        <React.Activity mode={overview ? 'hidden' : 'visible'}>
+          <React.Suspense fallback={<p className="sf-empty" role="status">{t('common.status.loading')}</p>}>
+            <ResearchViewContext.Provider value={history ? 'history' : 'core'}>
+              {children}
+            </ResearchViewContext.Provider>
+          </React.Suspense>
+        </React.Activity>
+      )}
     </>
   );
 }

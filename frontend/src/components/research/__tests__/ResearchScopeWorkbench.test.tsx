@@ -88,6 +88,26 @@ function renderScope(item?: string) {
 }
 
 describe('Research scope on strategy and factor pages', () => {
+  it('keeps navigation usable while a historical or retained form is still loading', () => {
+    let requests = 0;
+    const Form = React.lazy(() => {
+      requests += 1;
+      return new Promise<{ default: React.ComponentType }>(() => {});
+    });
+    const render = (item: string) => renderToStaticMarkup(
+      <ResearchScopeWorkbench item={item} onSelect={() => {}}><Form /></ResearchScopeWorkbench>,
+    );
+    expect(render('CS-MAPT-EVT')).toContain('NOT_RUN');
+    expect(requests).toBe(0);
+    for (const item of ['IS-old', 'divergence_reversal']) {
+      const markup = render(item);
+      expect(markup).toMatch(/返回核心研发|Back to core research/);
+      expect(markup).toContain('role="status"');
+      expect(markup).not.toContain('10123200');
+    }
+    expect(requests).toBe(1);
+  });
+
   it('identifies the two pre-recovery panels and reports only the verified scope of the offline repair', () => {
     const previous = getLocale();
     try {
