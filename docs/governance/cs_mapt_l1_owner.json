@@ -1,0 +1,40 @@
+{
+  "schema": "cs_mapt_l1_owner/1",
+  "mode": "L1",
+  "scope": "L1_FACTOR_STATISTICS_ONLY",
+  "extends": "HG-RESEARCH-AUTHORING-1111",
+  "experiment_id": "CS-MAPT-L1-20261221-01",
+  "owner": "IneffableGS",
+  "source": "Owner explicit L1 authorization on 2026-12-21 (conversation aea4a15b-bc5c-4d58-98e8-f6cbf877576c, HEAD 5c5b4583)",
+  "workspace": "D:\\SigForge-cs-mapt-l1-20261221\\data",
+  "data_root": "D:\\SigForge-cs-mapt-recovery-20261220",
+  "auxiliary_cvd_root": "D:\\SigForge-cs-mapt-evidence-20261221",
+  "proposal_file": "config/research/cs_mapt_l1_first_batch.json",
+  "proposal_spec_sha256": "54870dde9ce444934ab926f25c0a87addc274e86b0f3ad54293c90546ef487cd",
+  "disclosures_accepted": [
+    "FIXED_COHORT_20_SURVIVORSHIP_DISCLOSED",
+    "BAR_CLOSE_PROXY_NOT_OBSERVED_RECEIPT",
+    "F4_BLOCKED_MISSING_PIT_CLASSIFICATION"
+  ],
+  "not_before": "2026-12-21T15:55:07.437697+00:00",
+  "expires": "2026-12-21T17:56:07.437697+00:00",
+  "budget": {
+    "attempts": 1,
+    "retries": 0,
+    "trial_units": 8,
+    "consumed": 0,
+    "single_process": true,
+    "accounting": "One fixed L1 batch evaluating 8 pre-registered factors in a single BY-FDR family; atomically reserved before execution; no retries or parameter search."
+  },
+  "code_sha256": {
+    "src/sigforge/layer2_factor/cs_mapt_l1.py": "5b8d170fd0e43513125983afa482794eb4ffdd6825f2a1d1e572cbb3dad84d49",
+    "src/sigforge/application/cs_mapt_l1_job.py": "88204e74877e87cacbda7d63985ff822eb0297b03c59ff21b9f45066167cb942",
+    "src/sigforge/application/research_authoring.py": "1fbba1899eb2358082c08ca59921fa2f655e75745446928f2b1d14e9d62a1f5e",
+    "src/sigforge/application/research_records.py": "d4523bdff32a8891e85ca33a286ddff726b9ca02ef7e2101fafffce1610f0c09",
+    "src/sigforge/application/research_runs.py": "3bbd69adc0bb83fd025b9ab1edcf54d16dfc5d879b41d4cee6fe7b130d6f4211",
+    "scripts/research/research_run.py": "72aef2c9447c4a34cc7c81aa873054ead93c11d03913dbef8fafecc9d80525b7"
+  },
+  "holdout": false,
+  "authorizes_orders": false,
+  "economic_claims_permitted": false
+}
