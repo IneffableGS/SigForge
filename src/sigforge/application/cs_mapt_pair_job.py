@@ -77,11 +77,14 @@ def _contract(data_dir: Path, root: Path):
         if (snapshot["schema"] != "cs_mapt_pair_snapshot/1"
                 or snapshot["assessment_utc"] != [START, END] or snapshot["holdout"] is not False):
             raise ValueError("PAIR_SNAPSHOT_WINDOW")
+        _check_metadata(files, snapshot)
         for item in snapshot["panels"].values():
             _ref(data, item["file"], item["sha256"])
         return grant, files, snapshot
     except (KeyError, OSError, ValueError, TypeError, AttributeError) as exc:
-        raise RecordError(409, "PAIR_BINDINGS_INVALID", f"pair input or authority preflight failed ({type(exc).__name__})") from exc
+        reason = str(exc) if re.fullmatch(r"PAIR_[A-Z_]+", str(exc)) else type(exc).__name__
+        raise RecordError(409, "PAIR_BINDINGS_INVALID", "pair input or authority preflight failed",
+                          report={"reason": reason}) from exc
 
 
 def check(data_dir: Path, payload, root: Path, _today: date):
@@ -141,20 +144,8 @@ def _constant_terms(rows: list, start: int, end: int, keys: tuple[str, ...]) -> 
     return first
 
 
-def _replay(data: Path, files: dict, snapshot: dict, inputs_sha: str) -> dict:
-    import numpy as np
-
-    from sigforge.contracts.funding_semantics import FundingIndex
-    from sigforge.indicators.series import OHLCVSeries
-    from sigforge.layer7_evolution.research.historical_precision import (
-        HistoricalPrecisionRecord, HistoricalPrecisionRegistry, audit_universe_historical_precision,
-    )
-    from sigforge.layer7_evolution.research.market_snapshot import ContractState, MarketHistory
-    from sigforge.layer7_evolution.research.paired_replay import replay_segment
-    from sigforge.layer7_evolution.research.planned_risk import RiskBudget
-    from sigforge.layer7_evolution.research.shared_capital_portfolio import AssetBarPanel, SharedPortfolioSpec
-    from sigforge.layer7_evolution.research.shared_events import SharedExecution
-
+def _check_metadata(files: dict, snapshot: dict):
+    """Reject known unsupported economic or PIT evidence before a trial can be claimed."""
     start, end = _ms(START), _ms(END)
     lo = start - 3 * MINUTE_MS
     members = _raw(files["pit"])
@@ -177,7 +168,6 @@ def _replay(data: Path, files: dict, snapshot: dict, inputs_sha: str) -> dict:
     margins = _raw(files["margin"])
     timings = _raw(files["bar_vintage"])
     calendar = _raw(files["calendar"])
-    settlement = _raw(files["settlement_order_and_publication"])
     impact = _raw(files["impact_evidence"])
     execution_rules = _raw(files["execution"])
     stress = _raw(files["stress_inputs"])
@@ -187,6 +177,63 @@ def _replay(data: Path, files: dict, snapshot: dict, inputs_sha: str) -> dict:
             or stress["stress_loss"] != .10 or stress["gap_fraction"] != .02):
         raise ValueError("PAIR_EXECUTION_POLICY_MISMATCH")
 
+    costs = {}
+    for symbol in symbols:
+        ident = identity[symbol]
+        status = [x for x in ident["states"] if x["effective_from_ms"] < end and x["valid_until_ms"] > lo]
+        if (ident["venue"] != "BINANCE_USDM" or ident["symbol"] != symbol or ident["contract_type"] != "PERPETUAL"
+                or not ident["instrument_id"] or snapshot["panels"][symbol]["instrument_id"] != ident["instrument_id"]
+                or timings[symbol]["available_at"] != "OBSERVED" or timings[symbol]["revisions"] != "NONE_VERIFIED"):
+            raise ValueError("PAIR_PANEL_IDENTITY_OR_VINTAGE")
+        if not status or any(x["available_at_ms"] > x["effective_from_ms"] for x in status):
+            raise ValueError("PAIR_STATUS_CLOCK")
+        cursor = lo
+        for state in sorted(status, key=lambda x: x["effective_from_ms"]):
+            if max(lo, state["effective_from_ms"]) != cursor:
+                raise ValueError("PAIR_STATUS_GAP_OR_OVERLAP")
+            cursor = min(end, state["valid_until_ms"])
+        if cursor != end:
+            raise ValueError("PAIR_STATUS_GAP")
+        terms = _constant_terms(rules[symbol], lo, end,
+                                ("tick_size", "qty_step", "min_qty", "min_notional", "point_value"))
+        fee = _constant_terms(fees[symbol], lo, end, ("taker_bps",))["taker_bps"]
+        margin = _constant_terms(margins[symbol], lo, end, ("maintenance_fraction", "liquidation_bps",
+                                                            "margin_mode", "leverage", "tier_covers_all_orders"))
+        if (not all(math.isfinite(v) for v in (*terms.values(), fee, margin["liquidation_bps"],
+                                                margin["maintenance_fraction"]))
+                or any(terms[k] <= 0 for k in ("tick_size", "qty_step", "min_qty", "point_value"))
+                or terms["min_notional"] < 0
+                or not 0 <= fee < 10_000 or not 0 <= margin["liquidation_bps"] < 10_000
+                or not 0 < margin["maintenance_fraction"] < .5 or margin["margin_mode"] != "ISOLATED"
+                or margin["leverage"] != 1 or margin["tier_covers_all_orders"] is not True):
+            raise ValueError("PAIR_MARGIN_OR_PRECISION_UNSUPPORTED")
+        if (any(not lo <= t <= end for t in calendar[symbol])
+                or not calendar[symbol] or calendar[symbol] != sorted(set(calendar[symbol]))):
+            raise ValueError("PAIR_INVALID_SETTLEMENT_CALENDAR")
+        costs[symbol] = terms, fee, margin
+    if len({v[1] for v in costs.values()}) != 1 or len({v[2]["liquidation_bps"] for v in costs.values()}) != 1:
+        raise ValueError("PAIR_SYMBOL_SPECIFIC_COSTS_REQUIRE_ADAPTER")
+    return rosters, symbols, identity, timings, calendar, execution_rules, costs
+
+
+def _replay(data: Path, files: dict, snapshot: dict, inputs_sha: str) -> dict:
+    import numpy as np
+
+    from sigforge.contracts.funding_semantics import FundingIndex
+    from sigforge.indicators.series import OHLCVSeries
+    from sigforge.layer7_evolution.research.historical_precision import (
+        HistoricalPrecisionRecord, HistoricalPrecisionRegistry, audit_universe_historical_precision,
+    )
+    from sigforge.layer7_evolution.research.market_snapshot import ContractState, MarketHistory
+    from sigforge.layer7_evolution.research.paired_replay import replay_segment
+    from sigforge.layer7_evolution.research.planned_risk import RiskBudget
+    from sigforge.layer7_evolution.research.shared_capital_portfolio import AssetBarPanel, SharedPortfolioSpec
+    from sigforge.layer7_evolution.research.shared_events import SharedExecution
+
+    start, end = _ms(START), _ms(END)
+    lo = start - 3 * MINUTE_MS
+    rosters, symbols, identity, timings, calendar, execution_rules, costs = _check_metadata(files, snapshot)
+    settlement = _raw(files["settlement_order_and_publication"])
     trade, marks, histories, statuses, maintenance, events, available, rates = ({} for _ in range(8))
     states, precision, liquidation, taker = [], [], set(), set()
     ts = np.arange(lo, end, MINUTE_MS, dtype=np.int64)
@@ -210,16 +257,10 @@ def _replay(data: Path, files: dict, snapshot: dict, inputs_sha: str) -> dict:
         if not np.all(status != ""):
             raise ValueError("PAIR_STATUS_GAP")
         statuses[symbol] = status
-        terms = _constant_terms(rules[symbol], lo, end,
-                               ("tick_size", "qty_step", "min_qty", "min_notional", "point_value"))
+        terms, fee, margin = costs[symbol]
         precision.append(HistoricalPrecisionRecord(symbol, lo, end, **terms, source="bound historical intervals",
                                                    source_sha256=inputs_sha))
-        taker.add(_constant_terms(fees[symbol], lo, end, ("taker_bps",))["taker_bps"])
-        margin = _constant_terms(margins[symbol], lo, end, ("maintenance_fraction", "liquidation_bps",
-                                                            "margin_mode", "leverage", "tier_covers_all_orders"))
-        if (margin["margin_mode"] != "ISOLATED" or margin["leverage"] != 1
-                or margin["tier_covers_all_orders"] is not True):
-            raise ValueError("PAIR_MARGIN_UNSUPPORTED")
+        taker.add(fee)
         maintenance[symbol] = margin["maintenance_fraction"]
         liquidation.add(margin["liquidation_bps"])
 

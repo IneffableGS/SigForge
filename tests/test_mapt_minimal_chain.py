@@ -153,3 +153,12 @@ def test_joint_claim_is_durable_before_queue_handoff(tmp_path, monkeypatch):
     assert saved["status"] == ra.APPROVED
     with pytest.raises(RecordError, match="cannot be retried"):
         ra.retry(job.KIND, tmp_path, record_id, confirm=record_id, approved_by="fixture")
+
+def test_historical_cost_preflight_validates_contiguous_effective_intervals():
+    a = {"from_ms": 10, "until_ms": 20, "available_ms": 9, "source_sha256": "c" * 64, "taker_bps": 4}
+    b = {**a, "from_ms": 20, "until_ms": 30}
+    assert job._constant_terms([a, b], 11, 27, ("taker_bps",)) == {"taker_bps": 4}
+    with pytest.raises(ValueError, match="TIME_VARYING_TERMS"):
+        job._constant_terms([a, {**b, "taker_bps": 5}], 11, 27, ("taker_bps",))
+    with pytest.raises(ValueError, match="GAP_OR_OVERLAP"):
+        job._constant_terms([a, {**b, "available_ms": 21}], 11, 27, ("taker_bps",))

@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -146,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-dir", default="data")
     args = parser.parse_args(argv)
     data_dir = Path(args.data_dir)
+    if args.kind == mapj.KIND and not re.fullmatch(r"CP-\d{8}-\d{2,}", args.record_id):
+        parser.error("invalid paired research record identity")
     directory = runs.run_dir(data_dir, args.record_id)
     directory.mkdir(parents=True, exist_ok=True)
     stop = threading.Event()
