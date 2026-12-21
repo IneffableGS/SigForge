@@ -230,6 +230,26 @@
   "status": 200,
   "status_without_key": 200
  },
+ "/api/research/cs-mapt/first-pair": {
+  "shape": {
+   "approval": "str",
+   "artifact_checks": "NoneType",
+   "artifact_status": "str",
+   "configuration_ids": "list",
+   "execution_authorized": "bool",
+   "experiment_id": "str",
+   "repo_files": "dict",
+   "revision": "int",
+   "risk_configurations": "int",
+   "run_status": "str",
+   "spec_sha256": "str",
+   "status": "str",
+   "trials_consumed": "int",
+   "unbound": "list"
+  },
+  "status": 200,
+  "status_without_key": 200
+ },
  "/api/research/datasets": {
   "shape": {
    "count": "int",

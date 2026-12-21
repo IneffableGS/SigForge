@@ -1098,7 +1098,7 @@ Return ONLY valid JSON matching the exact structure of the provided baseline dra
       response_format: { type: 'text', mime_type: 'application/json' },
       store: false,
     });
-    const raw = interaction.output_text?.trim();
+    const raw = interaction.outputs?.flatMap(output => output.type === 'text' ? [output.text ?? ''] : []).join('').trim();
     if (!raw) return { error: 'GEMINI_EMPTY_RESPONSE' };
     const parsed = JSON.parse(raw) as Partial<StrategySpecV1>;
     // Merge defensively over baseline to guarantee schema integrity
@@ -1127,9 +1127,9 @@ Return ONLY valid JSON matching the exact structure of the provided baseline dra
   }
 }
 
-export async function parseNaturalLanguageStrategy(prompt: string): Promise<ParseStrategyResponse> {
+export async function parseNaturalLanguageStrategy(prompt: string, allowExternal = true): Promise<ParseStrategyResponse> {
   const baseline = parseStrategyDeterministic(prompt);
-  const llmConfigured = isGeminiConfigured();
+  const llmConfigured = allowExternal && isGeminiConfigured();
 
   if (llmConfigured) {
     const gem = await parseWithGemini(prompt, baseline);
@@ -1366,9 +1366,10 @@ export function modifyStrategyDeterministic(current: StrategySpecV1, instruction
 export async function modifyNaturalLanguageStrategy(
   current: StrategySpecV1,
   instruction: string,
+  allowExternal = true,
 ): Promise<ModifyStrategyResponse> {
   const det = modifyStrategyDeterministic(current, instruction);
-  const llmConfigured = isGeminiConfigured();
+  const llmConfigured = allowExternal && isGeminiConfigured();
 
   if (llmConfigured) {
     const ai = getGeminiClient();
@@ -1382,7 +1383,7 @@ export async function modifyNaturalLanguageStrategy(
           response_format: { type: 'text', mime_type: 'application/json' },
           store: false,
         });
-        const raw = interaction.output_text?.trim();
+        const raw = interaction.outputs?.flatMap(output => output.type === 'text' ? [output.text ?? ''] : []).join('').trim();
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<StrategySpecV1>;
           const merged: StrategySpecV1 = {
@@ -1505,7 +1506,7 @@ export async function diagnoseBacktestWithEvidence(
   if (metrics.tradeCount < 15) {
     overfittingRisks.push(`总成交仅 ${metrics.tradeCount} 笔，统计检验力严重不足（单笔盈亏即可显著改写 Sharpe 与胜率）。`);
   }
-  if (metrics.winRatePct < 40 && metrics.payoffRatio < 1.5 && metrics.tradeCount >= 5) {
+  if (metrics.winRatePct < 40 && metrics.payoffRatio !== null && metrics.payoffRatio < 1.5 && metrics.tradeCount >= 5) {
     findings.push(`交易质量偏弱：胜率 ${metrics.winRatePct.toFixed(1)}% 且盈亏比仅 ${metrics.payoffRatio.toFixed(2)}，未形成正期望赔率结构。`);
     if (spec.archetype === 'SINGLE_ASSET_RULES') {
       suggestions.push({
@@ -1576,9 +1577,9 @@ export async function diagnoseBacktestWithEvidence(
 
   return {
     parserMode: 'deterministic_local_parser',
-    llmConfigured: isGeminiConfigured(),
+    llmConfigured: false,
     llmModel: null,
-    llmError: isGeminiConfigured() ? null : 'GEMINI_API_KEY 未配置，已使用确定性实证量化诊断引擎生成报告。',
+    llmError: null,
     overallAssessmentZh,
     keyFindingsZh: findings,
     overfittingRisksZh: overfittingRisks,

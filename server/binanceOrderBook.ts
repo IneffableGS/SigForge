@@ -765,6 +765,7 @@ export class OrderBookManager {
 
   constructor() {
     this.gcTimer = setInterval(() => this.evictIdle(), 30_000);
+    this.gcTimer.unref();
   }
 
   normalizeSymbol(raw: string): string | null {

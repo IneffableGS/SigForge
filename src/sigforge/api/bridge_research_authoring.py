@@ -771,6 +771,18 @@ async def bridge_stat_arb_portfolio_retry(request: Request, record_id: str, body
 
 # --- read-only research diagnostics & benchmarks ------------------------------------------------------------------
 
+
+@router.get("/research/cs-mapt/first-pair")
+def cs_mapt_first_pair():
+    """Status and fingerprint of the registered draft, without a run action."""
+    from sigforge.application.cs_mapt_preflight import check_registered_pair
+
+    try:
+        return check_registered_pair()
+    except (OSError, ValueError):
+        raise HTTPException(503, detail={"code": "PAIR_PROPOSAL_UNAVAILABLE"}) from None
+
+
 @router.get("/research/diagnostics/overview")
 async def bridge_research_diagnostics_overview(request: Request) -> dict[str, Any]:
     """Read-only overview of Funding Diagnostics, CSCV PBO, Non-Frozen AI Benchmark, and StatArb capabilities."""

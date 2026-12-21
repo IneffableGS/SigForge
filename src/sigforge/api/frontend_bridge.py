@@ -1060,7 +1060,10 @@ def mount_frontend(app: Any) -> None:
     from sigforge.api.bridge_research_catalog import router as research_catalog_router
     from sigforge.api.bridge_target_council import router as target_council_router
 
+    from sigforge.api.bridge_observation import router as observation_router
+
     app.include_router(router)
+    app.include_router(observation_router)
     app.include_router(pipeline_router)
     app.include_router(experimental_router)
     app.include_router(experimental_actions_router)

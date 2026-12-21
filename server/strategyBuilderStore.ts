@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BacktestRunResult, LoadedSymbolData } from './strategyBacktestEngine';
@@ -73,8 +74,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DEFAULT_DIR = path.resolve(ROOT_DIR, 'data_runs', 'strategy_builder');
-const MAX_SESSIONS = 30;
-const MAX_VERSIONS_PER_SESSION = 25;
 const MAX_RUNS_PER_SESSION = 20;
 const MAX_SNAPSHOTS = 40;
 
@@ -85,6 +84,7 @@ export class StrategyBuilderStore {
   private sessions: StrategySessionRecord[] = [];
   private restoredOnBoot = false;
   private restoredCount = 0;
+  private loadError = false;
 
   constructor(customDir?: string) {
     this.dirPath = customDir ? path.resolve(customDir) : DEFAULT_DIR;
@@ -98,28 +98,32 @@ export class StrategyBuilderStore {
       if (!fs.existsSync(this.filePath)) return;
       const raw = fs.readFileSync(this.filePath, 'utf-8');
       const parsed = JSON.parse(raw) as Partial<DiskStorePayload>;
-      if (parsed.schemaVersion !== STRATEGY_BUILDER_STORE_SCHEMA || !Array.isArray(parsed.sessions)) return;
-      this.sessions = parsed.sessions.slice(0, MAX_SESSIONS);
+      if (parsed.schemaVersion !== STRATEGY_BUILDER_STORE_SCHEMA || !Array.isArray(parsed.sessions)) throw new Error('Invalid strategy store');
+      this.sessions = parsed.sessions;
       this.restoredOnBoot = this.sessions.length > 0;
       this.restoredCount = this.sessions.length;
     } catch {
-      this.sessions = [];
+      this.loadError = true;
     }
   }
 
   private flush(): void {
     try {
+      if (this.loadError) throw new Error('STRATEGY_STORE_UNREADABLE');
       fs.mkdirSync(this.dirPath, { recursive: true });
       const payload: DiskStorePayload = {
         schemaVersion: STRATEGY_BUILDER_STORE_SCHEMA,
         updatedAt: Date.now(),
-        sessions: this.sessions.slice(0, MAX_SESSIONS),
+        sessions: this.sessions,
       };
       const tmp = `${this.filePath}.tmp.${process.pid}.${Date.now()}`;
       fs.writeFileSync(tmp, JSON.stringify(payload, null, 2), 'utf-8');
       fs.renameSync(tmp, this.filePath);
-    } catch {
-      // Non-fatal in read-only filesystems
+    } catch (error) {
+      this.sessions = [];
+      this.loadError = false;
+      this.loadFromDisk();
+      throw error;
     }
   }
 
@@ -174,6 +178,7 @@ export class StrategyBuilderStore {
     latestReturnPct: number | null;
     latestSharpe: number | null;
   }> {
+    if (this.loadError) throw new Error('STRATEGY_STORE_UNREADABLE');
     return this.sessions.map(s => {
       const latestVer = s.versions[s.versions.length - 1];
       const latestRun = s.runs[0];
@@ -191,6 +196,7 @@ export class StrategyBuilderStore {
   }
 
   getSession(sessionId: string): StrategySessionRecord | null {
+    if (this.loadError) throw new Error('STRATEGY_STORE_UNREADABLE');
     return this.sessions.find(s => s.sessionId === sessionId) ?? null;
   }
 
@@ -202,7 +208,7 @@ export class StrategyBuilderStore {
     assistantSummary: string;
   }): StrategySessionRecord {
     const now = Date.now();
-    const sessionId = `SBS-${now.toString(36).toUpperCase()}`;
+    const sessionId = `SBS-${now.toString(36).toUpperCase() + '-' + randomUUID().slice(0, 8)}`;
     const ver: StrategyVersionRecord = {
       versionNumber: 1,
       parentVersionNumber: null,
@@ -229,8 +235,8 @@ export class StrategyBuilderStore {
       runs: [],
       diagnoses: {},
     };
+    if (this.loadError) throw new Error('STRATEGY_STORE_UNREADABLE');
     this.sessions.unshift(session);
-    if (this.sessions.length > MAX_SESSIONS) this.sessions.length = MAX_SESSIONS;
     this.flush();
     return session;
   }
@@ -266,9 +272,6 @@ export class StrategyBuilderStore {
       validation: params.validation,
     };
     session.versions.push(ver);
-    if (session.versions.length > MAX_VERSIONS_PER_SESSION) {
-      session.versions.splice(0, session.versions.length - MAX_VERSIONS_PER_SESSION);
-    }
     session.activeVersion = nextNum;
     session.title = params.spec.name || session.title;
     session.updatedAt = now;

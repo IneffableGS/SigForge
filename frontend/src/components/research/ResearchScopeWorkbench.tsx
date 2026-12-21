@@ -6,6 +6,7 @@ import coverage from '../../../../docs/audits/2026-12-19-cs-mapt-settlements.jso
 import { per_symbol as restored } from '../../../../docs/audits/2026-12-20-cs-mapt-data.json';
 import { evaluation } from '../../../../docs/audits/2026-12-21-cs-mapt-fold-coverage.json';
 import { useI18n, type MessageKey } from '../../i18n';
+import { apiFetch } from '../../utils/api';
 import { loadGuidedWorkflow, subscribeGuidedWorkflow } from '../../utils/guidedWorkflow';
 import {
   candidateIds, defaultResearchView, profile, ResearchViewContext, resolveResearchScope, type ResearchView,
@@ -29,6 +30,50 @@ export function ResearchScopeLink() {
         {t('app.scope.link')} <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
       </a>
     </div>
+  );
+}
+
+type FirstPairStatus = {
+  experiment_id: string;
+  status: string;
+  approval: string;
+  run_status: string;
+  trials_consumed: number;
+  unbound: string[];
+};
+
+function FirstPairPanel() {
+  const { t } = useI18n();
+  const [state, setState] = useState<FirstPairStatus | 'unavailable' | null>(null);
+  useEffect(() => {
+    const request = new AbortController();
+    void apiFetch('/api/research/cs-mapt/first-pair', { signal: request.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error(String(response.status));
+        const payload = await response.json() as FirstPairStatus;
+        if (typeof payload.status !== 'string' || !Array.isArray(payload.unbound)) {
+          throw new Error('Invalid pair status');
+        }
+        if (!request.signal.aborted) setState(payload);
+      })
+      .catch(() => { if (!request.signal.aborted) setState('unavailable'); });
+    return () => request.abort();
+  }, []);
+
+  return (
+    <Panel title={t('app.scope.firstPair')}>
+      {state === null && <p role="status">{t('common.status.loading')}</p>}
+      {state === 'unavailable' && <p role="status">{t('app.scope.pairUnavailable')}</p>}
+      {state && state !== 'unavailable' && (
+        <dl className="grid grid-cols-2 gap-3 text-[13px]">
+          <dt>{t('app.scope.reference')}</dt><dd>{state.experiment_id}</dd>
+          <dt>{t('app.scope.backtest')}</dt><dd>{state.run_status}</dd>
+          <dt>{t('app.scope.pairApproval')}</dt><dd>{state.approval}</dd>
+          <dt>{t('app.scope.pairTrials')}</dt><dd>{state.trials_consumed}</dd>
+          <dt>{t('app.scope.pairUnbound')}</dt><dd>{state.unbound.length}</dd>
+        </dl>
+      )}
+    </Panel>
   );
 }
 
@@ -244,6 +289,7 @@ export function ResearchScopeWorkbench({ item, onSelect, children }: React.Props
         </Panel>
       )}
       {overview && <CandidateStatus item={item} />}
+      {overview && <FirstPairPanel />}
       {overview && <FundingCoverage />}
       {overview && <MinuteQuality />}
       {/* Avoid starting a hidden import. Once opened, pause effects and retain drafts.

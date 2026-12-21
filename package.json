@@ -1,0 +1,22 @@
+{
+  "name": "sigforge-local-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:api": "tsx server.ts",
+    "check:api": "tsc -p tsconfig.server.json",
+    "test:api": "tsx --test server/observationRoutes.test.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^1.52.0",
+    "express": "^5.3.0",
+    "tsx": "^4.23.16",
+    "ws": "^8.23.3"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "@types/ws": "^8.18.2",
+    "typescript": "^5.9.3"
+  }
+}

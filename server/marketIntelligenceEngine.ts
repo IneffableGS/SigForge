@@ -644,7 +644,7 @@ export async function computeMarketAnomalies(): Promise<{
           referenceWindow: `${net.alignedBars} × ${net.interval}`,
           observedValue: `Δρ = ${worstBreak.corrShift > 0 ? '+' : ''}${worstBreak.corrShift.toFixed(2)}`,
           threshold: '±0.35 & |z|≥1.96',
-          evidenceZh: `当前相关性 ${worstBreak.correlation.toFixed(2)}，较前半窗口漂移 ${worstBreak.corrShift.toFixed(2)} (Fisher z=${worstBreak.corrShiftZScore ?? '--'})。`,
+          evidenceZh: `当前相关性 ${worstBreak.correlation.toFixed(2)}，较前半窗口漂移 ${worstBreak.corrShift.toFixed(2)} (Fisher z=${worstBreak.corrBreakZStat ?? '--'})。`,
         },
         now,
       );
