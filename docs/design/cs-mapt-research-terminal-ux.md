@@ -282,6 +282,17 @@
 
 ### 7.3 自动化验证摘要（`CURRENTLY_VERIFIED`）
 
-- **前端 TypeScript + 单元测试 + 生产构建**：`tsc --noEmit` 0 错误；Vitest `57/57` 文件、`405/405` 用例全通过（含 `CsMaptWorkbench.test.tsx` 8/8、`ResearchScopeWorkbench.test.tsx` 10/10、`i18n.test.ts` 12/12）；`vite build` 成功。
-- **后端单测与治理门禁**：`pytest tests/unit/test_cs_mapt_workbench_phase_b.py` `9/9` 通过（含 23+3 锁文件完整性与新硬校验）；`python -B -m sigforge.governance check` 退出码 `0`（Frozen Zone `0` 违规，`largest_scc_size = 3`，`P5_FAIL_CLOSED` 保持原态）。
+- **前端 TypeScript + 单元测试 + 生产构建**：`tsc --noEmit` 0 错误；Vitest `57/57` 文件、`406/406` 用例全通过（含 `CsMaptWorkbench.test.tsx` 9/9、`ResearchScopeWorkbench.test.tsx` 10/10、`i18n.test.ts` 12/12）；`vite build` 成功。
+- **后端单测与治理门禁**：`pytest tests/unit/test_cs_mapt_workbench_phase_b.py` `10/10` 通过（含 23+3 锁文件完整性、新硬校验、指标 `N/A` 边界与权威 `data_origin` 来源判定）；`python -B -m sigforge.governance check` 退出码 `0`（Frozen Zone `0` 违规，`largest_scc_size = 3`，`P5_FAIL_CLOSED` 保持原态）。
 - **四分辨率真机巡检**：`1366×768`、`1440×900`、`1920×1080`、`2560×1440` 全部零横向溢出、零未捕获 JS 异常；`divergence_reversal` 与经典研究工具箱零退化。
+
+---
+
+## 8. 最终产品精修与 UI/UX 专项收口（2026-12-23 · 已收口）
+
+在 Phase U3 交付基础上完成最后一轮真机产品精修，至此 **策略研究终端 UI/UX 专项正式结束**，进入系统实际使用阶段：
+
+1. **权威数据来源标识与合成验收隔离**：在 `cs_mapt_workbench_service.py` 新增 `classify_data_origin()` 及前端 `resolveDataOrigin()`，严格依据可信 `data_provenance` 元数据区分 `REAL_HISTORICAL` / `SYNTHETIC_ENGINEERING` / `ARCHIVED_EVIDENCE` / `TEACHING_SCHEMATIC` / `UNVERIFIED_PROVENANCE` / `NOT_RUN`（禁止依据实验 ID 的 `SYNTH` 字符串推断；缺少证明默认失败闭合为 `UNVERIFIED_PROVENANCE`）。总台活动表提供「隐藏工程合成验收记录」筛选；结果页与敏感性/多实验对比页显著警示工程合成测试并禁用正式历史收益排名。
+2. **绩效指标数学边界诚实修复**：在 `cs_mapt_cs_runner.py`、`cs_mapt_intra_runner.py`、`cs_mapt_evt_runner.py` 修复零分母与短样本边界：`max_drawdown <= 1e-9` 时 `calmar = None`（前端展示 `N/A` 与「零回撤，Calmar N/A」）；窗口 `< 30d` 时 `annualized_return = None`（前端展示「样本不足 30d，年化 N/A」）；收益率标准差为 0 或样本 `< 2` 时 `sharpe = None`；补齐 CS 标的/因子真实归因条形图与观测资金费占比计算。
+3. **敏感性热力图极性与信息密度收敛**：压缩热力图坐标轴列扩大单元格可视面积；新增显式连续色标图例与指标评价方向；采用**符号感知单调色阶**（正值区间在浅灰至深绿连续过渡，绝不将较弱正收益/正 Sharpe 染红；负值单独红显）；将缺乏统计定义的「正向稳健占比」替换为按指标语义精确命名的 `正 Sharpe 占比` / `正收益占比` / `有效改进占比 (ΔFZ0<0)` / `回撤区间`。
+4. **总览与三套工作台使用体验收口**：总览明确标注 `L3 正式回放证据绑定 (0/17)` 避免与 L2 本地数据混淆，四策略关系 SVG 支持悬停状态读数条与点击直达工作台；`CS-MAPT-CS` 默认直入八因子实验室并将公式对照收纳至滑出抽屉（`formulaDiff`）；`CS-MAPT-INTRA` 强化阶段/状态机点击定位高亮主参数；`CS-MAPT-EVT` 增加三步实际执行顺序条并精简重复告警；右侧 Sticky 控制台统一按「1. 配置摘要 / 2. 执行门禁（五项独立）/ 3. 主要操作」三组组织。
