@@ -118,8 +118,12 @@ HOLDOUT_TESTS = RecordStore(Path("research") / "holdout_tests.json", "holdout_te
 STAT_ARB_PORTFOLIOS = RecordStore(Path("research") / "stat_arb_portfolios.json", "portfolios", "record_id", "SA")
 CS_MAPT_PAIRS = RecordStore(Path("research") / "cs_mapt_pairs.json", "pairs", "record_id", "CP")
 CS_MAPT_L1 = RecordStore(Path("research") / "cs_mapt_l1.json", "studies", "record_id", "L1")
+CS_MAPT_CS = RecordStore(Path("research") / "cs_mapt_cs.json", "studies", "record_id", "MC")
+CS_MAPT_INTRA = RecordStore(Path("research") / "cs_mapt_intra.json", "studies", "record_id", "MI")
+CS_MAPT_EVT = RecordStore(Path("research") / "cs_mapt_evt.json", "studies", "record_id", "ME")
 LINKED_STORES = (("strategy_spec", STRATEGY_SPECS), ("intraday_spec", INTRADAY_SPECS),
                  ("model_experiment", MODEL_EXPERIMENTS), ("deep_sequence", DEEP_SEQUENCE_MODELS),
                  ("mining_run", MINING_RUNS), ("holdout_test", HOLDOUT_TESTS),
                  ("stat_arb_portfolio", STAT_ARB_PORTFOLIOS), ("cs_mapt_pair", CS_MAPT_PAIRS),
-                 ("cs_mapt_l1", CS_MAPT_L1))
+                 ("cs_mapt_l1", CS_MAPT_L1), ("cs_mapt_cs", CS_MAPT_CS),
+                 ("cs_mapt_intra", CS_MAPT_INTRA), ("cs_mapt_evt", CS_MAPT_EVT))

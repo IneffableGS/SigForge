@@ -25,6 +25,7 @@ from pathlib import Path
 
 from sigforge.application import cs_mapt_l1_job as l1j
 from sigforge.application import cs_mapt_pair_job as mapj
+from sigforge.application import cs_mapt_workbench_service as wbsvc
 from sigforge.application import research_authoring as ra
 from sigforge.application import research_runs as runs
 from sigforge.layer7_evolution.research import deep_sequence_job as dsj
@@ -120,9 +121,24 @@ def _cs_mapt_l1(data_dir: Path, record: dict, directory: Path) -> tuple[dict, li
     return l1j.run(data_dir, record, directory, ra.REPO_ROOT)
 
 
+def _cs_mapt_cs(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    return wbsvc.execute_workbench_record("cs_mapt_cs", data_dir, record, directory, ra.REPO_ROOT)
+
+
+def _cs_mapt_intra(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    return wbsvc.execute_workbench_record("cs_mapt_intra", data_dir, record, directory, ra.REPO_ROOT)
+
+
+def _cs_mapt_evt(data_dir: Path, record: dict, directory: Path) -> tuple[dict, list]:
+    return wbsvc.execute_workbench_record("cs_mapt_evt", data_dir, record, directory, ra.REPO_ROOT)
+
+
 RUNNERS = {
     mapj.KIND: _cs_mapt_pair,
     l1j.KIND: _cs_mapt_l1,
+    "cs_mapt_cs": _cs_mapt_cs,
+    "cs_mapt_intra": _cs_mapt_intra,
+    "cs_mapt_evt": _cs_mapt_evt,
     "strategy_spec": _strategy_spec,
     "intraday_spec": _intraday_spec,
     "model_experiment": _model_experiment,
@@ -157,6 +173,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("invalid paired research record identity")
     if args.kind == l1j.KIND and not re.fullmatch(r"L1-\d{8}-\d{2,}", args.record_id):
         parser.error("invalid L1 research record identity")
+    if args.kind == "cs_mapt_cs" and not re.fullmatch(r"MC-\d{8}-\d{2,}", args.record_id):
+        parser.error("invalid CS-MAPT-CS record identity")
+    if args.kind == "cs_mapt_intra" and not re.fullmatch(r"MI-\d{8}-\d{2,}", args.record_id):
+        parser.error("invalid CS-MAPT-INTRA record identity")
+    if args.kind == "cs_mapt_evt" and not re.fullmatch(r"ME-\d{8}-\d{2,}", args.record_id):
+        parser.error("invalid CS-MAPT-EVT record identity")
     directory = runs.run_dir(data_dir, args.record_id)
     directory.mkdir(parents=True, exist_ok=True)
     stop = threading.Event()
@@ -194,6 +216,8 @@ def main(argv: list[str] | None = None) -> int:
             trials = 5
         elif args.kind == l1j.KIND:
             trials = int((record.get("spec") or {}).get("budget", {}).get("trial_units", 8))
+        elif args.kind in ra.WORKBENCH_KINDS:
+            trials = wbsvc.trials_for_spec(record.get("spec") or {})
         else:
             trials = sum(item.tests_conducted for item in records)
         runs.write_status(directory, state=runs.DONE, finished_at=_now(), trials=trials)

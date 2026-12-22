@@ -22,10 +22,14 @@ from typing import Any
 
 from sigforge.application import cs_mapt_l1_job as l1j
 from sigforge.application import cs_mapt_pair_job as mapj
+from sigforge.application import cs_mapt_workbench_service as wbsvc
 from sigforge.application import research_runs as runs
 from sigforge.application.factor_catalog import exploration_ledger_view, noise_benchmark_sharpe
 from sigforge.application.research_hypotheses import require_open
 from sigforge.application.research_records import (
+    CS_MAPT_CS,
+    CS_MAPT_EVT,
+    CS_MAPT_INTRA,
     CS_MAPT_L1,
     CS_MAPT_PAIRS,
     DEEP_SEQUENCE_MODELS,
@@ -496,10 +500,18 @@ def _stat_arb_portfolio_form(data_dir: Path, root: Path, today: date) -> dict[st
     }
 
 
+WORKBENCH_KINDS = ("cs_mapt_cs", "cs_mapt_intra", "cs_mapt_evt")
+
 KINDS: dict[str, Kind] = {
     mapj.KIND: Kind(mapj.KIND, CS_MAPT_PAIRS, mapj.check, mapj.form, 1, True, trials=lambda spec: 5),
     l1j.KIND: Kind(l1j.KIND, CS_MAPT_L1, l1j.check, l1j.form, 4, True,
                    trials=lambda spec: int((spec.get("budget") or {}).get("trial_units", 8))),
+    "cs_mapt_cs": Kind("cs_mapt_cs", CS_MAPT_CS, wbsvc.make_kind_check("CS-MAPT-CS"),
+                       wbsvc.make_kind_form("CS-MAPT-CS"), 30, True, trials=wbsvc.trials_for_spec),
+    "cs_mapt_intra": Kind("cs_mapt_intra", CS_MAPT_INTRA, wbsvc.make_kind_check("CS-MAPT-INTRA"),
+                          wbsvc.make_kind_form("CS-MAPT-INTRA"), 30, True, trials=wbsvc.trials_for_spec),
+    "cs_mapt_evt": Kind("cs_mapt_evt", CS_MAPT_EVT, wbsvc.make_kind_check("CS-MAPT-EVT"),
+                        wbsvc.make_kind_form("CS-MAPT-EVT"), 30, True, trials=wbsvc.trials_for_spec),
     "strategy_spec": Kind("strategy_spec", STRATEGY_SPECS, _strategy_check, _strategy_form, 12, False),
     "intraday_spec": Kind("intraday_spec", INTRADAY_SPECS, _intraday_check, _intraday_form, 24, False),
     "model_experiment": Kind("model_experiment", MODEL_EXPERIMENTS, _model_check, _model_form, 6, False),
@@ -631,6 +643,9 @@ def approve(kind_name: str, data_dir: Path | str, record_id: str, *, confirm: st
             l1j.confirm_spec(data_dir, _root(root), record, who, spec_confirmation)
             l1j.reserve(data_dir, record, now)
             record["confirmed_l1_sha256"] = spec_confirmation
+        elif kind.name in WORKBENCH_KINDS:
+            wbsvc.confirm_and_reserve_workbench(kind.name, data_dir, _root(root), record, who, spec_confirmation, now)
+            record["confirmed_workbench_sha256"] = spec_confirmation
         _decide(record, APPROVED, who, note, now)
         kind.store.write(data_dir, store, now)
         try:
@@ -673,6 +688,8 @@ def retry(kind_name: str, data_dir: Path | str, record_id: str, *, confirm: str,
         raise RecordError(409, "PAIR_NO_RETRY", "the joint pair attempt cannot be retried")
     if kind_name == l1j.KIND:
         raise RecordError(409, "L1_NO_RETRY", "the L1 factor statistics attempt cannot be retried")
+    if kind_name in WORKBENCH_KINDS:
+        raise RecordError(409, "WORKBENCH_NO_RETRY", "CS-MAPT workbench attempts cannot be retried (retries=0)")
     kind, data_dir, now = _kind(kind_name), Path(data_dir), now or datetime.now(timezone.utc)
     with kind.store.lock:
         store = kind.store.read(data_dir)
