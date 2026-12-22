@@ -176,17 +176,18 @@ def _summarize_intraday(
 ) -> dict[str, Any]:
     if len(equity_curve) < 2:
         return {
-            "total_return": 0.0,
-            "annualized_return": 0.0,
-            "annualized_volatility": 0.0,
-            "sharpe": 0.0,
-            "calmar": 0.0,
-            "max_drawdown": 0.0,
+            "total_return": None,
+            "annualized_return": None,
+            "annualized_volatility": None,
+            "sharpe": None,
+            "calmar": None,
+            "max_drawdown": None,
+            "elapsed_days": 0.0,
             "final_equity": round(initial_equity, 2),
             "n_trades": len(trades),
-            "win_rate": 0.0,
-            "profit_factor": 0.0,
-            "avg_r_multiple": 0.0,
+            "win_rate": None,
+            "profit_factor": None,
+            "avg_r_multiple": None,
             "total_fees_usdt": round(total_fees, 4),
             "total_slippage_usdt": round(total_slip, 4),
             "total_funding_usdt": round(total_funding, 4),
@@ -194,34 +195,38 @@ def _summarize_intraday(
     eq = np.asarray([float(p["equity"]) for p in equity_curve], dtype=np.float64)
     rets = np.diff(eq) / np.maximum(eq[:-1], 1e-9)
     total_ret = float(eq[-1] / max(initial_equity, 1e-9) - 1.0)
-    # 15m steps -> 35040 bars/year; use actual step spacing
-    dt_h = max(0.25, (int(equity_curve[-1]["timestamp_ms"]) - int(equity_curve[0]["timestamp_ms"])) / max(1, len(rets)) / HOUR_MS)
+    span_ms = int(equity_curve[-1]["timestamp_ms"]) - int(equity_curve[0]["timestamp_ms"])
+    elapsed_days = max(0.0, span_ms / float(24 * HOUR_MS))
+    dt_h = max(0.25, span_ms / max(1, len(rets)) / HOUR_MS)
     ppy = 8760.0 / dt_h
-    years = max(len(rets) / ppy, 1e-6)
-    ann_ret = float((1.0 + total_ret) ** (1.0 / years) - 1.0) if total_ret > -0.99 else -1.0
-    sd = float(np.std(rets, ddof=1)) if len(rets) > 1 else 0.0
-    ann_vol = float(sd * math.sqrt(ppy))
-    sharpe = float((float(np.mean(rets)) / sd) * math.sqrt(ppy)) if sd > 1e-12 else 0.0
+    years = elapsed_days / 365.0
+    ann_ret: float | None = None
+    if years >= (30.0 / 365.0):
+        ann_ret = float((1.0 + total_ret) ** (1.0 / years) - 1.0) if total_ret > -0.99 else -1.0
+    sd = float(np.std(rets, ddof=1)) if len(rets) >= 2 else None
+    ann_vol = float(sd * math.sqrt(ppy)) if sd is not None else None
+    sharpe = float((float(np.mean(rets)) / sd) * math.sqrt(ppy)) if (sd is not None and sd > 1e-12) else None
     peaks = np.maximum.accumulate(eq)
     max_dd = float(np.max((peaks - eq) / np.maximum(peaks, 1e-9)))
-    calmar = float(ann_ret / max_dd) if max_dd > 1e-9 else 0.0
+    calmar = float(ann_ret / max_dd) if (ann_ret is not None and max_dd > 1e-9) else None
     wins = [float(t["net_pnl_usdt"]) for t in trades if float(t.get("net_pnl_usdt", 0.0)) > 0]
     losses = [abs(float(t["net_pnl_usdt"])) for t in trades if float(t.get("net_pnl_usdt", 0.0)) <= 0]
-    win_rate = len(wins) / len(trades) if trades else 0.0
-    pf = (sum(wins) / sum(losses)) if losses and sum(losses) > 1e-9 else (float(len(wins)) if wins else 0.0)
-    avg_r = float(np.mean([float(t.get("r_multiple", 0.0)) for t in trades])) if trades else 0.0
+    win_rate = (len(wins) / len(trades)) if trades else None
+    pf = (sum(wins) / sum(losses)) if (losses and sum(losses) > 1e-9) else None
+    avg_r = float(np.mean([float(t.get("r_multiple", 0.0)) for t in trades])) if trades else None
     return {
         "total_return": round(total_ret, 6),
-        "annualized_return": round(ann_ret, 6),
-        "annualized_volatility": round(ann_vol, 6),
-        "sharpe": round(sharpe, 4),
-        "calmar": round(calmar, 4),
+        "annualized_return": round(ann_ret, 6) if ann_ret is not None else None,
+        "annualized_volatility": round(ann_vol, 6) if ann_vol is not None else None,
+        "sharpe": round(sharpe, 4) if sharpe is not None else None,
+        "calmar": round(calmar, 4) if calmar is not None else None,
         "max_drawdown": round(max_dd, 6),
+        "elapsed_days": round(elapsed_days, 2),
         "final_equity": round(float(eq[-1]), 2),
         "n_trades": len(trades),
-        "win_rate": round(win_rate, 4),
-        "profit_factor": round(pf, 4),
-        "avg_r_multiple": round(avg_r, 4),
+        "win_rate": round(win_rate, 4) if win_rate is not None else None,
+        "profit_factor": round(pf, 4) if pf is not None else None,
+        "avg_r_multiple": round(avg_r, 4) if avg_r is not None else None,
         "total_fees_usdt": round(total_fees, 4),
         "total_slippage_usdt": round(total_slip, 4),
         "total_funding_usdt": round(total_funding, 4),

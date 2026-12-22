@@ -641,19 +641,31 @@ def run_dual_alpha_fusion(
     saved_cost = internal_crossed_notional * ((taker_bps + slip_bps) / 10_000.0)
 
     eq_arr = np.asarray([float(p["equity"]) for p in equity_curve], dtype=np.float64) if equity_curve else np.array([init_eq])
-    rets_eq = np.diff(eq_arr) / np.maximum(eq_arr[:-1], 1e-9) if len(eq_arr) > 1 else np.array([0.0])
-    total_ret = float(eq_arr[-1] / max(init_eq, 1e-9) - 1.0)
+    rets_eq = np.diff(eq_arr) / np.maximum(eq_arr[:-1], 1e-9) if len(eq_arr) > 1 else np.array([], dtype=np.float64)
+    total_ret = float(eq_arr[-1] / max(init_eq, 1e-9) - 1.0) if len(eq_arr) >= 2 else None
     ppy = 8760.0 / step_h
-    sd = float(np.std(rets_eq, ddof=1)) if len(rets_eq) > 1 else 0.0
-    sharpe = float((float(np.mean(rets_eq)) / sd) * math.sqrt(ppy)) if sd > 1e-12 else 0.0
+    elapsed_days = (
+        max(0.0, (int(equity_curve[-1]["timestamp_ms"]) - int(equity_curve[0]["timestamp_ms"])) / float(24 * HOUR_MS))
+        if len(equity_curve) >= 2
+        else 0.0
+    )
+    years = elapsed_days / 365.0
+    ann_ret: float | None = None
+    if total_ret is not None and years >= (30.0 / 365.0):
+        ann_ret = float((1.0 + total_ret) ** (1.0 / years) - 1.0) if total_ret > -0.99 else -1.0
+    sd = float(np.std(rets_eq, ddof=1)) if len(rets_eq) >= 2 else None
+    ann_vol = float(sd * math.sqrt(ppy)) if sd is not None else None
+    sharpe = float((float(np.mean(rets_eq)) / sd) * math.sqrt(ppy)) if (sd is not None and sd > 1e-12) else None
     peaks = np.maximum.accumulate(eq_arr)
-    max_dd = float(np.max((peaks - eq_arr) / np.maximum(peaks, 1e-9)))
+    max_dd = float(np.max((peaks - eq_arr) / np.maximum(peaks, 1e-9))) if len(eq_arr) >= 2 else None
+    calmar = float(ann_ret / max_dd) if (ann_ret is not None and max_dd is not None and max_dd > 1e-9) else None
 
     # Empirical 99% ES of fusion vs pure CS for incremental_es attribution
-    fus_es = float(np.quantile(-rets_eq, 0.99)) if len(rets_eq) >= 5 else 0.0
+    fus_es = float(np.quantile(-rets_eq, 0.99)) if len(rets_eq) >= 5 else None
     cs_eq = [float(p["equity"]) for p in (cs_only.get("equity_curve") or [])]
-    cs_rets = np.diff(cs_eq) / np.maximum(np.asarray(cs_eq[:-1]), 1e-9) if len(cs_eq) > 1 else np.array([0.0])
-    cs_es = float(np.quantile(-cs_rets, 0.99)) if len(cs_rets) >= 5 else 0.0
+    cs_rets = np.diff(cs_eq) / np.maximum(np.asarray(cs_eq[:-1]), 1e-9) if len(cs_eq) > 1 else np.array([], dtype=np.float64)
+    cs_es = float(np.quantile(-cs_rets, 0.99)) if len(cs_rets) >= 5 else None
+    inc_es = (fus_es - cs_es) if (fus_es is not None and cs_es is not None) else None
 
     return {
         "strategy_id": "CS-MAPT-EVT",
@@ -664,10 +676,13 @@ def run_dual_alpha_fusion(
         "authorizes_orders": False,
         "live_eligible": False,
         "summary": {
-            "total_return": round(total_ret, 6),
-            "annualized_volatility": round(sd * math.sqrt(ppy), 6),
-            "sharpe": round(sharpe, 4),
-            "max_drawdown": round(max_dd, 6),
+            "total_return": round(total_ret, 6) if total_ret is not None else None,
+            "annualized_return": round(ann_ret, 6) if ann_ret is not None else None,
+            "annualized_volatility": round(ann_vol, 6) if ann_vol is not None else None,
+            "sharpe": round(sharpe, 4) if sharpe is not None else None,
+            "calmar": round(calmar, 4) if calmar is not None else None,
+            "max_drawdown": round(max_dd, 6) if max_dd is not None else None,
+            "elapsed_days": round(elapsed_days, 2),
             "final_equity": round(float(eq_arr[-1]), 2),
             "n_trades": len(trades),
             "reconciled": bool(recon["reconciled"]),
@@ -675,7 +690,7 @@ def run_dual_alpha_fusion(
             "total_slippage_usdt": round(total_ext_slip, 4),
             "total_funding_usdt": round(total_ext_fund, 4),
             "netting_cost_saved_usdt": round(saved_cost, 4),
-            "incremental_es_99": round(fus_es - cs_es, 6),
+            "incremental_es_99": round(inc_es, 6) if inc_es is not None else None,
         },
         "equity_curve": equity_curve,
         "trades": trades,
@@ -706,7 +721,7 @@ def run_dual_alpha_fusion(
             "fusion_synchronized": {
                 "cs_risk_share": cs_share,
                 "intra_risk_share": round(intra_share, 4),
-                "incremental_es_99": round(fus_es - cs_es, 6),
+                "incremental_es_99": round(inc_es, 6) if inc_es is not None else None,
                 "reconciled": bool(recon["reconciled"]),
             },
         },

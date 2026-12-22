@@ -824,3 +824,51 @@ def test_recovered_parquet_loader_and_key_file_signing(tmp_path, monkeypatch):
     monkeypatch.setenv(wb_auth.OWNER_KEY_FILE_ENV, str(key_file))
     ok_att, reason_att = wb_auth.verify_owner_attestation(signed_doc)
     assert ok_att and reason_att == "OK"
+
+
+def test_metric_na_boundaries_and_authoritative_data_provenance():
+    """Verify zero-denominator/short-window metrics emit None (N/A) and data origin never guesses from record_id."""
+    from sigforge.layer7_evolution.research.cs_mapt_cs_runner import _summarize_equity_curve
+    from sigforge.layer7_evolution.research.cs_mapt_intra_runner import _summarize_intraday
+
+    # Strictly rising equity with varying positive steps (max_dd == 0, sd > 0) over 14d (<30d):
+    # calmar & annualized_return must be None (not 0.0 / 1365%), while sharpe is defined.
+    t0 = 1_769_904_000_000
+    eq_vals = [100_000.0, 101_000.0, 103_200.0, 104_500.0, 107_800.0, 109_100.0, 112_500.0, 114_200.0]
+    pts_14d = [{"timestamp_ms": t0 + i * 48 * 3_600_000, "equity": eq} for i, eq in enumerate(eq_vals)]
+    s_short = _summarize_equity_curve(pts_14d, 100_000.0, 48, 10.0, 5.0, 0.0, 1.0, 10)
+    assert s_short["max_drawdown"] == 0.0
+    assert s_short["calmar"] is None
+    assert s_short["annualized_return"] is None
+    assert s_short["sharpe"] is not None
+
+    # Flat equity (sd == 0) -> sharpe is None (never 0.0)
+    pts_flat = [{"timestamp_ms": t0 + i * 48 * 3_600_000, "equity": 100_000.0} for i in range(20)]
+    s_flat = _summarize_equity_curve(pts_flat, 100_000.0, 48, 0.0, 0.0, 0.0, 0.0, 0)
+    assert s_flat["sharpe"] is None
+    assert s_flat["calmar"] is None
+
+    # Intraday with 0 trades -> win_rate / profit_factor / avg_r_multiple are None
+    s_intra = _summarize_intraday(pts_flat, [], 100_000.0, 0.0, 0.0, 0.0)
+    assert s_intra["win_rate"] is None
+    assert s_intra["profit_factor"] is None
+    assert s_intra["avg_r_multiple"] is None
+    assert s_intra["calmar"] is None
+
+    # Authoritative data provenance classification: NEVER infer from record_id string 'SYNTH'
+    assert wb_svc.classify_data_origin(None, {"record_id": "REAL-LOOKING-01"}) == "UNVERIFIED_PROVENANCE"
+    assert wb_svc.classify_data_origin({"data_provenance": {"data_origin": "REAL_HISTORICAL"}}, {"record_id": "R1"}) == "UNVERIFIED_PROVENANCE"
+    assert (
+        wb_svc.classify_data_origin(
+            {"data_provenance": {"source": "RECOVERED_PARQUET_ROOT", "minutes_manifest_sha256": "a" * 64}},
+            {"record_id": "CS-SYNTH-FAKE-NAME"},
+        )
+        == "REAL_HISTORICAL"
+    )
+    assert (
+        wb_svc.classify_data_origin(
+            {"data_provenance": {"source": "GRANT_DATASET_FILE", "synthetic": True}},
+            {"record_id": "CS-20261222-01"},
+        )
+        == "SYNTHETIC_ENGINEERING"
+    )

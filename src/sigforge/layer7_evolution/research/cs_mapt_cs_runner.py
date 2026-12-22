@@ -394,12 +394,13 @@ def _summarize_equity_curve(
 ) -> dict[str, Any]:
     if len(equity_points) < 2:
         return {
-            "total_return": 0.0,
-            "annualized_return": 0.0,
-            "annualized_volatility": 0.0,
-            "sharpe": 0.0,
-            "calmar": 0.0,
-            "max_drawdown": 0.0,
+            "total_return": None,
+            "annualized_return": None,
+            "annualized_volatility": None,
+            "sharpe": None,
+            "calmar": None,
+            "max_drawdown": None,
+            "elapsed_days": 0.0,
             "total_fees_usdt": round(total_fees, 4),
             "total_slippage_usdt": round(total_slippage, 4),
             "total_funding_usdt": round(total_funding, 4),
@@ -411,22 +412,29 @@ def _summarize_equity_curve(
     rets = np.diff(eq) / np.maximum(eq[:-1], 1e-9)
     total_ret = float(eq[-1] / max(initial_equity, 1e-9) - 1.0)
     periods_per_year = 8760.0 / max(1.0, float(period_hours))
-    years = max(len(rets) / periods_per_year, 1e-6)
-    ann_ret = float((1.0 + total_ret) ** (1.0 / years) - 1.0) if total_ret > -0.99 else -1.0
-    sd = float(np.std(rets, ddof=1)) if len(rets) > 1 else 0.0
-    ann_vol = float(sd * math.sqrt(periods_per_year))
-    sharpe = float((float(np.mean(rets)) / sd) * math.sqrt(periods_per_year)) if sd > 1e-12 else 0.0
+    t0_ms = int(equity_points[0].get("timestamp_ms") or 0)
+    t1_ms = int(equity_points[-1].get("timestamp_ms") or 0)
+    elapsed_days = max(0.0, (t1_ms - t0_ms) / float(DAY_MS)) if t1_ms > t0_ms else (len(rets) * period_hours / 24.0)
+    years = elapsed_days / 365.0
+    # Avoid exploding geometric CAGR on tiny (< 30d) windows
+    ann_ret: float | None = None
+    if years >= (30.0 / 365.0):
+        ann_ret = float((1.0 + total_ret) ** (1.0 / years) - 1.0) if total_ret > -0.99 else -1.0
+    sd = float(np.std(rets, ddof=1)) if len(rets) >= 2 else None
+    ann_vol = float(sd * math.sqrt(periods_per_year)) if sd is not None else None
+    sharpe = float((float(np.mean(rets)) / sd) * math.sqrt(periods_per_year)) if (sd is not None and sd > 1e-12) else None
     peaks = np.maximum.accumulate(eq)
     dds = (peaks - eq) / np.maximum(peaks, 1e-9)
     max_dd = float(np.max(dds)) if len(dds) else 0.0
-    calmar = float(ann_ret / max_dd) if max_dd > 1e-9 else 0.0
+    calmar = float(ann_ret / max_dd) if (ann_ret is not None and max_dd > 1e-9) else None
     return {
         "total_return": round(total_ret, 6),
-        "annualized_return": round(ann_ret, 6),
-        "annualized_volatility": round(ann_vol, 6),
-        "sharpe": round(sharpe, 4),
-        "calmar": round(calmar, 4),
+        "annualized_return": round(ann_ret, 6) if ann_ret is not None else None,
+        "annualized_volatility": round(ann_vol, 6) if ann_vol is not None else None,
+        "sharpe": round(sharpe, 4) if sharpe is not None else None,
+        "calmar": round(calmar, 4) if calmar is not None else None,
         "max_drawdown": round(max_dd, 6),
+        "elapsed_days": round(elapsed_days, 2),
         "final_equity": round(float(eq[-1]), 2),
         "total_fees_usdt": round(total_fees, 4),
         "total_slippage_usdt": round(total_slippage, 4),

@@ -679,6 +679,8 @@ def _load_recovered_mapt_dataset(
 
     provenance = {
         "source": "RECOVERED_PARQUET_ROOT",
+        "data_origin": "REAL_HISTORICAL",
+        "synthetic": False,
         "data_root": str(data_root),
         "minutes_manifest_sha256": _file_sha256(minutes_manifest_path),
         "funding_manifest_sha256": funding_sha,
@@ -687,6 +689,43 @@ def _load_recovered_mapt_dataset(
         "unexplained_cadence_gaps_in_window": sum(len(v) for v in funding_gap_slots.values()),
     }
     return hourly, bars_15m, funding_by_symbol, funding_gap_slots, provenance
+
+
+def classify_data_origin(
+    result: Mapping[str, Any] | None,
+    record: Mapping[str, Any] | None = None,
+) -> str:
+    """Classify authoritative data origin strictly from verifiable provenance metadata.
+
+    NEVER infers formal research qualification from string patterns such as 'SYNTH' in record_id.
+    Missing provenance fails closed to ``UNVERIFIED_PROVENANCE`` (never defaults to REAL_HISTORICAL).
+    """
+    prov = (result or {}).get("data_provenance")
+    if not isinstance(prov, Mapping):
+        prov = (record or {}).get("data_provenance")
+    if not isinstance(prov, Mapping) or not prov:
+        return "UNVERIFIED_PROVENANCE"
+
+    explicit = str(prov.get("data_origin") or "").upper()
+    if explicit in ("REAL_HISTORICAL", "SYNTHETIC_ENGINEERING", "ARCHIVED_EVIDENCE", "UNVERIFIED_PROVENANCE"):
+        if explicit == "REAL_HISTORICAL":
+            # Require cryptographic manifest proof or verified non-synthetic DB marker
+            has_proof = bool(prov.get("minutes_manifest_sha256")) or (
+                prov.get("source") == "SQLITE_RO_FALLBACK" and prov.get("synthetic") is False
+            )
+            return "REAL_HISTORICAL" if has_proof else "UNVERIFIED_PROVENANCE"
+        return explicit
+
+    if prov.get("synthetic") is True:
+        return "SYNTHETIC_ENGINEERING"
+    src = str(prov.get("source") or "").upper()
+    if src in ("SYNTHETIC_ENGINEERING_PANEL", "GRANT_DATASET_FILE", "SYNTHETIC_FIXTURE"):
+        return "SYNTHETIC_ENGINEERING"
+    if src == "RECOVERED_PARQUET_ROOT" and prov.get("minutes_manifest_sha256"):
+        return "REAL_HISTORICAL"
+    if src == "ARCHIVED_EVIDENCE":
+        return "ARCHIVED_EVIDENCE"
+    return "UNVERIFIED_PROVENANCE"
 
 
 def execute_workbench_record(
@@ -723,7 +762,12 @@ def execute_workbench_record(
             dp = (data_dir / dp).resolve()
         if dp.is_file():
             hourly, bars_15m, funding = _load_json_fixture_dataset(dp)
-            data_provenance = {"source": "GRANT_DATASET_FILE", "dataset_file": str(dp)}
+            data_provenance = {
+                "source": "GRANT_DATASET_FILE",
+                "data_origin": "SYNTHETIC_ENGINEERING",
+                "synthetic": True,
+                "dataset_file": str(dp),
+            }
 
     # 2. Authorized recovered 20-symbol parquet root declared in grant (real L2 historical runs)
     if not hourly and not bars_15m and grant.get("data_root"):
@@ -751,7 +795,12 @@ def execute_workbench_record(
             if candidate.is_file():
                 hourly = _load_sqlite_hourly_ro(candidate, FIXED_20_UNIVERSE)
                 if hourly:
-                    data_provenance = {"source": "SQLITE_RO_FALLBACK", "db": str(candidate)}
+                    data_provenance = {
+                        "source": "SQLITE_RO_FALLBACK",
+                        "data_origin": "UNVERIFIED_PROVENANCE",
+                        "synthetic": False,
+                        "db": str(candidate),
+                    }
                     break
 
     if not hourly and not bars_15m:
@@ -803,6 +852,7 @@ def execute_workbench_record(
         "spec": spec,
         "spec_sha256": record["spec_sha256"],
         "data_provenance": data_provenance,
+        "data_origin": classify_data_origin({"data_provenance": data_provenance}, record),
         "authorizes_orders": False,
         "live_eligible": False,
     }
@@ -838,6 +888,7 @@ def list_workbench_runs(
             if status and eff_state != status:
                 continue
             res = runs.result(data_dir, rid) if (run_state and run_state.get("has_result")) else None
+            origin = classify_data_origin(res, rec)
             items.append({
                 "record_id": rid,
                 "kind": k,
@@ -855,6 +906,8 @@ def list_workbench_runs(
                 "trials": trials_for_spec(rec.get("spec") or {}),
                 "run": run_state,
                 "summary": (res or {}).get("summary"),
+                "data_origin": origin,
+                "data_provenance": (res or {}).get("data_provenance") or rec.get("data_provenance"),
                 "disclosures": (res or {}).get("disclosures") or (rec.get("spec") or {}).get("disclosures") or [],
             })
     items.sort(key=lambda x: str(x.get("submitted_at") or ""), reverse=True)
@@ -875,6 +928,8 @@ def get_workbench_run_detail(data_dir: Path, kind_name: str, record_id: str) -> 
         "state": str(run_state.get("state")) if run_state else str(rec.get("status")),
         "run": run_state,
         "result": res,
+        "data_origin": classify_data_origin(res, rec),
+        "data_provenance": (res or {}).get("data_provenance") or rec.get("data_provenance"),
         "log_tail": runs.log_tail(data_dir, record_id, 80),
         "authorizes_orders": False,
         "live_eligible": False,
@@ -961,6 +1016,7 @@ def compare_workbench_runs(
             "mode": (det.get("spec") or {}).get("mode"),
             "state": det["state"],
             "spec_sha256": det.get("spec_sha256"),
+            "data_origin": det.get("data_origin") or classify_data_origin(res, det),
             "summary": res.get("summary"),
             "dual_ledger": res.get("dual_ledger"),
             "fusion_comparison": res.get("fusion_comparison"),
