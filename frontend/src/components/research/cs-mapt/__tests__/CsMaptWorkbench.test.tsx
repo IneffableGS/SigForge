@@ -14,6 +14,7 @@ import {
   checkCompareCompatibility,
   computeTrialBudget,
   isAuthorizedForMode,
+  resolveDataOrigin,
 } from '../csMaptDomainMeta';
 import { setLocale } from '../../../../i18n';
 
@@ -30,6 +31,8 @@ describe('CS-MAPT Strategy Research Terminal UI (Phase U3)', () => {
     expect(html).toContain('研究专用 · 严禁实盘');
     expect(html).toContain('2026-12-01');
     expect(html).toContain('hub-strategy-matrix');
+    expect(html).toContain('data-testid="hub-svg-hover-bar"');
+    expect(html).toContain('L3 正式回放证据绑定');
     expect(html).toContain('计划 30 · 有效授权 0 · 已用 0');
   });
 
@@ -42,6 +45,9 @@ describe('CS-MAPT Strategy Research Terminal UI (Phase U3)', () => {
       expect(html).toContain('data-testid="wb-three-column-layout"');
       expect(html).toContain('data-testid="wb-right-console"');
       expect(html).toContain('data-testid="console-five-statuses"');
+      expect(html).toContain('1. 配置摘要');
+      expect(html).toContain('2. 执行门禁（五项独立）');
+      expect(html).toContain('3. 主要操作');
       for (const tabId of ['config', 'results', 'compare', 'theory']) {
         expect(html).toContain(`data-testid="wb-tab-${tabId}"`);
       }
@@ -343,5 +349,110 @@ describe('CS-MAPT Strategy Research Terminal UI (Phase U3)', () => {
     expect(heat2d).toContain('18.00%');
     expect(heat2d).toContain('基线');
     expect(heat2d).toContain('FAILED');
+    expect(heat2d).toContain('data-testid="heatmap-color-legend"');
+    // Sign-aware color ramp: all positive Sharpe cells MUST NOT be shaded red
+    expect(heat2d).not.toContain('rgba(185, 28, 28');
+  });
+
+  it('enforces authoritative data_origin provenance, N/A metric boundaries, and synthetic compare isolation', () => {
+    setLocale('zh-CN');
+    // Must NEVER infer from SYNTH string or unverified claims when provenance proof is missing
+    expect(resolveDataOrigin({ data_origin: null, data_provenance: null })).toBe('UNVERIFIED_PROVENANCE');
+    expect(resolveDataOrigin({ data_origin: 'REAL_HISTORICAL', data_provenance: null })).toBe('UNVERIFIED_PROVENANCE');
+    expect(
+      resolveDataOrigin({
+        data_provenance: { source: 'SYNTHETIC_ENGINEERING_PANEL', synthetic: true },
+      }),
+    ).toBe('SYNTHETIC_ENGINEERING');
+    expect(
+      resolveDataOrigin({
+        data_origin: 'REAL_HISTORICAL',
+        data_provenance: { source: 'RECOVERED_PARQUET_ROOT', minutes_manifest_sha256: 'abc123', synthetic: false },
+      }),
+    ).toBe('REAL_HISTORICAL');
+
+    // Synthetic runs are blocked from formal economic ranking even if other contract fields match
+    const synthCompare = checkCompareCompatibility([
+      {
+        record_id: 'r1',
+        strategy_id: 'CS-MAPT-CS',
+        mode: 'L2',
+        data_origin: 'SYNTHETIC_ENGINEERING',
+        diffs_vs_first: [],
+      },
+      {
+        record_id: 'r2',
+        strategy_id: 'CS-MAPT-CS',
+        mode: 'L2',
+        data_origin: 'SYNTHETIC_ENGINEERING',
+        diffs_vs_first: [],
+      },
+    ]);
+    expect(synthCompare.sameContract).toBe(false);
+    expect(synthCompare.economicRankingAllowed).toBe(false);
+    expect(synthCompare.mismatchesZh.some(m => m.includes('合成工程验收'))).toBe(true);
+
+    // Results renders synthetic banner, N/A for undefined metrics, and real CS attribution + funding ratio
+    const resHtml = renderToStaticMarkup(
+      <CsMaptResultsView
+        strategyId="CS-MAPT-CS"
+        runsList={[]}
+        selectedRun={{
+          record_id: 'CS-QA-01',
+          kind: 'cs_mapt_cs',
+          strategy_id: 'CS-MAPT-CS',
+          name: 'QA Check',
+          mode: 'L2',
+          status: 'DONE',
+          state: 'DONE',
+          data_origin: 'SYNTHETIC_ENGINEERING',
+          data_provenance: { source: 'SYNTHETIC_ENGINEERING_PANEL', synthetic: true },
+          spec_sha256: 'c'.repeat(64),
+          spec_sha256_short: 'cccccccc',
+          submitted_by: 'qa',
+          submitted_at: '2026-12-22T00:00:00Z',
+          decided_by: 'qa',
+          decided_at: '2026-12-22T00:00:00Z',
+          trials: 1,
+          spec: { strategy_id: 'CS-MAPT-CS', mode: 'L2', params: {} },
+          result: {
+            summary: {
+              total_return: 0.05,
+              annualized_return: null,
+              sharpe: 1.25,
+              max_drawdown: 0,
+              calmar: null,
+              elapsed_days: 14,
+            },
+            equity_curve: [
+              { timestamp_ms: 1700000000000, equity: 100000, drawdown: 0 },
+              { timestamp_ms: 1700086400000, equity: 105000, drawdown: 0 },
+            ],
+            attribution: {
+              by_symbol: { BTCUSDT: 420.5, ETHUSDT: -120.25 },
+              by_factor: { F1: 300.25 },
+              cost_breakdown: { fees_usdt: 45.1, funding_pnl_usdt: -12.3 },
+            },
+            funding_audit: {
+              observed_events_applied: 20,
+              proxy_events_applied: 0,
+              net_funding_pnl_usdt: -12.3,
+            },
+          },
+        }}
+        tradesPage={null}
+        tradeSymbolFilter=""
+        onSelectRun={() => {}}
+        onTradeSymbolFilterChange={() => {}}
+        onReloadTrades={() => {}}
+        onCloneRunAsDraft={() => {}}
+        onOpenQueueDrawer={() => {}}
+      />,
+    );
+    expect(resHtml).toContain('data-testid="results-synthetic-banner"');
+    expect(resHtml).toContain('零回撤，Calmar N/A');
+    expect(resHtml).toContain('样本不足 30d');
+    expect(resHtml).toContain('BTCUSDT');
+    expect(resHtml).toContain('100.00%');
   });
 });

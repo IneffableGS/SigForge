@@ -1,4 +1,4 @@
-import type { WorkbenchGrantInfo, WorkbenchRunItem } from '../../../api/csMaptWorkbench';
+import type { DataOrigin, WorkbenchGrantInfo, WorkbenchRunItem } from '../../../api/csMaptWorkbench';
 import {
   ARCHIVED_EVT_20261221_01,
   ARCHIVED_L1_20261221_01,
@@ -6,6 +6,7 @@ import {
   BUDGET_STATUS_TEXT,
   COMPARE_CONTRACT_TEXT,
   CS_FACTOR_DUAL_META,
+  DATA_ORIGIN_TEXT,
   DATA_STATUS_TEXT,
   DISCLOSURE_LABELS,
   HUB_DISPLAY_SPECS,
@@ -165,11 +166,62 @@ export interface ContractCompatibilityReport {
   economicRankingAllowed: boolean;
 }
 
+/**
+ * Resolves authoritative data origin strictly from backend provenance metadata.
+ * NEVER infers formal research qualification from string patterns (such as 'SYNTH' in record_id).
+ * Missing provenance fails closed to UNVERIFIED_PROVENANCE.
+ */
+export function resolveDataOrigin(input: {
+  data_origin?: DataOrigin | string | null;
+  data_provenance?: Record<string, unknown> | null;
+  result?: Record<string, unknown> | null;
+} | null | undefined): DataOrigin {
+  if (!input) return 'NOT_RUN';
+  const res = input.result;
+  const prov =
+    (res?.data_provenance as Record<string, unknown> | undefined) ??
+    input.data_provenance ??
+    null;
+  const explicit = String(res?.data_origin ?? input.data_origin ?? prov?.data_origin ?? '').toUpperCase();
+  if (explicit === 'SYNTHETIC_ENGINEERING') return 'SYNTHETIC_ENGINEERING';
+  if (explicit === 'ARCHIVED_EVIDENCE') return 'ARCHIVED_EVIDENCE';
+  if (explicit === 'TEACHING_SCHEMATIC') return 'TEACHING_SCHEMATIC';
+  if (explicit === 'REAL_HISTORICAL') {
+    if (prov && (prov.minutes_manifest_sha256 || (prov.source === 'SQLITE_RO_FALLBACK' && prov.synthetic === false))) {
+      return 'REAL_HISTORICAL';
+    }
+    return 'UNVERIFIED_PROVENANCE';
+  }
+  if (prov) {
+    if (prov.synthetic === true) return 'SYNTHETIC_ENGINEERING';
+    const src = String(prov.source ?? '').toUpperCase();
+    if (src === 'SYNTHETIC_ENGINEERING_PANEL' || src === 'GRANT_DATASET_FILE' || src === 'SYNTHETIC_FIXTURE') {
+      return 'SYNTHETIC_ENGINEERING';
+    }
+    if (src === 'RECOVERED_PARQUET_ROOT' && prov.minutes_manifest_sha256) return 'REAL_HISTORICAL';
+    if (src === 'ARCHIVED_EVIDENCE') return 'ARCHIVED_EVIDENCE';
+  }
+  return 'UNVERIFIED_PROVENANCE';
+}
+
+export function formatDataOriginBadge(
+  origin: DataOrigin,
+  isEn: boolean,
+): { label: string; desc: string; tone: 'up' | 'warn' | 'down' | 'sim' | 'tide' | 'neutral' } {
+  const hit = DATA_ORIGIN_TEXT[origin] ?? DATA_ORIGIN_TEXT.UNVERIFIED_PROVENANCE;
+  return {
+    label: isEn ? hit.en : hit.zh,
+    desc: isEn ? hit.descEn : hit.descZh,
+    tone: hit.tone,
+  };
+}
+
 export function checkCompareCompatibility(
   runs: {
     record_id: string;
     strategy_id: string;
     mode: string;
+    data_origin?: DataOrigin;
     diffs_vs_first: { param_id: string; before: unknown; after: unknown }[];
   }[],
 ): ContractCompatibilityReport {
@@ -187,6 +239,11 @@ export function checkCompareCompatibility(
   if (modes.size > 1) {
     mismatchesZh.push(COMPARE_CONTRACT_TEXT.crossMode.zh);
     mismatchesEn.push(COMPARE_CONTRACT_TEXT.crossMode.en);
+  }
+  const hasNonReal = runs.some(r => (r.data_origin ?? 'UNVERIFIED_PROVENANCE') !== 'REAL_HISTORICAL');
+  if (hasNonReal) {
+    mismatchesZh.push(COMPARE_CONTRACT_TEXT.nonRealData.zh);
+    mismatchesEn.push(COMPARE_CONTRACT_TEXT.nonRealData.en);
   }
 
   const hitZh = new Set<string>();

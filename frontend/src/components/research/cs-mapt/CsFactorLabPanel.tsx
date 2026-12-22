@@ -13,6 +13,7 @@ interface CsFactorLabPanelProps {
   derivedValues: Record<string, unknown>;
   onUpdateParam: (paramId: string, val: unknown) => void;
   onJumpToHistoricalEvidence: () => void;
+  onOpenFormulaDiffDrawer?: () => void;
 }
 
 export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
@@ -21,11 +22,11 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
   derivedValues,
   onUpdateParam,
   onJumpToHistoricalEvidence,
+  onOpenFormulaDiffDrawer,
 }) => {
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
   const [expandedFactor, setExpandedFactor] = useState<string | null>(null);
-  const [showVersionCompare, setShowVersionCompare] = useState<boolean>(false);
 
   const enabled = Array.isArray(params['cs.factors.enabled'])
     ? (params['cs.factors.enabled'] as string[])
@@ -118,7 +119,7 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
       <div className="flex items-center gap-1.5">
         <input
           type="number"
-          className="sf-input font-code text-[12px] py-1 w-24"
+          className="sf-input font-code text-[12px] py-1 w-24 text-right"
           min={p.min ?? undefined}
           max={p.max ?? undefined}
           step={p.step ?? 1}
@@ -136,80 +137,41 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <Panel
         title={t('csMaptWorkbench.factorLab.title')}
-        meta={t('csMaptWorkbench.factorLab.meta')}
-        badge={
+        badge={<Tag tone="sim">cs_mapt_cs_runner/v1</Tag>}
+        actions={
           <div className="flex flex-wrap items-center gap-1.5">
-            <Tag tone="sim">cs_mapt_cs_runner/v1</Tag>
-            <Tag tone="warn">{t('csMaptWorkbench.factorLab.unverifiedTag')}</Tag>
-          </div>
-        }
-        marks
-      >
-        <div className="sf-notice mb-3" data-tone="warn" data-testid="cs-factor-version-isolation-banner">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="flex-1 text-[12px] leading-relaxed">
-            <div className="font-medium text-ink">{t('csMaptWorkbench.factorLab.isolationTitle')}</div>
-            <div className="text-ink-2 mt-0.5">{t('csMaptWorkbench.factorLab.isolationDesc')}</div>
-            <div className="mt-2 flex flex-wrap gap-2">
+            {onOpenFormulaDiffDrawer && (
               <button
                 type="button"
                 data-testid="toggle-factor-version-diff"
                 className="sf-btn sf-btn-secondary sf-btn-sm"
-                onClick={() => setShowVersionCompare(v => !v)}
+                onClick={onOpenFormulaDiffDrawer}
               >
                 <GitCompare className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>
-                  {showVersionCompare
-                    ? t('csMaptWorkbench.factorLab.hideDiff')
-                    : t('csMaptWorkbench.factorLab.showDiff')}
-                </span>
+                <span>{t('csMaptWorkbench.factorLab.openDiffDrawerBtn')}</span>
               </button>
-              <button type="button" className="sf-btn sf-btn-ghost sf-btn-sm" onClick={onJumpToHistoricalEvidence}>
-                {t('csMaptWorkbench.factorLab.jumpHistorical')}
-              </button>
-            </div>
+            )}
+            <button type="button" className="sf-btn sf-btn-ghost sf-btn-sm" onClick={onJumpToHistoricalEvidence}>
+              {t('csMaptWorkbench.factorLab.openArchivedBtn')}
+            </button>
           </div>
+        }
+        marks
+      >
+        {/* Compact single-line strict version isolation notice */}
+        <div
+          className="mb-3 flex flex-wrap items-center justify-between gap-2 border border-warn-border bg-warn-soft/70 px-3 py-1.5 text-[12px] text-ink-2"
+          data-testid="cs-factor-version-isolation-banner"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <AlertTriangle className="h-3.5 w-3.5 text-warn shrink-0" aria-hidden="true" />
+            <span>{t('csMaptWorkbench.factorLab.compactIsolationBar')}</span>
+          </span>
+          <Tag tone="warn">{t('csMaptWorkbench.factorLab.unverifiedTag')}</Tag>
         </div>
-
-        {showVersionCompare && (
-          <div className="mb-4 border border-line bg-surface-sunk p-3" data-testid="cs-factor-version-compare-table">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="text-[12.5px] font-medium text-ink">{t('csMaptWorkbench.factorLab.diffHeader')}</span>
-              <Tag tone="warn">{t('csMaptWorkbench.factorLab.diffBadge')}</Tag>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="sf-table text-[11.5px]">
-                <thead>
-                  <tr>
-                    <th>{t('csMaptWorkbench.factorLab.colId')}</th>
-                    <th>{t('csMaptWorkbench.factorLab.colCurrentVer')}</th>
-                    <th>{t('csMaptWorkbench.factorLab.colArchivedVer')}</th>
-                    <th>{t('csMaptWorkbench.factorLab.colDrift')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {CS_FACTOR_DUAL_META.map(f => (
-                    <tr key={f.id}>
-                      <td className="font-code font-semibold">{f.id}</td>
-                      <td>
-                        <div className="font-medium text-ink">{isEn ? f.currentNameEn : f.currentNameZh}</div>
-                        <div className="font-code text-[11px] text-ink-2">{f.currentFormula}</div>
-                      </td>
-                      <td>
-                        <div className="font-medium text-ink-2">{isEn ? f.archivedNameEn : f.archivedNameZh}</div>
-                        <div className="font-code text-[11px] text-ink-3">{f.archivedFormula}</div>
-                      </td>
-                      <td className="text-ink-2">{isEn ? f.driftSummaryEn : f.driftSummaryZh}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
 
         {emptyFactorError && (
           <div className="sf-notice mb-3" data-tone="down" role="alert" data-testid="cs-empty-factors-error">
@@ -221,17 +183,18 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
           </div>
         )}
 
-        <div className="mb-3 space-y-2 border border-line bg-surface-sunk p-3">
+        {/* Compact Weight Distribution Strip */}
+        <div className="mb-3 space-y-1.5 border border-line bg-surface-sunk px-3 py-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 text-[12px]">
               <span className="font-medium text-ink">
                 {t('csMaptWorkbench.factorLab.weightTitle', { count: usableEnabled.length })}
               </span>
-              <Tag tone="neutral">
+              <span className="text-[11px] font-code text-ink-3">
                 {modelFamily === 'CUSTOM_WEIGHTED'
                   ? t('csMaptWorkbench.factorLab.modelFamilyCustom')
                   : t('csMaptWorkbench.factorLab.modelFamilyFixed')}
-              </Tag>
+              </span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {modelFamily !== 'CUSTOM_WEIGHTED' && (
@@ -263,7 +226,7 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
             </div>
           </div>
 
-          <div className="flex h-3 w-full overflow-hidden border border-line bg-surface" aria-label="Normalized weight distribution">
+          <div className="flex h-2.5 w-full overflow-hidden border border-line bg-surface" aria-label="Normalized weight distribution">
             {CS_FACTOR_DUAL_META.map(f => {
               const pct = effectivePct(f.id);
               if (pct <= 0) return null;
@@ -290,7 +253,7 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
           <table className="sf-table text-[12px]" data-testid="cs-factor-lab-table">
             <thead>
               <tr>
-                <th className="w-12 text-center">{t('csMaptWorkbench.factorLab.colEnable')}</th>
+                <th className="w-10 text-center">{t('csMaptWorkbench.factorLab.colEnable')}</th>
                 <th>{t('csMaptWorkbench.factorLab.colFactor')}</th>
                 <th>{t('csMaptWorkbench.factorLab.colFormula')}</th>
                 <th className="text-right">{t('csMaptWorkbench.factorLab.colRawWeight')}</th>
@@ -386,7 +349,7 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
                     </tr>
                     {isExpanded && winParam && (
                       <tr className="bg-surface-sunk">
-                        <td colSpan={7} className="px-4 py-2.5">
+                        <td colSpan={7} className="px-4 py-2">
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <div>
                               <div className="text-[12px] font-medium text-ink">
@@ -408,7 +371,7 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
         </div>
 
         {paramMap.get('cs.factors.winsor_z') && (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-3 text-[12px]">
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-2.5 text-[12px]">
             <div>
               <span className="font-medium text-ink">{t('csMaptWorkbench.factorLab.winsorTitle')}</span>
               <span className="ml-2 text-ink-3">{t('csMaptWorkbench.factorLab.winsorHint')}</span>
@@ -430,7 +393,7 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
         }
       >
         {overlapError && (
-          <div className="sf-notice mb-3" data-tone="down" role="alert" data-testid="cs-hysteresis-overlap-error">
+          <div className="sf-notice mb-2.5" data-tone="down" role="alert" data-testid="cs-hysteresis-overlap-error">
             <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <div className="text-[12.5px]">
               <strong>{t('csMaptWorkbench.factorLab.hystOverlapTitle')}</strong>:{' '}
@@ -444,7 +407,7 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
           </div>
         )}
 
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${poolN}, minmax(0, 1fr))` }}>
             {Array.from({ length: poolN }, (_, i) => {
               const rank = i + 1;
@@ -465,7 +428,7 @@ export const CsFactorLabPanel: React.FC<CsFactorLabPanelProps> = ({
                 <div
                   key={rank}
                   title={`Rank #${rank}`}
-                  className={`h-7 border flex items-center justify-center font-code text-[10.5px] ${bg}`}
+                  className={`h-6 border flex items-center justify-center font-code text-[10.5px] ${bg}`}
                 >
                   {rank}
                 </div>

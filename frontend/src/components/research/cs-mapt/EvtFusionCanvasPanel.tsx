@@ -1,5 +1,5 @@
 import React from 'react';
-import { AlertTriangle, Lock, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Lock, ShieldCheck } from 'lucide-react';
 
 import { useI18n } from '../../../i18n';
 import { Panel } from '../../ui/Panel';
@@ -39,15 +39,12 @@ export const EvtFusionCanvasPanel: React.FC<EvtFusionCanvasPanelProps> = ({
 
   const isL1Calib = mode === 'L1_RISK_CALIBRATION';
   const isL2 = mode === 'L2';
-  const anyAdvancedOn = enableEvtSizing || enableProbGate || enableBocpd;
-
-  const runProfileLabel = isL1Calib
-    ? t('csMaptWorkbench.evtCanvas.profileL1')
-    : mode === 'L3'
-      ? t('csMaptWorkbench.evtCanvas.profileL3')
-      : anyAdvancedOn
-        ? t('csMaptWorkbench.evtCanvas.profileAblation')
-        : t('csMaptWorkbench.evtCanvas.profileBasic');
+  const activeOverlayNames = [
+    enableEvtSizing ? 'EVT' : null,
+    enableProbGate ? 'ProbGate' : null,
+    enableBocpd ? 'BOCPD' : null,
+  ].filter(Boolean) as string[];
+  const anyAdvancedOn = activeOverlayNames.length > 0;
 
   const modules = [
     {
@@ -108,10 +105,9 @@ export const EvtFusionCanvasPanel: React.FC<EvtFusionCanvasPanelProps> = ({
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <Panel
         title={t('csMaptWorkbench.evtCanvas.title')}
-        meta={runProfileLabel}
         badge={
           <Tag tone={isL1Calib ? 'tide' : anyAdvancedOn ? 'sim' : 'warn'}>
             {isL1Calib
@@ -121,13 +117,7 @@ export const EvtFusionCanvasPanel: React.FC<EvtFusionCanvasPanelProps> = ({
                 : t('csMaptWorkbench.evtCanvas.badgeBasic')}
           </Tag>
         }
-        marks
-      >
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border border-line bg-surface-sunk p-2.5 text-[12px]">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-ink">{t('csMaptWorkbench.evtCanvas.modeSemanticLabel')}</span>
-            <span className="text-ink-2">{runProfileLabel}</span>
-          </div>
+        actions={
           <div className="sf-wb-seg">
             <button
               type="button"
@@ -140,20 +130,38 @@ export const EvtFusionCanvasPanel: React.FC<EvtFusionCanvasPanelProps> = ({
               {t('csMaptWorkbench.evtCanvas.btnL2')}
             </button>
           </div>
+        }
+        marks
+      >
+        {/* Compact actual execution pipeline strip */}
+        <div
+          className="mb-3 flex flex-wrap items-center gap-1.5 border border-line bg-surface-sunk px-3 py-1.5 text-[11.5px] font-code"
+          data-testid="evt-execution-flow"
+        >
+          <span className="text-ink-3 font-sans">{t('csMaptWorkbench.evtCanvas.flowTitle')}</span>
+          <span className="text-ink">{t('csMaptWorkbench.evtCanvas.flowStep1')}</span>
+          <ArrowRight className="h-3 w-3 text-ink-3 shrink-0" aria-hidden="true" />
+          <span className="text-sim font-semibold">{t('csMaptWorkbench.evtCanvas.flowStep2')}</span>
+          <ArrowRight className="h-3 w-3 text-ink-3 shrink-0" aria-hidden="true" />
+          <span className={anyAdvancedOn ? 'text-up font-semibold' : 'text-warn'}>
+            {anyAdvancedOn
+              ? t('csMaptWorkbench.evtCanvas.flowStep3Active', { modules: activeOverlayNames.join(' + ') })
+              : t('csMaptWorkbench.evtCanvas.flowStep3Off')}
+          </span>
         </div>
 
         {isL2 && !anyAdvancedOn && (
-          <div className="sf-notice mb-4" data-tone="warn" data-testid="evt-basic-fusion-notice">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-            <div className="text-[12px]">
-              <strong>{t('csMaptWorkbench.evtCanvas.basicNoticeTitle')}</strong>:{' '}
-              {t('csMaptWorkbench.evtCanvas.basicNoticeDesc')}
-            </div>
+          <div
+            className="mb-3 flex items-center gap-2 border border-warn-border bg-warn-soft/70 px-3 py-1.5 text-[12px] text-ink-2"
+            data-testid="evt-basic-fusion-notice"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 text-warn shrink-0" aria-hidden="true" />
+            <span>{t('csMaptWorkbench.evtCanvas.basicInlineWarn')}</span>
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 mb-4">
-          <div className="border border-line p-3 space-y-2.5">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 mb-3">
+          <div className="border border-line p-2.5 space-y-2">
             <div className="flex items-center justify-between text-[12px]">
               <span className="font-medium text-ink">{t('csMaptWorkbench.evtCanvas.subRefsTitle')}</span>
               <span className="font-code text-sim">
@@ -203,18 +211,18 @@ export const EvtFusionCanvasPanel: React.FC<EvtFusionCanvasPanelProps> = ({
                 onChange={e => onUpdateParam('evt.fusion.cs_risk_share', Number(e.target.value))}
                 className="w-full accent-[var(--color-sim)]"
               />
-              <div className="flex h-2.5 w-full overflow-hidden border border-line">
+              <div className="flex h-2 w-full overflow-hidden border border-line">
                 <div style={{ width: `${(csShare * 100).toFixed(1)}%`, backgroundColor: 'var(--color-tide)' }} />
                 <div style={{ width: `${(intraShare * 100).toFixed(1)}%`, backgroundColor: 'var(--color-sim)' }} />
               </div>
             </div>
           </div>
 
-          <div className="border border-line p-3" data-testid="evt-five-concepts-card">
-            <div className="text-[12px] font-medium text-ink mb-2">
+          <div className="border border-line p-2.5" data-testid="evt-five-concepts-card">
+            <div className="text-[12px] font-medium text-ink mb-1.5">
               {t('csMaptWorkbench.evtCanvas.fiveConceptsTitle')}
             </div>
-            <div className="space-y-1.5 text-[11.5px]">
+            <div className="space-y-1 text-[11.5px]">
               <div className="flex justify-between border-b border-line-soft pb-1">
                 <span className="text-ink-2">{t('csMaptWorkbench.evtCanvas.concept1')}</span>
                 <span className="font-code text-ink">

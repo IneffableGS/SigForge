@@ -68,7 +68,7 @@ import {
 } from './csMaptDomainMeta';
 
 type PrimaryView = 'config' | 'results' | 'compare' | 'theory';
-type ActiveDrawer = null | 'approval' | 'queue' | 'drafts';
+type ActiveDrawer = null | 'approval' | 'queue' | 'drafts' | 'formulaDiff';
 
 function parseNumberList(raw: string): number[] {
   return raw
@@ -110,7 +110,7 @@ export const CsMaptStrategyWorkbench: React.FC<{
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const [modifiedOnly, setModifiedOnly] = useState<boolean>(false);
   const [paramQuery, setParamQuery] = useState<string>('');
-  const [activeGroup, setActiveGroup] = useState<string>('__ALL__');
+  const [activeGroup, setActiveGroup] = useState<string>(strategyId === 'CS-MAPT-CS' ? 'factors' : '__ALL__');
   const [highlightParam, setHighlightParam] = useState<string | null>(null);
   const groupRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -177,7 +177,7 @@ export const CsMaptStrategyWorkbench: React.FC<{
         setAxis1Vals('');
         setAxis2Param('');
         setAxis2Vals('');
-        setActiveGroup('__ALL__');
+        setActiveGroup(strategyId === 'CS-MAPT-CS' ? 'factors' : '__ALL__');
       } catch (err) {
         if (signal?.aborted) return;
         if (err instanceof WorkbenchApiError) {
@@ -721,16 +721,16 @@ export const CsMaptStrategyWorkbench: React.FC<{
   };
 
   return (
-    <div className="space-y-4">
-      <div className="border-b border-line pb-3 space-y-3">
+    <div className="space-y-3">
+      <div className="border-b border-line pb-2 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button type="button" className="sf-btn sf-btn-ghost sf-btn-sm" onClick={onBack}>
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('csMaptWorkbench.nav.backToHub')}</span>
             </button>
             <span className="text-line-strong">/</span>
-            <h1 className="font-display text-[20px] font-semibold tracking-tight text-ink">
+            <h1 className="font-display text-[19px] font-semibold tracking-tight text-ink">
               {schema ? (isEn ? schema.name_en : schema.name_zh) : strategyId}
             </h1>
             <span className="font-code text-[11.5px] text-ink-3">{strategyId}</span>
@@ -789,7 +789,7 @@ export const CsMaptStrategyWorkbench: React.FC<{
                   aria-selected={active}
                   data-testid={`wb-tab-${id}`}
                   onClick={() => setView(id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] border-b-2 transition-colors cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 text-[12.5px] border-b-2 transition-colors cursor-pointer ${
                     active
                       ? 'border-sim text-sim font-semibold bg-sim-soft/60'
                       : 'border-transparent text-ink-2 hover:text-ink hover:bg-surface-sunk'
@@ -800,22 +800,6 @@ export const CsMaptStrategyWorkbench: React.FC<{
                 </button>
               );
             })}
-          </div>
-
-          <div className="flex items-center gap-2 text-[11.5px] font-code text-ink-3">
-            <span>
-              {t('csMaptWorkbench.workbench.tierLabel')}{' '}
-              <strong className="text-ink">{formatModeLabel(mode, isEn)}</strong>
-            </span>
-            <span>·</span>
-            <span>
-              {t('csMaptWorkbench.workbench.availTrialsSummary', {
-                avail: budget.availableTrials,
-                planned: budget.plannedCap,
-                effective: budget.effectiveAuthorized,
-                used: budget.usedTrials,
-              })}
-            </span>
           </div>
         </div>
       </div>
@@ -925,6 +909,7 @@ export const CsMaptStrategyWorkbench: React.FC<{
                     key={gk}
                     type="button"
                     className="sf-wb-nav-item"
+                    title={groupLabel(gk, isEn)}
                     data-active={activeGroup === gk}
                     onClick={() => jumpToGroup(gk)}
                   >
@@ -988,14 +973,15 @@ export const CsMaptStrategyWorkbench: React.FC<{
             )}
           </aside>
 
-          <main className="min-w-0 space-y-4">
-            {schema && strategyId === 'CS-MAPT-CS' && (
+          <main className="min-w-0 space-y-3.5">
+            {schema && strategyId === 'CS-MAPT-CS' && (activeGroup === 'factors' || activeGroup === '__ALL__' || paramQuery.length > 0) && (
               <CsFactorLabPanel
                 params={params}
                 paramMap={paramMap}
                 derivedValues={validation?.derived_values ?? {}}
                 onUpdateParam={updateParam}
                 onJumpToHistoricalEvidence={() => setView('theory')}
+                onOpenFormulaDiffDrawer={() => setDrawer('formulaDiff')}
               />
             )}
             {schema && strategyId === 'CS-MAPT-INTRA' && (
@@ -1003,6 +989,7 @@ export const CsMaptStrategyWorkbench: React.FC<{
                 params={params}
                 onUpdateParam={updateParam}
                 onJumpToGroup={jumpToGroup}
+                onJumpToParam={jumpToParam}
               />
             )}
             {schema && strategyId === 'CS-MAPT-EVT' && (
@@ -1146,7 +1133,11 @@ export const CsMaptStrategyWorkbench: React.FC<{
               </div>
             )}
 
+            {/* Section 1: Configuration Summary */}
             <div className="border-t border-line-soft pt-2">
+              <div className="text-[11px] font-medium text-ink-3 mb-1">
+                {t('csMaptWorkbench.workbench.secSummary')}
+              </div>
               <div className="sf-wb-console-row">
                 <span className="text-ink-3">{t('csMaptWorkbench.workbench.rowWindow')}</span>
                 <span className="font-code text-ink">
@@ -1185,9 +1176,10 @@ export const CsMaptStrategyWorkbench: React.FC<{
               </div>
             </div>
 
-            <div className="border-t border-line-soft pt-2 space-y-1.5" data-testid="console-five-statuses">
+            {/* Section 2: Execution Gates */}
+            <div className="border-t border-line-soft pt-2 space-y-1" data-testid="console-five-statuses">
               <div className="text-[11px] font-medium text-ink-3">
-                {t('csMaptWorkbench.workbench.fiveGatesTitle')}
+                {t('csMaptWorkbench.workbench.secGates')}
               </div>
               <div className="sf-wb-console-row">
                 <span className="text-ink-2">{t('csMaptWorkbench.workbench.gate1')}</span>
@@ -1256,7 +1248,11 @@ export const CsMaptStrategyWorkbench: React.FC<{
               </div>
             )}
 
-            <div className="border-t border-line-soft pt-2.5 space-y-2">
+            {/* Section 3: Primary Actions */}
+            <div className="border-t border-line-soft pt-2 space-y-2">
+              <div className="text-[11px] font-medium text-ink-3">
+                {t('csMaptWorkbench.workbench.secActions')}
+              </div>
               <button
                 type="button"
                 data-testid="console-save-draft-btn"
@@ -1575,7 +1571,9 @@ export const CsMaptStrategyWorkbench: React.FC<{
                   ? t('csMaptWorkbench.workbench.drawerApprovalTitle')
                   : drawer === 'queue'
                     ? t('csMaptWorkbench.workbench.drawerQueueTitle')
-                    : t('csMaptWorkbench.workbench.drawerDraftsTitle')}
+                    : drawer === 'formulaDiff'
+                      ? t('csMaptWorkbench.workbench.drawerFormulaTitle')
+                      : t('csMaptWorkbench.workbench.drawerDraftsTitle')}
               </div>
               <button
                 type="button"
@@ -1859,6 +1857,45 @@ export const CsMaptStrategyWorkbench: React.FC<{
                     )}
                   </div>
                 </>
+              )}
+
+              {drawer === 'formulaDiff' && (
+                <div className="space-y-3" data-testid="cs-factor-version-compare-table">
+                  <div className="sf-notice" data-tone="warn">
+                    <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <div className="text-[12px] leading-relaxed">
+                      <div className="font-medium text-ink">{t('csMaptWorkbench.factorLab.isolationTitle')}</div>
+                      <div className="text-ink-2 mt-0.5">{t('csMaptWorkbench.factorLab.isolationDesc')}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12px] font-medium text-ink">
+                      {t('csMaptWorkbench.factorLab.drawerFormulaDiffTitle')}
+                    </span>
+                    <Tag tone="warn">{t('csMaptWorkbench.factorLab.diffBadge')}</Tag>
+                  </div>
+                  <div className="space-y-2">
+                    {CS_FACTOR_DUAL_META.map(f => (
+                      <div key={f.id} className="border border-line p-2.5 space-y-1 text-[11.5px]">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-code font-semibold text-ink">
+                            {f.id} · {isEn ? f.currentNameEn : f.currentNameZh}
+                          </span>
+                          <Tag tone={f.driftStatus === 'IDENTICAL_BLOCKED' ? 'down' : 'warn'}>
+                            {f.driftStatus}
+                          </Tag>
+                        </div>
+                        <div className="font-code text-[11px] text-ink">
+                          v1: {f.currentFormula}
+                        </div>
+                        <div className="font-code text-[11px] text-ink-3">
+                          L1: {isEn ? f.archivedNameEn : f.archivedNameZh} — {f.archivedFormula}
+                        </div>
+                        <div className="text-ink-2">{isEn ? f.driftSummaryEn : f.driftSummaryZh}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {drawer === 'drafts' && (

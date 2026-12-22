@@ -20,8 +20,10 @@ import {
 } from './CsMaptCharts';
 import {
   checkCompareCompatibility,
+  formatDataOriginBadge,
   formatModeLabel,
   formatRunStatusTag,
+  resolveDataOrigin,
 } from './csMaptDomainMeta';
 
 interface CsMaptCompareViewProps {
@@ -51,12 +53,12 @@ interface CsMaptCompareViewProps {
 }
 
 function fmtPct(v: unknown): string {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '--';
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 'N/A';
   return `${(v * 100).toFixed(2)}%`;
 }
 
 function fmtNum(v: unknown, digits = 3): string {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '--';
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 'N/A';
   return v.toFixed(digits);
 }
 
@@ -95,6 +97,16 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
   const gridResults = Array.isArray(res?.sensitivity_results)
     ? (res.sensitivity_results as SensitivityGridResultItem[])
     : [];
+  const selectedOrigin = resolveDataOrigin(selectedRun);
+  const selectedOriginBadge = formatDataOriginBadge(selectedOrigin, isEn);
+
+  const axisLabels = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of eligibleParams) {
+      map[p.id] = isEn ? p.label_en : p.label_zh;
+    }
+    return map;
+  }, [eligibleParams, isEn]);
 
   const actualBaselinePoint = useMemo(() => {
     if (gridResults.length === 0) return null;
@@ -107,28 +119,56 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
     return Object.keys(base).length === keys.length ? base : null;
   }, [gridResults, selectedRun, params]);
 
-  const stabilityStats = useMemo(() => {
+  const metricStats = useMemo(() => {
     if (gridResults.length === 0) return null;
     const okCells = gridResults.filter(r => !r.status || r.status === 'DONE' || r.status === 'OK');
     const failedCount = gridResults.length - okCells.length;
     const vals = okCells
-      .map(r => Number(r.summary?.[metric] ?? r.summary?.sharpe ?? r.summary?.delta_fz0))
-      .filter(n => Number.isFinite(n));
-    if (vals.length === 0) return { total: gridResults.length, ok: okCells.length, failed: failedCount, median: null, positivePct: null };
+      .map(r => {
+        const raw =
+          metric === 'sharpe'
+            ? r.summary?.sharpe ?? r.summary?.delta_fz0
+            : r.summary?.[metric];
+        return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+      })
+      .filter((n): n is number => n != null);
+    if (vals.length === 0) {
+      return { total: gridResults.length, ok: okCells.length, failed: failedCount, median: null, secondaryText: null };
+    }
     const sorted = [...vals].sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
     const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-    const positivePct =
-      metric === 'delta_fz0'
-        ? (vals.filter(v => v < 0).length / vals.length) * 100
-        : (vals.filter(v => v > 0).length / vals.length) * 100;
-    return { total: gridResults.length, ok: okCells.length, failed: failedCount, median, positivePct };
-  }, [gridResults, metric]);
+    let secondaryText: string;
+    if (metric === 'sharpe') {
+      const pct = ((vals.filter(v => v > 0).length / vals.length) * 100).toFixed(0);
+      secondaryText = t('csMaptWorkbench.compareView.statPosSharpe', { pct });
+    } else if (metric === 'total_return') {
+      const pct = ((vals.filter(v => v > 0).length / vals.length) * 100).toFixed(0);
+      secondaryText = t('csMaptWorkbench.compareView.statPosReturn', { pct });
+    } else if (metric === 'delta_fz0') {
+      const pct = ((vals.filter(v => v < 0).length / vals.length) * 100).toFixed(0);
+      secondaryText = t('csMaptWorkbench.compareView.statImproveFz0', { pct });
+    } else {
+      secondaryText = t('csMaptWorkbench.compareView.statDdRange', {
+        min: `${(sorted[0] * 100).toFixed(2)}%`,
+        max: `${(sorted[sorted.length - 1] * 100).toFixed(2)}%`,
+      });
+    }
+    return { total: gridResults.length, ok: okCells.length, failed: failedCount, median, secondaryText };
+  }, [gridResults, metric, t]);
 
   const selectedCell = selectedCellIdx != null ? gridResults[selectedCellIdx] ?? null : null;
 
   const compat = useMemo(
-    () => (compareResult ? checkCompareCompatibility(compareResult.runs) : null),
+    () =>
+      compareResult
+        ? checkCompareCompatibility(
+            compareResult.runs.map(r => ({
+              ...r,
+              data_origin: resolveDataOrigin(r),
+            })),
+          )
+        : null,
     [compareResult],
   );
 
@@ -140,20 +180,23 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
   const axis2Meta = eligibleParams.find(p => p.id === axis2Param);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <Panel
         title={t('csMaptWorkbench.compareView.gridTitle')}
         meta={t('csMaptWorkbench.compareView.gridMeta')}
         badge={
-          <Tag tone={gridPointsCount > 9 ? 'down' : gridEnabled ? 'sim' : 'neutral'}>
-            {gridEnabled
-              ? t('csMaptWorkbench.compareView.gridBadgeOn', { count: gridPointsCount })
-              : t('csMaptWorkbench.compareView.gridBadgeOff')}
-          </Tag>
+          <div className="flex flex-wrap gap-1.5">
+            {selectedRun && <Tag tone={selectedOriginBadge.tone}>{selectedOriginBadge.label}</Tag>}
+            <Tag tone={gridPointsCount > 9 ? 'down' : gridEnabled ? 'sim' : 'neutral'}>
+              {gridEnabled
+                ? t('csMaptWorkbench.compareView.gridBadgeOn', { count: gridPointsCount })
+                : t('csMaptWorkbench.compareView.gridBadgeOff')}
+            </Tag>
+          </div>
         }
         marks
       >
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="inline-flex items-center gap-2 text-[12.5px] font-medium text-ink cursor-pointer">
               <input
@@ -177,7 +220,7 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
           </div>
 
           {gridEnabled && (
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 border border-line bg-surface-sunk p-3 text-[12px]">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 border border-line bg-surface-sunk p-2.5 text-[12px]">
               <div className="space-y-1.5">
                 <div className="font-medium text-ink">{t('csMaptWorkbench.compareView.axis1Title')}</div>
                 <select
@@ -250,7 +293,14 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
           )}
 
           {gridResults.length > 0 ? (
-            <div className="space-y-3 pt-2 border-t border-line-soft">
+            <div className="space-y-2.5 pt-2 border-t border-line-soft">
+              {selectedOrigin !== 'REAL_HISTORICAL' && (
+                <div className="flex items-center gap-2 border border-warn-border bg-warn-soft/75 px-3 py-1.5 text-[11.5px] text-ink-2">
+                  <AlertTriangle className="h-3.5 w-3.5 text-warn shrink-0" aria-hidden="true" />
+                  <span>{t('csMaptWorkbench.compareView.synthRankingDisabled')}</span>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2 text-[12px]">
                   <span className="font-medium text-ink">{t('csMaptWorkbench.compareView.metricLabel')}</span>
@@ -269,29 +319,30 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
                     ))}
                   </div>
                 </div>
-                {stabilityStats && (
-                  <div className="flex flex-wrap gap-2 text-[11.5px] font-code text-ink-2">
+                {metricStats && (
+                  <div className="flex flex-wrap gap-2.5 text-[11.5px] font-code text-ink-2">
                     <span>
                       {t('csMaptWorkbench.compareView.statOk', {
-                        ok: stabilityStats.ok,
-                        total: stabilityStats.total,
+                        ok: metricStats.ok,
+                        total: metricStats.total,
                       })}
                     </span>
-                    {stabilityStats.failed > 0 && (
+                    {metricStats.failed > 0 && (
                       <span className="text-down">
-                        {t('csMaptWorkbench.compareView.statFail', { count: stabilityStats.failed })}
+                        {t('csMaptWorkbench.compareView.statFail', { count: metricStats.failed })}
                       </span>
                     )}
-                    {stabilityStats.median != null && (
+                    {metricStats.median != null && (
                       <span>
-                        {t('csMaptWorkbench.compareView.statMedian', { val: stabilityStats.median.toFixed(3) })}
+                        {t('csMaptWorkbench.compareView.statMedian', {
+                          val:
+                            metric === 'total_return' || metric === 'max_drawdown'
+                              ? `${(metricStats.median * 100).toFixed(2)}%`
+                              : metricStats.median.toFixed(3),
+                        })}
                       </span>
                     )}
-                    {stabilityStats.positivePct != null && (
-                      <span>
-                        {t('csMaptWorkbench.compareView.statPos', { pct: stabilityStats.positivePct.toFixed(0) })}
-                      </span>
-                    )}
+                    {metricStats.secondaryText && <span>{metricStats.secondaryText}</span>}
                   </div>
                 )}
               </div>
@@ -302,12 +353,13 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
                 metric={metric}
                 baselinePoint={actualBaselinePoint}
                 selectedIndex={selectedCellIdx}
+                axisLabels={axisLabels}
                 onSelectResult={idx => setSelectedCellIdx(idx)}
               />
 
               {selectedCell && (
-                <div className="border border-sim bg-sim-soft/40 p-3 flex flex-wrap items-center justify-between gap-3 text-[12px]">
-                  <div className="space-y-1">
+                <div className="border border-sim bg-sim-soft/40 p-2.5 flex flex-wrap items-center justify-between gap-3 text-[12px]">
+                  <div className="space-y-0.5">
                     <div className="font-medium text-ink">
                       {t('csMaptWorkbench.compareView.selectedCellPrefix')}
                       <span className="font-code ml-1">
@@ -318,7 +370,7 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
                     </div>
                     <div className="font-code text-ink-2">
                       {t('csMaptWorkbench.compareView.selectedCellStats', {
-                        status: selectedCell.status ?? '--',
+                        status: selectedCell.status ?? 'N/A',
                         sharpe: fmtNum(selectedCell.summary?.sharpe, 3),
                         ret: fmtPct(selectedCell.summary?.total_return),
                         dd: fmtPct(selectedCell.summary?.max_drawdown),
@@ -345,7 +397,7 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
       <Panel
         title={t('csMaptWorkbench.compareView.multiTitle', { count: compareBasket.length })}
         meta={t('csMaptWorkbench.compareView.multiMeta')}
-        badge={
+        actions={
           <button
             type="button"
             className="sf-btn sf-btn-action sf-btn-sm"
@@ -365,6 +417,7 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
             {runsList.map(r => {
               const selected = compareBasket.some(b => b.record_id === r.record_id);
               const st = formatRunStatusTag(r.state, isEn);
+              const orig = formatDataOriginBadge(resolveDataOrigin(r), isEn).label;
               return (
                 <button
                   key={r.record_id}
@@ -377,7 +430,7 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
                   }`}
                 >
                   {selected ? '✓ ' : '+ '}
-                  {r.record_id} · {r.name} ({formatModeLabel(r.mode, isEn)} · {st.label})
+                  {r.record_id} · {r.name} ({orig} · {formatModeLabel(r.mode, isEn)} · {st.label})
                 </button>
               );
             })}
@@ -385,7 +438,7 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
         )}
 
         {compareResult && compat && (
-          <div className="space-y-4 pt-3 border-t border-line-soft" data-testid="multi-run-compare-result">
+          <div className="space-y-3.5 pt-2.5 border-t border-line-soft" data-testid="multi-run-compare-result">
             {compat.economicRankingAllowed ? (
               <div className="sf-notice" data-tone="up">
                 <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
@@ -417,7 +470,7 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
                 mode="equity"
                 emptyText={t('csMaptWorkbench.compareView.noOverlayEquity')}
                 showRangeControls
-                height={220}
+                height={210}
               />
             )}
 
@@ -427,6 +480,7 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
                   <tr>
                     <th>{t('csMaptWorkbench.runs.colId')}</th>
                     <th>{t('csMaptWorkbench.runs.colName')}</th>
+                    <th>{t('csMaptWorkbench.hub.colOrigin')}</th>
                     <th>{t('csMaptWorkbench.compareView.colTier')}</th>
                     <th className="text-right">{t('csMaptWorkbench.charts.colTotalReturn')}</th>
                     <th className="text-right">Sharpe / ΔFZ0</th>
@@ -435,31 +489,37 @@ export const CsMaptCompareView: React.FC<CsMaptCompareViewProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {compareResult.runs.map(r => (
-                    <tr key={r.record_id}>
-                      <td className="font-code text-ink">{r.record_id}</td>
-                      <td className="text-ink">{r.name}</td>
-                      <td>
-                        <Tag tone={r.mode === 'L2' ? 'sim' : 'tide'}>{formatModeLabel(r.mode, isEn)}</Tag>
-                      </td>
-                      <td className="font-code text-right">
-                        {r.mode === 'L1' || r.mode === 'L1_RISK_CALIBRATION'
-                          ? t('csMaptWorkbench.compareView.statsOnlyCell')
-                          : fmtPct(r.summary?.total_return)}
-                      </td>
-                      <td className="font-code text-right">
-                        {fmtNum(r.summary?.sharpe ?? r.summary?.delta_fz0, 3)}
-                      </td>
-                      <td className="font-code text-right">
-                        {r.mode === 'L1' || r.mode === 'L1_RISK_CALIBRATION'
-                          ? '--'
-                          : fmtPct(r.summary?.max_drawdown)}
-                      </td>
-                      <td className="font-code text-right">
-                        {t('csMaptWorkbench.compareView.diffCountCell', { count: r.diffs_vs_first.length })}
-                      </td>
-                    </tr>
-                  ))}
+                  {compareResult.runs.map(r => {
+                    const ob = formatDataOriginBadge(resolveDataOrigin(r), isEn);
+                    return (
+                      <tr key={r.record_id}>
+                        <td className="font-code text-ink">{r.record_id}</td>
+                        <td className="text-ink">{r.name}</td>
+                        <td>
+                          <Tag tone={ob.tone}>{ob.label}</Tag>
+                        </td>
+                        <td>
+                          <Tag tone={r.mode === 'L2' ? 'sim' : 'tide'}>{formatModeLabel(r.mode, isEn)}</Tag>
+                        </td>
+                        <td className="font-code text-right">
+                          {r.mode === 'L1' || r.mode === 'L1_RISK_CALIBRATION'
+                            ? t('csMaptWorkbench.compareView.statsOnlyCell')
+                            : fmtPct(r.summary?.total_return)}
+                        </td>
+                        <td className="font-code text-right">
+                          {fmtNum(r.summary?.sharpe ?? r.summary?.delta_fz0, 3)}
+                        </td>
+                        <td className="font-code text-right">
+                          {r.mode === 'L1' || r.mode === 'L1_RISK_CALIBRATION'
+                            ? 'N/A'
+                            : fmtPct(r.summary?.max_drawdown)}
+                        </td>
+                        <td className="font-code text-right">
+                          {t('csMaptWorkbench.compareView.diffCountCell', { count: r.diffs_vs_first.length })}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

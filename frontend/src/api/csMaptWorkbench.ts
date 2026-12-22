@@ -2,6 +2,13 @@ import { apiFetch } from '../utils/api';
 
 export type CsMaptStrategyId = 'CS-MAPT-CS' | 'CS-MAPT-INTRA' | 'CS-MAPT-EVT';
 export type CsMaptKind = 'cs_mapt_cs' | 'cs_mapt_intra' | 'cs_mapt_evt';
+export type DataOrigin =
+  | 'REAL_HISTORICAL'
+  | 'SYNTHETIC_ENGINEERING'
+  | 'ARCHIVED_EVIDENCE'
+  | 'TEACHING_SCHEMATIC'
+  | 'UNVERIFIED_PROVENANCE'
+  | 'NOT_RUN';
 
 export interface ParamOption {
   value: string | number;
@@ -257,6 +264,8 @@ export interface WorkbenchRunItem {
   decided_at: string | null;
   trials: number;
   summary?: Record<string, unknown> | null;
+  data_origin?: DataOrigin;
+  data_provenance?: Record<string, unknown> | null;
   disclosures?: string[];
 }
 
@@ -300,6 +309,7 @@ export interface CompareRunsResponse {
     mode: string;
     state: string;
     spec_sha256: string;
+    data_origin?: DataOrigin;
     summary?: Record<string, unknown> | null;
     dual_ledger?: Record<string, unknown> | null;
     fusion_comparison?: Record<string, unknown> | null;

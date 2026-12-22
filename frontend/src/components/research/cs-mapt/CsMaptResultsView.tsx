@@ -26,9 +26,11 @@ import {
 import {
   ARCHIVED_EVT_20261221_01,
   ARCHIVED_L1_20261221_01,
+  formatDataOriginBadge,
   formatDisclosureLabel,
   formatModeLabel,
   formatRunStatusTag,
+  resolveDataOrigin,
 } from './csMaptDomainMeta';
 
 interface CsMaptResultsViewProps {
@@ -45,12 +47,12 @@ interface CsMaptResultsViewProps {
 }
 
 function fmtPct(v: unknown): string {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '--';
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 'N/A';
   return `${(v * 100).toFixed(2)}%`;
 }
 
 function fmtNum(v: unknown, digits = 3): string {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '--';
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 'N/A';
   return v.toFixed(digits);
 }
 
@@ -84,6 +86,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
     ? (res.equity_curve as { timestamp_ms: number; equity: number; drawdown?: number }[])
     : [];
   const diagnostics = (res?.diagnostics ?? {}) as Record<string, unknown>;
+  const attribution = (res?.attribution ?? {}) as Record<string, unknown>;
   const fundingAudit = (res?.funding_audit ?? {}) as Record<string, unknown>;
   const dualLedger = (res?.dual_ledger ?? null) as Record<string, unknown> | null;
   const factorStats = (res?.factor_stats ?? null) as Record<string, unknown> | null;
@@ -97,6 +100,26 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
     : Array.isArray(res?.stress_tests)
       ? (res.stress_tests as Record<string, unknown>[])
       : [];
+
+  const dataOrigin = resolveDataOrigin(selectedRun);
+  const originBadge = formatDataOriginBadge(dataOrigin, isEn);
+
+  // Compute observed vs proxy funding ratio from event counts if ratio not directly emitted
+  const obsEvents = Number(fundingAudit.observed_events_applied ?? 0);
+  const prxEvents = Number(fundingAudit.proxy_events_applied ?? 0);
+  const totalFundingEvents = obsEvents + prxEvents;
+  const observedRatio: number | null =
+    typeof fundingAudit.observed_ratio === 'number'
+      ? fundingAudit.observed_ratio
+      : totalFundingEvents > 0
+        ? obsEvents / totalFundingEvents
+        : null;
+  const proxyRatio: number | null =
+    typeof fundingAudit.proxy_ratio === 'number'
+      ? fundingAudit.proxy_ratio
+      : totalFundingEvents > 0
+        ? prxEvents / totalFundingEvents
+        : null;
 
   const exportTradesCsv = () => {
     const rows = tradesPage?.rows ?? [];
@@ -124,7 +147,12 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
         pass: ARCHIVED_L1_20261221_01.passedByFdr,
         total: ARCHIVED_L1_20261221_01.totalTested,
       })}
-      badge={<Tag tone="warn">{t('csMaptWorkbench.resultsView.archCsBadge')}</Tag>}
+      badge={
+        <div className="flex flex-wrap gap-1.5">
+          <Tag tone="sim">{formatDataOriginBadge('ARCHIVED_EVIDENCE', isEn).label}</Tag>
+          <Tag tone="warn">{t('csMaptWorkbench.resultsView.archCsBadge')}</Tag>
+        </div>
+      }
       marks
     >
       <div className="sf-notice mb-3" data-tone="warn">
@@ -167,10 +195,10 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
                 <td className="font-code text-right text-warn">{row.byFdrP168h.toFixed(3)}</td>
                 <td className="font-code text-right">{row.monotonicity.toFixed(1)}</td>
                 <td className={`font-code text-right ${(row.vif ?? 0) > 10 ? 'text-down font-semibold' : ''}`}>
-                  {row.vif != null ? row.vif.toFixed(2) : '--'}
+                  {row.vif != null ? row.vif.toFixed(2) : 'N/A'}
                 </td>
                 <td className="font-code text-right">
-                  {row.corrWithF1 != null ? row.corrWithF1.toFixed(3) : '--'}
+                  {row.corrWithF1 != null ? row.corrWithF1.toFixed(3) : 'N/A'}
                 </td>
               </tr>
             ))}
@@ -181,11 +209,16 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
   );
 
   const renderArchivedEvt = () => (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <Panel
         title={t('csMaptWorkbench.resultsView.archEvtTitle')}
         meta={t('csMaptWorkbench.resultsView.archEvtMeta')}
-        badge={<Tag tone="up">{t('csMaptWorkbench.resultsView.archEvtBadge')}</Tag>}
+        badge={
+          <div className="flex flex-wrap gap-1.5">
+            <Tag tone="sim">{formatDataOriginBadge('ARCHIVED_EVIDENCE', isEn).label}</Tag>
+            <Tag tone="up">{t('csMaptWorkbench.resultsView.archEvtBadge')}</Tag>
+          </div>
+        }
         marks
       >
         <div className="overflow-x-auto">
@@ -259,64 +292,92 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
     </div>
   );
 
+  // Compact single-row Run Selector + Provenance Strip
   const runBar = (
-    <div className="flex flex-wrap items-center justify-between gap-2 border border-line bg-surface p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[12px] font-medium text-ink">{t('csMaptWorkbench.resultsView.currentRunLabel')}</span>
-        <select
-          aria-label="Select completed experiment run"
-          className="sf-input text-[12px] py-1 min-w-[260px]"
-          value={selectedRun?.record_id ?? ''}
-          onChange={e => {
-            const hit = runsList.find(r => r.record_id === e.target.value);
-            if (hit) {
-              setShowArchivedBaseline(false);
-              onSelectRun(hit);
-            }
-          }}
-        >
-          <option value="">{t('csMaptWorkbench.resultsView.selectRunPlaceholder', { count: doneRuns.length })}</option>
-          {runsList.map(r => (
-            <option key={r.record_id} value={r.record_id}>
-              {r.record_id} · {r.name} [{formatModeLabel(r.mode, isEn)} · {formatRunStatusTag(r.state, isEn).label}]
-            </option>
-          ))}
-        </select>
-        {(strategyId === 'CS-MAPT-CS' || strategyId === 'CS-MAPT-EVT') && (
-          <button
-            type="button"
-            className={`sf-btn sf-btn-sm ${showArchivedBaseline ? 'sf-btn-action' : 'sf-btn-secondary'}`}
-            onClick={() => setShowArchivedBaseline(v => !v)}
+    <div className="border border-line bg-surface px-3 py-2 space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[12px] font-medium text-ink">{t('csMaptWorkbench.resultsView.currentRunLabel')}</span>
+          <select
+            aria-label="Select completed experiment run"
+            className="sf-input text-[12px] py-0.5 min-w-[260px]"
+            value={selectedRun?.record_id ?? ''}
+            onChange={e => {
+              const hit = runsList.find(r => r.record_id === e.target.value);
+              if (hit) {
+                setShowArchivedBaseline(false);
+                onSelectRun(hit);
+              }
+            }}
           >
-            {strategyId === 'CS-MAPT-CS'
-              ? t('csMaptWorkbench.resultsView.viewArchivedCs')
-              : t('csMaptWorkbench.resultsView.viewArchivedEvt')}
+            <option value="">{t('csMaptWorkbench.resultsView.selectRunPlaceholder', { count: doneRuns.length })}</option>
+            {runsList.map(r => {
+              const orig = formatDataOriginBadge(resolveDataOrigin(r), isEn).label;
+              return (
+                <option key={r.record_id} value={r.record_id}>
+                  {r.record_id} · {r.name} [{orig} · {formatModeLabel(r.mode, isEn)} · {formatRunStatusTag(r.state, isEn).label}]
+                </option>
+              );
+            })}
+          </select>
+          {(strategyId === 'CS-MAPT-CS' || strategyId === 'CS-MAPT-EVT') && (
+            <button
+              type="button"
+              className={`sf-btn sf-btn-sm ${showArchivedBaseline ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+              onClick={() => setShowArchivedBaseline(v => !v)}
+            >
+              {strategyId === 'CS-MAPT-CS'
+                ? t('csMaptWorkbench.resultsView.viewArchivedCs')
+                : t('csMaptWorkbench.resultsView.viewArchivedEvt')}
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          {selectedRun && (
+            <button
+              type="button"
+              data-testid="results-clone-draft-btn"
+              className="sf-btn sf-btn-secondary sf-btn-sm"
+              onClick={() => onCloneRunAsDraft(selectedRun)}
+            >
+              <CopyPlus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('csMaptWorkbench.resultsView.cloneDraftBtn')}</span>
+            </button>
+          )}
+          <button type="button" className="sf-btn sf-btn-ghost sf-btn-sm" onClick={onOpenQueueDrawer}>
+            {t('csMaptWorkbench.resultsView.openQueueBtn', { count: runsList.length })}
           </button>
-        )}
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {selectedRun && (
-          <button
-            type="button"
-            data-testid="results-clone-draft-btn"
-            className="sf-btn sf-btn-secondary sf-btn-sm"
-            onClick={() => onCloneRunAsDraft(selectedRun)}
-          >
-            <CopyPlus className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{t('csMaptWorkbench.resultsView.cloneDraftBtn')}</span>
-          </button>
-        )}
-        <button type="button" className="sf-btn sf-btn-ghost sf-btn-sm" onClick={onOpenQueueDrawer}>
-          {t('csMaptWorkbench.resultsView.openQueueBtn', { count: runsList.length })}
-        </button>
-      </div>
+      {selectedRun && !showArchivedBaseline && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-soft pt-1.5 text-[11.5px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Tag tone={originBadge.tone} data-testid="results-data-origin-badge">
+              {originBadge.label}
+            </Tag>
+            <Tag tone={runMode === 'L2' ? 'sim' : 'tide'}>{formatModeLabel(runMode, isEn)}</Tag>
+            <span className="font-code text-ink font-medium">{selectedRun.record_id}</span>
+            <span className="font-code text-ink-3">
+              {t('csMaptWorkbench.resultsView.windowPrefix')}{' '}
+              {String(selectedRun.spec?.params?.['window.start_utc'] ?? 'N/A')} →{' '}
+              {String(selectedRun.spec?.params?.['window.end_utc'] ?? 'N/A')}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 font-code text-ink-3">
+            <span>SHA {selectedRun.spec_sha256_short || String(selectedRun.spec_sha256 || '').slice(0, 8)}</span>
+            <span>·</span>
+            <span>{t('csMaptWorkbench.resultsView.trialsUsed', { count: selectedRun.trials })}</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 
   if (showArchivedBaseline && strategyId === 'CS-MAPT-CS') {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {runBar}
         {renderArchivedL1Cs()}
       </div>
@@ -324,7 +385,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
   }
   if (showArchivedBaseline && strategyId === 'CS-MAPT-EVT') {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {runBar}
         {renderArchivedEvt()}
       </div>
@@ -333,14 +394,14 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
 
   if (!selectedRun) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {runBar}
         <Panel
           title={t('csMaptWorkbench.resultsView.emptyTitle')}
           meta={t('csMaptWorkbench.resultsView.emptyMeta')}
-          badge={<Tag tone="neutral">{t('csMaptWorkbench.resultsView.emptyTag')}</Tag>}
+          badge={<Tag tone="neutral">{formatDataOriginBadge('NOT_RUN', isEn).label}</Tag>}
         >
-          <div className="py-4 space-y-3 text-[13px] text-ink-2">
+          <div className="py-3 space-y-2.5 text-[13px] text-ink-2">
             <p>{t('csMaptWorkbench.resultsView.emptyIntro')}</p>
             <ul className="list-disc pl-5 space-y-1">
               <li>{t('csMaptWorkbench.resultsView.emptyStep1')}</li>
@@ -361,7 +422,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
 
   if (runBlocked) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {runBar}
         <div className="sf-notice" data-tone="down" role="alert">
           <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
@@ -379,26 +440,27 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
     );
   }
 
-  const provenanceStrip = (
-    <div className="flex flex-wrap items-center justify-between gap-2 border border-line bg-surface-sunk px-3 py-2 text-[11.5px]">
-      <div className="flex flex-wrap items-center gap-2">
-        <Tag tone={runMode === 'L2' ? 'sim' : 'tide'}>{formatModeLabel(runMode, isEn)}</Tag>
-        <span className="font-code text-ink font-medium">{selectedRun.record_id}</span>
-        <span className="text-ink-2">{selectedRun.name}</span>
-        <span className="font-code text-ink-3">
-          {t('csMaptWorkbench.resultsView.windowPrefix')}{' '}
-          {String(selectedRun.spec?.params?.['window.start_utc'] ?? '--')} →{' '}
-          {String(selectedRun.spec?.params?.['window.end_utc'] ?? '--')}
+  // Prominent authoritative provenance warning when run is SYNTHETIC_ENGINEERING or UNVERIFIED_PROVENANCE
+  const provenanceBanner =
+    dataOrigin === 'SYNTHETIC_ENGINEERING' ? (
+      <div className="flex items-center gap-2 border border-warn-border bg-warn-soft/80 px-3 py-1.5 text-[12px] text-ink" data-testid="results-synthetic-banner">
+        <AlertTriangle className="h-4 w-4 text-warn shrink-0" aria-hidden="true" />
+        <span>
+          <strong className="text-warn">{t('csMaptWorkbench.resultsView.synthBannerTitle')}</strong>：
+          {t('csMaptWorkbench.resultsView.synthBannerDesc')}
         </span>
       </div>
-      <div className="flex flex-wrap items-center gap-2 font-code text-ink-3">
-        <span>SHA {selectedRun.spec_sha256_short}</span>
-        <span>·</span>
-        <span>{t('csMaptWorkbench.resultsView.trialsUsed', { count: selectedRun.trials })}</span>
+    ) : dataOrigin === 'UNVERIFIED_PROVENANCE' ? (
+      <div className="flex items-center gap-2 border border-down-border bg-down-soft/70 px-3 py-1.5 text-[12px] text-ink" data-testid="results-unverified-banner">
+        <ShieldAlert className="h-4 w-4 text-down shrink-0" aria-hidden="true" />
+        <span>
+          <strong className="text-down">{t('csMaptWorkbench.resultsView.unverifiedOriginTitle')}</strong>：
+          {t('csMaptWorkbench.resultsView.unverifiedOriginDesc')}
+        </span>
       </div>
-    </div>
-  );
+    ) : null;
 
+  // ── MODE 1: L1 Factor Statistics (ZERO EQUITY CURVE) ──
   if (runMode === 'L1') {
     const l1Overall = ((res?.l1_report as Record<string, unknown> | undefined)?.overall ?? null) as
       | Record<string, unknown>
@@ -430,19 +492,12 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
       return primary?.quantiles?.monotonicity ?? stats.monotonicity;
     };
     return (
-      <div className="space-y-4" data-testid="results-mode-l1-factors">
+      <div className="space-y-3.5" data-testid="results-mode-l1-factors">
         {runBar}
-        {provenanceStrip}
-        <div className="sf-notice" data-tone="warn">
-          <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="text-[12px]">
-            <strong>{t('csMaptWorkbench.resultsView.l1BannerTitle')}</strong>:{' '}
-            {t('csMaptWorkbench.resultsView.l1BannerDesc')}
-          </div>
-        </div>
+        {provenanceBanner}
         <Panel
           title={t('csMaptWorkbench.resultsView.l1PanelTitle')}
-          meta={t('csMaptWorkbench.resultsView.l1PanelMeta', { id: selectedRun.record_id })}
+          meta={t('csMaptWorkbench.resultsView.l1BannerDesc')}
           badge={<Tag tone="tide">{t('csMaptWorkbench.resultsView.l1PanelTag')}</Tag>}
           marks
         >
@@ -502,19 +557,12 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
     );
   }
 
+  // ── MODE 2: L1 Risk Calibration (1h EWMA-EVT-GPD) ──
   if (runMode === 'L1_RISK_CALIBRATION') {
     return (
-      <div className="space-y-4" data-testid="results-mode-l1-evt">
+      <div className="space-y-3.5" data-testid="results-mode-l1-evt">
         {runBar}
-        {provenanceStrip}
-        <div className="sf-notice" data-tone="warn">
-          <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="text-[12px]">
-            <strong>{t('csMaptWorkbench.resultsView.evtBannerTitle')}</strong>:{' '}
-            {t('csMaptWorkbench.resultsView.evtBannerDesc')}
-          </div>
-        </div>
-
+        {provenanceBanner}
         <Readout label="EVT Calibration Summary">
           <ReadoutItem
             lead
@@ -528,16 +576,17 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
           />
           <ReadoutItem
             label={t('csMaptWorkbench.resultsView.evtKpiSym')}
-            value={String(summary.n_symbols ?? calibCells.length ?? '--')}
+            value={String(summary.n_symbols ?? calibCells.length ?? 'N/A')}
           />
           <ReadoutItem
             label={t('csMaptWorkbench.resultsView.evtKpiStress')}
-            value={String(stressTests.length || '--')}
+            value={String(stressTests.length || 'N/A')}
           />
         </Readout>
 
         <Panel
           title={t('csMaptWorkbench.resultsView.evtMatrixTitle')}
+          meta={t('csMaptWorkbench.resultsView.evtBannerDesc')}
           badge={<Tag tone="tide">{t('csMaptWorkbench.resultsView.evtMatrixTag')}</Tag>}
           marks
         >
@@ -561,7 +610,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
                   {calibCells.map((c, idx) => (
                     <tr key={idx}>
                       <td className="font-code">
-                        {String(c.alpha ?? c.confidence ?? c.symbol ?? '--')} · {String(c.side ?? c.direction ?? '--')}
+                        {String(c.alpha ?? c.confidence ?? c.symbol ?? 'N/A')} · {String(c.side ?? c.direction ?? 'N/A')}
                       </td>
                       <td className="font-code text-right">{fmtNum(c.r02_fz0 ?? c.fz0_r02, 3)}</td>
                       <td className="font-code text-right">{fmtNum(c.r03_fz0 ?? c.fz0_r03, 3)}</td>
@@ -607,9 +656,13 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
     );
   }
 
-  const costBreakdown = (diagnostics.cost_breakdown ?? {}) as Record<string, unknown>;
-  const bySymbolPnl = (diagnostics.by_symbol_pnl ?? diagnostics.symbol_pnl ?? {}) as Record<string, number>;
-  const factorContrib = (diagnostics.factor_contribution ?? {}) as Record<string, number>;
+  // ── MODE 3: L2 / L3 Economic Backtest ──
+  const costBreakdown = ((attribution.cost_breakdown ?? diagnostics.cost_breakdown) ?? {}) as Record<string, unknown>;
+  const bySymbolPnl = ((attribution.by_symbol ?? diagnostics.by_symbol_pnl ?? diagnostics.symbol_pnl) ?? {}) as Record<
+    string,
+    number
+  >;
+  const factorContrib = ((attribution.by_factor ?? diagnostics.factor_contribution) ?? {}) as Record<string, number>;
   const intraFunnel = (diagnostics.funnel ?? null) as Record<string, unknown> | null;
   const intraExitCounts = (diagnostics.exit_counts ?? null) as Record<string, number> | null;
 
@@ -620,28 +673,35 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
     .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
 
-  return (
-    <div className="space-y-4" data-testid="results-mode-l2-economic">
-      {runBar}
-      {provenanceStrip}
+  const cagrVal = summary.cagr ?? summary.annualized_return;
+  const calmarVal = summary.calmar;
+  const maxDdVal = summary.max_drawdown;
+  const totalFeeUsdt = costBreakdown.fees_usdt ?? costBreakdown.fee_usdt ?? summary.total_fees_usdt ?? summary.total_fee_usdt;
+  const totalSlipUsdt = costBreakdown.slippage_usdt ?? summary.total_slippage_usdt;
+  const totalFundUsdt = costBreakdown.funding_usdt ?? summary.total_funding_usdt;
 
-      {runMode === 'L2' && (
-        <div className="sf-notice" data-tone="warn">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="text-[12px]">
-            <strong>{t('csMaptWorkbench.resultsView.l2WarnTitle')}</strong>:{' '}
-            {t('csMaptWorkbench.resultsView.l2WarnDesc')}
-          </div>
-        </div>
-      )}
+  return (
+    <div className="space-y-3.5" data-testid="results-mode-l2-economic">
+      {runBar}
+      {provenanceBanner}
 
       <Readout label="Economic Backtest Core Metrics">
         <ReadoutItem
           lead
           label={t('csMaptWorkbench.resultsView.kpiNetRet')}
           value={fmtPct(summary.total_return)}
-          tone={Number(summary.total_return ?? 0) >= 0 ? 'up' : 'down'}
-          note={t('csMaptWorkbench.resultsView.kpiCagr', { val: fmtPct(summary.cagr ?? summary.annualized_return) })}
+          tone={
+            typeof summary.total_return === 'number'
+              ? summary.total_return >= 0
+                ? 'up'
+                : 'down'
+              : undefined
+          }
+          note={
+            cagrVal == null
+              ? t('csMaptWorkbench.resultsView.shortWindowCagrNote')
+              : t('csMaptWorkbench.resultsView.kpiCagr', { val: fmtPct(cagrVal) })
+          }
         />
         <ReadoutItem
           label={t('csMaptWorkbench.resultsView.kpiSharpe')}
@@ -650,13 +710,17 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
         />
         <ReadoutItem
           label={t('csMaptWorkbench.resultsView.kpiMaxDd')}
-          value={fmtPct(summary.max_drawdown)}
-          tone="down"
-          note={`Calmar ${fmtNum(summary.calmar, 2)}`}
+          value={fmtPct(maxDdVal)}
+          tone={typeof maxDdVal === 'number' && maxDdVal > 0 ? 'down' : undefined}
+          note={
+            calmarVal == null && typeof maxDdVal === 'number' && maxDdVal <= 1e-9
+              ? t('csMaptWorkbench.resultsView.zeroDdCalmarNote')
+              : `Calmar ${fmtNum(calmarVal, 2)}`
+          }
         />
         <ReadoutItem
           label={t('csMaptWorkbench.resultsView.kpiTrades')}
-          value={String(summary.n_trades ?? summary.trades_count ?? tradesPage?.total ?? '--')}
+          value={String(summary.n_trades ?? summary.trades_count ?? tradesPage?.total ?? 'N/A')}
           note={t('csMaptWorkbench.resultsView.kpiWinRate', { val: fmtPct(summary.win_rate) })}
         />
         <ReadoutItem
@@ -664,17 +728,17 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
           value={
             summary.total_cost_usdt != null
               ? `$${Number(summary.total_cost_usdt).toFixed(2)}`
-              : summary.total_fees_usdt != null
-                ? `$${Number(summary.total_fees_usdt).toFixed(2)}`
-                : fmtPct(summary.total_cost_pct)
+              : totalFeeUsdt != null
+                ? `$${(Number(totalFeeUsdt) + Number(totalSlipUsdt ?? 0)).toFixed(2)}`
+                : 'N/A'
           }
-          note={t('csMaptWorkbench.resultsView.kpiFundingObs', { val: fmtPct(fundingAudit.observed_ratio) })}
+          note={t('csMaptWorkbench.resultsView.kpiFundingObs', { val: fmtPct(observedRatio) })}
         />
       </Readout>
 
       <Panel
         title={t('csMaptWorkbench.resultsView.equityPanelTitle')}
-        meta={t('csMaptWorkbench.resultsView.equityPanelMeta')}
+        meta={t('csMaptWorkbench.resultsView.l2WarnDesc')}
         badge={<Tag tone="sim">{formatModeLabel(runMode, isEn)}</Tag>}
         marks
       >
@@ -694,73 +758,68 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
           onRangeChange={setRangePreset}
           hoverRatio={hoverRatio}
           onHoverRatioChange={setHoverRatio}
-          height={250}
+          height={270}
         />
+        <div className="mt-3 pt-2.5 border-t border-line-soft">
+          <div className="text-[11.5px] font-medium text-ink-2 mb-1">
+            {t('csMaptWorkbench.resultsView.ddPanelTitle')}
+          </div>
+          <MultiEquitySvg
+            series={[
+              {
+                id: `${selectedRun.record_id}-dd`,
+                label: t('csMaptWorkbench.resultsView.ddLabel'),
+                color: '#c22c44',
+                points: eqCurve,
+              },
+            ]}
+            mode="drawdown"
+            emptyText={t('csMaptWorkbench.resultsView.ddEmpty')}
+            rangePreset={rangePreset}
+            hoverRatio={hoverRatio}
+            onHoverRatioChange={setHoverRatio}
+            height={130}
+          />
+        </div>
       </Panel>
 
-      <Panel
-        title={t('csMaptWorkbench.resultsView.ddPanelTitle')}
-        meta={t('csMaptWorkbench.resultsView.ddPanelMeta')}
-      >
-        <MultiEquitySvg
-          series={[
-            {
-              id: `${selectedRun.record_id}-dd`,
-              label: t('csMaptWorkbench.resultsView.ddLabel'),
-              color: '#c22c44',
-              points: eqCurve,
-            },
-          ]}
-          mode="drawdown"
-          emptyText={t('csMaptWorkbench.resultsView.ddEmpty')}
-          rangePreset={rangePreset}
-          hoverRatio={hoverRatio}
-          onHoverRatioChange={setHoverRatio}
-          height={150}
-        />
-      </Panel>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
         <Panel
           title={t('csMaptWorkbench.resultsView.costPanelTitle')}
           meta={t('csMaptWorkbench.resultsView.costPanelMeta')}
         >
-          <div className="space-y-2 text-[12px]">
+          <div className="space-y-1.5 text-[12px]">
             <div className="sf-wb-console-row">
               <span className="text-ink-2">{t('csMaptWorkbench.resultsView.costFee')}</span>
               <span className="font-code text-ink">
-                {costBreakdown.fee_usdt != null
-                  ? `$${Number(costBreakdown.fee_usdt).toFixed(2)}`
-                  : fmtNum(summary.total_fees_usdt ?? summary.total_fee_usdt, 2)}
+                {typeof totalFeeUsdt === 'number' ? `$${totalFeeUsdt.toFixed(2)}` : 'N/A'}
               </span>
             </div>
             <div className="sf-wb-console-row">
               <span className="text-ink-2">{t('csMaptWorkbench.resultsView.costSlip')}</span>
               <span className="font-code text-ink">
-                {costBreakdown.slippage_usdt != null
-                  ? `$${Number(costBreakdown.slippage_usdt).toFixed(2)}`
-                  : fmtNum(summary.total_slippage_usdt, 2)}
+                {typeof totalSlipUsdt === 'number' ? `$${totalSlipUsdt.toFixed(2)}` : 'N/A'}
               </span>
             </div>
             <div className="sf-wb-console-row">
               <span className="text-ink-2">{t('csMaptWorkbench.resultsView.costFunding')}</span>
               <span className="font-code text-ink">
-                {costBreakdown.funding_usdt != null
-                  ? `$${Number(costBreakdown.funding_usdt).toFixed(2)}`
-                  : fmtNum(summary.total_funding_usdt, 2)}
+                {typeof totalFundUsdt === 'number' ? `$${totalFundUsdt.toFixed(2)}` : 'N/A'}
               </span>
             </div>
             <div className="sf-wb-console-row">
               <span className="text-ink-2">{t('csMaptWorkbench.resultsView.costObsRatio')}</span>
-              <span className="font-code text-ink">{fmtPct(fundingAudit.observed_ratio)}</span>
+              <span className="font-code text-ink">
+                {fmtPct(observedRatio)} {totalFundingEvents > 0 ? `(${obsEvents}/${totalFundingEvents})` : ''}
+              </span>
             </div>
             <div className="sf-wb-console-row">
               <span className="text-ink-2">{t('csMaptWorkbench.resultsView.costProxyRatio')}</span>
-              <span className="font-code text-warn">{fmtPct(fundingAudit.proxy_ratio)}</span>
+              <span className="font-code text-warn">{fmtPct(proxyRatio)}</span>
             </div>
           </div>
           {Array.isArray(selectedRun.disclosures) && selectedRun.disclosures.length > 0 && (
-            <div className="mt-3 pt-2.5 border-t border-line-soft flex flex-wrap gap-1.5">
+            <div className="mt-2.5 pt-2 border-t border-line-soft flex flex-wrap gap-1">
               {selectedRun.disclosures.map(d => (
                 <Tag key={d} tone="neutral">
                   {formatDisclosureLabel(d, isEn)}
@@ -780,7 +839,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
           }
         >
           {strategyId === 'CS-MAPT-INTRA' ? (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="sf-notice" data-tone="warn" data-testid="intra-kline-overlay-unavailable">
                 <Info className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <div className="text-[12px]">
@@ -789,9 +848,9 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
                 </div>
               </div>
               {intraFunnel && (
-                <div className="grid grid-cols-2 gap-2 text-[12px]">
+                <div className="grid grid-cols-2 gap-1.5 text-[12px]">
                   {Object.entries(intraFunnel).map(([k, v]) => (
-                    <div key={k} className="border border-line px-2.5 py-1.5 flex justify-between">
+                    <div key={k} className="border border-line px-2 py-1 flex justify-between">
                       <span className="text-ink-2">{k}</span>
                       <span className="font-code font-medium text-ink">{String(v)}</span>
                     </div>
@@ -815,7 +874,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
               )}
             </div>
           ) : strategyId === 'CS-MAPT-EVT' && dualLedger ? (
-            <div className="space-y-2.5 text-[12px]">
+            <div className="space-y-2 text-[12px]">
               <div className="flex items-center gap-2">
                 {dualLedger.reconciled || (dualLedger.reconciliation as Record<string, unknown> | undefined)?.reconciled ? (
                   <Tag tone="up">
@@ -826,12 +885,12 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
                   <Tag tone="down">{t('csMaptWorkbench.resultsView.dualReconciledFail')}</Tag>
                 )}
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-1.5">
                 {Object.entries(dualLedger)
                   .filter(([k, v]) => k !== 'reconciled' && typeof v !== 'object')
                   .slice(0, 8)
                   .map(([k, v]) => (
-                    <div key={k} className="border border-line px-2.5 py-1.5 flex justify-between">
+                    <div key={k} className="border border-line px-2 py-1 flex justify-between">
                       <span className="text-ink-2 truncate">{k}</span>
                       <span className="font-code text-ink">
                         {typeof v === 'number' ? v.toFixed(4) : String(v)}
@@ -841,10 +900,10 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {factorEntries.length > 0 && (
                 <div>
-                  <div className="text-[11.5px] text-ink-3 mb-1.5">
+                  <div className="text-[11.5px] text-ink-3 mb-1">
                     {t('csMaptWorkbench.resultsView.factorContribLabel')}
                   </div>
                   <FactorAttributionBarsSvg
@@ -865,8 +924,8 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
       <Panel
         title={t('csMaptWorkbench.resultsView.tradesPanelTitle')}
         meta={t('csMaptWorkbench.resultsView.tradesPanelMeta', { count: tradesPage?.total ?? 0 })}
-        badge={
-          <div className="flex items-center gap-2">
+        actions={
+          <div className="flex items-center gap-1.5">
             <input
               type="text"
               className="sf-input text-[12px] py-0.5 w-32"
@@ -897,7 +956,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
         }
       >
         {!tradesPage || tradesPage.rows.length === 0 ? (
-          <p className="sf-empty p-4">{t('csMaptWorkbench.resultsView.noTrades')}</p>
+          <p className="sf-empty p-3">{t('csMaptWorkbench.resultsView.noTrades')}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="sf-table text-[11.5px]">
@@ -921,7 +980,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
                         const val = row[col];
                         return (
                           <td key={col} className="font-code">
-                            {typeof val === 'number' ? val.toFixed(4) : String(val ?? '--')}
+                            {typeof val === 'number' ? val.toFixed(4) : String(val ?? 'N/A')}
                           </td>
                         );
                       })}

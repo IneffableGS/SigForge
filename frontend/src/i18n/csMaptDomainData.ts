@@ -367,6 +367,10 @@ export const AUTH_REASONS = {
 export const COMPARE_CONTRACT_TEXT = {
   crossStrategy: { zh: '跨策略对比（策略算法体系不同）', en: 'Cross-strategy comparison (different engines)' },
   crossMode: { zh: '跨研究层级（L1 / L2 / L3 证据口径不同）', en: 'Cross-tier comparison (different evidence tiers)' },
+  nonRealData: {
+    zh: '包含合成工程验收或来源未验证实验，不具备正式历史收益排名资格',
+    en: 'Includes synthetic engineering or unverified-provenance runs; formal economic ranking disabled',
+  },
   fieldPrefix: { zh: '研究合同参数不一致：', en: 'Contract parameter mismatch: ' },
   fields: {
     'window.start_utc': ['回测起始日期', 'Start Date'],
@@ -379,6 +383,54 @@ export const COMPARE_CONTRACT_TEXT = {
     'capital.initial_usdt': ['初始研究资金', 'Initial Capital'],
   } as Record<string, [string, string]>,
 } as const;
+
+export const DATA_ORIGIN_TEXT: Record<
+  string,
+  { zh: string; en: string; descZh: string; descEn: string; tone: 'up' | 'warn' | 'down' | 'sim' | 'tide' | 'neutral' }
+> = {
+  REAL_HISTORICAL: {
+    zh: '真实历史数据',
+    en: 'Real Historical Data',
+    descZh: '经 SHA256 清单核验的真实本地历史行情与资金费数据',
+    descEn: 'SHA256-verified local historical market and funding data',
+    tone: 'tide',
+  },
+  SYNTHETIC_ENGINEERING: {
+    zh: '合成工程验收数据',
+    en: 'Synthetic Engineering Test',
+    descZh: '工程验收合成面板生成，仅验证引擎与交互链路，不具有策略收益评价意义',
+    descEn: 'Generated from synthetic engineering panels for QA only; carries zero market return validity',
+    tone: 'warn',
+  },
+  ARCHIVED_EVIDENCE: {
+    zh: '历史归档证据',
+    en: 'Archived Empirical Evidence',
+    descZh: '只读历史正式实验归档，不可篡改、不可混用到新口径算法',
+    descEn: 'Read-only archived empirical study; never mix into new runner definitions',
+    tone: 'sim',
+  },
+  TEACHING_SCHEMATIC: {
+    zh: '教学示意',
+    en: 'Teaching Schematic',
+    descZh: '机制结构示意图，与真实行情及交易信号严格隔离',
+    descEn: 'Conceptual mechanism schematic strictly isolated from real market data',
+    tone: 'neutral',
+  },
+  UNVERIFIED_PROVENANCE: {
+    zh: '来源未验证',
+    en: 'Unverified Provenance',
+    descZh: '缺少可信数据来源证明，不得默认认定为真实历史研究结果',
+    descEn: 'Missing verifiable data provenance; must not be treated as formal historical research',
+    tone: 'down',
+  },
+  NOT_RUN: {
+    zh: '未运行',
+    en: 'Not Run',
+    descZh: '尚未执行真实研究运行',
+    descEn: 'No research run executed yet',
+    tone: 'neutral',
+  },
+};
 
 export const RUN_STATUS_TEXT: Record<string, { zh: string; en: string; tone: 'up' | 'down' | 'warn' | 'sim' | 'tide' | 'neutral' }> = {
   DONE: { zh: '已完成', en: 'Done', tone: 'up' },

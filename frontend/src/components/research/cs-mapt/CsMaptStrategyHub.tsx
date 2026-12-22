@@ -16,9 +16,11 @@ import { Tag } from '../../ui/Tag';
 import {
   HUB_DISPLAY_SPECS,
   computeTrialBudget,
+  formatDataOriginBadge,
   formatDataStatusLabel,
   formatModeLabel,
   formatRunStatusTag,
+  resolveDataOrigin,
   sortRecentRuns,
 } from './csMaptDomainMeta';
 
@@ -102,6 +104,8 @@ export const CsMaptStrategyHub: React.FC<{
   const isEn = locale === 'en';
   const [catalog, setCatalog] = useState<WorkbenchCatalogResponse | null>(null);
   const [recentRuns, setRecentRuns] = useState<WorkbenchRunItem[]>([]);
+  const [hoveredNode, setHoveredNode] = useState<string | null>(null);
+  const [hideSynthetic, setHideSynthetic] = useState<boolean>(false);
   const [errorInfo, setErrorInfo] = useState<{ status: number; code: string; message: string } | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
 
@@ -115,7 +119,7 @@ export const CsMaptStrategyHub: React.FC<{
       try {
         const runs = await fetchWorkbenchRuns();
         if (!signal?.aborted) {
-          setRecentRuns(sortRecentRuns(runs.items).slice(0, 8));
+          setRecentRuns(sortRecentRuns(runs.items).slice(0, 12));
         }
       } catch {
         // optional degradation
@@ -145,13 +149,22 @@ export const CsMaptStrategyHub: React.FC<{
   const auth = catalog?.authorization;
   const budget = computeTrialBudget(auth);
   const cards = catalog?.strategies ?? buildInitialCards(t);
+  const cardById = new Map(cards.map(c => [c.strategy_id, c]));
   const signedBindings = catalog?.global_readiness?.formal_bindings_signed ?? 0;
   const totalBindings = catalog?.global_readiness?.formal_bindings_total ?? 17;
   const missingBindings = Math.max(0, totalBindings - signedBindings);
   const activeRun = catalog?.active_run as Record<string, unknown> | null | undefined;
 
+  const syntheticRunsCount = recentRuns.filter(r => resolveDataOrigin(r) === 'SYNTHETIC_ENGINEERING').length;
+  const visibleRuns = hideSynthetic
+    ? recentRuns.filter(r => resolveDataOrigin(r) !== 'SYNTHETIC_ENGINEERING')
+    : recentRuns;
+
+  const hoveredCard = hoveredNode ? cardById.get(hoveredNode) : null;
+  const hoveredSpec = hoveredNode ? HUB_DISPLAY_SPECS[hoveredNode] : null;
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <ScreenHead
         title={t('csMaptWorkbench.hub.title')}
         lede={t('csMaptWorkbench.hub.lede')}
@@ -238,6 +251,7 @@ export const CsMaptStrategyHub: React.FC<{
       </ScreenHead>
 
       <div className="sf-hub-grid">
+        {/* Left: Compact Strategy Asset Matrix */}
         <Panel
           title={t('csMaptWorkbench.hub.matrixTitle')}
           meta={t('csMaptWorkbench.hub.matrixSub')}
@@ -262,7 +276,12 @@ export const CsMaptStrategyHub: React.FC<{
                   const dataBadge = formatDataStatusLabel(card.data_status, isEn);
                   const title = isEn ? card.name_en : card.name_zh;
                   return (
-                    <tr key={card.strategy_id} className="align-top">
+                    <tr
+                      key={card.strategy_id}
+                      className={`align-top ${hoveredNode === card.strategy_id ? 'bg-sim-soft/40' : ''}`}
+                      onMouseEnter={() => setHoveredNode(card.strategy_id)}
+                      onMouseLeave={() => setHoveredNode(null)}
+                    >
                       <td>
                         <div className="font-medium text-ink">{title}</div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
@@ -290,7 +309,7 @@ export const CsMaptStrategyHub: React.FC<{
                           )}
                         </div>
                         {card.empirical_verdict && (
-                          <details className="mt-1.5 text-[11.5px] text-ink-3">
+                          <details className="mt-1 text-[11.5px] text-ink-3">
                             <summary className="inline-flex cursor-pointer items-center gap-1 hover:text-ink">
                               <ChevronDown className="h-3 w-3" aria-hidden="true" />
                               <span>{t('csMaptWorkbench.hub.archivedDetailsToggle')}</span>
@@ -350,6 +369,7 @@ export const CsMaptStrategyHub: React.FC<{
           </div>
         </Panel>
 
+        {/* Right: Interactive 4-Strategy Relationship SVG Navigator */}
         <Panel
           title={t('csMaptWorkbench.hub.relationTitle')}
           meta={t('csMaptWorkbench.hub.relationSub')}
@@ -360,7 +380,8 @@ export const CsMaptStrategyHub: React.FC<{
             viewBox="0 0 420 286"
             className="w-full h-auto block"
             role="img"
-            aria-label="CS-MAPT three-strategy fusion relationship and isolated divergence_reversal baseline"
+            aria-label="CS-MAPT interactive strategy relationship map"
+            data-testid="hub-relationship-svg"
           >
             <rect x="12" y="10" width="396" height="32" fill="var(--color-surface-sunk)" stroke="var(--color-line-strong)" />
             <text x="210" y="30" textAnchor="middle" fontSize="9.3" fill="var(--color-ink)" fontFamily="var(--font-code)">
@@ -370,8 +391,24 @@ export const CsMaptStrategyHub: React.FC<{
             <line x1="106" y1="42" x2="106" y2="66" stroke="var(--color-line-strong)" strokeWidth="1.2" />
             <line x1="314" y1="42" x2="314" y2="66" stroke="var(--color-line-strong)" strokeWidth="1.2" />
 
-            <g className="cursor-pointer" onClick={() => onSelectStrategy('CS-MAPT-CS')}>
-              <rect x="12" y="66" width="188" height="62" fill="var(--color-surface)" stroke="var(--color-sim)" strokeWidth="1.2" />
+            <g
+              className="cursor-pointer"
+              role="button"
+              tabIndex={0}
+              onMouseEnter={() => setHoveredNode('CS-MAPT-CS')}
+              onMouseLeave={() => setHoveredNode(null)}
+              onClick={() => onSelectStrategy('CS-MAPT-CS')}
+              onKeyDown={e => e.key === 'Enter' && onSelectStrategy('CS-MAPT-CS')}
+            >
+              <rect
+                x="12"
+                y="66"
+                width="188"
+                height="62"
+                fill={hoveredNode === 'CS-MAPT-CS' ? 'var(--color-sim-soft)' : 'var(--color-surface)'}
+                stroke="var(--color-sim)"
+                strokeWidth={hoveredNode === 'CS-MAPT-CS' ? '2' : '1.2'}
+              />
               <text x="22" y="85" fontSize="11.5" fontWeight="600" fill="var(--color-sim)" fontFamily="var(--font-code)">
                 Alpha 1 · CS-MAPT-CS
               </text>
@@ -383,8 +420,24 @@ export const CsMaptStrategyHub: React.FC<{
               </text>
             </g>
 
-            <g className="cursor-pointer" onClick={() => onSelectStrategy('CS-MAPT-INTRA')}>
-              <rect x="220" y="66" width="188" height="62" fill="var(--color-surface)" stroke="var(--color-sim)" strokeWidth="1.2" />
+            <g
+              className="cursor-pointer"
+              role="button"
+              tabIndex={0}
+              onMouseEnter={() => setHoveredNode('CS-MAPT-INTRA')}
+              onMouseLeave={() => setHoveredNode(null)}
+              onClick={() => onSelectStrategy('CS-MAPT-INTRA')}
+              onKeyDown={e => e.key === 'Enter' && onSelectStrategy('CS-MAPT-INTRA')}
+            >
+              <rect
+                x="220"
+                y="66"
+                width="188"
+                height="62"
+                fill={hoveredNode === 'CS-MAPT-INTRA' ? 'var(--color-sim-soft)' : 'var(--color-surface)'}
+                stroke="var(--color-sim)"
+                strokeWidth={hoveredNode === 'CS-MAPT-INTRA' ? '2' : '1.2'}
+              />
               <text x="230" y="85" fontSize="11.5" fontWeight="600" fill="var(--color-sim)" fontFamily="var(--font-code)">
                 Alpha 2 · CS-MAPT-INTRA
               </text>
@@ -399,8 +452,24 @@ export const CsMaptStrategyHub: React.FC<{
             <path d="M 106 128 L 106 142 L 210 142 L 210 154" fill="none" stroke="var(--color-sim)" strokeWidth="1.2" />
             <path d="M 314 128 L 314 142 L 210 142" fill="none" stroke="var(--color-sim)" strokeWidth="1.2" />
 
-            <g className="cursor-pointer" onClick={() => onSelectStrategy('CS-MAPT-EVT')}>
-              <rect x="12" y="154" width="396" height="58" fill="var(--color-sim-soft)" stroke="var(--color-sim)" strokeWidth="1.3" />
+            <g
+              className="cursor-pointer"
+              role="button"
+              tabIndex={0}
+              onMouseEnter={() => setHoveredNode('CS-MAPT-EVT')}
+              onMouseLeave={() => setHoveredNode(null)}
+              onClick={() => onSelectStrategy('CS-MAPT-EVT')}
+              onKeyDown={e => e.key === 'Enter' && onSelectStrategy('CS-MAPT-EVT')}
+            >
+              <rect
+                x="12"
+                y="154"
+                width="396"
+                height="58"
+                fill="var(--color-sim-soft)"
+                stroke="var(--color-sim)"
+                strokeWidth={hoveredNode === 'CS-MAPT-EVT' ? '2' : '1.3'}
+              />
               <text x="22" y="173" fontSize="11.5" fontWeight="600" fill="var(--color-sim)" fontFamily="var(--font-code)">
                 {t('csMaptWorkbench.hub.svgEvtTitle')}
               </text>
@@ -414,8 +483,24 @@ export const CsMaptStrategyHub: React.FC<{
 
             <line x1="12" y1="224" x2="408" y2="224" stroke="var(--color-line)" strokeDasharray="4 3" />
 
-            <g className="cursor-pointer" onClick={() => onSelectStrategy('divergence_reversal')}>
-              <rect x="12" y="234" width="396" height="44" fill="var(--color-surface)" stroke="var(--color-tide)" strokeWidth="1.2" />
+            <g
+              className="cursor-pointer"
+              role="button"
+              tabIndex={0}
+              onMouseEnter={() => setHoveredNode('divergence_reversal')}
+              onMouseLeave={() => setHoveredNode(null)}
+              onClick={() => onSelectStrategy('divergence_reversal')}
+              onKeyDown={e => e.key === 'Enter' && onSelectStrategy('divergence_reversal')}
+            >
+              <rect
+                x="12"
+                y="234"
+                width="396"
+                height="44"
+                fill={hoveredNode === 'divergence_reversal' ? 'var(--color-tide-soft)' : 'var(--color-surface)'}
+                stroke="var(--color-tide)"
+                strokeWidth={hoveredNode === 'divergence_reversal' ? '2' : '1.2'}
+              />
               <text x="22" y="252" fontSize="11" fontWeight="600" fill="var(--color-tide)" fontFamily="var(--font-code)">
                 {t('csMaptWorkbench.hub.svgDivTitle')}
               </text>
@@ -424,9 +509,26 @@ export const CsMaptStrategyHub: React.FC<{
               </text>
             </g>
           </svg>
+
+          {/* Interactive hover status readout bar */}
+          <div className="mt-2 border-t border-line-soft pt-2 text-[11.5px] text-ink-2 font-code" data-testid="hub-svg-hover-bar">
+            {hoveredCard && hoveredSpec ? (
+              <span>
+                {t('csMaptWorkbench.hub.hoverNodeMeta', {
+                  id: hoveredCard.strategy_id,
+                  status: isEn ? hoveredSpec.evidenceBadgeEn : hoveredSpec.evidenceBadgeZh,
+                  drafts: hoveredCard.counts.drafts,
+                  records: hoveredCard.counts.records,
+                })}
+              </span>
+            ) : (
+              <span className="text-ink-3">{t('csMaptWorkbench.hub.hoverNodeHint')}</span>
+            )}
+          </div>
         </Panel>
       </div>
 
+      {/* Bottom: Real Research Activity + Authoritative Data Provenance Isolation */}
       <Panel
         title={t('csMaptWorkbench.hub.activityTitle')}
         meta={
@@ -437,15 +539,34 @@ export const CsMaptStrategyHub: React.FC<{
             : t('csMaptWorkbench.hub.activityIdleMeta')
         }
         badge={
-          <Tag tone={activeRun ? 'tide' : 'neutral'}>
-            <Activity className="h-3 w-3 inline mr-1" aria-hidden="true" />
-            {activeRun
-              ? t('csMaptWorkbench.hub.activityRunningTag')
-              : t('csMaptWorkbench.hub.activityCountTag', { count: recentRuns.length })}
-          </Tag>
+          <div className="flex flex-wrap items-center gap-2">
+            {syntheticRunsCount > 0 && (
+              <label className="inline-flex items-center gap-1.5 text-[11.5px] text-ink-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={hideSynthetic}
+                  onChange={e => setHideSynthetic(e.target.checked)}
+                />
+                <span>{t('csMaptWorkbench.hub.filterHideSynth', { count: syntheticRunsCount })}</span>
+              </label>
+            )}
+            <Tag tone={activeRun ? 'tide' : 'neutral'}>
+              <Activity className="h-3 w-3 inline mr-1" aria-hidden="true" />
+              {activeRun
+                ? t('csMaptWorkbench.hub.activityRunningTag')
+                : t('csMaptWorkbench.hub.activityCountTag', { count: visibleRuns.length })}
+            </Tag>
+          </div>
         }
       >
-        {recentRuns.length === 0 ? (
+        {syntheticRunsCount > 0 && !hideSynthetic && (
+          <div className="sf-notice mb-3" data-tone="warn" data-testid="hub-synthetic-notice">
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="text-[12px]">{t('csMaptWorkbench.hub.synthActivityNotice')}</div>
+          </div>
+        )}
+
+        {visibleRuns.length === 0 ? (
           <div className="flex flex-wrap items-center justify-between gap-3 text-[12.5px] text-ink-2">
             <span>{t('csMaptWorkbench.hub.activityEmpty')}</span>
             <details className="text-[11.5px] text-ink-3">
@@ -471,6 +592,7 @@ export const CsMaptStrategyHub: React.FC<{
                   <th>{t('csMaptWorkbench.runs.colId')}</th>
                   <th>{t('csMaptWorkbench.hub.colStrategy')}</th>
                   <th>{t('csMaptWorkbench.runs.colName')}</th>
+                  <th>{t('csMaptWorkbench.hub.colOrigin')}</th>
                   <th>{t('csMaptWorkbench.runs.colMode')}</th>
                   <th>{t('csMaptWorkbench.runs.colState')}</th>
                   <th className="text-right">{t('csMaptWorkbench.runs.colTrials')}</th>
@@ -478,13 +600,20 @@ export const CsMaptStrategyHub: React.FC<{
                 </tr>
               </thead>
               <tbody>
-                {recentRuns.map(run => {
+                {visibleRuns.map(run => {
                   const st = formatRunStatusTag(run.state, isEn);
+                  const origin = resolveDataOrigin(run);
+                  const originBadge = formatDataOriginBadge(origin, isEn);
                   return (
                     <tr key={`${run.kind}-${run.record_id}`}>
                       <td className="font-code text-ink">{run.record_id}</td>
                       <td className="font-code text-ink-2">{run.strategy_id}</td>
                       <td className="text-ink">{run.name}</td>
+                      <td>
+                        <Tag tone={originBadge.tone === 'up' ? 'tide' : originBadge.tone}>
+                          {originBadge.label}
+                        </Tag>
+                      </td>
                       <td className="text-ink-2">{formatModeLabel(run.mode, isEn)}</td>
                       <td>
                         <Tag tone={st.tone === 'up' ? 'tide' : st.tone}>{st.label}</Tag>

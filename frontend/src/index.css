@@ -1171,20 +1171,30 @@ th {
 /* ── Strategy Research Terminal (#/models/backtests dedicated track & 3-column shell) ── */
 .sf-backtests-track {
   padding-inline: clamp(12px, 2vw, 36px);
+  font-variant-numeric: tabular-nums;
+}
+.sf-backtests-track .sf-panel {
+  padding: 16px 20px;
+}
+.sf-backtests-track .sf-panel-head {
+  margin-bottom: 12px;
+}
+.sf-backtests-track .sf-input {
+  min-height: 30px;
 }
 
 .sf-wb-3col {
   display: grid;
-  grid-template-columns: 188px minmax(0, 1fr) 304px;
-  gap: 16px;
+  grid-template-columns: 198px minmax(0, 1fr) 296px;
+  gap: 14px;
   align-items: start;
 }
 
 .sf-wb-left,
 .sf-wb-right {
   position: sticky;
-  top: 96px;
-  max-height: calc(100vh - 112px);
+  top: 90px;
+  max-height: calc(100vh - 104px);
   overflow-y: auto;
 }
 

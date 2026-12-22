@@ -23,11 +23,11 @@ function sliceRange<T>(arr: T[], preset: EquityRangePreset): T[] {
 }
 
 function fmtDateShort(ms: number): string {
-  if (!Number.isFinite(ms) || ms <= 0) return '--';
+  if (!Number.isFinite(ms) || ms <= 0) return 'N/A';
   try {
     return new Date(ms).toISOString().slice(0, 10);
   } catch {
-    return '--';
+    return 'N/A';
   }
 }
 
@@ -129,7 +129,7 @@ export const MultiEquitySvg: React.FC<{
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-2">
         <div className="flex flex-wrap gap-3.5">
           {normalized.map(s => {
@@ -332,7 +332,7 @@ function extractMetric(item: SensitivityGridResultItem, metric: SensitivityMetri
 }
 
 function formatMetricVal(v: number | null, metric: SensitivityMetricKey): string {
-  if (v == null) return '--';
+  if (v == null) return 'N/A';
   if (metric === 'total_return' || metric === 'max_drawdown') {
     return `${(v * 100).toFixed(2)}%`;
   }
@@ -353,12 +353,77 @@ function pointsEqual(a: Record<string, unknown>, b: Record<string, unknown> | nu
   });
 }
 
+function shortAxisName(key: string, labels?: Record<string, string>): string {
+  if (labels?.[key]) return labels[key];
+  const parts = key.split('.');
+  return parts[parts.length - 1] || key;
+}
+
+/**
+ * Computes sign-aware continuous cell styling so positive values NEVER render red.
+ */
+function cellVisualStyle(
+  v: number | null,
+  metric: SensitivityMetricKey,
+  maxPos: number,
+  maxNegAbs: number,
+  maxDd: number,
+  status?: string,
+): { style: React.CSSProperties; className: string } {
+  if (status && status !== 'DONE' && status !== 'OK') {
+    return { style: {}, className: 'bg-surface-sunk text-down border-dashed border-down/60' };
+  }
+  if (v == null) {
+    return { style: {}, className: 'bg-surface-sunk text-ink-3 border-line' };
+  }
+  if (metric === 'max_drawdown') {
+    if (v <= 1e-9) {
+      return { style: { backgroundColor: 'rgba(13, 122, 80, 0.08)' }, className: 'text-up border-line' };
+    }
+    const ratio = maxDd > 1e-9 ? Math.min(1, v / maxDd) : 0.5;
+    const alpha = (0.06 + ratio * 0.22).toFixed(3);
+    return {
+      style: { backgroundColor: `rgba(194, 44, 68, ${alpha})` },
+      className: ratio > 0.55 ? 'text-down border-line' : 'text-ink border-line',
+    };
+  }
+  if (metric === 'delta_fz0') {
+    if (v < -1e-9) {
+      const ratio = maxNegAbs > 1e-9 ? Math.min(1, Math.abs(v) / maxNegAbs) : 0.5;
+      const alpha = (0.08 + ratio * 0.22).toFixed(3);
+      return { style: { backgroundColor: `rgba(13, 122, 80, ${alpha})` }, className: 'text-up border-line' };
+    }
+    if (v > 1e-9) {
+      const ratio = maxPos > 1e-9 ? Math.min(1, v / maxPos) : 0.5;
+      const alpha = (0.08 + ratio * 0.22).toFixed(3);
+      return { style: { backgroundColor: `rgba(194, 44, 68, ${alpha})` }, className: 'text-down border-line' };
+    }
+    return { style: {}, className: 'bg-surface-sunk text-ink-2 border-line' };
+  }
+  // sharpe & total_return (higher is better; positive values stay strictly in neutral->emerald ramp)
+  if (v > 1e-9) {
+    const ratio = maxPos > 1e-9 ? Math.min(1, v / maxPos) : 0.5;
+    const alpha = (0.06 + ratio * 0.24).toFixed(3);
+    return {
+      style: { backgroundColor: `rgba(13, 122, 80, ${alpha})` },
+      className: ratio >= 0.45 ? 'text-up border-line' : 'text-ink border-line',
+    };
+  }
+  if (v < -1e-9) {
+    const ratio = maxNegAbs > 1e-9 ? Math.min(1, Math.abs(v) / maxNegAbs) : 0.5;
+    const alpha = (0.08 + ratio * 0.24).toFixed(3);
+    return { style: { backgroundColor: `rgba(194, 44, 68, ${alpha})` }, className: 'text-down border-line' };
+  }
+  return { style: {}, className: 'bg-surface-sunk text-ink-2 border-line' };
+}
+
 export const SensitivityHeatmapSvg: React.FC<{
   results: SensitivityGridResultItem[];
   emptyText: string;
   metric?: SensitivityMetricKey;
   baselinePoint?: Record<string, unknown> | null;
   selectedIndex?: number | null;
+  axisLabels?: Record<string, string>;
   onSelectResult?: (index: number, item: SensitivityGridResultItem) => void;
 }> = ({
   results,
@@ -366,33 +431,48 @@ export const SensitivityHeatmapSvg: React.FC<{
   metric = 'sharpe',
   baselinePoint,
   selectedIndex = null,
+  axisLabels,
   onSelectResult,
 }) => {
   const { t } = useI18n();
   if (!results || results.length === 0) return <p className="sf-empty">{emptyText}</p>;
   const keys = Object.keys(results[0].point || {});
 
-  const lowerIsBetter = metric === 'max_drawdown' || metric === 'delta_fz0';
   const numericVals = results
     .filter(r => !r.status || r.status === 'DONE' || r.status === 'OK')
     .map(r => extractMetric(r, metric))
     .filter((v): v is number => v != null);
 
-  const minV = numericVals.length ? Math.min(...numericVals) : 0;
-  const maxV = numericVals.length ? Math.max(...numericVals) : 1;
-  const span = Math.max(maxV - minV, 1e-6);
+  const maxPos = numericVals.reduce((m, v) => (v > m ? v : m), 0);
+  const maxNegAbs = numericVals.reduce((m, v) => (v < 0 && Math.abs(v) > m ? Math.abs(v) : m), 0);
+  const maxDd = numericVals.reduce((m, v) => (v > m ? v : m), 0);
 
-  const toneFor = (v: number | null, status?: string) => {
-    if (status && status !== 'DONE' && status !== 'OK') {
-      return 'bg-down-soft text-down border-down';
-    }
-    if (v == null) return 'bg-surface-sunk text-ink-3 border-line';
-    const rawT = (v - minV) / span;
-    const tVal = lowerIsBetter ? 1 - rawT : rawT;
-    if (tVal >= 0.66) return 'bg-up-soft text-up border-line';
-    if (tVal <= 0.33) return 'bg-down-soft text-down border-line';
-    return 'bg-surface-sunk text-ink border-line';
-  };
+  const legendText =
+    metric === 'max_drawdown'
+      ? t('csMaptWorkbench.compareView.legendLowerBetterDd')
+      : metric === 'delta_fz0'
+        ? t('csMaptWorkbench.compareView.legendLowerBetterFz0')
+        : t('csMaptWorkbench.compareView.legendHigherBetter');
+
+  const legendBar = (
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-2" data-testid="heatmap-color-legend">
+      <span>{legendText}</span>
+      <div className="inline-flex items-center gap-1.5 font-code text-[10.5px]">
+        {metric !== 'max_drawdown' && (
+          <>
+            <span className="inline-block h-2.5 w-4 border border-line" style={{ backgroundColor: 'rgba(194, 44, 68, 0.24)' }} />
+            <span className="text-down">&lt;0</span>
+            <span className="inline-block h-2.5 w-4 border border-line bg-surface-sunk" />
+            <span className="text-ink-3">0</span>
+          </>
+        )}
+        <span className="inline-block h-2.5 w-4 border border-line" style={{ backgroundColor: 'rgba(13, 122, 80, 0.08)' }} />
+        <span className="inline-block h-2.5 w-4 border border-line" style={{ backgroundColor: 'rgba(13, 122, 80, 0.18)' }} />
+        <span className="inline-block h-2.5 w-4 border border-line" style={{ backgroundColor: 'rgba(13, 122, 80, 0.30)' }} />
+        <span className="text-up">{metric === 'delta_fz0' ? 'Δ<0' : metric === 'max_drawdown' ? '0%' : '+'}</span>
+      </div>
+    </div>
+  );
 
   if (keys.length === 2) {
     const [k1, k2] = keys;
@@ -404,132 +484,144 @@ export const SensitivityHeatmapSvg: React.FC<{
     });
 
     return (
-      <div className="overflow-x-auto">
-        <table className="sf-table text-[12px]">
-          <thead>
-            <tr>
-              <th className="font-code">
-                {k2} \ {k1}
-              </th>
-              {xVals.map(xv => (
-                <th key={xv} className="font-code text-right">
-                  {xv}
+      <div>
+        {legendBar}
+        <div className="overflow-x-auto">
+          <table className="sf-table text-[12px] table-fixed w-full">
+            <thead>
+              <tr>
+                <th
+                  className="font-code w-[156px] truncate"
+                  title={`${k2} \\ ${k1}`}
+                >
+                  {shortAxisName(k2, axisLabels)} \ {shortAxisName(k1, axisLabels)}
                 </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {yVals.map(yv => (
-              <tr key={yv}>
-                <th className="font-code text-left">{yv}</th>
-                {xVals.map(xv => {
-                  const hit = lookup.get(`${xv}|${yv}`);
-                  if (!hit) {
+                {xVals.map(xv => (
+                  <th key={xv} className="font-code text-right">
+                    {xv}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {yVals.map(yv => (
+                <tr key={yv}>
+                  <th className="font-code text-left w-[156px]">{yv}</th>
+                  {xVals.map(xv => {
+                    const hit = lookup.get(`${xv}|${yv}`);
+                    if (!hit) {
+                      return (
+                        <td key={xv} className="font-code text-right text-ink-3 border border-dashed border-line bg-surface-sunk">
+                          {t('csMaptWorkbench.charts.notRun')}
+                        </td>
+                      );
+                    }
+                    const { idx, item } = hit;
+                    const val = extractMetric(item, metric);
+                    const ret =
+                      typeof item.summary?.total_return === 'number'
+                        ? `${(item.summary.total_return * 100).toFixed(2)}%`
+                        : null;
+                    const isBase = pointsEqual(item.point, baselinePoint);
+                    const isSelected = selectedIndex === idx;
+                    const isFailed = item.status && item.status !== 'DONE' && item.status !== 'OK';
+                    const visual = cellVisualStyle(val, metric, maxPos, maxNegAbs, maxDd, item.status);
                     return (
-                      <td key={xv} className="font-code text-right text-ink-3">
-                        {t('csMaptWorkbench.charts.notRun')}
+                      <td
+                        key={xv}
+                        style={visual.style}
+                        onClick={() => onSelectResult?.(idx, item)}
+                        className={`font-code text-right border px-2.5 py-2 transition-colors ${
+                          onSelectResult ? 'cursor-pointer' : ''
+                        } ${visual.className} ${
+                          isSelected ? 'ring-2 ring-sim' : isBase ? 'outline outline-1 outline-tide' : ''
+                        }`}
+                      >
+                        <div className="flex items-center justify-end gap-1">
+                          {isBase && (
+                            <span className="text-[9.5px] px-1 border border-tide text-tide bg-surface">
+                              {t('csMaptWorkbench.charts.baselineTag')}
+                            </span>
+                          )}
+                          <span className="font-semibold">
+                            {isFailed ? item.status : formatMetricVal(val, metric)}
+                          </span>
+                        </div>
+                        {!isFailed && ret && <div className="text-[11px] opacity-80">{ret}</div>}
                       </td>
                     );
-                  }
-                  const { idx, item } = hit;
-                  const val = extractMetric(item, metric);
-                  const ret =
-                    typeof item.summary?.total_return === 'number'
-                      ? `${(item.summary.total_return * 100).toFixed(2)}%`
-                      : null;
-                  const isBase = pointsEqual(item.point, baselinePoint);
-                  const isSelected = selectedIndex === idx;
-                  const isFailed = item.status && item.status !== 'DONE' && item.status !== 'OK';
-                  return (
-                    <td
-                      key={xv}
-                      onClick={() => onSelectResult?.(idx, item)}
-                      className={`font-code text-right border px-2 py-1.5 transition-colors ${
-                        onSelectResult ? 'cursor-pointer' : ''
-                      } ${toneFor(val, item.status)} ${
-                        isSelected ? 'ring-2 ring-sim' : isBase ? 'outline outline-1 outline-tide' : ''
-                      }`}
-                    >
-                      <div className="flex items-center justify-end gap-1">
-                        {isBase && (
-                          <span className="text-[9.5px] px-1 border border-tide text-tide bg-surface">
-                            {t('csMaptWorkbench.charts.baselineTag')}
-                          </span>
-                        )}
-                        <span className="font-medium">
-                          {isFailed ? item.status : formatMetricVal(val, metric)}
-                        </span>
-                      </div>
-                      {!isFailed && ret && <div className="text-[11px] opacity-80">{ret}</div>}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto">
-      <table className="sf-table text-[12px]">
-        <thead>
-          <tr>
-            {keys.map(k => (
-              <th key={k} className="font-code">
-                {k}
-              </th>
-            ))}
-            <th className="text-right">{t('csMaptWorkbench.charts.colStatus')}</th>
-            <th className="text-right">{t('csMaptWorkbench.charts.colPrimaryMetric')}</th>
-            <th className="text-right">{t('csMaptWorkbench.charts.colTotalReturn')}</th>
-            <th className="text-right">{t('csMaptWorkbench.charts.colMaxDd')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {results.map((r, idx) => {
-            const val = extractMetric(r, metric);
-            const ret =
-              typeof r.summary?.total_return === 'number'
-                ? `${(r.summary.total_return * 100).toFixed(2)}%`
-                : '--';
-            const dd =
-              typeof r.summary?.max_drawdown === 'number'
-                ? `${(r.summary.max_drawdown * 100).toFixed(2)}%`
-                : '--';
-            const isBase = pointsEqual(r.point, baselinePoint);
-            const isSelected = selectedIndex === idx;
-            return (
-              <tr
-                key={idx}
-                onClick={() => onSelectResult?.(idx, r)}
-                className={`${onSelectResult ? 'cursor-pointer hover:bg-surface-sunk' : ''} ${
-                  isSelected ? 'bg-sim-soft' : ''
-                }`}
-              >
-                {keys.map(k => (
-                  <td key={k} className="font-code">
-                    {String(r.point[k])}
-                    {isBase && (
-                      <span className="ml-1.5 text-[10px] px-1 border border-tide text-tide">
-                        {t('csMaptWorkbench.charts.currentBaseline')}
-                      </span>
-                    )}
+    <div>
+      {legendBar}
+      <div className="overflow-x-auto">
+        <table className="sf-table text-[12px]">
+          <thead>
+            <tr>
+              {keys.map(k => (
+                <th key={k} className="font-code" title={k}>
+                  {shortAxisName(k, axisLabels)}
+                </th>
+              ))}
+              <th className="text-right">{t('csMaptWorkbench.charts.colStatus')}</th>
+              <th className="text-right">{t('csMaptWorkbench.charts.colPrimaryMetric')}</th>
+              <th className="text-right">{t('csMaptWorkbench.charts.colTotalReturn')}</th>
+              <th className="text-right">{t('csMaptWorkbench.charts.colMaxDd')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {results.map((r, idx) => {
+              const val = extractMetric(r, metric);
+              const ret =
+                typeof r.summary?.total_return === 'number'
+                  ? `${(r.summary.total_return * 100).toFixed(2)}%`
+                  : 'N/A';
+              const dd =
+                typeof r.summary?.max_drawdown === 'number'
+                  ? `${(r.summary.max_drawdown * 100).toFixed(2)}%`
+                  : 'N/A';
+              const isBase = pointsEqual(r.point, baselinePoint);
+              const isSelected = selectedIndex === idx;
+              const visual = cellVisualStyle(val, metric, maxPos, maxNegAbs, maxDd, r.status);
+              return (
+                <tr
+                  key={idx}
+                  onClick={() => onSelectResult?.(idx, r)}
+                  className={`${onSelectResult ? 'cursor-pointer hover:bg-surface-sunk' : ''} ${
+                    isSelected ? 'bg-sim-soft' : ''
+                  }`}
+                >
+                  {keys.map(k => (
+                    <td key={k} className="font-code">
+                      {String(r.point[k])}
+                      {isBase && (
+                        <span className="ml-1.5 text-[10px] px-1 border border-tide text-tide">
+                          {t('csMaptWorkbench.charts.currentBaseline')}
+                        </span>
+                      )}
+                    </td>
+                  ))}
+                  <td className="font-code text-right">{r.status ?? 'N/A'}</td>
+                  <td style={visual.style} className={`font-code text-right font-medium ${visual.className}`}>
+                    {formatMetricVal(val, metric)}
                   </td>
-                ))}
-                <td className="font-code text-right">{r.status ?? '--'}</td>
-                <td className={`font-code text-right ${toneFor(val, r.status)}`}>
-                  {formatMetricVal(val, metric)}
-                </td>
-                <td className="font-code text-right">{ret}</td>
-                <td className="font-code text-right">{dd}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+                  <td className="font-code text-right">{ret}</td>
+                  <td className="font-code text-right">{dd}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

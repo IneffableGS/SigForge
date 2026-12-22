@@ -10,12 +10,14 @@ interface IntraSignalCanvasPanelProps {
   params: Record<string, unknown>;
   onUpdateParam: (paramId: string, val: unknown) => void;
   onJumpToGroup: (groupKey: string) => void;
+  onJumpToParam?: (paramId: string) => void;
 }
 
 export const IntraSignalCanvasPanel: React.FC<IntraSignalCanvasPanelProps> = ({
   params,
   onUpdateParam,
   onJumpToGroup,
+  onJumpToParam,
 }) => {
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
@@ -37,16 +39,20 @@ export const IntraSignalCanvasPanel: React.FC<IntraSignalCanvasPanelProps> = ({
 
   const stageActive = (stage: string) => (currentVar.activeStages as readonly string[]).includes(stage);
   const vpLabel = vpRolling ? t('csMaptWorkbench.intraCanvas.vpRolling') : t('csMaptWorkbench.intraCanvas.vpPriorDay');
+  const focusParamOrGroup = (paramId: string, groupKey: string) => {
+    if (onJumpToParam) onJumpToParam(paramId);
+    else onJumpToGroup(groupKey);
+  };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <Panel
         title={t('csMaptWorkbench.intraCanvas.title')}
         meta={t('csMaptWorkbench.intraCanvas.meta')}
         badge={<Tag tone="sim">{t('csMaptWorkbench.intraCanvas.variantBadge', { variant })}</Tag>}
         marks
       >
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-3 mb-4" data-testid="intra-variant-switcher">
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-3 mb-3" data-testid="intra-variant-switcher">
           {INTRA_VARIANTS.map(v => {
             const active = variant === v.id;
             return (
@@ -62,7 +68,11 @@ export const IntraSignalCanvasPanel: React.FC<IntraSignalCanvasPanelProps> = ({
                   <span className={`text-[12.5px] font-medium ${active ? 'text-sim' : 'text-ink'}`}>
                     {isEn ? v.nameEn : v.nameZh}
                   </span>
-                  {active && <Tag tone="sim">{t('csMaptWorkbench.intraCanvas.currentTag')}</Tag>}
+                  {active && (
+                    <Tag tone="sim" className="whitespace-nowrap shrink-0">
+                      {t('csMaptWorkbench.intraCanvas.currentTag')}
+                    </Tag>
+                  )}
                 </div>
                 <p className="mt-1 text-[11.5px] text-ink-2 leading-snug">{isEn ? v.descEn : v.descZh}</p>
               </button>
@@ -73,7 +83,7 @@ export const IntraSignalCanvasPanel: React.FC<IntraSignalCanvasPanelProps> = ({
         <div className="grid grid-cols-1 gap-2 lg:grid-cols-4" data-testid="intra-signal-chain">
           <button
             type="button"
-            onClick={() => onJumpToGroup('clock')}
+            onClick={() => focusParamOrGroup('intra.trend_4h_bars', 'clock')}
             className={`text-left border p-2.5 transition-colors cursor-pointer ${
               stageActive('4h') ? 'border-sim bg-surface hover:bg-surface-sunk' : 'border-line bg-surface-sunk opacity-50'
             }`}
@@ -96,7 +106,7 @@ export const IntraSignalCanvasPanel: React.FC<IntraSignalCanvasPanelProps> = ({
 
           <button
             type="button"
-            onClick={() => onJumpToGroup('clock')}
+            onClick={() => focusParamOrGroup('intra.min_quote_24h', 'clock')}
             className={`text-left border p-2.5 transition-colors cursor-pointer ${
               stageActive('1h') ? 'border-sim bg-surface hover:bg-surface-sunk' : 'border-line bg-surface-sunk opacity-50'
             }`}
@@ -105,7 +115,9 @@ export const IntraSignalCanvasPanel: React.FC<IntraSignalCanvasPanelProps> = ({
               <span className="font-code text-[11px] font-semibold text-sim truncate">
                 {t('csMaptWorkbench.intraCanvas.stage2Title')}
               </span>
-              <Tag tone="up" className="whitespace-nowrap shrink-0">{t('csMaptWorkbench.intraCanvas.enabledTag')}</Tag>
+              <Tag tone="up" className="whitespace-nowrap shrink-0">
+                {t('csMaptWorkbench.intraCanvas.enabledTag')}
+              </Tag>
             </div>
             <div className="mt-1.5 text-[12px] text-ink">{t('csMaptWorkbench.intraCanvas.stage2Main')}</div>
             <div className="mt-0.5 text-[11px] text-ink-3">
@@ -117,7 +129,12 @@ export const IntraSignalCanvasPanel: React.FC<IntraSignalCanvasPanelProps> = ({
 
           <button
             type="button"
-            onClick={() => onJumpToGroup(isStructure ? 'volume_profile' : 'holding')}
+            onClick={() =>
+              focusParamOrGroup(
+                isStructure ? 'intra.vp.value_area_pct' : 'intra.holding_horizon_hours',
+                isStructure ? 'volume_profile' : 'holding',
+              )
+            }
             className={`text-left border p-2.5 transition-colors cursor-pointer ${
               stageActive('15m_vp')
                 ? 'border-sim bg-surface hover:bg-surface-sunk'
@@ -152,14 +169,21 @@ export const IntraSignalCanvasPanel: React.FC<IntraSignalCanvasPanelProps> = ({
 
           <button
             type="button"
-            onClick={() => onJumpToGroup(isStructure ? 'structure' : 'holding')}
+            onClick={() =>
+              focusParamOrGroup(
+                isStructure ? 'intra.structure.exit_mode' : 'intra.baseline_exit_rule',
+                isStructure ? 'structure' : 'holding',
+              )
+            }
             className="text-left border border-sim bg-surface hover:bg-surface-sunk p-2.5 transition-colors cursor-pointer"
           >
             <div className="flex items-center justify-between gap-1.5">
               <span className="font-code text-[11px] font-semibold text-sim truncate">
                 {t('csMaptWorkbench.intraCanvas.stage4Title')}
               </span>
-              <Tag tone="up" className="whitespace-nowrap shrink-0">{t('csMaptWorkbench.intraCanvas.enabledTag')}</Tag>
+              <Tag tone="up" className="whitespace-nowrap shrink-0">
+                {t('csMaptWorkbench.intraCanvas.enabledTag')}
+              </Tag>
             </div>
             <div className="mt-1.5 text-[12px] text-ink">
               {isStructure ? (
@@ -193,65 +217,73 @@ export const IntraSignalCanvasPanel: React.FC<IntraSignalCanvasPanelProps> = ({
         }
         badge={<Tag tone="neutral">{t('csMaptWorkbench.intraCanvas.smTeachingTag')}</Tag>}
       >
-        <div className={`space-y-3 ${isStructure ? '' : 'opacity-55'}`}>
+        <div className={`space-y-2.5 ${isStructure ? '' : 'opacity-55'}`}>
           <svg
-            viewBox="0 0 760 112"
+            viewBox="0 0 760 104"
             className="w-full h-auto block border border-line bg-surface-sunk"
             role="img"
             aria-label="Causal swing structure state machine schematic"
           >
-            <rect x="16" y="22" width="150" height="66" fill="var(--color-surface)" stroke="var(--color-line-strong)" />
-            <text x="28" y="42" fontSize="11.5" fontWeight="600" fill="var(--color-ink)" fontFamily="var(--font-code)">
-              {t('csMaptWorkbench.intraCanvas.smIdleTitle')}
-            </text>
-            <text x="28" y="60" fontSize="10.5" fill="var(--color-ink-2)">
-              {t('csMaptWorkbench.intraCanvas.smIdleSub')}
-            </text>
-            <text x="28" y="76" fontSize="10" fill="var(--color-ink-3)" fontFamily="var(--font-code)">
-              {vpLabel} · VA={(vpVaPct * 100).toFixed(0)}%
-            </text>
+            <g className="cursor-pointer" onClick={() => focusParamOrGroup('intra.vp.value_area_pct', 'volume_profile')}>
+              <rect x="16" y="18" width="150" height="66" fill="var(--color-surface)" stroke="var(--color-line-strong)" />
+              <text x="28" y="38" fontSize="11.5" fontWeight="600" fill="var(--color-ink)" fontFamily="var(--font-code)">
+                {t('csMaptWorkbench.intraCanvas.smIdleTitle')}
+              </text>
+              <text x="28" y="56" fontSize="10.5" fill="var(--color-ink-2)">
+                {t('csMaptWorkbench.intraCanvas.smIdleSub')}
+              </text>
+              <text x="28" y="72" fontSize="10" fill="var(--color-ink-3)" fontFamily="var(--font-code)">
+                {vpLabel} · VA={(vpVaPct * 100).toFixed(0)}%
+              </text>
+            </g>
 
-            <line x1="166" y1="55" x2="206" y2="55" stroke="var(--color-sim)" strokeWidth="1.4" />
-            <polygon points="206,51 214,55 206,59" fill="var(--color-sim)" />
+            <line x1="166" y1="51" x2="206" y2="51" stroke="var(--color-sim)" strokeWidth="1.4" />
+            <polygon points="206,47 214,51 206,55" fill="var(--color-sim)" />
 
-            <rect x="214" y="22" width="156" height="66" fill="var(--color-surface)" stroke="var(--color-sim)" />
-            <text x="226" y="42" fontSize="11.5" fontWeight="600" fill="var(--color-sim)" fontFamily="var(--font-code)">
-              {t('csMaptWorkbench.intraCanvas.smImpulseTitle')}
-            </text>
-            <text x="226" y="60" fontSize="10.5" fill="var(--color-ink-2)">
-              {t('csMaptWorkbench.intraCanvas.smImpulseSub')}
-            </text>
-            <text x="226" y="76" fontSize="10" fill="var(--color-ink-3)" fontFamily="var(--font-code)">
-              {t('csMaptWorkbench.intraCanvas.smImpulseFoot', { buf: breakoutBuf.toFixed(2) })}
-            </text>
+            <g className="cursor-pointer" onClick={() => focusParamOrGroup('intra.structure.breakout_atr_buffer', 'structure')}>
+              <rect x="214" y="18" width="156" height="66" fill="var(--color-surface)" stroke="var(--color-sim)" />
+              <text x="226" y="38" fontSize="11.5" fontWeight="600" fill="var(--color-sim)" fontFamily="var(--font-code)">
+                {t('csMaptWorkbench.intraCanvas.smImpulseTitle')}
+              </text>
+              <text x="226" y="56" fontSize="10.5" fill="var(--color-ink-2)">
+                {t('csMaptWorkbench.intraCanvas.smImpulseSub')}
+              </text>
+              <text x="226" y="72" fontSize="10" fill="var(--color-ink-3)" fontFamily="var(--font-code)">
+                {t('csMaptWorkbench.intraCanvas.smImpulseFoot', { buf: breakoutBuf.toFixed(2) })}
+              </text>
+            </g>
 
-            <line x1="370" y1="55" x2="410" y2="55" stroke="var(--color-sim)" strokeWidth="1.4" />
-            <polygon points="410,51 418,55 410,59" fill="var(--color-sim)" />
+            <line x1="370" y1="51" x2="410" y2="51" stroke="var(--color-sim)" strokeWidth="1.4" />
+            <polygon points="410,47 418,51 410,55" fill="var(--color-sim)" />
 
-            <rect x="418" y="22" width="156" height="66" fill="var(--color-surface)" stroke="var(--color-sim)" />
-            <text x="430" y="42" fontSize="11.5" fontWeight="600" fill="var(--color-sim)" fontFamily="var(--font-code)">
-              {t('csMaptWorkbench.intraCanvas.smPullbackTitle')}
-            </text>
-            <text x="430" y="60" fontSize="10.5" fill="var(--color-ink-2)">
-              {t('csMaptWorkbench.intraCanvas.smPullbackSub')}
-            </text>
-            <text x="430" y="76" fontSize="10" fill="var(--color-ink-3)" fontFamily="var(--font-code)">
-              {t('csMaptWorkbench.intraCanvas.smPullbackFoot', { pb: (pullbackMax * 100).toFixed(1) })}
-            </text>
+            <g className="cursor-pointer" onClick={() => focusParamOrGroup('intra.structure.pullback_retracement_max', 'structure')}>
+              <rect x="418" y="18" width="156" height="66" fill="var(--color-surface)" stroke="var(--color-sim)" />
+              <text x="430" y="38" fontSize="11.5" fontWeight="600" fill="var(--color-sim)" fontFamily="var(--font-code)">
+                {t('csMaptWorkbench.intraCanvas.smPullbackTitle')}
+              </text>
+              <text x="430" y="56" fontSize="10.5" fill="var(--color-ink-2)">
+                {t('csMaptWorkbench.intraCanvas.smPullbackSub')}
+              </text>
+              <text x="430" y="72" fontSize="10" fill="var(--color-ink-3)" fontFamily="var(--font-code)">
+                {t('csMaptWorkbench.intraCanvas.smPullbackFoot', { pb: (pullbackMax * 100).toFixed(1) })}
+              </text>
+            </g>
 
-            <line x1="574" y1="55" x2="606" y2="55" stroke="var(--color-up)" strokeWidth="1.4" />
-            <polygon points="606,51 614,55 606,59" fill="var(--color-up)" />
+            <line x1="574" y1="51" x2="606" y2="51" stroke="var(--color-up)" strokeWidth="1.4" />
+            <polygon points="606,47 614,51 606,55" fill="var(--color-up)" />
 
-            <rect x="614" y="22" width="130" height="66" fill="var(--color-up-soft)" stroke="var(--color-up)" />
-            <text x="624" y="42" fontSize="11.5" fontWeight="600" fill="var(--color-up)" fontFamily="var(--font-code)">
-              {t('csMaptWorkbench.intraCanvas.smSignalTitle')}
-            </text>
-            <text x="624" y="60" fontSize="10.5" fill="var(--color-ink-2)">
-              {t('csMaptWorkbench.intraCanvas.smSignalSub', { sl: stopAtrFloor.toFixed(1) })}
-            </text>
-            <text x="624" y="76" fontSize="10" fill="var(--color-ink-3)" fontFamily="var(--font-code)">
-              {exitMode} · {rrMultiple.toFixed(1)}R
-            </text>
+            <g className="cursor-pointer" onClick={() => focusParamOrGroup('intra.structure.rr_multiple', 'structure')}>
+              <rect x="614" y="18" width="130" height="66" fill="var(--color-up-soft)" stroke="var(--color-up)" />
+              <text x="624" y="38" fontSize="11.5" fontWeight="600" fill="var(--color-up)" fontFamily="var(--font-code)">
+                {t('csMaptWorkbench.intraCanvas.smSignalTitle')}
+              </text>
+              <text x="624" y="56" fontSize="10.5" fill="var(--color-ink-2)">
+                {t('csMaptWorkbench.intraCanvas.smSignalSub', { sl: stopAtrFloor.toFixed(1) })}
+              </text>
+              <text x="624" y="72" fontSize="10" fill="var(--color-ink-3)" fontFamily="var(--font-code)">
+                {exitMode} · {rrMultiple.toFixed(1)}R
+              </text>
+            </g>
           </svg>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-ink-3">
