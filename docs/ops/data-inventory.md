@@ -169,12 +169,27 @@ Coinalyze 没有、Coinglass 有的数据：ETF 资金流、期权、交易所�
 
 ---
 
-## 7. 仓库外独立数据与研究证据资产登记（2026-12-14 核验）
+## 7. 仓库外独立数据、归档与研究证据资产登记（2026-12-22 治理收敛）
 
-除主仓 `D:\SigForge\data\`、`data_runs/`、`artifacts/` 外，经 2026-12-14 全盘核查并清理 5 个已完结临时工作目录（释放 5.49 GB）后，D 盘仅保留以下 **3 个具有正式证据/归档职责的仓库外资产目录**（均不纳入 Git 源码仓库）：
+经 2026-12-14 及 2026-12-22 多轮全盘清理（累计清理 5 个 `D:\SFR-*` 离线沙箱、2 个 CS-MAPT 工作树、2 个 `%LOCALAPPDATA%\Temp` 遗留工作树、`D:\SigForge-cs-mapt-verify-20261218` 及全部可再生缓存，跨轮累计释放 **`7,876.70 MB` / `7.69 GB`**），`D:\` 盘仅保留主仓 `D:\SigForge` 与以下 **10 个受保护/授权引用的仓库外资产目录**（`D:\SFR-*` 已清零；全部大资产均不纳入 Git 源码仓库，当前均仅存本地 `D:\` 盘，尚无异盘备份）：
 
-| 路径 | 用途与内容 | 当前容量（文件数） | 主仓引用关系 | 保护级别与可恢复性 | 生命周期与未来迁移条件 |
-|---|---|---|---|---|---|
-| `D:\SigForge-V1` | V1 RC.1 原始产物（`research/`）、HG-4 RC.2 正式探索运行 `RC-20261214-01` 与 `2026-12-14` 前向精度快照（`research-rc2/`）、隔离公共行情采集（`market/`）、发布包（`release/`）与 paper 验证（`paper/`） | **406.70 MB**（4,048 文件，已清理纯临时缓存） | `CLAUDE.md`、`docs/audits/2026-12-14-rc*.md`、`docs/governance/2026-12-13-research-campaign.json`、`2026-12-14-research-campaign-rc2.json`、`CHANGE-LEDGER.md` | **受保护研究证据**（`research/`、`research-rc2/`、`market/` 不可重建，须只读保留） | 随 V1 研究周期保留；未来若迁移至统一外部目录（如 `D:\SigForge-Data`），须先经所有者批准并同步更新上述文档与 `CLAUDE.md` 引用 |
-| `D:\SigForge-archive` | 2026-11-10 市场流采集退役归档（`2026-11-10/`：原 `stream_1s.db`、`liquidations*.db` 等；`2026-11-11/`：历史配置与归档清单） | **541.65 MB**（41 文件） | `docs/governance/2026-11-10-market-streams-retirement.md`、`CHANGE-LEDGER.md`、`docs/research/2026-11-10-h-exitinfo-1-withdrawal.md`、本文第 1–3 节 | **不可恢复历史归档**（实时强平与秒级盘口无法从公开归档重建） | 长期只读归档；`2027-01-31` 治理窗口复核时评估是否冷备或迁入统一外部数据根 |
-| `D:\sigforge_research` | 2026-09 历史实验运行产物（`exp0_preflight`/`exp0_probe*` 与 `h-bbo-cd-btcusdt-h6*` 采集/发现数据） | **118.34 MB**（86 文件） | `config/research/bbo_cd_collector.json`、`CHANGE-LEDGER.md` | **不可恢复历史研究证据** | 长期只读保留；迁移须先经所有者批准并同步核对 `config/research/bbo_cd_collector.json` |
+| 路径 | 分类与用途 | 当前容量 | 主仓/授权引用 | 保护级别与迁移条件 |
+|---|---|---:|---|---|
+| `D:\SigForge` | **在用资产**：唯一正式 Git 仓库（`integrated`）、`.venv`、`data/`、`data_runs/` 及运行中计划任务入口 | `21,805.31 MB` | 主项目本身 | 核心在用；不得误删 |
+| `D:\SigForge-archive` | **统一归档根**：`2026-11-10/`（市场流退役归档）、`2026-11-11/`（历史治理快照）、`cs-mapt-evt-20261222/`（主树 78 项 WIP 备份、`verify-20261218` 190 份收据、两 Temp 工作树备份、5 个 `SFR-*` 沙箱元数据回执及总索引 `archive-index.json`） | `545.90 MB` | `docs/governance/2026-11-10-market-streams-retirement.md`、`docs/ROADMAP.md`、`CHANGE-LEDGER.md` | **长期只读归档**；新增历史归档统一落入本根下按日期/专项分目录，禁止在 `D:\` 根目录新建分散归档目录 |
+| `D:\SigForge-V1` | **归档资产（受保护研究证据）**：V1 RC.1/RC.2 产物、`RC-20261214-01` 与 `2026-12-14` 前向精度快照（含 `research/`、`research-rc2/`、`market/`、`modeldeps/`、`release/`、`paper/`） | `406.70 MB` | `CLAUDE.md`、`docs/governance/2026-12-13-research-campaign.json`、`2026-12-14-research-campaign-rc2.json` | **不可重建研究证据**；迁移须先经所有者批准并同步引用 |
+| `D:\sigforge_research` | **在用/归档资产**：6 份权威 CS-MAPT-EVT 研发规格（`CS-MAPT-EVT/`）及 2026-09 `exp0_*`、`h-bbo-cd-btcusdt-h6*` 历史研究证据 | `118.44 MB` | `config/research/bbo_cd_collector.json`、`CHANGE-LEDGER.md` | **不可恢复历史证据与规格**；保持原位只读 |
+| `D:\SigForge-cs-mapt-recovery-20261220` | **归档资产（L1/EVT 授权 `data_root`）**：20 币 `minutes_v1/`、`indexPriceKlines_v1/`、`markPriceKlines_v1/`、`funding_v1/` 及对应官方原始 ZIP 与回执（`raw/` 440 份、`indexPriceKlines/` 360 份、`markPriceKlines/` 360 份） | `2,073.54 MB` | `docs/governance/cs_mapt_l1_owner.json`、`cs_mapt_evt_risk_owner.json`、`docs/ROADMAP.md` | **授权绝对路径依赖 + 原始来源回执**；保持原路径只读 |
+| `D:\SigForge-cs-mapt-evidence-20261221` | **归档资产**：22 币分钟级 CVD（`minute_cvd_v1/`）、`fet_listing/` 首笔成交原件及权威交接/验收收据 JSON | `298.07 MB` | `docs/governance/cs_mapt_l1_owner.json`、`docs/ROADMAP.md` | **授权引用与不可变收据**；保持原路径只读 |
+| `D:\SigForge-cs-mapt-pair-20261221` | **归档资产**：AVAX/FET 分钟成交/标记行情及 `quality.json`、`identity-funding-observations.json` | `75.88 MB` | `docs/ROADMAP.md` | **历史输入证据**；保持原路径只读 |
+| `D:\SigForge-cs-mapt-l1-20261221` | **归档资产**：`L1-20261221-01`（试次 `8`，`0/8` BY-FDR）隔离工作区、授权记录、试次账本与完整结果 | `8.24 MB` | `docs/governance/cs_mapt_l1_owner.json`、`docs/ROADMAP.md` | **不可变研究结果与试次账本**；严禁改动 |
+| `D:\SigForge-cs-mapt-pair-20261221-june` | **归档资产**：2026-06 补档官方 ZIP/Parquet 原件与清单 | `4.26 MB` | `D:\SigForge-cs-mapt-pair-20261221` 配套原件 | **来源补档原件**；保持原路径只读 |
+| `D:\SigForge-cs-mapt-evt-risk-20261222` | **归档资产**：`EV-20261221-01`（试次 `3`，1h 探索性校准）隔离工作区、试次账本与完整结果 | `0.42 MB` | `docs/governance/cs_mapt_evt_risk_owner.json`、`docs/ROADMAP.md` | **不可变研究结果与试次账本**；严禁改动 |
+| `D:\SigForge-cs-mapt-pair-20261221-funding` | **归档资产**：AVAX/FET 结算费率观测原件与清单 | `0.17 MB` | `D:\SigForge-cs-mapt-pair-20261221` 配套原件 | **历史结算观测原件**；保持原路径只读 |
+
+### 长期目录治理约定
+
+1. **禁止在 `D:\` 根目录新建分散的临时沙箱/验证目录**（如 `D:\SFR-*`、`D:\SigForge-verify-*`）；一次性测试缓存、临时构建与探测目录统一写入 `%TEMP%` 或指定临时根并在任务收口时即刻清理。
+2. **统一归档入口**：已完结专项的历史备份、回执、WIP 快照与索引统一归入 `D:\SigForge-archive\<topic>-<YYYYMMDD>\` 并维护 `archive-index.json`（记录来源、原路径、分支/Commit、SHA256 与恢复方式）。
+3. **绝对路径保护**：被 `docs/governance/*.json` 或 `config/research/*.json` 绑定的外部数据/工作区根目录在获得所有者批准并完成哈希校验与引用同步前，不得擅自移动或重命名。
+4. **双份备份建议**：上述仓库外资产当前均仅存本地 `D:\` 盘（`D:\SigForge\data` 等约 `21.7 GB`），建议所有者定期执行异盘/离线冷备。
