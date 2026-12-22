@@ -76,9 +76,15 @@ from sigforge.layer7_evolution.research.tail_scenarios import (
     HistoricalScenarios,
     historical_scenarios,
 )
+from sigforge.layer7_evolution.research.virtual_signals import VirtualTracker
 from sigforge.layer7_evolution.research.volume_profile import VolumeProfile
 
-SUITE_VERSION = "cs_mapt_evt_suite/1"
+SUITE_VERSION = "cs_mapt_evt_suite/2"
+
+# Hard risk ceilings aligned with tail_risk.evt_notional_cap (GAP-04).
+MAX_SINGLE_SYMBOL_ES_BUDGET = 0.01
+MAX_LEVERAGE_CAP = 1.0
+ALLOWED_INTRADAY_MODELS = ("TSMOM", "CSMOM", "STRUCTURE")
 
 
 @dataclass(frozen=True)
@@ -95,14 +101,20 @@ class SuiteFeatureFlags:
     robust_kappa: float = 1.0
     single_symbol_es_budget: float = 0.01
     max_leverage_cap: float = 1.0
+    serial_loss_k: int = 1
 
     def __post_init__(self) -> None:
         if not math.isfinite(self.robust_kappa) or self.robust_kappa < 0:
             raise ValueError("INVALID_ROBUST_KAPPA")
-        if not math.isfinite(self.single_symbol_es_budget) or not 0 < self.single_symbol_es_budget <= 0.25:
+        if (
+            not math.isfinite(self.single_symbol_es_budget)
+            or not 0 < self.single_symbol_es_budget <= MAX_SINGLE_SYMBOL_ES_BUDGET
+        ):
             raise ValueError("INVALID_ES_BUDGET")
-        if not math.isfinite(self.max_leverage_cap) or not 0 < self.max_leverage_cap <= 5.0:
+        if not math.isfinite(self.max_leverage_cap) or not 0 < self.max_leverage_cap <= MAX_LEVERAGE_CAP:
             raise ValueError("INVALID_LEVERAGE_CAP")
+        if type(self.serial_loss_k) is not int or not 1 <= self.serial_loss_k <= 5:
+            raise ValueError("INVALID_SERIAL_LOSS_K")
 
 
 # ---------------------------------------------------------------------------
@@ -124,17 +136,20 @@ class CausalBOCPD:
     def __init__(
         self,
         *,
-        hazard: float = 0.01,
+        hazard: float | None = None,
+        hazard_lambda: float = 100.0,
         mu0: float = 0.0,
         kappa0: float = 1.0,
-        alpha0: float = 1.0,
+        alpha0: float = 2.0,
         beta0: float = 1e-4,
-        max_run_length: int = 250,
-        changepoint_k: int = 5,
+        max_run_length: int = 240,
+        changepoint_k: int = 3,
     ) -> None:
-        if not 0.0 < hazard < 1.0 or max_run_length < 10 or changepoint_k < 1:
+        eff_hazard = float(hazard) if hazard is not None else (1.0 / float(hazard_lambda))
+        if not 0.0 < eff_hazard < 1.0 or max_run_length < 10 or changepoint_k < 1:
             raise ValueError("INVALID_BOCPD_CONFIG")
-        self.hazard = float(hazard)
+        self.hazard = eff_hazard
+        self.hazard_lambda = 1.0 / eff_hazard
         self.mu0 = float(mu0)
         self.kappa0 = float(kappa0)
         self.alpha0 = float(alpha0)
@@ -211,6 +226,26 @@ class ProbabilityOverlay:
     robust_net_expectancy: float | None
     admitted: bool
     forecast: NetForecast | None = None
+    kelly_fraction: float | None = None
+
+
+def _is_verified_calibration(evidence: Mapping[str, Any] | None) -> bool:
+    """Strictly verify independent OOS probability calibration evidence (GAP-02).
+
+    Neither ``Forecaster.status == 'FITTED'`` nor ``NetForecast.status == 'UNCALIBRATED'``
+    may ever be treated as calibrated without an explicit OOS calibration receipt.
+    """
+    if not isinstance(evidence, Mapping):
+        return False
+    if evidence.get("status") != "CALIBRATED":
+        return False
+    oos_samples = evidence.get("oos_samples")
+    ece = evidence.get("ece")
+    if not isinstance(oos_samples, int) or isinstance(oos_samples, bool) or oos_samples < 50:
+        return False
+    if not isinstance(ece, (int, float)) or isinstance(ece, bool) or not math.isfinite(float(ece)) or float(ece) > 0.05:
+        return False
+    return bool(evidence.get("evidence_sha256"))
 
 
 def evaluate_probability_overlay(
@@ -218,17 +253,32 @@ def evaluate_probability_overlay(
     features: SignalFeatures | None,
     *,
     flags: SuiteFeatureFlags,
+    calibration_evidence: Mapping[str, Any] | None = None,
 ) -> ProbabilityOverlay:
-    """Evaluate causal probabilistic forecast without enabling gating by default."""
+    """Evaluate causal probabilistic forecast without enabling gating by default.
+
+    Fixes GAP-02: checks ``forecaster.status == 'FITTED'`` and demands explicit
+    verified OOS calibration evidence before admitting a forecast or Kelly size.
+    """
     if not flags.enable_probability_gate:
-        return ProbabilityOverlay("DISABLED_DEFAULT", False, None, True, None)
-    if forecaster is None or features is None or forecaster.status != "OK":
-        return ProbabilityOverlay("BLOCKED_NO_CALIBRATED_MODEL", True, None, False, None)
+        if flags.enable_kelly:
+            return ProbabilityOverlay("BLOCKED_KELLY_REQUIRES_CALIBRATED_PROB", False, None, False, None, None)
+        return ProbabilityOverlay("DISABLED_DEFAULT", False, None, True, None, None)
+    if forecaster is None or features is None or forecaster.status != "FITTED":
+        return ProbabilityOverlay("BLOCKED_NO_CALIBRATED_MODEL", True, None, False, None, None)
     fc = forecaster.predict(features)
-    if fc.status != "OK" or fc.expected_net_return is None or fc.uncertainty is None:
-        return ProbabilityOverlay(f"BLOCKED_{fc.status}", True, None, False, fc)
+    if fc.expected_net_return is None or fc.uncertainty is None:
+        return ProbabilityOverlay(f"BLOCKED_{fc.status}", True, None, False, fc, None)
+    if fc.status != "CALIBRATED" and not _is_verified_calibration(calibration_evidence):
+        return ProbabilityOverlay("BLOCKED_PROBABILITY_UNCALIBRATED", True, None, False, fc, None)
     e_robust = float(fc.expected_net_return - flags.robust_kappa * fc.uncertainty)
-    return ProbabilityOverlay("OK", True, e_robust, e_robust > 0.0, fc)
+    kelly_frac: float | None = None
+    if flags.enable_kelly:
+        if not _is_verified_calibration(calibration_evidence):
+            return ProbabilityOverlay("BLOCKED_KELLY_UNCALIBRATED", True, e_robust, False, fc, None)
+        var_est = max(float(fc.uncertainty) ** 2, 1e-8)
+        kelly_frac = max(0.0, min(0.25, 0.25 * e_robust / var_est))
+    return ProbabilityOverlay("OK", True, e_robust, e_robust > 0.0, fc, kelly_frac)
 
 
 @dataclass(frozen=True)
@@ -314,7 +364,7 @@ def evaluate_tail_risk_overlay(
                 data_version=data_version,
                 cost_version=cost_version,
             )
-            port_es = scen.es if scen.status == "OK" else None
+            port_es = float(scen.es) if (scen.n_paths > 0 and math.isfinite(scen.es)) else None
         except ValueError:
             port_es = None
     return TailRiskOverlay(
@@ -402,17 +452,24 @@ def evaluate_intra_sleeve(
     states: Sequence[ContractState],
     decision_ms: int,
     min_quote_24h: float,
-    model: str = "INTRA_CSMOM",
+    model: str = "CSMOM",
     benchmark: str = "BTCUSDT",
     held: Mapping[str, int] | None = None,
     trackers: Mapping[str, StructureTiming] | None = None,
     previous_profiles: Mapping[str, VolumeProfile] | None = None,
+    virtual_tracker: VirtualTracker | None = None,
     risk_valid: bool = True,
     cost_per_unit: float = 0.0007,
     first_exits: Mapping[str, FirstExit | None] | None = None,
     flags: SuiteFeatureFlags = SuiteFeatureFlags(),
 ) -> dict[str, Any]:
-    """Run one causal CS-MAPT-INTRA selection and optional 15m structure timing step."""
+    """Run one causal CS-MAPT-INTRA selection and optional 15m structure timing step.
+
+    Fixes GAP-01 (default model 'CSMOM' matching ``select_intraday``) and GAP-06
+    (``enable_serial_loss_filter`` actually consults ``VirtualTracker`` settled history).
+    """
+    if model not in ALLOWED_INTRADAY_MODELS:
+        raise ValueError(f"INVALID_INTRADAY_MODEL:{model}")
     selection: IntradaySelection = select_intraday(
         histories,
         states,
@@ -422,6 +479,15 @@ def evaluate_intra_sleeve(
         benchmark=benchmark,
         held=held,
     )
+    loss_skipped: dict[str, str] = {}
+    if flags.enable_serial_loss_filter and virtual_tracker is not None:
+        k = flags.serial_loss_k
+        for sym in sorted(selection.sides):
+            hist = virtual_tracker.as_of(decision_ms, symbol=sym, prior_batch_only=True)
+            if hist.pending:
+                loss_skipped[sym] = "SERIAL_LOSS_PENDING_OUTCOME"
+            elif len(hist.settled) >= k and all(item.net_pnl <= 0.0 for item in hist.settled[-k:]):
+                loss_skipped[sym] = f"SERIAL_LOSS_STREAK_{k}"
     timing_results: dict[str, TimingResult] = {}
     if trackers and previous_profiles:
         for sym, tracker in sorted(trackers.items()):
@@ -431,15 +497,50 @@ def evaluate_intra_sleeve(
                     histories[sym],
                     tracker,
                     previous=previous_profiles[sym],
-                    risk_valid=risk_valid,
+                    risk_valid=risk_valid and (sym not in loss_skipped),
                     cost_per_unit=cost_per_unit,
                     first_exit=(first_exits or {}).get(sym),
                 )
     return {
         "suite_version": SUITE_VERSION,
+        "model": model,
         "selection": selection,
         "timing": timing_results,
         "serial_loss_filter_enabled": flags.enable_serial_loss_filter,
+        "loss_skipped": loss_skipped,
+        "authorizes_orders": False,
+    }
+
+
+def evaluate_dual_alpha_step(
+    coordinator: DualAlphaCoordinator,
+    *,
+    targets_by_symbol: Mapping[str, Mapping[str, int]],
+    mark_price_by_symbol: Mapping[str, Decimal],
+    event_ms: int,
+    flags: SuiteFeatureFlags,
+) -> dict[str, Any]:
+    """Execute one governed dual-alpha netting step (fixes GAP-06 consumption)."""
+    if not flags.enable_dual_alpha_fusion:
+        return {
+            "suite_version": SUITE_VERSION,
+            "status": "DISABLED_DUAL_ALPHA_DEFAULT",
+            "plans": {},
+            "authorizes_orders": False,
+        }
+    plans: dict[str, NetInstruction] = {}
+    for sym in sorted(targets_by_symbol):
+        plans[sym] = coordinator.submit_targets(
+            sym,
+            targets=targets_by_symbol[sym],
+            mark_price=mark_price_by_symbol[sym],
+            event_ms=event_ms,
+        )
+    return {
+        "suite_version": SUITE_VERSION,
+        "status": "OK",
+        "plans": plans,
+        "reconciliation": coordinator.reconciliation_report(),
         "authorizes_orders": False,
     }
 
