@@ -1,19 +1,30 @@
 """Launch or supervise a background subprocess without console attachment or shell quoting bugs."""
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 
 
 def main(argv: list[str]) -> int:
     logged_exec = False
-    if argv and argv[0] == "--exec-logged":
-        logged_exec = True
-        argv = argv[1:]
+    extra_env: dict[str, str] = {}
+    while argv and (argv[0] == "--exec-logged" or argv[0] == "--env"):
+        if argv[0] == "--exec-logged":
+            logged_exec = True
+            argv = argv[1:]
+        elif argv[0] == "--env" and len(argv) >= 2:
+            k, _, v = argv[1].partition("=")
+            if k:
+                extra_env[k] = v
+            argv = argv[2:]
+        else:
+            break
     if len(argv) < 4:
-        print("usage: launch_detached.py [--exec-logged] <out_log> <err_log> <workdir> <exe> [args...]", file=sys.stderr)
+        print("usage: launch_detached.py [--exec-logged] [--env K=V] <out_log> <err_log> <workdir> <exe> [args...]", file=sys.stderr)
         return 2
     out_path, err_path, workdir, exe, *cmd_args = argv
+    child_env = {**os.environ, **extra_env} if extra_env else None
 
     if logged_exec:
         # Used inside Win32_Process.Create so logs go straight to files with no visible console window.
@@ -21,6 +32,7 @@ def main(argv: list[str]) -> int:
             proc = subprocess.Popen(
                 [exe, *cmd_args],
                 cwd=workdir,
+                env=child_env,
                 stdin=subprocess.DEVNULL,
                 stdout=fout,
                 stderr=ferr,

@@ -273,26 +273,29 @@ if ($Background -or $Open) {
 
     $launcher = Join-Path $RepoRoot "scripts\dev\launch_detached.py"
     $spawnPid = $null
-    $spawnPidRaw = & $Python $launcher $outLog $errLog $RepoRoot $Python @cliArgs
-    if ($LASTEXITCODE -eq 0 -and $spawnPidRaw) {
-        $spawnPid = [int](($spawnPidRaw | Select-Object -Last 1).ToString().Trim())
-    }
-    if (-not $spawnPid) {
-        try {
-            $startup = ([wmiclass]"Win32_ProcessStartup").CreateInstance()
-            $startup.ShowWindow = 0
-            $argStr = ($cliArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join " "
-            $cmdLine = "`"$Python`" `"$launcher`" --exec-logged `"$outLog`" `"$errLog`" `"$RepoRoot`" `"$Python`" $argStr"
-            $wmiRes = ([wmiclass]"Win32_Process").Create($cmdLine, $RepoRoot, $startup)
-            if ($wmiRes.ReturnValue -eq 0 -and $wmiRes.ProcessId) {
-                $spawnPid = [int]$wmiRes.ProcessId
-            }
-        } catch {
-            $spawnPid = $null
+    try {
+        # Primary: Win32_Process.Create spawns via WMI completely outside cmd.exe / Job Object lifetime
+        $startup = ([wmiclass]"Win32_ProcessStartup").CreateInstance()
+        $startup.ShowWindow = 0
+        $envArg = ""
+        if ($env:SIGFORGE_OWNER_KEY_FILE) {
+            $envArg = "--env `"SIGFORGE_OWNER_KEY_FILE=$($env:SIGFORGE_OWNER_KEY_FILE)`" "
         }
+        $argStr = ($cliArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join " "
+        $cmdLine = "`"$Python`" `"$launcher`" --exec-logged $envArg`"$outLog`" `"$errLog`" `"$RepoRoot`" `"$Python`" $argStr"
+        $wmiRes = ([wmiclass]"Win32_Process").Create($cmdLine, $RepoRoot, $startup)
+        if ($wmiRes.ReturnValue -eq 0 -and $wmiRes.ProcessId) {
+            $spawnPid = [int]$wmiRes.ProcessId
+        }
+    } catch {
+        $spawnPid = $null
     }
     if (-not $spawnPid) {
-        throw "Failed to spawn detached SigForge server process."
+        $spawnPidRaw = & $Python $launcher $outLog $errLog $RepoRoot $Python @cliArgs
+        if ($LASTEXITCODE -ne 0 -or -not $spawnPidRaw) {
+            throw "Failed to spawn detached SigForge server process."
+        }
+        $spawnPid = [int](($spawnPidRaw | Select-Object -Last 1).ToString().Trim())
     }
 
     $ready = $false
