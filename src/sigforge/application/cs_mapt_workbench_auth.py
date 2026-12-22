@@ -1,22 +1,32 @@
 """Unified bounded L2 interactive exploration authorization & audit ledger for CS-MAPT workbenches.
 
-Governance contract (Phase B Decision #1 & #2):
-  - One unified owner-signed grant file (``docs/governance/cs_mapt_workbench_l2_owner.json``)
-    authorizes up to ``max_trials`` (recommended 30) bounded L2 exploratory trials within a
-    30-day window across CS-MAPT-CS, CS-MAPT-INTRA, and CS-MAPT-EVT.
-  - Engineering code NEVER fabricates an owner signature. Without a valid owner-signed manifest,
-    real experiment approval/execution fails closed with ``WORKBENCH_OWNER_MANIFEST_REQUIRED``.
-  - Draft creation, version saving, parameter validation, and reading results cost 0 trials.
-  - Every approved execution atomically writes a unique claim directory (anti-replay, retries=0),
-    appends to the cumulative canonical exploration ledger (never resettable), and records an
-    immutable audit trail.
-  - Backend ALWAYS verifies the full 64-char ``spec_sha256`` and owner identity; the 8-char
-    prefix on the frontend is only a human confirmation aid.
-  - L3 formal economic backtesting remains completely gated by 17/17 external evidence bindings
-    and can NEVER be promoted from L2.
+Hardened governance contract (Final Acceptance):
+  1. Unified L2 interactive exploration grant (``docs/governance/cs_mapt_workbench_l2_owner.json``)
+     strictly covers ``mode == "L2"`` ONLY (30 trials, 30-day validity, <= 9 grid points/batch,
+     single-process, retries=0, Holdout < 2026-12-01 UTC, live_eligible=False, L3 forbidden).
+  2. Independent mode separation:
+     - ``mode == "L1"`` (CS-MAPT-CS factor statistics) CANNOT piggyback on the L2 grant; it
+       requires an active, independent owner-signed L1 manifest (``docs/governance/cs_mapt_l1_owner.json``).
+     - ``mode == "L1_RISK_CALIBRATION"`` (CS-MAPT-EVT 1h EVT calibration) CANNOT piggyback on
+       the L2 grant; it requires an active, independent owner-signed EVT manifest
+       (``docs/governance/cs_mapt_evt_risk_owner.json``).
+     - ``mode == "L3"`` remains permanently blocked until 17/17 external historical bindings exist.
+  3. Cryptographic owner authority verification (anti-spoofing):
+     - Editing ``owner`` or setting ``signature_status = "OWNER_SIGNED"`` alone NEVER passes.
+     - Backend computes canonical ``payload_sha256`` over the unsigned grant body, verifies
+       ``code_sha256`` against the live repo files, verifies ``data_fingerprints`` when bound,
+       and verifies an out-of-band HMAC-SHA256 ``owner_attestation`` using the owner-controlled
+       signing key (``SIGFORGE_OWNER_SIGNING_KEY`` env var or ``SIGFORGE_OWNER_KEY_FILE`` outside
+       the repo — never stored in Git or in the manifest JSON).
+  4. Strict trial accounting & anti-replay:
+     - Draft editing, version saving, validation, and reading results cost 0 trials.
+     - Approval verifies full 64-char ``spec_sha256``, atomically creates a one-shot ``claim.json``,
+       appends to the cumulative ``exploration_ledger.jsonl`` (never resettable), and logs audit.
 """
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -28,6 +38,7 @@ from typing import Any
 from sigforge.application.research_records import RecordError, claim, spec_sha256
 from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import (
     HOLDOUT_CUTOFF_UTC,
+    MAX_SENSITIVITY_POINTS,
     STRATEGY_IDS,
 )
 from sigforge.layer7_evolution.research.exploration_accounting import (
@@ -38,12 +49,26 @@ from sigforge.layer7_evolution.research.exploration_accounting import (
 from sigforge.layer7_evolution.research.validation_diagnostics import DEFAULT_LEDGER_RELPATH
 
 GRANT_SCHEMA = "cs_mapt_workbench_l2_owner/1"
+ATTESTATION_SCHEME = "HMAC_SHA256_OWNER_KEY_V1"
 GRANT_RELPATH = Path("docs/governance/cs_mapt_workbench_l2_owner.json")
+L1_GRANT_RELPATH = Path("docs/governance/cs_mapt_l1_owner.json")
+EVT_GRANT_RELPATH = Path("docs/governance/cs_mapt_evt_risk_owner.json")
 TEMPLATE_RELPATH = Path("config/research/cs_mapt_workbench_l2_grant_template.json")
 WORKBENCH_STATE_RELPATH = Path("research") / "cs_mapt_workbench"
 CLAIMS_RELPATH = WORKBENCH_STATE_RELPATH / "claims"
 AUDIT_RELPATH = WORKBENCH_STATE_RELPATH / "audit.jsonl"
 REVOKED_RELPATH = WORKBENCH_STATE_RELPATH / "REVOKED"
+
+OWNER_KEY_ENV = "SIGFORGE_OWNER_SIGNING_KEY"
+OWNER_KEY_FILE_ENV = "SIGFORGE_OWNER_KEY_FILE"
+
+GRANT_CODE_FILES = (
+    "src/sigforge/application/cs_mapt_workbench_auth.py",
+    "src/sigforge/layer7_evolution/research/cs_mapt_workbench_schema.py",
+    "src/sigforge/layer7_evolution/research/cs_mapt_cs_runner.py",
+    "src/sigforge/layer7_evolution/research/cs_mapt_intra_runner.py",
+    "src/sigforge/layer7_evolution/research/cs_mapt_evt_runner.py",
+)
 
 
 def _parse_iso(ts: Any) -> datetime:
@@ -51,6 +76,75 @@ def _parse_iso(ts: Any) -> datetime:
         raise ValueError("INVALID_TIMESTAMP")
     dt = datetime.fromisoformat(ts.strip())
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _file_lf_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+
+
+def compute_code_fingerprints(root: Path) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for rel in GRANT_CODE_FILES:
+        p = root / rel
+        if p.is_file():
+            out[rel] = _file_lf_sha256(p)
+    return out
+
+
+def canonical_grant_payload(grant: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the signable grant payload excluding the detached ``owner_attestation`` block."""
+    return {k: v for k, v in grant.items() if k != "owner_attestation"}
+
+
+def compute_grant_payload_sha256(grant: Mapping[str, Any]) -> str:
+    return spec_sha256(canonical_grant_payload(grant))
+
+
+def compute_owner_hmac(payload_sha256: str, signing_key: str) -> str:
+    if not signing_key or not signing_key.strip():
+        raise ValueError("EMPTY_OWNER_SIGNING_KEY")
+    return hmac.new(
+        signing_key.strip().encode("utf-8"),
+        payload_sha256.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def resolve_owner_signing_key() -> str | None:
+    """Resolve out-of-band owner signing secret from host env or external file (never in repo)."""
+    direct = os.getenv(OWNER_KEY_ENV, "").strip()
+    if direct:
+        return direct
+    key_file = os.getenv(OWNER_KEY_FILE_ENV, "").strip()
+    if key_file:
+        p = Path(key_file)
+        if p.is_file():
+            val = p.read_text(encoding="utf-8").strip()
+            if val:
+                return val
+    return None
+
+
+def verify_owner_attestation(grant: Mapping[str, Any], *, signing_key: str | None = None) -> tuple[bool, str]:
+    """Cryptographically verify that ``owner_attestation`` matches canonical payload & owner key."""
+    att = grant.get("owner_attestation")
+    if not isinstance(att, Mapping):
+        return False, "WORKBENCH_ATTESTATION_MISSING"
+    if att.get("scheme") != ATTESTATION_SCHEME:
+        return False, "WORKBENCH_ATTESTATION_SCHEME_INVALID"
+    payload_sha = compute_grant_payload_sha256(grant)
+    if str(att.get("payload_sha256") or "") != payload_sha:
+        return False, "WORKBENCH_ATTESTATION_PAYLOAD_DRIFT"
+    provided_hmac = str(att.get("hmac_sha256") or "").strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", provided_hmac):
+        return False, "WORKBENCH_ATTESTATION_FORMAT_INVALID"
+    key = signing_key if signing_key is not None else resolve_owner_signing_key()
+    if not key:
+        return False, "WORKBENCH_OWNER_SIGNING_KEY_UNAVAILABLE"
+    expected_hmac = compute_owner_hmac(payload_sha, key)
+    if not hmac.compare_digest(provided_hmac, expected_hmac):
+        return False, "WORKBENCH_SIGNATURE_INVALID"
+    return True, "OK"
 
 
 def read_workbench_audit(data_dir: Path) -> list[dict[str, Any]]:
@@ -89,18 +183,43 @@ def grant_trials_used(data_dir: Path, grant_sha: str) -> int:
     )
 
 
+def _inspect_independent_manifest(path: Path, now: datetime) -> dict[str, Any]:
+    if not path.is_file():
+        return {"present": False, "active": False, "status": "MISSING", "path": path.as_posix()}
+    try:
+        doc = json.loads(path.read_bytes())
+        v0 = _parse_iso(doc["not_before"])
+        v1 = _parse_iso(doc["expires"])
+        active = v0 <= now < v1
+        return {
+            "present": True,
+            "active": active,
+            "status": "ACTIVE" if active else "EXPIRED_HISTORICAL_ARCHIVE",
+            "experiment_id": doc.get("experiment_id"),
+            "owner": doc.get("owner"),
+            "expires": doc.get("expires"),
+            "path": path.as_posix(),
+        }
+    except (OSError, ValueError, KeyError) as exc:
+        return {"present": True, "active": False, "status": f"INVALID:{exc}", "path": path.as_posix()}
+
+
 def inspect_workbench_grant(
     data_dir: Path,
     root: Path,
     *,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Read-only inspection of the unified L2 workbench authorization status."""
+    """Read-only inspection of the unified L2 workbench authorization and independent L1/EVT grants."""
     now = now or datetime.now(timezone.utc)
     grant_path = root / GRANT_RELPATH
     template_path = root / TEMPLATE_RELPATH
     revoked = (data_dir / REVOKED_RELPATH).exists()
     ledger_info = exploration_summary(data_dir / DEFAULT_LEDGER_RELPATH)
+    independent_grants = {
+        "L1_factor_statistics": _inspect_independent_manifest(root / L1_GRANT_RELPATH, now),
+        "L1_evt_risk_calibration": _inspect_independent_manifest(root / EVT_GRANT_RELPATH, now),
+    }
 
     if not grant_path.is_file():
         return {
@@ -109,6 +228,8 @@ def inspect_workbench_grant(
             "grant_path": GRANT_RELPATH.as_posix(),
             "template_path": TEMPLATE_RELPATH.as_posix(),
             "template_present": template_path.is_file(),
+            "attestation_scheme": ATTESTATION_SCHEME,
+            "signing_key_configured": resolve_owner_signing_key() is not None,
             "revoked": revoked,
             "owner": None,
             "max_trials": 30,
@@ -117,12 +238,13 @@ def inspect_workbench_grant(
             "valid_from": None,
             "expires": None,
             "allowed_strategies": list(STRATEGY_IDS),
-            "allowed_modes": ["L1", "L1_RISK_CALIBRATION", "L2"],
+            "allowed_modes": ["L2"],
+            "independent_grants": independent_grants,
             "promotion_to_l3_forbidden": True,
             "live_eligible": False,
             "authorizes_orders": False,
             "cumulative_exploration_ledger": ledger_info,
-            "reason_zh": "尚未检测到所有者正式签署的统一 L2 研究授权清单（docs/governance/cs_mapt_workbench_l2_owner.json）；参数草案编辑与校验开放，真实回测执行处于待签发阻塞态。",
+            "reason_zh": "尚未检测到经真实所有者密钥签名的统一 L2 研究授权清单（docs/governance/cs_mapt_workbench_l2_owner.json）；参数草案编辑与校验开放，真实 L2/L1/EVT 执行处于待签发阻塞态。",
         }
 
     try:
@@ -134,8 +256,12 @@ def inspect_workbench_grant(
         max_trials = int(budget["max_trials"])
         used = grant_trials_used(data_dir, grant_sha)
         remaining = max(0, max_trials - used)
+        att_ok, att_reason = verify_owner_attestation(grant)
+        modes_ok = list(grant.get("allowed_modes") or []) == ["L2"]
         active = (
             not revoked
+            and att_ok
+            and modes_ok
             and grant.get("schema") == GRANT_SCHEMA
             and grant.get("signature_status") == "OWNER_SIGNED"
             and bool(str(grant.get("owner") or "").strip())
@@ -147,7 +273,16 @@ def inspect_workbench_grant(
             and budget.get("single_process") is True
             and valid_from <= now < expires
         )
-        status = "REVOKED" if revoked else ("ACTIVE" if active else "EXPIRED_OR_INVALID")
+        if revoked:
+            status = "REVOKED"
+        elif not att_ok:
+            status = att_reason
+        elif not modes_ok:
+            status = "INVALID_MODE_SCOPE_L2_ONLY"
+        elif active:
+            status = "ACTIVE"
+        else:
+            status = "EXPIRED_OR_INVALID"
         return {
             "status": status,
             "grant_present": True,
@@ -155,6 +290,9 @@ def inspect_workbench_grant(
             "grant_sha256": grant_sha,
             "grant_id": grant.get("grant_id"),
             "owner": grant.get("owner"),
+            "attestation_scheme": ATTESTATION_SCHEME,
+            "attestation_verified": att_ok,
+            "attestation_reason": att_reason,
             "revoked": revoked,
             "valid_from": grant.get("not_before"),
             "expires": grant.get("expires"),
@@ -165,6 +303,7 @@ def inspect_workbench_grant(
             "allowed_modes": list(grant.get("allowed_modes") or []),
             "allowed_window_utc": list(grant.get("allowed_window_utc") or []),
             "assumptions": dict(grant.get("assumptions") or {}),
+            "independent_grants": independent_grants,
             "promotion_to_l3_forbidden": bool(grant.get("promotion_to_l3_forbidden", True)),
             "live_eligible": False,
             "authorizes_orders": False,
@@ -177,10 +316,52 @@ def inspect_workbench_grant(
             "grant_path": GRANT_RELPATH.as_posix(),
             "error": str(exc),
             "remaining_trials": 0,
+            "independent_grants": independent_grants,
             "live_eligible": False,
             "authorizes_orders": False,
             "cumulative_exploration_ledger": ledger_info,
         }
+
+
+def _verify_independent_l1_or_evt_grant(
+    mode: str,
+    root: Path,
+    now: datetime,
+    owner: str | None,
+) -> tuple[dict[str, Any], str, int]:
+    """Enforce separate independent owner-signed manifests for L1 factor stats and EVT calibration."""
+    if mode == "L1":
+        path = root / L1_GRANT_RELPATH
+        err_code = "L1_INDEPENDENT_OWNER_GRANT_REQUIRED"
+        expected_schema = "cs_mapt_l1_owner/1"
+    else:
+        path = root / EVT_GRANT_RELPATH
+        err_code = "EVT_INDEPENDENT_OWNER_GRANT_REQUIRED"
+        expected_schema = "cs_mapt_evt_risk_owner/1"
+
+    if not path.is_file():
+        raise RecordError(409, err_code, f"{mode} requires a dedicated active owner grant at {path.as_posix()}")
+    try:
+        doc = json.loads(path.read_bytes())
+        v0 = _parse_iso(doc["not_before"])
+        v1 = _parse_iso(doc["expires"])
+    except (OSError, ValueError, KeyError) as exc:
+        raise RecordError(409, err_code, f"invalid independent {mode} grant: {exc}") from exc
+
+    if doc.get("schema") != expected_schema or not (v0 <= now < v1):
+        raise RecordError(
+            409,
+            err_code,
+            f"independent {mode} grant at {path.as_posix()} is expired or schema-mismatched; unified L2 grant cannot authorize {mode}",
+        )
+    att_ok, att_reason = verify_owner_attestation(doc)
+    if not att_ok:
+        raise RecordError(409, att_reason, f"independent {mode} grant lacks verified owner attestation ({att_reason})")
+    if owner is not None and owner.strip() != str(doc.get("owner") or "").strip():
+        raise RecordError(409, "WORKBENCH_OWNER_MISMATCH", "approver identity does not match independent grant owner")
+    budget = doc.get("budget") or {}
+    cap = int(budget.get("trial_units") or budget.get("risk_configurations") or 1)
+    return doc, spec_sha256(doc), cap
 
 
 def verify_workbench_grant(
@@ -194,10 +375,14 @@ def verify_workbench_grant(
     owner: str | None = None,
     now: datetime | None = None,
 ) -> tuple[dict[str, Any], str, int]:
-    """Strictly verify owner-signed workbench grant before proposing or approving execution.
+    """Strictly verify owner-signed authorization before proposing or approving execution.
 
-    Returns ``(grant_dict, grant_sha256, remaining_trials_before_run)``.
-    Raises ``RecordError(409, ...)`` on any missing/expired/tampered/exhausted condition.
+    Enforces:
+      - L3 permanently forbidden under workbench grants;
+      - L1 & L1_RISK_CALIBRATION require independent active signed manifests (never L2 grant);
+      - L2 requires cryptographically verified ``owner_attestation`` (HMAC-SHA256 via host secret),
+        valid time window, code_sha256 match (when bound), data_fingerprints match (when bound),
+        parameter safety ceilings, funding proxy contract, and remaining trial budget.
     """
     now = now or datetime.now(timezone.utc)
     if mode == "L3":
@@ -206,6 +391,11 @@ def verify_workbench_grant(
             "L3_PROMOTION_FORBIDDEN",
             "L3 formal economic backtesting requires 17/17 external historical bindings and separate L3 sign-off",
         )
+    if mode in ("L1", "L1_RISK_CALIBRATION"):
+        return _verify_independent_l1_or_evt_grant(mode, root, now, owner)
+    if mode != "L2":
+        raise RecordError(409, "WORKBENCH_MODE_NOT_ALLOWED", f"unsupported mode {mode!r}")
+
     if (data_dir / REVOKED_RELPATH).exists():
         raise RecordError(409, "WORKBENCH_GRANT_REVOKED", "the workbench L2 authorization has been revoked")
 
@@ -214,7 +404,7 @@ def verify_workbench_grant(
         raise RecordError(
             409,
             "WORKBENCH_OWNER_MANIFEST_REQUIRED",
-            f"owner-signed authorization manifest required at {GRANT_RELPATH.as_posix()}",
+            f"owner-signed L2 authorization manifest required at {GRANT_RELPATH.as_posix()}",
         )
     try:
         grant = json.loads(grant_path.read_bytes())
@@ -229,6 +419,7 @@ def verify_workbench_grant(
     if (
         grant.get("schema") != GRANT_SCHEMA
         or grant.get("signature_status") != "OWNER_SIGNED"
+        or list(grant.get("allowed_modes") or []) != ["L2"]
         or not str(grant.get("owner") or "").strip()
         or grant.get("authorizes_orders") is not False
         or grant.get("live_eligible") is not False
@@ -236,11 +427,42 @@ def verify_workbench_grant(
         or grant.get("holdout") is not False
         or int(budget.get("retries", -1)) != 0
         or budget.get("single_process") is not True
+        or int(budget.get("max_sensitivity_points_per_batch", MAX_SENSITIVITY_POINTS)) > MAX_SENSITIVITY_POINTS
     ):
-        raise RecordError(409, "WORKBENCH_GRANT_SCOPE_INVALID", "grant failed immutable safety scope verification")
+        raise RecordError(409, "WORKBENCH_GRANT_SCOPE_INVALID", "grant failed immutable L2 safety scope verification")
+
+    # Cryptographic owner attestation check (rejects forged signature_status / owner edits)
+    att_ok, att_reason = verify_owner_attestation(grant)
+    if not att_ok:
+        raise RecordError(
+            409,
+            att_reason,
+            f"owner cryptographic attestation failed ({att_reason}); editing JSON fields alone does not grant authority",
+        )
 
     if not (valid_from <= now < expires):
         raise RecordError(409, "WORKBENCH_GRANT_EXPIRED", "workbench authorization is outside its valid time window")
+
+    # Optional code_sha256 verification when bound in grant
+    code_hashes = grant.get("code_sha256")
+    if isinstance(code_hashes, Mapping) and code_hashes:
+        for rel, expected in code_hashes.items():
+            p = (root / str(rel)).resolve()
+            if not p.is_file() or _file_lf_sha256(p) != str(expected):
+                raise RecordError(409, "WORKBENCH_CODE_FINGERPRINT_MISMATCH", f"bound code file drifted: {rel}")
+
+    # Optional data_fingerprints verification when bound with data_root
+    data_fps = grant.get("data_fingerprints")
+    data_root = grant.get("data_root")
+    if isinstance(data_fps, Mapping) and data_fps and data_root:
+        dr = Path(str(data_root))
+        for rel, expected in data_fps.items():
+            fp = Path(rel) if Path(rel).is_absolute() else (dr / str(rel))
+            if not fp.is_file():
+                raise RecordError(409, "WORKBENCH_DATA_FINGERPRINT_MISSING", f"bound data manifest missing: {rel}")
+            actual = hashlib.sha256(fp.read_bytes()).hexdigest()
+            if actual != str(expected):
+                raise RecordError(409, "WORKBENCH_DATA_FINGERPRINT_MISMATCH", f"bound data manifest drifted: {rel}")
 
     ws = grant.get("workspace")
     if ws and Path(ws).resolve() != data_dir.resolve():
@@ -252,9 +474,6 @@ def verify_workbench_grant(
     if strategy_id not in (grant.get("allowed_strategies") or []):
         raise RecordError(409, "WORKBENCH_STRATEGY_NOT_ALLOWED", f"strategy {strategy_id} not in grant scope")
 
-    if mode not in (grant.get("allowed_modes") or []):
-        raise RecordError(409, "WORKBENCH_MODE_NOT_ALLOWED", f"mode {mode} not in grant scope")
-
     params = spec.get("params") or {}
     end_utc = str(params.get("window.end_utc") or "")
     start_utc = str(params.get("window.start_utc") or "")
@@ -263,6 +482,12 @@ def verify_workbench_grant(
         raise RecordError(409, "WORKBENCH_HOLDOUT_VIOLATION", "requested window exceeds authorized or holdout cutoff")
     if allowed_win[0] and start_utc < str(allowed_win[0]):
         raise RecordError(409, "WORKBENCH_WINDOW_VIOLATION", "requested start precedes authorized data window")
+
+    # Parameter safety ceilings enforced at grant level
+    if float(params.get("evt.tail.single_symbol_es_budget", 0.01)) > 0.01:
+        raise RecordError(409, "WORKBENCH_PARAM_BOUND_VIOLATION", "single_symbol_es_budget exceeds 0.01 ceiling")
+    if float(params.get("evt.tail.max_leverage_cap", 1.0)) > 1.0 or float(params.get("risk.max_gross_leverage", 1.0)) > 1.0:
+        raise RecordError(409, "WORKBENCH_PARAM_BOUND_VIOLATION", "leverage exceeds 1.0x ceiling")
 
     if params.get("cost.funding_mode") == "L2_CONTRACT_PROXY":
         assumptions = grant.get("assumptions") or {}

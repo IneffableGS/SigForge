@@ -144,8 +144,9 @@ def compute_parameterized_factors(
                 raw["F6"][sym] = float(math.log(c[i] / c[i - min(f3_h, i)]) * math.log1p(max(0.0, rvol)))
 
         # F7: Minute-level CVD taker proxy momentum (explicitly minute-aggregated, never tick CVD)
+        cvd_source = str(params.get("cs.factors.f7_cvd_source") or "MINUTE_CVD_TAKER_PROXY")
         cvd_h = min(i, max(24, f3_h))
-        if tbv is not None and len(tbv) > i and cvd_h >= 24:
+        if cvd_source == "MINUTE_CVD_TAKER_PROXY" and tbv is not None and len(tbv) > i and cvd_h >= 24:
             tot_v = float(np.sum(v[i - cvd_h : i + 1]))
             buy_v = float(np.sum(tbv[i - cvd_h : i + 1]))
             if tot_v > 1e-12:

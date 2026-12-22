@@ -38,6 +38,7 @@ KNOWN_UNRESOLVED = {
     "docs/governance/cs_mapt_first_pair_owner.json",
     "docs/governance/cs_mapt_l1_owner.json",
     "docs/governance/cs_mapt_l2_owner.json",
+    "docs/governance/cs_mapt_workbench_l2_owner.json",
 }
 
 

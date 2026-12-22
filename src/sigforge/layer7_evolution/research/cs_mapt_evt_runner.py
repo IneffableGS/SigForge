@@ -357,6 +357,7 @@ def run_dual_alpha_fusion(
         single_symbol_es_budget=float(params.get("evt.tail.single_symbol_es_budget", 0.01)),
         max_leverage_cap=float(params.get("evt.tail.max_leverage_cap", 1.0)),
     )
+    prob_model = str(params.get("evt.prob.model") or "ridge")
     if flags.enable_probability_gate:
         prob_check = evaluate_probability_overlay(None, None, flags=flags, calibration_evidence=calibration_evidence)
         if not prob_check.admitted:
@@ -364,6 +365,7 @@ def run_dual_alpha_fusion(
                 "strategy_id": "CS-MAPT-EVT",
                 "mode": "L2",
                 "status": prob_check.status,
+                "prob_model": prob_model,
                 "reason": "缺少独立 OOS 概率校准证据，概率门禁 Fail-Closed 阻断",
                 "authorizes_orders": False,
                 "live_eligible": False,

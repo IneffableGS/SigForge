@@ -1039,3 +1039,21 @@ flowchart TD
 4. **决策 4（`GAP-01`–`GAP-06` 就地修复）**：核实 `cs_mapt_suite.py` 未被任何历史锁引用，已就地修复 6 项缺陷；23 份 `cs_mapt_first_pair.json` 锁文件与 3 份 `cs_mapt_evt_risk_owner.json` 锁文件保持 100% `MATCH`。
 5. **实证引文与分钟 CVD 校正**：按 `docs/ROADMAP.md` 与 `config/research/cs_mapt_next_round_specs.json` 存档原件统一口径（L1 0/8 BY-FDR，`F1` 名义单调性 `+1.000` / `IC=+0.0650` / `RankIC=+0.0453`、`F1/F7` `Spearman=+0.869`、`VIF=11.38/13.14`；分钟 CVD 11,314,080 行与 `TICK_CVD` 严格区分；EVT 4,995h OOS 20/20 `FZ0` 占优、`>=24h` 递归 FHS 默认禁用）。
 6. **全量参数化落地**：通过版本化外围执行器 `cs_mapt_cs_runner.py`、`cs_mapt_intra_runner.py`、`cs_mapt_evt_runner.py` 实现三套策略所有合法研究超参的真实消费（100% 可编辑参数消费覆盖率），其中 `CS-MAPT-EVT` L2 双 Alpha 融合在同步时间轴与同一共享 `DualAlphaCoordinator` 账户内执行真实净额撮合、部分成交分摊与双账本守恒对账。
+
+
+---
+
+## 9. 最终验收、密码学授权加固与真实历史预检（2026-12-22 收口）
+
+1. **统一 L2 授权密码学加固与独立模式隔离**：
+   - [cs_mapt_workbench_auth.py](../../src/sigforge/application/cs_mapt_workbench_auth.py) 升级为 `HMAC_SHA256_OWNER_KEY_V1` 密码学背书校验：后端基于未签正文计算规范 `payload_sha256`，核验 5 份核心代码 `code_sha256`、5 份真实恢复数据清单 `data_fingerprints`，并结合宿主机带外密钥（`SIGFORGE_OWNER_SIGNING_KEY` 或 `SIGFORGE_OWNER_KEY_FILE`，永不入库）校验 `owner_attestation.hmac_sha256`；单纯修改 JSON 中的 `owner` 或 `signature_status="OWNER_SIGNED"` 必然被 `409 WORKBENCH_ATTESTATION_MISSING` / `WORKBENCH_SIGNATURE_INVALID` 拒绝。
+   - 统一 L2 授权模板 [cs_mapt_workbench_l2_grant_template.json](../../config/research/cs_mapt_workbench_l2_grant_template.json) 严格收窄为 `allowed_modes: ["L2"]`（30 试次、30 天、单批 ≤9 点、单并发、`retries=0`、`live_eligible=false`、禁止晋级 L3）；新增 `L1` 因子统计与 `L1_RISK_CALIBRATION` EVT 风险校准必须另签独立有效的 `docs/governance/cs_mapt_l1_owner.json` / `docs/governance/cs_mapt_evt_risk_owner.json`。
+   - 提供所有者专用离线签署工具 [sign_cs_mapt_workbench_grant.py](../../scripts/governance/sign_cs_mapt_workbench_grant.py)（本轮未代签、未消耗任何真实研究试次）。
+2. **三套真实历史零收益预检配置**：
+   - 生成 [cs_mapt_workbench_acceptance_specs.json](../../config/research/cs_mapt_workbench_acceptance_specs.json)（零收益读取、零真实试次消耗），绑定真实恢复数据根目录 `D:\SigForge-cs-mapt-recovery-20261220` 与分钟 CVD 目录 `D:\SigForge-cs-mapt-evidence-20261221` 全部 5 份清单 SHA256：
+     - `CS-MAPT-CS`（`L2`, 1 试次）：`0f7751de7a1ee4df90fb869ecda42c4f355e63640482ea92d057bfcfcde54562`
+     - `CS-MAPT-INTRA`（`L2`, 1 试次）：`ed1cf7eb90c030f0afa09f03c467fa47316de095d76f5dab137fc3c9bae48dda`
+     - `CS-MAPT-EVT`（`L2`, 1 试次）：`9fe8bbaca7ac9b4ee8c41ad2f2654aaac902a85b92a4ce783f0c392b12193b4c`
+3. **遗留基线与正式运行服务如实登记**：
+   - **`M4-R 6`**：核查 `D:\SigForge-archive` 与 `D:\SigForge\data_runs\research_factors`，确认 `pre_m4r_baseline/factor_study_1d.latest.json` 等 5 份 M4-R 前不可变历史快照不存在可信归档副本（仅存 M4-R 后的现行文件），按不伪造、不放宽断言原则维持原测试失败态并如实登记为历史基线缺失。
+   - **正式服务切换边界**：`:8000` 为 Windows `LocalSystem` 自动服务 `SigForgeService`（NSSM，PID `10264`，运行自 `2026-12-14`），当前非提权会话不具备安全重启权限且严禁强杀服务进程；已保持现有服务完好，待所有者以管理员 PowerShell 执行 `Restart-Service SigForgeService` 即可加载新后端路由与 `frontend/dist`。

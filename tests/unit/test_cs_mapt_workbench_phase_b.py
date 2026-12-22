@@ -127,7 +127,16 @@ def _write_dataset_json(path: Path, hourly, bars_15m, funding) -> Path:
     return path
 
 
-def _write_test_grant(root: Path, data_dir: Path, *, max_trials: int = 30, dataset_file: Path | None = None, owner: str = "IneffableGS") -> Path:
+def _write_test_grant(
+    root: Path,
+    data_dir: Path,
+    *,
+    max_trials: int = 30,
+    dataset_file: Path | None = None,
+    owner: str = "IneffableGS",
+    signing_key: str = "test-owner-hmac-key-2026",
+    include_attestation: bool = True,
+) -> Path:
     now = datetime.now(timezone.utc)
     grant = {
         "schema": wb_auth.GRANT_SCHEMA,
@@ -141,15 +150,22 @@ def _write_test_grant(root: Path, data_dir: Path, *, max_trials: int = 30, datas
         "not_before": (now - timedelta(hours=1)).isoformat(),
         "expires": (now + timedelta(days=30)).isoformat(),
         "allowed_strategies": list(STRATEGY_IDS),
-        "allowed_modes": ["L1", "L1_RISK_CALIBRATION", "L2"],
+        "allowed_modes": ["L2"],
         "allowed_window_utc": ["2025-10-27", "2026-11-30"],
-        "budget": {"max_trials": max_trials, "retries": 0, "single_process": True},
+        "budget": {"max_trials": max_trials, "max_sensitivity_points_per_batch": 9, "retries": 0, "single_process": True},
         "assumptions": {"allow_funding_proxy": True, "funding_proxy_rate_8h": 0.0001},
         "holdout": False,
         "promotion_to_l3_forbidden": True,
         "live_eligible": False,
         "authorizes_orders": False,
     }
+    if include_attestation:
+        payload_sha = wb_auth.compute_grant_payload_sha256(grant)
+        grant["owner_attestation"] = {
+            "scheme": wb_auth.ATTESTATION_SCHEME,
+            "payload_sha256": payload_sha,
+            "hmac_sha256": wb_auth.compute_owner_hmac(payload_sha, signing_key),
+        }
     gp = root / wb_auth.GRANT_RELPATH
     gp.parent.mkdir(parents=True, exist_ok=True)
     gp.write_text(json.dumps(grant, indent=2), encoding="utf-8")
@@ -450,8 +466,48 @@ def test_b2_b3_http_full_lifecycle_and_governance_adversarial(tmp_path, monkeypa
     assert r_no_grant.status_code == 409
     assert r_no_grant.json()["detail"]["code"] == "WORKBENCH_OWNER_MANIFEST_REQUIRED"
 
-    # 4. Install temporary test grant with max_trials=2 and execute real synchronous mock-start
-    _write_test_grant(root, data_dir, max_trials=2, dataset_file=ds_file)
+    # 4. Negative anti-spoofing: editing signature_status="OWNER_SIGNED" without HMAC fails closed!
+    monkeypatch.setenv(wb_auth.OWNER_KEY_ENV, "test-owner-hmac-key-2026")
+    _write_test_grant(root, data_dir, max_trials=2, dataset_file=ds_file, include_attestation=False)
+    r_spoof = client.post("/api/research/cs-mapt/runs/propose", json={"strategy_id": "CS-MAPT-CS", "name": "spoof", "mode": "L2", "params": p1}, headers=hdr)
+    assert r_spoof.status_code == 409
+    assert r_spoof.json()["detail"]["code"] == "WORKBENCH_ATTESTATION_MISSING"
+
+    # Negative: valid HMAC signed with wrong key fails closed
+    _write_test_grant(root, data_dir, max_trials=2, dataset_file=ds_file, signing_key="wrong-key")
+    r_wrong_key = client.post("/api/research/cs-mapt/runs/propose", json={"strategy_id": "CS-MAPT-CS", "name": "badkey", "mode": "L2", "params": p1}, headers=hdr)
+    assert r_wrong_key.status_code == 409
+    assert r_wrong_key.json()["detail"]["code"] == "WORKBENCH_SIGNATURE_INVALID"
+
+    # Install valid cryptographically attested L2 grant (max_trials=2)
+    gp = _write_test_grant(root, data_dir, max_trials=2, dataset_file=ds_file, signing_key="test-owner-hmac-key-2026")
+
+    # Negative: tampering max_trials after signing fails payload drift check
+    tampered = json.loads(gp.read_text(encoding="utf-8"))
+    tampered["budget"]["max_trials"] = 999
+    gp.write_text(json.dumps(tampered), encoding="utf-8")
+    r_tamper = client.post("/api/research/cs-mapt/runs/propose", json={"strategy_id": "CS-MAPT-CS", "name": "tamper", "mode": "L2", "params": p1}, headers=hdr)
+    assert r_tamper.status_code == 409
+    assert r_tamper.json()["detail"]["code"] == "WORKBENCH_ATTESTATION_PAYLOAD_DRIFT"
+
+    # Restore valid signed L2 grant; verify L1 & EVT modes CANNOT piggyback on L2 grant
+    _write_test_grant(root, data_dir, max_trials=2, dataset_file=ds_file, signing_key="test-owner-hmac-key-2026")
+    r_l1_ind = client.post(
+        "/api/research/cs-mapt/runs/propose",
+        json={"strategy_id": "CS-MAPT-CS", "name": "l1-piggy", "mode": "L1", "params": p1},
+        headers=hdr,
+    )
+    assert r_l1_ind.status_code == 409
+    assert r_l1_ind.json()["detail"]["code"] == "L1_INDEPENDENT_OWNER_GRANT_REQUIRED"
+
+    p_evt_l1 = default_params_for("CS-MAPT-EVT", "evt_1h_calibration_v2")
+    r_evt_ind = client.post(
+        "/api/research/cs-mapt/runs/propose",
+        json={"strategy_id": "CS-MAPT-EVT", "name": "evt-piggy", "mode": "L1_RISK_CALIBRATION", "params": p_evt_l1},
+        headers=hdr,
+    )
+    assert r_evt_ind.status_code == 409
+    assert r_evt_ind.json()["detail"]["code"] == "EVT_INDEPENDENT_OWNER_GRANT_REQUIRED"
 
     def _inline_start(d_dir: Path, kind: str, record_id: str, *, root: Path | str | None = None):
         store = ra.KINDS[kind].store
@@ -537,3 +593,72 @@ def test_b2_b3_http_full_lifecycle_and_governance_adversarial(tmp_path, monkeypa
     )
     assert r_cmp.status_code == 200 and len(r_cmp.json()["runs"]) == 2
     assert any(d["param_id"] == "cs.rebalance_hours" for d in r_cmp.json()["runs"][1]["diffs_vs_first"])
+
+
+def test_all_101_editable_parameters_real_consumption_and_perturbation():
+    """Verify every EDITABLE parameter across CS/INTRA/EVT is genuinely read in backend source
+    AND perturb representative parameters in every subsystem to prove output sensitivity."""
+    source_blob = "\n".join(
+        Path(p).read_text(encoding="utf-8")
+        for p in (
+            "src/sigforge/layer7_evolution/research/cs_mapt_workbench_schema.py",
+            "src/sigforge/layer7_evolution/research/cs_mapt_cs_runner.py",
+            "src/sigforge/layer7_evolution/research/cs_mapt_intra_runner.py",
+            "src/sigforge/layer7_evolution/research/cs_mapt_evt_runner.py",
+        )
+    )
+    runner_blob = "\n".join(
+        Path(p).read_text(encoding="utf-8")
+        for p in (
+            "src/sigforge/layer7_evolution/research/cs_mapt_cs_runner.py",
+            "src/sigforge/layer7_evolution/research/cs_mapt_intra_runner.py",
+            "src/sigforge/layer7_evolution/research/cs_mapt_evt_runner.py",
+        )
+    )
+    total_params = 0
+    total_editable = 0
+    for sid in STRATEGY_IDS:
+        sc = get_strategy_schema(sid)
+        total_params += len(sc["parameters"])
+        for p in sc["parameters"]:
+            if p["state"] == "EDITABLE":
+                total_editable += 1
+                pid = p["id"]
+                assert f'"{pid}"' in source_blob, f"{pid} missing from backend code"
+                assert f'"{pid}"' in runner_blob, f"{pid} not directly read in runner execution"
+    assert total_params == 109
+    assert total_editable == 101
+
+    # Perturbation verification across CS, INTRA, EVT
+    hourly, bars_15m, funding = _synthetic_panels(n_symbols=12, n_days=30, seed=777)
+
+    # CS perturbations: weighting, max_single_weight, turnover_penalty, initial_usdt, f1_window_days
+    cs_base_p = default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline")
+    cs_base_p.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-05", "cs.rebalance_hours": 48, "cs.factors.f1_window_days": 20})
+    cs0 = run_cs_spec(hourly, {"mode": "L2", "params": cs_base_p}, funding_by_symbol=funding)
+    cs_eq = run_cs_spec(hourly, {"mode": "L2", "params": {**cs_base_p, "cs.weighting": "equal"}}, funding_by_symbol=funding)
+    cs_cap = run_cs_spec(hourly, {"mode": "L2", "params": {**cs_base_p, "cs.max_single_weight": 0.10}}, funding_by_symbol=funding)
+    cs_to = run_cs_spec(hourly, {"mode": "L2", "params": {**cs_base_p, "cs.turnover_penalty": 0.015}}, funding_by_symbol=funding)
+    cs_cap2 = run_cs_spec(hourly, {"mode": "L2", "params": {**cs_base_p, "capital.initial_usdt": 200000.0}}, funding_by_symbol=funding)
+    assert cs_eq["summary"]["final_equity"] != cs0["summary"]["final_equity"]
+    assert cs_cap["summary"]["final_equity"] != cs0["summary"]["final_equity"]
+    assert cs_to["summary"]["total_turnover"] != cs0["summary"]["total_turnover"]
+    assert cs_cap2["summary"]["final_equity"] > cs0["summary"]["final_equity"] * 1.5
+
+    # INTRA perturbations: model (TSMOM vs STRUCTURE), risk.per_trade_risk_pct, cost.scenario
+    in_base_p = default_params_for("CS-MAPT-INTRA", "intra_tsmom_baseline")
+    in_base_p.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-05", "intra.min_quote_24h": 1_000_000.0})
+    in0 = run_intra_spec(bars_15m, {"mode": "L2", "params": in_base_p}, funding_by_symbol=funding)
+    in_lo_risk = run_intra_spec(bars_15m, {"mode": "L2", "params": {**in_base_p, "risk.per_trade_risk_pct": 0.001}}, funding_by_symbol=funding)
+    in_hi_cost = run_intra_spec(bars_15m, {"mode": "L2", "params": {**in_base_p, "cost.scenario": "HIGH"}}, funding_by_symbol=funding)
+    assert in_lo_risk["summary"]["total_fees_usdt"] < in0["summary"]["total_fees_usdt"]
+    assert in_hi_cost["summary"]["total_fees_usdt"] > in0["summary"]["total_fees_usdt"]
+
+    # EVT perturbations: alpha 0.99 vs 0.975, decay 0.94 vs 0.88
+    ev_p = default_params_for("CS-MAPT-EVT", "evt_1h_calibration_v2")
+    ev_p.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-05"})
+    ev0 = run_evt_spec(hourly, bars_15m, {"mode": "L1_RISK_CALIBRATION", "params": ev_p})
+    ev_a975 = run_evt_spec(hourly, bars_15m, {"mode": "L1_RISK_CALIBRATION", "params": {**ev_p, "evt.tail.alpha": 0.975}})
+    ev_d88 = run_evt_spec(hourly, bars_15m, {"mode": "L1_RISK_CALIBRATION", "params": {**ev_p, "evt.tail.decay": 0.88}})
+    assert ev_a975["summary"]["mean_fz0_r03"] != ev0["summary"]["mean_fz0_r03"]
+    assert ev_d88["summary"]["mean_fz0_r03"] != ev0["summary"]["mean_fz0_r03"]

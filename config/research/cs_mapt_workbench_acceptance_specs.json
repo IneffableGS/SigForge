@@ -1,0 +1,300 @@
+{
+  "schema_version": "cs_mapt_workbench_acceptance_specs/1",
+  "generated_utc": "2026-12-22T07:55:00+00:00",
+  "status": "PREFLIGHT_VERIFIED_AWAITING_OWNER_L2_SIGNATURE",
+  "real_trials_consumed": 0,
+  "returns_read_during_preflight": false,
+  "data_root": "D:\\SigForge-cs-mapt-recovery-20261220",
+  "auxiliary_cvd_root": "D:\\SigForge-cs-mapt-evidence-20261221",
+  "data_preflight": {
+    "window_utc": [
+      "2025-10-27T00:00:00Z",
+      "2026-11-01T00:00:00Z"
+    ],
+    "holdout_cutoff_utc": "2026-12-01T00:00:00Z",
+    "holdout_isolated": true,
+    "minutes_manifest_sha256": "675bbc99d02ec38e27f0d3b1f18af74f93767f84c6fb66bac5ef7777a35c657c",
+    "minutes_complete_buckets": {
+      "15m": 710398,
+      "1h": 177598,
+      "4h": 44398,
+      "1d": 7398
+    },
+    "funding_manifest_sha256": "4c725e309779a4b62023f0aad69512e02160a7484109e729f171e5bece1e3b15",
+    "funding_gap_counts": {
+      "MISSING_MARK": 268,
+      "MISSING_RATE_AND_MARK": 15
+    },
+    "mark_manifest_sha256": "32e201a46e3abecd910fc3c387185b7da0495acfa3b80d024ddda86bc6672264",
+    "index_manifest_sha256": "aceef82196eea7cb5a5d78ba7fcff6ea4bc660d62734a18238a0514d30e29f7f",
+    "minute_cvd_manifest_sha256": "2717884473842e2642bfefaf6bfbf5fb0faa9501b02174df03078cb9b9efa502",
+    "minute_cvd_symbols": 22,
+    "clock_disclosure": "BAR_CLOSE_PROXY_NOT_OBSERVED_RECEIPT"
+  },
+  "total_planned_trials_after_grant": 3,
+  "authorizes_orders": false,
+  "live_eligible": false,
+  "specs": [
+    {
+      "strategy_id": "CS-MAPT-CS",
+      "preset_id": "cs_f1_f6_l2_baseline",
+      "mode": "L2",
+      "canonical_spec_sha256": "0f7751de7a1ee4df90fb869ecda42c4f355e63640482ea92d057bfcfcde54562",
+      "spec_sha256_short": "0f7751de",
+      "planned_trials": 1,
+      "warmup_requirement": "60d (1440h)",
+      "execution_delay_contract": "1m bar-close proxy (+1m delay)",
+      "cost_assumptions": {
+        "taker_bps": 5.0,
+        "slippage_bps": 3.5,
+        "funding_mode": "L2_CONTRACT_PROXY"
+      },
+      "disclosures": [
+        "DISCLOSURE_APPROVED_L2_FUNDING_PROXY",
+        "DISCLOSURE_BAR_CLOSE_PROXY",
+        "DISCLOSURE_L2_HYPOTHETICAL_COST_NON_PROMOTABLE",
+        "DISCLOSURE_SURVIVORSHIP_FIXED20"
+      ],
+      "preflight_status": "READY_PENDING_OWNER_L2_GRANT",
+      "current_execution_blockers": [
+        "WORKBENCH_OWNER_MANIFEST_REQUIRED (docs/governance/cs_mapt_workbench_l2_owner.json unsigned)"
+      ],
+      "data_and_governance_notes": [
+        "L3 仍受 11/17 外部历史证据阻塞，本规格仅限 L2 假设成本探索",
+        "funding_v1/funding.json 含 268 处 MISSING_MARK 与 15 处 MISSING_RATE_AND_MARK，须经已签署 L2 合同批准 1 bps/8h 显式代理",
+        "F4 缺 PIT 板块分类、TICK_CVD 缺逐笔流维持阻塞；本基线仅启用 F1+F6"
+      ],
+      "canonical_spec": {
+        "schema_version": "cs_mapt_param_schema/1",
+        "strategy_id": "CS-MAPT-CS",
+        "mode": "L2",
+        "params": {
+          "cs.model_family": "CUSTOM_WEIGHTED",
+          "cs.portfolio_variant": "LS",
+          "cs.weighting": "inv_vol",
+          "cs.absolute_filter": false,
+          "cs.factors.enabled": [
+            "F1",
+            "F6"
+          ],
+          "cs.factors.weights": {
+            "F1": 0.65,
+            "F2": 0.0,
+            "F3": 0.0,
+            "F5": 0.0,
+            "F6": 0.35,
+            "F7": 0.0,
+            "F8": 0.0
+          },
+          "cs.factors.f1_window_days": 60,
+          "cs.factors.f2_skip_days": 7,
+          "cs.factors.f3_window_days": 14,
+          "cs.factors.f5_beta_window_days": 30,
+          "cs.factors.f6_rvol_window_days": 20,
+          "cs.factors.f7_cvd_source": "MINUTE_CVD_TAKER_PROXY",
+          "cs.factors.f8_funding_window_hours": 72,
+          "cs.factors.winsor_z": 3.0,
+          "cs.selection.entry_quantile": 0.3,
+          "cs.selection.retain_quantile": 0.5,
+          "cs.selection.min_symbols": 10,
+          "cs.rebalance_hours": 168,
+          "cs.turnover_penalty": 0.0,
+          "cs.max_single_weight": 0.2,
+          "cs.l1_horizons_h": [
+            24,
+            72,
+            168
+          ],
+          "risk.max_gross_leverage": 1.0,
+          "risk.drawdown_soft_pct": 0.08,
+          "risk.drawdown_hard_pct": 0.15,
+          "window.start_utc": "2025-10-27",
+          "window.end_utc": "2026-09-26",
+          "universe.pool": "fixed_20",
+          "capital.initial_usdt": 100000.0,
+          "cost.scenario": "BASE",
+          "cost.taker_bps": 5.0,
+          "cost.slippage_bps": 3.5,
+          "cost.funding_mode": "L2_CONTRACT_PROXY",
+          "governance.holdout_cutoff_utc": "2026-12-01",
+          "governance.live_eligible": false
+        },
+        "sensitivity_grid": [],
+        "disclosures": [
+          "DISCLOSURE_APPROVED_L2_FUNDING_PROXY",
+          "DISCLOSURE_BAR_CLOSE_PROXY",
+          "DISCLOSURE_L2_HYPOTHETICAL_COST_NON_PROMOTABLE",
+          "DISCLOSURE_SURVIVORSHIP_FIXED20"
+        ]
+      }
+    },
+    {
+      "strategy_id": "CS-MAPT-INTRA",
+      "preset_id": "intra_structure_2r",
+      "mode": "L2",
+      "canonical_spec_sha256": "ed1cf7eb90c030f0afa09f03c467fa47316de095d76f5dab137fc3c9bae48dda",
+      "spec_sha256_short": "ed1cf7eb",
+      "planned_trials": 1,
+      "warmup_requirement": "30d (745h)",
+      "execution_delay_contract": "15m close + t+1 open proxy",
+      "cost_assumptions": {
+        "taker_bps": 5.0,
+        "slippage_bps": 3.5,
+        "funding_mode": "L2_CONTRACT_PROXY"
+      },
+      "disclosures": [
+        "DISCLOSURE_APPROVED_L2_FUNDING_PROXY",
+        "DISCLOSURE_APPROX_VP_OHLCV_PROXIED",
+        "DISCLOSURE_BAR_CLOSE_PROXY",
+        "DISCLOSURE_L2_HYPOTHETICAL_COST_NON_PROMOTABLE",
+        "DISCLOSURE_SURVIVORSHIP_FIXED20"
+      ],
+      "preflight_status": "READY_PENDING_OWNER_L2_GRANT",
+      "current_execution_blockers": [
+        "WORKBENCH_OWNER_MANIFEST_REQUIRED (docs/governance/cs_mapt_workbench_l2_owner.json unsigned)"
+      ],
+      "data_and_governance_notes": [
+        "缺少逐 15m 桶成交笔数证明（TradeBucket），TRADE_VP 阻塞，改用显式披露的 APPROX_VP 探索基线",
+        "funding_v1/funding.json 存在 15 处费率与标记双缺口，须经已签署 L2 合同批准 1 bps/8h 显式代理",
+        "L3 仍因缺历史规则/费率/保证金档与观测接收时钟阻断"
+      ],
+      "canonical_spec": {
+        "schema_version": "cs_mapt_param_schema/1",
+        "strategy_id": "CS-MAPT-INTRA",
+        "mode": "L2",
+        "params": {
+          "intra.model": "STRUCTURE",
+          "intra.publication_delay_ms": 0,
+          "intra.min_quote_24h": 10000000.0,
+          "intra.trend_4h_bars": 6,
+          "intra.holding_horizon_hours": 24,
+          "intra.baseline_exit_rule": "RANK_BUFFER",
+          "intra.vp.source_mode": "APPROX_VP",
+          "intra.vp.measure": "quote",
+          "intra.vp.value_area_pct": 0.7,
+          "intra.vp.rolling": false,
+          "intra.structure.exit_mode": "FIXED_2R",
+          "intra.structure.rr_multiple": 2.0,
+          "intra.structure.stop_atr_floor": 0.5,
+          "intra.structure.trail_multiple": 2.0,
+          "intra.structure.breakout_atr_buffer": 0.0,
+          "intra.structure.pullback_retracement_max": 0.8,
+          "intra.structure.require_contraction": false,
+          "intra.structure.allow_reentry": false,
+          "intra.virtual.enable_serial_loss_filter": false,
+          "intra.virtual.serial_loss_k": 1,
+          "intra.virtual.cooldown_hours": 4,
+          "risk.max_intra": 3,
+          "risk.per_trade_risk_pct": 0.005,
+          "risk.daily_loss_limit_pct": 0.03,
+          "risk.intraday_drawdown_pct": 0.06,
+          "window.start_utc": "2025-10-27",
+          "window.end_utc": "2026-09-26",
+          "universe.pool": "fixed_20",
+          "capital.initial_usdt": 100000.0,
+          "cost.scenario": "BASE",
+          "cost.taker_bps": 5.0,
+          "cost.slippage_bps": 3.5,
+          "cost.funding_mode": "L2_CONTRACT_PROXY",
+          "governance.holdout_cutoff_utc": "2026-12-01",
+          "governance.live_eligible": false
+        },
+        "sensitivity_grid": [],
+        "disclosures": [
+          "DISCLOSURE_APPROVED_L2_FUNDING_PROXY",
+          "DISCLOSURE_APPROX_VP_OHLCV_PROXIED",
+          "DISCLOSURE_BAR_CLOSE_PROXY",
+          "DISCLOSURE_L2_HYPOTHETICAL_COST_NON_PROMOTABLE",
+          "DISCLOSURE_SURVIVORSHIP_FIXED20"
+        ]
+      }
+    },
+    {
+      "strategy_id": "CS-MAPT-EVT",
+      "preset_id": "evt_dual_alpha_reconciliation",
+      "mode": "L2",
+      "canonical_spec_sha256": "9fe8bbaca7ac9b4ee8c41ad2f2654aaac902a85b92a4ce783f0c392b12193b4c",
+      "spec_sha256_short": "9fe8bbac",
+      "planned_trials": 1,
+      "warmup_requirement": "125d (3000h for EVT; 60d/30d for sleeves)",
+      "execution_delay_contract": "synchronized 1h/15m shared-account netting",
+      "cost_assumptions": {
+        "taker_bps": 5.0,
+        "slippage_bps": 3.5,
+        "funding_mode": "L2_CONTRACT_PROXY"
+      },
+      "disclosures": [
+        "DISCLOSURE_APPROVED_L2_FUNDING_PROXY",
+        "DISCLOSURE_BAR_CLOSE_PROXY",
+        "DISCLOSURE_L2_HYPOTHETICAL_COST_NON_PROMOTABLE",
+        "DISCLOSURE_SURVIVORSHIP_FIXED20"
+      ],
+      "preflight_status": "READY_PENDING_OWNER_L2_GRANT",
+      "current_execution_blockers": [
+        "WORKBENCH_OWNER_MANIFEST_REQUIRED (docs/governance/cs_mapt_workbench_l2_owner.json unsigned)"
+      ],
+      "data_and_governance_notes": [
+        "默认关闭未经验证的概率门禁、Kelly、市场状态自适应与 EVT 限仓，仅验收双 Alpha 同步共享账户与双账本守恒",
+        "funding_v1/funding.json 存在 15 处双缺口，须经已签署 L2 合同批准 1 bps/8h 显式代理",
+        "新增 1h EVT 风险校准（L1_RISK_CALIBRATION）须另行签署独立 cs_mapt_evt_risk_owner.json"
+      ],
+      "canonical_spec": {
+        "schema_version": "cs_mapt_param_schema/1",
+        "strategy_id": "CS-MAPT-EVT",
+        "mode": "L2",
+        "params": {
+          "evt.tail.alpha": 0.99,
+          "evt.tail.q_u": 0.92,
+          "evt.tail.decay": 0.94,
+          "evt.tail.window": 3000,
+          "evt.tail.init_window": 20,
+          "evt.tail.min_exceedances": 80,
+          "evt.tail.refit_interval": 24,
+          "evt.tail.shock_z": 12.0,
+          "evt.tail.screen_xi": false,
+          "evt.tail.enable_evt_sizing": false,
+          "evt.tail.single_symbol_es_budget": 0.01,
+          "evt.tail.max_leverage_cap": 1.0,
+          "evt.scenarios.horizons_h": [
+            4,
+            12
+          ],
+          "evt.scenarios.allow_long_horizon_fhs": false,
+          "evt.bocpd.hazard_lambda": 100,
+          "evt.bocpd.alpha0": 2.0,
+          "evt.bocpd.max_run_length": 240,
+          "evt.bocpd.changepoint_k": 3,
+          "evt.prob.enable_probability_gate": false,
+          "evt.prob.model": "ridge",
+          "evt.prob.robust_kappa": 1.0,
+          "evt.fusion.enable_dual_alpha_fusion": true,
+          "evt.fusion.cs_risk_share": 0.6,
+          "evt.fusion.cs_preset_id": "cs_f1_f6_l2_baseline",
+          "evt.fusion.intra_preset_id": "intra_structure_2r",
+          "evt.fusion.enable_regime_switch": false,
+          "evt.fusion.enable_kelly": false,
+          "risk.split_sleeves": true,
+          "risk.portfolio_es_budget": 0.03,
+          "risk.max_total_positions": 8,
+          "window.start_utc": "2025-10-27",
+          "window.end_utc": "2026-09-26",
+          "universe.pool": "fixed_20",
+          "capital.initial_usdt": 100000.0,
+          "cost.scenario": "BASE",
+          "cost.taker_bps": 5.0,
+          "cost.slippage_bps": 3.5,
+          "cost.funding_mode": "L2_CONTRACT_PROXY",
+          "governance.holdout_cutoff_utc": "2026-12-01",
+          "governance.live_eligible": false
+        },
+        "sensitivity_grid": [],
+        "disclosures": [
+          "DISCLOSURE_APPROVED_L2_FUNDING_PROXY",
+          "DISCLOSURE_BAR_CLOSE_PROXY",
+          "DISCLOSURE_L2_HYPOTHETICAL_COST_NON_PROMOTABLE",
+          "DISCLOSURE_SURVIVORSHIP_FIXED20"
+        ]
+      }
+    }
+  ]
+}
