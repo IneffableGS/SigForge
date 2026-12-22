@@ -1,0 +1,2833 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="description" content="SigForge Alpha OS 策略研究终端 UI/UX 重构高保真交互原型，覆盖四策略总览、三套三栏工作台、结果归因与敏感性对比。" />
+<title>SigForge Alpha OS 策略研究终端 UI/UX 高保真原型 (Phase U2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&family=Noto+Serif+SC:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,500;8..60,600&display=swap" rel="stylesheet" />
+<style>
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: brand (SigForge DESIGN.md Light Grid, locked) · redesign: full
+ * paper: oklch(100% 0 0) · accent: #0462d3 · display: Newsreader · body: Source Serif 4 / Noto Serif SC · code: JetBrains Mono
+ * nav: kept (status line, workbench nav, sub-nav tabs) · signature: three-column quantitative research terminal on ruled 1480px rails
+ * axes: light/roman-serif/cool · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V4 · strict Light Grid tokens, zero card-in-card, honest truth tiers */
+
+:root {
+  --font-display: "Newsreader", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --font-text: "Source Serif 4", "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+  --font-code: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --color-canvas: #fafafa;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-inset: rgb(20 20 20 / 0.038);
+  --color-hover: rgb(20 20 20 / 0.032);
+  --color-line: #e5e7eb;
+  --color-line-strong: #d4d4d4;
+  --color-field-edge: #8a8a8a;
+  --color-grid-line: rgb(20 20 20 / 0.06);
+  --color-grid-rule: rgb(20 20 20 / 0.12);
+  --color-grid-tick: rgb(20 20 20 / 0.45);
+
+  --color-ink: #141414;
+  --color-ink-2: #3a3a3a;
+  --color-ink-3: #5c5c5c;
+  --color-ink-4: #6b6b6b;
+  --color-on-accent: #ffffff;
+
+  --color-tide: #0462d3;
+  --color-tide-hover: #0352b1;
+  --color-tide-soft: rgb(4 98 211 / 0.07);
+  --color-tide-soft-strong: rgb(4 98 211 / 0.13);
+  --color-tide-border: #c0d8f4;
+
+  --color-up: #0d7a50;
+  --color-up-soft: rgb(15 138 95 / 0.08);
+  --color-up-border: #bfe5d1;
+
+  --color-down: #c22c44;
+  --color-down-soft: rgb(208 58 82 / 0.08);
+  --color-down-border: #f6c6ce;
+
+  --color-warn: #9a5c0a;
+  --color-warn-soft: rgb(194 124 18 / 0.09);
+  --color-warn-border: #f3dcaa;
+
+  --color-sim: #4e41bb;
+  --color-sim-soft: rgb(78 65 187 / 0.07);
+  --color-sim-border: #d3cef8;
+
+  --color-chart-line-2: #c27c12;
+  --color-chart-grid: #f0f0ef;
+  --color-scrim: rgb(20 20 20 / 0.36);
+  --color-header-bg: rgb(255 255 255 / 0.92);
+  --color-proto-muted: #d4d4d4;
+  --color-proto-border: #444444;
+  --color-proto-hover: #888888;
+  --color-hyst-long-buf: #f2faf6;
+  --color-hyst-short-buf: #fdf3f5;
+
+  --radius-tag: 3px;
+  --radius-ctrl: 4px;
+  --page-gutter: clamp(12px, 2vw, 40px);
+  --space-section: 24px;
+  --shadow-modal: 0 2px 6px rgb(0 0 0 / 0.06), 0 24px 56px -24px rgb(0 0 0 / 0.24);
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { color-scheme: light; background: var(--color-canvas); overflow-x: clip; }
+body {
+  margin: 0;
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--color-ink-2);
+  background: var(--color-canvas);
+  font-variant-numeric: lining-nums tabular-nums;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-tide);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+/* Prototype Switcher Bar (hidden when ?clean=1) */
+.proto-bar {
+  background: var(--color-ink);
+  color: var(--color-on-accent);
+  font-family: var(--font-code);
+  font-size: 12px;
+  padding: 8px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--color-ink-2);
+}
+.proto-bar.hidden { display: none; }
+.proto-bar-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.proto-btn {
+  background: transparent;
+  color: var(--color-proto-muted);
+  border: 1px solid var(--color-proto-border);
+  border-radius: var(--radius-tag);
+  padding: 4px 8px;
+  font-family: var(--font-code);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+}
+.proto-btn:hover { color: var(--color-on-accent); border-color: var(--color-proto-hover); }
+.proto-btn.active { background: var(--color-tide); color: var(--color-on-accent); border-color: var(--color-tide); }
+.proto-btn:active { transform: translateY(1px); }
+
+/* Page Shell (exact SigForge 1480px ruled rails) */
+.sf-shell-outer {
+  min-height: 100vh;
+  padding: 0 var(--page-gutter);
+}
+.sf-shell {
+  max-width: 1480px;
+  margin: 0 auto;
+  min-height: 100vh;
+  background: var(--color-surface);
+  border-left: 1px solid var(--color-line);
+  border-right: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Sticky Header (Inherited Unchanged) */
+.sf-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: var(--color-header-bg);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--color-line);
+}
+.sf-status-line {
+  padding: 14px var(--space-section) 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-family: var(--font-code);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-ink);
+}
+.sf-brand {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--color-ink);
+  margin-right: 10px;
+}
+.sf-status-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
+.sf-bracket-lbl { color: var(--color-ink-3); }
+.sf-bracket-val { font-weight: 500; }
+.tone-up { color: var(--color-up); }
+.tone-down { color: var(--color-down); }
+.tone-warn { color: var(--color-warn); }
+.tone-sim { color: var(--color-sim); }
+.tone-tide { color: var(--color-tide); }
+.tone-muted { color: var(--color-ink-4); }
+
+.sf-nav-row {
+  padding: 0 var(--space-section);
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sf-nav { display: flex; align-items: center; gap: 2px; overflow-x: auto; }
+.sf-nav-pill {
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-ink-3);
+  padding: 6px 12px;
+  border-radius: var(--radius-ctrl);
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sf-nav-pill.active {
+  color: var(--color-ink);
+  background: var(--color-inset);
+  border-color: var(--color-line);
+}
+
+.sf-subnav {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 0 var(--space-section);
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+.sf-subnav-btn {
+  position: relative;
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-ink-3);
+  background: transparent;
+  border: none;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.sf-subnav-btn.active { color: var(--color-ink); font-weight: 600; }
+.sf-subnav-btn.active::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--color-tide);
+}
+
+/* Main Content */
+.sf-main { flex: 1; padding: 20px var(--space-section) 48px; }
+.view-pane { display: none; }
+.view-pane.active { display: block; }
+
+/* Typography & Shared Primitives */
+.font-display { font-family: var(--font-display); }
+.font-code { font-family: var(--font-code); font-variant-numeric: normal; }
+h2.sf-h2 {
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--color-ink);
+  margin: 0;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+h3.sf-h3 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--color-ink);
+  margin: 0;
+}
+h4.sf-h4 {
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+  margin: 0;
+}
+
+.sf-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-text);
+  font-size: 12px;
+  line-height: 1.3;
+  padding: 2px 7px;
+  border-radius: var(--radius-tag);
+  border: 1px solid var(--color-line);
+  background: var(--color-inset);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.sf-tag[data-tone="sim"] { background: var(--color-sim-soft); border-color: var(--color-sim-border); color: var(--color-sim); }
+.sf-tag[data-tone="tide"] { background: var(--color-tide-soft); border-color: var(--color-tide-border); color: var(--color-tide); }
+.sf-tag[data-tone="up"] { background: var(--color-up-soft); border-color: var(--color-up-border); color: var(--color-up); }
+.sf-tag[data-tone="down"] { background: var(--color-down-soft); border-color: var(--color-down-border); color: var(--color-down); }
+.sf-tag[data-tone="warn"] { background: var(--color-warn-soft); border-color: var(--color-warn-border); color: var(--color-warn); }
+
+.sf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  padding: 7px 14px;
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out);
+}
+.sf-btn:hover:not(:disabled) { background: var(--color-inset); border-color: var(--color-ink-4); }
+.sf-btn:active:not(:disabled) { transform: translateY(1px); }
+.sf-btn:disabled { opacity: 0.52; cursor: not-allowed; }
+.sf-btn-primary { background: var(--color-tide); color: var(--color-on-accent); border-color: var(--color-tide); }
+.sf-btn-primary:hover:not(:disabled) { background: var(--color-tide-hover); border-color: var(--color-tide-hover); }
+.sf-btn-action { background: var(--color-tide-soft); color: var(--color-tide); border-color: var(--color-tide-border); }
+.sf-btn-action:hover:not(:disabled) { background: var(--color-tide-soft-strong); border-color: var(--color-tide); }
+.sf-btn-sm { padding: 4px 10px; font-size: 12.5px; }
+.sf-btn-xs { padding: 2px 8px; font-size: 12px; }
+
+.sf-input, .sf-select {
+  font-family: var(--font-text);
+  font-size: 13px;
+  color: var(--color-ink);
+  background: var(--color-inset);
+  border: 1px solid var(--color-field-edge);
+  border-radius: var(--radius-ctrl);
+  padding: 5px 9px;
+  min-height: 30px;
+}
+.sf-input:focus, .sf-select:focus {
+  border-color: var(--color-tide);
+  background: var(--color-surface);
+  outline: none;
+}
+.sf-input:disabled, .sf-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: var(--color-inset);
+}
+
+/* Ruled Readout Rail */
+.sf-screen-head {
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-line);
+  margin-bottom: 20px;
+}
+.sf-screen-head-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sf-lede { margin: 4px 0 0; font-size: 13.5px; color: var(--color-ink-3); max-width: 72ch; }
+.sf-readout {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  margin: 14px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-line);
+}
+.sf-readout-item {
+  padding: 0 16px;
+  border-left: 1px solid var(--color-line);
+  min-width: 0;
+}
+.sf-readout-item:first-child { padding-left: 0; border-left: none; }
+.sf-readout-lbl { font-size: 12.5px; color: var(--color-ink-3); margin: 0 0 3px; }
+.sf-readout-val {
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.15;
+  color: var(--color-ink);
+  margin: 0;
+}
+.sf-readout-item.lead .sf-readout-val { font-size: 28px; }
+.sf-readout-note { font-size: 12px; color: var(--color-ink-4); margin: 3px 0 0; line-height: 1.35; }
+
+/* Ruled Sections (Zero Card-in-Card Nesting) */
+.sf-section {
+  border-top: 1px solid var(--color-line);
+  padding-top: 18px;
+  margin-top: 22px;
+}
+.sf-section.first { border-top: none; padding-top: 0; margin-top: 0; }
+.sf-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+.sf-section-sub { font-size: 12.5px; color: var(--color-ink-3); margin: 2px 0 0; }
+.sf-well {
+  background: var(--color-inset);
+  padding: 12px 14px;
+  border: 1px solid var(--color-line);
+}
+.sf-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  font-size: 13px;
+  border: 1px solid var(--color-line);
+  background: var(--color-inset);
+  color: var(--color-ink-2);
+}
+.sf-notice[data-tone="warn"] { background: var(--color-warn-soft); border-color: var(--color-warn-border); color: var(--color-warn); }
+.sf-notice[data-tone="sim"] { background: var(--color-sim-soft); border-color: var(--color-sim-border); color: var(--color-sim); }
+.sf-notice[data-tone="down"] { background: var(--color-down-soft); border-color: var(--color-down-border); color: var(--color-down); }
+.sf-notice[data-tone="up"] { background: var(--color-up-soft); border-color: var(--color-up-border); color: var(--color-up); }
+
+/* Tables */
+.sf-table-wrap { overflow-x: auto; }
+table.sf-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13px;
+}
+table.sf-table th {
+  font-weight: 500;
+  font-size: 12.5px;
+  color: var(--color-ink-3);
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--color-line-strong);
+  white-space: nowrap;
+}
+table.sf-table td {
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--color-line);
+  vertical-align: middle;
+}
+table.sf-table tbody tr:hover { background: var(--color-hover); }
+.num { text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+
+/* View 1: Hub Strategy Matrix & Architecture Diagram */
+.hub-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  gap: var(--space-section);
+  align-items: start;
+}
+.strat-row-title { font-weight: 600; color: var(--color-ink); font-size: 14px; }
+.strat-row-sub { font-size: 12.5px; color: var(--color-ink-3); margin-top: 2px; line-height: 1.4; }
+.strat-row-code { font-family: var(--font-code); font-size: 12px; color: var(--color-ink-4); }
+
+/* Three-Column Quantitative Research Terminal Shell */
+.wb-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--color-line);
+}
+.wb-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wb-seg-group {
+  display: inline-flex;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-ctrl);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+.wb-seg-btn {
+  border: none;
+  border-right: 1px solid var(--color-line);
+  background: transparent;
+  padding: 5px 11px;
+  font-family: var(--font-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--color-ink-3);
+  cursor: pointer;
+}
+.wb-seg-btn:last-child { border-right: none; }
+.wb-seg-btn.active { background: var(--color-tide-soft); color: var(--color-tide); font-weight: 600; }
+.wb-seg-btn.blocked { color: var(--color-ink-4); background: var(--color-inset); }
+
+.wb-view-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  border-bottom: 1px solid var(--color-line);
+  margin-bottom: 18px;
+}
+.wb-view-tab-list { display: flex; gap: 4px; }
+.wb-view-tab {
+  position: relative;
+  border: none;
+  background: transparent;
+  padding: 10px 12px;
+  font-family: var(--font-text);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--color-ink-3);
+  cursor: pointer;
+}
+.wb-view-tab.active { color: var(--color-ink); font-weight: 600; }
+.wb-view-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  background: var(--color-tide);
+}
+
+.wb-3col {
+  display: grid;
+  grid-template-columns: 188px minmax(0, 1fr) 296px;
+  gap: 16px;
+  align-items: start;
+}
+.wb-left {
+  position: sticky;
+  top: 104px;
+  border-right: 1px solid var(--color-line);
+  padding-right: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.wb-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 8px;
+  border: none;
+  border-left: 2px solid transparent;
+  background: transparent;
+  font-family: var(--font-text);
+  font-size: 13px;
+  color: var(--color-ink-2);
+  cursor: pointer;
+}
+.wb-nav-item:hover { background: var(--color-hover); color: var(--color-ink); }
+.wb-nav-item.active {
+  border-left-color: var(--color-tide);
+  background: var(--color-tide-soft);
+  color: var(--color-tide);
+  font-weight: 600;
+}
+.wb-nav-count {
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  color: var(--color-ink-4);
+}
+.wb-nav-count.modified {
+  color: var(--color-tide);
+  font-weight: 600;
+}
+
+.wb-center { min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+
+/* Sticky Right Execution Console */
+.wb-right {
+  position: sticky;
+  top: 104px;
+  border-left: 1px solid var(--color-line);
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.console-kv { display: flex; flex-direction: column; border-top: 1px solid var(--color-line); }
+.console-kv-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-line);
+  font-size: 12.5px;
+}
+.console-kv-k { color: var(--color-ink-3); flex-shrink: 0; }
+.console-kv-v { color: var(--color-ink); font-weight: 500; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+
+/* Compact Parameter Matrix Rows (NO giant individual boxes, NO repeated "可编辑" tags) */
+.param-group { border-top: 1px solid var(--color-line-strong); padding-top: 12px; }
+.param-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.param-matrix { display: flex; flex-direction: column; }
+.param-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(180px, 0.95fr);
+  gap: 10px 16px;
+  align-items: center;
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--color-line);
+}
+.param-row:hover { background: var(--color-hover); }
+.param-row.modified { background: var(--color-tide-soft); }
+.param-row.is-hidden { display: none; }
+.param-name { font-size: 13.5px; font-weight: 500; color: var(--color-ink); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.param-desc { font-size: 12px; color: var(--color-ink-3); margin-top: 2px; line-height: 1.4; }
+.param-ctrl { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.param-unit { font-family: var(--font-code); font-size: 12px; color: var(--color-ink-3); min-width: 28px; }
+.param-range { font-family: var(--font-code); font-size: 11.5px; color: var(--color-ink-4); }
+
+/* CS Factor Lab Weight Stacked Bar */
+.weight-bar {
+  display: flex;
+  height: 12px;
+  width: 100%;
+  background: var(--color-inset);
+  border: 1px solid var(--color-line);
+  overflow: hidden;
+}
+.weight-seg { height: 100%; }
+.factor-subrow {
+  background: var(--color-inset);
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-line);
+  font-size: 12.5px;
+  display: none;
+}
+.factor-subrow.open { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+
+/* Hysteresis Band Meter */
+.hyst-track {
+  position: relative;
+  height: 28px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-inset);
+  display: flex;
+  overflow: hidden;
+  font-family: var(--font-code);
+  font-size: 11.5px;
+}
+.hyst-zone { display: flex; align-items: center; justify-content: center; white-space: nowrap; overflow: hidden; }
+
+/* INTRA Signal Chain */
+.chain-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.chain-stage {
+  border: 1px solid var(--color-line-strong);
+  padding: 10px 12px;
+  background: var(--color-surface);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out);
+}
+.chain-stage:hover { border-color: var(--color-ink-4); }
+.chain-stage.active { border-color: var(--color-tide); background: var(--color-tide-soft); }
+.chain-stage.dimmed { opacity: 0.45; }
+
+/* EVT Dual Allocation Bar */
+.alloc-bar {
+  display: flex;
+  height: 22px;
+  border: 1px solid var(--color-line-strong);
+  overflow: hidden;
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+.alloc-cs { background: var(--color-tide-soft-strong); color: var(--color-tide); display: flex; align-items: center; justify-content: center; font-weight: 600; border-right: 1px solid var(--color-tide-border); }
+.alloc-intra { background: var(--color-sim-soft); color: var(--color-sim); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+
+/* Charts Ground (Opaque white stops grid) */
+.sf-chart-ground {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  padding: 12px;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+}
+.legend-items { display: flex; flex-wrap: wrap; gap: 14px; }
+.legend-item { display: inline-flex; align-items: center; gap: 6px; color: var(--color-ink-2); }
+.legend-swatch { display: inline-block; width: 14px; height: 2.5px; }
+
+/* Heatmap Matrix */
+.heat-cell {
+  cursor: pointer;
+  border: 1px solid var(--color-line);
+  padding: 10px 12px;
+  text-align: right;
+  font-family: var(--font-code);
+  transition: border-color var(--dur-micro) var(--ease-out);
+}
+.heat-cell:hover { border-color: var(--color-ink); }
+.heat-cell.selected { outline: 2px solid var(--color-tide); outline-offset: -2px; }
+.heat-high { background: var(--color-up-soft); color: var(--color-up); }
+.heat-mid { background: var(--color-inset); color: var(--color-ink); }
+.heat-low { background: var(--color-down-soft); color: var(--color-down); }
+
+/* Drawer / Modal */
+.sf-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--color-scrim);
+  z-index: 100;
+  display: none;
+  align-items: center;
+  justify-content: flex-end;
+}
+.sf-modal-backdrop.open { display: flex; }
+.sf-drawer {
+  width: min(480px, 95vw);
+  height: 100vh;
+  background: var(--color-surface-raised);
+  box-shadow: var(--shadow-modal);
+  padding: var(--space-section);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* Details disclosure */
+details.sf-details {
+  border-top: 1px solid var(--color-line);
+  padding-top: 10px;
+}
+details.sf-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-ink-2);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+details.sf-details summary::after {
+  content: "+ 展开";
+  font-family: var(--font-code);
+  font-size: 11.5px;
+  color: var(--color-ink-4);
+}
+details.sf-details[open] summary::after { content: "− 收起"; }
+
+/* Responsive Breakpoints (1366, 1100, 768) */
+@media (max-width: 1380px) {
+  .wb-3col { grid-template-columns: 184px minmax(0, 1fr) 292px; gap: 16px; }
+}
+@media (max-width: 1120px) {
+  .wb-3col { grid-template-columns: minmax(0, 1fr); }
+  .wb-left, .wb-right { position: static; border: none; padding: 0; border-top: 1px solid var(--color-line); padding-top: 14px; }
+  .hub-grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .sf-readout { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 0; }
+}
+</style>
+</head>
+<body>
+
+<!-- Prototype Switcher Bar (for design review; auto-hidden when ?clean=1) -->
+<div class="proto-bar" id="protoBar">
+  <div>SIGFORGE PHASE U2 · HIGH-FIDELITY INTERACTIVE PROTOTYPE (RESEARCH TERMINAL)</div>
+  <div class="proto-bar-tabs">
+    <button class="proto-btn active" data-goto="hub">1. 四策略总览</button>
+    <button class="proto-btn" data-goto="cs">2. CS-MAPT-CS 因子实验室</button>
+    <button class="proto-btn" data-goto="intra">3. CS-MAPT-INTRA 多周期画布</button>
+    <button class="proto-btn" data-goto="evt">4. CS-MAPT-EVT 融合与风险</button>
+    <button class="proto-btn" data-goto="results">5. 回测结果与归因</button>
+    <button class="proto-btn" data-goto="compare">6. 敏感性与实验对比</button>
+  </div>
+</div>
+
+<div class="sf-shell-outer">
+<div class="sf-shell">
+
+  <!-- Inherited Global Header (Unchanged) -->
+  <header class="sf-header">
+    <div class="sf-status-line">
+      <div class="sf-status-group">
+        <span class="sf-brand">SigForge</span>
+        <span class="tone-muted">ALPHA OS</span>
+        <span><span class="sf-bracket-lbl">API</span>[<span class="sf-bracket-val tone-up">在线</span>]</span>
+      </div>
+      <div class="sf-status-group">
+        <span><span class="sf-bracket-lbl">环境</span>[<span class="sf-bracket-val tone-warn">BINANCE DEMO</span>]</span>
+        <span><span class="sf-bracket-lbl">BINANCE</span>[<span class="sf-bracket-val tone-up">已连接 · 0 持仓</span>]</span>
+        <span><span class="sf-bracket-lbl">语言</span>[<span class="sf-bracket-val">中文</span>]</span>
+        <span><span class="sf-bracket-lbl">安全</span>[<span class="sf-bracket-val tone-up">NORMAL</span>]</span>
+        <span class="tone-down" style="font-weight:600">KILL SWITCH</span>
+      </div>
+    </div>
+    <div class="sf-nav-row">
+      <nav class="sf-nav" aria-label="SigForge 主导航">
+        <button class="sf-nav-pill" type="button">工作流总览</button>
+        <button class="sf-nav-pill" type="button">交易与 OMS 驾驶舱</button>
+        <button class="sf-nav-pill" type="button">因子研究</button>
+        <button class="sf-nav-pill active" type="button">策略与孵化</button>
+        <button class="sf-nav-pill" type="button">治理与审计</button>
+        <button class="sf-nav-pill" type="button">设置与通道</button>
+      </nav>
+      <span class="sf-tag" data-tone="sim">研究专用 · 严禁实盘</span>
+    </div>
+  </header>
+
+  <!-- Inherited SubNav -->
+  <div class="sf-subnav">
+    <button class="sf-subnav-btn active" type="button" data-goto="hub">策略构建与回测</button>
+    <button class="sf-subnav-btn" type="button">组合孵化 (Demo)</button>
+  </div>
+
+  <main class="sf-main">
+
+    <!-- ================================================================ -->
+    <!-- VIEW 1: 四策略研究总览 (STRATEGY ASSET MATRIX)                     -->
+    <!-- ================================================================ -->
+    <section class="view-pane active" id="view-hub">
+      <div class="sf-screen-head">
+        <div class="sf-screen-head-top">
+          <div>
+            <h2 class="sf-h2">策略构建与研究工作台</h2>
+            <p class="sf-lede">统一管理保留日内基线与 CS-MAPT 三套独立策略研究终端。草案编辑与校验零试次消耗，真实运行与生产交易、确认性 Holdout 严格隔离。</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="sf-btn sf-btn-sm" type="button" id="btnOpenGrantGuide">授权签发状态</button>
+            <button class="sf-btn sf-btn-sm" type="button">经典研究工具箱</button>
+          </div>
+        </div>
+
+        <dl class="sf-readout" aria-label="研究总览核心指标">
+          <div class="sf-readout-item lead">
+            <dt class="sf-readout-lbl">策略研究资产</dt>
+            <dd class="sf-readout-val">4</dd>
+            <dd class="sf-readout-note">1 保留日内基线 · 3 套 CS-MAPT</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">统一 L2 研究授权</dt>
+            <dd class="sf-readout-val tone-warn">待签发</dd>
+            <dd class="sf-readout-note">草案与校验开放 · 真实回测锁定</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">L2 试次预算</dt>
+            <dd class="sf-readout-val tone-warn">可用 0</dd>
+            <dd class="sf-readout-note">计划额度 30，有效授权 0，已消耗 0</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">L3 外部证据绑定</dt>
+            <dd class="sf-readout-val">0 / 17</dd>
+            <dd class="sf-readout-note">工程就绪 5，外部缺证 11，待签字 1</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">确认性 Holdout 隔离</dt>
+            <dd class="sf-readout-val">2026-12-01</dd>
+            <dd class="sf-readout-note">UTC 起永久封印 · 严禁越界访问</dd>
+          </div>
+        </dl>
+      </div>
+
+      <div class="hub-grid-2">
+        <!-- Left: Compact Strategy Asset Matrix -->
+        <div>
+          <div class="sf-section-head">
+            <div>
+              <h3 class="sf-h3">策略资产矩阵</h3>
+              <p class="sf-section-sub">严格分离数据就绪、研究授权、历史实证与交易资格，不展示虚构收益或净值缩略图。</p>
+            </div>
+            <span class="sf-tag">全量 109 参数 · 101 可调</span>
+          </div>
+
+          <div class="sf-table-wrap">
+            <table class="sf-table">
+              <thead>
+                <tr>
+                  <th>策略资产与核心机制</th>
+                  <th>周期 / 定位</th>
+                  <th>数据与授权</th>
+                  <th>归档实证结论</th>
+                  <th style="text-align:right">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <div class="strat-row-title">大背离反转 <span class="strat-row-code">divergence_reversal v2.0</span></div>
+                    <div class="strat-row-sub">既有保留单合约日内实证基线，受 Phase 2–3 研究时钟与模拟账本合同保护。</div>
+                  </td>
+                  <td>
+                    <div>日内单合约</div>
+                    <div style="margin-top:3px"><span class="sf-tag" data-tone="tide">独立保留</span></div>
+                  </td>
+                  <td>
+                    <div><span class="sf-tag" data-tone="up">本地数据就绪</span></div>
+                    <div class="strat-row-sub">独立日内规格审批</div>
+                  </td>
+                  <td>
+                    <div>Phase 2–3 合同已封闭</div>
+                    <div class="strat-row-sub">零退化保护 · 仅离线研究</div>
+                  </td>
+                  <td style="text-align:right;white-space:nowrap">
+                    <button class="sf-btn sf-btn-sm" type="button">进入大背离</button>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="strat-row-title">截面多因子动量 <span class="strat-row-code">CS-MAPT-CS</span></div>
+                    <div class="strat-row-sub">20 币截面多尺度动量、滞回选币带与自定义因子权重实验室（34 参数 · 32 可调）。</div>
+                  </td>
+                  <td>
+                    <div>24h / 168h 调仓</div>
+                    <div style="margin-top:3px"><span class="sf-tag" data-tone="sim">L1 · L2 · L3</span></div>
+                  </td>
+                  <td>
+                    <div><span class="sf-tag" data-tone="up">L1/L2 数据就绪</span></div>
+                    <div class="strat-row-sub">L2 待签发 · L3 外部阻塞</div>
+                  </td>
+                  <td>
+                    <div><span class="sf-tag" data-tone="warn">L1: 0/8 通过 BY-FDR</span></div>
+                    <div class="strat-row-sub">F1 单调 +1.000 (折间不稳) · L2 试次 0</div>
+                  </td>
+                  <td style="text-align:right;white-space:nowrap">
+                    <div style="display:flex;gap:6px;justify-content:flex-end">
+                      <button class="sf-btn sf-btn-sm sf-btn-action" type="button" data-goto="cs">进入工作台</button>
+                      <button class="sf-btn sf-btn-xs" type="button" data-goto="results" data-resmode="l1">L1 证据</button>
+                    </div>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="strat-row-title">日内趋势与结构择时 <span class="strat-row-code">CS-MAPT-INTRA</span></div>
+                    <div class="strat-row-sub">4h 趋势 → 1h 动量 → 15m 价值区与因果波浪状态机，支持虚拟单连败追踪（35 参数 · 33 可调）。</div>
+                  </td>
+                  <td>
+                    <div>4h / 1h / 15m</div>
+                    <div style="margin-top:3px"><span class="sf-tag" data-tone="sim">L2 · L3</span></div>
+                  </td>
+                  <td>
+                    <div><span class="sf-tag" data-tone="up">APPROX_VP 就绪</span></div>
+                    <div class="strat-row-sub">TRADE_VP 阻塞 · L2 待签发</div>
+                  </td>
+                  <td>
+                    <div><span class="sf-tag">尚未运行 (0 试次)</span></div>
+                    <div class="strat-row-sub">前轮按 Fail-Closed 未消耗试次</div>
+                  </td>
+                  <td style="text-align:right;white-space:nowrap">
+                    <button class="sf-btn sf-btn-sm sf-btn-action" type="button" data-goto="intra">进入工作台</button>
+                  </td>
+                </tr>
+
+                <tr>
+                  <td>
+                    <div class="strat-row-title">双 Alpha 融合与极值风险 <span class="strat-row-code">CS-MAPT-EVT</span></div>
+                    <div class="strat-row-sub">1h 方向性 EWMA-EVT-GPD 尾部校准 + 共享账户双账本净额撮合（40 参数 · 36 可调）。</div>
+                  </td>
+                  <td>
+                    <div>1h 风险 · 24h 融合</div>
+                    <div style="margin-top:3px"><span class="sf-tag" data-tone="sim">L1 校准 · L2 · L3</span></div>
+                  </td>
+                  <td>
+                    <div><span class="sf-tag" data-tone="up">1h 校准就绪</span></div>
+                    <div class="strat-row-sub">概率/Kelly 阻塞 · L2 待签发</div>
+                  </td>
+                  <td>
+                    <div><span class="sf-tag" data-tone="up">1h EVT 20/20 优于 R02</span></div>
+                    <div class="strat-row-sub">空头仍聚集 · ≥24h FHS 禁用</div>
+                  </td>
+                  <td style="text-align:right;white-space:nowrap">
+                    <div style="display:flex;gap:6px;justify-content:flex-end">
+                      <button class="sf-btn sf-btn-sm sf-btn-action" type="button" data-goto="evt">进入工作台</button>
+                      <button class="sf-btn sf-btn-xs" type="button" data-goto="results" data-resmode="evt">校准证据</button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Right: True Strategy Architecture Relationship Diagram -->
+        <div>
+          <div class="sf-section-head">
+            <div>
+              <h3 class="sf-h3">策略层级与隔离关系</h3>
+              <p class="sf-section-sub">清晰界定独立保留基线与 CS-MAPT 融合体系的真实调用边界。</p>
+            </div>
+          </div>
+
+          <div class="sf-chart-ground" style="padding:14px">
+            <svg viewBox="0 0 490 332" width="100%" role="img" aria-label="SigForge 四策略关系架构图">
+              <!-- Independent Retained Box -->
+              <rect x="8" y="8" width="474" height="58" fill="#ffffff" stroke="#c0d8f4" stroke-width="1" />
+              <text x="20" y="29" font-family="Source Serif 4, Noto Serif SC, serif" font-size="13" font-weight="600" fill="#141414">大背离反转 (divergence_reversal v2.0)</text>
+              <text x="412" y="29" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#0462d3">独立保留</text>
+              <text x="20" y="49" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11.5" fill="#5c5c5c">Phase 2–3 单合约研究时钟 · 独立路由与审批队列 · 与 CS-MAPT 零耦合</text>
+
+              <!-- Separator -->
+              <line x1="8" y1="80" x2="482" y2="80" stroke="#e5e7eb" stroke-dasharray="4 3" />
+              <text x="8" y="96" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11.5" fill="#4e41bb" font-weight="600">CS-MAPT 离线研究体系（研究专用 · 严禁实盘 · Holdout 隔离）</text>
+
+              <!-- CS Box -->
+              <rect x="8" y="106" width="226" height="68" fill="#fafafa" stroke="#d4d4d4" stroke-width="1" />
+              <text x="18" y="126" font-family="Source Serif 4, Noto Serif SC, serif" font-size="12.5" font-weight="600" fill="#141414">CS-MAPT-CS</text>
+              <text x="18" y="143" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11.5" fill="#5c5c5c">截面多因子动量 (24h/168h)</text>
+              <text x="18" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#9a5c0a">L1 0/8 BY-FDR · L2 0 试次</text>
+
+              <!-- INTRA Box -->
+              <rect x="256" y="106" width="226" height="68" fill="#fafafa" stroke="#d4d4d4" stroke-width="1" />
+              <text x="266" y="126" font-family="Source Serif 4, Noto Serif SC, serif" font-size="12.5" font-weight="600" fill="#141414">CS-MAPT-INTRA</text>
+              <text x="266" y="143" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11.5" fill="#5c5c5c">4h/1h/15m 趋势与结构择时</text>
+              <text x="266" y="160" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5c5c5c">APPROX_VP · L2 0 试次</text>
+
+              <!-- Arrows down to Coordinator -->
+              <line x1="121" y1="174" x2="121" y2="202" stroke="#8a8a8a" stroke-width="1.2" />
+              <line x1="369" y1="174" x2="369" y2="202" stroke="#8a8a8a" stroke-width="1.2" />
+              <line x1="121" y1="202" x2="369" y2="202" stroke="#8a8a8a" stroke-width="1.2" />
+              <line x1="245" y1="202" x2="245" y2="216" stroke="#0462d3" stroke-width="1.5" />
+
+              <!-- EVT Fusion Box -->
+              <rect x="8" y="216" width="474" height="106" fill="#ffffff" stroke="#4e41bb" stroke-width="1" />
+              <text x="18" y="236" font-family="Source Serif 4, Noto Serif SC, serif" font-size="13" font-weight="600" fill="#141414">CS-MAPT-EVT · 双 Alpha 共享账户与极值风险层</text>
+              <text x="18" y="256" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11.5" fill="#3a3a3a">• 同步共享账户双账本：零费内部过账 + 费用/资金费守恒</text>
+              <text x="18" y="274" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11.5" fill="#0d7a50">• 1h EWMA-EVT-GPD 校准：保留候选 (EV-20261221-01, 20/20 优)</text>
+              <text x="18" y="292" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11.5" fill="#9a5c0a">• 高级模块默认关：EVT限仓(关) · BOCPD(关) · 概率/Kelly(阻塞)</text>
+              <text x="18" y="310" font-family="JetBrains Mono, monospace" font-size="10.5" fill="#5c5c5c">L2 融合不晋级 L3 · 与 S1/S2/S4 及 layer5 物理隔离</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsible Technical & Evidence Audit Details -->
+      <div class="sf-section">
+        <details class="sf-details">
+          <summary>技术与历史审计详情（17 项绑定明细、原始路由、数据恢复指纹与授权清单路径）</summary>
+          <div class="sf-well" style="margin-top:10px;font-size:12.5px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px">
+            <div>
+              <div class="sf-h4" style="margin-bottom:4px">授权清单与密钥校验</div>
+              <div class="font-code" style="font-size:11.5px;color:var(--color-ink-3);line-height:1.6">
+                L2 清单：docs/governance/cs_mapt_workbench_l2_owner.json (缺失)<br/>
+                签名模板：config/research/cs_mapt_workbench_l2_grant_template.json<br/>
+                验签机制：HMAC_SHA256_OWNER_KEY_V1 (带外所有者密钥)<br/>
+                独立模式：L1 与 1h EVT 校准须另签专用清单，不复用 L2 额度
+              </div>
+            </div>
+            <div>
+              <div class="sf-h4" style="margin-bottom:4px">数据恢复与 17 项 L3 外部绑定</div>
+              <div class="font-code" style="font-size:11.5px;color:var(--color-ink-3);line-height:1.6">
+                已恢复样本：20 币 1m K 线 [2025-10-27, 2026-09-26) UTC<br/>
+                已观测资金费：25,527 条（3 处 2026-06-24 4h 节律缺口显式披露）<br/>
+                23 份 SHA256 锁定文件：100% MATCH<br/>
+                L3 阻塞 11 项：PIT 名册、历史规则/费率/分档保证金、逐笔成交、独立结算日历等
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 2: CS-MAPT-CS 三栏式因子实验室工作台                           -->
+    <!-- ================================================================ -->
+    <section class="view-pane" id="view-cs">
+      <div class="wb-topbar">
+        <div class="wb-breadcrumb">
+          <button class="sf-btn sf-btn-xs" type="button" data-goto="hub">← 返回总览</button>
+          <h2 class="sf-h2" style="font-size:20px">CS-MAPT-CS · 截面多因子动量</h2>
+          <span class="sf-tag" data-tone="sim">离线研究</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div class="wb-seg-group" id="csModeSwitch" role="group" aria-label="研究层级切换">
+            <button class="wb-seg-btn" type="button" data-csmode="L1">L1 因子统计</button>
+            <button class="wb-seg-btn active" type="button" data-csmode="L2">L2 假设成本探索</button>
+            <button class="wb-seg-btn blocked" type="button" data-csmode="L3" title="需 17/17 外部历史证据绑定">L3 正式回放 · 阻塞</button>
+          </div>
+          <select class="sf-select" id="csPresetSelect" aria-label="预设模板">
+            <option value="f1_f6">预设：F1+F6 低相关组合基线 (LS · 168h)</option>
+            <option value="multiscale">预设：经典多尺度均秩动量 (5d/20d/60d)</option>
+            <option value="f1_lo">预设：F1 单因子纯多头对照 (LO)</option>
+            <option value="l1_7">预设：L1 七因子统计批次</option>
+          </select>
+          <button class="sf-btn sf-btn-sm" type="button" id="csResetBtn">恢复默认</button>
+        </div>
+      </div>
+
+      <div class="wb-view-tabs">
+        <div class="wb-view-tab-list">
+          <button class="wb-view-tab active" type="button">策略配置与因子实验室</button>
+          <button class="wb-view-tab" type="button" data-goto="results" data-resmode="l1">回测结果与 L1 证据</button>
+          <button class="wb-view-tab" type="button" data-goto="compare">敏感性与实验对比</button>
+          <button class="wb-view-tab" type="button" id="csTheoryBtn">研究原理与公式</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;padding:6px 0">
+          <span class="sf-tag" id="csDirtyBadge" style="display:none" data-tone="tide">有未保存修改</span>
+          <button class="sf-btn sf-btn-xs" type="button" id="csDiffBtn">版本差异 Diff</button>
+        </div>
+      </div>
+
+      <div class="wb-3col">
+        <!-- Left Sticky Group Nav -->
+        <aside class="wb-left" aria-label="参数分组导航">
+          <input class="sf-input" type="search" id="csSearch" placeholder="检索参数名 / 符号…" style="width:100%" />
+          <div style="display:flex;gap:6px">
+            <button class="sf-btn sf-btn-xs" type="button" id="csToggleAdv" style="flex:1">基础模式</button>
+            <button class="sf-btn sf-btn-xs" type="button" id="csToggleMod" style="flex:1">仅看已改 (<span id="csModCount">0</span>)</button>
+          </div>
+          <nav style="display:flex;flex-direction:column;gap:2px;margin-top:4px">
+            <button class="wb-nav-item active" type="button" data-scroll="cs-sec-factors"><span>多因子实验室 (F1–F8)</span><span class="wb-nav-count">10</span></button>
+            <button class="wb-nav-item" type="button" data-scroll="cs-sec-variant"><span>模型与组合形态</span><span class="wb-nav-count">4</span></button>
+            <button class="wb-nav-item" type="button" data-scroll="cs-sec-selection"><span>截面选币与滞回</span><span class="wb-nav-count">5</span></button>
+            <button class="wb-nav-item" type="button" data-scroll="cs-sec-risk"><span>组合风控与回撤</span><span class="wb-nav-count">4</span></button>
+            <button class="wb-nav-item" type="button" data-scroll="cs-sec-window"><span>样本窗口与成本</span><span class="wb-nav-count">8</span></button>
+            <button class="wb-nav-item" type="button" data-scroll="cs-sec-gov"><span>治理不变量</span><span class="wb-nav-count">3</span></button>
+          </nav>
+          <div class="sf-well" style="margin-top:6px;padding:8px 10px;font-size:12px">
+            <div style="font-weight:600;color:var(--color-ink);margin-bottom:4px">草案版本</div>
+            <div style="color:var(--color-ink-3)">暂无已存草案</div>
+            <div style="color:var(--color-ink-4);margin-top:2px">保存版本消耗 0 试次</div>
+          </div>
+        </aside>
+
+        <!-- Center Canvas: CS Factor Lab + Compact Parameter Matrices -->
+        <div class="wb-center">
+          <!-- Factor Lab Section -->
+          <div id="cs-sec-factors">
+            <div class="sf-section-head">
+              <div>
+                <h3 class="sf-h3">多因子研究实验室（F1–F8）</h3>
+                <p class="sf-section-sub">启停因子、调整自定义权重、展开计算周期，并同屏核对归档 L1 实证统计。</p>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="sf-btn sf-btn-xs" type="button" id="btnNormWeights">归一化至 100%</button>
+                <button class="sf-btn sf-btn-xs" type="button" id="btnEqualWeights">等权重置</button>
+              </div>
+            </div>
+
+            <!-- Semantic Version Drift Explicit Disclosure -->
+            <div class="sf-notice" data-tone="sim" style="margin-bottom:10px;font-size:12.5px">
+              <div style="flex:1">
+                <strong>因子版本口径标识：</strong>当前工作台运行器消费 <code>cs_mapt_cs_runner/v1</code> 参数化因子定义（可自定义窗口与权重）；下表右列归档 IC / RankIC / VIF 来自 <code>L1-20261221-01</code> 原版锁定算法 <code>multiscale_hourly/4</code>。其中 <strong>F2 / F3 / F5 / F6 / F7 / F8</strong> 在两套版本间存在定义差异，已逐行标明，不混用归因结论。
+              </div>
+            </div>
+
+            <!-- Live Normalized Weight Stacked Distribution -->
+            <div style="margin-bottom:10px">
+              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+                <span style="color:var(--color-ink-3)">当前合成权重分布（自动归一，未启用的因子权重归零）</span>
+                <span class="font-code" id="csWeightSummary" style="color:var(--color-tide);font-weight:600">F1 65.0% · F6 35.0%</span>
+              </div>
+              <div class="weight-bar" id="csWeightBar"></div>
+            </div>
+
+            <!-- Collinearity Dynamic Warning (hidden unless F1 & F7 both checked) -->
+            <div class="sf-notice" data-tone="warn" id="csCollinearWarn" style="display:none;margin-bottom:10px;font-size:12.5px">
+              <div><strong>共线提醒：</strong>已同时启用 F1 与 F7。原版 L1 实证中 <code>multiscale_hourly/4</code> 的 F1 与 F7（有符号效率比）高度共线（Spearman = +0.869, VIF = 11.38 / 13.14）；参数化版 F7 为分钟 CVD 代理量价动量，建议先在 L1 口径核验独立增量再叠加。</div>
+            </div>
+
+            <!-- Factor Matrix Table -->
+            <div class="sf-table-wrap">
+              <table class="sf-table" id="csFactorTable">
+                <thead>
+                  <tr>
+                    <th style="width:28px">用</th>
+                    <th>因子名称与版本定义 (cs_mapt_cs_runner/v1)</th>
+                    <th class="num" style="width:76px">权重</th>
+                    <th class="num" style="width:56px">归一</th>
+                    <th class="num" style="width:118px">L1 IC / RankIC*</th>
+                    <th class="num" style="width:48px">VIF*</th>
+                    <th style="width:52px">周期</th>
+                  </tr>
+                </thead>
+                <tbody id="csFactorBody"></tbody>
+              </table>
+            </div>
+            <div style="font-size:11.5px;color:var(--color-ink-4);margin-top:6px">
+              * 归档统计来自 <code>L1-20261221-01</code>（328 决策日，<code>multiscale_hourly/4</code> 锁定口径，0/8 通过 BY-FDR ≤ 0.10）。标注「版本口径不同」的因子在参数化运行器与原版 L1 间定义不同，不可直接等价外推。
+            </div>
+          </div>
+
+          <!-- Variant & Portfolio Structure -->
+          <div class="param-group" id="cs-sec-variant">
+            <div class="param-group-head">
+              <h4 class="sf-h4">模型与组合形态</h4>
+              <span style="font-size:12px;color:var(--color-ink-4)">4 项基础参数</span>
+            </div>
+            <div class="param-matrix">
+              <div class="param-row" data-pid="cs.model_family" data-tier="basic">
+                <div>
+                  <div class="param-name">信号合成模型</div>
+                  <div class="param-desc">选择自定义多因子加权合成或经典 5d/20d/60d 均秩多尺度动量。</div>
+                </div>
+                <div class="param-ctrl">
+                  <select class="sf-select" data-param="cs.model_family" style="width:220px">
+                    <option value="CUSTOM_WEIGHTED" selected>自定义多因子加权合成</option>
+                    <option value="FIXED_MULTI_SCALE">经典多尺度动量 (5d/20d/60d)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="param-row" data-pid="cs.portfolio_variant" data-tier="basic">
+                <div>
+                  <div class="param-name">组合多空形态</div>
+                  <div class="param-desc">多空美元中性 (LS)、纯多头 (LO) 或 BTC Beta 中性 (BN)；状态切换缺实证阻塞。</div>
+                </div>
+                <div class="param-ctrl">
+                  <select class="sf-select" data-param="cs.portfolio_variant" style="width:220px">
+                    <option value="LS" selected>多空美元中性 (LS)</option>
+                    <option value="LO">纯多头截面 (LO)</option>
+                    <option value="BN">BTC Beta 中性 (BN)</option>
+                    <option value="REGIME" disabled>状态切换 (缺实证阻塞)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="param-row" data-pid="cs.weighting" data-tier="basic">
+                <div>
+                  <div class="param-name">腿内加权方式</div>
+                  <div class="param-desc">入围多/空腿内按倒数波动率或等权分配仓位。</div>
+                </div>
+                <div class="param-ctrl">
+                  <select class="sf-select" data-param="cs.weighting" style="width:220px">
+                    <option value="inv_vol" selected>倒数波动率加权 (Inv-Vol)</option>
+                    <option value="equal">等权 (Equal)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="param-row" data-pid="cs.absolute_filter" data-tier="basic">
+                <div>
+                  <div class="param-name">绝对动量方向过滤</div>
+                  <div class="param-desc">开启后仅做多绝对趋势为正、做空绝对趋势为负的入围标的。</div>
+                </div>
+                <div class="param-ctrl">
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+                    <input type="checkbox" data-param="cs.absolute_filter" />
+                    <span style="font-size:13px">关闭</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Selection & Hysteresis Band -->
+          <div class="param-group" id="cs-sec-selection">
+            <div class="param-group-head">
+              <h4 class="sf-h4">截面选币、滞回缓冲带与调仓</h4>
+              <span style="font-size:12px;color:var(--color-ink-4)">多空滞回带实时联动</span>
+            </div>
+
+            <!-- Live Hysteresis Band Visualizer -->
+            <div style="margin-bottom:10px">
+              <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--color-ink-3);margin-bottom:4px">
+                <span>截面排名分布示意（20 币从强到弱）</span>
+                <span class="font-code" id="csHystNote">多头入围 Top 6 · 保留至 Top 10 · 空头入围 Bot 6</span>
+              </div>
+              <div class="hyst-track" id="csHystTrack"></div>
+              <div class="sf-notice" data-tone="warn" id="csHystOverlapWarn" style="display:none;margin-top:6px;font-size:12px">
+                <div><strong>滞回区重叠提示：</strong>当前保留分位 <code>q_keep &gt; 0.50</code>（2×保留区超过 100% 截面），在多空模式 (LS) 下原多头与原空头保留带发生重叠，建议设为 ≤ 0.45 以保持多空边界互斥。</div>
+              </div>
+            </div>
+
+            <div class="param-matrix">
+              <div class="param-row" data-pid="cs.selection.entry_quantile" data-tier="basic">
+                <div>
+                  <div class="param-name">入围分位阈值</div>
+                  <div class="param-desc">新开多/空头入围截面分位比例，须 ≤ 滞回保留分位。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" id="inQEntry" data-param="cs.selection.entry_quantile" value="0.30" min="0.10" max="0.45" step="0.05" style="width:86px;text-align:right" />
+                  <span class="param-range">[0.10..0.45]</span>
+                </div>
+              </div>
+              <div class="param-row" data-pid="cs.selection.retain_quantile" data-tier="basic">
+                <div>
+                  <div class="param-name">滞回保留分位阈值</div>
+                  <div class="param-desc">已有持仓维持在仓的排名缓冲带；当前默认 0.50（原版锁定引擎为 0.35）。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" id="inQRetain" data-param="cs.selection.retain_quantile" value="0.50" min="0.20" max="0.65" step="0.05" style="width:86px;text-align:right" />
+                  <span class="param-range">[0.20..0.65]</span>
+                </div>
+              </div>
+              <div class="param-row" data-pid="cs.rebalance_hours" data-tier="basic">
+                <div>
+                  <div class="param-name">调仓周期</div>
+                  <div class="param-desc">截面再平衡时间间隔（默认 168h = 周频）。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" data-param="cs.rebalance_hours" value="168" min="24" max="336" step="24" style="width:86px;text-align:right" />
+                  <span class="param-unit">h</span>
+                  <span class="param-range">[24..336]</span>
+                </div>
+              </div>
+              <div class="param-row is-hidden" data-pid="cs.selection.min_symbols" data-tier="advanced">
+                <div>
+                  <div class="param-name">最小有效截面标的数量</div>
+                  <div class="param-desc">有效标的不足该阈值时当期空仓观望。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" data-param="cs.selection.min_symbols" value="10" min="6" max="20" step="1" style="width:86px;text-align:right" />
+                  <span class="param-unit">币</span>
+                </div>
+              </div>
+              <div class="param-row is-hidden" data-pid="cs.turnover_penalty" data-tier="advanced">
+                <div>
+                  <div class="param-name">换手惩罚阻尼系数</div>
+                  <div class="param-desc">目标权重向当前持仓平滑，降低非必要换手（0 = 无阻尼）。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" data-param="cs.turnover_penalty" value="0.000" min="0" max="0.02" step="0.001" style="width:86px;text-align:right" />
+                  <span class="param-range">[0..0.02]</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Risk Controls -->
+          <div class="param-group" id="cs-sec-risk">
+            <div class="param-group-head">
+              <h4 class="sf-h4">组合风控与回撤保护</h4>
+              <span style="font-size:12px;color:var(--color-ink-4)">总杠杆硬限 ≤ 1.0x</span>
+            </div>
+            <div class="param-matrix">
+              <div class="param-row" data-pid="cs.max_single_weight" data-tier="basic">
+                <div>
+                  <div class="param-name">单币最大绝对权重</div>
+                  <div class="param-desc">单个标的权重绝对值上限，防止尾部集中暴露。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" data-param="cs.max_single_weight" value="0.20" min="0.05" max="0.50" step="0.05" style="width:86px;text-align:right" />
+                  <span class="param-range">[0.05..0.50]</span>
+                </div>
+              </div>
+              <div class="param-row" data-pid="risk.max_gross_leverage" data-tier="basic">
+                <div>
+                  <div class="param-name">账户最大总杠杆</div>
+                  <div class="param-desc">研究风控硬上限 ≤ 1.0x。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" data-param="risk.max_gross_leverage" value="1.0" min="0.2" max="1.0" step="0.1" style="width:86px;text-align:right" />
+                  <span class="param-unit">x</span>
+                  <span class="param-range">[0.2..1.0]</span>
+                </div>
+              </div>
+              <div class="param-row is-hidden" data-pid="risk.drawdown_soft_pct" data-tier="advanced">
+                <div>
+                  <div class="param-name">回撤软降仓阈值</div>
+                  <div class="param-desc">组合峰值回撤超过此值时敞口减半（须严小于硬熔断线）。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" data-param="risk.drawdown_soft_pct" value="0.08" min="0.03" max="0.25" step="0.01" style="width:86px;text-align:right" />
+                  <span class="param-range">[0.03..0.25]</span>
+                </div>
+              </div>
+              <div class="param-row is-hidden" data-pid="risk.drawdown_hard_pct" data-tier="advanced">
+                <div>
+                  <div class="param-name">回撤硬熔断阈值</div>
+                  <div class="param-desc">组合峰值回撤触及此值时强制清仓进入冷静期。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" data-param="risk.drawdown_hard_pct" value="0.15" min="0.05" max="0.35" step="0.01" style="width:86px;text-align:right" />
+                  <span class="param-range">[0.05..0.35]</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Backtest Window & Cost -->
+          <div class="param-group" id="cs-sec-window">
+            <div class="param-group-head">
+              <h4 class="sf-h4">样本窗口、资产池与假设成本</h4>
+              <span style="font-size:12px;color:var(--color-ink-4)">截止日硬锁 &lt; 2026-12-01 UTC</span>
+            </div>
+            <div class="param-matrix">
+              <div class="param-row" data-pid="window.range" data-tier="basic">
+                <div>
+                  <div class="param-name">研究样本时间窗 (UTC)</div>
+                  <div class="param-desc">左闭右开；确认性 Holdout (2026-12-01 起) 硬性隔离。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="date" data-param="window.start_utc" value="2025-10-27" style="width:128px" />
+                  <span>→</span>
+                  <input class="sf-input font-code" type="date" data-param="window.end_utc" value="2026-09-26" max="2026-11-30" style="width:128px" />
+                </div>
+              </div>
+              <div class="param-row" data-pid="universe.pool" data-tier="basic">
+                <div>
+                  <div class="param-name">资产池与初始资金</div>
+                  <div class="param-desc">固定 20 币快照附幸存者偏差披露；PIT Index20 因缺官方历史名册阻塞。</div>
+                </div>
+                <div class="param-ctrl">
+                  <select class="sf-select" data-param="universe.pool" style="width:180px">
+                    <option value="fixed_20" selected>固定 20 币快照 (披露幸存者)</option>
+                    <option value="top12_liquid">前 12 高流动性子集</option>
+                    <option value="pit_index20" disabled>PIT Index20 (数据阻塞)</option>
+                  </select>
+                  <input class="sf-input font-code" type="number" data-param="capital.initial_usdt" value="100000" step="10000" style="width:100px;text-align:right" />
+                  <span class="param-unit">USDT</span>
+                </div>
+              </div>
+              <div class="param-row" data-pid="cost.scenario" data-tier="basic">
+                <div>
+                  <div class="param-name">L2 执行成本情景</div>
+                  <div class="param-desc">L2 假设成本仅作离线探索，不冒充真实交易所成交账本。</div>
+                </div>
+                <div class="param-ctrl">
+                  <select class="sf-select" id="csCostSelect" data-param="cost.scenario" style="width:220px">
+                    <option value="LOW">低成本假设 (3.0 + 2.0 bps/边)</option>
+                    <option value="BASE" selected>基准假设 (5.0 + 3.5 bps/边)</option>
+                    <option value="HIGH">高成本压测 (8.0 + 7.0 bps/边)</option>
+                    <option value="CUSTOM">自定义费率与滑点</option>
+                  </select>
+                </div>
+              </div>
+              <div class="param-row is-hidden" data-pid="cost.funding_mode" data-tier="advanced">
+                <div>
+                  <div class="param-name">资金费结算口径</div>
+                  <div class="param-desc">严禁静默补零；优先消费 25,527 条已观测记录。</div>
+                </div>
+                <div class="param-ctrl">
+                  <select class="sf-select" data-param="cost.funding_mode" style="width:220px">
+                    <option value="OBSERVED_OR_BLOCK" selected>仅已观测资金费 (缺口即阻塞)</option>
+                    <option value="L2_CONTRACT_PROXY">观测优先 + 获准 L2 代理利率</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Governance Invariants -->
+          <div class="param-group" id="cs-sec-gov">
+            <div class="param-group-head">
+              <h4 class="sf-h4">治理不变量（只读守卫）</h4>
+              <span class="sf-tag" data-tone="warn">治理锁定</span>
+            </div>
+            <div class="sf-well" style="display:flex;flex-wrap:wrap;gap:12px 24px;font-size:12.5px">
+              <div><span style="color:var(--color-ink-3)">Holdout 截止线：</span><strong class="font-code">2026-12-01 UTC</strong></div>
+              <div><span style="color:var(--color-ink-3)">实盘/模拟盘权限：</span><strong class="tone-down">永久禁止 (P5_FAIL_CLOSED)</strong></div>
+              <div><span style="color:var(--color-ink-3)">失败重试策略：</span><strong class="font-code">retries = 0</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sticky Execution & Summary Console -->
+        <aside class="wb-right" aria-label="实时配置摘要与回测控制台">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <h4 class="sf-h4">实时研究控制台</h4>
+            <span class="sf-tag" data-tone="sim" id="csConsoleModeTag">L2 探索</span>
+          </div>
+
+          <div class="console-kv">
+            <div class="console-kv-row"><span class="console-kv-k">当前策略</span><span class="console-kv-v">截面多因子动量</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">研究样本窗</span><span class="console-kv-v font-code">2025-10-27 → 2026-09-26</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">资产池与资金</span><span class="console-kv-v">固定 20 币 · 100,000 USDT</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">因子配置摘要</span><span class="console-kv-v" id="csConsoleFactors">F1 65% + F6 35%</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">组合与调仓</span><span class="console-kv-v" id="csConsolePort">LS · 倒数波动 · 168h</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">双边假设成本</span><span class="console-kv-v font-code" id="csConsoleCost">17.0 bps (5.0+3.5)</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">参数校验</span><span class="console-kv-v tone-up" id="csConsoleValid">全部合法 (0 错)</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">数据资格</span><span class="console-kv-v tone-up" id="csConsoleData">L2 数据就绪</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">所有者研究授权</span><span class="console-kv-v tone-warn">未签发 (待签名)</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">试次预算</span><span class="console-kv-v tone-warn">本次 1 · 可用 0 / 计划 30</span></div>
+          </div>
+
+          <div class="sf-notice" data-tone="warn" style="font-size:12px;line-height:1.45">
+            <div><strong>当前无法提交运行：</strong>尚未检测到所有者签名的统一 L2 授权清单，有效可用试次为 0。可自由编辑参数、保存草案版本或发起模拟预检。</div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <button class="sf-btn sf-btn-primary" type="button" id="csOpenApproveBtn">审批与提交研究回测（需签发授权）</button>
+            <button class="sf-btn" type="button" id="csSaveDraftBtn">保存配置为新草案（0 试次）</button>
+          </div>
+
+          <details class="sf-details">
+            <summary>技术指纹与审计详情</summary>
+            <div style="margin-top:8px;font-family:var(--font-code);font-size:11.5px;color:var(--color-ink-3);line-height:1.55;word-break:break-all">
+              spec_sha256: <span id="csSpecSha">c84e21a97f3b02d6...81a04f92</span><br/>
+              warmup_hours: 1440h (60d)<br/>
+              disclosures: SURVIVORSHIP_FIXED20, L2_NON_PROMOTABLE, BAR_CLOSE_PROXY
+            </div>
+          </details>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 3: CS-MAPT-INTRA 多周期与结构工作台                            -->
+    <!-- ================================================================ -->
+    <section class="view-pane" id="view-intra">
+      <div class="wb-topbar">
+        <div class="wb-breadcrumb">
+          <button class="sf-btn sf-btn-xs" type="button" data-goto="hub">← 返回总览</button>
+          <h2 class="sf-h2" style="font-size:20px">CS-MAPT-INTRA · 日内趋势与结构择时</h2>
+          <span class="sf-tag" data-tone="sim">离线研究</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div class="wb-seg-group" id="intraModelSwitch" role="group" aria-label="日内策略变体">
+            <button class="wb-seg-btn" type="button" data-intramodel="TSMOM">TSMOM (4h 趋势)</button>
+            <button class="wb-seg-btn" type="button" data-intramodel="CSMOM">CSMOM (1h 动量)</button>
+            <button class="wb-seg-btn active" type="button" data-intramodel="STRUCTURE">STRUCTURE (15m 结构)</button>
+          </div>
+          <div class="wb-seg-group">
+            <button class="wb-seg-btn active" type="button">L2 假设成本探索</button>
+            <button class="wb-seg-btn blocked" type="button">L3 正式回放 · 阻塞</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="wb-view-tabs">
+        <div class="wb-view-tab-list">
+          <button class="wb-view-tab active" type="button">多周期信号链与配置</button>
+          <button class="wb-view-tab" type="button" data-goto="results" data-resmode="empty">回测结果与 K 线标注</button>
+          <button class="wb-view-tab" type="button" data-goto="compare">敏感性与实验对比</button>
+        </div>
+        <span class="sf-tag" data-tone="warn">历史真实试次：0（前轮按 Fail-Closed 未执行）</span>
+      </div>
+
+      <div class="wb-3col">
+        <aside class="wb-left">
+          <input class="sf-input" type="search" placeholder="检索日内参数…" style="width:100%" />
+          <nav style="display:flex;flex-direction:column;gap:2px;margin-top:4px">
+            <button class="wb-nav-item active" type="button"><span>三周期信号链</span><span class="wb-nav-count">4</span></button>
+            <button class="wb-nav-item" type="button"><span>Volume Profile 价值区</span><span class="wb-nav-count">4</span></button>
+            <button class="wb-nav-item" type="button"><span>波段结构与止盈止损</span><span class="wb-nav-count">8</span></button>
+            <button class="wb-nav-item" type="button"><span>虚拟单连败追踪</span><span class="wb-nav-count">3</span></button>
+            <button class="wb-nav-item" type="button"><span>并发与日内风控</span><span class="wb-nav-count">4</span></button>
+            <button class="wb-nav-item" type="button"><span>窗口、成本与治理</span><span class="wb-nav-count">12</span></button>
+          </nav>
+        </aside>
+
+        <div class="wb-center">
+          <!-- Interactive 4h -> 1h -> 15m Signal Chain -->
+          <div>
+            <div class="sf-section-head">
+              <div>
+                <h3 class="sf-h3">多周期因果信号链（4h → 1h → 15m）</h3>
+                <p class="sf-section-sub">严格消费已闭合 K 线与发布延迟，信号于次根开盘执行；点击阶段卡片高亮联动下方配置。</p>
+              </div>
+              <span class="sf-tag" id="intraClockTag" data-tone="tide">主执行时钟：15m</span>
+            </div>
+
+            <div class="chain-grid">
+              <button type="button" class="chain-stage active" id="stage4h">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <span class="font-code" style="font-size:11.5px;color:var(--color-tide);font-weight:600">STAGE 1 · 4h</span>
+                  <span class="sf-tag" data-tone="up">方向滤网</span>
+                </div>
+                <div style="font-weight:600;color:var(--color-ink);margin:4px 0 2px">4h 主趋势动量</div>
+                <div style="font-size:12px;color:var(--color-ink-3)">回看 <strong class="font-code" id="disp4hBars">6</strong> 根闭合柱 (24h)，过滤逆势信号。</div>
+              </button>
+
+              <button type="button" class="chain-stage" id="stage1h">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <span class="font-code" style="font-size:11.5px;color:var(--color-tide);font-weight:600">STAGE 2 · 1h</span>
+                  <span class="sf-tag">截面选币</span>
+                </div>
+                <div style="font-weight:600;color:var(--color-ink);margin:4px 0 2px">1h 多尺度动量排序</div>
+                <div style="font-size:12px;color:var(--color-ink-3)">4h/12h/24h 均秩，Top 30% 入围、50% 保留。</div>
+              </button>
+
+              <button type="button" class="chain-stage" id="stage15m">
+                <div style="display:flex;justify-content:space-between;align-items:center">
+                  <span class="font-code" style="font-size:11.5px;color:var(--color-tide);font-weight:600">STAGE 3 · 15m</span>
+                  <span class="sf-tag" data-tone="sim">结构择时</span>
+                </div>
+                <div style="font-weight:600;color:var(--color-ink);margin:4px 0 2px">VP 突破 + 波段回踩</div>
+                <div style="font-size:12px;color:var(--color-ink-3)">前日 <strong class="font-code" id="dispVaPct">70%</strong> APPROX_VP + 因果止盈止损。</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- Causal Wave State Machine Diagram (Explicit Teaching Isolation) -->
+          <div class="sf-chart-ground" id="intraStateBox">
+            <div class="chart-legend">
+              <div>
+                <h4 class="sf-h4">因果波段状态机转换机制</h4>
+                <span style="font-size:12px;color:var(--color-ink-3)">参数修改同步更新转换条件；真实 K 线标注仅在回测完成后于结果页加载。</span>
+              </div>
+              <span class="sf-tag" data-tone="sim">原理结构示意 · 非真实行情</span>
+            </div>
+            <svg viewBox="0 0 720 132" width="100%" role="img" aria-label="IDLE IMPULSE PULLBACK 状态机流转图">
+              <!-- IDLE -->
+              <rect x="8" y="28" width="104" height="58" fill="#fafafa" stroke="#8a8a8a" stroke-width="1.2" />
+              <text x="60" y="51" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#141414">IDLE</text>
+              <text x="60" y="70" text-anchor="middle" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11" fill="#5c5c5c">等待有效突破</text>
+
+              <!-- Arrow IDLE -> IMPULSE -->
+              <line x1="112" y1="57" x2="210" y2="57" stroke="#0462d3" stroke-width="1.4" />
+              <polygon points="210,53 218,57 210,61" fill="#0462d3" />
+              <text x="163" y="45" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9.5" fill="#0462d3" id="svgBrkLbl">C &gt; VAH+0.0ATR</text>
+              <text x="163" y="73" text-anchor="middle" font-family="Source Serif 4, Noto Serif SC, serif" font-size="10" fill="#5c5c5c">锁定结构底锚</text>
+
+              <!-- IMPULSE -->
+              <rect x="218" y="28" width="124" height="58" fill="#eef4fc" stroke="#0462d3" stroke-width="1.2" />
+              <text x="280" y="51" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#0462d3">IMPULSE</text>
+              <text x="280" y="70" text-anchor="middle" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11" fill="#3a3a3a">推动段刷新极值</text>
+
+              <!-- Arrow IMPULSE -> PULLBACK -->
+              <line x1="342" y1="57" x2="416" y2="57" stroke="#0462d3" stroke-width="1.4" />
+              <polygon points="416,53 424,57 416,61" fill="#0462d3" />
+              <text x="382" y="45" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#0462d3" id="svgPbLbl">回撤 ≤ 80%</text>
+              <text x="382" y="73" text-anchor="middle" font-family="Source Serif 4, Noto Serif SC, serif" font-size="10" fill="#5c5c5c">冻结推动高点</text>
+
+              <!-- PULLBACK -->
+              <rect x="424" y="28" width="124" height="58" fill="#f2f0fd" stroke="#4e41bb" stroke-width="1.2" />
+              <text x="486" y="51" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="12.5" font-weight="600" fill="#4e41bb">PULLBACK</text>
+              <text x="486" y="70" text-anchor="middle" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11" fill="#3a3a3a">回踩确认边界</text>
+
+              <!-- Arrow PULLBACK -> SIGNAL -->
+              <line x1="548" y1="57" x2="598" y2="57" stroke="#0d7a50" stroke-width="1.4" />
+              <polygon points="598,53 606,57 598,61" fill="#0d7a50" />
+
+              <!-- SIGNAL -->
+              <rect x="606" y="22" width="104" height="70" fill="#ebf8f1" stroke="#0d7a50" stroke-width="1.2" />
+              <text x="658" y="44" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="11.5" font-weight="600" fill="#0d7a50">SIGNAL</text>
+              <text x="658" y="62" text-anchor="middle" font-family="Source Serif 4, Noto Serif SC, serif" font-size="10.5" fill="#141414" id="svgExitLbl">目标 2.0R</text>
+              <text x="658" y="78" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="10" fill="#5c5c5c" id="svgStopLbl">止损≥0.5ATR</text>
+
+              <!-- Invalidation Return Path -->
+              <path d="M 486 86 L 486 114 L 60 114 L 60 92" fill="none" stroke="#c22c44" stroke-width="1" stroke-dasharray="4 3" />
+              <polygon points="56,94 60,86 64,94" fill="#c22c44" />
+              <text x="280" y="126" text-anchor="middle" font-family="Source Serif 4, Noto Serif SC, serif" font-size="11" fill="#c22c44">作废优先：收盘跌破结构底锚 structure_floor 或超 24h 无条件重置为 IDLE</text>
+            </svg>
+          </div>
+
+          <!-- Compact Parameter Groups for INTRA -->
+          <div class="param-group">
+            <div class="param-group-head">
+              <h4 class="sf-h4">Volume Profile 价值区与结构止盈止损</h4>
+              <span style="font-size:12px;color:var(--color-ink-4)">仅 STRUCTURE 变体消费</span>
+            </div>
+            <div class="param-matrix">
+              <div class="param-row">
+                <div>
+                  <div class="param-name">Volume Profile 数据源</div>
+                  <div class="param-desc">明确区分 1m 典型价近似分布与真实逐笔桶分布（历史库缺 TradeBucket 阻塞）。</div>
+                </div>
+                <div class="param-ctrl">
+                  <select class="sf-select" style="width:240px">
+                    <option selected>APPROX_VP · 1m 典型价近似分布</option>
+                    <option disabled>TRADE_VP · 逐笔桶分布 (数据阻塞)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="param-row">
+                <div>
+                  <div class="param-name">价值区覆盖比例 (VA%) 与窗口</div>
+                  <div class="param-desc">从 POC 向两侧扩张的目标成交量覆盖比例；默认使用严格前一日 UTC 封存。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" id="inVaPct" value="0.70" min="0.50" max="0.90" step="0.05" style="width:82px;text-align:right" />
+                  <label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px"><input type="checkbox" /> 滚动 24h</label>
+                </div>
+              </div>
+              <div class="param-row">
+                <div>
+                  <div class="param-name">结构止盈止损模式</div>
+                  <div class="param-desc">固定盈亏比、入场时冻结的推动极值目标，或因果 ATR 跟踪止损。</div>
+                </div>
+                <div class="param-ctrl">
+                  <select class="sf-select" id="inIntraExit" style="width:240px">
+                    <option value="FIXED_2R" selected>固定盈亏比 (FIXED_2R)</option>
+                    <option value="STRUCTURE">冻结结构极值目标 (STRUCTURE)</option>
+                    <option value="ATR_TRAIL">因果 ATR 跟踪止损 (ATR_TRAIL)</option>
+                  </select>
+                </div>
+              </div>
+              <div class="param-row">
+                <div>
+                  <div class="param-name">固定盈亏比 (R) / 最小止损 ATR 缓冲 / 最大回撤深度</div>
+                  <div class="param-desc">联动更新上方因果状态机图；突破缓冲默认 0.0 ATR。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" id="inIntraRR" value="2.0" min="1.0" max="4.0" step="0.25" style="width:68px;text-align:right" title="目标 R 倍数" />
+                  <span class="param-unit">R</span>
+                  <input class="sf-input font-code" type="number" id="inIntraStopAtr" value="0.50" min="0.25" max="2.0" step="0.25" style="width:68px;text-align:right" title="止损 ATR 缓冲" />
+                  <span class="param-unit">ATR</span>
+                  <input class="sf-input font-code" type="number" id="inIntraPb" value="0.80" min="0.30" max="0.95" step="0.05" style="width:68px;text-align:right" title="最大允许回撤比例" />
+                </div>
+              </div>
+              <div class="param-row">
+                <div>
+                  <div class="param-name">日内最大并发持仓与单笔风险预算</div>
+                  <div class="param-desc">研究合同硬限并发 1..3 标的；默认单笔止损风险 0.50%（单日停机 3%、总回撤 6%）。</div>
+                </div>
+                <div class="param-ctrl">
+                  <input class="sf-input font-code" type="number" id="inMaxIntra" value="3" min="1" max="3" step="1" style="width:62px;text-align:right" />
+                  <span class="param-unit">仓</span>
+                  <input class="sf-input font-code" type="number" value="0.005" min="0.001" max="0.02" step="0.001" style="width:76px;text-align:right" />
+                  <span class="param-unit">风险</span>
+                </div>
+              </div>
+              <div class="param-row">
+                <div>
+                  <div class="param-name">虚拟单连败过滤 <span class="sf-tag">默认关闭 · 消融项</span></div>
+                  <div class="param-desc">按结果可用时间因果追踪已结算虚拟单；先经 Runs Test 诊断，默认关闭避免过拟合。</div>
+                </div>
+                <div class="param-ctrl">
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px"><input type="checkbox" id="inSlfCheck" /> 启用连败跳过 (k=1, 冷却 4h)</label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Sticky Console (INTRA) -->
+        <aside class="wb-right">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <h4 class="sf-h4">实时研究控制台</h4>
+            <span class="sf-tag" data-tone="sim">L2 探索</span>
+          </div>
+          <div class="console-kv">
+            <div class="console-kv-row"><span class="console-kv-k">当前策略</span><span class="console-kv-v">日内趋势与结构择时</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">激活模型臂</span><span class="console-kv-v font-code" id="intraConsoleModel">STRUCTURE (15m)</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">VP 口径披露</span><span class="console-kv-v">APPROX_VP (1m 近似)</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">止盈与持仓上限</span><span class="console-kv-v" id="intraConsoleExit">FIXED_2R (2.0R) · 24h</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">并发与单笔风险</span><span class="console-kv-v font-code" id="intraConsoleRisk">≤ 3 仓 · 0.50%/笔</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">双边假设成本</span><span class="console-kv-v font-code">17.0 bps (基准)</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">参数校验</span><span class="console-kv-v tone-up">全部合法</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">所有者研究授权</span><span class="console-kv-v tone-warn">未签发 (待签名)</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">试次预算</span><span class="console-kv-v tone-warn">本次 1 · 可用 0 / 计划 30</span></div>
+          </div>
+          <div class="sf-notice" data-tone="warn" style="font-size:12px">
+            未检测到已签名的 L2 授权清单，无法启动真实回测。仅支持参数保存与校验。
+          </div>
+          <button class="sf-btn sf-btn-primary" type="button" id="intraApproveBtn">审批与提交研究回测（需签发授权）</button>
+          <button class="sf-btn" type="button">保存配置为新草案（0 试次）</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 4: CS-MAPT-EVT 双 Alpha 融合与极值风险工作台                   -->
+    <!-- ================================================================ -->
+    <section class="view-pane" id="view-evt">
+      <div class="wb-topbar">
+        <div class="wb-breadcrumb">
+          <button class="sf-btn sf-btn-xs" type="button" data-goto="hub">← 返回总览</button>
+          <h2 class="sf-h2" style="font-size:20px">CS-MAPT-EVT · 双 Alpha 融合与极值风险</h2>
+          <span class="sf-tag" data-tone="sim">离线研究</span>
+        </div>
+        <div class="wb-seg-group" id="evtModeSwitch">
+          <button class="wb-seg-btn" type="button" data-evtmode="L1_CALIB">L1 风险校准 (1h EVT)</button>
+          <button class="wb-seg-btn active" type="button" data-evtmode="L2_BASE">L2 基础双 Alpha 融合</button>
+          <button class="wb-seg-btn" type="button" data-evtmode="L2_ABLATION">L2 高级风险消融</button>
+          <button class="wb-seg-btn blocked" type="button" data-evtmode="L3">L3 正式回放 · 阻塞</button>
+        </div>
+      </div>
+
+      <div class="wb-view-tabs">
+        <div class="wb-view-tab-list">
+          <button class="wb-view-tab active" type="button">融合架构与极值风控配置</button>
+          <button class="wb-view-tab" type="button" data-goto="results" data-resmode="evt">1h EVT 校准证据与双账本结果</button>
+          <button class="wb-view-tab" type="button" data-goto="compare">融合贡献与实验对比</button>
+        </div>
+        <span class="sf-tag" data-tone="warn" id="evtHonestTag">当前模式：基础双 Alpha 融合（高级风险/概率门禁默认关闭，非完整融合策略）</span>
+      </div>
+
+      <div class="wb-3col">
+        <aside class="wb-left">
+          <input class="sf-input" type="search" placeholder="检索融合/EVT参数…" style="width:100%" />
+          <nav style="display:flex;flex-direction:column;gap:2px;margin-top:4px">
+            <button class="wb-nav-item active" type="button"><span>双 Alpha 组合与配比</span><span class="wb-nav-count">6</span></button>
+            <button class="wb-nav-item" type="button"><span>EWMA-EVT-GPD 尾部</span><span class="wb-nav-count">12</span></button>
+            <button class="wb-nav-item" type="button"><span>多期限联合情景</span><span class="wb-nav-count">2</span></button>
+            <button class="wb-nav-item" type="button"><span>BOCPD 与概率门禁</span><span class="wb-nav-count">7</span></button>
+            <button class="wb-nav-item" type="button"><span>共享账本与总风控</span><span class="wb-nav-count">3</span></button>
+            <button class="wb-nav-item" type="button"><span>窗口、成本与治理</span><span class="wb-nav-count">10</span></button>
+          </nav>
+        </aside>
+
+        <div class="wb-center">
+          <!-- Dual Alpha Reference & Capital vs Risk Separation -->
+          <div>
+            <div class="sf-section-head">
+              <div>
+                <h3 class="sf-h3">双 Alpha 策略引用与共享账户配比</h3>
+                <p class="sf-section-sub">同步时间轴执行两个固定子规格，反向需求以 mark 价零外部费用内部过账，双账本严格守恒。</p>
+              </div>
+              <span class="sf-tag" data-tone="up">双账本守恒强制锁定</span>
+            </div>
+
+            <div class="sf-well" style="display:flex;flex-direction:column;gap:12px">
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px">
+                <div>
+                  <div style="font-size:12px;color:var(--color-ink-3);margin-bottom:4px">固定 CS 子策略规格</div>
+                  <select class="sf-select" id="evtCsPreset" style="width:100%">
+                    <option selected>F1+F6 低相关组合基线 (LS · 168h)</option>
+                    <option>经典多尺度动量 (LS · 168h)</option>
+                    <option>F1 单因子纯多头 (LO · 168h)</option>
+                  </select>
+                </div>
+                <div>
+                  <div style="font-size:12px;color:var(--color-ink-3);margin-bottom:4px">固定 INTRA 子策略规格</div>
+                  <select class="sf-select" id="evtIntraPreset" style="width:100%">
+                    <option selected>15m 修正结构择时 (FIXED_2R + APPROX_VP)</option>
+                    <option>4h 时序趋势基线 (TSMOM)</option>
+                    <option>1h 截面动量基线 (CSMOM)</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Interactive Allocation Slider: Explicitly Separating Notional Share vs Risk Budget -->
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px;margin-bottom:5px">
+                  <span><strong>袖套目标名义权重配比</strong> <span style="color:var(--color-ink-3)">(参数 <code>cs_risk_share</code> 当前按目标名义权重线性缩放，非等 ES 风险平价)</span></span>
+                  <span class="font-code" id="evtSplitText" style="font-weight:600;color:var(--color-tide)">CS 60% / INTRA 40%</span>
+                </div>
+                <div class="alloc-bar">
+                  <div class="alloc-cs" id="evtAllocCs" style="width:60%">CS 名义配比 60%</div>
+                  <div class="alloc-intra" id="evtAllocIntra" style="width:40%">INTRA 名义配比 40%</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:12px;margin-top:8px">
+                  <span class="font-code" style="font-size:12px">20%</span>
+                  <input type="range" id="evtSplitSlider" min="20" max="80" step="5" value="60" style="flex:1;accent-color:var(--color-tide)" aria-label="CS 名义权重配比" />
+                  <span class="font-code" style="font-size:12px">80%</span>
+                </div>
+              </div>
+
+              <!-- Explicit Separation of 3 Concepts -->
+              <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;border-top:1px solid var(--color-line);padding-top:10px;font-size:12.5px">
+                <div>
+                  <div style="color:var(--color-ink-3)">① 名义权重配比</div>
+                  <div class="font-code" style="font-weight:600;color:var(--color-ink);margin-top:2px" id="evtMetricNom">60% CS / 40% INTRA</div>
+                </div>
+                <div>
+                  <div style="color:var(--color-ink-3)">② 组合联合 ES 风险预算</div>
+                  <div class="font-code" style="font-weight:600;color:var(--color-ink);margin-top:2px">B_ES = 3.0% · 单币 ≤ 1.0%</div>
+                </div>
+                <div>
+                  <div style="color:var(--color-ink-3)">③ 共享账户并发与杠杆</div>
+                  <div class="font-code" style="font-weight:600;color:var(--color-ink);margin-top:2px">≤ 8 标的 · 单币 ≤ 1.0x</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- EWMA-EVT-GPD Tail Risk Section + Real Archived Evidence -->
+          <div class="param-group">
+            <div class="param-group-head">
+              <h4 class="sf-h4">1h 方向性 EWMA-EVT-GPD 尾部风险模块</h4>
+              <span class="sf-tag" data-tone="up">EV-20261221-01 实证保留候选</span>
+            </div>
+            <div style="display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;align-items:start">
+              <div class="param-matrix">
+                <div class="param-row">
+                  <div>
+                    <div class="param-name">置信水平 (α) 与 POT 分位 (q_u)</div>
+                    <div class="param-desc">分多头损失 (-r) 与空头损失 (+r) 独立估计 GPD。</div>
+                  </div>
+                  <div class="param-ctrl">
+                    <select class="sf-select font-code" id="evtAlpha" style="width:94px"><option value="0.99" selected>99.0%</option><option value="0.975">97.5%</option></select>
+                    <input class="sf-input font-code" type="number" value="0.92" min="0.85" max="0.96" step="0.01" style="width:74px;text-align:right" />
+                  </div>
+                </div>
+                <div class="param-row">
+                  <div>
+                    <div class="param-name">EWMA 衰减 (λ) 与滚动窗口</div>
+                    <div class="param-desc">窗口硬限 ≥ 3000h；日线 500d 样本不足永久阻断。</div>
+                  </div>
+                  <div class="param-ctrl">
+                    <input class="sf-input font-code" type="number" value="0.94" min="0.85" max="0.99" step="0.01" style="width:74px;text-align:right" />
+                    <input class="sf-input font-code" type="number" value="3000" min="3000" max="8760" step="240" style="width:82px;text-align:right" />
+                    <span class="param-unit">h</span>
+                  </div>
+                </div>
+                <div class="param-row">
+                  <div>
+                    <div class="param-name">联合情景评估期限</div>
+                    <div class="param-desc">4h / 12h 实证正向；≥24h 空头递归 FHS 退化默认关闭。</div>
+                  </div>
+                  <div class="param-ctrl" style="gap:8px;font-size:12.5px;flex-wrap:nowrap">
+                    <label style="white-space:nowrap"><input type="checkbox" checked /> 4h</label>
+                    <label style="white-space:nowrap"><input type="checkbox" checked /> 12h</label>
+                    <label style="color:var(--color-warn);white-space:nowrap"><input type="checkbox" id="evtLongFhs" /> 24h (需消融)</label>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Authentic Archived EVT Calibration Readout -->
+              <div class="sf-well" style="font-size:12.5px;display:flex;flex-direction:column;gap:6px">
+                <div style="font-weight:600;color:var(--color-ink)">归档校准诊断 (EV-20261221-01 · 4,995h OOS)</div>
+                <div style="display:flex;justify-content:space-between"><span>GPD 拟合成功率 / OK 率</span><strong class="font-code tone-up">100.0% / 99.98%</strong></div>
+                <div style="display:flex;justify-content:space-between"><span>FZ0 优于滚动 ES (R02)</span><strong class="font-code tone-up">20 / 20 标的</strong></div>
+                <div style="display:flex;justify-content:space-between"><span>99% ΔFZ0 (多头 / 空头)</span><strong class="font-code tone-up">-0.135 / -0.167</strong></div>
+                <div style="display:flex;justify-content:space-between"><span>Kupiec 通过 (多 / 空)</span><strong class="font-code">20/20 · 17/20</strong></div>
+                <div style="display:flex;justify-content:space-between"><span>Christoffersen 独立性</span><strong class="font-code tone-warn">多 20/20 · 空 9/20</strong></div>
+                <div style="font-size:11.5px;color:var(--color-warn);border-top:1px solid var(--color-line);padding-top:5px">
+                  局限：空头侧仍存在超限聚集，且 ≥24h 空头递归 FHS 放大尾部方差（已默认禁用）。
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Module Gating & Blocked Modules Matrix -->
+          <div class="param-group">
+            <div class="param-group-head">
+              <h4 class="sf-h4">高级风控、状态与概率模块资格门禁</h4>
+              <span style="font-size:12px;color:var(--color-ink-4)">未获实证或数据阻塞模块严格隔离</span>
+            </div>
+            <div class="sf-table-wrap">
+              <table class="sf-table">
+                <thead>
+                  <tr>
+                    <th>模块</th>
+                    <th>当前状态</th>
+                    <th>开关 / 阻断原因与解锁条件</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>EVT 单币名义限仓</strong><div class="param-desc">单币 ES ≤ 1.0% · 杠杆 ≤ 1.0x</div></td>
+                    <td><span class="sf-tag" data-tone="warn">默认关闭 · 消融可选</span></td>
+                    <td><label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px"><input type="checkbox" id="chkEvtSizing" /> 开启 EVT 动态限仓（受控消融）</label></td>
+                  </tr>
+                  <tr>
+                    <td><strong>因果 NIG-BOCPD 状态降仓</strong><div class="param-desc">统一先验 λ_H=100, α_0=2.0, r_max=240, k=3</div></td>
+                    <td><span class="sf-tag" data-tone="warn">默认关闭 · 消融可选</span></td>
+                    <td><label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px"><input type="checkbox" id="chkBocpd" /> 高变点概率 (&gt;0.35) 敞口减半</label></td>
+                  </tr>
+                  <tr>
+                    <td><strong>概率净期望门禁</strong><div class="param-desc">E[r_net] - κ·SE(r_net) &gt; 0 (Ridge/Logistic)</div></td>
+                    <td><span class="sf-tag" data-tone="down">数据 / 校准阻塞</span></td>
+                    <td style="font-size:12px;color:var(--color-down)">缺少独立 OOS 校准证据（绝不将 FITTED/UNCALIBRATED 视作已校准）。解锁条件：完成独立验证折校准并签发校准收据。</td>
+                  </tr>
+                  <tr>
+                    <td><strong>分形 Kelly 仓位放大</strong><div class="param-desc">依赖校准胜率与盈亏比分布</div></td>
+                    <td><span class="sf-tag" data-tone="down">永久硬阻塞</span></td>
+                    <td style="font-size:12px;color:var(--color-down)">缺少独立 OOS 概率校准曲线（BLOCKED_KELLY_UNCALIBRATED），不可勾选。</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <aside class="wb-right">
+          <div style="display:flex;align-items:center;justify-content:space-between">
+            <h4 class="sf-h4">实时研究控制台</h4>
+            <span class="sf-tag" data-tone="sim" id="evtConsoleMode">L2 基础融合</span>
+          </div>
+          <div class="console-kv">
+            <div class="console-kv-row"><span class="console-kv-k">当前策略</span><span class="console-kv-v">双 Alpha 融合与 EVT</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">研究层级</span><span class="console-kv-v" id="evtConsoleTier">L2 假设成本探索</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">子策略引用</span><span class="console-kv-v">F1+F6 LS + 15m 2R</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">袖套名义配比</span><span class="console-kv-v font-code" id="evtConsoleSplit">60% CS / 40% INTRA</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">高级风控模块</span><span class="console-kv-v" id="evtConsoleModules">EVT 关 · BOCPD 关 · 概率阻塞</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">组合 ES 风险预算</span><span class="console-kv-v font-code">3.0% (单币 ≤ 1.0%)</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">参数校验</span><span class="console-kv-v tone-up">全部合法</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">所有者研究授权</span><span class="console-kv-v tone-warn">未签发 (待签名)</span></div>
+            <div class="console-kv-row"><span class="console-kv-k">试次预算</span><span class="console-kv-v tone-warn">本次 1 · 可用 0 / 计划 30</span></div>
+          </div>
+          <div class="sf-notice" data-tone="warn" style="font-size:12px">
+            基础融合模式未启用 EVT 限仓与概率门禁，仅验证同步双账本守恒与净额成本节省。
+          </div>
+          <button class="sf-btn sf-btn-primary" type="button" id="evtApproveBtn">审批与提交研究回测（需签发授权）</button>
+          <button class="sf-btn" type="button">保存配置为新草案（0 试次）</button>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 5: 回测结果与多维归因分析页 (TRUTH-SEPARATED RESULTS)           -->
+    <!-- ================================================================ -->
+    <section class="view-pane" id="view-results">
+      <div class="wb-topbar">
+        <div class="wb-breadcrumb">
+          <button class="sf-btn sf-btn-xs" type="button" data-goto="cs">← 返回策略配置</button>
+          <h2 class="sf-h2" style="font-size:20px">研究结果与多维归因分析</h2>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <div class="wb-seg-group" id="resModeSwitch">
+            <button class="wb-seg-btn active" type="button" data-res="l1">归档 L1-20261221-01 (真实统计)</button>
+            <button class="wb-seg-btn" type="button" data-res="evt">归档 EV-20261221-01 (真实校准)</button>
+            <button class="wb-seg-btn" type="button" data-res="l2">L2 经济分析布局预览</button>
+            <button class="wb-seg-btn" type="button" data-res="empty">未运行空态</button>
+          </div>
+          <button class="sf-btn sf-btn-sm sf-btn-action" type="button" id="btnCloneToDraft">载入配置并克隆为新草案</button>
+        </div>
+      </div>
+
+      <!-- Result Sub-View A: Real Archived L1 Factor Stats (No Economic Curve!) -->
+      <div id="res-pane-l1" style="margin-top:16px">
+        <div class="sf-notice" data-tone="sim" style="margin-bottom:14px">
+          <div><strong>L1 因子统计隔离声明（<code>L1-20261221-01</code> · 已归档真实结果）：</strong>本视图严格呈现 <code>multiscale_hourly/4</code> 328 决策日的样本外统计检验结果。L1 层级<strong>绝不展示虚构经济净值曲线</strong>，且全样本 0/8 因子通过 BY-FDR ≤ 0.10，不构成 L2/L3 晋级或交易授权。</div>
+        </div>
+
+        <dl class="sf-readout" style="margin-top:0;padding-top:0;border-top:none;margin-bottom:18px">
+          <div class="sf-readout-item lead">
+            <dt class="sf-readout-lbl">BY-FDR ≤ 0.10 通过数</dt>
+            <dd class="sf-readout-val tone-warn">0 / 8</dd>
+            <dd class="sf-readout-note">主期限 168h · F1/F7 调整 p=0.527</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">最强名义因子 (F1)</dt>
+            <dd class="sf-readout-val">+0.0650</dd>
+            <dd class="sf-readout-note">168h IC · RankIC +0.0453 · 单调 +1.000</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">最高共线性 (F1–F7)</dt>
+            <dd class="sf-readout-val tone-warn">+0.869</dd>
+            <dd class="sf-readout-note">Spearman 相关 · VIF 11.38 / 13.14</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">有效决策日</dt>
+            <dd class="sf-readout-val">328 d</dd>
+            <dd class="sf-readout-note">2025-10-27 → 2026-09-26 · 固定 20 币</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">试次消耗</dt>
+            <dd class="sf-readout-val">8</dd>
+            <dd class="sf-readout-note">已记入不可重置探索账本</dd>
+          </div>
+        </dl>
+
+        <div style="display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px">
+          <!-- Horizon Decay Chart (Real L1 IC across 24h / 72h / 168h) -->
+          <div class="sf-chart-ground">
+            <div class="chart-legend">
+              <h4 class="sf-h4">因子前向 IC 期限衰减（24h → 72h → 168h · 真实 L1 数据）</h4>
+              <div class="legend-items">
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--color-tide)"></span>F1 多尺度动量</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--color-sim)"></span>F7 有符号效率比</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--color-up)"></span>F3 因果残差</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:var(--color-chart-line-2)"></span>F6 成交参与度</span>
+              </div>
+            </div>
+            <svg viewBox="0 0 600 220" width="100%" role="img" aria-label="L1 因子 IC 衰减曲线">
+              <line x1="56" y1="24" x2="572" y2="24" stroke="#f0f0ef" />
+              <line x1="56" y1="68" x2="572" y2="68" stroke="#f0f0ef" />
+              <line x1="56" y1="112" x2="572" y2="112" stroke="#f0f0ef" />
+              <line x1="56" y1="156" x2="572" y2="156" stroke="#d4d4d4" stroke-dasharray="3 3" />
+              <line x1="56" y1="192" x2="572" y2="192" stroke="#f0f0ef" />
+              <text x="48" y="28" text-anchor="end" font-family="JetBrains Mono" font-size="10.5" fill="#5c5c5c">+0.08</text>
+              <text x="48" y="72" text-anchor="end" font-family="JetBrains Mono" font-size="10.5" fill="#5c5c5c">+0.05</text>
+              <text x="48" y="116" text-anchor="end" font-family="JetBrains Mono" font-size="10.5" fill="#5c5c5c">+0.02</text>
+              <text x="48" y="160" text-anchor="end" font-family="JetBrains Mono" font-size="10.5" fill="#5c5c5c"> 0.00</text>
+              <text x="48" y="196" text-anchor="end" font-family="JetBrains Mono" font-size="10.5" fill="#5c5c5c">-0.02</text>
+
+              <text x="110" y="212" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#3a3a3a">24h (1d)</text>
+              <text x="320" y="212" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#3a3a3a">72h (3d)</text>
+              <text x="530" y="212" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#141414" font-weight="600">168h (7d 主期限)</text>
+
+              <!-- F1: 0.0369, 0.0725, 0.0650 -->
+              <polyline points="110,91 320,35 530,47" fill="none" stroke="#0462d3" stroke-width="2.2" />
+              <circle cx="110" cy="91" r="3.5" fill="#0462d3" /><circle cx="320" cy="35" r="3.5" fill="#0462d3" /><circle cx="530" cy="47" r="4" fill="#0462d3" />
+              <!-- F7: 0.0200, 0.0571, 0.0581 -->
+              <polyline points="110,118 320,59 530,58" fill="none" stroke="#4e41bb" stroke-width="1.8" stroke-dasharray="5 3" />
+              <circle cx="110" cy="118" r="3" fill="#4e41bb" /><circle cx="320" cy="59" r="3" fill="#4e41bb" /><circle cx="530" cy="58" r="3.5" fill="#4e41bb" />
+              <!-- F3: 0.0200, 0.0360, 0.0509 -->
+              <polyline points="110,118 320,93 530,69" fill="none" stroke="#0d7a50" stroke-width="1.8" />
+              <circle cx="110" cy="118" r="3" fill="#0d7a50" /><circle cx="320" cy="93" r="3" fill="#0d7a50" /><circle cx="530" cy="69" r="3.5" fill="#0d7a50" />
+              <!-- F6: 0.0303, 0.0210, 0.0312 -->
+              <polyline points="110,102 320,116 530,100" fill="none" stroke="#c27c12" stroke-width="1.8" />
+              <circle cx="110" cy="102" r="3" fill="#c27c12" /><circle cx="320" cy="116" r="3" fill="#c27c12" /><circle cx="530" cy="100" r="3.5" fill="#c27c12" />
+              <!-- F8: -0.0143, -0.0074, -0.0076 -->
+              <polyline points="110,178 320,168 530,168" fill="none" stroke="#c22c44" stroke-width="1.4" stroke-dasharray="2 2" />
+            </svg>
+          </div>
+
+          <!-- Real L1 Correlation & VIF Panel -->
+          <div class="sf-chart-ground">
+            <h4 class="sf-h4" style="margin-bottom:8px">因子共线性与方差膨胀因子 (VIF · 真实 L1 统计)</h4>
+            <div class="sf-table-wrap">
+              <table class="sf-table" style="font-size:12.5px">
+                <thead>
+                  <tr><th>因子 (原版口径)</th><th class="num">168h RankIC</th><th class="num">BY-FDR p</th><th class="num">单调性</th><th class="num">VIF</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td><strong>F1</strong> 多尺度动量</td><td class="num font-code tone-up">+0.0453</td><td class="num font-code tone-warn">0.5270</td><td class="num font-code tone-up">+1.000</td><td class="num font-code tone-warn">11.38</td></tr>
+                  <tr><td><strong>F7</strong> 有符号效率比</td><td class="num font-code tone-up">+0.0416</td><td class="num font-code tone-warn">0.5270</td><td class="num font-code">+0.800</td><td class="num font-code tone-down">13.14</td></tr>
+                  <tr><td><strong>F6</strong> 成交参与度</td><td class="num font-code">+0.0222</td><td class="num font-code">1.0000</td><td class="num font-code">+0.400</td><td class="num font-code">2.38</td></tr>
+                  <tr><td><strong>F2</strong> 动量加速度</td><td class="num font-code">+0.0114</td><td class="num font-code">1.0000</td><td class="num font-code">+0.200</td><td class="num font-code">2.56</td></tr>
+                  <tr><td><strong>F3</strong> 因果残差</td><td class="num font-code tone-down">-0.0135</td><td class="num font-code">1.0000</td><td class="num font-code">+0.200</td><td class="num font-code">2.64</td></tr>
+                  <tr><td><strong>F5</strong> 慢速趋势</td><td class="num font-code tone-down">-0.0048</td><td class="num font-code">1.0000</td><td class="num font-code">+0.200</td><td class="num font-code">2.23</td></tr>
+                  <tr><td><strong>F8</strong> 波动率漂移</td><td class="num font-code tone-down">-0.0044</td><td class="num font-code">1.0000</td><td class="num font-code tone-down">-0.800</td><td class="num font-code">1.93</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result Sub-View B: Real Archived EV-20261221-01 Calibration -->
+      <div id="res-pane-evt" style="display:none;margin-top:16px">
+        <div class="sf-notice" data-tone="up" style="margin-bottom:14px">
+          <div><strong>1h EVT 风险校准归档证据（<code>EV-20261221-01</code> · 4,995h OOS 真实结果）：</strong>R03 (EWMA-EVT-GPD) 在全部 4 组方向 × 置信水平上 20/20 标的优于经验历史 ES (R02)；但不包含经济策略净值，且空头聚集与 ≥24h FHS 退化完整披露。</div>
+        </div>
+        <div class="sf-table-wrap">
+          <table class="sf-table">
+            <thead>
+              <tr><th>校准组 (α × 方向)</th><th class="num">R00 固定10% FZ0</th><th class="num">R02 历史ES FZ0</th><th class="num">R03 EWMA-EVT FZ0</th><th class="num">ΔFZ0 (R03−R02)</th><th class="num">Kupiec 通过</th><th class="num">Christoffersen 独立</th><th class="num">平均 ξ</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><strong>97.5% · 多头 (Long)</strong></td><td class="num font-code">-2.302</td><td class="num font-code">-3.833</td><td class="num font-code tone-up">-3.964</td><td class="num font-code tone-up">-0.1306 (20/20)</td><td class="num font-code">19 / 20</td><td class="num font-code tone-up">18 / 20</td><td class="num font-code">0.231</td></tr>
+              <tr><td><strong>97.5% · 空头 (Short)</strong></td><td class="num font-code">-2.302</td><td class="num font-code">-3.728</td><td class="num font-code tone-up">-3.877</td><td class="num font-code tone-up">-0.1493 (20/20)</td><td class="num font-code">19 / 20</td><td class="num font-code tone-warn">7 / 20 (聚集)</td><td class="num font-code">0.113</td></tr>
+              <tr><td><strong>99.0% · 多头 (Long)</strong></td><td class="num font-code">-2.302</td><td class="num font-code">-3.550</td><td class="num font-code tone-up">-3.685</td><td class="num font-code tone-up">-0.1350 (20/20)</td><td class="num font-code tone-up">20 / 20</td><td class="num font-code tone-up">20 / 20</td><td class="num font-code">0.231</td></tr>
+              <tr><td><strong>99.0% · 空头 (Short)</strong></td><td class="num font-code">-2.302</td><td class="num font-code">-3.436</td><td class="num font-code tone-up">-3.603</td><td class="num font-code tone-up">-0.1673 (20/20)</td><td class="num font-code">17 / 20</td><td class="num font-code tone-warn">9 / 20 (聚集)</td><td class="num font-code">0.113</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="sf-section">
+          <h4 class="sf-h4" style="margin-bottom:8px">多期限非重叠联合情景对照（4h / 12h 有效 vs ≥24h 空头退化）</h4>
+          <table class="sf-table">
+            <thead><tr><th>期限</th><th class="num">非重叠窗口数</th><th class="num">多头 99% ΔFZ0</th><th class="num">空头 99% ΔFZ0</th><th>结论与治理处置</th></tr></thead>
+            <tbody>
+              <tr><td><strong>4h</strong></td><td class="num font-code">1,248</td><td class="num font-code tone-up">-0.1200</td><td class="num font-code tone-up">-0.0282</td><td><span class="sf-tag" data-tone="up">默认启用 · 实证正向</span></td></tr>
+              <tr><td><strong>12h</strong></td><td class="num font-code">416</td><td class="num font-code tone-up">-0.0510</td><td class="num font-code tone-up">-0.0313</td><td><span class="sf-tag" data-tone="up">默认启用 · 实证正向</span></td></tr>
+              <tr><td><strong>24h</strong></td><td class="num font-code">208</td><td class="num font-code">-0.0628</td><td class="num font-code tone-down">+0.2530 (退化)</td><td><span class="sf-tag" data-tone="warn">默认禁用 · 需显式消融</span></td></tr>
+              <tr><td><strong>168h / 日线 500d</strong></td><td class="num font-code">29 / --</td><td class="num font-code">--</td><td class="num font-code tone-down">+1.7280 (稀疏)</td><td><span class="sf-tag" data-tone="down">样本不足永久阻断</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Result Sub-View C: L2 Economic Results Layout Blueprint (Explicitly Marked Structural Preview) -->
+      <div id="res-pane-l2" style="display:none;margin-top:16px">
+        <div class="sf-notice" data-tone="sim" style="margin-bottom:14px">
+          <div><strong>L2 经济分析画布结构预览（UI 交互蓝图 · 当前真实 L2 试次 = 0）：</strong>以下曲线与数值槽位仅用于展示获准 L2 实验完成后的页面布局、联动十字准线、成本拆解与双账本归因交互，<strong>不代表任何真实策略收益</strong>；真实环境中无 L2 记录时自动呈现「未运行空态」。</div>
+        </div>
+
+        <dl class="sf-readout" style="margin-top:0;padding-top:0;border-top:none;margin-bottom:16px">
+          <div class="sf-readout-item lead">
+            <dt class="sf-readout-lbl">假设净收益率 (L2)</dt>
+            <dd class="sf-readout-val">--</dd>
+            <dd class="sf-readout-note">待真实 L2 后端结果填入</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">年化夏普比率</dt>
+            <dd class="sf-readout-val">--</dd>
+            <dd class="sf-readout-note">ddof=1 · 24/7 年化口径</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">最大水下回撤</dt>
+            <dd class="sf-readout-val">--</dd>
+            <dd class="sf-readout-note">软降仓 8% · 硬熔断 15%</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">成本与资金费拆解</dt>
+            <dd class="sf-readout-val">--</dd>
+            <dd class="sf-readout-note">手续费 · 滑点 · 观测/代理资金费</dd>
+          </div>
+          <div class="sf-readout-item">
+            <dt class="sf-readout-lbl">双账本守恒校验</dt>
+            <dd class="sf-readout-val tone-muted">NOT_RUN</dd>
+            <dd class="sf-readout-note">严禁晋级 L3 或实盘</dd>
+          </div>
+        </dl>
+
+        <!-- Dual Synchronized Chart Slot -->
+        <div class="sf-chart-ground" style="margin-bottom:16px">
+          <div class="chart-legend">
+            <div class="legend-items">
+              <span class="legend-item"><span class="legend-swatch" style="background:var(--color-tide)"></span>策略假设净值 (L2 槽位)</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:var(--color-field-edge)"></span>同口径等权基准 (槽位)</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:var(--color-down)"></span>水下回撤 (%)</span>
+            </div>
+            <div style="display:flex;gap:4px">
+              <button class="sf-btn sf-btn-xs" type="button">全部区间</button>
+              <button class="sf-btn sf-btn-xs" type="button">Train</button>
+              <button class="sf-btn sf-btn-xs" type="button">Val</button>
+              <button class="sf-btn sf-btn-xs" type="button">Eval</button>
+            </div>
+          </div>
+          <div style="height:210px;border:1px dashed var(--color-line-strong);background:var(--color-canvas);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:16px">
+            <div style="font-weight:600;color:var(--color-ink)">净值、基准与水下回撤同步双图画布（十字准线联动）</div>
+            <div style="font-size:12.5px;color:var(--color-ink-3);max-width:56ch">严禁填充虚构净值曲线。真实 L2 回测完成后，由 <code>lightweight-charts</code> / 自研 SVG 引擎按真实后端 <code>equity_curve</code> 渲染，支持悬停读数、缩放与区间选择。</div>
+          </div>
+        </div>
+
+        <!-- Bottom Attribution Tabs -->
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px">
+          <div class="sf-well">
+            <h4 class="sf-h4">成本与资金费审计</h4>
+            <p class="param-desc">区分显性手续费、单边滑点、已观测资金费事件数与 L2 代理利率事件数，杜绝静默补零。</p>
+          </div>
+          <div class="sf-well">
+            <h4 class="sf-h4">策略专属归因画布</h4>
+            <p class="param-desc">CS：因子与标的 PnL 贡献；INTRA：K 线价值区 VAH/VAL/POC 与买卖点回放；EVT：双账本步数与内部过账守恒表。</p>
+          </div>
+          <div class="sf-well">
+            <h4 class="sf-h4">交易与调仓明细台账</h4>
+            <p class="param-desc">支持按标的/离场原因筛选、分页检索与研究只读 CSV 导出，可一键从单笔交易回溯参数与状态。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Result Sub-View D: Professional Empty State -->
+      <div id="res-pane-empty" style="display:none;margin-top:16px">
+        <div class="sf-well" style="padding:36px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px">
+          <span class="sf-tag" data-tone="sim">当前策略 L2 真实试次 = 0</span>
+          <h3 class="sf-h3">尚未运行任何 L2 研究回测实验</h3>
+          <p style="margin:0;max-width:54ch;color:var(--color-ink-3);font-size:13.5px">系统严格遵循真相原则，不展示占位收益曲线或示例交易明细。请先在参数配置区保存研究草案，待所有者签发统一 L2 研究授权并完成双确认审批后，结果将自动归档至此。</p>
+          <div style="display:flex;gap:10px;margin-top:6px">
+            <button class="sf-btn sf-btn-primary sf-btn-sm" type="button" data-goto="cs">前往策略配置</button>
+            <button class="sf-btn sf-btn-sm" type="button" data-res="l1">查看已归档 L1 实证证据</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================ -->
+    <!-- VIEW 6: 敏感性分析与多实验同口径对比页                              -->
+    <!-- ================================================================ -->
+    <section class="view-pane" id="view-compare">
+      <div class="wb-topbar">
+        <div class="wb-breadcrumb">
+          <button class="sf-btn sf-btn-xs" type="button" data-goto="cs">← 返回策略配置</button>
+          <h2 class="sf-h2" style="font-size:20px">参数敏感性扫描与多实验同口径对比</h2>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="sf-tag" data-tone="sim">单批敏感性网格 ≤ 9 点 (1 点 = 1 试次)</span>
+          <button class="sf-btn sf-btn-sm" type="button" id="cmpDiffOnlyBtn">仅显示差异参数</button>
+        </div>
+      </div>
+
+      <!-- Upper Section: Bounded 1D/2D Sensitivity Grid -->
+      <div class="sf-section first" style="margin-top:16px">
+        <div class="sf-section-head">
+          <div>
+            <h3 class="sf-h3">有限 2D 参数敏感性矩阵（交互布局蓝图）</h3>
+            <p class="sf-section-sub">点击任意网格单元查看该参数组合详情，并可一键克隆为新研究草案。当前展示结构示意，真实 L2 网格运行后自动填入后端指标。</p>
+          </div>
+          <span class="sf-tag" data-tone="sim">交互结构预览 · 0 真实网格试次</span>
+        </div>
+
+        <div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(260px,0.8fr);gap:18px;align-items:start">
+          <div class="sf-chart-ground">
+            <div style="display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:8px;color:var(--color-ink-3)">
+              <span>Y 轴：入围分位 <code>q_in</code> \ X 轴：调仓周期 <code>Δt_reb</code></span>
+              <span class="font-code">网格规模：3 × 3 = 9 / 9 试次上限</span>
+            </div>
+            <table class="sf-table" style="border:1px solid var(--color-line)">
+              <thead>
+                <tr>
+                  <th class="font-code">q_in \ Δt_reb</th>
+                  <th class="num font-code">72h (3d)</th>
+                  <th class="num font-code">168h (7d 基线)</th>
+                  <th class="num font-code">240h (10d)</th>
+                </tr>
+              </thead>
+              <tbody id="sensMatrixBody">
+                <tr>
+                  <th class="font-code">0.20</th>
+                  <td class="heat-cell heat-mid" data-pt="q_in=0.20, Δt_reb=72h"><div>--</div><div style="font-size:11px;opacity:.75">待 L2 运行</div></td>
+                  <td class="heat-cell heat-mid selected" data-pt="q_in=0.20, Δt_reb=168h"><div>--</div><div style="font-size:11px;opacity:.75">基线锚点</div></td>
+                  <td class="heat-cell heat-mid" data-pt="q_in=0.20, Δt_reb=240h"><div>--</div><div style="font-size:11px;opacity:.75">待 L2 运行</div></td>
+                </tr>
+                <tr>
+                  <th class="font-code">0.30</th>
+                  <td class="heat-cell heat-mid" data-pt="q_in=0.30, Δt_reb=72h"><div>--</div><div style="font-size:11px;opacity:.75">待 L2 运行</div></td>
+                  <td class="heat-cell heat-mid" data-pt="q_in=0.30, Δt_reb=168h"><div>--</div><div style="font-size:11px;opacity:.75">待 L2 运行</div></td>
+                  <td class="heat-cell heat-mid" data-pt="q_in=0.30, Δt_reb=240h"><div>--</div><div style="font-size:11px;opacity:.75">待 L2 运行</div></td>
+                </tr>
+                <tr>
+                  <th class="font-code">0.40</th>
+                  <td class="heat-cell heat-mid" data-pt="q_in=0.40, Δt_reb=72h"><div>--</div><div style="font-size:11px;opacity:.75">待 L2 运行</div></td>
+                  <td class="heat-cell heat-mid" data-pt="q_in=0.40, Δt_reb=168h"><div>--</div><div style="font-size:11px;opacity:.75">待 L2 运行</div></td>
+                  <td class="heat-cell heat-mid" data-pt="q_in=0.40, Δt_reb=240h"><div>--</div><div style="font-size:11px;opacity:.75">待 L2 运行</div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="sf-well" style="display:flex;flex-direction:column;gap:8px">
+            <h4 class="sf-h4">选中网格点详情</h4>
+            <div class="font-code" id="sensSelectedPt" style="font-size:12.5px;color:var(--color-tide)">q_in=0.20, Δt_reb=168h</div>
+            <div class="console-kv">
+              <div class="console-kv-row"><span class="console-kv-k">执行状态</span><span class="console-kv-v tone-muted">NOT_RUN (待审批)</span></div>
+              <div class="console-kv-row"><span class="console-kv-k">夏普 / ΔFZ0</span><span class="console-kv-v font-code">--</span></div>
+              <div class="console-kv-row"><span class="console-kv-k">假设总收益</span><span class="console-kv-v font-code">--</span></div>
+              <div class="console-kv-row"><span class="console-kv-k">最大回撤</span><span class="console-kv-v font-code">--</span></div>
+              <div class="console-kv-row"><span class="console-kv-k">单点试次成本</span><span class="console-kv-v font-code">1 试次</span></div>
+            </div>
+            <button class="sf-btn sf-btn-action sf-btn-sm" type="button" id="btnCloneGridPt">载入该点参数为新草案</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lower Section: Same-Contract Multi-Run Comparison -->
+      <div class="sf-section">
+        <div class="sf-section-head">
+          <div>
+            <h3 class="sf-h3">多实验同口径横评矩阵（2–4 条记录）</h3>
+            <p class="sf-section-sub">自动校验样本窗口、成本情景与研究层级是否同口径；口径冲突时显式警告，不直接叠加净值曲线。</p>
+          </div>
+          <span class="sf-tag" data-tone="up">同口径校验：已归档实证对照</span>
+        </div>
+
+        <div class="sf-table-wrap">
+          <table class="sf-table" id="cmpTable">
+            <thead>
+              <tr>
+                <th>对比维度</th>
+                <th>归档 A · L1-20261221-01 (CS L1)</th>
+                <th>归档 B · EV-20261221-01 (EVT 校准)</th>
+                <th>待执行草案 C · CS-MAPT-EVT L2 融合</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr data-same="false">
+                <td><strong>研究层级与真值口径</strong></td>
+                <td><span class="sf-tag" data-tone="sim">L1 因子统计 (非经济)</span></td>
+                <td><span class="sf-tag" data-tone="sim">L1 风险校准 (非经济)</span></td>
+                <td><span class="sf-tag" data-tone="warn">L2 假设成本探索 (未运行)</span></td>
+              </tr>
+              <tr data-same="true">
+                <td><strong>资产池与样本窗</strong></td>
+                <td class="font-code">fixed_20 · 2025-10-27..2026-09-26</td>
+                <td class="font-code">fixed_20 · 4,995h OOS</td>
+                <td class="font-code">fixed_20 · 2025-10-27..2026-09-26</td>
+              </tr>
+              <tr data-same="false">
+                <td><strong>已消耗试次</strong></td>
+                <td class="font-code">8 试次 (DONE)</td>
+                <td class="font-code">3 试次 (DONE)</td>
+                <td class="font-code">0 试次 (DRAFT)</td>
+              </tr>
+              <tr data-same="false">
+                <td><strong>核心实证输出</strong></td>
+                <td>0/8 通过 BY-FDR · F1 IC +0.0650</td>
+                <td class="tone-up">20/20 FZ0 优于 R02 · ΔFZ0 -0.135~-0.167</td>
+                <td class="tone-muted">-- (待签发 L2 授权运行)</td>
+              </tr>
+              <tr data-same="true">
+                <td><strong>生产与 L3 晋级权限</strong></td>
+                <td class="tone-down">永久禁止</td>
+                <td class="tone-down">永久禁止</td>
+                <td class="tone-down">永久禁止</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer style="border-top:1px solid var(--color-line);padding:16px var(--space-section);font-size:12px;color:var(--color-ink-4);display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+    <div><strong style="color:var(--color-ink-2)">SigForge Alpha OS</strong> · Phase U2 策略研究终端 UI/UX 高保真原型（Hallmark v2.0.0 Light Grid）</div>
+    <div>Research Only · P5_FAIL_CLOSED · Holdout &lt; 2026-12-01 UTC</div>
+  </footer>
+</div>
+</div>
+
+<!-- Owner Double-Confirmation Approval & Authorization Drawer -->
+<div class="sf-modal-backdrop" id="approveDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+  <div class="sf-drawer">
+    <div style="display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--color-line);padding-bottom:10px">
+      <h3 class="sf-h3" id="drawerTitle">所有者双确认审批与授权核验</h3>
+      <button class="sf-btn sf-btn-xs" type="button" id="closeDrawerBtn">关闭</button>
+    </div>
+
+    <div class="sf-notice" data-tone="warn">
+      <div><strong>当前授权态：未签发统一 L2 研究授权</strong><br/>本地未检测到带有效 HMAC-SHA256 背书的 <code>docs/governance/cs_mapt_workbench_l2_owner.json</code>。请先由所有者通过带外密钥运行 <code>scripts/governance/sign_cs_mapt_workbench_grant.py</code> 签发。</div>
+    </div>
+
+    <div class="console-kv">
+      <div class="console-kv-row"><span class="console-kv-k">计划授权上限</span><span class="console-kv-v font-code">30 试次 (单批敏感性 ≤ 9 点)</span></div>
+      <div class="console-kv-row"><span class="console-kv-k">当前有效授权额度</span><span class="console-kv-v font-code tone-warn">0 试次</span></div>
+      <div class="console-kv-row"><span class="console-kv-k">已消耗 / 当前可用</span><span class="console-kv-v font-code">0 / 0</span></div>
+      <div class="console-kv-row"><span class="console-kv-k">完整规范 SHA256</span><span class="console-kv-v font-code" style="font-size:11px">c84e21a97f3b02d6e9104c5188b7a2c04f1e9d2210b3a7f64902c15d81a04f92</span></div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px;opacity:0.65">
+      <h4 class="sf-h4">步骤 B · 授权生效后的双确认校验项（保留全部治理护栏）</h4>
+      <input class="sf-input font-code" disabled placeholder="1. 复输精确实验编号 record_id" />
+      <input class="sf-input" disabled placeholder="2. 核验所有者身份（须与签名清单一致）" />
+      <input class="sf-input font-code" disabled placeholder="3. 复输完整 64 位规范指纹前缀（后端核验全 64 位 SHA256）" />
+      <label style="display:flex;gap:8px;font-size:12.5px;align-items:flex-start">
+        <input type="checkbox" disabled />
+        <span>4. 明确知悉本次运行仅限离线研究探索，不授予模拟/实盘权限，严禁晋级 L3，原子预扣试次且 retries = 0。</span>
+      </label>
+      <button class="sf-btn sf-btn-primary" disabled type="button">批准并启动研究回测（授权未签发）</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast Feedback -->
+<div id="protoToast" style="position:fixed;bottom:20px;right:24px;z-index:120;display:none;background:var(--color-ink);color:var(--color-on-accent);padding:8px 16px;border-radius:4px;font-size:13px;box-shadow:var(--shadow-modal)"></div>
+
+<script>
+(function () {
+  const FACTORS = [
+    {
+      id: 'F1', name: '波动率调整多尺度动量', role: '核心 Alpha', roleTone: 'tide',
+      formula: 'ln(P_t / P_{t-L}) / (σ · √L)', drift: false,
+      paramLabel: 'F1 主回看窗口 (L_F1)', paramVal: 60, paramUnit: 'd', paramMin: 20, paramMax: 120,
+      enabled: true, weight: 0.65, blocked: false, color: '#0462d3',
+      l1Ic: '+0.0650', l1Ric: '+0.0453', vif: '11.38',
+      origNote: '与原版 multiscale_hourly/4 同属波动率调整动量（原版为 24h/72h/120h 均秩，参数化版为可调单窗 L_F1）'
+    },
+    {
+      id: 'F2', name: '跳期动量（剔除短期反转）', role: 'Alpha 对照', roleTone: 'neutral',
+      formula: 'ln(P_{t-skip} / P_{t-L1})', drift: true,
+      paramLabel: 'F2 跳期天数 (L_skip)', paramVal: 7, paramUnit: 'd', paramMin: 1, paramMax: 14,
+      enabled: false, weight: 0, blocked: false, color: '#4e41bb',
+      l1Ic: '+0.0126*', l1Ric: '+0.0114*', vif: '2.56*',
+      origNote: '口径差异：原版 L1 的 F2 为 24h 动量加速度 M_24h(T) − M_24h(T−24h)，非跳期动量'
+    },
+    {
+      id: 'F3', name: '短期动量 (14d)', role: '短期动量', roleTone: 'neutral',
+      formula: 'ln(P_t / P_{t-L3})', drift: true,
+      paramLabel: 'F3 短期窗口 (L_F3)', paramVal: 14, paramUnit: 'd', paramMin: 5, paramMax: 30,
+      enabled: false, weight: 0, blocked: false, color: '#0d7a50',
+      l1Ic: '+0.0509*', l1Ric: '-0.0135*', vif: '2.64*',
+      origNote: '口径差异：原版 L1 的 F3 为 60D 滞后 OLS 因果残差动量（现已移至参数化版 F5）'
+    },
+    {
+      id: 'F4', name: '板块中性动量', role: '数据阻塞', roleTone: 'down',
+      formula: 'Leave-one-out 同业相对均值', drift: false,
+      paramLabel: '最少同业成员数', paramVal: 3, paramUnit: '币', paramMin: 3, paramMax: 3,
+      enabled: false, weight: 0, blocked: true, blocker: '缺 PIT 板块分类快照', color: '#c22c44',
+      l1Ic: '--', l1Ric: '--', vif: '--',
+      origNote: '原版与参数化版均永久受 MISSING_PIT_CLASSIFICATION 阻塞'
+    },
+    {
+      id: 'F5', name: 'BTC 因果残差动量', role: '剥离 Beta', roleTone: 'neutral',
+      formula: 'Σ(r_i − β̂_{i,t} · r_BTC)', drift: true,
+      paramLabel: 'F5 因果 Beta 窗口 (L_β)', paramVal: 30, paramUnit: 'd', paramMin: 15, paramMax: 90,
+      enabled: false, weight: 0, blocked: false, color: '#2a64a1',
+      l1Ic: '+0.0342*', l1Ric: '-0.0048*', vif: '2.23*',
+      origNote: '口径差异：原版 L1 的 F5 为 30d/90d 慢速趋势背景；因果残差原为 F3'
+    },
+    {
+      id: 'F6', name: '相对成交量加权动量 (RVOL)', role: '低相关辅助', roleTone: 'up',
+      formula: 'ln(P_t/P_{t-L3}) · ln(1 + RVOL)', drift: true,
+      paramLabel: 'F6 RVOL 基准窗口 (L_rvol)', paramVal: 20, paramUnit: 'd', paramMin: 7, paramMax: 60,
+      enabled: true, weight: 0.35, blocked: false, color: '#0d7a50',
+      l1Ic: '+0.0312*', l1Ric: '+0.0222*', vif: '2.38*',
+      origNote: '口径差异：原版 L1 的 F6 为 taker 买卖失衡 × RVOL（4h/24h），不含价格收益项'
+    },
+    {
+      id: 'F7', name: '分钟 CVD 代理量价动量', role: '量价确认', roleTone: 'warn',
+      formula: '((2·V_buy − V)/V) · ln(P_t/P_{t-h})', drift: true,
+      paramLabel: 'F7 CVD 数据源', paramVal: 'MINUTE_CVD', paramUnit: '', paramMin: 0, paramMax: 0,
+      enabled: false, weight: 0, blocked: false, color: '#9a5c0a',
+      l1Ic: '+0.0581*', l1Ric: '+0.0416*', vif: '13.14*',
+      origNote: '重大口径差异：原版 L1 中与 F1 共线 r=+0.869 的 F7 为「有符号路径效率比」，非分钟 CVD'
+    },
+    {
+      id: 'F8', name: '波动率迁移 / 资金费状态', role: '风险状态', roleTone: 'neutral',
+      formula: '−(σ_short / σ_long) − 10·Σfunding', drift: true,
+      paramLabel: 'F8 迁移回看窗口 (L_F8)', paramVal: 72, paramUnit: 'h', paramMin: 24, paramMax: 168,
+      enabled: false, weight: 0, blocked: false, color: '#6b6b6b',
+      l1Ic: '-0.0076*', l1Ric: '-0.0044*', vif: '1.93*',
+      origNote: '口径差异：原版 L1 的 F8 为纯无符号波动漂移 |ln(σ_24h/σ_168h)|，不含资金费项'
+    }
+  ];
+
+  const toastEl = document.getElementById('protoToast');
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.style.display = 'block';
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, 2800);
+  }
+
+  // View Router
+  function gotoView(viewId, subOpt) {
+    document.querySelectorAll('.view-pane').forEach(el => el.classList.toggle('active', el.id === 'view-' + viewId));
+    document.querySelectorAll('.proto-btn').forEach(b => b.classList.toggle('active', b.dataset.goto === viewId));
+    if (viewId === 'results' && subOpt) setResultMode(subOpt);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  document.querySelectorAll('[data-goto]').forEach(el => {
+    el.addEventListener('click', () => gotoView(el.dataset.goto, el.dataset.resmode));
+  });
+
+  // Render CS Factor Matrix
+  function renderFactors() {
+    const tbody = document.getElementById('csFactorBody');
+    const enabledFactors = FACTORS.filter(f => f.enabled && !f.blocked);
+    const wSum = enabledFactors.reduce((a, f) => a + Math.max(0, Number(f.weight) || 0), 0);
+    const normMap = {};
+    enabledFactors.forEach(f => {
+      normMap[f.id] = wSum > 0 ? (Math.max(0, f.weight) / wSum) : (1 / enabledFactors.length);
+    });
+
+    tbody.innerHTML = '';
+    FACTORS.forEach((f, idx) => {
+      const tr = document.createElement('tr');
+      const normPct = f.enabled && !f.blocked && normMap[f.id] != null ? (normMap[f.id] * 100).toFixed(1) + '%' : '--';
+      tr.innerHTML = `
+        <td><input type="checkbox" ${f.enabled ? 'checked' : ''} ${f.blocked ? 'disabled' : ''} data-ftoggle="${idx}" aria-label="启用 ${f.id}" /></td>
+        <td>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <strong class="font-code">${f.id}</strong>
+            <span style="font-weight:500;color:${f.blocked ? 'var(--color-ink-4)' : 'var(--color-ink)'}">${f.name}</span>
+            <span class="sf-tag" data-tone="${f.roleTone}">${f.blocked ? f.blocker : f.role}</span>
+            ${f.drift ? '<span class="sf-tag" data-tone="warn" title="' + f.origNote + '">与原版L1口径不同</span>' : ''}
+          </div>
+          <div class="font-code" style="font-size:11.5px;color:var(--color-ink-4);margin-top:2px">${f.formula}</div>
+        </td>
+        <td class="num">
+          <input class="sf-input font-code" type="number" min="0" max="1" step="0.05" style="width:66px;text-align:right;padding:4px 6px"
+            value="${f.enabled && !f.blocked ? f.weight.toFixed(2) : '0.00'}"
+            ${!f.enabled || f.blocked ? 'disabled' : ''} data-fweight="${idx}" />
+        </td>
+        <td class="num font-code" style="font-weight:600;color:${f.enabled && !f.blocked ? 'var(--color-tide)' : 'var(--color-ink-4)'}">${normPct}</td>
+        <td class="num font-code" style="font-size:12px">${f.l1Ic} / ${f.l1Ric}</td>
+        <td class="num font-code" style="font-size:12px">${f.vif}</td>
+        <td><button type="button" class="sf-btn sf-btn-xs" data-fexpand="${idx}">展开</button></td>
+      `;
+      tbody.appendChild(tr);
+
+      const subTr = document.createElement('tr');
+      subTr.style.display = f._open ? '' : 'none';
+      subTr.innerHTML = `
+        <td colspan="7" style="background:var(--color-inset);padding:8px 12px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px">
+            <div><strong>${f.paramLabel}：</strong>${f.id === 'F7'
+              ? '<select class="sf-select" style="width:220px"><option selected>分钟级 CVD (1m taker_buy 聚合)</option><option disabled>逐笔 Tick CVD (数据阻塞)</option></select>'
+              : `<input class="sf-input font-code" type="number" value="${f.paramVal}" min="${f.paramMin}" max="${f.paramMax}" ${f.blocked ? 'disabled' : ''} style="width:76px;text-align:right" /> <span class="font-code">${f.paramUnit}</span>`
+            }</div>
+            <div style="color:var(--color-ink-3);max-width:52ch">${f.origNote}</div>
+          </div>
+        </td>
+      `;
+      tbody.appendChild(subTr);
+    });
+
+    // Update stacked bar & console summary
+    const bar = document.getElementById('csWeightBar');
+    bar.innerHTML = enabledFactors.map(f => {
+      const pct = (normMap[f.id] * 100).toFixed(1);
+      return `<div class="weight-seg" style="flex:0 0 ${pct}%;background:${f.color}" title="${f.id}: ${pct}%"></div>`;
+    }).join('');
+    const summaryStr = enabledFactors.length
+      ? enabledFactors.map(f => `${f.id} ${(normMap[f.id] * 100).toFixed(0)}%`).join(' + ')
+      : '未启用因子';
+    document.getElementById('csWeightSummary').textContent = summaryStr;
+    document.getElementById('csConsoleFactors').textContent = summaryStr;
+
+    const hasF1 = FACTORS.find(f => f.id === 'F1').enabled;
+    const hasF7 = FACTORS.find(f => f.id === 'F7').enabled;
+    document.getElementById('csCollinearWarn').style.display = (hasF1 && hasF7) ? 'flex' : 'none';
+
+    tbody.querySelectorAll('[data-ftoggle]').forEach(cb => {
+      cb.addEventListener('change', e => {
+        const f = FACTORS[Number(e.target.dataset.ftoggle)];
+        f.enabled = e.target.checked;
+        if (f.enabled && f.weight === 0) f.weight = 0.20;
+        if (!f.enabled) f.weight = 0;
+        markCsDirty();
+        renderFactors();
+      });
+    });
+    tbody.querySelectorAll('[data-fweight]').forEach(inp => {
+      inp.addEventListener('input', e => {
+        const f = FACTORS[Number(e.target.dataset.fweight)];
+        f.weight = Math.max(0, Number(e.target.value) || 0);
+        markCsDirty();
+        renderFactors();
+      });
+    });
+    tbody.querySelectorAll('[data-fexpand]').forEach(btn => {
+      btn.addEventListener('click', e => {
+        const f = FACTORS[Number(e.target.dataset.fexpand)];
+        f._open = !f._open;
+        renderFactors();
+      });
+    });
+  }
+
+  let csModCount = 0;
+  function markCsDirty() {
+    csModCount += 1;
+    document.getElementById('csModCount').textContent = String(csModCount);
+    document.getElementById('csDirtyBadge').style.display = 'inline-flex';
+  }
+
+  document.getElementById('btnNormWeights').addEventListener('click', () => {
+    const on = FACTORS.filter(f => f.enabled && !f.blocked);
+    const sum = on.reduce((a, f) => a + f.weight, 0);
+    on.forEach(f => { f.weight = sum > 0 ? Number((f.weight / sum).toFixed(2)) : Number((1 / on.length).toFixed(2)); });
+    renderFactors();
+    showToast('已将启用因子权重归一化至 100%');
+  });
+  document.getElementById('btnEqualWeights').addEventListener('click', () => {
+    const on = FACTORS.filter(f => f.enabled && !f.blocked);
+    on.forEach(f => { f.weight = Number((1 / on.length).toFixed(2)); });
+    renderFactors();
+    showToast('已将启用因子重置为等权重');
+  });
+
+  // Hysteresis Visualizer
+  function updateHyst() {
+    const qIn = Math.min(0.45, Math.max(0.10, Number(document.getElementById('inQEntry').value) || 0.30));
+    const qKeep = Math.min(0.65, Math.max(0.20, Number(document.getElementById('inQRetain').value) || 0.50));
+    const nEnter = Math.ceil(qIn * 20);
+    const nRetain = Math.ceil(qKeep * 20);
+    const overlap = qKeep > 0.50;
+    document.getElementById('csHystOverlapWarn').style.display = overlap ? 'flex' : 'none';
+    document.getElementById('csHystNote').textContent = `多头入围 Top ${nEnter} · 保留至 Top ${nRetain} · 空头入围 Bot ${nEnter}`;
+    const inPct = Math.round(qIn * 100);
+    const bufPct = Math.max(0, Math.min(50 - inPct, Math.round((qKeep - qIn) * 100)));
+    const midPct = Math.max(0, 100 - 2 * (inPct + bufPct));
+    document.getElementById('csHystTrack').innerHTML = `
+      <div class="hyst-zone" style="width:${inPct}%;background:var(--color-up-soft);color:var(--color-up);border-right:1px solid var(--color-up-border)">多头入围 ${inPct}%</div>
+      <div class="hyst-zone" style="width:${bufPct}%;background:var(--color-hyst-long-buf);color:var(--color-ink-3);border-right:1px solid var(--color-line)">多保留</div>
+      <div class="hyst-zone" style="width:${midPct}%;color:var(--color-ink-4)">${overlap ? '重叠区!' : '中性观望'}</div>
+      <div class="hyst-zone" style="width:${bufPct}%;background:var(--color-hyst-short-buf);color:var(--color-ink-3);border-left:1px solid var(--color-line)">空保留</div>
+      <div class="hyst-zone" style="width:${inPct}%;background:var(--color-down-soft);color:var(--color-down);border-left:1px solid var(--color-down-border)">空头入围 ${inPct}%</div>
+    `;
+  }
+  document.getElementById('inQEntry').addEventListener('input', () => { markCsDirty(); updateHyst(); });
+  document.getElementById('inQRetain').addEventListener('input', () => { markCsDirty(); updateHyst(); });
+
+  // Basic vs Advanced Toggle
+  let showAdv = false;
+  document.getElementById('csToggleAdv').addEventListener('click', e => {
+    showAdv = !showAdv;
+    e.target.textContent = showAdv ? '全部高级' : '基础模式';
+    e.target.classList.toggle('sf-btn-action', showAdv);
+    document.querySelectorAll('#view-cs .param-row[data-tier="advanced"]').forEach(r => r.classList.toggle('is-hidden', !showAdv));
+  });
+
+  // Search filter
+  document.getElementById('csSearch').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('#view-cs .param-row').forEach(r => {
+      if (!q) {
+        r.classList.toggle('is-hidden', !showAdv && r.dataset.tier === 'advanced');
+      } else {
+        r.classList.toggle('is-hidden', !r.textContent.toLowerCase().includes(q));
+      }
+    });
+  });
+
+  // Cost scenario live sync
+  document.getElementById('csCostSelect').addEventListener('change', e => {
+    const map = { LOW: '10.0 bps (3.0+2.0)', BASE: '17.0 bps (5.0+3.5)', HIGH: '30.0 bps (8.0+7.0)', CUSTOM: '自定义 bps' };
+    document.getElementById('csConsoleCost').textContent = map[e.target.value] || '17.0 bps';
+    markCsDirty();
+  });
+
+  // CS Mode Switch
+  document.querySelectorAll('#csModeSwitch .wb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.csmode;
+      document.querySelectorAll('#csModeSwitch .wb-seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      const tag = document.getElementById('csConsoleModeTag');
+      const dataEl = document.getElementById('csConsoleData');
+      if (m === 'L3') {
+        tag.textContent = 'L3 阻塞';
+        tag.dataset.tone = 'down';
+        dataEl.textContent = '缺失 11 项外部历史绑定';
+        dataEl.className = 'console-kv-v tone-down';
+      } else if (m === 'L1') {
+        tag.textContent = 'L1 统计';
+        tag.dataset.tone = 'sim';
+        dataEl.textContent = 'L1 统计就绪 (需独立L1清单)';
+        dataEl.className = 'console-kv-v tone-up';
+      } else {
+        tag.textContent = 'L2 探索';
+        tag.dataset.tone = 'sim';
+        dataEl.textContent = 'L2 数据就绪';
+        dataEl.className = 'console-kv-v tone-up';
+      }
+    });
+  });
+
+  // INTRA Interactive Signal Chain & State Machine Linkage
+  document.querySelectorAll('#intraModelSwitch .wb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.intramodel;
+      document.querySelectorAll('#intraModelSwitch .wb-seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.getElementById('stage15m').classList.toggle('dimmed', m !== 'STRUCTURE');
+      document.getElementById('stage1h').classList.toggle('dimmed', m === 'TSMOM');
+      document.getElementById('intraStateBox').style.opacity = m === 'STRUCTURE' ? '1' : '0.45';
+      document.getElementById('intraClockTag').textContent = m === 'STRUCTURE' ? '主执行时钟：15m' : (m === 'CSMOM' ? '主执行时钟：1h' : '主执行时钟：4h');
+      document.getElementById('intraConsoleModel').textContent = m === 'STRUCTURE' ? 'STRUCTURE (15m)' : (m === 'CSMOM' ? 'CSMOM (1h)' : 'TSMOM (4h)');
+    });
+  });
+  function syncIntraDiagram() {
+    const va = Math.round((Number(document.getElementById('inVaPct').value) || 0.7) * 100);
+    const rr = Number(document.getElementById('inIntraRR').value) || 2.0;
+    const stopA = Number(document.getElementById('inIntraStopAtr').value) || 0.5;
+    const pb = Math.round((Number(document.getElementById('inIntraPb').value) || 0.8) * 100);
+    const ex = document.getElementById('inIntraExit').value;
+    document.getElementById('dispVaPct').textContent = va + '%';
+    document.getElementById('svgPbLbl').textContent = '回撤 ≤ ' + pb + '%';
+    document.getElementById('svgStopLbl').textContent = '止损≥' + stopA.toFixed(2) + 'ATR';
+    document.getElementById('svgExitLbl').textContent = ex === 'FIXED_2R' ? `目标 ${rr.toFixed(2)}R` : (ex === 'STRUCTURE' ? '冻结极值目标' : 'ATR 跟踪止损');
+    document.getElementById('intraConsoleExit').textContent = `${ex} (${rr.toFixed(1)}R) · 24h`;
+  }
+  ['inVaPct', 'inIntraRR', 'inIntraStopAtr', 'inIntraPb', 'inIntraExit'].forEach(id => {
+    document.getElementById(id).addEventListener('input', syncIntraDiagram);
+    document.getElementById(id).addEventListener('change', syncIntraDiagram);
+  });
+
+  // EVT Split Slider & Mode Switch
+  document.getElementById('evtSplitSlider').addEventListener('input', e => {
+    const cs = Number(e.target.value);
+    const intra = 100 - cs;
+    document.getElementById('evtSplitText').textContent = `CS ${cs}% / INTRA ${intra}%`;
+    document.getElementById('evtAllocCs').style.width = cs + '%';
+    document.getElementById('evtAllocCs').textContent = `CS 名义配比 ${cs}%`;
+    document.getElementById('evtAllocIntra').style.width = intra + '%';
+    document.getElementById('evtAllocIntra').textContent = `INTRA 名义配比 ${intra}%`;
+    document.getElementById('evtMetricNom').textContent = `${cs}% CS / ${intra}% INTRA`;
+    document.getElementById('evtConsoleSplit').textContent = `${cs}% CS / ${intra}% INTRA`;
+  });
+  function syncEvtModules() {
+    const e1 = document.getElementById('chkEvtSizing').checked;
+    const e2 = document.getElementById('chkBocpd').checked;
+    document.getElementById('evtConsoleModules').textContent = `EVT ${e1 ? '开' : '关'} · BOCPD ${e2 ? '开' : '关'} · 概率阻塞`;
+  }
+  document.getElementById('chkEvtSizing').addEventListener('change', syncEvtModules);
+  document.getElementById('chkBocpd').addEventListener('change', syncEvtModules);
+
+  document.querySelectorAll('#evtModeSwitch .wb-seg-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const m = btn.dataset.evtmode;
+      document.querySelectorAll('#evtModeSwitch .wb-seg-btn').forEach(b => b.classList.toggle('active', b === btn));
+      const tag = document.getElementById('evtHonestTag');
+      const cm = document.getElementById('evtConsoleMode');
+      if (m === 'L1_CALIB') {
+        tag.textContent = '当前模式：L1 风险校准（仅统计与尾部校准，不产生组合收益）';
+        cm.textContent = 'L1 风险校准';
+      } else if (m === 'L2_ABLATION') {
+        tag.textContent = '当前模式：L2 受控消融实验（允许逐项开启 EVT 限仓 / BOCPD 并独立记账试次）';
+        cm.textContent = 'L2 消融实验';
+      } else if (m === 'L3') {
+        tag.textContent = '当前模式：L3 正式经济回放（缺失 11 项外部历史证据，永久阻断）';
+        cm.textContent = 'L3 阻塞';
+      } else {
+        tag.textContent = '当前模式：基础双 Alpha 融合（高级风险/概率门禁默认关闭，非完整融合策略）';
+        cm.textContent = 'L2 基础融合';
+      }
+    });
+  });
+
+  // Results Mode Switch
+  function setResultMode(mode) {
+    ['l1', 'evt', 'l2', 'empty'].forEach(k => {
+      document.getElementById('res-pane-' + k).style.display = (k === mode) ? 'block' : 'none';
+    });
+    document.querySelectorAll('#resModeSwitch .wb-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.res === mode));
+  }
+  document.querySelectorAll('[data-res]').forEach(btn => {
+    btn.addEventListener('click', () => setResultMode(btn.dataset.res));
+  });
+
+  // Compare Heatmap & Diff-Only Toggle
+  document.querySelectorAll('#sensMatrixBody .heat-cell').forEach(cell => {
+    cell.addEventListener('click', () => {
+      document.querySelectorAll('#sensMatrixBody .heat-cell').forEach(c => c.classList.remove('selected'));
+      cell.classList.add('selected');
+      document.getElementById('sensSelectedPt').textContent = cell.dataset.pt;
+    });
+  });
+  let diffOnly = false;
+  document.getElementById('cmpDiffOnlyBtn').addEventListener('click', e => {
+    diffOnly = !diffOnly;
+    e.target.classList.toggle('sf-btn-action', diffOnly);
+    document.querySelectorAll('#cmpTable tbody tr[data-same="true"]').forEach(r => { r.style.display = diffOnly ? 'none' : ''; });
+  });
+
+  // Approval Drawer
+  const drawer = document.getElementById('approveDrawer');
+  ['btnOpenGrantGuide', 'csOpenApproveBtn', 'intraApproveBtn', 'evtApproveBtn'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('click', () => drawer.classList.add('open'));
+  });
+  document.getElementById('closeDrawerBtn').addEventListener('click', () => drawer.classList.remove('open'));
+  drawer.addEventListener('click', e => { if (e.target === drawer) drawer.classList.remove('open'); });
+
+  document.getElementById('csSaveDraftBtn').addEventListener('click', () => {
+    document.getElementById('csDirtyBadge').style.display = 'none';
+    showToast('已保存研究草案版本 v1（消耗 0 试次）');
+  });
+  document.getElementById('btnCloneToDraft').addEventListener('click', () => {
+    gotoView('cs');
+    showToast('已将归档配置载入并克隆为新研究草案（0 试次）');
+  });
+  document.getElementById('btnCloneGridPt').addEventListener('click', () => {
+    gotoView('cs');
+    showToast('已载入选中敏感性网格参数至新草案');
+  });
+
+  // Left nav smooth scroll
+  document.querySelectorAll('.wb-nav-item[data-scroll]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#view-cs .wb-nav-item').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const target = document.getElementById(btn.dataset.scroll);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
+  // Init
+  renderFactors();
+  updateHyst();
+
+  // Query string support: ?view=hub|cs|intra|evt|results|compare&res=l1|evt|l2|empty&clean=1
+  const qs = new URLSearchParams(window.location.search);
+  if (qs.get('clean') === '1') document.getElementById('protoBar').classList.add('hidden');
+  if (qs.get('view')) gotoView(qs.get('view'), qs.get('res') || undefined);
+})();
+</script>
+</body>
+</html>
