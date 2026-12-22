@@ -71,7 +71,9 @@ describe('Research scope projection', () => {
     }
     const weekly = { target: 'strategy_spec' as const, prefill: {} };
     expect(resolveResearchScope(undefined, weekly)).toBe('history');
-    expect(resolveResearchScope('CS-MAPT-EVT', weekly)).toBe('overview');
+    expect(resolveResearchScope('CS-MAPT-EVT', weekly)).toBe('workbench');
+    expect(resolveResearchScope('CS-MAPT-CS', null)).toBe('workbench');
+    expect(resolveResearchScope('CS-MAPT-INTRA', null)).toBe('workbench');
     expect(resolveResearchScope(undefined, { target: 'intraday_spec', prefill: {} })).toBe('retained');
     expect(resolveResearchScope(undefined, {
       target: 'intraday_spec', prefill: { strategy_id: 'configurable_ta_rule' },
@@ -94,10 +96,11 @@ describe('Research scope on strategy and factor pages', () => {
       requests += 1;
       return new Promise<{ default: React.ComponentType }>(() => {});
     });
-    const render = (item: string) => renderToStaticMarkup(
+    const render = (item?: string) => renderToStaticMarkup(
       <ResearchScopeWorkbench item={item} onSelect={() => {}}><Form /></ResearchScopeWorkbench>,
     );
-    expect(render('CS-MAPT-EVT')).toContain('NOT_RUN');
+    expect(render()).toContain('NOT_RUN');
+    expect(render('CS-MAPT-EVT')).toContain('CS-MAPT-EVT');
     expect(requests).toBe(0);
     for (const item of ['IS-old', 'divergence_reversal']) {
       const markup = render(item);
@@ -116,7 +119,7 @@ describe('Research scope on strategy and factor pages', () => {
         ['en', 'Pre-recovery audit', 'restored 10123200 taker buy volumes', '25527 observed settlements', '0 of 90 days'],
       ] as const) {
         setLocale(locale);
-        const markup = renderScope('CS-MAPT-EVT');
+        const markup = renderScope();
         expect(markup.split(before)).toHaveLength(3);
         for (const token of [repaired, counts, pending, 'NOT_RUN', 'BLOCKED', '2026-12-19', '2026-12-20']) {
           expect(markup).toContain(token);
@@ -132,7 +135,7 @@ describe('Research scope on strategy and factor pages', () => {
   });
 
   it('distinguishes observed minutes, accepted fields, and absent trade aggressor data', () => {
-    const markup = renderScope('CS-MAPT-INTRA');
+    const markup = renderScope();
     for (const value of ['10656000', '10655998', '10123200', '1000PEPEUSDT',
       '710398', '177598', '44398', '7398', 'LTCUSDT', '2026-03-25 21:55',
       'PUMPUSDT', '2026-04-13 11:59', 'cad940c0610f', '2026-12-19-cs-mapt-minutes.json']) {

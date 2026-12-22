@@ -51,6 +51,7 @@ import workbench from './workbench';
 import strategyBuilder from './strategyBuilder';
 import changelog from './changelog';
 import multifactor from './multifactor';
+import csMaptWorkbench from './csMaptWorkbench';
 
 const namespaces = {
   common,
@@ -104,6 +105,7 @@ const namespaces = {
   strategyBuilder,
   changelog,
   multifactor,
+  csMaptWorkbench,
 };
 
 type Namespaces = typeof namespaces;

@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
 
 import { useI18n } from '../i18n';
 import { useStrategyTable } from '../hooks/useResearchObjects';
 import { apiFetch } from '../utils/api';
+import { ResearchViewContext } from '../utils/researchScope';
 import { IndicatorCatalogPanel } from './indicators/IndicatorCatalogPanel';
 import { GianlucaWaveConfigPanel } from './runs/GianlucaWaveConfigPanel';
 import { IntradaySpecSection } from './runs/IntradaySpecSection';
@@ -68,6 +69,7 @@ const Notice: React.FC<{ tone?: 'down' | 'warn'; children: React.ReactNode }> = 
 
 export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelect: (strategyId: string | null) => void }> = () => {
   const { t } = useI18n();
+  const researchView = useContext(ResearchViewContext);
   const table = useStrategyTable();
   const tiers = useTierViews();
   const [guided, setGuided] = useState<GuidedWorkflowState | null>(loadGuidedWorkflow);
@@ -164,9 +166,20 @@ export const StrategyResearchView: React.FC<{ strategyId: string | null; onSelec
         </Readout>
       </ScreenHead>
 
-      <Panel title={t('backtests.interview.title')} meta={t('backtests.interview.meta')}>
-        <StrategyInterview />
-      </Panel>
+      {researchView === 'history' ? (
+        <Panel title={t('backtests.interview.title')} meta={t('backtests.interview.meta')}>
+          <StrategyInterview />
+        </Panel>
+      ) : (
+        <details className="sf-panel">
+          <summary className="cursor-pointer text-[13.5px] font-semibold text-ink-2">
+            {t('csMaptWorkbench.hub.retainedInterviewToggle')}
+          </summary>
+          <div className="mt-4">
+            <StrategyInterview />
+          </div>
+        </details>
+      )}
 
       <Panel
         title={

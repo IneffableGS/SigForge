@@ -10,13 +10,21 @@ export const defaultResearchView: ResearchView = profile.default_view === 'histo
 export const ResearchViewContext = createContext<ResearchView>(defaultResearchView);
 export const candidateIds = profile.active_strategy_ids.filter(id => id !== profile.retained.strategy_id);
 
+export const workbenchStrategyIds = ['CS-MAPT-CS', 'CS-MAPT-INTRA', 'CS-MAPT-EVT'] as const;
+export type WorkbenchStrategyId = (typeof workbenchStrategyIds)[number];
+
+export function isWorkbenchStrategyId(id: string | undefined): id is WorkbenchStrategyId {
+  return Boolean(id && (workbenchStrategyIds as readonly string[]).includes(id));
+}
+
 /** Existing object links and research handoffs keep their original destination. */
 export function resolveResearchScope(
   item: string | undefined,
   guided: Pick<GuidedWorkflowState, 'target' | 'prefill'> | null,
   view: ResearchView = defaultResearchView,
-): 'overview' | 'retained' | 'history' {
+): 'overview' | 'workbench' | 'retained' | 'history' {
   if (item === profile.retained.strategy_id) return 'retained';
+  if (isWorkbenchStrategyId(item)) return 'workbench';
   if (item) return candidateIds.includes(item) ? 'overview' : 'history';
   if (view === 'history' || guided?.target === 'strategy_spec') return 'history';
   if (guided?.target === 'intraday_spec') {

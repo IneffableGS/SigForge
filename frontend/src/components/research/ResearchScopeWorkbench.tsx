@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 
 import minutes from '../../../../docs/audits/2026-12-19-cs-mapt-minutes.json';
 import coverage from '../../../../docs/audits/2026-12-19-cs-mapt-settlements.json';
@@ -9,11 +9,13 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { apiFetch } from '../../utils/api';
 import { loadGuidedWorkflow, subscribeGuidedWorkflow } from '../../utils/guidedWorkflow';
 import {
-  candidateIds, defaultResearchView, profile, ResearchViewContext, resolveResearchScope, type ResearchView,
+  candidateIds, defaultResearchView, isWorkbenchStrategyId, profile, ResearchViewContext, resolveResearchScope, type ResearchView,
 } from '../../utils/researchScope';
 import { formatRoute } from '../../utils/routes';
-import { Panel, ScreenHead } from '../ui/Panel';
+import { Panel } from '../ui/Panel';
 import { Tag } from '../ui/Tag';
+import { CsMaptStrategyHub } from './cs-mapt/CsMaptStrategyHub';
+import { CsMaptStrategyWorkbench } from './cs-mapt/CsMaptStrategyWorkbench';
 
 const labels: Record<string, [MessageKey, MessageKey]> = {
   'CS-MAPT-EVT': ['app.scope.portfolio', 'app.scope.portfolioDetail'],
@@ -336,39 +338,53 @@ export function ResearchScopeWorkbench({ item, onSelect, children }: React.Props
   }), []);
   const selection = resolveResearchScope(item, guided, view);
   const overview = selection === 'overview';
+  const workbench = selection === 'workbench' && isWorkbenchStrategyId(item);
   const history = selection === 'history';
+  const showClassicChildren = !overview && !workbench;
   const [visited, setVisited] = useState(false);
   useEffect(() => {
-    if (!overview) setVisited(true);
-  }, [overview]);
-  const { strategy_id: retained, version } = profile.retained;
+    if (showClassicChildren) setVisited(true);
+  }, [showClassicChildren]);
   const openHistory = () => {
     setView('history');
     onSelect(null);
   };
   const openOverview = () => {
     setView('core');
-    onSelect(profile.evidence_ref.research_id);
+    onSelect(null);
+  };
+  const openStrategy = (strategyId: string) => {
+    setView('core');
+    onSelect(strategyId);
   };
   return (
     <>
-      {overview ? (
-        <ScreenHead
-          title={t('app.scope.title')}
-          lede={t('app.scope.lede')}
-          actions={<button type="button" className="sf-btn sf-btn-secondary" onClick={openHistory}>{t('app.scope.history')}</button>}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3>{t('app.scope.retained')} <span className="font-code text-[13px] text-ink-3">{retained}/{version}</span></h3>
-              <p className="sf-panel-meta">{t('app.scope.retainedNote')}</p>
+      {overview && (
+        <>
+          <CsMaptStrategyHub
+            onSelectStrategy={openStrategy}
+            onOpenClassicToolbox={openHistory}
+          />
+          <details className="border-t border-line pt-4">
+            <summary className="cursor-pointer text-[13.5px] font-semibold text-ink-2">
+              {t('csMaptWorkbench.hub.evidenceTitle')}
+            </summary>
+            <div className="mt-4 space-y-6">
+              <CandidateStatus item={item} />
+              <FirstPairPanel />
+              <FundingCoverage />
+              <MinuteQuality />
             </div>
-            <button type="button" className="sf-btn sf-btn-action" onClick={() => onSelect(retained)}>
-              {t('app.scope.open')} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-        </ScreenHead>
-      ) : (
+          </details>
+        </>
+      )}
+      {workbench && (
+        <CsMaptStrategyWorkbench
+          strategyId={item}
+          onBack={openOverview}
+        />
+      )}
+      {showClassicChildren && (
         <Panel
           title={t(history ? 'app.scope.history' : 'app.scope.retained')}
           meta={t(history ? 'app.scope.historyView' : 'app.scope.retainedView')}
@@ -386,14 +402,10 @@ export function ResearchScopeWorkbench({ item, onSelect, children }: React.Props
           )}
         </Panel>
       )}
-      {overview && <CandidateStatus item={item} />}
-      {overview && <FirstPairPanel />}
-      {overview && <FundingCoverage />}
-      {overview && <MinuteQuality />}
       {/* Avoid starting a hidden import. Once opened, pause effects and retain drafts.
           The form owns its pending import so navigation remains usable while it loads. */}
-      {(!overview || visited) && (
-        <React.Activity mode={overview ? 'hidden' : 'visible'}>
+      {(showClassicChildren || visited) && (
+        <React.Activity mode={showClassicChildren ? 'visible' : 'hidden'}>
           <React.Suspense fallback={<p className="sf-empty" role="status">{t('common.status.loading')}</p>}>
             <ResearchViewContext.Provider value={history ? 'history' : 'core'}>
               {children}
