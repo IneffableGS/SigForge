@@ -92,6 +92,8 @@ function Get-ListeningPortForPid {
 function Test-FrontendBuildStale {
     $distHtml = Join-Path $RepoRoot "frontend\dist\index.html"
     if (-not (Test-Path $distHtml)) { return $true }
+    $htmlText = Get-Content $distHtml -Raw -ErrorAction SilentlyContinue
+    if ($htmlText -notmatch '/ui/react/assets/') { return $true }
     $distTime = (Get-Item $distHtml).LastWriteTimeUtc
     $watchItems = @()
     $srcDir = Join-Path $RepoRoot "frontend\src"
@@ -218,10 +220,16 @@ if ($Restart) {
 }
 
 if ($needBuild) {
-    Write-Host "Building frontend production bundle (frontend\dist)..." -ForegroundColor Cyan
-    & npm --prefix frontend run build
-    if ($LASTEXITCODE -ne 0) {
-        throw "Frontend build failed (exit code $LASTEXITCODE)."
+    Write-Host "Building frontend production bundle (frontend\dist, base=/ui/react/)..." -ForegroundColor Cyan
+    $prevBase = $env:SIGFORGE_BASE
+    $env:SIGFORGE_BASE = "/ui/react/"
+    try {
+        & npm --prefix frontend run build
+        if ($LASTEXITCODE -ne 0) {
+            throw "Frontend build failed (exit code $LASTEXITCODE)."
+        }
+    } finally {
+        if ($null -eq $prevBase) { Remove-Item Env:SIGFORGE_BASE -ErrorAction SilentlyContinue } else { $env:SIGFORGE_BASE = $prevBase }
     }
 }
 
