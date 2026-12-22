@@ -52,7 +52,7 @@
 | 历史证据补证与分钟 CVD | `PARTIAL_VERIFIED / PUBLIC_API_EXHAUSTED` | 外部证据目录 `D:\SigForge-cs-mapt-evidence-20261221`：① 官方校验 `FETUSDT-trades-2023-01-17.zip` 确认 FET 首笔成交为 `trade_id=1`，`2023-01-17T02:30:14.970Z`（价格 `0.2255`，量 `44.0`），2023-01-15/16 确认 404，2024-06-28..07-08 永续连续交易；② 穷举核验 `data.binance.vision` S3 前缀与 FAPI 接口，确认 2025-10-27 至 2026-09-26 历史名册、历史交易规则、费率档、保证金档位、独立结算日历与接收时钟无免费公开官方存档，停止重复搜索；③ 基于已恢复 22 币真实 1m 数据构建 11,314,080 行分钟级 CVD（清单 SHA256 `2717884473842e2642bfefaf6bfbf5fb0faa9501b02174df03078cb9b9efa502`，明确仅分钟聚合、无分钟内成交顺序）。 |
 | P1 策略、风控与前后端闭环 | `IMPLEMENTED_DEFAULTS_OFF` | 新增 `layer7_evolution/research/cs_mapt_suite.py` 统一接线 CS-MAPT-CS、CS-MAPT-INTRA、因果 NIG-BOCPD、概率净期望、EWMA-EVT-GPD 及 `DualAlphaCoordinator`（共同风险预算、内部过账、部分成交分摊、双账本资金费与整账对账），缺实证高级模型全部默认禁用；后端新增 `/api/research/cs-mapt/readiness`、`/api/research/cs-mapt/l1*` 并加固 SSE 流中断处理；前端 `ResearchScopeWorkbench` 接入真实就绪度与 L1 列表。 |
 
-恢复入口：隔离工作树 `D:\SigForge-cs-mapt-evt`（分支 `codex/cs-mapt-evt-research`），外部证据 `D:\SigForge-cs-mapt-evidence-20261221`、首轮 L1 隔离结果 `D:\SigForge-cs-mapt-l1-20261221\data`，主工作树 `D:\SigForge` 零改动，保持 `P5_FAIL_CLOSED` 与 L2/L3 真实试次 `0`。
+恢复入口：已整合至正式工作树 `D:\SigForge`（分支 `integrated`，提交 `61690f8c`，原隔离工作树 `D:\SigForge-cs-mapt-evt` 与分支 `codex/cs-mapt-evt-research` 已归档移除；归档索引见 `D:\SigForge-archive\cs-mapt-evt-20261222\archive-index.json`）。外部证据 `D:\SigForge-cs-mapt-evidence-20261221`、首轮 L1 隔离结果 `D:\SigForge-cs-mapt-l1-20261221\data` 保留原路径，保持 `P5_FAIL_CLOSED` 与 L2/L3 真实试次 `0`。
 
 **CS-MAPT-EVT 专项最终关闭与 `integrated` 整合交付 · 2026-12-22（路径 A）**
 
