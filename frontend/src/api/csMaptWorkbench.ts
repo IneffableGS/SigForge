@@ -62,11 +62,24 @@ export interface EmpiricalVerdict {
   evidence_ref: string;
 }
 
+export interface IndependentGrantStatus {
+  present: boolean;
+  active: boolean;
+  status: string;
+  experiment_id?: string | null;
+  owner?: string | null;
+  expires?: string | null;
+  path: string;
+}
+
 export interface WorkbenchGrantInfo {
   status: string;
   grant_present: boolean;
   grant_path: string;
   template_path?: string;
+  template_present?: boolean;
+  attestation_scheme?: string;
+  signing_key_configured?: boolean;
   grant_sha256?: string;
   grant_id?: string;
   owner: string | null;
@@ -77,6 +90,7 @@ export interface WorkbenchGrantInfo {
   expires?: string | null;
   allowed_strategies?: string[];
   allowed_modes?: string[];
+  independent_grants?: Record<string, IndependentGrantStatus>;
   promotion_to_l3_forbidden?: boolean;
   live_eligible: boolean;
   authorizes_orders: boolean;
@@ -130,6 +144,8 @@ export interface StrategySchemaResponse {
   schema_version: string;
   strategy_id: CsMaptStrategyId;
   kind: CsMaptKind;
+  algorithm_version?: string;
+  archived_l1_algorithm_version?: string;
   name_zh: string;
   name_en: string;
   subtitle_zh: string;
@@ -296,6 +312,18 @@ export interface CompareRunsResponse {
   }[];
 }
 
+export class WorkbenchApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'WorkbenchApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
 async function parseJson<T>(res: Response): Promise<T> {
   const text = await res.text();
   let body: unknown = {};
@@ -308,13 +336,21 @@ async function parseJson<T>(res: Response): Promise<T> {
   }
   if (!res.ok) {
     const det = (body as { detail?: { code?: string; message?: string } | string })?.detail;
+    const code =
+      typeof det === 'object' && det?.code
+        ? det.code
+        : res.status === 404
+          ? 'HTTP_404_ROUTE_UNAVAILABLE'
+          : res.status === 503
+            ? 'HTTP_503_SERVICE_UNAVAILABLE'
+            : `HTTP_${res.status}`;
     const msg =
       typeof det === 'string'
         ? det
         : det?.code
           ? `${det.code}: ${det.message ?? ''}`
           : `HTTP ${res.status}`;
-    throw new Error(msg);
+    throw new WorkbenchApiError(res.status, code, msg);
   }
   return body as T;
 }

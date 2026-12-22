@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
+
+import { useI18n } from '../../../i18n';
 
 export interface CurveSeries {
   id: string;
@@ -7,20 +9,79 @@ export interface CurveSeries {
   points: { timestamp_ms: number; equity: number; drawdown?: number }[];
 }
 
+export type EquityRangePreset = 'ALL' | 'FIRST_HALF' | 'SECOND_HALF' | 'LAST_30';
+
 const PALETTE = ['#0462d3', '#0d7a50', '#4e41bb', '#9a5c0a'];
+
+function sliceRange<T>(arr: T[], preset: EquityRangePreset): T[] {
+  if (arr.length < 2 || preset === 'ALL') return arr;
+  const n = arr.length;
+  if (preset === 'FIRST_HALF') return arr.slice(0, Math.max(2, Math.ceil(n * 0.5)));
+  if (preset === 'SECOND_HALF') return arr.slice(Math.max(0, Math.floor(n * 0.5)));
+  const start = Math.max(0, Math.floor(n * 0.7));
+  return arr.slice(start);
+}
+
+function fmtDateShort(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '--';
+  try {
+    return new Date(ms).toISOString().slice(0, 10);
+  } catch {
+    return '--';
+  }
+}
 
 export const MultiEquitySvg: React.FC<{
   series: CurveSeries[];
   mode?: 'equity' | 'drawdown';
   emptyText: string;
-}> = ({ series, mode = 'equity', emptyText }) => {
-  const valid = series.filter(s => s.points.length >= 2);
+  rangePreset?: EquityRangePreset;
+  onRangeChange?: (r: EquityRangePreset) => void;
+  showRangeControls?: boolean;
+  hoverRatio?: number | null;
+  onHoverRatioChange?: (ratio: number | null) => void;
+  height?: number;
+}> = ({
+  series,
+  mode = 'equity',
+  emptyText,
+  rangePreset: controlledRange,
+  onRangeChange,
+  showRangeControls = false,
+  hoverRatio: controlledHover,
+  onHoverRatioChange,
+  height = 240,
+}) => {
+  const { t } = useI18n();
+  const [internalRange, setInternalRange] = useState<EquityRangePreset>('ALL');
+  const [internalHover, setInternalHover] = useState<number | null>(null);
+
+  const range = controlledRange ?? internalRange;
+  const setRange = (r: EquityRangePreset) => {
+    setInternalRange(r);
+    onRangeChange?.(r);
+  };
+  const hoverRatio = controlledHover !== undefined ? controlledHover : internalHover;
+  const setHover = (r: number | null) => {
+    setInternalHover(r);
+    onHoverRatioChange?.(r);
+  };
+
+  const valid = useMemo(
+    () =>
+      series
+        .map(s => ({ ...s, points: sliceRange(s.points, range) }))
+        .filter(s => s.points.length >= 2),
+    [series, range],
+  );
+
   if (valid.length === 0) {
     return <p className="sf-empty">{emptyText}</p>;
   }
-  const w = 760;
-  const h = 240;
-  const pad = { l: 58, r: 16, t: 16, b: 28 };
+
+  const w = 780;
+  const h = height;
+  const pad = { l: 58, r: 16, t: 14, b: 26 };
   const innerW = w - pad.l - pad.r;
   const innerH = h - pad.t - pad.b;
 
@@ -38,32 +99,177 @@ export const MultiEquitySvg: React.FC<{
   const yPos = (v: number) => pad.t + innerH - ((v - minY) / spanY) * innerH;
   const ticks = [minY, minY + spanY * 0.5, maxY];
 
+  const primary = normalized[0];
+  const startLabel = fmtDateShort(primary.points[0].timestamp_ms);
+  const midLabel = fmtDateShort(primary.points[Math.floor(primary.points.length / 2)].timestamp_ms);
+  const endLabel = fmtDateShort(primary.points[primary.points.length - 1].timestamp_ms);
+
+  const hoverX = hoverRatio != null ? pad.l + hoverRatio * innerW : null;
+  const hoverSnapshot =
+    hoverRatio != null
+      ? normalized.map(s => {
+          const idx = Math.min(s.ys.length - 1, Math.max(0, Math.round(hoverRatio * (s.ys.length - 1))));
+          return {
+            id: s.id,
+            label: s.label,
+            color: s.color,
+            val: s.ys[idx],
+            ts: s.points[idx]?.timestamp_ms ?? 0,
+            yCoord: yPos(s.ys[idx]),
+          };
+        })
+      : null;
+
+  const handleMouseMove = (e: React.MouseEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((e.clientX - rect.left) / rect.width) * w;
+    const ratio = Math.min(1, Math.max(0, (svgX - pad.l) / innerW));
+    setHover(ratio);
+  };
+
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-4 text-[12px] text-ink-2">
-        {normalized.map(s => (
-          <span key={s.id} className="inline-flex items-center gap-1.5 font-code">
-            <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: s.color }} />
-            {s.label} ({s.ys[s.ys.length - 1].toFixed(2)}%)
-          </span>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-2">
+        <div className="flex flex-wrap gap-3.5">
+          {normalized.map(s => {
+            const snap = hoverSnapshot?.find(x => x.id === s.id);
+            const displayVal = snap ? snap.val : s.ys[s.ys.length - 1];
+            return (
+              <span key={s.id} className="inline-flex items-center gap-1.5 font-code">
+                <span className="inline-block h-2.5 w-2.5" style={{ backgroundColor: s.color }} />
+                <span>{s.label}</span>
+                <span className={displayVal >= 0 ? 'text-up font-medium' : 'text-down font-medium'}>
+                  {displayVal >= 0 ? '+' : ''}
+                  {displayVal.toFixed(2)}%
+                </span>
+              </span>
+            );
+          })}
+          {hoverSnapshot && hoverSnapshot[0]?.ts > 0 && (
+            <span className="font-code text-[11px] text-ink-3">@ {fmtDateShort(hoverSnapshot[0].ts)}</span>
+          )}
+        </div>
+
+        {showRangeControls && (
+          <div className="sf-wb-seg" role="group" aria-label="Time range">
+            {(
+              [
+                ['ALL', t('csMaptWorkbench.charts.rangeAll')],
+                ['FIRST_HALF', t('csMaptWorkbench.charts.rangeFirstHalf')],
+                ['SECOND_HALF', t('csMaptWorkbench.charts.rangeSecondHalf')],
+                ['LAST_30', t('csMaptWorkbench.charts.rangeLast30')],
+              ] as [EquityRangePreset, string][]
+            ).map(([key, lbl]) => (
+              <button key={key} type="button" data-active={range === key} onClick={() => setRange(key)}>
+                {lbl}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto border border-line bg-white" role="img" aria-label={mode}>
+
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="w-full h-auto border border-line bg-surface block cursor-crosshair"
+        role="img"
+        aria-label={mode}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={() => setHover(null)}
+      >
         {ticks.map((tk, i) => (
           <g key={i}>
-            <line x1={pad.l} x2={w - pad.r} y1={yPos(tk)} y2={yPos(tk)} stroke="#e2e8f0" strokeDasharray="3 3" />
-            <text x={pad.l - 6} y={yPos(tk) + 4} textAnchor="end" fontSize="10" fill="#64748b" fontFamily="monospace">
+            <line
+              x1={pad.l}
+              x2={w - pad.r}
+              y1={yPos(tk)}
+              y2={yPos(tk)}
+              stroke="var(--color-line)"
+              strokeDasharray="3 3"
+            />
+            <text
+              x={pad.l - 6}
+              y={yPos(tk) + 3.5}
+              textAnchor="end"
+              fontSize="10"
+              fill="var(--color-ink-3)"
+              fontFamily="var(--font-code)"
+            >
               {tk.toFixed(1)}%
             </text>
           </g>
         ))}
+
+        {minY < 0 && maxY > 0 && (
+          <line x1={pad.l} x2={w - pad.r} y1={yPos(0)} y2={yPos(0)} stroke="var(--color-line-strong)" strokeWidth="1" />
+        )}
+
+        {mode === 'drawdown' && normalized[0] && (
+          <path
+            d={
+              normalized[0].ys
+                .map(
+                  (v, i) =>
+                    `${i === 0 ? 'M' : 'L'} ${(pad.l + (i / Math.max(1, normalized[0].ys.length - 1)) * innerW).toFixed(1)} ${yPos(v).toFixed(1)}`,
+                )
+                .join(' ') +
+              ` L ${(pad.l + innerW).toFixed(1)} ${yPos(0).toFixed(1)} L ${pad.l.toFixed(1)} ${yPos(0).toFixed(1)} Z`
+            }
+            fill="var(--color-down-soft)"
+          />
+        )}
+
         {normalized.map(s => {
           const n = s.ys.length;
           const d = s.ys
-            .map((v, i) => `${i === 0 ? 'M' : 'L'} ${(pad.l + (i / Math.max(1, n - 1)) * innerW).toFixed(1)} ${yPos(v).toFixed(1)}`)
+            .map(
+              (v, i) =>
+                `${i === 0 ? 'M' : 'L'} ${(pad.l + (i / Math.max(1, n - 1)) * innerW).toFixed(1)} ${yPos(v).toFixed(1)}`,
+            )
             .join(' ');
-          return <path key={s.id} d={d} fill="none" stroke={s.color} strokeWidth={2} />;
+          return <path key={s.id} d={d} fill="none" stroke={s.color} strokeWidth={1.9} />;
         })}
+
+        {hoverX != null && hoverSnapshot && (
+          <g>
+            <line
+              x1={hoverX}
+              x2={hoverX}
+              y1={pad.t}
+              y2={h - pad.b}
+              stroke="var(--color-sim)"
+              strokeDasharray="3 2"
+              strokeWidth="1"
+            />
+            {hoverSnapshot.map(s => (
+              <circle key={s.id} cx={hoverX} cy={s.yCoord} r={3.5} fill={s.color} stroke="var(--color-surface)" strokeWidth="1.5" />
+            ))}
+          </g>
+        )}
+
+        <text x={pad.l} y={h - 6} fontSize="10" fill="var(--color-ink-3)" fontFamily="var(--font-code)">
+          {startLabel}
+        </text>
+        <text
+          x={pad.l + innerW / 2}
+          y={h - 6}
+          textAnchor="middle"
+          fontSize="10"
+          fill="var(--color-ink-3)"
+          fontFamily="var(--font-code)"
+        >
+          {midLabel}
+        </text>
+        <text
+          x={w - pad.r}
+          y={h - 6}
+          textAnchor="end"
+          fontSize="10"
+          fill="var(--color-ink-3)"
+          fontFamily="var(--font-code)"
+        >
+          {endLabel}
+        </text>
       </svg>
     </div>
   );
@@ -83,15 +289,21 @@ export const FactorAttributionBarsSvg: React.FC<{
         const positive = val >= 0;
         return (
           <div key={label} className="grid grid-cols-[110px_1fr_84px] items-center gap-2 text-[12px]">
-            <span className="font-code text-ink truncate" title={label}>{label}</span>
-            <div className="h-3 bg-[#f4f5f7] border border-line overflow-hidden">
+            <span className="font-code text-ink truncate" title={label}>
+              {label}
+            </span>
+            <div className="h-3 bg-surface-sunk border border-line overflow-hidden">
               <div
                 className="h-full"
-                style={{ width: `${pct.toFixed(1)}%`, backgroundColor: positive ? '#0d7a50' : '#c22c44' }}
+                style={{
+                  width: `${pct.toFixed(1)}%`,
+                  backgroundColor: positive ? 'var(--color-up)' : 'var(--color-down)',
+                }}
               />
             </div>
             <span className={`font-code text-right ${positive ? 'text-up' : 'text-down'}`}>
-              {val >= 0 ? '+' : ''}{val.toFixed(2)}
+              {val >= 0 ? '+' : ''}
+              {val.toFixed(2)}
             </span>
           </div>
         );
@@ -100,41 +312,110 @@ export const FactorAttributionBarsSvg: React.FC<{
   );
 };
 
+export type SensitivityMetricKey = 'sharpe' | 'total_return' | 'max_drawdown' | 'delta_fz0';
+
+export interface SensitivityGridResultItem {
+  point: Record<string, unknown>;
+  status?: string;
+  summary?: Record<string, unknown> | null;
+}
+
+function extractMetric(item: SensitivityGridResultItem, metric: SensitivityMetricKey): number | null {
+  const s = item.summary;
+  if (!s) return null;
+  if (metric === 'sharpe') {
+    const v = s.sharpe ?? s.delta_fz0;
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  }
+  const v = s[metric];
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+function formatMetricVal(v: number | null, metric: SensitivityMetricKey): string {
+  if (v == null) return '--';
+  if (metric === 'total_return' || metric === 'max_drawdown') {
+    return `${(v * 100).toFixed(2)}%`;
+  }
+  return v.toFixed(3);
+}
+
+function pointsEqual(a: Record<string, unknown>, b: Record<string, unknown> | null | undefined): boolean {
+  if (!b) return false;
+  const keys = Object.keys(a);
+  if (keys.length === 0) return false;
+  return keys.every(k => {
+    const va = a[k];
+    const vb = b[k];
+    if (typeof va === 'number' && typeof vb === 'number') {
+      return Math.abs(va - vb) < 1e-9;
+    }
+    return String(va) === String(vb);
+  });
+}
+
 export const SensitivityHeatmapSvg: React.FC<{
-  results: { point: Record<string, unknown>; status?: string; summary?: Record<string, unknown> | null }[];
+  results: SensitivityGridResultItem[];
   emptyText: string;
-}> = ({ results, emptyText }) => {
+  metric?: SensitivityMetricKey;
+  baselinePoint?: Record<string, unknown> | null;
+  selectedIndex?: number | null;
+  onSelectResult?: (index: number, item: SensitivityGridResultItem) => void;
+}> = ({
+  results,
+  emptyText,
+  metric = 'sharpe',
+  baselinePoint,
+  selectedIndex = null,
+  onSelectResult,
+}) => {
+  const { t } = useI18n();
   if (!results || results.length === 0) return <p className="sf-empty">{emptyText}</p>;
   const keys = Object.keys(results[0].point || {});
-  const sharpes = results.map(r => Number(r.summary?.sharpe ?? r.summary?.delta_fz0 ?? 0));
-  const minV = Math.min(...sharpes);
-  const maxV = Math.max(...sharpes);
+
+  const lowerIsBetter = metric === 'max_drawdown' || metric === 'delta_fz0';
+  const numericVals = results
+    .filter(r => !r.status || r.status === 'DONE' || r.status === 'OK')
+    .map(r => extractMetric(r, metric))
+    .filter((v): v is number => v != null);
+
+  const minV = numericVals.length ? Math.min(...numericVals) : 0;
+  const maxV = numericVals.length ? Math.max(...numericVals) : 1;
   const span = Math.max(maxV - minV, 1e-6);
 
-  const toneFor = (v: number) => {
-    const t = (v - minV) / span;
-    if (t >= 0.66) return 'bg-[#e6f4ee] text-[#0d7a50] border-[#b7e2ce]';
-    if (t <= 0.33) return 'bg-[#fbecee] text-[#c22c44] border-[#f2c2ca]';
-    return 'bg-[#f4f5f7] text-ink border-line';
+  const toneFor = (v: number | null, status?: string) => {
+    if (status && status !== 'DONE' && status !== 'OK') {
+      return 'bg-down-soft text-down border-down';
+    }
+    if (v == null) return 'bg-surface-sunk text-ink-3 border-line';
+    const rawT = (v - minV) / span;
+    const tVal = lowerIsBetter ? 1 - rawT : rawT;
+    if (tVal >= 0.66) return 'bg-up-soft text-up border-line';
+    if (tVal <= 0.33) return 'bg-down-soft text-down border-line';
+    return 'bg-surface-sunk text-ink border-line';
   };
 
   if (keys.length === 2) {
     const [k1, k2] = keys;
     const xVals = Array.from(new Set(results.map(r => String(r.point[k1]))));
     const yVals = Array.from(new Set(results.map(r => String(r.point[k2]))));
-    const lookup = new Map<string, { val: number; ret: number }>();
-    for (const r of results) {
-      const val = Number(r.summary?.sharpe ?? r.summary?.delta_fz0 ?? 0);
-      const ret = Number(r.summary?.total_return ?? 0) * 100;
-      lookup.set(`${String(r.point[k1])}|${String(r.point[k2])}`, { val, ret });
-    }
+    const lookup = new Map<string, { idx: number; item: SensitivityGridResultItem }>();
+    results.forEach((r, idx) => {
+      lookup.set(`${String(r.point[k1])}|${String(r.point[k2])}`, { idx, item: r });
+    });
+
     return (
       <div className="overflow-x-auto">
         <table className="sf-table text-[12px]">
           <thead>
             <tr>
-              <th className="font-code">{k2} \ {k1}</th>
-              {xVals.map(xv => <th key={xv} className="font-code text-right">{xv}</th>)}
+              <th className="font-code">
+                {k2} \ {k1}
+              </th>
+              {xVals.map(xv => (
+                <th key={xv} className="font-code text-right">
+                  {xv}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
@@ -142,12 +423,44 @@ export const SensitivityHeatmapSvg: React.FC<{
               <tr key={yv}>
                 <th className="font-code text-left">{yv}</th>
                 {xVals.map(xv => {
-                  const cell = lookup.get(`${xv}|${yv}`);
-                  if (!cell) return <td key={xv} className="font-code text-right text-ink-3">--</td>;
+                  const hit = lookup.get(`${xv}|${yv}`);
+                  if (!hit) {
+                    return (
+                      <td key={xv} className="font-code text-right text-ink-3">
+                        {t('csMaptWorkbench.charts.notRun')}
+                      </td>
+                    );
+                  }
+                  const { idx, item } = hit;
+                  const val = extractMetric(item, metric);
+                  const ret =
+                    typeof item.summary?.total_return === 'number'
+                      ? `${(item.summary.total_return * 100).toFixed(2)}%`
+                      : null;
+                  const isBase = pointsEqual(item.point, baselinePoint);
+                  const isSelected = selectedIndex === idx;
+                  const isFailed = item.status && item.status !== 'DONE' && item.status !== 'OK';
                   return (
-                    <td key={xv} className={`font-code text-right border px-2 py-1.5 ${toneFor(cell.val)}`}>
-                      <div>{cell.val.toFixed(3)}</div>
-                      <div className="text-[11px] opacity-80">{cell.ret.toFixed(2)}%</div>
+                    <td
+                      key={xv}
+                      onClick={() => onSelectResult?.(idx, item)}
+                      className={`font-code text-right border px-2 py-1.5 transition-colors ${
+                        onSelectResult ? 'cursor-pointer' : ''
+                      } ${toneFor(val, item.status)} ${
+                        isSelected ? 'ring-2 ring-sim' : isBase ? 'outline outline-1 outline-tide' : ''
+                      }`}
+                    >
+                      <div className="flex items-center justify-end gap-1">
+                        {isBase && (
+                          <span className="text-[9.5px] px-1 border border-tide text-tide bg-surface">
+                            {t('csMaptWorkbench.charts.baselineTag')}
+                          </span>
+                        )}
+                        <span className="font-medium">
+                          {isFailed ? item.status : formatMetricVal(val, metric)}
+                        </span>
+                      </div>
+                      {!isFailed && ret && <div className="text-[11px] opacity-80">{ret}</div>}
                     </td>
                   );
                 })}
@@ -164,23 +477,52 @@ export const SensitivityHeatmapSvg: React.FC<{
       <table className="sf-table text-[12px]">
         <thead>
           <tr>
-            {keys.map(k => <th key={k} className="font-code">{k}</th>)}
-            <th className="text-right">Status</th>
-            <th className="text-right">Sharpe / ΔFZ0</th>
-            <th className="text-right">Total Return</th>
-            <th className="text-right">Max DD</th>
+            {keys.map(k => (
+              <th key={k} className="font-code">
+                {k}
+              </th>
+            ))}
+            <th className="text-right">{t('csMaptWorkbench.charts.colStatus')}</th>
+            <th className="text-right">{t('csMaptWorkbench.charts.colPrimaryMetric')}</th>
+            <th className="text-right">{t('csMaptWorkbench.charts.colTotalReturn')}</th>
+            <th className="text-right">{t('csMaptWorkbench.charts.colMaxDd')}</th>
           </tr>
         </thead>
         <tbody>
           {results.map((r, idx) => {
-            const val = Number(r.summary?.sharpe ?? r.summary?.delta_fz0 ?? 0);
-            const ret = r.summary?.total_return != null ? `${(Number(r.summary.total_return) * 100).toFixed(2)}%` : '--';
-            const dd = r.summary?.max_drawdown != null ? `${(Number(r.summary.max_drawdown) * 100).toFixed(2)}%` : '--';
+            const val = extractMetric(r, metric);
+            const ret =
+              typeof r.summary?.total_return === 'number'
+                ? `${(r.summary.total_return * 100).toFixed(2)}%`
+                : '--';
+            const dd =
+              typeof r.summary?.max_drawdown === 'number'
+                ? `${(r.summary.max_drawdown * 100).toFixed(2)}%`
+                : '--';
+            const isBase = pointsEqual(r.point, baselinePoint);
+            const isSelected = selectedIndex === idx;
             return (
-              <tr key={idx}>
-                {keys.map(k => <td key={k} className="font-code">{String(r.point[k])}</td>)}
+              <tr
+                key={idx}
+                onClick={() => onSelectResult?.(idx, r)}
+                className={`${onSelectResult ? 'cursor-pointer hover:bg-surface-sunk' : ''} ${
+                  isSelected ? 'bg-sim-soft' : ''
+                }`}
+              >
+                {keys.map(k => (
+                  <td key={k} className="font-code">
+                    {String(r.point[k])}
+                    {isBase && (
+                      <span className="ml-1.5 text-[10px] px-1 border border-tide text-tide">
+                        {t('csMaptWorkbench.charts.currentBaseline')}
+                      </span>
+                    )}
+                  </td>
+                ))}
                 <td className="font-code text-right">{r.status ?? '--'}</td>
-                <td className={`font-code text-right ${toneFor(val)}`}>{val.toFixed(3)}</td>
+                <td className={`font-code text-right ${toneFor(val, r.status)}`}>
+                  {formatMetricVal(val, metric)}
+                </td>
                 <td className="font-code text-right">{ret}</td>
                 <td className="font-code text-right">{dd}</td>
               </tr>

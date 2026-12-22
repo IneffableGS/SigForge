@@ -13,8 +13,14 @@ export const candidateIds = profile.active_strategy_ids.filter(id => id !== prof
 export const workbenchStrategyIds = ['CS-MAPT-CS', 'CS-MAPT-INTRA', 'CS-MAPT-EVT'] as const;
 export type WorkbenchStrategyId = (typeof workbenchStrategyIds)[number];
 
+export function normalizeWorkbenchStrategyId(id: string | undefined): WorkbenchStrategyId | null {
+  if (!id) return null;
+  const upper = id.trim().toUpperCase();
+  return (workbenchStrategyIds as readonly string[]).includes(upper) ? (upper as WorkbenchStrategyId) : null;
+}
+
 export function isWorkbenchStrategyId(id: string | undefined): id is WorkbenchStrategyId {
-  return Boolean(id && (workbenchStrategyIds as readonly string[]).includes(id));
+  return normalizeWorkbenchStrategyId(id) !== null;
 }
 
 /** Existing object links and research handoffs keep their original destination. */

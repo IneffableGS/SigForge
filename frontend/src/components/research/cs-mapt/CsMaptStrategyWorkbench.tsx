@@ -1,7 +1,25 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Download, Lock, Play, RefreshCw, RotateCcw, Save, ShieldAlert } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  ArrowLeft,
+  BookOpen,
+  CheckCircle2,
+  FileDiff,
+  GitCompare,
+  Lock,
+  Play,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Search,
+  ShieldAlert,
+  Sliders,
+  Terminal,
+  X,
+} from 'lucide-react';
 
 import {
+  WorkbenchApiError,
   approveWorkbenchRun,
   compareWorkbenchRuns,
   fetchDraftDiff,
@@ -28,28 +46,39 @@ import {
   type WorkbenchRunItem,
 } from '../../../api/csMaptWorkbench';
 import { useI18n } from '../../../i18n';
-import { Panel, ScreenHead } from '../../ui/Panel';
-import { Readout, ReadoutItem } from '../../ui/Readout';
+import { Panel } from '../../ui/Panel';
 import { Tag } from '../../ui/Tag';
-import { FactorAttributionBarsSvg, MultiEquitySvg, SensitivityHeatmapSvg } from './CsMaptCharts';
+import { CsFactorLabPanel } from './CsFactorLabPanel';
+import { CsMaptCompareView } from './CsMaptCompareView';
+import { CsMaptResultsView } from './CsMaptResultsView';
+import { EvtFusionCanvasPanel } from './EvtFusionCanvasPanel';
+import { IntraSignalCanvasPanel } from './IntraSignalCanvasPanel';
+import {
+  ARCHIVED_EVT_20261221_01,
+  ARCHIVED_L1_20261221_01,
+  CS_FACTOR_DUAL_META,
+  computeTrialBudget,
+  formatDisclosureLabel,
+  formatModeLabel,
+  formatRunStatusTag,
+  groupLabel,
+  groupOrder,
+  isAuthorizedForMode,
+  sortRecentRuns,
+} from './csMaptDomainMeta';
 
-type WorkbenchTab = 'overview' | 'parameters' | 'governance' | 'runs' | 'results' | 'compare';
-
-function fmtPct(v: unknown): string {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '--';
-  return `${(v * 100).toFixed(2)}%`;
-}
-
-function fmtNum(v: unknown, digits = 3): string {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return '--';
-  return v.toFixed(digits);
-}
+type PrimaryView = 'config' | 'results' | 'compare' | 'theory';
+type ActiveDrawer = null | 'approval' | 'queue' | 'drafts';
 
 function parseNumberList(raw: string): number[] {
   return raw
     .split(',')
     .map(s => Number(s.trim()))
     .filter(n => Number.isFinite(n));
+}
+
+function valuesEqual(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 export const CsMaptStrategyWorkbench: React.FC<{
@@ -59,11 +88,17 @@ export const CsMaptStrategyWorkbench: React.FC<{
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
 
-  const [tab, setTab] = useState<WorkbenchTab>('overview');
+  const [view, setView] = useState<PrimaryView>('config');
+  const [drawer, setDrawer] = useState<ActiveDrawer>(null);
   const [schema, setSchema] = useState<StrategySchemaResponse | null>(null);
+  const [schemaError, setSchemaError] = useState<{ status: number; code: string; message: string } | null>(null);
+  const [loadingSchema, setLoadingSchema] = useState<boolean>(false);
+
   const [mode, setMode] = useState<string>('L2');
   const [params, setParams] = useState<Record<string, unknown>>({});
+  const [savedSnapshotJson, setSavedSnapshotJson] = useState<string>('');
   const [validation, setValidation] = useState<ValidateResponse | null>(null);
+
   const [drafts, setDrafts] = useState<DraftRecord[]>([]);
   const [selectedDraftId, setSelectedDraftId] = useState<string>('');
   const [draftName, setDraftName] = useState<string>('');
@@ -73,17 +108,18 @@ export const CsMaptStrategyWorkbench: React.FC<{
   const [diffRows, setDiffRows] = useState<ParamDiffRow[]>([]);
 
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
+  const [modifiedOnly, setModifiedOnly] = useState<boolean>(false);
   const [paramQuery, setParamQuery] = useState<string>('');
+  const [activeGroup, setActiveGroup] = useState<string>('__ALL__');
   const [highlightParam, setHighlightParam] = useState<string | null>(null);
+  const groupRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
-  // Bounded 1D/2D Sensitivity Grid state
   const [gridEnabled, setGridEnabled] = useState<boolean>(false);
   const [axis1Param, setAxis1Param] = useState<string>('');
   const [axis1Vals, setAxis1Vals] = useState<string>('');
   const [axis2Param, setAxis2Param] = useState<string>('');
   const [axis2Vals, setAxis2Vals] = useState<string>('');
 
-  // Proposal & Owner Double-Confirmation Approval state
   const [runName, setRunName] = useState<string>('');
   const [submittedBy, setSubmittedBy] = useState<string>('IneffableGS');
   const [proposedRecord, setProposedRecord] = useState<WorkbenchRunDetail | null>(null);
@@ -92,7 +128,6 @@ export const CsMaptStrategyWorkbench: React.FC<{
   const [confirmShaPrefix, setConfirmShaPrefix] = useState<string>('');
   const [disclosureAck, setDisclosureAck] = useState<boolean>(false);
 
-  // Runs, Logs, Results & Compare state
   const [runsList, setRunsList] = useState<WorkbenchRunItem[]>([]);
   const [selectedRun, setSelectedRun] = useState<WorkbenchRunDetail | null>(null);
   const [runLog, setRunLog] = useState<RunLogResponse | null>(null);
@@ -107,7 +142,7 @@ export const CsMaptStrategyWorkbench: React.FC<{
   const loadRuns = useCallback(async () => {
     try {
       const r = await fetchWorkbenchRuns(strategyId);
-      setRunsList(r.items);
+      setRunsList(sortRecentRuns(r.items));
     } catch {
       // keep existing
     }
@@ -122,142 +157,191 @@ export const CsMaptStrategyWorkbench: React.FC<{
     }
   }, [strategyId]);
 
-  // Initial load on strategy change
+  const loadSchema = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoadingSchema(true);
+      setSchemaError(null);
+      try {
+        const s = await fetchStrategySchema(strategyId, signal);
+        if (signal?.aborted) return;
+        setSchema(s);
+        setMode(s.default_mode);
+        const defs: Record<string, unknown> = {};
+        for (const p of s.parameters) {
+          defs[p.id] = p.default;
+        }
+        setParams(defs);
+        setSavedSnapshotJson(JSON.stringify({ mode: s.default_mode, params: defs }));
+        const eligible = s.parameters.filter(p => p.sensitivity_eligible);
+        setAxis1Param(eligible[0]?.id ?? '');
+        setAxis1Vals('');
+        setAxis2Param('');
+        setAxis2Vals('');
+        setActiveGroup('__ALL__');
+      } catch (err) {
+        if (signal?.aborted) return;
+        if (err instanceof WorkbenchApiError) {
+          setSchemaError({ status: err.status, code: err.code, message: err.message });
+        } else {
+          setSchemaError({
+            status: 0,
+            code: 'NETWORK_UNAVAILABLE',
+            message: err instanceof Error ? err.message : String(err),
+          });
+        }
+      } finally {
+        if (!signal?.aborted) setLoadingSchema(false);
+      }
+    },
+    [strategyId],
+  );
+
   useEffect(() => {
     const ctrl = new AbortController();
-    setBanner(null);
+    setView('config');
+    setDrawer(null);
     setSelectedRun(null);
     setProposedRecord(null);
     setCompareBasket([]);
     setCompareResult(null);
-    void fetchStrategySchema(strategyId, ctrl.signal)
-      .then(sc => {
-        if (ctrl.signal.aborted) return;
-        setSchema(sc);
-        setMode(sc.default_mode);
-        const defs: Record<string, unknown> = {};
-        for (const p of sc.parameters) defs[p.id] = p.default;
-        setParams(defs);
-        const sensParams = sc.parameters.filter(p => p.sensitivity_eligible && p.state === 'EDITABLE');
-        if (sensParams[0]) setAxis1Param(sensParams[0].id);
-        setRunName(`${strategyId}-${sc.default_mode}-01`);
-      })
-      .catch(err => {
-        if (!ctrl.signal.aborted) {
-          setBanner({ tone: 'down', text: err instanceof Error ? err.message : String(err) });
-        }
-      });
+    setBanner(null);
+    setParamQuery('');
+    setModifiedOnly(false);
+    setGridEnabled(false);
+    setAxis1Param('');
+    setAxis1Vals('');
+    setAxis2Param('');
+    setAxis2Vals('');
+    void loadSchema(ctrl.signal);
     void loadDrafts();
     void loadRuns();
     return () => ctrl.abort();
-  }, [strategyId, loadDrafts, loadRuns]);
+  }, [strategyId, loadSchema, loadDrafts, loadRuns]);
 
-  const sensitivityGridPayload = useMemo(() => {
+  const sensitivityPayload = useMemo(() => {
     if (!gridEnabled || !axis1Param) return null;
     const v1 = parseNumberList(axis1Vals);
-    if (v1.length < 2) return null;
+    if (v1.length === 0) return null;
     const axes: { param_id: string; values: number[] }[] = [{ param_id: axis1Param, values: v1 }];
     if (axis2Param && axis2Param !== axis1Param) {
       const v2 = parseNumberList(axis2Vals);
-      if (v2.length >= 2) axes.push({ param_id: axis2Param, values: v2 });
+      if (v2.length > 0) axes.push({ param_id: axis2Param, values: v2 });
     }
     return { axes };
   }, [gridEnabled, axis1Param, axis1Vals, axis2Param, axis2Vals]);
 
-  // Live backend validation whenever params, mode, or grid change
+  const gridPointsCount = useMemo(() => {
+    if (!sensitivityPayload) return 0;
+    return sensitivityPayload.axes.reduce((acc, a) => acc * a.values.length, 1);
+  }, [sensitivityPayload]);
+
   useEffect(() => {
-    if (!schema || Object.keys(params).length === 0) return;
-    const handle = window.setTimeout(() => {
+    if (!schema) return;
+    const timer = window.setTimeout(() => {
       void validateStrategyConfig({
         strategy_id: strategyId,
         mode,
         params,
-        sensitivity_grid: sensitivityGridPayload,
+        sensitivity_grid: sensitivityPayload,
       })
-        .then(setValidation)
-        .catch(() => {});
+        .then(res => setValidation(res))
+        .catch(() => {
+          // keep last validation
+        });
     }, 180);
-    return () => window.clearTimeout(handle);
-  }, [schema, strategyId, mode, params, sensitivityGridPayload]);
+    return () => window.clearTimeout(timer);
+  }, [schema, strategyId, mode, params, sensitivityPayload]);
 
-  // Poll live log when selected run is active
   useEffect(() => {
-    if (!selectedRun) return;
-    const active = selectedRun.state === 'QUEUED' || selectedRun.state === 'RUNNING';
-    const fetchLogAndDetail = () => {
-      void fetchWorkbenchRunLog(selectedRun.kind, selectedRun.record_id).then(setRunLog).catch(() => {});
-      if (active) {
-        void fetchWorkbenchRunDetail(selectedRun.kind, selectedRun.record_id).then(setSelectedRun).catch(() => {});
+    const active = runsList.some(r => r.state === 'RUNNING' || r.state === 'QUEUED');
+    if (!active && drawer !== 'queue') return;
+    const id = window.setInterval(() => {
+      void loadRuns();
+      if (selectedRun && (selectedRun.state === 'RUNNING' || selectedRun.state === 'QUEUED')) {
+        void fetchWorkbenchRunDetail(selectedRun.kind, selectedRun.record_id)
+          .then(setSelectedRun)
+          .catch(() => {});
+        void fetchWorkbenchRunLog(selectedRun.kind, selectedRun.record_id)
+          .then(setRunLog)
+          .catch(() => {});
       }
-    };
-    fetchLogAndDetail();
-    if (!active) return;
-    const id = window.setInterval(fetchLogAndDetail, 2500);
+    }, 2500);
     return () => window.clearInterval(id);
-  }, [selectedRun?.record_id, selectedRun?.kind, selectedRun?.state]);
+  }, [runsList, drawer, selectedRun, loadRuns]);
 
-  const setParamValue = (pid: string, val: unknown) => {
-    setParams(prev => ({ ...prev, [pid]: val }));
-  };
+  const paramMap = useMemo(() => {
+    const m = new Map<string, WorkbenchParamDef>();
+    for (const p of schema?.parameters ?? []) m.set(p.id, p);
+    return m;
+  }, [schema]);
 
-  const applyPreset = (presetId: string) => {
-    if (!schema) return;
-    const preset = schema.presets.find(p => p.preset_id === presetId);
-    if (!preset) return;
-    const next: Record<string, unknown> = {};
-    for (const p of schema.parameters) next[p.id] = p.default;
-    Object.assign(next, preset.values);
-    setMode(preset.mode);
-    setParams(next);
-  };
+  const defaultMap = useMemo(() => {
+    const m: Record<string, unknown> = {};
+    for (const p of schema?.parameters ?? []) m[p.id] = p.default;
+    return m;
+  }, [schema]);
+
+  const modifiedParamIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const p of schema?.parameters ?? []) {
+      if (!valuesEqual(params[p.id], p.default)) {
+        s.add(p.id);
+      }
+    }
+    return s;
+  }, [schema, params]);
+
+  const hasUnsavedChanges = useMemo(() => {
+    if (!savedSnapshotJson) return false;
+    return JSON.stringify({ mode, params }) !== savedSnapshotJson;
+  }, [mode, params, savedSnapshotJson]);
+
+  const updateParam = useCallback((id: string, val: unknown) => {
+    setParams(prev => ({ ...prev, [id]: val }));
+  }, []);
 
   const restoreDefaults = () => {
     if (!schema) return;
-    const next: Record<string, unknown> = {};
-    for (const p of schema.parameters) next[p.id] = p.default;
-    setParams(next);
+    const defs: Record<string, unknown> = {};
+    for (const p of schema.parameters) defs[p.id] = p.default;
+    setParams(defs);
     setMode(schema.default_mode);
+    setBanner({ tone: 'up', text: t('csMaptWorkbench.workbench.msgRestored') });
   };
 
-  const normalizeCsWeights = (equal = false) => {
-    const enabled = Array.isArray(params['cs.factors.enabled'])
-      ? (params['cs.factors.enabled'] as string[]).filter(f => f !== 'F4')
-      : [];
-    if (enabled.length === 0) return;
-    const cur = (params['cs.factors.weights'] as Record<string, number>) || {};
-    const next: Record<string, number> = { ...cur };
-    if (equal) {
-      const w = Number((1 / enabled.length).toFixed(4));
-      for (const k of Object.keys(next)) next[k] = enabled.includes(k) ? w : 0;
-      for (const f of enabled) next[f] = w;
-    } else {
-      const tot = enabled.reduce((acc, f) => acc + Math.max(0, Number(cur[f] ?? 0)), 0);
-      for (const k of Object.keys(next)) {
-        if (!enabled.includes(k)) next[k] = 0;
-        else next[k] = tot > 0 ? Number((Math.max(0, Number(cur[k] ?? 0)) / tot).toFixed(4)) : Number((1 / enabled.length).toFixed(4));
-      }
-    }
-    setParamValue('cs.factors.weights', next);
+  const applyPreset = (presetId: string) => {
+    const preset = schema?.presets.find(p => p.preset_id === presetId);
+    if (!preset) return;
+    setMode(preset.mode);
+    setParams(prev => ({ ...prev, ...preset.values }));
+    setBanner({
+      tone: 'up',
+      text: t('csMaptWorkbench.workbench.msgPresetLoaded', {
+        name: isEn ? preset.name_en : preset.name_zh,
+      }),
+    });
   };
 
   const handleSaveDraft = async () => {
-    const name = draftName.trim() || `${strategyId}-draft`;
+    const targetName = draftName.trim() || `${strategyId}-draft`;
     setBusy(true);
-    setBanner(null);
     try {
-      const res = await saveStrategyDraft({
+      const resp = await saveStrategyDraft({
         strategy_id: strategyId,
-        name,
+        name: targetName,
         mode,
         params,
-        note: draftNote,
+        note: draftNote.trim(),
         draft_id: selectedDraftId || null,
-        sensitivity_grid: sensitivityGridPayload,
+        sensitivity_grid: sensitivityPayload,
       });
-      setSelectedDraftId(res.draft_id);
-      setDraftName(name);
-      setDraftNote('');
-      setBanner({ tone: 'up', text: t('csMaptWorkbench.params.savedOk', { ver: res.version_no }) });
+      setSelectedDraftId(resp.draft_id);
+      setDraftName(resp.draft.name);
+      setSavedSnapshotJson(JSON.stringify({ mode, params }));
+      setBanner({
+        tone: 'up',
+        text: t('csMaptWorkbench.params.savedOk', { ver: resp.version_no }),
+      });
       await loadDrafts();
     } catch (err) {
       setBanner({ tone: 'down', text: err instanceof Error ? err.message : String(err) });
@@ -266,35 +350,80 @@ export const CsMaptStrategyWorkbench: React.FC<{
     }
   };
 
-  const handleRunDiff = async () => {
+  const loadDraftIntoForm = (draftId: string) => {
+    setSelectedDraftId(draftId);
+    const d = drafts.find(x => x.draft_id === draftId);
+    if (!d || d.versions.length === 0) return;
+    const latest = d.versions[d.versions.length - 1];
+    setMode(latest.mode);
+    setParams(latest.params);
+    setDraftName(d.name);
+    setSavedSnapshotJson(JSON.stringify({ mode: latest.mode, params: latest.params }));
+    setDiffTarget(`v${latest.version_no}`);
+    setBanner({
+      tone: 'up',
+      text: t('csMaptWorkbench.workbench.msgDraftLoaded', { name: d.name, ver: latest.version_no }),
+    });
+  };
+
+  const handleLoadDiff = async () => {
     if (!selectedDraftId) return;
     try {
-      const res = await fetchDraftDiff(selectedDraftId, strategyId, diffBase, diffTarget);
-      setDiffRows(res.diffs);
+      const resp = await fetchDraftDiff(selectedDraftId, strategyId, diffBase, diffTarget);
+      setDiffRows(resp.diffs);
     } catch (err) {
       setBanner({ tone: 'down', text: err instanceof Error ? err.message : String(err) });
     }
   };
 
+  const jumpToParam = (paramId: string) => {
+    setView('config');
+    setShowAdvanced(true);
+    setModifiedOnly(false);
+    setParamQuery('');
+    setActiveGroup('__ALL__');
+    setHighlightParam(paramId);
+    window.setTimeout(() => {
+      const el = document.getElementById(`param-row-${paramId}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+  };
+
+  const jumpToGroup = (groupKey: string) => {
+    setView('config');
+    setShowAdvanced(true);
+    setActiveGroup(groupKey);
+    window.setTimeout(() => {
+      const el = groupRefs.current[groupKey];
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
+  };
+
   const handlePropose = async () => {
+    if (!runName.trim()) {
+      setBanner({ tone: 'warn', text: t('csMaptWorkbench.workbench.msgRunNameRequired') });
+      return;
+    }
     setBusy(true);
-    setBanner(null);
     try {
-      const res = await proposeWorkbenchRun({
+      const resp = await proposeWorkbenchRun({
         strategy_id: strategyId,
-        name: runName.trim() || `${strategyId}-${mode}`,
+        name: runName.trim(),
         mode,
         params,
-        sensitivity_grid: sensitivityGridPayload,
-        submitted_by: submittedBy.trim() || 'owner',
+        sensitivity_grid: sensitivityPayload,
+        submitted_by: submittedBy.trim() || 'IneffableGS',
       });
-      if (res.record) {
-        setProposedRecord(res.record);
+      if (resp.record) {
+        setProposedRecord(resp.record);
+        setConfirmId('');
+        setConfirmShaPrefix('');
+        setDisclosureAck(false);
         setBanner({
           tone: 'up',
           text: t('csMaptWorkbench.governance.proposedOk', {
-            id: res.record.record_id,
-            sha: res.record.spec_sha256.slice(0, 8),
+            id: resp.record.record_id,
+            sha: resp.record.spec_sha256_short,
           }),
         });
         await loadRuns();
@@ -308,24 +437,19 @@ export const CsMaptStrategyWorkbench: React.FC<{
 
   const handleApprove = async () => {
     if (!proposedRecord) return;
-    if (confirmShaPrefix.trim().toLowerCase() !== proposedRecord.spec_sha256.slice(0, 8).toLowerCase()) {
-      setBanner({ tone: 'down', text: 'SHA256_PREFIX_MISMATCH' });
-      return;
-    }
     setBusy(true);
-    setBanner(null);
     try {
-      await approveWorkbenchRun(proposedRecord.kind, proposedRecord.record_id, {
+      const resp = await approveWorkbenchRun(proposedRecord.kind, proposedRecord.record_id, {
         confirm: confirmId.trim(),
         approved_by: approvedBy.trim(),
-        confirm_spec_sha256: proposedRecord.spec_sha256,
+        confirm_spec_sha256: confirmShaPrefix.trim(),
         risk_disclosure_ack: disclosureAck,
       });
-      setBanner({ tone: 'up', text: t('csMaptWorkbench.governance.approvedOk', { id: proposedRecord.record_id }) });
-      const det = await fetchWorkbenchRunDetail(proposedRecord.kind, proposedRecord.record_id);
-      setSelectedRun(det);
-      setTab('runs');
+      setBanner({ tone: 'up', text: t('csMaptWorkbench.governance.approvedOk', { id: resp.record_id }) });
       await loadRuns();
+      const detail = await fetchWorkbenchRunDetail(proposedRecord.kind, proposedRecord.record_id);
+      setSelectedRun(detail);
+      setDrawer('queue');
     } catch (err) {
       setBanner({ tone: 'down', text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -333,21 +457,69 @@ export const CsMaptStrategyWorkbench: React.FC<{
     }
   };
 
-  const openRunDetail = async (item: WorkbenchRunItem, targetTab: WorkbenchTab = 'results') => {
+  const inspectRun = async (item: WorkbenchRunItem, openResultsView = false) => {
+    setBusy(true);
     try {
-      const det = await fetchWorkbenchRunDetail(item.kind, item.record_id);
-      setSelectedRun(det);
-      const tr = await fetchWorkbenchRunTrades(item.kind, item.record_id, 1, 50);
-      setTradesPage(tr);
-      const lg = await fetchWorkbenchRunLog(item.kind, item.record_id, 200);
-      setRunLog(lg);
-      setTab(targetTab);
+      const [detail, log, trades] = await Promise.all([
+        fetchWorkbenchRunDetail(item.kind, item.record_id),
+        fetchWorkbenchRunLog(item.kind, item.record_id).catch(() => null),
+        fetchWorkbenchRunTrades(item.kind, item.record_id, 1, 50).catch(() => null),
+      ]);
+      setSelectedRun(detail);
+      setRunLog(log);
+      setTradesPage(trades);
+      setTradeSymbolFilter('');
+      if (openResultsView) {
+        setDrawer(null);
+        setView('results');
+      }
     } catch (err) {
       setBanner({ tone: 'down', text: err instanceof Error ? err.message : String(err) });
+    } finally {
+      setBusy(false);
     }
   };
 
-  const toggleCompare = (item: WorkbenchRunItem) => {
+  const reloadTrades = async (sym?: string) => {
+    if (!selectedRun) return;
+    try {
+      const tr = await fetchWorkbenchRunTrades(selectedRun.kind, selectedRun.record_id, 1, 50, sym || undefined);
+      setTradesPage(tr);
+    } catch {
+      // ignore
+    }
+  };
+
+  const cloneRunAsDraft = (run: WorkbenchRunDetail) => {
+    if (!run.spec?.params) return;
+    setMode(run.spec.mode);
+    setParams(run.spec.params);
+    setSelectedDraftId('');
+    setDraftName(`${run.name || run.record_id}-clone`);
+    setView('config');
+    setDrawer(null);
+    setBanner({
+      tone: 'up',
+      text: t('csMaptWorkbench.workbench.msgClonedRun', { id: run.record_id }),
+    });
+  };
+
+  const cloneGridPointAsDraft = (pointOverrides: Record<string, unknown>) => {
+    const base = selectedRun?.spec?.params ?? params;
+    setParams({ ...base, ...pointOverrides });
+    setSelectedDraftId('');
+    const suffix = Object.entries(pointOverrides)
+      .map(([k, v]) => `${k.split('.').pop()}=${String(v)}`)
+      .join('_');
+    setDraftName(`${strategyId}-${suffix}`);
+    setView('config');
+    setBanner({
+      tone: 'up',
+      text: t('csMaptWorkbench.workbench.msgClonedPoint', { suffix }),
+    });
+  };
+
+  const toggleCompareBasket = (item: WorkbenchRunItem) => {
     setCompareBasket(prev => {
       const exists = prev.some(x => x.record_id === item.record_id);
       if (exists) return prev.filter(x => x.record_id !== item.record_id);
@@ -360,8 +532,8 @@ export const CsMaptStrategyWorkbench: React.FC<{
     if (compareBasket.length < 2) return;
     setBusy(true);
     try {
-      const res = await compareWorkbenchRuns(compareBasket);
-      setCompareResult(res);
+      const resp = await compareWorkbenchRuns(compareBasket);
+      setCompareResult(resp);
     } catch (err) {
       setBanner({ tone: 'down', text: err instanceof Error ? err.message : String(err) });
     } finally {
@@ -369,1101 +541,1437 @@ export const CsMaptStrategyWorkbench: React.FC<{
     }
   };
 
-  const exportTradesCsv = () => {
-    if (!tradesPage || tradesPage.rows.length === 0) return;
-    const cols = Object.keys(tradesPage.rows[0]);
-    const csv = [
-      cols.join(','),
-      ...tradesPage.rows.map(r => cols.map(c => JSON.stringify(r[c] ?? '')).join(',')),
-    ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${tradesPage.record_id}_trades_research_only.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const isParamInactiveInCurrentSetup = useCallback(
+    (p: WorkbenchParamDef): boolean => {
+      if (strategyId === 'CS-MAPT-EVT') {
+        const isL2 = mode === 'L2';
+        if (isL2 && p.group === 'tail_risk' && p.id !== 'evt.tail.enable_evt_sizing' && !params['evt.tail.enable_evt_sizing']) return true;
+        if (isL2 && p.group === 'scenarios' && !params['evt.tail.enable_evt_sizing']) return true;
+        if (p.group === 'probability' && p.id !== 'evt.prob.enable_probability_gate' && !params['evt.prob.enable_probability_gate']) return true;
+        if (p.group === 'bocpd' && !params['evt.fusion.enable_regime_switch']) return true;
+      }
+      if (strategyId === 'CS-MAPT-INTRA') {
+        const variant = String(params['intra.model'] ?? 'STRUCTURE');
+        if (variant !== 'STRUCTURE' && (p.group === 'volume_profile' || p.group === 'structure')) return true;
+        if (variant === 'STRUCTURE' && p.group === 'holding') return true;
+        if (variant === 'CSMOM' && p.id === 'intra.trend_4h_bars') return true;
+      }
+      return false;
+    },
+    [strategyId, mode, params],
+  );
 
-  const groupedParams = useMemo(() => {
-    if (!schema) return [];
-    const q = paramQuery.trim().toLowerCase();
-    const list = schema.parameters.filter(p => {
-      if (!showAdvanced && p.tier === 'advanced') return false;
-      if (strategyId === 'CS-MAPT-CS' && (p.id === 'cs.factors.enabled' || p.id === 'cs.factors.weights')) return false;
-      if (!q) return true;
-      return (
-        p.id.toLowerCase().includes(q) ||
-        p.label_zh.toLowerCase().includes(q) ||
-        p.label_en.toLowerCase().includes(q) ||
-        p.math_symbol.toLowerCase().includes(q)
-      );
-    });
-    const groups = new Map<string, WorkbenchParamDef[]>();
-    for (const p of list) {
-      const arr = groups.get(p.group) ?? [];
-      arr.push(p);
-      groups.set(p.group, arr);
+  const allGroups = useMemo(() => {
+    const map = new Map<string, WorkbenchParamDef[]>();
+    for (const p of schema?.parameters ?? []) {
+      if (strategyId === 'CS-MAPT-CS' && (p.id === 'cs.factors.enabled' || p.id === 'cs.factors.weights')) {
+        continue;
+      }
+      const list = map.get(p.group) ?? [];
+      list.push(p);
+      map.set(p.group, list);
     }
-    return Array.from(groups.entries());
-  }, [schema, showAdvanced, paramQuery, strategyId]);
+    return Array.from(map.entries()).sort((a, b) => groupOrder(a[0]) - groupOrder(b[0]));
+  }, [schema, strategyId]);
 
-  const jumpToParam = (pid: string) => {
-    setShowAdvanced(true);
-    setHighlightParam(pid);
-    setTab('parameters');
-  };
+  const filteredGroups = useMemo(() => {
+    const q = paramQuery.trim().toLowerCase();
+    return allGroups
+      .filter(([gk]) => activeGroup === '__ALL__' || gk === activeGroup || q.length > 0)
+      .map(([gk, list]) => {
+        const kept = list.filter(p => {
+          if (!q && !modifiedOnly && !showAdvanced && p.tier === 'advanced') return false;
+          if (modifiedOnly && !modifiedParamIds.has(p.id)) return false;
+          if (!q) return true;
+          return (
+            p.id.toLowerCase().includes(q) ||
+            p.label_zh.toLowerCase().includes(q) ||
+            p.label_en.toLowerCase().includes(q) ||
+            p.math_symbol.toLowerCase().includes(q) ||
+            p.description_zh.toLowerCase().includes(q)
+          );
+        });
+        return [gk, kept] as [string, WorkbenchParamDef[]];
+      })
+      .filter(([, list]) => list.length > 0);
+  }, [allGroups, activeGroup, paramQuery, modifiedOnly, showAdvanced, modifiedParamIds]);
+
+  const errorParamIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const e of validation?.errors ?? []) {
+      if (e.param_id) s.add(e.param_id);
+      if (e.field) s.add(e.field);
+    }
+    return s;
+  }, [validation]);
 
   const auth = validation?.authorization ?? schema?.authorization;
-  const resultObj = (selectedRun?.result ?? null) as Record<string, unknown> | null;
-  const summaryObj = (resultObj?.summary ?? null) as Record<string, unknown> | null;
-  const equityCurve = (resultObj?.equity_curve ?? []) as { timestamp_ms: number; equity: number; drawdown?: number }[];
-  const sensResults = (resultObj?.sensitivity_results ?? []) as {
-    point: Record<string, unknown>;
-    status?: string;
-    summary?: Record<string, unknown> | null;
-  }[];
+  const budget = computeTrialBudget(auth);
+  const authCheck = isAuthorizedForMode(auth, mode);
+  const isValid = validation ? validation.valid : true;
+  const blockersCount = validation?.blockers.length ?? 0;
+  const errorsCount = validation?.errors.length ?? 0;
+  const canLaunchRun = Boolean(validation?.valid && validation?.executable && blockersCount === 0 && authCheck.allowed);
+  const hasRunningTask = runsList.some(r => r.state === 'RUNNING' || r.state === 'QUEUED');
 
-  const tabs: { id: WorkbenchTab; label: string }[] = [
-    { id: 'overview', label: t('csMaptWorkbench.nav.overview') },
-    { id: 'parameters', label: t('csMaptWorkbench.nav.parameters') },
-    { id: 'governance', label: t('csMaptWorkbench.nav.governance') },
-    { id: 'runs', label: t('csMaptWorkbench.nav.runs') },
-    { id: 'results', label: t('csMaptWorkbench.nav.results') },
-    { id: 'compare', label: t('csMaptWorkbench.nav.compare') },
-  ];
+  const eligibleParams = useMemo(
+    () => (schema?.parameters ?? []).filter(p => p.sensitivity_eligible),
+    [schema],
+  );
 
-  const renderParamControl = (p: WorkbenchParamDef) => {
+  const renderParamInput = (p: WorkbenchParamDef) => {
     const val = params[p.id];
-    const disabled = p.state !== 'EDITABLE';
-    const isHighlighted = highlightParam === p.id;
-    const stateTag =
-      p.state === 'DATA_BLOCKED'
-        ? <Tag tone="down">{t('csMaptWorkbench.params.stateBlocked')}</Tag>
-        : p.state === 'GOVERNANCE_LOCKED'
-          ? <Tag tone="warn"><Lock className="inline h-3 w-3 mr-1" />{t('csMaptWorkbench.params.stateLocked')}</Tag>
-          : p.state === 'DERIVED_READONLY'
-            ? <Tag tone="neutral">{t('csMaptWorkbench.params.stateDerived')}</Tag>
-            : <Tag tone="up">{t('csMaptWorkbench.params.stateEditable')}</Tag>;
-
+    const disabled = p.state === 'DATA_BLOCKED' || p.state === 'GOVERNANCE_LOCKED' || p.state === 'DERIVED_READONLY';
+    if (p.type === 'boolean') {
+      return (
+        <label className="inline-flex items-center gap-2 text-[12px] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(val)}
+            disabled={disabled}
+            onChange={e => updateParam(p.id, e.target.checked)}
+          />
+          <span className="font-code text-ink">
+            {Boolean(val) ? t('csMaptWorkbench.workbench.boolOn') : t('csMaptWorkbench.workbench.boolOff')}
+          </span>
+        </label>
+      );
+    }
+    if (p.type === 'enum' && p.options) {
+      return (
+        <select
+          aria-label={isEn ? p.label_en : p.label_zh}
+          className="sf-input w-full text-[12px] py-1"
+          disabled={disabled}
+          value={String(val ?? p.default)}
+          onChange={e => updateParam(p.id, e.target.value)}
+        >
+          {p.options.map(opt => (
+            <option key={String(opt.value)} value={String(opt.value)} disabled={opt.blocked}>
+              {isEn ? opt.label_en : opt.label_zh}
+              {opt.blocked ? t('csMaptWorkbench.factorLab.optionBlockedSuffix') : ''}
+            </option>
+          ))}
+        </select>
+      );
+    }
+    if (p.type === 'multi_enum' && p.options) {
+      const selected = Array.isArray(val) ? (val as (string | number)[]) : [];
+      return (
+        <div className="flex flex-wrap gap-1.5">
+          {p.options.map(opt => {
+            const checked = selected.includes(opt.value);
+            return (
+              <label
+                key={String(opt.value)}
+                className={`inline-flex items-center gap-1 border px-2 py-0.5 text-[11.5px] ${
+                  opt.blocked
+                    ? 'border-down/50 bg-down-soft/40 text-ink-3'
+                    : checked
+                      ? 'border-sim bg-sim-soft text-sim'
+                      : 'border-line bg-surface text-ink-2'
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={disabled || opt.blocked}
+                  onChange={e => {
+                    const next = e.target.checked
+                      ? [...selected, opt.value]
+                      : selected.filter(x => x !== opt.value);
+                    updateParam(p.id, next);
+                  }}
+                />
+                <span>{isEn ? opt.label_en : opt.label_zh}</span>
+              </label>
+            );
+          })}
+        </div>
+      );
+    }
+    if (p.type === 'number' || p.type === 'integer') {
+      return (
+        <div className="flex items-center gap-1.5">
+          <input
+            type="number"
+            aria-label={isEn ? p.label_en : p.label_zh}
+            className="sf-input w-full font-code text-[12px] py-1 text-right"
+            disabled={disabled}
+            min={p.min ?? undefined}
+            max={p.max ?? undefined}
+            step={p.step ?? (p.type === 'integer' ? 1 : 0.01)}
+            value={typeof val === 'number' ? val : Number(p.default ?? 0)}
+            onChange={e => updateParam(p.id, Number(e.target.value))}
+          />
+          {p.unit && <span className="font-code text-[11px] text-ink-3 shrink-0">{p.unit}</span>}
+        </div>
+      );
+    }
     return (
-      <div
-        key={p.id}
-        className={`p-3 border ${isHighlighted ? 'border-[#0462d3] bg-[#f0f6ff]' : 'border-line bg-white'} space-y-1.5`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <span className="text-[13.5px] font-semibold text-ink">{isEn ? p.label_en : p.label_zh}</span>
-            <span className="ml-2 font-code text-[11.5px] text-ink-3">{p.id}</span>
-            {p.math_symbol && <span className="ml-2 font-code text-[11.5px] text-[#4e41bb]">[{p.math_symbol}]</span>}
-          </div>
-          {stateTag}
-        </div>
-        <p className="text-[12px] text-ink-3">{p.description_zh}</p>
-        {p.blocker_reason_zh && (
-          <p className="text-[12px] text-down font-code">{p.blocker_code}: {p.blocker_reason_zh}</p>
-        )}
-        <div className="pt-1">
-          {p.type === 'boolean' && (
-            <label className="inline-flex items-center gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                checked={Boolean(val)}
-                disabled={disabled}
-                onChange={e => setParamValue(p.id, e.target.checked)}
-              />
-              <span className="font-code">{String(Boolean(val))}</span>
-            </label>
-          )}
-          {p.type === 'enum' && (
-            <select
-              className="sf-field w-full"
-              disabled={disabled}
-              value={String(val ?? '')}
-              onChange={e => {
-                const opt = p.options?.find(o => String(o.value) === e.target.value);
-                setParamValue(p.id, opt ? opt.value : e.target.value);
-              }}
-            >
-              {(p.options ?? []).map(o => (
-                <option key={String(o.value)} value={String(o.value)}>
-                  {isEn ? o.label_en : o.label_zh}
-                </option>
-              ))}
-            </select>
-          )}
-          {p.type === 'multi_enum' && (
-            <div className="flex flex-wrap gap-2">
-              {(p.options ?? []).map(o => {
-                const arr = Array.isArray(val) ? val : [];
-                const checked = arr.includes(o.value);
-                return (
-                  <label
-                    key={String(o.value)}
-                    className={`inline-flex items-center gap-1.5 border px-2 py-1 text-[12px] ${o.blocked ? 'border-[#f2c2ca] bg-[#fbecee] text-down' : 'border-line bg-[#fafafa]'}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={disabled || Boolean(o.blocked)}
-                      onChange={e => {
-                        const next = e.target.checked ? [...arr, o.value] : arr.filter(x => x !== o.value);
-                        setParamValue(p.id, next);
-                      }}
-                    />
-                    <span>{isEn ? o.label_en : o.label_zh}</span>
-                  </label>
-                );
-              })}
-            </div>
-          )}
-          {(p.type === 'number' || p.type === 'integer') && (
-            <div className="flex items-center gap-2">
-              <input
-                type="number"
-                className="sf-field w-40 font-code"
-                disabled={disabled}
-                min={p.min ?? undefined}
-                max={p.max ?? undefined}
-                step={p.step ?? 'any'}
-                value={typeof val === 'number' ? val : ''}
-                onChange={e => {
-                  const n = Number(e.target.value);
-                  if (Number.isFinite(n)) setParamValue(p.id, p.type === 'integer' ? Math.round(n) : n);
-                }}
-              />
-              {p.unit && <span className="font-code text-[12px] text-ink-3">{p.unit}</span>}
-              {p.min !== null && p.max !== null && (
-                <span className="font-code text-[11px] text-ink-3">[{p.min} .. {p.max}]</span>
-              )}
-            </div>
-          )}
-          {(p.type === 'date' || p.type === 'string') && (
-            <input
-              type={p.type === 'date' ? 'date' : 'text'}
-              className="sf-field w-56 font-code"
-              disabled={disabled}
-              value={String(val ?? '')}
-              onChange={e => setParamValue(p.id, e.target.value)}
-            />
-          )}
-        </div>
-      </div>
+      <input
+        type="text"
+        aria-label={isEn ? p.label_en : p.label_zh}
+        className="sf-input w-full font-code text-[12px] py-1"
+        disabled={disabled}
+        value={String(val ?? '')}
+        onChange={e => updateParam(p.id, e.target.value)}
+      />
     );
   };
 
   return (
-    <div className="space-y-6">
-      <ScreenHead
-        title={`${strategyId} · ${schema ? (isEn ? schema.name_en : schema.name_zh) : ''}`}
-        lede={schema ? (isEn ? schema.subtitle_en : schema.subtitle_zh) : ''}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <Tag tone="sim">{t('csMaptWorkbench.hub.researchOnlyBadge')}</Tag>
-            <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={onBack}>
+    <div className="space-y-4">
+      <div className="border-b border-line pb-3 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button type="button" className="sf-btn sf-btn-ghost sf-btn-sm" onClick={onBack}>
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{t('csMaptWorkbench.nav.backToHub')}</span>
             </button>
+            <span className="text-line-strong">/</span>
+            <h1 className="font-display text-[20px] font-semibold tracking-tight text-ink">
+              {schema ? (isEn ? schema.name_en : schema.name_zh) : strategyId}
+            </h1>
+            <span className="font-code text-[11.5px] text-ink-3">{strategyId}</span>
+            {schema?.algorithm_version && <Tag tone="sim">{schema.algorithm_version}</Tag>}
+            <Tag tone="sim">{t('csMaptWorkbench.hub.researchOnlyBadge')}</Tag>
+            {hasUnsavedChanges && <Tag tone="warn">{t('csMaptWorkbench.workbench.unsavedTag')}</Tag>}
           </div>
-        }
-      >
-        <div className="flex flex-wrap items-center gap-2 pb-3">
-          {(schema?.supported_modes ?? []).map(m => (
+
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
-              key={m}
               type="button"
-              className={`sf-btn sf-btn-sm ${mode === m ? 'sf-btn-action' : 'sf-btn-secondary'}`}
-              onClick={() => setMode(m)}
+              data-testid="open-drawer-drafts"
+              className="sf-btn sf-btn-secondary sf-btn-sm"
+              onClick={() => setDrawer('drafts')}
             >
-              {m}
+              <FileDiff className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('csMaptWorkbench.workbench.btnDrafts', { count: drafts.length })}</span>
             </button>
-          ))}
+            <button
+              type="button"
+              data-testid="open-drawer-queue"
+              className="sf-btn sf-btn-secondary sf-btn-sm"
+              onClick={() => setDrawer('queue')}
+            >
+              <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('csMaptWorkbench.workbench.btnQueue', { count: runsList.length })}</span>
+            </button>
+            <button
+              type="button"
+              data-testid="open-drawer-approval"
+              className={`sf-btn sf-btn-sm ${canLaunchRun ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+              onClick={() => setDrawer('approval')}
+            >
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{t('csMaptWorkbench.workbench.btnApproval')}</span>
+            </button>
+          </div>
         </div>
-        <Readout label={strategyId}>
-          <ReadoutItem lead label={t('csMaptWorkbench.header.mode')} value={mode} />
-          <ReadoutItem
-            label={t('csMaptWorkbench.header.specSha')}
-            value={validation?.spec_sha256_short ?? '--'}
-            note={validation?.spec_sha256 ? validation.spec_sha256.slice(0, 24) + '…' : '--'}
-          />
-          <ReadoutItem
-            label={t('csMaptWorkbench.header.dataQual')}
-            value={
-              !validation
-                ? '--'
-                : validation.executable
-                  ? t('csMaptWorkbench.header.executable')
-                  : validation.valid
-                    ? t('csMaptWorkbench.header.blocked')
-                    : t('csMaptWorkbench.header.invalid')
-            }
-            tone={validation?.executable ? 'up' : 'warn'}
-          />
-          <ReadoutItem
-            label={t('csMaptWorkbench.header.trials')}
-            value={
-              validation && auth
-                ? `${validation.estimated_trials} / ${auth.remaining_trials}`
-                : '--'
-            }
-            tone={auth && auth.remaining_trials > 0 ? undefined : 'warn'}
-          />
-        </Readout>
-      </ScreenHead>
 
-      {banner && (
-        <div className="sf-notice" data-tone={banner.tone === 'down' ? 'down' : banner.tone === 'warn' ? 'warn' : undefined} role="status">
-          <span>{banner.text}</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1 border-b border-transparent" role="tablist">
+            {(
+              [
+                ['config', t('csMaptWorkbench.nav.config'), Sliders],
+                ['results', t('csMaptWorkbench.nav.results'), Activity],
+                ['compare', t('csMaptWorkbench.nav.compare'), GitCompare],
+                ['theory', t('csMaptWorkbench.nav.theory'), BookOpen],
+              ] as [PrimaryView, string, React.FC<{ className?: string }>][]
+            ).map(([id, label, Icon]) => {
+              const active = view === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  data-testid={`wb-tab-${id}`}
+                  onClick={() => setView(id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-[12.5px] border-b-2 transition-colors cursor-pointer ${
+                    active
+                      ? 'border-sim text-sim font-semibold bg-sim-soft/60'
+                      : 'border-transparent text-ink-2 hover:text-ink hover:bg-surface-sunk'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11.5px] font-code text-ink-3">
+            <span>
+              {t('csMaptWorkbench.workbench.tierLabel')}{' '}
+              <strong className="text-ink">{formatModeLabel(mode, isEn)}</strong>
+            </span>
+            <span>·</span>
+            <span>
+              {t('csMaptWorkbench.workbench.availTrialsSummary', {
+                avail: budget.availableTrials,
+                planned: budget.plannedCap,
+                effective: budget.effectiveAuthorized,
+                used: budget.usedTrials,
+              })}
+            </span>
+          </div>
         </div>
-      )}
-
-      <div className="flex flex-wrap gap-1.5 border-b border-line pb-3" role="tablist">
-        {tabs.map(item => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            data-testid={`wb-tab-${item.id}`}
-            aria-selected={tab === item.id}
-            className={`sf-btn sf-btn-sm ${tab === item.id ? 'sf-btn-action' : 'sf-btn-secondary'}`}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
       </div>
 
-      {/* TAB 1: Overview & Math */}
-      {tab === 'overview' && schema && (
-        <div className="space-y-6">
-          <Panel
-            title={t('csMaptWorkbench.overview.verdictTitle')}
-            badge={<Tag tone="warn">{schema.empirical_verdict.status}</Tag>}
-            meta={`${schema.empirical_verdict.experiment_id} · ${schema.empirical_verdict.evidence_ref}`}
-          >
-            <p className="text-[13.5px] text-ink-2 leading-relaxed">{schema.empirical_verdict.summary_zh}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {schema.empirical_verdict.retained_candidates.map(c => (
-                <Tag key={c} tone="sim">{c}</Tag>
-              ))}
-            </div>
-          </Panel>
-
-          <Panel title={t('csMaptWorkbench.overview.formulasTitle')} meta={t('csMaptWorkbench.overview.formulasNote')}>
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-              {schema.formulas.map(f => (
-                <div key={f.id} className="sf-well space-y-2">
-                  <h4 className="text-[14px] font-semibold text-ink">{f.title_zh}</h4>
-                  <pre className="font-code text-[12px] bg-white border border-line p-2.5 overflow-x-auto text-[#0f172a]">
-                    {f.latex}
-                  </pre>
-                  <p className="text-[12.5px] text-ink-2">{f.note_zh}</p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {f.linked_params.map(pid => (
-                      <button
-                        key={pid}
-                        type="button"
-                        className="sf-btn sf-btn-secondary sf-btn-sm font-code text-[11px]"
-                        onClick={() => jumpToParam(pid)}
-                      >
-                        {pid}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </Panel>
-
-          <Panel title={t('csMaptWorkbench.overview.depsTitle')}>
-            <div className="overflow-x-auto">
-              <table className="sf-table text-[12.5px]">
-                <thead>
-                  <tr>
-                    <th>{t('csMaptWorkbench.overview.colParam')}</th>
-                    <th>{t('csMaptWorkbench.overview.colSource')}</th>
-                    <th>{t('csMaptWorkbench.overview.colWarmup')}</th>
-                    <th>{t('csMaptWorkbench.overview.colState')}</th>
-                    <th>{t('csMaptWorkbench.overview.colConsumer')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {schema.parameters.map(p => (
-                    <tr key={p.id}>
-                      <td className="font-code">{p.id}</td>
-                      <td className="font-code text-ink-2">{p.data_source}</td>
-                      <td className="font-code text-ink-2">{p.warmup_hint}</td>
-                      <td>
-                        <Tag tone={p.state === 'EDITABLE' ? 'up' : p.state === 'DATA_BLOCKED' ? 'down' : 'warn'}>
-                          {p.state}
-                        </Tag>
-                      </td>
-                      <td className="font-code text-[11.5px] text-ink-3">{p.consumer}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
+      {banner && (
+        <div className="sf-notice" data-tone={banner.tone} role="status">
+          {banner.tone === 'up' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          ) : (
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          )}
+          <div className="flex-1 flex items-center justify-between gap-2 text-[12.5px]">
+            <span>{banner.text}</span>
+            <button type="button" className="text-ink-3 hover:text-ink" onClick={() => setBanner(null)}>
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       )}
 
-      {/* TAB 2: Parameters, Factor Weights & Versioning */}
-      {tab === 'parameters' && schema && (
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1fr_360px]">
-          <div className="space-y-4">
-            <Panel title={t('csMaptWorkbench.nav.parameters')}>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                <label className="space-y-1 text-[12px]">
-                  <span className="text-ink-3">{t('csMaptWorkbench.params.presetLabel')}</span>
-                  <select className="sf-field w-full" defaultValue="" onChange={e => e.target.value && applyPreset(e.target.value)}>
-                    <option value="">--</option>
-                    {schema.presets.map(pr => (
-                      <option key={pr.preset_id} value={pr.preset_id}>
-                        {isEn ? pr.name_en : pr.name_zh}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="space-y-1 text-[12px]">
-                  <span className="text-ink-3">{t('csMaptWorkbench.params.draftLabel')}</span>
-                  <select
-                    className="sf-field w-full"
-                    value={selectedDraftId}
-                    onChange={e => {
-                      const did = e.target.value;
-                      setSelectedDraftId(did);
-                      const found = drafts.find(d => d.draft_id === did);
-                      if (found && found.versions.length > 0) {
-                        const latest = found.versions[found.versions.length - 1];
-                        setDraftName(found.name);
-                        setMode(latest.mode);
-                        setParams(latest.params);
-                        setDiffTarget(`v${latest.version_no}`);
-                      }
-                    }}
-                  >
-                    <option value="">--</option>
-                    {drafts.map(d => (
-                      <option key={d.draft_id} value={d.draft_id}>
-                        {d.name} (v{d.latest_version} · {d.spec_sha256_short})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <div className="flex items-end gap-2">
-                  <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={restoreDefaults}>
-                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t('csMaptWorkbench.params.restoreDefault')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    className={`sf-btn sf-btn-sm ${showAdvanced ? 'sf-btn-action' : 'sf-btn-secondary'}`}
-                    onClick={() => setShowAdvanced(s => !s)}
-                  >
-                    {showAdvanced ? t('csMaptWorkbench.params.tierAll') : t('csMaptWorkbench.params.tierBasic')}
-                  </button>
-                </div>
-              </div>
+      {schemaError && (
+        <div className="sf-notice" data-tone="down" role="alert" data-testid="wb-schema-error">
+          <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex-1 space-y-1.5 text-[12.5px]">
+            <div className="font-medium text-ink">
+              {schemaError.status === 404
+                ? t('csMaptWorkbench.workbench.err404', { sid: strategyId })
+                : schemaError.status === 503
+                  ? t('csMaptWorkbench.workbench.err503', { sid: strategyId })
+                  : t('csMaptWorkbench.workbench.errNet', { sid: strategyId, code: schemaError.code })}
+            </div>
+            <p className="text-ink-2">{t('csMaptWorkbench.workbench.errHint')}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className="sf-btn sf-btn-secondary sf-btn-sm"
+                onClick={() => void loadSchema()}
+                disabled={loadingSchema}
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingSchema ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <span>{t('csMaptWorkbench.workbench.retrySchema')}</span>
+              </button>
+              <span className="font-code text-[11px] text-ink-3">
+                HTTP {schemaError.status || 'NETWORK'} · {schemaError.message}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
 
-              <div className="mt-3 grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto]">
+      {view === 'config' ? (
+        <div className="sf-wb-3col" data-testid="wb-three-column-layout">
+          <aside className="sf-wb-left space-y-3 border border-line bg-surface p-2.5" aria-label="Parameter navigation">
+            <div className="space-y-2">
+              <div className="relative">
+                <Search className="h-3.5 w-3.5 text-ink-3 absolute left-2 top-2" aria-hidden="true" />
                 <input
                   type="text"
-                  className="sf-field"
-                  placeholder={t('csMaptWorkbench.params.newDraftPlaceholder')}
-                  value={draftName}
-                  onChange={e => setDraftName(e.target.value)}
-                />
-                <input
-                  type="text"
-                  className="sf-field"
-                  placeholder={t('csMaptWorkbench.params.notePlaceholder')}
-                  value={draftNote}
-                  onChange={e => setDraftNote(e.target.value)}
-                />
-                <button type="button" className="sf-btn sf-btn-secondary" disabled={busy} onClick={handleSaveDraft}>
-                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t('csMaptWorkbench.params.saveVersion')}</span>
-                </button>
-              </div>
-
-              <div className="mt-3">
-                <input
-                  type="search"
-                  className="sf-field w-full"
-                  placeholder={t('csMaptWorkbench.params.searchPlaceholder')}
+                  aria-label="Search parameters"
+                  className="sf-input w-full pl-7 py-1 text-[12px]"
+                  placeholder={t('csMaptWorkbench.workbench.searchPlaceholder')}
                   value={paramQuery}
                   onChange={e => setParamQuery(e.target.value)}
                 />
               </div>
-            </Panel>
 
-            {/* CS Eight-Factor Matrix */}
-            {strategyId === 'CS-MAPT-CS' && (
-              <Panel
-                title={t('csMaptWorkbench.params.factorMatrixTitle')}
-                actions={
-                  <div className="flex gap-2">
-                    <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => normalizeCsWeights(false)}>
-                      {t('csMaptWorkbench.params.normalizeBtn')}
-                    </button>
-                    <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => normalizeCsWeights(true)}>
-                      {t('csMaptWorkbench.params.equalBtn')}
-                    </button>
-                  </div>
-                }
+              <div className="sf-wb-seg w-full">
+                <button
+                  type="button"
+                  className="flex-1"
+                  data-active={!showAdvanced}
+                  onClick={() => setShowAdvanced(false)}
+                >
+                  {t('csMaptWorkbench.workbench.tierBasic')}
+                </button>
+                <button
+                  type="button"
+                  className="flex-1"
+                  data-active={showAdvanced}
+                  onClick={() => setShowAdvanced(true)}
+                >
+                  {t('csMaptWorkbench.workbench.tierAll')}
+                </button>
+              </div>
+
+              <label className="flex items-center justify-between text-[11.5px] text-ink-2 cursor-pointer px-1">
+                <span>{t('csMaptWorkbench.workbench.modifiedOnly', { count: modifiedParamIds.size })}</span>
+                <input type="checkbox" checked={modifiedOnly} onChange={e => setModifiedOnly(e.target.checked)} />
+              </label>
+            </div>
+
+            <nav className="border-t border-line-soft pt-2 space-y-0.5">
+              <button
+                type="button"
+                className="sf-wb-nav-item"
+                data-active={activeGroup === '__ALL__'}
+                onClick={() => setActiveGroup('__ALL__')}
               >
-                <div className="space-y-2">
-                  {(schema.parameters.find(p => p.id === 'cs.factors.enabled')?.options ?? []).map(opt => {
-                    const f = String(opt.value);
-                    const enabledArr = Array.isArray(params['cs.factors.enabled']) ? (params['cs.factors.enabled'] as string[]) : [];
-                    const isOn = enabledArr.includes(f);
-                    const wMap = (params['cs.factors.weights'] as Record<string, number>) || {};
-                    const normW = (validation?.derived_values?.normalized_weights as Record<string, number>) || {};
-                    return (
-                      <div key={f} className="grid grid-cols-[1fr_140px_90px] items-center gap-3 border border-line p-2.5 bg-white text-[13px]">
-                        <label className="flex items-center gap-2">
-                          <input
-                            type="checkbox"
-                            disabled={Boolean(opt.blocked)}
-                            checked={isOn}
-                            onChange={e => {
-                              const next = e.target.checked ? [...enabledArr, f] : enabledArr.filter(x => x !== f);
-                              setParamValue('cs.factors.enabled', next);
-                            }}
-                          />
-                          <span className="font-code font-semibold">{f}</span>
-                          <span className="text-ink-2 text-[12.5px]">{isEn ? opt.label_en : opt.label_zh}</span>
-                          {opt.blocked && <Tag tone="down">{opt.blocker_code}</Tag>}
-                        </label>
-                        <input
-                          type="number"
-                          className="sf-field font-code text-right"
-                          min={0}
-                          max={1}
-                          step={0.05}
-                          disabled={!isOn || Boolean(opt.blocked)}
-                          value={isOn ? Number(wMap[f] ?? 0) : 0}
-                          onChange={e => {
-                            const nextMap = { ...wMap, [f]: Math.max(0, Number(e.target.value) || 0) };
-                            setParamValue('cs.factors.weights', nextMap);
-                          }}
-                        />
-                        <span className="font-code text-right text-[12px] text-[#0462d3]">
-                          {isOn && normW[f] != null ? `${(normW[f] * 100).toFixed(1)}%` : '--'}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </Panel>
-            )}
+                <span>{t('csMaptWorkbench.workbench.allGroups')}</span>
+                <span className="font-code text-[10.5px] text-ink-3">{schema?.parameter_stats.total ?? '--'}</span>
+              </button>
+              {allGroups.map(([gk, list]) => {
+                const modCount = list.filter(p => modifiedParamIds.has(p.id)).length;
+                const errCount = list.filter(p => errorParamIds.has(p.id)).length;
+                return (
+                  <button
+                    key={gk}
+                    type="button"
+                    className="sf-wb-nav-item"
+                    data-active={activeGroup === gk}
+                    onClick={() => jumpToGroup(gk)}
+                  >
+                    <span className="truncate">{groupLabel(gk, isEn)}</span>
+                    <span className="flex items-center gap-1 shrink-0 font-code text-[10.5px]">
+                      {errCount > 0 && <span className="text-down font-semibold">!{errCount}</span>}
+                      {modCount > 0 && <span className="text-sim">*{modCount}</span>}
+                      <span className="text-ink-3">{list.length}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </nav>
 
-            {/* Grouped parameter cards */}
-            {groupedParams.map(([grp, list]) => (
-              <Panel key={grp} title={grp.toUpperCase()}>
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {list.map(renderParamControl)}
+            {schema && schema.presets.length > 0 && (
+              <div className="border-t border-line-soft pt-2.5 space-y-1.5">
+                <div className="text-[11px] font-medium text-ink-3 px-1">
+                  {t('csMaptWorkbench.workbench.presetsLabel')}
                 </div>
-              </Panel>
-            ))}
-
-            {/* Version Diff */}
-            {selectedDraftId && (
-              <Panel title={t('csMaptWorkbench.params.diffTitle')}>
-                <div className="flex flex-wrap items-center gap-2 mb-3">
-                  <input className="sf-field w-32 font-code" value={diffBase} onChange={e => setDiffBase(e.target.value)} aria-label={t('csMaptWorkbench.params.diffBase')} />
-                  <span>→</span>
-                  <input className="sf-field w-32 font-code" value={diffTarget} onChange={e => setDiffTarget(e.target.value)} aria-label={t('csMaptWorkbench.params.diffTarget')} />
-                  <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={handleRunDiff}>Diff</button>
-                </div>
-                {diffRows.length === 0 ? (
-                  <p className="text-[13px] text-ink-3">{t('csMaptWorkbench.params.diffEmpty')}</p>
-                ) : (
-                  <table className="sf-table text-[12.5px]">
-                    <thead>
-                      <tr><th>Param</th><th>Before</th><th>After</th></tr>
-                    </thead>
-                    <tbody>
-                      {diffRows.map(d => (
-                        <tr key={d.param_id}>
-                          <td className="font-code">{d.param_id}</td>
-                          <td className="font-code text-ink-3">{JSON.stringify(d.before)}</td>
-                          <td className="font-code text-ink">{JSON.stringify(d.after)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </Panel>
-            )}
-          </div>
-
-          {/* Sticky validation sidebar */}
-          <div className="space-y-4">
-            <Panel title={t('csMaptWorkbench.params.sidebarTitle')}>
-              <div className="space-y-3 text-[12.5px]">
-                <div>
-                  <span className="text-ink-3">SHA256: </span>
-                  <span className="font-code break-all text-ink">{validation?.spec_sha256 ?? '--'}</span>
-                </div>
-                {validation && validation.errors.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="font-semibold text-down">{t('csMaptWorkbench.params.errorsLabel')} ({validation.errors.length})</p>
-                    {validation.errors.map((e, i) => (
-                      <p key={i} className="text-down font-code text-[11.5px]">{e.code}: {e.message_zh}</p>
+                <select
+                  aria-label="Load strategy preset"
+                  className="sf-input w-full text-[11.5px] py-1"
+                  defaultValue=""
+                  onChange={e => {
+                    if (e.target.value) applyPreset(e.target.value);
+                  }}
+                >
+                  <option value="">{t('csMaptWorkbench.workbench.loadPresetPlaceholder')}</option>
+                  {schema.presets.map(pr => (
+                    <option key={pr.preset_id} value={pr.preset_id}>
+                      {isEn ? pr.name_en : pr.name_zh}
+                    </option>
+                  ))}
+                </select>
+                {drafts.length > 0 && (
+                  <select
+                    aria-label="Load saved draft"
+                    className="sf-input w-full text-[11.5px] py-1"
+                    value={selectedDraftId}
+                    onChange={e => loadDraftIntoForm(e.target.value)}
+                  >
+                    <option value="">
+                      {t('csMaptWorkbench.workbench.loadDraftPlaceholder', { count: drafts.length })}
+                    </option>
+                    {drafts.map(d => (
+                      <option key={d.draft_id} value={d.draft_id}>
+                        {d.name} (v{d.latest_version})
+                      </option>
                     ))}
-                  </div>
-                )}
-                {validation && validation.blockers.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="font-semibold text-down">{t('csMaptWorkbench.params.blockersLabel')} ({validation.blockers.length})</p>
-                    {validation.blockers.map((b, i) => (
-                      <p key={i} className="text-down font-code text-[11.5px]">{b.code}: {b.message_zh}</p>
-                    ))}
-                  </div>
-                )}
-                {validation && validation.warnings.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="font-semibold text-[#9a5c0a]">{t('csMaptWorkbench.params.warningsLabel')} ({validation.warnings.length})</p>
-                    {validation.warnings.map((w, i) => (
-                      <p key={i} className="text-[#9a5c0a] text-[12px]">{w.code}: {w.message_zh}</p>
-                    ))}
-                  </div>
-                )}
-                {validation && (
-                  <div className="sf-well space-y-1">
-                    <p className="font-semibold text-ink">{t('csMaptWorkbench.params.derivedLabel')}</p>
-                    {Object.entries(validation.derived_values).map(([k, v]) => (
-                      <div key={k} className="flex justify-between gap-2 font-code text-[11.5px]">
-                        <span className="text-ink-3">{k}</span>
-                        <span className="text-ink">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</span>
-                      </div>
-                    ))}
-                  </div>
+                  </select>
                 )}
                 <button
                   type="button"
-                  className="sf-btn sf-btn-action w-full justify-center"
-                  onClick={() => setTab('governance')}
+                  className="sf-btn sf-btn-ghost sf-btn-sm w-full justify-center"
+                  onClick={restoreDefaults}
                 >
-                  {t('csMaptWorkbench.params.goGovernance')}
+                  <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                  <span>{t('csMaptWorkbench.workbench.restoreDefaults')}</span>
                 </button>
               </div>
-            </Panel>
-          </div>
-        </div>
-      )}
+            )}
+          </aside>
 
-      {/* TAB 3: Data Qualification, Sensitivity Grid & Approval */}
-      {tab === 'governance' && schema && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <Panel title={t('csMaptWorkbench.governance.modesTitle')}>
-              <dl className="grid grid-cols-3 gap-3 text-[12.5px]">
-                <div className="sf-well">
-                  <dt className="text-ink-3">Engineering Ready</dt>
-                  <dd className="font-code text-[16px] text-ink">{schema.readiness_summary.engineering_ready_count} / 17</dd>
+          <main className="min-w-0 space-y-4">
+            {schema && strategyId === 'CS-MAPT-CS' && (
+              <CsFactorLabPanel
+                params={params}
+                paramMap={paramMap}
+                derivedValues={validation?.derived_values ?? {}}
+                onUpdateParam={updateParam}
+                onJumpToHistoricalEvidence={() => setView('theory')}
+              />
+            )}
+            {schema && strategyId === 'CS-MAPT-INTRA' && (
+              <IntraSignalCanvasPanel
+                params={params}
+                onUpdateParam={updateParam}
+                onJumpToGroup={jumpToGroup}
+              />
+            )}
+            {schema && strategyId === 'CS-MAPT-EVT' && (
+              <EvtFusionCanvasPanel
+                mode={mode}
+                params={params}
+                onUpdateParam={updateParam}
+                onModeChange={setMode}
+                onJumpToGroup={jumpToGroup}
+              />
+            )}
+
+            {filteredGroups.length === 0 ? (
+              <Panel title={t('csMaptWorkbench.workbench.paramMatrixTitle')}>
+                <p className="sf-empty">
+                  {schema
+                    ? t('csMaptWorkbench.workbench.paramMatrixEmpty')
+                    : loadingSchema
+                      ? t('csMaptWorkbench.workbench.schemaLoading')
+                      : t('csMaptWorkbench.workbench.schemaNotLoaded')}
+                </p>
+              </Panel>
+            ) : (
+              filteredGroups.map(([gk, list]) => (
+                <div
+                  key={gk}
+                  ref={el => {
+                    groupRefs.current[gk] = el;
+                  }}
+                >
+                  <Panel
+                    title={groupLabel(gk, isEn)}
+                    meta={t('csMaptWorkbench.workbench.groupCountMeta', { count: list.length })}
+                  >
+                    <div>
+                      {list.map(p => {
+                        const isMod = modifiedParamIds.has(p.id);
+                        const hasErr = errorParamIds.has(p.id);
+                        const inactive = isParamInactiveInCurrentSetup(p);
+                        return (
+                          <div
+                            key={p.id}
+                            id={`param-row-${p.id}`}
+                            className="sf-param-row"
+                            data-modified={isMod ? 'true' : undefined}
+                            data-highlight={highlightParam === p.id ? 'true' : undefined}
+                            data-inactive={inactive ? 'true' : undefined}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className={`text-[12.5px] font-medium ${hasErr ? 'text-down' : 'text-ink'}`}>
+                                  {isEn ? p.label_en : p.label_zh}
+                                </span>
+                                {p.state === 'DATA_BLOCKED' && (
+                                  <Tag tone="down">{t('csMaptWorkbench.workbench.tagBlocked')}</Tag>
+                                )}
+                                {p.state === 'GOVERNANCE_LOCKED' && (
+                                  <Tag tone="warn">{t('csMaptWorkbench.workbench.tagLocked')}</Tag>
+                                )}
+                                {p.state === 'DERIVED_READONLY' && (
+                                  <Tag tone="neutral">{t('csMaptWorkbench.workbench.tagDerived')}</Tag>
+                                )}
+                                {inactive && (
+                                  <Tag tone="neutral">{t('csMaptWorkbench.workbench.tagInactive')}</Tag>
+                                )}
+                                {isMod && p.state === 'EDITABLE' && (
+                                  <Tag tone="sim">{t('csMaptWorkbench.workbench.tagModified')}</Tag>
+                                )}
+                              </div>
+                              <div className="mt-0.5 text-[11.5px] text-ink-2 leading-snug">
+                                {p.blocker_reason_zh ?? p.description_zh}
+                              </div>
+                              <details className="mt-0.5 text-[10.5px] text-ink-3">
+                                <summary className="cursor-pointer hover:text-ink">
+                                  {t('csMaptWorkbench.workbench.techSymbolToggle')}
+                                </summary>
+                                <div className="mt-0.5 font-code">
+                                  {p.id} · {p.math_symbol}
+                                  {p.min != null && p.max != null ? ` · [${p.min}..${p.max}]` : ''} ·{' '}
+                                  {t('csMaptWorkbench.workbench.consumerPrefix')} {p.consumer}
+                                </div>
+                              </details>
+                            </div>
+
+                            <div className="min-w-0">{renderParamInput(p)}</div>
+
+                            <div className="text-right font-code text-[11px] text-ink-3">
+                              {isMod && p.state === 'EDITABLE' ? (
+                                <button
+                                  type="button"
+                                  className="text-sim hover:underline cursor-pointer"
+                                  onClick={() => updateParam(p.id, defaultMap[p.id])}
+                                  title={String(defaultMap[p.id])}
+                                >
+                                  {t('csMaptWorkbench.workbench.resetSingleDefault')}
+                                </button>
+                              ) : p.min != null && p.max != null ? (
+                                <span>
+                                  {p.min}–{p.max}
+                                </span>
+                              ) : (
+                                <span>{p.unit || '--'}</span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Panel>
                 </div>
-                <div className="sf-well">
-                  <dt className="text-ink-3">L3 External Blocked</dt>
-                  <dd className="font-code text-[16px] text-down">{schema.readiness_summary.external_blocked_count} / 17</dd>
+              ))
+            )}
+          </main>
+
+          <aside className="sf-wb-right space-y-3 border border-line bg-surface p-3.5" data-testid="wb-right-console">
+            <div className="flex items-center justify-between border-b border-line-soft pb-2">
+              <span className="text-[13px] font-semibold text-ink">
+                {t('csMaptWorkbench.workbench.consoleTitle')}
+              </span>
+              <span className="font-code text-[11px] text-ink-3">
+                {validation?.spec_sha256_short ?? '--'}
+              </span>
+            </div>
+
+            {schema && (
+              <div className="space-y-1">
+                <div className="text-[11px] text-ink-3">{t('csMaptWorkbench.workbench.modeLabel')}</div>
+                <div className="sf-wb-seg w-full flex">
+                  {schema.supported_modes.map(m => (
+                    <button
+                      key={m}
+                      type="button"
+                      className="flex-1 text-[11px]"
+                      data-active={mode === m}
+                      onClick={() => setMode(m)}
+                    >
+                      {m === 'L1_RISK_CALIBRATION' ? t('csMaptWorkbench.workbench.modeCalibShort') : m}
+                    </button>
+                  ))}
                 </div>
-                <div className="sf-well">
-                  <dt className="text-ink-3">23 SHA Lock</dt>
-                  <dd className="font-code text-[16px] text-up">
-                    {schema.readiness_summary.pair_repo_files_all_match ? 'MATCH' : 'DRIFT'}
-                  </dd>
-                </div>
-              </dl>
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {schema.readiness_summary.external_evidence_blocked_bindings.map(b => (
-                  <Tag key={b} tone="warn">{b}</Tag>
+              </div>
+            )}
+
+            <div className="border-t border-line-soft pt-2">
+              <div className="sf-wb-console-row">
+                <span className="text-ink-3">{t('csMaptWorkbench.workbench.rowWindow')}</span>
+                <span className="font-code text-ink">
+                  {String(params['window.start_utc'] ?? '--')} → {String(params['window.end_utc'] ?? '--')}
+                </span>
+              </div>
+              <div className="sf-wb-console-row">
+                <span className="text-ink-3">{t('csMaptWorkbench.workbench.rowPoolCap')}</span>
+                <span className="font-code text-ink">
+                  {String(params['universe.pool'] ?? '--')} · $
+                  {Number(params['capital.initial_usdt'] ?? 0).toLocaleString()}
+                </span>
+              </div>
+              <div className="sf-wb-console-row">
+                <span className="text-ink-3">{t('csMaptWorkbench.workbench.rowCost')}</span>
+                <span className="font-code text-ink">
+                  {String(params['cost.scenario'] ?? '--')} ({String(params['cost.taker_bps'] ?? '--')} /{' '}
+                  {String(params['cost.slippage_bps'] ?? '--')} bps)
+                </span>
+              </div>
+              <div className="sf-wb-console-row">
+                <span className="text-ink-3">{t('csMaptWorkbench.workbench.rowTrials')}</span>
+                <span className="font-code">
+                  <strong className="text-ink">{validation?.estimated_trials ?? 1}</strong> /{' '}
+                  <strong className={budget.availableTrials > 0 ? 'text-up' : 'text-warn'}>
+                    {budget.availableTrials}
+                  </strong>
+                </span>
+              </div>
+              <div className="text-[10.5px] font-code text-ink-3 text-right">
+                {t('csMaptWorkbench.workbench.budgetFooter', {
+                  planned: budget.plannedCap,
+                  effective: budget.effectiveAuthorized,
+                  used: budget.usedTrials,
+                })}
+              </div>
+            </div>
+
+            <div className="border-t border-line-soft pt-2 space-y-1.5" data-testid="console-five-statuses">
+              <div className="text-[11px] font-medium text-ink-3">
+                {t('csMaptWorkbench.workbench.fiveGatesTitle')}
+              </div>
+              <div className="sf-wb-console-row">
+                <span className="text-ink-2">{t('csMaptWorkbench.workbench.gate1')}</span>
+                <Tag tone={isValid ? 'up' : 'down'}>
+                  {isValid
+                    ? t('csMaptWorkbench.workbench.gate1Pass')
+                    : t('csMaptWorkbench.workbench.gate1Fail', { count: errorsCount })}
+                </Tag>
+              </div>
+              <div className="sf-wb-console-row">
+                <span className="text-ink-2">{t('csMaptWorkbench.workbench.gate2')}</span>
+                <Tag tone={blockersCount === 0 ? 'up' : 'down'}>
+                  {blockersCount === 0
+                    ? t('csMaptWorkbench.workbench.gate2Pass')
+                    : t('csMaptWorkbench.workbench.gate2Fail', { count: blockersCount })}
+                </Tag>
+              </div>
+              <div className="sf-wb-console-row">
+                <span className="text-ink-2">{t('csMaptWorkbench.workbench.gate3')}</span>
+                <Tag tone={authCheck.allowed ? 'up' : 'warn'}>
+                  {authCheck.allowed
+                    ? t('csMaptWorkbench.workbench.gate3Pass')
+                    : t('csMaptWorkbench.workbench.gate3Fail')}
+                </Tag>
+              </div>
+              <div className="sf-wb-console-row">
+                <span className="text-ink-2">{t('csMaptWorkbench.workbench.gate4')}</span>
+                <Tag tone={hasRunningTask ? 'tide' : 'neutral'}>
+                  {hasRunningTask
+                    ? t('csMaptWorkbench.workbench.gate4Run')
+                    : t('csMaptWorkbench.workbench.gate4Idle')}
+                </Tag>
+              </div>
+              <div className="sf-wb-console-row">
+                <span className="text-ink-2">{t('csMaptWorkbench.workbench.gate5')}</span>
+                <Tag tone="sim">{t('csMaptWorkbench.workbench.gate5Val')}</Tag>
+              </div>
+            </div>
+
+            {validation && validation.errors.length > 0 && (
+              <div className="border border-down bg-down-soft/60 p-2 text-[11.5px] text-down space-y-1" data-testid="console-errors-box">
+                <div className="font-semibold">{t('csMaptWorkbench.workbench.errorsBoxTitle')}</div>
+                {validation.errors.map((e, i) => (
+                  <div key={i}>• {e.message_zh}</div>
                 ))}
               </div>
-            </Panel>
+            )}
 
-            <Panel
-              title={t('csMaptWorkbench.governance.authTitle')}
-              badge={<Tag tone={auth?.status === 'ACTIVE' ? 'up' : 'warn'}>{auth?.status ?? '--'}</Tag>}
-            >
-              <div className="space-y-2 text-[13px]">
-                {auth?.reason_zh && <p className="text-[#9a5c0a]">{auth.reason_zh}</p>}
-                <dl className="grid grid-cols-2 gap-2 font-code text-[12px]">
-                  <div><dt className="text-ink-3">Owner</dt><dd>{auth?.owner ?? '--'}</dd></div>
-                  <div><dt className="text-ink-3">Remaining Trials</dt><dd>{auth ? `${auth.remaining_trials} / ${auth.max_trials ?? 30}` : '--'}</dd></div>
-                  <div><dt className="text-ink-3">Expires</dt><dd>{auth?.expires ?? '--'}</dd></div>
-                  <div><dt className="text-ink-3">L3 Promotion</dt><dd>FORBIDDEN</dd></div>
-                </dl>
-                {auth?.template_path && (
-                  <p className="font-code text-[11.5px] text-ink-3">
-                    {t('csMaptWorkbench.governance.authTemplateHint', { path: auth.template_path, grant: auth.grant_path })}
-                  </p>
-                )}
-              </div>
-            </Panel>
-          </div>
-
-          <Panel title={t('csMaptWorkbench.governance.gridTitle')}>
-            <label className="inline-flex items-center gap-2 text-[13px] mb-3">
-              <input type="checkbox" checked={gridEnabled} onChange={e => setGridEnabled(e.target.checked)} />
-              <span>{t('csMaptWorkbench.governance.gridEnable')}</span>
-            </label>
-            {gridEnabled && (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="space-y-2">
-                  <label className="block text-[12px] text-ink-3">{t('csMaptWorkbench.governance.gridAxis1')}</label>
-                  <select className="sf-field w-full font-code" value={axis1Param} onChange={e => setAxis1Param(e.target.value)}>
-                    {schema.parameters.filter(p => p.sensitivity_eligible && p.state === 'EDITABLE').map(p => (
-                      <option key={p.id} value={p.id}>{p.id} ({isEn ? p.label_en : p.label_zh})</option>
-                    ))}
-                  </select>
-                  <input
-                    className="sf-field w-full font-code"
-                    placeholder={t('csMaptWorkbench.governance.gridValuesPlaceholder')}
-                    value={axis1Vals}
-                    onChange={e => setAxis1Vals(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="block text-[12px] text-ink-3">{t('csMaptWorkbench.governance.gridAxis2')}</label>
-                  <select className="sf-field w-full font-code" value={axis2Param} onChange={e => setAxis2Param(e.target.value)}>
-                    <option value="">--</option>
-                    {schema.parameters.filter(p => p.sensitivity_eligible && p.state === 'EDITABLE' && p.id !== axis1Param).map(p => (
-                      <option key={p.id} value={p.id}>{p.id} ({isEn ? p.label_en : p.label_zh})</option>
-                    ))}
-                  </select>
-                  <input
-                    className="sf-field w-full font-code"
-                    placeholder={t('csMaptWorkbench.governance.gridValuesPlaceholder')}
-                    value={axis2Vals}
-                    onChange={e => setAxis2Vals(e.target.value)}
-                  />
-                </div>
-                <p className="font-code text-[12px] text-ink-2 md:col-span-2">
-                  {t('csMaptWorkbench.governance.gridPointsCount', { count: validation?.sensitivity_points.length ?? 0 })}
-                </p>
+            {validation && validation.blockers.length > 0 && (
+              <div className="border border-down bg-down-soft/60 p-2 text-[11.5px] text-down space-y-1">
+                <div className="font-semibold">{t('csMaptWorkbench.workbench.blockersBoxTitle')}</div>
+                {validation.blockers.map((b, i) => (
+                  <div key={i}>• {b.message_zh}</div>
+                ))}
               </div>
             )}
-          </Panel>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            <Panel title={t('csMaptWorkbench.governance.proposeTitle')}>
-              <div className="space-y-3">
-                <input
-                  className="sf-field w-full"
-                  placeholder={t('csMaptWorkbench.governance.runNamePlaceholder')}
-                  value={runName}
-                  onChange={e => setRunName(e.target.value)}
-                />
-                <input
-                  className="sf-field w-full"
-                  placeholder={t('csMaptWorkbench.governance.submitterLabel')}
-                  value={submittedBy}
-                  onChange={e => setSubmittedBy(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="sf-btn sf-btn-secondary"
-                  disabled={busy || !validation?.executable}
-                  onClick={handlePropose}
-                >
-                  {t('csMaptWorkbench.governance.proposeBtn')}
-                </button>
+            {!authCheck.allowed && (
+              <div className="border border-warn bg-warn-soft/70 p-2 text-[11.5px] text-ink-2 space-y-1 break-words [overflow-wrap:anywhere]" data-testid="console-auth-block-reason">
+                <div className="font-semibold text-warn flex items-center gap-1">
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  <span>{t('csMaptWorkbench.workbench.authBlockTitle')}</span>
+                </div>
+                <div>{isEn ? authCheck.reasonEn : authCheck.reasonZh}</div>
+                <div className="text-[11px] text-ink-3">{t('csMaptWorkbench.workbench.authBlockSub')}</div>
               </div>
-            </Panel>
+            )}
 
-            <Panel title={t('csMaptWorkbench.governance.approveTitle')}>
-              <div className="space-y-3 text-[13px]">
-                {proposedRecord ? (
-                  <div className="sf-well font-code text-[12px] space-y-1">
-                    <div>record_id: <strong>{proposedRecord.record_id}</strong></div>
-                    <div>spec_sha256: <strong>{proposedRecord.spec_sha256.slice(0, 8)}</strong> ({proposedRecord.spec_sha256})</div>
-                  </div>
-                ) : (
-                  <p className="text-ink-3">--</p>
-                )}
-                <input
-                  className="sf-field w-full font-code"
-                  placeholder={t('csMaptWorkbench.governance.confirmIdLabel')}
-                  value={confirmId}
-                  onChange={e => setConfirmId(e.target.value)}
-                />
-                <input
-                  className="sf-field w-full"
-                  placeholder={t('csMaptWorkbench.governance.ownerLabel')}
-                  value={approvedBy}
-                  onChange={e => setApprovedBy(e.target.value)}
-                />
-                <input
-                  className="sf-field w-full font-code"
-                  placeholder={t('csMaptWorkbench.governance.confirmShaLabel')}
-                  value={confirmShaPrefix}
-                  onChange={e => setConfirmShaPrefix(e.target.value)}
-                />
-                <label className="flex items-start gap-2 text-[12.5px] text-ink-2">
-                  <input type="checkbox" checked={disclosureAck} onChange={e => setDisclosureAck(e.target.checked)} />
-                  <span>{t('csMaptWorkbench.governance.disclosureAck')}</span>
-                </label>
-                <button
-                  type="button"
-                  className="sf-btn sf-btn-action"
-                  disabled={busy || !proposedRecord || !disclosureAck}
-                  onClick={handleApprove}
-                >
-                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{t('csMaptWorkbench.governance.approveBtn')}</span>
-                </button>
-              </div>
-            </Panel>
-          </div>
-        </div>
-      )}
-
-      {/* TAB 4: Runs Queue & Live Logs */}
-      {tab === 'runs' && (
-        <div className="space-y-6">
-          <Panel
-            title={t('csMaptWorkbench.runs.title')}
-            actions={
-              <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => void loadRuns()}>
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t('csMaptWorkbench.runs.refresh')}</span>
+            <div className="border-t border-line-soft pt-2.5 space-y-2">
+              <button
+                type="button"
+                data-testid="console-save-draft-btn"
+                className="sf-btn sf-btn-secondary w-full justify-center"
+                disabled={busy || !schema}
+                onClick={handleSaveDraft}
+              >
+                <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {hasUnsavedChanges
+                    ? t('csMaptWorkbench.workbench.saveDraftModified')
+                    : t('csMaptWorkbench.workbench.saveDraftClean')}
+                </span>
               </button>
-            }
-          >
-            {runsList.length === 0 ? (
-              <p className="sf-empty">{t('csMaptWorkbench.runs.empty')}</p>
-            ) : (
+
+              <button
+                type="button"
+                data-testid="console-launch-btn"
+                className="sf-btn sf-btn-action w-full justify-center"
+                disabled={!canLaunchRun}
+                title={canLaunchRun ? t('csMaptWorkbench.workbench.launchReady') : isEn ? authCheck.reasonEn : authCheck.reasonZh}
+                onClick={() => setDrawer('approval')}
+              >
+                <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {!isValid
+                    ? t('csMaptWorkbench.workbench.launchErrors')
+                    : blockersCount > 0
+                      ? t('csMaptWorkbench.workbench.launchBlocked')
+                      : !authCheck.allowed
+                        ? t('csMaptWorkbench.workbench.launchUnauth')
+                        : t('csMaptWorkbench.workbench.launchReady')}
+                </span>
+              </button>
+            </div>
+
+            <details className="border-t border-line-soft pt-2 text-[11px] text-ink-3">
+              <summary className="cursor-pointer hover:text-ink">
+                {t('csMaptWorkbench.workbench.disclosuresToggle')}
+              </summary>
+              <div className="mt-1.5 space-y-1.5">
+                {validation?.disclosures.map(d => (
+                  <div key={d} className="text-ink-2">
+                    • {formatDisclosureLabel(d, isEn)}
+                  </div>
+                ))}
+                <div className="font-code break-all text-[10.5px]">
+                  SHA256: {validation?.spec_sha256 ?? '--'}
+                </div>
+                {validation?.trial_preview && (
+                  <div className="font-code text-[10.5px]">
+                    {t('csMaptWorkbench.workbench.cumulativeTrials', {
+                      now: validation.trial_preview.trials_now,
+                      after: validation.trial_preview.trials_after,
+                    })}
+                  </div>
+                )}
+              </div>
+            </details>
+          </aside>
+        </div>
+      ) : view === 'results' ? (
+        <CsMaptResultsView
+          strategyId={strategyId}
+          runsList={runsList}
+          selectedRun={selectedRun}
+          tradesPage={tradesPage}
+          tradeSymbolFilter={tradeSymbolFilter}
+          onSelectRun={item => void inspectRun(item, false)}
+          onTradeSymbolFilterChange={setTradeSymbolFilter}
+          onReloadTrades={sym => void reloadTrades(sym)}
+          onCloneRunAsDraft={cloneRunAsDraft}
+          onOpenQueueDrawer={() => setDrawer('queue')}
+        />
+      ) : view === 'compare' ? (
+        <CsMaptCompareView
+          strategyId={strategyId}
+          params={params}
+          eligibleParams={eligibleParams}
+          runsList={runsList}
+          selectedRun={selectedRun}
+          gridEnabled={gridEnabled}
+          axis1Param={axis1Param}
+          axis1Vals={axis1Vals}
+          axis2Param={axis2Param}
+          axis2Vals={axis2Vals}
+          gridPointsCount={gridPointsCount}
+          onGridEnabledChange={setGridEnabled}
+          onAxis1ParamChange={setAxis1Param}
+          onAxis1ValsChange={setAxis1Vals}
+          onAxis2ParamChange={setAxis2Param}
+          onAxis2ValsChange={setAxis2Vals}
+          onOpenApprovalForGrid={() => setDrawer('approval')}
+          compareBasket={compareBasket}
+          compareResult={compareResult}
+          busy={busy}
+          onToggleCompareBasket={toggleCompareBasket}
+          onRunCompare={() => void handleRunCompare()}
+          onClonePointAsDraft={cloneGridPointAsDraft}
+        />
+      ) : (
+        <div className="space-y-4" data-testid="wb-theory-view">
+          {schema?.empirical_verdict && (
+            <Panel
+              title={t('csMaptWorkbench.workbench.theoryVerdictTitle')}
+              meta={t('csMaptWorkbench.workbench.theoryVerdictMeta', {
+                ref: schema.empirical_verdict.evidence_ref,
+              })}
+              badge={<Tag tone="warn">{schema.empirical_verdict.status}</Tag>}
+              marks
+            >
+              <p className="text-[13px] text-ink leading-relaxed">{schema.empirical_verdict.summary_zh}</p>
+              <div className="mt-2 font-code text-[11.5px] text-ink-3">
+                {t('csMaptWorkbench.workbench.theoryVerdictFoot', {
+                  id: schema.empirical_verdict.experiment_id,
+                  trials: schema.empirical_verdict.trials_consumed,
+                })}
+              </div>
+            </Panel>
+          )}
+
+          {strategyId === 'CS-MAPT-CS' && (
+            <Panel
+              title={t('csMaptWorkbench.workbench.theoryCsL1Title')}
+              meta={t('csMaptWorkbench.workbench.theoryCsL1Meta')}
+              badge={<Tag tone="warn">{t('csMaptWorkbench.workbench.theoryCsL1Badge')}</Tag>}
+            >
               <div className="overflow-x-auto">
-                <table className="sf-table text-[12.5px]">
+                <table className="sf-table text-[11.5px]">
                   <thead>
                     <tr>
-                      <th>{t('csMaptWorkbench.runs.colId')}</th>
-                      <th>{t('csMaptWorkbench.runs.colName')}</th>
-                      <th>{t('csMaptWorkbench.runs.colMode')}</th>
-                      <th>{t('csMaptWorkbench.runs.colState')}</th>
-                      <th>{t('csMaptWorkbench.runs.colTrials')}</th>
-                      <th>{t('csMaptWorkbench.runs.colSha')}</th>
-                      <th>{t('csMaptWorkbench.runs.colActions')}</th>
+                      <th>{t('csMaptWorkbench.resultsView.colOldFactor')}</th>
+                      <th className="text-right">24h IC</th>
+                      <th className="text-right">72h IC</th>
+                      <th className="text-right">168h IC</th>
+                      <th className="text-right">168h Rank IC (95% CI)</th>
+                      <th className="text-right">BY-FDR p</th>
+                      <th className="text-right">{t('csMaptWorkbench.resultsView.colMono')}</th>
+                      <th className="text-right">VIF</th>
+                      <th className="text-right">{t('csMaptWorkbench.resultsView.colCorrF1')}</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {runsList.map(r => {
-                      const inBasket = compareBasket.some(b => b.record_id === r.record_id);
-                      return (
-                        <tr key={r.record_id}>
-                          <td className="font-code">{r.record_id}</td>
-                          <td>{r.name}</td>
-                          <td className="font-code">{r.mode}</td>
-                          <td>
-                            <Tag tone={r.state === 'DONE' ? 'up' : r.state === 'FAILED' ? 'down' : 'sim'}>
-                              {r.state}
-                            </Tag>
-                          </td>
-                          <td className="font-code">{r.trials}</td>
-                          <td className="font-code">{r.spec_sha256_short}</td>
-                          <td className="space-x-2 whitespace-nowrap">
-                            <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={() => void openRunDetail(r, 'results')}>
-                              {t('csMaptWorkbench.runs.viewResult')}
-                            </button>
-                            <button
-                              type="button"
-                              className={`sf-btn sf-btn-sm ${inBasket ? 'sf-btn-action' : 'sf-btn-secondary'}`}
-                              onClick={() => toggleCompare(r)}
-                            >
-                              {t('csMaptWorkbench.runs.addCompare')}
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {ARCHIVED_L1_20261221_01.rows.map(r => (
+                      <tr key={r.factorId}>
+                        <td>
+                          <span className="font-code font-semibold text-ink">{r.factorId}</span>{' '}
+                          <span className="text-ink-2">{isEn ? r.archivedNameEn : r.archivedNameZh}</span>
+                        </td>
+                        <td className="font-code text-right">{r.ic24h.toFixed(4)}</td>
+                        <td className="font-code text-right">{r.ic72h.toFixed(4)}</td>
+                        <td className="font-code text-right">{r.ic168h.toFixed(4)}</td>
+                        <td className="font-code text-right">
+                          {r.rankIc168h.toFixed(4)} [{r.rankIcCi95[0].toFixed(3)}, {r.rankIcCi95[1].toFixed(3)}]
+                        </td>
+                        <td className="font-code text-right text-warn">{r.byFdrP168h.toFixed(3)}</td>
+                        <td className="font-code text-right">{r.monotonicity.toFixed(1)}</td>
+                        <td className={`font-code text-right ${(r.vif ?? 0) > 10 ? 'text-down font-semibold' : ''}`}>
+                          {r.vif != null ? r.vif.toFixed(2) : '--'}
+                        </td>
+                        <td className="font-code text-right">
+                          {r.corrWithF1 != null ? r.corrWithF1.toFixed(3) : '--'}
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>
-            )}
-          </Panel>
-
-          <Panel
-            title={t('csMaptWorkbench.runs.logTitle')}
-            meta={runLog ? `${runLog.record_id} · ${t('csMaptWorkbench.runs.heartbeat')}: ${runLog.heartbeat_age_s ?? '--'}s` : undefined}
-          >
-            {!runLog ? (
-              <p className="sf-empty">{t('csMaptWorkbench.runs.logEmpty')}</p>
-            ) : (
-              <pre className="font-code text-[12px] bg-[#f4f5f7] border border-line p-3 max-h-72 overflow-auto">
-                {runLog.lines.length > 0 ? runLog.lines.join('\n') : (runLog.error || '--')}
-              </pre>
-            )}
-          </Panel>
-        </div>
-      )}
-
-      {/* TAB 5: Results, Attribution & Risk */}
-      {tab === 'results' && (
-        <div className="space-y-6">
-          {!selectedRun || !resultObj ? (
-            <Panel title={t('csMaptWorkbench.nav.results')}>
-              <p className="sf-empty">{t('csMaptWorkbench.results.empty')}</p>
+              <div className="p-3 border-t border-line-soft bg-surface-sunk text-[12px] text-ink-2">
+                <strong>{t('csMaptWorkbench.workbench.theoryDriftListPrefix')}</strong>
+                {CS_FACTOR_DUAL_META.filter(f => f.driftStatus !== 'IDENTICAL_BLOCKED')
+                  .map(
+                    f =>
+                      `${f.id} (${isEn ? f.currentNameEn : f.currentNameZh} vs ${isEn ? f.archivedNameEn : f.archivedNameZh})`,
+                  )
+                  .join('; ')}
+              </div>
             </Panel>
-          ) : (
-            <>
-              <div className="flex flex-wrap items-center gap-2">
-                <Tag tone="sim">{selectedRun.record_id} · {selectedRun.mode}</Tag>
-                {((resultObj.disclosures as string[]) ?? []).map(d => (
-                  <Tag key={d} tone="warn">{d}</Tag>
+          )}
+
+          {strategyId === 'CS-MAPT-EVT' && (
+            <Panel
+              title={t('csMaptWorkbench.workbench.theoryEvtTitle')}
+              meta={t('csMaptWorkbench.workbench.theoryEvtMeta')}
+            >
+              <div className="overflow-x-auto">
+                <table className="sf-table text-[12px]">
+                  <thead>
+                    <tr>
+                      <th>{t('csMaptWorkbench.resultsView.colHorizon')}</th>
+                      <th className="text-right">{t('csMaptWorkbench.resultsView.colWindows')}</th>
+                      <th className="text-right">99% Long ΔFZ0</th>
+                      <th className="text-right">99% Short ΔFZ0</th>
+                      <th>{t('csMaptWorkbench.resultsView.colVerdict')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ARCHIVED_EVT_20261221_01.jointHorizons.map(h => (
+                      <tr key={h.horizon}>
+                        <td className="font-code font-semibold">{h.horizon}</td>
+                        <td className="font-code text-right">{h.windows}</td>
+                        <td className="font-code text-right">{h.long99Delta}</td>
+                        <td className="font-code text-right">{h.short99Delta}</td>
+                        <td>
+                          <Tag tone={h.tone}>{isEn ? h.verdictEn : h.verdictZh}</Tag>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          )}
+
+          {schema && (
+            <Panel
+              title={t('csMaptWorkbench.workbench.theoryFormulasTitle')}
+              meta={t('csMaptWorkbench.workbench.theoryFormulasMeta')}
+            >
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {schema.formulas.map(fm => (
+                  <div key={fm.id} className="border border-line p-3 space-y-1.5">
+                    <div className="text-[12.5px] font-medium text-ink">{fm.title_zh}</div>
+                    <div className="font-code text-[12px] bg-surface-sunk border border-line-soft px-2.5 py-1.5 text-ink">
+                      {fm.latex}
+                    </div>
+                    <div className="text-[11.5px] text-ink-2">{fm.note_zh}</div>
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {fm.linked_params.map(pid => (
+                        <button
+                          key={pid}
+                          type="button"
+                          className="border border-sim/50 bg-sim-soft/60 px-1.5 py-0.5 font-code text-[10.5px] text-sim hover:bg-sim-soft cursor-pointer"
+                          onClick={() => jumpToParam(pid)}
+                        >
+                          {pid}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
+            </Panel>
+          )}
 
-              {String(resultObj.status || '').startsWith('BLOCKED') && (
-                <div className="sf-notice" data-tone="down" role="alert">
-                  <ShieldAlert className="h-4 w-4 shrink-0" />
-                  <span>{t('csMaptWorkbench.results.blockedNotice', { status: String(resultObj.status) })}</span>
-                </div>
-              )}
-
-              {summaryObj && (
-                <Readout label={selectedRun.record_id}>
-                  <ReadoutItem lead label="Total Return" value={fmtPct(summaryObj.total_return)} />
-                  <ReadoutItem label="Sharpe" value={fmtNum(summaryObj.sharpe, 3)} />
-                  <ReadoutItem label="Max DD" value={fmtPct(summaryObj.max_drawdown)} tone="down" />
-                  <ReadoutItem label="Trades" value={String(summaryObj.n_trades ?? '--')} />
-                  <ReadoutItem label="Fees (USDT)" value={fmtNum(summaryObj.total_fees_usdt, 2)} />
-                </Readout>
-              )}
-
-              {equityCurve.length > 1 && (
-                <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                  <Panel title={t('csMaptWorkbench.results.equityTitle')}>
-                    <MultiEquitySvg
-                      series={[{ id: selectedRun.record_id, label: selectedRun.name, color: '#0462d3', points: equityCurve }]}
-                      mode="equity"
-                      emptyText="--"
-                    />
-                  </Panel>
-                  <Panel title="Drawdown (%)">
-                    <MultiEquitySvg
-                      series={[{ id: selectedRun.record_id, label: selectedRun.name, color: '#c22c44', points: equityCurve }]}
-                      mode="drawdown"
-                      emptyText="--"
-                    />
-                  </Panel>
-                </div>
-              )}
-
-              {/* CS Attribution */}
-              {strategyId === 'CS-MAPT-CS' && Boolean(resultObj.attribution) && (
-                <Panel title={t('csMaptWorkbench.results.attributionTitle')}>
-                  <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                    <FactorAttributionBarsSvg
-                      entries={Object.entries(((resultObj.attribution as Record<string, Record<string, number>>).by_factor) || {})}
-                      emptyText="--"
-                    />
-                    <FactorAttributionBarsSvg
-                      entries={Object.entries(((resultObj.attribution as Record<string, Record<string, number>>).by_symbol) || {})}
-                      emptyText="--"
-                    />
-                  </div>
-                </Panel>
-              )}
-
-              {/* INTRA Diagnostics */}
-              {strategyId === 'CS-MAPT-INTRA' && Boolean(resultObj.diagnostics) && (
-                <Panel title={t('csMaptWorkbench.results.intraFunnelTitle')}>
-                  <pre className="font-code text-[12px] bg-[#f4f5f7] border border-line p-3 overflow-x-auto">
-                    {JSON.stringify(resultObj.diagnostics, null, 2)}
-                  </pre>
-                </Panel>
-              )}
-
-              {/* EVT Matrix & Dual Ledger */}
-              {strategyId === 'CS-MAPT-EVT' && Array.isArray(resultObj.evt_matrix) && (
-                <Panel title={t('csMaptWorkbench.results.evtMatrixTitle')}>
-                  <div className="overflow-x-auto">
-                    <table className="sf-table text-[12px]">
-                      <thead>
-                        <tr><th>Symbol</th><th>Side</th><th>VaR</th><th>ES</th><th>ξ</th><th>Kupiec p</th><th>FZ0(R03)</th><th>ΔFZ0</th></tr>
-                      </thead>
-                      <tbody>
-                        {(resultObj.evt_matrix as Record<string, unknown>[]).map((row, idx) => (
-                          <tr key={idx} className="font-code">
-                            <td>{String(row.symbol)}</td>
-                            <td>{String(row.side)}</td>
-                            <td>{fmtPct(row.mean_var)}</td>
-                            <td>{fmtPct(row.mean_es)}</td>
-                            <td>{fmtNum(row.mean_xi, 3)}</td>
-                            <td>{fmtNum(row.kupiec_p, 3)}</td>
-                            <td>{fmtNum(row.fz0_r03, 3)}</td>
-                            <td>{fmtNum(row.delta_fz0, 3)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </Panel>
-              )}
-
-              {strategyId === 'CS-MAPT-EVT' && Boolean(resultObj.dual_ledger) && (
-                <Panel
-                  title={t('csMaptWorkbench.results.dualLedgerTitle')}
-                  badge={
-                    <Tag tone={(resultObj.summary as Record<string, unknown>)?.reconciled ? 'up' : 'down'}>
-                      <CheckCircle2 className="inline h-3.5 w-3.5 mr-1" />
-                      {(resultObj.summary as Record<string, unknown>)?.reconciled
-                        ? t('csMaptWorkbench.results.reconciledPass')
-                        : t('csMaptWorkbench.results.reconciledFail')}
-                    </Tag>
-                  }
-                >
-                  <pre className="font-code text-[12px] bg-[#f4f5f7] border border-line p-3 overflow-x-auto">
-                    {JSON.stringify(resultObj.dual_ledger, null, 2)}
-                  </pre>
-                </Panel>
-              )}
-
-              {/* Trades Table */}
-              <Panel
-                title={t('csMaptWorkbench.results.tradesTitle')}
-                actions={
-                  <div className="flex items-center gap-2">
-                    <input
-                      className="sf-field w-32 font-code text-[12px]"
-                      placeholder="BTCUSDT"
-                      value={tradeSymbolFilter}
-                      onChange={e => {
-                        const v = e.target.value;
-                        setTradeSymbolFilter(v);
-                        void fetchWorkbenchRunTrades(selectedRun.kind, selectedRun.record_id, 1, 50, v || undefined)
-                          .then(setTradesPage)
-                          .catch(() => {});
-                      }}
-                    />
-                    <button type="button" className="sf-btn sf-btn-secondary sf-btn-sm" onClick={exportTradesCsv}>
-                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t('csMaptWorkbench.results.exportCsv')}</span>
-                    </button>
-                  </div>
-                }
-              >
-                {!tradesPage || tradesPage.rows.length === 0 ? (
-                  <p className="sf-empty">{t('csMaptWorkbench.results.noTrades')}</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="sf-table text-[12px]">
-                      <thead>
-                        <tr>
-                          {Object.keys(tradesPage.rows[0]).slice(0, 9).map(col => (
-                            <th key={col} className="font-code">{col}</th>
-                          ))}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {tradesPage.rows.map((row, idx) => (
-                          <tr key={idx} className="font-code">
-                            {Object.keys(tradesPage.rows[0]).slice(0, 9).map(col => (
-                              <td key={col}>{String(row[col] ?? '--')}</td>
-                            ))}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </Panel>
-            </>
+          {schema && (
+            <Panel title={t('csMaptWorkbench.workbench.theoryDepsTitle')}>
+              <div className="overflow-x-auto">
+                <table className="sf-table text-[11.5px]">
+                  <thead>
+                    <tr>
+                      <th>{t('csMaptWorkbench.overview.colParam')}</th>
+                      <th>{t('csMaptWorkbench.overview.colSource')}</th>
+                      <th>{t('csMaptWorkbench.overview.colWarmup')}</th>
+                      <th>{t('csMaptWorkbench.overview.colState')}</th>
+                      <th>{t('csMaptWorkbench.overview.colConsumer')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {schema.parameters.map(p => (
+                      <tr key={p.id}>
+                        <td>
+                          <button
+                            type="button"
+                            className="text-left text-sim hover:underline cursor-pointer"
+                            onClick={() => jumpToParam(p.id)}
+                          >
+                            {isEn ? p.label_en : p.label_zh}
+                          </button>
+                          <div className="font-code text-[10.5px] text-ink-3">{p.id}</div>
+                        </td>
+                        <td className="font-code text-ink-2">{p.data_source}</td>
+                        <td className="font-code text-ink-2">{p.warmup_hint || '--'}</td>
+                        <td>
+                          <Tag
+                            tone={
+                              p.state === 'DATA_BLOCKED'
+                                ? 'down'
+                                : p.state === 'GOVERNANCE_LOCKED'
+                                  ? 'warn'
+                                  : 'neutral'
+                            }
+                          >
+                            {p.state === 'DATA_BLOCKED'
+                              ? t('csMaptWorkbench.workbench.tagBlocked')
+                              : p.state === 'GOVERNANCE_LOCKED'
+                                ? t('csMaptWorkbench.workbench.tagLocked')
+                                : t('csMaptWorkbench.workbench.stateConsumed')}
+                          </Tag>
+                        </td>
+                        <td className="font-code text-[10.5px] text-ink-3">{p.consumer}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
           )}
         </div>
       )}
 
-      {/* TAB 6: Sensitivity, Multi-Run Comparison & Dual-Alpha Fusion Contribution */}
-      {tab === 'compare' && (
-        <div className="space-y-6">
-          <Panel title={t('csMaptWorkbench.compare.sensitivityTitle')}>
-            <SensitivityHeatmapSvg
-              results={sensResults}
-              emptyText={t('csMaptWorkbench.compare.sensitivityEmpty')}
-            />
-          </Panel>
-
-          <Panel
-            title={t('csMaptWorkbench.compare.multiRunTitle', { count: compareBasket.length })}
-            actions={
+      {drawer && (
+        <div
+          className="sf-wb-drawer-backdrop"
+          role="dialog"
+          aria-modal="true"
+          data-testid={`wb-drawer-${drawer}`}
+          onClick={e => {
+            if (e.target === e.currentTarget) setDrawer(null);
+          }}
+        >
+          <div className="sf-wb-drawer-panel">
+            <div className="flex items-center justify-between border-b border-line px-4 py-3 bg-surface-sunk">
+              <div className="font-semibold text-[14px] text-ink">
+                {drawer === 'approval'
+                  ? t('csMaptWorkbench.workbench.drawerApprovalTitle')
+                  : drawer === 'queue'
+                    ? t('csMaptWorkbench.workbench.drawerQueueTitle')
+                    : t('csMaptWorkbench.workbench.drawerDraftsTitle')}
+              </div>
               <button
                 type="button"
-                className="sf-btn sf-btn-action sf-btn-sm"
-                disabled={busy || compareBasket.length < 2}
-                onClick={handleRunCompare}
+                className="sf-btn sf-btn-ghost sf-btn-sm"
+                onClick={() => setDrawer(null)}
+                aria-label="Close drawer"
               >
-                {t('csMaptWorkbench.compare.runCompareBtn')}
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
-            }
-          >
-            {!compareResult ? (
-              <p className="sf-empty">{t('csMaptWorkbench.compare.multiRunEmpty')}</p>
-            ) : (
-              <div className="space-y-4">
-                <MultiEquitySvg
-                  series={compareResult.series.map((s, idx) => ({
-                    id: s.record_id,
-                    label: s.label,
-                    color: ['#0462d3', '#0d7a50', '#4e41bb', '#9a5c0a'][idx % 4],
-                    points: s.equity_curve,
-                  }))}
-                  emptyText="--"
-                />
-                <div className="overflow-x-auto">
-                  <table className="sf-table text-[12px]">
-                    <thead>
-                      <tr><th>Record</th><th>Strategy</th><th>Mode</th><th>Return</th><th>Sharpe</th><th>MaxDD</th><th>Diff Params</th></tr>
-                    </thead>
-                    <tbody>
-                      {compareResult.runs.map(r => (
-                        <tr key={r.record_id} className="font-code">
-                          <td>{r.record_id}</td>
-                          <td>{r.strategy_id}</td>
-                          <td>{r.mode}</td>
-                          <td>{fmtPct(r.summary?.total_return)}</td>
-                          <td>{fmtNum(r.summary?.sharpe, 3)}</td>
-                          <td>{fmtPct(r.summary?.max_drawdown)}</td>
-                          <td>{r.diffs_vs_first.map(d => `${d.param_id}:${JSON.stringify(d.after)}`).join('; ') || '--'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-          </Panel>
+            </div>
 
-          <Panel title={t('csMaptWorkbench.compare.fusionTitle')}>
-            {resultObj?.fusion_comparison ? (
-              <MultiEquitySvg
-                series={[
-                  {
-                    id: 'cs_only',
-                    label: 'CS Only',
-                    color: '#0462d3',
-                    points: (((resultObj.fusion_comparison as Record<string, { equity_curve?: { timestamp_ms: number; equity: number }[] }>).cs_only?.equity_curve) ?? []),
-                  },
-                  {
-                    id: 'intra_only',
-                    label: 'INTRA Only',
-                    color: '#9a5c0a',
-                    points: (((resultObj.fusion_comparison as Record<string, { equity_curve?: { timestamp_ms: number; equity: number }[] }>).intra_only?.equity_curve) ?? []),
-                  },
-                  {
-                    id: 'fusion',
-                    label: 'Synchronized Dual-Alpha Fusion',
-                    color: '#0d7a50',
-                    points: equityCurve,
-                  },
-                ]}
-                emptyText={t('csMaptWorkbench.compare.fusionEmpty')}
-              />
-            ) : (
-              <p className="sf-empty">{t('csMaptWorkbench.compare.fusionEmpty')}</p>
-            )}
-          </Panel>
+            <div className="flex-1 overflow-y-auto p-4 space-y-4">
+              {drawer === 'approval' && (
+                <>
+                  <div className="border border-line p-3 space-y-2 text-[12px]">
+                    <div className="flex items-center justify-between">
+                      <span className="font-medium text-ink">{t('csMaptWorkbench.workbench.authCheckTitle')}</span>
+                      <Tag tone={authCheck.allowed ? 'up' : 'warn'}>
+                        {authCheck.allowed
+                          ? t('csMaptWorkbench.workbench.authGranted')
+                          : t('csMaptWorkbench.workbench.authDenied')}
+                      </Tag>
+                    </div>
+                    <div className="text-ink-2">{isEn ? authCheck.reasonEn : authCheck.reasonZh}</div>
+                    <div className="grid grid-cols-4 gap-2 pt-1 font-code text-[11px]">
+                      <div className="border border-line-soft p-1.5">
+                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetPlanned')}</div>
+                        <div className="text-ink font-semibold">{budget.plannedCap}</div>
+                      </div>
+                      <div className="border border-line-soft p-1.5">
+                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetEffective')}</div>
+                        <div className="text-ink font-semibold">{budget.effectiveAuthorized}</div>
+                      </div>
+                      <div className="border border-line-soft p-1.5">
+                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetUsed')}</div>
+                        <div className="text-ink font-semibold">{budget.usedTrials}</div>
+                      </div>
+                      <div className="border border-line-soft p-1.5">
+                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetAvail')}</div>
+                        <div className={budget.availableTrials > 0 ? 'text-up font-semibold' : 'text-warn font-semibold'}>
+                          {budget.availableTrials}
+                        </div>
+                      </div>
+                    </div>
+                    <details className="text-[11px] text-ink-3">
+                      <summary className="cursor-pointer hover:text-ink">
+                        {t('csMaptWorkbench.workbench.authPathsToggle')}
+                      </summary>
+                      <div className="mt-1 font-code space-y-0.5">
+                        <div>
+                          {t('csMaptWorkbench.workbench.authPathLabel')}{' '}
+                          {auth?.grant_path ?? 'docs/governance/cs_mapt_workbench_l2_owner.json'}
+                        </div>
+                        <div>
+                          {t('csMaptWorkbench.workbench.templatePathLabel')}{' '}
+                          {auth?.template_path ?? 'docs/governance/cs_mapt_workbench_l2_owner.template.json'}
+                        </div>
+                        <div>
+                          {t('csMaptWorkbench.workbench.attestLabel')}{' '}
+                          {auth?.attestation_scheme ?? 'HMAC-SHA256 (SIGFORGE_WORKBENCH_OWNER_KEY)'}
+                        </div>
+                      </div>
+                    </details>
+                  </div>
+
+                  <div className="border border-line bg-surface-sunk p-3 space-y-1 text-[12px]">
+                    <div className="font-medium text-ink">{t('csMaptWorkbench.workbench.immutableSpecTitle')}</div>
+                    <div className="font-code text-[11px] text-ink-2">
+                      {t('csMaptWorkbench.workbench.immutableSpecMeta', {
+                        sid: strategyId,
+                        mode: formatModeLabel(mode, isEn),
+                        trials: validation?.estimated_trials ?? 1,
+                      })}
+                    </div>
+                    <div className="font-code text-[10.5px] break-all text-ink-3">
+                      {t('csMaptWorkbench.workbench.fullShaPrefix')} {validation?.spec_sha256 ?? '--'}
+                    </div>
+                  </div>
+
+                  <div className="border border-line p-3 space-y-2.5">
+                    <div className="text-[12.5px] font-semibold text-ink">
+                      {t('csMaptWorkbench.governance.proposeTitle')}
+                    </div>
+                    <input
+                      type="text"
+                      className="sf-input w-full text-[12.5px]"
+                      placeholder={t('csMaptWorkbench.governance.runNamePlaceholder')}
+                      value={runName}
+                      onChange={e => setRunName(e.target.value)}
+                    />
+                    <div className="flex items-center gap-2 text-[12px]">
+                      <span className="text-ink-2 shrink-0">{t('csMaptWorkbench.governance.submitterLabel')}</span>
+                      <input
+                        type="text"
+                        className="sf-input flex-1 text-[12px]"
+                        value={submittedBy}
+                        onChange={e => setSubmittedBy(e.target.value)}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="drawer-propose-btn"
+                      className="sf-btn sf-btn-secondary w-full justify-center"
+                      disabled={busy || !isValid || blockersCount > 0}
+                      onClick={handlePropose}
+                    >
+                      {t('csMaptWorkbench.governance.proposeBtn')}
+                    </button>
+                  </div>
+
+                  <div className="border border-line p-3 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[12.5px] font-semibold text-ink">
+                        {t('csMaptWorkbench.governance.approveTitle')}
+                      </span>
+                      {proposedRecord && <Tag tone="sim">{proposedRecord.record_id}</Tag>}
+                    </div>
+
+                    {!proposedRecord ? (
+                      <p className="text-[12px] text-ink-3">{t('csMaptWorkbench.workbench.needStepA')}</p>
+                    ) : (
+                      <>
+                        <div className="font-code text-[11px] bg-surface-sunk border border-line-soft p-2 space-y-0.5">
+                          <div>
+                            record_id: <strong>{proposedRecord.record_id}</strong>
+                          </div>
+                          <div className="break-all">spec_sha256: {proposedRecord.spec_sha256}</div>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11.5px] text-ink-2 block">
+                            {t('csMaptWorkbench.governance.confirmIdLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            className="sf-input w-full font-code text-[12px]"
+                            placeholder={proposedRecord.record_id}
+                            value={confirmId}
+                            onChange={e => setConfirmId(e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11.5px] text-ink-2 block">
+                            {t('csMaptWorkbench.governance.ownerLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            className="sf-input w-full text-[12px]"
+                            value={approvedBy}
+                            onChange={e => setApprovedBy(e.target.value)}
+                          />
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[11.5px] text-ink-2 block">
+                            {t('csMaptWorkbench.governance.confirmShaLabel')}
+                          </label>
+                          <input
+                            type="text"
+                            className="sf-input w-full font-code text-[12px]"
+                            placeholder={proposedRecord.spec_sha256_short}
+                            value={confirmShaPrefix}
+                            onChange={e => setConfirmShaPrefix(e.target.value)}
+                          />
+                        </div>
+                        <label className="flex items-start gap-2 text-[11.5px] text-ink-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5"
+                            checked={disclosureAck}
+                            onChange={e => setDisclosureAck(e.target.checked)}
+                          />
+                          <span>{t('csMaptWorkbench.governance.disclosureAck')}</span>
+                        </label>
+                        <button
+                          type="button"
+                          data-testid="drawer-approve-launch-btn"
+                          className="sf-btn sf-btn-action w-full justify-center"
+                          disabled={
+                            busy ||
+                            !authCheck.allowed ||
+                            !disclosureAck ||
+                            confirmId.trim() !== proposedRecord.record_id ||
+                            confirmShaPrefix.trim().length < 8
+                          }
+                          onClick={handleApprove}
+                        >
+                          <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>
+                            {authCheck.allowed
+                              ? t('csMaptWorkbench.governance.approveBtn')
+                              : t('csMaptWorkbench.workbench.approveDisabledUnauth')}
+                          </span>
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {drawer === 'queue' && (
+                <>
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] text-ink-2">
+                      {t('csMaptWorkbench.workbench.queueCountMeta', { count: runsList.length })}
+                    </span>
+                    <button type="button" className="sf-btn sf-btn-ghost sf-btn-sm" onClick={() => void loadRuns()}>
+                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('csMaptWorkbench.runs.refresh')}</span>
+                    </button>
+                  </div>
+
+                  {runsList.length === 0 ? (
+                    <p className="sf-empty">{t('csMaptWorkbench.runs.empty')}</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {runsList.map(r => {
+                        const st = formatRunStatusTag(r.state, isEn);
+                        const inBasket = compareBasket.some(b => b.record_id === r.record_id);
+                        return (
+                          <div
+                            key={r.record_id}
+                            className={`border p-2.5 space-y-1.5 text-[12px] ${
+                              selectedRun?.record_id === r.record_id ? 'border-sim bg-sim-soft/30' : 'border-line'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-code font-semibold text-ink">{r.record_id}</span>
+                              <Tag tone={st.tone}>{st.label}</Tag>
+                            </div>
+                            <div className="text-ink-2">{r.name}</div>
+                            <div className="font-code text-[11px] text-ink-3">
+                              {formatModeLabel(r.mode, isEn)} · {t('csMaptWorkbench.runs.colTrials')} {r.trials} · SHA{' '}
+                              {r.spec_sha256_short}
+                            </div>
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              <button
+                                type="button"
+                                className="sf-btn sf-btn-secondary sf-btn-sm"
+                                onClick={() => void inspectRun(r, true)}
+                              >
+                                {t('csMaptWorkbench.runs.viewResult')}
+                              </button>
+                              <button
+                                type="button"
+                                className="sf-btn sf-btn-ghost sf-btn-sm"
+                                onClick={() => void inspectRun(r, false)}
+                              >
+                                {t('csMaptWorkbench.workbench.viewLogsBtn')}
+                              </button>
+                              <button
+                                type="button"
+                                className="sf-btn sf-btn-ghost sf-btn-sm"
+                                onClick={() => toggleCompareBasket(r)}
+                              >
+                                {inBasket
+                                  ? t('csMaptWorkbench.workbench.removeCompareBtn')
+                                  : t('csMaptWorkbench.runs.addCompare')}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  <div className="border border-line p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[12px]">
+                      <span className="font-semibold text-ink">{t('csMaptWorkbench.runs.logTitle')}</span>
+                      {runLog && (
+                        <span className="font-code text-[11px] text-ink-3">
+                          {runLog.record_id} · {t('csMaptWorkbench.runs.heartbeat')}{' '}
+                          {runLog.heartbeat_age_s != null ? `${runLog.heartbeat_age_s}s` : '--'}
+                        </span>
+                      )}
+                    </div>
+                    {!runLog ? (
+                      <p className="text-[12px] text-ink-3">{t('csMaptWorkbench.runs.logEmpty')}</p>
+                    ) : (
+                      <pre className="bg-surface-sunk border border-line-soft p-2.5 text-[11px] font-code text-ink overflow-x-auto max-h-64 whitespace-pre-wrap">
+                        {runLog.lines.length > 0 ? runLog.lines.join('\n') : t('csMaptWorkbench.workbench.logEmptyLines')}
+                      </pre>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {drawer === 'drafts' && (
+                <>
+                  <div className="border border-line p-3 space-y-2.5">
+                    <div className="text-[12.5px] font-semibold text-ink">
+                      {t('csMaptWorkbench.workbench.saveNewDraftTitle')}
+                    </div>
+                    <input
+                      type="text"
+                      className="sf-input w-full text-[12px]"
+                      placeholder={t('csMaptWorkbench.params.newDraftPlaceholder')}
+                      value={draftName}
+                      onChange={e => setDraftName(e.target.value)}
+                    />
+                    <input
+                      type="text"
+                      className="sf-input w-full text-[12px]"
+                      placeholder={t('csMaptWorkbench.params.notePlaceholder')}
+                      value={draftNote}
+                      onChange={e => setDraftNote(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="sf-btn sf-btn-action w-full justify-center"
+                      disabled={busy}
+                      onClick={handleSaveDraft}
+                    >
+                      <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('csMaptWorkbench.workbench.saveNewDraftBtn')}</span>
+                    </button>
+                  </div>
+
+                  <div className="border border-line p-3 space-y-2">
+                    <div className="text-[12.5px] font-semibold text-ink">
+                      {t('csMaptWorkbench.workbench.savedDraftsTitle', { count: drafts.length })}
+                    </div>
+                    {drafts.length === 0 ? (
+                      <p className="text-[12px] text-ink-3">{t('csMaptWorkbench.workbench.noDrafts')}</p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {drafts.map(d => (
+                          <div
+                            key={d.draft_id}
+                            className={`border p-2 flex items-center justify-between gap-2 text-[12px] ${
+                              selectedDraftId === d.draft_id ? 'border-sim bg-sim-soft/40' : 'border-line'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-medium text-ink truncate">{d.name}</div>
+                              <div className="font-code text-[10.5px] text-ink-3">
+                                v{d.latest_version} · {d.mode} · SHA {d.spec_sha256_short}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="sf-btn sf-btn-secondary sf-btn-sm shrink-0"
+                              onClick={() => loadDraftIntoForm(d.draft_id)}
+                            >
+                              {t('csMaptWorkbench.workbench.loadBtn')}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {selectedDraftId && (
+                    <div className="border border-line p-3 space-y-2.5">
+                      <div className="text-[12.5px] font-semibold text-ink">{t('csMaptWorkbench.params.diffTitle')}</div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          className="sf-input font-code text-[12px]"
+                          value={diffBase}
+                          onChange={e => setDiffBase(e.target.value)}
+                          placeholder="default / v1"
+                        />
+                        <input
+                          type="text"
+                          className="sf-input font-code text-[12px]"
+                          value={diffTarget}
+                          onChange={e => setDiffTarget(e.target.value)}
+                          placeholder="v2"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="sf-btn sf-btn-secondary sf-btn-sm"
+                        onClick={() => void handleLoadDiff()}
+                      >
+                        {t('csMaptWorkbench.workbench.computeDiffBtn')}
+                      </button>
+                      {diffRows.length === 0 ? (
+                        <p className="text-[12px] text-ink-3">{t('csMaptWorkbench.params.diffEmpty')}</p>
+                      ) : (
+                        <div className="space-y-1 text-[11.5px]">
+                          {diffRows.map(d => (
+                            <div key={d.param_id} className="border-b border-line-soft pb-1 flex justify-between gap-2">
+                              <span className="text-ink-2">{isEn ? d.label_en : d.label_zh}</span>
+                              <span className="font-code">
+                                {JSON.stringify(d.before)} → <strong className="text-sim">{JSON.stringify(d.after)}</strong>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

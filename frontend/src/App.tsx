@@ -57,10 +57,11 @@ const MainAppContent: React.FC = () => {
     setShowPipelineModal,
     environment,
   } = useSigForge();
+  const isBacktestsRoute = activeTab === 'models' && modelsSubTab === 'backtests';
 
   return (
-    <div className="relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col px-[var(--page-gutter)]">
-      <div className="mx-auto flex w-full max-w-[1480px] min-h-screen flex-1 flex-col border-x border-line">
+    <div className={`relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col ${isBacktestsRoute ? 'sf-backtests-track' : 'px-[var(--page-gutter)]'}`}>
+      <div className={`mx-auto flex w-full ${isBacktestsRoute ? 'max-w-[1680px]' : 'max-w-[1480px]'} min-h-screen flex-1 flex-col border-x border-line`}>
       <Header
         activeTab={activeTab}
         activeSub={route.sub}

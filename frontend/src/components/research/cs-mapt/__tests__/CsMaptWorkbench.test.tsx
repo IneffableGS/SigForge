@@ -3,12 +3,22 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { FactorAttributionBarsSvg, MultiEquitySvg, SensitivityHeatmapSvg } from '../CsMaptCharts';
+import { CsFactorLabPanel } from '../CsFactorLabPanel';
+import { CsMaptCompareView } from '../CsMaptCompareView';
+import { CsMaptResultsView } from '../CsMaptResultsView';
 import { CsMaptStrategyHub } from '../CsMaptStrategyHub';
 import { CsMaptStrategyWorkbench } from '../CsMaptStrategyWorkbench';
+import { EvtFusionCanvasPanel } from '../EvtFusionCanvasPanel';
+import { IntraSignalCanvasPanel } from '../IntraSignalCanvasPanel';
+import {
+  checkCompareCompatibility,
+  computeTrialBudget,
+  isAuthorizedForMode,
+} from '../csMaptDomainMeta';
 import { setLocale } from '../../../../i18n';
 
-describe('CS-MAPT Three-Strategy Research Workbenches UI', () => {
-  it('renders the 4-strategy hub with research-only isolation and all 4 cards', () => {
+describe('CS-MAPT Strategy Research Terminal UI (Phase U3)', () => {
+  it('renders the compact 4-strategy asset matrix, relationship SVG, and 4-part budget', () => {
     setLocale('zh-CN');
     const html = renderToStaticMarkup(
       <CsMaptStrategyHub onSelectStrategy={() => {}} onOpenClassicToolbox={() => {}} />,
@@ -19,21 +29,273 @@ describe('CS-MAPT Three-Strategy Research Workbenches UI', () => {
     expect(html).toContain('CS-MAPT-EVT');
     expect(html).toContain('研究专用 · 严禁实盘');
     expect(html).toContain('2026-12-01');
+    expect(html).toContain('hub-strategy-matrix');
+    expect(html).toContain('计划 30 · 有效授权 0 · 已用 0');
   });
 
-  it('renders all 6 tabs and research-only badges for CS, INTRA, and EVT workbenches', () => {
+  it('renders 3-column terminal shell with 4 primary views and 3 drawers for CS, INTRA, and EVT', () => {
     setLocale('zh-CN');
     for (const sid of ['CS-MAPT-CS', 'CS-MAPT-INTRA', 'CS-MAPT-EVT'] as const) {
       const html = renderToStaticMarkup(<CsMaptStrategyWorkbench strategyId={sid} onBack={() => {}} />);
       expect(html).toContain(sid);
       expect(html).toContain('研究专用 · 严禁实盘');
-      for (const tabId of ['overview', 'parameters', 'governance', 'runs', 'results', 'compare']) {
+      expect(html).toContain('data-testid="wb-three-column-layout"');
+      expect(html).toContain('data-testid="wb-right-console"');
+      expect(html).toContain('data-testid="console-five-statuses"');
+      for (const tabId of ['config', 'results', 'compare', 'theory']) {
         expect(html).toContain(`data-testid="wb-tab-${tabId}"`);
       }
+      for (const d of ['drafts', 'queue', 'approval']) {
+        expect(html).toContain(`data-testid="open-drawer-${d}"`);
+      }
+      // Unauthorized launch button MUST be disabled by default
+      expect(html).toContain('data-testid="console-launch-btn"');
+      expect(html).toContain('未获授权（禁止运行）');
     }
   });
 
-  it('renders charts honestly for both real data and empty/unrun states', () => {
+  it('strictly isolates CS factor versions: current cs_mapt_cs_runner/v1 shows 未验证 and blocks hysteresis overlap', () => {
+    setLocale('zh-CN');
+    const html = renderToStaticMarkup(
+      <CsFactorLabPanel
+        params={{
+          'cs.factors.enabled': ['F1', 'F6', 'F7'],
+          'cs.factors.weights': { F1: 0.5, F6: 0.25, F7: 0.25 },
+          'cs.model_family': 'CUSTOM_WEIGHTED',
+          'cs.portfolio_variant': 'LS',
+          'universe.pool': 'fixed_20',
+          'cs.selection.entry_quantile': 0.3,
+          'cs.selection.retain_quantile': 0.6, // triggers 2 * ceil(0.6*20) = 24 > 20 overlap error
+        }}
+        paramMap={new Map()}
+        derivedValues={{}}
+        onUpdateParam={() => {}}
+        onJumpToHistoricalEvidence={() => {}}
+      />,
+    );
+    expect(html).toContain('cs_mapt_cs_runner/v1');
+    expect(html).toContain('multiscale_hourly/4');
+    expect(html).toContain('未验证');
+    expect(html).toContain('data-testid="cs-hysteresis-overlap-error"');
+    expect(html).toContain('多空持仓保留带重叠（已硬阻断提交）');
+  });
+
+  it('renders INTRA variant-accurate stages and teaching-isolated state machine', () => {
+    const html = renderToStaticMarkup(
+      <IntraSignalCanvasPanel
+        params={{ 'intra.model': 'CSMOM', 'intra.holding_horizon_hours': 24 }}
+        onUpdateParam={() => {}}
+        onJumpToGroup={() => {}}
+      />,
+    );
+    expect(html).toContain('本变体未调用');
+    expect(html).toContain('本变体跳过');
+    expect(html).toContain('教学示意 · 严禁混同实盘行情');
+  });
+
+  it('renders EVT 5-concept separation and warns when basic fusion has advanced modules off', () => {
+    const html = renderToStaticMarkup(
+      <EvtFusionCanvasPanel
+        mode="L2"
+        params={{
+          'evt.fusion.cs_risk_share': 0.6,
+          'capital.initial_usdt': 100000,
+          'risk.portfolio_es_budget': 0.03,
+          'evt.tail.single_symbol_es_budget': 0.01,
+          'evt.tail.max_leverage_cap': 1.0,
+          'evt.tail.enable_evt_sizing': false,
+          'evt.prob.enable_probability_gate': false,
+          'evt.fusion.enable_kelly': false,
+          'evt.fusion.enable_regime_switch': false,
+        }}
+        onUpdateParam={() => {}}
+        onModeChange={() => {}}
+        onJumpToGroup={() => {}}
+      />,
+    );
+    expect(html).toContain('data-testid="evt-basic-fusion-notice"');
+    expect(html).toContain('data-testid="evt-five-concepts-card"');
+    expect(html).toContain('data-testid="evt-module-status-matrix"');
+    expect(html).toContain('未参与当前计算');
+  });
+
+  it('enforces L1 no-equity-curve isolation and INTRA honest K-line unavailable disclosure in Results', () => {
+    const l1Html = renderToStaticMarkup(
+      <CsMaptResultsView
+        strategyId="CS-MAPT-CS"
+        runsList={[]}
+        selectedRun={{
+          record_id: 'L1-SYNTH-01',
+          kind: 'cs_mapt_cs',
+          strategy_id: 'CS-MAPT-CS',
+          name: 'L1 Stats Check',
+          mode: 'L1',
+          status: 'DONE',
+          state: 'DONE',
+          spec_sha256: 'a'.repeat(64),
+          spec_sha256_short: 'aaaaaaaa',
+          submitted_by: 'test',
+          submitted_at: '2026-12-22T00:00:00Z',
+          decided_by: 'test',
+          decided_at: '2026-12-22T00:00:00Z',
+          trials: 1,
+          spec: { strategy_id: 'CS-MAPT-CS', mode: 'L1', params: {} },
+          result: { factor_stats: { factors: { F1: { ic_168h: 0.04, rank_ic_168h: 0.03 } } } },
+        }}
+        tradesPage={null}
+        tradeSymbolFilter=""
+        onSelectRun={() => {}}
+        onTradeSymbolFilterChange={() => {}}
+        onReloadTrades={() => {}}
+        onCloneRunAsDraft={() => {}}
+        onOpenQueueDrawer={() => {}}
+      />,
+    );
+    expect(l1Html).toContain('data-testid="results-mode-l1-factors"');
+    expect(l1Html).not.toContain('策略净值曲线');
+
+    const intraHtml = renderToStaticMarkup(
+      <CsMaptResultsView
+        strategyId="CS-MAPT-INTRA"
+        runsList={[]}
+        selectedRun={{
+          record_id: 'INTRA-SYNTH-01',
+          kind: 'cs_mapt_intra',
+          strategy_id: 'CS-MAPT-INTRA',
+          name: 'INTRA L2',
+          mode: 'L2',
+          status: 'DONE',
+          state: 'DONE',
+          spec_sha256: 'b'.repeat(64),
+          spec_sha256_short: 'bbbbbbbb',
+          submitted_by: 'test',
+          submitted_at: '2026-12-22T00:00:00Z',
+          decided_by: 'test',
+          decided_at: '2026-12-22T00:00:00Z',
+          trials: 1,
+          spec: { strategy_id: 'CS-MAPT-INTRA', mode: 'L2', params: {} },
+          result: {
+            summary: { total_return: 0.05, sharpe: 0.9, max_drawdown: 0.04 },
+            equity_curve: [
+              { timestamp_ms: 1700000000000, equity: 100000, drawdown: 0 },
+              { timestamp_ms: 1700086400000, equity: 105000, drawdown: 0.02 },
+            ],
+            diagnostics: { funnel: { signals: 12 }, exit_counts: { TP_RR: 7, STOP: 5 } },
+          },
+        }}
+        tradesPage={null}
+        tradeSymbolFilter=""
+        onSelectRun={() => {}}
+        onTradeSymbolFilterChange={() => {}}
+        onReloadTrades={() => {}}
+        onCloneRunAsDraft={() => {}}
+        onOpenQueueDrawer={() => {}}
+      />,
+    );
+    expect(intraHtml).toContain('data-testid="intra-kline-overlay-unavailable"');
+    expect(intraHtml).toContain('K 线价值区与结构锚点叠加不可用');
+  });
+
+  it('computes 4-part trial budget, mode auth checks, and strict same-contract compare guards', () => {
+    const unsignedBudget = computeTrialBudget({
+      status: 'MISSING',
+      grant_present: false,
+      grant_path: 'docs/governance/cs_mapt_workbench_l2_owner.json',
+      owner: null,
+      max_trials: 30,
+      used_trials: 0,
+      remaining_trials: 0,
+      live_eligible: false,
+      authorizes_orders: false,
+    });
+    expect(unsignedBudget.plannedCap).toBe(30);
+    expect(unsignedBudget.effectiveAuthorized).toBe(0);
+    expect(unsignedBudget.availableTrials).toBe(0);
+
+    const l3Check = isAuthorizedForMode(
+      {
+        status: 'ACTIVE',
+        grant_present: true,
+        grant_path: 'p',
+        owner: 'owner',
+        remaining_trials: 10,
+        live_eligible: false,
+        authorizes_orders: false,
+      },
+      'L3',
+    );
+    expect(l3Check.allowed).toBe(false);
+
+    const compatMismatch = checkCompareCompatibility([
+      { record_id: 'r1', strategy_id: 'CS-MAPT-CS', mode: 'L2', diffs_vs_first: [] },
+      {
+        record_id: 'r2',
+        strategy_id: 'CS-MAPT-CS',
+        mode: 'L2',
+        diffs_vs_first: [{ param_id: 'cost.taker_bps', before: 5, after: 10 }],
+      },
+    ]);
+    expect(compatMismatch.sameContract).toBe(false);
+    expect(compatMismatch.economicRankingAllowed).toBe(false);
+
+    const compareHtml = renderToStaticMarkup(
+      <CsMaptCompareView
+        strategyId="CS-MAPT-CS"
+        params={{}}
+        eligibleParams={[]}
+        runsList={[]}
+        selectedRun={null}
+        gridEnabled={false}
+        axis1Param=""
+        axis1Vals=""
+        axis2Param=""
+        axis2Vals=""
+        gridPointsCount={0}
+        onGridEnabledChange={() => {}}
+        onAxis1ParamChange={() => {}}
+        onAxis1ValsChange={() => {}}
+        onAxis2ParamChange={() => {}}
+        onAxis2ValsChange={() => {}}
+        onOpenApprovalForGrid={() => {}}
+        compareBasket={[]}
+        compareResult={{
+          schema_version: '1.0',
+          runs: [
+            {
+              record_id: 'r1',
+              kind: 'cs_mapt_cs',
+              strategy_id: 'CS-MAPT-CS',
+              name: 'Run A',
+              mode: 'L2',
+              state: 'DONE',
+              spec_sha256: 'a'.repeat(64),
+              summary: { total_return: 0.1, sharpe: 1.0, max_drawdown: 0.05 },
+              diffs_vs_first: [],
+            },
+            {
+              record_id: 'r2',
+              kind: 'cs_mapt_cs',
+              strategy_id: 'CS-MAPT-CS',
+              name: 'Run B',
+              mode: 'L1',
+              state: 'DONE',
+              spec_sha256: 'b'.repeat(64),
+              summary: {},
+              diffs_vs_first: [],
+            },
+          ],
+          series: [],
+        }}
+        busy={false}
+        onToggleCompareBasket={() => {}}
+        onRunCompare={() => {}}
+        onClonePointAsDraft={() => {}}
+      />,
+    );
+    expect(compareHtml).toContain('data-testid="compare-contract-mismatch-banner"');
+  });
+
+  it('renders upgraded charts honestly for real data, empty states, and baseline cell markers', () => {
     const emptyEq = renderToStaticMarkup(<MultiEquitySvg series={[]} emptyText="NO_EQUITY_YET" />);
     expect(emptyEq).toContain('NO_EQUITY_YET');
 
@@ -45,16 +307,18 @@ describe('CS-MAPT Three-Strategy Research Workbenches UI', () => {
             label: 'CS Baseline',
             color: '#0462d3',
             points: [
-              { timestamp_ms: 1, equity: 100000, drawdown: 0 },
-              { timestamp_ms: 2, equity: 102500, drawdown: 0.01 },
+              { timestamp_ms: 1700000000000, equity: 100000, drawdown: 0 },
+              { timestamp_ms: 1700086400000, equity: 102500, drawdown: 0.01 },
             ],
           },
         ]}
+        showRangeControls
         emptyText="NO_EQUITY_YET"
       />,
     );
     expect(realEq).toContain('<svg');
     expect(realEq).toContain('CS Baseline');
+    expect(realEq).toContain('全区间');
 
     const attrHtml = renderToStaticMarkup(
       <FactorAttributionBarsSvg entries={[['F1', 1250.5], ['F6', -320.25]]} emptyText="EMPTY" />,
@@ -68,13 +332,16 @@ describe('CS-MAPT Three-Strategy Research Workbenches UI', () => {
         results={[
           { point: { a: 1, b: 10 }, status: 'DONE', summary: { sharpe: 0.85, total_return: 0.12 } },
           { point: { a: 2, b: 10 }, status: 'DONE', summary: { sharpe: 1.15, total_return: 0.18 } },
-          { point: { a: 1, b: 20 }, status: 'DONE', summary: { sharpe: 0.45, total_return: 0.05 } },
+          { point: { a: 1, b: 20 }, status: 'FAILED', summary: null },
           { point: { a: 2, b: 20 }, status: 'DONE', summary: { sharpe: 0.95, total_return: 0.14 } },
         ]}
+        baselinePoint={{ a: 2, b: 10 }}
         emptyText="NO_GRID"
       />,
     );
     expect(heat2d).toContain('1.150');
     expect(heat2d).toContain('18.00%');
+    expect(heat2d).toContain('基线');
+    expect(heat2d).toContain('FAILED');
   });
 });

@@ -9,7 +9,7 @@ import { useI18n, type MessageKey } from '../../i18n';
 import { apiFetch } from '../../utils/api';
 import { loadGuidedWorkflow, subscribeGuidedWorkflow } from '../../utils/guidedWorkflow';
 import {
-  candidateIds, defaultResearchView, isWorkbenchStrategyId, profile, ResearchViewContext, resolveResearchScope, type ResearchView,
+  candidateIds, defaultResearchView, normalizeWorkbenchStrategyId, profile, ResearchViewContext, resolveResearchScope, type ResearchView,
 } from '../../utils/researchScope';
 import { formatRoute } from '../../utils/routes';
 import { Panel } from '../ui/Panel';
@@ -325,20 +325,40 @@ function CandidateStatus({ item }: { item?: string }) {
   );
 }
 
+function initialViewFromLocation(): ResearchView {
+  if (typeof window !== 'undefined') {
+    const hash = window.location.hash || '';
+    const qIdx = hash.indexOf('?');
+    if (qIdx >= 0) {
+      const params = new URLSearchParams(hash.slice(qIdx + 1));
+      if (params.get('view') === 'history') return 'history';
+    }
+  }
+  return defaultResearchView;
+}
+
 export function ResearchScopeWorkbench({ item, onSelect, children }: React.PropsWithChildren<{
   item?: string;
   onSelect: (id: string | null) => void;
 }>) {
   const { t } = useI18n();
   const [guided, setGuided] = useState(loadGuidedWorkflow);
-  const [view, setView] = useState<ResearchView>(defaultResearchView);
+  const [view, setView] = useState<ResearchView>(initialViewFromLocation);
   useEffect(() => subscribeGuidedWorkflow(next => {
     setGuided(next);
     setView(defaultResearchView);
   }), []);
+  useEffect(() => {
+    const onHash = () => {
+      if (initialViewFromLocation() === 'history') setView('history');
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+  const normalizedWbId = normalizeWorkbenchStrategyId(item);
   const selection = resolveResearchScope(item, guided, view);
   const overview = selection === 'overview';
-  const workbench = selection === 'workbench' && isWorkbenchStrategyId(item);
+  const workbench = selection === 'workbench' && normalizedWbId !== null;
   const history = selection === 'history';
   const showClassicChildren = !overview && !workbench;
   const [visited, setVisited] = useState(false);
@@ -365,7 +385,7 @@ export function ResearchScopeWorkbench({ item, onSelect, children }: React.Props
             onSelectStrategy={openStrategy}
             onOpenClassicToolbox={openHistory}
           />
-          <details className="border-t border-line pt-4">
+          <details className="sf-panel border-t border-line">
             <summary className="cursor-pointer text-[13.5px] font-semibold text-ink-2">
               {t('csMaptWorkbench.hub.evidenceTitle')}
             </summary>
@@ -378,9 +398,9 @@ export function ResearchScopeWorkbench({ item, onSelect, children }: React.Props
           </details>
         </>
       )}
-      {workbench && (
+      {workbench && normalizedWbId && (
         <CsMaptStrategyWorkbench
-          strategyId={item}
+          strategyId={normalizedWbId}
           onBack={openOverview}
         />
       )}
