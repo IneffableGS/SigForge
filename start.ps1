@@ -76,12 +76,57 @@ function Get-ServePidFromLock {
 
 function Get-ListeningPortForPid {
     param([int]$TargetPid)
+    try {
+        $conn = Get-NetTCPConnection -OwningProcess $TargetPid -State Listen -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        if ($conn -and $conn.LocalPort) { return [int]$conn.LocalPort }
+    } catch { }
     $lines = netstat -ano | Select-String "TCP\s+\S+:(\d+)\s+.*LISTENING\s+${TargetPid}\b"
     if ($lines) {
         $m = [regex]::Match(($lines | Select-Object -First 1).ToString(), ":(\d+)\s+.*LISTENING")
         if ($m.Success) { return [int]$m.Groups[1].Value }
     }
     return $null
+}
+
+function Test-FrontendBuildStale {
+    $distHtml = Join-Path $RepoRoot "frontend\dist\index.html"
+    if (-not (Test-Path $distHtml)) { return $true }
+    $distTime = (Get-Item $distHtml).LastWriteTimeUtc
+    $watchItems = @()
+    $srcDir = Join-Path $RepoRoot "frontend\src"
+    if (Test-Path $srcDir) {
+        $watchItems += Get-ChildItem -Path $srcDir -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch '\.(test|spec)\.(ts|tsx|js|jsx)$' }
+    }
+    foreach ($rel in @("frontend\index.html", "frontend\package.json", "frontend\vite.config.ts")) {
+        $p = Join-Path $RepoRoot $rel
+        if (Test-Path $p) { $watchItems += Get-Item $p }
+    }
+    $newest = $watchItems | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    return ($null -ne $newest -and $newest.LastWriteTimeUtc -gt $distTime)
+}
+
+function Test-ServeIsStale {
+    param([int]$TargetPid, [int]$TargetPort)
+    $proc = Get-Process -Id $TargetPid -ErrorAction SilentlyContinue
+    if (-not $proc) { return $true }
+    try {
+        $procStartUtc = $proc.StartTime.ToUniversalTime()
+        $pySrc = Join-Path $RepoRoot "src\sigforge"
+        $newestPy = Get-ChildItem -Path $pySrc -Recurse -Filter "*.py" -File -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+        if ($newestPy -and $newestPy.LastWriteTimeUtc -gt $procStartUtc) {
+            return $true
+        }
+    } catch { }
+    try {
+        $probe = Invoke-WebRequest -Uri "http://${BindHost}:${TargetPort}/api/research/cs-mapt/workbench/catalog" -UseBasicParsing -TimeoutSec 3
+        if ($probe.StatusCode -ne 200) { return $true }
+    } catch {
+        return $true
+    }
+    return $false
 }
 
 function Stop-SigForgeWeb {
@@ -93,8 +138,12 @@ function Stop-SigForgeWeb {
         Start-Sleep -Milliseconds 400
         $stopped = $true
     }
+    $escapedRoot = [regex]::Escape($RepoRoot)
     $procs = Get-CimInstance Win32_Process -Filter "Name = 'python.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -match 'sigforge\.cli\.main\s+serve(\s|$)|launch_detached\.py' }
+        Where-Object {
+            ($_.CommandLine -match 'sigforge\.cli\.main\s+serve(\s|$)') -or
+            ($_.CommandLine -match 'launch_detached\.py' -and $_.CommandLine -match $escapedRoot)
+        }
     foreach ($p in $procs) {
         Write-Host "Stopping SigForge serve PID $($p.ProcessId)..."
         Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
@@ -137,6 +186,16 @@ if ($Status) {
 
 $Python = Get-RepoPython
 
+# Inherit external ACL-protected owner key file path if present (never reads or prints secret)
+if (-not $env:SIGFORGE_OWNER_KEY_FILE) {
+    $defaultKeyFile = "C:\ProgramData\SigForge\secrets\owner_signing.key"
+    if (Test-Path $defaultKeyFile) {
+        $env:SIGFORGE_OWNER_KEY_FILE = $defaultKeyFile
+    }
+}
+
+$needBuild = $Build -or (-not $Dev -and (Test-FrontendBuildStale))
+
 if ($Restart) {
     Stop-SigForgeWeb
 } else {
@@ -144,17 +203,21 @@ if ($Restart) {
     if ($existingPid) {
         $existingPort = Get-ListeningPortForPid -TargetPid $existingPid
         if ($existingPort) {
-            $url = "http://${BindHost}:${existingPort}/ui/react/"
-            Write-Host "SigForge is already running (PID $existingPid): $url" -ForegroundColor Green
-            Write-Host "Use '.\start.ps1 -Restart' to restart with latest changes, or '.\start.ps1 -Stop' to stop."
-            if ($Open) { Start-Process $url }
-            exit 0
+            if ($needBuild -or (Test-ServeIsStale -TargetPid $existingPid -TargetPort $existingPort)) {
+                Write-Host "Detected updated code or frontend assets; refreshing SigForge Web (PID $existingPid)..." -ForegroundColor Yellow
+                Stop-SigForgeWeb
+            } else {
+                $url = "http://${BindHost}:${existingPort}/ui/react/"
+                Write-Host "SigForge is already running (PID $existingPid): $url" -ForegroundColor Green
+                Write-Host "Use '.\start.ps1 -Restart' to restart with latest changes, or '.\start.ps1 -Stop' to stop."
+                if ($Open) { Start-Process $url }
+                exit 0
+            }
         }
     }
 }
 
-$distHtml = Join-Path $RepoRoot "frontend\dist\index.html"
-if ($Build -or (-not $Dev -and -not (Test-Path $distHtml))) {
+if ($needBuild) {
     Write-Host "Building frontend production bundle (frontend\dist)..." -ForegroundColor Cyan
     & npm --prefix frontend run build
     if ($LASTEXITCODE -ne 0) {
@@ -193,7 +256,7 @@ if ($Dev) {
         $devUrl = "http://127.0.0.1:${fePort}/"
         Write-Host "SigForge Dev UI ready: $devUrl (API proxy -> $backendUrl)" -ForegroundColor Green
         if ($Open) { Start-Process $devUrl }
-        & npx --prefix frontend vite --port $fePort --host $BindHost
+        & npm --prefix frontend exec -- vite --port $fePort --host $BindHost
     } finally {
         if ($proc -and -not $proc.HasExited) {
             Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
@@ -210,25 +273,26 @@ if ($Background -or $Open) {
 
     $launcher = Join-Path $RepoRoot "scripts\dev\launch_detached.py"
     $spawnPid = $null
-    try {
-        # Use [wmiclass]Win32_Process.Create on Windows so the server lives completely outside cmd.exe / PowerShell job lifetime.
-        $startup = ([wmiclass]"Win32_ProcessStartup").CreateInstance()
-        $startup.ShowWindow = 0
-        $argStr = ($cliArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join " "
-        $cmdLine = "`"$Python`" `"$launcher`" --exec-logged `"$outLog`" `"$errLog`" `"$RepoRoot`" `"$Python`" $argStr"
-        $wmiRes = ([wmiclass]"Win32_Process").Create($cmdLine, $RepoRoot, $startup)
-        if ($wmiRes.ReturnValue -eq 0 -and $wmiRes.ProcessId) {
-            $spawnPid = [int]$wmiRes.ProcessId
-        }
-    } catch {
-        $spawnPid = $null
+    $spawnPidRaw = & $Python $launcher $outLog $errLog $RepoRoot $Python @cliArgs
+    if ($LASTEXITCODE -eq 0 -and $spawnPidRaw) {
+        $spawnPid = [int](($spawnPidRaw | Select-Object -Last 1).ToString().Trim())
     }
     if (-not $spawnPid) {
-        $spawnPidRaw = & $Python $launcher $outLog $errLog $RepoRoot $Python @cliArgs
-        if ($LASTEXITCODE -ne 0 -or -not $spawnPidRaw) {
-            throw "Failed to spawn detached SigForge server process."
+        try {
+            $startup = ([wmiclass]"Win32_ProcessStartup").CreateInstance()
+            $startup.ShowWindow = 0
+            $argStr = ($cliArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join " "
+            $cmdLine = "`"$Python`" `"$launcher`" --exec-logged `"$outLog`" `"$errLog`" `"$RepoRoot`" `"$Python`" $argStr"
+            $wmiRes = ([wmiclass]"Win32_Process").Create($cmdLine, $RepoRoot, $startup)
+            if ($wmiRes.ReturnValue -eq 0 -and $wmiRes.ProcessId) {
+                $spawnPid = [int]$wmiRes.ProcessId
+            }
+        } catch {
+            $spawnPid = $null
         }
-        $spawnPid = [int](($spawnPidRaw | Select-Object -Last 1).ToString().Trim())
+    }
+    if (-not $spawnPid) {
+        throw "Failed to spawn detached SigForge server process."
     }
 
     $ready = $false
