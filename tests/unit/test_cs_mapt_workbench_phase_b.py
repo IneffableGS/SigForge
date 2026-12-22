@@ -1,0 +1,539 @@
+"""Comprehensive Phase B verification tests for CS-MAPT three-strategy research workbenches.
+
+Uses deterministic synthetic datasets and temporary isolated roots/data directories only.
+Zero real-return experiments, zero modification to real governance files or real research ledger.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
+from pathlib import Path
+
+import numpy as np
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from sigforge.api import bridge_research_cs_mapt_workbench as wb_bridge
+from sigforge.api.auth import install_api_auth
+from sigforge.application import cs_mapt_workbench_auth as wb_auth
+from sigforge.application import cs_mapt_workbench_service as wb_svc
+from sigforge.application import research_authoring as ra
+from sigforge.application import research_runs as runs
+from sigforge.application.cs_mapt_preflight import check_registered_pair
+from sigforge.application.research_records import RecordError
+from sigforge.indicators.series import DAY_MS, OHLCVSeries
+from sigforge.layer7_evolution.research.cs_mapt_cs_runner import run_cs_spec
+from sigforge.layer7_evolution.research.cs_mapt_evt_runner import run_evt_spec
+from sigforge.layer7_evolution.research.cs_mapt_intra_runner import run_intra_spec
+from sigforge.layer7_evolution.research.cs_mapt_suite import (
+    CausalBOCPD,
+    DualAlphaCoordinator,
+    SuiteFeatureFlags,
+    evaluate_dual_alpha_step,
+    evaluate_intra_sleeve,
+    evaluate_probability_overlay,
+    evaluate_tail_risk_overlay,
+)
+from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import (
+    STRATEGY_IDS,
+    default_params_for,
+    get_strategy_schema,
+    validate_strategy_params,
+)
+from sigforge.layer7_evolution.research.intraday_structure_timing import TimingSignal
+from sigforge.layer7_evolution.research.net_expectancy import (
+    ForecastKey,
+    NetLabel,
+    SignalFeatures,
+    TrainingWindow,
+    fit_forecaster,
+)
+from sigforge.layer7_evolution.research.planned_risk import RiskBudget
+from sigforge.layer7_evolution.research.virtual_signals import VirtualTracker
+
+
+def _synthetic_panels(n_symbols: int = 12, n_days: int = 30, seed: int = 2026):
+    """Build synchronized deterministic 1h + 15m + observed funding synthetic panels."""
+    rng = np.random.default_rng(seed)
+    start_ms = int(datetime(2026, 2, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    n_15m = n_days * 96
+    n_1h = n_days * 24
+    ts_15m = np.arange(start_ms, start_ms + n_15m * 900_000, 900_000, dtype=np.int64)
+    ts_1h = np.arange(start_ms, start_ms + n_1h * 3_600_000, 3_600_000, dtype=np.int64)
+
+    symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT",
+               "ADAUSDT", "AVAXUSDT", "LINKUSDT", "DOTUSDT", "LTCUSDT", "TRXUSDT"][:n_symbols]
+    hourly: dict[str, OHLCVSeries] = {}
+    bars_15m: dict[str, OHLCVSeries] = {}
+    funding: dict[str, dict[int, float]] = {}
+
+    for idx, sym in enumerate(symbols):
+        drift = 0.00018 * (idx - (n_symbols - 1) / 2.0)
+        wave = 0.004 * np.sin(np.linspace(0, 8 * np.pi, n_15m) + idx * 0.5)
+        rets_15 = rng.normal(drift / 4.0, 0.0045, size=n_15m) + wave / 16.0
+        cl_15 = 100.0 * (1.0 + 0.1 * idx) * np.exp(np.cumsum(rets_15))
+        op_15 = np.concatenate(([cl_15[0]], cl_15[:-1]))
+        hi_15 = np.maximum(op_15, cl_15) * (1.0 + rng.uniform(0.001, 0.005, size=n_15m))
+        lo_15 = np.minimum(op_15, cl_15) * (1.0 - rng.uniform(0.001, 0.005, size=n_15m))
+        vol_15 = rng.uniform(2000.0, 10000.0, size=n_15m)
+        qv_15 = vol_15 * cl_15
+        bars_15m[sym] = OHLCVSeries(
+            ts=ts_15m, open=op_15, high=hi_15, low=lo_15, close=cl_15,
+            volume=vol_15, timeframe_minutes=15, quote_volume=qv_15,
+        )
+        # Aggregate exact 1h from 15m
+        op_1h = op_15.reshape(n_1h, 4)[:, 0]
+        hi_1h = hi_15.reshape(n_1h, 4).max(axis=1)
+        lo_1h = lo_15.reshape(n_1h, 4).min(axis=1)
+        cl_1h = cl_15.reshape(n_1h, 4)[:, -1]
+        vol_1h = vol_15.reshape(n_1h, 4).sum(axis=1)
+        qv_1h = qv_15.reshape(n_1h, 4).sum(axis=1)
+        tbv_1h = vol_1h * rng.uniform(0.38, 0.62, size=n_1h)
+        hourly[sym] = OHLCVSeries(
+            ts=ts_1h, open=op_1h, high=hi_1h, low=lo_1h, close=cl_1h,
+            volume=vol_1h, timeframe_minutes=60, quote_volume=qv_1h, taker_buy_volume=tbv_1h,
+        )
+        funding[sym] = {int(ts_1h[h]): 0.0001 * (1 if idx % 2 == 0 else -1) for h in range(0, n_1h, 8)}
+
+    return hourly, bars_15m, funding
+
+
+def _write_dataset_json(path: Path, hourly, bars_15m, funding) -> Path:
+    payload = {
+        "hourly": {
+            s: {
+                "ts": v.ts.tolist(), "open": v.open.tolist(), "high": v.high.tolist(),
+                "low": v.low.tolist(), "close": v.close.tolist(), "volume": v.volume.tolist(),
+                "quote_volume": v.quote_volume.tolist() if v.quote_volume is not None else [],
+                "taker_buy_volume": v.taker_buy_volume.tolist() if v.taker_buy_volume is not None else [],
+            }
+            for s, v in hourly.items()
+        },
+        "bars_15m": {
+            s: {
+                "ts": v.ts.tolist(), "open": v.open.tolist(), "high": v.high.tolist(),
+                "low": v.low.tolist(), "close": v.close.tolist(), "volume": v.volume.tolist(),
+                "quote_volume": v.quote_volume.tolist() if v.quote_volume is not None else [],
+            }
+            for s, v in bars_15m.items()
+        },
+        "funding": {s: {str(k): val for k, val in fd.items()} for s, fd in funding.items()},
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return path
+
+
+def _write_test_grant(root: Path, data_dir: Path, *, max_trials: int = 30, dataset_file: Path | None = None, owner: str = "IneffableGS") -> Path:
+    now = datetime.now(timezone.utc)
+    grant = {
+        "schema": wb_auth.GRANT_SCHEMA,
+        "signature_status": "OWNER_SIGNED",
+        "grant_id": "TEST-GRANT-01",
+        "owner": owner,
+        "signed_by": owner,
+        "signed_at_utc": now.isoformat(),
+        "workspace": str(data_dir.resolve()),
+        "dataset_file": str(dataset_file.resolve()) if dataset_file else None,
+        "not_before": (now - timedelta(hours=1)).isoformat(),
+        "expires": (now + timedelta(days=30)).isoformat(),
+        "allowed_strategies": list(STRATEGY_IDS),
+        "allowed_modes": ["L1", "L1_RISK_CALIBRATION", "L2"],
+        "allowed_window_utc": ["2025-10-27", "2026-11-30"],
+        "budget": {"max_trials": max_trials, "retries": 0, "single_process": True},
+        "assumptions": {"allow_funding_proxy": True, "funding_proxy_rate_8h": 0.0001},
+        "holdout": False,
+        "promotion_to_l3_forbidden": True,
+        "live_eligible": False,
+        "authorizes_orders": False,
+    }
+    gp = root / wb_auth.GRANT_RELPATH
+    gp.parent.mkdir(parents=True, exist_ok=True)
+    gp.write_text(json.dumps(grant, indent=2), encoding="utf-8")
+    return gp
+
+
+# ---------------------------------------------------------------------------
+# B1: GAP-01..GAP-06 & Schema Invariants
+# ---------------------------------------------------------------------------
+
+
+def test_b1_gap_01_to_06_fixes_and_locks_intact():
+    # GAP-04: tightened hard risk ceilings aligned with tail_risk.evt_notional_cap
+    with pytest.raises(ValueError, match="INVALID_ES_BUDGET"):
+        SuiteFeatureFlags(single_symbol_es_budget=0.05)
+    with pytest.raises(ValueError, match="INVALID_LEVERAGE_CAP"):
+        SuiteFeatureFlags(max_leverage_cap=2.0)
+    ok_flags = SuiteFeatureFlags(single_symbol_es_budget=0.01, max_leverage_cap=1.0)
+    assert ok_flags.single_symbol_es_budget == 0.01
+
+    # GAP-05: CausalBOCPD aligned defaults with market_context.py
+    bocpd = CausalBOCPD()
+    assert bocpd.hazard == pytest.approx(0.01)
+    assert bocpd.alpha0 == pytest.approx(2.0)
+    assert bocpd.max_run_length == 240
+    assert bocpd.changepoint_k == 3
+
+    # GAP-01: evaluate_intra_sleeve rejects invalid legacy 'INTRA_CSMOM' explicitly
+    with pytest.raises(ValueError, match="INVALID_INTRADAY_MODEL"):
+        evaluate_intra_sleeve(histories={}, states=(), decision_ms=900_000, min_quote_24h=1e6, model="INTRA_CSMOM")
+
+    # GAP-02: FITTED + UNCALIBRATED must NEVER be treated as calibrated without evidence
+    from dataclasses import replace as dc_replace
+    from sigforge.layer7_evolution.research.net_expectancy import _receipt_digest
+
+    key = ForecastKey("CS", 1, 168, "RANK_BUFFER", "c1", "v1", "A07")
+    t0 = 20_000 * DAY_MS
+    labels = []
+    for i in range(18):
+        dec = t0 + i * 10 * DAY_MS
+        sf = SignalFeatures(key, f"S{i % 3}", dec, dec, ("x1",), (float(i % 4),), "C1", f"{i:064x}")
+        lbl = NetLabel(
+            sf, dec + 60_000, dec + 7 * DAY_MS, dec + 7 * DAY_MS, 1000.0,
+            25.0 if i % 2 == 0 else -10.0, 1.0, 0.0, f"{i+100:064x}", dec + 7 * DAY_MS, "HORIZON",
+        )
+        labels.append(dc_replace(lbl, receipt_sha256=_receipt_digest(lbl)))
+    win = TrainingWindow(t0, t0 + 200 * DAY_MS, t0 + 220 * DAY_MS, t0 + 250 * DAY_MS)
+    fc = fit_forecaster(labels, key=key, window=win, model="empirical", condition="C1", n_boot=10, seed=1)
+    assert fc.status == "FITTED"
+    probe_sf = SignalFeatures(key, "S0", t0 + 225 * DAY_MS, t0 + 225 * DAY_MS, ("x1",), (1.0,), "C1", "a" * 64)
+    ov_uncal = evaluate_probability_overlay(fc, probe_sf, flags=SuiteFeatureFlags(enable_probability_gate=True))
+    assert ov_uncal.status == "BLOCKED_PROBABILITY_UNCALIBRATED"
+    assert not ov_uncal.admitted
+    ov_cal = evaluate_probability_overlay(
+        fc, probe_sf,
+        flags=SuiteFeatureFlags(enable_probability_gate=True),
+        calibration_evidence={"status": "CALIBRATED", "oos_samples": 80, "ece": 0.02, "evidence_sha256": "b" * 64},
+    )
+    assert ov_cal.status == "OK"
+    assert ov_cal.robust_net_expectancy is not None
+
+    # GAP-03: evaluate_tail_risk_overlay never raises AttributeError on HistoricalScenarios
+    ts_ev = [t0 + i * 3_600_000 for i in range(60)]
+    avail = [t + 3_600_000 for t in ts_ev]
+    tail_ov = evaluate_tail_risk_overlay(
+        engine=None,
+        returns_by_symbol={"BTCUSDT": np.linspace(-0.01, 0.01, 60)},
+        sides_by_symbol={"BTCUSDT": 1},
+        weights_by_symbol={"BTCUSDT": 0.2},
+        equity=100_000.0,
+        as_of_ms=avail[-1],
+        horizon_ms=3_600_000,
+        data_version="v1",
+        cost_version="v1",
+        event_time_ms=ts_ev,
+        available_at_ms=avail,
+        flags=SuiteFeatureFlags(enable_evt_sizing=True),
+    )
+    assert tail_ov.status in ("OK", "FAIL_CLOSED_INCOMPLETE_EVT")
+
+    # GAP-06: evaluate_dual_alpha_step consumes enable_dual_alpha_fusion
+    coord = DualAlphaCoordinator(RiskBudget(0.10, 0.02, split_sleeves=True), step_size_by_symbol={"BTCUSDT": Decimal("0.01")})
+    off_res = evaluate_dual_alpha_step(
+        coord, targets_by_symbol={"BTCUSDT": {"CS": 5, "INTRA": -2}},
+        mark_price_by_symbol={"BTCUSDT": Decimal("50000")}, event_ms=1000,
+        flags=SuiteFeatureFlags(enable_dual_alpha_fusion=False),
+    )
+    assert off_res["status"] == "DISABLED_DUAL_ALPHA_DEFAULT"
+    on_res = evaluate_dual_alpha_step(
+        coord, targets_by_symbol={"BTCUSDT": {"CS": 5, "INTRA": -2}},
+        mark_price_by_symbol={"BTCUSDT": Decimal("50000")}, event_ms=1000,
+        flags=SuiteFeatureFlags(enable_dual_alpha_fusion=True),
+    )
+    assert on_res["status"] == "OK"
+    assert on_res["reconciliation"]["reconciled"] is True
+
+    # Historical locks intact (23 pair files + 3 EVT owner files)
+    pair = check_registered_pair()
+    assert len(pair["repo_files"]) == 23
+    assert set(pair["repo_files"].values()) == {"MATCH"}
+    evt_grant = json.loads(Path("docs/governance/cs_mapt_evt_risk_owner.json").read_text(encoding="utf-8"))
+    for rel, expected_sha in evt_grant["code_sha256"].items():
+        actual = hashlib.sha256(Path(rel).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        assert actual == expected_sha, f"Locked EVT file modified: {rel}"
+
+
+def test_b1_schema_consumer_coverage_and_validation_guards():
+    for sid in STRATEGY_IDS:
+        sc = get_strategy_schema(sid)
+        stats = sc["parameter_stats"]
+        assert stats["total"] >= 20
+        assert stats["consumed_editable"] == stats["editable"], f"Unconsumed editable param in {sid}"
+
+    # F4 blocked, TICK_CVD blocked, Holdout blocked, L3 blocked
+    v_f4 = validate_strategy_params("CS-MAPT-CS", "L2", {"cs.factors.enabled": ["F1", "F4"]})
+    assert not v_f4["executable"]
+    assert any(b["code"] == "BLOCKED_MISSING_PIT_CLASSIFICATION" for b in v_f4["blockers"])
+
+    v_tick = validate_strategy_params("CS-MAPT-CS", "L2", {"cs.factors.f7_cvd_source": "TICK_CVD"})
+    assert not v_tick["executable"]
+    assert any(b["code"] == "BLOCKED_MISSING_TICK_CVD" for b in v_tick["blockers"])
+
+    v_ho = validate_strategy_params("CS-MAPT-CS", "L2", {"window.end_utc": "2026-12-05"})
+    assert not v_ho["executable"]
+    assert any(b["code"] == "BLOCKED_HOLDOUT_SEALED" for b in v_ho["blockers"])
+
+    v_l3 = validate_strategy_params("CS-MAPT-CS", "L3", {})
+    assert not v_l3["executable"]
+    assert any(b["code"] == "BLOCKED_L3_EVIDENCE_INCOMPLETE" for b in v_l3["blockers"])
+
+    # TRADE_VP blocked
+    v_tvp = validate_strategy_params("CS-MAPT-INTRA", "L2", {"intra.vp.source_mode": "TRADE_VP"})
+    assert not v_tvp["executable"]
+    assert any(b["code"] == "BLOCKED_MISSING_TRADE_BUCKETS" for b in v_tvp["blockers"])
+
+    # EVT >= 24h FHS blocked without ablation flag; probability gate blocked without calibration
+    v_fhs = validate_strategy_params("CS-MAPT-EVT", "L1_RISK_CALIBRATION", {"evt.scenarios.horizons_h": [4, 24]})
+    assert not v_fhs["valid"]
+    v_prob = validate_strategy_params("CS-MAPT-EVT", "L2", {"evt.prob.enable_probability_gate": True})
+    assert not v_prob["executable"]
+    assert any(b["code"] == "BLOCKED_PROBABILITY_UNCALIBRATED" for b in v_prob["blockers"])
+
+    # Sensitivity grid strictly capped at <= 9 points
+    v_grid_ok = validate_strategy_params(
+        "CS-MAPT-CS", "L2", {},
+        sensitivity_grid={"axes": [{"param_id": "cs.rebalance_hours", "values": [72, 168, 240]},
+                                   {"param_id": "cs.turnover_penalty", "values": [0.0, 0.005, 0.01]}]},
+    )
+    assert v_grid_ok["executable"] and v_grid_ok["estimated_trials"] == 9
+    v_grid_bad = validate_strategy_params(
+        "CS-MAPT-CS", "L2", {},
+        sensitivity_grid={"axes": [{"param_id": "cs.rebalance_hours", "values": [24, 48, 72, 96]},
+                                   {"param_id": "cs.turnover_penalty", "values": [0.0, 0.005, 0.01]}]},
+    )
+    assert not v_grid_bad["valid"]
+
+
+# ---------------------------------------------------------------------------
+# B2 & B3: Parameter Perturbation & Full Synthetic Backtest Closures
+# ---------------------------------------------------------------------------
+
+
+def test_b2_cs_runner_l1_l2_perturbation_and_no_silent_funding_zero():
+    hourly, _, funding = _synthetic_panels(n_symbols=12, n_days=35)
+    base_p = default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline")
+    base_p.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-10", "cs.rebalance_hours": 48, "cs.factors.f1_window_days": 20})
+
+    # Missing funding under OBSERVED_OR_BLOCK must block, NEVER silently fill zero
+    blocked = run_cs_spec(hourly, {"mode": "L2", "params": base_p}, funding_by_symbol=None)
+    assert blocked["status"] == "BLOCKED_MISSING_FUNDING_OBSERVATIONS"
+
+    # L1 factor statistics
+    l1_res = run_cs_spec(hourly, {"mode": "L1", "params": {**base_p, "cs.factors.enabled": ["F1", "F6", "F7"], "cs.l1_horizons_h": [24, 72]}})
+    assert l1_res["status"] == "DONE"
+    assert l1_res["result_label"] == "FACTOR_STATISTICS_ONLY"
+    assert l1_res["summary"]["economic_claims_permitted"] is False
+
+    # L2 run + parameter perturbation proof (cost scenario & portfolio variant & weights genuinely change result)
+    r_base = run_cs_spec(hourly, {"mode": "L2", "params": base_p}, funding_by_symbol=funding)
+    assert r_base["status"] == "DONE"
+    assert len(r_base["equity_curve"]) >= 3
+    assert len(r_base["trades"]) > 0
+
+    r_high_cost = run_cs_spec(hourly, {"mode": "L2", "params": {**base_p, "cost.scenario": "HIGH"}}, funding_by_symbol=funding)
+    assert r_high_cost["summary"]["total_fees_usdt"] > r_base["summary"]["total_fees_usdt"]
+
+    r_lo = run_cs_spec(hourly, {"mode": "L2", "params": {**base_p, "cs.portfolio_variant": "LO"}}, funding_by_symbol=funding)
+    assert r_lo["summary"]["final_equity"] != r_base["summary"]["final_equity"]
+
+    # Sensitivity grid executes every point
+    r_grid = run_cs_spec(
+        hourly,
+        {"mode": "L2", "params": base_p, "sensitivity_grid": [{"cs.rebalance_hours": 48}, {"cs.rebalance_hours": 96}]},
+        funding_by_symbol=funding,
+    )
+    assert len(r_grid["sensitivity_results"]) == 2
+
+
+def test_b3_intra_runner_all_arms_and_evt_synchronized_dual_alpha():
+    hourly, bars_15m, funding = _synthetic_panels(n_symbols=12, n_days=22)
+
+    # INTRA: TSMOM, CSMOM, STRUCTURE (FIXED_2R / STRUCTURE / ATR_TRAIL)
+    for preset_id in ("intra_tsmom_baseline", "intra_csmom_baseline", "intra_structure_2r", "intra_structure_frozen_target"):
+        p = default_params_for("CS-MAPT-INTRA", preset_id)
+        p.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-01", "intra.min_quote_24h": 1_000_000.0})
+        res = run_intra_spec(bars_15m, {"mode": "L2", "params": p}, funding_by_symbol=funding)
+        assert res["status"] == "DONE", f"{preset_id} failed: {res}"
+        assert res["vp_source_mode"] == "APPROX_VP"
+        assert len(res["equity_curve"]) >= 5
+
+    # EVT L1 Risk Calibration
+    p_evt_l1 = default_params_for("CS-MAPT-EVT", "evt_1h_calibration_v2")
+    p_evt_l1.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-01"})
+    evt_l1 = run_evt_spec(hourly, bars_15m, {"mode": "L1_RISK_CALIBRATION", "params": p_evt_l1})
+    assert evt_l1["status"] == "DONE"
+    assert len(evt_l1["evt_matrix"]) > 0
+    assert len(evt_l1["stress_scenarios"]) == 6
+
+    # EVT L2 Synchronized Dual-Alpha Fusion with exact DualAlphaCoordinator conservation
+    p_evt_l2 = default_params_for("CS-MAPT-EVT", "evt_dual_alpha_reconciliation")
+    p_evt_l2.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-01"})
+    evt_l2 = run_evt_spec(hourly, bars_15m, {"mode": "L2", "params": p_evt_l2}, funding_by_symbol=funding)
+    assert evt_l2["status"] == "DONE"
+    assert evt_l2["summary"]["reconciled"] is True
+    assert evt_l2["dual_ledger"]["reconciliation"]["reconciled"] is True
+    for sym_rep in evt_l2["dual_ledger"]["reconciliation"]["symbols"].values():
+        assert sym_rep["reconciled"] is True
+        assert sym_rep["internal_transfers_net_zero"] is True
+    assert evt_l2["fusion_comparison"]["cs_only"]["summary"] is not None
+    assert evt_l2["fusion_comparison"]["intra_only"]["summary"] is not None
+
+    # Parameter perturbation on cs_risk_share genuinely alters synchronized fusion output
+    p_evt_alt = {**p_evt_l2, "evt.fusion.cs_risk_share": 0.30, "evt.tail.enable_evt_sizing": True}
+    evt_l2_alt = run_evt_spec(hourly, bars_15m, {"mode": "L2", "params": p_evt_alt}, funding_by_symbol=funding)
+    assert evt_l2_alt["status"] == "DONE"
+    assert evt_l2_alt["summary"]["reconciled"] is True
+    assert evt_l2_alt["summary"]["final_equity"] != evt_l2["summary"]["final_equity"]
+
+
+# ---------------------------------------------------------------------------
+# Full HTTP Chain + Auth + Budget Exhaustion + Replay + Tamper Negative Tests
+# ---------------------------------------------------------------------------
+
+
+def test_b2_b3_http_full_lifecycle_and_governance_adversarial(tmp_path, monkeypatch):
+    hourly, bars_15m, funding = _synthetic_panels(n_symbols=12, n_days=22)
+    root = tmp_path / "repo"
+    data_dir = tmp_path / "data"
+    root.mkdir()
+    data_dir.mkdir()
+    # Mirror minimal files needed for preflight readiness check
+    for rel in ("config/research/cs_mapt_first_pair.json", "config/research/cs_mapt_l1_first_batch.json"):
+        dst = root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(Path(rel).read_bytes())
+    ds_file = _write_dataset_json(data_dir / "synthetic_dataset.json", hourly, bars_15m, funding)
+
+    app = FastAPI()
+    monkeypatch.setattr(wb_bridge, "_data", lambda _req: data_dir)
+    monkeypatch.setattr(wb_bridge, "_root", lambda: root)
+    monkeypatch.setattr(ra, "REPO_ROOT", root)
+    install_api_auth(app, api_key="secret-test-key")
+    app.include_router(wb_bridge.router)
+    client = TestClient(app)
+    hdr = {"X-API-Key": "secret-test-key"}
+
+    # 1. Public read: catalog & schema work without owner grant, show UNSIGNED_MANIFEST_REQUIRED
+    r_cat = client.get("/api/research/cs-mapt/workbench/catalog")
+    assert r_cat.status_code == 200
+    assert [s["strategy_id"] for s in r_cat.json()["strategies"]] == [
+        "divergence_reversal", "CS-MAPT-CS", "CS-MAPT-INTRA", "CS-MAPT-EVT"
+    ]
+    assert r_cat.json()["authorization"]["status"] == "UNSIGNED_MANIFEST_REQUIRED"
+
+    r_sc = client.get("/api/research/cs-mapt/workbench/schema/CS-MAPT-CS")
+    assert r_sc.status_code == 200 and r_sc.json()["schema_version"] == "cs_mapt_param_schema/1"
+
+    # 2. Draft edit, save v1/v2, diff, validate -> 0 trials consumed even without grant
+    p1 = default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline")
+    p1.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-01", "cs.rebalance_hours": 48, "cs.factors.f1_window_days": 20})
+    r_val = client.post("/api/research/cs-mapt/workbench/validate", json={"strategy_id": "CS-MAPT-CS", "mode": "L2", "params": p1}, headers=hdr)
+    assert r_val.status_code == 200 and r_val.json()["executable"] is True
+
+    r_d1 = client.post("/api/research/cs-mapt/workbench/drafts", json={"strategy_id": "CS-MAPT-CS", "name": "CS 草案A", "mode": "L2", "params": p1}, headers=hdr)
+    assert r_d1.status_code == 200 and r_d1.json()["trials_consumed"] == 0
+    draft_id = r_d1.json()["draft_id"]
+
+    p2 = {**p1, "cs.rebalance_hours": 96}
+    r_d2 = client.post("/api/research/cs-mapt/workbench/drafts", json={"strategy_id": "CS-MAPT-CS", "draft_id": draft_id, "name": "CS 草案A", "mode": "L2", "params": p2, "note": "调仓改96h"}, headers=hdr)
+    assert r_d2.status_code == 200 and r_d2.json()["version_no"] == 2
+
+    r_diff = client.get(f"/api/research/cs-mapt/workbench/drafts/{draft_id}/diff", params={"strategy_id": "CS-MAPT-CS", "base_ref": "v1", "target_ref": "v2"})
+    assert r_diff.status_code == 200
+    assert any(d["param_id"] == "cs.rebalance_hours" and d["before"] == 48 and d["after"] == 96 for d in r_diff.json()["diffs"])
+
+    # 3. Negative: propose WITHOUT owner manifest -> 409 WORKBENCH_OWNER_MANIFEST_REQUIRED
+    r_no_grant = client.post("/api/research/cs-mapt/runs/propose", json={"strategy_id": "CS-MAPT-CS", "name": "r1", "mode": "L2", "params": p1}, headers=hdr)
+    assert r_no_grant.status_code == 409
+    assert r_no_grant.json()["detail"]["code"] == "WORKBENCH_OWNER_MANIFEST_REQUIRED"
+
+    # 4. Install temporary test grant with max_trials=2 and execute real synchronous mock-start
+    _write_test_grant(root, data_dir, max_trials=2, dataset_file=ds_file)
+
+    def _inline_start(d_dir: Path, kind: str, record_id: str, *, root: Path | str | None = None):
+        store = ra.KINDS[kind].store
+        rec = store.find(store.read(d_dir), record_id)
+        out_dir = runs.run_dir(d_dir, record_id)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        res, _ = wb_svc.execute_workbench_record(kind, d_dir, rec, out_dir, Path(root))
+        (out_dir / "result.json").write_text(json.dumps(res), encoding="utf-8")
+        (out_dir / "log.txt").write_text(f"{record_id}: completed inline\n", encoding="utf-8")
+        return runs.write_status(out_dir, state=runs.DONE, kind=kind, record_id=record_id)
+
+    monkeypatch.setattr(runs, "start", _inline_start)
+
+    # Propose run #1
+    r_p1 = client.post("/api/research/cs-mapt/runs/propose", json={"strategy_id": "CS-MAPT-CS", "name": "CS Run 1", "mode": "L2", "params": p1}, headers=hdr)
+    assert r_p1.status_code == 200
+    rec1 = r_p1.json()["record"]
+    rid1, sha1 = rec1["record_id"], rec1["spec_sha256"]
+
+    # Negative: wrong SHA256 (only 8 chars instead of full 64) -> 409 WORKBENCH_SPEC_SHA_MISMATCH
+    r_bad_sha = client.post(
+        f"/api/research/cs-mapt/runs/cs_mapt_cs/{rid1}/approve",
+        json={"confirm": rid1, "approved_by": "IneffableGS", "confirm_spec_sha256": sha1[:8], "risk_disclosure_ack": True},
+        headers=hdr,
+    )
+    assert r_bad_sha.status_code == 409
+    assert r_bad_sha.json()["detail"]["code"] == "WORKBENCH_SPEC_SHA_MISMATCH"
+
+    # Negative: wrong owner -> 409 WORKBENCH_OWNER_MISMATCH
+    r_bad_owner = client.post(
+        f"/api/research/cs-mapt/runs/cs_mapt_cs/{rid1}/approve",
+        json={"confirm": rid1, "approved_by": "NotOwner", "confirm_spec_sha256": sha1, "risk_disclosure_ack": True},
+        headers=hdr,
+    )
+    assert r_bad_owner.status_code == 409
+    assert r_bad_owner.json()["detail"]["code"] == "WORKBENCH_OWNER_MISMATCH"
+
+    # Approve run #1 validly (1 trial consumed -> remaining 1/2)
+    r_ok1 = client.post(
+        f"/api/research/cs-mapt/runs/cs_mapt_cs/{rid1}/approve",
+        json={"confirm": rid1, "approved_by": "IneffableGS", "confirm_spec_sha256": sha1, "risk_disclosure_ack": True},
+        headers=hdr,
+    )
+    assert r_ok1.status_code == 200 and r_ok1.json()["status"] == "APPROVED"
+
+    # Negative: duplicate spec replay -> 409 DUPLICATE_SPEC
+    r_dup = client.post("/api/research/cs-mapt/runs/propose", json={"strategy_id": "CS-MAPT-CS", "name": "CS Run 1 Dup", "mode": "L2", "params": p1}, headers=hdr)
+    assert r_dup.status_code == 409
+
+    # Negative: retry forbidden (retries=0)
+    with pytest.raises(RecordError) as exc_retry:
+        ra.retry("cs_mapt_cs", data_dir, rid1, confirm=rid1, approved_by="IneffableGS")
+    assert exc_retry.value.code == "WORKBENCH_NO_RETRY"
+
+    # Propose & approve run #2 (p2, 1 trial consumed -> remaining 0/2)
+    r_p2 = client.post("/api/research/cs-mapt/runs/propose", json={"strategy_id": "CS-MAPT-CS", "name": "CS Run 2", "mode": "L2", "params": p2}, headers=hdr)
+    assert r_p2.status_code == 200
+    rec2 = r_p2.json()["record"]
+    r_ok2 = client.post(
+        f"/api/research/cs-mapt/runs/cs_mapt_cs/{rec2['record_id']}/approve",
+        json={"confirm": rec2["record_id"], "approved_by": "IneffableGS", "confirm_spec_sha256": rec2["spec_sha256"], "risk_disclosure_ack": True},
+        headers=hdr,
+    )
+    assert r_ok2.status_code == 200
+
+    # Negative: budget exhausted (0/2 remaining) -> 409 WORKBENCH_BUDGET_EXHAUSTED
+    p3 = {**p1, "cs.rebalance_hours": 144}
+    r_exhaust = client.post("/api/research/cs-mapt/runs/propose", json={"strategy_id": "CS-MAPT-CS", "name": "CS Run 3", "mode": "L2", "params": p3}, headers=hdr)
+    assert r_exhaust.status_code == 409
+    assert r_exhaust.json()["detail"]["code"] == "WORKBENCH_BUDGET_EXHAUSTED"
+
+    # Read detail, paginated trades, log, and multi-run compare
+    r_det = client.get(f"/api/research/cs-mapt/runs/cs_mapt_cs/{rid1}")
+    assert r_det.status_code == 200 and r_det.json()["result"]["status"] == "DONE"
+    r_tr = client.get(f"/api/research/cs-mapt/runs/cs_mapt_cs/{rid1}/trades", params={"page": 1, "page_size": 10})
+    assert r_tr.status_code == 200 and r_tr.json()["total"] > 0
+    r_log = client.get(f"/api/research/cs-mapt/runs/cs_mapt_cs/{rid1}/log")
+    assert r_log.status_code == 200 and any("completed inline" in line for line in r_log.json()["lines"])
+    r_cmp = client.post(
+        "/api/research/cs-mapt/runs/compare",
+        json={"run_refs": [{"kind": "cs_mapt_cs", "record_id": rid1}, {"kind": "cs_mapt_cs", "record_id": rec2["record_id"]}]},
+        headers=hdr,
+    )
+    assert r_cmp.status_code == 200 and len(r_cmp.json()["runs"]) == 2
+    assert any(d["param_id"] == "cs.rebalance_hours" for d in r_cmp.json()["runs"][1]["diffs_vs_first"])

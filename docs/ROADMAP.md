@@ -56,6 +56,8 @@
 
 **CS-MAPT-EVT 专项最终关闭与 `integrated` 整合交付 · 2026-12-22（路径 A）**
 
+- **三大策略研究工作台产品化交付（2026-12-22，Phase B `IMPLEMENTED`）**：在 `main` 上完成 `CS-MAPT-CS`、`CS-MAPT-INTRA`、`CS-MAPT-EVT` 全量参数化后端（`cs_mapt_workbench_schema.py` + 三套零侵入外围执行器 + 统一限额 L2 交互研究授权引擎 `cs_mapt_workbench_auth.py` + `cs_mapt_workbench_service.py` + 13 条 REST 路由，复用既有 `research_authoring`/`research_runs`/`research_run.py`）与前端四策略总台及六区工作台（完整保留大背离与经典工具箱）；修复 `cs_mapt_suite.py` `GAP-01`–`GAP-06`；23 份配对锁文件与 3 份 EVT 锁文件 100% `MATCH`；真实实验需所有者另行签署 `docs/governance/cs_mapt_workbench_l2_owner.json`（模板位于 `config/research/cs_mapt_workbench_l2_grant_template.json`，当前真实收益试次 0）。
+
 - **专项关闭裁定**：按独立只读审计报告与所有者路径 A 批准，将 CS-MAPT-EVT 作为**默认关闭的研究基础设施**与主工作树 78 项 M4R 多因子研究工作台/Node API 合法改动整合至 `integrated` 并正式关闭 CS-MAPT-EVT 主动研发线。全部未经证实的高级模型（`enable_eight_factors`/`enable_regime_switch`/`enable_probability_gate`/`enable_evt_sizing`/`enable_kelly`/`enable_serial_loss_filter`/`enable_dual_alpha_fusion`）默认 `False`；`≥24h` 递归 FHS 保持禁用；`P5_FAIL_CLOSED`、Frozen Zone、`FREEZE-2026-11-05`、`S1`/`S2`/`S4`、大背离策略及 23 份历史配对锁文件零改动。
 - **审计缺陷收敛（D-01–D-05）**：
   - `D-01`：`registry.py::register_market_data_sources` 透传 `data_dir`、`factory.py` 三处调用补传 `data_dir`、修复 `test_data_market_mode.py`/`test_memory_chroma.py`/`test_research_engine.py` 并在 `tests/conftest.py` 增加 session 级 CWD `data/` 隔离守卫，消除测试期 `data/sigforge.db`/`orderbook_timeseries.db`/`trades_timeseries.db`/`sigforge_chroma` 污染；
