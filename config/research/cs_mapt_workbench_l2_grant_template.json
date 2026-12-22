@@ -1,0 +1,55 @@
+{
+  "schema": "cs_mapt_workbench_l2_owner/1",
+  "status": "TEMPLATE_AWAITING_OWNER_SIGNATURE",
+  "signature_status": "UNSIGNED_TEMPLATE",
+  "grant_id": "CS-MAPT-WB-L2-20261222-TEMPLATE",
+  "extends": "HG-RESEARCH-AUTHORING-1111",
+  "owner": "",
+  "signed_by": "",
+  "signed_at_utc": null,
+  "instructions_zh": "本文件为待所有者签署的统一 L2 交互研究授权合同模板，不具执行效力。经所有者核验并填入 owner、signed_by、signed_at_utc、not_before、expires、workspace、data_root 并将 signature_status 设为 OWNER_SIGNED 后另存为 docs/governance/cs_mapt_workbench_l2_owner.json 方可生效。",
+  "workspace": "D:\\SigForge\\data",
+  "data_root": "D:\\SigForge-cs-mapt-recovery-20261220",
+  "not_before": "2026-12-22T00:00:00+00:00",
+  "expires": "2027-01-21T00:00:00+00:00",
+  "allowed_strategies": [
+    "CS-MAPT-CS",
+    "CS-MAPT-INTRA",
+    "CS-MAPT-EVT"
+  ],
+  "allowed_modes": [
+    "L1",
+    "L1_RISK_CALIBRATION",
+    "L2"
+  ],
+  "allowed_window_utc": [
+    "2025-10-27",
+    "2026-11-30"
+  ],
+  "budget": {
+    "max_trials": 30,
+    "max_sensitivity_points_per_batch": 9,
+    "retries": 0,
+    "single_process": true,
+    "accounting": "Strict trial accounting: each single config = 1 trial, sensitivity grid = N points (<= 9). Draft edits, version saves, validation, and result viewing cost 0 trials. Cumulative exploration ledger never resets."
+  },
+  "assumptions": {
+    "cost_model": "L2_HYPOTHETICAL_BPS",
+    "default_taker_bps": 5.0,
+    "default_slippage_bps": 3.5,
+    "bar_execution_proxy": "BAR_CLOSE_PROXY",
+    "vp_source_mode": "APPROX_VP",
+    "allow_funding_proxy": true,
+    "funding_proxy_rate_8h": 0.0001,
+    "funding_proxy_disclosure": "Observed historical funding used whenever available; explicit 1 bps/8h L2 assumption proxy permitted only when cost.funding_mode == L2_CONTRACT_PROXY; silent zero-fill forbidden."
+  },
+  "disclosures_required": [
+    "DISCLOSURE_SURVIVORSHIP_FIXED20",
+    "DISCLOSURE_L2_HYPOTHETICAL_COST_NON_PROMOTABLE",
+    "DISCLOSURE_BAR_CLOSE_PROXY"
+  ],
+  "holdout": false,
+  "promotion_to_l3_forbidden": true,
+  "live_eligible": false,
+  "authorizes_orders": false
+}

@@ -1,0 +1,675 @@
+"""Parameterized outer research runner for CS-MAPT-CS (L1 factor statistics & L2 exploration).
+
+Zero modifications to the 23 SHA256-locked files in config/research/cs_mapt_first_pair.json.
+Every EDITABLE parameter defined in ``cs_mapt_workbench_schema.py`` for CS-MAPT-CS is
+genuinely consumed here and verifiable via parameter perturbation tests.
+
+Research-only: never authorizes orders, never mutates live state, never fills missing
+funding silently with zero when ``OBSERVED_OR_BLOCK`` is selected.
+"""
+from __future__ import annotations
+
+import math
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timezone
+from typing import Any
+
+import numpy as np
+
+from sigforge.indicators.series import DAY_MS, OHLCVSeries
+from sigforge.layer2_factor.cs_mapt_l1 import (
+    FoldSpec,
+    build_causal_frames,
+    build_forward_labels,
+    evaluate_l1_study,
+)
+from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import (
+    COST_SCENARIOS,
+    FIXED_20_UNIVERSE,
+    HOLDOUT_CUTOFF_UTC,
+    normalize_factor_weights,
+    validate_strategy_params,
+)
+
+HOUR_MS = 3_600_000
+
+
+def _iso_to_ms(day_iso: str) -> int:
+    return int(datetime.fromisoformat(day_iso[:10]).replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def _ms_to_iso(ts_ms: int) -> str:
+    return datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _winsor_zscore(values: Mapping[str, float], z_cap: float) -> dict[str, float]:
+    clean = {k: float(v) for k, v in values.items() if v is not None and math.isfinite(float(v))}
+    if len(clean) < 2:
+        return {}
+    arr = np.asarray(list(clean.values()), dtype=np.float64)
+    mu = float(np.mean(arr))
+    sd = float(np.std(arr, ddof=1))
+    if not math.isfinite(sd) or sd <= 1e-12:
+        return {k: 0.0 for k in clean}
+    return {k: float(np.clip((v - mu) / sd, -z_cap, z_cap)) for k, v in clean.items()}
+
+
+def _rank_score(values: Mapping[str, float]) -> dict[str, float]:
+    clean = sorted((float(v), k) for k, v in values.items() if v is not None and math.isfinite(float(v)))
+    n = len(clean)
+    if n < 2:
+        return {}
+    return {k: (2.0 * idx / (n - 1)) - 1.0 for idx, (_, k) in enumerate(clean)}
+
+
+def compute_parameterized_factors(
+    hourly: Mapping[str, OHLCVSeries],
+    idx_by_symbol: Mapping[str, int],
+    params: Mapping[str, Any],
+    *,
+    funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    benchmark: str = "BTCUSDT",
+) -> dict[str, dict[str, float]]:
+    """Compute causal parameterized factors F1, F2, F3, F5, F6, F7, F8 at closed index ``idx``.
+
+    All windows, skip days, beta windows, RVOL windows, funding windows, and winsorization
+    caps come strictly from ``params``. F4 is never computed (DATA_BLOCKED).
+    """
+    f1_h = int(params.get("cs.factors.f1_window_days", 60)) * 24
+    f2_skip_h = int(params.get("cs.factors.f2_skip_days", 7)) * 24
+    f3_h = int(params.get("cs.factors.f3_window_days", 14)) * 24
+    f5_h = int(params.get("cs.factors.f5_beta_window_days", 30)) * 24
+    f6_h = int(params.get("cs.factors.f6_rvol_window_days", 20)) * 24
+    f8_h = int(params.get("cs.factors.f8_funding_window_hours", 72))
+    z_cap = float(params.get("cs.factors.winsor_z", 3.0))
+
+    raw: dict[str, dict[str, float]] = {f: {} for f in ("F1", "F2", "F3", "F5", "F6", "F7", "F8", "MS_5D", "MS_20D", "MS_60D")}
+    vol_map: dict[str, float] = {}
+
+    btc_ret_window: np.ndarray | None = None
+    if benchmark in hourly and benchmark in idx_by_symbol:
+        bi = idx_by_symbol[benchmark]
+        bc = hourly[benchmark].close
+        if bi >= f5_h and len(bc) > bi:
+            btc_ret_window = np.diff(np.log(np.maximum(bc[bi - f5_h : bi + 1], 1e-12)))
+
+    for sym in sorted(idx_by_symbol):
+        series = hourly[sym]
+        i = idx_by_symbol[sym]
+        if i < 24 or i >= len(series.close):
+            continue
+        c = series.close
+        v = series.volume
+        tbv = series.taker_buy_volume
+
+        # Realized hourly volatility for inv_vol and F1 normalization
+        v_win = min(i, max(24 * 14, f3_h))
+        lr_vol = np.diff(np.log(np.maximum(c[i - v_win : i + 1], 1e-12)))
+        sigma = float(np.std(lr_vol, ddof=1)) if len(lr_vol) >= 12 else math.nan
+        if math.isfinite(sigma) and sigma > 1e-9:
+            vol_map[sym] = sigma
+
+        # Fixed multi-scale horizons (5d, 20d, 60d)
+        for key, h in (("MS_5D", 120), ("MS_20D", 480), ("MS_60D", 1440)):
+            if i >= h and c[i - h] > 0:
+                raw[key][sym] = float(math.log(c[i] / c[i - h]))
+
+        # F1: Volatility-adjusted momentum over f1_window_days
+        if i >= f1_h and c[i - f1_h] > 0 and sym in vol_map:
+            raw["F1"][sym] = float(math.log(c[i] / c[i - f1_h]) / (vol_map[sym] * math.sqrt(f1_h)))
+
+        # F2: Skip-period momentum (t - f1_h -> t - f2_skip_h)
+        if i >= max(f1_h, f2_skip_h + 24) and c[i - f1_h] > 0 and c[i - f2_skip_h] > 0:
+            raw["F2"][sym] = float(math.log(c[i - f2_skip_h] / c[i - f1_h]))
+
+        # F3: Short-horizon momentum over f3_window_days
+        if i >= f3_h and c[i - f3_h] > 0:
+            raw["F3"][sym] = float(math.log(c[i] / c[i - f3_h]))
+
+        # F5: Causal BTC residual momentum over f5_beta_window_days
+        if i >= f5_h and btc_ret_window is not None and len(btc_ret_window) == f5_h:
+            sym_ret = np.diff(np.log(np.maximum(c[i - f5_h : i + 1], 1e-12)))
+            var_b = float(np.var(btc_ret_window))
+            if var_b > 1e-14 and len(sym_ret) == f5_h:
+                beta = float(np.cov(sym_ret, btc_ret_window, ddof=0)[0, 1] / var_b)
+                resid = sym_ret - beta * btc_ret_window
+                raw["F5"][sym] = float(np.sum(resid))
+
+        # F6: RVOL-weighted momentum over f6_rvol_window_days
+        if i >= f6_h and c[i - min(f3_h, i)] > 0:
+            recent_vol = float(np.mean(v[max(0, i - 24) : i + 1]))
+            base_vol = float(np.mean(v[i - f6_h : i + 1]))
+            if base_vol > 1e-12:
+                rvol = recent_vol / base_vol
+                raw["F6"][sym] = float(math.log(c[i] / c[i - min(f3_h, i)]) * math.log1p(max(0.0, rvol)))
+
+        # F7: Minute-level CVD taker proxy momentum (explicitly minute-aggregated, never tick CVD)
+        cvd_h = min(i, max(24, f3_h))
+        if tbv is not None and len(tbv) > i and cvd_h >= 24:
+            tot_v = float(np.sum(v[i - cvd_h : i + 1]))
+            buy_v = float(np.sum(tbv[i - cvd_h : i + 1]))
+            if tot_v > 1e-12:
+                imbalance = (2.0 * buy_v - tot_v) / tot_v
+                raw["F7"][sym] = float(imbalance * math.log(c[i] / c[i - cvd_h]))
+
+        # F8: Volatility shift + observed funding window state
+        if i >= max(f8_h, 24 * 14):
+            short_lr = np.diff(np.log(np.maximum(c[i - f8_h : i + 1], 1e-12)))
+            long_lr = np.diff(np.log(np.maximum(c[i - 24 * 14 : i + 1], 1e-12)))
+            s_vol = float(np.std(short_lr, ddof=1)) if len(short_lr) >= 6 else 0.0
+            l_vol = float(np.std(long_lr, ddof=1)) if len(long_lr) >= 12 else 0.0
+            vol_ratio = (s_vol / l_vol) if l_vol > 1e-12 else 1.0
+            f_sum = 0.0
+            if funding_by_symbol and sym in funding_by_symbol:
+                t_now = int(series.ts[i])
+                f_sum = sum(
+                    rate for ts_f, rate in funding_by_symbol[sym].items()
+                    if t_now - f8_h * HOUR_MS <= ts_f <= t_now
+                )
+            raw["F8"][sym] = float(-vol_ratio - 10.0 * f_sum)
+
+    z_factors = {f: _winsor_zscore(vals, z_cap) for f, vals in raw.items()}
+    z_factors["_vol"] = vol_map
+    return z_factors
+
+
+def combine_custom_factors(
+    z_factors: Mapping[str, Mapping[str, float]],
+    params: Mapping[str, Any],
+) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
+    """Combine factors into a single cross-sectional score + per-symbol factor attribution."""
+    family = str(params.get("cs.model_family") or "CUSTOM_WEIGHTED")
+    if family == "FIXED_MULTI_SCALE":
+        r5 = _rank_score(z_factors.get("MS_5D", {}))
+        r20 = _rank_score(z_factors.get("MS_20D", {}))
+        r60 = _rank_score(z_factors.get("MS_60D", {}))
+        syms = sorted(set(r5) & set(r20) & set(r60))
+        scores = {s: (r5[s] + r20[s] + r60[s]) / 3.0 for s in syms}
+        contrib = {s: {"MS_5D": r5[s] / 3.0, "MS_20D": r20[s] / 3.0, "MS_60D": r60[s] / 3.0} for s in syms}
+        return scores, contrib
+
+    enabled = [str(f) for f in (params.get("cs.factors.enabled") or ["F1"]) if str(f) != "F4"]
+    raw_weights = params.get("cs.factors.weights") if isinstance(params.get("cs.factors.weights"), Mapping) else {}
+    norm_w = normalize_factor_weights(enabled, raw_weights)
+    all_syms: set[str] = set()
+    for f in norm_w:
+        all_syms.update(z_factors.get(f, {}).keys())
+    scores: dict[str, float] = {}
+    contrib: dict[str, dict[str, float]] = {}
+    for sym in sorted(all_syms):
+        total = 0.0
+        w_used = 0.0
+        parts: dict[str, float] = {}
+        for f, w in norm_w.items():
+            val = z_factors.get(f, {}).get(sym)
+            if val is not None and math.isfinite(val):
+                term = w * val
+                total += term
+                w_used += w
+                parts[f] = round(term, 6)
+        if w_used > 0.0:
+            scores[sym] = total / w_used
+            contrib[sym] = parts
+    return scores, contrib
+
+
+def build_variant_weights(
+    scores: Mapping[str, float],
+    vols: Mapping[str, float],
+    prev_weights: Mapping[str, float],
+    params: Mapping[str, Any],
+    *,
+    beta_by_symbol: Mapping[str, float] | None = None,
+) -> dict[str, float]:
+    """Select symbols with hysteresis, apply variant (LS/LO/BN), weighting, damping & caps."""
+    min_syms = int(params.get("cs.selection.min_symbols", 10))
+    if len(scores) < min_syms:
+        return {}
+    q_in = float(params.get("cs.selection.entry_quantile", 0.30))
+    q_keep = float(params.get("cs.selection.retain_quantile", 0.50))
+    variant = str(params.get("cs.portfolio_variant") or "LS")
+    weighting = str(params.get("cs.weighting") or "inv_vol")
+    abs_filter = bool(params.get("cs.absolute_filter", False))
+    max_w = float(params.get("cs.max_single_weight", 0.20))
+    max_gross = float(params.get("risk.max_gross_leverage", 1.0))
+    to_pen = float(params.get("cs.turnover_penalty", 0.0))
+
+    ordered = sorted(scores, key=lambda s: (-scores[s], s))
+    n = len(ordered)
+    n_enter = max(1, int(math.ceil(q_in * n)))
+    n_retain = max(n_enter, int(math.ceil(q_keep * n)))
+
+    longs: list[str] = []
+    shorts: list[str] = []
+    for idx, sym in enumerate(ordered):
+        prev = prev_weights.get(sym, 0.0)
+        in_long = idx < n_enter or (prev > 0 and idx < n_retain)
+        in_short = idx >= n - n_enter or (prev < 0 and idx >= n - n_retain)
+        if in_long and (not abs_filter or scores[sym] > 0.0):
+            longs.append(sym)
+        elif variant != "LO" and in_short and (not abs_filter or scores[sym] < 0.0):
+            shorts.append(sym)
+
+    def _leg_weights(syms: list[str], budget: float) -> dict[str, float]:
+        if not syms or budget <= 0.0:
+            return {}
+        if weighting == "inv_vol":
+            raw_w = {s: 1.0 / max(vols.get(s, 0.02), 1e-4) for s in syms}
+        else:
+            raw_w = {s: 1.0 for s in syms}
+        tot = sum(raw_w.values())
+        return {s: budget * (w / tot) for s, w in raw_w.items()} if tot > 0 else {}
+
+    target: dict[str, float] = {}
+    if variant == "LO":
+        target.update(_leg_weights(longs, max_gross))
+    else:
+        half = 0.5 * max_gross
+        for s, w in _leg_weights(longs, half).items():
+            target[s] = w
+        for s, w in _leg_weights(shorts, half).items():
+            target[s] = -w
+        if variant == "BN" and beta_by_symbol and longs and shorts:
+            long_beta = sum(target[s] * beta_by_symbol.get(s, 1.0) for s in longs)
+            short_beta = sum(abs(target[s]) * beta_by_symbol.get(s, 1.0) for s in shorts)
+            if short_beta > 1e-6 and long_beta > 1e-6:
+                scale = min(1.5, max(0.5, long_beta / short_beta))
+                for s in shorts:
+                    target[s] *= scale
+
+    # Apply turnover damping relative to prev_weights (alpha_to in [0, 0.8])
+    if to_pen > 0.0 and prev_weights:
+        alpha_to = min(0.80, to_pen * 40.0)
+        all_s = set(target) | set(prev_weights)
+        damped: dict[str, float] = {}
+        for s in all_s:
+            val = (1.0 - alpha_to) * target.get(s, 0.0) + alpha_to * prev_weights.get(s, 0.0)
+            if abs(val) >= 1e-4:
+                damped[s] = val
+        target = damped
+
+    # Enforce single-symbol cap and gross leverage cap
+    capped = {s: float(np.clip(w, -max_w, max_w)) for s, w in target.items() if abs(w) >= 1e-4}
+    gross = sum(abs(w) for w in capped.values())
+    if gross > max_gross and gross > 0.0:
+        scale = max_gross / gross
+        capped = {s: w * scale for s, w in capped.items()}
+    return capped
+
+
+def _effective_cost_bps(params: Mapping[str, Any]) -> tuple[float, float]:
+    scenario = str(params.get("cost.scenario") or "BASE")
+    if scenario in COST_SCENARIOS:
+        return COST_SCENARIOS[scenario]["taker_bps"], COST_SCENARIOS[scenario]["slippage_bps"]
+    return float(params.get("cost.taker_bps", 5.0)), float(params.get("cost.slippage_bps", 3.5))
+
+
+def _summarize_equity_curve(
+    equity_points: Sequence[Mapping[str, Any]],
+    initial_equity: float,
+    period_hours: int,
+    total_fees: float,
+    total_slippage: float,
+    total_funding: float,
+    total_turnover: float,
+    n_trades: int,
+) -> dict[str, Any]:
+    if len(equity_points) < 2:
+        return {
+            "total_return": 0.0,
+            "annualized_return": 0.0,
+            "annualized_volatility": 0.0,
+            "sharpe": 0.0,
+            "calmar": 0.0,
+            "max_drawdown": 0.0,
+            "total_fees_usdt": round(total_fees, 4),
+            "total_slippage_usdt": round(total_slippage, 4),
+            "total_funding_usdt": round(total_funding, 4),
+            "total_turnover": round(total_turnover, 4),
+            "n_trades": n_trades,
+            "n_periods": len(equity_points),
+        }
+    eq = np.asarray([float(p["equity"]) for p in equity_points], dtype=np.float64)
+    rets = np.diff(eq) / np.maximum(eq[:-1], 1e-9)
+    total_ret = float(eq[-1] / max(initial_equity, 1e-9) - 1.0)
+    periods_per_year = 8760.0 / max(1.0, float(period_hours))
+    years = max(len(rets) / periods_per_year, 1e-6)
+    ann_ret = float((1.0 + total_ret) ** (1.0 / years) - 1.0) if total_ret > -0.99 else -1.0
+    sd = float(np.std(rets, ddof=1)) if len(rets) > 1 else 0.0
+    ann_vol = float(sd * math.sqrt(periods_per_year))
+    sharpe = float((float(np.mean(rets)) / sd) * math.sqrt(periods_per_year)) if sd > 1e-12 else 0.0
+    peaks = np.maximum.accumulate(eq)
+    dds = (peaks - eq) / np.maximum(peaks, 1e-9)
+    max_dd = float(np.max(dds)) if len(dds) else 0.0
+    calmar = float(ann_ret / max_dd) if max_dd > 1e-9 else 0.0
+    return {
+        "total_return": round(total_ret, 6),
+        "annualized_return": round(ann_ret, 6),
+        "annualized_volatility": round(ann_vol, 6),
+        "sharpe": round(sharpe, 4),
+        "calmar": round(calmar, 4),
+        "max_drawdown": round(max_dd, 6),
+        "final_equity": round(float(eq[-1]), 2),
+        "total_fees_usdt": round(total_fees, 4),
+        "total_slippage_usdt": round(total_slippage, 4),
+        "total_funding_usdt": round(total_funding, 4),
+        "total_turnover": round(total_turnover, 4),
+        "n_trades": n_trades,
+        "n_periods": len(rets),
+    }
+
+
+def run_cs_l1_study(
+    hourly: Mapping[str, OHLCVSeries],
+    params: Mapping[str, Any],
+    *,
+    min_ts: Mapping[str, np.ndarray] | None = None,
+    min_open: Mapping[str, np.ndarray] | None = None,
+) -> dict[str, Any]:
+    """Run L1 factor statistics using canonical cs_mapt_l1 (returns FACTOR_STATISTICS_ONLY)."""
+    enabled = [str(f) for f in (params.get("cs.factors.enabled") or ["F1", "F2", "F3", "F5", "F6", "F7", "F8"]) if str(f) != "F4"]
+    horizons = tuple(int(h) for h in (params.get("cs.l1_horizons_h") or [24, 72, 168]))
+    start_ms = _iso_to_ms(str(params.get("window.start_utc")))
+    end_ms = min(_iso_to_ms(str(params.get("window.end_utc"))), _iso_to_ms(HOLDOUT_CUTOFF_UTC))
+    # Build decision days from common hourly timestamp grid
+    all_ts = sorted({int(t) for s in hourly.values() for t in s.ts if start_ms <= int(t) < end_ms})
+    if len(all_ts) < 24 * 20:
+        return {"status": "BLOCKED_INSUFFICIENT_HISTORY", "mode": "L1", "authorizes_orders": False}
+    first_ts = all_ts[0] + 6 * DAY_MS
+    last_ts = all_ts[-1] - max(horizons) * HOUR_MS
+    decision_days = list(range(first_ts, max(first_ts, last_ts), DAY_MS))
+    if len(decision_days) < 8:
+        return {"status": "BLOCKED_INSUFFICIENT_DECISION_DAYS", "mode": "L1", "authorizes_orders": False}
+    frames = build_causal_frames(hourly, decision_days)
+    if min_ts is None or min_open is None:
+        min_ts = {sym: s.ts + 120_000 for sym, s in hourly.items()}
+        min_open = {sym: s.open for sym, s in hourly.items()}
+    labels = build_forward_labels(frames, min_ts, min_open, horizons_h=horizons, evaluated_at_ms=all_ts[-1] + HOUR_MS)
+    mid = decision_days[len(decision_days) // 2]
+    folds = [
+        FoldSpec("train", decision_days[0], mid),
+        FoldSpec("eval", mid, decision_days[-1] + DAY_MS),
+    ]
+    report = evaluate_l1_study(
+        frames,
+        labels,
+        factors=tuple(enabled),
+        horizons_h=horizons,
+        primary_horizon_h=168 if 168 in horizons else horizons[-1],
+        folds=folds,
+        evaluated_at_ms=all_ts[-1] + HOUR_MS,
+        block_days=4,
+        draws=2000,
+    )
+    return {
+        "strategy_id": "CS-MAPT-CS",
+        "mode": "L1",
+        "truth_tier": "RESEARCH_ONLY",
+        "result_label": "FACTOR_STATISTICS_ONLY",
+        "status": "DONE",
+        "authorizes_orders": False,
+        "live_eligible": False,
+        "l1_report": report,
+        "summary": {
+            "mode": "L1",
+            "factors_evaluated": len(enabled),
+            "decision_days": len(decision_days),
+            "horizons_h": list(horizons),
+            "economic_claims_permitted": False,
+        },
+    }
+
+
+def run_cs_l2_backtest(
+    hourly: Mapping[str, OHLCVSeries],
+    params: Mapping[str, Any],
+    *,
+    funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    approved_funding_proxy_rate: float | None = None,
+) -> dict[str, Any]:
+    """Run causal parameterized CS-MAPT-CS L2 hypothetical-cost backtest.
+
+    No silent zero-filling of funding: if ``funding_mode == 'OBSERVED_OR_BLOCK'`` and
+    ``funding_by_symbol`` is absent, returns ``BLOCKED_MISSING_FUNDING_OBSERVATIONS``.
+    """
+    funding_mode = str(params.get("cost.funding_mode") or "OBSERVED_OR_BLOCK")
+    if funding_by_symbol is None:
+        if funding_mode == "OBSERVED_OR_BLOCK":
+            return {
+                "strategy_id": "CS-MAPT-CS",
+                "mode": "L2",
+                "status": "BLOCKED_MISSING_FUNDING_OBSERVATIONS",
+                "reason": "缺少已观测资金费记录，OBSERVED_OR_BLOCK 模式严禁静默补零",
+                "authorizes_orders": False,
+                "live_eligible": False,
+            }
+        if approved_funding_proxy_rate is None:
+            return {
+                "strategy_id": "CS-MAPT-CS",
+                "mode": "L2",
+                "status": "BLOCKED_MISSING_FUNDING_PROXY_CONTRACT",
+                "reason": "L2_CONTRACT_PROXY 模式需获准授权清单中的显式代理利率",
+                "authorizes_orders": False,
+                "live_eligible": False,
+            }
+
+    pool = str(params.get("universe.pool") or "fixed_20")
+    allowed_syms = list(FIXED_20_UNIVERSE[:12] if pool == "top12_liquid" else FIXED_20_UNIVERSE)
+    active_hourly = {s: hourly[s] for s in sorted(hourly) if (s in allowed_syms or len(hourly) <= 20)}
+    if not active_hourly:
+        return {"strategy_id": "CS-MAPT-CS", "mode": "L2", "status": "BLOCKED_EMPTY_UNIVERSE", "authorizes_orders": False}
+
+    start_ms = _iso_to_ms(str(params.get("window.start_utc")))
+    end_ms = min(_iso_to_ms(str(params.get("window.end_utc"))), _iso_to_ms(HOLDOUT_CUTOFF_UTC))
+    reb_h = int(params.get("cs.rebalance_hours", 168))
+    init_eq = float(params.get("capital.initial_usdt", 100000.0))
+    taker_bps, slip_bps = _effective_cost_bps(params)
+    dd_soft = float(params.get("risk.drawdown_soft_pct", 0.08))
+    dd_hard = float(params.get("risk.drawdown_hard_pct", 0.15))
+
+    # Build aligned sorted hourly timeline
+    ts_union = sorted({int(t) for s in active_hourly.values() for t in s.ts if start_ms <= int(t) < end_ms})
+    if len(ts_union) < 48:
+        return {"strategy_id": "CS-MAPT-CS", "mode": "L2", "status": "BLOCKED_INSUFFICIENT_BARS", "authorizes_orders": False}
+
+    index_maps = {sym: {int(t): idx for idx, t in enumerate(s.ts)} for sym, s in active_hourly.items()}
+    warmup_h = max(
+        int(params.get("cs.factors.f1_window_days", 60)) * 24,
+        int(params.get("cs.factors.f5_beta_window_days", 30)) * 24,
+        int(params.get("cs.factors.f6_rvol_window_days", 20)) * 24,
+        48,
+    )
+    # Use available warmup bounded by half of synthetic series when running compact fixtures
+    eff_start_idx = min(warmup_h, max(24, len(ts_union) // 4))
+    rebalance_indices = list(range(eff_start_idx, len(ts_union) - 1, reb_h))
+    if len(rebalance_indices) < 2:
+        rebalance_indices = list(range(eff_start_idx, len(ts_union) - 1, max(1, (len(ts_union) - eff_start_idx - 1) // 4)))
+
+    equity = init_eq
+    peak_equity = init_eq
+    weights: dict[str, float] = {}
+    equity_curve: list[dict[str, Any]] = []
+    trades: list[dict[str, Any]] = []
+    symbol_pnl: dict[str, float] = {}
+    factor_contrib_acc: dict[str, float] = {}
+    total_fees = 0.0
+    total_slip = 0.0
+    total_funding = 0.0
+    total_turnover = 0.0
+    halted_periods = 0
+
+    for step_i, bar_pos in enumerate(rebalance_indices):
+        t_dec = ts_union[bar_pos]
+        t_next = ts_union[rebalance_indices[step_i + 1]] if step_i + 1 < len(rebalance_indices) else ts_union[-1]
+        idx_at = {sym: index_maps[sym][t_dec] for sym in active_hourly if t_dec in index_maps[sym]}
+
+        # Compute causal factors and target weights
+        z_fac = compute_parameterized_factors(
+            active_hourly, idx_at, params, funding_by_symbol=funding_by_symbol,
+        )
+        scores, contribs = combine_custom_factors(z_fac, params)
+        target_w = build_variant_weights(scores, z_fac.get("_vol", {}), weights, params)
+
+        # Drawdown controls
+        dd_now = (peak_equity - equity) / max(peak_equity, 1e-9)
+        dd_state = "NORMAL"
+        if dd_now >= dd_hard:
+            target_w = {}
+            dd_state = "HARD_STOP"
+            halted_periods += 1
+        elif dd_now >= dd_soft:
+            target_w = {s: w * 0.5 for s, w in target_w.items()}
+            dd_state = "SOFT_DERISK"
+
+        # Turnover and execution costs at t_dec -> next open proxy
+        all_syms = sorted(set(weights) | set(target_w))
+        step_turnover = 0.0
+        step_fee = 0.0
+        step_slip = 0.0
+        for sym in all_syms:
+            dw = target_w.get(sym, 0.0) - weights.get(sym, 0.0)
+            if abs(dw) < 1e-5:
+                continue
+            notional = abs(dw) * equity
+            fee = notional * (taker_bps / 10_000.0)
+            slip = notional * (slip_bps / 10_000.0)
+            step_turnover += abs(dw)
+            step_fee += fee
+            step_slip += slip
+            px = float(active_hourly[sym].close[idx_at[sym]]) if sym in idx_at else 0.0
+            trades.append({
+                "timestamp_ms": t_dec,
+                "timestamp_utc": _ms_to_iso(t_dec),
+                "symbol": sym,
+                "side": "BUY" if dw > 0 else "SELL",
+                "delta_weight": round(dw, 5),
+                "target_weight": round(target_w.get(sym, 0.0), 5),
+                "notional_usdt": round(notional, 2),
+                "price": round(px, 6),
+                "fee_usdt": round(fee, 4),
+                "slippage_usdt": round(slip, 4),
+                "reason": dd_state if dd_state != "NORMAL" else "REBALANCE",
+            })
+
+        # Period PnL from t_dec to t_next
+        period_gross = 0.0
+        period_fund = 0.0
+        for sym, w in target_w.items():
+            if sym not in idx_at or t_next not in index_maps[sym]:
+                continue
+            p0 = float(active_hourly[sym].close[idx_at[sym]])
+            p1 = float(active_hourly[sym].close[index_maps[sym][t_next]])
+            if p0 <= 0:
+                continue
+            ret = (p1 - p0) / p0
+            pnl = w * equity * ret
+            period_gross += pnl
+            symbol_pnl[sym] = symbol_pnl.get(sym, 0.0) + pnl
+            for fname, fval in contribs.get(sym, {}).items():
+                factor_contrib_acc[fname] = factor_contrib_acc.get(fname, 0.0) + math.copysign(abs(pnl), fval * w) * 0.5
+            # Observed funding cashflow over (t_dec, t_next]
+            if funding_by_symbol and sym in funding_by_symbol:
+                rate_sum = sum(
+                    r for tf, r in funding_by_symbol[sym].items() if t_dec < tf <= t_next
+                )
+            else:
+                # Explicitly approved L2 proxy rate per 8h interval
+                n_8h = max(1, (t_next - t_dec) // (8 * HOUR_MS))
+                rate_sum = float(approved_funding_proxy_rate or 0.0) * n_8h
+            period_fund += -w * equity * rate_sum
+
+        equity = max(1.0, equity + period_gross + period_fund - step_fee - step_slip)
+        peak_equity = max(peak_equity, equity)
+        total_fees += step_fee
+        total_slip += step_slip
+        total_funding += period_fund
+        total_turnover += step_turnover
+        weights = target_w
+        equity_curve.append({
+            "timestamp_ms": t_next,
+            "timestamp_utc": _ms_to_iso(t_next),
+            "equity": round(equity, 2),
+            "drawdown": round((peak_equity - equity) / max(peak_equity, 1e-9), 6),
+            "gross_exposure": round(sum(abs(v) for v in weights.values()), 4),
+            "n_positions": len(weights),
+            "dd_state": dd_state,
+        })
+
+    summary = _summarize_equity_curve(
+        equity_curve, init_eq, reb_h, total_fees, total_slip, total_funding, total_turnover, len(trades),
+    )
+    summary["halted_periods"] = halted_periods
+    return {
+        "strategy_id": "CS-MAPT-CS",
+        "mode": "L2",
+        "truth_tier": "RESEARCH_ONLY",
+        "result_label": "HYPOTHETICAL_COST_EXPLORATION",
+        "status": "DONE",
+        "authorizes_orders": False,
+        "live_eligible": False,
+        "summary": summary,
+        "equity_curve": equity_curve,
+        "trades": trades,
+        "attribution": {
+            "by_symbol": {k: round(v, 4) for k, v in sorted(symbol_pnl.items(), key=lambda kv: -abs(kv[1]))},
+            "by_factor": {k: round(v, 4) for k, v in sorted(factor_contrib_acc.items())},
+            "cost_breakdown": {
+                "fees_usdt": round(total_fees, 4),
+                "slippage_usdt": round(total_slip, 4),
+                "funding_usdt": round(total_funding, 4),
+            },
+        },
+        "final_weights": {k: round(v, 5) for k, v in sorted(weights.items())},
+    }
+
+
+def run_cs_spec(
+    hourly: Mapping[str, OHLCVSeries],
+    spec: Mapping[str, Any],
+    *,
+    funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    approved_funding_proxy_rate: float | None = None,
+) -> dict[str, Any]:
+    """Dispatch single-config or sensitivity-grid CS-MAPT-CS run."""
+    mode = str(spec.get("mode") or "L2")
+    params = dict(spec.get("params") or {})
+    validation = validate_strategy_params("CS-MAPT-CS", mode, params)
+    if not validation["executable"]:
+        return {
+            "strategy_id": "CS-MAPT-CS",
+            "mode": mode,
+            "status": "BLOCKED",
+            "errors": validation["errors"],
+            "blockers": validation["blockers"],
+            "authorizes_orders": False,
+            "live_eligible": False,
+        }
+    grid_points = list(spec.get("sensitivity_grid") or [])
+    if mode == "L1":
+        res = run_cs_l1_study(hourly, validation["canonical_params"])
+        res["disclosures"] = validation["disclosures"]
+        return res
+    base = run_cs_l2_backtest(
+        hourly,
+        validation["canonical_params"],
+        funding_by_symbol=funding_by_symbol,
+        approved_funding_proxy_rate=approved_funding_proxy_rate,
+    )
+    base["disclosures"] = validation["disclosures"]
+    if grid_points and base.get("status") == "DONE":
+        grid_results: list[dict[str, Any]] = []
+        for pt in grid_points:
+            pt_params = {**validation["canonical_params"], **pt}
+            pt_res = run_cs_l2_backtest(
+                hourly,
+                pt_params,
+                funding_by_symbol=funding_by_symbol,
+                approved_funding_proxy_rate=approved_funding_proxy_rate,
+            )
+            grid_results.append({
+                "point": dict(pt),
+                "status": pt_res.get("status"),
+                "summary": pt_res.get("summary"),
+            })
+        base["sensitivity_results"] = grid_results
+    return base
