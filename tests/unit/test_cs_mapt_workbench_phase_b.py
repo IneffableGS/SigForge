@@ -322,6 +322,32 @@ def test_b1_schema_consumer_coverage_and_validation_guards():
     )
     assert not v_grid_bad["valid"]
 
+    # Phase U3 hard validation guards + factor algorithm version isolation metadata
+    cs_schema = get_strategy_schema("CS-MAPT-CS")
+    assert cs_schema.get("algorithm_version") == "cs_mapt_cs_runner/v1"
+    assert cs_schema.get("archived_l1_algorithm_version") == "multiscale_hourly/4"
+
+    v_overlap = validate_strategy_params(
+        "CS-MAPT-CS",
+        "L2",
+        {"cs.portfolio_variant": "LS", "universe.pool": "fixed_20", "cs.selection.entry_quantile": 0.3, "cs.selection.retain_quantile": 0.6},
+    )
+    assert not v_overlap["valid"] and not v_overlap["executable"]
+    assert any(e["code"] == "CS_R01_HYSTERESIS_OVERLAP" for e in v_overlap["errors"])
+    assert v_overlap["derived_values"]["hysteresis_overlap"] is True
+
+    v_empty_f = validate_strategy_params("CS-MAPT-CS", "L2", {"cs.factors.enabled": []})
+    assert not v_empty_f["valid"]
+    assert any(e["code"] == "EMPTY_USABLE_FACTORS" for e in v_empty_f["errors"])
+
+    v_bad_w = validate_strategy_params(
+        "CS-MAPT-CS",
+        "L2",
+        {"cs.model_family": "CUSTOM_WEIGHTED", "cs.factors.enabled": ["F1", "F6"], "cs.factors.weights": {"F1": -0.5, "F6": 0.5}},
+    )
+    assert not v_bad_w["valid"]
+    assert any(e["code"] == "INVALID_FACTOR_WEIGHT" for e in v_bad_w["errors"])
+
 
 # ---------------------------------------------------------------------------
 # B2 & B3: Parameter Perturbation & Full Synthetic Backtest Closures

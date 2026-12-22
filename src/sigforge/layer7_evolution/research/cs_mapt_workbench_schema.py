@@ -276,7 +276,7 @@ def _cs_params() -> list[dict[str, Any]]:
                 {"value": "F4", "label_zh": "F4 板块中性动量（缺 PIT 板块分类阻塞）", "label_en": "F4 Sector-Neutral Momentum (Blocked)", "blocked": True, "blocker_code": "BLOCKED_MISSING_PIT_CLASSIFICATION"},
                 {"value": "F5", "label_zh": "F5 BTC 因果残差动量", "label_en": "F5 Causal BTC Residual Momentum", "blocked": False},
                 {"value": "F6", "label_zh": "F6 相对成交量加权动量 (RVOL)", "label_en": "F6 Relative Volume Momentum", "blocked": False},
-                {"value": "F7", "label_zh": "F7 分钟 CVD 代理量价动量（与 F1 共线 r=0.869）", "label_en": "F7 Minute-CVD Momentum (Collinear w/ F1)", "blocked": False},
+                {"value": "F7", "label_zh": "F7 分钟 CVD 代理量价动量（参数化新口径 · L1 未验证）", "label_en": "F7 Minute-CVD Proxy Momentum (Parameterized · Unverified in L1)", "blocked": False},
                 {"value": "F8", "label_zh": "F8 波动率迁移 / 资金费状态特征", "label_en": "F8 Volatility Shift / Funding State", "blocked": False},
             ],
             data_source="1h_ohlcv+minute_cvd+funding", warmup_hint="60d",
@@ -1010,6 +1010,8 @@ def _build_strategy_schemas() -> dict[str, dict[str, Any]]:
         "CS-MAPT-CS": {
             "strategy_id": "CS-MAPT-CS",
             "kind": "cs_mapt_cs",
+            "algorithm_version": "cs_mapt_cs_runner/v1",
+            "archived_l1_algorithm_version": "multiscale_hourly/4",
             "name_zh": "截面多因子动量策略",
             "name_en": "Cross-Sectional Multi-Factor Momentum",
             "subtitle_zh": "基于 1h 闭合序列与分钟级 CVD 的多尺度动量截面排序、滞回选币与风险约束研究工作台",
@@ -1108,10 +1110,10 @@ def _build_strategy_schemas() -> dict[str, dict[str, Any]]:
             ],
             "parameters": _cs_params(),
             "cross_rules": [
-                {"rule_id": "CS_R01", "severity": "ERROR", "message_zh": "入围分位 (q_in) 不得大于滞回保留分位 (q_keep)"},
+                {"rule_id": "CS_R01", "severity": "ERROR", "message_zh": "入围分位 (q_in) 不得大于滞回保留分位 (q_keep)，且多空/Beta 中性模式下 2 * ceil(q_keep * N) 不得超过资产池容量 N"},
                 {"rule_id": "CS_R02", "severity": "ERROR", "message_zh": "回撤软降仓阈值须严格小于硬熔断阈值"},
                 {"rule_id": "CS_R03", "severity": "GOVERNANCE_BLOCK", "message_zh": "回测结束日不得触及 2026-12-01 UTC 起的确认性 Holdout 窗"},
-                {"rule_id": "CS_R04", "severity": "WARNING", "message_zh": "L1 实证显示 F1 与 F7 高度共线（Spearman=+0.869, VIF=11.38/13.14），建议勿同时作为主因子叠加"},
+                {"rule_id": "CS_R04", "severity": "WARNING", "message_zh": "当前参数化 F7 为分钟 CVD 代理（尚未完成 L1 独立验证）；历史 L1 中与 F1 高共线（Spearman=+0.869）的是原版 multiscale_hourly/4 路径效率比 F7，切勿混用口径"},
                 {"rule_id": "CS_R05", "severity": "DATA_BLOCK", "message_zh": "F4 缺少 PIT 板块分类快照（BLOCKED_MISSING_PIT_CLASSIFICATION）"},
                 {"rule_id": "CS_R06", "severity": "DATA_BLOCK", "message_zh": "TICK_CVD 缺少全历史逐笔流，请使用已恢复的 MINUTE_CVD_TAKER_PROXY"},
             ],
@@ -1587,18 +1589,33 @@ def validate_strategy_params(
     if strategy_id == "CS-MAPT-CS":
         q_in = float(merged.get("cs.selection.entry_quantile", 0.30))
         q_keep = float(merged.get("cs.selection.retain_quantile", 0.50))
+        variant = str(merged.get("cs.portfolio_variant") or "LS")
+        pool_n = 12 if merged.get("universe.pool") == "top12_liquid" else 20
         if q_in > q_keep:
             errors.append({"code": "CS_R01", "field": "cs.selection.entry_quantile", "message_zh": "入围分位不得大于滞回保留分位"})
+        if variant in ("LS", "BN") and (2 * math.ceil(q_keep * pool_n) > pool_n):
+            errors.append({
+                "code": "CS_R01_HYSTERESIS_OVERLAP",
+                "field": "cs.selection.retain_quantile",
+                "message_zh": f"{variant} 多空模式下保留分位 q_keep={q_keep:.2f} 导致多空滞回保留区重叠（2×ceil(q_keep×{pool_n}) > {pool_n}），请下调至 <= 0.50",
+            })
         dd_soft = float(merged.get("risk.drawdown_soft_pct", 0.08))
         dd_hard = float(merged.get("risk.drawdown_hard_pct", 0.15))
         if dd_soft >= dd_hard:
             errors.append({"code": "CS_R02", "field": "risk.drawdown_soft_pct", "message_zh": "回撤软降仓阈值须严格小于硬熔断阈值"})
         enabled = list(merged.get("cs.factors.enabled") or [])
+        usable_enabled = [f for f in enabled if f != "F4"]
+        if not usable_enabled:
+            errors.append({
+                "code": "EMPTY_USABLE_FACTORS",
+                "field": "cs.factors.enabled",
+                "message_zh": "至少需要启用 1 个非阻塞因子（排除数据阻塞的 F4）",
+            })
         if "F1" in enabled and "F7" in enabled:
             warnings.append({
                 "code": "CS_R04",
                 "field": "cs.factors.enabled",
-                "message_zh": "L1 实证显示 F1 与 F7 高度共线（Spearman=+0.869, VIF=11.38/13.14），建议仅保留其一作主因子",
+                "message_zh": "当前参数化版 F7 为分钟 CVD 代理量价动量（L1 口径未验证），与历史 L1-20261221-01（multiscale_hourly/4，F7 为有符号效率比且与 F1 Spearman=+0.869）定义不同，请勿混用历史共线结论",
             })
         if merged.get("cs.portfolio_variant") == "BN" and not has_daily_seals:
             blockers.append({
@@ -1607,12 +1624,29 @@ def validate_strategy_params(
                 "message_zh": "Beta 中性变体需完整逐日封存历史",
             })
         raw_w = merged.get("cs.factors.weights") if isinstance(merged.get("cs.factors.weights"), Mapping) else {}
-        norm_w = normalize_factor_weights(enabled, raw_w)
         if merged.get("cs.model_family") == "CUSTOM_WEIGHTED":
-            positive_sum = sum(float(raw_w.get(f, 0.0) or 0.0) for f in enabled if f != "F4")
-            if positive_sum <= 0.0:
+            invalid_weight_factors: list[str] = []
+            positive_sum = 0.0
+            for f in usable_enabled:
+                w_val = raw_w.get(f, 0.0)
+                if isinstance(w_val, bool) or not isinstance(w_val, (int, float)) or not math.isfinite(float(w_val)) or float(w_val) < 0.0:
+                    invalid_weight_factors.append(f)
+                else:
+                    positive_sum += float(w_val)
+            if invalid_weight_factors:
+                errors.append({
+                    "code": "INVALID_FACTOR_WEIGHT",
+                    "field": "cs.factors.weights",
+                    "message_zh": f"因子 {', '.join(invalid_weight_factors)} 的权重必须为有限非负数值",
+                })
+            elif positive_sum <= 0.0:
                 errors.append({"code": "ZERO_FACTOR_WEIGHTS", "field": "cs.factors.weights", "message_zh": "自定义多因子模式下已启用因子权重总和必须大于 0"})
+        norm_w = normalize_factor_weights(enabled, raw_w)
         derived["normalized_weights"] = norm_w
+        derived["selection_n_pool"] = pool_n
+        derived["selection_n_enter"] = max(1, math.ceil(q_in * pool_n))
+        derived["selection_n_retain"] = max(1, math.ceil(q_keep * pool_n))
+        derived["hysteresis_overlap"] = bool(variant in ("LS", "BN") and (2 * math.ceil(q_keep * pool_n) > pool_n))
         derived["warmup_hours"] = int(max(
             int(merged.get("cs.factors.f1_window_days", 60)) * 24,
             int(merged.get("cs.factors.f5_beta_window_days", 30)) * 24,
