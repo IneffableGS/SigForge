@@ -10,6 +10,8 @@ Manages:
 """
 from __future__ import annotations
 
+import calendar
+import hashlib
 import json
 import re
 import sqlite3
@@ -32,7 +34,8 @@ from sigforge.application.research_records import (
     RecordError,
     spec_sha256,
 )
-from sigforge.indicators.series import OHLCVSeries
+from sigforge.indicators.bar_integrity import strict_resample_ohlcv
+from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.layer7_evolution.research.cs_mapt_cs_runner import run_cs_spec
 from sigforge.layer7_evolution.research.cs_mapt_evt_runner import run_evt_spec
 from sigforge.layer7_evolution.research.cs_mapt_intra_runner import run_intra_spec
@@ -525,6 +528,167 @@ def _load_sqlite_hourly_ro(db_path: Path, symbols: Sequence[str]) -> dict[str, O
     return out
 
 
+def _file_sha256(path: Path) -> str:
+    with path.open("rb") as fh:
+        return hashlib.file_digest(fh, "sha256").hexdigest()
+
+
+def _iso_day_to_ms(day_iso: str) -> int:
+    return int(datetime.fromisoformat(day_iso[:10]).replace(tzinfo=timezone.utc).timestamp() * 1000)
+
+
+def _period_bounds_ms(period: str) -> tuple[int, int]:
+    day = date.fromisoformat(period + "-01" if len(period) == 7 else period)
+    length = calendar.monthrange(day.year, day.month)[1] if len(period) == 7 else 1
+    lo = (day - date(1970, 1, 1)).days * DAY_MS
+    return lo, lo + length * DAY_MS
+
+
+def _load_recovered_mapt_dataset(
+    data_root: Path,
+    symbols: Sequence[str],
+    start_ms: int,
+    end_ms: int,
+    *,
+    need_hourly: bool,
+    need_15m: bool,
+) -> tuple[
+    dict[str, OHLCVSeries],
+    dict[str, OHLCVSeries],
+    dict[str, dict[int, float]] | None,
+    dict[str, list[dict[str, Any]]],
+    dict[str, Any],
+]:
+    """Load verified recovered 1m klines + observed funding from ``data_root`` (read-only).
+
+    - Verifies every loaded parquet partition SHA256 against ``minutes_v1/minutes.json``
+      and ``funding_v1/funding.json`` before reading.
+    - Excludes zero-trade minutes before strictly causal UTC bucketing (``strict_resample_ohlcv``)
+      preserving ``quote_volume`` and ``taker_buy_volume``.
+    - Extracts ``unexplained_cadence`` gaps from ``funding_v1/funding.json`` so runners can
+      fail-closed under ``OBSERVED_OR_BLOCK`` or apply explicit contract proxy under
+      ``L2_CONTRACT_PROXY`` without silent zero-fill.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    minutes_manifest_path = data_root / "minutes_v1" / "minutes.json"
+    if not minutes_manifest_path.is_file():
+        return {}, {}, None, {}, {}
+
+    minutes_manifest = json.loads(minutes_manifest_path.read_bytes())
+    minutes_base = minutes_manifest_path.parent
+    wanted = set(symbols)
+    by_sym: dict[str, list[tuple[Path, str]]] = {}
+    for part in minutes_manifest.get("parts") or []:
+        sym = str(part.get("symbol") or "")
+        if sym not in wanted:
+            continue
+        period = str(part.get("period") or "")
+        if period:
+            p_lo, p_hi = _period_bounds_ms(period)
+            if p_hi <= start_ms or p_lo >= end_ms:
+                continue
+        by_sym.setdefault(sym, []).append((minutes_base / str(part["file"]), str(part["sha256"])))
+
+    hourly: dict[str, OHLCVSeries] = {}
+    bars_15m: dict[str, OHLCVSeries] = {}
+    cols = ["ts", "open", "high", "low", "close", "volume", "quote_volume", "taker_buy_volume", "trades"]
+    for sym in sorted(by_sym):
+        tables = []
+        for fpath, expected_sha in sorted(by_sym[sym]):
+            if not fpath.is_file() or _file_sha256(fpath) != expected_sha:
+                raise RecordError(409, "WORKBENCH_DATA_PARTITION_DRIFT", f"minutes partition SHA mismatch: {fpath.name}")
+            tables.append(pq.read_table(fpath, columns=cols))
+        if not tables:
+            continue
+        tbl = pa.concat_tables(tables)
+        ts = tbl["ts"].to_numpy()
+        trades_col = tbl["trades"].to_numpy()
+        mask = (ts >= start_ms) & (ts < end_ms) & (trades_col > 0)
+        if not np.any(mask):
+            continue
+        ts_m = ts[mask]
+        order = np.argsort(ts_m)
+        ts_m = ts_m[order]
+        _, uniq = np.unique(ts_m, return_index=True)
+        ts_m = ts_m[uniq]
+
+        def _col(name: str) -> np.ndarray:
+            return tbl[name].to_numpy()[mask][order][uniq].astype(np.float64, copy=False)
+
+        s_1m = OHLCVSeries(
+            ts=ts_m.astype(np.int64, copy=False),
+            open=_col("open"),
+            high=_col("high"),
+            low=_col("low"),
+            close=_col("close"),
+            volume=_col("volume"),
+            timeframe_minutes=1,
+            quote_volume=_col("quote_volume"),
+            taker_buy_volume=_col("taker_buy_volume"),
+        )
+        if need_hourly:
+            hourly[sym] = strict_resample_ohlcv(s_1m, 60).series
+        if need_15m:
+            bars_15m[sym] = strict_resample_ohlcv(s_1m, 15).series
+
+    funding_by_symbol: dict[str, dict[int, float]] | None = None
+    funding_gap_slots: dict[str, list[dict[str, Any]]] = {}
+    funding_manifest_path = data_root / "funding_v1" / "funding.json"
+    funding_sha: str | None = None
+    if funding_manifest_path.is_file():
+        funding_sha = _file_sha256(funding_manifest_path)
+        f_manifest = json.loads(funding_manifest_path.read_bytes())
+        f_base = funding_manifest_path.parent
+        funding_by_symbol = {}
+        for part in f_manifest.get("parts") or []:
+            sym = str(part.get("symbol") or "")
+            if sym not in wanted:
+                continue
+            fpath = f_base / str(part["file"])
+            expected_sha = str(part.get("sha256") or "")
+            if not fpath.is_file() or (expected_sha and _file_sha256(fpath) != expected_sha):
+                raise RecordError(409, "WORKBENCH_FUNDING_PARTITION_DRIFT", f"funding partition SHA mismatch: {fpath.name}")
+            ftbl = pq.read_table(fpath, columns=["funding_time", "funding_rate"])
+            times = ftbl["funding_time"].to_pylist()
+            rates = ftbl["funding_rate"].to_pylist()
+            sym_map: dict[int, float] = {}
+            for ft, fr in zip(times, rates, strict=True):
+                if ft is None or fr is None or str(fr).strip() == "":
+                    continue
+                t_i = int(ft)
+                if start_ms <= t_i <= end_ms:
+                    sym_map[t_i] = float(fr)
+            funding_by_symbol[sym] = sym_map
+        for gap in f_manifest.get("unexplained_cadence") or []:
+            sym = str(gap.get("symbol") or "")
+            if sym not in wanted:
+                continue
+            after_ms = int(gap.get("after_ms", 0))
+            arch_h = int(gap.get("archive_hours", 4))
+            missing_ts_ms = after_ms + arch_h * 3_600_000
+            if start_ms <= missing_ts_ms < end_ms:
+                funding_gap_slots.setdefault(sym, []).append({
+                    "symbol": sym,
+                    "missing_ts_ms": missing_ts_ms,
+                    "interval_hours": arch_h,
+                    "after_ms": after_ms,
+                    "next_ms": int(gap.get("next_ms", 0)),
+                })
+
+    provenance = {
+        "source": "RECOVERED_PARQUET_ROOT",
+        "data_root": str(data_root),
+        "minutes_manifest_sha256": _file_sha256(minutes_manifest_path),
+        "funding_manifest_sha256": funding_sha,
+        "symbols_loaded": sorted(hourly.keys() or bars_15m.keys()),
+        "funding_symbols_loaded": len(funding_by_symbol or {}),
+        "unexplained_cadence_gaps_in_window": sum(len(v) for v in funding_gap_slots.values()),
+    }
+    return hourly, bars_15m, funding_by_symbol, funding_gap_slots, provenance
+
+
 def execute_workbench_record(
     kind_name: str,
     data_dir: Path,
@@ -535,6 +699,7 @@ def execute_workbench_record(
     """Child-process entry invoked by ``scripts/research/research_run.py``."""
     strategy_id = KIND_STRATEGY_MAP[kind_name]
     spec = record["spec"]
+    params = spec.get("params") or {}
     grant_path = root / wb_auth.GRANT_RELPATH
     grant = json.loads(grant_path.read_bytes()) if grant_path.is_file() else {}
     assumptions = grant.get("assumptions") or {}
@@ -547,6 +712,8 @@ def execute_workbench_record(
     hourly: dict[str, OHLCVSeries] = {}
     bars_15m: dict[str, OHLCVSeries] = {}
     funding: dict[str, dict[int, float]] | None = None
+    funding_gap_slots: dict[str, list[dict[str, Any]]] = {}
+    data_provenance: dict[str, Any] = {}
 
     # 1. Explicit dataset JSON path declared in grant (for synthetic/governed test datasets)
     dataset_file = grant.get("dataset_file")
@@ -556,13 +723,35 @@ def execute_workbench_record(
             dp = (data_dir / dp).resolve()
         if dp.is_file():
             hourly, bars_15m, funding = _load_json_fixture_dataset(dp)
+            data_provenance = {"source": "GRANT_DATASET_FILE", "dataset_file": str(dp)}
 
-    # 2. Fallback: read-only SQLite store under data_dir (mode=ro)
-    if not hourly:
+    # 2. Authorized recovered 20-symbol parquet root declared in grant (real L2 historical runs)
+    if not hourly and not bars_15m and grant.get("data_root"):
+        dr = Path(str(grant["data_root"]))
+        if dr.is_dir():
+            pool = str(params.get("universe.pool") or "fixed_20")
+            active_syms = list(FIXED_20_UNIVERSE[:12] if pool == "top12_liquid" else FIXED_20_UNIVERSE)
+            start_ms = _iso_day_to_ms(str(params.get("window.start_utc") or "2025-10-27"))
+            end_ms = min(
+                _iso_day_to_ms(str(params.get("window.end_utc") or HOLDOUT_CUTOFF_UTC)),
+                _iso_day_to_ms(HOLDOUT_CUTOFF_UTC),
+            )
+            hourly, bars_15m, funding, funding_gap_slots, data_provenance = _load_recovered_mapt_dataset(
+                dr,
+                active_syms,
+                start_ms,
+                end_ms,
+                need_hourly=(strategy_id in ("CS-MAPT-CS", "CS-MAPT-EVT")),
+                need_15m=(strategy_id in ("CS-MAPT-INTRA", "CS-MAPT-EVT")),
+            )
+
+    # 3. Fallback: read-only SQLite store under data_dir (mode=ro)
+    if not hourly and not bars_15m:
         for candidate in (data_dir / "sigforge.db", data_dir / "market_data.db"):
             if candidate.is_file():
                 hourly = _load_sqlite_hourly_ro(candidate, FIXED_20_UNIVERSE)
                 if hourly:
+                    data_provenance = {"source": "SQLITE_RO_FALLBACK", "db": str(candidate)}
                     break
 
     if not hourly and not bars_15m:
@@ -581,11 +770,30 @@ def execute_workbench_record(
         return result, []
 
     if strategy_id == "CS-MAPT-CS":
-        body = run_cs_spec(hourly, spec, funding_by_symbol=funding, approved_funding_proxy_rate=approved_proxy)
+        body = run_cs_spec(
+            hourly,
+            spec,
+            funding_by_symbol=funding,
+            funding_gap_slots=funding_gap_slots,
+            approved_funding_proxy_rate=approved_proxy,
+        )
     elif strategy_id == "CS-MAPT-INTRA":
-        body = run_intra_spec(bars_15m, spec, funding_by_symbol=funding, approved_funding_proxy_rate=approved_proxy)
+        body = run_intra_spec(
+            bars_15m,
+            spec,
+            funding_by_symbol=funding,
+            funding_gap_slots=funding_gap_slots,
+            approved_funding_proxy_rate=approved_proxy,
+        )
     else:
-        body = run_evt_spec(hourly, bars_15m, spec, funding_by_symbol=funding, approved_funding_proxy_rate=approved_proxy)
+        body = run_evt_spec(
+            hourly,
+            bars_15m,
+            spec,
+            funding_by_symbol=funding,
+            funding_gap_slots=funding_gap_slots,
+            approved_funding_proxy_rate=approved_proxy,
+        )
 
     result = {
         **body,
@@ -594,6 +802,7 @@ def execute_workbench_record(
         "name": record.get("name"),
         "spec": spec,
         "spec_sha256": record["spec_sha256"],
+        "data_provenance": data_provenance,
         "authorizes_orders": False,
         "live_eligible": False,
     }

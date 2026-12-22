@@ -26,6 +26,7 @@ from sigforge.layer7_evolution.research.cs_mapt_cs_runner import (
     build_variant_weights,
     combine_custom_factors,
     compute_parameterized_factors,
+    resolve_funding_rate_sum,
     run_cs_l2_backtest,
 )
 from sigforge.layer7_evolution.research.cs_mapt_intra_runner import run_intra_backtest
@@ -59,6 +60,10 @@ HISTORICAL_STRESS_SCENARIOS: tuple[dict[str, Any], ...] = (
     {"id": "2024-08-05", "label": "日元套息平仓冲击", "btc_24h_shock": -0.18, "alt_beta": 1.35},
     {"id": "2025-02-03", "label": "关税宏观闪崩", "btc_24h_shock": -0.12, "alt_beta": 1.50},
 )
+
+
+def _iso_to_ms(day_iso: str) -> int:
+    return int(datetime.fromisoformat(day_iso[:10]).replace(tzinfo=timezone.utc).timestamp() * 1000)
 
 
 def _ms_to_iso(ts_ms: int) -> str:
@@ -309,6 +314,7 @@ def run_dual_alpha_fusion(
     params: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
     calibration_evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -391,14 +397,20 @@ def run_dual_alpha_fusion(
     cs_only = run_cs_l2_backtest(
         hourly, cs_params,
         funding_by_symbol=funding_by_symbol,
+        funding_gap_slots=funding_gap_slots,
         approved_funding_proxy_rate=approved_funding_proxy_rate,
     )
+    if cs_only.get("status") != "DONE":
+        return {**cs_only, "strategy_id": "CS-MAPT-EVT", "failed_sleeve": "CS"}
     intra_only = run_intra_backtest(
         bars_15m, intra_params,
         funding_by_symbol=funding_by_symbol,
+        funding_gap_slots=funding_gap_slots,
         approved_funding_proxy_rate=approved_funding_proxy_rate,
         emit_timeline_weights=True,
     )
+    if intra_only.get("status") != "DONE":
+        return {**intra_only, "strategy_id": "CS-MAPT-EVT", "failed_sleeve": "INTRA"}
     intra_weights_by_ts: dict[int, dict[str, float]] = intra_only.get("timeline_weights") or {}
 
     # Synchronized hourly replay inside ONE shared DualAlphaCoordinator account
@@ -429,9 +441,19 @@ def run_dual_alpha_fusion(
     )
     tail_engine = TailRiskEngine(tail_cfg)
 
-    ts_common = sorted({int(t) for s in symbols for t in hourly[s].ts})
+    start_ms = _iso_to_ms(str(params.get("window.start_utc") or "2025-10-27"))
+    end_ms = min(_iso_to_ms(str(params.get("window.end_utc") or HOLDOUT_CUTOFF_UTC)), _iso_to_ms(HOLDOUT_CUTOFF_UTC))
+    ts_common = sorted({int(t) for s in symbols for t in hourly[s].ts if start_ms <= int(t) < end_ms})
+    if len(ts_common) < 48:
+        return {"strategy_id": "CS-MAPT-EVT", "mode": "L2", "status": "BLOCKED_INSUFFICIENT_BARS", "authorizes_orders": False}
     idx_maps = {s: {int(t): i for i, t in enumerate(hourly[s].ts)} for s in symbols}
-    warmup = min(144, max(24, len(ts_common) // 4))
+    cs_warmup_h = max(
+        int(cs_params.get("cs.factors.f1_window_days", 60)) * 24,
+        int(cs_params.get("cs.factors.f5_beta_window_days", 30)) * 24,
+        int(cs_params.get("cs.factors.f6_rvol_window_days", 20)) * 24,
+        144,
+    )
+    warmup = min(cs_warmup_h, max(24, len(ts_common) // 4))
     step_h = 24  # Daily synchronized rebalance/reconciliation clock for shared account
 
     equity = init_eq
@@ -444,6 +466,8 @@ def run_dual_alpha_fusion(
     internal_crossed_notional = 0.0
     evt_caps_applied = 0
     bocpd_derisk_steps = 0
+    observed_funding_events = 0
+    proxy_funding_events = 0
 
     intra_ts_sorted = sorted(intra_weights_by_ts)
 
@@ -584,11 +608,18 @@ def run_dual_alpha_fusion(
             if act_steps != 0:
                 qty_net = act_steps * step_f
                 period_pnl += qty_net * (px1 - px0)
-                if funding_by_symbol and sym in funding_by_symbol:
-                    fr = sum(r for tf, r in funding_by_symbol[sym].items() if t_dec < tf <= t_next)
-                else:
-                    n_8h = max(1, (t_next - t_dec) // (8 * HOUR_MS))
-                    fr = float(approved_funding_proxy_rate or 0.0) * n_8h
+                fr, obs_c, prx_c, fund_blocker = resolve_funding_rate_sum(
+                    sym, t_dec, t_next,
+                    funding_by_symbol=funding_by_symbol,
+                    funding_gap_slots=funding_gap_slots,
+                    funding_mode=funding_mode,
+                    approved_funding_proxy_rate=approved_funding_proxy_rate,
+                    strategy_id="CS-MAPT-EVT",
+                )
+                if fund_blocker is not None:
+                    return fund_blocker
+                observed_funding_events += obs_c
+                proxy_funding_events += prx_c
                 fund_cf = Decimal(str(round(-qty_net * px0 * fr, 6)))
                 if fund_cf != Decimal(0):
                     coordinator.record_funding_settlement(sym, cashflow=fund_cf, event_ms=t_next)
@@ -679,6 +710,12 @@ def run_dual_alpha_fusion(
                 "reconciled": bool(recon["reconciled"]),
             },
         },
+        "funding_audit": {
+            "funding_mode": funding_mode,
+            "observed_events_applied": observed_funding_events,
+            "proxy_events_applied": proxy_funding_events,
+            "proxy_rate_8h": approved_funding_proxy_rate if funding_mode == "L2_CONTRACT_PROXY" else None,
+        },
     }
 
 
@@ -688,6 +725,7 @@ def run_evt_spec(
     spec: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
     calibration_evidence: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -718,6 +756,7 @@ def run_evt_spec(
             bars_15m,
             validation["canonical_params"],
             funding_by_symbol=funding_by_symbol,
+            funding_gap_slots=funding_gap_slots,
             approved_funding_proxy_rate=approved_funding_proxy_rate,
             calibration_evidence=calibration_evidence,
         )
@@ -733,6 +772,7 @@ def run_evt_spec(
                 pt_res = run_dual_alpha_fusion(
                     hourly, bars_15m, pt_params,
                     funding_by_symbol=funding_by_symbol,
+                    funding_gap_slots=funding_gap_slots,
                     approved_funding_proxy_rate=approved_funding_proxy_rate,
                     calibration_evidence=calibration_evidence,
                 )

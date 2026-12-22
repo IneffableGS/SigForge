@@ -1,15 +1,15 @@
 """Owner-only CLI tool to cryptographically sign the unified CS-MAPT L2 workbench grant.
 
-Usage (executed directly by the owner IneffableGS after setting SIGFORGE_OWNER_SIGNING_KEY):
-    $env:SIGFORGE_OWNER_SIGNING_KEY = "<owner-secret-never-committed>"
-    .venv\\Scripts\\python.exe -B scripts/governance/sign_cs_mapt_workbench_grant.py --owner IneffableGS --days 30
+Usage (executed directly by the owner IneffableGS using a Windows ACL-protected key file):
+    .venv\\Scripts\\python.exe -B scripts/governance/sign_cs_mapt_workbench_grant.py `
+      --owner IneffableGS --days 30 --key-file C:\\ProgramData\\SigForge\\secrets\\owner_signing.key
 
 Writes ``docs/governance/cs_mapt_workbench_l2_owner.json`` with:
   - Live ``code_sha256`` fingerprints of all 5 workbench auth/schema/runner modules,
   - Verified ``data_fingerprints`` of the recovered 20-symbol manifests,
   - Out-of-band HMAC-SHA256 ``owner_attestation`` bound to canonical ``payload_sha256``.
 
-Never executed automatically by AI agents; never writes the signing secret into the repository.
+Never executed automatically by AI agents; never echoes, prints, or commits the signing secret.
 """
 from __future__ import annotations
 
@@ -32,20 +32,38 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--days", type=int, default=30, help="Validity window in days (default: 30)")
     parser.add_argument("--max-trials", type=int, default=30, help="Total L2 trial budget (default: 30)")
     parser.add_argument(
+        "--template",
+        default=str(ROOT / wb_auth.TEMPLATE_RELPATH),
+        help="Unsigned template JSON path (default: config/research/cs_mapt_workbench_l2_grant_template.json)",
+    )
+    parser.add_argument(
+        "--key-file",
+        default=None,
+        help="Path to Windows ACL-protected owner key file outside the repository (preferred over env var)",
+    )
+    parser.add_argument(
         "--output",
         default=str(ROOT / wb_auth.GRANT_RELPATH),
         help="Destination path (default: docs/governance/cs_mapt_workbench_l2_owner.json)",
     )
     args = parser.parse_args(argv)
 
-    signing_key = wb_auth.resolve_owner_signing_key()
+    signing_key: str | None = None
+    if args.key_file:
+        kf = Path(args.key_file)
+        if not kf.is_file():
+            print(f"ERROR: key file not found: {kf}", file=sys.stderr)
+            return 2
+        signing_key = kf.read_text(encoding="utf-8-sig").strip()
+    if not signing_key:
+        signing_key = wb_auth.resolve_owner_signing_key()
     if not signing_key:
         signing_key = getpass.getpass("Enter SIGFORGE_OWNER_SIGNING_KEY (not echoed): ").strip()
     if not signing_key:
         print("ERROR: empty signing key; aborted.", file=sys.stderr)
         return 2
 
-    template = json.loads((ROOT / wb_auth.TEMPLATE_RELPATH).read_text(encoding="utf-8"))
+    template = json.loads(Path(args.template).read_text(encoding="utf-8"))
     now = datetime.now(timezone.utc)
     template["status"] = "ACTIVE_OWNER_SIGNED"
     template["signature_status"] = "OWNER_SIGNED"

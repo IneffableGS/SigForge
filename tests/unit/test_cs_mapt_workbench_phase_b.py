@@ -662,3 +662,139 @@ def test_all_101_editable_parameters_real_consumption_and_perturbation():
     ev_d88 = run_evt_spec(hourly, bars_15m, {"mode": "L1_RISK_CALIBRATION", "params": {**ev_p, "evt.tail.decay": 0.88}})
     assert ev_a975["summary"]["mean_fz0_r03"] != ev0["summary"]["mean_fz0_r03"]
     assert ev_d88["summary"]["mean_fz0_r03"] != ev0["summary"]["mean_fz0_r03"]
+
+
+def test_fixed_20_universe_and_acceptance_specs_parity():
+    """FIXED_20_UNIVERSE must match recovered 20 symbols and acceptance specs must hash cleanly."""
+    from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import FIXED_20_UNIVERSE
+
+    root = Path(__file__).resolve().parents[2]
+    l1_prop = json.loads((root / "config/research/cs_mapt_l1_first_batch.json").read_text(encoding="utf-8"))
+    assert set(FIXED_20_UNIVERSE) == set(l1_prop["canonical_spec"]["symbols"])
+    assert len(FIXED_20_UNIVERSE) == 20
+
+    acc = json.loads((root / "config/research/cs_mapt_workbench_acceptance_specs.json").read_text(encoding="utf-8"))
+    assert acc["real_trials_consumed"] == 0
+    assert acc["returns_read_during_preflight"] is False
+    assert acc["data_preflight"]["funding_prior_gaps_recovered_from_rest"]["missing_after_on_observed_keys"] == 0
+    for item in acc["specs"]:
+        val = validate_strategy_params(item["strategy_id"], item["mode"], item["canonical_spec"]["params"])
+        assert val["valid"] and val["executable"]
+        assert val["spec_sha256"] == item["canonical_spec_sha256"]
+
+
+def test_unexplained_cadence_funding_gap_contract_semantics():
+    """OBSERVED_OR_BLOCK fails closed on unexplained_cadence gaps; L2_CONTRACT_PROXY applies scaled proxy only to gaps."""
+    hourly, bars_15m, funding = _synthetic_panels(n_symbols=12, n_days=30, seed=515)
+    # Place an unexplained_cadence 4h gap inside the active post-warmup holding range for every symbol
+    mid_ts = int(hourly["BTCUSDT"].ts[(len(hourly["BTCUSDT"].ts) * 3) // 4]) + 1000
+    gap_slots = {
+        sym: [{"symbol": sym, "missing_ts_ms": mid_ts, "interval_hours": 4}]
+        for sym in hourly
+    }
+
+    cs_p = default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline")
+    cs_p.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-05", "cs.rebalance_hours": 48, "cs.factors.f1_window_days": 20})
+
+    # 1. OBSERVED_OR_BLOCK must halt on the unexplained_cadence slot (never silent zero-fill)
+    blocked = run_cs_spec(
+        hourly,
+        {"mode": "L2", "params": {**cs_p, "cost.funding_mode": "OBSERVED_OR_BLOCK"}},
+        funding_by_symbol=funding,
+        funding_gap_slots=gap_slots,
+    )
+    assert blocked["status"] == "BLOCKED_MISSING_FUNDING_OBSERVATIONS"
+
+    # 2. L2_CONTRACT_PROXY uses observed rates first and applies 1 bps/8h * (4/8) ONLY to gap slots
+    ok = run_cs_spec(
+        hourly,
+        {"mode": "L2", "params": {**cs_p, "cost.funding_mode": "L2_CONTRACT_PROXY"}},
+        funding_by_symbol=funding,
+        funding_gap_slots=gap_slots,
+        approved_funding_proxy_rate=0.0001,
+    )
+    assert ok["status"] == "DONE"
+    assert ok["funding_audit"]["observed_events_applied"] > 0
+    assert ok["funding_audit"]["proxy_events_applied"] > 0
+
+
+def test_recovered_parquet_loader_and_key_file_signing(tmp_path, monkeypatch):
+    """Verify synthetic parquet manifest loader (SHA-verified) and --key-file signing with UTF-8 BOM."""
+    pyarrow = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+
+    # Build a tiny 2-day synthetic parquet root mirroring D:\SigForge-cs-mapt-recovery-20261220 layout
+    data_root = tmp_path / "rec"
+    (data_root / "minutes_v1").mkdir(parents=True)
+    (data_root / "funding_v1").mkdir(parents=True)
+    start_ms = int(datetime(2026, 2, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    n_min = 2 * 1440
+    ts = np.arange(start_ms, start_ms + n_min * 60_000, 60_000, dtype=np.int64)
+    px = np.linspace(100.0, 102.0, n_min, dtype=np.float64)
+    tbl = pyarrow.table({
+        "ts": ts,
+        "open": px,
+        "high": px * 1.001,
+        "low": px * 0.999,
+        "close": px,
+        "volume": np.full(n_min, 10.0),
+        "quote_volume": px * 10.0,
+        "taker_buy_volume": np.full(n_min, 5.5),
+        "trades": np.full(n_min, 20, dtype=np.int64),
+    })
+    m_file = data_root / "minutes_v1" / "BTCUSDT-1m-2026-02.parquet"
+    pq.write_table(tbl, m_file)
+    m_sha = hashlib.sha256(m_file.read_bytes()).hexdigest()
+    (data_root / "minutes_v1" / "minutes.json").write_text(
+        json.dumps({"parts": [{"symbol": "BTCUSDT", "period": "2026-02", "file": m_file.name, "sha256": m_sha}]}),
+        encoding="utf-8",
+    )
+
+    ftbl = pyarrow.table({
+        "funding_time": [start_ms, start_ms + 8 * 3_600_000],
+        "funding_rate": ["0.0001", "-0.00005"],
+    })
+    f_file = data_root / "funding_v1" / "BTCUSDT-funding.parquet"
+    pq.write_table(ftbl, f_file)
+    f_sha = hashlib.sha256(f_file.read_bytes()).hexdigest()
+    (data_root / "funding_v1" / "funding.json").write_text(
+        json.dumps({
+            "parts": [{"symbol": "BTCUSDT", "file": f_file.name, "sha256": f_sha}],
+            "unexplained_cadence": [
+                {"symbol": "BTCUSDT", "after_ms": start_ms + 8 * 3_600_000, "archive_hours": 4, "next_ms": start_ms + 16 * 3_600_000}
+            ],
+        }),
+        encoding="utf-8",
+    )
+
+    hourly, b15, fund, gaps, prov = wb_svc._load_recovered_mapt_dataset(
+        data_root, ["BTCUSDT"], start_ms, start_ms + 2 * DAY_MS, need_hourly=True, need_15m=True,
+    )
+    assert len(hourly["BTCUSDT"].ts) == 48
+    assert len(b15["BTCUSDT"].ts) == 192
+    assert len(fund["BTCUSDT"]) == 2
+    assert len(gaps["BTCUSDT"]) == 1
+    assert gaps["BTCUSDT"][0]["missing_ts_ms"] == start_ms + 12 * 3_600_000
+    assert prov["unexplained_cadence_gaps_in_window"] == 1
+
+    # Verify sign_cs_mapt_workbench_grant.py --key-file with UTF-8 BOM key file
+    import importlib.util
+
+    root = Path(__file__).resolve().parents[2]
+    spec_mod = importlib.util.spec_from_file_location(
+        "sign_wb", root / "scripts/governance/sign_cs_mapt_workbench_grant.py"
+    )
+    assert spec_mod and spec_mod.loader
+    sign_mod = importlib.util.module_from_spec(spec_mod)
+    spec_mod.loader.exec_module(sign_mod)
+
+    key_file = tmp_path / "owner_signing.key"
+    key_file.write_text("bom-protected-owner-key-2026", encoding="utf-8-sig")
+    out_grant = tmp_path / "signed_l2.json"
+    rc = sign_mod.main(["--owner", "IneffableGS", "--days", "30", "--key-file", str(key_file), "--output", str(out_grant)])
+    assert rc == 0
+    signed_doc = json.loads(out_grant.read_text(encoding="utf-8"))
+    monkeypatch.delenv(wb_auth.OWNER_KEY_ENV, raising=False)
+    monkeypatch.setenv(wb_auth.OWNER_KEY_FILE_ENV, str(key_file))
+    ok_att, reason_att = wb_auth.verify_owner_attestation(signed_doc)
+    assert ok_att and reason_att == "OK"

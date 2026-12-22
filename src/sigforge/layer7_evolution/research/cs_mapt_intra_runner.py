@@ -21,6 +21,7 @@ import numpy as np
 
 from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.indicators.volatility_trend import atr
+from sigforge.layer7_evolution.research.cs_mapt_cs_runner import resolve_funding_rate_sum
 from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import (
     COST_SCENARIOS,
     FIXED_20_UNIVERSE,
@@ -232,6 +233,7 @@ def run_intra_backtest(
     params: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
     emit_timeline_weights: bool = False,
 ) -> dict[str, Any]:
@@ -336,6 +338,8 @@ def run_intra_backtest(
     total_fees = 0.0
     total_slip = 0.0
     total_funding = 0.0
+    observed_funding_events = 0
+    proxy_funding_events = 0
 
     for pos_i in range(warmup, len(ts_all) - 1, step_stride):
         t_bar = ts_all[pos_i]
@@ -389,11 +393,18 @@ def run_intra_backtest(
                 notional_exit = qty * exit_px
                 fee_exit = notional_exit * (taker_bps / 10_000.0)
                 slip_exit = notional_exit * (slip_bps / 10_000.0)
-                if funding_by_symbol and sym in funding_by_symbol:
-                    fr_sum = sum(r for tf, r in funding_by_symbol[sym].items() if int(p["entry_ms"]) < tf <= t_next)
-                else:
-                    n_8h = max(0, (t_next - int(p["entry_ms"])) // (8 * HOUR_MS))
-                    fr_sum = float(approved_funding_proxy_rate or 0.0) * n_8h
+                fr_sum, obs_c, prx_c, fund_blocker = resolve_funding_rate_sum(
+                    sym, int(p["entry_ms"]), t_next,
+                    funding_by_symbol=funding_by_symbol,
+                    funding_gap_slots=funding_gap_slots,
+                    funding_mode=funding_mode,
+                    approved_funding_proxy_rate=approved_funding_proxy_rate,
+                    strategy_id="CS-MAPT-INTRA",
+                )
+                if fund_blocker is not None:
+                    return fund_blocker
+                observed_funding_events += obs_c
+                proxy_funding_events += prx_c
                 fund_cf = -side * qty * entry_px * fr_sum
                 total_fee_trade = float(p["fee_entry"]) + fee_exit
                 total_slip_trade = float(p["slip_entry"]) + slip_exit
@@ -504,11 +515,25 @@ def run_intra_backtest(
                             gross = side * qty * (exit_px - entry_px)
                             fee_exit = qty * exit_px * (taker_bps / 10_000.0)
                             slip_exit = qty * exit_px * (slip_bps / 10_000.0)
-                            net_pnl = gross - float(p["fee_entry"]) - fee_exit - float(p["slip_entry"]) - slip_exit
-                            equity = max(1.0, equity + gross - fee_exit - slip_exit)
+                            fr_sum_b, obs_cb, prx_cb, fund_blocker_b = resolve_funding_rate_sum(
+                                sym, int(p["entry_ms"]), t_next,
+                                funding_by_symbol=funding_by_symbol,
+                                funding_gap_slots=funding_gap_slots,
+                                funding_mode=funding_mode,
+                                approved_funding_proxy_rate=approved_funding_proxy_rate,
+                                strategy_id="CS-MAPT-INTRA",
+                            )
+                            if fund_blocker_b is not None:
+                                return fund_blocker_b
+                            observed_funding_events += obs_cb
+                            proxy_funding_events += prx_cb
+                            fund_cf_b = -side * qty * entry_px * fr_sum_b
+                            net_pnl = gross + fund_cf_b - float(p["fee_entry"]) - fee_exit - float(p["slip_entry"]) - slip_exit
+                            equity = max(1.0, equity + gross + fund_cf_b - fee_exit - slip_exit)
                             peak_equity = max(peak_equity, equity)
                             total_fees += fee_exit
                             total_slip += slip_exit
+                            total_funding += fund_cf_b
                             symbol_pnl[sym] = symbol_pnl.get(sym, 0.0) + net_pnl
                             exit_counts[base_exit] = exit_counts.get(base_exit, 0) + 1
                             trades.append({
@@ -526,7 +551,7 @@ def run_intra_backtest(
                                 "gross_pnl_usdt": round(gross, 4),
                                 "fee_usdt": round(float(p["fee_entry"]) + fee_exit, 4),
                                 "slippage_usdt": round(float(p["slip_entry"]) + slip_exit, 4),
-                                "funding_usdt": 0.0,
+                                "funding_usdt": round(fund_cf_b, 4),
                                 "net_pnl_usdt": round(net_pnl, 4),
                                 "r_multiple": round(net_pnl / max(abs(entry_px - float(p["initial_stop"])) * qty, 1e-6), 3),
                                 "exit_reason": base_exit,
@@ -704,6 +729,12 @@ def run_intra_backtest(
                 "funding_usdt": round(total_funding, 4),
             },
         },
+        "funding_audit": {
+            "funding_mode": funding_mode,
+            "observed_events_applied": observed_funding_events,
+            "proxy_events_applied": proxy_funding_events,
+            "proxy_rate_8h": approved_funding_proxy_rate if funding_mode == "L2_CONTRACT_PROXY" else None,
+        },
     }
     if emit_timeline_weights:
         out["timeline_weights"] = timeline_weights
@@ -715,6 +746,7 @@ def run_intra_spec(
     spec: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
 ) -> dict[str, Any]:
     """Dispatch single-config or sensitivity-grid CS-MAPT-INTRA run."""
@@ -735,6 +767,7 @@ def run_intra_spec(
         bars_15m_by_symbol,
         validation["canonical_params"],
         funding_by_symbol=funding_by_symbol,
+        funding_gap_slots=funding_gap_slots,
         approved_funding_proxy_rate=approved_funding_proxy_rate,
     )
     base["disclosures"] = validation["disclosures"]
@@ -747,6 +780,7 @@ def run_intra_spec(
                 bars_15m_by_symbol,
                 pt_params,
                 funding_by_symbol=funding_by_symbol,
+                funding_gap_slots=funding_gap_slots,
                 approved_funding_proxy_rate=approved_funding_proxy_rate,
             )
             grid_results.append({

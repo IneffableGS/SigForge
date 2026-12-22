@@ -7,10 +7,15 @@
   "data_root": "D:\\SigForge-cs-mapt-recovery-20261220",
   "auxiliary_cvd_root": "D:\\SigForge-cs-mapt-evidence-20261221",
   "data_preflight": {
-    "window_utc": [
+    "authorized_full_window_utc": [
       "2025-10-27T00:00:00Z",
       "2026-11-01T00:00:00Z"
     ],
+    "acceptance_spec_window_utc": [
+      "2025-10-27T00:00:00Z",
+      "2026-09-26T00:00:00Z"
+    ],
+    "window_delta_note": "授权数据根完整覆盖 20 币 370 天 [2025-10-27, 2026-11-01) UTC（较此前 L1/Pair 核验窗 [2025-10-27, 2026-09-26) 多 36 个完整日）；首轮验收沿用保守 334 天子集 [2025-10-27, 2026-09-26) 以与历史 L1/EVT 基准对齐，两者均严格早于 2026-12-01 Holdout。",
     "holdout_cutoff_utc": "2026-12-01T00:00:00Z",
     "holdout_isolated": true,
     "minutes_manifest_sha256": "675bbc99d02ec38e27f0d3b1f18af74f93767f84c6fb66bac5ef7777a35c657c",
@@ -21,9 +26,24 @@
       "1d": 7398
     },
     "funding_manifest_sha256": "4c725e309779a4b62023f0aad69512e02160a7484109e729f171e5bece1e3b15",
-    "funding_gap_counts": {
+    "funding_manifest_status": "RECOVERED_V1_25527_OBSERVED_ROWS",
+    "funding_prior_gaps_recovered_from_rest": {
       "MISSING_MARK": 268,
-      "MISSING_RATE_AND_MARK": 15
+      "MISSING_RATE_AND_MARK": 15,
+      "missing_after_on_observed_keys": 0,
+      "parquet_empty_rate": 0,
+      "parquet_empty_mark": 0
+    },
+    "funding_remaining_caveats": {
+      "unexplained_cadence_count": 3,
+      "unexplained_cadence_slots": [
+        "ENAUSDT@2026-06-24T04:00:00.005Z (4h)",
+        "PUMPUSDT@2026-06-24T04:00:00.005Z (4h)",
+        "TAOUSDT@2026-06-24T04:00:00.005Z (4h)"
+      ],
+      "without_archive_interval_confirmations": 345,
+      "independent_calendar": "BLOCKED",
+      "availability": "NOT_OBSERVED"
     },
     "mark_manifest_sha256": "32e201a46e3abecd910fc3c387185b7da0495acfa3b80d024ddda86bc6672264",
     "index_manifest_sha256": "aceef82196eea7cb5a5d78ba7fcff6ea4bc660d62734a18238a0514d30e29f7f",
@@ -61,7 +81,7 @@
       ],
       "data_and_governance_notes": [
         "L3 仍受 11/17 外部历史证据阻塞，本规格仅限 L2 假设成本探索",
-        "funding_v1/funding.json 含 268 处 MISSING_MARK 与 15 处 MISSING_RATE_AND_MARK，须经已签署 L2 合同批准 1 bps/8h 显式代理",
+        "funding_v1/funding.json 已包含全部 283 项 REST 补齐资金费与标记价（25,527 行零空值）；仅 2026-06-24 04:00Z 存在 3 处未解释 4h 节律缺口（ENA/PUMP/TAO），由 L2_CONTRACT_PROXY 按 0.5 bps/4h 显式代理并记录于 funding_audit",
         "F4 缺 PIT 板块分类、TICK_CVD 缺逐笔流维持阻塞；本基线仅启用 F1+F6"
       ],
       "canonical_spec": {
@@ -155,7 +175,7 @@
       ],
       "data_and_governance_notes": [
         "缺少逐 15m 桶成交笔数证明（TradeBucket），TRADE_VP 阻塞，改用显式披露的 APPROX_VP 探索基线",
-        "funding_v1/funding.json 存在 15 处费率与标记双缺口，须经已签署 L2 合同批准 1 bps/8h 显式代理",
+        "funding_v1/funding.json 已补齐全部 283 项历史缺口（25,527 行零空值）；仅 2026-06-24 04:00Z 3 处未解释 4h 节律缺口由 L2_CONTRACT_PROXY 按合同显式代理（绝不静默补零）",
         "L3 仍因缺历史规则/费率/保证金档与观测接收时钟阻断"
       ],
       "canonical_spec": {
@@ -235,7 +255,7 @@
       ],
       "data_and_governance_notes": [
         "默认关闭未经验证的概率门禁、Kelly、市场状态自适应与 EVT 限仓，仅验收双 Alpha 同步共享账户与双账本守恒",
-        "funding_v1/funding.json 存在 15 处双缺口，须经已签署 L2 合同批准 1 bps/8h 显式代理",
+        "funding_v1/funding.json 已补齐全部 283 项历史缺口（25,527 行零空值）；仅 2026-06-24 04:00Z 3 处未解释 4h 节律缺口由 L2_CONTRACT_PROXY 按合同显式代理并审计",
         "新增 1h EVT 风险校准（L1_RISK_CALIBRATION）须另行签署独立 cs_mapt_evt_risk_owner.json"
       ],
       "canonical_spec": {

@@ -7,7 +7,7 @@
   "owner": "IneffableGS",
   "signed_by": "",
   "signed_at_utc": null,
-  "instructions_zh": "本文件为待所有者正式签署的统一 L2 交互研究授权合同模板（当前未生效）。严禁通过直接修改 signature_status 冒充授权；须由所有者在设置本机受控密钥 SIGFORGE_OWNER_SIGNING_KEY 后运行 scripts/governance/sign_cs_mapt_workbench_grant.py 生成带 HMAC-SHA256 密码学背书及实时代码指纹的 docs/governance/cs_mapt_workbench_l2_owner.json。本合同仅授权 L2 假设成本探索；新增 L1 因子统计与 1h EVT 风险校准须另签独立合同（cs_mapt_l1_owner.json / cs_mapt_evt_risk_owner.json）。",
+  "instructions_zh": "本文件为待所有者正式签署的统一 L2 交互研究授权合同模板（当前未生效）。严禁通过直接修改 signature_status 冒充授权；须由所有者在受 Windows ACL 保护的仓库外独立密钥文件（推荐 C:\\ProgramData\\SigForge\\secrets\\owner_signing.key，并通过 SigForgeService 环境变量 SIGFORGE_OWNER_KEY_FILE 指向该路径）就绪后，运行 scripts/governance/sign_cs_mapt_workbench_grant.py 生成带 HMAC-SHA256 密码学背书及实时代码指纹的 docs/governance/cs_mapt_workbench_l2_owner.json。本合同仅授权 L2 假设成本探索；新增 L1 因子统计与 1h EVT 风险校准须另签独立合同（cs_mapt_l1_owner.json / cs_mapt_evt_risk_owner.json）。",
   "workspace": "D:\\SigForge\\data",
   "data_root": "D:\\SigForge-cs-mapt-recovery-20261220",
   "auxiliary_cvd_root": "D:\\SigForge-cs-mapt-evidence-20261221",
@@ -81,7 +81,7 @@
     "vp_source_mode": "APPROX_VP",
     "allow_funding_proxy": true,
     "funding_proxy_rate_8h": 0.0001,
-    "funding_gap_disclosure": "funding_v1/funding.json contains 268 MISSING_MARK and 15 MISSING_RATE_AND_MARK gaps across [2025-10-27, 2026-11-01); OBSERVED_OR_BLOCK halts on gaps while L2_CONTRACT_PROXY applies explicit 1 bps/8h proxy strictly under this signed contract."
+    "funding_gap_disclosure": "funding_v1/funding.json (cs_mapt_settlements/1, 25,527 observed rows across all 20 symbols, empty_rate=0, empty_mark=0) ALREADY includes all 283 REST-recovered prior gaps (268 MISSING_MARK + 15 MISSING_RATE_AND_MARK, missing_after_on_observed_keys=0). Remaining caveats are 3 unexplained_cadence 4h slots on 2026-06-24T04:00:00.005Z (ENAUSDT, PUMPUSDT, TAOUSDT), 345 without_archive interval confirmations, and independent_calendar=BLOCKED / availability=NOT_OBSERVED. Runners consume all 25,527 observed rates first; OBSERVED_OR_BLOCK fails closed on unexplained_cadence slots inside active holds, while L2_CONTRACT_PROXY applies 1 bps/8h scaled by interval_hours/8 (0.5 bps for a 4h slot) strictly to missing cadence slots and reports observed vs proxy counts in funding_audit."
   },
   "disclosures_required": [
     "DISCLOSURE_SURVIVORSHIP_FIXED20",

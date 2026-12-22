@@ -305,6 +305,83 @@ def _effective_cost_bps(params: Mapping[str, Any]) -> tuple[float, float]:
     return float(params.get("cost.taker_bps", 5.0)), float(params.get("cost.slippage_bps", 3.5))
 
 
+def resolve_funding_rate_sum(
+    sym: str,
+    t_start: int,
+    t_end: int,
+    *,
+    funding_by_symbol: Mapping[str, Mapping[int, float]] | None,
+    funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None,
+    funding_mode: str,
+    approved_funding_proxy_rate: float | None,
+    strategy_id: str,
+) -> tuple[float, int, int, dict[str, Any] | None]:
+    """Accumulate funding rates over ``(t_start, t_end]`` with strict gap-contract semantics.
+
+    Returns ``(rate_sum, observed_events, proxy_events, blocker_dict_or_none)``.
+    - Uses all observed events from ``funding_by_symbol[sym]`` first.
+    - Explicitly handles known ``unexplained_cadence`` gap slots (e.g., 2026-06-24 04:00Z):
+      * ``OBSERVED_OR_BLOCK`` fails closed with ``BLOCKED_MISSING_FUNDING_OBSERVATIONS``;
+      * ``L2_CONTRACT_PROXY`` requires an explicit approved contract rate and applies
+        ``approved_funding_proxy_rate * (interval_hours / 8.0)`` ONLY to the missing slot(s).
+    - Never silently fills missing funding with zero.
+    """
+    if funding_by_symbol is None or sym not in funding_by_symbol:
+        if funding_mode == "OBSERVED_OR_BLOCK":
+            return 0.0, 0, 0, {
+                "strategy_id": strategy_id,
+                "mode": "L2",
+                "status": "BLOCKED_MISSING_FUNDING_OBSERVATIONS",
+                "reason": f"{sym} 缺少已观测资金费记录，OBSERVED_OR_BLOCK 模式严禁静默补零",
+                "authorizes_orders": False,
+                "live_eligible": False,
+            }
+        if approved_funding_proxy_rate is None:
+            return 0.0, 0, 0, {
+                "strategy_id": strategy_id,
+                "mode": "L2",
+                "status": "BLOCKED_MISSING_FUNDING_PROXY_CONTRACT",
+                "reason": "L2_CONTRACT_PROXY 模式需获准授权清单中的显式代理利率",
+                "authorizes_orders": False,
+                "live_eligible": False,
+            }
+        n_8h = max(0, (t_end - t_start) // (8 * HOUR_MS))
+        return float(approved_funding_proxy_rate) * n_8h, 0, n_8h, None
+
+    obs_rates = [float(r) for tf, r in funding_by_symbol[sym].items() if t_start < tf <= t_end]
+    rate_sum = float(sum(obs_rates))
+    obs_cnt = len(obs_rates)
+    proxy_cnt = 0
+
+    for gap in (funding_gap_slots or {}).get(sym, ()):
+        gap_ts = int(gap.get("missing_ts_ms", -1))
+        if t_start < gap_ts <= t_end:
+            if funding_mode == "OBSERVED_OR_BLOCK":
+                return 0.0, obs_cnt, 0, {
+                    "strategy_id": strategy_id,
+                    "mode": "L2",
+                    "status": "BLOCKED_MISSING_FUNDING_OBSERVATIONS",
+                    "reason": f"{sym} 在 {_ms_to_iso(gap_ts)} 存在未解释资金费节律缺口，OBSERVED_OR_BLOCK 阻断执行",
+                    "missing_slot": {"symbol": sym, "missing_ts_ms": gap_ts},
+                    "authorizes_orders": False,
+                    "live_eligible": False,
+                }
+            if approved_funding_proxy_rate is None:
+                return 0.0, obs_cnt, 0, {
+                    "strategy_id": strategy_id,
+                    "mode": "L2",
+                    "status": "BLOCKED_MISSING_FUNDING_PROXY_CONTRACT",
+                    "reason": "L2_CONTRACT_PROXY 模式需获准授权清单中的显式代理利率以覆盖节律缺口",
+                    "authorizes_orders": False,
+                    "live_eligible": False,
+                }
+            interval_h = float(gap.get("interval_hours", 8.0))
+            rate_sum += float(approved_funding_proxy_rate) * (interval_h / 8.0)
+            proxy_cnt += 1
+
+    return rate_sum, obs_cnt, proxy_cnt, None
+
+
 def _summarize_equity_curve(
     equity_points: Sequence[Mapping[str, Any]],
     initial_equity: float,
@@ -426,6 +503,7 @@ def run_cs_l2_backtest(
     params: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
 ) -> dict[str, Any]:
     """Run causal parameterized CS-MAPT-CS L2 hypothetical-cost backtest.
@@ -498,6 +576,8 @@ def run_cs_l2_backtest(
     total_funding = 0.0
     total_turnover = 0.0
     halted_periods = 0
+    observed_funding_events = 0
+    proxy_funding_events = 0
 
     for step_i, bar_pos in enumerate(rebalance_indices):
         t_dec = ts_union[bar_pos]
@@ -568,15 +648,19 @@ def run_cs_l2_backtest(
             symbol_pnl[sym] = symbol_pnl.get(sym, 0.0) + pnl
             for fname, fval in contribs.get(sym, {}).items():
                 factor_contrib_acc[fname] = factor_contrib_acc.get(fname, 0.0) + math.copysign(abs(pnl), fval * w) * 0.5
-            # Observed funding cashflow over (t_dec, t_next]
-            if funding_by_symbol and sym in funding_by_symbol:
-                rate_sum = sum(
-                    r for tf, r in funding_by_symbol[sym].items() if t_dec < tf <= t_next
-                )
-            else:
-                # Explicitly approved L2 proxy rate per 8h interval
-                n_8h = max(1, (t_next - t_dec) // (8 * HOUR_MS))
-                rate_sum = float(approved_funding_proxy_rate or 0.0) * n_8h
+            # Observed funding cashflow over (t_dec, t_next] with explicit gap handling
+            rate_sum, obs_c, prx_c, fund_blocker = resolve_funding_rate_sum(
+                sym, t_dec, t_next,
+                funding_by_symbol=funding_by_symbol,
+                funding_gap_slots=funding_gap_slots,
+                funding_mode=funding_mode,
+                approved_funding_proxy_rate=approved_funding_proxy_rate,
+                strategy_id="CS-MAPT-CS",
+            )
+            if fund_blocker is not None:
+                return fund_blocker
+            observed_funding_events += obs_c
+            proxy_funding_events += prx_c
             period_fund += -w * equity * rate_sum
 
         equity = max(1.0, equity + period_gross + period_fund - step_fee - step_slip)
@@ -621,6 +705,12 @@ def run_cs_l2_backtest(
             },
         },
         "final_weights": {k: round(v, 5) for k, v in sorted(weights.items())},
+        "funding_audit": {
+            "funding_mode": funding_mode,
+            "observed_events_applied": observed_funding_events,
+            "proxy_events_applied": proxy_funding_events,
+            "proxy_rate_8h": approved_funding_proxy_rate if funding_mode == "L2_CONTRACT_PROXY" else None,
+        },
     }
 
 
@@ -629,6 +719,7 @@ def run_cs_spec(
     spec: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
 ) -> dict[str, Any]:
     """Dispatch single-config or sensitivity-grid CS-MAPT-CS run."""
@@ -654,6 +745,7 @@ def run_cs_spec(
         hourly,
         validation["canonical_params"],
         funding_by_symbol=funding_by_symbol,
+        funding_gap_slots=funding_gap_slots,
         approved_funding_proxy_rate=approved_funding_proxy_rate,
     )
     base["disclosures"] = validation["disclosures"]
@@ -665,6 +757,7 @@ def run_cs_spec(
                 hourly,
                 pt_params,
                 funding_by_symbol=funding_by_symbol,
+                funding_gap_slots=funding_gap_slots,
                 approved_funding_proxy_rate=approved_funding_proxy_rate,
             )
             grid_results.append({

@@ -119,7 +119,7 @@ def resolve_owner_signing_key() -> str | None:
     if key_file:
         p = Path(key_file)
         if p.is_file():
-            val = p.read_text(encoding="utf-8").strip()
+            val = p.read_text(encoding="utf-8-sig").strip()
             if val:
                 return val
     return None
