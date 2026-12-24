@@ -7,7 +7,8 @@ set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if not exist "%PS_EXE%" set "PS_EXE=powershell.exe"
 
 if "%~1"=="" (
-    "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0start.ps1" -Open
+    echo [SigForge] Foreground mode: closing this window or pressing Ctrl+C will stop the server.
+    "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0start.ps1"
 ) else (
     "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0start.ps1" %*
 )
