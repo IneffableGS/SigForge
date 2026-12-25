@@ -43,6 +43,13 @@
 
 #### 截面多尺度动量与尾部风险专项 · 2026-12-18
 
+**自主研究第三阶段完成：云端双层硬冻结门禁上线、纯 Crypto 267 币 PIT 全周期数据底座落盘与引擎退市适配就绪 · 2026-12-26（零新增试次，累计 15 / 30 维持硬冻结）**
+
+- **P0（云端研究冻结硬门禁实网生效）**：在 `cs_mapt_workbench_auth.py` 与 `cs_mapt_workbench_service.py` 落地双层 fail-closed 硬冻结（宿主机只读 `/etc/sigforge/research_budget_frozen.json` + 工作区 `BUDGET_FROZEN.json` 均 `440 root:sf` 不可被 `sf` 修改 + 内在 15 次账本门禁抗哨兵删除），覆盖 `propose`/`dry_run`/`approve`/`reserve`/`execute_workbench_record` 全入口；云端 `/opt/sigforge` 升级至 `7055bec9`（备份 `3e86518b` 回滚资产并附防回滚放开守卫，仅重启 Python 研究服务，`sigforge-observation.service` PID `1753439` 零重启），实网验证 `propose`（`dry_run=True/False`）均直接返回 `409 WORKBENCH_BUDGET_FROZEN`、`effective_remaining_trials=0`、15 条历史实验 100% 可读。
+- **P1（全宇宙 935/935 零错误与口径/代码复用治理）**：补齐全部 5 个非 ASCII 中文 Meme 合约（`0 / 24,050` 错，`pit_um_futures_2020_202611.db` `79.61 MB`, SHA256 `161d415d...`）；彻底对账 `764` vs `517` 差值（`515 COIN + 2 INDEX = 517`，余 `247` 为 2026 `TRADIFI_PERPETUAL`）；精确拆分 `676` 纯 `CRYPTO_PERPETUAL`、`248` TradFi、`6` 指数、`3` 稳定币、`2` 杠杆代币，并自动捕获 `ANTUSDT`/`MDTUSDT`/`NUUSDT` 三项加密→TradFi 代码复用时间切分点。
+- **P2（纯 Crypto 多年期 PIT 不可变研究快照落盘，详见 [第三阶段总验收报告](research/2026-12-26-phase3-pit-snapshot-and-readiness-report.md)）**：在云端 `/data/sigforge/research/pit_um_crypto_snapshot/` 构建并锁定 `440 root:sf`（总计 `262.51 MB`，`< 2026-12-01` 严格隔离，0 错，零付费）：`pit_crypto_klines_1h.db`（`216.97 MB`, `3,014,130` 行, `267/267` 标的含 `43` 退市币，复用 `active_klines` `2,032` 币·月 + 下载 `2,160` 币·月）与 `pit_crypto_funding_mark.db`（`45.54 MB`, `500,848` 行, `266/267` 标的，三层标记价：`OBSERVED_SETTLEMENT_MARK 25,527` / `MARK_KLINE_1H_CAUSAL_PROXY 472,422` / `UNRESOLVED 2,899`）；零收益审计实证 `309` 周 `6,180/6,180 (100%)` 1h bar 与 14d 预热就绪、检出 `21` 个周内退市槽位并透明披露 `ICPUSDT` 等 `41` 个 `ARCHIVE_404` 币·月。
+- **P3–P6（引擎适配、合成验证与全链路验收）**：`cs_mapt_cs_runner.py` 扩展 `v1.3_pit_ready` 独立分离成员资格与可交易资格、修复周内退市静默跳过漏洞（严格按末根闭合 bar 因果结算，退市惩罚显式标为候选压力假设）、支持恒定低杠杆（定位为待验证独立假设）与外生熊市缩减单因素对照；全套 `25 passed` 合成/隔离测试与 `sigforge.governance check` 零告警；SQLite 在线备份恢复演练与统一前向 PIT 幂等验证均 `PASS`，同步更新 `AGENTS.md` 第 9 节自主决策规则。
+
 **自主研究第二阶段完成：冻结门禁代码加固、真实 Binance UM PIT 资产池建设、前向 PIT 积累与组合风险只读研究 · 2026-12-26（零新增试次，累计维持 15 / 30，剩余 15 次冻结）**
 
 - **阶段 A（研究计划收口与安全门禁修复）**：三账核验云端 `audit.jsonl`（15 条 `RESERVE`）、`claims/`（15 文件）与 `exploration_ledger.jsonl`（15 行）100% 一致；发现原 `3e86518b` 缺少代码级 15 次冻结强拦截，已在本地 [cs_mapt_workbench_auth.py](../src/sigforge/application/cs_mapt_workbench_auth.py) 新增 `BUDGET_FROZEN.json` fail-closed 拦截（明确区分 `contract_status=ACTIVE` 与 `status=BUDGET_FROZEN` / `effective_remaining_trials=0`，`propose`/`dry_run`/`approve` 全部返回 `409 WORKBENCH_BUDGET_FROZEN`，隔离单测全通）并在云端落地只读 `BUDGET_FROZEN.json` 审计记录（零改动已签 `3e86518b` 代码束，云端代码是否部署待本人决策）；同步修正既有报告中事后边际 CI、历史样本独立性、15% 熔断证伪范围及 L3 完整条件表述。
