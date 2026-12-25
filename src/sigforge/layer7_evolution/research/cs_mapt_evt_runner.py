@@ -689,6 +689,7 @@ def run_dual_alpha_fusion(
 
     return {
         "strategy_id": "CS-MAPT-EVT",
+        "runner_version": "cs_mapt_evt_runner/v1.1_metrics2",
         "mode": "L2",
         "truth_tier": "RESEARCH_ONLY",
         "result_label": "HYPOTHETICAL_COST_EXPLORATION",

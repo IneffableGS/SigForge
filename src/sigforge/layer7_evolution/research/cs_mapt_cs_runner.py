@@ -829,6 +829,7 @@ def run_cs_l2_backtest(
     summary["halted_periods"] = halted_periods
     return {
         "strategy_id": "CS-MAPT-CS",
+        "runner_version": "cs_mapt_cs_runner/v1.1_metrics2",
         "mode": "L2",
         "truth_tier": "RESEARCH_ONLY",
         "result_label": "HYPOTHETICAL_COST_EXPLORATION",
@@ -842,6 +843,7 @@ def run_cs_l2_backtest(
             "by_symbol": {k: round(v, 4) for k, v in sorted(symbol_pnl.items(), key=lambda kv: -abs(kv[1]))},
             "by_factor": {k: round(v, 4) for k, v in sorted(factor_pnl_usdt.items())},
             "by_factor_unit": "USD_PROPORTIONAL_GROSS_PNL",
+            "by_factor_semantic_note": "Accounting allocation of gross price PnL proportional to |w_f*z_f|; NOT independent factor alpha contribution.",
             "by_factor_alignment_score": {k: round(v, 2) for k, v in sorted(factor_alignment_acc.items())},
             "cost_breakdown": {
                 "fees_usdt": round(total_fees, 4),

@@ -314,3 +314,152 @@ def test_unified_cs_mapt_metrics_v2_anchor_sortino_halt_and_legacy_factor() -> N
     assert v2["full_window"]["halted_days"] >= 35.0
     assert v2["active_only_window"] is not None
     assert v2["legacy_non_monetary_factor_attribution"] is True
+
+
+def test_intra_v2_mtm_drawdown_gap_stop_halt_and_cash_conservation() -> None:
+    """Verify INTRA v2_mtm_gap_fix: MTM drawdown (floating gain/loss), gap-open stop fill, latched halt & cash conservation."""
+    import numpy as np
+
+    from sigforge.indicators.series import OHLCVSeries
+    from sigforge.layer7_evolution.research.cs_mapt_intra_runner import run_intra_backtest
+    from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import default_params_for
+
+    # Construct deterministic 15m panel: 260 bars (~65h)
+    # With n=260, TSMOM warmup = min(120, 260//3) = 86 and step_stride=16 -> pos_i in [86, 102, 118, 134, 150, 166, ...].
+    # At pos_i=134 (entry at t_next=135), positions open; bars 135..150 build floating profit (no false DD flatten);
+    # at t_next=151 (pos_i=150), a sudden -30% / +30% gap open blows past stops -> conservative gap-open stop fill,
+    # pushing MTM drawdown >= 6% and latching dd_halted=True so 0 trades ever open at pos_i >= 166!
+    n = 260
+    t0 = 1_761_523_200_000  # 2025-10-27T00:00:00Z
+    ts = t0 + np.arange(n, dtype=np.int64) * 900_000
+    syms = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT"]
+    bars_15m: dict[str, OHLCVSeries] = {}
+    funding: dict[str, dict[int, float]] = {}
+    funding_marks: dict[str, dict[int, float]] = {}
+
+    for s_idx, sym in enumerate(syms):
+        px = np.full(n, 100.0, dtype=np.float64)
+        base_slope = 0.003 if s_idx < 2 else -0.003
+        for i in range(1, 151):
+            # Deterministic non-zero 4h return variance so _compute_trend_4h > 0.25
+            jitter = 0.0015 if ((i // 16) % 2 == 0) else -0.0005
+            px[i] = px[i - 1] * (1.0 + base_slope + (jitter if s_idx < 2 else -jitter))
+        for i in range(151, n):
+            if i == 151:
+                px[i] = px[i - 1] * (0.68 if s_idx < 2 else 1.32)
+            else:
+                px[i] = px[i - 1] * (1.0 + base_slope * 0.2)
+
+        op = np.roll(px, 1)
+        op[0] = 100.0
+        op[151] = px[151]
+        hi = np.maximum(op, px) * 1.004
+        lo = np.minimum(op, px) * 0.996
+        vol = np.full(n, 5000.0, dtype=np.float64)
+        qv = vol * px
+        bars_15m[sym] = OHLCVSeries(
+            ts=ts, open=op, high=hi, low=lo, close=px, volume=vol,
+            timeframe_minutes=15, quote_volume=qv, taker_buy_volume=vol * 0.5,
+        )
+        funding[sym] = {int(t): 0.0001 for t in range(t0 + 8 * 3_600_000, int(ts[-1]) + 1, 8 * 3_600_000)}
+        funding_marks[sym] = {int(t): float(px[min(n - 1, (t - t0) // 900_000)]) for t in funding[sym]}
+
+    # Use TSMOM model with 2% risk/trade so gap shock easily crosses 6% MTM DD while testing gap-open stop fill
+    params = {
+        **default_params_for("CS-MAPT-INTRA", "intra_tsmom_baseline"),
+        "window.start_utc": "2025-10-27",
+        "window.end_utc": "2025-11-05",
+        "cost.funding_mode": "OBSERVED_OR_BLOCK",
+        "risk.per_trade_risk_pct": 0.02,
+        "risk.intraday_drawdown_pct": 0.06,
+        "intra.min_quote_24h": 1000.0,
+    }
+    res = run_intra_backtest(
+        bars_15m,
+        params,
+        funding_by_symbol=funding,
+        funding_mark_by_symbol=funding_marks,
+    )
+    assert res["status"] == "DONE"
+    assert res["runner_version"] == "cs_mapt_intra_runner/v2_mtm_gap_fix"
+    trades = res["trades"]
+    assert len(trades) >= 2
+
+    # 1) Verify gap-open stop fill occurred conservatively (worse than stop, never filled at stop)
+    gapped = [t for t in trades if t.get("stop_gapped")]
+    assert len(gapped) >= 1
+    for t in gapped:
+        assert t["exit_reason"] == "STOP_LOSS"
+        if t["side"] == "LONG":
+            assert t["exit_price"] < t["initial_stop"]
+        else:
+            assert t["exit_price"] > t["initial_stop"]
+
+    # 2) Verify latched dd_halted prevents ANY re-entry after halt timestamp
+    diag = res["diagnostics"]
+    assert diag["dd_halted"] is True
+    assert diag["dd_halt_utc"] is not None
+    halt_utc = diag["dd_halt_utc"]
+    for t in trades:
+        assert t["entry_utc"] < halt_utc, f"Re-entry occurred after latched DD halt: {t}"
+
+    # 3) Verify exact cash conservation (0 open positions after dd_halted flatten)
+    sum_net = sum(float(t["net_pnl_usdt"]) for t in trades)
+    sum_gross = sum(float(t["gross_pnl_usdt"]) for t in trades)
+    sum_fee = sum(float(t["fee_usdt"]) for t in trades)
+    sum_slip = sum(float(t["slippage_usdt"]) for t in trades)
+    sum_fund = sum(float(t["funding_usdt"]) for t in trades)
+    assert abs((sum_gross + sum_fund - sum_fee - sum_slip) - sum_net) < 1e-2
+    assert abs((100000.0 + sum_net) - float(res["summary"]["final_equity"])) < 0.05
+    # Verify per-trade initial_risk_usdt and r_multiple consistency
+    for t in trades:
+        assert t["initial_risk_usdt"] > 0
+        assert abs(t["r_multiple"] - round(t["net_pnl_usdt"] / t["initial_risk_usdt"], 3)) <= 0.002
+
+
+def test_amendment_grant_preserves_remaining_budget_and_anti_replay(tmp_path: Path) -> None:
+    """Verify amendment grant (max_trials=27, prior_trials_consumed=3) never resets 30 cap and scopes anti-replay."""
+    from datetime import datetime, timezone
+
+    from sigforge.application import cs_mapt_workbench_auth as wb_auth
+    from sigforge.application.research_records import RecordError, spec_sha256
+
+    data_dir = tmp_path / "data"
+    data_dir.mkdir(parents=True)
+    # Create legacy claim under OLD grant_sha_1
+    old_grant_sha = "1" * 64
+    new_grant_sha = "2" * 64
+    spec_sha = "ed1cf7eb90c030f0afa09f03c467fa47316de095d76f5dab137fc3c9bae48dda"
+    legacy_claim = data_dir / wb_auth.CLAIMS_RELPATH / spec_sha[:16]
+    legacy_claim.mkdir(parents=True)
+    (legacy_claim / "claim.json").write_text(json.dumps({"grant_sha256": old_grant_sha, "spec_sha256": spec_sha}), encoding="utf-8")
+
+    # Under old grant, spec is STILL blocked; under new amended grant, spec is allowed once
+    assert wb_auth.is_spec_claimed_for_grant(data_dir, spec_sha, old_grant_sha) is True
+    assert wb_auth.is_spec_claimed_for_grant(data_dir, spec_sha, new_grant_sha) is False
+
+    # Reserving once under new_grant_sha creates scoped claim and blocks any second attempt under new_grant_sha
+    rec = {"record_id": "MI-AMEND-01", "spec_sha256": spec_sha, "spec": {"strategy_id": "CS-MAPT-INTRA", "mode": "L2"}}
+    wb_auth.reserve_workbench_attempt(
+        data_dir, kind="cs_mapt_intra", record=rec, grant_sha=new_grant_sha,
+        required_trials=1, approved_by="IneffableGS", now=datetime.now(timezone.utc),
+    )
+    assert legacy_claim.is_dir()  # Legacy claim untouched!
+    assert wb_auth.is_spec_claimed_for_grant(data_dir, spec_sha, new_grant_sha) is True
+    try:
+        wb_auth.reserve_workbench_attempt(
+            data_dir, kind="cs_mapt_intra", record=rec, grant_sha=new_grant_sha,
+            required_trials=1, approved_by="IneffableGS", now=datetime.now(timezone.utc),
+        )
+        raise AssertionError("Expected WORKBENCH_ATTEMPT_CONSUMED")
+    except RecordError as exc:
+        assert exc.code == "WORKBENCH_ATTEMPT_CONSUMED"
+
+    # Verify amendment template invariants (27 remaining + 3 prior = 30, fixed expiry, live code_sha256 match)
+    amend = json.loads((ROOT / "config/research/cs_mapt_workbench_l2_grant_template_linux_amendment_01.json").read_text(encoding="utf-8"))
+    assert amend["prior_trials_consumed"] == 3
+    assert amend["budget"]["max_trials"] == 27
+    assert amend["total_campaign_cap"] == 30
+    assert amend["expires"] == "2027-01-24T16:03:10.736291+00:00"
+    assert amend["code_sha256"] == wb_auth.compute_code_fingerprints(ROOT)
+    assert spec_sha256(amend)  # canonical hashable

@@ -190,6 +190,28 @@ def grant_trials_used(data_dir: Path, grant_sha: str) -> int:
     )
 
 
+def claim_dir_for(data_dir: Path, spec_sha: str, grant_sha: str) -> Path:
+    """Return grant-scoped anti-replay claim directory preserving immutable legacy claims."""
+    return data_dir / CLAIMS_RELPATH / f"{spec_sha[:16]}-{grant_sha[:8]}"
+
+
+def is_spec_claimed_for_grant(data_dir: Path, spec_sha: str, grant_sha: str) -> bool:
+    """Check whether ``spec_sha`` was already claimed under the active ``grant_sha``."""
+    if claim_dir_for(data_dir, spec_sha, grant_sha).exists():
+        return True
+    legacy = data_dir / CLAIMS_RELPATH / spec_sha[:16]
+    if legacy.exists():
+        cfile = legacy / "claim.json"
+        if not cfile.is_file():
+            return True
+        try:
+            doc = json.loads(cfile.read_bytes())
+        except (OSError, ValueError):
+            return True
+        return str(doc.get("grant_sha256") or "") == grant_sha
+    return False
+
+
 def _inspect_independent_manifest(path: Path, now: datetime) -> dict[str, Any]:
     if not path.is_file():
         return {"present": False, "active": False, "status": "MISSING", "path": path.as_posix()}
@@ -261,6 +283,7 @@ def inspect_workbench_grant(
         expires = _parse_iso(grant["expires"])
         budget = grant["budget"]
         max_trials = int(budget["max_trials"])
+        prior_used = int(grant.get("prior_trials_consumed") or 0)
         used = grant_trials_used(data_dir, grant_sha)
         remaining = max(0, max_trials - used)
         att_ok, att_reason = verify_owner_attestation(grant)
@@ -304,7 +327,10 @@ def inspect_workbench_grant(
             "valid_from": grant.get("not_before"),
             "expires": grant.get("expires"),
             "max_trials": max_trials,
+            "prior_trials_consumed": prior_used,
             "used_trials": used,
+            "cumulative_used_trials": prior_used + used,
+            "total_campaign_cap": prior_used + max_trials,
             "remaining_trials": remaining,
             "allowed_strategies": list(grant.get("allowed_strategies") or []),
             "allowed_modes": list(grant.get("allowed_modes") or []),
@@ -535,7 +561,13 @@ def reserve_workbench_attempt(
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise RecordError(409, "WORKBENCH_INVALID_SHA", "invalid spec_sha256")
 
-    claim_dir = data_dir / CLAIMS_RELPATH / digest[:16]
+    if is_spec_claimed_for_grant(data_dir, digest, grant_sha):
+        raise RecordError(
+            409,
+            "WORKBENCH_ATTEMPT_CONSUMED",
+            f"spec {digest[:16]} has already been claimed under this grant; modify parameters to create a new spec",
+        )
+    claim_dir = claim_dir_for(data_dir, digest, grant_sha)
     payload = {
         "record_id": record["record_id"],
         "kind": kind,

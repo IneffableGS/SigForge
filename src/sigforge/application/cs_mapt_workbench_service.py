@@ -369,9 +369,9 @@ def make_kind_check(strategy_id: str):
         grant, grant_sha, remaining = wb_auth.verify_workbench_grant(
             data_dir, root, strategy_id=strategy_id, mode=mode, spec=spec, required_trials=trials,
         )
-        # Anti-replay preflight check
+        # Anti-replay preflight check (grant-scoped so legal post-bugfix amendments preserve legacy claims)
         digest = spec_sha256(spec)
-        if (data_dir / wb_auth.CLAIMS_RELPATH / digest[:16]).exists():
+        if wb_auth.is_spec_claimed_for_grant(data_dir, digest, grant_sha):
             raise RecordError(409, "WORKBENCH_ATTEMPT_CONSUMED", f"spec {digest[:16]} was already claimed")
         return spec, {
             "status": "OWNER_CONFIRMATION_REQUIRED",

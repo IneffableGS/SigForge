@@ -202,6 +202,31 @@ def _summarize_intraday(
     }
 
 
+def _mark_to_market_equity(
+    realized_equity: float,
+    positions: Mapping[str, Mapping[str, Any]],
+    active: Mapping[str, OHLCVSeries],
+    idx_maps: Mapping[str, Mapping[int, int]],
+    ref_ts: int,
+) -> float:
+    """Compute strictly causal mark-to-market equity at closed bar ``ref_ts``."""
+    mtm = float(realized_equity)
+    for sym, p in positions.items():
+        b = active.get(sym)
+        if b is None or len(b.ts) == 0:
+            continue
+        ci = idx_maps.get(sym, {}).get(ref_ts)
+        if ci is None:
+            pos_idx = int(np.searchsorted(b.ts, ref_ts, side="right")) - 1
+            if pos_idx < 0:
+                continue
+            ci = pos_idx
+        px_m = float(b.close[ci])
+        if math.isfinite(px_m) and px_m > 0.0:
+            mtm += int(p["side"]) * float(p["qty"]) * (px_m - float(p["entry_px"]))
+    return mtm
+
+
 def run_intra_backtest(
     bars_15m_by_symbol: Mapping[str, OHLCVSeries],
     params: Mapping[str, Any],
@@ -294,8 +319,10 @@ def run_intra_backtest(
     step_stride = 1 if model == "STRUCTURE" else (4 if model == "CSMOM" else 16)
     warmup = min(120, len(ts_all) // 3)
     equity = init_eq
-    peak_equity = init_eq
-    day_start_equity = init_eq
+    peak_mtm_equity = init_eq
+    day_start_mtm = init_eq
+    dd_halted = False
+    dd_halt_utc: str | None = None
     cur_day_bucket = ts_all[warmup] // DAY_MS
 
     positions: dict[str, dict[str, Any]] = {}
@@ -320,6 +347,7 @@ def run_intra_backtest(
     total_fees = 0.0
     total_slip = 0.0
     total_funding = 0.0
+    gap_stop_events = 0
     observed_funding_events = 0
     proxy_funding_events = 0
     observed_mark_price_events = 0
@@ -333,17 +361,23 @@ def run_intra_backtest(
         t_bar = ts_all[pos_i]
         t_dec = t_bar + BAR_15M_MS + pub_delay_ms
         t_next = ts_all[pos_i + 1]
+        # Strictly causal MTM equity at closed bar t_bar (unified basis for DD & daily loss)
+        mtm_before = _mark_to_market_equity(equity, positions, active, idx_maps, t_bar)
+        peak_mtm_equity = max(peak_mtm_equity, mtm_before)
         day_b = t_bar // DAY_MS
         if day_b != cur_day_bucket:
             cur_day_bucket = day_b
-            day_start_equity = equity
+            day_start_mtm = mtm_before
             reentry_used.clear()
         funnel["bars_scanned"] += 1
 
-        # 1. Manage existing open positions (stops, targets, ATR trail, time expiry, DD stop)
-        dd_now = (peak_equity - equity) / max(peak_equity, 1e-9)
-        day_dd = (day_start_equity - equity) / max(day_start_equity, 1e-9)
-        force_flatten = dd_now >= dd_lim
+        # 1. Manage existing open positions (stops with gap-open fill, targets, ATR trail, time expiry, latched DD stop)
+        dd_now = (peak_mtm_equity - mtm_before) / max(peak_mtm_equity, 1e-9)
+        day_dd = (day_start_mtm - mtm_before) / max(day_start_mtm, 1e-9)
+        if not dd_halted and dd_now >= dd_lim:
+            dd_halted = True
+            dd_halt_utc = _ms_to_iso(t_next)
+        force_flatten = dd_halted
         for sym in list(positions):
             p = positions[sym]
             if sym not in idx_maps or t_next not in idx_maps[sym]:
@@ -363,16 +397,28 @@ def run_intra_backtest(
 
             exit_reason: str | None = None
             exit_px: float | None = None
+            stop_gapped = False
+            open_ni = float(b.open[ni])
+            stop_val = float(p["stop"])
             if force_flatten:
-                exit_reason, exit_px = "INTRADAY_DD_STOP", float(b.open[ni])
-            elif (side == 1 and float(b.low[ni]) <= float(p["stop"])) or (side == -1 and float(b.high[ni]) >= float(p["stop"])):
-                exit_reason, exit_px = "STOP_LOSS", float(p["stop"])
+                exit_reason, exit_px = "INTRADAY_DD_STOP", open_ni
+            elif (side == 1 and float(b.low[ni]) <= stop_val) or (side == -1 and float(b.high[ni]) >= stop_val):
+                # Conservative gap-open stop fill: if bar opens past stop, fill at worse open price
+                exit_reason = "STOP_LOSS"
+                if side == 1:
+                    exit_px = min(open_ni, stop_val)
+                    stop_gapped = open_ni < stop_val
+                else:
+                    exit_px = max(open_ni, stop_val)
+                    stop_gapped = open_ni > stop_val
+                if stop_gapped:
+                    gap_stop_events += 1
             elif p["target"] is not None and (
                 (side == 1 and float(b.high[ni]) >= float(p["target"])) or (side == -1 and float(b.low[ni]) <= float(p["target"]))
             ):
                 exit_reason, exit_px = f"TARGET_{p['exit_mode']}", float(p["target"])
             elif t_next - int(p["entry_ms"]) >= hold_ms:
-                exit_reason, exit_px = "TIME_EXIT", float(b.open[ni])
+                exit_reason, exit_px = "TIME_EXIT", open_ni
 
             if exit_reason is not None and exit_px is not None:
                 qty = float(p["qty"])
@@ -402,11 +448,10 @@ def run_intra_backtest(
                 total_fee_trade = float(p["fee_entry"]) + fee_exit
                 total_slip_trade = float(p["slip_entry"]) + slip_exit
                 net_pnl = gross + fund_cf - total_fee_trade - total_slip_trade
-                risk_dist = max(abs(entry_px - float(p["initial_stop"])) * qty, 1e-6)
-                r_mult = net_pnl / risk_dist
+                risk_dist_usdt = max(abs(entry_px - float(p["initial_stop"])) * qty, 1e-6)
+                r_mult = net_pnl / risk_dist_usdt
 
                 equity = max(1.0, equity + gross + fund_cf - fee_exit - slip_exit)
-                peak_equity = max(peak_equity, equity)
                 total_fees += fee_exit
                 total_slip += slip_exit
                 total_funding += fund_cf
@@ -422,6 +467,9 @@ def run_intra_backtest(
                     "exit_utc": _ms_to_iso(t_next),
                     "entry_price": round(entry_px, 6),
                     "exit_price": round(exit_px, 6),
+                    "initial_stop": round(float(p["initial_stop"]), 6),
+                    "initial_risk_usdt": round(risk_dist_usdt, 4),
+                    "stop_gapped": stop_gapped,
                     "qty": round(qty, 6),
                     "notional_usdt": round(qty * entry_px, 2),
                     "gross_pnl_usdt": round(gross, 4),
@@ -528,12 +576,12 @@ def run_intra_backtest(
                             fallback_price_events += fb_px_cb
                             net_pnl = gross + fund_cf_b - float(p["fee_entry"]) - fee_exit - float(p["slip_entry"]) - slip_exit
                             equity = max(1.0, equity + gross + fund_cf_b - fee_exit - slip_exit)
-                            peak_equity = max(peak_equity, equity)
                             total_fees += fee_exit
                             total_slip += slip_exit
                             total_funding += fund_cf_b
                             symbol_pnl[sym] = symbol_pnl.get(sym, 0.0) + net_pnl
                             exit_counts[base_exit] = exit_counts.get(base_exit, 0) + 1
+                            risk_dist_b = max(abs(entry_px - float(p["initial_stop"])) * qty, 1e-6)
                             trades.append({
                                 "signal_id": p["signal_id"],
                                 "symbol": sym,
@@ -544,6 +592,9 @@ def run_intra_backtest(
                                 "exit_utc": _ms_to_iso(t_next),
                                 "entry_price": round(entry_px, 6),
                                 "exit_price": round(exit_px, 6),
+                                "initial_stop": round(float(p["initial_stop"]), 6),
+                                "initial_risk_usdt": round(risk_dist_b, 4),
+                                "stop_gapped": False,
                                 "qty": round(qty, 6),
                                 "notional_usdt": round(qty * entry_px, 2),
                                 "gross_pnl_usdt": round(gross, 4),
@@ -551,7 +602,7 @@ def run_intra_backtest(
                                 "slippage_usdt": round(float(p["slip_entry"]) + slip_exit, 4),
                                 "funding_usdt": round(fund_cf_b, 4),
                                 "net_pnl_usdt": round(net_pnl, 4),
-                                "r_multiple": round(net_pnl / max(abs(entry_px - float(p["initial_stop"])) * qty, 1e-6), 3),
+                                "r_multiple": round(net_pnl / risk_dist_b, 3),
                                 "exit_reason": base_exit,
                             })
                             del positions[sym]
@@ -645,8 +696,9 @@ def run_intra_backtest(
                     risk_dist = abs(entry_px - stop_px)
                     if risk_dist <= 1e-9:
                         continue
-                    max_notional = equity * (1.0 / max_intra)
-                    notional = min(max_notional, (equity * risk_pct) / (risk_dist / entry_px))
+                    sizing_eq = max(1.0, mtm_before)
+                    max_notional = sizing_eq * (1.0 / max_intra)
+                    notional = min(max_notional, (sizing_eq * risk_pct) / (risk_dist / entry_px))
                     qty = notional / entry_px
                     fee_entry = notional * (taker_bps / 10_000.0)
                     slip_entry = notional * (slip_bps / 10_000.0)
@@ -683,21 +735,20 @@ def run_intra_backtest(
                     }
                     funnel["entries_filled"] += 1
 
-        # Record mark-to-market equity point
-        mtm = equity
+        # Record mark-to-market equity point (unified MTM peak tracking)
+        mtm = _mark_to_market_equity(equity, positions, active, idx_maps, t_next)
         cur_w: dict[str, float] = {}
         for sym, p in positions.items():
             if t_next in idx_maps[sym]:
                 px_m = float(active[sym].close[idx_maps[sym][t_next]])
-                mtm += int(p["side"]) * float(p["qty"]) * (px_m - float(p["entry_px"]))
                 cur_w[sym] = round((int(p["side"]) * float(p["qty"]) * px_m) / max(mtm, 1e-9), 5)
-        peak_equity = max(peak_equity, mtm)
+        peak_mtm_equity = max(peak_mtm_equity, mtm)
         if pos_i % max(1, 4 // step_stride) == 0 or pos_i >= len(ts_all) - 2:
             equity_curve.append({
                 "timestamp_ms": t_next,
                 "timestamp_utc": _ms_to_iso(t_next),
                 "equity": round(mtm, 2),
-                "drawdown": round((peak_equity - mtm) / max(peak_equity, 1e-9), 6),
+                "drawdown": round((peak_mtm_equity - mtm) / max(peak_mtm_equity, 1e-9), 6),
                 "n_positions": len(positions),
             })
         if emit_timeline_weights:
@@ -714,6 +765,7 @@ def run_intra_backtest(
     )
     out: dict[str, Any] = {
         "strategy_id": "CS-MAPT-INTRA",
+        "runner_version": "cs_mapt_intra_runner/v2_mtm_gap_fix",
         "mode": "L2",
         "truth_tier": "RESEARCH_ONLY",
         "result_label": "HYPOTHETICAL_COST_EXPLORATION",
@@ -727,6 +779,10 @@ def run_intra_backtest(
         "diagnostics": {
             "funnel": funnel,
             "exit_counts": exit_counts,
+            "dd_halted": dd_halted,
+            "dd_halt_utc": dd_halt_utc,
+            "gap_stop_events": gap_stop_events,
+            "drawdown_basis_mode": "UNIFIED_MTM_EQUITY_VS_MTM_PEAK",
             "by_symbol_pnl": {k: round(v, 4) for k, v in sorted(symbol_pnl.items(), key=lambda kv: -abs(kv[1]))},
             "serial_loss_filter_enabled": enable_slf,
             "cost_breakdown": {

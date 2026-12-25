@@ -1,0 +1,120 @@
+{
+  "schema": "cs_mapt_workbench_l2_owner/1",
+  "status": "TEMPLATE_AWAITING_OWNER_SIGNATURE",
+  "signature_status": "UNSIGNED_TEMPLATE",
+  "grant_id": "CS-MAPT-WB-L2-20261225-CLOUD-01-AMEND-01",
+  "supersedes_grant_id": "CS-MAPT-WB-L2-20261225-CLOUD-01",
+  "supersedes_git_commit": "9002c0496872bf3ba6742b00084387f3b07be411",
+  "amendment_reason_zh": "因 cs_mapt_metrics/2 绩效锚点/Sortino/因子会计分摊修复及 cs_mapt_intra_runner/v2_mtm_gap_fix（MTM 统一回撤、熔断锁定、STOP_LOSS 跳空保守撮合）导致受锁定代码指纹更新，本变更合同在严格保留已消耗 3 次不可重置账本（MC/MI/ME-20261225-01）、剩余 27 次研究额度（总上限 30 不重置）及原到期时间 2027-01-24T16:03:10.736291+00:00（不延期）前提下，重新绑定新版代码指纹。",
+  "extends": "HG-RESEARCH-AUTHORING-1111",
+  "owner": "IneffableGS",
+  "signed_by": "",
+  "signed_at_utc": null,
+  "prior_trials_consumed": 3,
+  "prior_completed_records": [
+    "MC-20261225-01",
+    "MI-20261225-01",
+    "ME-20261225-01"
+  ],
+  "total_campaign_cap": 30,
+  "workspace": "/data/sigforge/research",
+  "data_root": "/data/sigforge/research/cs_mapt_recovery",
+  "auxiliary_cvd_root": "/data/sigforge/research/cs_mapt_evidence",
+  "data_fingerprints": {
+    "minutes_v1/minutes.json": "675bbc99d02ec38e27f0d3b1f18af74f93767f84c6fb66bac5ef7777a35c657c",
+    "funding_v1/funding.json": "4c725e309779a4b62023f0aad69512e02160a7484109e729f171e5bece1e3b15",
+    "markPriceKlines_v1/valuation.json": "32e201a46e3abecd910fc3c387185b7da0495acfa3b80d024ddda86bc6672264",
+    "indexPriceKlines_v1/valuation.json": "aceef82196eea7cb5a5d78ba7fcff6ea4bc660d62734a18238a0514d30e29f7f",
+    "/data/sigforge/research/cs_mapt_evidence/minute_cvd_manifest.json": "2717884473842e2642bfefaf6bfbf5fb0faa9501b02174df03078cb9b9efa502"
+  },
+  "validity_days": 30,
+  "not_before": "2026-12-25T16:03:10.736291+00:00",
+  "expires": "2027-01-24T16:03:10.736291+00:00",
+  "allowed_strategies": [
+    "CS-MAPT-CS",
+    "CS-MAPT-INTRA",
+    "CS-MAPT-EVT"
+  ],
+  "allowed_modes": [
+    "L2"
+  ],
+  "independent_mode_grants": {
+    "L1_factor_statistics": {
+      "required_manifest": "docs/governance/cs_mapt_l1_owner.json",
+      "schema": "cs_mapt_l1_owner/1",
+      "rule": "L1 因子统计禁止借用统一 L2 合同，须另行按固定规格签署独立有效 L1 授权并附真实所有者 HMAC 背书。"
+    },
+    "L1_evt_risk_calibration": {
+      "required_manifest": "docs/governance/cs_mapt_evt_risk_owner.json",
+      "schema": "cs_mapt_evt_risk_owner/1",
+      "rule": "1h EVT 风险校准禁止借用统一 L2 合同，须另行签署独立有效 EVT 校准授权并附真实所有者 HMAC 背书。"
+    },
+    "L3_formal_economic_backtest": {
+      "status": "PERMANENTLY_FORBIDDEN_UNDER_L2_GRANT",
+      "rule": "L3 须补齐全部 17/17 外部历史证据并另行完成独立所有者审批，严禁由 L2 自动晋级。"
+    }
+  },
+  "allowed_window_utc": [
+    "2025-10-27",
+    "2026-11-01"
+  ],
+  "recommended_first_round_window_utc": [
+    "2025-10-27",
+    "2026-09-26"
+  ],
+  "parameter_bounds": {
+    "max_gross_leverage": 1.0,
+    "single_symbol_es_budget_max": 0.01,
+    "max_leverage_cap_max": 1.0,
+    "max_intra_positions": 3,
+    "holdout_cutoff_utc": "2026-12-01",
+    "blocked_items_immutable": [
+      "F4",
+      "TICK_CVD",
+      "TRADE_VP",
+      "pit_index20",
+      "enable_kelly",
+      "uncalibrated_probability_gate",
+      "daily_500d_evt"
+    ]
+  },
+  "budget": {
+    "max_trials": 27,
+    "max_sensitivity_points_per_batch": 9,
+    "retries": 0,
+    "single_process": true,
+    "accounting": "Amendment contract preserving 3 prior consumed trials (MC/MI/ME-20261225-01); remaining quota strictly capped at 27 (total campaign cap 30, never resets); expiry fixed at 2027-01-24T16:03:10.736291+00:00 (no extension)."
+  },
+  "assumptions": {
+    "cost_model": "L2_HYPOTHETICAL_BPS",
+    "default_taker_bps": 5.0,
+    "default_slippage_bps": 3.5,
+    "execution_delay_minutes": 1,
+    "bar_execution_proxy": "BAR_CLOSE_PROXY",
+    "vp_source_mode": "APPROX_VP",
+    "allow_funding_proxy": true,
+    "funding_proxy_rate_8h": 0.0001
+  },
+  "disclosures_required": [
+    "DISCLOSURE_SURVIVORSHIP_FIXED20",
+    "DISCLOSURE_L2_HYPOTHETICAL_COST_NON_PROMOTABLE",
+    "DISCLOSURE_BAR_CLOSE_PROXY",
+    "DISCLOSURE_MINUTE_CVD_NO_INTRAMINUTE_ORDER"
+  ],
+  "code_sha256": {
+    "src/sigforge/application/cs_mapt_workbench_auth.py": "5238aad80ac765e9faaec14316a11b87a348b2886ce154c9b71b2bc5e31f036c",
+    "src/sigforge/layer7_evolution/research/cs_mapt_workbench_schema.py": "01ae8dfd4b73ca010e2a884c40e769c34f769550662939611e3786117c20a6fb",
+    "src/sigforge/layer7_evolution/research/cs_mapt_cs_runner.py": "4e5e4fbb3cf41237a703d8ab90953cf41b1207b5dfb050678e78b56ca4db6305",
+    "src/sigforge/layer7_evolution/research/cs_mapt_intra_runner.py": "ed0e2112a3e31bed2ea589741fb95d9cf22e222a832b77c515463eb1a73fe95d",
+    "src/sigforge/layer7_evolution/research/cs_mapt_evt_runner.py": "a75cecdbae0c8e3469a4cb44b07c8ed13936ba340e97996e8c0b7ace57830319"
+  },
+  "holdout": false,
+  "promotion_to_l3_forbidden": true,
+  "live_eligible": false,
+  "authorizes_orders": false,
+  "owner_attestation": {
+    "scheme": "HMAC_SHA256_OWNER_KEY_V1",
+    "payload_sha256": null,
+    "hmac_sha256": null
+  }
+}

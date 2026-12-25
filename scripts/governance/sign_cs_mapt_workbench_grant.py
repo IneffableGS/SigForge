@@ -29,8 +29,13 @@ from sigforge.application import cs_mapt_workbench_auth as wb_auth  # noqa: E402
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Sign unified CS-MAPT L2 workbench grant (owner only)")
     parser.add_argument("--owner", required=True, help="Real owner identity (e.g. IneffableGS)")
-    parser.add_argument("--days", type=int, default=30, help="Validity window in days (default: 30)")
-    parser.add_argument("--max-trials", type=int, default=30, help="Total L2 trial budget (default: 30)")
+    parser.add_argument("--days", type=int, default=30, help="Validity window in days (default: 30; ignored if --expires-at is set)")
+    parser.add_argument(
+        "--expires-at",
+        default=None,
+        help="Fixed UTC ISO expiration timestamp (required for amendment contracts so expiry is never extended)",
+    )
+    parser.add_argument("--max-trials", type=int, default=30, help="Total L2 trial budget for this grant (default: 30)")
     parser.add_argument(
         "--template",
         default=str(ROOT / wb_auth.TEMPLATE_RELPATH),
@@ -71,7 +76,16 @@ def main(argv: list[str] | None = None) -> int:
     template["signed_by"] = args.owner.strip()
     template["signed_at_utc"] = now.isoformat()
     template["not_before"] = now.isoformat()
-    template["expires"] = (now + timedelta(days=args.days)).isoformat()
+    if args.expires_at:
+        exp_dt = datetime.fromisoformat(args.expires_at.strip())
+        if exp_dt.tzinfo is None:
+            exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+        if exp_dt <= now:
+            print(f"ERROR: --expires-at ({exp_dt.isoformat()}) must be in the future.", file=sys.stderr)
+            return 2
+        template["expires"] = exp_dt.isoformat()
+    else:
+        template["expires"] = (now + timedelta(days=args.days)).isoformat()
     template["budget"]["max_trials"] = int(args.max_trials)
     template["allowed_modes"] = ["L2"]
     template["code_sha256"] = wb_auth.compute_code_fingerprints(ROOT)

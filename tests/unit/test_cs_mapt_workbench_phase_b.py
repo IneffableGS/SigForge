@@ -673,7 +673,7 @@ def test_all_101_editable_parameters_real_consumption_and_perturbation():
 
     # INTRA perturbations: model (TSMOM vs STRUCTURE), risk.per_trade_risk_pct, cost.scenario
     in_base_p = default_params_for("CS-MAPT-INTRA", "intra_tsmom_baseline")
-    in_base_p.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-05", "intra.min_quote_24h": 1_000_000.0})
+    in_base_p.update({"window.start_utc": "2026-02-01", "window.end_utc": "2026-03-05", "intra.min_quote_24h": 1_000_000.0, "risk.per_trade_risk_pct": 0.002, "risk.intraday_drawdown_pct": 0.15})
     in0 = run_intra_spec(bars_15m, {"mode": "L2", "params": in_base_p}, funding_by_symbol=funding)
     in_lo_risk = run_intra_spec(bars_15m, {"mode": "L2", "params": {**in_base_p, "risk.per_trade_risk_pct": 0.001}}, funding_by_symbol=funding)
     in_hi_cost = run_intra_spec(bars_15m, {"mode": "L2", "params": {**in_base_p, "cost.scenario": "HIGH"}}, funding_by_symbol=funding)
