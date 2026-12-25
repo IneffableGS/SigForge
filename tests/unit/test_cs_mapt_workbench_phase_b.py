@@ -872,3 +872,124 @@ def test_metric_na_boundaries_and_authoritative_data_provenance():
         )
         == "SYNTHETIC_ENGINEERING"
     )
+
+
+def test_b8_budget_frozen_gate_distinguishes_active_contract_and_blocks_propose_approve(tmp_path, monkeypatch):
+    """Verify code-level BUDGET_FROZEN sentinel distinguishes ACTIVE contract from frozen quota and fails closed."""
+    root = tmp_path / "repo"
+    data_dir = tmp_path / "data"
+    root.mkdir()
+    data_dir.mkdir()
+    for rel in ("config/research/cs_mapt_first_pair.json", "config/research/cs_mapt_l1_first_batch.json"):
+        dst = root / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(Path(rel).read_bytes())
+    monkeypatch.setenv(wb_auth.OWNER_KEY_ENV, "test-owner-hmac-key-2026")
+
+    hourly, bars_15m, funding = _synthetic_panels(n_symbols=12, n_days=14, seed=77)
+    ds_file = _write_dataset_json(tmp_path / "ds_freeze.json", hourly, bars_15m, funding)
+    gp = _write_test_grant(root, data_dir, max_trials=30, dataset_file=ds_file)
+    grant_doc = json.loads(gp.read_text(encoding="utf-8"))
+    grant_sha = wb_auth.spec_sha256(grant_doc)
+
+    # Record 15 prior audit reservations (matching 15/30 campaign state without real economic runs)
+    for idx in range(15):
+        wb_auth.append_workbench_audit(
+            data_dir,
+            {
+                "event": "RESERVE",
+                "record_id": f"MC-SIM-{idx + 1:02d}",
+                "grant_sha256": grant_sha,
+                "trials_reserved": 1,
+            },
+        )
+
+    # Prepare one pre-existing PROPOSED record BEFORE freezing to test approve blocking as well
+    app = FastAPI()
+    monkeypatch.setattr(wb_bridge, "_data", lambda _req: data_dir)
+    monkeypatch.setattr(wb_bridge, "_root", lambda: root)
+    monkeypatch.setattr(ra, "REPO_ROOT", root)
+    app.include_router(wb_bridge.router)
+    client = TestClient(app)
+
+    params = default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline")
+    params["window.start_utc"] = "2026-02-01"
+    params["window.end_utc"] = "2026-02-15"
+    params["cs.factors.enabled"] = ["F3"]
+    params["cs.factors.weights"] = {"F1": 0.0, "F2": 0.0, "F3": 1.0, "F5": 0.0, "F6": 0.0, "F7": 0.0, "F8": 0.0}
+    r_prop_before = client.post(
+        "/api/research/cs-mapt/runs/propose",
+        json={"strategy_id": "CS-MAPT-CS", "name": "PRE-FREEZE-PROP", "mode": "L2", "params": params, "submitted_by": "IneffableGS"},
+    )
+    assert r_prop_before.status_code == 200
+    pre_rec = r_prop_before.json()["record"]
+
+    # Activate BUDGET_FROZEN.json sentinel (contract stays ACTIVE, quota formally frozen)
+    sentinel = data_dir / wb_auth.BUDGET_FROZEN_RELPATH
+    sentinel.parent.mkdir(parents=True, exist_ok=True)
+    sentinel.write_text(
+        json.dumps(
+            {
+                "schema": "cs_mapt_budget_freeze/1",
+                "reason_code": "DSR_STOP_GATE_15_TRIALS",
+                "frozen_at_utc": "2026-12-26T00:00:00+00:00",
+                "cumulative_trials_at_freeze": 15,
+                "dsr_threshold": 0.95,
+                "best_observed_dsr": 0.0449,
+                "grant_id": "TEST-GRANT-01",
+                "unfreeze_requires": "EXPLICIT_OWNER_DECISION_AND_NEW_PROTOCOL",
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
+    # 1) inspect_workbench_grant distinguishes contract_status=ACTIVE from status=BUDGET_FROZEN
+    info = wb_auth.inspect_workbench_grant(data_dir, root)
+    assert info["contract_status"] == "ACTIVE"
+    assert info["status"] == "BUDGET_FROZEN"
+    assert info["budget_frozen"] is True
+    assert info["revoked"] is False
+    assert info["cumulative_used_trials"] == 15
+    assert info["remaining_trials"] == 15
+    assert info["effective_remaining_trials"] == 0
+
+    # 2) Read-only catalog & draft saving remain accessible (0 trials consumed)
+    assert client.get("/api/research/cs-mapt/workbench/catalog").status_code == 200
+    r_draft = client.post(
+        "/api/research/cs-mapt/workbench/drafts",
+        json={"strategy_id": "CS-MAPT-CS", "name": "post-freeze-draft", "mode": "L2", "params": params},
+    )
+    assert r_draft.status_code == 200
+
+    # 3) Propose (both real and dry_run) is fail-closed with 409 WORKBENCH_BUDGET_FROZEN
+    for dry in (False, True):
+        r_block = client.post(
+            "/api/research/cs-mapt/runs/propose",
+            json={"strategy_id": "CS-MAPT-CS", "name": "POST-FREEZE-ATTEMPT", "mode": "L2", "params": params, "submitted_by": "IneffableGS", "dry_run": dry},
+        )
+        assert r_block.status_code == 409
+        assert r_block.json()["detail"]["code"] == "WORKBENCH_BUDGET_FROZEN"
+
+    # 4) Approving an existing pre-freeze PROPOSED record is ALSO blocked with 409 WORKBENCH_BUDGET_FROZEN
+    r_app = client.post(
+        f"/api/research/cs-mapt/runs/cs_mapt_cs/{pre_rec['record_id']}/approve",
+        json={
+            "confirm": pre_rec["record_id"],
+            "approved_by": "IneffableGS",
+            "confirm_spec_sha256": pre_rec["spec_sha256"],
+            "risk_disclosure_ack": True,
+        },
+    )
+    assert r_app.status_code == 409
+    assert r_app.json()["detail"]["code"] == "WORKBENCH_BUDGET_FROZEN"
+    assert wb_auth.campaign_trials_used(data_dir) == 15
+
+    # 5) Corrupt sentinel still fails closed
+    sentinel.write_text("{corrupt json", encoding="utf-8")
+    with pytest.raises(RecordError) as exc_info:
+        wb_auth.verify_workbench_grant(
+            data_dir, root, strategy_id="CS-MAPT-CS", mode="L2", spec=pre_rec["spec"], required_trials=1
+        )
+    assert exc_info.value.code == "WORKBENCH_BUDGET_FROZEN"
+

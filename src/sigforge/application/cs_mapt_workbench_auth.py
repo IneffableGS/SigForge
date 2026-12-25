@@ -58,6 +58,8 @@ WORKBENCH_STATE_RELPATH = Path("research") / "cs_mapt_workbench"
 CLAIMS_RELPATH = WORKBENCH_STATE_RELPATH / "claims"
 AUDIT_RELPATH = WORKBENCH_STATE_RELPATH / "audit.jsonl"
 REVOKED_RELPATH = WORKBENCH_STATE_RELPATH / "REVOKED"
+BUDGET_FROZEN_RELPATH = WORKBENCH_STATE_RELPATH / "BUDGET_FROZEN.json"
+FREEZE_GATE_TRIALS = 15
 
 OWNER_KEY_ENV = "SIGFORGE_OWNER_SIGNING_KEY"
 OWNER_KEY_FILE_ENV = "SIGFORGE_OWNER_KEY_FILE"
@@ -319,6 +321,40 @@ def is_spec_claimed_for_grant(
     return False
 
 
+def inspect_budget_freeze(data_dir: Path) -> dict[str, Any] | None:
+    """Inspect whether remaining L2 campaign trials are formally frozen (fail-closed if sentinel exists).
+
+    Distinguishes an ACTIVE signed contract (still valid, not revoked/expired) from a frozen trial
+    budget (e.g., 15-trial stop gate triggered with no candidate passing DSR >= 0.95).
+    """
+    path = data_dir / BUDGET_FROZEN_RELPATH
+    if not path.exists():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            raw = {"raw": str(raw)}
+    except (OSError, ValueError) as exc:
+        return {
+            "frozen": True,
+            "reason_code": "BUDGET_FREEZE_SENTINEL_CORRUPT_FAIL_CLOSED",
+            "detail": str(exc),
+            "path": BUDGET_FROZEN_RELPATH.as_posix(),
+        }
+    return {
+        "frozen": True,
+        "reason_code": str(raw.get("reason_code") or "DSR_STOP_GATE_15_TRIALS"),
+        "frozen_at_utc": raw.get("frozen_at_utc"),
+        "cumulative_trials_at_freeze": raw.get("cumulative_trials_at_freeze"),
+        "dsr_threshold": raw.get("dsr_threshold"),
+        "best_observed_dsr": raw.get("best_observed_dsr"),
+        "grant_id": raw.get("grant_id"),
+        "unfreeze_requires": raw.get("unfreeze_requires") or "EXPLICIT_OWNER_DECISION_AND_NEW_PROTOCOL",
+        "note_zh": raw.get("note_zh") or "累计试次触发停止门禁，剩余研究额度已正式冻结。",
+        "path": BUDGET_FROZEN_RELPATH.as_posix(),
+    }
+
+
 def _inspect_independent_manifest(path: Path, now: datetime) -> dict[str, Any]:
     if not path.is_file():
         return {"present": False, "active": False, "status": "MISSING", "path": path.as_posix()}
@@ -351,6 +387,8 @@ def inspect_workbench_grant(
     grant_path = root / GRANT_RELPATH
     template_path = root / TEMPLATE_RELPATH
     revoked = (data_dir / REVOKED_RELPATH).exists()
+    freeze_info = inspect_budget_freeze(data_dir)
+    budget_frozen = freeze_info is not None
     ledger_info = exploration_summary(data_dir / DEFAULT_LEDGER_RELPATH)
     independent_grants = {
         "L1_factor_statistics": _inspect_independent_manifest(root / L1_GRANT_RELPATH, now),
@@ -416,21 +454,26 @@ def inspect_workbench_grant(
             and valid_from <= now < expires
         )
         if revoked:
-            status = "REVOKED"
+            contract_status = "REVOKED"
         elif not att_ok:
-            status = att_reason
+            contract_status = att_reason
         elif not code_ok:
-            status = "WORKBENCH_CODE_FINGERPRINT_MISMATCH"
+            contract_status = "WORKBENCH_CODE_FINGERPRINT_MISMATCH"
         elif not modes_ok:
-            status = "INVALID_MODE_SCOPE_L2_ONLY"
+            contract_status = "INVALID_MODE_SCOPE_L2_ONLY"
         elif not cap_ok:
-            status = "WORKBENCH_CAMPAIGN_CAP_EXCEEDED"
+            contract_status = "WORKBENCH_CAMPAIGN_CAP_EXCEEDED"
         elif active:
-            status = "ACTIVE"
+            contract_status = "ACTIVE"
         else:
-            status = "EXPIRED_OR_INVALID"
+            contract_status = "EXPIRED_OR_INVALID"
+        status = "BUDGET_FROZEN" if (contract_status == "ACTIVE" and budget_frozen) else contract_status
+        effective_remaining = 0 if budget_frozen else usage["remaining_trials"]
         return {
             "status": status,
+            "contract_status": contract_status,
+            "budget_frozen": budget_frozen,
+            "budget_freeze": freeze_info,
             "grant_present": True,
             "grant_path": GRANT_RELPATH.as_posix(),
             "grant_sha256": grant_sha,
@@ -452,6 +495,7 @@ def inspect_workbench_grant(
             "cumulative_used_trials": usage["cumulative_used_trials"],
             "total_campaign_cap": usage["total_campaign_cap"],
             "remaining_trials": usage["remaining_trials"],
+            "effective_remaining_trials": effective_remaining,
             "allowed_strategies": list(grant.get("allowed_strategies") or []),
             "allowed_modes": list(grant.get("allowed_modes") or []),
             "allowed_window_utc": list(grant.get("allowed_window_utc") or []),
@@ -551,6 +595,15 @@ def verify_workbench_grant(
 
     if (data_dir / REVOKED_RELPATH).exists():
         raise RecordError(409, "WORKBENCH_GRANT_REVOKED", "the workbench L2 authorization has been revoked")
+
+    freeze_info = inspect_budget_freeze(data_dir)
+    if freeze_info is not None:
+        raise RecordError(
+            409,
+            "WORKBENCH_BUDGET_FROZEN",
+            f"remaining L2 campaign trials are formally frozen ({freeze_info['reason_code']}); no new propose/approve allowed",
+            report={"budget_freeze": freeze_info},
+        )
 
     grant_path = root / GRANT_RELPATH
     if not grant_path.is_file():
@@ -677,6 +730,14 @@ def reserve_workbench_attempt(
     ledger = data_dir / DEFAULT_LEDGER_RELPATH
     if ledger.with_name("lock.json").exists():
         raise RecordError(409, "WORKBENCH_EXPLORATION_LOCKED", "the exploration ledger is locked")
+    freeze_info = inspect_budget_freeze(data_dir)
+    if freeze_info is not None:
+        raise RecordError(
+            409,
+            "WORKBENCH_BUDGET_FROZEN",
+            f"remaining L2 campaign trials are formally frozen ({freeze_info['reason_code']}); reservation blocked",
+            report={"budget_freeze": freeze_info},
+        )
 
     digest = str(record["spec_sha256"])
     if not re.fullmatch(r"[0-9a-f]{64}", digest):

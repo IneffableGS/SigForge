@@ -642,3 +642,103 @@ def test_multiyear_sqlite_loader_mark_tiers_no_dup_anchor_and_exogenous_regimes(
     gross = sum(res["attribution"]["by_symbol"].values())
     net = res["summary"]["final_equity"] - 100000.0
     assert abs((gross + cb["funding_usdt"] - cb["fees_usdt"] - cb["slippage_usdt"]) - net) < 0.05
+
+
+def test_sync_forward_aux_full_pit_roster_immutability_and_diffs(tmp_path: Path, monkeypatch) -> None:
+    """Verify Stage-C forward PIT roster freezes full-market snapshots immutably and logs add/delist/rule diffs."""
+    import gzip
+    import importlib.util
+    import sqlite3
+    from datetime import date
+
+    spec = importlib.util.spec_from_file_location("sync_fwd_aux_pit", ROOT / "scripts/research/sync_forward_aux.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    out_dir = tmp_path / "forward_aux"
+    out_dir.mkdir()
+    conn = sqlite3.connect(out_dir / "forward_aux.db")
+    conn.executescript(mod.AUX_SCHEMA)
+
+    monkeypatch.setattr(
+        mod,
+        "_get_json",
+        lambda url: [
+            {"symbol": "BTCUSDT", "quoteVolume": "1000000000", "volume": "10000", "count": 50000, "lastPrice": "95000"},
+            {"symbol": "OLDUSDT", "quoteVolume": "5000000", "volume": "500", "count": 1200, "lastPrice": "1.2"},
+        ]
+        if "ticker/24hr" in url
+        else {},
+    )
+
+    ex_day1 = {
+        "symbols": [
+            {
+                "symbol": "BTCUSDT", "status": "TRADING", "contractType": "PERPETUAL",
+                "baseAsset": "BTC", "quoteAsset": "USDT", "marginAsset": "USDT", "onboardDate": 1569398400000,
+                "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.1"}, {"filterType": "LOT_SIZE", "stepSize": "0.001"}],
+            },
+            {
+                "symbol": "OLDUSDT", "status": "TRADING", "contractType": "PERPETUAL",
+                "baseAsset": "OLD", "quoteAsset": "USDT", "marginAsset": "USDT", "onboardDate": 1700000000000,
+                "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01"}],
+            },
+        ]
+    }
+    d1 = date(2026, 12, 26)
+    rep1 = mod._sync_full_pit_roster(conn, out_dir, ex_day1, {"BTCUSDT": 8}, d1)
+    assert rep1["immutable_reused"] is False
+    assert rep1["total_symbols"] == 2
+    assert rep1["trading_usdt_perpetuals"] == 2
+    assert rep1["events_detected"] == 0
+    sha_day1 = rep1["sha256"]
+
+    # Idempotent re-run on same day MUST NOT overwrite existing file or change SHA256
+    ex_day1_mutated = {"symbols": []}
+    rep1_again = mod._sync_full_pit_roster(conn, out_dir, ex_day1_mutated, {}, d1)
+    assert rep1_again["immutable_reused"] is True
+    assert rep1_again["sha256"] == sha_day1
+    assert rep1_again["total_symbols"] == 2
+
+    # Next day: OLDUSDT status changes to SETTLING, BTCUSDT tickSize changes, NEWUSDT added
+    ex_day2 = {
+        "symbols": [
+            {
+                "symbol": "BTCUSDT", "status": "TRADING", "contractType": "PERPETUAL",
+                "baseAsset": "BTC", "quoteAsset": "USDT", "marginAsset": "USDT", "onboardDate": 1569398400000,
+                "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01"}, {"filterType": "LOT_SIZE", "stepSize": "0.001"}],
+            },
+            {
+                "symbol": "OLDUSDT", "status": "SETTLING", "contractType": "PERPETUAL",
+                "baseAsset": "OLD", "quoteAsset": "USDT", "marginAsset": "USDT", "onboardDate": 1700000000000,
+                "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.01"}],
+            },
+            {
+                "symbol": "NEWUSDT", "status": "TRADING", "contractType": "PERPETUAL",
+                "baseAsset": "NEW", "quoteAsset": "USDT", "marginAsset": "USDT", "onboardDate": 1798329600000,
+                "filters": [{"filterType": "PRICE_FILTER", "tickSize": "0.001"}],
+            },
+        ]
+    }
+    d2 = date(2026, 12, 27)
+    rep2 = mod._sync_full_pit_roster(conn, out_dir, ex_day2, {"BTCUSDT": 8, "NEWUSDT": 4}, d2)
+    assert rep2["immutable_reused"] is False
+    assert rep2["total_symbols"] == 3
+    assert rep2["trading_usdt_perpetuals"] == 2
+    assert rep2["events_detected"] == 3
+
+    ev_lines = [
+        json.loads(l)
+        for l in (out_dir / "pit_roster/universe_events.ndjson").read_text(encoding="utf-8").splitlines()
+        if l.strip()
+    ]
+    ev_map = {e["symbol"]: e for e in ev_lines}
+    assert ev_map["BTCUSDT"]["event_type"] == "RULE_CHANGE"
+    assert ev_map["OLDUSDT"]["event_type"] == "STATUS_CHANGE"
+    assert ev_map["NEWUSDT"]["event_type"] == "CONTRACT_ADDED"
+    # Verify gzipped roster is readable and tagged Holdout-isolated
+    doc2 = json.loads(gzip.decompress((out_dir / rep2["file"]).read_bytes()).decode("utf-8"))
+    assert doc2["holdout_isolated"] is True
+    assert doc2["evidence_confidence"] == "AUTHORITATIVE_OBSERVED"
+    conn.close()

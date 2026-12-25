@@ -15,6 +15,7 @@ No API key required; single-concurrency by default; flock + active-backtest defe
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import math
@@ -85,6 +86,15 @@ CREATE TABLE IF NOT EXISTS contract_rule_snapshots (
     snapshot_date TEXT PRIMARY KEY,
     captured_at_utc TEXT NOT NULL,
     symbol_count INTEGER NOT NULL,
+    sha256 TEXT NOT NULL,
+    file_relpath TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pit_roster_snapshots (
+    snapshot_date TEXT PRIMARY KEY,
+    captured_at_utc TEXT NOT NULL,
+    total_symbols INTEGER NOT NULL,
+    trading_usdt_perpetuals INTEGER NOT NULL,
+    events_detected INTEGER NOT NULL,
     sha256 TEXT NOT NULL,
     file_relpath TEXT NOT NULL
 );
@@ -216,16 +226,228 @@ def _sync_contract_rules(conn: sqlite3.Connection, out_dir: Path, symbols: list[
         "rules": rules,
     }
     raw_bytes = (json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8")
-    sha = hashlib.sha256(raw_bytes).hexdigest()
-    if not snap_path.is_file():
+    if snap_path.is_file():
+        # Preserve immutable historical snapshot; never overwrite an existing day's capture
+        sha = hashlib.sha256(snap_path.read_bytes()).hexdigest()
+        already_existed = True
+    else:
         snap_path.write_bytes(raw_bytes)
+        sha = hashlib.sha256(raw_bytes).hexdigest()
+        already_existed = False
     conn.execute(
-        "INSERT OR REPLACE INTO contract_rule_snapshots "
+        "INSERT OR IGNORE INTO contract_rule_snapshots "
         "(snapshot_date, captured_at_utc, symbol_count, sha256, file_relpath) VALUES (?, ?, ?, ?, ?)",
         (today.isoformat(), captured_at, len(rules), sha, rel),
     )
     conn.commit()
-    return intervals, {"snapshot_date": today.isoformat(), "symbols_captured": len(rules), "sha256": sha, "file": rel}
+    return (
+        intervals,
+        {
+            "snapshot_date": today.isoformat(),
+            "symbols_captured": len(rules),
+            "sha256": sha,
+            "file": rel,
+            "immutable_reused": already_existed,
+        },
+        info,
+    )
+
+
+def _sync_full_pit_roster(
+    conn: sqlite3.Connection,
+    out_dir: Path,
+    exchange_info: dict[str, Any],
+    intervals: dict[str, int],
+    today: date,
+) -> dict[str, Any]:
+    """Freeze full-market Binance UM exchangeInfo + fundingInfo + 24h liquidity into an immutable daily PIT roster.
+
+    Appends listing, delisting, status-change, and contract-rule-change diffs to ``pit_roster/universe_events.ndjson``.
+    Existing snapshot files for ``today`` are NEVER overwritten (idempotent & tamper-evident).
+    """
+    roster_dir = out_dir / "pit_roster"
+    roster_dir.mkdir(parents=True, exist_ok=True)
+    rel = f"pit_roster/roster-{today.isoformat()}.json.gz"
+    snap_path = out_dir / rel
+    captured_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+    if snap_path.is_file():
+        existing_bytes = snap_path.read_bytes()
+        sha = hashlib.sha256(existing_bytes).hexdigest()
+        existing_doc = json.loads(gzip.decompress(existing_bytes).decode("utf-8"))
+        conn.execute(
+            "INSERT OR IGNORE INTO pit_roster_snapshots "
+            "(snapshot_date, captured_at_utc, total_symbols, trading_usdt_perpetuals, events_detected, sha256, file_relpath) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                today.isoformat(),
+                str(existing_doc.get("captured_at_utc") or captured_at),
+                int(existing_doc.get("total_symbols") or 0),
+                int(existing_doc.get("trading_usdt_perpetuals") or 0),
+                0,
+                sha,
+                rel,
+            ),
+        )
+        conn.commit()
+        return {
+            "snapshot_date": today.isoformat(),
+            "total_symbols": int(existing_doc.get("total_symbols") or 0),
+            "trading_usdt_perpetuals": int(existing_doc.get("trading_usdt_perpetuals") or 0),
+            "events_detected": 0,
+            "sha256": sha,
+            "file": rel,
+            "immutable_reused": True,
+        }
+
+    # Fetch 24h liquidity metadata (best-effort; never blocks roster capture)
+    ticker_map: dict[str, dict[str, Any]] = {}
+    ticker_source = "binance-fapi-ticker-24hr"
+    try:
+        t24 = _get_json(f"{FAPI_BASE}/fapi/v1/ticker/24hr")
+        if isinstance(t24, list):
+            for row in t24:
+                if isinstance(row, dict) and row.get("symbol"):
+                    ticker_map[str(row["symbol"])] = {
+                        "quoteVolume": row.get("quoteVolume"),
+                        "volume": row.get("volume"),
+                        "count": row.get("count"),
+                        "lastPrice": row.get("lastPrice"),
+                    }
+    except Exception as exc:  # noqa: BLE001
+        ticker_source = f"UNAVAILABLE:{type(exc).__name__}"
+
+    contracts: dict[str, dict[str, Any]] = {}
+    trading_usdt_perps = 0
+    for entry in exchange_info.get("symbols") or []:
+        if not isinstance(entry, dict) or not entry.get("symbol"):
+            continue
+        sym = str(entry["symbol"])
+        fmap = {f.get("filterType"): f for f in (entry.get("filters") or []) if isinstance(f, dict)}
+        pf = fmap.get("PRICE_FILTER") or {}
+        lf = fmap.get("LOT_SIZE") or {}
+        nf = fmap.get("MIN_NOTIONAL") or {}
+        is_trading_usdt_perp = (
+            entry.get("status") == "TRADING"
+            and entry.get("contractType") == "PERPETUAL"
+            and entry.get("quoteAsset") == "USDT"
+        )
+        if is_trading_usdt_perp:
+            trading_usdt_perps += 1
+        contracts[sym] = {
+            "status": entry.get("status"),
+            "contractType": entry.get("contractType"),
+            "baseAsset": entry.get("baseAsset"),
+            "quoteAsset": entry.get("quoteAsset"),
+            "marginAsset": entry.get("marginAsset"),
+            "onboardDate": entry.get("onboardDate"),
+            "deliveryDate": entry.get("deliveryDate"),
+            "pricePrecision": entry.get("pricePrecision"),
+            "quantityPrecision": entry.get("quantityPrecision"),
+            "tickSize": pf.get("tickSize"),
+            "stepSize": lf.get("stepSize"),
+            "minQty": lf.get("minQty"),
+            "maxQty": lf.get("maxQty"),
+            "minNotional": nf.get("notional", nf.get("minNotional")),
+            "fundingIntervalHours": intervals.get(sym, 8),
+            "fundingIntervalSource": "fundingInfo" if sym in intervals else "default-8h",
+            "ticker_24h": ticker_map.get(sym),
+        }
+
+    # Compare against the most recent prior snapshot (if any) to record PIT lifecycle & rule diffs
+    events: list[dict[str, Any]] = []
+    prior_snaps = sorted(p for p in roster_dir.glob("roster-*.json.gz") if p.name < snap_path.name)
+    if prior_snaps:
+        prev_doc = json.loads(gzip.decompress(prior_snaps[-1].read_bytes()).decode("utf-8"))
+        prev_contracts = prev_doc.get("contracts") or {}
+        prev_date = prev_doc.get("snapshot_date_utc")
+        tracked_rule_fields = ("status", "tickSize", "stepSize", "minNotional", "fundingIntervalHours", "contractType")
+        for sym in sorted(set(contracts) | set(prev_contracts)):
+            cur_c = contracts.get(sym)
+            prv_c = prev_contracts.get(sym)
+            if prv_c is None and cur_c is not None:
+                events.append({
+                    "event_type": "CONTRACT_ADDED",
+                    "symbol": sym,
+                    "snapshot_date_utc": today.isoformat(),
+                    "prev_snapshot_date_utc": prev_date,
+                    "captured_at_utc": captured_at,
+                    "new_status": cur_c.get("status"),
+                    "contractType": cur_c.get("contractType"),
+                    "onboardDate": cur_c.get("onboardDate"),
+                    "confidence": "AUTHORITATIVE_OBSERVED",
+                })
+            elif prv_c is not None and cur_c is None:
+                events.append({
+                    "event_type": "CONTRACT_REMOVED_FROM_EXCHANGEINFO",
+                    "symbol": sym,
+                    "snapshot_date_utc": today.isoformat(),
+                    "prev_snapshot_date_utc": prev_date,
+                    "captured_at_utc": captured_at,
+                    "prev_status": prv_c.get("status"),
+                    "confidence": "AUTHORITATIVE_OBSERVED",
+                })
+            elif prv_c is not None and cur_c is not None:
+                changes = {
+                    f: {"before": prv_c.get(f), "after": cur_c.get(f)}
+                    for f in tracked_rule_fields
+                    if prv_c.get(f) != cur_c.get(f)
+                }
+                if changes:
+                    events.append({
+                        "event_type": "STATUS_CHANGE" if "status" in changes else "RULE_CHANGE",
+                        "symbol": sym,
+                        "snapshot_date_utc": today.isoformat(),
+                        "prev_snapshot_date_utc": prev_date,
+                        "captured_at_utc": captured_at,
+                        "changes": changes,
+                        "confidence": "AUTHORITATIVE_OBSERVED",
+                    })
+
+    payload = {
+        "schema_version": "sigforge_pit_forward_roster/1",
+        "snapshot_date_utc": today.isoformat(),
+        "captured_at_utc": captured_at,
+        "evidence_confidence": "AUTHORITATIVE_OBSERVED",
+        "holdout_isolated": True,
+        "holdout_cutoff_utc": f"{HOLDOUT_CUTOFF_ISO}T00:00:00Z",
+        "sources": {
+            "exchangeInfo": f"{FAPI_BASE}/fapi/v1/exchangeInfo",
+            "fundingInfo": f"{FAPI_BASE}/fapi/v1/fundingInfo",
+            "ticker24hr": ticker_source,
+        },
+        "total_symbols": len(contracts),
+        "trading_usdt_perpetuals": trading_usdt_perps,
+        "events_detected_vs_prior": len(events),
+        "contracts": contracts,
+    }
+    gz_bytes = gzip.compress((json.dumps(payload, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8"), mtime=0)
+    tmp_path = snap_path.with_suffix(".gz.tmp")
+    tmp_path.write_bytes(gz_bytes)
+    tmp_path.replace(snap_path)
+    sha = hashlib.sha256(gz_bytes).hexdigest()
+
+    if events:
+        with (roster_dir / "universe_events.ndjson").open("a", encoding="utf-8") as fh:
+            for ev in events:
+                fh.write(json.dumps(ev, ensure_ascii=False, sort_keys=True) + "\n")
+
+    conn.execute(
+        "INSERT OR IGNORE INTO pit_roster_snapshots "
+        "(snapshot_date, captured_at_utc, total_symbols, trading_usdt_perpetuals, events_detected, sha256, file_relpath) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (today.isoformat(), captured_at, len(contracts), trading_usdt_perps, len(events), sha, rel),
+    )
+    conn.commit()
+    return {
+        "snapshot_date": today.isoformat(),
+        "total_symbols": len(contracts),
+        "trading_usdt_perpetuals": trading_usdt_perps,
+        "events_detected": len(events),
+        "sha256": sha,
+        "file": rel,
+        "immutable_reused": False,
+    }
 
 
 def _sync_funding(
@@ -436,7 +658,8 @@ def main(argv: list[str] | None = None) -> int:
         conn = open_db(db_path, AUX_SCHEMA)
         sym_cache = {str(r[1]): int(r[0]) for r in conn.execute("SELECT id, symbol FROM symbols").fetchall()}
 
-        intervals, rules_rep = _sync_contract_rules(conn, out_dir, symbols, today)
+        intervals, rules_rep, exchange_info = _sync_contract_rules(conn, out_dir, symbols, today)
+        pit_roster_rep = _sync_full_pit_roster(conn, out_dir, exchange_info, intervals, today)
         funding_rep = _sync_funding(conn, sym_cache, symbols, intervals, start_date)
         mark_rep = _sync_mark_1h(conn, sym_cache, symbols, days, out_dir, args.min_free_gb)
         cvd_rep = (
@@ -447,7 +670,7 @@ def main(argv: list[str] | None = None) -> int:
         conn.close()
 
         summary = {
-            "schema_version": "sigforge_forward_aux_sync/1",
+            "schema_version": "sigforge_forward_aux_sync/2",
             "updated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "holdout_isolated": True,
             "holdout_cutoff_utc": f"{HOLDOUT_CUTOFF_ISO}T00:00:00Z",
@@ -457,6 +680,7 @@ def main(argv: list[str] | None = None) -> int:
             "db_path": str(db_path),
             "db_size_mb": round(db_path.stat().st_size / (1024 ** 2), 2) if db_path.exists() else 0.0,
             "contract_rules": rules_rep,
+            "pit_roster": pit_roster_rep,
             "funding": funding_rep,
             "mark_1h": mark_rep,
             "minute_cvd": cvd_rep,
@@ -464,7 +688,7 @@ def main(argv: list[str] | None = None) -> int:
         (out_dir / "sync_report.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         with (out_dir / "sync_history.ndjson").open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(summary, ensure_ascii=False) + "\n")
-        print(json.dumps({k: summary[k] for k in ("updated_at_utc", "symbols_count", "db_size_mb", "contract_rules", "funding", "mark_1h", "minute_cvd")}, ensure_ascii=False), flush=True)
+        print(json.dumps({k: summary[k] for k in ("updated_at_utc", "symbols_count", "db_size_mb", "contract_rules", "pit_roster", "funding", "mark_1h", "minute_cvd")}, ensure_ascii=False), flush=True)
         return 0
 
 
