@@ -662,11 +662,26 @@ def run_cs_l2_backtest(
     funding_mark_source_by_symbol: Mapping[str, Mapping[int, str]] | None = None,
     funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
+    pit_membership_by_ts: Mapping[int, Sequence[str]] | None = None,
+    delist_exit_penalty_bps: float = 0.0,
+    disable_hwm_drawdown_controls: bool = False,
+    exogenous_bear_leverage_mult: float = 1.0,
 ) -> dict[str, Any]:
     """Run causal parameterized CS-MAPT-CS L2 hypothetical-cost backtest.
 
     No silent zero-filling of funding: if ``funding_mode == 'OBSERVED_OR_BLOCK'`` and
     ``funding_by_symbol`` is absent, returns ``BLOCKED_MISSING_FUNDING_OBSERVATIONS``.
+
+    Optional PIT & risk-hypothesis extensions (default off; 100% backward compatible):
+      - ``pit_membership_by_ts``: maps rebalance ``t_dec`` (ms) -> causal PIT eligible symbols.
+        Independently separated from *tradability* (closed bar at ``t_dec`` + warmup + finite factor).
+      - ``delist_exit_penalty_bps``: candidate stress assumption applied ONLY when a held symbol
+        halts/delists mid-period (strictly labeled ``CANDIDATE_STRESS_ASSUMPTION_NOT_OBSERVED_EXECUTION``;
+        never peeks at future delisting timestamps to pre-close early).
+      - ``disable_hwm_drawdown_controls``: disables global HWM soft/hard stops to evaluate constant
+        low-leverage hypotheses without HWM path dependence.
+      - ``exogenous_bear_leverage_mult``: scales target gross leverage during causal exogenous BTC
+        ``TREND_BEAR`` weeks (e.g., ``0.5`` for single-factor bear-regime de-risking hypothesis).
     """
     funding_mode = str(params.get("cost.funding_mode") or "OBSERVED_OR_BLOCK")
     if funding_by_symbol is None:
@@ -690,8 +705,13 @@ def run_cs_l2_backtest(
             }
 
     pool = str(params.get("universe.pool") or "fixed_20")
-    allowed_syms = list(FIXED_20_UNIVERSE[:12] if pool == "top12_liquid" else FIXED_20_UNIVERSE)
-    active_hourly = {s: hourly[s] for s in sorted(hourly) if (s in allowed_syms or len(hourly) <= 20)}
+    pit_mode = pit_membership_by_ts is not None
+    if pit_mode:
+        # In PIT mode, keep all loaded symbols available; per-step causal membership is enforced at t_dec
+        active_hourly = {s: hourly[s] for s in sorted(hourly)}
+    else:
+        allowed_syms = list(FIXED_20_UNIVERSE[:12] if pool == "top12_liquid" else FIXED_20_UNIVERSE)
+        active_hourly = {s: hourly[s] for s in sorted(hourly) if (s in allowed_syms or len(hourly) <= 20)}
     if not active_hourly:
         return {"strategy_id": "CS-MAPT-CS", "mode": "L2", "status": "BLOCKED_EMPTY_UNIVERSE", "authorizes_orders": False}
 
@@ -750,33 +770,89 @@ def run_cs_l2_backtest(
     mark_kline_1h_proxy_events = 0
     fallback_price_events = 0
     regime_step_rows: list[dict[str, Any]] = []
+    delisting_events: list[dict[str, Any]] = []
+    unrecoverable_halt_count = 0
+    pit_membership_sizes: list[int] = []
+    pit_tradable_sizes: list[int] = []
+    delist_penalty_bps_eff = max(0.0, float(delist_exit_penalty_bps))
+    bear_mult_eff = max(0.0, min(1.0, float(exogenous_bear_leverage_mult)))
+    pit_sorted_keys = sorted(pit_membership_by_ts) if pit_membership_by_ts is not None else []
     available_observed_events = sum(
         sum(1 for tf in sym_rates if start_ms <= tf < end_ms)
         for sym_rates in (funding_by_symbol or {}).values()
     )
 
+    def _resolve_pit_members_at(ts_ms: int) -> set[str] | None:
+        if pit_membership_by_ts is None:
+            return None
+        if ts_ms in pit_membership_by_ts:
+            return set(pit_membership_by_ts[ts_ms])
+        # Strictly causal: latest PIT snapshot timestamp <= ts_ms
+        chosen: int | None = None
+        for k in pit_sorted_keys:
+            if k <= ts_ms:
+                chosen = k
+            else:
+                break
+        return set(pit_membership_by_ts[chosen]) if chosen is not None else set()
+
     for step_i, bar_pos in enumerate(rebalance_indices):
         t_dec = ts_union[bar_pos]
         t_next = ts_union[rebalance_indices[step_i + 1]] if step_i + 1 < len(rebalance_indices) else ts_union[-1]
-        idx_at = {sym: index_maps[sym][t_dec] for sym in active_hourly if t_dec in index_maps[sym]}
+        idx_at_all = {sym: index_maps[sym][t_dec] for sym in active_hourly if t_dec in index_maps[sym]}
 
-        # Compute causal factors and target weights
+        # Independent separation of PIT pool membership vs tradability (bar closed + warmup)
+        pit_members = _resolve_pit_members_at(t_dec)
+        if pit_members is not None:
+            pit_membership_sizes.append(len(pit_members))
+            idx_at = {sym: idx_at_all[sym] for sym in sorted(pit_members) if sym in idx_at_all}
+            pit_tradable_sizes.append(len(idx_at))
+            # Always keep BTCUSDT available for causal exogenous benchmark/F5 calculation (never forces BTC into pool)
+            factor_idx_map = dict(idx_at)
+            if "BTCUSDT" in idx_at_all and "BTCUSDT" not in factor_idx_map:
+                factor_idx_map["BTCUSDT"] = idx_at_all["BTCUSDT"]
+        else:
+            idx_at = idx_at_all
+            factor_idx_map = idx_at
+
+        # Compute causal factors and target weights (restrict scores strictly to eligible pool members!)
         z_fac = compute_parameterized_factors(
-            active_hourly, idx_at, params, funding_by_symbol=funding_by_symbol,
+            active_hourly, factor_idx_map, params, funding_by_symbol=funding_by_symbol,
         )
-        scores, contribs = combine_custom_factors(z_fac, params)
-        target_w = build_variant_weights(scores, z_fac.get("_vol", {}), weights, params)
+        if pit_members is not None:
+            z_fac_pool: dict[str, dict[str, float]] = {
+                fk: {s: v for s, v in fmap.items() if s in pit_members}
+                for fk, fmap in z_fac.items()
+            }
+        else:
+            z_fac_pool = z_fac
+        scores, contribs = combine_custom_factors(z_fac_pool, params)
+        # Filter prior weights for retention band so symbols that left PIT pool cannot be retained
+        prior_eligible_w = (
+            {s: w for s, w in weights.items() if s in pit_members and s in idx_at}
+            if pit_members is not None
+            else weights
+        )
+        target_w = build_variant_weights(scores, z_fac_pool.get("_vol", {}), prior_eligible_w, params)
 
-        # Drawdown controls
+        # Causal exogenous BTC regime (computed at t_dec before trading)
+        trend_reg_dec, vol_reg_dec = _classify_exogenous_regime(active_hourly.get("BTCUSDT"), idx_at_all.get("BTCUSDT"))
+        if bear_mult_eff < 1.0 and trend_reg_dec == "TREND_BEAR":
+            target_w = {s: w * bear_mult_eff for s, w in target_w.items()}
+
+        # Drawdown controls (optional bypass for constant-low-leverage hypothesis testing)
         dd_now = (peak_equity - equity) / max(peak_equity, 1e-9)
         dd_state = "NORMAL"
-        if dd_now >= dd_hard:
-            target_w = {}
-            dd_state = "HARD_STOP"
-            halted_periods += 1
-        elif dd_now >= dd_soft:
-            target_w = {s: w * 0.5 for s, w in target_w.items()}
-            dd_state = "SOFT_DERISK"
+        if not disable_hwm_drawdown_controls:
+            if dd_now >= dd_hard:
+                target_w = {}
+                dd_state = "HARD_STOP"
+                halted_periods += 1
+            elif dd_now >= dd_soft:
+                target_w = {s: w * 0.5 for s, w in target_w.items()}
+                dd_state = "SOFT_DERISK"
+        elif bear_mult_eff < 1.0 and trend_reg_dec == "TREND_BEAR":
+            dd_state = "BEAR_SCALED"
 
         # Turnover and execution costs at t_dec -> next open proxy
         all_syms = sorted(set(weights) | set(target_w))
@@ -793,7 +869,10 @@ def run_cs_l2_backtest(
             step_turnover += abs(dw)
             step_fee += fee
             step_slip += slip
-            px = float(active_hourly[sym].close[idx_at[sym]]) if sym in idx_at else 0.0
+            px = float(active_hourly[sym].close[idx_at_all[sym]]) if sym in idx_at_all else 0.0
+            reason = dd_state if dd_state != "NORMAL" else (
+                "PIT_POOL_EXIT" if (pit_members is not None and sym not in pit_members and target_w.get(sym, 0.0) == 0.0) else "REBALANCE"
+            )
             trades.append({
                 "timestamp_ms": t_dec,
                 "timestamp_utc": _ms_to_iso(t_dec),
@@ -805,20 +884,76 @@ def run_cs_l2_backtest(
                 "price": round(px, 6),
                 "fee_usdt": round(fee, 4),
                 "slippage_usdt": round(slip, 4),
-                "reason": dd_state if dd_state != "NORMAL" else "REBALANCE",
+                "reason": reason,
             })
 
-        # Period PnL from t_dec to t_next
+        # Period PnL from t_dec to t_next (with strict causal delisting/halt settlement)
         period_gross = 0.0
         period_fund = 0.0
+        post_period_weights: dict[str, float] = dict(target_w)
         for sym, w in target_w.items():
-            if sym not in idx_at or t_next not in index_maps[sym]:
+            if sym not in idx_at_all:
                 continue
-            p0 = float(active_hourly[sym].close[idx_at[sym]])
-            p1 = float(active_hourly[sym].close[index_maps[sym][t_next]])
+            p0 = float(active_hourly[sym].close[idx_at_all[sym]])
             if p0 <= 0:
                 continue
             signed_qty = (w * equity) / p0
+            if t_next in index_maps[sym]:
+                p1 = float(active_hourly[sym].close[index_maps[sym][t_next]])
+                t_settle_end = t_next
+            else:
+                # Causal delisting/halt handling: symbol was alive at t_dec but missing at t_next.
+                # NEVER peek ahead to pre-close early; settle strictly to last observed closed bar in (t_dec, t_next).
+                s_ts = active_hourly[sym].ts
+                s_cl = active_hourly[sym].close
+                in_win = np.where((s_ts > t_dec) & (s_ts < t_next))[0]
+                if len(in_win) > 0:
+                    last_i = int(in_win[-1])
+                    p1 = float(s_cl[last_i])
+                    t_settle_end = int(s_ts[last_i])
+                    exit_reason = "DELIST_OR_HALT_LAST_OBSERVED_BAR"
+                else:
+                    p1 = p0
+                    t_settle_end = t_dec
+                    exit_reason = "UNRECOVERABLE_HALT_ZERO_BARS"
+                    unrecoverable_halt_count += 1
+                # Force-close position at end of period with explicit exit cost + optional candidate stress penalty
+                close_notional = abs(signed_qty * p1)
+                close_fee = close_notional * (taker_bps / 10_000.0)
+                close_slip = close_notional * ((slip_bps + delist_penalty_bps_eff) / 10_000.0)
+                step_fee += close_fee
+                step_slip += close_slip
+                step_turnover += abs(w)
+                post_period_weights.pop(sym, None)
+                delisting_events.append({
+                    "symbol": sym,
+                    "entry_ts_ms": t_dec,
+                    "last_observed_ts_ms": t_settle_end,
+                    "rebalance_ts_ms": t_next,
+                    "entry_price": round(p0, 6),
+                    "settlement_price": round(p1, 6),
+                    "weight": round(w, 5),
+                    "realized_price_pnl_usdt": round(signed_qty * (p1 - p0), 4),
+                    "exit_fee_usdt": round(close_fee, 4),
+                    "exit_slippage_and_penalty_usdt": round(close_slip, 4),
+                    "delist_exit_penalty_bps": delist_penalty_bps_eff,
+                    "penalty_label": "CANDIDATE_STRESS_ASSUMPTION_NOT_OBSERVED_EXECUTION",
+                    "exit_reason": exit_reason,
+                })
+                trades.append({
+                    "timestamp_ms": t_settle_end,
+                    "timestamp_utc": _ms_to_iso(t_settle_end),
+                    "symbol": sym,
+                    "side": "SELL" if w > 0 else "BUY",
+                    "delta_weight": round(-w, 5),
+                    "target_weight": 0.0,
+                    "notional_usdt": round(close_notional, 2),
+                    "price": round(p1, 6),
+                    "fee_usdt": round(close_fee, 4),
+                    "slippage_usdt": round(close_slip, 4),
+                    "reason": exit_reason,
+                })
+
             pnl = signed_qty * (p1 - p0)
             period_gross += pnl
             symbol_pnl[sym] = symbol_pnl.get(sym, 0.0) + pnl
@@ -828,36 +963,37 @@ def run_cs_l2_backtest(
                 if abs_score_sum > 1e-12:
                     factor_pnl_usdt[fname] = factor_pnl_usdt.get(fname, 0.0) + pnl * (abs(fval) / abs_score_sum)
                 factor_alignment_acc[fname] = factor_alignment_acc.get(fname, 0.0) + math.copysign(1.0, fval * w) if (fval != 0.0 and w != 0.0) else factor_alignment_acc.get(fname, 0.0)
-            # Per-event funding cashflow over (t_dec, t_next] using pre-settlement qty * settlement mark price
-            fund_cf, _ev_list, obs_c, prx_c, obs_mk_c, fb_px_c, fund_blocker = resolve_funding_cashflow_events(
-                sym, t_dec, t_next,
-                signed_qty=signed_qty,
-                fallback_px=p0,
-                funding_by_symbol=funding_by_symbol,
-                funding_mark_by_symbol=funding_mark_by_symbol,
-                funding_gap_slots=funding_gap_slots,
-                funding_mode=funding_mode,
-                approved_funding_proxy_rate=approved_funding_proxy_rate,
-                strategy_id="CS-MAPT-CS",
-                price_series=active_hourly[sym],
-            )
-            if fund_blocker is not None:
-                return fund_blocker
-            observed_funding_events += obs_c
-            proxy_funding_events += prx_c
-            observed_mark_price_events += obs_mk_c
-            fallback_price_events += fb_px_c
-            if funding_mark_source_by_symbol is not None:
-                sym_msrc = funding_mark_source_by_symbol.get(sym) or {}
-                for ev_ts, _ in _ev_list:
-                    src_tag = sym_msrc.get(ev_ts)
-                    if src_tag == "OBSERVED_SETTLEMENT_MARK":
-                        observed_settlement_mark_events += 1
-                    elif src_tag == "MARK_KLINE_1H_CAUSAL_PROXY":
-                        mark_kline_1h_proxy_events += 1
-            else:
-                observed_settlement_mark_events += obs_mk_c
-            period_fund += fund_cf
+            # Per-event funding cashflow over (t_dec, t_settle_end] using pre-settlement qty * settlement mark price
+            if t_settle_end > t_dec:
+                fund_cf, _ev_list, obs_c, prx_c, obs_mk_c, fb_px_c, fund_blocker = resolve_funding_cashflow_events(
+                    sym, t_dec, t_settle_end,
+                    signed_qty=signed_qty,
+                    fallback_px=p0,
+                    funding_by_symbol=funding_by_symbol,
+                    funding_mark_by_symbol=funding_mark_by_symbol,
+                    funding_gap_slots=funding_gap_slots,
+                    funding_mode=funding_mode,
+                    approved_funding_proxy_rate=approved_funding_proxy_rate,
+                    strategy_id="CS-MAPT-CS",
+                    price_series=active_hourly[sym],
+                )
+                if fund_blocker is not None:
+                    return fund_blocker
+                observed_funding_events += obs_c
+                proxy_funding_events += prx_c
+                observed_mark_price_events += obs_mk_c
+                fallback_price_events += fb_px_c
+                if funding_mark_source_by_symbol is not None:
+                    sym_msrc = funding_mark_source_by_symbol.get(sym) or {}
+                    for ev_ts, _ in _ev_list:
+                        src_tag = sym_msrc.get(ev_ts)
+                        if src_tag == "OBSERVED_SETTLEMENT_MARK":
+                            observed_settlement_mark_events += 1
+                        elif src_tag == "MARK_KLINE_1H_CAUSAL_PROXY":
+                            mark_kline_1h_proxy_events += 1
+                else:
+                    observed_settlement_mark_events += obs_mk_c
+                period_fund += fund_cf
 
         eq_before_step = equity
         equity = max(1.0, equity + period_gross + period_fund - step_fee - step_slip)
@@ -866,8 +1002,8 @@ def run_cs_l2_backtest(
         total_slip += step_slip
         total_funding += period_fund
         total_turnover += step_turnover
-        weights = target_w
-        trend_reg, vol_reg = _classify_exogenous_regime(active_hourly.get("BTCUSDT"), idx_at.get("BTCUSDT"))
+        weights = post_period_weights
+        trend_reg, vol_reg = trend_reg_dec, vol_reg_dec
         step_yr = datetime.fromtimestamp(t_next / 1000.0, tz=timezone.utc).strftime("%Y")
         regime_step_rows.append({
             "timestamp_ms": t_next,
@@ -902,7 +1038,11 @@ def run_cs_l2_backtest(
     summary["halted_periods"] = halted_periods
     return {
         "strategy_id": "CS-MAPT-CS",
-        "runner_version": "cs_mapt_cs_runner/v1.2_multiyear",
+        "runner_version": (
+            "cs_mapt_cs_runner/v1.3_pit_ready"
+            if (pit_mode or disable_hwm_drawdown_controls or bear_mult_eff < 1.0 or delist_penalty_bps_eff > 0.0)
+            else "cs_mapt_cs_runner/v1.2_multiyear"
+        ),
         "mode": "L2",
         "truth_tier": "RESEARCH_ONLY",
         "result_label": "HYPOTHETICAL_COST_EXPLORATION",
@@ -912,6 +1052,18 @@ def run_cs_l2_backtest(
         "summary": summary,
         "equity_curve": equity_curve,
         "trades": trades,
+        "pit_audit": {
+            "pit_mode_enabled": pit_mode,
+            "mean_pit_members": round(sum(pit_membership_sizes) / len(pit_membership_sizes), 2) if pit_membership_sizes else None,
+            "mean_tradable_members": round(sum(pit_tradable_sizes) / len(pit_tradable_sizes), 2) if pit_tradable_sizes else None,
+            "delisting_events_count": len(delisting_events),
+            "unrecoverable_halt_count": unrecoverable_halt_count,
+            "delisting_events": delisting_events,
+            "delist_exit_penalty_bps": delist_penalty_bps_eff,
+            "delist_penalty_label": "CANDIDATE_STRESS_ASSUMPTION_NOT_OBSERVED_EXECUTION",
+            "hwm_drawdown_controls_enabled": not disable_hwm_drawdown_controls,
+            "exogenous_bear_leverage_mult": bear_mult_eff,
+        },
         "attribution": {
             "by_symbol": {k: round(v, 4) for k, v in sorted(symbol_pnl.items(), key=lambda kv: -abs(kv[1]))},
             "by_factor": {k: round(v, 4) for k, v in sorted(factor_pnl_usdt.items())},

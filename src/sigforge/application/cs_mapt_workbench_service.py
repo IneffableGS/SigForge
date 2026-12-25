@@ -886,6 +886,7 @@ def execute_workbench_record(
     root: Path = REPO_ROOT,
 ) -> tuple[dict[str, Any], list[Any]]:
     """Child-process entry invoked by ``scripts/research/research_run.py``."""
+    wb_auth.assert_workbench_not_frozen(data_dir, root, record_id=str(record.get("record_id") or ""))
     strategy_id = KIND_STRATEGY_MAP[kind_name]
     spec = record["spec"]
     params = spec.get("params") or {}

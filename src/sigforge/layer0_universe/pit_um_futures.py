@@ -54,6 +54,68 @@ class LifecycleStatus(str, Enum):
     PRE_MARKET_OR_NON_STANDARD = "PRE_MARKET_OR_NON_STANDARD"
 
 
+class AssetClass(str, Enum):
+    """Explicit asset-class taxonomy separating pure Crypto perpetuals from TradFi & indices."""
+
+    CRYPTO_PERPETUAL = "CRYPTO_PERPETUAL"
+    CRYPTO_INDEX_PERP = "CRYPTO_INDEX_PERP"
+    TRADFI_EQUITY_PERP = "TRADFI_EQUITY_PERP"
+    TRADFI_COMMODITY_PERP = "TRADFI_COMMODITY_PERP"
+    TRADFI_FX_OR_PREMARKET_PERP = "TRADFI_FX_OR_PREMARKET_PERP"
+    STABLECOIN_OR_WRAPPED = "STABLECOIN_OR_WRAPPED"
+    LEVERAGED_TOKEN = "LEVERAGED_TOKEN"
+    DELIVERY_CONTRACT = "DELIVERY_CONTRACT"
+
+
+KNOWN_CRYPTO_INDEX_SYMBOLS: frozenset[str] = frozenset({
+    "DEFIUSDT",
+    "BTCDOMUSDT",
+    "ALLUSDT",
+    "BLUEBIRDUSDT",
+    "FOOTBALLUSDT",
+    "DOTECOUSDT",
+})
+
+# Historical crypto perpetuals whose ticker was later reused by Binance as a 2026 TRADIFI_PERPETUAL.
+# Maps symbol -> UTC timestamp (ms) separating the old delisted Crypto contract from the reused TradFi contract.
+KNOWN_TICKER_REUSE_SPLITS_MS: dict[str, int] = {
+    # ANTUSDT: Aragon DAO crypto perp delisted Feb 2024; ticker later reused as 2026 TradFi equity perp.
+    "ANTUSDT": int(datetime(2024, 6, 1, tzinfo=timezone.utc).timestamp() * 1000),
+}
+
+
+def classify_um_asset_class(
+    symbol: str,
+    *,
+    contract_type: str | None = None,
+    underlying_type: str | None = None,
+    underlying_subtypes: Sequence[str] | None = None,
+) -> AssetClass:
+    """Classify a Binance USD-M contract cleanly into pure Crypto vs Index vs TradFi vs Delivery."""
+    if is_delivery_symbol(symbol) or (contract_type in ("CURRENT_QUARTER", "NEXT_QUARTER", "DELIVERY")):
+        return AssetClass.DELIVERY_CONTRACT
+    if symbol in KNOWN_CRYPTO_INDEX_SYMBOLS or str(underlying_type or "").upper() == "INDEX":
+        return AssetClass.CRYPTO_INDEX_PERP
+    sub_set = {str(x).upper() for x in (underlying_subtypes or ())}
+    ut = str(underlying_type or "").upper()
+    ct = str(contract_type or "").upper()
+    if ct == "TRADIFI_PERPETUAL" or "TRADFI" in sub_set or ut in (
+        "EQUITY", "HK_EQUITY", "KR_EQUITY", "CN_EQUITY", "COMMODITY", "FX", "PREMARKET",
+    ):
+        if ut == "COMMODITY":
+            return AssetClass.TRADFI_COMMODITY_PERP
+        if ut in ("FX", "PREMARKET"):
+            return AssetClass.TRADFI_FX_OR_PREMARKET_PERP
+        return AssetClass.TRADFI_EQUITY_PERP
+    if symbol.endswith("USDT"):
+        base = symbol[: -len("USDT")]
+        if base in STABLE_BASES:
+            return AssetClass.STABLECOIN_OR_WRAPPED
+        if base.endswith(LEVERAGED_SUFFIXES):
+            return AssetClass.LEVERAGED_TOKEN
+    return AssetClass.CRYPTO_PERPETUAL
+
+
 @dataclass(frozen=True)
 class SymbolMigration:
     old_symbol: str
@@ -298,6 +360,7 @@ class PitUmUniverseEngine:
         require_recent_bar_days: int = 3,
         exclude_stables: bool = True,
         deduplicate_migrations: bool = True,
+        allowed_asset_classes: Sequence[str] | None = (AssetClass.CRYPTO_PERPETUAL.value,),
     ) -> PitPoolSnapshot:
         """Construct a strictly causal PIT dynamic Top-N pool at ``rebalance_as_of``.
 
@@ -305,14 +368,17 @@ class PitUmUniverseEngine:
           - Only daily bars with ``day_ts_ms + DAY_MS <= rebalance_ts_ms`` (closed strictly before
             the rebalance timestamp) are read.
           - Ranking uses trailing ``[rebalance_ts_ms - lookback_days, rebalance_ts_ms)`` quote volume.
-          - A contract that later collapses or gets delisted (e.g., LUNAUSDT in 2021-2022, FTTUSDT
-            in 2021-2022) IS included whenever it was alive and liquid at ``rebalance_as_of``.
+          - Pure-Crypto asset-class filtering respects ticker-reuse split timestamps (e.g., ANTUSDT
+            was Aragon Crypto before 2024-06 and a TradFi equity perp afterward) so 2026 TradFi
+            labels NEVER erase historical crypto contracts and NEVER leak TradFi contracts into
+            pure-Crypto pools.
         """
         ts_ms = self._validate_as_of(_parse_ts_ms(rebalance_as_of))
         max_open_ts = ts_ms - DAY_MS
         lookback_start_ms = ts_ms - int(lookback_days) * DAY_MS
         recent_floor_ms = ts_ms - max(1, int(require_recent_bar_days)) * DAY_MS
         min_bars_req = max(1, int(lookback_days * float(min_lookback_bar_ratio)))
+        allowed_ac = tuple(sorted(set(allowed_asset_classes))) if allowed_asset_classes is not None else None
 
         params = {
             "top_n": int(top_n),
@@ -323,15 +389,20 @@ class PitUmUniverseEngine:
             "require_recent_bar_days": int(require_recent_bar_days),
             "exclude_stables": bool(exclude_stables),
             "deduplicate_migrations": bool(deduplicate_migrations),
+            "allowed_asset_classes": list(allowed_ac) if allowed_ac is not None else None,
         }
         rule_fp = hashlib.sha256(
             json.dumps({"schema": SCHEMA_VERSION, "params": params}, sort_keys=True).encode("utf-8")
         ).hexdigest()
 
         with _open_ro_sqlite(self.db_path) as conn:
-            # Causal trailing liquidity over [lookback_start_ms, max_open_ts] AND causal first_seen <= max_open_ts
+            cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(contracts)").fetchall()}
+            has_ac = "asset_class" in cols
+            has_split = "ticker_reuse_split_ts_ms" in cols
+            ac_expr = "c.asset_class" if has_ac else "NULL AS asset_class"
+            split_expr = "c.ticker_reuse_split_ts_ms" if has_split else "NULL AS ticker_reuse_split_ts_ms"
             rows = conn.execute(
-                """
+                f"""
                 WITH causal_life AS (
                     SELECT symbol, MIN(day_ts_ms) AS causal_first_ts, MAX(day_ts_ms) AS causal_last_ts
                     FROM daily_klines
@@ -356,11 +427,14 @@ class PitUmUniverseEngine:
                     cl.causal_first_ts,
                     c.first_archive_ts_ms,
                     c.last_archive_ts_ms,
+                    c.contract_type,
                     c.lifecycle_status,
                     c.evidence_confidence,
                     c.funding_archive_months,
                     c.mark_archive_months,
-                    c.migration_target
+                    c.migration_target,
+                    {ac_expr},
+                    {split_expr}
                 FROM trailing t
                 JOIN causal_life cl ON cl.symbol = t.symbol
                 JOIN contracts c ON c.symbol = t.symbol
@@ -371,6 +445,7 @@ class PitUmUniverseEngine:
 
         excluded: dict[str, int] = {
             "non_usdt_or_delivery_or_stable": 0,
+            "non_matching_asset_class": 0,
             "not_recently_trading_or_delisted": 0,
             "insufficient_listing_age": 0,
             "insufficient_lookback_bars": 0,
@@ -383,6 +458,17 @@ class PitUmUniverseEngine:
             sym = str(r["symbol"])
             if not is_eligible_um_usdt_perpetual(sym, exclude_stables=exclude_stables):
                 excluded["non_usdt_or_delivery_or_stable"] += 1
+                continue
+            # Effective asset class at ``ts_ms`` (honoring ticker-reuse split for e.g. ANTUSDT)
+            raw_ac = str(r["asset_class"] or "") or classify_um_asset_class(
+                sym, contract_type=r["contract_type"]
+            ).value
+            split_ms = r["ticker_reuse_split_ts_ms"]
+            if split_ms is None and sym in KNOWN_TICKER_REUSE_SPLITS_MS:
+                split_ms = KNOWN_TICKER_REUSE_SPLITS_MS[sym]
+            eff_ac = AssetClass.CRYPTO_PERPETUAL.value if (split_ms is not None and ts_ms < int(split_ms)) else raw_ac
+            if allowed_ac is not None and eff_ac not in allowed_ac:
+                excluded["non_matching_asset_class"] += 1
                 continue
             if int(r["recent_bar_ts"]) < recent_floor_ms:
                 excluded["not_recently_trading_or_delisted"] += 1
@@ -399,6 +485,11 @@ class PitUmUniverseEngine:
             if qv < float(min_quote_volume_usdt):
                 excluded["below_min_quote_volume"] += 1
                 continue
+            eff_lifecycle = (
+                LifecycleStatus.DELISTED_GONE_FROM_EXCHANGEINFO.value
+                if (split_ms is not None and ts_ms < int(split_ms))
+                else str(r["lifecycle_status"])
+            )
             candidates.append({
                 "symbol": sym,
                 "trailing_qv": qv,
@@ -406,7 +497,7 @@ class PitUmUniverseEngine:
                 "age_days": age_days,
                 "first_archive_ts_ms": int(r["first_archive_ts_ms"]),
                 "last_archive_ts_ms": int(r["last_archive_ts_ms"]),
-                "lifecycle_status": str(r["lifecycle_status"]),
+                "lifecycle_status": eff_lifecycle,
                 "evidence_confidence": str(r["evidence_confidence"]),
                 "funding_archive_available": int(r["funding_archive_months"] or 0) > 0,
                 "mark_archive_available": int(r["mark_archive_months"] or 0) > 0,
@@ -487,6 +578,7 @@ class PitUmUniverseEngine:
         min_active_days: int = 14,
         min_lookback_bar_ratio: float = 0.70,
         min_quote_volume_usdt: float = 0.0,
+        allowed_asset_classes: Sequence[str] | None = (AssetClass.CRYPTO_PERPETUAL.value,),
     ) -> list[PitPoolSnapshot]:
         """Generate reproducible PIT dynamic pool snapshots across a sequence of rebalance timestamps."""
         return [
@@ -497,6 +589,7 @@ class PitUmUniverseEngine:
                 min_active_days=min_active_days,
                 min_lookback_bar_ratio=min_lookback_bar_ratio,
                 min_quote_volume_usdt=min_quote_volume_usdt,
+                allowed_asset_classes=allowed_asset_classes,
             )
             for dt in rebalance_dates
         ]

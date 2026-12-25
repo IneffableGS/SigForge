@@ -63,6 +63,8 @@ FREEZE_GATE_TRIALS = 15
 
 OWNER_KEY_ENV = "SIGFORGE_OWNER_SIGNING_KEY"
 OWNER_KEY_FILE_ENV = "SIGFORGE_OWNER_KEY_FILE"
+BUDGET_FREEZE_ENV_SENTINEL = "SIGFORGE_BUDGET_FREEZE_SENTINEL"
+SYSTEM_FREEZE_SENTINEL_DEFAULT = Path("/etc/sigforge/research_budget_frozen.json")
 CAMPAIGN_TRIAL_CAP = 30
 
 GRANT_CODE_FILES = (
@@ -321,13 +323,7 @@ def is_spec_claimed_for_grant(
     return False
 
 
-def inspect_budget_freeze(data_dir: Path) -> dict[str, Any] | None:
-    """Inspect whether remaining L2 campaign trials are formally frozen (fail-closed if sentinel exists).
-
-    Distinguishes an ACTIVE signed contract (still valid, not revoked/expired) from a frozen trial
-    budget (e.g., 15-trial stop gate triggered with no candidate passing DSR >= 0.95).
-    """
-    path = data_dir / BUDGET_FROZEN_RELPATH
+def _read_freeze_sentinel_file(path: Path, rel_label: str) -> dict[str, Any] | None:
     if not path.exists():
         return None
     try:
@@ -339,7 +335,7 @@ def inspect_budget_freeze(data_dir: Path) -> dict[str, Any] | None:
             "frozen": True,
             "reason_code": "BUDGET_FREEZE_SENTINEL_CORRUPT_FAIL_CLOSED",
             "detail": str(exc),
-            "path": BUDGET_FROZEN_RELPATH.as_posix(),
+            "path": rel_label,
         }
     return {
         "frozen": True,
@@ -351,8 +347,106 @@ def inspect_budget_freeze(data_dir: Path) -> dict[str, Any] | None:
         "grant_id": raw.get("grant_id"),
         "unfreeze_requires": raw.get("unfreeze_requires") or "EXPLICIT_OWNER_DECISION_AND_NEW_PROTOCOL",
         "note_zh": raw.get("note_zh") or "累计试次触发停止门禁，剩余研究额度已正式冻结。",
-        "path": BUDGET_FROZEN_RELPATH.as_posix(),
+        "path": rel_label,
     }
+
+
+def inspect_budget_freeze(
+    data_dir: Path,
+    *,
+    grant: Mapping[str, Any] | None = None,
+    cumulative_used: int | None = None,
+    attestation_verified: bool = False,
+) -> dict[str, Any] | None:
+    """Dual-layer fail-closed budget freeze check (sentinel + intrinsic 15-trial stop gate).
+
+    Layer 1 (external/root-owned sentinels):
+      - Workspace sentinel ``research/cs_mapt_workbench/BUDGET_FROZEN.json``
+      - Optional host-level read-only sentinel (``SIGFORGE_BUDGET_FREEZE_SENTINEL`` env var, or
+        ``/etc/sigforge/research_budget_frozen.json`` on Linux hosts where ``sf`` has no write access).
+      Corrupt or unreadable sentinel files ALWAYS fail closed as frozen.
+    Layer 2 (intrinsic anti-deletion stop gate):
+      - Even if a sentinel file is deleted, whenever ``cumulative_used >= FREEZE_GATE_TRIALS (15)``
+        and the cryptographically verified owner grant does NOT explicitly set
+        ``freeze_override_approved: true``, the remaining budget stays fail-closed frozen.
+    """
+    ws_sentinel = _read_freeze_sentinel_file(data_dir / BUDGET_FROZEN_RELPATH, BUDGET_FROZEN_RELPATH.as_posix())
+    if ws_sentinel is not None:
+        return ws_sentinel
+
+    env_path_raw = os.getenv(BUDGET_FREEZE_ENV_SENTINEL, "").strip()
+    if env_path_raw:
+        env_sentinel = _read_freeze_sentinel_file(Path(env_path_raw), env_path_raw)
+        if env_sentinel is not None:
+            return env_sentinel
+    elif os.name == "posix" and SYSTEM_FREEZE_SENTINEL_DEFAULT.exists():
+        sys_sentinel = _read_freeze_sentinel_file(
+            SYSTEM_FREEZE_SENTINEL_DEFAULT, SYSTEM_FREEZE_SENTINEL_DEFAULT.as_posix()
+        )
+        if sys_sentinel is not None:
+            return sys_sentinel
+
+    used_total = cumulative_used if cumulative_used is not None else campaign_trials_used(data_dir)
+    if used_total >= FREEZE_GATE_TRIALS:
+        override_ok = bool(
+            attestation_verified
+            and isinstance(grant, Mapping)
+            and grant.get("freeze_override_approved") is True
+        )
+        if not override_ok:
+            return {
+                "frozen": True,
+                "reason_code": "INTRINSIC_15_TRIAL_FREEZE_GATE_ACTIVE",
+                "frozen_at_utc": None,
+                "cumulative_trials_at_freeze": int(used_total),
+                "dsr_threshold": 0.95,
+                "best_observed_dsr": None,
+                "grant_id": grant.get("grant_id") if isinstance(grant, Mapping) else None,
+                "unfreeze_requires": "OWNER_HMAC_SIGNED_FREEZE_OVERRIDE_OR_NEW_PROTOCOL",
+                "note_zh": (
+                    f"累计试次已达 {used_total}/{CAMPAIGN_TRIAL_CAP}（>= {FREEZE_GATE_TRIALS} 次硬冻结门禁）"
+                    "且无经所有者 HMAC 签署的显式解冻授权，剩余额度强制 fail-closed 冻结。"
+                ),
+                "path": "INTRINSIC_CUMULATIVE_LEDGER_GATE",
+            }
+    return None
+
+
+def assert_workbench_not_frozen(
+    data_dir: Path,
+    root: Path | None = None,
+    *,
+    record_id: str | None = None,
+) -> None:
+    """Defense-in-depth execution guard invoked by propose, approve, reserve, and child runner."""
+    grant: Mapping[str, Any] | None = None
+    att_ok = False
+    if root is not None:
+        gp = root / GRANT_RELPATH
+        if gp.is_file():
+            try:
+                grant = json.loads(gp.read_bytes())
+                att_ok, _ = verify_owner_attestation(grant)
+            except (OSError, ValueError, TypeError):
+                grant = None
+                att_ok = False
+    cum_used = campaign_trials_used(data_dir)
+    if isinstance(grant, Mapping):
+        cum_used = max(cum_used, int(grant.get("prior_trials_consumed") or 0))
+    freeze_info = inspect_budget_freeze(
+        data_dir,
+        grant=grant,
+        cumulative_used=cum_used,
+        attestation_verified=att_ok,
+    )
+    if freeze_info is not None:
+        raise RecordError(
+            409,
+            "WORKBENCH_BUDGET_FROZEN",
+            f"remaining L2 campaign trials are formally frozen ({freeze_info['reason_code']}); "
+            f"execution blocked{f' for {record_id}' if record_id else ''}",
+            report={"budget_freeze": freeze_info},
+        )
 
 
 def _inspect_independent_manifest(path: Path, now: datetime) -> dict[str, Any]:
@@ -431,6 +525,13 @@ def inspect_workbench_grant(
         usage = _compute_budget_usage(data_dir, grant, grant_sha)
         att_ok, att_reason = verify_owner_attestation(grant)
         code_ok, code_reason = _verify_bound_code_hashes(root, grant.get("code_sha256"))
+        freeze_info = inspect_budget_freeze(
+            data_dir,
+            grant=grant,
+            cumulative_used=usage["cumulative_used_trials"],
+            attestation_verified=att_ok,
+        )
+        budget_frozen = freeze_info is not None
         modes_ok = list(grant.get("allowed_modes") or []) == ["L2"]
         cap_ok = (
             usage["max_trials"] <= CAMPAIGN_TRIAL_CAP
@@ -705,6 +806,19 @@ def verify_workbench_grant(
             )
 
     usage = _compute_budget_usage(data_dir, grant, grant_sha)
+    freeze_after_usage = inspect_budget_freeze(
+        data_dir,
+        grant=grant,
+        cumulative_used=usage["cumulative_used_trials"],
+        attestation_verified=True,
+    )
+    if freeze_after_usage is not None:
+        raise RecordError(
+            409,
+            "WORKBENCH_BUDGET_FROZEN",
+            f"remaining L2 campaign trials are formally frozen ({freeze_after_usage['reason_code']}); no new propose/approve allowed",
+            report={"budget_freeze": freeze_after_usage},
+        )
     remaining = usage["remaining_trials"]
     if required_trials < 1 or required_trials > remaining:
         raise RecordError(

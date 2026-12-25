@@ -892,8 +892,8 @@ def test_b8_budget_frozen_gate_distinguishes_active_contract_and_blocks_propose_
     grant_doc = json.loads(gp.read_text(encoding="utf-8"))
     grant_sha = wb_auth.spec_sha256(grant_doc)
 
-    # Record 15 prior audit reservations (matching 15/30 campaign state without real economic runs)
-    for idx in range(15):
+    # Record 14 prior audit reservations first, propose one pre-freeze record, then consume trial #15!
+    for idx in range(14):
         wb_auth.append_workbench_audit(
             data_dir,
             {
@@ -904,7 +904,7 @@ def test_b8_budget_frozen_gate_distinguishes_active_contract_and_blocks_propose_
             },
         )
 
-    # Prepare one pre-existing PROPOSED record BEFORE freezing to test approve blocking as well
+    # Prepare one pre-existing PROPOSED record BEFORE reaching 15 trials / freezing to test approve blocking as well
     app = FastAPI()
     monkeypatch.setattr(wb_bridge, "_data", lambda _req: data_dir)
     monkeypatch.setattr(wb_bridge, "_root", lambda: root)
@@ -923,6 +923,17 @@ def test_b8_budget_frozen_gate_distinguishes_active_contract_and_blocks_propose_
     )
     assert r_prop_before.status_code == 200
     pre_rec = r_prop_before.json()["record"]
+
+    # Now record the 15th trial reservation (hits 15/30 freeze gate) and activate BUDGET_FROZEN.json sentinel
+    wb_auth.append_workbench_audit(
+        data_dir,
+        {
+            "event": "RESERVE",
+            "record_id": "MC-SIM-15",
+            "grant_sha256": grant_sha,
+            "trials_reserved": 1,
+        },
+    )
 
     # Activate BUDGET_FROZEN.json sentinel (contract stays ACTIVE, quota formally frozen)
     sentinel = data_dir / wb_auth.BUDGET_FROZEN_RELPATH
@@ -992,4 +1003,26 @@ def test_b8_budget_frozen_gate_distinguishes_active_contract_and_blocks_propose_
             data_dir, root, strategy_id="CS-MAPT-CS", mode="L2", spec=pre_rec["spec"], required_trials=1
         )
     assert exc_info.value.code == "WORKBENCH_BUDGET_FROZEN"
+
+    # 6) Deleting sentinel CANNOT bypass freeze when cumulative_used >= 15 without owner HMAC override!
+    sentinel.unlink()
+    info_no_sentinel = wb_auth.inspect_workbench_grant(data_dir, root)
+    assert info_no_sentinel["contract_status"] == "ACTIVE"
+    assert info_no_sentinel["status"] == "BUDGET_FROZEN"
+    assert info_no_sentinel["budget_frozen"] is True
+    assert info_no_sentinel["budget_freeze"]["reason_code"] == "INTRINSIC_15_TRIAL_FREEZE_GATE_ACTIVE"
+    assert info_no_sentinel["effective_remaining_trials"] == 0
+
+    r_after_del = client.post(
+        "/api/research/cs-mapt/runs/propose",
+        json={"strategy_id": "CS-MAPT-CS", "name": "AFTER-SENTINEL-DEL", "mode": "L2", "params": params, "submitted_by": "IneffableGS"},
+    )
+    assert r_after_del.status_code == 409
+    assert r_after_del.json()["detail"]["code"] == "WORKBENCH_BUDGET_FROZEN"
+
+    # 7) Direct child-process execution entrypoint ALSO fails closed with WORKBENCH_BUDGET_FROZEN
+    with pytest.raises(RecordError) as exec_exc:
+        wb_svc.execute_workbench_record("cs_mapt_cs", data_dir, pre_rec, tmp_path / "run_out", root=root)
+    assert exec_exc.value.code == "WORKBENCH_BUDGET_FROZEN"
+    assert wb_auth.campaign_trials_used(data_dir) == 15
 

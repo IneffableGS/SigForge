@@ -159,3 +159,154 @@ def test_pit_um_engine_causality_delisted_inclusion_and_migration_dedup(tmp_path
     stats = compute_pool_turnover_and_overlap([snap_may, snap_post_luna], static_pool=["BTCUSDT", "ETHUSDT"])
     assert stats["delisted_symbols_ever_selected"] == ["LUNAUSDT"]
     assert stats["n_snapshots"] == 2
+
+
+def test_p1_tradfi_exclusion_and_ticker_reuse_split(tmp_path):
+    """Verify TradFi perpetuals are excluded from pure-Crypto PIT while pre-split ANTUSDT Crypto history is preserved."""
+    from sigforge.layer0_universe.pit_um_futures import AssetClass, classify_um_asset_class
+
+    assert classify_um_asset_class("BTCUSDT", contract_type="PERPETUAL", underlying_type="COIN") == AssetClass.CRYPTO_PERPETUAL
+    assert classify_um_asset_class("XAUUSDT", contract_type="TRADIFI_PERPETUAL", underlying_type="COMMODITY") == AssetClass.TRADFI_COMMODITY_PERP
+    assert classify_um_asset_class("TSLAUSDT", contract_type="TRADIFI_PERPETUAL", underlying_type="EQUITY") == AssetClass.TRADFI_EQUITY_PERP
+    assert classify_um_asset_class("BTCDOMUSDT", contract_type="PERPETUAL", underlying_type="INDEX") == AssetClass.CRYPTO_INDEX_PERP
+
+    db_path = tmp_path / "pit_tradfi.db"
+    conn = sqlite3.connect(db_path)
+    conn.executescript(
+        """
+        CREATE TABLE contracts (
+            symbol TEXT PRIMARY KEY, contract_type TEXT, asset_class TEXT, ticker_reuse_split_ts_ms INTEGER,
+            lifecycle_status TEXT, evidence_confidence TEXT, first_archive_ts_ms INTEGER, last_archive_ts_ms INTEGER,
+            funding_archive_months INTEGER, mark_archive_months INTEGER, migration_target TEXT
+        );
+        CREATE TABLE daily_klines (symbol TEXT, day_ts_ms INTEGER, quote_volume REAL, PRIMARY KEY (symbol, day_ts_ms));
+        """
+    )
+    split_ms = _ts("2024-06-01")
+    for sym, ct, ac, sp, lc in [
+        ("BTCUSDT", "PERPETUAL", AssetClass.CRYPTO_PERPETUAL.value, None, LifecycleStatus.ACTIVE_TRADING.value),
+        ("XAUUSDT", "TRADIFI_PERPETUAL", AssetClass.TRADFI_COMMODITY_PERP.value, None, LifecycleStatus.ACTIVE_TRADING.value),
+        ("BTCDOMUSDT", "PERPETUAL", AssetClass.CRYPTO_INDEX_PERP.value, None, LifecycleStatus.ACTIVE_TRADING.value),
+        ("ANTUSDT", "TRADIFI_PERPETUAL", AssetClass.TRADFI_EQUITY_PERP.value, split_ms, LifecycleStatus.ACTIVE_TRADING.value),
+    ]:
+        conn.execute(
+            "INSERT INTO contracts VALUES (?, ?, ?, ?, ?, ?, ?, ?, 12, 12, NULL)",
+            (sym, ct, ac, sp, lc, EvidenceConfidence.ARCHIVE_EVIDENCE_RECONSTRUCTED.value, _ts("2024-01-01"), _ts("2026-09-01")),
+        )
+    # 2024-01..02 bars (pre-split: ANTUSDT was Aragon Crypto!) + 2026-08 bars (post-split: ANTUSDT & XAUUSDT are TradFi!)
+    for start_s in ("2024-01-01", "2026-08-01"):
+        t0 = _ts(start_s)
+        for i in range(35):
+            for sym, qv in (("BTCUSDT", 5e9), ("XAUUSDT", 4e9), ("BTCDOMUSDT", 3e9), ("ANTUSDT", 2e9)):
+                conn.execute("INSERT OR IGNORE INTO daily_klines VALUES (?, ?, ?)", (sym, t0 + i * DAY_MS, qv))
+    conn.commit()
+    conn.close()
+
+    eng = PitUmUniverseEngine(db_path)
+    # Pre-split 2024-02-01: ANTUSDT IS eligible as historical Crypto; XAUUSDT & BTCDOMUSDT excluded!
+    s_2024 = eng.dynamic_pool("2024-02-01", top_n=10, lookback_days=25, min_active_days=14)
+    assert s_2024.symbols == ["BTCUSDT", "ANTUSDT"]
+    assert s_2024.excluded_summary["non_matching_asset_class"] == 2
+    # Post-split 2026-09-01: ANTUSDT (now TradFi equity), XAUUSDT, and BTCDOMUSDT ALL excluded!
+    s_2026 = eng.dynamic_pool("2026-09-01", top_n=10, lookback_days=25, min_active_days=14)
+    assert s_2026.symbols == ["BTCUSDT"]
+    assert s_2026.excluded_summary["non_matching_asset_class"] == 3
+
+
+def test_p3_p4_pit_cs_runner_delisting_settlement_cash_conservation_and_risk_hypotheses():
+    """Synthetic boundary validation for P3 PIT membership, causal mid-period delisting, and P4 risk hypotheses."""
+    import numpy as np
+
+    from sigforge.indicators.series import OHLCVSeries
+    from sigforge.layer7_evolution.research.cs_mapt_cs_runner import run_cs_l2_backtest
+    from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import default_params_for
+
+    # Build 12 synthetic hourly symbols over 90 days; DELISTUSDT collapses -60% and stops trading mid-week!
+    syms = [
+        "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT",
+        "ADAUSDT", "LINKUSDT", "LTCUSDT", "TRXUSDT", "UNIUSDT", "DELISTUSDT",
+    ]
+    t0 = _ts("2022-01-01")
+    n_h = 24 * 90
+    delist_cut_h = 24 * 64  # stops trading 4 days into a rebalance week!
+    hourly: dict[str, OHLCVSeries] = {}
+    funding: dict[str, dict[int, float]] = {}
+
+    for idx, sym in enumerate(syms):
+        end_h = delist_cut_h if sym == "DELISTUSDT" else n_h
+        ts = np.arange(t0, t0 + end_h * 3_600_000, 3_600_000, dtype=np.int64)
+        # BTC declines > 25% to create an exogenous TREND_BEAR regime for P4 bear-scaling test
+        if sym == "BTCUSDT":
+            px = 100.0 * np.exp(np.linspace(0.0, -0.35, end_h))
+        elif sym == "DELISTUSDT":
+            # Strongest uptrend in the universe so it is guaranteed #1 long at rebalance 1380h, then crashes -70% before delisting at 1536h
+            p_pre = 100.0 * np.exp(np.linspace(0.0, 2.2, end_h - 48))
+            p_crash = p_pre[-1] * np.exp(np.linspace(0.0, -1.2, 48))
+            px = np.concatenate([p_pre, p_crash])
+        else:
+            drift = 0.0002 * (idx - 5.5)
+            px = 100.0 * np.exp(drift * np.arange(end_h) + 0.02 * np.sin(np.arange(end_h) / 17.0 + idx))
+        vol = np.full(end_h, 1000.0, dtype=np.float64)
+        hourly[sym] = OHLCVSeries(
+            ts=ts, open=px, high=px * 1.005, low=px * 0.995, close=px,
+            volume=vol, timeframe_minutes=60, quote_volume=vol * px,
+        )
+        funding[sym] = {int(ts[h]): 0.0001 for h in range(8, end_h, 8)}
+
+    # Build causal PIT membership map: DELISTUSDT is in pool until after delist_cut_h (zero future peeking!)
+    pit_map = {
+        t0: syms,
+        t0 + (delist_cut_h + 72) * 3_600_000: [s for s in syms if s != "DELISTUSDT"],
+    }
+    base_params = {
+        **default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline"),
+        "window.start_utc": "2022-01-01",
+        "window.end_utc": "2022-04-01",
+        "cs.factors.enabled": ["F3"],
+        "cs.factors.weights": {**default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline")["cs.factors.weights"], "F1": 0.0, "F3": 1.0, "F6": 0.0},
+        "cs.selection.entry_quantile": 0.25,
+        "cs.selection.retain_quantile": 0.40,
+        "cost.funding_mode": "L2_CONTRACT_PROXY",
+    }
+
+    # 1. PIT mode with mid-period delisting & candidate 50bps stress penalty
+    r_pit = run_cs_l2_backtest(
+        hourly,
+        base_params,
+        funding_by_symbol=funding,
+        approved_funding_proxy_rate=0.0001,
+        pit_membership_by_ts=pit_map,
+        delist_exit_penalty_bps=50.0,
+        disable_hwm_drawdown_controls=True,
+    )
+    assert r_pit["status"] == "DONE"
+    assert r_pit["runner_version"] == "cs_mapt_cs_runner/v1.3_pit_ready"
+    assert r_pit["pit_audit"]["pit_mode_enabled"] is True
+    assert r_pit["pit_audit"]["delist_penalty_label"] == "CANDIDATE_STRESS_ASSUMPTION_NOT_OBSERVED_EXECUTION"
+    assert r_pit["pit_audit"]["delisting_events_count"] >= 1
+    ev0 = r_pit["pit_audit"]["delisting_events"][0]
+    assert ev0["symbol"] == "DELISTUSDT"
+    assert ev0["exit_reason"] == "DELIST_OR_HALT_LAST_OBSERVED_BAR"
+    assert ev0["realized_price_pnl_usdt"] < 0.0  # Crash loss MUST be realized, never silently skipped!
+    # Exact cash conservation (gross + funding - fees - slippage == net equity change)
+    cb = r_pit["attribution"]["cost_breakdown"]
+    gross = sum(r_pit["attribution"]["by_symbol"].values())
+    net = r_pit["summary"]["final_equity"] - 100000.0
+    assert abs((gross + cb["funding_usdt"] - cb["fees_usdt"] - cb["slippage_usdt"]) - net) < 0.1
+
+    # 2. P4 Constant 0.5x low-leverage hypothesis vs 1.0x baseline (both without HWM stops)
+    p_half = {**base_params, "risk.max_gross_leverage": 0.50}
+    r_half = run_cs_l2_backtest(
+        hourly, p_half, funding_by_symbol=funding, approved_funding_proxy_rate=0.0001,
+        pit_membership_by_ts=pit_map, disable_hwm_drawdown_controls=True,
+    )
+    max_gross_half = max(p["gross_exposure"] for p in r_half["equity_curve"])
+    assert max_gross_half <= 0.5001
+
+    # 3. P4 Exogenous BTC TREND_BEAR 0.5x scaling hypothesis
+    r_bear = run_cs_l2_backtest(
+        hourly, base_params, funding_by_symbol=funding, approved_funding_proxy_rate=0.0001,
+        pit_membership_by_ts=pit_map, disable_hwm_drawdown_controls=True, exogenous_bear_leverage_mult=0.5,
+    )
+    assert any(p["dd_state"] == "BEAR_SCALED" for p in r_bear["equity_curve"])
+

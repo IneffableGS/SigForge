@@ -45,11 +45,14 @@ from sigforge.layer0_universe.pit_um_futures import (  # noqa: E402
     DAY_MS,
     HOLDOUT_CUTOFF_MS,
     HOLDOUT_CUTOFF_UTC,
+    KNOWN_TICKER_REUSE_SPLITS_MS,
     KNOWN_UM_MIGRATION_MAP,
     KNOWN_UM_MIGRATIONS,
     SCHEMA_VERSION,
+    AssetClass,
     EvidenceConfidence,
     LifecycleStatus,
+    classify_um_asset_class,
     is_delivery_symbol,
 )
 
@@ -74,6 +77,10 @@ CREATE TABLE IF NOT EXISTS contracts (
     base_asset TEXT,
     quote_asset TEXT,
     contract_type TEXT,
+    asset_class TEXT NOT NULL DEFAULT 'CRYPTO_PERPETUAL',
+    underlying_type TEXT,
+    underlying_subtypes TEXT,
+    ticker_reuse_split_ts_ms INTEGER,
     lifecycle_status TEXT NOT NULL,
     evidence_confidence TEXT NOT NULL,
     in_s3_monthly_klines INTEGER NOT NULL,
@@ -296,6 +303,17 @@ def main(argv: list[str] | None = None) -> int:
     db_path = out_dir / "pit_um_futures_2020_202611.db"
     conn = sqlite3.connect(db_path)
     conn.executescript(PIT_SCHEMA)
+    # Schema migration for existing PIT DBs built before P1 asset_class columns
+    existing_cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(contracts)").fetchall()}
+    for col_name, col_ddl in (
+        ("asset_class", "TEXT NOT NULL DEFAULT 'CRYPTO_PERPETUAL'"),
+        ("underlying_type", "TEXT"),
+        ("underlying_subtypes", "TEXT"),
+        ("ticker_reuse_split_ts_ms", "INTEGER"),
+    ):
+        if col_name not in existing_cols:
+            conn.execute(f"ALTER TABLE contracts ADD COLUMN {col_name} {col_ddl}")
+    conn.commit()
 
     # Record known migrations
     conn.executemany(
@@ -398,7 +416,10 @@ def main(argv: list[str] | None = None) -> int:
 
     contract_rows: list[tuple[Any, ...]] = []
     status_counts: dict[str, int] = {}
+    asset_class_counts: dict[str, int] = {}
     conf_counts: dict[str, int] = {}
+    reused_tickers: list[dict[str, Any]] = []
+    tradfi_reuse_cutoff_ms = int(datetime(2025, 6, 1, tzinfo=timezone.utc).timestamp() * 1000)
 
     for sym in perpetual_usdt:
         inv = inventory.get(sym) or {}
@@ -414,7 +435,16 @@ def main(argv: list[str] | None = None) -> int:
         ex_onboard = int(ex["onboardDate"]) if (ex and ex.get("onboardDate")) else None
         ex_delivery = int(ex["deliveryDate"]) if (ex and ex.get("deliveryDate")) else None
         contract_type = str(ex.get("contractType")) if (ex and ex.get("contractType")) else "PERPETUAL"
+        underlying_type = str(ex.get("underlyingType")) if (ex and ex.get("underlyingType")) else None
+        subtypes_list = [str(x) for x in (ex.get("underlyingSubType") or [])] if ex else []
+        underlying_subtypes = ",".join(subtypes_list) if subtypes_list else None
         base_asset = str(ex.get("baseAsset")) if (ex and ex.get("baseAsset")) else sym[:-4]
+        asset_class = classify_um_asset_class(
+            sym,
+            contract_type=contract_type,
+            underlying_type=underlying_type,
+            underlying_subtypes=subtypes_list,
+        ).value
 
         if mig is not None and mig.migration_type in ("REBRAND", "MERGER", "REDENOMINATION"):
             lifecycle = LifecycleStatus.MIGRATED_OR_REBRANDED.value
@@ -434,6 +464,7 @@ def main(argv: list[str] | None = None) -> int:
         )
 
         conflicts: list[str] = []
+        split_ts_ms: int | None = KNOWN_TICKER_REUSE_SPLITS_MS.get(sym)
         if st is not None:
             first_ts, last_ts, active_days, total_qv = st
             expected_span = int((last_ts - first_ts) // DAY_MS) + 1
@@ -444,6 +475,26 @@ def main(argv: list[str] | None = None) -> int:
                 )
             if gap_days > 0:
                 conflicts.append(f"ARCHIVE_DAY_GAPS:{gap_days}")
+            # Detect Crypto -> TradFi ticker reuse automatically (e.g., ANTUSDT Aragon 2021-2024 vs 2026 TradFi)
+            if asset_class.startswith("TRADFI_") and first_ts < tradfi_reuse_cutoff_ms:
+                if split_ts_ms is None:
+                    # Find largest gap > 90 days in daily_klines to place exact split
+                    day_list = [int(r[0]) for r in conn.execute("SELECT day_ts_ms FROM daily_klines WHERE symbol=? ORDER BY day_ts_ms", (sym,)).fetchall()]
+                    best_gap, best_mid = 0, tradfi_reuse_cutoff_ms
+                    for i in range(1, len(day_list)):
+                        g = day_list[i] - day_list[i - 1]
+                        if g > best_gap:
+                            best_gap = g
+                            best_mid = (day_list[i - 1] + day_list[i]) // 2
+                    split_ts_ms = best_mid
+                conflicts.append(f"TICKER_REUSED_CRYPTO_TO_TRADFI:{split_ts_ms}")
+                reused_tickers.append({
+                    "symbol": sym,
+                    "first_day_utc": datetime.fromtimestamp(first_ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d"),
+                    "last_day_utc": datetime.fromtimestamp(last_ts / 1000, tz=timezone.utc).strftime("%Y-%m-%d"),
+                    "split_utc": datetime.fromtimestamp(split_ts_ms / 1000, tz=timezone.utc).strftime("%Y-%m-%d"),
+                    "current_asset_class": asset_class,
+                })
         else:
             first_ts = last_ts = None
             active_days = expected_span = gap_days = 0
@@ -454,6 +505,7 @@ def main(argv: list[str] | None = None) -> int:
             conflicts.append("NO_FUNDING_ARCHIVE_PRE_HOLDOUT")
 
         status_counts[lifecycle] = status_counts.get(lifecycle, 0) + 1
+        asset_class_counts[asset_class] = asset_class_counts.get(asset_class, 0) + 1
         conf_counts[confidence] = conf_counts.get(confidence, 0) + 1
 
         contract_rows.append((
@@ -461,6 +513,10 @@ def main(argv: list[str] | None = None) -> int:
             base_asset,
             "USDT",
             contract_type,
+            asset_class,
+            underlying_type,
+            underlying_subtypes,
+            split_ts_ms,
             lifecycle,
             confidence,
             1,
@@ -496,6 +552,10 @@ def main(argv: list[str] | None = None) -> int:
             sym.split("USDT")[0],
             "USDT",
             str(ex.get("contractType")) if (ex and ex.get("contractType")) else "DELIVERY",
+            AssetClass.DELIVERY_CONTRACT.value,
+            str(ex.get("underlyingType")) if (ex and ex.get("underlyingType")) else "COIN",
+            None,
+            None,
             LifecycleStatus.DELIVERY_CONTRACT.value,
             EvidenceConfidence.ARCHIVE_EVIDENCE_RECONSTRUCTED.value,
             1,
@@ -526,14 +586,15 @@ def main(argv: list[str] | None = None) -> int:
     conn.executemany(
         """
         INSERT OR REPLACE INTO contracts (
-            symbol, base_asset, quote_asset, contract_type, lifecycle_status, evidence_confidence,
+            symbol, base_asset, quote_asset, contract_type, asset_class, underlying_type, underlying_subtypes,
+            ticker_reuse_split_ts_ms, lifecycle_status, evidence_confidence,
             in_s3_monthly_klines, in_s3_daily_klines, in_exchangeinfo_now, exchangeinfo_status_now,
             exchangeinfo_onboard_ms, exchangeinfo_delivery_ms,
             first_archive_month, last_archive_month, archive_kline_months,
             first_archive_ts_ms, last_archive_ts_ms, active_days, expected_span_days, gap_days,
             total_quote_volume_usdt, funding_first_month, funding_last_month, funding_archive_months,
             mark_archive_months, migration_target, migration_type, conflict_flags, observed_at_utc
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         contract_rows,
     )
@@ -590,6 +651,8 @@ def main(argv: list[str] | None = None) -> int:
             "usdt_perpetuals_with_pre_holdout_1d_bars": len(agg_stats),
             "usdt_delivery_contracts_catalogued": len(delivery_usdt),
             "lifecycle_status_counts": status_counts,
+            "asset_class_counts": asset_class_counts,
+            "ticker_reuse_crypto_to_tradfi": reused_tickers,
             "evidence_confidence_counts": conf_counts,
             "download_errors_count": len(dl_errors),
             "download_errors_sample": dl_errors[:20],
