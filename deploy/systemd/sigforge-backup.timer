@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily SigForge Consistent Backup Timer (03:30 UTC)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+Unit=sigforge-backup.service
+
+[Install]
+WantedBy=timers.target

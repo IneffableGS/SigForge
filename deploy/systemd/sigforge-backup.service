@@ -1,0 +1,24 @@
+[Unit]
+Description=SigForge Daily Consistent Backup (SQLite Online Backup API + Manifests)
+RequiresMountsFor=/data/sigforge/backups
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/sigforge
+ExecStart=/opt/sigforge/.venv/bin/python -B /opt/sigforge/scripts/ops/backup_sigforge_cloud.py \
+  --repo-dir /opt/sigforge \
+  --data-dir /data/sigforge/research \
+  --backup-dir /data/sigforge/backups \
+  --include-env \
+  --retain 7 \
+  --min-free-gb 5
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryHigh=384M
+MemoryMax=512M
+UMask=0077
+StandardOutput=journal
+StandardError=journal
