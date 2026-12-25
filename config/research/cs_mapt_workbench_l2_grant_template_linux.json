@@ -7,7 +7,7 @@
   "owner": "IneffableGS",
   "signed_by": "",
   "signed_at_utc": null,
-  "instructions_zh": "本文件为适用于腾讯云 Linux（/opt/sigforge + /data/sigforge/research）的待所有者正式签署统一 L2 交互研究授权合同模板（当前未生效）。严禁通过直接修改 signature_status 冒充授权；须由所有者在云端受 root:sf 640（或 600）权限保护的仓库外独立密钥文件（推荐 /etc/sigforge/owner_signing.key，并在 /etc/sigforge/research.env 中配置 SIGFORGE_OWNER_KEY_FILE=/etc/sigforge/owner_signing.key）就绪后，以所有者身份运行 /opt/sigforge/.venv/bin/python -B /opt/sigforge/scripts/governance/sign_cs_mapt_workbench_grant.py --owner IneffableGS --days 30 --template /opt/sigforge/config/research/cs_mapt_workbench_l2_grant_template_linux.json --key-file /etc/sigforge/owner_signing.key 生成带 HMAC-SHA256 密码学背书及实时代码指纹的 docs/governance/cs_mapt_workbench_l2_owner.json。本合同仅授权 L2 假设成本探索；禁止晋级 L3；禁止模拟及实盘下单。",
+  "instructions_zh": "本文件为适用于腾讯云 Linux（/opt/sigforge + /data/sigforge/research）的待所有者正式签署统一 L2 交互研究授权合同模板（当前未生效）。严禁通过直接修改 signature_status 冒充授权；请勿将密钥放入权限为 700 root:root 的 /etc/sigforge 目录（否则 sf 服务用户无法穿越读取）。正确做法：在专用目录 /etc/sigforge-owner（权限 710 root:sf）创建所有者签名密钥文件 /etc/sigforge-owner/owner_signing.key（权限 640 root:sf，仅所有者 root 可写、sf 只读校验），并在 /etc/sigforge/research.env 中配置 SIGFORGE_OWNER_KEY_FILE=/etc/sigforge-owner/owner_signing.key；随后由所有者以管理员身份（sudo）执行 /opt/sigforge/.venv/bin/python -B /opt/sigforge/scripts/governance/sign_cs_mapt_workbench_grant.py --owner IneffableGS --days 30 --template /opt/sigforge/config/research/cs_mapt_workbench_l2_grant_template_linux.json --key-file /etc/sigforge-owner/owner_signing.key 生成带 HMAC-SHA256 密码学背书及实时代码指纹的 docs/governance/cs_mapt_workbench_l2_owner.json（并将该合同设为 root:sf 640 防止服务进程篡改）。本合同仅授权 L2 假设成本探索；禁止晋级 L3；禁止模拟及实盘下单。",
   "workspace": "/data/sigforge/research",
   "data_root": "/data/sigforge/research/cs_mapt_recovery",
   "auxiliary_cvd_root": "/data/sigforge/research/cs_mapt_evidence",
@@ -94,11 +94,11 @@
     "DISCLOSURE_MINUTE_CVD_NO_INTRAMINUTE_ORDER"
   ],
   "code_sha256": {
-    "src/sigforge/application/cs_mapt_workbench_auth.py": "bf10b5a425531e64a18c4088a1256c59c478d4f5e0fca461e85fded73c859de3",
+    "src/sigforge/application/cs_mapt_workbench_auth.py": "8c347fd593da03636dc2dd8f010f203b6c2c43a0479ff0db39ce97841e583c54",
     "src/sigforge/layer7_evolution/research/cs_mapt_workbench_schema.py": "a41bbbc14d7c7d18791f5ea12ccffe5a51c43a4144dd4b077ab0dc09a8b510ef",
     "src/sigforge/layer7_evolution/research/cs_mapt_cs_runner.py": "524435e1214534a176c6a371155b8ffe0104089e50e397dfa802cd3e93c059b5",
     "src/sigforge/layer7_evolution/research/cs_mapt_intra_runner.py": "75dccec81276ab7fef2fda9afdc73d8b7190f14e3b87c269f6184ffedf6079ab",
-    "src/sigforge/layer7_evolution/research/cs_mapt_evt_runner.py": "f999ae38a0b9e57d6a7e8e1d18a60dae7e4da775148e87eb7fee5f2f0b217195"
+    "src/sigforge/layer7_evolution/research/cs_mapt_evt_runner.py": "9216e2e7efe6e57d9279dfd3e9289f36c71ba699ac4be862c4ab094c88b2ac2f"
   },
   "holdout": false,
   "promotion_to_l3_forbidden": true,

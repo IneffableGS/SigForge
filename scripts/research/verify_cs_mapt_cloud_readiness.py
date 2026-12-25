@@ -156,7 +156,8 @@ def _zero_return_loader_preflight(recovery_dir: Path) -> dict[str, Any]:
 def _isolated_synthetic_engineering_verify(template_path: Path, recovery_dir: Path) -> dict[str, Any]:
     """Run all 3 strategies on isolated synthetic bars in temp dir (0 real trials, never touches formal data_dir)."""
     rng = np.random.default_rng(20261225)
-    syms = list(FIXED_20_UNIVERSE[:12])
+    # Mirror the exact 3 real unexplained_cadence symbols (ENAUSDT, PUMPUSDT, TAOUSDT) in the 12-symbol fixture
+    syms = list(dict.fromkeys(["ENAUSDT", "PUMPUSDT", "TAOUSDT", *FIXED_20_UNIVERSE]))[:12]
     n_15m = 2400  # 25 days of 15m bars (600h, compact engineering fixture)
     start_ms = wb_svc._iso_day_to_ms("2025-10-27")
     ts_15m = start_ms + np.arange(n_15m, dtype=np.int64) * 900_000
@@ -193,9 +194,13 @@ def _isolated_synthetic_engineering_verify(template_path: Path, recovery_dir: Pa
         )
         funding[sym] = {int(t): 0.0001 for t in range(start_ms + 8 * 3_600_000, int(ts_1h[-1]) + 1, 8 * 3_600_000)}
 
-    # Inject a synthetic gap slot to verify OBSERVED_OR_BLOCK vs L2_CONTRACT_PROXY
+    # Inject exactly 3 synthetic 4h gap slots mirroring the 3 real unexplained_cadence slots (ENA/PUMP/TAO)
     gap_ts = int(ts_1h[n_1h // 2])
-    gap_slots = {sym: [{"symbol": sym, "missing_ts_ms": gap_ts, "interval_hours": 4, "after_ms": gap_ts - 4 * 3_600_000, "next_ms": gap_ts + 4 * 3_600_000}] for sym in syms}
+    gap_syms = ("ENAUSDT", "PUMPUSDT", "TAOUSDT")
+    gap_slots = {
+        sym: [{"symbol": sym, "missing_ts_ms": gap_ts, "interval_hours": 4, "after_ms": gap_ts - 4 * 3_600_000, "next_ms": gap_ts + 4 * 3_600_000}]
+        for sym in gap_syms
+    }
 
     cs_params_block = {
         **default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline"),
@@ -223,28 +228,71 @@ def _isolated_synthetic_engineering_verify(template_path: Path, recovery_dir: Pa
     evt_spec = validate_strategy_params("CS-MAPT-EVT", "L2", evt_params)["canonical_spec"]
     res_evt = run_evt_spec(hourly, bars_15m, evt_spec, funding_by_symbol=funding, funding_gap_slots=gap_slots, approved_funding_proxy_rate=0.0001)
 
-    # Verify Linux grant template rejects unsigned state & verifies cleanly under isolated test key
+    # Verify Linux grant template rejects unsigned state & passes full sign+verify roundtrip with ephemeral key
     grant_test: dict[str, Any] = {}
     with tempfile.TemporaryDirectory(prefix="sigforge-d5-auth-") as td:
-        tmp_root = Path(td) / "repo"
-        tmp_data = Path(td) / "data"
-        (tmp_root / "docs" / "governance").mkdir(parents=True)
-        tmp_data.mkdir(parents=True)
+        tmp_dir = Path(td)
         tpl = json.loads(template_path.read_text(encoding="utf-8"))
-        # Unsigned check (must fail closed)
+        # 1) Unsigned template check (must fail closed with WORKBENCH_UNSIGNED_TEMPLATE)
         att_unsigned_ok, att_unsigned_reason = wb_auth.verify_owner_attestation(tpl, signing_key="ephemeral-test-key")
         grant_test["unsigned_template_rejected"] = (not att_unsigned_ok)
         grant_test["unsigned_reason"] = att_unsigned_reason
-        # Code SHA256 check against live repo
-        live_code_fps = wb_auth.compute_code_fingerprints(REPO_ROOT)
-        grant_test["template_code_sha256_matches_live_repo"] = (tpl.get("code_sha256") == live_code_fps)
-        grant_test["live_code_fingerprints"] = live_code_fps
+        # 2) Full sign + verify roundtrip in isolated temp dir (zero effect on repo)
+        signed_doc = dict(tpl)
+        signed_doc["status"] = "ACTIVE_OWNER_SIGNED"
+        signed_doc["signature_status"] = "OWNER_SIGNED"
+        signed_doc["signed_by"] = tpl["owner"]
+        signed_doc["signed_at_utc"] = datetime.now(timezone.utc).isoformat()
+        signed_doc["code_sha256"] = wb_auth.compute_code_fingerprints(REPO_ROOT)
+        p_sha = wb_auth.compute_grant_payload_sha256(signed_doc)
+        signed_doc["owner_attestation"] = {
+            "scheme": wb_auth.ATTESTATION_SCHEME,
+            "payload_sha256": p_sha,
+            "hmac_sha256": wb_auth.compute_owner_hmac(p_sha, "ephemeral-test-key"),
+        }
+        rt_ok, rt_reason = wb_auth.verify_owner_attestation(signed_doc, signing_key="ephemeral-test-key")
+        # 3) Tampered signed grant check (must return WORKBENCH_ATTESTATION_PAYLOAD_DRIFT)
+        tampered = dict(signed_doc)
+        tampered["validity_days"] = 999
+        tamp_ok, tamp_reason = wb_auth.verify_owner_attestation(tampered, signing_key="ephemeral-test-key")
+        grant_test["ephemeral_sign_roundtrip_ok"] = rt_ok
+        grant_test["ephemeral_sign_roundtrip_reason"] = rt_reason
+        grant_test["tampered_grant_detected_as_drift"] = (not tamp_ok and tamp_reason == "WORKBENCH_ATTESTATION_PAYLOAD_DRIFT")
+        grant_test["template_code_sha256_matches_live_repo"] = (tpl.get("code_sha256") == signed_doc["code_sha256"])
+        grant_test["live_code_fingerprints"] = signed_doc["code_sha256"]
+        del tmp_dir
+
+    # Compute exact canonical 334-day L2 specs & trial accounting for owner approval
+    canonical_334d_specs: list[dict[str, Any]] = []
+    for sid, preset in (
+        ("CS-MAPT-CS", "cs_f1_f6_l2_baseline"),
+        ("CS-MAPT-INTRA", "intra_structure_2r"),
+        ("CS-MAPT-EVT", "evt_dual_alpha_reconciliation"),
+    ):
+        sp = {
+            **default_params_for(sid, preset),
+            "window.start_utc": "2025-10-27",
+            "window.end_utc": "2026-09-26",
+            "cost.funding_mode": "L2_CONTRACT_PROXY",
+        }
+        val = validate_strategy_params(sid, "L2", sp)
+        canonical_334d_specs.append({
+            "strategy_id": sid,
+            "preset_id": preset,
+            "mode": "L2",
+            "window_utc": ["2025-10-27", "2026-09-26"],
+            "valid": val["valid"],
+            "executable_given_grant": val["executable"],
+            "estimated_trials": val["estimated_trials"],
+            "spec_sha256": val["spec_sha256"],
+        })
 
     # Check 23 pair lock files + 3 EVT lock files via preflight
     readiness = preflight.inspect_cs_mapt_readiness(REPO_ROOT)
     pair_locks_ok = all(v == "MATCH" for v in (readiness["pair_proposal"]["repo_files"] or {}).values())
 
     return {
+        "synthetic_injected_gap_slots": len(gap_syms),
         "cs_observed_or_block_status": res_cs_blocked.get("status"),
         "cs_l2_proxy_status": res_cs_proxy.get("status"),
         "cs_funding_audit": res_cs_proxy.get("funding_audit"),
@@ -254,6 +302,8 @@ def _isolated_synthetic_engineering_verify(template_path: Path, recovery_dir: Pa
         "evt_dual_ledger_reconciled": bool(((res_evt.get("dual_ledger") or {}).get("reconciliation") or {}).get("reconciled")),
         "pair_23_locks_all_match": pair_locks_ok,
         "grant_template_check": grant_test,
+        "canonical_334d_l2_specs": canonical_334d_specs,
+        "total_planned_trials_334d": sum(int(x["estimated_trials"]) for x in canonical_334d_specs),
         "real_trials_consumed": 0,
         "peak_rss_mb_final": _peak_rss_mb(),
     }
@@ -302,6 +352,9 @@ def main(argv: list[str] | None = None) -> int:
         and report["isolated_synthetic_engineering"]["evt_l2_fusion_status"] == "DONE"
         and report["isolated_synthetic_engineering"]["evt_dual_ledger_reconciled"] is True
         and report["isolated_synthetic_engineering"]["pair_23_locks_all_match"] is True
+        and report["isolated_synthetic_engineering"]["grant_template_check"]["ephemeral_sign_roundtrip_ok"] is True
+        and report["isolated_synthetic_engineering"]["grant_template_check"]["template_code_sha256_matches_live_repo"] is True
+        and report["isolated_synthetic_engineering"]["grant_template_check"]["unsigned_reason"] == "WORKBENCH_UNSIGNED_TEMPLATE"
     )
     return 0 if ok else 1
 

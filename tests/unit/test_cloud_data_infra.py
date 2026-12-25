@@ -108,3 +108,82 @@ def test_cloud_backup_wal_consistent_and_isolated_restore(tmp_path: Path) -> Non
         assert rest["live_data_overwritten"] is False
     finally:
         conn.close()
+
+
+def test_isolate_active_klines_holdout_lossless(tmp_path: Path) -> None:
+    """Task 1: pre-existing >= 2026-12-01 bars move cleanly to holdout DB with 0 remaining in main DB."""
+    mod = _load_script_module("scripts/research/isolate_active_klines_holdout.py", "isolate_holdout_test")
+    active_dir = tmp_path / "active_klines"
+    holdout_dir = tmp_path / "active_klines_holdout"
+    active_dir.mkdir()
+    main_db = active_dir / "klines_1d.db"
+    conn = sqlite3.connect(main_db.as_posix())
+    conn.executescript(mod.HOLDOUT_SCHEMA)
+    conn.execute("INSERT INTO symbols (id, symbol) VALUES (1, 'BTCUSDT')")
+    ts_pre = int(datetime(2026, 11, 30, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    ts_ho = int(datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    conn.executemany(
+        "INSERT INTO klines VALUES (?, ?, 100, 105, 95, 102, 10, 1000)",
+        [(1, ts_pre), (1, ts_ho)],
+    )
+    conn.executemany(
+        "INSERT INTO files VALUES (?, ?, ?, 1, 1, 0)",
+        [("BTCUSDT", "2026-11", "sha_nov"), ("BTCUSDT", "2026-12-01", "sha_dec1")],
+    )
+    conn.commit()
+    conn.close()
+
+    res = mod.migrate_interval(active_dir, holdout_dir, "1d", cutoff_date=date(2026, 12, 1))
+    assert res["status"] == "ISOLATED_OK"
+    assert res["files_moved"] == 1
+    assert res["klines_moved"] == 1
+    assert res["main_remaining_files_ge_cutoff"] == 0
+    assert res["main_remaining_klines_ge_cutoff"] == 0
+
+    mconn = sqlite3.connect(f"file:{main_db.as_posix()}?mode=ro", uri=True)
+    hconn = sqlite3.connect(f"file:{(holdout_dir / 'klines_1d.db').as_posix()}?mode=ro", uri=True)
+    try:
+        assert [r[0] for r in mconn.execute("SELECT ts FROM klines").fetchall()] == [ts_pre]
+        assert [r[0] for r in hconn.execute("SELECT ts FROM klines").fetchall()] == [ts_ho]
+        assert hconn.execute("SELECT sha256 FROM files WHERE period='2026-12-01'").fetchone()[0] == "sha_dec1"
+    finally:
+        mconn.close()
+        hconn.close()
+
+
+def test_exploratory_loaders_enforce_holdout_cutoff_and_auth_unsigned_reason(tmp_path: Path) -> None:
+    """Task 1 & Task 5: SQLite fallback & JSON loader exclude >= 2026-12-01; unsigned template returns WORKBENCH_UNSIGNED_TEMPLATE."""
+    from sigforge.application import cs_mapt_workbench_auth as wb_auth
+    from sigforge.application import cs_mapt_workbench_service as wb_svc
+
+    cutoff_ms = wb_svc._iso_day_to_ms("2026-12-01")
+    db = tmp_path / "sigforge.db"
+    conn = sqlite3.connect(db.as_posix())
+    conn.execute("CREATE TABLE ohlcv (symbol TEXT, timeframe TEXT, ts_ms INTEGER, open REAL, high REAL, low REAL, close REAL, volume REAL)")
+    rows = [("BTCUSDT", "1h", cutoff_ms - (50 - i) * 3_600_000, 100.0, 101.0, 99.0, 100.5, 10.0) for i in range(55)]
+    conn.executemany("INSERT INTO ohlcv VALUES (?, ?, ?, ?, ?, ?, ?, ?)", rows)
+    conn.commit()
+    conn.close()
+
+    loaded = wb_svc._load_sqlite_hourly_ro(db, ["BTCUSDT"])
+    assert "BTCUSDT" in loaded
+    assert int(loaded["BTCUSDT"].ts.max()) < cutoff_ms
+
+    tpl = json.loads((ROOT / "config/research/cs_mapt_workbench_l2_grant_template_linux.json").read_text(encoding="utf-8"))
+    ok, reason = wb_auth.verify_owner_attestation(tpl, signing_key="test-secret")
+    assert not ok
+    assert reason == "WORKBENCH_UNSIGNED_TEMPLATE"
+
+    # Full sign roundtrip produces OK, and post-sign mutation triggers PAYLOAD_DRIFT
+    signed = dict(tpl)
+    signed["signature_status"] = "OWNER_SIGNED"
+    p_sha = wb_auth.compute_grant_payload_sha256(signed)
+    signed["owner_attestation"] = {
+        "scheme": wb_auth.ATTESTATION_SCHEME,
+        "payload_sha256": p_sha,
+        "hmac_sha256": wb_auth.compute_owner_hmac(p_sha, "test-secret"),
+    }
+    assert wb_auth.verify_owner_attestation(signed, signing_key="test-secret") == (True, "OK")
+    tampered = dict(signed)
+    tampered["validity_days"] = 99
+    assert wb_auth.verify_owner_attestation(tampered, signing_key="test-secret") == (False, "WORKBENCH_ATTESTATION_PAYLOAD_DRIFT")

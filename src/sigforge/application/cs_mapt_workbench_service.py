@@ -465,43 +465,53 @@ def trials_for_spec(spec: Mapping[str, Any]) -> int:
 
 def _load_json_fixture_dataset(path: Path) -> tuple[dict[str, OHLCVSeries], dict[str, OHLCVSeries], dict[str, dict[int, float]] | None]:
     raw = json.loads(path.read_text(encoding="utf-8"))
+    cutoff_ms = _iso_day_to_ms(HOLDOUT_CUTOFF_UTC)
     hourly: dict[str, OHLCVSeries] = {}
     bars_15m: dict[str, OHLCVSeries] = {}
     for sym, row in (raw.get("hourly") or {}).items():
+        ts_arr = np.asarray(row["ts"], dtype=np.int64)
+        keep = ts_arr < cutoff_ms
+        if not np.any(keep):
+            continue
         hourly[sym] = OHLCVSeries(
-            ts=np.asarray(row["ts"], dtype=np.int64),
-            open=np.asarray(row["open"], dtype=np.float64),
-            high=np.asarray(row["high"], dtype=np.float64),
-            low=np.asarray(row["low"], dtype=np.float64),
-            close=np.asarray(row["close"], dtype=np.float64),
-            volume=np.asarray(row["volume"], dtype=np.float64),
+            ts=ts_arr[keep],
+            open=np.asarray(row["open"], dtype=np.float64)[keep],
+            high=np.asarray(row["high"], dtype=np.float64)[keep],
+            low=np.asarray(row["low"], dtype=np.float64)[keep],
+            close=np.asarray(row["close"], dtype=np.float64)[keep],
+            volume=np.asarray(row["volume"], dtype=np.float64)[keep],
             timeframe_minutes=60,
-            quote_volume=np.asarray(row["quote_volume"], dtype=np.float64) if "quote_volume" in row else None,
-            taker_buy_volume=np.asarray(row["taker_buy_volume"], dtype=np.float64) if "taker_buy_volume" in row else None,
+            quote_volume=np.asarray(row["quote_volume"], dtype=np.float64)[keep] if "quote_volume" in row else None,
+            taker_buy_volume=np.asarray(row["taker_buy_volume"], dtype=np.float64)[keep] if "taker_buy_volume" in row else None,
         )
     for sym, row in (raw.get("bars_15m") or {}).items():
+        ts_arr = np.asarray(row["ts"], dtype=np.int64)
+        keep = ts_arr < cutoff_ms
+        if not np.any(keep):
+            continue
         bars_15m[sym] = OHLCVSeries(
-            ts=np.asarray(row["ts"], dtype=np.int64),
-            open=np.asarray(row["open"], dtype=np.float64),
-            high=np.asarray(row["high"], dtype=np.float64),
-            low=np.asarray(row["low"], dtype=np.float64),
-            close=np.asarray(row["close"], dtype=np.float64),
-            volume=np.asarray(row["volume"], dtype=np.float64),
+            ts=ts_arr[keep],
+            open=np.asarray(row["open"], dtype=np.float64)[keep],
+            high=np.asarray(row["high"], dtype=np.float64)[keep],
+            low=np.asarray(row["low"], dtype=np.float64)[keep],
+            close=np.asarray(row["close"], dtype=np.float64)[keep],
+            volume=np.asarray(row["volume"], dtype=np.float64)[keep],
             timeframe_minutes=15,
-            quote_volume=np.asarray(row["quote_volume"], dtype=np.float64) if "quote_volume" in row else None,
+            quote_volume=np.asarray(row["quote_volume"], dtype=np.float64)[keep] if "quote_volume" in row else None,
         )
     funding: dict[str, dict[int, float]] | None = None
     if isinstance(raw.get("funding"), Mapping):
         funding = {
-            sym: {int(k): float(v) for k, v in fdict.items()}
+            sym: {int(k): float(v) for k, v in fdict.items() if int(k) < cutoff_ms}
             for sym, fdict in raw["funding"].items()
         }
     return hourly, bars_15m, funding
 
 
-def _load_sqlite_hourly_ro(db_path: Path, symbols: Sequence[str]) -> dict[str, OHLCVSeries]:
+def _load_sqlite_hourly_ro(db_path: Path, symbols: Sequence[str], *, end_ms: int | None = None) -> dict[str, OHLCVSeries]:
     if not db_path.is_file():
         return {}
+    cutoff_ms = min(int(end_ms), _iso_day_to_ms(HOLDOUT_CUTOFF_UTC)) if end_ms is not None else _iso_day_to_ms(HOLDOUT_CUTOFF_UTC)
     uri = f"file:{db_path.resolve().as_posix()}?mode=ro"
     out: dict[str, OHLCVSeries] = {}
     conn = sqlite3.connect(uri, uri=True)
@@ -513,8 +523,8 @@ def _load_sqlite_hourly_ro(db_path: Path, symbols: Sequence[str]) -> dict[str, O
         for sym in symbols:
             rows = cur.execute(
                 "SELECT ts_ms, open, high, low, close, volume FROM ohlcv "
-                "WHERE symbol=? AND timeframe='1h' ORDER BY ts_ms ASC",
-                (sym,),
+                "WHERE symbol=? AND timeframe='1h' AND ts_ms < ? ORDER BY ts_ms ASC",
+                (sym, cutoff_ms),
             ).fetchall()
             if len(rows) >= 48:
                 arr = np.asarray(rows, dtype=np.float64)
@@ -575,6 +585,9 @@ def _load_recovered_mapt_dataset(
     minutes_manifest_path = data_root / "minutes_v1" / "minutes.json"
     if not minutes_manifest_path.is_file():
         return {}, {}, None, {}, {}
+
+    # Strict Holdout firewall: exploratory loaders NEVER read timestamps >= HOLDOUT_CUTOFF_UTC.
+    end_ms = min(int(end_ms), _iso_day_to_ms(HOLDOUT_CUTOFF_UTC))
 
     minutes_manifest = json.loads(minutes_manifest_path.read_bytes())
     minutes_base = minutes_manifest_path.parent
@@ -660,7 +673,7 @@ def _load_recovered_mapt_dataset(
                 if ft is None or fr is None or str(fr).strip() == "":
                     continue
                 t_i = int(ft)
-                if start_ms <= t_i <= end_ms:
+                if start_ms <= t_i < end_ms:
                     sym_map[t_i] = float(fr)
             funding_by_symbol[sym] = sym_map
         for gap in f_manifest.get("unexplained_cadence") or []:

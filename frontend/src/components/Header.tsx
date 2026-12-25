@@ -15,6 +15,7 @@ import { useI18n } from '../i18n';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Bracketed } from './ui/Bracketed';
 import { useRiskLimits } from '../hooks/useRiskLimits';
+import { clearSessionApiKey, hasSessionApiKey, setSessionApiKey } from '../utils/api';
 
 /** The live chain's limits, read when the mainnet confirmation opens ("--" when unavailable). */
 const LiveRiskRules: React.FC = () => {
@@ -57,6 +58,9 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
 
   const [showLiveConfirmModal, setShowLiveConfirmModal] = useState(false);
   const [showKillSwitchModal, setShowKillSwitchModal] = useState(false);
+  const [showSessionKeyModal, setShowSessionKeyModal] = useState(false);
+  const [sessionKeyInput, setSessionKeyInput] = useState('');
+  const [sessionKeyActive, setSessionKeyActive] = useState(() => hasSessionApiKey());
   const [killReason, setKillReason] = useState('');
   const [killError, setKillError] = useState<string | null>(null);
   const [killBusy, setKillBusy] = useState(false);
@@ -211,6 +215,20 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
               </button>
 
               <LanguageSwitcher />
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSessionKeyInput('');
+                  setShowSessionKeyModal(true);
+                }}
+                className="sf-chrome-item sf-chrome-link"
+                title={t('header.sessionKeyTitle')}
+              >
+                <Bracketed label={t('header.sessionKey')} tone={sessionKeyActive ? 'text-up' : 'text-ink-4'}>
+                  {sessionKeyActive ? t('header.sessionKeySet') : t('header.sessionKeyUnset')}
+                </Bracketed>
+              </button>
 
               <span className="sf-chrome-item">
                 <Bracketed label={t('header.safety')} tone={safetyTone}>
@@ -475,6 +493,68 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
                 className={`sf-btn ${safetyState === 'HALTED' ? 'sf-btn-primary' : 'sf-btn-danger'}`}
               >
                 {safetyState === 'HALTED' ? t('header.kill.confirmResume') : t('header.kill.confirmKill')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Session API key modal (per-tab sessionStorage only; zero embedded key in bundle) */}
+      {showSessionKeyModal && (
+        <div className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" aria-labelledby="sf-session-key-title" className="bg-surface-raised ring-1 ring-line max-w-md w-full p-7 shadow-2xl">
+            <h3 id="sf-session-key-title" className="mb-1">
+              {t('header.sessionKeyModal.title')}
+            </h3>
+            <p className="text-xs text-ink-3 mb-4">
+              {t('header.sessionKeyModal.hint')}
+            </p>
+            <label className="sf-label" htmlFor="sf-session-key-input">
+              {t('header.sessionKeyModal.label')}
+            </label>
+            <input
+              id="sf-session-key-input"
+              type="password"
+              autoComplete="off"
+              value={sessionKeyInput}
+              onChange={(e) => setSessionKeyInput(e.target.value)}
+              placeholder={t('header.sessionKeyModal.placeholder')}
+              className="sf-field mb-4 font-mono"
+            />
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {sessionKeyActive && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearSessionApiKey();
+                    setSessionKeyActive(false);
+                    setShowSessionKeyModal(false);
+                    window.location.reload();
+                  }}
+                  className="sf-btn sf-btn-danger mr-auto"
+                >
+                  {t('header.sessionKeyModal.clear')}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowSessionKeyModal(false)}
+                className="sf-btn sf-btn-quiet"
+              >
+                {t('common.actions.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={sessionKeyInput.trim() === ''}
+                onClick={() => {
+                  setSessionApiKey(sessionKeyInput);
+                  setSessionKeyActive(hasSessionApiKey());
+                  setShowSessionKeyModal(false);
+                  window.location.reload();
+                }}
+                className="sf-btn sf-btn-primary"
+              >
+                {t('header.sessionKeyModal.save')}
               </button>
             </div>
           </div>

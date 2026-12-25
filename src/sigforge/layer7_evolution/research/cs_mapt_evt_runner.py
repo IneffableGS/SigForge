@@ -143,12 +143,18 @@ def run_evt_l1_calibration(
     ok_fits = 0
     total_fits = 0
 
+    start_ms = _iso_to_ms(str(params.get("window.start_utc") or "2025-10-27"))
+    end_ms = min(_iso_to_ms(str(params.get("window.end_utc") or HOLDOUT_CUTOFF_UTC)), _iso_to_ms(HOLDOUT_CUTOFF_UTC))
+
     for sym in sorted(hourly):
         series = hourly[sym]
-        if len(series.close) < 120:
+        w_mask = (series.ts >= start_ms) & (series.ts < end_ms)
+        if int(np.sum(w_mask)) < 120:
             continue
-        rets = np.diff(np.log(np.maximum(series.close, 1e-12)))
-        ts_ev = series.ts[1:]
+        w_close = series.close[w_mask]
+        w_ts = series.ts[w_mask]
+        rets = np.diff(np.log(np.maximum(w_close, 1e-12)))
+        ts_ev = w_ts[1:]
         avail = ts_ev + HOUR_MS
         # If series is compact synthetic fixture (< window + 20), compute rolling diagnostic using adaptive tail engine
         use_tail_engine = len(rets) >= window + 10

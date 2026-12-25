@@ -132,10 +132,17 @@ def verify_owner_attestation(grant: Mapping[str, Any], *, signing_key: str | Non
         return False, "WORKBENCH_ATTESTATION_MISSING"
     if att.get("scheme") != ATTESTATION_SCHEME:
         return False, "WORKBENCH_ATTESTATION_SCHEME_INVALID"
-    payload_sha = compute_grant_payload_sha256(grant)
-    if str(att.get("payload_sha256") or "") != payload_sha:
-        return False, "WORKBENCH_ATTESTATION_PAYLOAD_DRIFT"
+    recorded_payload_sha = str(att.get("payload_sha256") or "").strip().lower()
     provided_hmac = str(att.get("hmac_sha256") or "").strip().lower()
+    if (
+        grant.get("signature_status") != "OWNER_SIGNED"
+        or not recorded_payload_sha
+        or not provided_hmac
+    ):
+        return False, "WORKBENCH_UNSIGNED_TEMPLATE"
+    payload_sha = compute_grant_payload_sha256(grant)
+    if recorded_payload_sha != payload_sha:
+        return False, "WORKBENCH_ATTESTATION_PAYLOAD_DRIFT"
     if not re.fullmatch(r"[0-9a-f]{64}", provided_hmac):
         return False, "WORKBENCH_ATTESTATION_FORMAT_INVALID"
     key = signing_key if signing_key is not None else resolve_owner_signing_key()
