@@ -561,7 +561,25 @@ def _draft(kind: Kind, data_dir: Path, payload: Mapping[str, Any], root: Path, n
     spec, report = kind.check(data_dir, payload, root, now.date())
     sha = spec_sha256(spec)
     records = kind.store.read(data_dir)[kind.store.key]
-    same = next((r for r in records if r.get("spec_sha256") == sha and r.get("status") not in CLOSED), None)
+    if kind.name in WORKBENCH_KINDS:
+        cur_bundle = report.get("code_bundle_sha256")
+        cur_grant = report.get("grant_sha256")
+        same = next(
+            (
+                r
+                for r in records
+                if r.get("spec_sha256") == sha
+                and r.get("status") not in CLOSED
+                and (
+                    (cur_bundle and (r.get("checks") or {}).get("code_bundle_sha256") == cur_bundle)
+                    or (cur_grant and (r.get("checks") or {}).get("grant_sha256") == cur_grant)
+                    or (not cur_bundle and not cur_grant)
+                )
+            ),
+            None,
+        )
+    else:
+        same = next((r for r in records if r.get("spec_sha256") == sha and r.get("status") not in CLOSED), None)
     if same is not None:
         raise RecordError(409, "DUPLICATE_SPEC", f"{same['record_id']} already has this exact spec; a spec runs once, "
                                                  "and a changed spec is a new record and a new trial")
