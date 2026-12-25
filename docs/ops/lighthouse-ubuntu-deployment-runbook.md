@@ -1,6 +1,6 @@
 # SigForge 腾讯云轻量应用服务器部署手册（零基础版）
 
-> 版本：1.3｜2026-12-24（沉淀首轮完整实机部署踩坑、排障经验、Observation Node 服务、代理覆盖、指数合同软链及活跃币种 K 线拉取脚本）  
+> 版本：1.4｜2026-12-25（完成 D1–D7 云端数据基础设施完善与策略研究就绪专项：恢复默认资产池与最新价、部署 5 周期及衍生品/合约规则增量同步与 systemd 定时器、产出五周期质量覆盖清单、迁移固定 20 币研究快照、完成三策略云端零收益预检与 Linux L2 待签模板、落地 SQLite Online Backup 在线备份与隔离恢复演练、完成 nginx 停用与 root SSH 加固）  
 > 适用环境：Tencent Cloud Lighthouse（非 CVM），2 核 4GB，`Ubuntu 24.04.4 LTS`（`x86_64`），主机名 `<SERVER_HOSTNAME>`，韩国地域，管理员 SSH 用户 `ubuntu`。  
 > 部署目标：研究工作台（`:8001`）+ 可选本地观察服务（`:3101`，L2 热力图/资产网络/概率预测/拓扑）、真实市场行情与活跃币种历史数据；Demo 交易实例后置；不启用 Mainnet 实盘交易。
 
@@ -52,11 +52,11 @@
 - [x] 6. 安装 `uv` 与 Node `v24.13.0`，重建 Python 3.11 `.venv`（`.[api,campaign]`），构建 `/ui/react/`
 - [x] 7. 配置 `/etc/sigforge/research.env`（含 `NO_PROXY=*` 覆盖 `7890` 代理、`SIGFORGE_API_KEY`），验证 `sigforge-research.service` 与 Binance 只读账户连通（`HTTP 200`, `authenticated: true`）
 - [x] 8. 修复 `D:\your-key.pem` Windows ACL 权限并验证 `D:\SigForge-cloud-connect.bat` SSH 隧道（`:18001`）
-- [ ] 9. 确认 `sigforge-observation.service`（`:3101`）及 L2 流动性热力图恢复实时数据（命令已提供，待实机回贴确认）
-- [ ] 10. 确认 `binance_index20_v1.json` 生成及 `/opt/sigforge/data/universe/` 软链后，市场工作台最新价/行情源时间恢复正常（命令已提供，待实机回贴确认）
-- [ ] 11. 完成 `sync_active_klines.py` 活跃币种 `1d/4h/1h/15m`（及按需 `1m`）拉取，切换 `--data-dir /data/sigforge/research` 并 `enable` 自启
-- [ ] 12. 停机备份、异机备份与隔离恢复演练
-- [ ] 13. 重启自动恢复验收、24h 基础运行及 72h 长稳验证
+- [x] 9. 确认 `sigforge-observation.service`（`:3101`）及 L2 流动性热力图恢复实时数据（`VERIFIED`：`history_len=420, status=LIVE`）
+- [x] 10. 确认 `binance_index20_v1.json` 生成及 `/opt/sigforge/data/universe/` 软链后，市场工作台最新价/行情源时间恢复正常（`VERIFIED`：默认 `/api/binance/tickers` 返回 `count=10, missing=[]`；零重启生效）
+- [x] 11. 完成 `sync_active_klines.py` 增量同步升级、`sync_forward_aux.py`（Funding / Mark 1h / Minute CVD / 合约规则快照）、Holdout 隔离目录与 systemd timer 启用及幂等复跑验证（`VERIFIED`）
+- [x] 12. 在线一致性备份（SQLite Online Backup API）与隔离目录恢复演练（`VERIFIED`：13/13 SQLite `ok`，21/21 清单校验通过；异机备份到 Windows 仍待所有者按需执行）
+- [ ] 13. 重启自动恢复验收、24h 基础运行（已超 42h 无异常重启）及 72h 长稳验证（72h 窗口进行中，未满 72h 不标通过）
 - [ ] 14. 腾讯云网页控制台核对防火墙规则（仅留 `22/tcp`）与月流量包规则
 - [ ] 15. 有余量时再独立评估 Demo 交易实例
 
@@ -752,14 +752,16 @@ sudo -u sf -H git -C /opt/sigforge rev-parse HEAD
 | `/etc/sigforge/research.env` 覆盖 `7890` 代理 + `SIGFORGE_API_KEY` + Binance 只读连通（`HTTP 200`, `authenticated: true`） | `VERIFIED` |
 | `D:\your-key.pem` ACL 收紧及 `D:\SigForge-cloud-connect.bat` 隧道（`:18001`） | `VERIFIED` |
 | Windows 本机 `SigForgeService` 与 `31/31` 计划任务全部停用禁用 | `VERIFIED` |
-| `sigforge-observation.service`（`:3101`）及 L2 热力图恢复实时数据 | `NOT_CONFIRMED` |
-| `binance_index20_v1.json` 软链及工作台最新价/行情源时间恢复 | `NOT_CONFIRMED` |
-| `sync_active_klines.py` 全量拉取（`1d/4h/1h/15m` 及按需 `1m`） | `NOT_RUN`（本地 `py_compile`/`ruff`/`--dry-run` 已通过） |
-| 腾讯云网页控制台防火墙规则与月流量包复核 | `NOT_RUN` |
-| 停用默认 `nginx`（可选）与 SSH 加固（关闭 root/密码登录，可选） | `NOT_RUN` |
-| 切换正式 `--data-dir /data/sigforge/research` 并完成 `enable` | `NOT_RUN` |
-| 备份与隔离恢复演练、重启自动恢复验收 | `NOT_RUN` |
-| 24h 基础运行 / 72h 长稳验证 | `NOT_RUN` |
+| `sigforge-observation.service`（`:3101`）及 L2 热力图恢复实时数据 | `VERIFIED`（连续运行 >42h，`NRestarts=0`，`BTCUSDT` 实时盘口 `LIVE`） |
+| `binance_index20_v1.json` 软链及工作台最新价/行情源时间恢复 | `VERIFIED`（48 个月合同 `2026-12`，默认 `/api/binance/tickers` `count=10, missing=[]`，零重启生效） |
+| `sync_active_klines.py` 增量同步 + `sync_forward_aux.py` + `systemd timer`（`2026-12-01` Holdout 隔离） | `VERIFIED`（首次增量补齐 `2026-12-23..24` 写入 `active_klines_holdout` 22.14 MB；二次复跑 `fetched=0` 幂等；`forward_aux` 合约规则/资金费/Mark/CVD 幂等通过） |
+| 五周期覆盖与质量清单 `coverage_quality_manifest.json` | `VERIFIED`（102 vs 100 为 `CCUSDT`/`LAYERUSDT`；7 缺口全为 2019 预 Data Vision 期；2020-01 至 2026-12-24 零缺口、因果重采样 `pass=true`） |
+| 固定 20 币 CS-MAPT 研究数据迁移 + `pyarrow 27.0.0` + 三策略零收益预检 | `VERIFIED`（`minutes_v1` 340/340、`funding_v1` 20/20 与 5/5 清单 SHA256 全匹配；334d/370d 峰值内存 496/506 MB；真实试次 `0`；待所有者签署 `cs_mapt_workbench_l2_owner.json`） |
+| 停用默认 `nginx`（释放 `:80`）与 SSH 加固（`PermitRootLogin no`）及清理 `.venv.py312.bak` | `VERIFIED`（`:80` 关闭，`ubuntu` 公钥新会话与隧道验证通过，回收 627 MB） |
+| 轻量一致性在线备份（`sigforge-backup.timer`）与隔离目录恢复演练 | `VERIFIED`（`10.724 MB`，13/13 SQLite `ok`，21/21 清单匹配，零中断正式服务；异机冷备至 Windows 仍为 `NOT_RUN`） |
+| 腾讯云网页控制台防火墙规则与月流量包复核 | `NOT_RUN`（需所有者登录网页控制台复核） |
+| 服务器主动重启自动恢复验收 / 72h 长稳验证 | `NOT_RUN`（未主动重启服务器；常驻服务已稳跑 >42h，未满 72h） |
+| 真实 L2 策略收益回测执行 | `BLOCKED_AWAITING_OWNER_SIGNATURE`（待所有者用带外密钥签署 Linux L2 合同） |
 | Demo 独立部署验收（第二阶段） | `NOT_RUN` |
 | Mainnet 实盘资格 | 本次不授权 |
 

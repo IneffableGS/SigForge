@@ -193,3 +193,17 @@ Coinalyze 没有、Coinglass 有的数据：ETF 资金流、期权、交易所�
 2. **统一归档入口**：已完结专项的历史备份、回执、WIP 快照与索引统一归入 `D:\SigForge-archive\<topic>-<YYYYMMDD>\` 并维护 `archive-index.json`（记录来源、原路径、分支/Commit、SHA256 与恢复方式）。
 3. **绝对路径保护**：被 `docs/governance/*.json` 或 `config/research/*.json` 绑定的外部数据/工作区根目录在获得所有者批准并完成哈希校验与引用同步前，不得擅自移动或重命名。
 4. **双份备份建议**：上述仓库外资产当前均仅存本地 `D:\` 盘（`D:\SigForge\data` 等约 `21.7 GB`），建议所有者定期执行异盘/离线冷备。
+
+---
+
+## 8. 腾讯云 Lighthouse 研究数据资产登记（2026-12-25 实机核验）
+
+| 云端路径 | 用途与覆盖 | 容量与规模 | 治理与同步方式 |
+|---|---|---|---|
+| `/data/sigforge/research/universe/binance_index20_v1.json`（软链至 `/opt/sigforge/data/universe/`） | 加密 20 指数合同（48 个月，`2023-01`–`2026-12`，`underfilled=[]`） | `109 KB` | 供默认 `/api/binance/tickers` 与 `/api/binance/funding-rates` 使用；实时活跃观察池不冒充历史 PIT 研究池 |
+| `/data/sigforge/research/active_klines/` | 活跃永续合约 5 周期主库（`1d/4h/1h/15m`: 102 币；`1m`: 100 币，多出 `CCUSDT`/`LAYERUSDT`）；覆盖 `2020-01-01`–`2026-12-22`（7 缺口全为 2019 预 Data Vision 期） | `~13.6 GB`（含 `1m` `12.2 GiB`） | `active-only` 存在幸存者偏差，禁止冒充无偏 PIT 池；只读保留，不再全量重写；清单见 `coverage_quality_manifest.json`（SHA256 `14bdc80e...`） |
+| `/data/sigforge/research/active_klines_holdout/` | `>= 2026-12-01` 受保护前瞻增量库（`2026-12-23` 起按日自动增量） | `~22.14 MB`（截至 `2026-12-24`） | 由 `sigforge-active-klines-sync.timer`（每日 01:30 UTC，单并发、`flock`+活跃回测避让）自动维护；严禁自动进入可自由调参探索样本 |
+| `/data/sigforge/research/forward_aux/` | 核心 20 币前向衍生品与合约规则快照（每日 `exchangeInfo`+`fundingInfo` 规则、已结算资金费、1h Mark Price、分钟 CVD `MINUTE_AGGREGATED_NOT_TICK_ORDER`） | `~7.48 MB` | 由 `sigforge-forward-aux-sync.timer`（每日 02:15 UTC）自动维护；标注 `holdout_isolated=true` |
+| `/data/sigforge/research/cs_mapt_recovery/` | 由 Windows 迁移并逐分区 SHA256 校验通过的固定 20 币 CS-MAPT 研究快照（`minutes_v1` 340/340、`funding_v1` 20/20 及 4 份权威清单） | `~504.5 MB` | 覆盖 370 天 `[2025-10-27, 2026-11-01)` UTC（首轮 334 天 `[2025-10-27, 2026-09-26)`）；零收益预检峰值内存 `496–506 MB`；L2 探索待所有者签署 Linux 合同 |
+| `/data/sigforge/research/cs_mapt_evidence/` 与 `cs_mapt_archived_runs/` | `minute_cvd_manifest.json`（SHA256 `27178844...`）、历史身份/可用性收据、归档 L1（`L1-20261221-01`）/ EVT（`EV-20261221-01`）结果及 6 份权威 v1.0 规格 | `~9.0 MB` | 只读归档证据，严禁修改 |
+| `/data/sigforge/backups/` | 每日 SQLite Online Backup API 一致性快照 + 元数据/清单/systemd 单元/配置归档（保留 7 份，root `600`） | `~10.72 MB/份` | 由 `sigforge-backup.timer`（每日 03:30 UTC）自动维护；已完成隔离恢复演练（13/13 SQLite `ok`） |
