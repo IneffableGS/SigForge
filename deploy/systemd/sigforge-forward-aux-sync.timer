@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Incremental Forward Aux Sync Timer (02:15 UTC)
+
+[Timer]
+OnCalendar=*-*-* 02:15:00 UTC
+RandomizedDelaySec=600
+Persistent=true
+Unit=sigforge-forward-aux-sync.service
+
+[Install]
+WantedBy=timers.target

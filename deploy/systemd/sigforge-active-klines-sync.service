@@ -1,0 +1,34 @@
+[Unit]
+Description=SigForge Incremental Active Klines Sync (2C4G Low-Resource, Holdout-Isolated)
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/data/sigforge/research
+
+[Service]
+Type=oneshot
+User=sf
+Group=sf
+WorkingDirectory=/opt/sigforge
+EnvironmentFile=/etc/sigforge/research.env
+ExecStart=/opt/sigforge/.venv/bin/python -B /opt/sigforge/scripts/research/sync_active_klines.py \
+  --out-dir /data/sigforge/research/active_klines \
+  --intervals 1d 4h 1h 15m 1m \
+  --incremental \
+  --universe-mode existing \
+  --workers 1 \
+  --holdout-cutoff 2026-12-01 \
+  --holdout-dir /data/sigforge/research/active_klines_holdout \
+  --research-data-dir /data/sigforge/research \
+  --min-free-gb 10
+Nice=15
+IOSchedulingClass=idle
+CPUAccounting=true
+MemoryAccounting=true
+CPUQuota=60%
+MemoryHigh=512M
+MemoryMax=768M
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0027
+StandardOutput=journal
+StandardError=journal

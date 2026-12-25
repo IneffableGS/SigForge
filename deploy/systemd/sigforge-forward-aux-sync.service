@@ -1,0 +1,30 @@
+[Unit]
+Description=SigForge Incremental Forward Aux Sync (Funding, Mark 1h, Minute CVD, Contract Rules)
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/data/sigforge/research
+
+[Service]
+Type=oneshot
+User=sf
+Group=sf
+WorkingDirectory=/opt/sigforge
+EnvironmentFile=/etc/sigforge/research.env
+ExecStart=/opt/sigforge/.venv/bin/python -B /opt/sigforge/scripts/research/sync_forward_aux.py \
+  --out-dir /data/sigforge/research/forward_aux \
+  --research-data-dir /data/sigforge/research \
+  --start 2026-12-01 \
+  --lookback-days 7 \
+  --min-free-gb 10
+Nice=15
+IOSchedulingClass=idle
+CPUAccounting=true
+MemoryAccounting=true
+CPUQuota=50%
+MemoryHigh=384M
+MemoryMax=512M
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0027
+StandardOutput=journal
+StandardError=journal
