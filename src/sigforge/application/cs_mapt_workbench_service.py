@@ -614,8 +614,8 @@ def _load_recovered_mapt_dataset(
         _, uniq = np.unique(ts_m, return_index=True)
         ts_m = ts_m[uniq]
 
-        def _col(name: str) -> np.ndarray:
-            return tbl[name].to_numpy()[mask][order][uniq].astype(np.float64, copy=False)
+        def _col(name: str, _tbl=tbl, _mask=mask, _order=order, _uniq=uniq) -> np.ndarray:
+            return _tbl[name].to_numpy()[_mask][_order][_uniq].astype(np.float64, copy=False)
 
         s_1m = OHLCVSeries(
             ts=ts_m.astype(np.int64, copy=False),
@@ -632,6 +632,8 @@ def _load_recovered_mapt_dataset(
             hourly[sym] = strict_resample_ohlcv(s_1m, 60).series
         if need_15m:
             bars_15m[sym] = strict_resample_ohlcv(s_1m, 15).series
+        # Release per-symbol 1m buffers immediately to keep peak RAM low on 2C4G hosts.
+        del _col, tables, tbl, ts, trades_col, mask, ts_m, order, uniq, s_1m
 
     funding_by_symbol: dict[str, dict[int, float]] | None = None
     funding_gap_slots: dict[str, list[dict[str, Any]]] = {}

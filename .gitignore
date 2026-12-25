@@ -54,3 +54,8 @@ node_modules/
 artifacts/
 data_runs/
 .claude/worktrees/
+
+# Local cloud connection secrets & private keys (never commit)
+SigForge-cloud-connect.bat
+*.pem
+*.key

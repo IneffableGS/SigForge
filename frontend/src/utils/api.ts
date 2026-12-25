@@ -1,16 +1,24 @@
 /**
- * fetch() for SigForge backend calls. Attaches the API key from
- * VITE_SIGFORGE_API_KEY (if set) as X-API-Key, which the backend requires for
- * every /api/* write and for all non-/api routes. Reads under /api stay public.
- *
- * Vite inlines VITE_* values into the bundle: only use this for a local,
- * single-user deployment.
+ * fetch() for SigForge backend calls. Attaches X-API-Key when provided via
+ * sessionStorage ('sigforge_api_key', cleared on tab close) or optional build-time
+ * VITE_SIGFORGE_API_KEY (single-user loopback SSH tunnel only).
  */
-const API_KEY = (import.meta.env.VITE_SIGFORGE_API_KEY ?? '').trim();
+const BUILD_TIME_API_KEY = (import.meta.env.VITE_SIGFORGE_API_KEY ?? '').trim();
+
+function resolveApiKey(): string {
+  try {
+    const sessionKey = typeof window !== 'undefined' ? window.sessionStorage?.getItem('sigforge_api_key')?.trim() : '';
+    if (sessionKey) return sessionKey;
+  } catch {
+    // ignore storage access restrictions
+  }
+  return BUILD_TIME_API_KEY;
+}
 
 export function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
-  if (!API_KEY) return fetch(input, init);
+  const key = resolveApiKey();
+  if (!key) return fetch(input, init);
   const headers = new Headers(init.headers);
-  if (!headers.has('X-API-Key')) headers.set('X-API-Key', API_KEY);
+  if (!headers.has('X-API-Key')) headers.set('X-API-Key', key);
   return fetch(input, { ...init, headers });
 }

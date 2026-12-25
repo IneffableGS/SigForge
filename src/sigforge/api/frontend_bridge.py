@@ -173,18 +173,23 @@ async def _exchange_info() -> dict[str, Any]:
     return _EXCHANGE_INFO_CACHE["payload"]
 
 
-async def _symbol_registry() -> tuple[list[dict[str, Any]], int | None, str]:
+async def _symbol_registry(data_dir: Path | None = None) -> tuple[list[dict[str, Any]], int | None, str]:
     """exchangeInfo + 24hr ticker -> master EnrichedSymbolMeta rows (cached)."""
     from sigforge.api import binance_market_contracts as mc
 
     now = time.monotonic()
     cache = _SYMBOL_REGISTRY_CACHE
-    cfg = mc.load_universe_tiers()
-    if cache["rows"] is None or now - cache["at"] > _SYMBOL_REGISTRY_TTL_SEC:
+    cfg = mc.load_universe_tiers(data_dir=data_dir)
+    if (
+        cache["rows"] is None
+        or cache.get("tier_source") != cfg.source
+        or now - cache["at"] > _SYMBOL_REGISTRY_TTL_SEC
+    ):
         info, tickers = await asyncio.gather(_exchange_info(), _fapi_get("/fapi/v1/ticker/24hr"))
         cache["rows"] = mc.build_symbol_registry(info, tickers if isinstance(tickers, list) else [], cfg)
         cache["at"] = now
         cache["updated_ms"] = int(time.time() * 1000)
+        cache["tier_source"] = cfg.source
     return cache["rows"], cache["updated_ms"], cfg.source
 
 
@@ -195,6 +200,7 @@ def _market_error(exc: Exception) -> str:
 
 @router.get("/binance/symbols")
 async def bridge_binance_symbols(
+    request: Request,
     search: str = "",
     limit: int | None = None,
     offset: int = 0,
@@ -203,11 +209,12 @@ async def bridge_binance_symbols(
 ) -> dict[str, Any]:
     """master GET /binance/symbols: ``{success, total, count, symbols: EnrichedSymbolMeta[]}``."""
     from sigforge.api import binance_market_contracts as mc
+    from sigforge.api.workspace import workspace_data_dir
 
     if minTier and minTier not in mc.TIER_LEVEL:
         raise HTTPException(status_code=422, detail=f"UNKNOWN_TIER: {minTier} (expected one of {list(mc.TIER_ORDER)})")
     try:
-        registry, updated_ms, tier_source = await _symbol_registry()
+        registry, updated_ms, tier_source = await _symbol_registry(workspace_data_dir(request))
     except Exception as exc:
         logging.getLogger(__name__).warning("bridge symbols error: %s", exc)
         return {
@@ -250,7 +257,9 @@ async def bridge_binance_symbols_stats(request: Request) -> dict[str, Any]:
     except Exception:
         universe = None
     try:
-        registry, updated_ms, tier_source = await _symbol_registry()
+        from sigforge.api.workspace import workspace_data_dir
+
+        registry, updated_ms, tier_source = await _symbol_registry(workspace_data_dir(request))
     except Exception as exc:
         return {
             "success": False,
@@ -269,11 +278,14 @@ async def bridge_binance_symbols_stats(request: Request) -> dict[str, Any]:
 
 
 @router.get("/binance/tickers")
-async def bridge_binance_tickers(symbols: str | None = None) -> dict[str, Any]:
+async def bridge_binance_tickers(request: Request, symbols: str | None = None) -> dict[str, Any]:
     """master GET /binance/tickers: ``{tickers: {SYMBOL: {...}}}`` from public 24hr + premiumIndex."""
     from sigforge.api import binance_market_contracts as mc
+    from sigforge.api.workspace import workspace_data_dir
 
-    requested = mc.split_symbols(symbols) or list(mc.load_universe_tiers().default_ticker_symbols)
+    requested = mc.split_symbols(symbols) or list(
+        mc.load_universe_tiers(data_dir=workspace_data_dir(request)).default_ticker_symbols
+    )
     ticker_res, premium_res = await asyncio.gather(
         _fapi_get("/fapi/v1/ticker/24hr"),
         _fapi_get("/fapi/v1/premiumIndex"),
@@ -530,9 +542,12 @@ async def _funding_intervals() -> dict[str, int] | None:
 
 
 @router.get("/binance/funding-rates")
-async def bridge_binance_funding_rates(symbol: str | None = None, symbols: str | None = None) -> dict[str, Any]:
+async def bridge_binance_funding_rates(
+    request: Request, symbol: str | None = None, symbols: str | None = None
+) -> dict[str, Any]:
     """master GET /binance/funding-rates ``{fundingRates: [...]}`` + legacy ``rates`` (public premiumIndex)."""
     from sigforge.api import binance_market_contracts as mc
+    from sigforge.api.workspace import workspace_data_dir
 
     legacy_single = mc.clean_symbol(symbol) if symbol else None
     try:
@@ -542,7 +557,9 @@ async def bridge_binance_funding_rates(symbol: str | None = None, symbols: str |
     rows = [r for r in (raw if isinstance(raw, list) else [raw]) if isinstance(r, dict)]
     by_symbol = {str(r.get("symbol")): r for r in rows}
     requested = mc.split_symbols(symbols) or (
-        [legacy_single] if legacy_single else list(mc.load_universe_tiers().default_funding_symbols)
+        [legacy_single]
+        if legacy_single
+        else list(mc.load_universe_tiers(data_dir=workspace_data_dir(request)).default_funding_symbols)
     )
     intervals = await _funding_intervals()
     now_ms = int(time.time() * 1000)

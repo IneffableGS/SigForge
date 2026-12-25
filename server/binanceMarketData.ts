@@ -588,18 +588,58 @@ export function loadUniverseCatalog(): UniverseCatalog {
   let index20Present = false;
   let index20Members: string[] = [];
   let index20Source = 'absent (fail-closed per config/universe_tiers.yaml)';
-  const idxRaw = safeReadText('data/universe/binance_index20_v1.json');
+  let idxRaw: string | null = null;
+  let idxRelSource = 'data/universe/binance_index20_v1.json';
+  const envDataDir = process.env.SIGFORGE_DATA_DIR?.trim();
+  if (envDataDir) {
+    try {
+      const candidate = path.resolve(envDataDir, 'universe', 'binance_index20_v1.json');
+      idxRaw = fs.readFileSync(candidate, 'utf-8');
+      idxRelSource = candidate;
+    } catch {
+      idxRaw = null;
+    }
+  }
+  if (!idxRaw) {
+    idxRaw = safeReadText('data/universe/binance_index20_v1.json');
+  }
   if (idxRaw) {
     try {
-      const parsed = JSON.parse(idxRaw) as { members?: unknown[]; symbols?: unknown[] };
-      const arr = Array.isArray(parsed.members) ? parsed.members : Array.isArray(parsed.symbols) ? parsed.symbols : [];
+      const parsed = JSON.parse(idxRaw) as {
+        members?: unknown[];
+        symbols?: unknown[];
+        perp_symbols?: Record<string, string>;
+        months?: Array<{ month?: string; members?: unknown[] }>;
+      };
+      const perpMap = parsed.perp_symbols && typeof parsed.perp_symbols === 'object' ? parsed.perp_symbols : {};
+      let arr: unknown[] = [];
+      let matchedMonth: string | null = null;
+      if (Array.isArray(parsed.months) && parsed.months.length > 0) {
+        const currentUtcMonth = new Date(now).toISOString().slice(0, 7);
+        const monthEntry = parsed.months.find(m => m?.month === currentUtcMonth);
+        if (monthEntry && Array.isArray(monthEntry.members)) {
+          arr = monthEntry.members;
+          matchedMonth = currentUtcMonth;
+        }
+      } else if (Array.isArray(parsed.members)) {
+        arr = parsed.members;
+      } else if (Array.isArray(parsed.symbols)) {
+        arr = parsed.symbols;
+      }
       index20Members = arr
-        .map(item => (typeof item === 'string' ? item : typeof (item as { symbol?: unknown })?.symbol === 'string' ? (item as { symbol: string }).symbol : ''))
+        .map(item => {
+          const rawSym = typeof item === 'string'
+            ? item
+            : typeof (item as { symbol?: unknown })?.symbol === 'string'
+              ? (item as { symbol: string }).symbol
+              : '';
+          return perpMap[rawSym] ?? rawSym;
+        })
         .map(sanitizeSymbol)
         .filter((s): s is string => s !== null);
       if (index20Members.length > 0) {
         index20Present = true;
-        index20Source = 'data/universe/binance_index20_v1.json';
+        index20Source = matchedMonth ? `${idxRelSource} (${matchedMonth})` : idxRelSource;
       }
     } catch {
       // fail-closed

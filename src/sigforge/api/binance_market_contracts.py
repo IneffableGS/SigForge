@@ -131,9 +131,16 @@ class UniverseTierConfig:
     source: str
 
 
-def load_universe_tiers(path: Path | None = None, *, now: datetime | None = None) -> UniverseTierConfig:
+def load_universe_tiers(
+    path: Path | None = None,
+    *,
+    data_dir: Path | None = None,
+    now: datetime | None = None,
+) -> UniverseTierConfig:
     """Thresholds from ``config/universe_tiers.yaml``; curated sets from the crypto 20 index.
 
+    Resolves ``<data_dir>/universe/binance_index20_v1.json`` first when ``data_dir`` is provided,
+    falling back to ``INDEX_CONTRACT_PATH`` (``data/universe/binance_index20_v1.json``).
     A missing / invalid / stale index contract gives empty curated sets (fail-closed: no
     symbol is promoted to tier 5/6 and there is no default list), never a hand-written list.
     """
@@ -155,12 +162,17 @@ def load_universe_tiers(path: Path | None = None, *, now: datetime | None = None
     thresholds = doc.get("thresholds") if isinstance(doc.get("thresholds"), dict) else {}
     liquidity = to_float(thresholds.get("liquidity_screened_min_quote_volume_usdt"))
     monitored = to_float(thresholds.get("strategy_monitored_min_quote_volume_usdt"))
-    from sigforge.layer0_universe.crypto_index import IndexContractError, load_index_contract, month_view
+    from sigforge.layer0_universe.crypto_index import CONTRACT_RELPATH, IndexContractError, load_index_contract, month_view
 
     core: tuple[str, ...] = ()
     members: tuple[str, ...] = ()
+    contract_path = INDEX_CONTRACT_PATH
+    if data_dir is not None:
+        candidate = Path(data_dir) / CONTRACT_RELPATH
+        if candidate.is_file():
+            contract_path = candidate
     try:
-        contract = load_index_contract(INDEX_CONTRACT_PATH)
+        contract = load_index_contract(contract_path)
         view = month_view(contract, now or datetime.now(timezone.utc))
         core = tuple(contract.perp_symbol(s) for s in view.core)
         members = tuple(contract.perp_symbol(s) for s in view.members)
