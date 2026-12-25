@@ -673,9 +673,16 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
     .filter(([, v]) => typeof v === 'number' && Number.isFinite(v))
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
 
-  const cagrVal = summary.cagr ?? summary.annualized_return;
-  const calmarVal = summary.calmar;
-  const maxDdVal = summary.max_drawdown;
+  const metricsV2 = (selectedRun?.metrics_v2 ?? null) as Record<string, unknown> | null;
+  const fullMetricsV2 = (metricsV2?.full_window ?? null) as Record<string, unknown> | null;
+  const effSummary: Record<string, unknown> = fullMetricsV2 ? { ...summary, ...fullMetricsV2 } : summary;
+  const cagrVal = effSummary.cagr ?? effSummary.annualized_return;
+  const calmarVal = effSummary.calmar;
+  const maxDdVal = effSummary.max_drawdown;
+  const ddBasis = typeof effSummary.drawdown_basis === 'string' ? effSummary.drawdown_basis : null;
+  const legacyNonMonetaryFactor =
+    Boolean(metricsV2?.legacy_non_monetary_factor_attribution) ||
+    (factorEntries.length > 0 && attribution.by_factor_unit !== 'USD_PROPORTIONAL_GROSS_PNL');
   const totalFeeUsdt = costBreakdown.fees_usdt ?? costBreakdown.fee_usdt ?? summary.total_fees_usdt ?? summary.total_fee_usdt;
   const totalSlipUsdt = costBreakdown.slippage_usdt ?? summary.total_slippage_usdt;
   const totalFundUsdt = costBreakdown.funding_usdt ?? summary.total_funding_usdt;
@@ -689,10 +696,10 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
         <ReadoutItem
           lead
           label={t('csMaptWorkbench.resultsView.kpiNetRet')}
-          value={fmtPct(summary.total_return)}
+          value={fmtPct(effSummary.total_return)}
           tone={
-            typeof summary.total_return === 'number'
-              ? summary.total_return >= 0
+            typeof effSummary.total_return === 'number'
+              ? effSummary.total_return >= 0
                 ? 'up'
                 : 'down'
               : undefined
@@ -705,8 +712,8 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
         />
         <ReadoutItem
           label={t('csMaptWorkbench.resultsView.kpiSharpe')}
-          value={fmtNum(summary.sharpe, 3)}
-          note={`Sortino ${fmtNum(summary.sortino, 2)}`}
+          value={fmtNum(effSummary.sharpe, 3)}
+          note={`Sortino ${fmtNum(effSummary.sortino, 2)}`}
         />
         <ReadoutItem
           label={t('csMaptWorkbench.resultsView.kpiMaxDd')}
@@ -715,7 +722,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
           note={
             calmarVal == null && typeof maxDdVal === 'number' && maxDdVal <= 1e-9
               ? t('csMaptWorkbench.resultsView.zeroDdCalmarNote')
-              : `Calmar ${fmtNum(calmarVal, 2)}`
+              : `Calmar ${fmtNum(calmarVal, 2)}${ddBasis ? ` · ${ddBasis}` : ''}`
           }
         />
         <ReadoutItem
@@ -903,8 +910,17 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
             <div className="space-y-2.5">
               {factorEntries.length > 0 && (
                 <div>
-                  <div className="text-[11.5px] text-ink-3 mb-1">
-                    {t('csMaptWorkbench.resultsView.factorContribLabel')}
+                  <div className="text-[11.5px] text-ink-3 mb-1 flex items-center gap-1.5 flex-wrap">
+                    <span>{t('csMaptWorkbench.resultsView.factorContribLabel')}</span>
+                    <Tag tone={legacyNonMonetaryFactor ? 'warn' : 'neutral'}>
+                      {legacyNonMonetaryFactor
+                        ? isEn
+                          ? 'Non-Monetary Legacy Alignment Score (Not USD PnL)'
+                          : '非货币历史方向分（非实际盈亏 USDT）'
+                        : isEn
+                          ? 'Proportional Gross PnL Share (USD)'
+                          : '比例毛损益分摊 (USDT)'}
+                    </Tag>
                   </div>
                   <FactorAttributionBarsSvg
                     entries={factorEntries}

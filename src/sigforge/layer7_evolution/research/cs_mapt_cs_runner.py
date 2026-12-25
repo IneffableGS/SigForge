@@ -23,6 +23,7 @@ from sigforge.layer2_factor.cs_mapt_l1 import (
     build_forward_labels,
     evaluate_l1_study,
 )
+from sigforge.layer7_evolution.research.cs_mapt_metrics import compute_equity_metrics
 from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import (
     COST_SCENARIOS,
     FIXED_20_UNIVERSE,
@@ -523,57 +524,24 @@ def _summarize_equity_curve(
     total_funding: float,
     total_turnover: float,
     n_trades: int,
+    *,
+    anchor_timestamp_ms: int | None = None,
 ) -> dict[str, Any]:
-    if len(equity_points) < 2:
-        return {
-            "total_return": None,
-            "annualized_return": None,
-            "annualized_volatility": None,
-            "sharpe": None,
-            "calmar": None,
-            "max_drawdown": None,
-            "elapsed_days": 0.0,
-            "total_fees_usdt": round(total_fees, 4),
-            "total_slippage_usdt": round(total_slippage, 4),
-            "total_funding_usdt": round(total_funding, 4),
-            "total_turnover": round(total_turnover, 4),
-            "n_trades": n_trades,
-            "n_periods": len(equity_points),
-        }
-    eq = np.asarray([float(p["equity"]) for p in equity_points], dtype=np.float64)
-    rets = np.diff(eq) / np.maximum(eq[:-1], 1e-9)
-    total_ret = float(eq[-1] / max(initial_equity, 1e-9) - 1.0)
-    periods_per_year = 8760.0 / max(1.0, float(period_hours))
-    t0_ms = int(equity_points[0].get("timestamp_ms") or 0)
-    t1_ms = int(equity_points[-1].get("timestamp_ms") or 0)
-    elapsed_days = max(0.0, (t1_ms - t0_ms) / float(DAY_MS)) if t1_ms > t0_ms else (len(rets) * period_hours / 24.0)
-    years = elapsed_days / 365.0
-    # Avoid exploding geometric CAGR on tiny (< 30d) windows
-    ann_ret: float | None = None
-    if years >= (30.0 / 365.0):
-        ann_ret = float((1.0 + total_ret) ** (1.0 / years) - 1.0) if total_ret > -0.99 else -1.0
-    sd = float(np.std(rets, ddof=1)) if len(rets) >= 2 else None
-    ann_vol = float(sd * math.sqrt(periods_per_year)) if sd is not None else None
-    sharpe = float((float(np.mean(rets)) / sd) * math.sqrt(periods_per_year)) if (sd is not None and sd > 1e-12) else None
-    peaks = np.maximum.accumulate(eq)
-    dds = (peaks - eq) / np.maximum(peaks, 1e-9)
-    max_dd = float(np.max(dds)) if len(dds) else 0.0
-    calmar = float(ann_ret / max_dd) if (ann_ret is not None and max_dd > 1e-9) else None
+    m = compute_equity_metrics(
+        equity_points,
+        initial_equity=initial_equity,
+        anchor_timestamp_ms=anchor_timestamp_ms,
+        nominal_step_hours=float(period_hours),
+        drawdown_basis="WEEKLY_REBALANCE_SAMPLED" if period_hours >= 168 else "REBALANCE_SAMPLED",
+        n_trades=n_trades,
+    )
     return {
-        "total_return": round(total_ret, 6),
-        "annualized_return": round(ann_ret, 6) if ann_ret is not None else None,
-        "annualized_volatility": round(ann_vol, 6) if ann_vol is not None else None,
-        "sharpe": round(sharpe, 4) if sharpe is not None else None,
-        "calmar": round(calmar, 4) if calmar is not None else None,
-        "max_drawdown": round(max_dd, 6),
-        "elapsed_days": round(elapsed_days, 2),
-        "final_equity": round(float(eq[-1]), 2),
+        **m,
         "total_fees_usdt": round(total_fees, 4),
         "total_slippage_usdt": round(total_slippage, 4),
         "total_funding_usdt": round(total_funding, 4),
         "total_turnover": round(total_turnover, 4),
         "n_trades": n_trades,
-        "n_periods": len(rets),
     }
 
 
@@ -708,10 +676,20 @@ def run_cs_l2_backtest(
     equity = init_eq
     peak_equity = init_eq
     weights: dict[str, float] = {}
-    equity_curve: list[dict[str, Any]] = []
+    anchor_ts_ms = ts_union[rebalance_indices[0]]
+    equity_curve: list[dict[str, Any]] = [{
+        "timestamp_ms": anchor_ts_ms,
+        "timestamp_utc": _ms_to_iso(anchor_ts_ms),
+        "equity": round(init_eq, 2),
+        "drawdown": 0.0,
+        "gross_exposure": 0.0,
+        "n_positions": 0,
+        "dd_state": "ANCHOR",
+    }]
     trades: list[dict[str, Any]] = []
     symbol_pnl: dict[str, float] = {}
-    factor_contrib_acc: dict[str, float] = {}
+    factor_pnl_usdt: dict[str, float] = {}
+    factor_alignment_acc: dict[str, float] = {}
     total_fees = 0.0
     total_slip = 0.0
     total_funding = 0.0
@@ -793,8 +771,12 @@ def run_cs_l2_backtest(
             pnl = signed_qty * (p1 - p0)
             period_gross += pnl
             symbol_pnl[sym] = symbol_pnl.get(sym, 0.0) + pnl
-            for fname, fval in contribs.get(sym, {}).items():
-                factor_contrib_acc[fname] = factor_contrib_acc.get(fname, 0.0) + math.copysign(abs(pnl), fval * w) * 0.5
+            sym_contribs = contribs.get(sym, {})
+            abs_score_sum = sum(abs(v) for v in sym_contribs.values())
+            for fname, fval in sym_contribs.items():
+                if abs_score_sum > 1e-12:
+                    factor_pnl_usdt[fname] = factor_pnl_usdt.get(fname, 0.0) + pnl * (abs(fval) / abs_score_sum)
+                factor_alignment_acc[fname] = factor_alignment_acc.get(fname, 0.0) + math.copysign(1.0, fval * w) if (fval != 0.0 and w != 0.0) else factor_alignment_acc.get(fname, 0.0)
             # Per-event funding cashflow over (t_dec, t_next] using pre-settlement qty * settlement mark price
             fund_cf, _ev_list, obs_c, prx_c, obs_mk_c, fb_px_c, fund_blocker = resolve_funding_cashflow_events(
                 sym, t_dec, t_next,
@@ -834,7 +816,15 @@ def run_cs_l2_backtest(
         })
 
     summary = _summarize_equity_curve(
-        equity_curve, init_eq, reb_h, total_fees, total_slip, total_funding, total_turnover, len(trades),
+        equity_curve,
+        init_eq,
+        reb_h,
+        total_fees,
+        total_slip,
+        total_funding,
+        total_turnover,
+        len(trades),
+        anchor_timestamp_ms=anchor_ts_ms,
     )
     summary["halted_periods"] = halted_periods
     return {
@@ -850,7 +840,9 @@ def run_cs_l2_backtest(
         "trades": trades,
         "attribution": {
             "by_symbol": {k: round(v, 4) for k, v in sorted(symbol_pnl.items(), key=lambda kv: -abs(kv[1]))},
-            "by_factor": {k: round(v, 4) for k, v in sorted(factor_contrib_acc.items())},
+            "by_factor": {k: round(v, 4) for k, v in sorted(factor_pnl_usdt.items())},
+            "by_factor_unit": "USD_PROPORTIONAL_GROSS_PNL",
+            "by_factor_alignment_score": {k: round(v, 2) for k, v in sorted(factor_alignment_acc.items())},
             "cost_breakdown": {
                 "fees_usdt": round(total_fees, 4),
                 "slippage_usdt": round(total_slip, 4),

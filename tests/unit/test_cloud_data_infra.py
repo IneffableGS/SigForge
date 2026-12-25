@@ -247,3 +247,70 @@ def test_per_event_mark_price_funding_and_spec_sha_stability() -> None:
     # Verify Linux L2 grant template code_sha256 matches live repository LF SHA256s
     tpl = json.loads((ROOT / "config/research/cs_mapt_workbench_l2_grant_template_linux.json").read_text(encoding="utf-8"))
     assert tpl["code_sha256"] == wb_auth.compute_code_fingerprints(ROOT)
+
+
+def test_unified_cs_mapt_metrics_v2_anchor_sortino_halt_and_legacy_factor() -> None:
+    """Verify cs_mapt_metrics/2 fixes initial-anchor omission, Sortino, zero-var, halt time, and legacy by_factor detection."""
+    from sigforge.layer7_evolution.research.cs_mapt_metrics import (
+        METRICS_SCHEMA_VERSION,
+        compute_equity_metrics,
+        recompute_persisted_run_metrics,
+    )
+
+    day_ms = 86_400_000
+    t0 = 1_766_707_200_000  # 2025-12-26T00:00:00Z
+    # Simulate legacy CS curve omitting initial $100,000 anchor (first week dropped -5%)
+    legacy_curve = [
+        {"timestamp_ms": t0 + 7 * day_ms, "equity": 95000.0},
+        {"timestamp_ms": t0 + 14 * day_ms, "equity": 97000.0},
+        {"timestamp_ms": t0 + 21 * day_ms, "equity": 98000.0},
+        {"timestamp_ms": t0 + 28 * day_ms, "equity": 99000.0},
+        {"timestamp_ms": t0 + 35 * day_ms, "equity": 99500.0},
+    ]
+    m_anchored = compute_equity_metrics(
+        legacy_curve,
+        initial_equity=100000.0,
+        anchor_timestamp_ms=t0,
+        nominal_step_hours=168.0,
+        drawdown_basis="WEEKLY_REBALANCE_SAMPLED",
+        n_trades=20,
+    )
+    assert m_anchored["metrics_version"] == METRICS_SCHEMA_VERSION
+    assert m_anchored["n_periods"] == 5
+    assert m_anchored["max_drawdown"] == 0.05  # includes initial 100k -> 95k drawdown
+    assert m_anchored["sortino"] is not None
+    assert m_anchored["drawdown_basis"] == "WEEKLY_REBALANCE_SAMPLED"
+
+    # Zero-variance / zero-trade edge case returns None for Sharpe/Sortino
+    flat_curve = [
+        {"timestamp_ms": t0, "equity": 100000.0},
+        {"timestamp_ms": t0 + 40 * day_ms, "equity": 100000.0},
+    ]
+    m_flat = compute_equity_metrics(flat_curve, initial_equity=100000.0, n_trades=0)
+    assert m_flat["sharpe"] is None and m_flat["sortino"] is None and m_flat["calmar"] is None
+    assert m_flat["has_zero_variance"] is True
+
+    # Halted trailing flat curve separates active_days vs halted_days and recomputes active_only_window
+    halted_curve = [
+        {"timestamp_ms": t0, "equity": 100000.0},
+        {"timestamp_ms": t0 + 1 * day_ms, "equity": 102000.0},
+        {"timestamp_ms": t0 + 2 * day_ms, "equity": 94000.0},
+        {"timestamp_ms": t0 + 40 * day_ms, "equity": 94000.0},
+    ]
+    fake_res = {
+        "strategy_id": "CS-MAPT-CS",
+        "mode": "L2",
+        "status": "DONE",
+        "spec": {"params": {"window.start_utc": "2025-10-27", "capital.initial_usdt": 100000.0, "cs.rebalance_hours": 168}},
+        "summary": {"n_trades": 10},
+        "equity_curve": halted_curve,
+        "attribution": {
+            "by_symbol": {"BTCUSDT": -6000.0},
+            "by_factor": {"F1": 120000.0, "F6": 70000.0},
+        },
+    }
+    v2 = recompute_persisted_run_metrics(fake_res)
+    assert v2 is not None
+    assert v2["full_window"]["halted_days"] >= 35.0
+    assert v2["active_only_window"] is not None
+    assert v2["legacy_non_monetary_factor_attribution"] is True

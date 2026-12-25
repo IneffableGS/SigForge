@@ -22,6 +22,7 @@ import numpy as np
 from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.indicators.volatility_trend import atr
 from sigforge.layer7_evolution.research.cs_mapt_cs_runner import resolve_funding_cashflow_events
+from sigforge.layer7_evolution.research.cs_mapt_metrics import compute_equity_metrics
 from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import (
     COST_SCENARIOS,
     FIXED_20_UNIVERSE,
@@ -173,56 +174,24 @@ def _summarize_intraday(
     total_fees: float,
     total_slip: float,
     total_funding: float,
+    *,
+    anchor_timestamp_ms: int | None = None,
 ) -> dict[str, Any]:
-    if len(equity_curve) < 2:
-        return {
-            "total_return": None,
-            "annualized_return": None,
-            "annualized_volatility": None,
-            "sharpe": None,
-            "calmar": None,
-            "max_drawdown": None,
-            "elapsed_days": 0.0,
-            "final_equity": round(initial_equity, 2),
-            "n_trades": len(trades),
-            "win_rate": None,
-            "profit_factor": None,
-            "avg_r_multiple": None,
-            "total_fees_usdt": round(total_fees, 4),
-            "total_slippage_usdt": round(total_slip, 4),
-            "total_funding_usdt": round(total_funding, 4),
-        }
-    eq = np.asarray([float(p["equity"]) for p in equity_curve], dtype=np.float64)
-    rets = np.diff(eq) / np.maximum(eq[:-1], 1e-9)
-    total_ret = float(eq[-1] / max(initial_equity, 1e-9) - 1.0)
-    span_ms = int(equity_curve[-1]["timestamp_ms"]) - int(equity_curve[0]["timestamp_ms"])
-    elapsed_days = max(0.0, span_ms / float(24 * HOUR_MS))
-    dt_h = max(0.25, span_ms / max(1, len(rets)) / HOUR_MS)
-    ppy = 8760.0 / dt_h
-    years = elapsed_days / 365.0
-    ann_ret: float | None = None
-    if years >= (30.0 / 365.0):
-        ann_ret = float((1.0 + total_ret) ** (1.0 / years) - 1.0) if total_ret > -0.99 else -1.0
-    sd = float(np.std(rets, ddof=1)) if len(rets) >= 2 else None
-    ann_vol = float(sd * math.sqrt(ppy)) if sd is not None else None
-    sharpe = float((float(np.mean(rets)) / sd) * math.sqrt(ppy)) if (sd is not None and sd > 1e-12) else None
-    peaks = np.maximum.accumulate(eq)
-    max_dd = float(np.max((peaks - eq) / np.maximum(peaks, 1e-9)))
-    calmar = float(ann_ret / max_dd) if (ann_ret is not None and max_dd > 1e-9) else None
+    m = compute_equity_metrics(
+        equity_curve,
+        initial_equity=initial_equity,
+        anchor_timestamp_ms=anchor_timestamp_ms,
+        nominal_step_hours=1.0,
+        drawdown_basis="HOURLY_MTM_SAMPLED",
+        n_trades=len(trades),
+    )
     wins = [float(t["net_pnl_usdt"]) for t in trades if float(t.get("net_pnl_usdt", 0.0)) > 0]
     losses = [abs(float(t["net_pnl_usdt"])) for t in trades if float(t.get("net_pnl_usdt", 0.0)) <= 0]
     win_rate = (len(wins) / len(trades)) if trades else None
     pf = (sum(wins) / sum(losses)) if (losses and sum(losses) > 1e-9) else None
     avg_r = float(np.mean([float(t.get("r_multiple", 0.0)) for t in trades])) if trades else None
     return {
-        "total_return": round(total_ret, 6),
-        "annualized_return": round(ann_ret, 6) if ann_ret is not None else None,
-        "annualized_volatility": round(ann_vol, 6) if ann_vol is not None else None,
-        "sharpe": round(sharpe, 4) if sharpe is not None else None,
-        "calmar": round(calmar, 4) if calmar is not None else None,
-        "max_drawdown": round(max_dd, 6),
-        "elapsed_days": round(elapsed_days, 2),
-        "final_equity": round(float(eq[-1]), 2),
+        **m,
         "n_trades": len(trades),
         "win_rate": round(win_rate, 4) if win_rate is not None else None,
         "profit_factor": round(pf, 4) if pf is not None else None,
@@ -338,7 +307,14 @@ def run_intra_backtest(
     funnel = {"bars_scanned": 0, "trend_passed": 0, "structure_breakouts": 0, "virtual_loss_skipped": 0, "entries_filled": 0}
     exit_counts: dict[str, int] = {}
     trades: list[dict[str, Any]] = []
-    equity_curve: list[dict[str, Any]] = []
+    anchor_ts_ms = ts_all[warmup]
+    equity_curve: list[dict[str, Any]] = [{
+        "timestamp_ms": anchor_ts_ms,
+        "timestamp_utc": _ms_to_iso(anchor_ts_ms),
+        "equity": round(init_eq, 2),
+        "drawdown": 0.0,
+        "n_positions": 0,
+    }]
     timeline_weights: dict[int, dict[str, float]] = {}
     symbol_pnl: dict[str, float] = {}
     total_fees = 0.0
@@ -727,7 +703,15 @@ def run_intra_backtest(
         if emit_timeline_weights:
             timeline_weights[t_next] = cur_w
 
-    summary = _summarize_intraday(equity_curve, trades, init_eq, total_fees, total_slip, total_funding)
+    summary = _summarize_intraday(
+        equity_curve,
+        trades,
+        init_eq,
+        total_fees,
+        total_slip,
+        total_funding,
+        anchor_timestamp_ms=anchor_ts_ms,
+    )
     out: dict[str, Any] = {
         "strategy_id": "CS-MAPT-INTRA",
         "mode": "L2",

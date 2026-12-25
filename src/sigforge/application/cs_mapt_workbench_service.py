@@ -39,6 +39,7 @@ from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.layer7_evolution.research.cs_mapt_cs_runner import run_cs_spec
 from sigforge.layer7_evolution.research.cs_mapt_evt_runner import run_evt_spec
 from sigforge.layer7_evolution.research.cs_mapt_intra_runner import run_intra_spec
+from sigforge.layer7_evolution.research.cs_mapt_metrics import recompute_persisted_run_metrics
 from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import (
     FIXED_20_UNIVERSE,
     HOLDOUT_CUTOFF_UTC,
@@ -952,6 +953,7 @@ def get_workbench_run_detail(data_dir: Path, kind_name: str, record_id: str) -> 
     rec = store.find(store.read(data_dir), record_id)
     run_state = runs.status(data_dir, record_id) if rec.get("status") == "APPROVED" else None
     res = runs.result(data_dir, record_id) if (run_state and run_state.get("has_result")) else None
+    metrics_v2 = recompute_persisted_run_metrics(res) if res else None
     return {
         **rec,
         "kind": kind_name,
@@ -959,6 +961,7 @@ def get_workbench_run_detail(data_dir: Path, kind_name: str, record_id: str) -> 
         "state": str(run_state.get("state")) if run_state else str(rec.get("status")),
         "run": run_state,
         "result": res,
+        "metrics_v2": metrics_v2,
         "data_origin": classify_data_origin(res, rec),
         "data_provenance": (res or {}).get("data_provenance") or rec.get("data_provenance"),
         "log_tail": runs.log_tail(data_dir, record_id, 80),

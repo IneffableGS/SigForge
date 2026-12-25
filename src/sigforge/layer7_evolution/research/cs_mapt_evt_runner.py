@@ -30,6 +30,7 @@ from sigforge.layer7_evolution.research.cs_mapt_cs_runner import (
     run_cs_l2_backtest,
 )
 from sigforge.layer7_evolution.research.cs_mapt_intra_runner import run_intra_backtest
+from sigforge.layer7_evolution.research.cs_mapt_metrics import compute_equity_metrics
 from sigforge.layer7_evolution.research.cs_mapt_suite import (
     CausalBOCPD,
     DualAlphaCoordinator,
@@ -468,7 +469,13 @@ def run_dual_alpha_fusion(
     equity = init_eq
     peak_equity = init_eq
     prev_cs_w: dict[str, float] = {}
-    equity_curve: list[dict[str, Any]] = []
+    anchor_ts_ms = ts_common[warmup]
+    equity_curve: list[dict[str, Any]] = [{
+        "timestamp_ms": anchor_ts_ms,
+        "timestamp_utc": _ms_to_iso(anchor_ts_ms),
+        "equity": round(init_eq, 2),
+        "drawdown": 0.0,
+    }]
     trades: list[dict[str, Any]] = []
     gross_notional_demanded = 0.0
     net_notional_external = 0.0
@@ -662,27 +669,18 @@ def run_dual_alpha_fusion(
     total_ext_fund = sum(float(st.external_funding) for st in coordinator.books.values())
     saved_cost = internal_crossed_notional * ((taker_bps + slip_bps) / 10_000.0)
 
-    eq_arr = np.asarray([float(p["equity"]) for p in equity_curve], dtype=np.float64) if equity_curve else np.array([init_eq])
-    rets_eq = np.diff(eq_arr) / np.maximum(eq_arr[:-1], 1e-9) if len(eq_arr) > 1 else np.array([], dtype=np.float64)
-    total_ret = float(eq_arr[-1] / max(init_eq, 1e-9) - 1.0) if len(eq_arr) >= 2 else None
-    ppy = 8760.0 / step_h
-    elapsed_days = (
-        max(0.0, (int(equity_curve[-1]["timestamp_ms"]) - int(equity_curve[0]["timestamp_ms"])) / float(24 * HOUR_MS))
-        if len(equity_curve) >= 2
-        else 0.0
+    m = compute_equity_metrics(
+        equity_curve,
+        initial_equity=init_eq,
+        anchor_timestamp_ms=anchor_ts_ms,
+        nominal_step_hours=float(step_h),
+        drawdown_basis="DAILY_RECONCILIATION_SAMPLED",
+        n_trades=len(trades),
     )
-    years = elapsed_days / 365.0
-    ann_ret: float | None = None
-    if total_ret is not None and years >= (30.0 / 365.0):
-        ann_ret = float((1.0 + total_ret) ** (1.0 / years) - 1.0) if total_ret > -0.99 else -1.0
-    sd = float(np.std(rets_eq, ddof=1)) if len(rets_eq) >= 2 else None
-    ann_vol = float(sd * math.sqrt(ppy)) if sd is not None else None
-    sharpe = float((float(np.mean(rets_eq)) / sd) * math.sqrt(ppy)) if (sd is not None and sd > 1e-12) else None
-    peaks = np.maximum.accumulate(eq_arr)
-    max_dd = float(np.max((peaks - eq_arr) / np.maximum(peaks, 1e-9))) if len(eq_arr) >= 2 else None
-    calmar = float(ann_ret / max_dd) if (ann_ret is not None and max_dd is not None and max_dd > 1e-9) else None
 
     # Empirical 99% ES of fusion vs pure CS for incremental_es attribution
+    eq_arr = np.asarray([float(p["equity"]) for p in equity_curve], dtype=np.float64) if equity_curve else np.array([init_eq])
+    rets_eq = np.diff(eq_arr) / np.maximum(eq_arr[:-1], 1e-9) if len(eq_arr) > 1 else np.array([], dtype=np.float64)
     fus_es = float(np.quantile(-rets_eq, 0.99)) if len(rets_eq) >= 5 else None
     cs_eq = [float(p["equity"]) for p in (cs_only.get("equity_curve") or [])]
     cs_rets = np.diff(cs_eq) / np.maximum(np.asarray(cs_eq[:-1]), 1e-9) if len(cs_eq) > 1 else np.array([], dtype=np.float64)
@@ -698,14 +696,7 @@ def run_dual_alpha_fusion(
         "authorizes_orders": False,
         "live_eligible": False,
         "summary": {
-            "total_return": round(total_ret, 6) if total_ret is not None else None,
-            "annualized_return": round(ann_ret, 6) if ann_ret is not None else None,
-            "annualized_volatility": round(ann_vol, 6) if ann_vol is not None else None,
-            "sharpe": round(sharpe, 4) if sharpe is not None else None,
-            "calmar": round(calmar, 4) if calmar is not None else None,
-            "max_drawdown": round(max_dd, 6) if max_dd is not None else None,
-            "elapsed_days": round(elapsed_days, 2),
-            "final_equity": round(float(eq_arr[-1]), 2),
+            **m,
             "n_trades": len(trades),
             "reconciled": bool(recon["reconciled"]),
             "total_fees_usdt": round(total_ext_fee, 4),

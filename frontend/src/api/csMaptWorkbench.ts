@@ -278,6 +278,7 @@ export interface WorkbenchRunDetail extends WorkbenchRunItem {
     disclosures?: string[];
   };
   result?: Record<string, unknown> | null;
+  metrics_v2?: Record<string, unknown> | null;
   log_tail?: string[];
 }
 
