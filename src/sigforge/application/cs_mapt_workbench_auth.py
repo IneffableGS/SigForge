@@ -61,13 +61,21 @@ REVOKED_RELPATH = WORKBENCH_STATE_RELPATH / "REVOKED"
 
 OWNER_KEY_ENV = "SIGFORGE_OWNER_SIGNING_KEY"
 OWNER_KEY_FILE_ENV = "SIGFORGE_OWNER_KEY_FILE"
+CAMPAIGN_TRIAL_CAP = 30
 
 GRANT_CODE_FILES = (
     "src/sigforge/application/cs_mapt_workbench_auth.py",
+    "src/sigforge/application/cs_mapt_workbench_service.py",
+    "src/sigforge/layer2_factor/cs_mapt_l1.py",
     "src/sigforge/layer7_evolution/research/cs_mapt_workbench_schema.py",
+    "src/sigforge/layer7_evolution/research/cs_mapt_metrics.py",
     "src/sigforge/layer7_evolution/research/cs_mapt_cs_runner.py",
     "src/sigforge/layer7_evolution/research/cs_mapt_intra_runner.py",
     "src/sigforge/layer7_evolution/research/cs_mapt_evt_runner.py",
+    "src/sigforge/layer7_evolution/research/cs_mapt_suite.py",
+    "src/sigforge/layer7_evolution/research/intraday_structure_timing.py",
+    "src/sigforge/layer7_evolution/research/tail_risk.py",
+    "src/sigforge/layer7_evolution/research/planned_risk.py",
 )
 
 
@@ -89,6 +97,28 @@ def compute_code_fingerprints(root: Path) -> dict[str, str]:
         if p.is_file():
             out[rel] = _file_lf_sha256(p)
     return out
+
+
+def compute_code_bundle_sha256(grant: Mapping[str, Any], fallback_sha: str) -> str:
+    """Canonical SHA-256 over bound ``code_sha256`` map (stable across re-signing on identical code)."""
+    code_hashes = grant.get("code_sha256")
+    if isinstance(code_hashes, Mapping) and code_hashes:
+        return spec_sha256({str(k): str(v) for k, v in code_hashes.items()})
+    return fallback_sha
+
+
+def _verify_bound_code_hashes(root: Path, code_hashes: Any) -> tuple[bool, str]:
+    if not isinstance(code_hashes, Mapping) or not code_hashes:
+        return True, "OK"
+    for rel, expected in code_hashes.items():
+        p = (root / str(rel)).resolve()
+        if not p.is_file() or _file_lf_sha256(p) != str(expected):
+            return False, f"bound code file drifted: {rel}"
+    live_required = compute_code_fingerprints(root)
+    missing = [rel for rel in live_required if rel not in code_hashes]
+    if missing:
+        return False, f"bound code_sha256 missing required module(s): {', '.join(missing)}"
+    return True, "OK"
 
 
 def canonical_grant_payload(grant: Mapping[str, Any]) -> dict[str, Any]:
@@ -190,16 +220,62 @@ def grant_trials_used(data_dir: Path, grant_sha: str) -> int:
     )
 
 
-def claim_dir_for(data_dir: Path, spec_sha: str, grant_sha: str) -> Path:
-    """Return grant-scoped anti-replay claim directory preserving immutable legacy claims."""
-    return data_dir / CLAIMS_RELPATH / f"{spec_sha[:16]}-{grant_sha[:8]}"
+def campaign_trials_used(data_dir: Path) -> int:
+    """Count total trials reserved across ALL grants in this workspace (never resets on re-sign or rollback)."""
+    return sum(
+        int(row.get("trials_reserved", 0))
+        for row in read_workbench_audit(data_dir)
+        if row.get("event") == "RESERVE"
+    )
 
 
-def is_spec_claimed_for_grant(data_dir: Path, spec_sha: str, grant_sha: str) -> bool:
-    """Check whether ``spec_sha`` was already claimed under the active ``grant_sha``."""
-    if claim_dir_for(data_dir, spec_sha, grant_sha).exists():
+def _compute_budget_usage(data_dir: Path, grant: Mapping[str, Any], grant_sha: str) -> dict[str, int]:
+    budget = grant["budget"]
+    max_trials = int(budget["max_trials"])
+    prior_used = max(0, int(grant.get("prior_trials_consumed") or 0))
+    raw_cap = int(grant.get("total_campaign_cap") or (prior_used + max_trials))
+    total_cap = min(raw_cap, CAMPAIGN_TRIAL_CAP)
+    used_this_grant = grant_trials_used(data_dir, grant_sha)
+    all_audit_used = campaign_trials_used(data_dir)
+    cumulative_used = max(prior_used + used_this_grant, all_audit_used)
+    remaining = max(0, min(max_trials - used_this_grant, total_cap - cumulative_used))
+    return {
+        "max_trials": max_trials,
+        "prior_trials_consumed": prior_used,
+        "used_trials": used_this_grant,
+        "campaign_audit_trials_used": all_audit_used,
+        "cumulative_used_trials": cumulative_used,
+        "total_campaign_cap": total_cap,
+        "remaining_trials": remaining,
+    }
+
+
+def claim_dir_for(data_dir: Path, spec_sha: str, scope_sha: str) -> Path:
+    """Return code-bundle/grant-scoped anti-replay claim directory preserving immutable legacy claims."""
+    return data_dir / CLAIMS_RELPATH / f"{spec_sha[:16]}-{scope_sha[:8]}"
+
+
+def is_spec_claimed_for_grant(
+    data_dir: Path,
+    spec_sha: str,
+    grant_sha: str,
+    code_bundle_sha: str | None = None,
+) -> bool:
+    """Check whether ``spec_sha`` was already claimed under this ``grant_sha`` or identical ``code_bundle_sha``.
+
+    Keying on ``code_bundle_sha`` guarantees re-signing a grant on identical code (which changes
+    ``grant_sha`` via ``not_before``) can NEVER bypass anti-replay, while a verified bugfix amendment
+    with a distinct ``code_bundle_sha`` allows a single post-bugfix re-verification without deleting
+    historical claims.
+    """
+    scope_sha = code_bundle_sha or grant_sha
+    if claim_dir_for(data_dir, spec_sha, scope_sha).exists():
         return True
-    legacy = data_dir / CLAIMS_RELPATH / spec_sha[:16]
+    if code_bundle_sha and code_bundle_sha != grant_sha and claim_dir_for(data_dir, spec_sha, grant_sha).exists():
+        return True
+
+    claims_root = data_dir / CLAIMS_RELPATH
+    legacy = claims_root / spec_sha[:16]
     if legacy.exists():
         cfile = legacy / "claim.json"
         if not cfile.is_file():
@@ -208,7 +284,27 @@ def is_spec_claimed_for_grant(data_dir: Path, spec_sha: str, grant_sha: str) -> 
             doc = json.loads(cfile.read_bytes())
         except (OSError, ValueError):
             return True
-        return str(doc.get("grant_sha256") or "") == grant_sha
+        if str(doc.get("grant_sha256") or "") == grant_sha:
+            return True
+        if code_bundle_sha and str(doc.get("code_bundle_sha256") or "") == code_bundle_sha:
+            return True
+
+    if claims_root.is_dir():
+        prefix = f"{spec_sha[:16]}-"
+        for cand in claims_root.iterdir():
+            if not cand.is_dir() or not cand.name.startswith(prefix):
+                continue
+            cfile = cand / "claim.json"
+            if not cfile.is_file():
+                continue
+            try:
+                doc = json.loads(cfile.read_bytes())
+            except (OSError, ValueError):
+                continue
+            if str(doc.get("grant_sha256") or "") == grant_sha:
+                return True
+            if code_bundle_sha and str(doc.get("code_bundle_sha256") or "") == code_bundle_sha:
+                return True
     return False
 
 
@@ -279,19 +375,24 @@ def inspect_workbench_grant(
     try:
         grant = json.loads(grant_path.read_bytes())
         grant_sha = spec_sha256(grant)
+        code_bundle_sha = compute_code_bundle_sha256(grant, grant_sha)
         valid_from = _parse_iso(grant["not_before"])
         expires = _parse_iso(grant["expires"])
         budget = grant["budget"]
-        max_trials = int(budget["max_trials"])
-        prior_used = int(grant.get("prior_trials_consumed") or 0)
-        used = grant_trials_used(data_dir, grant_sha)
-        remaining = max(0, max_trials - used)
+        usage = _compute_budget_usage(data_dir, grant, grant_sha)
         att_ok, att_reason = verify_owner_attestation(grant)
+        code_ok, code_reason = _verify_bound_code_hashes(root, grant.get("code_sha256"))
         modes_ok = list(grant.get("allowed_modes") or []) == ["L2"]
+        cap_ok = (
+            usage["max_trials"] <= CAMPAIGN_TRIAL_CAP
+            and int(grant.get("total_campaign_cap") or CAMPAIGN_TRIAL_CAP) <= CAMPAIGN_TRIAL_CAP
+        )
         active = (
             not revoked
             and att_ok
+            and code_ok
             and modes_ok
+            and cap_ok
             and grant.get("schema") == GRANT_SCHEMA
             and grant.get("signature_status") == "OWNER_SIGNED"
             and bool(str(grant.get("owner") or "").strip())
@@ -307,8 +408,12 @@ def inspect_workbench_grant(
             status = "REVOKED"
         elif not att_ok:
             status = att_reason
+        elif not code_ok:
+            status = "WORKBENCH_CODE_FINGERPRINT_MISMATCH"
         elif not modes_ok:
             status = "INVALID_MODE_SCOPE_L2_ONLY"
+        elif not cap_ok:
+            status = "WORKBENCH_CAMPAIGN_CAP_EXCEEDED"
         elif active:
             status = "ACTIVE"
         else:
@@ -318,6 +423,9 @@ def inspect_workbench_grant(
             "grant_present": True,
             "grant_path": GRANT_RELPATH.as_posix(),
             "grant_sha256": grant_sha,
+            "code_bundle_sha256": code_bundle_sha,
+            "code_fingerprints_ok": code_ok,
+            "code_fingerprints_reason": code_reason,
             "grant_id": grant.get("grant_id"),
             "owner": grant.get("owner"),
             "attestation_scheme": ATTESTATION_SCHEME,
@@ -326,12 +434,13 @@ def inspect_workbench_grant(
             "revoked": revoked,
             "valid_from": grant.get("not_before"),
             "expires": grant.get("expires"),
-            "max_trials": max_trials,
-            "prior_trials_consumed": prior_used,
-            "used_trials": used,
-            "cumulative_used_trials": prior_used + used,
-            "total_campaign_cap": prior_used + max_trials,
-            "remaining_trials": remaining,
+            "max_trials": usage["max_trials"],
+            "prior_trials_consumed": usage["prior_trials_consumed"],
+            "used_trials": usage["used_trials"],
+            "campaign_audit_trials_used": usage["campaign_audit_trials_used"],
+            "cumulative_used_trials": usage["cumulative_used_trials"],
+            "total_campaign_cap": usage["total_campaign_cap"],
+            "remaining_trials": usage["remaining_trials"],
             "allowed_strategies": list(grant.get("allowed_strategies") or []),
             "allowed_modes": list(grant.get("allowed_modes") or []),
             "allowed_window_utc": list(grant.get("allowed_window_utc") or []),
@@ -464,7 +573,7 @@ def verify_workbench_grant(
     ):
         raise RecordError(409, "WORKBENCH_GRANT_SCOPE_INVALID", "grant failed immutable L2 safety scope verification")
 
-    # Cryptographic owner attestation check (rejects forged signature_status / owner edits)
+    # Cryptographic owner attestation check (rejects forged signature_status / owner / payload edits)
     att_ok, att_reason = verify_owner_attestation(grant)
     if not att_ok:
         raise RecordError(
@@ -473,16 +582,16 @@ def verify_workbench_grant(
             f"owner cryptographic attestation failed ({att_reason}); editing JSON fields alone does not grant authority",
         )
 
+    if max_trials > CAMPAIGN_TRIAL_CAP or int(grant.get("total_campaign_cap") or CAMPAIGN_TRIAL_CAP) > CAMPAIGN_TRIAL_CAP:
+        raise RecordError(409, "WORKBENCH_CAMPAIGN_CAP_EXCEEDED", f"grant exceeds immutable campaign trial cap ({CAMPAIGN_TRIAL_CAP})")
+
     if not (valid_from <= now < expires):
         raise RecordError(409, "WORKBENCH_GRANT_EXPIRED", "workbench authorization is outside its valid time window")
 
     # Optional code_sha256 verification when bound in grant
-    code_hashes = grant.get("code_sha256")
-    if isinstance(code_hashes, Mapping) and code_hashes:
-        for rel, expected in code_hashes.items():
-            p = (root / str(rel)).resolve()
-            if not p.is_file() or _file_lf_sha256(p) != str(expected):
-                raise RecordError(409, "WORKBENCH_CODE_FINGERPRINT_MISMATCH", f"bound code file drifted: {rel}")
+    code_ok, code_reason = _verify_bound_code_hashes(root, grant.get("code_sha256"))
+    if not code_ok:
+        raise RecordError(409, "WORKBENCH_CODE_FINGERPRINT_MISMATCH", code_reason)
 
     # Optional data_fingerprints verification when bound with data_root
     data_fps = grant.get("data_fingerprints")
@@ -531,13 +640,13 @@ def verify_workbench_grant(
                 "funding proxy requires explicit approval & rate in the L2 authorization contract",
             )
 
-    used = grant_trials_used(data_dir, grant_sha)
-    remaining = max_trials - used
+    usage = _compute_budget_usage(data_dir, grant, grant_sha)
+    remaining = usage["remaining_trials"]
     if required_trials < 1 or required_trials > remaining:
         raise RecordError(
             409,
             "WORKBENCH_BUDGET_EXHAUSTED",
-            f"required {required_trials} trial(s) exceeds remaining grant budget ({max(0, remaining)}/{max_trials})",
+            f"required {required_trials} trial(s) exceeds remaining campaign budget ({remaining}/{usage['total_campaign_cap']}, cumulative_used={usage['cumulative_used_trials']})",
         )
     return grant, grant_sha, remaining
 
@@ -551,6 +660,7 @@ def reserve_workbench_attempt(
     required_trials: int,
     approved_by: str,
     now: datetime,
+    code_bundle_sha: str | None = None,
 ) -> dict[str, Any]:
     """Atomically claim spec_sha256 (anti-replay) and append cumulative exploration trials."""
     ledger = data_dir / DEFAULT_LEDGER_RELPATH
@@ -561,13 +671,14 @@ def reserve_workbench_attempt(
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         raise RecordError(409, "WORKBENCH_INVALID_SHA", "invalid spec_sha256")
 
-    if is_spec_claimed_for_grant(data_dir, digest, grant_sha):
+    scope_sha = code_bundle_sha or grant_sha
+    if is_spec_claimed_for_grant(data_dir, digest, grant_sha, code_bundle_sha=scope_sha):
         raise RecordError(
             409,
             "WORKBENCH_ATTEMPT_CONSUMED",
-            f"spec {digest[:16]} has already been claimed under this grant; modify parameters to create a new spec",
+            f"spec {digest[:16]} has already been claimed under this code/grant scope; modify parameters to create a new spec",
         )
-    claim_dir = claim_dir_for(data_dir, digest, grant_sha)
+    claim_dir = claim_dir_for(data_dir, digest, scope_sha)
     payload = {
         "record_id": record["record_id"],
         "kind": kind,
@@ -575,6 +686,7 @@ def reserve_workbench_attempt(
         "mode": (record.get("spec") or {}).get("mode"),
         "spec_sha256": digest,
         "grant_sha256": grant_sha,
+        "code_bundle_sha256": scope_sha,
         "trials_reserved": int(required_trials),
         "approved_by": approved_by,
         "retries": 0,

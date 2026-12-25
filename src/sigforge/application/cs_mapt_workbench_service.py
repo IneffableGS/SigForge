@@ -369,15 +369,17 @@ def make_kind_check(strategy_id: str):
         grant, grant_sha, remaining = wb_auth.verify_workbench_grant(
             data_dir, root, strategy_id=strategy_id, mode=mode, spec=spec, required_trials=trials,
         )
-        # Anti-replay preflight check (grant-scoped so legal post-bugfix amendments preserve legacy claims)
+        code_bundle_sha = wb_auth.compute_code_bundle_sha256(grant, grant_sha)
+        # Anti-replay preflight check (code-bundle scoped: re-signing identical code cannot bypass)
         digest = spec_sha256(spec)
-        if wb_auth.is_spec_claimed_for_grant(data_dir, digest, grant_sha):
+        if wb_auth.is_spec_claimed_for_grant(data_dir, digest, grant_sha, code_bundle_sha=code_bundle_sha):
             raise RecordError(409, "WORKBENCH_ATTEMPT_CONSUMED", f"spec {digest[:16]} was already claimed")
         return spec, {
             "status": "OWNER_CONFIRMATION_REQUIRED",
             "strategy_id": strategy_id,
             "mode": mode,
             "grant_sha256": grant_sha,
+            "code_bundle_sha256": code_bundle_sha,
             "grant_owner": grant["owner"],
             "remaining_trials_before": remaining,
             "estimated_trials": trials,
@@ -424,7 +426,7 @@ def confirm_and_reserve_workbench(
     val = validate_strategy_params(strategy_id, mode, spec.get("params") or {}, sensitivity_grid=None)
     grid_pts = list(spec.get("sensitivity_grid") or [])
     trials = len(grid_pts) if grid_pts else int(val["estimated_trials"])
-    _, grant_sha, _ = wb_auth.verify_workbench_grant(
+    grant, grant_sha, _ = wb_auth.verify_workbench_grant(
         data_dir,
         root,
         strategy_id=strategy_id,
@@ -434,11 +436,13 @@ def confirm_and_reserve_workbench(
         owner=owner,
         now=now,
     )
+    code_bundle_sha = wb_auth.compute_code_bundle_sha256(grant, grant_sha)
     return wb_auth.reserve_workbench_attempt(
         data_dir,
         kind=kind_name,
         record=record,
         grant_sha=grant_sha,
+        code_bundle_sha=code_bundle_sha,
         required_trials=trials,
         approved_by=owner,
         now=now,
@@ -876,6 +880,8 @@ def execute_workbench_record(
             approved_funding_proxy_rate=approved_proxy,
         )
 
+    live_code_sha = wb_auth.compute_code_fingerprints(root)
+    code_bundle_sha = spec_sha256(live_code_sha) if live_code_sha else None
     result = {
         **body,
         "record_id": record["record_id"],
@@ -883,6 +889,9 @@ def execute_workbench_record(
         "name": record.get("name"),
         "spec": spec,
         "spec_sha256": record["spec_sha256"],
+        "grant_id": grant.get("grant_id"),
+        "code_sha256": live_code_sha,
+        "code_bundle_sha256": code_bundle_sha,
         "data_provenance": data_provenance,
         "data_origin": classify_data_origin({"data_provenance": data_provenance}, record),
         "authorizes_orders": False,
@@ -937,6 +946,8 @@ def list_workbench_runs(
                 "decided_at": rec.get("decided_at"),
                 "trials": trials_for_spec(rec.get("spec") or {}),
                 "run": run_state,
+                "runner_version": (res or {}).get("runner_version"),
+                "code_bundle_sha256": (res or {}).get("code_bundle_sha256"),
                 "summary": (res or {}).get("summary"),
                 "data_origin": origin,
                 "data_provenance": (res or {}).get("data_provenance") or rec.get("data_provenance"),
@@ -1050,6 +1061,8 @@ def compare_workbench_runs(
             "mode": (det.get("spec") or {}).get("mode"),
             "state": det["state"],
             "spec_sha256": det.get("spec_sha256"),
+            "runner_version": res.get("runner_version"),
+            "code_bundle_sha256": res.get("code_bundle_sha256"),
             "data_origin": det.get("data_origin") or classify_data_origin(res, det),
             "summary": res.get("summary"),
             "dual_ledger": res.get("dual_ledger"),

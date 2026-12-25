@@ -417,49 +417,113 @@ def test_intra_v2_mtm_drawdown_gap_stop_halt_and_cash_conservation() -> None:
         assert abs(t["r_multiple"] - round(t["net_pnl_usdt"] / t["initial_risk_usdt"], 3)) <= 0.002
 
 
-def test_amendment_grant_preserves_remaining_budget_and_anti_replay(tmp_path: Path) -> None:
-    """Verify amendment grant (max_trials=27, prior_trials_consumed=3) never resets 30 cap and scopes anti-replay."""
+def test_amendment_grant_preserves_remaining_budget_and_anti_replay(tmp_path: Path, monkeypatch) -> None:
+    """Verify non-resetting campaign budget, code-bundle anti-replay, rollback safety, and overwrite guard."""
+    import importlib.util
     from datetime import datetime, timezone
 
     from sigforge.application import cs_mapt_workbench_auth as wb_auth
     from sigforge.application.research_records import RecordError, spec_sha256
 
+    # 1) Verify all 12 research-affecting modules (incl. cs_mapt_metrics & cs_mapt_workbench_service) are bound
+    fps = wb_auth.compute_code_fingerprints(ROOT)
+    assert len(fps) == 12
+    assert "src/sigforge/layer7_evolution/research/cs_mapt_metrics.py" in fps
+    assert "src/sigforge/application/cs_mapt_workbench_service.py" in fps
+    assert "src/sigforge/layer2_factor/cs_mapt_l1.py" in fps
+
     data_dir = tmp_path / "data"
     data_dir.mkdir(parents=True)
-    # Create legacy claim under OLD grant_sha_1
     old_grant_sha = "1" * 64
-    new_grant_sha = "2" * 64
+    new_grant_sha_1 = "2" * 64
+    new_grant_sha_2 = "3" * 64
+    code_bundle_sha = spec_sha256(fps)
     spec_sha = "ed1cf7eb90c030f0afa09f03c467fa47316de095d76f5dab137fc3c9bae48dda"
+
+    # Seed 3 historical RESERVE rows in audit.jsonl + 1 legacy claim under old_grant_sha
+    for idx in range(3):
+        wb_auth.append_workbench_audit(
+            data_dir,
+            {"event": "RESERVE", "grant_sha256": old_grant_sha, "trials_reserved": 1, "record_id": f"M-OLD-{idx}"},
+        )
     legacy_claim = data_dir / wb_auth.CLAIMS_RELPATH / spec_sha[:16]
     legacy_claim.mkdir(parents=True)
     (legacy_claim / "claim.json").write_text(json.dumps({"grant_sha256": old_grant_sha, "spec_sha256": spec_sha}), encoding="utf-8")
 
-    # Under old grant, spec is STILL blocked; under new amended grant, spec is allowed once
+    # Under old grant, spec is STILL blocked; under new code_bundle_sha, spec is allowed once
     assert wb_auth.is_spec_claimed_for_grant(data_dir, spec_sha, old_grant_sha) is True
-    assert wb_auth.is_spec_claimed_for_grant(data_dir, spec_sha, new_grant_sha) is False
+    assert wb_auth.is_spec_claimed_for_grant(data_dir, spec_sha, new_grant_sha_1, code_bundle_sha=code_bundle_sha) is False
 
-    # Reserving once under new_grant_sha creates scoped claim and blocks any second attempt under new_grant_sha
+    # Reserve once under new_grant_sha_1 + code_bundle_sha (total campaign audit trials now = 4)
     rec = {"record_id": "MI-AMEND-01", "spec_sha256": spec_sha, "spec": {"strategy_id": "CS-MAPT-INTRA", "mode": "L2"}}
     wb_auth.reserve_workbench_attempt(
-        data_dir, kind="cs_mapt_intra", record=rec, grant_sha=new_grant_sha,
-        required_trials=1, approved_by="IneffableGS", now=datetime.now(timezone.utc),
+        data_dir, kind="cs_mapt_intra", record=rec, grant_sha=new_grant_sha_1,
+        code_bundle_sha=code_bundle_sha, required_trials=1, approved_by="IneffableGS", now=datetime.now(timezone.utc),
     )
     assert legacy_claim.is_dir()  # Legacy claim untouched!
-    assert wb_auth.is_spec_claimed_for_grant(data_dir, spec_sha, new_grant_sha) is True
+    # Re-signing on IDENTICAL code (different grant_sha new_grant_sha_2, SAME code_bundle_sha) CANNOT bypass anti-replay!
+    assert wb_auth.is_spec_claimed_for_grant(data_dir, spec_sha, new_grant_sha_2, code_bundle_sha=code_bundle_sha) is True
     try:
         wb_auth.reserve_workbench_attempt(
-            data_dir, kind="cs_mapt_intra", record=rec, grant_sha=new_grant_sha,
-            required_trials=1, approved_by="IneffableGS", now=datetime.now(timezone.utc),
+            data_dir, kind="cs_mapt_intra", record=rec, grant_sha=new_grant_sha_2,
+            code_bundle_sha=code_bundle_sha, required_trials=1, approved_by="IneffableGS", now=datetime.now(timezone.utc),
         )
         raise AssertionError("Expected WORKBENCH_ATTEMPT_CONSUMED")
     except RecordError as exc:
         assert exc.code == "WORKBENCH_ATTEMPT_CONSUMED"
 
-    # Verify amendment template invariants (27 remaining + 3 prior = 30, fixed expiry, live code_sha256 match)
-    amend = json.loads((ROOT / "config/research/cs_mapt_workbench_l2_grant_template_linux_amendment_01.json").read_text(encoding="utf-8"))
+    # Re-signing amendment (max_trials=27, prior=3, new_grant_sha_2) CANNOT reset remaining above 30 - 4 = 26
+    resigned_grant = {"budget": {"max_trials": 27}, "prior_trials_consumed": 3, "total_campaign_cap": 30}
+    usage_resigned = wb_auth._compute_budget_usage(data_dir, resigned_grant, new_grant_sha_2)
+    assert usage_resigned["campaign_audit_trials_used"] == 4
+    assert usage_resigned["cumulative_used_trials"] == 4
+    assert usage_resigned["remaining_trials"] == 26
+    assert usage_resigned["total_campaign_cap"] == 30
+
+    # Rolling back to original grant (max_trials=30, prior=0, old_grant_sha) CANNOT reset remaining above 30 - 4 = 26
+    rollback_grant = {"budget": {"max_trials": 30}, "prior_trials_consumed": 0}
+    usage_rollback = wb_auth._compute_budget_usage(data_dir, rollback_grant, old_grant_sha)
+    assert usage_rollback["cumulative_used_trials"] == 4
+    assert usage_rollback["remaining_trials"] == 26
+    assert usage_rollback["total_campaign_cap"] == 30
+
+    # Verify amendment template invariants (27 remaining + 3 prior = 30, fixed expiry, live 12-file code_sha256 match)
+    amend_path = ROOT / "config/research/cs_mapt_workbench_l2_grant_template_linux_amendment_01.json"
+    amend = json.loads(amend_path.read_text(encoding="utf-8"))
     assert amend["prior_trials_consumed"] == 3
     assert amend["budget"]["max_trials"] == 27
     assert amend["total_campaign_cap"] == 30
     assert amend["expires"] == "2027-01-24T16:03:10.736291+00:00"
-    assert amend["code_sha256"] == wb_auth.compute_code_fingerprints(ROOT)
-    assert spec_sha256(amend)  # canonical hashable
+    assert amend["code_sha256"] == fps
+    assert spec_sha256(amend)
+
+    # Verify sign_cs_mapt_workbench_grant.py refuses unconditional overwrite of an already-active amendment
+    spec_mod = importlib.util.spec_from_file_location("sign_wb_guard", ROOT / "scripts/governance/sign_cs_mapt_workbench_grant.py")
+    assert spec_mod and spec_mod.loader
+    sign_mod = importlib.util.module_from_spec(spec_mod)
+    spec_mod.loader.exec_module(sign_mod)
+    key_file = tmp_path / "owner.key"
+    key_file.write_text("unit-test-owner-signing-key-2026", encoding="utf-8")
+    out_grant = tmp_path / "active_amendment.json"
+    monkeypatch.delenv(wb_auth.OWNER_KEY_ENV, raising=False)
+    monkeypatch.setenv(wb_auth.OWNER_KEY_FILE_ENV, str(key_file))
+    rc1 = sign_mod.main([
+        "--owner", "IneffableGS",
+        "--max-trials", "27",
+        "--expires-at", "2027-01-24T16:03:10.736291+00:00",
+        "--template", str(amend_path),
+        "--key-file", str(key_file),
+        "--output", str(out_grant),
+    ])
+    assert rc1 == 0
+    # Re-running even with --supersede-active MUST refuse (rc == 3) when grant_id & code_sha256 already match!
+    rc2 = sign_mod.main([
+        "--owner", "IneffableGS",
+        "--max-trials", "27",
+        "--expires-at", "2027-01-24T16:03:10.736291+00:00",
+        "--template", str(amend_path),
+        "--key-file", str(key_file),
+        "--output", str(out_grant),
+        "--supersede-active",
+    ])
+    assert rc2 == 3
