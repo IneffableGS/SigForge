@@ -475,7 +475,7 @@ def _intra_params() -> list[dict[str, Any]]:
                 {"value": "CSMOM", "label_zh": "INTRA_CSMOM · 1h 截面动量基线", "label_en": "INTRA_CSMOM (1h Cross-Sectional Baseline)"},
                 {"value": "STRUCTURE", "label_zh": "STRUCTURE · 15m 修正结构择时", "label_en": "STRUCTURE (15m Corrected Structure Timing)"},
             ],
-            data_source="1m_ohlcv", warmup_hint="30d (745h)",
+            data_source="1m_ohlcv", warmup_hint="30h (120×15m)",
             consumer="cs_mapt_intra_runner:run_intra_backtest",
         ),
         _p(
@@ -1664,7 +1664,7 @@ def validate_strategy_params(
         if merged.get("intra.vp.source_mode") == "APPROX_VP":
             disclosures.append("DISCLOSURE_APPROX_VP_OHLCV_PROXIED")
         derived["clock_minutes"] = 15 if merged.get("intra.model") == "STRUCTURE" else (240 if merged.get("intra.model") == "TSMOM" else 60)
-        derived["warmup_hours"] = max(745, int(merged.get("intra.trend_4h_bars", 6)) * 4 + 24)
+        derived["warmup_hours"] = max(30, int(merged.get("intra.trend_4h_bars", 6)) * 4 + 4)
         derived["max_intra_positions"] = int(merged.get("risk.max_intra", 3))
 
     elif strategy_id == "CS-MAPT-EVT":

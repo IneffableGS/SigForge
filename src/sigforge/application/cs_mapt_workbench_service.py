@@ -562,6 +562,7 @@ def _load_recovered_mapt_dataset(
     *,
     need_hourly: bool,
     need_15m: bool,
+    out_funding_marks: dict[str, dict[int, float]] | None = None,
 ) -> tuple[
     dict[str, OHLCVSeries],
     dict[str, OHLCVSeries],
@@ -665,17 +666,27 @@ def _load_recovered_mapt_dataset(
             expected_sha = str(part.get("sha256") or "")
             if not fpath.is_file() or (expected_sha and _file_sha256(fpath) != expected_sha):
                 raise RecordError(409, "WORKBENCH_FUNDING_PARTITION_DRIFT", f"funding partition SHA mismatch: {fpath.name}")
-            ftbl = pq.read_table(fpath, columns=["funding_time", "funding_rate"])
+            avail_cols = set(pq.read_schema(fpath).names)
+            f_cols = [c for c in ("funding_time", "funding_rate", "mark_price") if c in avail_cols]
+            ftbl = pq.read_table(fpath, columns=f_cols)
             times = ftbl["funding_time"].to_pylist()
             rates = ftbl["funding_rate"].to_pylist()
+            marks = ftbl["mark_price"].to_pylist() if "mark_price" in ftbl.column_names else [None] * len(times)
             sym_map: dict[int, float] = {}
-            for ft, fr in zip(times, rates, strict=True):
+            mark_map: dict[int, float] = {}
+            for ft, fr, mp in zip(times, rates, marks, strict=True):
                 if ft is None or fr is None or str(fr).strip() == "":
                     continue
                 t_i = int(ft)
                 if start_ms <= t_i < end_ms:
                     sym_map[t_i] = float(fr)
+                    if mp is not None and str(mp).strip() != "":
+                        mp_f = float(mp)
+                        if mp_f > 0.0:
+                            mark_map[t_i] = mp_f
             funding_by_symbol[sym] = sym_map
+            if out_funding_marks is not None:
+                out_funding_marks[sym] = mark_map
         for gap in f_manifest.get("unexplained_cadence") or []:
             sym = str(gap.get("symbol") or "")
             if sym not in wanted:
@@ -766,6 +777,7 @@ def execute_workbench_record(
     hourly: dict[str, OHLCVSeries] = {}
     bars_15m: dict[str, OHLCVSeries] = {}
     funding: dict[str, dict[int, float]] | None = None
+    funding_marks: dict[str, dict[int, float]] = {}
     funding_gap_slots: dict[str, list[dict[str, Any]]] = {}
     data_provenance: dict[str, Any] = {}
 
@@ -802,6 +814,7 @@ def execute_workbench_record(
                 end_ms,
                 need_hourly=(strategy_id in ("CS-MAPT-CS", "CS-MAPT-EVT")),
                 need_15m=(strategy_id in ("CS-MAPT-INTRA", "CS-MAPT-EVT")),
+                out_funding_marks=funding_marks,
             )
 
     # 3. Fallback: read-only SQLite store under data_dir (mode=ro)
@@ -838,6 +851,7 @@ def execute_workbench_record(
             hourly,
             spec,
             funding_by_symbol=funding,
+            funding_mark_by_symbol=funding_marks or None,
             funding_gap_slots=funding_gap_slots,
             approved_funding_proxy_rate=approved_proxy,
         )
@@ -846,6 +860,7 @@ def execute_workbench_record(
             bars_15m,
             spec,
             funding_by_symbol=funding,
+            funding_mark_by_symbol=funding_marks or None,
             funding_gap_slots=funding_gap_slots,
             approved_funding_proxy_rate=approved_proxy,
         )
@@ -855,6 +870,7 @@ def execute_workbench_record(
             bars_15m,
             spec,
             funding_by_symbol=funding,
+            funding_mark_by_symbol=funding_marks or None,
             funding_gap_slots=funding_gap_slots,
             approved_funding_proxy_rate=approved_proxy,
         )

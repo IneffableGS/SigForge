@@ -26,7 +26,7 @@ from sigforge.layer7_evolution.research.cs_mapt_cs_runner import (
     build_variant_weights,
     combine_custom_factors,
     compute_parameterized_factors,
-    resolve_funding_rate_sum,
+    resolve_funding_cashflow_events,
     run_cs_l2_backtest,
 )
 from sigforge.layer7_evolution.research.cs_mapt_intra_runner import run_intra_backtest
@@ -320,6 +320,7 @@ def run_dual_alpha_fusion(
     params: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_mark_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
     funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
     calibration_evidence: Mapping[str, Any] | None = None,
@@ -403,6 +404,7 @@ def run_dual_alpha_fusion(
     cs_only = run_cs_l2_backtest(
         hourly, cs_params,
         funding_by_symbol=funding_by_symbol,
+        funding_mark_by_symbol=funding_mark_by_symbol,
         funding_gap_slots=funding_gap_slots,
         approved_funding_proxy_rate=approved_funding_proxy_rate,
     )
@@ -411,6 +413,7 @@ def run_dual_alpha_fusion(
     intra_only = run_intra_backtest(
         bars_15m, intra_params,
         funding_by_symbol=funding_by_symbol,
+        funding_mark_by_symbol=funding_mark_by_symbol,
         funding_gap_slots=funding_gap_slots,
         approved_funding_proxy_rate=approved_funding_proxy_rate,
         emit_timeline_weights=True,
@@ -474,6 +477,12 @@ def run_dual_alpha_fusion(
     bocpd_derisk_steps = 0
     observed_funding_events = 0
     proxy_funding_events = 0
+    observed_mark_price_events = 0
+    fallback_price_events = 0
+    available_observed_events = sum(
+        sum(1 for tf in sym_rates if start_ms <= tf < end_ms)
+        for sym_rates in (funding_by_symbol or {}).values()
+    )
 
     intra_ts_sorted = sorted(intra_weights_by_ts)
 
@@ -609,27 +618,34 @@ def run_dual_alpha_fusion(
                     "slippage_usdt": round(float(slip_dec), 4),
                 })
 
-            # Price PnL & funding on actual reconciled net position
+            # Price PnL & per-event funding on actual reconciled net position
             act_steps = coordinator.books[sym].actual_steps
             if act_steps != 0:
                 qty_net = act_steps * step_f
                 period_pnl += qty_net * (px1 - px0)
-                fr, obs_c, prx_c, fund_blocker = resolve_funding_rate_sum(
+                _total_cf, ev_list, obs_c, prx_c, obs_mk_c, fb_px_c, fund_blocker = resolve_funding_cashflow_events(
                     sym, t_dec, t_next,
+                    signed_qty=qty_net,
+                    fallback_px=px0,
                     funding_by_symbol=funding_by_symbol,
+                    funding_mark_by_symbol=funding_mark_by_symbol,
                     funding_gap_slots=funding_gap_slots,
                     funding_mode=funding_mode,
                     approved_funding_proxy_rate=approved_funding_proxy_rate,
                     strategy_id="CS-MAPT-EVT",
+                    price_series=hourly[sym],
                 )
                 if fund_blocker is not None:
                     return fund_blocker
                 observed_funding_events += obs_c
                 proxy_funding_events += prx_c
-                fund_cf = Decimal(str(round(-qty_net * px0 * fr, 6)))
-                if fund_cf != Decimal(0):
-                    coordinator.record_funding_settlement(sym, cashflow=fund_cf, event_ms=t_next)
-                    period_pnl += float(fund_cf)
+                observed_mark_price_events += obs_mk_c
+                fallback_price_events += fb_px_c
+                for ev_ts, ev_cf in ev_list:
+                    fund_cf = Decimal(str(round(ev_cf, 6)))
+                    if fund_cf != Decimal(0):
+                        coordinator.record_funding_settlement(sym, cashflow=fund_cf, event_ms=ev_ts)
+                        period_pnl += float(fund_cf)
 
         equity = max(1.0, equity + period_pnl)
         peak_equity = max(peak_equity, equity)
@@ -701,6 +717,9 @@ def run_dual_alpha_fusion(
         "equity_curve": equity_curve,
         "trades": trades,
         "dual_ledger": {
+            "fusion_execution_semantics": "APPROXIMATE_24H_SHARED_ACCOUNT_RECONCILIATION",
+            "fusion_clock_hours": step_h,
+            "risk_budget_check_enforced": False,
             "reconciliation": recon,
             "gross_notional_demanded_usdt": round(gross_notional_demanded, 2),
             "net_notional_external_usdt": round(net_notional_external, 2),
@@ -733,8 +752,12 @@ def run_dual_alpha_fusion(
         },
         "funding_audit": {
             "funding_mode": funding_mode,
+            "settlement_method": "PER_EVENT_PRE_SETTLEMENT_QTY_X_MARK_PRICE",
+            "available_observed_events_in_window": available_observed_events,
             "observed_events_applied": observed_funding_events,
             "proxy_events_applied": proxy_funding_events,
+            "observed_mark_price_events": observed_mark_price_events,
+            "fallback_price_events": fallback_price_events,
             "proxy_rate_8h": approved_funding_proxy_rate if funding_mode == "L2_CONTRACT_PROXY" else None,
         },
     }
@@ -746,6 +769,7 @@ def run_evt_spec(
     spec: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_mark_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
     funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
     calibration_evidence: Mapping[str, Any] | None = None,
@@ -777,6 +801,7 @@ def run_evt_spec(
             bars_15m,
             validation["canonical_params"],
             funding_by_symbol=funding_by_symbol,
+            funding_mark_by_symbol=funding_mark_by_symbol,
             funding_gap_slots=funding_gap_slots,
             approved_funding_proxy_rate=approved_funding_proxy_rate,
             calibration_evidence=calibration_evidence,
@@ -793,6 +818,7 @@ def run_evt_spec(
                 pt_res = run_dual_alpha_fusion(
                     hourly, bars_15m, pt_params,
                     funding_by_symbol=funding_by_symbol,
+                    funding_mark_by_symbol=funding_mark_by_symbol,
                     funding_gap_slots=funding_gap_slots,
                     approved_funding_proxy_rate=approved_funding_proxy_rate,
                     calibration_evidence=calibration_evidence,

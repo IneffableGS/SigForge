@@ -21,7 +21,7 @@ import numpy as np
 
 from sigforge.indicators.series import DAY_MS, OHLCVSeries
 from sigforge.indicators.volatility_trend import atr
-from sigforge.layer7_evolution.research.cs_mapt_cs_runner import resolve_funding_rate_sum
+from sigforge.layer7_evolution.research.cs_mapt_cs_runner import resolve_funding_cashflow_events
 from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import (
     COST_SCENARIOS,
     FIXED_20_UNIVERSE,
@@ -238,6 +238,7 @@ def run_intra_backtest(
     params: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_mark_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
     funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
     emit_timeline_weights: bool = False,
@@ -345,6 +346,12 @@ def run_intra_backtest(
     total_funding = 0.0
     observed_funding_events = 0
     proxy_funding_events = 0
+    observed_mark_price_events = 0
+    fallback_price_events = 0
+    available_observed_events = sum(
+        sum(1 for tf in sym_rates if start_ms <= tf < end_ms)
+        for sym_rates in (funding_by_symbol or {}).values()
+    )
 
     for pos_i in range(warmup, len(ts_all) - 1, step_stride):
         t_bar = ts_all[pos_i]
@@ -398,19 +405,24 @@ def run_intra_backtest(
                 notional_exit = qty * exit_px
                 fee_exit = notional_exit * (taker_bps / 10_000.0)
                 slip_exit = notional_exit * (slip_bps / 10_000.0)
-                fr_sum, obs_c, prx_c, fund_blocker = resolve_funding_rate_sum(
+                fund_cf, _ev_list, obs_c, prx_c, obs_mk_c, fb_px_c, fund_blocker = resolve_funding_cashflow_events(
                     sym, int(p["entry_ms"]), t_next,
+                    signed_qty=side * qty,
+                    fallback_px=entry_px,
                     funding_by_symbol=funding_by_symbol,
+                    funding_mark_by_symbol=funding_mark_by_symbol,
                     funding_gap_slots=funding_gap_slots,
                     funding_mode=funding_mode,
                     approved_funding_proxy_rate=approved_funding_proxy_rate,
                     strategy_id="CS-MAPT-INTRA",
+                    price_series=b,
                 )
                 if fund_blocker is not None:
                     return fund_blocker
                 observed_funding_events += obs_c
                 proxy_funding_events += prx_c
-                fund_cf = -side * qty * entry_px * fr_sum
+                observed_mark_price_events += obs_mk_c
+                fallback_price_events += fb_px_c
                 total_fee_trade = float(p["fee_entry"]) + fee_exit
                 total_slip_trade = float(p["slip_entry"]) + slip_exit
                 net_pnl = gross + fund_cf - total_fee_trade - total_slip_trade
@@ -520,19 +532,24 @@ def run_intra_backtest(
                             gross = side * qty * (exit_px - entry_px)
                             fee_exit = qty * exit_px * (taker_bps / 10_000.0)
                             slip_exit = qty * exit_px * (slip_bps / 10_000.0)
-                            fr_sum_b, obs_cb, prx_cb, fund_blocker_b = resolve_funding_rate_sum(
+                            fund_cf_b, _ev_list_b, obs_cb, prx_cb, obs_mk_cb, fb_px_cb, fund_blocker_b = resolve_funding_cashflow_events(
                                 sym, int(p["entry_ms"]), t_next,
+                                signed_qty=side * qty,
+                                fallback_px=entry_px,
                                 funding_by_symbol=funding_by_symbol,
+                                funding_mark_by_symbol=funding_mark_by_symbol,
                                 funding_gap_slots=funding_gap_slots,
                                 funding_mode=funding_mode,
                                 approved_funding_proxy_rate=approved_funding_proxy_rate,
                                 strategy_id="CS-MAPT-INTRA",
+                                price_series=active[sym],
                             )
                             if fund_blocker_b is not None:
                                 return fund_blocker_b
                             observed_funding_events += obs_cb
                             proxy_funding_events += prx_cb
-                            fund_cf_b = -side * qty * entry_px * fr_sum_b
+                            observed_mark_price_events += obs_mk_cb
+                            fallback_price_events += fb_px_cb
                             net_pnl = gross + fund_cf_b - float(p["fee_entry"]) - fee_exit - float(p["slip_entry"]) - slip_exit
                             equity = max(1.0, equity + gross + fund_cf_b - fee_exit - slip_exit)
                             peak_equity = max(peak_equity, equity)
@@ -736,8 +753,12 @@ def run_intra_backtest(
         },
         "funding_audit": {
             "funding_mode": funding_mode,
+            "settlement_method": "PER_EVENT_PRE_SETTLEMENT_QTY_X_MARK_PRICE",
+            "available_observed_events_in_window": available_observed_events,
             "observed_events_applied": observed_funding_events,
             "proxy_events_applied": proxy_funding_events,
+            "observed_mark_price_events": observed_mark_price_events,
+            "fallback_price_events": fallback_price_events,
             "proxy_rate_8h": approved_funding_proxy_rate if funding_mode == "L2_CONTRACT_PROXY" else None,
         },
     }
@@ -751,6 +772,7 @@ def run_intra_spec(
     spec: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_mark_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
     funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
 ) -> dict[str, Any]:
@@ -772,6 +794,7 @@ def run_intra_spec(
         bars_15m_by_symbol,
         validation["canonical_params"],
         funding_by_symbol=funding_by_symbol,
+        funding_mark_by_symbol=funding_mark_by_symbol,
         funding_gap_slots=funding_gap_slots,
         approved_funding_proxy_rate=approved_funding_proxy_rate,
     )
@@ -785,6 +808,7 @@ def run_intra_spec(
                 bars_15m_by_symbol,
                 pt_params,
                 funding_by_symbol=funding_by_symbol,
+                funding_mark_by_symbol=funding_mark_by_symbol,
                 funding_gap_slots=funding_gap_slots,
                 approved_funding_proxy_rate=approved_funding_proxy_rate,
             )

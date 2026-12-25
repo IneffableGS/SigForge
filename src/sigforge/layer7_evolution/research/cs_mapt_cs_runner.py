@@ -305,6 +305,138 @@ def _effective_cost_bps(params: Mapping[str, Any]) -> tuple[float, float]:
     return float(params.get("cost.taker_bps", 5.0)), float(params.get("cost.slippage_bps", 3.5))
 
 
+def _causal_bar_close_at_or_before(
+    series: OHLCVSeries | None,
+    target_ms: int,
+    fallback_px: float,
+) -> float:
+    """Return the latest closed bar price at or before ``target_ms`` (strictly causal)."""
+    if series is None or len(series.ts) == 0:
+        return fallback_px
+    idx = int(np.searchsorted(series.ts, target_ms, side="right")) - 1
+    if 0 <= idx < len(series.close):
+        px = float(series.close[idx])
+        if math.isfinite(px) and px > 0.0:
+            return px
+    return fallback_px
+
+
+def resolve_funding_cashflow_events(
+    sym: str,
+    t_start: int,
+    t_end: int,
+    *,
+    signed_qty: float,
+    fallback_px: float,
+    funding_by_symbol: Mapping[str, Mapping[int, float]] | None,
+    funding_mark_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
+    funding_mode: str = "OBSERVED_OR_BLOCK",
+    approved_funding_proxy_rate: float | None = None,
+    strategy_id: str = "CS-MAPT-CS",
+    price_series: OHLCVSeries | None = None,
+) -> tuple[float, list[tuple[int, float]], int, int, int, int, dict[str, Any] | None]:
+    """Compute exact per-event funding cashflows over ``(t_start, t_end]``.
+
+    Cashflow at each settlement event ``t_f`` uses pre-settlement signed contract quantity
+    ``signed_qty`` and the event's observed settlement ``mark_price`` (falling back to the
+    latest causal bar close <= ``t_f`` ONLY for proxy gap slots or synthetic fixtures that
+    lack mark prices): ``cf(t_f) = -signed_qty * mark_price(t_f) * funding_rate(t_f)``.
+
+    Returns ``(total_cf, [(t_f, cf), ...], obs_applied, proxy_applied, obs_mark_cnt, fallback_px_cnt, blocker)``.
+    """
+    if funding_by_symbol is None or sym not in funding_by_symbol:
+        if funding_mode == "OBSERVED_OR_BLOCK":
+            return 0.0, [], 0, 0, 0, 0, {
+                "strategy_id": strategy_id,
+                "mode": "L2",
+                "status": "BLOCKED_MISSING_FUNDING_OBSERVATIONS",
+                "reason": f"{sym} 缺少已观测资金费记录，OBSERVED_OR_BLOCK 模式严禁静默补零",
+                "authorizes_orders": False,
+                "live_eligible": False,
+            }
+        if approved_funding_proxy_rate is None:
+            return 0.0, [], 0, 0, 0, 0, {
+                "strategy_id": strategy_id,
+                "mode": "L2",
+                "status": "BLOCKED_MISSING_FUNDING_PROXY_CONTRACT",
+                "reason": "L2_CONTRACT_PROXY 模式需获准授权清单中的显式代理利率",
+                "authorizes_orders": False,
+                "live_eligible": False,
+            }
+        step_8h = 8 * HOUR_MS
+        first_slot = ((t_start // step_8h) + 1) * step_8h
+        events: list[tuple[int, float]] = []
+        total_cf = 0.0
+        t_slot = first_slot
+        while t_slot <= t_end:
+            px_ev = _causal_bar_close_at_or_before(price_series, t_slot, fallback_px)
+            cf = -signed_qty * px_ev * float(approved_funding_proxy_rate)
+            events.append((t_slot, cf))
+            total_cf += cf
+            t_slot += step_8h
+        return total_cf, events, 0, len(events), 0, len(events), None
+
+    sym_rates = funding_by_symbol[sym]
+    sym_marks = (funding_mark_by_symbol or {}).get(sym) or {}
+    events = []
+    total_cf = 0.0
+    obs_cnt = 0
+    proxy_cnt = 0
+    obs_mark_cnt = 0
+    fallback_px_cnt = 0
+
+    for tf in sorted(sym_rates):
+        if not (t_start < tf <= t_end):
+            continue
+        rate = float(sym_rates[tf])
+        raw_mark = sym_marks.get(tf)
+        if raw_mark is not None and math.isfinite(float(raw_mark)) and float(raw_mark) > 0.0:
+            mark_px = float(raw_mark)
+            obs_mark_cnt += 1
+        else:
+            mark_px = _causal_bar_close_at_or_before(price_series, tf, fallback_px)
+            fallback_px_cnt += 1
+        cf = -signed_qty * mark_px * rate
+        events.append((int(tf), cf))
+        total_cf += cf
+        obs_cnt += 1
+
+    for gap in sorted((funding_gap_slots or {}).get(sym, ()), key=lambda g: int(g.get("missing_ts_ms", -1))):
+        gap_ts = int(gap.get("missing_ts_ms", -1))
+        if t_start < gap_ts <= t_end:
+            if funding_mode == "OBSERVED_OR_BLOCK":
+                return 0.0, [], obs_cnt, 0, obs_mark_cnt, fallback_px_cnt, {
+                    "strategy_id": strategy_id,
+                    "mode": "L2",
+                    "status": "BLOCKED_MISSING_FUNDING_OBSERVATIONS",
+                    "reason": f"{sym} 在 {_ms_to_iso(gap_ts)} 存在未解释资金费节律缺口，OBSERVED_OR_BLOCK 阻断执行",
+                    "missing_slot": {"symbol": sym, "missing_ts_ms": gap_ts},
+                    "authorizes_orders": False,
+                    "live_eligible": False,
+                }
+            if approved_funding_proxy_rate is None:
+                return 0.0, [], obs_cnt, 0, obs_mark_cnt, fallback_px_cnt, {
+                    "strategy_id": strategy_id,
+                    "mode": "L2",
+                    "status": "BLOCKED_MISSING_FUNDING_PROXY_CONTRACT",
+                    "reason": "L2_CONTRACT_PROXY 模式需获准授权清单中的显式代理利率以覆盖节律缺口",
+                    "authorizes_orders": False,
+                    "live_eligible": False,
+                }
+            interval_h = float(gap.get("interval_hours", 8.0))
+            gap_rate = float(approved_funding_proxy_rate) * (interval_h / 8.0)
+            gap_px = _causal_bar_close_at_or_before(price_series, gap_ts, fallback_px)
+            cf = -signed_qty * gap_px * gap_rate
+            events.append((gap_ts, cf))
+            total_cf += cf
+            proxy_cnt += 1
+            fallback_px_cnt += 1
+
+    events.sort(key=lambda item: item[0])
+    return total_cf, events, obs_cnt, proxy_cnt, obs_mark_cnt, fallback_px_cnt, None
+
+
 def resolve_funding_rate_sum(
     sym: str,
     t_start: int,
@@ -511,6 +643,7 @@ def run_cs_l2_backtest(
     params: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_mark_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
     funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
 ) -> dict[str, Any]:
@@ -586,6 +719,12 @@ def run_cs_l2_backtest(
     halted_periods = 0
     observed_funding_events = 0
     proxy_funding_events = 0
+    observed_mark_price_events = 0
+    fallback_price_events = 0
+    available_observed_events = sum(
+        sum(1 for tf in sym_rates if start_ms <= tf < end_ms)
+        for sym_rates in (funding_by_symbol or {}).values()
+    )
 
     for step_i, bar_pos in enumerate(rebalance_indices):
         t_dec = ts_union[bar_pos]
@@ -650,26 +789,32 @@ def run_cs_l2_backtest(
             p1 = float(active_hourly[sym].close[index_maps[sym][t_next]])
             if p0 <= 0:
                 continue
-            ret = (p1 - p0) / p0
-            pnl = w * equity * ret
+            signed_qty = (w * equity) / p0
+            pnl = signed_qty * (p1 - p0)
             period_gross += pnl
             symbol_pnl[sym] = symbol_pnl.get(sym, 0.0) + pnl
             for fname, fval in contribs.get(sym, {}).items():
                 factor_contrib_acc[fname] = factor_contrib_acc.get(fname, 0.0) + math.copysign(abs(pnl), fval * w) * 0.5
-            # Observed funding cashflow over (t_dec, t_next] with explicit gap handling
-            rate_sum, obs_c, prx_c, fund_blocker = resolve_funding_rate_sum(
+            # Per-event funding cashflow over (t_dec, t_next] using pre-settlement qty * settlement mark price
+            fund_cf, _ev_list, obs_c, prx_c, obs_mk_c, fb_px_c, fund_blocker = resolve_funding_cashflow_events(
                 sym, t_dec, t_next,
+                signed_qty=signed_qty,
+                fallback_px=p0,
                 funding_by_symbol=funding_by_symbol,
+                funding_mark_by_symbol=funding_mark_by_symbol,
                 funding_gap_slots=funding_gap_slots,
                 funding_mode=funding_mode,
                 approved_funding_proxy_rate=approved_funding_proxy_rate,
                 strategy_id="CS-MAPT-CS",
+                price_series=active_hourly[sym],
             )
             if fund_blocker is not None:
                 return fund_blocker
             observed_funding_events += obs_c
             proxy_funding_events += prx_c
-            period_fund += -w * equity * rate_sum
+            observed_mark_price_events += obs_mk_c
+            fallback_price_events += fb_px_c
+            period_fund += fund_cf
 
         equity = max(1.0, equity + period_gross + period_fund - step_fee - step_slip)
         peak_equity = max(peak_equity, equity)
@@ -715,8 +860,12 @@ def run_cs_l2_backtest(
         "final_weights": {k: round(v, 5) for k, v in sorted(weights.items())},
         "funding_audit": {
             "funding_mode": funding_mode,
+            "settlement_method": "PER_EVENT_PRE_SETTLEMENT_QTY_X_MARK_PRICE",
+            "available_observed_events_in_window": available_observed_events,
             "observed_events_applied": observed_funding_events,
             "proxy_events_applied": proxy_funding_events,
+            "observed_mark_price_events": observed_mark_price_events,
+            "fallback_price_events": fallback_price_events,
             "proxy_rate_8h": approved_funding_proxy_rate if funding_mode == "L2_CONTRACT_PROXY" else None,
         },
     }
@@ -727,6 +876,7 @@ def run_cs_spec(
     spec: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_mark_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
     funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
 ) -> dict[str, Any]:
@@ -753,6 +903,7 @@ def run_cs_spec(
         hourly,
         validation["canonical_params"],
         funding_by_symbol=funding_by_symbol,
+        funding_mark_by_symbol=funding_mark_by_symbol,
         funding_gap_slots=funding_gap_slots,
         approved_funding_proxy_rate=approved_funding_proxy_rate,
     )
@@ -765,6 +916,7 @@ def run_cs_spec(
                 hourly,
                 pt_params,
                 funding_by_symbol=funding_by_symbol,
+                funding_mark_by_symbol=funding_mark_by_symbol,
                 funding_gap_slots=funding_gap_slots,
                 approved_funding_proxy_rate=approved_funding_proxy_rate,
             )
