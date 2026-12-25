@@ -527,3 +527,118 @@ def test_amendment_grant_preserves_remaining_budget_and_anti_replay(tmp_path: Pa
         "--supersede-active",
     ])
     assert rc2 == 3
+
+
+def test_multiyear_sqlite_loader_mark_tiers_no_dup_anchor_and_exogenous_regimes(tmp_path: Path) -> None:
+    """Verify Stage-B multi-year SQLite loader (Holdout isolation, mark-source tiers, HAC T_eff, no duplicate anchor)."""
+    import sqlite3
+
+    import numpy as np
+
+    from sigforge.application import cs_mapt_workbench_service as wb_svc
+    from sigforge.layer7_evolution.research.cs_mapt_cs_runner import run_cs_l2_backtest
+    from sigforge.layer7_evolution.research.cs_mapt_metrics import recompute_persisted_run_metrics
+    from sigforge.layer7_evolution.research.cs_mapt_workbench_schema import default_params_for
+
+    snap = tmp_path / "cs_mapt_multiyear"
+    snap.mkdir()
+    k_db = snap / "klines_1h_fixed20_2020_202611.db"
+    f_db = snap / "funding_mark_fixed20_2021_202611.db"
+
+    # Build compact 12-symbol x 90-day hourly fixture + 1 post-Holdout bar that MUST be filtered out!
+    syms = [
+        "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "DOGEUSDT",
+        "ADAUSDT", "LINKUSDT", "LTCUSDT", "TRXUSDT", "UNIUSDT", "NEARUSDT",
+    ]
+    t0 = 1_609_718_400_000  # 2021-01-04T00:00:00Z (Monday)
+    n_h = 24 * 120  # 120 days -> 60d warmup + ~8 weekly rebalances
+    holdout_ts = 1_796_083_200_000  # 2026-12-01T00:00:00Z
+
+    kcon = sqlite3.connect(k_db)
+    kcon.execute(
+        "CREATE TABLE klines_1h (symbol TEXT, ts INTEGER, open REAL, high REAL, low REAL, close REAL, volume REAL, quote_volume REAL, PRIMARY KEY (symbol, ts))"
+    )
+    fcon = sqlite3.connect(f_db)
+    fcon.execute(
+        "CREATE TABLE funding_events (symbol TEXT, funding_time_ms INTEGER, funding_rate REAL, mark_price REAL, mark_price_source TEXT, rate_source TEXT, PRIMARY KEY (symbol, funding_time_ms))"
+    )
+
+    for idx, sym in enumerate(syms):
+        # Dynamic listing test: NEARUSDT starts 30 days later
+        start_off = 24 * 30 if sym == "NEARUSDT" else 0
+        drift = 0.00025 * (idx - 5.5)
+        px = 100.0
+        k_rows = []
+        f_rows = []
+        for h in range(start_off, n_h):
+            ts = t0 + h * 3_600_000
+            px = max(1.0, px * (1.0 + drift + 0.004 * np.sin((h + idx) / 11.0)))
+            k_rows.append((sym, ts, px * 0.999, px * 1.003, px * 0.997, px, 1000.0, px * 1000.0))
+            if h > start_off and h % 8 == 0:
+                msrc = "OBSERVED_SETTLEMENT_MARK" if h >= n_h - 24 * 20 else "MARK_KLINE_1H_CAUSAL_PROXY"
+                f_rows.append((sym, ts, 0.0001, px * 1.0001, msrc, "TEST"))
+        # Inject forbidden Holdout row (2026-12-01) — MUST be excluded by loader!
+        k_rows.append((sym, holdout_ts, 99999.0, 99999.0, 99999.0, 99999.0, 1.0, 99999.0))
+        f_rows.append((sym, holdout_ts, 0.5, 99999.0, "OBSERVED_SETTLEMENT_MARK", "HOLDOUT"))
+        kcon.executemany("INSERT INTO klines_1h VALUES (?,?,?,?,?,?,?,?)", k_rows)
+        fcon.executemany("INSERT INTO funding_events VALUES (?,?,?,?,?,?)", f_rows)
+    kcon.commit()
+    kcon.close()
+    fcon.commit()
+    fcon.close()
+    (snap / "snapshot_manifest.json").write_text(json.dumps({"schema": "cs_mapt_multiyear_snapshot/1"}), encoding="utf-8")
+
+    f_marks: dict[str, dict[int, float]] = {}
+    f_msrcs: dict[str, dict[int, str]] = {}
+    hourly, funding, gaps, prov = wb_svc._load_multiyear_sqlite_dataset(
+        snap, syms, t0, holdout_ts + 86_400_000,
+        out_funding_marks=f_marks, out_funding_mark_sources=f_msrcs,
+    )
+    assert prov["source"] == "MULTIYEAR_SQLITE_SNAPSHOT"
+    assert wb_svc.classify_data_origin({"data_provenance": prov}) == "REAL_HISTORICAL"
+    assert len(hourly) == 12
+    assert max(int(s.ts[-1]) for s in hourly.values()) < holdout_ts
+    assert all(tf < holdout_ts for m in funding.values() for tf in m)
+
+    params = {
+        **default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline"),
+        "window.start_utc": "2021-01-04",
+        "window.end_utc": "2021-05-04",
+        "cs.factors.enabled": ["F3"],
+        "cs.factors.weights": {**default_params_for("CS-MAPT-CS", "cs_f1_f6_l2_baseline")["cs.factors.weights"], "F1": 0.0, "F3": 1.0, "F6": 0.0},
+        "cs.selection.entry_quantile": 0.20,
+        "cs.selection.retain_quantile": 0.35,
+        "cost.funding_mode": "L2_CONTRACT_PROXY",
+    }
+    res = run_cs_l2_backtest(
+        hourly,
+        params,
+        funding_by_symbol=funding,
+        funding_mark_by_symbol=f_marks,
+        funding_mark_source_by_symbol=f_msrcs,
+        funding_gap_slots=gaps,
+        approved_funding_proxy_rate=0.0001,
+    )
+    assert res["status"] == "DONE"
+    assert res["runner_version"] == "cs_mapt_cs_runner/v1.2_multiyear"
+    fa = res["funding_audit"]
+    assert fa["observed_settlement_mark_events"] > 0
+    assert fa["mark_kline_1h_causal_proxy_events"] > 0
+    assert fa["fallback_price_events"] == 0
+    # Verify exogenous regime & calendar year attribution populated
+    assert res["attribution"]["by_exogenous_trend_regime"]
+    assert res["attribution"]["by_exogenous_vol_regime"]
+    assert "2021" in res["attribution"]["by_calendar_year"]
+    # Verify NO duplicate anchor when recomputing persisted metrics_v2 on already-anchored curve
+    res_with_spec = {**res, "spec": {"params": params}}
+    v2 = recompute_persisted_run_metrics(res_with_spec)
+    assert v2 is not None
+    assert v2["full_window"]["n_periods"] == res["summary"]["n_periods"]
+    assert v2["full_window"]["n_points"] == len(res["equity_curve"])
+    assert v2["full_window"]["autocorr_lag1"] is not None
+    assert v2["full_window"]["se_sharpe_hac"] is not None
+    # Verify exact cash conservation
+    cb = res["attribution"]["cost_breakdown"]
+    gross = sum(res["attribution"]["by_symbol"].values())
+    net = res["summary"]["final_equity"] - 100000.0
+    assert abs((gross + cb["funding_usdt"] - cb["fees_usdt"] - cb["slippage_usdt"]) - net) < 0.05

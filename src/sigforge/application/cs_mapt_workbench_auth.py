@@ -86,6 +86,17 @@ def _parse_iso(ts: Any) -> datetime:
     return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
 
 
+def _file_sha256_streaming(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _file_lf_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
@@ -602,7 +613,7 @@ def verify_workbench_grant(
             fp = Path(rel) if Path(rel).is_absolute() else (dr / str(rel))
             if not fp.is_file():
                 raise RecordError(409, "WORKBENCH_DATA_FINGERPRINT_MISSING", f"bound data manifest missing: {rel}")
-            actual = hashlib.sha256(fp.read_bytes()).hexdigest()
+            actual = _file_sha256_streaming(fp)
             if actual != str(expected):
                 raise RecordError(409, "WORKBENCH_DATA_FINGERPRINT_MISMATCH", f"bound data manifest drifted: {rel}")
 

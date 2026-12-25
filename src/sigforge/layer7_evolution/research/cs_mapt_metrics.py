@@ -163,6 +163,35 @@ def compute_equity_metrics(
         halted_days = elapsed_days
         active_ratio = 0.0
 
+    # Serial dependence & effective sample size diagnostics (AR(1) + Newey-West Bartlett HAC)
+    autocorr_lag1: float | None = None
+    t_eff_ar1: float | None = None
+    t_eff_nw: float | None = None
+    se_sharpe_iid: float | None = None
+    se_sharpe_hac: float | None = None
+    if not has_zero_var and sd is not None and n_periods >= 6:
+        centered = rets - mean_r
+        denom = float(np.sum(centered * centered))
+        if denom > 1e-18:
+            max_lag = min(4, max(1, n_periods // 4))
+            acfs = [float(np.sum(centered[:-lag] * centered[lag:]) / denom) for lag in range(1, max_lag + 1)]
+            rho1 = acfs[0]
+            autocorr_lag1 = round(rho1, 4)
+            if abs(rho1) < 0.99:
+                t_eff_ar1 = round(max(1.0, n_periods * (1.0 - rho1) / (1.0 + rho1)), 2)
+            nw_fac = max(
+                0.1,
+                1.0 + 2.0 * sum((1.0 - lag / (max_lag + 1.0)) * acfs[lag - 1] for lag in range(1, max_lag + 1)),
+            )
+            t_eff_nw = round(max(1.0, n_periods / nw_fac), 2)
+            sr_pp = mean_r / sd
+            skew_v = float(np.mean((centered / sd) ** 3))
+            kurt_v = float(np.mean((centered / sd) ** 4))
+            var_sr_pp = max(1e-12, (1.0 - skew_v * sr_pp + ((kurt_v - 1.0) / 4.0) * (sr_pp ** 2)) / max(1, n_periods - 1))
+            se_iid = math.sqrt(var_sr_pp) * math.sqrt(ppy)
+            se_sharpe_iid = round(se_iid, 4)
+            se_sharpe_hac = round(se_iid * math.sqrt(nw_fac), 4)
+
     return {
         "metrics_version": METRICS_SCHEMA_VERSION,
         "start_utc": _ms_to_iso(int(ts[0])),
@@ -181,6 +210,11 @@ def compute_equity_metrics(
         "sortino": round(sortino, 4) if sortino is not None else None,
         "max_drawdown": round(max_dd, 6),
         "calmar": round(calmar, 4) if calmar is not None else None,
+        "autocorr_lag1": autocorr_lag1,
+        "t_eff_ar1": t_eff_ar1,
+        "t_eff_nw": t_eff_nw,
+        "se_sharpe_iid": se_sharpe_iid,
+        "se_sharpe_hac": se_sharpe_hac,
         "zero_return_periods": zero_cnt,
         "active_days": round(active_days, 2),
         "halted_days": round(halted_days, 2),
@@ -200,9 +234,19 @@ def _infer_strategy_anchor_and_basis(result: Mapping[str, Any]) -> tuple[int | N
 
     curve = result.get("equity_curve") or []
     first_ts = int(curve[0]["timestamp_ms"]) if curve and curve[0].get("timestamp_ms") is not None else None
+    already_anchored = bool(
+        curve
+        and isinstance(curve[0], Mapping)
+        and (
+            str(curve[0].get("dd_state") or "") == "ANCHOR"
+            or (curve[0].get("equity") is not None and abs(float(curve[0]["equity"]) - init_eq) <= 1e-6)
+        )
+    )
 
     if sid == "CS-MAPT-CS":
         reb_h = int(params.get("cs.rebalance_hours", 168))
+        if already_anchored:
+            return None, init_eq, "WEEKLY_REBALANCE_SAMPLED", float(reb_h)
         warmup_h = max(
             int(params.get("cs.factors.f1_window_days", 60)) * 24,
             int(params.get("cs.factors.f5_beta_window_days", 30)) * 24,
@@ -217,6 +261,8 @@ def _infer_strategy_anchor_and_basis(result: Mapping[str, Any]) -> tuple[int | N
     if sid == "CS-MAPT-EVT":
         dl = result.get("dual_ledger") if isinstance(result.get("dual_ledger"), Mapping) else {}
         step_h = int(dl.get("fusion_clock_hours") or 24)
+        if already_anchored:
+            return None, init_eq, "DAILY_RECONCILIATION_SAMPLED", float(step_h)
         anchor = start_ms + 60 * 24 * HOUR_MS
         if first_ts is not None and anchor >= first_ts:
             anchor = first_ts - step_h * HOUR_MS

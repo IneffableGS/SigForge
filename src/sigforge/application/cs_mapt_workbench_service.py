@@ -722,6 +722,121 @@ def _load_recovered_mapt_dataset(
     return hourly, bars_15m, funding_by_symbol, funding_gap_slots, provenance
 
 
+def _load_multiyear_sqlite_dataset(
+    snapshot_dir: Path,
+    symbols: Sequence[str],
+    start_ms: int,
+    end_ms: int,
+    *,
+    recovery_dir: Path | None = None,
+    out_funding_marks: dict[str, dict[int, float]] | None = None,
+    out_funding_mark_sources: dict[str, dict[int, str]] | None = None,
+) -> tuple[
+    dict[str, OHLCVSeries],
+    dict[str, dict[int, float]] | None,
+    dict[str, list[dict[str, Any]]],
+    dict[str, Any],
+]:
+    """Load frozen pre-Holdout (< 2026-12-01) multi-year 1h OHLCV & funding/mark SQLite snapshot (mode=ro)."""
+    manifest_path = snapshot_dir / "snapshot_manifest.json"
+    k_db = snapshot_dir / "klines_1h_fixed20_2020_202611.db"
+    f_db = snapshot_dir / "funding_mark_fixed20_2021_202611.db"
+    if not (manifest_path.is_file() and k_db.is_file() and f_db.is_file()):
+        return {}, None, {}, {}
+
+    holdout_ms = _iso_day_to_ms(HOLDOUT_CUTOFF_UTC)
+    eff_end = min(int(end_ms), holdout_ms)
+    wanted = set(symbols)
+    hourly: dict[str, OHLCVSeries] = {}
+
+    kcon = sqlite3.connect(f"file:{k_db}?mode=ro", uri=True)
+    try:
+        for sym in sorted(wanted):
+            rows = kcon.execute(
+                "SELECT ts, open, high, low, close, volume, quote_volume FROM klines_1h "
+                "WHERE symbol=? AND ts >= ? AND ts < ? ORDER BY ts",
+                (sym, int(start_ms), eff_end),
+            ).fetchall()
+            if len(rows) < 48:
+                continue
+            arr = np.asarray(rows, dtype=np.float64)
+            qv = arr[:, 6] if np.all(np.isfinite(arr[:, 6])) else (arr[:, 5] * arr[:, 4])
+            hourly[sym] = OHLCVSeries(
+                ts=arr[:, 0].astype(np.int64),
+                open=arr[:, 1],
+                high=arr[:, 2],
+                low=arr[:, 3],
+                close=arr[:, 4],
+                volume=arr[:, 5],
+                timeframe_minutes=60,
+                quote_volume=qv,
+                taker_buy_volume=None,
+            )
+    finally:
+        kcon.close()
+
+    funding_by_symbol: dict[str, dict[int, float]] = {}
+    mark_source_counts = {"OBSERVED_SETTLEMENT_MARK": 0, "MARK_KLINE_1H_CAUSAL_PROXY": 0, "UNRESOLVED": 0}
+    fcon = sqlite3.connect(f"file:{f_db}?mode=ro", uri=True)
+    try:
+        for sym in sorted(wanted):
+            sym_rates: dict[int, float] = {}
+            sym_marks: dict[int, float] = {}
+            sym_msrcs: dict[int, str] = {}
+            for ft, rate, mk, msrc in fcon.execute(
+                "SELECT funding_time_ms, funding_rate, mark_price, mark_price_source FROM funding_events "
+                "WHERE symbol=? AND funding_time_ms >= ? AND funding_time_ms < ? ORDER BY funding_time_ms",
+                (sym, int(start_ms), eff_end),
+            ).fetchall():
+                t_i = int(ft)
+                sym_rates[t_i] = float(rate)
+                msrc_s = str(msrc or "UNRESOLVED")
+                mark_source_counts[msrc_s] = mark_source_counts.get(msrc_s, 0) + 1
+                if mk is not None and float(mk) > 0.0:
+                    sym_marks[t_i] = float(mk)
+                    sym_msrcs[t_i] = msrc_s
+            funding_by_symbol[sym] = sym_rates
+            if out_funding_marks is not None:
+                out_funding_marks[sym] = sym_marks
+            if out_funding_mark_sources is not None:
+                out_funding_mark_sources[sym] = sym_msrcs
+    finally:
+        fcon.close()
+
+    # Preserve known unexplained_cadence gap slots from cs_mapt_recovery if overlapping window
+    funding_gap_slots: dict[str, list[dict[str, Any]]] = {}
+    if recovery_dir and (recovery_dir / "funding_v1" / "funding.json").is_file():
+        f_manifest = json.loads((recovery_dir / "funding_v1" / "funding.json").read_bytes())
+        for gap in f_manifest.get("unexplained_cadence") or []:
+            sym = str(gap.get("symbol") or "")
+            if sym not in wanted:
+                continue
+            after_ms = int(gap.get("after_ms", 0))
+            arch_h = int(gap.get("archive_hours", 4))
+            missing_ts_ms = after_ms + arch_h * 3_600_000
+            if start_ms <= missing_ts_ms < eff_end:
+                funding_gap_slots.setdefault(sym, []).append({
+                    "symbol": sym,
+                    "missing_ts_ms": missing_ts_ms,
+                    "interval_hours": arch_h,
+                    "after_ms": after_ms,
+                    "next_ms": int(gap.get("next_ms", 0)),
+                })
+
+    provenance = {
+        "source": "MULTIYEAR_SQLITE_SNAPSHOT",
+        "data_origin": "REAL_HISTORICAL",
+        "synthetic": False,
+        "snapshot_root": str(snapshot_dir),
+        "multiyear_manifest_sha256": _file_sha256(manifest_path),
+        "symbols_loaded": sorted(hourly.keys()),
+        "funding_symbols_loaded": len(funding_by_symbol),
+        "mark_price_source_counts_in_window": mark_source_counts,
+        "unexplained_cadence_gaps_in_window": sum(len(v) for v in funding_gap_slots.values()),
+    }
+    return hourly, funding_by_symbol, funding_gap_slots, provenance
+
+
 def classify_data_origin(
     result: Mapping[str, Any] | None,
     record: Mapping[str, Any] | None = None,
@@ -741,8 +856,10 @@ def classify_data_origin(
     if explicit in ("REAL_HISTORICAL", "SYNTHETIC_ENGINEERING", "ARCHIVED_EVIDENCE", "UNVERIFIED_PROVENANCE"):
         if explicit == "REAL_HISTORICAL":
             # Require cryptographic manifest proof or verified non-synthetic DB marker
-            has_proof = bool(prov.get("minutes_manifest_sha256")) or (
-                prov.get("source") == "SQLITE_RO_FALLBACK" and prov.get("synthetic") is False
+            has_proof = (
+                bool(prov.get("minutes_manifest_sha256"))
+                or bool(prov.get("multiyear_manifest_sha256"))
+                or (prov.get("source") == "SQLITE_RO_FALLBACK" and prov.get("synthetic") is False)
             )
             return "REAL_HISTORICAL" if has_proof else "UNVERIFIED_PROVENANCE"
         return explicit
@@ -752,7 +869,9 @@ def classify_data_origin(
     src = str(prov.get("source") or "").upper()
     if src in ("SYNTHETIC_ENGINEERING_PANEL", "GRANT_DATASET_FILE", "SYNTHETIC_FIXTURE"):
         return "SYNTHETIC_ENGINEERING"
-    if src == "RECOVERED_PARQUET_ROOT" and prov.get("minutes_manifest_sha256"):
+    if (src == "RECOVERED_PARQUET_ROOT" and prov.get("minutes_manifest_sha256")) or (
+        src == "MULTIYEAR_SQLITE_SNAPSHOT" and prov.get("multiyear_manifest_sha256")
+    ):
         return "REAL_HISTORICAL"
     if src == "ARCHIVED_EVIDENCE":
         return "ARCHIVED_EVIDENCE"
@@ -783,6 +902,7 @@ def execute_workbench_record(
     bars_15m: dict[str, OHLCVSeries] = {}
     funding: dict[str, dict[int, float]] | None = None
     funding_marks: dict[str, dict[int, float]] = {}
+    funding_mark_sources: dict[str, dict[int, str]] | None = None
     funding_gap_slots: dict[str, list[dict[str, Any]]] = {}
     data_provenance: dict[str, Any] = {}
 
@@ -801,7 +921,31 @@ def execute_workbench_record(
                 "dataset_file": str(dp),
             }
 
-    # 2. Authorized recovered 20-symbol parquet root declared in grant (real L2 historical runs)
+    # 2a. Authorized multi-year 1h + funding + mark SQLite snapshot (for CS runs starting before 2025-10-27)
+    if not hourly and not bars_15m and strategy_id == "CS-MAPT-CS" and grant.get("multiyear_snapshot_root"):
+        start_ms = _iso_day_to_ms(str(params.get("window.start_utc") or "2025-10-27"))
+        if start_ms < _iso_day_to_ms("2025-10-27"):
+            my_root = Path(str(grant["multiyear_snapshot_root"]))
+            if my_root.is_dir():
+                pool = str(params.get("universe.pool") or "fixed_20")
+                active_syms = list(FIXED_20_UNIVERSE[:12] if pool == "top12_liquid" else FIXED_20_UNIVERSE)
+                end_ms = min(
+                    _iso_day_to_ms(str(params.get("window.end_utc") or HOLDOUT_CUTOFF_UTC)),
+                    _iso_day_to_ms(HOLDOUT_CUTOFF_UTC),
+                )
+                funding_mark_sources = {}
+                rec_dir = Path(str(grant["data_root"])) if grant.get("data_root") else None
+                hourly, funding, funding_gap_slots, data_provenance = _load_multiyear_sqlite_dataset(
+                    my_root,
+                    active_syms,
+                    start_ms,
+                    end_ms,
+                    recovery_dir=rec_dir,
+                    out_funding_marks=funding_marks,
+                    out_funding_mark_sources=funding_mark_sources,
+                )
+
+    # 2b. Authorized recovered 20-symbol parquet root declared in grant (real L2 334d/370d runs)
     if not hourly and not bars_15m and grant.get("data_root"):
         dr = Path(str(grant["data_root"]))
         if dr.is_dir():
@@ -857,6 +1001,7 @@ def execute_workbench_record(
             spec,
             funding_by_symbol=funding,
             funding_mark_by_symbol=funding_marks or None,
+            funding_mark_source_by_symbol=funding_mark_sources,
             funding_gap_slots=funding_gap_slots,
             approved_funding_proxy_rate=approved_proxy,
         )

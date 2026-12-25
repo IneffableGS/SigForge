@@ -606,12 +606,60 @@ def run_cs_l1_study(
     }
 
 
+def _classify_exogenous_regime(
+    btc_series: OHLCVSeries | None,
+    btc_idx: int | None,
+) -> tuple[str, str]:
+    """Strictly causal exogenous BTC market regime classification (zero strategy-return peeking)."""
+    if btc_series is None or btc_idx is None or btc_idx < 24 * 30 or btc_idx >= len(btc_series.close):
+        return "UNKNOWN", "UNKNOWN"
+    c = btc_series.close
+    # 30d realized hourly volatility (annualized)
+    lr30 = np.diff(np.log(np.maximum(c[btc_idx - 24 * 30 : btc_idx + 1], 1e-12)))
+    ann_vol = float(np.std(lr30, ddof=1) * math.sqrt(8760.0)) if len(lr30) >= 24 else 0.0
+    vol_regime = "HIGH_VOL" if ann_vol >= 0.60 else "LOW_VOL"
+    # 90d trend & SMA (fallback to available >= 30d when near start of history)
+    win = min(btc_idx, 24 * 90)
+    ret90 = float(c[btc_idx] / max(c[btc_idx - win], 1e-12) - 1.0)
+    sma90 = float(np.mean(c[btc_idx - win : btc_idx + 1]))
+    if ret90 > 0.20 and float(c[btc_idx]) > sma90:
+        trend_regime = "TREND_BULL"
+    elif ret90 < -0.20 and float(c[btc_idx]) < sma90:
+        trend_regime = "TREND_BEAR"
+    else:
+        trend_regime = "RANGE_CHOP"
+    return trend_regime, vol_regime
+
+
+def _summarize_regime_buckets(step_rows: Sequence[Mapping[str, Any]], key: str, period_hours: int) -> dict[str, Any]:
+    buckets: dict[str, list[float]] = {}
+    for row in step_rows:
+        lbl = str(row.get(key) or "UNKNOWN")
+        buckets.setdefault(lbl, []).append(float(row["step_ret"]))
+    ppy = 8760.0 / max(1.0, float(period_hours))
+    out: dict[str, Any] = {}
+    for lbl in sorted(buckets):
+        arr = np.asarray(buckets[lbl], dtype=np.float64)
+        comp = float(np.prod(1.0 + arr) - 1.0)
+        mu = float(np.mean(arr))
+        sd = float(np.std(arr, ddof=1)) if len(arr) >= 2 else 0.0
+        sr = round((mu / sd) * math.sqrt(ppy), 4) if sd > 1e-12 else None
+        out[lbl] = {
+            "n_periods": int(len(arr)),
+            "win_periods": int(np.sum(arr > 0.0)),
+            "compound_return": round(comp, 6),
+            "sharpe": sr,
+        }
+    return out
+
+
 def run_cs_l2_backtest(
     hourly: Mapping[str, OHLCVSeries],
     params: Mapping[str, Any],
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
     funding_mark_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_mark_source_by_symbol: Mapping[str, Mapping[int, str]] | None = None,
     funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
 ) -> dict[str, Any]:
@@ -698,7 +746,10 @@ def run_cs_l2_backtest(
     observed_funding_events = 0
     proxy_funding_events = 0
     observed_mark_price_events = 0
+    observed_settlement_mark_events = 0
+    mark_kline_1h_proxy_events = 0
     fallback_price_events = 0
+    regime_step_rows: list[dict[str, Any]] = []
     available_observed_events = sum(
         sum(1 for tf in sym_rates if start_ms <= tf < end_ms)
         for sym_rates in (funding_by_symbol or {}).values()
@@ -796,8 +847,19 @@ def run_cs_l2_backtest(
             proxy_funding_events += prx_c
             observed_mark_price_events += obs_mk_c
             fallback_price_events += fb_px_c
+            if funding_mark_source_by_symbol is not None:
+                sym_msrc = funding_mark_source_by_symbol.get(sym) or {}
+                for ev_ts, _ in _ev_list:
+                    src_tag = sym_msrc.get(ev_ts)
+                    if src_tag == "OBSERVED_SETTLEMENT_MARK":
+                        observed_settlement_mark_events += 1
+                    elif src_tag == "MARK_KLINE_1H_CAUSAL_PROXY":
+                        mark_kline_1h_proxy_events += 1
+            else:
+                observed_settlement_mark_events += obs_mk_c
             period_fund += fund_cf
 
+        eq_before_step = equity
         equity = max(1.0, equity + period_gross + period_fund - step_fee - step_slip)
         peak_equity = max(peak_equity, equity)
         total_fees += step_fee
@@ -805,6 +867,15 @@ def run_cs_l2_backtest(
         total_funding += period_fund
         total_turnover += step_turnover
         weights = target_w
+        trend_reg, vol_reg = _classify_exogenous_regime(active_hourly.get("BTCUSDT"), idx_at.get("BTCUSDT"))
+        step_yr = datetime.fromtimestamp(t_next / 1000.0, tz=timezone.utc).strftime("%Y")
+        regime_step_rows.append({
+            "timestamp_ms": t_next,
+            "year": step_yr,
+            "trend_regime": trend_reg,
+            "vol_regime": vol_reg,
+            "step_ret": (equity - eq_before_step) / max(eq_before_step, 1e-9),
+        })
         equity_curve.append({
             "timestamp_ms": t_next,
             "timestamp_utc": _ms_to_iso(t_next),
@@ -813,6 +884,8 @@ def run_cs_l2_backtest(
             "gross_exposure": round(sum(abs(v) for v in weights.values()), 4),
             "n_positions": len(weights),
             "dd_state": dd_state,
+            "trend_regime": trend_reg,
+            "vol_regime": vol_reg,
         })
 
     summary = _summarize_equity_curve(
@@ -829,7 +902,7 @@ def run_cs_l2_backtest(
     summary["halted_periods"] = halted_periods
     return {
         "strategy_id": "CS-MAPT-CS",
-        "runner_version": "cs_mapt_cs_runner/v1.1_metrics2",
+        "runner_version": "cs_mapt_cs_runner/v1.2_multiyear",
         "mode": "L2",
         "truth_tier": "RESEARCH_ONLY",
         "result_label": "HYPOTHETICAL_COST_EXPLORATION",
@@ -850,6 +923,9 @@ def run_cs_l2_backtest(
                 "slippage_usdt": round(total_slip, 4),
                 "funding_usdt": round(total_funding, 4),
             },
+            "by_exogenous_trend_regime": _summarize_regime_buckets(regime_step_rows, "trend_regime", reb_h),
+            "by_exogenous_vol_regime": _summarize_regime_buckets(regime_step_rows, "vol_regime", reb_h),
+            "by_calendar_year": _summarize_regime_buckets(regime_step_rows, "year", reb_h),
         },
         "final_weights": {k: round(v, 5) for k, v in sorted(weights.items())},
         "funding_audit": {
@@ -859,6 +935,8 @@ def run_cs_l2_backtest(
             "observed_events_applied": observed_funding_events,
             "proxy_events_applied": proxy_funding_events,
             "observed_mark_price_events": observed_mark_price_events,
+            "observed_settlement_mark_events": observed_settlement_mark_events,
+            "mark_kline_1h_causal_proxy_events": mark_kline_1h_proxy_events,
             "fallback_price_events": fallback_price_events,
             "proxy_rate_8h": approved_funding_proxy_rate if funding_mode == "L2_CONTRACT_PROXY" else None,
         },
@@ -871,6 +949,7 @@ def run_cs_spec(
     *,
     funding_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
     funding_mark_by_symbol: Mapping[str, Mapping[int, float]] | None = None,
+    funding_mark_source_by_symbol: Mapping[str, Mapping[int, str]] | None = None,
     funding_gap_slots: Mapping[str, Sequence[Mapping[str, Any]]] | None = None,
     approved_funding_proxy_rate: float | None = None,
 ) -> dict[str, Any]:
@@ -898,6 +977,7 @@ def run_cs_spec(
         validation["canonical_params"],
         funding_by_symbol=funding_by_symbol,
         funding_mark_by_symbol=funding_mark_by_symbol,
+        funding_mark_source_by_symbol=funding_mark_source_by_symbol,
         funding_gap_slots=funding_gap_slots,
         approved_funding_proxy_rate=approved_funding_proxy_rate,
     )
@@ -911,6 +991,7 @@ def run_cs_spec(
                 pt_params,
                 funding_by_symbol=funding_by_symbol,
                 funding_mark_by_symbol=funding_mark_by_symbol,
+                funding_mark_source_by_symbol=funding_mark_source_by_symbol,
                 funding_gap_slots=funding_gap_slots,
                 approved_funding_proxy_rate=approved_funding_proxy_rate,
             )
