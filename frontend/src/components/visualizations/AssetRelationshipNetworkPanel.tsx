@@ -233,7 +233,7 @@ function regimeTone(regime: NetworkRegimeKind): { key: 'regimeResonance' | 'regi
 }
 
 export const AssetRelationshipNetworkPanel: React.FC = () => {
-  const { selectedSymbol, setSelectedSymbol } = useSigForge();
+  const { selectedSymbol, setSelectedSymbol, marketSnapshots } = useSigForge();
   const { locale, t } = useI18n();
   const sysReduced = useSystemReducedMotion();
   const pageVisible = usePageVisible();
@@ -270,6 +270,21 @@ export const AssetRelationshipNetworkPanel: React.FC = () => {
 
   const activeSymbols = useMemo(() => ALL_SYMBOLS.slice(0, universeCount), [universeCount]);
   const effectiveReduced = sysReduced || reduceMotion;
+
+  // Decoupled live quote overlay: merges real-time ticker prices onto low-frequency statistical nodes without recomputing MDS/correlation
+  const liveQuoteOverlay = useMemo(() => {
+    const map = new Map<string, { price: number; change24hPct: number | null; quotedAt: number | null }>();
+    for (const snap of Object.values(marketSnapshots ?? {})) {
+      if (snap && typeof snap.tickerPrice === 'number' && Number.isFinite(snap.tickerPrice)) {
+        map.set(snap.symbol.replace('/', '').toUpperCase(), {
+          price: snap.tickerPrice,
+          change24hPct: typeof snap.change24hPct === 'number' ? snap.change24hPct : null,
+          quotedAt: snap.quotedAt ?? null,
+        });
+      }
+    }
+    return map;
+  }, [marketSnapshots]);
 
   const fetchNetwork = useCallback(async () => {
     try {
@@ -992,7 +1007,14 @@ export const AssetRelationshipNetworkPanel: React.FC = () => {
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs border-b border-line pb-3">
                   <div>
                     <dt className="text-ink-4">{t('viz.network.lastPrice')}</dt>
-                    <dd className={`${mono} m-0 text-ink`}>{formatPriceAdaptive(selectedNode.lastPrice)}</dd>
+                    <dd className={`${mono} m-0 text-ink`}>
+                      {formatPriceAdaptive(liveQuoteOverlay.get(selectedNode.id)?.price ?? selectedNode.lastPrice)}
+                      {liveQuoteOverlay.has(selectedNode.id) && (
+                        <span className="ml-1 text-[10px] text-tide" title="Live ticker overlay (decoupled from low-freq statistical network)">
+                          LIVE
+                        </span>
+                      )}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-ink-4">{t('viz.network.windowReturn')}</dt>

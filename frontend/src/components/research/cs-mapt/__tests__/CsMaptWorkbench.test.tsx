@@ -33,7 +33,10 @@ describe('CS-MAPT Strategy Research Terminal UI (Phase U3)', () => {
     expect(html).toContain('hub-strategy-matrix');
     expect(html).toContain('data-testid="hub-svg-hover-bar"');
     expect(html).toContain('L3 正式回放证据绑定');
-    expect(html).toContain('计划 30 · 有效授权 0 · 已用 0');
+    // Fail-closed: when catalog is not yet loaded, NEVER fabricate 0/30 or L2_READY
+    expect(html).toContain('未获取后端授权（不默认显示 0）');
+    expect(html).toContain('待后端核验（未连接）');
+    expect(html).not.toContain('L2 数据就绪 · L3 阻塞');
   });
 
   it('renders 3-column terminal shell with 4 primary views and 3 drawers for CS, INTRA, and EVT', () => {
@@ -454,5 +457,125 @@ describe('CS-MAPT Strategy Research Terminal UI (Phase U3)', () => {
     expect(resHtml).toContain('样本不足 30d');
     expect(resHtml).toContain('BTCUSDT');
     expect(resHtml).toContain('100.00%');
+  });
+
+  it('converges Phase 1 budget freeze, missing-field fail-closed, L1/EVT anti-bypass, and multiyear provenance', () => {
+    setLocale('zh-CN');
+
+    // 1. Missing auth fails closed with null values (never defaults to 0/30/ACTIVE)
+    const missing = computeTrialBudget(null);
+    expect(missing.authAvailable).toBe(false);
+    expect(missing.authActive).toBe(false);
+    expect(missing.plannedCap).toBeNull();
+    expect(missing.cumulativeUsedTrials).toBeNull();
+    expect(missing.effectiveAvailableTrials).toBeNull();
+
+    // 2. Contract ACTIVE + BUDGET_FROZEN (15/30 cumulative, 15 book remaining, 0 effective executable)
+    const frozenAuth = {
+      status: 'BUDGET_FROZEN',
+      contract_status: 'ACTIVE',
+      budget_frozen: true,
+      budget_freeze: {
+        frozen: true,
+        reason_code: 'DSR_STOP_GATE_15_TRIALS',
+        cumulative_trials_at_freeze: 15,
+        path: '/etc/sigforge-governance/research_budget_frozen.json',
+      },
+      grant_present: true,
+      grant_path: 'docs/governance/cs_mapt_workbench_l2_owner.json',
+      owner: 'IneffableGS',
+      max_trials: 18,
+      prior_trials_consumed: 12,
+      used_trials: 3,
+      cumulative_used_trials: 15,
+      total_campaign_cap: 30,
+      remaining_trials: 15,
+      effective_remaining_trials: 0,
+      independent_grants: {
+        L1_factor_statistics: { present: true, active: true, status: 'ACTIVE', path: 'l1.json' },
+        L1_evt_risk_calibration: { present: true, active: true, status: 'ACTIVE', path: 'evt.json' },
+      },
+      live_eligible: false,
+      authorizes_orders: false,
+    };
+
+    const frozenBudget = computeTrialBudget(frozenAuth);
+    expect(frozenBudget.authAvailable).toBe(true);
+    expect(frozenBudget.contractActive).toBe(true);
+    expect(frozenBudget.contractStatus).toBe('ACTIVE');
+    expect(frozenBudget.budgetFrozen).toBe(true);
+    expect(frozenBudget.authActive).toBe(false);
+    expect(frozenBudget.plannedCap).toBe(30);
+    expect(frozenBudget.amendmentCap).toBe(18);
+    expect(frozenBudget.priorTrialsConsumed).toBe(12);
+    expect(frozenBudget.amendmentUsedTrials).toBe(3);
+    expect(frozenBudget.cumulativeUsedTrials).toBe(15);
+    expect(frozenBudget.bookRemainingTrials).toBe(15);
+    expect(frozenBudget.frozenTrials).toBe(15);
+    expect(frozenBudget.effectiveAvailableTrials).toBe(0);
+
+    // 3. Budget freeze blocks L2, L1, and L1_RISK_CALIBRATION (independent grants cannot bypass freeze)
+    expect(isAuthorizedForMode(frozenAuth, 'L2').allowed).toBe(false);
+    expect(isAuthorizedForMode(frozenAuth, 'L2').code).toBe('WORKBENCH_BUDGET_FROZEN');
+    expect(isAuthorizedForMode(frozenAuth, 'L1').allowed).toBe(false);
+    expect(isAuthorizedForMode(frozenAuth, 'L1').code).toBe('WORKBENCH_BUDGET_FROZEN');
+    expect(isAuthorizedForMode(frozenAuth, 'L1_RISK_CALIBRATION').allowed).toBe(false);
+    expect(isAuthorizedForMode(frozenAuth, 'L1_RISK_CALIBRATION').code).toBe('WORKBENCH_BUDGET_FROZEN');
+
+    // 4. Multi-year SQLite snapshot provenance resolves as REAL_HISTORICAL
+    expect(
+      resolveDataOrigin({
+        data_origin: 'REAL_HISTORICAL',
+        data_provenance: {
+          source: 'MULTIYEAR_SQLITE_SNAPSHOT',
+          multiyear_manifest_sha256: 'deadbeef1234',
+          synthetic: false,
+        },
+      }),
+    ).toBe('REAL_HISTORICAL');
+
+    // 5. Strategy Hub renders consistent frozen banner & budget breakdown when catalog is frozen
+    const hubFrozenHtml = renderToStaticMarkup(
+      <CsMaptStrategyHub
+        onSelectStrategy={() => {}}
+        onOpenClassicToolbox={() => {}}
+        initialCatalog={{
+          schema_version: 'cs_mapt_workbench_catalog/1',
+          strategies: [
+            {
+              strategy_id: 'CS-MAPT-CS',
+              kind: 'cs_mapt_cs',
+              category: 'CS_MAPT_WORKBENCH',
+              name_zh: '截面多因子动量 (CS)',
+              name_en: 'CS',
+              subtitle_zh: 'CS',
+              subtitle_en: 'CS',
+              route: '#/models/backtests/CS-MAPT-CS',
+              supported_modes: ['L1', 'L2', 'L3'],
+              default_mode: 'L2',
+              data_status: 'L2_READY_L3_BLOCKED',
+              counts: { drafts: 1, records: 12, done: 12 },
+              authorizes_orders: false,
+              live_eligible: false,
+            },
+          ],
+          authorization: frozenAuth,
+          holdout_cutoff_utc: '2026-12-01',
+          active_run: null,
+          global_readiness: {
+            formal_bindings_signed: 0,
+            formal_bindings_total: 17,
+            engineering_ready_bindings: [],
+            external_evidence_blocked_bindings: [],
+            owner_gate_bindings: [],
+          },
+          authorizes_orders: false,
+          live_eligible: false,
+        }}
+      />,
+    );
+    expect(hubFrozenHtml).toContain('data-testid="hub-budget-frozen-banner"');
+    expect(hubFrozenHtml).toContain('研究额度硬冻结');
+    expect(hubFrozenHtml).toContain('累计 15/30 · 账面剩 15 · 冻结 15');
   });
 });

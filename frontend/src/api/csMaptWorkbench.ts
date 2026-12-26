@@ -79,29 +79,60 @@ export interface IndependentGrantStatus {
   path: string;
 }
 
+export interface BudgetFreezeInfo {
+  frozen: boolean;
+  reason_code: string;
+  frozen_at_utc?: string | null;
+  cumulative_trials_at_freeze?: number | null;
+  dsr_threshold?: number | null;
+  best_observed_dsr?: number | null;
+  grant_id?: string | null;
+  unfreeze_requires?: string | null;
+  note_zh?: string | null;
+  detail?: string | null;
+  path?: string | null;
+}
+
 export interface WorkbenchGrantInfo {
   status: string;
+  contract_status?: string;
+  budget_frozen?: boolean;
+  budget_freeze?: BudgetFreezeInfo | null;
   grant_present: boolean;
   grant_path: string;
   template_path?: string;
   template_present?: boolean;
   attestation_scheme?: string;
+  attestation_verified?: boolean;
+  attestation_reason?: string;
+  code_bundle_sha256?: string;
+  code_fingerprints_ok?: boolean | null;
+  code_fingerprints_reason?: string;
   signing_key_configured?: boolean;
+  revoked?: boolean;
   grant_sha256?: string;
   grant_id?: string;
   owner: string | null;
   max_trials?: number;
+  prior_trials_consumed?: number;
   used_trials?: number;
+  campaign_audit_trials_used?: number;
+  cumulative_used_trials?: number;
+  total_campaign_cap?: number;
   remaining_trials: number;
+  effective_remaining_trials?: number;
   valid_from?: string | null;
   expires?: string | null;
   allowed_strategies?: string[];
   allowed_modes?: string[];
+  allowed_window_utc?: string[];
+  assumptions?: Record<string, unknown>;
   independent_grants?: Record<string, IndependentGrantStatus>;
   promotion_to_l3_forbidden?: boolean;
   live_eligible: boolean;
   authorizes_orders: boolean;
   reason_zh?: string;
+  error?: string;
   cumulative_exploration_ledger?: { total?: number; records?: number };
 }
 
@@ -326,12 +357,14 @@ export interface CompareRunsResponse {
 export class WorkbenchApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly report?: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, report?: Record<string, unknown>) {
     super(message);
     this.name = 'WorkbenchApiError';
     this.status = status;
     this.code = code;
+    this.report = report;
   }
 }
 
@@ -346,7 +379,7 @@ async function parseJson<T>(res: Response): Promise<T> {
     }
   }
   if (!res.ok) {
-    const det = (body as { detail?: { code?: string; message?: string } | string })?.detail;
+    const det = (body as { detail?: { code?: string; message?: string; report?: Record<string, unknown> } | string })?.detail;
     const code =
       typeof det === 'object' && det?.code
         ? det.code
@@ -361,7 +394,8 @@ async function parseJson<T>(res: Response): Promise<T> {
         : det?.code
           ? `${det.code}: ${det.message ?? ''}`
           : `HTTP ${res.status}`;
-    throw new WorkbenchApiError(res.status, code, msg);
+    const report = typeof det === 'object' && det?.report ? det.report : undefined;
+    throw new WorkbenchApiError(res.status, code, msg, report);
   }
   return body as T;
 }

@@ -84,13 +84,14 @@ function valuesEqual(a: unknown, b: unknown): boolean {
 export const CsMaptStrategyWorkbench: React.FC<{
   strategyId: CsMaptStrategyId;
   onBack: () => void;
-}> = ({ strategyId, onBack }) => {
+  initialSchema?: StrategySchemaResponse | null;
+}> = ({ strategyId, onBack, initialSchema = null }) => {
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
 
   const [view, setView] = useState<PrimaryView>('config');
   const [drawer, setDrawer] = useState<ActiveDrawer>(null);
-  const [schema, setSchema] = useState<StrategySchemaResponse | null>(null);
+  const [schema, setSchema] = useState<StrategySchemaResponse | null>(initialSchema);
   const [schemaError, setSchemaError] = useState<{ status: number; code: string; message: string } | null>(null);
   const [loadingSchema, setLoadingSchema] = useState<boolean>(false);
 
@@ -611,8 +612,11 @@ export const CsMaptStrategyWorkbench: React.FC<{
   const isValid = validation ? validation.valid : true;
   const blockersCount = validation?.blockers.length ?? 0;
   const errorsCount = validation?.errors.length ?? 0;
-  const canLaunchRun = Boolean(validation?.valid && validation?.executable && blockersCount === 0 && authCheck.allowed);
+  const canLaunchRun = Boolean(
+    validation?.valid && validation?.executable && blockersCount === 0 && authCheck.allowed && !budget.budgetFrozen,
+  );
   const hasRunningTask = runsList.some(r => r.state === 'RUNNING' || r.state === 'QUEUED');
+  const fmtInt = (v: number | null) => (v === null ? '--' : String(v));
 
   const eligibleParams = useMemo(
     () => (schema?.parameters ?? []).filter(p => p.sensitivity_eligible),
@@ -736,6 +740,11 @@ export const CsMaptStrategyWorkbench: React.FC<{
             <span className="font-code text-[11.5px] text-ink-3">{strategyId}</span>
             {schema?.algorithm_version && <Tag tone="sim">{schema.algorithm_version}</Tag>}
             <Tag tone="sim">{t('csMaptWorkbench.hub.researchOnlyBadge')}</Tag>
+            {budget.budgetFrozen && (
+              <Tag tone="down" data-testid="wb-header-frozen-tag">
+                {t('csMaptWorkbench.workbench.budgetFrozenBadge')}
+              </Tag>
+            )}
             {hasUnsavedChanges && <Tag tone="warn">{t('csMaptWorkbench.workbench.unsavedTag')}</Tag>}
           </div>
 
@@ -1162,16 +1171,25 @@ export const CsMaptStrategyWorkbench: React.FC<{
                 <span className="text-ink-3">{t('csMaptWorkbench.workbench.rowTrials')}</span>
                 <span className="font-code">
                   <strong className="text-ink">{validation?.estimated_trials ?? 1}</strong> /{' '}
-                  <strong className={budget.availableTrials > 0 ? 'text-up' : 'text-warn'}>
-                    {budget.availableTrials}
+                  <strong
+                    className={
+                      budget.budgetFrozen
+                        ? 'text-down'
+                        : (budget.effectiveAvailableTrials ?? 0) > 0
+                          ? 'text-up'
+                          : 'text-warn'
+                    }
+                  >
+                    {fmtInt(budget.effectiveAvailableTrials)}
                   </strong>
                 </span>
               </div>
               <div className="text-[10.5px] font-code text-ink-3 text-right">
                 {t('csMaptWorkbench.workbench.budgetFooter', {
-                  planned: budget.plannedCap,
-                  effective: budget.effectiveAuthorized,
-                  used: budget.usedTrials,
+                  planned: fmtInt(budget.plannedCap),
+                  used: fmtInt(budget.cumulativeUsedTrials),
+                  book: fmtInt(budget.bookRemainingTrials),
+                  frozen: fmtInt(budget.frozenTrials),
                 })}
               </div>
             </div>
@@ -1199,10 +1217,12 @@ export const CsMaptStrategyWorkbench: React.FC<{
               </div>
               <div className="sf-wb-console-row">
                 <span className="text-ink-2">{t('csMaptWorkbench.workbench.gate3')}</span>
-                <Tag tone={authCheck.allowed ? 'up' : 'warn'}>
-                  {authCheck.allowed
-                    ? t('csMaptWorkbench.workbench.gate3Pass')
-                    : t('csMaptWorkbench.workbench.gate3Fail')}
+                <Tag tone={budget.budgetFrozen ? 'down' : authCheck.allowed ? 'up' : 'warn'}>
+                  {budget.budgetFrozen
+                    ? t('csMaptWorkbench.workbench.budgetFrozenBadge')
+                    : authCheck.allowed
+                      ? t('csMaptWorkbench.workbench.gate3Pass')
+                      : t('csMaptWorkbench.workbench.gate3Fail')}
                 </Tag>
               </div>
               <div className="sf-wb-console-row">
@@ -1282,9 +1302,11 @@ export const CsMaptStrategyWorkbench: React.FC<{
                     ? t('csMaptWorkbench.workbench.launchErrors')
                     : blockersCount > 0
                       ? t('csMaptWorkbench.workbench.launchBlocked')
-                      : !authCheck.allowed
-                        ? t('csMaptWorkbench.workbench.launchUnauth')
-                        : t('csMaptWorkbench.workbench.launchReady')}
+                      : budget.budgetFrozen
+                        ? t('csMaptWorkbench.workbench.launchFrozen')
+                        : !authCheck.allowed
+                          ? t('csMaptWorkbench.workbench.launchUnauth')
+                          : t('csMaptWorkbench.workbench.launchReady')}
                 </span>
               </button>
             </div>
@@ -1321,6 +1343,7 @@ export const CsMaptStrategyWorkbench: React.FC<{
           selectedRun={selectedRun}
           tradesPage={tradesPage}
           tradeSymbolFilter={tradeSymbolFilter}
+          authorization={auth ?? null}
           onSelectRun={item => void inspectRun(item, false)}
           onTradeSymbolFilterChange={setTradeSymbolFilter}
           onReloadTrades={sym => void reloadTrades(sym)}
@@ -1598,23 +1621,41 @@ export const CsMaptStrategyWorkbench: React.FC<{
                       </Tag>
                     </div>
                     <div className="text-ink-2">{isEn ? authCheck.reasonEn : authCheck.reasonZh}</div>
-                    <div className="grid grid-cols-4 gap-2 pt-1 font-code text-[11px]">
+                    <div className="grid grid-cols-3 gap-2 pt-1 font-code text-[11px]">
                       <div className="border border-line-soft p-1.5">
-                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetPlanned')}</div>
-                        <div className="text-ink font-semibold">{budget.plannedCap}</div>
+                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetContractStatus')}</div>
+                        <div className="text-ink font-semibold truncate">{budget.contractStatus}</div>
                       </div>
                       <div className="border border-line-soft p-1.5">
-                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetEffective')}</div>
-                        <div className="text-ink font-semibold">{budget.effectiveAuthorized}</div>
+                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetPlanned')}</div>
+                        <div className="text-ink font-semibold">{fmtInt(budget.plannedCap)}</div>
                       </div>
                       <div className="border border-line-soft p-1.5">
                         <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetUsed')}</div>
-                        <div className="text-ink font-semibold">{budget.usedTrials}</div>
+                        <div className="text-ink font-semibold">{fmtInt(budget.cumulativeUsedTrials)}</div>
+                      </div>
+                      <div className="border border-line-soft p-1.5">
+                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetBookRemain')}</div>
+                        <div className="text-ink font-semibold">{fmtInt(budget.bookRemainingTrials)}</div>
+                      </div>
+                      <div className="border border-line-soft p-1.5">
+                        <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetFrozenCol')}</div>
+                        <div className={budget.budgetFrozen ? 'text-down font-semibold' : 'text-ink-3 font-semibold'}>
+                          {fmtInt(budget.frozenTrials)}
+                        </div>
                       </div>
                       <div className="border border-line-soft p-1.5">
                         <div className="text-ink-3">{t('csMaptWorkbench.workbench.budgetAvail')}</div>
-                        <div className={budget.availableTrials > 0 ? 'text-up font-semibold' : 'text-warn font-semibold'}>
-                          {budget.availableTrials}
+                        <div
+                          className={
+                            budget.budgetFrozen
+                              ? 'text-down font-semibold'
+                              : (budget.effectiveAvailableTrials ?? 0) > 0
+                                ? 'text-up font-semibold'
+                                : 'text-warn font-semibold'
+                          }
+                        >
+                          {fmtInt(budget.effectiveAvailableTrials)}
                         </div>
                       </div>
                     </div>
@@ -1673,14 +1714,21 @@ export const CsMaptStrategyWorkbench: React.FC<{
                         onChange={e => setSubmittedBy(e.target.value)}
                       />
                     </div>
+                    {budget.budgetFrozen && (
+                      <div className="border border-down bg-down-soft/60 p-2 text-[11.5px] text-down" data-testid="drawer-frozen-notice">
+                        {t('csMaptWorkbench.workbench.proposeFrozenHint')}
+                      </div>
+                    )}
                     <button
                       type="button"
                       data-testid="drawer-propose-btn"
                       className="sf-btn sf-btn-secondary w-full justify-center"
-                      disabled={busy || !isValid || blockersCount > 0}
+                      disabled={busy || !isValid || blockersCount > 0 || budget.budgetFrozen || !authCheck.allowed}
                       onClick={handlePropose}
                     >
-                      {t('csMaptWorkbench.governance.proposeBtn')}
+                      {budget.budgetFrozen
+                        ? t('csMaptWorkbench.workbench.launchFrozen')
+                        : t('csMaptWorkbench.governance.proposeBtn')}
                     </button>
                   </div>
 

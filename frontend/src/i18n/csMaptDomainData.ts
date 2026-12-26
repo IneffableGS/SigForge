@@ -320,21 +320,51 @@ export const DATA_STATUS_TEXT: Record<string, { zh: string; en: string; tone: 'n
   RETAINED: { zh: '本地数据就绪', en: 'Local Data Ready', tone: 'neutral' },
   L2_READY_L3_BLOCKED: { zh: 'L2 数据就绪 · L3 阻塞', en: 'L2 Ready · L3 Blocked', tone: 'neutral' },
   L1_CALIB_READY_L2_READY_L3_BLOCKED: { zh: '1h 校准与 L2 就绪 · L3 阻塞', en: '1h Calib & L2 Ready · L3 Blocked', tone: 'neutral' },
+  STATUS_UNVERIFIED_OFFLINE: { zh: '待后端核验（未连接）', en: 'Unverified (Backend Offline)', tone: 'warn' },
+  BUDGET_FROZEN_READONLY: { zh: '研究额度已冻结 · 历史只读', en: 'Budget Frozen · Read-Only', tone: 'down' },
 };
 
 export const BUDGET_STATUS_TEXT = {
   unavailable: { zh: '未获取授权状态', en: 'Auth Status Unavailable' },
   unsigned: { zh: '待所有者签发', en: 'Awaiting Owner Signature' },
   active: { zh: '已签署生效', en: 'Signed & Active' },
+  frozen: { zh: '研究额度硬冻结', en: 'Budget Hard Frozen' },
   revoked: { zh: '已撤销', en: 'Revoked' },
   expired: { zh: '已过期或失效', en: 'Expired or Invalid' },
+  codeDrift: { zh: '代码指纹不匹配', en: 'Code Fingerprint Mismatch' },
+  capExceeded: { zh: '超出全计划额度上限', en: 'Campaign Cap Exceeded' },
+  invalidFile: { zh: '授权清单损坏', en: 'Invalid Grant File' },
   attestFail: { zh: '密钥验签未通过', en: 'Attestation Failed' },
 } as const;
 
 export const AUTH_REASONS = {
   unavailable: {
-    zh: '尚未获取后端授权状态，禁止提交真实研究运行。',
-    en: 'Authorization state unavailable; cannot launch.',
+    zh: '尚未获取后端授权状态，禁止提交真实研究运行（fail-closed）。',
+    en: 'Authorization state unavailable; cannot launch (fail-closed).',
+  },
+  frozen: {
+    zh: '累计研究试次已触发硬冻结门禁（WORKBENCH_BUDGET_FROZEN），实际可执行额度为 0；新提案、dry-run、审批、试次领取及直接执行均受后端阻断，历史结果可读且草案编辑开放。',
+    en: 'Campaign trial budget is formally hard-frozen (WORKBENCH_BUDGET_FROZEN); effective executable quota is 0. Propose, dry-run, approve, reserve, and execution are blocked server-side; historical results remain readable and draft editing stays available.',
+  },
+  l1Frozen: {
+    zh: '当前研究预算处于硬冻结态（WORKBENCH_BUDGET_FROZEN），禁止借独立 L1 授权规避累计试次冻结。',
+    en: 'Campaign budget is hard-frozen (WORKBENCH_BUDGET_FROZEN); independent L1 grants cannot bypass the cumulative trial freeze.',
+  },
+  evtFrozen: {
+    zh: '当前研究预算处于硬冻结态（WORKBENCH_BUDGET_FROZEN），禁止借独立 EVT 授权规避累计试次冻结。',
+    en: 'Campaign budget is hard-frozen (WORKBENCH_BUDGET_FROZEN); independent EVT grants cannot bypass the cumulative trial freeze.',
+  },
+  revoked: {
+    zh: '研究授权清单已被撤销（REVOKED），禁止发起新运行。',
+    en: 'Research grant has been revoked (REVOKED); launches blocked.',
+  },
+  expired: {
+    zh: '研究授权清单已过期或超出有效范围，禁止发起新运行。',
+    en: 'Research grant expired or invalid; launches blocked.',
+  },
+  codeDrift: {
+    zh: '后端受保护研究代码指纹与签署授权不匹配（WORKBENCH_CODE_FINGERPRINT_MISMATCH），fail-closed 阻断。',
+    en: 'Bound research code fingerprint mismatch (WORKBENCH_CODE_FINGERPRINT_MISMATCH); blocked fail-closed.',
   },
   l3Blocked: {
     zh: 'L3 正式经济回放需 17/17 外部历史证据全部绑定（当前缺 11 项），永久阻断。',
@@ -351,12 +381,12 @@ export const AUTH_REASONS = {
     en: '1h EVT risk calibration requires an independent active EVT owner manifest.',
   },
   l2Unsigned: {
-    zh: '尚未检测到经所有者带外密钥签名的统一 L2 研究授权清单，有效可用试次为 0。',
-    en: 'No active HMAC-verified unified L2 owner grant; available trials = 0.',
+    zh: '尚未检测到经所有者带外密钥签名的统一 L2 研究授权清单，实际可执行额度为 0。',
+    en: 'No active HMAC-verified unified L2 owner grant; executable trials = 0.',
   },
   l2Exhausted: {
-    zh: '统一 L2 授权试次预算已耗尽（剩余 0），不可继续发起新运行。',
-    en: 'Unified L2 trial budget exhausted (0 remaining).',
+    zh: '统一 L2 授权试次预算已耗尽（实际可执行额度为 0），不可继续发起新运行。',
+    en: 'Unified L2 trial budget exhausted (0 executable trials remaining).',
   },
   l2Active: {
     zh: '统一 L2 授权有效，完成双确认审批后可提交单次运行。',

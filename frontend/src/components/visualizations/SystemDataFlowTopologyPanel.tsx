@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Pause, Play } from 'lucide-react';
 import { useI18n } from '../../i18n';
+import { getObservatoryCopy } from '../../i18n/observatoryCopy';
 import { apiFetch } from '../../utils/api';
 import { Panel } from '../ui/Panel';
 import { Readout, ReadoutItem } from '../ui/Readout';
@@ -140,6 +141,7 @@ export const SystemDataFlowTopologyPanel: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const snapshotRef = useRef<TopologySnapshot | null>(null);
+  const latestLiveSnapshotRef = useRef<TopologySnapshot | null>(null);
   const particlesRef = useRef<FlowParticle[]>([]);
   const pulseRef = useRef<Map<string, number>>(new Map());
   const nodeBoxesRef = useRef<Map<string, { x: number; y: number; w: number; h: number }>>(new Map());
@@ -147,18 +149,24 @@ export const SystemDataFlowTopologyPanel: React.FC = () => {
   pausedRef.current = paused;
 
   const effectiveReduced = sysReduced || reduceMotion;
+  const effectiveReducedRef = useRef<boolean>(effectiveReduced);
+  effectiveReducedRef.current = effectiveReduced;
+  const scheduleRenderRef = useRef<() => void>(() => {});
 
-  // Subscribe to real SSE system telemetry stream
+  // Subscribe to real SSE system telemetry stream (never reconnects on reduced-motion toggle)
   useEffect(() => {
+    if (typeof window === 'undefined' || typeof EventSource === 'undefined') return;
     const es = new EventSource('/api/stream/topology');
 
     es.addEventListener('snapshot', (ev: MessageEvent) => {
       try {
         const snap = JSON.parse(ev.data) as TopologySnapshot;
-        snapshotRef.current = snap;
+        latestLiveSnapshotRef.current = snap;
         if (!pausedRef.current) {
+          snapshotRef.current = snap;
           setSnapshot(snap);
           setEvents(prev => (prev.length === 0 ? snap.recentEvents : prev));
+          scheduleRenderRef.current();
         }
         setStreamStatus('LIVE');
       } catch {
@@ -174,7 +182,7 @@ export const SystemDataFlowTopologyPanel: React.FC = () => {
         if (!pausedRef.current) {
           setEvents(prev => [...batches.slice().reverse(), ...prev].slice(0, 45));
         }
-        if (!pausedRef.current && !effectiveReduced) {
+        if (!pausedRef.current && !effectiveReducedRef.current) {
           const now = performance.now();
           for (const b of batches) {
             // Spawn particle strictly for this authentic observed event batch
@@ -191,6 +199,7 @@ export const SystemDataFlowTopologyPanel: React.FC = () => {
           if (particlesRef.current.length > 90) {
             particlesRef.current.splice(0, particlesRef.current.length - 90);
           }
+          scheduleRenderRef.current();
         }
       } catch {
         // ignore
@@ -204,9 +213,9 @@ export const SystemDataFlowTopologyPanel: React.FC = () => {
     return () => {
       es.close();
     };
-  }, [effectiveReduced]);
+  }, []);
 
-  // Run a genuine research pipeline pass (asset network + HAR-RV forecast + registry read) so operator can observe full data flow
+  // Read-only observation endpoint probe (NEVER triggers research trials or strategy execution)
   const triggerRealCycle = useCallback(async () => {
     setProbing(true);
     try {
@@ -220,12 +229,22 @@ export const SystemDataFlowTopologyPanel: React.FC = () => {
     }
   }, []);
 
-  // Canvas animation loop — renders topology & moves ONLY genuinely spawned event particles
+  // Demand-driven Canvas renderer: zero idle requestAnimationFrame loops when no particles/pulses are active
   useEffect(() => {
     let rafId = 0;
     let lastTs = performance.now();
 
+    const hasActiveAnimation = (now: number): boolean => {
+      if (pausedRef.current || effectiveReduced || !pageVisible) return false;
+      if (particlesRef.current.length > 0) return true;
+      for (const started of pulseRef.current.values()) {
+        if (now - started < 460) return true;
+      }
+      return false;
+    };
+
     const draw = (now: number) => {
+      rafId = 0;
       const dt = Math.min(0.08, (now - lastTs) / 1000);
       lastTs = now;
 
@@ -460,12 +479,30 @@ export const SystemDataFlowTopologyPanel: React.FC = () => {
         }
       }
 
-      rafId = window.requestAnimationFrame(draw);
+      if (hasActiveAnimation(now)) {
+        rafId = window.requestAnimationFrame(draw);
+      }
     };
 
-    rafId = window.requestAnimationFrame(draw);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [selectedNodeId, pageVisible, effectiveReduced, isEn, t]);
+    const scheduleRender = () => {
+      if (rafId !== 0) return;
+      lastTs = performance.now();
+      rafId = window.requestAnimationFrame(draw);
+    };
+    scheduleRenderRef.current = scheduleRender;
+    scheduleRender();
+
+    const ro =
+      typeof ResizeObserver !== 'undefined' && wrapRef.current
+        ? new ResizeObserver(() => scheduleRender())
+        : null;
+    if (ro && wrapRef.current) ro.observe(wrapRef.current);
+
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      ro?.disconnect();
+    };
+  }, [selectedNodeId, pageVisible, effectiveReduced, paused, isEn, t]);
 
   const handleCanvasClick = (ev: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -508,15 +545,29 @@ export const SystemDataFlowTopologyPanel: React.FC = () => {
             className="sf-btn sf-btn-primary sf-btn-sm"
             onClick={() => void triggerRealCycle()}
             disabled={probing}
+            title={getObservatoryCopy(locale).liveObs.probeTitle}
           >
             <Activity className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>{probing ? t('viz.topology.runningCycle') : t('viz.topology.runCycle')}</span>
+            <span>
+              {probing
+                ? getObservatoryCopy(locale).liveObs.probingLabel
+                : getObservatoryCopy(locale).liveObs.probeLabel}
+            </span>
           </button>
           <button
             type="button"
             className="sf-btn sf-btn-secondary sf-btn-sm"
             aria-pressed={paused}
-            onClick={() => setPaused(p => !p)}
+            onClick={() => {
+              setPaused(p => {
+                const next = !p;
+                if (!next && latestLiveSnapshotRef.current) {
+                  snapshotRef.current = latestLiveSnapshotRef.current;
+                  setSnapshot(latestLiveSnapshotRef.current);
+                }
+                return next;
+              });
+            }}
           >
             {paused ? <Play className="w-3.5 h-3.5" aria-hidden="true" /> : <Pause className="w-3.5 h-3.5" aria-hidden="true" />}
             <span>{paused ? t('viz.topology.resume') : t('viz.topology.pause')}</span>

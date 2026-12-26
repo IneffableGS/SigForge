@@ -8,6 +8,7 @@ import { SettingsChannelCenter } from './components/SettingsChannelCenter';
 import { CognitionPipelineModal } from './components/CognitionPipelineModal';
 import { SystemHomeView } from './components/SystemHomeView';
 import { AlertsView } from './components/AlertsView';
+import { AmbientObservatoryOverlay, type AmbientSceneId } from './components/observatory/AmbientObservatoryOverlay';
 import { useI18n } from './i18n';
 import { BackToTopButton } from './components/ui/BackToTopButton';
 import { SubNav } from './components/ui/SubNav';
@@ -29,6 +30,8 @@ const StrategyResearchView = React.lazy(() => import('./components/StrategyResea
 const IncubationSuiteView = React.lazy(() => import('./components/IncubationSuiteView').then(m => ({ default: m.IncubationSuiteView })));
 const ResearchEvidenceView = React.lazy(() => import('./components/ResearchEvidenceView').then(m => ({ default: m.ResearchEvidenceView })));
 const ChangelogView = React.lazy(() => import('./components/ChangelogView').then(m => ({ default: m.ChangelogView })));
+const PitObservatoryView = React.lazy(() => import('./components/research/PitObservatoryView').then(m => ({ default: m.PitObservatoryView })));
+const PortfolioRiskObservatoryView = React.lazy(() => import('./components/research/PortfolioRiskObservatoryView').then(m => ({ default: m.PortfolioRiskObservatoryView })));
 
 class ViewBoundary extends React.Component<React.PropsWithChildren<{ fallback: React.ReactNode }>> {
   state = { failed: false };
@@ -57,15 +60,40 @@ const MainAppContent: React.FC = () => {
     setShowPipelineModal,
     environment,
   } = useSigForge();
+  const [ambientOpen, setAmbientOpen] = React.useState(false);
+  const [ambientScene, setAmbientScene] = React.useState<AmbientSceneId>('topology');
+  const openAmbient = React.useCallback((scene?: AmbientSceneId) => {
+    if (scene) setAmbientScene(scene);
+    setAmbientOpen(true);
+  }, []);
+
   const isBacktestsRoute = activeTab === 'models' && modelsSubTab === 'backtests';
+  const isObservatoryRoute =
+    (activeTab === 'research' && researchSubTab === 'pit') ||
+    (activeTab === 'models' && modelsSubTab === 'risk') ||
+    (activeTab === 'governance' && governanceSubTab === 'evidence') ||
+    (activeTab === 'trading' && tradingSubTab === 'observe');
 
   return (
     <div className={`relative isolate min-h-screen bg-canvas text-ink-2 flex flex-col ${isBacktestsRoute ? 'sf-backtests-track' : 'px-[var(--page-gutter)]'}`}>
-      <div className={`mx-auto flex w-full ${isBacktestsRoute ? 'max-w-[1680px]' : 'max-w-[1480px]'} min-h-screen flex-1 flex-col border-x border-line`}>
+      <div className={`mx-auto flex w-full ${isBacktestsRoute ? 'max-w-[1680px]' : isObservatoryRoute ? 'max-w-[1620px]' : 'max-w-[1480px]'} min-h-screen flex-1 flex-col border-x border-line`}>
       <Header
         activeTab={activeTab}
         activeSub={route.sub}
         setActiveTab={(tab: string) => setRoute(parseRoute('#/' + tab))}
+        onOpenAmbient={() =>
+          openAmbient(
+            activeTab === 'research' && researchSubTab === 'pit'
+              ? 'pit'
+              : activeTab === 'models' && modelsSubTab === 'risk'
+                ? 'risk'
+                : activeTab === 'governance' && governanceSubTab === 'evidence'
+                  ? 'evidence'
+                  : activeTab === 'trading' && tradingSubTab === 'observe'
+                    ? 'live_market'
+                    : 'topology',
+          )
+        }
       />
 
       <main className="flex-1 w-full pt-6 pb-12 space-y-6">
@@ -78,7 +106,7 @@ const MainAppContent: React.FC = () => {
         }>
           <React.Suspense fallback={<p className="sf-empty" role="status">{t('common.status.loading')}</p>}>
         {/* Unified home overview: orientation guide, live research mainline, and collapsible system diagram */}
-        {activeTab === 'workflow' && <SystemHomeView />}
+        {activeTab === 'workflow' && <SystemHomeView onOpenAmbient={() => openAmbient('topology')} />}
 
         {/* ========================================================================= */}
         {/* WORKBENCH 1: TRADING & OMS COCKPIT                                        */}
@@ -119,6 +147,7 @@ const MainAppContent: React.FC = () => {
                   { id: 'discovery', label: t('app.research.discovery') },
                   { id: 'experiments', label: t('app.research.experiments') },
                   { id: 'factors', label: t('app.research.factors') },
+                  { id: 'pit', label: t('app.research.pit') },
               ]}
               active={researchSubTab}
               onSelect={setResearchSubTab}
@@ -134,6 +163,7 @@ const MainAppContent: React.FC = () => {
                 onSelect={id => setRoute({ tab: 'research', sub: 'factors', ...(id ? { item: id } : {}) })}
               />
             )}
+            {researchSubTab === 'pit' && <PitObservatoryView />}
           </div>
         )}
 
@@ -149,6 +179,7 @@ const MainAppContent: React.FC = () => {
                     id: 'strategies',
                     label: t(environment === 'mainnet' ? 'app.models.strategiesMainnet' : 'app.models.strategiesDemo'),
                   },
+                  { id: 'risk', label: t('app.models.risk') },
               ]}
               active={modelsSubTab}
               onSelect={setModelsSubTab}
@@ -159,6 +190,7 @@ const MainAppContent: React.FC = () => {
               </ResearchScopeWorkbench>
             )}
             {modelsSubTab === 'strategies' && <IncubationSuiteView />}
+            {modelsSubTab === 'risk' && <PortfolioRiskObservatoryView />}
           </div>
         )}
 
@@ -219,6 +251,11 @@ const MainAppContent: React.FC = () => {
         isOpen={showPipelineModal}
         onClose={() => setShowPipelineModal(false)}
         onNavigateToCouncil={() => setTradingSubTab('council')}
+      />
+      <AmbientObservatoryOverlay
+        open={ambientOpen}
+        initialScene={ambientScene}
+        onClose={() => setAmbientOpen(false)}
       />
       <BackToTopButton />
     </div>

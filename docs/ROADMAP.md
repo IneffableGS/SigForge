@@ -43,6 +43,20 @@
 
 #### 截面多尺度动量与尾部风险专项 · 2026-12-18
 
+**全系统产品架构升级、独立安全审计与四大观测体系发布候选交付 · 2026-12-26（`feat/observatory-product-hardening` Draft PR 候选，零新增真实试次，累计 `15 / 30` 维持硬冻结，未合并/未部署云端）**
+
+- **已交付能力（`IMPLEMENTED` · 本地隔离验证通过）**：
+  - **Phase 1（研究冻结与安全合同收敛）**：统一 `cs_mapt_workbench_auth.py` 跨分支输出字段，拆分 Layer 1 哨兵与 Layer 2 内在 15 次门禁（保留未来合法 `freeze_override_approved` 路径并阻断独立 L1/EVT 绕过）；前端全链 fail-closed 消费权威预算字段，消除假就绪与多年期 provenance 漏判；`pit_observatory_service.py` 与 `bridge_pit_observatory.py` 补齐允许目录白名单、软链穿越防护、绝对路径脱敏、422 参数校验与损坏 SQLite 降级。
+  - **Phase 2–6（四大只读观测中心、PIT `AS_OF` 因果隔离与统一 Ambient 模式）**：新增 7 条只读 GET 路由（`mode=ro` + `< 2026-12-01` Holdout 隔离 + 默认严格因果 `AS_OF` / 显式 `RETROSPECTIVE` 双模式 + `FULL_SNAPSHOT_NOT_VERIFIED` 诚实标注），在不增加一级导航的前提下交付 PIT 三环星图与因果排名流图（`#/research/pit`）、Live Market Observatory 精修（`#/trading/observe`）、血缘逐步展开与 `HISTORICAL REPLAY`（`#/governance/evidence`）、组合风险敞口同步演化（`#/models/risk`）、首页态势总览（`#/workflow`）及统一 `AmbientObservatoryOverlay` 沉浸模式（默认关闭轮播、支持键盘与低动效）。
+- **PIT 数据资产版本索引（严格隔离不同研究口径，不可混比）**：
+  - `PIT-UM-253-PHASE2`（第二阶段 291 周含 TradFi 未过滤对照口径）：`pit_um_futures_2020_202611.db` 初版 `79.45 MB`（SHA256 `4c5da844dada5353daf4aa72cf769d2c5e52eb6dab276ad8be1d1540696a79fa`，`930` ASCII + `5` 非 ASCII 待补，253 币含 43 退市/迁移币，重合 `fixed_20` `48.95%`）。
+  - `PIT-UM-935-FINAL`（第三阶段全宇宙 0 错补齐口径）：`pit_um_futures_2020_202611.db` 终版 `79.61 MB`（SHA256 `161d415d04e1debbcc7261aad6dfea289db04c5b8715df9085b5cf3c9f39c853`，`935/935` 永续 + `50` 交割，拆分 `676` 纯 Crypto 与 `248` TradFi 并记录 `ANT`/`MDT`/`NU` 3 项代码复用切分）。
+  - `PIT-CRYPTO-267-SNAPSHOT-V1`（第三阶段 309 周纯 Crypto 不可变研究快照，权威最新口径）：`pit_crypto_klines_1h.db`（`216.97 MB`, `3,014,130` 行, `267` 币, SHA256 `5ed7dca490e16d32efed0c4403d2a15c082989a54bd5321fdd2dd4802171c776`）+ `pit_crypto_funding_mark.db`（`45.54 MB`, `500,848` 行, SHA256 `56732fa6bad54954a683b0e0d907b1c519720a484f25725726a0c87adfda6889`），绑定规则指纹 `c2b42c58c1de921aba254a63b3bdd2140c01cb43545ef5d96eb8b2c165091ce4`（与 `fixed_20` 重合 `51.42%`）。
+- **明确未完成 / 已知基线与未验证事项**：
+  - `PARTIALLY_IMPLEMENTED / BLOCKED`：`cs_mapt_cs_runner.py::run_cs_spec()` 与 `execute_workbench_record()` 尚未开放 PIT 正式执行接线（`WIRING_GAP_BLOCKED`）；Node API `M4-R 6` 确认为 `f9cecb89` 合入前即缺失的未入库历史归档（`data_runs/research_factors/pre_m4r_baseline/*`，保留真实失败不伪造）。
+  - `PARTIALLY_VERIFIED / NOT_VERIFIED`：本地隔离 30 分钟连续长稳 `CURRENTLY_VERIFIED`（0 错、JS Heap `-2.44 MB`、卸载零残留），活跃连续运行至 71.1 分钟因宿主机休眠中断，完整不间断 2h / 24h / 72h 长稳、腾讯云 2C4G 宿主机实网部署、完整云端 267 币快照只读联调（`FULL_SNAPSHOT_NOT_VERIFIED`）、整机冷重启恢复及 `systemd` 跨日触发维持 `NOT_VERIFIED`。
+  - **下一阶段待所有者明确批准**：① 审阅并合并 `feat/observatory-product-hardening` Draft PR（遵守 `ruleset 20755382`）；② 批准后方可执行云端部署、完整 PIT 只读联调与不间断 2h/24h 云端压测；③ 如未来重启 PIT 正式 L2 研究或单独放开独立 L1/EVT 授权范围，须另行审批并由所有者使用带外密钥重签授权（永久继承 15 次累计选择历史）。
+
 **PIT 研究体系最终正确性收口与建设阶段正式封存 · 2026-12-26（零新增试次，累计 `15 / 30` 维持硬冻结 → 进入稳定运行、前向 PIT 积累与研究待命态）**
 
 - **四项定向正确性收口完成**：① 修复 `cs_mapt_cs_runner.py` 因果短归档缺口状态机（`carried_gap_state`），严格区分 `2022-04-01/02` 48h 官方归档缺口（MTM 结转无假退市惩罚、无 `px=0` 幽灵单）与真实退市（`EX_POST_LAST_OBSERVED_BAR_PROXY_NOT_EXECUTABLE_FILL` / `L2_ARCHIVE_PROXY` / 零后续 bar 显式标记）；② 实测 309 周 `6,180` 槽位完整输入依赖（`t_dec` `99.87%`、`F3 336h` `99.34%`、持仓周观测资金费 `99.74%`，透明量化 `16` 个缺资金费周、`2,899` 未解决标记价与 `1` 次真实盘中退市 `LUNAUSDT`）；③ 修正 [下一代风控与 PIT 协议](research/2026-12-26-nextgen-risk-model-and-pit-research-protocol.md) 中 `PIT-BASE-1` 三因素变化披露与 `PIT-RISK-3` 整体风险模型验证口径；④ 修复云端宿主机冻结哨兵权限缺陷（独立 `/etc/sigforge-governance/research_budget_frozen.json` `0o750/0o440 root:sf`，保留 `/etc/sigforge` `0o700 root:root` 保护密钥）并升级统一备份覆盖 `forward_aux/pit_roster/`、三份 PIT/多年期清单与冻结哨兵。

@@ -354,6 +354,26 @@ def _read_freeze_sentinel_file(path: Path, rel_label: str) -> dict[str, Any] | N
     }
 
 
+def _inspect_freeze_sentinels(data_dir: Path) -> dict[str, Any] | None:
+    """Layer 1 external/root-owned freeze sentinels (workspace, env var, or host /etc)."""
+    ws_sentinel = _read_freeze_sentinel_file(data_dir / BUDGET_FROZEN_RELPATH, BUDGET_FROZEN_RELPATH.as_posix())
+    if ws_sentinel is not None:
+        return ws_sentinel
+
+    env_path_raw = os.getenv(BUDGET_FREEZE_ENV_SENTINEL, "").strip()
+    if env_path_raw:
+        env_sentinel = _read_freeze_sentinel_file(Path(env_path_raw), "ENV_FREEZE_SENTINEL")
+        if env_sentinel is not None:
+            return env_sentinel
+    elif os.name == "posix":
+        for sys_path in SYSTEM_FREEZE_SENTINEL_PATHS:
+            if sys_path.exists():
+                sys_sentinel = _read_freeze_sentinel_file(sys_path, "HOST_FREEZE_SENTINEL")
+                if sys_sentinel is not None:
+                    return sys_sentinel
+    return None
+
+
 def inspect_budget_freeze(
     data_dir: Path,
     *,
@@ -366,28 +386,16 @@ def inspect_budget_freeze(
     Layer 1 (external/root-owned sentinels):
       - Workspace sentinel ``research/cs_mapt_workbench/BUDGET_FROZEN.json``
       - Optional host-level read-only sentinel (``SIGFORGE_BUDGET_FREEZE_SENTINEL`` env var, or
-        ``/etc/sigforge/research_budget_frozen.json`` on Linux hosts where ``sf`` has no write access).
+        ``/etc/sigforge-governance/research_budget_frozen.json`` on Linux hosts where ``sf`` has no write access).
       Corrupt or unreadable sentinel files ALWAYS fail closed as frozen.
     Layer 2 (intrinsic anti-deletion stop gate):
       - Even if a sentinel file is deleted, whenever ``cumulative_used >= FREEZE_GATE_TRIALS (15)``
         and the cryptographically verified owner grant does NOT explicitly set
         ``freeze_override_approved: true``, the remaining budget stays fail-closed frozen.
     """
-    ws_sentinel = _read_freeze_sentinel_file(data_dir / BUDGET_FROZEN_RELPATH, BUDGET_FROZEN_RELPATH.as_posix())
-    if ws_sentinel is not None:
-        return ws_sentinel
-
-    env_path_raw = os.getenv(BUDGET_FREEZE_ENV_SENTINEL, "").strip()
-    if env_path_raw:
-        env_sentinel = _read_freeze_sentinel_file(Path(env_path_raw), env_path_raw)
-        if env_sentinel is not None:
-            return env_sentinel
-    elif os.name == "posix":
-        for sys_path in SYSTEM_FREEZE_SENTINEL_PATHS:
-            if sys_path.exists():
-                sys_sentinel = _read_freeze_sentinel_file(sys_path, sys_path.as_posix())
-                if sys_sentinel is not None:
-                    return sys_sentinel
+    sentinel = _inspect_freeze_sentinels(data_dir)
+    if sentinel is not None:
+        return sentinel
 
     used_total = cumulative_used if cumulative_used is not None else campaign_trials_used(data_dir)
     if used_total >= FREEZE_GATE_TRIALS:
@@ -484,7 +492,8 @@ def inspect_workbench_grant(
     grant_path = root / GRANT_RELPATH
     template_path = root / TEMPLATE_RELPATH
     revoked = (data_dir / REVOKED_RELPATH).exists()
-    freeze_info = inspect_budget_freeze(data_dir)
+    audit_used = campaign_trials_used(data_dir)
+    freeze_info = inspect_budget_freeze(data_dir, cumulative_used=audit_used)
     budget_frozen = freeze_info is not None
     ledger_info = exploration_summary(data_dir / DEFAULT_LEDGER_RELPATH)
     independent_grants = {
@@ -495,19 +504,27 @@ def inspect_workbench_grant(
     if not grant_path.is_file():
         return {
             "status": "UNSIGNED_MANIFEST_REQUIRED",
+            "contract_status": "UNSIGNED_MANIFEST_REQUIRED",
+            "budget_frozen": budget_frozen,
+            "budget_freeze": freeze_info,
             "grant_present": False,
             "grant_path": GRANT_RELPATH.as_posix(),
             "template_path": TEMPLATE_RELPATH.as_posix(),
             "template_present": template_path.is_file(),
             "attestation_scheme": ATTESTATION_SCHEME,
+            "attestation_verified": False,
+            "code_fingerprints_ok": None,
             "signing_key_configured": resolve_owner_signing_key() is not None,
             "revoked": revoked,
             "owner": None,
-            "max_trials": 30,
+            "max_trials": CAMPAIGN_TRIAL_CAP,
+            "prior_trials_consumed": 0,
             "used_trials": 0,
+            "campaign_audit_trials_used": audit_used,
+            "cumulative_used_trials": audit_used,
+            "total_campaign_cap": CAMPAIGN_TRIAL_CAP,
             "remaining_trials": 0,
-            "valid_from": None,
-            "expires": None,
+            "effective_remaining_trials": 0,
             "allowed_strategies": list(STRATEGY_IDS),
             "allowed_modes": ["L2"],
             "independent_grants": independent_grants,
@@ -515,7 +532,11 @@ def inspect_workbench_grant(
             "live_eligible": False,
             "authorizes_orders": False,
             "cumulative_exploration_ledger": ledger_info,
-            "reason_zh": "尚未检测到经真实所有者密钥签名的统一 L2 研究授权清单（docs/governance/cs_mapt_workbench_l2_owner.json）；参数草案编辑与校验开放，真实 L2/L1/EVT 执行处于待签发阻塞态。",
+            "reason_zh": (
+                "累计研究试次已触发硬冻结门禁且未检测到有效所有者 L2 授权清单；历史结果可读、草案编辑开放，全部执行入口阻断。"
+                if budget_frozen
+                else "尚未检测到经真实所有者密钥签名的统一 L2 研究授权清单（docs/governance/cs_mapt_workbench_l2_owner.json）；参数草案编辑与校验开放，真实 L2/L1/EVT 执行处于待签发阻塞态。"
+            ),
         }
 
     try:
@@ -572,7 +593,7 @@ def inspect_workbench_grant(
         else:
             contract_status = "EXPIRED_OR_INVALID"
         status = "BUDGET_FROZEN" if (contract_status == "ACTIVE" and budget_frozen) else contract_status
-        effective_remaining = 0 if budget_frozen else usage["remaining_trials"]
+        effective_remaining = 0 if (budget_frozen or contract_status != "ACTIVE") else usage["remaining_trials"]
         return {
             "status": status,
             "contract_status": contract_status,
@@ -613,10 +634,24 @@ def inspect_workbench_grant(
     except (OSError, ValueError, KeyError, TypeError) as exc:
         return {
             "status": "INVALID_GRANT_FILE",
+            "contract_status": "INVALID_GRANT_FILE",
+            "budget_frozen": budget_frozen,
+            "budget_freeze": freeze_info,
             "grant_present": True,
             "grant_path": GRANT_RELPATH.as_posix(),
+            "attestation_verified": False,
+            "code_fingerprints_ok": False,
+            "revoked": revoked,
+            "owner": None,
             "error": str(exc),
+            "max_trials": CAMPAIGN_TRIAL_CAP,
+            "prior_trials_consumed": 0,
+            "used_trials": 0,
+            "campaign_audit_trials_used": audit_used,
+            "cumulative_used_trials": audit_used,
+            "total_campaign_cap": CAMPAIGN_TRIAL_CAP,
             "remaining_trials": 0,
+            "effective_remaining_trials": 0,
             "independent_grants": independent_grants,
             "live_eligible": False,
             "authorizes_orders": False,
@@ -692,22 +727,31 @@ def verify_workbench_grant(
             "L3_PROMOTION_FORBIDDEN",
             "L3 formal economic backtesting requires 17/17 external historical bindings and separate L3 sign-off",
         )
-    if mode in ("L1", "L1_RISK_CALIBRATION"):
-        return _verify_independent_l1_or_evt_grant(mode, root, now, owner)
-    if mode != "L2":
-        raise RecordError(409, "WORKBENCH_MODE_NOT_ALLOWED", f"unsupported mode {mode!r}")
-
     if (data_dir / REVOKED_RELPATH).exists():
-        raise RecordError(409, "WORKBENCH_GRANT_REVOKED", "the workbench L2 authorization has been revoked")
+        raise RecordError(409, "WORKBENCH_GRANT_REVOKED", "the workbench authorization has been revoked")
 
-    freeze_info = inspect_budget_freeze(data_dir)
-    if freeze_info is not None:
+    # Layer 1 freeze sentinel always fails closed across all modes (L1 / L1_RISK_CALIBRATION / L2)
+    sentinel_freeze = _inspect_freeze_sentinels(data_dir)
+    if sentinel_freeze is not None:
         raise RecordError(
             409,
             "WORKBENCH_BUDGET_FROZEN",
-            f"remaining L2 campaign trials are formally frozen ({freeze_info['reason_code']}); no new propose/approve allowed",
-            report={"budget_freeze": freeze_info},
+            f"remaining campaign trials are formally frozen ({sentinel_freeze['reason_code']}); no new propose/approve allowed for mode {mode}",
+            report={"budget_freeze": sentinel_freeze},
         )
+    if mode in ("L1", "L1_RISK_CALIBRATION"):
+        # Independent L1/EVT grants also respect the intrinsic 15-trial campaign freeze unless separately unfrozen
+        intrinsic_freeze = inspect_budget_freeze(data_dir)
+        if intrinsic_freeze is not None:
+            raise RecordError(
+                409,
+                "WORKBENCH_BUDGET_FROZEN",
+                f"remaining campaign trials are formally frozen ({intrinsic_freeze['reason_code']}); independent {mode} blocked",
+                report={"budget_freeze": intrinsic_freeze},
+            )
+        return _verify_independent_l1_or_evt_grant(mode, root, now, owner)
+    if mode != "L2":
+        raise RecordError(409, "WORKBENCH_MODE_NOT_ALLOWED", f"unsupported mode {mode!r}")
 
     grant_path = root / GRANT_RELPATH
     if not grant_path.is_file():
@@ -842,12 +886,18 @@ def reserve_workbench_attempt(
     approved_by: str,
     now: datetime,
     code_bundle_sha: str | None = None,
+    grant: Mapping[str, Any] | None = None,
+    attestation_verified: bool = False,
 ) -> dict[str, Any]:
     """Atomically claim spec_sha256 (anti-replay) and append cumulative exploration trials."""
     ledger = data_dir / DEFAULT_LEDGER_RELPATH
     if ledger.with_name("lock.json").exists():
         raise RecordError(409, "WORKBENCH_EXPLORATION_LOCKED", "the exploration ledger is locked")
-    freeze_info = inspect_budget_freeze(data_dir)
+    freeze_info = inspect_budget_freeze(
+        data_dir,
+        grant=grant,
+        attestation_verified=attestation_verified,
+    )
     if freeze_info is not None:
         raise RecordError(
             409,

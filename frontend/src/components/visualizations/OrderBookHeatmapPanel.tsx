@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pause, Play, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import { useSigForge } from '../../context/SigForgeContext';
 import { useI18n } from '../../i18n';
+import { getObservatoryCopy } from '../../i18n/observatoryCopy';
 import type { MarketSymbol } from '../../types';
 import type { LiveOrderBookQuote, PositionChartOverlay } from '../../types/cockpit';
 import { Panel } from '../ui/Panel';
@@ -164,11 +165,14 @@ export const OrderBookHeatmapPanel: React.FC<OrderBookHeatmapPanelProps> = ({
   const [reduceMotion, setReduceMotion] = useState<boolean>(false);
   const [showDiagnostics, setShowDiagnostics] = useState<boolean>(false);
   const [replayOffset, setReplayOffset] = useState<number>(0); // 0 = live edge, >0 = frames back
+  const [queuedWhilePaused, setQueuedWhilePaused] = useState<number>(0);
   const [connState, setConnState] = useState<DataFeedState>('IDLE');
   const [frameCount, setFrameCount] = useState<number>(0);
   const [latestFrame, setLatestFrame] = useState<OrderBookHeatmapFrame | null>(null);
   const [hover, setHover] = useState<HoverReadout | null>(null);
 
+  const pausedRef = useRef<boolean>(paused);
+  pausedRef.current = paused;
   const framesRef = useRef<OrderBookHeatmapFrame[]>([]);
   const dirtyRef = useRef<boolean>(true);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -246,6 +250,7 @@ export const OrderBookHeatmapPanel: React.FC<OrderBookHeatmapPanelProps> = ({
       try {
         const frame = JSON.parse(ev.data) as OrderBookHeatmapFrame;
         const arr = framesRef.current;
+        const wasFull = arr.length >= MAX_LOCAL_FRAMES;
         arr.push(frame);
         if (arr.length > MAX_LOCAL_FRAMES) {
           arr.splice(0, arr.length - MAX_LOCAL_FRAMES);
@@ -254,7 +259,15 @@ export const OrderBookHeatmapPanel: React.FC<OrderBookHeatmapPanelProps> = ({
         setLatestFrame(frame);
         emitQuote(frame);
         setConnState(frame.status);
-        dirtyRef.current = true;
+        if (pausedRef.current) {
+          // Keep the paused observation frame strictly pinned instead of drifting forward as new frames arrive
+          setQueuedWhilePaused(q => q + 1);
+          if (!wasFull) {
+            setReplayOffset(off => Math.min(Math.max(0, arr.length - 1), off + 1));
+          }
+        } else {
+          dirtyRef.current = true;
+        }
       } catch {
         // ignore
       }
@@ -799,12 +812,16 @@ export const OrderBookHeatmapPanel: React.FC<OrderBookHeatmapPanelProps> = ({
         </button>
         <button
           type="button"
+          data-testid="heatmap-pause-toggle"
           className="sf-btn sf-btn-secondary sf-btn-sm"
           aria-pressed={paused}
           onClick={() => {
             setPaused(p => {
               const next = !p;
-              if (!next) setReplayOffset(0);
+              if (!next) {
+                setReplayOffset(0);
+                setQueuedWhilePaused(0);
+              }
               dirtyRef.current = true;
               return next;
             });
@@ -889,14 +906,24 @@ export const OrderBookHeatmapPanel: React.FC<OrderBookHeatmapPanelProps> = ({
             </span>
           </label>
           {(paused || replayOffset > 0) && (
-            <button
-              type="button"
-              className="sf-btn sf-btn-secondary sf-btn-sm"
-              onClick={() => { setReplayOffset(0); setPaused(false); dirtyRef.current = true; }}
-            >
-              <RotateCcw className="w-3 h-3" aria-hidden="true" />
-              <span>{t('viz.heatmap.jumpToLive')}</span>
-            </button>
+            <>
+              <span className={`${mono} text-[11px] text-warn`} data-testid="heatmap-paused-vs-live-status">
+                {`${getObservatoryCopy(locale).liveObs.pinnedPrefix} ${formatUtcClock(displayedFrame?.ts, true)} UTC · ${getObservatoryCopy(locale).liveObs.liveBgPrefix} ${formatUtcClock(latestFrame?.ts, true)} UTC${queuedWhilePaused > 0 ? ` (+${queuedWhilePaused} ${getObservatoryCopy(locale).liveObs.framesSuffix})` : ''}`}
+              </span>
+              <button
+                type="button"
+                className="sf-btn sf-btn-secondary sf-btn-sm"
+                onClick={() => {
+                  setReplayOffset(0);
+                  setQueuedWhilePaused(0);
+                  setPaused(false);
+                  dirtyRef.current = true;
+                }}
+              >
+                <RotateCcw className="w-3 h-3" aria-hidden="true" />
+                <span>{t('viz.heatmap.jumpToLive')}</span>
+              </button>
+            </>
           )}
         </div>
 
