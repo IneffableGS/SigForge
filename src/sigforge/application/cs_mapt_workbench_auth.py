@@ -64,7 +64,10 @@ FREEZE_GATE_TRIALS = 15
 OWNER_KEY_ENV = "SIGFORGE_OWNER_SIGNING_KEY"
 OWNER_KEY_FILE_ENV = "SIGFORGE_OWNER_KEY_FILE"
 BUDGET_FREEZE_ENV_SENTINEL = "SIGFORGE_BUDGET_FREEZE_SENTINEL"
-SYSTEM_FREEZE_SENTINEL_DEFAULT = Path("/etc/sigforge/research_budget_frozen.json")
+SYSTEM_FREEZE_SENTINEL_PATHS = (
+    Path("/etc/sigforge-governance/research_budget_frozen.json"),
+    Path("/etc/sigforge/research_budget_frozen.json"),
+)
 CAMPAIGN_TRIAL_CAP = 30
 
 GRANT_CODE_FILES = (
@@ -379,12 +382,12 @@ def inspect_budget_freeze(
         env_sentinel = _read_freeze_sentinel_file(Path(env_path_raw), env_path_raw)
         if env_sentinel is not None:
             return env_sentinel
-    elif os.name == "posix" and SYSTEM_FREEZE_SENTINEL_DEFAULT.exists():
-        sys_sentinel = _read_freeze_sentinel_file(
-            SYSTEM_FREEZE_SENTINEL_DEFAULT, SYSTEM_FREEZE_SENTINEL_DEFAULT.as_posix()
-        )
-        if sys_sentinel is not None:
-            return sys_sentinel
+    elif os.name == "posix":
+        for sys_path in SYSTEM_FREEZE_SENTINEL_PATHS:
+            if sys_path.exists():
+                sys_sentinel = _read_freeze_sentinel_file(sys_path, sys_path.as_posix())
+                if sys_sentinel is not None:
+                    return sys_sentinel
 
     used_total = cumulative_used if cumulative_used is not None else campaign_trials_used(data_dir)
     if used_total >= FREEZE_GATE_TRIALS:

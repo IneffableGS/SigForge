@@ -771,6 +771,8 @@ def run_cs_l2_backtest(
     fallback_price_events = 0
     regime_step_rows: list[dict[str, Any]] = []
     delisting_events: list[dict[str, Any]] = []
+    archive_gap_mtm_events: list[dict[str, Any]] = []
+    carried_gap_state: dict[str, dict[str, Any]] = {}
     unrecoverable_halt_count = 0
     pit_membership_sizes: list[int] = []
     pit_tradable_sizes: list[int] = []
@@ -854,6 +856,15 @@ def run_cs_l2_backtest(
         elif bear_mult_eff < 1.0 and trend_reg_dec == "TREND_BEAR":
             dd_state = "BEAR_SCALED"
 
+        # Strictly causal carry for symbols frozen by a short archive bar gap at t_dec:
+        # if still missing a bar at t_dec, position cannot be traded (no phantom px=0.0 fill);
+        # once a bar resumes at t_dec, release carried state for normal rebalancing.
+        for cg_sym in list(carried_gap_state):
+            if cg_sym not in idx_at_all:
+                target_w[cg_sym] = weights.get(cg_sym, float(carried_gap_state[cg_sym]["weight"]))
+            else:
+                carried_gap_state.pop(cg_sym, None)
+
         # Turnover and execution costs at t_dec -> next open proxy
         all_syms = sorted(set(weights) | set(target_w))
         step_turnover = 0.0
@@ -887,72 +898,131 @@ def run_cs_l2_backtest(
                 "reason": reason,
             })
 
-        # Period PnL from t_dec to t_next (with strict causal delisting/halt settlement)
+        # Period PnL from t_dec to t_next (strictly causal separation of short archive gaps vs genuine delist/halt)
         period_gross = 0.0
         period_fund = 0.0
         post_period_weights: dict[str, float] = dict(target_w)
+        next_pit_members = _resolve_pit_members_at(t_next) if pit_members is not None else None
         for sym, w in target_w.items():
-            if sym not in idx_at_all:
-                continue
-            p0 = float(active_hourly[sym].close[idx_at_all[sym]])
-            if p0 <= 0:
-                continue
-            signed_qty = (w * equity) / p0
+            if sym in carried_gap_state:
+                cg = carried_gap_state[sym]
+                p0 = float(cg["last_px"])
+                t_prev_obs = int(cg["last_ts_ms"])
+                signed_qty = float(cg["signed_qty"])
+            else:
+                if sym not in idx_at_all:
+                    continue
+                p0 = float(active_hourly[sym].close[idx_at_all[sym]])
+                if p0 <= 0:
+                    continue
+                t_prev_obs = t_dec
+                signed_qty = (w * equity) / p0
             if t_next in index_maps[sym]:
                 p1 = float(active_hourly[sym].close[index_maps[sym][t_next]])
                 t_settle_end = t_next
+                carried_gap_state.pop(sym, None)
             else:
-                # Causal delisting/halt handling: symbol was alive at t_dec but missing at t_next.
-                # NEVER peek ahead to pre-close early; settle strictly to last observed closed bar in (t_dec, t_next).
+                # Causal check strictly using bars in (t_prev_obs, t_next) and causal PIT membership at t_next
                 s_ts = active_hourly[sym].ts
                 s_cl = active_hourly[sym].close
-                in_win = np.where((s_ts > t_dec) & (s_ts < t_next))[0]
+                in_win = np.where((s_ts > t_prev_obs) & (s_ts < t_next))[0]
                 if len(in_win) > 0:
                     last_i = int(in_win[-1])
                     p1 = float(s_cl[last_i])
                     t_settle_end = int(s_ts[last_i])
-                    exit_reason = "DELIST_OR_HALT_LAST_OBSERVED_BAR"
+                    gap_hours = (t_next - t_settle_end) / float(HOUR_MS)
                 else:
                     p1 = p0
-                    t_settle_end = t_dec
-                    exit_reason = "UNRECOVERABLE_HALT_ZERO_BARS"
-                    unrecoverable_halt_count += 1
-                # Force-close position at end of period with explicit exit cost + optional candidate stress penalty
-                close_notional = abs(signed_qty * p1)
-                close_fee = close_notional * (taker_bps / 10_000.0)
-                close_slip = close_notional * ((slip_bps + delist_penalty_bps_eff) / 10_000.0)
-                step_fee += close_fee
-                step_slip += close_slip
-                step_turnover += abs(w)
-                post_period_weights.pop(sym, None)
-                delisting_events.append({
-                    "symbol": sym,
-                    "entry_ts_ms": t_dec,
-                    "last_observed_ts_ms": t_settle_end,
-                    "rebalance_ts_ms": t_next,
-                    "entry_price": round(p0, 6),
-                    "settlement_price": round(p1, 6),
-                    "weight": round(w, 5),
-                    "realized_price_pnl_usdt": round(signed_qty * (p1 - p0), 4),
-                    "exit_fee_usdt": round(close_fee, 4),
-                    "exit_slippage_and_penalty_usdt": round(close_slip, 4),
-                    "delist_exit_penalty_bps": delist_penalty_bps_eff,
-                    "penalty_label": "CANDIDATE_STRESS_ASSUMPTION_NOT_OBSERVED_EXECUTION",
-                    "exit_reason": exit_reason,
-                })
-                trades.append({
-                    "timestamp_ms": t_settle_end,
-                    "timestamp_utc": _ms_to_iso(t_settle_end),
-                    "symbol": sym,
-                    "side": "SELL" if w > 0 else "BUY",
-                    "delta_weight": round(-w, 5),
-                    "target_weight": 0.0,
-                    "notional_usdt": round(close_notional, 2),
-                    "price": round(p1, 6),
-                    "fee_usdt": round(close_fee, 4),
-                    "slippage_usdt": round(close_slip, 4),
-                    "reason": exit_reason,
-                })
+                    t_settle_end = t_prev_obs
+                    gap_hours = (t_next - t_prev_obs) / float(HOUR_MS)
+
+                # Short archive bar gap (e.g., 2022-04-01/02 48h Binance Vision altcoin archive gap) while
+                # contract remains causally alive in PIT pool at t_next -> MTM carry without false delist penalty!
+                # If no bars appear in the following window either, gap_hours exceeds 72h and causally settles as delisted.
+                is_short_archive_gap = (
+                    len(in_win) > 0
+                    and gap_hours <= 72.0
+                    and (next_pit_members is not None and sym in next_pit_members)
+                )
+                if is_short_archive_gap:
+                    prev_cg = carried_gap_state.get(sym)
+                    carried_gap_state[sym] = {
+                        "last_px": p1,
+                        "last_ts_ms": t_settle_end,
+                        "signed_qty": signed_qty,
+                        "weight": w,
+                        "entry_ts_ms": int(prev_cg["entry_ts_ms"]) if prev_cg is not None else t_dec,
+                        "entry_price": float(prev_cg["entry_price"]) if prev_cg is not None else p0,
+                        "cumulative_pnl": (float(prev_cg["cumulative_pnl"]) if prev_cg is not None else 0.0)
+                        + signed_qty * (p1 - p0),
+                    }
+                    archive_gap_mtm_events.append({
+                        "symbol": sym,
+                        "entry_ts_ms": t_dec,
+                        "last_observed_ts_ms": t_settle_end,
+                        "rebalance_ts_ms": t_next,
+                        "gap_hours": round(gap_hours, 2),
+                        "mtm_price": round(p1, 6),
+                        "weight": round(w, 5),
+                        "handling": "ARCHIVE_GAP_MTM_LAST_OBSERVED_BAR_NO_DELIST_PENALTY",
+                    })
+                else:
+                    # Genuine delisting or multi-day halt (>72h or dropped from causal PIT membership at t_next).
+                    # Explicitly marked as ex-post last-observed-bar L2 proxy (NOT claimed as executable fill).
+                    cg_old = carried_gap_state.pop(sym, None)
+                    if len(in_win) > 0 or cg_old is not None:
+                        exit_reason = "DELIST_OR_HALT_LAST_OBSERVED_BAR"
+                        exec_semantics = "EX_POST_LAST_OBSERVED_BAR_PROXY_NOT_EXECUTABLE_FILL"
+                        unrec_note = None
+                    else:
+                        exit_reason = "UNRECOVERABLE_HALT_ZERO_BARS"
+                        exec_semantics = "UNRECOVERABLE_ZERO_BARS_CARRY_ENTRY_PRICE_ASSUMPTION"
+                        unrec_note = "ZERO_FOLLOWUP_BARS_IN_HOLDING_WINDOW_ENTRY_PRICE_CARRIED"
+                        unrecoverable_halt_count += 1
+                    orig_entry_ts = int(cg_old["entry_ts_ms"]) if cg_old is not None else t_dec
+                    orig_entry_px = float(cg_old["entry_price"]) if cg_old is not None else p0
+                    total_realized_pnl = (
+                        float(cg_old["cumulative_pnl"]) if cg_old is not None else 0.0
+                    ) + signed_qty * (p1 - p0)
+                    close_notional = abs(signed_qty * p1)
+                    close_fee = close_notional * (taker_bps / 10_000.0)
+                    close_slip = close_notional * ((slip_bps + delist_penalty_bps_eff) / 10_000.0)
+                    step_fee += close_fee
+                    step_slip += close_slip
+                    step_turnover += abs(w)
+                    post_period_weights.pop(sym, None)
+                    delisting_events.append({
+                        "symbol": sym,
+                        "entry_ts_ms": orig_entry_ts,
+                        "last_observed_ts_ms": t_settle_end,
+                        "rebalance_ts_ms": t_next,
+                        "gap_hours_before_rebalance": round(gap_hours, 2),
+                        "entry_price": round(orig_entry_px, 6),
+                        "settlement_price": round(p1, 6),
+                        "weight": round(w, 5),
+                        "realized_price_pnl_usdt": round(total_realized_pnl, 4),
+                        "exit_fee_usdt": round(close_fee, 4),
+                        "exit_slippage_and_penalty_usdt": round(close_slip, 4),
+                        "delist_exit_penalty_bps": delist_penalty_bps_eff,
+                        "penalty_label": "CANDIDATE_STRESS_ASSUMPTION_NOT_OBSERVED_EXECUTION",
+                        "execution_semantics": exec_semantics,
+                        "settlement_evidence_tier": "L2_ARCHIVE_PROXY",
+                        "unrecoverable_price_assumption": unrec_note,
+                        "exit_reason": exit_reason,
+                    })
+                    trades.append({
+                        "timestamp_ms": t_settle_end,
+                        "timestamp_utc": _ms_to_iso(t_settle_end),
+                        "symbol": sym,
+                        "side": "SELL" if w > 0 else "BUY",
+                        "delta_weight": round(-w, 5),
+                        "target_weight": 0.0,
+                        "notional_usdt": round(close_notional, 2),
+                        "price": round(p1, 6),
+                        "fee_usdt": round(close_fee, 4),
+                        "slippage_usdt": round(close_slip, 4),
+                        "reason": exit_reason,
+                    })
 
             pnl = signed_qty * (p1 - p0)
             period_gross += pnl
@@ -963,10 +1033,10 @@ def run_cs_l2_backtest(
                 if abs_score_sum > 1e-12:
                     factor_pnl_usdt[fname] = factor_pnl_usdt.get(fname, 0.0) + pnl * (abs(fval) / abs_score_sum)
                 factor_alignment_acc[fname] = factor_alignment_acc.get(fname, 0.0) + math.copysign(1.0, fval * w) if (fval != 0.0 and w != 0.0) else factor_alignment_acc.get(fname, 0.0)
-            # Per-event funding cashflow over (t_dec, t_settle_end] using pre-settlement qty * settlement mark price
-            if t_settle_end > t_dec:
+            # Per-event funding cashflow over (t_prev_obs, t_settle_end] using pre-settlement qty * settlement mark price
+            if t_settle_end > t_prev_obs:
                 fund_cf, _ev_list, obs_c, prx_c, obs_mk_c, fb_px_c, fund_blocker = resolve_funding_cashflow_events(
-                    sym, t_dec, t_settle_end,
+                    sym, t_prev_obs, t_settle_end,
                     signed_qty=signed_qty,
                     fallback_px=p0,
                     funding_by_symbol=funding_by_symbol,
@@ -1057,10 +1127,14 @@ def run_cs_l2_backtest(
             "mean_pit_members": round(sum(pit_membership_sizes) / len(pit_membership_sizes), 2) if pit_membership_sizes else None,
             "mean_tradable_members": round(sum(pit_tradable_sizes) / len(pit_tradable_sizes), 2) if pit_tradable_sizes else None,
             "delisting_events_count": len(delisting_events),
+            "archive_gap_mtm_events_count": len(archive_gap_mtm_events),
             "unrecoverable_halt_count": unrecoverable_halt_count,
+            "has_unrecoverable_halt": unrecoverable_halt_count > 0,
             "delisting_events": delisting_events,
+            "archive_gap_mtm_events": archive_gap_mtm_events,
             "delist_exit_penalty_bps": delist_penalty_bps_eff,
             "delist_penalty_label": "CANDIDATE_STRESS_ASSUMPTION_NOT_OBSERVED_EXECUTION",
+            "delist_execution_semantics": "EX_POST_LAST_OBSERVED_BAR_PROXY_NOT_EXECUTABLE_FILL",
             "hwm_drawdown_controls_enabled": not disable_hwm_drawdown_controls,
             "exogenous_bear_leverage_mult": bear_mult_eff,
         },

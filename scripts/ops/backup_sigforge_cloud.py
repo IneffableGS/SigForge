@@ -134,6 +134,7 @@ def create_backup(
             ("strategy_builder", data_dir / "strategy_builder", stage / "trees" / "strategy_builder"),
             ("universe", data_dir / "universe", stage / "trees" / "universe"),
             ("forward_aux_rules", data_dir / "forward_aux" / "contract_rules", stage / "trees" / "forward_aux_contract_rules"),
+            ("forward_aux_pit_roster", data_dir / "forward_aux" / "pit_roster", stage / "trees" / "forward_aux_pit_roster"),
             ("cs_mapt_archived_runs", data_dir / "cs_mapt_archived_runs", stage / "trees" / "cs_mapt_archived_runs"),
             ("governance_docs", repo_dir / "docs" / "governance", stage / "trees" / "governance_docs"),
             ("research_configs", repo_dir / "config" / "research", stage / "trees" / "research_configs"),
@@ -154,6 +155,10 @@ def create_backup(
             ("manifests/cs_mapt_recovery/mark_valuation.json", data_dir / "cs_mapt_recovery" / "markPriceKlines_v1" / "valuation.json"),
             ("manifests/cs_mapt_recovery/index_valuation.json", data_dir / "cs_mapt_recovery" / "indexPriceKlines_v1" / "valuation.json"),
             ("manifests/cs_mapt_evidence/minute_cvd_manifest.json", data_dir / "cs_mapt_evidence" / "minute_cvd_manifest.json"),
+            ("manifests/cs_mapt_multiyear/snapshot_manifest.json", data_dir / "cs_mapt_multiyear" / "snapshot_manifest.json"),
+            ("manifests/pit_um_futures/pit_manifest.json", data_dir / "pit_um_futures" / "pit_manifest.json"),
+            ("manifests/pit_um_crypto_snapshot/pit_crypto_snapshot_manifest.json", data_dir / "pit_um_crypto_snapshot" / "pit_crypto_snapshot_manifest.json"),
+            ("governance_host/research_budget_frozen.json", Path("/etc/sigforge-governance/research_budget_frozen.json")),
         ]
         for rel_k, src_f in key_files:
             rec = _copy_file_if_exists(src_f, stage / rel_k)
