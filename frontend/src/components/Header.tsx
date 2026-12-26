@@ -12,6 +12,7 @@ import {
 } from '../utils/navMenu';
 import type { Workbench } from '../utils/routes';
 import { useI18n } from '../i18n';
+import { getObservatoryCopy } from '../i18n/observatoryCopy';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import { Bracketed } from './ui/Bracketed';
 import { useRiskLimits } from '../hooks/useRiskLimits';
@@ -42,9 +43,10 @@ interface HeaderProps {
   activeTab: string;
   activeSub?: string | null;
   setActiveTab: (tab: string) => void;
+  onOpenAmbient?: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveTab }) => {
+export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveTab, onOpenAmbient }) => {
   const {
     environment,
     setEnvironment,
@@ -54,7 +56,8 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
     backendConnected,
     binanceAccount,
   } = useSigForge();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const obsVis = getObservatoryCopy(locale).visuals;
 
   const [showLiveConfirmModal, setShowLiveConfirmModal] = useState(false);
   const [showKillSwitchModal, setShowKillSwitchModal] = useState(false);
@@ -215,6 +218,19 @@ export const Header: React.FC<HeaderProps> = ({ activeTab, activeSub, setActiveT
               </button>
 
               <LanguageSwitcher />
+
+              {onOpenAmbient && (
+                <button
+                  type="button"
+                  data-testid="header-ambient-btn"
+                  onClick={onOpenAmbient}
+                  className="sf-chrome-item sf-chrome-link"
+                >
+                  <Bracketed label="OBS" tone="text-tide">
+                    {obsVis.headerAmbientBtn}
+                  </Bracketed>
+                </button>
+              )}
 
               <button
                 type="button"

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowUpRight, Pause, Play, RefreshCw } from 'lucide-react';
 import { useSigForge } from '../../context/SigForgeContext';
 import { useI18n } from '../../i18n';
+import { getObservatoryCopy } from '../../i18n/observatoryCopy';
 import type { MarketSymbol } from '../../types';
 import { apiFetch } from '../../utils/api';
 import { handoffToResearch } from '../../utils/marketWorkbench';
@@ -484,8 +485,12 @@ export const ProbabilisticForecastPanel: React.FC = () => {
                 </div>
               )}
               <div className={`${mono} mt-1 text-[11px] text-ink-4`}>
-                {data.modelVersion} · {t('viz.forecast.generated')} {formatUtcClock(data.generatedAt, true)} UTC ·{' '}
+                {data.modelVersion} · target={data.targetKind} · unit={data.unit} · h={data.horizonSteps}×{data.interval} ·{' '}
+                {t('viz.forecast.generated')} {formatUtcClock(data.generatedAt, true)} UTC ·{' '}
                 {t('viz.forecast.lastBar')} {formatUtcClock(data.lastClosedBarTime, false)} UTC · n={data.sampleBarsUsed} · {data.nonProductionNotice}
+              </div>
+              <div className="mt-1 text-[11px] text-ink-3" data-testid="forecast-incomparability-guard">
+                {getObservatoryCopy(locale).liveObs.forecastGuard}
               </div>
             </>
           )}

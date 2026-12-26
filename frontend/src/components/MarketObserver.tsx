@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Columns2, History, Maximize2, Minimize2, PanelRightClose, PanelRightOpen, Rows2, ScrollText, X } from 'lucide-react';
+import { Columns2, History, Maximize2, Minimize2, PanelRightClose, PanelRightOpen, Pause, Play, Rows2, ScrollText, X } from 'lucide-react';
 import { useSigForge } from '../context/SigForgeContext';
 import { usePolling } from '../hooks/usePolling';
 import { useI18n } from '../i18n';
+import { getObservatoryCopy } from '../i18n/observatoryCopy';
 import observer from '../i18n/messages/observer';
 import type { KlineBar, MarketSymbol, TimeFrame } from '../types';
 import { closedReturns, histogram, receipt, utcTime } from '../utils/marketObserver';
@@ -119,6 +120,10 @@ export default function MarketObserver() {
 
   const [prefs, setPrefs] = useState<WorkbenchPreferences>(() => loadWorkbenchPreferences());
   const [fullscreen, setFullscreen] = useState<boolean>(false);
+  const [observatoryMode, setObservatoryMode] = useState<boolean>(false);
+  // Opt-in view carousel strictly OFF by default so it never interrupts operator interaction
+  const [autoCycle, setAutoCycle] = useState<boolean>(false);
+  const [cycleSec, setCycleSec] = useState<number>(30);
   const [activeTool, setActiveTool] = useState<'none' | 'historical' | 'tape'>('none');
   const [mounted, setMounted] = useState<boolean>(false);
   const [, refresh] = useState(0);
@@ -128,13 +133,33 @@ export default function MarketObserver() {
   }, []);
 
   useEffect(() => {
-    if (!fullscreen) return;
+    if (!fullscreen && !observatoryMode) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFullscreen(false);
+      if (e.key === 'Escape') {
+        setFullscreen(false);
+        setObservatoryMode(false);
+        setAutoCycle(false);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [fullscreen]);
+  }, [fullscreen, observatoryMode]);
+
+  // Opt-in carousel timer: only runs when user explicitly enables autoCycle and page is visible
+  useEffect(() => {
+    if (!autoCycle) return;
+    const id = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      setPrefs(prev => {
+        const idx = VIEW_TABS.findIndex(tab => tab.id === prev.view);
+        const nextView = VIEW_TABS[(idx + 1) % VIEW_TABS.length].id;
+        const next = { ...prev, view: nextView };
+        saveWorkbenchPreferences(next);
+        return next;
+      });
+    }, cycleSec * 1000);
+    return () => window.clearInterval(id);
+  }, [autoCycle, cycleSec]);
 
   usePolling(useCallback(async () => refresh(x => x + 1), []), 1000);
 
@@ -195,6 +220,8 @@ export default function MarketObserver() {
         ? ('up' as const)
         : ('down' as const);
 
+  const { locale } = useI18n();
+  const obsCopy = getObservatoryCopy(locale).liveObs;
   const view = prefs.view;
   const splitLayout = prefs.chartLayout;
   const watchlistOpen = prefs.watchlistOpen;
@@ -202,7 +229,14 @@ export default function MarketObserver() {
   const setSplitLayout = (layout: ChartSplitLayout) => updatePrefs({ chartLayout: layout });
 
   return (
-    <div className="grid min-w-0 gap-4">
+    <div
+      className={
+        observatoryMode
+          ? 'fixed inset-0 z-40 bg-canvas overflow-auto p-4 grid min-w-0 gap-4 content-start'
+          : 'grid min-w-0 gap-4'
+      }
+      data-testid="market-observer-root"
+    >
       {/* 1. Slim Precision Instrument Header */}
       <ScreenHead
         title={`${d.title} · ${selectedSymbol}`}
@@ -233,6 +267,45 @@ export default function MarketObserver() {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="observatory-focus-toggle"
+                className={`sf-btn sf-btn-sm ${observatoryMode ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+                aria-pressed={observatoryMode}
+                onClick={() => {
+                  setObservatoryMode(v => {
+                    const next = !v;
+                    if (!next) setAutoCycle(false);
+                    return next;
+                  });
+                }}
+              >
+                {observatoryMode ? <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" /> : <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />}
+                <span>{observatoryMode ? obsCopy.exitObservatory : obsCopy.enterObservatory}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="observatory-carousel-toggle"
+                className={`sf-btn sf-btn-sm ${autoCycle ? 'sf-btn-action' : 'sf-btn-secondary'}`}
+                aria-pressed={autoCycle}
+                onClick={() => setAutoCycle(v => !v)}
+                title={obsCopy.carouselTitle}
+              >
+                {autoCycle ? <Pause className="w-3.5 h-3.5" aria-hidden="true" /> : <Play className="w-3.5 h-3.5" aria-hidden="true" />}
+                <span>{autoCycle ? `${obsCopy.cyclingPrefix} (${cycleSec}s)` : obsCopy.carouselOff}</span>
+              </button>
+              {autoCycle && (
+                <select
+                  aria-label="Carousel interval"
+                  className="sf-input text-xs py-0.5 font-code"
+                  value={cycleSec}
+                  onChange={e => setCycleSec(Number(e.target.value))}
+                >
+                  <option value={15}>15s</option>
+                  <option value={30}>30s</option>
+                  <option value={60}>60s</option>
+                </select>
+              )}
               <button
                 type="button"
                 className="sf-btn sf-btn-secondary sf-btn-sm"
@@ -341,7 +414,10 @@ export default function MarketObserver() {
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() => updatePrefs({ view: tab.id })}
+                onClick={() => {
+                  setAutoCycle(false);
+                  updatePrefs({ view: tab.id });
+                }}
                 className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap border transition-colors ${
                   active
                     ? 'bg-tide-soft text-tide border-tide-border'

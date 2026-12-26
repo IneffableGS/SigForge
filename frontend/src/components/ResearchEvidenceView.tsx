@@ -11,6 +11,7 @@ import { StageLine } from './ui/StageLine';
 import { Tag } from './ui/Tag';
 import { useResearchRegistries, type DatasetRecord } from '../hooks/useResearchRegistries';
 import { ValidationSuiteSection } from './research/ValidationSuiteSection';
+import { ResearchEvidenceObservatoryPanel } from './research/ResearchEvidenceObservatoryPanel';
 
 const isoDay = (v: unknown): string => {
   if (typeof v !== 'string' || !v) return NO_DATA;
@@ -200,6 +201,8 @@ export const ResearchEvidenceView: React.FC = () => {
           </p>
         </div>
       </ScreenHead>
+
+      <ResearchEvidenceObservatoryPanel />
 
       <ValidationSuiteSection />
 
