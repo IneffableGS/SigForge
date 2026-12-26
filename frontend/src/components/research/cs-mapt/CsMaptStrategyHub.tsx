@@ -37,7 +37,7 @@ function buildInitialCards(t: ReturnType<typeof useI18n>['t']): StrategyCardMeta
       route: '#/models/backtests/divergence_reversal',
       supported_modes: ['INTRADAY_EXPLORATORY'],
       default_mode: 'INTRADAY_EXPLORATORY',
-      data_status: 'RETAINED',
+      data_status: 'STATUS_UNVERIFIED_OFFLINE',
       counts: { drafts: 0, records: 0, done: 0 },
       authorizes_orders: false,
       live_eligible: false,
@@ -53,7 +53,7 @@ function buildInitialCards(t: ReturnType<typeof useI18n>['t']): StrategyCardMeta
       route: '#/models/backtests/CS-MAPT-CS',
       supported_modes: ['L1', 'L2', 'L3'],
       default_mode: 'L2',
-      data_status: 'L2_READY_L3_BLOCKED',
+      data_status: 'STATUS_UNVERIFIED_OFFLINE',
       parameter_stats: { total: 34, editable: 32, data_blocked: 0, governance_locked: 2, consumed_editable: 32 },
       counts: { drafts: 0, records: 0, done: 0 },
       authorizes_orders: false,
@@ -70,7 +70,7 @@ function buildInitialCards(t: ReturnType<typeof useI18n>['t']): StrategyCardMeta
       route: '#/models/backtests/CS-MAPT-INTRA',
       supported_modes: ['L2', 'L3'],
       default_mode: 'L2',
-      data_status: 'L2_READY_L3_BLOCKED',
+      data_status: 'STATUS_UNVERIFIED_OFFLINE',
       parameter_stats: { total: 35, editable: 33, data_blocked: 0, governance_locked: 2, consumed_editable: 33 },
       counts: { drafts: 0, records: 0, done: 0 },
       authorizes_orders: false,
@@ -87,7 +87,7 @@ function buildInitialCards(t: ReturnType<typeof useI18n>['t']): StrategyCardMeta
       route: '#/models/backtests/CS-MAPT-EVT',
       supported_modes: ['L1_RISK_CALIBRATION', 'L2', 'L3'],
       default_mode: 'L1_RISK_CALIBRATION',
-      data_status: 'L1_CALIB_READY_L2_READY_L3_BLOCKED',
+      data_status: 'STATUS_UNVERIFIED_OFFLINE',
       parameter_stats: { total: 40, editable: 36, data_blocked: 1, governance_locked: 3, consumed_editable: 36 },
       counts: { drafts: 0, records: 0, done: 0 },
       authorizes_orders: false,
@@ -99,10 +99,11 @@ function buildInitialCards(t: ReturnType<typeof useI18n>['t']): StrategyCardMeta
 export const CsMaptStrategyHub: React.FC<{
   onSelectStrategy: (strategyId: string) => void;
   onOpenClassicToolbox: () => void;
-}> = ({ onSelectStrategy, onOpenClassicToolbox }) => {
+  initialCatalog?: WorkbenchCatalogResponse | null;
+}> = ({ onSelectStrategy, onOpenClassicToolbox, initialCatalog = null }) => {
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
-  const [catalog, setCatalog] = useState<WorkbenchCatalogResponse | null>(null);
+  const [catalog, setCatalog] = useState<WorkbenchCatalogResponse | null>(initialCatalog);
   const [recentRuns, setRecentRuns] = useState<WorkbenchRunItem[]>([]);
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   const [hideSynthetic, setHideSynthetic] = useState<boolean>(false);
@@ -150,10 +151,14 @@ export const CsMaptStrategyHub: React.FC<{
   const budget = computeTrialBudget(auth);
   const cards = catalog?.strategies ?? buildInitialCards(t);
   const cardById = new Map(cards.map(c => [c.strategy_id, c]));
-  const signedBindings = catalog?.global_readiness?.formal_bindings_signed ?? 0;
-  const totalBindings = catalog?.global_readiness?.formal_bindings_total ?? 17;
-  const missingBindings = Math.max(0, totalBindings - signedBindings);
+  const signedBindings = catalog?.global_readiness?.formal_bindings_signed;
+  const totalBindings = catalog?.global_readiness?.formal_bindings_total;
+  const missingBindings =
+    typeof signedBindings === 'number' && typeof totalBindings === 'number'
+      ? Math.max(0, totalBindings - signedBindings)
+      : null;
   const activeRun = catalog?.active_run as Record<string, unknown> | null | undefined;
+  const fmtInt = (v: number | null) => (v === null ? '--' : String(v));
 
   const syntheticRunsCount = recentRuns.filter(r => resolveDataOrigin(r) === 'SYNTHETIC_ENGINEERING').length;
   const visibleRuns = hideSynthetic
@@ -209,6 +214,33 @@ export const CsMaptStrategyHub: React.FC<{
           </div>
         )}
 
+        {budget.budgetFrozen && (
+          <div className="sf-notice" data-tone="down" role="status" data-testid="hub-budget-frozen-banner">
+            <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="space-y-1 text-[12.5px]">
+              <div className="font-semibold text-down">
+                {t('csMaptWorkbench.hub.frozenBannerTitle')}
+              </div>
+              <p className="text-ink-2">
+                {t('csMaptWorkbench.hub.frozenBannerBody', {
+                  contract: budget.contractStatus,
+                  used: fmtInt(budget.cumulativeUsedTrials),
+                  planned: fmtInt(budget.plannedCap),
+                  book: fmtInt(budget.bookRemainingTrials),
+                })}
+              </p>
+              {budget.budgetFreeze && (
+                <div className="font-code text-[11px] text-ink-3">
+                  {t('csMaptWorkbench.hub.frozenReasonMeta', {
+                    reason: budget.budgetFreeze.reason_code,
+                    path: budget.budgetFreeze.path ?? '--',
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
         <Readout label={t('csMaptWorkbench.hub.title')}>
           <ReadoutItem
             lead
@@ -218,29 +250,61 @@ export const CsMaptStrategyHub: React.FC<{
           />
           <ReadoutItem
             label={t('csMaptWorkbench.hub.railAuth')}
-            value={auth ? (isEn ? budget.statusLabelEn : budget.statusLabelZh) : '--'}
-            tone={auth && budget.statusTone !== 'neutral' ? budget.statusTone : 'warn'}
+            value={budget.authAvailable ? (isEn ? budget.statusLabelEn : budget.statusLabelZh) : '--'}
+            tone={budget.authAvailable ? (budget.statusTone !== 'neutral' ? budget.statusTone : undefined) : 'warn'}
             note={
-              auth?.owner
-                ? t('csMaptWorkbench.hub.railAuthOwnerNote', { owner: auth.owner })
-                : t('csMaptWorkbench.hub.railAuthUnsignedNote')
+              budget.authAvailable
+                ? auth?.owner
+                  ? t('csMaptWorkbench.hub.railContractNote', {
+                      contract: budget.contractStatus,
+                      owner: auth.owner,
+                    })
+                  : t('csMaptWorkbench.hub.railAuthUnsignedNote')
+                : t('csMaptWorkbench.hub.railBudgetUnavailable')
             }
           />
           <ReadoutItem
             label={t('csMaptWorkbench.hub.railBudget')}
-            value={auth ? String(budget.availableTrials) : '--'}
-            tone={budget.availableTrials > 0 ? undefined : 'warn'}
-            note={t('csMaptWorkbench.hub.railBudgetNote', {
-              planned: budget.plannedCap,
-              effective: budget.effectiveAuthorized,
-              used: budget.usedTrials,
-            })}
+            value={fmtInt(budget.effectiveAvailableTrials)}
+            tone={
+              !budget.authAvailable
+                ? 'warn'
+                : budget.budgetFrozen
+                  ? 'down'
+                  : (budget.effectiveAvailableTrials ?? 0) > 0
+                    ? undefined
+                    : 'warn'
+            }
+            note={
+              budget.authAvailable
+                ? t('csMaptWorkbench.hub.railBudgetNote', {
+                    used: fmtInt(budget.cumulativeUsedTrials),
+                    planned: fmtInt(budget.plannedCap),
+                    book: fmtInt(budget.bookRemainingTrials),
+                    frozen: fmtInt(budget.frozenTrials),
+                  })
+                : t('csMaptWorkbench.hub.railBudgetUnavailable')
+            }
           />
           <ReadoutItem
             label={t('csMaptWorkbench.hub.railBindings')}
-            value={`${signedBindings} / ${totalBindings}`}
-            tone={signedBindings === totalBindings ? undefined : 'warn'}
-            note={t('csMaptWorkbench.hub.railBindingsNote', { missing: missingBindings })}
+            value={
+              typeof signedBindings === 'number' && typeof totalBindings === 'number'
+                ? `${signedBindings} / ${totalBindings}`
+                : '--'
+            }
+            tone={
+              typeof signedBindings === 'number' &&
+              typeof totalBindings === 'number' &&
+              signedBindings === totalBindings
+                ? undefined
+                : 'warn'
+            }
+            note={
+              missingBindings !== null
+                ? t('csMaptWorkbench.hub.railBindingsNote', { missing: missingBindings })
+                : t('csMaptWorkbench.hub.railBudgetUnavailable')
+            }
           />
           <ReadoutItem
             label={t('csMaptWorkbench.hub.railHoldout')}
@@ -302,6 +366,11 @@ export const CsMaptStrategyHub: React.FC<{
                       <td>
                         <div className="flex flex-wrap gap-1">
                           <Tag tone={dataBadge.tone}>{dataBadge.text}</Tag>
+                          {budget.budgetFrozen && !isRetained && (
+                            <Tag tone="down">
+                              {formatDataStatusLabel('BUDGET_FROZEN_READONLY', isEn).text}
+                            </Tag>
+                          )}
                           {spec && (
                             <Tag tone={spec.evidenceTone}>
                               {isEn ? spec.evidenceBadgeEn : spec.evidenceBadgeZh}
@@ -576,10 +645,10 @@ export const CsMaptStrategyHub: React.FC<{
               <div className="mt-1 font-code text-[11px]">
                 {t('csMaptWorkbench.hub.authBoundaryDetail', {
                   path: auth?.grant_path ?? 'docs/governance/cs_mapt_workbench_l2_owner.json',
-                  planned: budget.plannedCap,
-                  effective: budget.effectiveAuthorized,
-                  used: budget.usedTrials,
-                  available: budget.availableTrials,
+                  planned: fmtInt(budget.plannedCap),
+                  effective: fmtInt(budget.effectiveAuthorized),
+                  used: fmtInt(budget.cumulativeUsedTrials),
+                  available: fmtInt(budget.effectiveAvailableTrials),
                 })}
               </div>
             </details>

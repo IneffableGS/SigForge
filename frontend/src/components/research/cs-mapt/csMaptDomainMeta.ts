@@ -1,4 +1,4 @@
-import type { DataOrigin, WorkbenchGrantInfo, WorkbenchRunItem } from '../../../api/csMaptWorkbench';
+import type { BudgetFreezeInfo, DataOrigin, WorkbenchGrantInfo, WorkbenchRunItem } from '../../../api/csMaptWorkbench';
 import {
   ARCHIVED_EVT_20261221_01,
   ARCHIVED_L1_20261221_01,
@@ -55,108 +55,302 @@ export function formatDisclosureLabel(code: string, isEn: boolean): string {
 }
 
 export interface TrialBudgetBreakdown {
+  /** False when backend authorization payload has not been received (fail-closed: never default to 0/ACTIVE). */
+  authAvailable: boolean;
+  /** True ONLY when contract is ACTIVE and budget is NOT frozen and executable trials > 0. */
   authActive: boolean;
+  /** Authoritative signed contract status (e.g. ACTIVE, UNSIGNED_MANIFEST_REQUIRED, REVOKED, EXPIRED_OR_INVALID). */
+  contractStatus: string;
+  contractActive: boolean;
+  /** True when backend reports budget_frozen=true, status=BUDGET_FROZEN, or freeze sentinel object. */
+  budgetFrozen: boolean;
+  budgetFreeze: BudgetFreezeInfo | null;
   statusLabelZh: string;
   statusLabelEn: string;
   statusTone: 'neutral' | 'warn' | 'down';
-  plannedCap: number;
-  effectiveAuthorized: number;
-  usedTrials: number;
-  availableTrials: number;
+  /** Total campaign quota (from authoritative total_campaign_cap; null if unavailable). */
+  plannedCap: number | null;
+  /** Current signed amendment max_trials (null if unavailable). */
+  amendmentCap: number | null;
+  /** Trials consumed in prior contracts before current amendment. */
+  priorTrialsConsumed: number | null;
+  /** Trials consumed strictly under current amendment. */
+  amendmentUsedTrials: number | null;
+  /** Full campaign cumulative trials consumed (never substituted by amendment-only used_trials). */
+  cumulativeUsedTrials: number | null;
+  /** Book remaining trials recorded on paper (may be > 0 while frozen). */
+  bookRemainingTrials: number | null;
+  /** Frozen book trials (book remaining locked by freeze gate). */
+  frozenTrials: number | null;
+  /** Actual executable trials right now (always 0 when frozen/unactive, null when API unavailable). */
+  effectiveAvailableTrials: number | null;
+  /** Backward-compatible summary fields (null-safe fail-closed). */
+  effectiveAuthorized: number | null;
+  usedTrials: number | null;
+  availableTrials: number | null;
+}
+
+function asFiniteInt(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.trunc(v)) : null;
 }
 
 /**
- * Strictly separates planned quota, effective authorized quota, consumed trials, and available trials.
- * Eliminates the ambiguous `0 / 30` display when the owner manifest is unsigned.
+ * Strictly separates campaign quota, contract status, amendment cap, cumulative consumed trials,
+ * book remaining trials, frozen trials, and effective executable trials.
+ * Never fabricates 0 / 30 / ACTIVE when backend authority data is missing.
  */
 export function computeTrialBudget(auth: WorkbenchGrantInfo | null | undefined): TrialBudgetBreakdown {
   if (!auth) {
     return {
+      authAvailable: false,
       authActive: false,
+      contractStatus: 'UNAVAILABLE',
+      contractActive: false,
+      budgetFrozen: false,
+      budgetFreeze: null,
       statusLabelZh: BUDGET_STATUS_TEXT.unavailable.zh,
       statusLabelEn: BUDGET_STATUS_TEXT.unavailable.en,
       statusTone: 'warn',
-      plannedCap: 30,
-      effectiveAuthorized: 0,
-      usedTrials: 0,
-      availableTrials: 0,
+      plannedCap: null,
+      amendmentCap: null,
+      priorTrialsConsumed: null,
+      amendmentUsedTrials: null,
+      cumulativeUsedTrials: null,
+      bookRemainingTrials: null,
+      frozenTrials: null,
+      effectiveAvailableTrials: null,
+      effectiveAuthorized: null,
+      usedTrials: null,
+      availableTrials: null,
     };
   }
-  const active = auth.status === 'ACTIVE';
-  const planned = auth.max_trials ?? 30;
-  const used = auth.used_trials ?? 0;
-  const effective = active ? planned : 0;
-  const available = active ? Math.max(0, auth.remaining_trials) : 0;
+
+  const rawStatus = String(auth.status ?? '').trim() || 'UNKNOWN';
+  const contractStatus = String(auth.contract_status ?? (rawStatus === 'BUDGET_FROZEN' ? 'ACTIVE' : rawStatus)).trim();
+  const freezeObj = auth.budget_freeze && typeof auth.budget_freeze === 'object' ? auth.budget_freeze : null;
+  const budgetFrozen = Boolean(
+    auth.budget_frozen === true ||
+      rawStatus === 'BUDGET_FROZEN' ||
+      rawStatus === 'WORKBENCH_BUDGET_FROZEN' ||
+      freezeObj?.frozen === true,
+  );
+  const contractActive = contractStatus === 'ACTIVE' && auth.revoked !== true && auth.code_fingerprints_ok !== false;
+
+  const amendmentCap = asFiniteInt(auth.max_trials);
+  const priorConsumed = asFiniteInt(auth.prior_trials_consumed);
+  const amendmentUsed = asFiniteInt(auth.used_trials);
+  const auditUsed = asFiniteInt(auth.campaign_audit_trials_used);
+  const explicitCumUsed = asFiniteInt(auth.cumulative_used_trials);
+  const cumulativeUsed =
+    explicitCumUsed !== null
+      ? explicitCumUsed
+      : priorConsumed !== null || amendmentUsed !== null || auditUsed !== null
+        ? Math.max((priorConsumed ?? 0) + (amendmentUsed ?? 0), auditUsed ?? 0)
+        : null;
+
+  const explicitCap = asFiniteInt(auth.total_campaign_cap);
+  const plannedCap =
+    explicitCap !== null
+      ? explicitCap
+      : amendmentCap !== null
+        ? (priorConsumed ?? 0) + amendmentCap
+        : null;
+
+  const bookRemaining = asFiniteInt(auth.remaining_trials);
+  const explicitEffective = asFiniteInt(auth.effective_remaining_trials);
+  const effectiveAvailable =
+    budgetFrozen || !contractActive
+      ? 0
+      : explicitEffective !== null
+        ? explicitEffective
+        : bookRemaining !== null
+          ? bookRemaining
+          : 0;
+
+  const frozenTrials = budgetFrozen ? (bookRemaining ?? 0) : 0;
+  const authActive = contractActive && !budgetFrozen;
+  const effectiveAuthorized = contractActive ? (amendmentCap ?? plannedCap ?? 0) : 0;
 
   let statusLabelZh: string = BUDGET_STATUS_TEXT.unsigned.zh;
   let statusLabelEn: string = BUDGET_STATUS_TEXT.unsigned.en;
   let statusTone: 'neutral' | 'warn' | 'down' = 'warn';
-  if (active) {
+
+  if (budgetFrozen) {
+    statusLabelZh = BUDGET_STATUS_TEXT.frozen.zh;
+    statusLabelEn = BUDGET_STATUS_TEXT.frozen.en;
+    statusTone = 'down';
+  } else if (authActive) {
     statusLabelZh = BUDGET_STATUS_TEXT.active.zh;
     statusLabelEn = BUDGET_STATUS_TEXT.active.en;
     statusTone = 'neutral';
-  } else if (auth.status === 'REVOKED') {
+  } else if (contractStatus === 'REVOKED' || auth.revoked === true) {
     statusLabelZh = BUDGET_STATUS_TEXT.revoked.zh;
     statusLabelEn = BUDGET_STATUS_TEXT.revoked.en;
     statusTone = 'down';
-  } else if (auth.status === 'EXPIRED_OR_INVALID') {
+  } else if (contractStatus === 'WORKBENCH_CODE_FINGERPRINT_MISMATCH' || auth.code_fingerprints_ok === false) {
+    statusLabelZh = BUDGET_STATUS_TEXT.codeDrift.zh;
+    statusLabelEn = BUDGET_STATUS_TEXT.codeDrift.en;
+    statusTone = 'down';
+  } else if (contractStatus === 'WORKBENCH_CAMPAIGN_CAP_EXCEEDED') {
+    statusLabelZh = BUDGET_STATUS_TEXT.capExceeded.zh;
+    statusLabelEn = BUDGET_STATUS_TEXT.capExceeded.en;
+    statusTone = 'down';
+  } else if (contractStatus === 'INVALID_GRANT_FILE') {
+    statusLabelZh = BUDGET_STATUS_TEXT.invalidFile.zh;
+    statusLabelEn = BUDGET_STATUS_TEXT.invalidFile.en;
+    statusTone = 'down';
+  } else if (contractStatus === 'EXPIRED_OR_INVALID') {
     statusLabelZh = BUDGET_STATUS_TEXT.expired.zh;
     statusLabelEn = BUDGET_STATUS_TEXT.expired.en;
     statusTone = 'down';
-  } else if (auth.status.startsWith('WORKBENCH_')) {
+  } else if (contractStatus.startsWith('WORKBENCH_')) {
     statusLabelZh = BUDGET_STATUS_TEXT.attestFail.zh;
     statusLabelEn = BUDGET_STATUS_TEXT.attestFail.en;
     statusTone = 'down';
   }
 
   return {
-    authActive: active,
+    authAvailable: true,
+    authActive,
+    contractStatus,
+    contractActive,
+    budgetFrozen,
+    budgetFreeze: freezeObj,
     statusLabelZh,
     statusLabelEn,
     statusTone,
-    plannedCap: planned,
-    effectiveAuthorized: effective,
-    usedTrials: used,
-    availableTrials: available,
+    plannedCap,
+    amendmentCap,
+    priorTrialsConsumed: priorConsumed,
+    amendmentUsedTrials: amendmentUsed,
+    cumulativeUsedTrials: cumulativeUsed,
+    bookRemainingTrials: bookRemaining,
+    frozenTrials,
+    effectiveAvailableTrials: effectiveAvailable,
+    effectiveAuthorized,
+    usedTrials: cumulativeUsed,
+    availableTrials: effectiveAvailable,
   };
 }
 
 export function isAuthorizedForMode(auth: WorkbenchGrantInfo | null | undefined, mode: string): {
   allowed: boolean;
+  code: string;
   reasonZh: string;
   reasonEn: string;
 } {
   if (!auth) {
-    return { allowed: false, reasonZh: AUTH_REASONS.unavailable.zh, reasonEn: AUTH_REASONS.unavailable.en };
+    return {
+      allowed: false,
+      code: 'AUTH_UNAVAILABLE',
+      reasonZh: AUTH_REASONS.unavailable.zh,
+      reasonEn: AUTH_REASONS.unavailable.en,
+    };
   }
   if (mode === 'L3') {
-    return { allowed: false, reasonZh: AUTH_REASONS.l3Blocked.zh, reasonEn: AUTH_REASONS.l3Blocked.en };
+    return {
+      allowed: false,
+      code: 'L3_PROMOTION_FORBIDDEN',
+      reasonZh: AUTH_REASONS.l3Blocked.zh,
+      reasonEn: AUTH_REASONS.l3Blocked.en,
+    };
   }
+
+  const budget = computeTrialBudget(auth);
+
+  if (auth.revoked === true || budget.contractStatus === 'REVOKED') {
+    return {
+      allowed: false,
+      code: 'WORKBENCH_GRANT_REVOKED',
+      reasonZh: AUTH_REASONS.revoked.zh,
+      reasonEn: AUTH_REASONS.revoked.en,
+    };
+  }
+
+  // Hard budget freeze blocks ALL execution tiers (including independent L1/EVT grants) to prevent bypass
+  if (budget.budgetFrozen) {
+    if (mode === 'L1') {
+      return {
+        allowed: false,
+        code: 'WORKBENCH_BUDGET_FROZEN',
+        reasonZh: budget.budgetFreeze?.note_zh || AUTH_REASONS.l1Frozen.zh,
+        reasonEn: AUTH_REASONS.l1Frozen.en,
+      };
+    }
+    if (mode === 'L1_RISK_CALIBRATION') {
+      return {
+        allowed: false,
+        code: 'WORKBENCH_BUDGET_FROZEN',
+        reasonZh: budget.budgetFreeze?.note_zh || AUTH_REASONS.evtFrozen.zh,
+        reasonEn: AUTH_REASONS.evtFrozen.en,
+      };
+    }
+    return {
+      allowed: false,
+      code: 'WORKBENCH_BUDGET_FROZEN',
+      reasonZh: budget.budgetFreeze?.note_zh || AUTH_REASONS.frozen.zh,
+      reasonEn: AUTH_REASONS.frozen.en,
+    };
+  }
+
   if (mode === 'L1') {
     const l1 = auth.independent_grants?.L1_factor_statistics;
     if (l1?.active) {
-      return { allowed: true, reasonZh: AUTH_REASONS.l1Active.zh, reasonEn: AUTH_REASONS.l1Active.en };
+      return { allowed: true, code: 'OK', reasonZh: AUTH_REASONS.l1Active.zh, reasonEn: AUTH_REASONS.l1Active.en };
     }
-    return { allowed: false, reasonZh: AUTH_REASONS.l1Missing.zh, reasonEn: AUTH_REASONS.l1Missing.en };
+    return {
+      allowed: false,
+      code: 'L1_INDEPENDENT_OWNER_GRANT_REQUIRED',
+      reasonZh: AUTH_REASONS.l1Missing.zh,
+      reasonEn: AUTH_REASONS.l1Missing.en,
+    };
   }
   if (mode === 'L1_RISK_CALIBRATION') {
     const evt = auth.independent_grants?.L1_evt_risk_calibration;
     if (evt?.active) {
-      return { allowed: true, reasonZh: AUTH_REASONS.evtActive.zh, reasonEn: AUTH_REASONS.evtActive.en };
+      return { allowed: true, code: 'OK', reasonZh: AUTH_REASONS.evtActive.zh, reasonEn: AUTH_REASONS.evtActive.en };
     }
-    return { allowed: false, reasonZh: AUTH_REASONS.evtMissing.zh, reasonEn: AUTH_REASONS.evtMissing.en };
-  }
-  if (auth.status !== 'ACTIVE') {
     return {
       allowed: false,
+      code: 'EVT_INDEPENDENT_OWNER_GRANT_REQUIRED',
+      reasonZh: AUTH_REASONS.evtMissing.zh,
+      reasonEn: AUTH_REASONS.evtMissing.en,
+    };
+  }
+
+  if (budget.contractStatus === 'WORKBENCH_CODE_FINGERPRINT_MISMATCH' || auth.code_fingerprints_ok === false) {
+    return {
+      allowed: false,
+      code: 'WORKBENCH_CODE_FINGERPRINT_MISMATCH',
+      reasonZh: AUTH_REASONS.codeDrift.zh,
+      reasonEn: AUTH_REASONS.codeDrift.en,
+    };
+  }
+  if (budget.contractStatus === 'EXPIRED_OR_INVALID') {
+    return {
+      allowed: false,
+      code: 'WORKBENCH_GRANT_EXPIRED',
+      reasonZh: AUTH_REASONS.expired.zh,
+      reasonEn: AUTH_REASONS.expired.en,
+    };
+  }
+  if (!budget.authActive) {
+    return {
+      allowed: false,
+      code: budget.contractStatus || 'WORKBENCH_OWNER_MANIFEST_REQUIRED',
       reasonZh: auth.reason_zh || AUTH_REASONS.l2Unsigned.zh,
       reasonEn: AUTH_REASONS.l2Unsigned.en,
     };
   }
-  if (auth.remaining_trials <= 0) {
-    return { allowed: false, reasonZh: AUTH_REASONS.l2Exhausted.zh, reasonEn: AUTH_REASONS.l2Exhausted.en };
+  if ((budget.effectiveAvailableTrials ?? 0) <= 0) {
+    return {
+      allowed: false,
+      code: 'WORKBENCH_BUDGET_EXHAUSTED',
+      reasonZh: AUTH_REASONS.l2Exhausted.zh,
+      reasonEn: AUTH_REASONS.l2Exhausted.en,
+    };
   }
-  return { allowed: true, reasonZh: AUTH_REASONS.l2Active.zh, reasonEn: AUTH_REASONS.l2Active.en };
+  return { allowed: true, code: 'OK', reasonZh: AUTH_REASONS.l2Active.zh, reasonEn: AUTH_REASONS.l2Active.en };
 }
 
 export interface ContractCompatibilityReport {
@@ -187,7 +381,13 @@ export function resolveDataOrigin(input: {
   if (explicit === 'ARCHIVED_EVIDENCE') return 'ARCHIVED_EVIDENCE';
   if (explicit === 'TEACHING_SCHEMATIC') return 'TEACHING_SCHEMATIC';
   if (explicit === 'REAL_HISTORICAL') {
-    if (prov && (prov.minutes_manifest_sha256 || (prov.source === 'SQLITE_RO_FALLBACK' && prov.synthetic === false))) {
+    if (
+      prov &&
+      (prov.minutes_manifest_sha256 ||
+        prov.multiyear_manifest_sha256 ||
+        prov.pit_snapshot_manifest_sha256 ||
+        (prov.source === 'SQLITE_RO_FALLBACK' && prov.synthetic === false))
+    ) {
       return 'REAL_HISTORICAL';
     }
     return 'UNVERIFIED_PROVENANCE';
@@ -198,7 +398,12 @@ export function resolveDataOrigin(input: {
     if (src === 'SYNTHETIC_ENGINEERING_PANEL' || src === 'GRANT_DATASET_FILE' || src === 'SYNTHETIC_FIXTURE') {
       return 'SYNTHETIC_ENGINEERING';
     }
-    if (src === 'RECOVERED_PARQUET_ROOT' && prov.minutes_manifest_sha256) return 'REAL_HISTORICAL';
+    if (
+      (src === 'RECOVERED_PARQUET_ROOT' && prov.minutes_manifest_sha256) ||
+      (src === 'MULTIYEAR_SQLITE_SNAPSHOT' && prov.multiyear_manifest_sha256)
+    ) {
+      return 'REAL_HISTORICAL';
+    }
     if (src === 'ARCHIVED_EVIDENCE') return 'ARCHIVED_EVIDENCE';
   }
   return 'UNVERIFIED_PROVENANCE';

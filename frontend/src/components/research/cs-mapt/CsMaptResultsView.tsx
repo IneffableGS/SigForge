@@ -11,10 +11,12 @@ import {
 import type {
   CsMaptStrategyId,
   RunTradesResponse,
+  WorkbenchGrantInfo,
   WorkbenchRunDetail,
   WorkbenchRunItem,
 } from '../../../api/csMaptWorkbench';
 import { useI18n } from '../../../i18n';
+import { getObservatoryCopy } from '../../../i18n/observatoryCopy';
 import { Panel } from '../../ui/Panel';
 import { Readout, ReadoutItem } from '../../ui/Readout';
 import { Tag } from '../../ui/Tag';
@@ -26,6 +28,7 @@ import {
 import {
   ARCHIVED_EVT_20261221_01,
   ARCHIVED_L1_20261221_01,
+  computeTrialBudget,
   formatDataOriginBadge,
   formatDisclosureLabel,
   formatModeLabel,
@@ -39,6 +42,7 @@ interface CsMaptResultsViewProps {
   selectedRun: WorkbenchRunDetail | null;
   tradesPage: RunTradesResponse | null;
   tradeSymbolFilter: string;
+  authorization?: WorkbenchGrantInfo | null;
   onSelectRun: (run: WorkbenchRunItem) => void;
   onTradeSymbolFilterChange: (sym: string) => void;
   onReloadTrades: (symbol?: string) => void;
@@ -62,6 +66,7 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
   selectedRun,
   tradesPage,
   tradeSymbolFilter,
+  authorization = null,
   onSelectRun,
   onTradeSymbolFilterChange,
   onReloadTrades,
@@ -70,6 +75,8 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
 }) => {
   const { t, locale } = useI18n();
   const isEn = locale === 'en';
+  const liveCopy = getObservatoryCopy(locale).liveObs;
+  const budget = computeTrialBudget(authorization);
   const [rangePreset, setRangePreset] = useState<EquityRangePreset>('ALL');
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
   const [showArchivedBaseline, setShowArchivedBaseline] = useState<boolean>(false);
@@ -292,9 +299,20 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
     </div>
   );
 
-  // Compact single-row Run Selector + Provenance Strip
+  // Compact single-row Run Selector + Provenance Strip + Freeze Notice
   const runBar = (
     <div className="border border-line bg-surface px-3 py-2 space-y-1.5">
+      {budget.budgetFrozen && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border border-down bg-down-soft/60 px-2.5 py-1 text-[11.5px] text-down"
+          data-testid="results-budget-frozen-strip"
+        >
+          <span className="font-medium">
+            {`${liveCopy.resultsFrozenPrefix} ${budget.cumulativeUsedTrials ?? '--'}/${budget.plannedCap ?? '--'} ${liveCopy.resultsFrozenCum}`}
+          </span>
+          <Tag tone="down">{t('csMaptWorkbench.workbench.budgetFrozenBadge')}</Tag>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[12px] font-medium text-ink">{t('csMaptWorkbench.resultsView.currentRunLabel')}</span>
@@ -914,12 +932,8 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
                     <span>{t('csMaptWorkbench.resultsView.factorContribLabel')}</span>
                     <Tag tone={legacyNonMonetaryFactor ? 'warn' : 'neutral'}>
                       {legacyNonMonetaryFactor
-                        ? isEn
-                          ? 'Non-Monetary Legacy Alignment Score (Not USD PnL)'
-                          : '非货币历史方向分（非实际盈亏 USDT）'
-                        : isEn
-                          ? 'Proportional Gross PnL Share (USD)'
-                          : '比例毛损益分摊 (USDT)'}
+                        ? liveCopy.legacyFactorTag
+                        : liveCopy.accountingFactorTag}
                     </Tag>
                   </div>
                   <FactorAttributionBarsSvg
@@ -936,6 +950,42 @@ export const CsMaptResultsView: React.FC<CsMaptResultsViewProps> = ({
           )}
         </Panel>
       </div>
+
+      {/* Statistical Credibility, HAC Effective Sample Size & Exogenous Regime Attribution */}
+      {Boolean(metricsV2 || diagnostics.regime_attribution || diagnostics.yearly_returns) && (
+        <Panel
+          title={liveCopy.credPanelTitle}
+          meta={liveCopy.credPanelMeta}
+          badge={<Tag tone="sim">{String(metricsV2?.metrics_version ?? 'cs_mapt_metrics/2')}</Tag>}
+        >
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-code text-xs" data-testid="results-statistical-credibility">
+            <div className="border border-line-soft p-2">
+              <div className="text-ink-3">HAC T_eff (NW)</div>
+              <div className="text-ink font-semibold">
+                {fmtNum(effSummary.hac_t_eff_nw ?? effSummary.t_eff_nw ?? effSummary.n_periods, 1)}
+              </div>
+            </div>
+            <div className="border border-line-soft p-2">
+              <div className="text-ink-3">AR(1) ρ₁</div>
+              <div className="text-ink font-semibold">{fmtNum(effSummary.ar1_rho ?? effSummary.rho1, 3)}</div>
+            </div>
+            <div className="border border-line-soft p-2">
+              <div className="text-ink-3">95% HAC CI</div>
+              <div className="text-ink font-semibold">
+                {Array.isArray(effSummary.hac_sharpe_ci95) && effSummary.hac_sharpe_ci95.length === 2
+                  ? `[${fmtNum(effSummary.hac_sharpe_ci95[0], 2)}, ${fmtNum(effSummary.hac_sharpe_ci95[1], 2)}]`
+                  : 'N/A'}
+              </div>
+            </div>
+            <div className="border border-line-soft p-2">
+              <div className="text-ink-3">DSR / Trials</div>
+              <div className="text-ink font-semibold">
+                {fmtNum(effSummary.dsr, 3)} · N={String(budget.cumulativeUsedTrials ?? selectedRun.trials ?? '--')}
+              </div>
+            </div>
+          </div>
+        </Panel>
+      )}
 
       <Panel
         title={t('csMaptWorkbench.resultsView.tradesPanelTitle')}

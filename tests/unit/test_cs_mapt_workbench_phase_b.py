@@ -1026,3 +1026,29 @@ def test_b8_budget_frozen_gate_distinguishes_active_contract_and_blocks_propose_
     assert exec_exc.value.code == "WORKBENCH_BUDGET_FROZEN"
     assert wb_auth.campaign_trials_used(data_dir) == 15
 
+    # 8) Independent L1 and L1_RISK_CALIBRATION CANNOT bypass cumulative 15-trial freeze
+    for mode_bypass in ("L1", "L1_RISK_CALIBRATION"):
+        with pytest.raises(RecordError) as bypass_exc:
+            wb_auth.verify_workbench_grant(
+                data_dir, root, strategy_id="CS-MAPT-CS", mode=mode_bypass, spec=pre_rec["spec"], required_trials=1
+            )
+        assert bypass_exc.value.code == "WORKBENCH_BUDGET_FROZEN"
+
+    # 9) Unsigned manifest & corrupt manifest branches consistently expose budget_frozen & cumulative_used_trials
+    gp = root / wb_auth.GRANT_RELPATH
+    gp.unlink()
+    unsigned_info = wb_auth.inspect_workbench_grant(data_dir, root)
+    assert unsigned_info["status"] == "UNSIGNED_MANIFEST_REQUIRED"
+    assert unsigned_info["contract_status"] == "UNSIGNED_MANIFEST_REQUIRED"
+    assert unsigned_info["budget_frozen"] is True
+    assert unsigned_info["cumulative_used_trials"] == 15
+    assert unsigned_info["effective_remaining_trials"] == 0
+
+    gp.write_text("{malformed", encoding="utf-8")
+    invalid_info = wb_auth.inspect_workbench_grant(data_dir, root)
+    assert invalid_info["status"] == "INVALID_GRANT_FILE"
+    assert invalid_info["contract_status"] == "INVALID_GRANT_FILE"
+    assert invalid_info["budget_frozen"] is True
+    assert invalid_info["cumulative_used_trials"] == 15
+    assert invalid_info["effective_remaining_trials"] == 0
+
