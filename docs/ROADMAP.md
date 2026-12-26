@@ -43,6 +43,11 @@
 
 #### 截面多尺度动量与尾部风险专项 · 2026-12-18
 
+**PIT 研究体系最终正确性收口与建设阶段正式封存 · 2026-12-26（零新增试次，累计 `15 / 30` 维持硬冻结 → 进入稳定运行、前向 PIT 积累与研究待命态）**
+
+- **四项定向正确性收口完成**：① 修复 `cs_mapt_cs_runner.py` 因果短归档缺口状态机（`carried_gap_state`），严格区分 `2022-04-01/02` 48h 官方归档缺口（MTM 结转无假退市惩罚、无 `px=0` 幽灵单）与真实退市（`EX_POST_LAST_OBSERVED_BAR_PROXY_NOT_EXECUTABLE_FILL` / `L2_ARCHIVE_PROXY` / 零后续 bar 显式标记）；② 实测 309 周 `6,180` 槽位完整输入依赖（`t_dec` `99.87%`、`F3 336h` `99.34%`、持仓周观测资金费 `99.74%`，透明量化 `16` 个缺资金费周、`2,899` 未解决标记价与 `1` 次真实盘中退市 `LUNAUSDT`）；③ 修正 [下一代风控与 PIT 协议](research/2026-12-26-nextgen-risk-model-and-pit-research-protocol.md) 中 `PIT-BASE-1` 三因素变化披露与 `PIT-RISK-3` 整体风险模型验证口径；④ 修复云端宿主机冻结哨兵权限缺陷（独立 `/etc/sigforge-governance/research_budget_frozen.json` `0o750/0o440 root:sf`，保留 `/etc/sigforge` `0o700 root:root` 保护密钥）并升级统一备份覆盖 `forward_aux/pit_roster/`、三份 PIT/多年期清单与冻结哨兵。
+- **阶段正式封存与治理边界**：15 次历史真实实验、三层不可变快照、授权/冻结账本与下一代待批协议已封存（详见 [第三阶段总验收报告](research/2026-12-26-phase3-pit-snapshot-and-readiness-report.md)）。72h 连续长稳、systemd 定时自然触发与整机冷重启恢复诚实标注 `NOT_VERIFIED`；主分支后续变更遵守 GitHub PR 规则（`ruleset 20755382`）。**本建设专项正式结束，系统进入稳定运行、前向 PIT 证据积累与研究待命态**；仅在未来获得明确新研究目标及所有者实签新授权（含解冻或新预算合同）时重新启动主动研究。
+
 **自主研究第三阶段完成：云端双层硬冻结门禁上线、纯 Crypto 267 币 PIT 全周期数据底座落盘与引擎退市适配就绪 · 2026-12-26（零新增试次，累计 15 / 30 维持硬冻结）**
 
 - **P0（云端研究冻结硬门禁实网生效）**：在 `cs_mapt_workbench_auth.py` 与 `cs_mapt_workbench_service.py` 落地双层 fail-closed 硬冻结（宿主机只读 `/etc/sigforge/research_budget_frozen.json` + 工作区 `BUDGET_FROZEN.json` 均 `440 root:sf` 不可被 `sf` 修改 + 内在 15 次账本门禁抗哨兵删除），覆盖 `propose`/`dry_run`/`approve`/`reserve`/`execute_workbench_record` 全入口；云端 `/opt/sigforge` 升级至 `7055bec9`（备份 `3e86518b` 回滚资产并附防回滚放开守卫，仅重启 Python 研究服务，`sigforge-observation.service` PID `1753439` 零重启），实网验证 `propose`（`dry_run=True/False`）均直接返回 `409 WORKBENCH_BUDGET_FROZEN`、`effective_remaining_trials=0`、15 条历史实验 100% 可读。

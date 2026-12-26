@@ -284,10 +284,41 @@ def test_p3_p4_pit_cs_runner_delisting_settlement_cash_conservation_and_risk_hyp
     assert r_pit["pit_audit"]["pit_mode_enabled"] is True
     assert r_pit["pit_audit"]["delist_penalty_label"] == "CANDIDATE_STRESS_ASSUMPTION_NOT_OBSERVED_EXECUTION"
     assert r_pit["pit_audit"]["delisting_events_count"] >= 1
+    assert r_pit["pit_audit"]["delist_execution_semantics"] == "EX_POST_LAST_OBSERVED_BAR_PROXY_NOT_EXECUTABLE_FILL"
     ev0 = r_pit["pit_audit"]["delisting_events"][0]
     assert ev0["symbol"] == "DELISTUSDT"
     assert ev0["exit_reason"] == "DELIST_OR_HALT_LAST_OBSERVED_BAR"
+    assert ev0["execution_semantics"] == "EX_POST_LAST_OBSERVED_BAR_PROXY_NOT_EXECUTABLE_FILL"
+    assert ev0["settlement_evidence_tier"] == "L2_ARCHIVE_PROXY"
     assert ev0["realized_price_pnl_usdt"] < 0.0  # Crash loss MUST be realized, never silently skipped!
+
+    # 1b. Short 48h archive bar gap on a STILL-ALIVE symbol (like 2022-04-01 SOLUSDT) MUST NOT trigger false delisting!
+    hourly_gap = dict(hourly)
+    uni_s = hourly["UNIUSDT"]
+    # Remove 24 bars around rebalance index 1380 + 168 = 1548 (UNIUSDT stays in pit_map at t_next!)
+    keep_mask = ~((uni_s.ts >= t0 + (1548 - 12) * 3_600_000) & (uni_s.ts <= t0 + (1548 + 12) * 3_600_000))
+    hourly_gap["UNIUSDT"] = OHLCVSeries(
+        ts=uni_s.ts[keep_mask], open=uni_s.open[keep_mask], high=uni_s.high[keep_mask],
+        low=uni_s.low[keep_mask], close=uni_s.close[keep_mask], volume=uni_s.volume[keep_mask],
+        timeframe_minutes=60, quote_volume=uni_s.quote_volume[keep_mask],
+    )
+    r_gap = run_cs_l2_backtest(
+        hourly_gap,
+        base_params,
+        funding_by_symbol=funding,
+        approved_funding_proxy_rate=0.0001,
+        pit_membership_by_ts=pit_map,
+        delist_exit_penalty_bps=50.0,
+        disable_hwm_drawdown_controls=True,
+    )
+    assert all(ev["symbol"] != "UNIUSDT" for ev in r_gap["pit_audit"]["delisting_events"])
+    assert r_gap["pit_audit"]["archive_gap_mtm_events_count"] >= 1
+    assert r_gap["pit_audit"]["archive_gap_mtm_events"][0]["handling"] == "ARCHIVE_GAP_MTM_LAST_OBSERVED_BAR_NO_DELIST_PENALTY"
+    assert all(float(t["price"]) > 0.0 for t in r_gap["trades"])
+    cb_gap = r_gap["attribution"]["cost_breakdown"]
+    gross_gap = sum(r_gap["attribution"]["by_symbol"].values())
+    net_gap = r_gap["summary"]["final_equity"] - 100000.0
+    assert abs((gross_gap + cb_gap["funding_usdt"] - cb_gap["fees_usdt"] - cb_gap["slippage_usdt"]) - net_gap) < 0.1
     # Exact cash conservation (gross + funding - fees - slippage == net equity change)
     cb = r_pit["attribution"]["cost_breakdown"]
     gross = sum(r_pit["attribution"]["by_symbol"].values())
